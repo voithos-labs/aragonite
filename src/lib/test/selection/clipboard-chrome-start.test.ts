@@ -1,11 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '../../core/parser';
 import type { CstNode } from '../../core/nodes';
 import { trimTrailingLineEnding } from '../../core/lines';
 import { rowContentRange } from '../../schema/reserved-chrome';
 import { registerChromePluginsForTests } from './chrome-plugins';
 import type { SelectionPoint } from '../../selection/primitives';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { fixtureReading, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { copiedText } from '#lib/test/harness/copied-text.js';
 
 // Source mode, where a copied range carries its bytes as they stand.

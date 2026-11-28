@@ -3,9 +3,6 @@
 // Miss-analysis: every container fixture was written in the rebuild's own spelling, so a rebuild
 // that respelled the whole container wrote back the bytes it read and no test saw lines move.
 import { beforeEach, describe, it, expect } from 'vitest';
-import { installPlugins } from '#lib';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import type { ListContext } from '#lib/action-contracts.js';
@@ -16,7 +13,6 @@ import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { buildQuoteExitReplacement, plainQuote } from '#lib/tree-operations/blockquote.js';
 import { liftFirstChild } from '#lib/tree-operations/container-lift.js';
 import { buildExitReplacement } from '#lib/tree-operations/list/exit-replacement.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { registerBlockListState } from '#lib/block-lists/state-registry.js';
 import {
 	makeBlockListState,
@@ -26,6 +22,12 @@ import {
 	makeTopHarness
 } from '#lib/test/harness/editor-actions.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 type Bundle = ReturnType<typeof makeContainerHarness>['bundle'];
 
@@ -57,7 +59,7 @@ async function typeInPlace(source: string, leaf: number[], offset: number, text:
 		leaf[leaf.length - 1],
 		raw.slice(0, at) + text + raw.slice(at),
 		'authored',
-		defaultGrammarView
+		fixtureGrammar
 	);
 	const typing = h.controller;
 	expect(typing.typeLeaf(docPathFrom(leaf), write, at).wrote).toBe(true);
@@ -229,7 +231,7 @@ describe('the space that finishes a bare `>`', () => {
 
 		const owner = h.deps.doc.children[0];
 		const body = { children: owner.children!, owner, lineEnding: '\n' as const };
-		const write = legalizeWrite(body, 0, 'Qabcdef\n', 'authored', defaultGrammarView);
+		const write = legalizeWrite(body, 0, 'Qabcdef\n', 'authored', fixtureGrammar);
 		h.controller.typeLeaf(docPathFrom([0, 0]), write, 1);
 		expect(serialize(h.deps.doc)).toBe('> Qabcdef\n');
 		expect(describeConvergence(h.deps.doc)).toBeNull();
@@ -237,18 +239,18 @@ describe('the space that finishes a bare `>`', () => {
 });
 
 describe('a container built from another keeps its source’s bytes', () => {
-	beforeEach(() => installPlugins([registeredAdmonitions()]));
+	beforeEach(() => useFixturePlugins([admonitions]));
 
 	it('a quote exit keeps the lines it leaves', () => {
 		const quote = parse('>a\n>\n>b\n>\n>\n').children[0];
-		const [trimmed] = buildQuoteExitReplacement(quote, defaultGrammarView);
+		const [trimmed] = buildQuoteExitReplacement(quote, fixtureGrammar);
 		expect(trimmed.raw).toBe('>a\n>\n>b\n');
 	});
 
 	it('the quote an alert leaves after a lift keeps its lines', () => {
 		const alert = parse('>[!NOTE]\n>a\n>\n>b\n').children[0];
-		expect(alert.kind).toBe('githubAlert');
-		const [, rest] = liftFirstChild(alert, plainQuote(defaultGrammarView));
+		expect(alert.kind).toBe('admonitions/alert');
+		const [, rest] = liftFirstChild(alert, plainQuote(fixtureGrammar));
 		expect(rest.raw).toBe('>b\n');
 	});
 
@@ -283,7 +285,7 @@ describe('a container built from another keeps its source’s bytes', () => {
 
 	it('a list exit keeps the items it leaves', () => {
 		const list = parse('- a\n\tb\n- \n- c\n').children[0];
-		const { blocks } = buildExitReplacement(list, 1, '\n', defaultGrammarView);
+		const { blocks } = buildExitReplacement(list, 1, '\n', fixtureGrammar);
 		expect([blocks[0].raw, blocks.at(-1)!.raw]).toEqual(['- a\n\tb\n', '- c\n']);
 	});
 });

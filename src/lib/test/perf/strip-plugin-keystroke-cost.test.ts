@@ -2,17 +2,13 @@
 // length: the bundled strip containers rebuild through the quote's and list item's line pairing.
 // Miss-analysis: no perf row types inside an alert or a footnote, so a rebuild that fell back to
 // writing every line per key would have passed every gate.
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { installPlugins } from '#lib';
 import type { CstNode } from '#lib/core/nodes.js';
 import { documentLineEnding } from '#lib/core/lines.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import {
 	disablePerfInstruments,
@@ -20,6 +16,9 @@ import {
 	perfSnapshot,
 	resetPerfInstruments
 } from '#lib/perf/instruments.js';
+import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 const TARGET = 10;
 
@@ -55,7 +54,7 @@ function linesRead(source: string): number {
 			TARGET,
 			raw.slice(0, at) + 'Q' + raw.slice(at),
 			'authored',
-			defaultGrammarView
+			fixtureGrammar
 		);
 		expect(typing.typeLeaf(docPathFrom([0, TARGET]), write, at + 1).wrote).toBe(true);
 	}
@@ -63,7 +62,7 @@ function linesRead(source: string): number {
 }
 
 beforeEach(() => {
-	installPlugins([registeredAdmonitions(), registeredFootnotes()]);
+	useFixturePlugins([admonitions, footnotes]);
 	resetPerfInstruments();
 });
 afterEach(() => disablePerfInstruments());

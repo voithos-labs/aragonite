@@ -1,20 +1,19 @@
 // Miss-analysis: the multi-scope rollback tests wrote bytes a rebuild reads no metadata from, so
 // none checked that a rollback puts back metadata re-read from the bytes.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { parse } from '#lib/core/parser.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createBlockListState } from '#lib/block-lists/block-list-state.svelte.js';
 import { asDocPath } from '#lib/core/coordinate-spaces.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
 import { testContainer } from '#lib/test/harness/test-kinds.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 let THROWING: AnyBlockKind;
 
 beforeEach(() => {
-	installPlugins([registeredAdmonitions()]);
+	useFixturePlugins([admonitions]);
 	THROWING = testContainer('spec-throwing-rebuild-opaque-meta', {
 		rebuildRaw: () => {
 			throw new Error('rebuildRaw exploded');

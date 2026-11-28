@@ -1,5 +1,4 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { registerDetailsPageWide } from '#lib/test/harness/registered-details.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { createInlineRangeCommit } from '#lib/editor-actions/inline-range-commit.js';
 import {
@@ -10,8 +9,9 @@ import {
 import { rangeSelectionOf } from '#lib/test/harness/undo-entry.js';
 import type { EditEvent } from '#lib/editor-events.js';
 import { allowDevWarns } from '#lib/test/support/warn-gate.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 // The container fixtures are hand-built, not parser output, so the dev-mode stale-raw and
 // read-back checks read them as stale.
@@ -175,7 +175,7 @@ describe('inline-range commit: the caret it lands', () => {
 // Miss-analysis: every length check ran at the top level, where no container rewrites the bytes.
 describe('inline-range commit: the length it reports is the length it stores', () => {
 	beforeEach(() => {
-		registerDetailsPageWide();
+		useFixturePlugins([details]);
 	});
 
 	it('counts the escape a details body gives a closing tag', async () => {

@@ -5,7 +5,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
 import { QUOTE_LINES } from '#lib/core/parsers/blockquote.js';
-import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
+import { definePlugin } from '#lib/schema/plugin-install.js';
 import { blockFacts } from '#lib/schema/block-facts.js';
 import { tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { unwrapRoleOf } from '#lib/schema/reserved-chrome.js';
@@ -17,17 +17,18 @@ import {
 	installLayoutStubs,
 	mountEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 beforeAll(() => installLayoutStubs());
 // Each test starts with the registries reset, so the hand-registered kinds go in again.
-beforeEach(() => installPlugins([registeredAdmonitions(), registeredFootnotes()]));
+beforeEach(() => useFixturePlugins([admonitions, footnotes]));
 afterEach(destroyMountedEditors);
 
 const TWINS: { kind: string; twin: BlockType<unknown> }[] = [
 	{
-		kind: 'githubAlert',
+		kind: 'admonitions/alert',
 		twin: container<{ alertType: string }>({
 			name: 'alert',
 			label: 'Alert',
@@ -47,7 +48,7 @@ const TWINS: { kind: string; twin: BlockType<unknown> }[] = [
 		})
 	},
 	{
-		kind: 'footnote-def',
+		kind: 'footnotes/definition',
 		twin: container<{ label: string }>({
 			name: 'footnote',
 			label: 'Footnote',

@@ -6,13 +6,9 @@
 import { describe, it, beforeEach } from 'vitest';
 import fc from 'fast-check';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { isBlankParagraph, parse } from '#lib/core/parser.js';
+import { isBlankParagraph } from '#lib/core/parser.js';
 import { documentLineEnding, ownTrailingLineEnding } from '#lib/core/lines.js';
-import { installPlugins } from '#lib';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { registeredDetails } from '#lib/test/harness/registered-details.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { rebuildUnsharedChain } from '#lib/tree-operations/chain-rebuild.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
@@ -20,6 +16,13 @@ import { settled } from '#lib/test/harness/settle-funnel.js';
 import { describeConvergence, describeRunDivergence } from '#lib/test/harness/parse-converged.js';
 import { freshOrFixedSeed } from './arbitraries';
 import { arbFencedBodyDoc } from './arbitraries/plugin-syntax';
+import {
+	useFixturePlugins,
+	fixtureGrammar,
+	parseFixture as parse
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
 
 const PARAMS = { numRuns: 300, seed: freshOrFixedSeed(632632) } as const;
 
@@ -54,7 +57,7 @@ function writeLeaf(doc: Document, slot: LeafSlot, text: string): void {
 	if (holder === doc) {
 		settled(
 			doc,
-			() => updateNodeContent(doc, index, text, defaultGrammarView, createSharingState()).change
+			() => updateNodeContent(doc, index, text, fixtureGrammar, createSharingState()).change
 		);
 		return;
 	}
@@ -63,10 +66,10 @@ function writeLeaf(doc: Document, slot: LeafSlot, text: string): void {
 		{ children: owner.children!, owner, lineEnding: documentLineEnding(doc) },
 		index,
 		text,
-		defaultGrammarView,
+		fixtureGrammar,
 		createSharingState()
 	);
-	rebuildUnsharedChain(doc, chain, createSharingState(), null, defaultGrammarView);
+	rebuildUnsharedChain(doc, chain, createSharingState(), null, fixtureGrammar);
 }
 
 function divergenceAfter(source: string, write: Write, pick: number): string | null {
@@ -88,7 +91,7 @@ function divergenceAfter(source: string, write: Write, pick: number): string | n
 
 describe('the blank lines a write leaves read back as they stand', () => {
 	beforeEach(() => {
-		installPlugins([registeredAdmonitions(), registeredDetails()]);
+		useFixturePlugins([admonitions, details]);
 	});
 
 	it.each(['empty', 'fill', 'erase'] as const)('%s, at any depth', (write) => {

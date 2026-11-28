@@ -2,7 +2,6 @@
 // own, and the run below gives up the separator it doubled, so a reload reads the same blocks.
 // Miss-analysis: the rebuild tests fed parser-built trees, where a paragraph never ends in a blank
 // line, and no row put a blank line under the erased block, whose separator then counted twice.
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { Document } from '#lib/core/nodes.js';
 import { serialize } from '#lib/core/serializer.js';
@@ -12,10 +11,10 @@ import { createTopLevelScope } from '#lib/editor-actions/block-edit-scope.js';
 import { commitLeafText } from '#lib/editor-actions/block-edit-core.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { nodeAt } from '#lib/tree-operations/node-primitives.js';
-import { registerFootnoteDefinition } from '#lib/test/harness/registered-footnotes.js';
 import { makeContainerHarness, makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { describeConvergence, describeRunDivergence } from '#lib/test/harness/parse-converged.js';
-import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 const reloadsAsItself = (doc: Document) => {
 	expect(describeConvergence(doc)).toBeNull();
@@ -34,7 +33,7 @@ const ROUTES: [string, (source: string) => { doc: Document; write: Write }][] = 
 			const { deps } = makeEditorActionsDeps(source);
 			const scope = createTopLevelScope(deps, createUndoController(deps));
 			const write: Write = async (index, text, caret) => {
-				const legal = legalizeWrite(scope.target(), index, text, 'authored', defaultGrammarView);
+				const legal = legalizeWrite(scope.target(), index, text, 'authored', fixtureGrammar);
 				await commitLeafText(scope, index, legal, { snapshotOffset: caret, caret });
 			};
 			return { doc: deps.doc, write };
@@ -48,7 +47,7 @@ const ROUTES: [string, (source: string) => { doc: Document; write: Write }][] = 
 			const write: Write = async (index, text, caret) => {
 				typing.typeLeaf(
 					docPathFrom([index]),
-					legalizeWrite(deps.doc, index, text, 'authored', defaultGrammarView),
+					legalizeWrite(deps.doc, index, text, 'authored', fixtureGrammar),
 					caret
 				);
 			};
@@ -127,7 +126,7 @@ const CONTAINERS = [
 
 beforeEach(() => {
 	vi.useFakeTimers();
-	registerFootnoteDefinition(testView());
+	useFixturePlugins([footnotes]);
 });
 
 afterEach(() => {

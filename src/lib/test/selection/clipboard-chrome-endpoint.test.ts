@@ -1,10 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '../../core/parser';
 import { getPluginMetadata } from '../../core/nodes';
 import { trimTrailingLineEnding } from '../../core/lines';
 import { registerChromePluginsForTests } from './chrome-plugins';
 import type { SelectionPoint } from '../../selection/primitives';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { fixtureReading, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { copiedText } from '#lib/test/harness/copied-text.js';
 
 // A cross-block copy whose end lands inside a container's title line (a details summary, a
@@ -45,21 +44,21 @@ describe('cross-block copy ending in reserved chrome', () => {
 			label: 'open',
 			src: 'Above\n\n<details open>\n<summary>Summary</summary>\n\nBody\n\n</details>\n',
 			open: true,
-			kinds: ['details.title'],
+			kinds: ['details/details.title'],
 			title: 'Sum'
 		},
 		{
 			label: 'closed',
 			src: 'Above\n\n<details>\n<summary>Summary</summary>\n\nBody\n\n</details>\n',
 			open: false,
-			kinds: ['details.title', 'paragraph'],
+			kinds: ['details/details.title', 'paragraph'],
 			title: 'Summary'
 		}
 	]) {
 		it(`mid-summary endpoint (${label}) copies a details with the open flag preserved`, () => {
 			const doc = parse(src);
 			const text = copiedText(doc, point([0], 2), point([1, 0], 3), SOURCE_READING);
-			const details = parse(text).children.find((c) => c.kind === 'details');
+			const details = parse(text).children.find((c) => c.kind === 'details/details');
 			expect(details).toBeDefined();
 			expect(getPluginMetadata<{ open: boolean }>(details!)?.open).toBe(open);
 			expect(details!.children?.map((c) => c.kind)).toEqual(kinds);

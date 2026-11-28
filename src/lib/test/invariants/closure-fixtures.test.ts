@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { ALL_BLOCK_KINDS, type AnyBlockKind, type CstNode } from '#lib/core/nodes.js';
 import {
 	getBlockKindDescriptor,
@@ -7,12 +6,15 @@ import {
 } from '#lib/schema/block-kind-descriptor.js';
 import { activateDirectives } from '#lib/components/blocks/directive/activate-directives.js';
 import { DIRECTIVE_CONTAINER, DIRECTIVE_LEAF } from '#lib/core/directive/kinds.js';
-import { registerMathBlock, MATH_BLOCK, MATH_FENCE } from '#lib/test/harness/registered-math.js';
 import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
-import { registerDetailsPageWide, DETAILS } from '#lib/test/harness/registered-details.js';
-import { registerAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { ADMONITION } from '#lib/test/harness/registered-admonitions.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
+import { ADMONITION } from '#lib/test/support/admonitions-grammar.js';
+import { DETAILS } from '#lib/test/support/details-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
+import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
 
 // Every declared `sample` parses to a tree containing the kind that declared it
 // (G1.24 rule c). Checked here rather than at registration, because a `parse` import there would
@@ -64,14 +66,9 @@ describe('directive + bundled-plugin conformance fixtures parse to their kind', 
 		checkFixture(DIRECTIVE_LEAF);
 	});
 
-	it('latex mathBlock', () => {
-		registerMathBlock(testView());
+	it('latex block', () => {
+		useFixturePlugins([latex]);
 		checkFixture(MATH_BLOCK);
-	});
-
-	it('latex mathFence (co-registered by registerMathBlock)', () => {
-		registerMathBlock(testView());
-		checkFixture(MATH_FENCE);
 	});
 
 	it('mermaid', () => {
@@ -79,14 +76,14 @@ describe('directive + bundled-plugin conformance fixtures parse to their kind', 
 		checkFixture(MERMAID);
 	});
 
-	it('details', () => {
-		registerDetailsPageWide();
+	it('details/details', () => {
+		useFixturePlugins([details]);
 		checkFixture(DETAILS);
 	});
 
-	it('admonition', () => {
+	it('admonitions/admonition', () => {
 		activateDirectives();
-		registerAdmonitions(testView());
+		useFixturePlugins([admonitions]);
 		checkFixture(ADMONITION);
 	});
 });

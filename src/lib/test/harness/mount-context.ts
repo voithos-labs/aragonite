@@ -37,7 +37,6 @@ import { createReadingFocus } from '#lib/components/editor-root/reading-focus.sv
 import { idleDraftRegistry } from './drafts';
 import { createShownSourceState } from '#lib/components/blocks/text/shown-source.svelte.js';
 import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
 import { createEditorEvents, emitCommandError } from '#lib/editor-events.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
@@ -54,7 +53,7 @@ import {
 	makeStubContainerEdit,
 	makeStubFocus
 } from './editor-actions';
-import { fixtureGrammar, fixtureReading } from './fixture-grammar';
+import { fixtureGrammar, fixtureReading, fixtureActivation } from './fixture-grammar';
 import { freshBytes } from './copied-text';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { createWidgetEdgeHolder, type DrawnCaret } from '#lib/caret/drawn-caret.svelte.js';
@@ -150,7 +149,7 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 		pasteCoordinator: {} as EditorServices['pasteCoordinator'],
 		reorder: {} as EditorServices['reorder'],
 		grammar: fixtureGrammar,
-		activePlugins: everyInstalledPlugin,
+		activePlugins: fixtureActivation,
 		rects: {} as EditorServices['rects'],
 		// Filled in by `editorMountContext`, which reads the other groups' overrides.
 		commands: {} as EditorServices['commands'],

@@ -1,8 +1,9 @@
 // Registers the title-line plugin kinds (callout, details) for the selection suites.
 
 import { registerCalloutKind } from '../../../routes/test/plugins/callout/callout-kind';
-import { registerDetailsPageWide } from '#lib/test/harness/registered-details.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 export function registerCalloutForTests(): void {
 	registerCalloutKind(testView());
@@ -10,5 +11,5 @@ export function registerCalloutForTests(): void {
 
 export function registerChromePluginsForTests(): void {
 	registerCalloutForTests();
-	registerDetailsPageWide();
+	useFixturePlugins([details]);
 }

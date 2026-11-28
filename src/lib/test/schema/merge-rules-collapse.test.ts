@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '../../core/parser';
 import { findMergeTarget } from '../../schema/merge-rules';
 import { isCollapsedContainer } from '../../schema/reserved-chrome';
-import { registerDetailsPageWide } from '#lib/test/harness/registered-details.js';
 import { registerCalloutKind } from '../../../routes/test/plugins/callout/callout-kind';
 import type { CstNode } from '../../core/nodes';
 import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 // The Backspace merge walk must not go past a collapsed container's title row: the hidden body
 // is invisible, so a merge writing there puts text out of sight.
@@ -21,7 +21,7 @@ function parseBlock(src: string): CstNode {
 }
 
 function registerTitledKinds(): void {
-	registerDetailsPageWide();
+	useFixturePlugins([details]);
 	registerCalloutKind(testView());
 }
 
@@ -59,7 +59,7 @@ describe('findMergeTarget under the collapse probe', () => {
 
 	it('open details whose last body child is a closed details: returns null', () => {
 		const outer = parseBlock(OPEN_WITH_NESTED_CLOSED);
-		expect(outer.children?.[1]?.kind).toBe('details');
+		expect(outer.children?.[1]?.kind).toBe('details/details');
 		expect(findMergeTarget(outer)).toBeNull();
 	});
 

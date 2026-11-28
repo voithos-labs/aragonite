@@ -3,9 +3,7 @@
 // on whitespace, and a write whose delimiters form no construct. The span split and the direction
 // rule are `./format-range.test.ts`.
 // Miss-analysis: every partial span there started and ended on a word boundary, never a space.
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { beforeEach, describe, it, expect } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import {
@@ -13,7 +11,11 @@ import {
 	planCrossBlockFormat
 } from '#lib/selection/cross-block/format-range.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import {
+	fixtureReading,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
 import { registerChromePluginsForTests } from '../chrome-plugins';
 import { makeKeydownEnv, press } from './keydown-env';
@@ -39,7 +41,7 @@ function toggle(
 	writtenBelow(
 		doc,
 		(scope) => applyCrossBlockFormat(scope, plan),
-		defaultGrammarView,
+		fixtureGrammar,
 		createSharingState()
 	);
 	return serialize(doc);

@@ -1,12 +1,12 @@
 // Resolving a landing position to a leaf on the tree alone: containers descend by their entry edge,
 // closed bodies become their title row.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '../../core/parser';
 import type { Document } from '../../core/nodes';
 import { CURSOR_END, CURSOR_EXACT_START, CURSOR_START } from '../../block-component';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import { caretTargetFor } from '../../selection/caret-target';
 import { registerChromePluginsForTests } from './chrome-plugins';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 const CLOSED = '<details>\n<summary>Sum</summary>\n\nHidden\n\n</details>\n';
 

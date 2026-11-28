@@ -1,20 +1,23 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib';
-import { registerAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { registerDetailsPageWide } from '#lib/test/harness/registered-details.js';
-import { registerFootnoteDefinition } from '#lib/test/harness/registered-footnotes.js';
-import { registerMathBlock } from '#lib/test/harness/registered-math.js';
 import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import {
 	getAllRegisteredKinds,
 	getBlockKindDescriptor,
 	hasOwnOpener
 } from '#lib/schema/block-kind-descriptor.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { lineOpensAs } from '#lib/schema/container-raw.js';
 import { registerCalloutKind } from '../../../routes/test/plugins/callout/callout-kind';
 import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 
 // The container kind check skips a reparse when the rewritten opener line, read alone,
 // still opens as the kind the node already is. That partition over every registered
@@ -25,13 +28,15 @@ import { testView } from '#lib/test/harness/test-view.js';
  * Kinds whose opener declines a one-line trial parse, so every edit to their opener line pays the
  * full container parse: a cost, not a correctness problem.
  */
-const CONSERVATIVE = new Set(['directiveContainer', 'admonition', 'details', 'callout']);
+const CONSERVATIVE = new Set([
+	'directiveContainer',
+	'admonitions/admonition',
+	'details/details',
+	'callout'
+]);
 
 beforeEach(() => {
-	registerAdmonitions(testView());
-	registerDetailsPageWide();
-	registerFootnoteDefinition(testView());
-	registerMathBlock(testView());
+	useFixturePlugins([admonitions, details, footnotes, latex]);
 	registerMermaidKind(testView());
 	registerCalloutKind(testView());
 });
@@ -73,7 +78,7 @@ describe('opener verdict agreement across registered container kinds', () => {
 		const misfiled = eligibleContainers()
 			.map(({ kind, node }) => ({
 				kind,
-				verdict: lineOpensAs(firstLine(node.raw), defaultGrammarView),
+				verdict: lineOpensAs(firstLine(node.raw), fixtureGrammar),
 				conservative: CONSERVATIVE.has(kind)
 			}))
 			.filter(({ kind, verdict, conservative }) => (verdict === kind) === conservative);
@@ -82,12 +87,12 @@ describe('opener verdict agreement across registered container kinds', () => {
 	});
 
 	// The half that matters: a regression here is a keystroke cost on the container-size axis.
-	it.each(['blockquote', 'list', 'githubAlert', 'footnote-def'])(
+	it.each(['blockquote', 'list', 'admonitions/alert', 'footnotes/definition'])(
 		'%s identifies itself from its opener line',
 		(kind) => {
 			const found = eligibleContainers().find((c) => c.kind === kind);
 			expect(found).toBeDefined();
-			expect(lineOpensAs(firstLine(found!.node.raw), defaultGrammarView)).toBe(kind);
+			expect(lineOpensAs(firstLine(found!.node.raw), fixtureGrammar)).toBe(kind);
 		}
 	);
 });

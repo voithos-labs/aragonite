@@ -3,7 +3,7 @@
 
 import fc from 'fast-check';
 import type { CstNode } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { firstLineEnding, ownTrailingLineEnding, splitLines } from '#lib/core/lines.js';
 import type { ChildRawChange } from '#lib/schema/child-spans.js';
 import type { StripRebuild } from '#lib/schema/strip-rebuild.js';
@@ -41,12 +41,12 @@ export interface Tally {
 /** The container kinds the differential edits, the generic `:::` container included. */
 export const CONTAINER_KINDS = [
 	'blockquote',
-	'githubAlert',
+	'admonitions/alert',
 	'listItem',
-	'footnote-def',
+	'footnotes/definition',
 	'directiveContainer',
-	'admonition',
-	'details'
+	'admonitions/admonition',
+	'details/details'
 ] as const;
 
 /** The cases no generator is sure to draw, by name: tab columns, lazy lines, and the container
@@ -83,7 +83,7 @@ export const NAMED_DOCUMENTS: Readonly<Record<string, string>> = {
 	'generic directive, longer closer': ':::spoiler\nhidden\n:::::\n',
 	'generic directive in a quote': '> :::spoiler\n> a\n> :::\n',
 	'callout with a title': ':::note Heads up\nbody\n:::\n',
-	details: '<details open>\n<summary>Spoilers</summary>\n\nbody\n\n</details>\n',
+	'details/details': '<details open>\n<summary>Spoilers</summary>\n\nbody\n\n</details>\n',
 	'closed details': '<details>\n<summary>Closed</summary>\n\nhidden\n\n</details>',
 	'crlf details': '<details>\r\n<summary>T</summary>\r\n\r\nx\r\n\r\n</details>\r\n',
 	'nested callout': '::::note\n:::tip\nx\n:::\n::::\n',
@@ -178,8 +178,12 @@ function editsFor(node: CstNode, kind: string): Edit[] {
 	const children = node.children!;
 	const ending = firstLineEnding(node.raw) ?? '\n';
 	// A `:::` container's and a section's child 0 is a title row; the body starts after it.
-	const bodyStart = ['directiveContainer', 'admonition', 'details'].includes(kind) ? 1 : 0;
-	const closerLike = kind === 'details' ? '</details>' : ':::';
+	const bodyStart = ['directiveContainer', 'admonitions/admonition', 'details/details'].includes(
+		kind
+	)
+		? 1
+		: 0;
+	const closerLike = kind === 'details/details' ? '</details>' : ':::';
 	const edits: Edit[] = [];
 	children.forEach((_, i) => {
 		edits.push(lineEdit(i, 'x on line 0', (lines) => [appendX(lines[0] ?? ''), ...lines.slice(1)]));
@@ -274,9 +278,10 @@ function metadataEdits(node: CstNode, kind: string): Edit[] {
 			})
 		];
 	}
-	if (kind === 'details') return [patch('open toggled', (m) => ((m.open = !m.open), true))];
-	if (kind === 'footnote-def') return [patch('label changed', (m) => ((m.label += 'b'), true))];
-	if (kind === 'githubAlert') {
+	if (kind === 'details/details') return [patch('open toggled', (m) => ((m.open = !m.open), true))];
+	if (kind === 'footnotes/definition')
+		return [patch('label changed', (m) => ((m.label += 'b'), true))];
+	if (kind === 'admonitions/alert') {
 		return [
 			patch('type changed', (m) => ((m.alertType = m.alertType === 'TIP' ? 'NOTE' : 'TIP'), true))
 		];

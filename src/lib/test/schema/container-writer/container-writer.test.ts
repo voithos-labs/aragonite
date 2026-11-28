@@ -11,11 +11,7 @@ import { COLON_LINES } from '#lib/schema/colon-lines.js';
 import { QUOTE_LINES } from '#lib/core/parsers/blockquote.js';
 import { LIST_ITEM_LINES } from '#lib/core/parsers/list.js';
 import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { registeredDetails } from '#lib/test/harness/registered-details.js';
-import { registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
-import { createEditorGrammar, defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { activationFor } from '#lib/schema/plugin-activation.js';
 import { memoPlugin } from '../../../../routes/test/plugins/memo/register';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
@@ -27,12 +23,19 @@ import {
 	type Writer
 } from './differential';
 import { todayWriter } from './today-writers';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
-const shaped: Writer = (node: CstNode, changed) =>
-	writeContainerRaw(node, defaultGrammarView, changed);
+const shaped: Writer = (node: CstNode, changed) => writeContainerRaw(node, fixtureGrammar, changed);
 
 beforeEach(() => {
-	installPlugins([registeredAdmonitions(), registeredDetails(), registeredFootnotes()]);
+	useFixturePlugins([admonitions, details, footnotes]);
 });
 
 describe('the container writer against today’s writers', () => {
@@ -47,7 +50,7 @@ describe('the container writer against today’s writers', () => {
 		expect(tally.mismatches.filter((m) => !ruled(m)).slice(0, 3)).toEqual([]);
 		// Both ruled changes show up in the run, so the filter above can't hide a quiet writer.
 		expect(new Set(tally.mismatches.map((m) => m.kind))).toEqual(
-			new Set(['blockquote', 'githubAlert'])
+			new Set(['blockquote', 'admonitions/alert'])
 		);
 	}, 600_000);
 });
@@ -55,18 +58,19 @@ describe('the container writer against today’s writers', () => {
 /** The two ruled changes from the writers before: a quote emptied of all its text keeps its
  *  markers as spelled, and an alert's head line keeps its spelling while it writes the same type. */
 function ruled({ kind, before, today, shaped, rereads }: Mismatch): boolean {
-	if (rereads[0] !== rereads[1] || (kind !== 'blockquote' && kind !== 'githubAlert')) return false;
+	if (rereads[0] !== rereads[1] || (kind !== 'blockquote' && kind !== 'admonitions/alert'))
+		return false;
 	const [was, old, now] = [before, today, shaped].map((raw) => raw.split('\n'));
 	const markerOnly = (line: string) => /^[ \t>]*\r?$/.test(line);
 	const markers = (line: string) => line.replace(/[ \t\r]/g, '');
-	const emptied = (kind === 'githubAlert' ? now.slice(1) : now).every(markerOnly);
+	const emptied = (kind === 'admonitions/alert' ? now.slice(1) : now).every(markerOnly);
 	return (
 		old.length === now.length &&
 		old.every(
 			(line, i) =>
 				line === now[i] ||
 				(emptied && markerOnly(line) && markerOnly(now[i]) && markers(line) === markers(now[i])) ||
-				(kind === 'githubAlert' && i === 0 && now[0] === was[0])
+				(kind === 'admonitions/alert' && i === 0 && now[0] === was[0])
 		)
 	);
 }
@@ -145,7 +149,7 @@ const NAMED_ROWS: [name: string, source: string, edit: string, kind: string, byt
 		'a lazy footnote line stays lazy',
 		'[^1]: a\nb\n',
 		'x on last line child 0',
-		'footnote-def',
+		'footnotes/definition',
 		'[^1]: a\nbx\n'
 	],
 	[
@@ -166,7 +170,7 @@ const NAMED_ROWS: [name: string, source: string, edit: string, kind: string, byt
 		'a footnote marker moves to the new first line',
 		'p\n\n[^1]: a\n\n    b\n',
 		'child 0 removed, next trivia cleared',
-		'footnote-def',
+		'footnotes/definition',
 		'[^1]: b\n'
 	],
 	[
@@ -182,28 +186,28 @@ const NAMED_ROWS: [name: string, source: string, edit: string, kind: string, byt
 		'an emptied footnote keeps its marker',
 		'[^1]: A rock.\n',
 		'text deleted',
-		'footnote-def',
+		'footnotes/definition',
 		'[^1]: \n'
 	],
 	[
 		'an alert emptied of all its text keeps its head line and its body line’s marker',
 		'> [!NOTE]\n> a\n',
 		'text deleted',
-		'githubAlert',
+		'admonitions/alert',
 		'> [!NOTE]\n> \n'
 	],
 	[
 		'an emptied callout keeps its fences',
 		':::note Title\nx\n:::\n',
 		'body emptied',
-		'admonition',
+		'admonitions/admonition',
 		':::note Title\n:::\n'
 	],
 	[
 		'a callout fence grows past a body closer',
 		':::note\nx\n:::\n',
 		'closer-like line added child 1',
-		'admonition',
+		'admonitions/admonition',
 		'::::note\nx\n:::\n::::\n'
 	],
 	[
@@ -224,28 +228,28 @@ const NAMED_ROWS: [name: string, source: string, edit: string, kind: string, byt
 		'the closing line ends the file',
 		':::note\nx\n:::',
 		'closer-like line added child 1',
-		'admonition',
+		'admonitions/admonition',
 		'::::note\nx\n:::\n::::'
 	],
 	[
 		'an alert head keeps its spelling',
 		'>[!NOTE]\n> a\n',
 		'x on line 0 child 0',
-		'githubAlert',
+		'admonitions/alert',
 		'>[!NOTE]\n> ax\n'
 	],
 	[
 		'an alert head whose type changed is written the alert’s way',
 		'>[!NOTE]\n> a\n',
 		'type changed',
-		'githubAlert',
+		'admonitions/alert',
 		'> [!TIP]\n> a\n'
 	],
 	[
 		'an untouched spelled line keeps its bytes',
 		'> [!TIP]\n>b\n> c\n',
 		'x on last line child 0',
-		'githubAlert',
+		'admonitions/alert',
 		'> [!TIP]\n>b\n> cx\n'
 	],
 	[
@@ -261,7 +265,7 @@ const NAMED_ROWS: [name: string, source: string, edit: string, kind: string, byt
 		'an alert’s bare `>` last line with no ending is lost',
 		'> [!NOTE]\n>',
 		'unchanged',
-		'githubAlert',
+		'admonitions/alert',
 		'> [!NOTE]'
 	],
 	[
@@ -275,7 +279,7 @@ const NAMED_ROWS: [name: string, source: string, edit: string, kind: string, byt
 		'a details block’s tag lines take its opening line’s ending',
 		'<details>\n<summary>T</summary>\r\n\nx\n\n</details>\n',
 		'unchanged',
-		'details',
+		'details/details',
 		'<details>\n<summary>T</summary>\n\nx\n\n</details>\n'
 	]
 ];
@@ -296,7 +300,7 @@ describe('a shape whose lines are never lazy', () => {
 			const read = parse(source).children[0];
 			const node = name === 'indented' ? read.children![0] : read;
 			node.kind = kind;
-			writeContainerRaw(node, defaultGrammarView);
+			writeContainerRaw(node, fixtureGrammar);
 			expect(node.raw).toBe(bytes);
 		}
 	);
@@ -327,7 +331,7 @@ describe('named rows', () => {
 			{ kind: 'paragraph', leadingTrivia: '', raw: 'a\n' },
 			{ kind: 'paragraph', leadingTrivia: '\n', raw: 'c\n' }
 		];
-		writeContainerRaw(quote, defaultGrammarView);
+		writeContainerRaw(quote, fixtureGrammar);
 		expect(quote.raw).toBe('> a\n>\n> c\n');
 	});
 
@@ -337,7 +341,7 @@ describe('named rows', () => {
 			{ kind: 'paragraph', leadingTrivia: '', raw: 'a\n' },
 			{ kind: 'paragraph', leadingTrivia: '\n', raw: 'b\n' }
 		];
-		writeContainerRaw(quote, defaultGrammarView);
+		writeContainerRaw(quote, fixtureGrammar);
 		expect(quote.raw).toBe('> a\n>\n> b\n');
 	});
 });

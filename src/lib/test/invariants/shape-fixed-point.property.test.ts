@@ -3,7 +3,7 @@ import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { isBlankParagraph, parse } from '#lib/core/parser.js';
+import { isBlankParagraph } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { mergeWithNext, splitNode } from '#lib/tree-operations/index.js';
 import { isMergeEligible } from '#lib/schema/merge-rules.js';
@@ -17,9 +17,6 @@ import {
 	arbRespelledPluginContainerDoc,
 	freshOrFixedSeed
 } from './arbitraries';
-import { installPlugins } from '#lib';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
 import {
 	displayLength,
 	documentLineEnding,
@@ -38,10 +35,16 @@ import { blockNodeAt, documentBody } from '#lib/tree-operations/node-primitives.
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { rebuildUnsharedChain } from '#lib/tree-operations/chain-rebuild.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { fixtureReading } from '../harness/fixture-grammar';
+import {
+	useFixturePlugins,
+	fixtureGrammar,
+	parseFixture as parse
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 // An edit on a loaded document leaves a tree that reloads to the same block shape (G2.13), which
 // byte round-trip cannot see: bytes can survive exactly while a block disappears.
@@ -102,7 +105,7 @@ function applyGesture(doc: Document, gesture: Gesture, mode: PresentationMode | 
 			// The content-write path does carry the suffix (`block-edit.updateBlockContent`).
 			settled(
 				doc,
-				() => updateNodeContent(doc, at, node.raw, defaultGrammarView, createSharingState()).change
+				() => updateNodeContent(doc, at, node.raw, fixtureGrammar, createSharingState()).change
 			);
 			return;
 	}
@@ -117,7 +120,7 @@ function applyFill(doc: Document, at: number): void {
 	const text = 'x' + trailingLineEnding(doc.children[target].raw, documentLineEnding(doc));
 	settled(
 		doc,
-		() => updateNodeContent(doc, target, text, defaultGrammarView, createSharingState()).change
+		() => updateNodeContent(doc, target, text, fixtureGrammar, createSharingState()).change
 	);
 }
 
@@ -178,7 +181,7 @@ function writeLeaf(doc: Document, { holder, index, chain }: LeafSlot, text: stri
 	if (holder === doc)
 		settled(
 			doc,
-			() => updateNodeContent(doc, index, text, defaultGrammarView, createSharingState()).change
+			() => updateNodeContent(doc, index, text, fixtureGrammar, createSharingState()).change
 		);
 	else {
 		const owner = holder as CstNode;
@@ -186,12 +189,12 @@ function writeLeaf(doc: Document, { holder, index, chain }: LeafSlot, text: stri
 			{ children, owner, lineEnding: documentLineEnding(doc) },
 			index,
 			text,
-			defaultGrammarView,
+			fixtureGrammar,
 			createSharingState()
 		);
 	}
 	// The rebuild typing runs, which recomputes the blank line a changed opener line needs above it.
-	rebuildUnsharedChain(doc, chain, createSharingState(), null, defaultGrammarView);
+	rebuildUnsharedChain(doc, chain, createSharingState(), null, fixtureGrammar);
 }
 
 /** Every non-blank prose leaf's path, at any depth. */
@@ -221,7 +224,7 @@ function keystrokeMovesOneLine(source: string, pick: number, offset: number): vo
 		leaf.at(-1)!,
 		raw.slice(0, at) + 'Q' + raw.slice(at),
 		'authored',
-		defaultGrammarView
+		fixtureGrammar
 	);
 	const before = splitLines(serialize(deps.doc)).map((line) => line.raw);
 	createUndoController(deps).typeLeaf(docPathFrom(leaf), write, at);
@@ -411,7 +414,7 @@ describe('G2.13 shape fixed point across load → edit → reload', () => {
 	// G2.16. Miss-analysis: the property drew core kinds only, so the bundled alert and footnote
 	// respelled every body line per edit with no row to see it.
 	it('a keystroke in a bundled strip container changes only the line it types on', () => {
-		installPlugins([registeredAdmonitions(), registeredFootnotes()]);
+		useFixturePlugins([admonitions, footnotes]);
 		fc.assert(
 			fc.property(arbRespelledPluginContainerDoc, fc.nat(), fc.nat(), keystrokeMovesOneLine),
 			PARAMS

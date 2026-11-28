@@ -6,7 +6,7 @@ import { registerBuiltInDescriptors } from '#lib/schema/built-in-descriptors.js'
 // The reset `resetPluginPlatformForTests` runs, imported bare: the testing barrel would load the
 // modules a test file mocks before its `vi.mock` could apply.
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
-import { setListedGrammar } from '#lib/test/harness/fixture-list.js';
+import { setListed } from '#lib/test/harness/fixture-list.js';
 
 registerBuiltInDescriptors();
 
@@ -14,5 +14,5 @@ registerBuiltInDescriptors();
 // `beforeAll` is gone for every test alike, and a failed teardown hook cannot leak into the next.
 beforeEach(() => {
 	__resetSchemaRegistriesForTests();
-	setListedGrammar(null);
+	setListed(null);
 });

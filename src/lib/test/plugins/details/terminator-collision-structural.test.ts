@@ -1,20 +1,20 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse, serialize } from '#lib';
+import { serialize } from '#lib';
 import { checkOpaqueStaleRaw } from '#lib/invariants/node-shape.js';
-import { registerDetailsPageWide } from '#lib/test/harness/registered-details.js';
 import { mergeWithNext, splitNode } from '#lib/tree-operations/node-ops.js';
 import { deleteRange } from '#lib/test/harness/range-delete.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { fixtureReading, fixtureGrammar } from '../../harness/fixture-grammar';
 import { mergePrevSettled } from '#lib/test/harness/settle-funnel.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 // The structural paths into the same `</details>` escape: they write the body themselves,
 // with no per-block commit to apply the rule.
 
 beforeEach(() => {
-	registerDetailsPageWide();
+	useFixturePlugins([details]);
 });
 
 // Enter is the second way into the body: the split can leave a tag alone on its line that the
@@ -77,7 +77,7 @@ describe('details terminator escape at the cross-block entry points', () => {
 
 		deleteRange(doc, { path: [0, 1], offset: 6 }, { path: [0, 2], offset: 2 });
 
-		expect(parse(serialize(doc)).children.map((c) => c.kind)).toEqual(['details']);
+		expect(parse(serialize(doc)).children.map((c) => c.kind)).toEqual(['details/details']);
 		expect(checkOpaqueStaleRaw(doc.children[0], fixtureGrammar)).toBeNull();
 	});
 
@@ -86,7 +86,7 @@ describe('details terminator escape at the cross-block entry points', () => {
 
 		deleteRange(doc, { path: [0, 1], offset: 0 }, { path: [0, 1], offset: 2 });
 
-		expect(parse(serialize(doc)).children.map((c) => c.kind)).toEqual(['details']);
+		expect(parse(serialize(doc)).children.map((c) => c.kind)).toEqual(['details/details']);
 		expect(checkOpaqueStaleRaw(doc.children[0], fixtureGrammar)).toBeNull();
 	});
 });
@@ -101,7 +101,7 @@ describe('details terminator escape at the join entry points', () => {
 		const doc = parse(SPLIT_TAG);
 		const details = doc.children[0];
 		join({ children: details.children!, owner: details, lineEnding: '\n' });
-		writeContainerRaw(details, defaultGrammarView);
+		writeContainerRaw(details, fixtureGrammar);
 		return { doc, details };
 	};
 
@@ -118,7 +118,7 @@ describe('details terminator escape at the join entry points', () => {
 		const { doc, details } = joinInBody(join);
 
 		expect(details.children?.map((c) => c.raw)).toEqual(['T\n', '&lt;/details>\n']);
-		expect(parse(serialize(doc)).children.map((c) => c.kind)).toEqual(['details']);
+		expect(parse(serialize(doc)).children.map((c) => c.kind)).toEqual(['details/details']);
 		expect(checkOpaqueStaleRaw(details, fixtureGrammar)).toBeNull();
 	});
 });

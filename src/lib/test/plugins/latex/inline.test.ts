@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, it, expect } from 'vitest';
-import { installPlugins, parse, serialize, parseInline, type CstNode, type InlineNode } from '#lib';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
+import { serialize, parseInline, type CstNode, type InlineNode } from '#lib';
 import { computeInlineContent } from '#lib/core/inline/index.js';
 import { listGrammar } from '#lib/schema/own-syntax.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 import { buildCoreInlineWidget, getInlineWidgetEditing } from '#lib/core/inline/inline-widgets.js';
 import { latex } from '#packages/latex/src/index.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 const MATH = 'latex/math';
 const isMath = (n: InlineNode) => n.kind === MATH;
@@ -128,7 +129,7 @@ describe('inline math round-trip', () => {
 // A directive's prose reaches the same recognizer a top-level paragraph does, so both agree.
 describe('a directive container reaches the same recognizer', () => {
 	beforeEach(() => {
-		installPlugins([registeredAdmonitions()]);
+		useFixturePlugins([admonitions]);
 	});
 
 	const PROSE = 'One part in $10^5$ here.\n';

@@ -5,7 +5,6 @@
 // order equals the coverage order.
 import { describe, it, expect, beforeEach } from 'vitest';
 import fc from 'fast-check';
-import { parse } from '../../core/parser';
 import type { CstNode, Document } from '../../core/nodes';
 import { CURSOR_END, CURSOR_EXACT_START, CURSOR_START } from '../../block-component';
 import { displayLength } from '../../core/lines';
@@ -29,11 +28,12 @@ import { leafAtByte } from '../../tree-operations/container-offsets';
 import { wholeBlocksRemovalOf } from '../../range-edit/edit-range';
 import { rangeHost } from '../../range-edit/host';
 import { documentLayout } from '../../range-edit/layout';
-import { kitReading } from '../../testing/kit-reading';
+
 import { blockFacts } from '../../schema/block-facts';
 import { registerChromePluginsForTests } from './chrome-plugins';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
+import { fixtureReading, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** Block immediately after `path` in doc order (children before siblings), else null. */
 function nextPath(doc: Document, path: number[]): number[] | null {
@@ -80,7 +80,7 @@ type Block =
 	| { t: 'quote'; kids: Block[] }
 	| { t: 'list'; items: Block[][] }
 	| { t: 'table'; rows: number; cols: number; emptyCell: boolean }
-	| { t: 'details'; open: boolean; summary: string; kids: Block[] };
+	| { t: 'details/details'; open: boolean; summary: string; kids: Block[] };
 
 const WORDS = ['alpha', 'é', '😀x', 'é', 'Ω beta', '**b**'];
 const arbPara = fc
@@ -112,7 +112,7 @@ const { block: arbBlock } = fc.letrec<{ block: Block; kids: Block[] }>((tie) => 
 				fc.constantFrom('T', ''),
 				fc.oneof(tie('kids'), fc.constant<Block[]>([]))
 			)
-			.map(([open, summary, kids]): Block => ({ t: 'details', open, summary, kids }))
+			.map(([open, summary, kids]): Block => ({ t: 'details/details', open, summary, kids }))
 	),
 	kids: fc.array(tie('block'), { minLength: 1, maxLength: 3 })
 }));
@@ -140,7 +140,7 @@ function linesOf(b: Block): string[] {
 			const body = Array.from({ length: b.rows }, (_, r) => row((c) => cell(r, c)));
 			return [row((c) => `h${c}`), row(() => '-'), ...body];
 		}
-		case 'details': {
+		case 'details/details': {
 			const body = b.kids.length > 0 ? ['', ...stack(b.kids), ''] : [];
 			const head = [b.open ? '<details open>' : '<details>', `<summary>${b.summary}</summary>`];
 			return [...head, ...body, '</details>'];
@@ -157,7 +157,7 @@ function sourceOf({ blocks, eol }: { blocks: Block[]; eol: string }): string {
 }
 
 function openAll(b: Block): Block {
-	if (b.t === 'details') return { ...b, open: true, kids: b.kids.map(openAll) };
+	if (b.t === 'details/details') return { ...b, open: true, kids: b.kids.map(openAll) };
 	if (b.t === 'quote') return { ...b, kids: b.kids.map(openAll) };
 	if (b.t === 'list') return { ...b, items: b.items.map((item) => item.map(openAll)) };
 	return b;
@@ -234,10 +234,10 @@ describe('caret-reachable order', () => {
 					const node = nodeAt(doc, p) as CstNode;
 					const parent = nodeAt(doc, p.slice(0, -1));
 					return (
-						node.kind === 'details' &&
+						node.kind === 'details/details' &&
 						parent !== null &&
 						isBlockNode(parent) &&
-						parent.kind === 'details' &&
+						parent.kind === 'details/details' &&
 						isCollapsedContainer(node) === want &&
 						isCollapsedContainer(parent) !== want
 					);
@@ -264,10 +264,10 @@ describe('caret-reachable order', () => {
 					isBlockNode(parent) &&
 					parent.kind === kind
 			);
-		expect(nodes.some(({ node }) => node.kind === 'details' && node.children?.length === 1)).toBe(
-			true
-		);
-		expect(emptyLeafUnder('details')).toBe(true);
+		expect(
+			nodes.some(({ node }) => node.kind === 'details/details' && node.children?.length === 1)
+		).toBe(true);
+		expect(emptyLeafUnder('details/details')).toBe(true);
 		expect(emptyLeafUnder('blockquote')).toBe(true);
 		expect(emptyLeafUnder('tableRow')).toBe(true);
 	});
@@ -308,7 +308,7 @@ describe('caret-reachable order', () => {
 				const doc = parse(source);
 				const laid = measured(doc);
 				const layout = documentLayout(laid);
-				const host = rangeHost(kitReading(), { source, measured: laid, layout });
+				const host = rangeHost(fixtureReading(), { source, measured: laid, layout });
 				const leaves = caretWalks(doc).forward;
 				for (const path of allPaths(doc).filter(
 					(p) => !inGrid(doc, p) && mountedReachable(doc, p)

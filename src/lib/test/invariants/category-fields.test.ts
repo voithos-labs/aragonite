@@ -1,11 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import { checkCategoryFields } from '../../invariants/node-shape';
 import { checkMergeRoleVocabulary } from '../../invariants/registry';
 import { MERGE_ROLES, isKnownMergeRole } from '../../schema/block-kind-descriptor';
-import { parse } from '../../core/parser';
 import { ALL_BLOCK_KINDS, type CstNode } from '../../core/nodes';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 function leaf(source: string): CstNode {
 	return parse(source).children[0];
@@ -14,7 +13,7 @@ function leaf(source: string): CstNode {
 // The only kinds that legally carry a non-empty `innerPrefix` are wrapped containers, and every
 // one of them ships as a plugin.
 beforeEach(() => {
-	installPlugins([registeredAdmonitions()]);
+	useFixturePlugins([admonitions]);
 });
 
 describe('checkCategoryFields (G1.5)', () => {

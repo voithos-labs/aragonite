@@ -1,11 +1,7 @@
 // Miss-analysis: no kit cell reached a childless container whose body lives in metadata.
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { describe, it, expect, beforeEach } from 'vitest';
-import {
-	augmentBlockKind,
-	getPluginMetadata,
-	setPluginMetadata
-} from '#lib/plugin.js';
+import { augmentBlockKind, getPluginMetadata, setPluginMetadata } from '#lib/plugin.js';
 import { runContainerConformance, type ContainerConformanceProfile } from '#lib/testing.js';
 import {
 	registerMermaidKind,

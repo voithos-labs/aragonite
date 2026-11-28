@@ -3,13 +3,12 @@
 // Miss-analysis: the escape was tested on typing, joins and pastes, never on a replace a
 // container's own Backspace makes in its parent.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse, serialize } from '#lib';
+import { serialize } from '#lib';
 import type { CstNode } from '#lib/core/nodes.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createContainerEditActions } from '#lib/editor-actions/container-edit.js';
 import { createStandardNestedActions } from '#lib/editor-actions/nested/nested-actions.js';
 import { createBlockListState } from '#lib/block-lists/block-list-state.svelte.js';
-import { registerDetailsPageWide } from '#lib/test/harness/registered-details.js';
 import {
 	makeEditorActionsDeps,
 	makeNestedActionsDeps,
@@ -17,9 +16,11 @@ import {
 	makeStubFocus
 } from '#lib/test/harness/editor-actions.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 beforeEach(() => {
-	registerDetailsPageWide();
+	useFixturePlugins([details]);
 });
 
 /** The container at body index `inner` of the details block, whose parent is the details body. */
@@ -63,7 +64,7 @@ describe('Backspace at the start of a container holding a closing tag, inside de
 		expect(serialize(h.doc)).toBe(
 			'<details>\n<summary>T</summary>\n\n&lt;/details>\n\n</details>\n'
 		);
-		expect(parse(serialize(h.doc)).children.map((c) => c.kind)).toEqual(['details']);
+		expect(parse(serialize(h.doc)).children.map((c) => c.kind)).toEqual(['details/details']);
 		expect(describeConvergence(h.doc)).toBeNull();
 	});
 });

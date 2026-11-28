@@ -1,12 +1,12 @@
 // Miss-analysis: every re-read test compared metadata by value, so none noticed a re-read that
 // replaced an unchanged object and re-ran everything reading it.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins, parse } from '#lib';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import { adoptParsedMetadata } from '#lib/schema/container-raw.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 beforeEach(() => {
-	installPlugins([registeredAdmonitions()]);
+	useFixturePlugins([admonitions]);
 });
 
 describe('adoptParsedMetadata', () => {

@@ -1,10 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { installPlugins } from '#lib';
-import { parse } from '#lib/core/parser.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import { serialize } from '#lib/core/serializer.js';
 import { makeNestedHarness, makeTopHarness } from '#lib/test/harness/editor-actions.js';
 import { expectParseConverged } from '#lib/test/harness/parse-converged.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 // Emptying a block through the bundles a consumer holds: the typing write sends
 // the block's own line ending when its text goes empty, so emptying is an ordinary content commit.
@@ -51,7 +50,7 @@ describe('emptying a block inside a container', () => {
 	// A body parsed after its container's opener line has a line above its first block, which
 	// stripping `innerPrefix` takes: the run still needs one, though the block sits at index 0.
 	it('keeps the line a wrapped body head still must supply its opener', async () => {
-		installPlugins([registeredAdmonitions()]);
+		useFixturePlugins([admonitions]);
 		const h = makeNestedHarness(parse('> [!NOTE]\n> one\n>\n> two\n').children, { index: 0 });
 
 		await h.bundle.blockEdit.updateBlockContent(0, '\n', 'authored', 'join-typing', 1);

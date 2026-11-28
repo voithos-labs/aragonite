@@ -1,8 +1,7 @@
 // Miss-analysis: every escalation test checked the bytes of one bare rebuild and never edited the
 // block again, so no test compared a live session with a reload of the escalated bytes.
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { installPlugins, serialize } from '#lib';
+import { serialize } from '#lib';
 import {
 	declarePluginKind,
 	documentLineEnding,
@@ -18,11 +17,12 @@ import {
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createSearchReplace } from '#lib/editor-actions/search-replace.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { makeTopHarness, type TopHarness } from '#lib/test/harness/editor-actions.js';
 import { scanCompiled } from '#lib/test/harness/search-replace.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 // ── A third-party kind following the guide's "Code in metadata" recipe ──────
 
@@ -104,7 +104,7 @@ const typeInBody =
 	(h) => {
 		const owner = h.deps.doc.children[0];
 		const body = { children: owner.children!, owner, lineEnding: documentLineEnding(h.deps.doc) };
-		const write = legalizeWrite(body, index, raw, 'authored', defaultGrammarView);
+		const write = legalizeWrite(body, index, raw, 'authored', fixtureGrammar);
 		const typing = h.controller;
 		expect(typing.typeLeaf(docPathFrom([0, index]), write, 0).wrote).toBe(true);
 	};
@@ -173,7 +173,7 @@ const ROWS: Row[] = [
 
 describe('an edit after a lengthened fence gives the bytes a reload would (#640)', () => {
 	beforeEach(() => {
-		installPlugins([registeredAdmonitions()]);
+		useFixturePlugins([admonitions]);
 		registerMermaidKind(testView());
 		registerSketchKind();
 	});

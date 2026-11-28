@@ -125,8 +125,7 @@ const ALLOWLIST: Record<string, Exemption> = {
 			'#lib/invariants/node-shape.js',
 			'#lib/tree-operations/node-ops.js',
 			'#lib/tree-operations/sharing.js',
-			'#lib/schema/container-writer.js',
-			'#lib/schema/editor-grammar.js'
+			'#lib/schema/container-writer.js'
 		],
 		reason:
 			'nothing published splits or joins a parsed document or writes a container alone, and no ' +

@@ -4,10 +4,7 @@
 // never reaches it, since it writes no opener line and a mark moves no line. Either way the tree is
 // the one a reload reads.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { installPlugins } from '#lib';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createSearchReplace } from '#lib/editor-actions/search-replace.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
@@ -20,6 +17,8 @@ import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { mountCase, placeRange } from '#lib/test/range-laws/gestures.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 beforeAll(installLayoutStubs);
 afterEach(async () => {
@@ -28,7 +27,7 @@ afterEach(async () => {
 });
 
 describe('a replace that dissolves a container', () => {
-	beforeEach(() => installPlugins([registeredAdmonitions()]));
+	beforeEach(() => useFixturePlugins([admonitions]));
 
 	it.each([
 		{

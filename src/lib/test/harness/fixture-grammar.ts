@@ -8,8 +8,9 @@ import { parse, type ParseScope } from '#lib/core/parser.js';
 import { type GrammarView } from '#lib/schema/block-openers.js';
 import { defaultGrammarView, type EditorGrammar } from '#lib/schema/editor-grammar.js';
 import { listGrammar } from '#lib/schema/own-syntax.js';
-import { listedGrammar, setListedGrammar } from '#lib/test/harness/fixture-list.js';
+import { listedGrammar, listedPlugins, setListed } from '#lib/test/harness/fixture-list.js';
 import type { PluginList } from '#lib/schema/plugin-unit.js';
+import type { PluginActivation } from '#lib/schema/plugin-activation.js';
 import type { Reading } from '#lib/schema/reading.js';
 import type { ChildSlot } from '#lib/tree-operations/list/task-paragraph.js';
 import type { NodeView } from '#lib/core/node-views.js';
@@ -20,13 +21,14 @@ import { hidesDelimitersAtCaret, type PresentationMode } from '#lib/presentation
 
 const current = (): EditorGrammar => listedGrammar() ?? defaultGrammarView;
 
-/** Has the fixture editor run `plugins` for the current test, as an editor listing them would; the
- *  setup file's reset clears the list before the next test. */
+/** Adds `plugins` to the list the fixture editor runs for the current test, read as an editor
+ *  listing them would; the setup file's reset clears the list before the next test. */
 export function useFixturePlugins(plugins: PluginList): EditorGrammar {
-	const { grammar } = listGrammar(plugins, ({ cause }) => {
+	const all = [...listedPlugins(), ...plugins.filter((p) => !listedPlugins().includes(p))];
+	const { grammar } = listGrammar(all, ({ cause }) => {
 		throw cause;
 	});
-	setListedGrammar(grammar);
+	setListed({ plugins: all, grammar });
 	return grammar;
 }
 
@@ -47,6 +49,17 @@ export const fixtureGrammar: EditorGrammar = {
 	blockView: (kind) => current().blockView(kind),
 	descriptor: (kind) => current().descriptor(kind),
 	tryDescriptor: (kind) => current().tryDescriptor(kind)
+};
+
+/** The fixture editor's activation, following the current test's list at each read. */
+export const fixtureActivation: PluginActivation = {
+	isActive: (name) => current().activation.isActive(name),
+	get generation() {
+		return current().activation.generation;
+	},
+	get contributions() {
+		return current().activation.contributions;
+	}
 };
 
 /** `parse` with the fixture editor's grammar unless `options` names another. */

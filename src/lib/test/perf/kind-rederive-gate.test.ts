@@ -3,9 +3,6 @@
 // container's metadata may have (any outer line but a title row's). That keeps a keystroke off
 // the container-size axis: typing into a list's first item or a directive's title parses nothing.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { parse } from '#lib/core/parser.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { ensureUnsharedPath } from '#lib/tree-operations/unshare.js';
 import { rebuildUnsharedChain } from '#lib/tree-operations/chain-rebuild.js';
@@ -15,7 +12,6 @@ import {
 	perfSnapshot,
 	resetPerfInstruments
 } from '#lib/perf/instruments.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { documentLineEnding } from '#lib/core/lines.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
@@ -34,6 +30,12 @@ import {
 } from '#lib/plugin.js';
 import { describeConvergence } from '#lib/testing/parse-convergence.js';
 import { testContainer } from '#lib/test/harness/test-kinds.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 // ── A fence that prints its body's size on the opener line ──────────────────
 // `==[5] Title` … `==[end Title]`: a body keystroke moves only the opener, and the size in
@@ -98,7 +100,7 @@ function typeInto(source: string, leafPath: number[], count: number): void {
 		text += 'x';
 		const chain = ensureUnsharedPath(doc, leafPath, sharing);
 		chain[chain.length - 1].raw = `${text}\n`;
-		rebuildUnsharedChain(doc, chain, sharing, null, defaultGrammarView);
+		rebuildUnsharedChain(doc, chain, sharing, null, fixtureGrammar);
 	}
 }
 
@@ -110,7 +112,7 @@ function typeInPlace(source: string, index: number, raws: string[]): Document {
 	for (const raw of raws) {
 		const owner = deps.doc.children[0];
 		const body = { children: owner.children!, owner, lineEnding: documentLineEnding(deps.doc) };
-		const write = legalizeWrite(body, index, raw, 'authored', defaultGrammarView);
+		const write = legalizeWrite(body, index, raw, 'authored', fixtureGrammar);
 		expect(typing.typeLeaf(docPathFrom([0, index]), write, 0).wrote).toBe(true);
 	}
 	return deps.doc;
@@ -123,7 +125,7 @@ const growing = (base: string, count: number): string[] =>
 const reparses = () => perfSnapshot().containerKindReparses;
 
 beforeEach(() => {
-	installPlugins([registeredAdmonitions()]);
+	useFixturePlugins([admonitions]);
 	registerTally('tally', false);
 	registerTally('titled-tally', true);
 });
@@ -202,7 +204,7 @@ describe('container kind re-derivation gate', () => {
 		const doc = typeInPlace(source, index, [raw]);
 
 		expect(reparses()).toBe(1);
-		expect(describeConvergence(doc, defaultGrammarView)).toBeNull();
+		expect(describeConvergence(doc, fixtureGrammar)).toBeNull();
 	});
 
 	// Only the keystroke that closes the marker changes the answer. The trailing `x` keeps one
@@ -215,10 +217,10 @@ describe('container kind re-derivation gate', () => {
 			text += char;
 			const chain = ensureUnsharedPath(doc, [0, 0], sharing);
 			chain[chain.length - 1].raw = `${text}\n`;
-			rebuildUnsharedChain(doc, chain, sharing, null, defaultGrammarView);
+			rebuildUnsharedChain(doc, chain, sharing, null, fixtureGrammar);
 		}
 
-		expect(doc.children[0].kind).toBe('githubAlert');
+		expect(doc.children[0].kind).toBe('admonitions/alert');
 		expect(reparses()).toBe(1);
 	});
 });

@@ -6,7 +6,6 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { setPluginMetadata, type CstNode } from '#lib/core/nodes.js';
 import { createNestedBlockEdit } from '#lib/editor-actions/nested/nested-block-edit.js';
 import type { NestedActionsDeps } from '#lib/editor-actions/nested/nested-actions.js';
-import { registerDetailsPageWide, DETAILS } from '#lib/test/harness/registered-details.js';
 import {
 	makeBlockListState,
 	makeCaretMemory,
@@ -17,10 +16,13 @@ import {
 import { fixtureReading } from '../../harness/fixture-grammar';
 import { testChromeContainer } from '#lib/test/harness/test-kinds.js';
 import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
+import { DETAILS } from '#lib/test/support/details-grammar.js';
 
 let titled: ReturnType<typeof testChromeContainer>;
 beforeEach(() => {
-	registerDetailsPageWide();
+	useFixturePlugins([details]);
 	titled = testChromeContainer('nested-edit-titled');
 });
 

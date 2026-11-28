@@ -1,14 +1,16 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { Document } from '#lib/core/nodes.js';
-import { registerFootnoteDefinition } from '#lib/test/harness/registered-footnotes.js';
 import { describeConvergence } from '../harness/parse-converged';
 import { fixtureReading } from '../harness/fixture-grammar';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
-import { testView } from '#lib/test/harness/test-view.js';
 import { mergePrevSettled, deleteSettled } from '#lib/test/harness/settle-funnel.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 // Backspace on an emptied middle block collapses its line on the merge route as on the delete
 // route, whatever kind of block follows it.
@@ -37,7 +39,7 @@ function collapsed(tail: string, op: (doc: Document) => void): Document {
 
 describe('an emptied middle block takes its own blank line with it', () => {
 	beforeEach(() => {
-		registerFootnoteDefinition(testView());
+		useFixturePlugins([footnotes]);
 	});
 
 	describe.each(TAILS)('above / blank / %s', (_name, tail) => {
@@ -56,7 +58,7 @@ describe('an emptied middle block takes its own blank line with it', () => {
 				mergePrevSettled(d, 1, createSharingState(), fixtureReading());
 			});
 			const deleted = collapsed(tail, (d) =>
-				deleteSettled(d, 1, defaultGrammarView, createSharingState())
+				deleteSettled(d, 1, fixtureGrammar, createSharingState())
 			);
 
 			expect(serialize(deleted)).toBe(serialize(merged));

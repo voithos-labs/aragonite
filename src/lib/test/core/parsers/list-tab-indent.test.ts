@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { CstNode } from '#lib/core/nodes.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 // A tab in a body's indentation counts to the next multiple of four columns, as CommonMark
 // expands it (expectations checked against commonmark.js). The document keeps its tab; a child
@@ -11,7 +10,7 @@ import type { CstNode } from '#lib/core/nodes.js';
 // Miss-analysis (GH #437): no case put a tab where counting it as one space gives another answer.
 
 beforeEach(() => {
-	installPlugins([registeredFootnotes()]);
+	useFixturePlugins([footnotes]);
 });
 
 const kinds = (nodes: readonly CstNode[] | undefined) => (nodes ?? []).map((n) => n.kind);

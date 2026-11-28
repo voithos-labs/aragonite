@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '../../core/parser';
 import { cellPoint, type SelectionPoint } from '../../selection/primitives';
 import { coverRange, rangeCoverage } from '../../selection/range-coverage';
 import { registerChromePluginsForTests } from './chrome-plugins';
 import { takeDevWarns } from '../support/warn-gate';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 // What a range covers is read once; these rows pin the answer every reader then shares.
 

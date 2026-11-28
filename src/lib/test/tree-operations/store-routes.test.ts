@@ -5,9 +5,6 @@
 // paragraph's store instead of its own passed every suite.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import TextEditableBlock from '#lib/components/blocks/text/TextEditableBlock.svelte';
-import { installPlugins } from '#lib';
-import { registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import type { CstNode } from '#lib/core/nodes.js';
@@ -55,6 +52,8 @@ import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { deleteRange } from '#lib/test/harness/range-delete.js';
 import { copyRange, editRange, removalOf } from '#lib/range-edit/edit-range.js';
 import { rangeHost } from '#lib/range-edit/host.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 // While `TOP.on`, every store the source makes is a lone top-level paragraph's instead of its own.
 const TOP = vi.hoisted(() => ({ on: false }));
@@ -79,7 +78,7 @@ beforeAll(() => {
 beforeEach(() => {
 	// The caret-edge keys read the mode off the nearest root that names one.
 	document.body.dataset.presentation = 'live';
-	installPlugins([registeredFootnotes()]);
+	useFixturePlugins([footnotes]);
 	registerCalloutForTests();
 });
 afterEach(() => {

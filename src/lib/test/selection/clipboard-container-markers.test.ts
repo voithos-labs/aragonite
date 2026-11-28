@@ -4,21 +4,21 @@
 // range ending inside a quote, or starting in a list item's second paragraph, was never copied.
 import { describe, it, expect, beforeEach } from 'vitest';
 import fc from 'fast-check';
-import { installPlugins, parse } from '#lib';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { copiedText } from '#lib/test/harness/copied-text.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
 import { displayLength } from '#lib/core/lines.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { registeredDetails } from '#lib/test/harness/registered-details.js';
-import { registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 // Source mode, where a copied range carries its bytes as they stand.
 const SOURCE_READING = fixtureReading({}, 'source');
 
 beforeEach(() => {
-	installPlugins([registeredAdmonitions(), registeredDetails(), registeredFootnotes()]);
+	useFixturePlugins([admonitions, details, footnotes]);
 });
 
 const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });

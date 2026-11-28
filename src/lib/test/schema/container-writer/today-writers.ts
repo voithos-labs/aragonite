@@ -254,12 +254,12 @@ function rebuildDetailsRaw(node: CstNode): void {
 
 const WRITERS: Record<string, Writer> = {
 	blockquote: rebuildBlockquoteRaw,
-	githubAlert: rebuildGithubAlertRaw,
+	'admonitions/alert': rebuildGithubAlertRaw,
 	listItem: rebuildListItemRaw,
-	'footnote-def': rebuildFootnoteDefRaw,
+	'footnotes/definition': rebuildFootnoteDefRaw,
 	directiveContainer: rebuildDirectiveContainerRaw,
-	admonition: rebuildDirectiveContainerRaw,
-	details: rebuildDetailsRaw
+	'admonitions/admonition': rebuildDirectiveContainerRaw,
+	'details/details': rebuildDetailsRaw
 };
 
 /** Today's writer for the container's kind. */
