@@ -34,8 +34,7 @@ leaves. The cross-block code addresses the survivor by path.
   offsets rather than a range whose endpoints shifted by the inserted length.
 - A multi-block selection made _while_ the import is still in progress keeps its text:
   the Markdown lands at the caret held when the paste fired, as the host answers the
-  paste it was asked about. Miss-analysis: this row pinned the opposite, the selection
-  read live at landing, until the image answer was ruled the host's own insert.
+  paste it was asked about.
 - Mirror of the above: a cross-block selection collapsed before the import lands falls
   through to the single-block path and inserts at the caret captured at paste time.
   Pinned by `test/blocks/editable/surface-clipboard.test.ts`.

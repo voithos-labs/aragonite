@@ -283,7 +283,7 @@
 	let pluginEntries = plugins?.length ? normalizePluginEntries(plugins) : undefined;
 	if (pluginEntries) installPlugins(pluginEntries.plugins);
 	// Commands reach their plugin's scoped editor, which exists once the plugin contexts below do.
-	// Shut while the editor asks a plugin for an answer mid-gesture: every call that writes answers busy.
+	// Shut while the editor asks a plugin for an answer mid-gesture: every call that writes is refused.
 	const asking = createPluginAsking();
 	const contributions = createEditorContributions({
 		asking,

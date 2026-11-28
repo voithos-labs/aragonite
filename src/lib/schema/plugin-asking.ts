@@ -2,7 +2,7 @@
  * Whether the editor is asking a plugin for an answer in the middle of a gesture: a paste
  * rewrite, a command's `when`, a caret menu's `accepts` or `rows`, a selection action's `capture`
  * or `rows`. A write from inside one lands in the middle of the gesture that asked, so while one
- * runs every call that writes answers `busy` and writes nothing (G1.262).
+ * runs every call that writes is refused and writes nothing (G1.262).
  */
 
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
