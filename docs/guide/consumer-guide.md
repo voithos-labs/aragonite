@@ -1248,7 +1248,7 @@ editor.repaint(); // ask again now
 
 `use(list)` adds or drops it later. The paint shapes and the caching rules are in the [plugin guide](plugin-guide/decorations.md#decorations).
 
-A mark's `onActivate` (the keyboard's way into a hover definition, say) has no key until you give it one. Bind the built-in command in `keybindings`, `{ chord: 'Alt+Enter', command: 'decorations.activateAtCaret' }`, or call `runCommand('decorations.activateAtCaret')` from your own UI; [Interactive marks](plugin-guide/decorations.md#interactive-marks-click-hover-and-the-keyboard) has the rest.
+A mark's `activate` (the keyboard's way into a hover definition, say) has no key until you give it one. Bind the built-in command in `keybindings`, `{ chord: 'Alt+Enter', command: 'decorations.activateAtCaret' }`, or call `run('decorations.activateAtCaret')` from your own UI; [Interactive marks](plugin-guide/decorations.md#interactive-marks-click-hover-and-the-keyboard) has the rest.
 
 ### Screen geometry
 
