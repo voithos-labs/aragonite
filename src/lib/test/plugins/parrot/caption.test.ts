@@ -3,7 +3,7 @@
 // Miss-analysis: every caption case was ASCII with one space after the marker.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { headless } from '#lib/testing.js';
-import { parrotPlugin, parrot } from '#packages/parrot/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
 import { tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import {
 	blockHostAt,
@@ -12,7 +12,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 const mountParrot = (source: string) =>
-	mountEditor({ source, plugins: [parrotPlugin()], scrollMode: 'host' });
+	mountEditor({ source, plugins: [parrot], scrollMode: 'host' });
 
 async function captionOf(source: string): Promise<string | null | undefined> {
 	const m = mountParrot(source);
@@ -26,7 +26,7 @@ async function offsetAtCaptionStart(source: string): Promise<number | undefined>
 	await m.settle();
 	const caption = m.target.querySelector<HTMLElement>('.parrot-caption')!;
 	const { left, top } = caption.getBoundingClientRect();
-	const descriptor = tryGetBlockKindDescriptor(parrot.name as never);
+	const descriptor = tryGetBlockKindDescriptor('parrot/parrot' as never);
 	return descriptor?.caretTargetAtPoint?.(blockHostAt(m, [0]), left, top)?.offset;
 }
 

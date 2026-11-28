@@ -32,7 +32,7 @@
 	import { HarnessSource } from './harness-source.svelte';
 	import { trackParityDocument } from '../../parity-documents.svelte';
 	import { slashCommands } from '@voithos-labs/aragonite-slash-commands';
-	import { localStorageWords, spellcheckPlugin } from '@voithos-labs/aragonite-spellcheck';
+	import { localStorageWords, spellcheck } from '@voithos-labs/aragonite-spellcheck';
 	import { countActionPlugin } from './count-action-plugin';
 	import { paintProbePlugin } from './paint-probe-plugin';
 
@@ -74,9 +74,9 @@
 	const spell = param('spell');
 	const spellPlugins =
 		spell === 'on'
-			? [spellcheckPlugin(localStorageWords('aragonite-harness:spelling'))]
+			? [spellcheck(localStorageWords('aragonite-harness:spelling'))]
 			: spell === 'bare'
-				? [spellcheckPlugin]
+				? [spellcheck]
 				: [];
 	// `?paint=on` lists a plugin whose `paint` a spec sets through `__test.paint`.
 	const paintPlugins = param('paint') === 'on' ? [paintProbePlugin] : [];

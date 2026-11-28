@@ -30,7 +30,7 @@ import { emoji } from '#packages/emoji/src/index.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
 import { latex } from '#packages/latex/src/index.js';
 import { mermaid } from '#packages/mermaid/src/index.js';
-import { parrotPlugin } from '#packages/parrot/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
 import { slashCommands } from '#packages/slash-commands/src/index.js';
 import { toc } from '#packages/toc/src/index.js';
 import { readSource } from './scan-source';
@@ -55,7 +55,7 @@ const contributions = createEditorContributions({
 	}
 });
 const VALUES = installPluginList(
-	[admonitions, details, footnotes, slashCommands, parrotPlugin(), latex, toc, emoji, mermaid],
+	[admonitions, details, footnotes, slashCommands, parrot, latex, toc, emoji, mermaid],
 	({ cause }) => {
 		throw cause;
 	}

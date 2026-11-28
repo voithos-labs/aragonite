@@ -9,7 +9,7 @@ import { highlightOccurrences } from '@voithos-labs/aragonite-highlight-occurren
 import { latex } from '@voithos-labs/aragonite-latex';
 import { katexRenderer } from '@voithos-labs/aragonite-latex/renderer';
 import { mermaid } from '@voithos-labs/aragonite-mermaid';
-import { parrotPlugin } from '@voithos-labs/aragonite-parrot';
+import { parrot } from '@voithos-labs/aragonite-parrot';
 import { mermaidRenderer } from '@voithos-labs/aragonite-mermaid/renderer';
 import { slashCommands } from '@voithos-labs/aragonite-slash-commands';
 import { tagMarks } from '../../examples/showcase/tag-marks';
@@ -26,7 +26,7 @@ export const DEMO_HIGHLIGHT_OCCURRENCES = highlightOccurrences;
 export const DEMO_LATEX = latex({ renderer: katexRenderer });
 export const DEMO_MERMAID = mermaid({ renderer: mermaidRenderer });
 export const DEMO_HIGHLIGHT = highlight({ renderer: highlightJs() });
-export const DEMO_PARROT = parrotPlugin();
+export const DEMO_PARROT = parrot;
 // Opt-in for a consumer; the showcase opts in, so `/` lists the blocks there.
 export const DEMO_SLASH_COMMANDS = slashCommands;
 // Tags as mark decorations over plain text, so a tag keeps every text gesture. Kept out of

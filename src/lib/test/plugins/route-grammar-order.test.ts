@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import { resetPluginPlatformForTests } from '#lib/testing.js';
 import { grammar } from '#lib/plugin.js';
-import { parrot, parrotPlugin } from '#packages/parrot/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -66,11 +66,11 @@ describe('an editor running the harness memo and the parrot', () => {
 		resetPluginPlatformForTests();
 		const m = mountEditor({
 			source: '%%parrot party responsibly\n\n%% memo text\n',
-			plugins: [memoPlugin, parrotPlugin()]
+			plugins: [memoPlugin, parrot]
 		});
 		await m.settle();
 		expect([m.instance.getBlockKindAt([0]), m.instance.getBlockKindAt([1])]).toEqual([
-			parrot.name,
+			'parrot/parrot',
 			'memo/memo'
 		]);
 	});

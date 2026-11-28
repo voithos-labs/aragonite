@@ -2,7 +2,7 @@
 // The spell check's waves in a mounted editor: a mark over each misspelled word of prose, painted
 // again when an answer lands late or the dictionary's words change, in every editor sharing it.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { spellcheckPlugin } from '#packages/spellcheck/src/index.js';
+import { spellcheck } from '#packages/spellcheck/src/index.js';
 import type { Dictionary } from '#packages/spellcheck/src/dictionary.js';
 import {
 	destroyMountedEditors,
@@ -38,7 +38,7 @@ function dictionary(late = false) {
 }
 
 async function mounted(source: string, dict: Dictionary): Promise<MountedEditor> {
-	const m = mountEditor({ source, plugins: [spellcheckPlugin({ dictionary: dict })] });
+	const m = mountEditor({ source, plugins: [spellcheck({ dictionary: dict })] });
 	await m.settle();
 	return m;
 }

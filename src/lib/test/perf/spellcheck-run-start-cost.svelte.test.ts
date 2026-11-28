@@ -6,7 +6,7 @@
 // whether the plugin's own reads were part of it. Blocks built counted no `doc.walk()` past the
 // first either, since a node's block is built once.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { spellcheckPlugin } from '#packages/spellcheck/src/index.js';
+import { spellcheck } from '#packages/spellcheck/src/index.js';
 import type { Dictionary } from '#packages/spellcheck/src/dictionary.js';
 import {
 	disablePerfInstruments,
@@ -33,7 +33,7 @@ const dictionary: Dictionary = { check: () => true, suggest: () => [] };
 /** What the first key of a run in block 3 costs, a run in block 1 typed before it. */
 async function runStartCost(n: number) {
 	const source = Array.from({ length: n }, (_, i) => `line ${i}\n`).join('\n');
-	const m = mountEditor({ source, plugins: [spellcheckPlugin({ dictionary })] });
+	const m = mountEditor({ source, plugins: [spellcheck({ dictionary })] });
 	await m.settle();
 	typeInto(surfaceAt(m, [1]), 'line 1x');
 	await m.settle();

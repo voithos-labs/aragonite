@@ -319,9 +319,20 @@
 
 	// The one place the prose surfaces' `spellcheck` attribute is decided: the host's prop, off
 	// while a running plugin checks spelling itself.
-	const browserSpellcheck = $derived(
-		spellcheck && !units.some((unit) => unit.contribution.checksSpelling)
-	);
+	const browserSpellcheck = $derived.by(() => {
+		if (devChecksOn) warnSpellcheckOption(spellcheck);
+		return spellcheck && !units.some((unit) => unit.contribution.checksSpelling);
+	});
+	let spellcheckWarned = false;
+	// `{ spellcheck }` shorthand in a plain-JS host hands the option the plugin, which reads as on.
+	function warnSpellcheckOption(value: unknown): void {
+		if (typeof value === 'boolean' || spellcheckWarned) return;
+		spellcheckWarned = true;
+		devWarn(
+			'spellcheck-option',
+			'the spellcheck option takes true or false; list the spellcheck plugin in `plugins` instead'
+		);
+	}
 
 	// Compiled again when `use` changes the list: an entry naming a block type or a command by value
 	// reads its qualified name once the editor runs its plugin.

@@ -13,7 +13,7 @@ import {
 import { VIEW_TEXT_ATTR } from '#lib/caret/block-content-selector.js';
 import { definePlugin, lineBlock, type TextDrawContext } from '#lib/plugin.js';
 import type { LineBlockSpec } from '#lib/schema/block-shapes.js';
-import { parrotPlugin } from '#packages/parrot/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
 
 beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);
@@ -129,7 +129,7 @@ describe('a line block with no draw', () => {
 
 describe('the bundled parrot’s open source', () => {
 	it('draws its marker dimmed before its caption', async () => {
-		const editor = mountEditor({ source: '%%parrot party on\n', plugins: [parrotPlugin()] });
+		const editor = mountEditor({ source: '%%parrot party on\n', plugins: [parrot] });
 		await editor.settle();
 		(editor.instance as unknown as Seam).__test.getBlockComponent([0]).focus(9);
 		await editor.settle();

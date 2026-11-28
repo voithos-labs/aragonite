@@ -835,9 +835,9 @@ import { highlight } from '@voithos-labs/aragonite-highlight';
 import { highlightOccurrences } from '@voithos-labs/aragonite-highlight-occurrences';
 import { latex } from '@voithos-labs/aragonite-latex';
 import { mermaid } from '@voithos-labs/aragonite-mermaid';
-import { parrotPlugin } from '@voithos-labs/aragonite-parrot';
+import { parrot } from '@voithos-labs/aragonite-parrot';
 import { slashCommands } from '@voithos-labs/aragonite-slash-commands';
-import { spellcheckPlugin } from '@voithos-labs/aragonite-spellcheck';
+import { spellcheck } from '@voithos-labs/aragonite-spellcheck';
 ```
 
 | Plugin | What it teaches the editor |
@@ -851,9 +851,9 @@ import { spellcheckPlugin } from '@voithos-labs/aragonite-spellcheck';
 | `highlightOccurrences` | Every occurrence of the word under the caret, the one you're on included, is highlighted across the document's prose blocks once you stop typing, as a view-only decoration, never a byte change. The plugin picks no color: style `.decoration-overlay.hl-occurrence` to see it |
 | `latex` or `latex({ renderer?, blockLayout? })` | All three GitHub math forms through one injected engine: inline `$…$`, block `$$…$$`, and the fenced ` ```math ` form; without an engine each formula shows its source. `blockLayout` (`'split'` default, `'stacked'`, `'source'`) is how a block opens for editing, and each editor keeps its own renderings. With latex listed, the code block's picker offers `math` |
 | `mermaid` or `mermaid({ renderer? })` | A ` ```mermaid ` fence renders as a diagram through an injected engine; without one, the fence renders statically (the source, styled). Each editor keeps its own renderings |
-| `parrotPlugin()` | A `%%parrot` line renders as an animated ASCII party parrot, with whatever follows the marker as its caption |
+| `parrot` | A `%%parrot` line renders as an animated ASCII party parrot, with whatever follows the marker as its caption |
 | `slashCommands` or `slashCommands({ entries?, exclude? })` | `/` at the start of a line or after a space opens a list of blocks to insert and headings to turn the line into |
-| `spellcheckPlugin` or `spellcheckPlugin({ words?, onAddWord?, dictionary? })` | Misspelled words in prose get a red wave (an English dictionary unless you pass your own), with their suggestions in the right-click menu, in the selection toolbar when the word is selected, and on a card the pointer opens by resting on the word. "Add to dictionary" shows when `onAddWord` keeps the word. The browser's own checker is off while it runs |
+| `spellcheck` or `spellcheck({ words?, onAddWord?, dictionary? })` | Misspelled words in prose get a red wave (an English dictionary unless you pass your own), with their suggestions in the right-click menu, in the selection toolbar when the word is selected, and on a card the pointer opens by resting on the word. "Add to dictionary" shows when `onAddWord` keeps the word. The browser's own checker is off while it runs |
 
 A few of them take options or need a word more.
 

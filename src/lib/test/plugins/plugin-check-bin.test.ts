@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import path from 'node:path';
 import { command, definePlugin } from '#lib/plugin.js';
-import { parrotPlugin } from '#packages/parrot/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
 import {
 	manifestAbove,
 	resolveTarget,
@@ -14,7 +14,7 @@ import {
 // The bin's own logic; `verify-plugin-package.mjs` runs it whole over every packed plugin.
 describe('aragonite-plugin-check', () => {
 	it('accepts a plugin value or a suite listing named plugins, and refuses anything else', () => {
-		expect(suiteProblem({ plugin: parrotPlugin() })).toBeNull();
+		expect(suiteProblem({ plugin: parrot })).toBeNull();
 		expect(suiteProblem({ plugins: [{ name: 'parrot' }] })).toBeNull();
 		expect(suiteProblem(undefined)).toMatch(/not an object/);
 		expect(suiteProblem({ plugin: { name: 'parrot' } })).toMatch(/holds no plugin value/);
@@ -38,7 +38,7 @@ describe('aragonite-plugin-check', () => {
 	});
 
 	it('runs a plugin value through check, and a list of setup plugins through the old kits', async () => {
-		const value = await runSuite({ plugin: parrotPlugin() });
+		const value = await runSuite({ plugin: parrot });
 		expect(value.result).toBe('pass');
 		expect(value.rows.map((r) => `${r.subject} ${r.check}`)).toContain('parrot/parrot roundTrip');
 		const empty = definePlugin({ name: 'bin-empty', setup: () => {} });
@@ -57,7 +57,7 @@ describe('aragonite-plugin-check', () => {
 			warnings: [],
 			message: null
 		});
-		const failed = await runSuite({ plugins: [parrotPlugin()] });
+		const failed = await runSuite({ plugins: [parrot] });
 		expect(failed.result).toBe('fail');
 		expect(failed.rows.map((r) => r.detail)).toEqual([expect.stringMatching(/check\(plugin\)/)]);
 	});

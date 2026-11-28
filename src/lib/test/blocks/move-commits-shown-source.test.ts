@@ -12,7 +12,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
 import { latex } from '#packages/latex/src/index.js';
-import { parrotPlugin } from '#packages/parrot/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
 import { markerLeaf } from '../plugins/fixtures/marker-leaf';
 import { svelteBlockView } from '#lib/svelte.js';
 import RevealLeafBlock from './fixtures/RevealLeafBlock.svelte';
@@ -96,7 +96,7 @@ describe('a move from a plugin leaf showing its source', () => {
 	const LEAVES = [
 		{
 			name: 'the parrot',
-			plugins: () => [parrotPlugin()],
+			plugins: () => [parrot],
 			raw: '%%parrot old',
 			edited: '%%parrot new',
 			sourceSelector: '.parrot-source'

@@ -149,6 +149,7 @@ These checks run in three kinds of place:
 | G1.246 | A drawing's save lands before the undo reads its step, and nothing lands once it has | A·N |
 | G1.252 | A press that starts inside a block type's drawing reaches the editor's own handlers | A·N |
 | G1.262 | A call that writes answers busy while the editor asks a plugin for an answer | A·N |
+| G1.265 | A `spellcheck` option that isn't a boolean warns | A |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
 ### The entries
@@ -416,5 +417,7 @@ These checks run in three kinds of place:
 **G1.252 · A press in a drawing reaches the editor** (`press-reaches-editor`). A drawing is mounted inside the editor, so a press its component stops never reaches the editor's drag-select or click handling; `Drawn.keep` claims a press and leaves it bubbling. Dev notes each press entering the drawing's element and names one that never came back up through it by the time the press ends. `checkPressReachedEditor` · `drawn-block/stopped-press.ts` · `press-reaches-editor.svelte.test.ts`, `mermaid-pan-gesture.spec.ts`.
 
 **G1.262 · No write while a plugin answers** (`write-while-asked`). While the editor asks a plugin mid-gesture (a paste rewrite, a command's `when`, a caret menu's `accepts` or `rows`, a selection action's `capture` or `rows`), `commit` answers `busy` and `run`, `select`, `openMenu` and `openRows` answer false, each writing nothing; a write from inside one landed in the middle of the gesture that asked. Dev names the call. `schema/plugin-asking.ts` · `write-while-asked.svelte.test.ts`.
+
+**G1.265 · The `spellcheck` option is a boolean** (`spellcheck-option`). `{ spellcheck }` shorthand in a plain-JS host hands the option the spellcheck plugin, which reads as on and leaves the plugin unlisted. Dev warns once per editor where the option is read. `components/Editor.svelte :: warnSpellcheckOption` · `spellcheck-option.svelte.test.ts`.
 
 **G4.371 · A held block reads only its node's place** (`held-block-place`). A held block moves where it was last seen through the runs each write reports and answers only where its own node stands, so a block a write replaced reads -1, never a neighbour. Dev compares each moved read with a fresh walk once per version: a read the walk disagrees with, or a block lost from a slot no run named, means a write under-reported. `checkHeldBlockPlace` · `commit/document-read.ts` · `held-block.svelte.test.ts`, `held-block-routes.svelte.test.ts`.
