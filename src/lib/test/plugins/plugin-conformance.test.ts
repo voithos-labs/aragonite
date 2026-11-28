@@ -5,7 +5,12 @@ import { configureEditorEnv, resetEditorEnv, runPluginConformance } from '#lib/t
 import { devWarn } from '#lib/dev-checks.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import type { OpenContext } from '#lib/schema/block-openers.js';
-import { testLeaf } from '#lib/test/harness/test-kinds.js';
+import { testLeaf, type TestKindFields } from '#lib/test/harness/test-kinds.js';
+import { declarePluginKind } from '#lib/schema/plugin-kind.js';
+
+// A leaf the installing plugin declares, so the kit finds it among the plugin's kinds.
+const declaredLeaf = (name: string, over: TestKindFields) =>
+	testLeaf(declarePluginKind(name), over);
 import { testView } from '#lib/test/harness/test-view.js';
 import { registerCalloutKind, CALLOUT } from '../../../routes/test/plugins/callout/callout-kind';
 import { GLYPH_KIND, GLYPH_PRIORITY, glyphPlugin } from '#lib/test/harness/glyph-plugin.js';
@@ -37,8 +42,8 @@ afterEach(() => resetEditorEnv());
 describe('runPluginConformance', () => {
 	it('checks every block kind the suite plugins declare, and nothing else', async () => {
 		const pair = plugin('pair', () => {
-			testLeaf('pair-a', markerLeaf('%%a'));
-			testLeaf('pair-b', markerLeaf('%%b'));
+			declaredLeaf('pair-a', markerLeaf('%%a'));
+			declaredLeaf('pair-b', markerLeaf('%%b'));
 		});
 		const report = await runPluginConformance({ plugins: [pair] });
 		expect(report.plugins).toEqual(['pair']);
@@ -54,7 +59,7 @@ describe('runPluginConformance', () => {
 			editor: '*',
 			contributes: () => ({})
 		});
-		const pair = plugin('pair', () => testLeaf('pair-a', markerLeaf('%%a')));
+		const pair = plugin('pair', () => declaredLeaf('pair-a', markerLeaf('%%a')));
 		await expect(runPluginConformance({ plugins: [value, pair] })).rejects.toThrow(
 			'"unit-value" is a plugin value: check it with check(plugin) from @voithos-labs/aragonite/testing'
 		);
@@ -67,7 +72,7 @@ describe('runPluginConformance', () => {
 
 	it('names the kind, the cell and the contract a failure breaks', async () => {
 		const swallows = plugin('swallows', () => {
-			testLeaf('swallow', markerLeaf('%%s', true));
+			declaredLeaf('swallow', markerLeaf('%%s', true));
 		});
 		const run = runPluginConformance({ plugins: [swallows] });
 		await expect(run).rejects.toThrow(/plugin conformance failed for "swallows"/);
@@ -79,7 +84,7 @@ describe('runPluginConformance', () => {
 	// The bin and the listing read rows, not this message, so a failure carries them.
 	it('carries every cell as a row on a failure, the failed one among them', async () => {
 		const swallows = plugin('swallows-recorded', () => {
-			testLeaf('swallow-recorded', markerLeaf('%%s', true));
+			declaredLeaf('swallow-recorded', markerLeaf('%%s', true));
 		});
 		const failure = await runPluginConformance({ plugins: [swallows] }).then(
 			() => null,
@@ -100,7 +105,7 @@ describe('runPluginConformance', () => {
 	});
 
 	it('fails a container profile naming a kind the plugins never declared', async () => {
-		const pair = plugin('pair-stale', () => testLeaf('stale-a', markerLeaf('%%a')));
+		const pair = plugin('pair-stale', () => declaredLeaf('stale-a', markerLeaf('%%a')));
 		const profile = {} as never;
 		await expect(
 			runPluginConformance({ plugins: [pair], containers: { ghost: profile } })
@@ -114,7 +119,9 @@ describe('runPluginConformance', () => {
 	});
 
 	it('fails an inline profile naming a kind the plugins never declared', async () => {
-		const pair = plugin('pair-inline-stale', () => testLeaf('inline-stale-a', markerLeaf('%%a')));
+		const pair = plugin('pair-inline-stale', () =>
+			declaredLeaf('inline-stale-a', markerLeaf('%%a'))
+		);
 		const profile = { trigger: '~', priority: 110, kind: 'ghost', fixtures: ['~x~'] } as never;
 		await expect(runPluginConformance({ plugins: [pair], inline: [profile] })).rejects.toThrow(
 			`inline names kind "ghost", which these plugins don't declare`

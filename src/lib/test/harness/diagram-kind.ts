@@ -1,27 +1,22 @@
 /**
- * A ```` ```mermaid ```` diagram registered through the process-wide registrars, for the suites that
- * hold how the editor treats an opaque whole-block container kind registered that way: no child,
- * its code in typed metadata, its bytes rebuilt from that metadata. The mermaid package's own rows
- * are under `test/plugins/mermaid/`.
+ * A ```` ```mermaid ```` diagram stored as a test kind, for the suites that hold how the editor
+ * treats an opaque whole-block kind: no child, its code in typed metadata, its bytes rebuilt from
+ * that metadata. The mermaid package's own rows are under `test/plugins/mermaid/`.
  */
 
+import { setPluginMetadata, getPluginMetadata, type CstNode } from '#lib/core/nodes.js';
 import {
-	declarePluginKind,
-	registerBlockKind,
-	registerBlockCommand,
-	setPluginMetadata,
-	getPluginMetadata,
 	fenceReading,
 	matchFenceInfo,
-	escalatedFenceLength,
-	fenceRawWrite,
-	fenceShapeOfRaw,
-	scanFence,
-	OPENER_PRIORITIES,
-	withLineEnding,
-	type BlockView,
-	type CstNode
-} from '#lib/plugin.js';
+	escalatedFenceLength
+} from '#lib/core/parsers/fence-syntax.js';
+import { fenceRawWrite, fenceShapeOfRaw } from '#lib/schema/fenced-code-raw.js';
+import { scanFence } from '#lib/core/parsers/fenced-code.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
+import { withLineEnding } from '#lib/core/lines.js';
+import type { BlockView } from '#lib/schema/block-view.js';
+import type { PluginBlockKind } from '#lib/core/nodes.js';
+import { registerKindForTests } from '#lib/schema/block-kind-descriptor.js';
 
 export const MERMAID = 'mermaid';
 
@@ -82,36 +77,12 @@ function grownCloser(closerRaw: string, marker: '`' | '~', length: number): stri
 	return match[1] + marker.repeat(Math.max(match[2].length, length)) + match[3];
 }
 
-// ── Component UI hooks ────────────────────────────────────────────────────────
-// `ctx.hooks` is how a command reaches the component; the handlers below cast it back to this
-// shape and do nothing when it is missing (kind registered, no block mounted).
-
-export interface MermaidUiHooks {
-	openEdit(): void;
-	openFocusView(): void;
-}
-
 // ── Registration ─────────────────────────────────────────────────────────────
 
 export function registerMermaidKind(view: BlockView): void {
-	const mermaid = declarePluginKind(MERMAID);
+	const mermaid = MERMAID as PluginBlockKind;
 
-	// No default key binding: the button is how you edit, and this command exists so a
-	// consumer can bind its own.
-	registerBlockCommand(mermaid, 'mermaid.edit', (ctx) => {
-		const hooks = ctx.hooks as MermaidUiHooks | undefined;
-		if (!hooks) return false;
-		hooks.openEdit();
-		return true;
-	});
-	const focusCommand = registerBlockCommand(mermaid, 'mermaid.focus', (ctx) => {
-		const hooks = ctx.hooks as MermaidUiHooks | undefined;
-		if (!hooks) return false;
-		hooks.openFocusView();
-		return true;
-	});
-
-	registerBlockKind(mermaid, {
+	registerKindForTests(mermaid, {
 		view,
 		opener: {
 			// `fencedCode` accepts every fence, ```mermaid included, so this has to be tried
@@ -167,7 +138,6 @@ export function registerMermaidKind(view: BlockView): void {
 		// measured height replaces this on mount.
 		estimateHeight: () => 320,
 		rawWrite: fenceRawWrite(fenceShapeOfRaw),
-		keymap: [{ chord: 'Mod+M', command: focusCommand }],
 		samples: ['```mermaid\ngraph TD\n```\n']
 	});
 }

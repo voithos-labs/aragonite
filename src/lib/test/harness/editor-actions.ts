@@ -422,8 +422,10 @@ export function makeEditorActionsDeps(
 ): EditorActionsHarness {
 	let contentVersion = 0;
 	const replaced: ReplacedBlocks[] = [];
-	const headless = createHeadlessActions(harnessDocument(source, options.reading), {
+	const reading = options.reading ?? fixtureReading();
+	const headless = createHeadlessActions(harnessDocument(source, reading), {
 		...options,
+		reading,
 		spy: spyEvery,
 		bumpContentVersion: () => {
 			contentVersion++;

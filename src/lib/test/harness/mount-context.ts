@@ -37,7 +37,6 @@ import { createReadingFocus } from '#lib/components/editor-root/reading-focus.sv
 import { idleDraftRegistry } from './drafts';
 import { createShownSourceState } from '#lib/components/blocks/text/shown-source.svelte.js';
 import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
 import { createEditorEvents, emitCommandError } from '#lib/editor-events.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
@@ -55,7 +54,7 @@ import {
 	makeStubContainerEdit,
 	makeStubFocus
 } from './editor-actions';
-import { fixtureReading } from './fixture-grammar';
+import { fixtureGrammar, fixtureReading } from './fixture-grammar';
 import { freshBytes } from './copied-text';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { createWidgetEdgeHolder, type DrawnCaret } from '#lib/caret/drawn-caret.svelte.js';
@@ -110,7 +109,7 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 			getDoc,
 			measured: () => measured(getDoc()),
 			typeOf: (kind) => ({ name: kind, label: kind }),
-			reading: { grammar: defaultGrammarView, resolver: undefined, resolverSignature: '' },
+			reading: { grammar: fixtureGrammar, resolver: undefined, resolverSignature: '' },
 			version: () => 0,
 			source: () => serialize(getDoc())
 		}),
@@ -150,7 +149,7 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 		caretLanding: {} as EditorServices['caretLanding'],
 		pasteCoordinator: {} as EditorServices['pasteCoordinator'],
 		reorder: {} as EditorServices['reorder'],
-		grammar: defaultGrammarView,
+		grammar: fixtureGrammar,
 		activePlugins: everyInstalledPlugin,
 		rects: {} as EditorServices['rects'],
 		// Filled in by `editorMountContext`, which reads the other groups' overrides.

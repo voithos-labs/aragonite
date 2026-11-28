@@ -1,8 +1,8 @@
 // Miss-analysis: no kit cell reached a childless container whose body lives in metadata.
+import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
 	augmentBlockKind,
-	declaredPluginKind,
 	getPluginMetadata,
 	setPluginMetadata
 } from '#lib/plugin.js';
@@ -11,7 +11,7 @@ import {
 	registerMermaidKind,
 	MERMAID,
 	type MermaidMetadata
-} from '#lib/test/harness/registered-diagram.js';
+} from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
 
 const CHILDLESS =
@@ -36,7 +36,7 @@ const mermaidProfile: ContainerConformanceProfile = {
 	terminatorCollision: { mode: 'assert' }
 };
 
-const MERMAID_KIND = () => declaredPluginKind(MERMAID);
+const MERMAID_KIND = () => MERMAID as PluginBlockKind;
 
 describe('G4.3 conformance kit: the childless opaque container', () => {
 	beforeEach(() => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { registerMathBlock } from '#lib/test/harness/registered-math.js';
-import { registerMermaidKind } from '#lib/test/harness/registered-diagram.js';
+import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { registerDetailsPageWide } from '#lib/test/harness/registered-details.js';
 import { installReorderDrag } from '#lib/editor-actions/reorder-drag.js';
 import { parse } from '#lib/core/parser.js';

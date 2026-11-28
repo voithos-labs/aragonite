@@ -11,7 +11,7 @@ import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { reservedChromeKindOf } from '#lib/schema/reserved-chrome.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
-import { registerMermaidKind } from '#lib/test/harness/registered-diagram.js';
+import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import { documentLayout } from '#lib/range-edit/layout.js';
 import { syntaxGrammar } from '../support/syntax-grammar';

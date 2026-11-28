@@ -3,7 +3,7 @@
 
 import { makeBlockNode, type BlockMetadata, type CstNode } from '#lib/core/nodes.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 
 export const paragraph = (raw: string, leadingTrivia = ''): CstNode =>
 	makeBlockNode({ kind: 'paragraph', leadingTrivia, raw });
@@ -33,7 +33,7 @@ export function container(
 }
 
 export function rebuild(node: CstNode, changed?: { index: number; previousRaw: string }): void {
-	writeContainerRaw(node, defaultGrammarView, changed);
+	writeContainerRaw(node, fixtureGrammar, changed);
 }
 
 export function rewriteChild(node: CstNode, index: number, raw: string): void {

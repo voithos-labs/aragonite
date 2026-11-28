@@ -8,7 +8,7 @@ import {
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { DocumentView } from '#lib/core/node-views.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 import type { TopHarness } from './editor-actions';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 
@@ -25,7 +25,7 @@ export function idleDraftRegistry(
 		source: () => serialize(doc()),
 		isReading: () => false,
 		isOn: () => true,
-		grammar: defaultGrammarView,
+		grammar: fixtureGrammar,
 		writes: () => ({
 			commitSource: async () => false,
 			undoStep: async (_seed, run) => void (await run()),
@@ -44,7 +44,7 @@ export function draftRegistryOver(h: TopHarness) {
 		source: () => h.deps.bytes.source(),
 		isReading: () => false,
 		isOn: () => true,
-		grammar: defaultGrammarView,
+		grammar: fixtureGrammar,
 		writes: () => ({
 			commitSource: h.controller.commitSource,
 			undoStep: (seed, run) => h.controller.undoStep(seed, run),

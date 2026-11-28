@@ -2,8 +2,6 @@
 // every route's own suite ended its fixtures in a line break, so no route was ever run as a class.
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { documentLineEnding } from '#lib/core/lines.js';
 import { parse } from '#lib/core/parser.js';
@@ -23,6 +21,9 @@ import {
 import { makeHarness, runOp, type Op } from '#lib/test/undo/restoration-ops.js';
 import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import type { GrammarView } from '#lib/schema/block-openers.js';
 
 type Route = (source: string) => Promise<Document>;
 
@@ -38,10 +39,13 @@ const top =
 const inContainer =
 	(
 		path: number[],
-		edit: (bundle: ReturnType<typeof makeContainerHarness>['bundle']) => Promise<unknown>
+		edit: (bundle: ReturnType<typeof makeContainerHarness>['bundle']) => Promise<unknown>,
+		grammar?: GrammarView
 	): Route =>
 	async (source) => {
-		const h = makeContainerHarness(source, path);
+		const h = makeContainerHarness(source, path, {
+			reading: grammar && fixtureReading({ grammar })
+		});
 		await edit(h.bundle);
 		return h.deps.doc;
 	};
@@ -217,8 +221,8 @@ const shapeOf = (nodes: readonly CstNode[]): Shape =>
 	nodes.map((node) => [node.kind, node.children ? shapeOf(node.children) : null]);
 
 /** The blocks a reload of `doc`'s bytes holds once loaded, an empty container's paragraph included. */
-function reloadedShape(doc: Document): Shape {
-	const reload = parse(serialize(doc));
+function reloadedShape(doc: Document, grammar?: GrammarView): Shape {
+	const reload = parse(serialize(doc), { grammar });
 	for (const node of reload.children) ensureEditableContainers(node, documentLineEnding(reload));
 	return shapeOf(reload.children);
 }
@@ -263,15 +267,19 @@ describe('a directive container that ends the document', () => {
 // Miss-analysis: the quote exit row asserted only after its second commit, so no row stopped on
 // the empty line an Enter leaves inside a last quote, where the blank check read `>` instead.
 describe('Enter at the end of a last alert line', () => {
-	beforeEach(() => installPlugins([registeredAdmonitions()]));
+	let grammar: GrammarView;
+	beforeEach(() => {
+		grammar = admonitionsGrammar();
+	});
 
 	it.each([
 		['LF', (text: string) => text],
 		['CRLF', crlf]
 	])('%s: the empty line keeps its break', async (_ending, mirror) => {
-		const route = inContainer([1], (bundle) => bundle.blockEdit.splitBlock(0, 1));
+		const route = inContainer([1], (bundle) => bundle.blockEdit.splitBlock(0, 1), grammar);
 		const doc = await route(mirror('intro\n\n> [!NOTE]\n> a'));
+		expect(doc.children[1].kind).toBe(ALERT);
 		expect(serialize(doc)).toBe(mirror('intro\n\n> [!NOTE]\n> a\n>\n>\n'));
-		expect(reloadedShape(doc)).toEqual(shapeOf(doc.children));
+		expect(reloadedShape(doc, grammar)).toEqual(shapeOf(doc.children));
 	});
 });

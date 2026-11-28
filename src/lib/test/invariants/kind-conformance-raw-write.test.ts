@@ -1,6 +1,7 @@
 // The kind kit's raw-write cell: a kind that declares `rawWrite` has its rule driven
 // through truncating writes over its fixture, and a kind without one must survive its closer's cut.
 // Miss-analysis: the cell exempted every ruleless kind, so a fence losing its closer passed the kit.
+import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { defaultCheckContext } from '#lib/testing/check-context.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
@@ -15,7 +16,7 @@ import type { WriteRule } from '#lib/schema/block-kind-descriptor.js';
 import { runKindConformance, type KindConformanceReport } from '#lib/testing.js';
 import { checkLeafRawWrite } from '#lib/testing/kind-conformance.js';
 import { registerMathBlock, MATH_BLOCK, MATH_FENCE } from '#lib/test/harness/registered-math.js';
-import { registerMermaidKind, MERMAID } from '#lib/test/harness/registered-diagram.js';
+import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 import { testView } from '#lib/test/harness/test-view.js';
@@ -33,7 +34,7 @@ describe('kind conformance: the raw-write cell', () => {
 		(): AnyBlockKind => 'fencedCode',
 		() => declaredPluginKind(MATH_BLOCK),
 		() => declaredPluginKind(MATH_FENCE),
-		() => declaredPluginKind(MERMAID)
+		() => MERMAID as PluginBlockKind
 	])('asserts for a declaring kind (%#)', async (kindOf) => {
 		const report = await runKindConformance(kindOf());
 		expect(rawWriteStatus(report)).toBe('asserted');

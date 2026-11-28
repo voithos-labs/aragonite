@@ -1,28 +1,27 @@
-// Throwaway block kinds for suites that need one registered. Each declares a plugin kind and
-// registers it in the shape the registry accepts, so a suite spells out only the fields it is
-// about. Register into freshly reset registries: a registration happens once per process.
+// Throwaway block kinds for suites that need one registered. Each stores a kind beside the
+// built-ins in the shape the descriptor store accepts, so a suite spells out only the fields it is
+// about. The test reset clears every one before the next test.
 
 import type { PluginBlockKind } from '#lib/core/nodes.js';
-import { registerChromeLeaf } from '#lib/plugin.js';
 import {
-	registerBlockKind,
+	registerKindForTests,
 	type BlockKindRegistration,
 	type CaretBlockRegistration,
 	type ContainerDescriptorGroup
 } from '#lib/schema/block-kind-descriptor.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
+import { titleRowRegistration } from '#lib/schema/title-row-leaf.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import type { BlockOpener } from '#lib/schema/block-openers.js';
 
-/** Fields that override the leaf's defaults, or a function building them from the declared kind,
- *  for an opener whose nodes name it. */
+/** Fields that override the leaf's defaults, or a function building them from the kind, for an
+ *  opener whose nodes name it. */
 export type TestKindFields =
 	Partial<BlockKindRegistration> | ((kind: PluginBlockKind) => Partial<BlockKindRegistration>);
 
 /** An editable, not-mergeable leaf with no inline content and no gap stops. */
 export function testLeaf(name: string, over: TestKindFields = {}): PluginBlockKind {
-	const kind = declarePluginKind(name);
-	registerBlockKind(kind, {
+	const kind = name as PluginBlockKind;
+	registerKindForTests(kind, {
 		gapEdges: 'none',
 		mergeRole: 'not-mergeable',
 		editable: true,
@@ -55,14 +54,14 @@ type ContainerFields = Partial<Extract<CaretBlockRegistration, { container: obje
 	opener?: BlockOpener;
 };
 
-/** An opaque container whose child 0 is a title row, its title kind registered through the
- *  published `registerChromeLeaf` the way a plugin does, so production can build it. */
+/** An opaque container whose child 0 is a title row, its title kind declared as a container's
+ *  title row is, so production can build it. */
 export function testChromeContainer(
 	name: string,
 	chromeName = `${name}-title`
 ): { container: PluginBlockKind; chrome: PluginBlockKind } {
-	const chrome = declarePluginKind(chromeName);
-	registerChromeLeaf(chrome);
+	const chrome = chromeName as PluginBlockKind;
+	registerKindForTests(chrome, { view: testView(), ...titleRowRegistration() });
 	const container = testContainer(name, { rebuildRaw: () => {}, reservedChrome: { kind: chrome } });
 	return { container, chrome };
 }

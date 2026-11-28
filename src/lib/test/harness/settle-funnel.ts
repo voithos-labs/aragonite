@@ -37,7 +37,7 @@ import { reorderChildrenWithTrivia } from '#lib/tree-operations/reorder.js';
 import type { StructuralChange } from '#lib/tree-operations/structural-change.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 import type { Reading } from '#lib/schema/reading.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 import { createSharingState, type SharingState } from '#lib/tree-operations/sharing.js';
 
 /** What a test's edit reports: its change, plus what it did beyond the splice. */
@@ -65,7 +65,7 @@ function commitSteps(
 export function settledIn(
 	parent: BodyParentArg,
 	edit: (body: BodyParent) => ReportedEdit,
-	grammar: GrammarView = defaultGrammarView,
+	grammar: GrammarView = fixtureGrammar,
 	sharing: SharingState = createSharingState(),
 	tracked?: TrackedPosition
 ): StructuralChange {
@@ -81,7 +81,7 @@ export function settledIn(
 export function settled(
 	doc: Document,
 	mutate: (parent: BodyParent) => ReportedEdit,
-	grammar: GrammarView = defaultGrammarView
+	grammar: GrammarView = fixtureGrammar
 ): StructuralChange {
 	return settledIn(doc, mutate, grammar);
 }
@@ -90,11 +90,11 @@ export function settled(
 export function deleteSettled(
 	parent: BodyParentArg,
 	index: number,
-	grammar: GrammarView = defaultGrammarView,
+	grammar: GrammarView = fixtureGrammar,
 	sharing: SharingState = createSharingState()
 ): StructuralChange {
 	const removal = (body: BodyParent) => ({
-		change: deleteNode(body, index, sharing, defaultGrammarView),
+		change: deleteNode(body, index, sharing, fixtureGrammar),
 		removed: true as const
 	});
 	return settledIn(parent, removal, grammar, sharing);
@@ -153,7 +153,7 @@ export function reorderSettled(
 export function writtenBelow<T>(
 	doc: Document,
 	write: (scope: ScopeWriter & { sharing: SharingState }) => T,
-	grammar: GrammarView = defaultGrammarView,
+	grammar: GrammarView = fixtureGrammar,
 	sharing: SharingState = createSharingState()
 ): T {
 	const writer = createScopeWriter(documentBody(doc), sharing, grammar, documentLineEnding(doc));

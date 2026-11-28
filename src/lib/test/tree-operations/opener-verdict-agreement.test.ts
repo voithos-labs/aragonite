@@ -4,7 +4,7 @@ import { registerAdmonitions } from '#lib/test/harness/registered-admonitions.js
 import { registerDetailsPageWide } from '#lib/test/harness/registered-details.js';
 import { registerFootnoteDefinition } from '#lib/test/harness/registered-footnotes.js';
 import { registerMathBlock } from '#lib/test/harness/registered-math.js';
-import { registerMermaidKind } from '#lib/test/harness/registered-diagram.js';
+import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import {
 	getAllRegisteredKinds,
 	getBlockKindDescriptor,

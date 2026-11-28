@@ -1,6 +1,7 @@
 // The conformance kit's copy cell must assert the contract, not re-derive the slice under
 // test: for a kind with no character positions a cross-block range carries the unit whole,
 // at either endpoint role.
+import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 // A collector that puts an interior offset back on a whole-unit endpoint, the bytes the cell must
@@ -35,13 +36,12 @@ vi.mock('#lib/selection/range-clipboard.js', async (importOriginal) => {
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { checkCopyIsRawByteSlice } from '#lib/testing/kind-conformance.js';
 import { defaultCheckContext } from '#lib/testing/check-context.js';
-import { registerMermaidKind, MERMAID } from '#lib/test/harness/registered-diagram.js';
-import { declaredPluginKind } from '#lib/plugin.js';
+import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
 
 function mermaidFixture() {
 	registerMermaidKind(testView());
-	const kind = declaredPluginKind(MERMAID);
+	const kind = MERMAID as PluginBlockKind;
 	return { kind, fixture: getBlockKindDescriptor(kind).samples![0] };
 }
 

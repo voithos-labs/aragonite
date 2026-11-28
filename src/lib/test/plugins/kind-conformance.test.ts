@@ -1,3 +1,4 @@
+import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { bundledPluginDirs } from '../invariants/lint/scan-source';
 import { isBuiltinBlockKind } from '#lib/core/nodes.js';
@@ -7,7 +8,7 @@ import { KIND_CELL_CONTRACTS } from '#lib/testing/cell-contracts.js';
 import { registerMemoBlock, MEMO_BLOCK } from '../../../routes/test/plugins/memo/memo-kind';
 import { registerCalloutKind, CALLOUT } from '../../../routes/test/plugins/callout/callout-kind';
 import { registerAdmonitions, GITHUB_ALERT } from '#lib/test/harness/registered-admonitions.js';
-import { registerMermaidKind, MERMAID } from '#lib/test/harness/registered-diagram.js';
+import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import type { UnfinishedReading } from '#lib/schema/block-openers.js';
 import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
@@ -334,7 +335,7 @@ describe('kind conformance: a broken plugin registration fails', () => {
 	// leaves one block, and deleting a document's only block still pushes an undo entry.
 	it('rejects a sample that swallows the undo cell sentinel', async () => {
 		registerMermaidKind(testView());
-		const kind = declaredPluginKind(MERMAID);
+		const kind = MERMAID as PluginBlockKind;
 		augmentBlockKind(kind, { samples: ['```mermaid\ngraph TD\n'] });
 
 		await expect(runKindConformance(kind)).rejects.toThrow(/trailing sentinel/);

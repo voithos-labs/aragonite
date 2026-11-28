@@ -15,7 +15,7 @@ import {
 	mountEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { registeredMath } from '#lib/test/harness/registered-math.js';
-import { registerMermaidKind } from '#lib/test/harness/registered-diagram.js';
+import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
 
 beforeAll(() => installLayoutStubs());

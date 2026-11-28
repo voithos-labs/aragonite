@@ -525,6 +525,16 @@ export function registerBuiltinBlockKind(kind: BlockKind, registration: BuiltinR
 	storeKind('registerBuiltinBlockKind', kind, registration, undefined);
 }
 
+/** A test's throwaway kind, stored with its view beside the built-ins and cleared by the test
+ *  reset. No production path calls it. */
+export function registerKindForTests(
+	kind: AnyBlockKind,
+	registration: BlockKindRegistration
+): void {
+	const { view, ...fields } = registration;
+	storeKind('registerKindForTests', kind, fields, view);
+}
+
 /** Give every standalone built-in its view; the table type makes a missing one a compile error. */
 export function attachBuiltinViews(views: Record<StandaloneBuiltinKind, BlockView>): void {
 	for (const [kind, view] of Object.entries(views) as [StandaloneBuiltinKind, BlockView][]) {
