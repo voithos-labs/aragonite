@@ -110,7 +110,7 @@ const DOC = '@@ one\n\nbeta\n\n@@ two\n\ngamma\n';
 
 const POSITIONS: [string, SelectionPoint, SelectionPoint, string[]][] = [
 	["starting in the type's block", at([0], 4), at([1], 2), ['@@ one\n']],
-	["ending in the type's block", at([1], 2), at([2], 4), ['@@ two\n']],
+	["ending in the type's block", at([1], 2), at([2], 6), ['@@ two\n']],
 	["covering the type's block", at([1], 2), at([3], 2), ['@@ two\n']],
 	['covering both blocks of the type', at([0], 4), at([3], 2), ['@@ two\n', '@@ one\n']]
 ];

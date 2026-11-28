@@ -45,6 +45,7 @@
 	import { followKeysPlugin } from './follow-keys/follow-keys-plugin';
 	import { draftWriterPlugin } from './draft-writer/draft-writer-plugin';
 	import { alertsPlugin } from './alerts/alerts-plugin';
+	import { pinsPlugin } from './pins/pins-plugin';
 	import { asidesPlugin } from './asides/asides-plugin';
 	import { admonitions } from '@voithos-labs/aragonite-admonitions';
 	import './asides/asides.css';
@@ -66,7 +67,7 @@
 
 	// Seeds that run on their own plugins alone; under `asides` and `admonitions-alone` the value is
 	// the one thing that turns the directive grammar on.
-	const SEEDS_WITHOUT_BASE = ['fence-lines', 'asides', 'admonitions-alone'];
+	const SEEDS_WITHOUT_BASE = ['fence-lines', 'asides', 'admonitions-alone', 'pins'];
 
 	// The decoration examples annotate whatever text is there, so each installs only under its
 	// own seed: leaking into the others, their decorations would disturb those suites.
@@ -126,6 +127,8 @@
 		'fence-lines': [fenceLinesPlugin],
 		// A container whose type takes a key and offers a menu row of its own.
 		alerts: [alertsPlugin],
+		// One-line types whose keys run over a selection; without the base plugins, whose memo takes `%%`.
+		pins: [pinsPlugin],
 		// Two `:::` types a plugin value makes on `colonLines`; nothing else turns directives on here.
 		asides: [asidesPlugin],
 		// The admonitions alone, a pasted alert landing as a `:::` box.
@@ -274,6 +277,7 @@
 		// A field box between two lines to walk in from and out to, a fence drawn as a preview, and
 		// a container drawn as a box.
 		alerts: 'intro\n\n%> [!NOTE]\n%> inside\n\nafter\n',
+		pins: '@@ one\n\nbeta\n\n@@ two\n\ngamma\n',
 		// A code block and a `%%%` block between paragraphs, then a `%%plain` block with no `draw`.
 		'fence-lines':
 			'before\n\n```js\nfirst line\nsecond line\n```\n\nbetween\n\n%%%\nfirst line\nsecond line\n%%%\n\nafter\n\n%%plain\nplain body\n%%\n',

@@ -1,0 +1,39 @@
+# Feature: a block type's key over a selection
+
+A plugin value's block type binds a key to a command in its `chords`. Over a selection the command
+runs one of two ways, picked by its `overRange`: on each selected block of the type, the selection
+kept (the default), or after the selection's removal, where text typed over it would land. The pins
+harness (`/test/plugins?seed=pins`) has `@@ ` pins binding Mod+Shift+K per block, Mod+Shift+Enter
+and Enter after the removal, and `%% ` notes binding Enter per block. Each command rewrites its
+block's marker, so the bytes show where it ran. Selections are made with real keys. The
+mixed rows (two types, two ways, one key) and `claims` are held by
+`placed-chord-over-range.svelte.test.ts`.
+
+Miss-analysis: the per-block rows ran the command through `editor.run`, and the one type with a
+key was a container, so no row pressed a one-line type's key that landed in another block, where
+it ran nothing. The after-removal rows existed only for `registerBlockCommand`.
+
+## Happy paths
+
+- Mod+Shift+K over a selection made from a paragraph up into the pin above marks the pin, keeps
+  the selection, and one undo puts it back
+- The same over one Shift+clicked from a paragraph into the pin below, and over one made from the
+  last paragraph up past a pin, covering it whole
+- Mod+Shift+K over the whole document marks both pins; one undo puts both back
+- Mod+Shift+Enter from inside a pin into the paragraph removes the selection, then marks the pin
+  where a typed letter would land, once; one undo puts it all back
+- Enter, bound after the removal, does the same with its own mark
+
+## Edge cases
+
+- Mod+Shift+Enter over a selection inside one pin removes it as a typed letter would, then marks
+  the pin
+- Enter over two dividers held whole under a pin opens a line where they stood and marks nothing
+- A note's Enter, bound per block, from inside the note into the paragraph marks the note,
+  removes nothing and keeps the selection (the browser's own line break never runs)
+- Enter from a paragraph into a note breaks the line at the paragraph and leaves the note's
+  Enter unrun
+
+## Error cases
+
+- none: this spec must trigger no invariants
