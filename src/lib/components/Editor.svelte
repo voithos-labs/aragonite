@@ -60,6 +60,7 @@
 	import { createShownSourceState } from './blocks/text/shown-source.svelte';
 	import { createDocumentStamps } from '../editor-actions/commit/document-stamp';
 	import { failWrite, startsAlone } from '../editor-actions/commit/reading-write-gate';
+	import { createPluginAsking } from '../schema/plugin-asking';
 	import { isCollapsed, selectionsEqual, type EditorSelection } from '../selection/primitives';
 	import { widgetSpanAt } from './blocks/text/widget-adjacency';
 	import { assignIds } from '../block-id';
@@ -282,7 +283,10 @@
 	let pluginEntries = plugins?.length ? normalizePluginEntries(plugins) : undefined;
 	if (pluginEntries) installPlugins(pluginEntries.plugins);
 	// Commands reach their plugin's scoped editor, which exists once the plugin contexts below do.
+	// Shut while the editor asks a plugin for an answer mid-gesture: every call that writes answers busy.
+	const asking = createPluginAsking();
 	const contributions = createEditorContributions({
+		asking,
 		editorFor: (plugin) => pluginContexts.scoped(plugin),
 		report: reportPluginError,
 		blocksAround: (kinds) => placingBlocks(kinds),
@@ -547,6 +551,7 @@
 	});
 	// Apart from the menus, so a shown source fires no `menuChange`.
 	const drafts = createDraftRegistry({
+		asking,
 		stamps,
 		starts,
 		events,
@@ -899,6 +904,7 @@
 	// link card's edits.
 	const inlineRange = createInlineRangeCommit({ deps: editorActionsDeps, controller });
 	const inlineMenu = createInlineMenuState({
+		asking,
 		getDoc,
 		measured: starts.read,
 		getSelection,
@@ -937,7 +943,7 @@
 		runCommand: (command, arg) => run(command, arg),
 		canRunCommand: (command, arg) => can(command, arg),
 		claims: (event) => claimsChord(event),
-		openMenu: (menu, query) => inlineMenu.openMenu(menu, query),
+		openMenu: (menu, query) => openMenu(menu, query),
 		openRows: (action, range, anchor, pointer) => openRows(action, range, anchor, pointer),
 		doc: () => documentRead.doc(),
 		selection: () => pluginSelection(),
@@ -1220,6 +1226,7 @@
 	});
 
 	const selectionActions = createSelectionActions({
+		asking,
 		actions: () => contributions.selectionActions,
 		editorFor: (plugin) => pluginContexts.scoped(plugin),
 		measured: starts.read,
@@ -1623,6 +1630,7 @@
 	/** True only if the selection was placed and its focus block is in view; a programmatic
 	 *  scroll before it finishes makes it false, a user scroll does not. */
 	export async function setSelection(selection: EditorSelection): Promise<boolean> {
+		if (asking.refuses('select')) return false;
 		return (await caretLanding.restore(selection)) === 'applied' && focusInView();
 	}
 
@@ -1654,6 +1662,7 @@
 	}
 
 	export function runCommand(commandId: string, arg?: unknown): boolean {
+		if (asking.refuses('run')) return false;
 		if (!startsAlone({ starts, events })) return false;
 		return runCommandById(commandId as AnyCommandId, arg, focusedSurface.commandTarget(), commands);
 	}
@@ -1822,6 +1831,7 @@
 	}
 
 	export function openMenu<R>(menu: CaretMenu<R>, query?: string): boolean {
+		if (asking.refuses('openMenu')) return false;
 		return inlineMenu.openMenu(menu as CaretMenu<unknown>, query);
 	}
 
@@ -1839,6 +1849,7 @@
 		anchor: DOMRect | { readonly x: number; readonly y: number },
 		pointer?: (inside: boolean) => void
 	): OpenRows {
+		if (asking.refuses('openRows')) return { isOpen: false, close() {} };
 		const group = selectionActions.over(action, { from: range.from, to: range.to });
 		if (!group) return { isOpen: false, close() {} };
 		// Just under a rect, clear of a mark drawn along its bottom edge.

@@ -13,6 +13,7 @@ import { registerInlineSyntax } from '#lib/plugin.js';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { grammarListing } from '../plugins/activation/grammar-listing';
 import { idleDraftRegistry } from '../harness/drafts';
+import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 // `%%…%%` takes its bytes ahead of any code span inside it, in an editor that lists the plugin.
 const masker = definePlugin({
@@ -59,6 +60,7 @@ function harness(
 	}
 
 	const menu = createInlineMenuState({
+		asking: createPluginAsking(),
 		getDoc: () => doc,
 		measured: () => measured(doc),
 		getSelection: () =>
@@ -692,6 +694,7 @@ describe('a table cell', () => {
 		const commits: string[] = [];
 		const events = createEditorEvents();
 		const menu = createInlineMenuState({
+			asking: createPluginAsking(),
 			getDoc: () => doc,
 			measured: () => measured(doc),
 			getSelection: () => ({

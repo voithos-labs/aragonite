@@ -49,6 +49,7 @@ import {
 } from './headless-actions';
 import { kitReading } from './kit-reading';
 import { describeConvergence } from './parse-convergence';
+import { createPluginAsking } from '../schema/plugin-asking';
 
 /** What a cell reads through; build one per run with {@link checkContext}. */
 export interface CheckContext {
@@ -287,6 +288,7 @@ function standIn(
 		source: () => deps.bytes.source()
 	});
 	const drafts = createDraftRegistry({
+		asking: createPluginAsking(),
 		stamps: deps.stamps,
 		starts: deps.starts,
 		events: headless.events,

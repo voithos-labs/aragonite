@@ -12,6 +12,7 @@ import { createEditorContributions } from '#lib/schema/editor-contributions.js';
 import { DETACHED_READING } from '#lib/schema/doc-view.js';
 import { createEditorActivation, type PluginActivation } from '#lib/schema/plugin-activation.js';
 import { createCodePainter } from '#lib/components/blocks/code/code-painter.js';
+import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 /** An activation listing one plugin per highlighter, in order; `errors` collects what they report. */
 export function activationWith(...highlighters: { name: string; code: CodeHighlighter }[]): {
@@ -21,6 +22,7 @@ export function activationWith(...highlighters: { name: string; code: CodeHighli
 	const errors: PluginError[] = [];
 	const report = (error: PluginError) => errors.push(error);
 	const contributions = createEditorContributions({
+		asking: createPluginAsking(),
 		editorFor: () => undefined,
 		report,
 		blocksAround: () => ({ blocks: [] }),

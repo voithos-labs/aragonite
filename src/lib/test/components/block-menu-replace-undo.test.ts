@@ -14,6 +14,7 @@ import { fixtureReading } from '../harness/fixture-grammar';
 import { makeTopHarness } from '../harness/editor-actions';
 import { settleEditor } from '../harness/settle';
 import { noBlockTypes, noSelectionActions } from '#lib/test/harness/no-selection-actions.js';
+import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 const TYPED = '```\ncodex\n```\n';
 
@@ -30,6 +31,7 @@ afterEach(() => {
 function fenceMenu(source: string) {
 	const editor = makeTopHarness(source);
 	const drafts = createDraftRegistry({
+		asking: createPluginAsking(),
 		stamps: editor.deps.stamps,
 		starts: editor.deps.starts,
 		events: editor.events,

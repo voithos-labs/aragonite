@@ -545,6 +545,18 @@ describe('the install pass', () => {
 		expect(editor.instance.plugins).not.toContain('alerts');
 	});
 
+	// Miss-analysis: a label was read only when its row drew, so one that was not text reached the menu.
+	it('leaves out a block type whose action label is not text', async () => {
+		const { editor, errors } = await mounted(
+			DOC,
+			makeAlerts((cycle) => ({ actions: [{ label: 42 as never, command: cycle }] }))
+		);
+		expect(errors.map((e) => (e.cause as Error).message)).toEqual([
+			"plugin 'alerts' has a block action whose label is a number, not text"
+		]);
+		expect(editor.instance.plugins).not.toContain('alerts');
+	});
+
 	it("keeps a chord off every editor that doesn't list the plugin", async () => {
 		const { editor } = await mounted(DOC);
 		const other = mountEditor({ source: 'plain\n' });
