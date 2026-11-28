@@ -134,6 +134,9 @@ export interface BlockReading {
 	widgetText(node: InlineNode): string | undefined;
 	/** The document version now: a block's pieces are read again once it moves on. */
 	version(): number;
+	/** The link definitions pieces resolve against, a new value whenever one changes: a write's
+	 *  can change after its version was read, so pieces key on both. */
+	definitions(): unknown;
 }
 
 /** What a surface's `depends(block)` answers for each top-level block, kept across writes. */
@@ -159,7 +162,8 @@ export const DETACHED_READING: BlockReading = {
 	// GFM alone: a block read outside any editor reads no plugin's syntax.
 	inline: (node) => computeInlineContent(node, undefined, (gfm ??= gfmGrammar())),
 	widgetText: () => undefined,
-	version: () => 0
+	version: () => 0,
+	definitions: () => undefined
 };
 
 /** `node` as a plugin reads it, made by the reading that keeps its blocks. */
@@ -232,7 +236,7 @@ interface BlockState extends Seen {
 	readonly reading: BlockReading;
 	type?: { kind: AnyBlockKind; type: BlockType<unknown> };
 	children?: readonly Block[];
-	pieces?: { at: number; pieces: readonly Piece[] };
+	pieces?: { at: number; of: unknown; pieces: readonly Piece[] };
 }
 
 // Its reads sit on the prototype, so a walk of a large document makes one small object per block.
@@ -343,11 +347,12 @@ class NodeBlock {
 	get pieces(): readonly Piece[] {
 		const state = this[STATE];
 		const at = state.reading.version();
-		if (state.pieces?.at === at) return state.pieces.pieces;
+		const of = state.reading.definitions();
+		if (state.pieces?.at === at && state.pieces.of === of) return state.pieces.pieces;
 		const path = pathOf(state);
 		const place = (offset: number) => (path ? state.reading.byteOf(path, offset) : null);
 		const pieces = path ? piecesOf(state.node.raw, state.reading.inline(state.node), place) : [];
-		state.pieces = { at, pieces };
+		state.pieces = { at, of, pieces };
 		return pieces;
 	}
 

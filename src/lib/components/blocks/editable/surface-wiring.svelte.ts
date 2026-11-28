@@ -109,6 +109,9 @@ export function wireSurfaceContexts(): SurfaceWiring {
 		bytes
 	} = doc;
 	const { placeholder } = policies;
+	// An answer reads other blocks' pieces, which change with a write or with the link definitions,
+	// and a write can refresh the definitions after its version was read.
+	const writtenOrRedefined = () => (doc.contentVersion(), reading.resolverEpoch);
 
 	const deps: SharedSurfaceDeps = {
 		selection,
@@ -152,7 +155,7 @@ export function wireSurfaceContexts(): SurfaceWiring {
 	const ownWidgets = (node: () => NodeView, path: () => readonly number[]): OwnWidgetContext => ({
 		editorFor: doc.scopedEditor,
 		byteAt: (offset) => services.read.blockOf(node(), path()).byteAt(offset),
-		keys: (depends, report) => heardWatch(services.read.keys(depends, report), doc.contentVersion)
+		keys: (depends, report) => heardWatch(services.read.keys(depends, report), writtenOrRedefined)
 	});
 	return { deps, services, policies, doc, dispatchChord, resolveChord, ownWidgets };
 }
@@ -160,13 +163,13 @@ export function wireSurfaceContexts(): SurfaceWiring {
 const heard = new WeakMap<KeyWatch, KeyWatch>();
 
 // A watch whose version a render reads: the render runs again only when an answer moves.
-function heardWatch(watch: KeyWatch, contentVersion: () => number): KeyWatch {
+function heardWatch(watch: KeyWatch, changed: () => unknown): KeyWatch {
 	let held = heard.get(watch);
 	if (held) return held;
 	let version = watch.version;
 	// A root of its own: made in the first block's render, it would go stale once that block unmounts.
 	$effect.root(() => {
-		const moved = $derived.by(() => (contentVersion(), untrack(watch.version)));
+		const moved = $derived.by(() => (changed(), untrack(watch.version)));
 		version = () => moved;
 	});
 	heard.set(watch, (held = { version: () => version(), keys: watch.keys }));

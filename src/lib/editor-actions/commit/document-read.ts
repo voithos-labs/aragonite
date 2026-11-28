@@ -222,7 +222,8 @@ export function createDocumentRead(deps: {
 		ownEnd: (path) => layout().map.ownEnd(path),
 		inline: (node) => resolvedInlineContent(node, deps.reading),
 		widgetText: (node) => widgetOf(node.kind, deps.reading.grammar)?.own?.textContent?.(node.data),
-		version: deps.version
+		version: deps.version,
+		definitions: () => deps.reading.resolver
 	};
 
 	const count = () => deps.getDoc().children.length;

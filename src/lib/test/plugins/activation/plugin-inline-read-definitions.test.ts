@@ -102,31 +102,43 @@ describe('a reader held across a commit reads the definitions current at the cal
 	});
 });
 
-// Miss-analysis: every cache test changed the bytes a plugin had read, never only a definition
-// elsewhere in the document, which leaves every block the plugin read untouched.
-describe('plugin caches refresh when only a definition changes', () => {
-	it('relabels the toc entry', async () => {
-		const mounted = mountWith('# See [docs][r]\n\n[[toc]]\n\n[q]: /x\n');
-		await mounted.settle();
-		expect(shown(mounted, '.toc-block-item')).toEqual(['See [docs][r]']);
+// Miss-analysis: the definition-only rows ran one write route; Replace All refreshes the definitions
+// after its commits were read, which no row did, so caches keyed on the version alone went stale.
+describe('a drawing that reads other blocks redraws when only a definition changes', () => {
+	const DRAWINGS = [
+		['toc', '# See [docs][r]\n\n[[toc]]\n\n[q]: /x\n', '[q]', '[r]', '.toc-block-item'],
+		['footnotes', 'a [t [^x]][q] b [^y]\n\n[p]: /z\n', '[p]', '[q]', '.footnote-ref']
+	] as const;
+	const ROUTES = {
+		'Replace All': (m: MountedEditor, from: string, to: string) => replaceText(m, from, to),
+		'a write through a draft': async (m: MountedEditor, from: string, to: string) => {
+			const at = m.source().indexOf(from);
+			await m.instance
+				.edit()
+				.replace({ from: at, to: at + from.length }, to)
+				.commit();
+			await m.settle();
+		},
+		'an undo of Replace All': async (m: MountedEditor, from: string, to: string) => {
+			await replaceText(m, from, to);
+			m.instance.run('history.undo');
+			await m.settle();
+		}
+	};
 
-		await replaceText(mounted, '[q]', '[r]');
-
-		expect(shown(mounted, '.toc-block-item')).toEqual(['See docs']);
-	});
-
-	// Known gap: the footnotes value draws `x`, `1` here where a fresh mount draws `1`, `2`.
-	it.fails('renumbers a footnote reference in an unchanged paragraph', async () => {
-		const mounted = mountWith('a [t [^x]][q] b [^y]\n\n[p]: /z\n');
-		await mounted.settle();
-		expect(shown(mounted, '.footnote-ref')).toEqual(['1']);
-
-		await replaceText(mounted, '[p]', '[q]');
-
-		const after = shown(mounted, '.footnote-ref');
-		const fresh = mountWith(mounted.source());
-		await fresh.settle();
-		expect(after).toEqual(shown(fresh, '.footnote-ref'));
-		expect(after).not.toEqual(['1']);
-	});
+	for (const [drawing, source, from, to, selector] of DRAWINGS) {
+		for (const [route, write] of Object.entries(ROUTES)) {
+			it(`${drawing} draws what a fresh mount draws after ${route}`, async () => {
+				const mounted = mountWith(source);
+				await mounted.settle();
+				const before = shown(mounted, selector);
+				await write(mounted, from, to);
+				const after = shown(mounted, selector);
+				const fresh = mountWith(mounted.source());
+				await fresh.settle();
+				expect(after).toEqual(shown(fresh, selector));
+				if (route !== 'an undo of Replace All') expect(after).not.toEqual(before);
+			});
+		}
+	}
 });
