@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { centre, HARNESS_URL, sleep } from './android-device.mjs';
+import { markInputLog, START_INPUT_LOG, STOP_INPUT_LOG } from './input-log.mjs';
 import { distinguishable, shape, softKeyboardReasons } from './judge.mjs';
 
 const WORD = 'hello';
@@ -318,8 +319,199 @@ export const probes = {
 		});
 		ctx.device.screenshot('double-tap');
 		return { after: await ctx.page.evaluate(SELECTION), pointerLog: log };
-	}
+	},
+
+	// Gboard over a selection the editor holds: what each key or strip tap sends, event by event.
+	'gboard letter over a long-pressed bold run': (ctx) =>
+		keyboardOver(ctx, 'over-bold', { ...RUN('**bold**', 'bold'), presses: ['letter', 'space'] }),
+	'gboard letter over a long-pressed italic run': (ctx) =>
+		keyboardOver(ctx, 'over-italic', { ...RUN('*ital*', 'ital'), presses: ['letter', 'space'] }),
+	'gboard letter over a long-pressed code run': (ctx) =>
+		keyboardOver(ctx, 'over-code', { ...RUN('`code`', 'code'), presses: ['letter', 'space'] }),
+	"gboard letter over a long-pressed setext heading's text": (ctx) =>
+		keyboardOver(ctx, 'over-setext', {
+			source: 'lead line\n\nheading\n====\n',
+			select: pressWord(1, 'heading'),
+			presses: ['letter', 'space']
+		}),
+	'gboard letter over a long-pressed open last line': (ctx) =>
+		keyboardOver(ctx, 'over-open-end', {
+			source: 'above\n\npara',
+			select: pressWord(1, 'para'),
+			presses: ['letter', 'space']
+		}),
+	"gboard's first suggestion over a long-pressed word": (ctx) =>
+		keyboardOver(ctx, 'over-word-suggestion', {
+			source: 'wrold beta\n\ngamma delta\n',
+			select: pressWord(0, 'wrold', { formatControls: true }),
+			presses: ['suggestion']
+		}),
+	'gboard letter then Enter over a range across blocks': (ctx) =>
+		keyboardOver(ctx, 'over-range-letter', {
+			source: SHORT,
+			select: bridgeSelection(RANGE),
+			presses: ['letter', 'enter']
+		}),
+	"gboard's Enter over a range across blocks": (ctx) =>
+		keyboardOver(ctx, 'over-range-enter', {
+			source: SHORT,
+			select: bridgeSelection(RANGE),
+			presses: ['enter']
+		}),
+	'gboard letter over a divider held whole': (ctx) =>
+		keyboardOver(ctx, 'over-divider', {
+			source: 'alpha\n\n---\n\nomega',
+			select: bridgeSelection({
+				anchor: { path: [1], offset: 0 },
+				focus: { path: [1], offset: 3 }
+			}),
+			presses: ['letter']
+		})
 };
+
+// ── Keyboard probes ──────────────────────────
+
+const LIVE_URL = `${HARNESS_URL}?presentationMode=live`;
+// A run that is a paragraph's middle word, under a plain lead line the screen is mapped through.
+const RUN = (run, word) => ({
+	source: `lead line\n\na ${run} c\n`,
+	url: LIVE_URL,
+	select: pressWord(1, word)
+});
+const SOFT_LETTER = 'q';
+// The time a key's events take to arrive and the editor's write to land.
+const SETTLE_MS = 2500;
+
+// One keyboard probe: a caret tapped into block 0 so Gboard is up, `select` makes the selection,
+// then each of `presses` on Gboard. The page logs every event from the tap on, marked at each
+// phase; the device's view is read at each phase too. Written to `<name>.probe.json` as it ends.
+async function keyboardOver(ctx, name, { source, url = HARNESS_URL, select, presses }) {
+	const phases = [];
+	let error;
+	const phase = async (label, seen = {}) => {
+		await ctx.page.evaluate(markInputLog(label)).catch(() => {});
+		phases.push({ label, ime: ctx.device.imeShown(), keyboard: ctx.device.gboardMode(), ...seen });
+	};
+	try {
+		await ctx.fresh(source, url);
+		await tapCaret(ctx, 0, `${name}-caret`);
+		await ctx.page.evaluate(START_INPUT_LOG);
+		await phase('caret');
+		await phase('selected', await select(ctx, name));
+		for (const press of presses) {
+			const pressed = await pressGboard(ctx, `${name}-${press}`, press);
+			await sleep(SETTLE_MS);
+			await phase(press, pressed);
+		}
+	} catch (caught) {
+		error = String(caught?.stack ?? caught);
+	}
+	const log = await ctx.page.evaluate(STOP_INPUT_LOG).catch((caught) => String(caught));
+	ctx.device.screenshot(`${name}-end`);
+	const outcome = { source, phases, log, ...(error && { error }) };
+	writeFileSync(path.join(ctx.out, `${name}.probe.json`), json(outcome));
+	return outcome;
+}
+
+// A long press on `word` in block `index`, found as a text range on the page and mapped to the
+// screen through block 0. `formatControls` also lists any bold or italic control on screen.
+const pressWord =
+	(index, word, { formatControls = false } = {}) =>
+	async (ctx, name) => {
+		const toScreen = await screenMap(ctx, 0);
+		const at = await ctx.page.evaluate(wordPoint(index, word));
+		if (!at) throw new Error(`no "${word}" in block ${index}`);
+		const press = toScreen(at.x, at.y);
+		const { after, pointerLog } = await pressReport(ctx, `${name}-press`, () =>
+			ctx.device.swipe(press.x, press.y, press.x, press.y, 1500)
+		);
+		const seen = {
+			editor: after.editor,
+			nativeCollapsed: after.nativeCollapsed,
+			menus: after.menus,
+			pointerdowns: pointerLog.counts.pointerdown ?? 0
+		};
+		if (formatControls) seen.formatControls = formatControlsOnScreen(ctx, `${name}-formats`);
+		return seen;
+	};
+
+// A selection set through the bridge, as the range rows set theirs, with the keyboard left up.
+const bridgeSelection = (selection) => async (ctx) => {
+	await ctx.page.evaluate(`window.__test.setSelection(${json(selection)})`);
+	await sleep(500);
+	return { editor: await ctx.page.evaluate('window.__test.getSelection()') };
+};
+
+// The middle of `word`'s second letter in block `index`, in page coordinates.
+const wordPoint = (index, word) => `(() => {
+	const editable = document.querySelector('[data-block-path="[${index}]"] [contenteditable="true"]');
+	const walk = editable && document.createTreeWalker(editable, NodeFilter.SHOW_TEXT);
+	for (let n = walk?.nextNode(); n; n = walk.nextNode()) {
+		const i = n.data.indexOf(${json(word)});
+		if (i < 0) continue;
+		const range = document.createRange();
+		range.setStart(n, i + 1);
+		range.setEnd(n, i + 2);
+		const r = range.getBoundingClientRect();
+		return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+	}
+	return null;
+})()`;
+
+// Every control on screen, in any window, whose label names a text format.
+function formatControlsOnScreen(ctx, name) {
+	return ctx.device
+		.dumpNodes(name, '--windows')
+		.filter((n) => /\b(bold|italic|underline|strikethrough|format)/i.test(n.text || n.desc))
+		.map((n) => ({ label: n.text || n.desc, pkg: n.pkg }));
+}
+
+// Gboard as one dump of its window shows it: its suggestions left to right, every label on its
+// strip (suggestions, or the toolbar when it offers none), and its keys below the strip.
+function gboardScreen(ctx, name) {
+	const nodes = ctx.device
+		.dumpNodes(name, '--windows')
+		.filter((n) => n.pkg.includes('inputmethod'));
+	const boxOf = (id) => nodes.find((n) => n.id.endsWith(`:id/${id}`))?.box;
+	const within = (box, outer) =>
+		outer && box.x1 >= outer.x1 && box.x2 <= outer.x2 && box.y1 >= outer.y1 && box.y2 <= outer.y2;
+	const header = boxOf('keyboard_header_view_holder');
+	const candidates = boxOf('softkey_holder_fixed_candidates');
+	const labelled = nodes.filter((n) => n.desc);
+	return {
+		suggestions: labelled
+			.filter((n) => within(n.box, candidates))
+			.sort((a, b) => a.box.x1 - b.box.x1),
+		strip: labelled.filter((n) => within(n.box, header)).map((n) => n.desc),
+		keys: labelled.filter((n) => !header || n.box.y1 >= header.y2)
+	};
+}
+
+const GBOARD_PICK = {
+	letter: (screen) => screen.keys.find((n) => n.desc.toLowerCase() === SOFT_LETTER),
+	space: (screen) => screen.keys.find((n) => n.desc === 'Space'),
+	enter: (screen) => screen.keys.find((n) => n.desc === 'Enter'),
+	suggestion: (screen) => screen.suggestions[0]
+};
+
+// Taps `press` on Gboard once its whole keyboard is on screen, never tapping the keyboard up: a tap
+// on the page would end the selection. Returns what it tapped, or why nothing, with the strip.
+async function pressGboard(ctx, name, press) {
+	const whole = (screen) => ['Space', 'Enter'].every((d) => screen.keys.some((n) => n.desc === d));
+	let screen = gboardScreen(ctx, `${name}-windows`);
+	for (let i = 0; i < 10 && !whole(screen); i++) {
+		await sleep(300);
+		screen = gboardScreen(ctx, `${name}-windows`);
+	}
+	ctx.device.screenshot(`${name}-keyboard`);
+	const target = whole(screen) ? GBOARD_PICK[press](screen) : null;
+	if (!target) {
+		const why = whole(screen) ? `Gboard showed no ${press}` : 'Gboard showed no whole keyboard';
+		return { press, tapped: null, why, strip: screen.strip };
+	}
+	ctx.device.tap(centre(target.box).x, centre(target.box).y);
+	return { press, tapped: target.desc, strip: screen.strip };
+}
 
 // ── Steps ──────────────────────────
 
