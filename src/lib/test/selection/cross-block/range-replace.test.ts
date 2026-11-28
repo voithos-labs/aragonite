@@ -140,7 +140,7 @@ async function perform(gesture: Gesture, shape: Shape, pasted = 'P') {
 	} else if (gesture === 'cut') await handlers.performCrossBlockCut();
 	else if (gesture === 'type') await handlers.handleBeforeInput(makeBeforeInputEvent('x'));
 	else if (gesture === 'paste') await handlers.pasteOverRange({ text: pasted, plain: false });
-	else handlers.handleCompositionStart();
+	else handlers.handleCompositionStart(true);
 	await settleEditor();
 	return env;
 }

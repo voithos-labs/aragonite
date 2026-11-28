@@ -99,7 +99,7 @@ describe('cross-block keydown: compositionstart', () => {
 		const env = makeKeydownEnv(SOURCE);
 		env.selection.enterCrossBlock({ path: [0], offset: 1 }, { path: [1], offset: 2 });
 
-		expect(env.keydown.handleCompositionStart()).toBe(true);
+		expect(env.keydown.handleCompositionStart(true)).toBe('claimed');
 
 		expect(env.source()).toBe('ata\n\ngamma\n');
 		expect(env.selection.ownsRange).toBe(false);
@@ -108,9 +108,39 @@ describe('cross-block keydown: compositionstart', () => {
 	it('declines with no range active, leaving the composition to the block', () => {
 		const env = makeKeydownEnv(SOURCE);
 
-		expect(env.keydown.handleCompositionStart()).toBe(false);
+		expect(env.keydown.handleCompositionStart(true)).toBe('declined');
 
 		expect(env.source()).toBe(SOURCE);
+	});
+
+	// Miss-analysis: the finger's word took the place a typed letter left before the IME wrote, and
+	// no row asked what a composition's start writes over a range inside one block.
+	describe("over a finger's range inside the block", () => {
+		function fingerRange() {
+			const env = makeKeydownEnv(SOURCE);
+			const finger = fingerPress({ pointerType: 'touch', pointerId: 1 })!;
+			env.selection.ownBlockRange({ path: [0], offset: 4 }, { path: [0], offset: 1 }, finger);
+			return env;
+		}
+
+		it('hands the range to the block, writes nothing and ends it', () => {
+			const env = fingerRange();
+
+			expect(env.keydown.handleCompositionStart(true)).toEqual({
+				composeOver: { start: 1, end: 4 }
+			});
+
+			expect(env.source()).toBe(SOURCE);
+			expect(env.selection.ownsRange).toBe(false);
+		});
+
+		it('removes it first in a block that composes only over the browser selection', () => {
+			const env = fingerRange();
+
+			expect(env.keydown.handleCompositionStart(false)).toBe('claimed');
+
+			expect(env.source()).toBe('aa\n\nbeta\n\ngamma\n');
+		});
 	});
 
 	// Miss-analysis: every compositionstart row held a range or nothing, so none started over a
@@ -136,7 +166,7 @@ describe('cross-block keydown: compositionstart', () => {
 		it('removes the widget’s bytes before it returns, ends it, and reports it handled', () => {
 			const { env, selection, keydown } = held(2);
 
-			expect(keydown.handleCompositionStart()).toBe(true);
+			expect(keydown.handleCompositionStart(true)).toBe('claimed');
 
 			expect(env.source()).toBe('a  b\n\nnext\n');
 			expect(selection.widget).toBeNull();
@@ -146,7 +176,7 @@ describe('cross-block keydown: compositionstart', () => {
 			const { env, keydown } = held(2);
 			env.deps.blockRefs[0] = stubBlockComponent({ getCursorOffset: () => 0 });
 
-			keydown.handleCompositionStart();
+			keydown.handleCompositionStart(true);
 			await settleEditor();
 
 			const at = { path: [0], offset: 2 };
@@ -159,7 +189,7 @@ describe('cross-block keydown: compositionstart', () => {
 		it('ends a widget whose bytes are already gone, and writes nothing', () => {
 			const { env, selection, keydown } = held(0);
 
-			expect(keydown.handleCompositionStart()).toBe(true);
+			expect(keydown.handleCompositionStart(true)).toBe('claimed');
 
 			expect(env.source()).toBe(WIDGET);
 			expect(selection.widget).toBeNull();
@@ -168,7 +198,7 @@ describe('cross-block keydown: compositionstart', () => {
 		it('leaves a widget selected in another block alone', () => {
 			const { env, selection, keydown } = held(2, [1]);
 
-			expect(keydown.handleCompositionStart()).toBe(false);
+			expect(keydown.handleCompositionStart(true)).toBe('declined');
 
 			expect(env.source()).toBe(WIDGET);
 			expect(selection.widget).not.toBeNull();
@@ -180,7 +210,7 @@ describe('cross-block keydown: compositionstart', () => {
 		const env = makeKeydownEnv(SOURCE, { presentationMode: 'reading' });
 		env.selection.enterCrossBlock({ path: [0], offset: 1 }, { path: [1], offset: 2 });
 
-		env.keydown.handleCompositionStart();
+		env.keydown.handleCompositionStart(true);
 
 		expect(env.source()).toBe(SOURCE);
 		expect(takeDevWarns().map((w) => w.tag)).toEqual([READING_WRITE_TAG]);

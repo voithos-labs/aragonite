@@ -2,8 +2,8 @@
 
 A long press or a double tap makes the word the editor's own selection. Typing over it writes what
 typing over the same word selected with a mouse writes: the block's own write, its markers kept.
-Composing does the same over a heading's whole text; over a run's whole text or a setext heading's
-text it doesn't yet, a known gap. Every row runs on a touch screen in Chromium.
+Composing over it writes what composing over the mouse's word writes, committed or abandoned.
+Every row runs on a touch screen in Chromium.
 
 ## Happy paths
 
@@ -15,6 +15,19 @@ text it doesn't yet, a known gap. Every row runs on a touch screen in Chromium.
 ## User interactions
 
 - Double tap the text of `# head` in live mode and compose `か`, committing `漢`: `# 漢`.
+- Double tap the word, compose `か`, then commit `漢` or abandon. The bytes equal those the same
+  composition leaves over the word double-clicked with a mouse, in source and live mode, for:
+  - a bold run's whole text, `a **bold** c`: committed, `a **漢** c`
+  - an italic run's, `a *ital* c`: committed, `a *漢* c`
+  - a code run's, ``a `code` c``: committed, ``a `漢` c``
+  - a setext heading's text over `====`: committed, `漢` still over the underline
+  - a code block's word: committed, `漢` in its place
+  - an open last line, `above\n\npara` with no final line break: committed, `above\n\n漢`
+- One Ctrl+Z after composing `漢` over the bold run's word in live mode puts back `a **bold** c`.
 
 Miss-analysis: the finger's word was only typed over on a plain word, where removing it first and
 typing after lands the same, and no row typed over a whole text inside markers.
+
+Miss-analysis, for the compositions: the one composition row held a heading's text, where the
+place a typed letter leaves survives the letter taken back out, so no row composed over a run or
+setext text, whose emptied place reads back as another block.

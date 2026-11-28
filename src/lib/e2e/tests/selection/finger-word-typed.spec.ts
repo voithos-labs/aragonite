@@ -4,6 +4,7 @@ import type { EditorPage } from '../../editor-page';
 import { pointAtRaw } from '../../text-runs';
 import { openTouch } from '../../touch';
 import { attachIme } from '../../simulation/ime';
+import { multiClick } from '../../multi-click';
 
 // Typing over a long-pressed word writes what typing over a mouse's word writes. Requirements:
 // `e2e/requirements/selection/finger-word-typed.md`.
@@ -46,6 +47,85 @@ for (const row of ROWS)
 			await page.keyboard.type('Q');
 			await editor.bridge.waitForSourceEquals(row.typed);
 		});
+
+/** The same word selected with a mouse: a double click, which leaves the browser's own range. */
+async function mouseWord(page: Page, path: number[], at: number) {
+	await multiClick(page, await pointAtRaw(page, path, at), 2);
+}
+
+type Composing = 'commit' | 'abandon';
+
+/** Composes `か` over the word `select` leaves, then commits `漢` or abandons; returns the bytes. */
+async function composeOver(
+	page: Page,
+	row: { source: string; path: readonly number[]; at: number },
+	mode: 'source' | 'live',
+	select: 'finger' | 'mouse',
+	end: Composing
+): Promise<string> {
+	const editor = await openTouch(page, row.source);
+	await editor.setPresentationMode(mode);
+	if (select === 'finger') await fingerWord(page, editor, [...row.path], row.at);
+	else await mouseWord(page, [...row.path], row.at);
+	const ime = await attachIme(page);
+	await ime.compose('か');
+	if (end === 'commit') await ime.commit('漢');
+	else await ime.abort();
+	await editor.waitForNoSourceMutation();
+	return editor.bridge.getSource();
+}
+
+// The run and setext rows, and the open last line, are where the composition once lost the
+// word's place; the mouse's twin is the expected result, committed and abandoned alike.
+const COMPOSED = [
+	{ name: 'a bold run', source: 'a **bold** c\n', path: [0], at: 6, committed: 'a **漢** c\n' },
+	{ name: 'an italic run', source: 'a *ital* c\n', path: [0], at: 5, committed: 'a *漢* c\n' },
+	{ name: 'a code run', source: 'a `code` c\n', path: [0], at: 5, committed: 'a `漢` c\n' },
+	{
+		name: 'a setext heading',
+		source: 'heading\n====\n\nnext\n',
+		path: [0],
+		at: 3,
+		committed: '漢\n====\n\nnext\n'
+	},
+	{
+		name: 'a code block',
+		source: '```\ncode here\n```\n',
+		path: [0],
+		at: 6,
+		committed: '```\n漢 here\n```\n'
+	},
+	{
+		name: 'an open last line',
+		source: 'above\n\npara',
+		path: [1],
+		at: 2,
+		committed: 'above\n\n漢'
+	}
+] as const;
+
+for (const row of COMPOSED)
+	for (const mode of ['source', 'live'] as const)
+		for (const end of ['commit', 'abandon'] as const)
+			test(`a composition ${end === 'commit' ? 'committed' : 'abandoned'} over a finger's word in ${row.name} writes the mouse's bytes, ${mode}`, async ({
+				page
+			}) => {
+				const twin = await composeOver(page, row, mode, 'mouse', end);
+				if (end === 'commit') expect(twin).toBe(row.committed);
+				expect(await composeOver(page, row, mode, 'finger', end)).toBe(twin);
+			});
+
+test("one undo puts back a finger's word a composition replaced, live", async ({ page }) => {
+	const editor = await openTouch(page, 'a **bold** c\n');
+	await editor.setPresentationMode('live');
+	await fingerWord(page, editor, [0], 6);
+	const ime = await attachIme(page);
+	await ime.compose('か');
+	await ime.commit('漢');
+	await editor.bridge.waitForSourceEquals('a **漢** c\n');
+	await editor.undo();
+	await editor.bridge.waitForSourceEquals('a **bold** c\n');
+});
 
 test("a composition over a finger's word in a heading keeps the heading, live", async ({
 	page

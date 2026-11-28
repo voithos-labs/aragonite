@@ -25,7 +25,12 @@ import { isReadingMode } from '../../presentation-mode';
 import { replaceRange, type RangeInsertion } from './range-replace';
 import type { Clip } from './range-paste';
 import { heldInputOf, type HeldInput } from '../held-input';
-import { bindsHeading, createCrossBlockKeydown, headingOver } from './keydown';
+import {
+	bindsHeading,
+	createCrossBlockKeydown,
+	headingOver,
+	type CompositionClaim
+} from './keydown';
 import { createCrossBlockPointer, type PaddingPress } from './pointer';
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -96,7 +101,7 @@ export interface CrossBlockHandlers {
 	 *  under a range but an IME's, undo and redo, and a paste, drop or cut's own. */
 	claimsBeforeInput(e: InputEvent): boolean;
 	handleBeforeInput(e: InputEvent): Promise<boolean>;
-	handleCompositionStart(): boolean;
+	handleCompositionStart(seated: boolean): CompositionClaim;
 	/** After the composed text's write, whether or not there was one. */
 	handleCompositionEnd(): void;
 	/** The delete half of a cut, run once the handler wrote the clipboard synchronously. */

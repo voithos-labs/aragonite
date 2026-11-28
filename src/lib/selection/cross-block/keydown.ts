@@ -2,7 +2,7 @@
 
 import type { CrossBlockDispatchContext } from './dispatch';
 import type { AnyBlockKind, Document } from '../../core/nodes';
-import { kindOfPath, replaceRange, replaceWidget } from './range-replace';
+import { heldInLeaf, kindOfPath, replaceRange, replaceWidget } from './range-replace';
 import { bindsAfterRemoval, cellLandingKind } from './range-removal';
 import { overRangeAnswer, placeKind, type PlaceAnswer } from './range-paste';
 import { headingOverRange } from './format-toggle';
@@ -54,16 +54,22 @@ import { returnBlockRangeToBrowser } from '../finger-takeover';
 
 // ── Public API ─────────────────────────────────────────────────────────────
 
+/** What a composition's start found: a selection the replace took, none, or a range the editor
+ *  holds inside the starting block, which that block composes over itself. */
+export type CompositionClaim =
+	'claimed' | 'declined' | { composeOver: { start: number; end: number } };
+
 export interface CrossBlockKeydown {
 	handleKeyDown(e: KeyboardEvent): Promise<boolean>;
-	handleCompositionStart(): boolean;
+	/** `seated`: the starting block can compose over a range it doesn't hold natively. */
+	handleCompositionStart(seated: boolean): CompositionClaim;
 	handleCompositionEnd(): void;
 }
 
 export function createCrossBlockKeydown(ctx: CrossBlockDispatchContext): CrossBlockKeydown {
 	return {
 		handleKeyDown: (e) => handleKeyDown(ctx, e),
-		handleCompositionStart: () => handleCompositionStart(ctx),
+		handleCompositionStart: (seated) => handleCompositionStart(ctx, seated),
 		// The composition's own write is done, so a later write never joins its removal.
 		handleCompositionEnd: () => ctx.controller.endContinuedBurst()
 	};
@@ -493,15 +499,21 @@ async function handlePageMove(
 
 /** Unawaited: the replace only awaits ticks, so the selection is gone and the caret is in the
  *  block the removal kept before the IME writes, and the composed text joins its undo entry. */
-function handleCompositionStart(ctx: CrossBlockDispatchContext): boolean {
+function handleCompositionStart(ctx: CrossBlockDispatchContext, seated: boolean): CompositionClaim {
 	if (ctx.selection.widgetIn(ctx.getMyPath())) {
 		void replaceWidget(ctx, { kind: 'composition' });
 		// Ended even where nothing was removed: the caret a selected widget keeps is put back on
 		// every move, which would end the IME's run.
 		ctx.selection.clearWidget();
-		return true;
+		return 'claimed';
 	}
-	if (!ctx.selection.ownsRange) return false;
+	if (!ctx.selection.ownsRange) return 'declined';
+	// Nothing is written before the IME is: an emptied run or heading text reads back as another block.
+	const over = seated ? heldInLeaf(ctx, ctx.getMyPath()) : null;
+	if (over) {
+		ctx.selection.collapse();
+		return { composeOver: over };
+	}
 	void replaceRange(ctx, { kind: 'composition' });
-	return true;
+	return 'claimed';
 }

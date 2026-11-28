@@ -25,7 +25,7 @@ const noCross: CrossBlockHandlers = {
 	pasteOverRange: async () => false,
 	claimsBeforeInput: () => false,
 	handleBeforeInput: async () => false,
-	handleCompositionStart: () => false,
+	handleCompositionStart: () => 'declined',
 	handleCompositionEnd: () => {},
 	performCrossBlockCut: async () => {},
 	reading: fixtureReading(),
