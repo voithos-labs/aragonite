@@ -241,7 +241,7 @@ const COMMAND_KEYS: Record<string, KeyboardEventInit> = {
 describe('a command key over a range that leaves the caret in a gap', () => {
 	const reads = (editor: Editor) => ({
 		source: editor.source(),
-		caret: editor.instance.getSelection(),
+		caret: editor.instance.__test.getPathSelection(),
 		gap: editor.instance.__test.getGapCaret()
 	});
 	const cases = MODES.flatMap((mode) =>
@@ -280,7 +280,7 @@ describe('a command key over a range that leaves the caret in a gap', () => {
 		await key(editor, 'Enter');
 		await runHistory(editor, 'undo');
 		expect(editor.source()).toBe(row.source);
-		expect(editor.instance.getSelection()).toEqual(row.take);
+		expect(editor.instance.__test.getPathSelection()).toEqual(row.take);
 	});
 
 	it.each(MODES)(
@@ -294,7 +294,7 @@ describe('a command key over a range that leaves the caret in a gap', () => {
 			expect(blocksIn(editor), editor.source()).toEqual(
 				await blocksOfSource(`${FENCE}\n汉\n`, mode)
 			);
-			expect(editor.instance.getSelection()).toEqual(caretAt([1], 1));
+			expect(editor.instance.__test.getPathSelection()).toEqual(caretAt([1], 1));
 		}
 	);
 });
@@ -487,7 +487,7 @@ describe('at a gap a removal held, each next key does what it does at any gap', 
 		if (next.caret && 'parentPath' in next.caret) return expectGapShown(editor, next.caret);
 		expect(editor.instance.__test.getGapCaret(), 'the gap caret').toBeNull();
 		expect(document.querySelectorAll('[data-gap-caret]'), 'the gap caret drawn').toHaveLength(0);
-		expect(editor.instance.getSelection()).toEqual(next.caret);
+		expect(editor.instance.__test.getPathSelection()).toEqual(next.caret);
 	});
 
 	// An arrow's gap ending the document's last container has nothing below it either.

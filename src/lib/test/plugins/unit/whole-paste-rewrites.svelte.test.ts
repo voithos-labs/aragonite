@@ -70,7 +70,7 @@ const point = (path: number[], offset: number): SelectionPoint => ({ path, offse
 const select =
 	(anchor: SelectionPoint, focus = anchor): Place =>
 	async (editor) => {
-		await editor.instance.setSelection({ anchor, focus });
+		await editor.instance.__test.setPathSelection({ anchor, focus });
 		await editor.settle();
 		return document.activeElement as HTMLElement;
 	};

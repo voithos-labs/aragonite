@@ -49,8 +49,8 @@
 	$effect(() => {
 		const record = (event: KeyboardEvent) => {
 			claims.push({
-				listing: listing?.claimsChord(event) ?? false,
-				notListing: notListing?.claimsChord(event) ?? false
+				listing: listing?.claims(event) ?? false,
+				notListing: notListing?.claims(event) ?? false
 			});
 		};
 		document.addEventListener('keydown', record, true);

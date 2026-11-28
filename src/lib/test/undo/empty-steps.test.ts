@@ -28,7 +28,7 @@ async function press(editor: MountedEditor, path: number[], offset: number, key:
 }
 
 async function run(editor: MountedEditor, command: string): Promise<string> {
-	editor.instance.runCommand(command);
+	editor.instance.run(command);
 	await editor.settle();
 	return editor.source();
 }
@@ -72,7 +72,7 @@ describe('a gesture whose net change is nothing is no undo step', () => {
 		expect(editor.source(), 'the gesture changed the bytes').toBe(STEPPED);
 
 		expect(await run(editor, 'history.undo')).toBe(SOURCE);
-		expect(editor.instance.canRunCommand('history.undo')).toBe(false);
+		expect(editor.instance.can('history.undo')).toBe(false);
 	});
 });
 
@@ -81,8 +81,8 @@ describe('canRunCommand for undo and redo', () => {
 		const editor = mountEditor({ source: SOURCE, presentationMode: 'source' });
 		await editor.settle();
 		const can = () => ({
-			undo: editor.instance.canRunCommand('history.undo'),
-			redo: editor.instance.canRunCommand('history.redo')
+			undo: editor.instance.can('history.undo'),
+			redo: editor.instance.can('history.redo')
 		});
 		expect(can(), 'a fresh document').toEqual({ undo: false, redo: false });
 		await press(editor, [1], 2, 'x');

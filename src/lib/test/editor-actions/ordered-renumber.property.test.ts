@@ -153,7 +153,7 @@ async function press(editor: MountedEditor<Seam>, key: Key, item: number[]): Pro
 			// From the end of the item above to the end of this one: the item goes whole.
 			const abovePath = [...item.slice(0, -1), item.at(-1)! - 1, 0];
 			const above = itemsOf(doc, item.with(-1, item.at(-1)! - 1))[0];
-			await editor.instance.setSelection({
+			await editor.instance.__test.setPathSelection({
 				anchor: { path: abovePath, offset: textEnd(above) },
 				focus: { path: leafPath, offset: textEnd(leaf) }
 			});

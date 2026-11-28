@@ -21,7 +21,7 @@
 	}
 
 	onMount(() => {
-		if (echo) return editor!.getEvents().on('edit', () => load(editor!.getSource()));
+		if (echo) return editor!.on('edit', () => load(editor!.doc.text));
 	});
 </script>
 

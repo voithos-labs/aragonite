@@ -94,7 +94,7 @@ const typeInBox = (editor: MountedEditor, text: string) => {
 const fieldOf = (editor: MountedEditor) => editor.target.querySelector('textarea')!.value;
 
 async function run(editor: MountedEditor, id: string) {
-	editor.instance.runCommand(id);
+	editor.instance.run(id);
 	await editor.settle();
 }
 
@@ -122,7 +122,7 @@ describe("a box's unwritten text", () => {
 			$effect(() => {
 				if (ran) return;
 				ran = true;
-				editor.instance.runCommand('history.undo');
+				editor.instance.run('history.undo');
 			});
 		});
 		await editor.settle();
@@ -153,7 +153,7 @@ describe("a box's unwritten text", () => {
 		const other = mountEditor({ source: 'Other\n\n```box\nb\n```\n', plugins: [boxes] });
 		await other.settle();
 		typeInBox(editor, 'typed');
-		other.instance.runCommand('history.undo');
+		other.instance.run('history.undo');
 		other.props.presentationMode = 'live';
 		await other.settle();
 		other.props.source = 'Swapped\n';

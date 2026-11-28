@@ -67,7 +67,7 @@ export const Aragonite = defineComponent(
 				...editorOptions(props, slots.header ? holder : null),
 				source: props.modelValue ?? props.defaultValue
 			});
-			editor.getEvents().on('edit', () => emit('update:modelValue', editor.getSource()));
+			editor.on('edit', () => emit('update:modelValue', editor.doc.text));
 			handle.value = editor;
 			headerHolder.value = holder;
 		});

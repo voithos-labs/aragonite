@@ -122,7 +122,7 @@ const REMOVALS: [
 
 async function mountOver(source: string, from: SelectionPoint, to: SelectionPoint) {
 	const editor = mountEditor({ source });
-	await editor.instance.setSelection({ anchor: from, focus: to });
+	await editor.instance.__test.setPathSelection({ anchor: from, focus: to });
 	await editor.settle();
 	return editor;
 }

@@ -35,7 +35,7 @@ it('Tab between two typed keys joins their burst', async () => {
 	await editor.settle();
 	placeCaret(surfaceAt(editor, [0]), 3);
 
-	expect(editor.instance.runCommand('block.insertTab')).toBe(true);
+	expect(editor.instance.run('block.insertTab')).toBe(true);
 	await editor.settle();
 	typeInto(surfaceAt(editor, [0]), 'abc\td');
 	await editor.settle();

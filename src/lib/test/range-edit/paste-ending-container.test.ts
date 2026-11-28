@@ -50,7 +50,7 @@ async function pasted(marked: string, mode: PresentationMode, clip: string, ente
 	for (let i = 0; i < enters; i++) await key('Enter');
 	const after = {
 		source: editor.source(),
-		caret: JSON.stringify(editor.instance.getSelection()?.focus)
+		caret: JSON.stringify(editor.instance.__test.getPathSelection()?.focus)
 	};
 	await key('Z');
 	const typed = editor.source();

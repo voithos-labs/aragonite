@@ -186,9 +186,8 @@ function inBlockSurface(node: Node): boolean {
 	return findSurfacePathForElement(el) !== null;
 }
 
-/** Announces focus coming into the root and leaving it, and losing focus as a selection change no
- *  browser event reports; leaving is decided after the flush, since a structural commit refocuses
- *  its block a tick later. */
+/** Announces focus coming into the root and leaving it, a leave also as a selection change; decided
+ *  after the flush, since a structural commit refocuses its block a tick later. */
 export function installEditorFocusAnnouncer(deps: {
 	root: HTMLElement;
 	announce: () => void;

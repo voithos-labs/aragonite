@@ -45,7 +45,7 @@ async function move(
 	via: 'host' | 'key',
 	key: KeyboardEventInit
 ) {
-	if (via === 'host') mounted.instance.runCommand('block.moveDown');
+	if (via === 'host') mounted.instance.run('block.moveDown');
 	else await pressKey(surface, key);
 	await mounted.settle();
 	await mounted.settle();
@@ -82,7 +82,7 @@ describe('a move from a plugin leaf showing its source', () => {
 			await move(mounted, source, via, { key: 'ArrowDown', altKey: true });
 
 			expect(mounted.source()).toBe('next\n\n$$\nnew\n$$\n');
-			mounted.instance.runCommand('history.undo');
+			mounted.instance.run('history.undo');
 			await mounted.settle();
 			expect(mounted.source()).toBe('$$\nnew\n$$\n\nnext\n');
 		});

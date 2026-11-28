@@ -125,7 +125,7 @@ const MODES: PresentationMode[] = ['live', 'source'];
 /** `host` mounted in `mode` with its range drawn. */
 async function drawn(host: Host, mode: PresentationMode): Promise<MountedEditor<BlockLookup>> {
 	const editor = mountEditor<BlockLookup>({ source: host.doc, presentationMode: mode });
-	await editor.instance.setSelection({ anchor: host.anchor, focus: host.focus });
+	await editor.instance.__test.setPathSelection({ anchor: host.anchor, focus: host.focus });
 	await editor.settle();
 	return editor;
 }
@@ -175,7 +175,7 @@ describe('text over a range across blocks lands where a letter typed at its star
 			const editor = mountEditor({ source: 'a plain\n\nnext\n', presentationMode: 'live' });
 			placeCaret(surfaceAt(editor, [0]), 7);
 			await pressHardwareKey(surfaceAt(editor, [0]), { key: 'b', ctrlKey: true });
-			await editor.instance.setSelection({ anchor: at([0], 7), focus: at([1], 2) });
+			await editor.instance.__test.setPathSelection({ anchor: at([0], 7), focus: at([1], 2) });
 			await editor.settle();
 			await insertBy(route, surfaceAt(editor, [1]), 'Q');
 			expect(editor.source(), route).toBe('a plainQxt\n');

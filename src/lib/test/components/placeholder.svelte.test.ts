@@ -222,7 +222,7 @@ describe('placeholder: while it shows', () => {
 		const before = {
 			source: editor.source(),
 			undo: undoDepth(),
-			selection: editor.instance.getSelection()
+			selection: editor.instance.__test.getPathSelection()
 		};
 
 		await setPlaceholder(editor, echo);
@@ -233,7 +233,7 @@ describe('placeholder: while it shows', () => {
 		expect({
 			source: editor.source(),
 			undo: undoDepth(),
-			selection: editor.instance.getSelection()
+			selection: editor.instance.__test.getPathSelection()
 		}).toEqual(before);
 	});
 });

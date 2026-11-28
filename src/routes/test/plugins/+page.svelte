@@ -389,7 +389,7 @@
 	// through the `source` prop. One whole-document swap, so undo history and caret do not survive.
 	function convertAlerts() {
 		if (!editor) return;
-		const { converted, changed } = convertGithubAlertsInDocument(editor.getSource());
+		const { converted, changed } = convertGithubAlertsInDocument(editor.doc.text);
 		if (changed) source.load(converted);
 	}
 
@@ -408,8 +408,8 @@
 	$effect(() => {
 		// Only the seed that shows the Convert button reads the document again on every edit.
 		if (!editor || data.seed !== 'admonitions') return;
-		return editor.getEvents().on('edit', () => {
-			canConvert = canConvertSource(editor!.getSource());
+		return editor.on('edit', () => {
+			canConvert = canConvertSource(editor!.doc.text);
 		});
 	});
 </script>

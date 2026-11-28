@@ -39,7 +39,7 @@ describe("a mounted editor's command context", () => {
 		});
 		const mounted = mountEditor({ source: 'alpha\n', plugins: [boom] });
 		const errors: EditorError[] = [];
-		mounted.instance.getEvents().on('error', (e) => errors.push(e));
+		mounted.instance.__test.getEventChannel().on('error', (e) => errors.push(e));
 		selectRange(surfaceAt(mounted, [0]), 0, 0);
 
 		await pressKey(surfaceAt(mounted, [0]), { key: '9', ctrlKey: true, shiftKey: true });

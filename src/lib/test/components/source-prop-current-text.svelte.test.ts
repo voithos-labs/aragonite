@@ -58,7 +58,7 @@ function mountHost(text: string, echo = false) {
 	flushSync();
 	const editor = host.getEditor();
 	const swaps: number[] = [];
-	editor.getEvents().on('sourceSwap', (e) => swaps.push(e.generation));
+	editor.on('load', (e) => swaps.push(e.generation));
 	const surface = () => target.querySelector<HTMLElement>('.text-editable-block')!;
 	return {
 		editor,
@@ -90,14 +90,14 @@ describe('a host that echoes getSource() back through source', () => {
 		await host.type('abc');
 		await host.type('abcd');
 
-		expect(host.editor.getSource()).toBe('abcd\n');
+		expect(host.editor.doc.text).toBe('abcd\n');
 		expect(host.swaps).toEqual([]);
 		expect(host.surface()).toBe(block);
 
 		placeCaret(host.surface(), 4);
 		await pressKey(host.surface(), { key: 'z', ctrlKey: true });
 		await settleEditor();
-		expect(host.editor.getSource()).toBe('abc\n');
+		expect(host.editor.doc.text).toBe('abc\n');
 	});
 
 	// The echo's text is read off the tree once per version (`current-source.test.ts`), by a read
@@ -110,7 +110,7 @@ describe('a host that echoes getSource() back through source', () => {
 		await host.type('abc');
 
 		expect(vi.mocked(serialize).mock.calls).toHaveLength(0);
-		expect(host.editor.getSource()).toBe('abc\n');
+		expect(host.editor.doc.text).toBe('abc\n');
 	});
 
 	it('mounted empty, an echo of the placeholder line is no change, and a later empty write is', async () => {
@@ -121,7 +121,7 @@ describe('a host that echoes getSource() back through source', () => {
 		await host.type('x');
 		await host.load('');
 		expect(host.swaps).toEqual([1]);
-		expect(host.editor.getSource()).toBe('\n');
+		expect(host.editor.doc.text).toBe('\n');
 	});
 });
 
@@ -135,7 +135,7 @@ describe('showing a version through the source prop after typing', () => {
 		await host.load('older\n');
 
 		expect(host.swaps).toEqual([1]);
-		expect(host.editor.getSource()).toBe('older\n');
+		expect(host.editor.doc.text).toBe('older\n');
 	});
 
 	it('a version equal to the loaded text is shown', async () => {
@@ -145,7 +145,7 @@ describe('showing a version through the source prop after typing', () => {
 		await host.load('loaded\n');
 
 		expect(host.swaps).toEqual([1]);
-		expect(host.editor.getSource()).toBe('loaded\n');
+		expect(host.editor.doc.text).toBe('loaded\n');
 	});
 });
 
@@ -166,7 +166,7 @@ describe('mount', () => {
 		host.load('b\n');
 		flushSync();
 		expect(swapLog.calls).toEqual([{ source: 'b\n', swapped: true }]);
-		expect(host.getEditor().getSource()).toBe('b\n');
+		expect(host.getEditor().doc.text).toBe('b\n');
 	});
 });
 
@@ -176,14 +176,14 @@ describe('a source write of undefined', () => {
 		await host.type('Kepttyped');
 
 		await host.load(undefined);
-		expect(host.editor.getSource()).toBe('Kepttyped\n');
+		expect(host.editor.doc.text).toBe('Kepttyped\n');
 		expect(host.swaps).toEqual([]);
-		host.editor.runCommand('history.undo');
+		host.editor.run('history.undo');
 		await settleEditor();
-		expect(host.editor.getSource()).toBe('Kept\n');
+		expect(host.editor.doc.text).toBe('Kept\n');
 
 		await host.load('other\n');
-		expect(host.editor.getSource()).toBe('other\n');
+		expect(host.editor.doc.text).toBe('other\n');
 	});
 });
 
@@ -198,6 +198,6 @@ describe('the swap check subscribes to the source prop alone', () => {
 		await host.type('bxyz');
 
 		expect(swapLog.calls).toHaveLength(1);
-		expect(host.editor.getSource()).toBe('bxyz\n');
+		expect(host.editor.doc.text).toBe('bxyz\n');
 	});
 });

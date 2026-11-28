@@ -71,7 +71,7 @@ async function typeOver(m: Mounted, path: number[]): Promise<void> {
 
 /** A range the editor holds, from inside the text at `from` to inside the text at `to`. */
 async function holdRange(m: Mounted, from: number[], to: number[]): Promise<void> {
-	await m.instance.setSelection({
+	await m.instance.__test.setPathSelection({
 		anchor: { path: from, offset: 2 },
 		focus: { path: to, offset: 2 }
 	});
@@ -131,7 +131,7 @@ async function withBlockTypes(m: Mounted): Promise<void> {
 }
 
 async function history(m: Mounted, command: 'history.undo' | 'history.redo'): Promise<void> {
-	m.instance.runCommand(command);
+	m.instance.run(command);
 	await m.settle();
 }
 
@@ -280,7 +280,7 @@ export const WRITE_ROUTES: WriteRoute[] = [
 		source: paragraphs,
 		setUp: (m) => holdRange(m, [AT], [AT + 2]),
 		async write(m) {
-			m.instance.runCommand('format.toggleStrong');
+			m.instance.run('format.toggleStrong');
 			await m.settle();
 		},
 		asks: () => ({ path: [AT], offset: 0 }),
@@ -293,7 +293,7 @@ export const WRITE_ROUTES: WriteRoute[] = [
 		source: withList,
 		setUp: (m) => holdRange(m, [AT - 1], [AT, 0, 0]),
 		async write(m) {
-			m.instance.runCommand('format.toggleStrong');
+			m.instance.run('format.toggleStrong');
 			await m.settle();
 		},
 		asks: () => ({ path: [AT + 1], offset: 0 }),

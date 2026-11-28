@@ -76,7 +76,7 @@ describe('a plugin command that runs after the removal, over a range', () => {
 				plugins: [pinLeafPlugin(ran)]
 			});
 			await mounted.settle();
-			await mounted.instance.setSelection({
+			await mounted.instance.__test.setPathSelection({
 				anchor: { path: [0], offset: 4 },
 				focus: { path: [1], offset: 2 }
 			});
@@ -103,7 +103,7 @@ describe('a plugin command that runs after the removal, over a range', () => {
 				anchor: { path: [1], wholeBlock: true },
 				focus: { path: [2], wholeBlock: true }
 			} as unknown as EditorSelection;
-			await mounted.instance.setSelection(dividers);
+			await mounted.instance.__test.setPathSelection(dividers);
 			await mounted.settle();
 			await pressKey(blockHostAt(mounted, [2]), { key: 'Enter' });
 			const after = mounted.source();

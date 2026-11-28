@@ -149,9 +149,9 @@ describe('svelteBlock', () => {
 		await editor.settle();
 		const field = () => editor.target.querySelector<HTMLTextAreaElement>('.saved-field')!;
 		field().value = 'typed';
-		editor.instance.runCommand('history.undo');
+		editor.instance.run('history.undo');
 		await editor.settle();
-		editor.instance.runCommand('history.redo');
+		editor.instance.run('history.redo');
 		await editor.settle();
 		expect(editor.source()).toBe('```field\ntyped\n```\n');
 		expect(editor.instance.run(focusField, editor.instance.doc.blocks[0])).toBe(true);

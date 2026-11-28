@@ -241,7 +241,7 @@ describe('a range delete from a one-line formula into the prose below', () => {
 			plugins: [math]
 		});
 		await editor.settle();
-		await editor.instance.setSelection({
+		await editor.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 3 },
 			focus: { path: [1], offset: 1 }
 		});

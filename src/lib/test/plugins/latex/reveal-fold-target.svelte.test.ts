@@ -73,7 +73,7 @@ describe('a render-primary fold writes back only what its reveal measured', () =
 		await writing;
 		await editor.settle();
 
-		expect(instance!.getSource()).toBe('$$\nrestored\n$$\n');
+		expect(instance!.doc.text).toBe('$$\nrestored\n$$\n');
 	});
 
 	it('still commits an edit made over the document the reveal opened on', async () => {
@@ -83,7 +83,7 @@ describe('a render-primary fold writes back only what its reveal measured', () =
 		el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 		await editor.settle();
 
-		expect(instance!.getSource()).toBe('$$\nnew\n$$\n');
+		expect(instance!.doc.text).toBe('$$\nnew\n$$\n');
 	});
 });
 
@@ -94,7 +94,7 @@ describe('a render-primary block answers chords in either half of the swap', () 
 		const el = await revealWithDraft(editor, '$$\nnew\n$$');
 		el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 		await editor.settle();
-		expect(instance!.getSource()).toBe('$$\nnew\n$$\n');
+		expect(instance!.doc.text).toBe('$$\nnew\n$$\n');
 
 		const rendered = target!.querySelector<HTMLElement>('.math-block-render');
 		expect(rendered, 'the block did not fold back to its rendered view').not.toBeNull();
@@ -104,6 +104,6 @@ describe('a render-primary block answers chords in either half of the swap', () 
 		);
 		await editor.settle();
 
-		expect(instance!.getSource()).toBe(OPENED);
+		expect(instance!.doc.text).toBe(OPENED);
 	});
 });

@@ -41,7 +41,7 @@ async function typeAt(editor: MountedEditor<Surface>, path: number[], text: stri
 }
 
 async function undo(editor: MountedEditor<Surface>) {
-	editor.instance.runCommand('history.undo');
+	editor.instance.run('history.undo');
 	await editor.settle();
 	return editor.source();
 }
@@ -175,14 +175,14 @@ describe('a draft', () => {
 	it('leaves the author caret where it was when it writes elsewhere', async () => {
 		const editor = await mounted('one\n\ntwo\n');
 		placeCaret(surfaceAt(editor, [1]), 2);
-		const before = editor.instance.getSelection();
+		const before = editor.instance.__test.getPathSelection();
 
 		expect(await editor.instance.edit().replace({ from: 0, to: 3 }, 'ONE!').commit()).toEqual({
 			ok: true
 		});
 		await editor.settle();
 
-		expect(editor.instance.getSelection()).toEqual(before);
+		expect(editor.instance.__test.getPathSelection()).toEqual(before);
 	});
 });
 
@@ -212,7 +212,7 @@ describe('a draft writing an opener above a block of its family', () => {
 
 		expect(editor.source()).toBe(after);
 		const caret = { path: endPath, offset: 3 };
-		expect(editor.instance.getSelection()).toEqual({ anchor: caret, focus: caret });
+		expect(editor.instance.__test.getPathSelection()).toEqual({ anchor: caret, focus: caret });
 		expect(await undo(editor)).toBe(source);
 	});
 
@@ -242,7 +242,7 @@ describe('a draft writing an opener above a block of its family', () => {
 				await editor.settle();
 
 				expect(editor.source()).toBe(after);
-				const { focus } = editor.instance.getSelection()!;
+				const { focus } = editor.instance.__test.getPathSelection()!;
 				expect(focus.path).toEqual(path);
 				// The landing moves a caret off the `$$` line into the empty body, still above the closer.
 				expect(focus.offset).toBeLessThanOrEqual('$$\n'.length);

@@ -54,9 +54,9 @@ describe('the React ref', () => {
 		const { editor, render, changes } = await mounted();
 		editor().load('loaded\n');
 		await render({ value: FIRST, presentationMode: 'source' });
-		expect([editor().getSource(), changes]).toEqual(['loaded\n', []]);
+		expect([editor().doc.text, changes]).toEqual(['loaded\n', []]);
 		await render({ value: 'next\n', presentationMode: 'source' });
-		expect([editor().getSource(), changes]).toEqual(['next\n', []]);
+		expect([editor().doc.text, changes]).toEqual(['next\n', []]);
 	});
 
 	it('keeps a mode set through it until the prop changes', async () => {
@@ -100,10 +100,10 @@ describe('the Vue ref', () => {
 		editor().load('loaded\n');
 		props.round++;
 		await settle();
-		expect([editor().getSource(), emitted]).toEqual(['loaded\n', []]);
+		expect([editor().doc.text, emitted]).toEqual(['loaded\n', []]);
 		props.modelValue = 'next\n';
 		await settle();
-		expect([editor().getSource(), emitted]).toEqual(['next\n', []]);
+		expect([editor().doc.text, emitted]).toEqual(['next\n', []]);
 	});
 
 	it('keeps a mode set through it until the prop changes', async () => {

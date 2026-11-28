@@ -57,7 +57,7 @@ These checks run in three kinds of place:
 | G1.45 | A caret landing's focus scrolls nothing | A·N |
 | G1.46 | A caret or range the editor puts down leaves no widget selected whole | A·N |
 | G1.47 | A windowed child measures into its own block list | A·N |
-| G1.52 | The text `getSource()` serves for an unchanged content version is the document | A·N |
+| G1.52 | The text the editor serves for an unchanged content version is the document | A·N |
 | G1.53 | _Retired_: a stale write is refused quietly at the write gate, with nothing left to assert | none |
 | G1.54 | A commit's mutation leaves the tree's own top-level array as it found it | A·N |
 | G1.55 | A top-level block an edit wrote reads back, on its own, as the tree it holds | A·N |
@@ -239,7 +239,7 @@ These checks run in three kinds of place:
 
 **G1.47 · A child measures into its own list** (`measures-in-own-list`). Each block list gives its direct children one measure channel, which they join through `useMeasuredChild` with their own path. The channel refuses any other path: a list item calling the hook after providing its own inner list would put its height in a table that doesn't index it. Predicate `isOwnChild` · `use-container-windowing.svelte.ts` · `measured-child-routes.svelte.test.ts`; G4.97 is the source half.
 
-**G1.52 · The cached text is the document** (`current-source`). `getSource()` serializes once per content version, and a `source` prop write is compared with that string, so a write that skips the version bump (G4.52) reports text the editor no longer holds. A read inside a write serializes afresh. In dev the first reuse of a version's text re-serializes and compares, except with the perf instruments armed and in the `source` swap compare, which an echoing host hits every keystroke. `invariants/current-source.ts` · `commit/current-source.ts :: createCurrentSource` · `current-source.test.ts`.
+**G1.52 · The cached text is the document** (`current-source`). The text is serialized once per content version, and a `source` prop write is compared with that string, so a write that skips the version bump (G4.52) reports text the editor no longer holds. A read inside a write serializes afresh. In dev the first reuse of a version's text re-serializes and compares, except with the perf instruments armed and in the `source` swap compare, which an echoing host hits every keystroke. `invariants/current-source.ts` · `commit/current-source.ts :: createCurrentSource` · `current-source.test.ts`.
 
 **G1.54 · The tree's top-level array comes back untouched** (`top-level-untouched`). A commit with the document among its scopes hands its mutation a copy of the top-level array and installs it at publish, so a write to the tree's own array is thrown away; the commit fails when that array was replaced or written (not with the perf instruments armed). Predicate `checkTopLevelUntouched` · `structural-commit.ts` · `top-level-untouched.test.ts`, `top-level-splice-writes.test.ts`.
 

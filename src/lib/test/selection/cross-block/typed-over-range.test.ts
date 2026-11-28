@@ -30,7 +30,7 @@ async function typeOver(
 	props: Partial<EditorProps> = {}
 ): Promise<MountedEditor> {
 	const editor = mountEditor({ source, presentationMode: 'live', ...props });
-	await editor.instance.setSelection(range);
+	await editor.instance.__test.setPathSelection(range);
 	await editor.settle();
 	await insertBy('soft key', surfaceAt(editor, range.focus.path), typed);
 	return editor;
@@ -62,7 +62,7 @@ describe('a character typed over a range across blocks', () => {
 		const el = surfaceAt(editor, [0]);
 		placeCaret(el, 3);
 		await pressKey(el, { key: 'Enter', shiftKey: true });
-		await editor.instance.setSelection({ anchor: point(0, 0), focus: point(1, 3) });
+		await editor.instance.__test.setPathSelection({ anchor: point(0, 0), focus: point(1, 3) });
 		await editor.settle();
 
 		await insertBy('soft key', surfaceAt(editor, [1]), 'x');

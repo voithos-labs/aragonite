@@ -33,7 +33,7 @@ async function openMenu(row: InlineMenuSource['row'], ids = ['good', 'bad']) {
 	const mounted = mountEditor({ source: 'see\n', presentationMode: 'live' });
 	await mounted.settle();
 	const errors: EditorError[] = [];
-	mounted.instance.getEvents().on('error', (error) => errors.push(error));
+	mounted.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 	const menus = mounted.instance.getInlineMenus();
 	menus.addSource({ name: 'tags', trigger: '#', items: () => ids.map(item), row });
 	placeCaret(surfaceAt(mounted, [0]), 3);

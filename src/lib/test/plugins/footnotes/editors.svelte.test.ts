@@ -66,16 +66,16 @@ describe('two editors on one page, one listing footnotes', () => {
 	it('jumps from a reference and back from a marker inside its own editor', async () => {
 		const listed = await mounted(LISTED, true);
 		const unlisted = await mounted(UNLISTED, false);
-		const before = unlisted.instance.getSelection();
+		const before = unlisted.instance.__test.getPathSelection();
 
 		ctrlClick(listed.target.querySelector('.footnote-ref'));
 		await listed.settle();
-		expect(listed.instance.getSelection()?.focus).toEqual({ path: [2, 0], offset: 0 });
+		expect(listed.instance.__test.getPathSelection()?.focus).toEqual({ path: [2, 0], offset: 0 });
 
 		ctrlClick(listed.target.querySelector('[data-block-path="[1]"] .footnote-def-marker'));
 		await listed.settle();
-		expect(listed.instance.getSelection()?.focus).toEqual({ path: [0], offset: 15 });
-		expect(unlisted.instance.getSelection()).toEqual(before);
+		expect(listed.instance.__test.getPathSelection()?.focus).toEqual({ path: [0], offset: 15 });
+		expect(unlisted.instance.__test.getPathSelection()).toEqual(before);
 	});
 });
 
@@ -99,10 +99,10 @@ describe('a jump in a long document', () => {
 		const m = await noteFirst(plain);
 		ctrlClick(m.target.querySelector('[data-block-path="[1]"] .footnote-def-marker'));
 		await m.settle();
-		expect(m.instance.getSelection()?.focus).toEqual({ path: [0], offset: 7 });
+		expect(m.instance.__test.getPathSelection()?.focus).toEqual({ path: [0], offset: 7 });
 		ctrlClick(m.target.querySelector('.footnote-ref'));
 		await m.settle();
-		expect(m.instance.getSelection()?.focus).toEqual({ path: [1, 0], offset: 0 });
+		expect(m.instance.__test.getPathSelection()?.focus).toEqual({ path: [1, 0], offset: 0 });
 		expect(perfSnapshot().inlineComputeCount).toBeLessThan(10);
 	});
 
@@ -110,7 +110,7 @@ describe('a jump in a long document', () => {
 		const m = await noteFirst(fillers((i) => `Filler ${i} cites[^n${i}].`));
 		ctrlClick(m.target.querySelector('[data-block-path="[1]"] .footnote-def-marker'));
 		await m.settle();
-		expect(m.instance.getSelection()?.focus).toEqual({ path: [0], offset: 7 });
+		expect(m.instance.__test.getPathSelection()?.focus).toEqual({ path: [0], offset: 7 });
 		expect(perfSnapshot().blocksRead).toBeLessThan(10);
 	});
 

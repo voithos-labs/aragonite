@@ -93,7 +93,7 @@ type Mounted = Awaited<ReturnType<typeof mounted>>;
 const point = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 async function select(editor: Mounted, anchor: SelectionPoint, focus = anchor) {
-	await editor.instance.setSelection({ anchor, focus });
+	await editor.instance.__test.setPathSelection({ anchor, focus });
 	await editor.settle();
 }
 

@@ -171,7 +171,7 @@ const ROUTES: CutRoute[] = [
 		name: 'a range across blocks, at the block holding the caret',
 		source: 'abcd\n\nefgh\n',
 		async select(editor) {
-			await editor.instance.setSelection({
+			await editor.instance.__test.setPathSelection({
 				anchor: { path: [0], offset: 1 },
 				focus: { path: [1], offset: 2 }
 			});
@@ -186,7 +186,7 @@ const ROUTES: CutRoute[] = [
 		name: 'a range across blocks, at the editor root',
 		source: 'abcd\n\nefgh\n',
 		async select(editor) {
-			await editor.instance.setSelection({
+			await editor.instance.__test.setPathSelection({
 				anchor: { path: [0], offset: 1 },
 				focus: { path: [1], offset: 2 }
 			});

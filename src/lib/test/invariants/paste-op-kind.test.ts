@@ -39,7 +39,9 @@ async function opsOf(marked: string, clip: string, route = PASTE_ROUTES[0]): Pro
 	const range = { anchor: pointAtByte(doc, from)!, focus: pointAtByte(doc, to)! };
 	expect(await placeRange(editor, range)).toBe(true);
 	const ops: unknown[] = [];
-	editor.instance.getEvents().on('edit', (event) => ops.push([event.op, event.detail]));
+	editor.instance.__test
+		.getEventChannel()
+		.on('edit', (event) => ops.push([event.op, event.detail]));
 	await pasteGesture(editor, { 'text/plain': clip }, route);
 	expect(editor.source()).not.toBe(source);
 	return ops;

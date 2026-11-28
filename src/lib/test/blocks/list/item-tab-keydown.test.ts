@@ -69,7 +69,7 @@ describe('list item Tab dispatch', () => {
 	] as const)('%s emits exactly one edit event', async (_, source, path, key) => {
 		mounted = mountEditor({ source });
 		const edits: string[] = [];
-		mounted.instance.getEvents().on('edit', (e) => edits.push(e.op));
+		mounted.instance.__test.getEventChannel().on('edit', (e) => edits.push(e.op));
 
 		await pressKeyAt(mounted, [...path], 0, key);
 

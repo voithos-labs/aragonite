@@ -64,7 +64,7 @@ describe('placeholder: a folded render-primary leaf', () => {
 		expect(editor.source()).toBe(`${MARKER} x\n`);
 		expect(folded()).toBe('');
 
-		editor.instance.runCommand('history.undo');
+		editor.instance.run('history.undo');
 		await editor.settle();
 		expect(editor.source()).toBe(`${MARKER} \n`);
 		expect(folded()).toBe('hint-reveal');

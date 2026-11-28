@@ -1,6 +1,6 @@
 /**
  * The editor's events, on two maps over one channel: `Events`, which `editor.on` hears, and the
- * older `EditorEventMap`, reached through `getEvents()`. Events fire synchronously, and an `edit`
+ * channel's own `EditorEventMap`, which the editor's internals hear. Events fire synchronously, and an `edit`
  * fires after its change is written and announced, so its handler sees the updated document.
  */
 

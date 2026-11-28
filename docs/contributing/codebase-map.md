@@ -11,7 +11,7 @@ A row is a behavior the way a bug report would say it, the entry to open, and th
 | Behavior | Open | Spec |
 | --- | --- | --- |
 | A keystroke: typing into a block | `src/lib/components/blocks/editable/surface-write.ts` :: `createSurfaceWrite`. A new route that assigns a leaf's `raw` runs `legalizeWrite` first; the lint counts the route but can't check that. | `docs/design/editor.md` § Data flow |
-| A command key (Enter, Tab, Mod+B), or a command run by id (`runCommand`) | `src/lib/schema/block-commands.ts` :: `dispatchKeyCommand` for a key, and `runCommandById` in the same file for an id. The dispatcher names no block kind; a kind's answer is its keymap or a command it registers. | `docs/design/editor.md` § The dispatch point |
+| A command key (Enter, Tab, Mod+B), or a command run by id (`run`) | `src/lib/schema/block-commands.ts` :: `dispatchKeyCommand` for a key, and `runCommandById` in the same file for an id. The dispatcher names no block kind; a kind's answer is its keymap or a command it registers. | `docs/design/editor.md` § The dispatch point |
 | A letter typed beside a widget, or aimed away from the caret | `src/lib/components/blocks/editable/typed-insert.ts` :: `decideTypedInsert` | `docs/design/caret-placement.md` § 5. The next key, at an edge |
 | What an input event asks for; IME composition, and whether a key can be a command (not the IME's, and naming a key) | `src/lib/browser/input.ts`, `src/lib/browser/composition.ts` | `docs/design/editor.md` § Browser engines |
 | Enter or Shift+Enter over a selection in one block | `src/lib/schema/block-commands.ts` :: `runBlockLocalCommand`, which reads `src/lib/schema/commands.ts` :: `AFTER_SELECTION_REMOVAL_COMMAND_IDS`. A new line-breaking command joins that set by hand; nothing notices if it doesn't. | `docs/design/editor.md` § A line break over a selection |
@@ -138,14 +138,14 @@ A row is a behavior the way a bug report would say it, the entry to open, and th
 
 ## Reaching a block that isn't mounted
 
-Windowing mounts only the blocks near the viewport, and focusing a block synchronously mounts nothing. So undo, a search jump, a host's `setSelection` and a collapsing range all reveal their block first, through `src/lib/selection/caret-landing.ts`. The method depends on who's asking.
+Windowing mounts only the blocks near the viewport, and focusing a block synchronously mounts nothing. So undo, a search jump, a host's `select` and a collapsing range all reveal their block first, through `src/lib/selection/caret-landing.ts`. The method depends on who's asking.
 
 | You are | Call |
 | --- | --- |
 | A navigation (an outline click) | `navigate`. It mounts, scrolls once, and keeps the block still while heights catch up. |
-| A reveal with no caret (a search match, a host's `getRects().reveal` or `scrollTo`) | `mount`, with `openCollapsed`. Only it and `navigate` open a collapsed container. |
+| A reveal with no caret (a search match, a host's `view.reveal`) | `mount`, with `openCollapsed`. Only it and `navigate` open a collapsed container. |
 | The caret of an edit | `land` |
-| A selection being restored (undo, redo, `setSelection`) | `restore` |
+| A selection being restored (undo, redo, `select`) | `restore` |
 | The moving end of a Shift+Arrow range | `showSelectionEnd` |
 
 - A caret endpoint inside a table resolves through `src/lib/selection/selection-state.svelte.ts` :: `cellLandingFor`. Resolve the table, row, cell path by hand and a cell index becomes a character offset.

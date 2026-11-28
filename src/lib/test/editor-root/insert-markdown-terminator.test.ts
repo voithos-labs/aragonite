@@ -98,7 +98,7 @@ describe('insertMarkdown: a snippet’s last line ending is its terminator', () 
 		const editor = await caretAt('‸\n');
 		expect(await editor.instance.insertMarkdown('$$\n\n$$\n')).toBe(true);
 		await editor.settle();
-		expect(editor.instance.getSelection()?.focus).toEqual({ path: [0], offset: 3 });
+		expect(editor.instance.__test.getPathSelection()?.focus).toEqual({ path: [0], offset: 3 });
 	});
 
 	it('a table at a paragraph’s end takes the next letter in its last cell', async () => {

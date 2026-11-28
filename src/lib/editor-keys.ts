@@ -150,7 +150,7 @@ export interface EditorServices {
 	/** The instance's `EditorRects`, handed to every block component as a prop so a block can
 	 *  measure, scroll into view, or scroll to a path through one entry point. */
 	rects: EditorRects;
-	/** What every chord and `runCommand` in this editor dispatches against: one history, one set
+	/** What every chord and `run` in this editor dispatches against: one history, one set
 	 *  of overrides, one error channel. */
 	commands: CommandDispatchContext;
 	/** How many editor menus are showing; a block's own menu attaches `track` to its root. */

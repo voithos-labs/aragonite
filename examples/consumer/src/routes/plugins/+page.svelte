@@ -18,7 +18,7 @@
 	$effect(() => {
 		if (!editor) return;
 		(window as { __consumer?: { getSource: () => string } }).__consumer = {
-			getSource: () => editor!.getSource()
+			getSource: () => editor!.doc.text
 		};
 	});
 </script>

@@ -67,7 +67,7 @@ describe('a leaf command that rewrites its bytes', () => {
 			await editor.settle();
 
 			const caret = { path: scope.path, offset: 7 }; // `%%! me|mo`
-			expect(editor.instance.getSelection()).toEqual({ anchor: caret, focus: caret });
+			expect(editor.instance.__test.getPathSelection()).toEqual({ anchor: caret, focus: caret });
 		});
 	}
 

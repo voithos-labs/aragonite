@@ -169,9 +169,9 @@ describe('consumer-guide § The public surface names only real main-barrel expor
 	it('every listed name is exported, and a renamed one is caught', () => {
 		expect(listedNames(section).length).toBeGreaterThan(40);
 		expect(listedNames(section).filter((n) => !exportNames.includes(n))).toEqual([]);
-		const renamed = section.replace('`normalizeSelection`', '`normaliseSelection`');
+		const renamed = section.replace('`TOOLBAR_COMMANDS`', '`TOOLBAR_COMMAND`');
 		expect(listedNames(renamed).filter((n) => !exportNames.includes(n))).toEqual([
-			'normaliseSelection'
+			'TOOLBAR_COMMAND'
 		]);
 	});
 });

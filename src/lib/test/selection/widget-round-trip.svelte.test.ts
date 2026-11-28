@@ -19,7 +19,7 @@ const SOURCE = '![a](x.png)\n\nabc\n';
 
 function expectImageStillSelected(h: ImageSelected): void {
 	expect(h.overlayMounted()).toBe(true);
-	expect(h.editor.instance.getSelection()).toEqual(caretAt([0], 0));
+	expect(h.editor.instance.__test.getPathSelection()).toEqual(caretAt([0], 0));
 	expect(document.activeElement).toBe(surfaceAt(h.editor, [0]));
 }
 

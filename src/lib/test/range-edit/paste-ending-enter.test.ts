@@ -76,7 +76,7 @@ async function mounted(marked: string, mode: PresentationMode): Promise<Editor> 
 
 const leftBy = (editor: Editor): Left => ({
 	source: editor.source(),
-	caret: JSON.stringify(editor.instance.getSelection()?.focus)
+	caret: JSON.stringify(editor.instance.__test.getPathSelection()?.focus)
 });
 
 async function key(editor: Editor, key: string): Promise<void> {

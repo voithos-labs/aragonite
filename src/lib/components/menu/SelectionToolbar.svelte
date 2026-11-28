@@ -1,11 +1,13 @@
 <script lang="ts">
 	/**
 	 * The editor's own formatting popover over a selection: a row of marks, then labelled rows
-	 * for what acts on the whole selection. Built on the public API a host's toolbar would use
-	 * (`selectionChange`, the rect API, `runCommand`), so the consumer-guide recipe matches it; only
-	 * the heading flyout's close goes through the editor's menu presence.
+	 * for what acts on the whole selection. It reads the selection by block path, places itself by
+	 * the rects of those blocks and runs commands by id; only the heading flyout's close goes through
+	 * the editor's menu presence.
 	 */
-	import type { EditorInstance } from '../../editor-props';
+	import type { AnyBlockKind } from '../../core/nodes';
+	import type { EditorEvents } from '../../editor-events';
+	import type { EditorRects } from '../../editor-rects';
 	import type { EditorSelection } from '../../selection/primitives';
 	import { normalize as normalizeSelection } from '../../selection/primitives';
 	import { SELECTION_END } from '../../block-component';
@@ -20,16 +22,15 @@
 	import type { MenuEntry } from './BlockMenu.svelte';
 	import type { ActionGroup, ActionRows, SelectionActions } from '../editor-root/selection-actions';
 
-	type ToolbarEditor = Pick<
-		EditorInstance,
-		| 'getSelection'
-		| 'getRects'
-		| 'getBlockKindAt'
-		| 'runCommand'
-		| 'canRunCommand'
-		| 'isCommandActive'
-		| 'getEvents'
-	>;
+	interface ToolbarEditor {
+		getSelection(): EditorSelection | null;
+		getRects(): EditorRects;
+		getBlockKindAt(path: number[]): AnyBlockKind | null;
+		runCommand(commandId: string, arg?: unknown): boolean;
+		canRunCommand(commandId: string): boolean;
+		isCommandActive(commandId: string): boolean;
+		getEvents(): EditorEvents;
+	}
 
 	// The bar: the three marks and the link. Beneath it, as rows: the heading picker, inline code
 	// and copy. The bar sets the card's width.

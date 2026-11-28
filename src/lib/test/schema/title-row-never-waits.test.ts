@@ -73,12 +73,14 @@ async function typeIn(source: string, path: number[], offset: number, keys: stri
 		await editor.settle();
 	}
 	const instance = editor.instance as unknown as {
-		getSelection(): { focus: unknown } | null;
-		__test: { getDocument(): Parameters<typeof describeConvergence>[0] };
+		__test: {
+			getPathSelection(): { focus: unknown } | null;
+			getDocument(): Parameters<typeof describeConvergence>[0];
+		};
 	};
 	return {
 		source: editor.source(),
-		focus: instance.getSelection()?.focus,
+		focus: instance.__test.getPathSelection()?.focus,
 		diverged: describeConvergence(instance.__test.getDocument()),
 		warns: takeDevWarns().map((warn) => warn.tag)
 	};

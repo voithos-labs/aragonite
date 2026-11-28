@@ -51,7 +51,7 @@
 	let dragHandlesOn = $state(param('dragHandles') !== 'false');
 
 	function toggleDragHandles() {
-		if (editor) source.load(editor.getSource());
+		if (editor) source.load(editor.doc.text);
 		dragHandlesOn = !dragHandlesOn;
 	}
 

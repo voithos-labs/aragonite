@@ -156,7 +156,7 @@ describe('a write from inside a plugin callback answers busy', () => {
 		expect([answers!.run, answers!.openMenu, answers!.openRows]).toEqual([false, false, false]);
 		await m.settle();
 		// Those calls would put an X or a W in; opening the menu types its trigger itself.
-		expect(m.instance.getSource()).not.toMatch(/[XW]/);
+		expect(m.instance.__test.readSource()).not.toMatch(/[XW]/);
 	});
 
 	it('a callback that throws leaves the calls writing after it', async () => {
@@ -187,6 +187,6 @@ describe('a write from inside a plugin callback answers busy', () => {
 		await m.settle();
 		expect(await m.instance.edit().replace({ from: 0, to: 0 }, 'X').commit()).toEqual({ ok: true });
 		await m.settle();
-		expect(m.instance.getSource()).toBe(`X${SOURCE}`);
+		expect(m.instance.__test.readSource()).toBe(`X${SOURCE}`);
 	});
 });

@@ -74,7 +74,7 @@ async function observe(row: RangeLawCase): Promise<CaseObserved> {
 	const seen: CaseObserved = { source: editor.source() };
 	if ('clipboard' in row.expected) seen.clipboard = written['text/plain'] ?? '';
 	if ('selection' in row.expected)
-		seen.selection = editor.instance.getSelection() as CaseObserved['selection'];
+		seen.selection = editor.instance.__test.getPathSelection() as CaseObserved['selection'];
 	return seen;
 }
 

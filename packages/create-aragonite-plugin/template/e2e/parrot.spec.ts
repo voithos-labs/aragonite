@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const SEED = '%%parrot party responsibly\n\nAfter\n';
 
-const source = (page: Page) => page.evaluate(() => window.editor.getSource());
+const source = (page: Page) => page.evaluate(() => window.editor.doc.text);
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/');

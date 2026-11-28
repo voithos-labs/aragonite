@@ -36,7 +36,7 @@ async function measured(source: string): Promise<{ editor: Editor; errors: unkno
 	const editor = mountCase(source, 'source');
 	await editor.settle();
 	const errors: unknown[] = [];
-	editor.instance.getEvents().on('error', (error) => errors.push(error));
+	editor.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 	// A block past the first, whose start is a sum the record is measured for.
 	void editor.instance.__test.byteOf([editor.instance.__test.getDocument().children.length - 1], 0);
 	return { editor, errors };

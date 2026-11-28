@@ -45,7 +45,7 @@ export function createDebugPanelFeed(getEditor: () => EditorInstance | undefined
 	// which would wipe the undo stack, the selection and the CST on every operation.
 	const liveSource = $derived.by(() => {
 		void tick;
-		return getEditor()?.getSource() ?? '';
+		return getEditor()?.doc.text ?? '';
 	});
 
 	return {

@@ -41,7 +41,7 @@ describe('the runCommand entry point over a selection', () => {
 		mounted = mountEditor({ source: SOURCE });
 		selectInFirstBlock(0, 5);
 
-		expect(mounted.instance.runCommand(TOOLBAR_COMMANDS.toggleStrong)).toBe(true);
+		expect(mounted.instance.run(TOOLBAR_COMMANDS.toggleStrong)).toBe(true);
 		await mounted.settle();
 
 		expect(mounted.source()).toBe('**alpha** beta\n');
@@ -53,7 +53,7 @@ describe('the runCommand entry point over a selection', () => {
 		selectInFirstBlock(0, 5);
 
 		for (const id of Object.values(TOOLBAR_COMMANDS)) {
-			expect(mounted.instance.runCommand(id)).toBe(false);
+			expect(mounted.instance.run(id)).toBe(false);
 		}
 		await mounted.settle();
 
@@ -65,7 +65,7 @@ describe('the runCommand entry point over a selection', () => {
 		mounted = mountEditor({ source: SOURCE });
 		selectInFirstBlock(0, 5);
 
-		expect(mounted.instance.runCommand('format.toggleRainbow')).toBe(false);
+		expect(mounted.instance.run('format.toggleRainbow')).toBe(false);
 		// A dev warning fires for an id nothing resolves; the refusal, not the warning, is the point.
 		allowDevWarns(['commands']);
 		await mounted.settle();
@@ -78,30 +78,30 @@ describe('the runCommand entry point over a selection', () => {
 	// the Editor's own range state.
 	it('the link editor over a range spanning blocks declines, byte-unchanged', async () => {
 		mounted = mountEditor({ source: 'alpha\n\nbeta\n' });
-		await mounted.instance.setSelection({
+		await mounted.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 3 },
 			focus: { path: [1], offset: 2 }
 		});
 		await mounted.settle();
 
-		expect(mounted.instance.runCommand('link.openCard')).toBe(false);
+		expect(mounted.instance.run('link.openCard')).toBe(false);
 		await mounted.settle();
 
 		expect(mounted.source()).toBe('alpha\n\nbeta\n');
 		expect(undoStack()).toHaveLength(0);
-		expect(mounted.instance.runCommand(TOOLBAR_COMMANDS.toggleStrong)).toBe(true);
+		expect(mounted.instance.run(TOOLBAR_COMMANDS.toggleStrong)).toBe(true);
 	});
 
 	it('a block-local id declines with focus outside the editor; undo still reaches the dispatch', async () => {
 		mounted = mountEditor({ source: SOURCE });
 		selectInFirstBlock(0, 5);
-		expect(mounted.instance.runCommand(TOOLBAR_COMMANDS.toggleStrong)).toBe(true);
+		expect(mounted.instance.run(TOOLBAR_COMMANDS.toggleStrong)).toBe(true);
 		await mounted.settle();
 
 		(document.activeElement as HTMLElement | null)?.blur();
 
-		expect(mounted.instance.runCommand(TOOLBAR_COMMANDS.toggleStrong)).toBe(false);
-		expect(mounted.instance.runCommand('history.undo')).toBe(true);
+		expect(mounted.instance.run(TOOLBAR_COMMANDS.toggleStrong)).toBe(false);
+		expect(mounted.instance.run('history.undo')).toBe(true);
 		await mounted.settle();
 
 		expect(mounted.source()).toBe(SOURCE);

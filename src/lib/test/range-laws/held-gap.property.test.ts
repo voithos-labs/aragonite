@@ -209,7 +209,7 @@ function sideOf(editor: Editor): Side {
 
 function landingOf(editor: Editor): Landing {
 	if (editor.instance.__test.getGapCaret()) return 'gap';
-	const caret = editor.instance.getSelection()?.focus;
+	const caret = editor.instance.__test.getPathSelection()?.focus;
 	const leaf = caret && blockNodeAt(editor.instance.__test.getDocument(), caret.path);
 	if (!caret || !leaf) return 'none';
 	return readsAsText(leaf, caret.offset) ? 'prose' : 'syntax';

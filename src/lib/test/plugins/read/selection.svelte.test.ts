@@ -59,7 +59,7 @@ describe('editor.selection', () => {
 		const before = editor.selection;
 		await m.instance.edit().replace({ from: 0, to: 0 }, 'XY').commit();
 		await m.settle();
-		expect(m.instance.getSource()).toBe('XY' + DOC);
+		expect(m.instance.__test.readSource()).toBe('XY' + DOC);
 		expect(bytes(editor)).toEqual([at + 2, at + 2, at + 2, at + 2, true]);
 		expect(editor.selection).not.toBe(before);
 	});

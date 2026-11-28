@@ -104,7 +104,7 @@ async function openInLive(kind: MenuKind) {
 	});
 	await mounted.settle();
 	const reports: boolean[] = [];
-	mounted.instance.getEvents().on('menuChange', (open) => reports.push(open));
+	mounted.instance.__test.getEventChannel().on('menuChange', (open) => reports.push(open));
 	await kind.open(mounted);
 	expect(document.querySelector(kind.selector), `${kind.name} opened`).not.toBeNull();
 	expect(reports).toEqual([true]);

@@ -161,7 +161,7 @@ describe('a word or line delete at an emptied title takes nothing', () => {
 			const input = dispatchBeforeInput(focused(), inputType);
 			await editor.settle();
 			expect([input.defaultPrevented, editor.source()]).toEqual([true, EMPTIED]);
-			expect(editor.instance.canRunCommand('history.undo')).toBe(false);
+			expect(editor.instance.can('history.undo')).toBe(false);
 		}
 	);
 });

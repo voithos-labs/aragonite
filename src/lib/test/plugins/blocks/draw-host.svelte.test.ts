@@ -184,7 +184,7 @@ describe('a drawing', () => {
 		});
 		await editor.settle();
 		const errors: { origin: string; context?: unknown }[] = [];
-		editor.instance.getEvents().on('error', (report) => errors.push(report));
+		editor.instance.__test.getEventChannel().on('error', (report) => errors.push(report));
 		typeInto(surfaceAt(editor, NOTE), '%%note bang');
 		await editor.settle();
 		expect(blockHostAt(editor, NOTE).querySelector('[data-failed-block] pre')?.textContent).toBe(
@@ -212,7 +212,7 @@ describe('a drawing', () => {
 		});
 		await editor.settle();
 		const errors: { origin: string }[] = [];
-		editor.instance.getEvents().on('error', (report) => errors.push(report));
+		editor.instance.__test.getEventChannel().on('error', (report) => errors.push(report));
 		typeInto(surfaceAt(editor, NOTE), 'plain now');
 		await editor.settle();
 		expect(errors).toEqual([expect.objectContaining({ origin: 'render' })]);
@@ -236,7 +236,7 @@ describe('a drawing', () => {
 		});
 		await editor.settle();
 		const errors: { origin: string }[] = [];
-		editor.instance.getEvents().on('error', (report) => errors.push(report));
+		editor.instance.__test.getEventChannel().on('error', (report) => errors.push(report));
 		typeInto(surfaceAt(editor, NOTE), 'plain now');
 		await editor.settle();
 		await Promise.resolve();
