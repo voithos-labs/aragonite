@@ -24,7 +24,7 @@ interface BalancedRuns {
 
 /** Balanced-run matches per block raw, so a paragraph with many `:name[` starts pays one scan:
  *  matching is prefix-determined, and the caller's `end` filters the result. */
-const balancedRuns = createBoundedMemo<string, BalancedRuns>({ cap: 2 });
+const balancedRuns = /* @__PURE__ */ createBoundedMemo<string, BalancedRuns>({ cap: 2 });
 
 function matchBalancedRuns(raw: string): BalancedRuns {
 	const label = new Map<number, number>();

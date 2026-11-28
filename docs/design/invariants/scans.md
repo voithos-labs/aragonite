@@ -268,6 +268,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.397 | A fenced shape's lines are paired in one file | L |
 | G4.407 | The repo's pages and examples list plugin values, save the `setup` plugins held by name | L |
 | G4.413 | Every parse in the testing folder names its grammar | L |
+| G4.417 | A host that lists no `directives` ships none of the directive grammar | harness |
 
 ### The entries
 
@@ -783,3 +784,5 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.416 · A block type's key over a range has one claim.** Over a range across blocks, a key a covered block's plugin type binds per block runs from the range's own handler (`selection/cross-block/keydown.ts :: readRangeKeyRole`), which claims it before any await, wherever it landed. The scan holds `runEach` to that file, so the cover can't move back behind a container's chords. `lint/file-rules.test.ts`.
 
 **G4.413 · The testing folder names its grammar.** Every `parse(...)` under `src/lib/testing/` passes the grammar it reads with, so a kit or a headless harness reads a plugin value's syntax as that value's editor does; a bare parse reads only the page-wide registrations, which a value never joins. `createHeadlessActions` reads a string with its reading's grammar, and the convergence helpers require one. `lint/testing-reads-name-grammar.test.ts`.
+
+**G4.417 · Only a host listing `directives` pays for it.** The minimal page and the two highlight pages list no `directives` and no colon type, so `scripts/pack/verify-dev-strip.mjs` fails when a production page of theirs, through either build, spells a class only the directive grammar's views carry. A prebuilt chunk keeps every module-level call a bundler can't prove pure, so the `directives` value is made by a call marked pure.

@@ -4,9 +4,9 @@
 // in production: every check tag the development build carries must be gone from the production
 // one. A second page lists the highlight
 // package as installed, which loads exactly its sixteen default grammars on demand and no others; a
-// third opts into every grammar, and at least 150 of them must load outside its first load. Each
-// production page's first-load and total JS and its chunk count are budget rows in
-// `size-budget.json`. Run by verify-pack.mjs after `npm run package`;
+// third opts into every grammar, and at least 150 of them must load outside its first load. None of
+// the three lists `directives`, so none carries the directive grammar (G4.417). Each production
+// page's first-load and total JS and its chunk count are budget rows in `size-budget.json`. Run by verify-pack.mjs after `npm run package`;
 // `node scripts/pack/verify-dev-strip.mjs [root] [--bless]`.
 import {
 	mkdirSync,
@@ -56,7 +56,7 @@ export const BLESS_COMMAND = 'node scripts/pack/verify-dev-strip.mjs --bless';
  */
 export async function verifyDevStrip(root = '.') {
 	const tags = checkTags(path.join(root, 'src/lib'));
-	const failures = [];
+	const failures = directiveMarksShipped(path.join(root, 'dist'));
 	/** @type {Record<string, number>} */
 	const sizes = {};
 	const page = mkdtempSync(path.join(tmpdir(), 'dev-strip-'));
@@ -92,6 +92,7 @@ export async function verifyDevStrip(root = '.') {
 			if (route === 'svelte') failures.push(...devOnlyModules(production.outDir));
 			failures.push(...highlightJs(production.outDir, route));
 			failures.push(...testingCode(production.outDir, route));
+			failures.push(...directiveGrammar(production.code, route, 'minimal'));
 		}
 		writePage(highlightPage, path.resolve(root), HIGHLIGHT_MAIN);
 		writePage(allLanguagesPage, path.resolve(root), ALL_LANGUAGES_MAIN);
@@ -106,6 +107,7 @@ export async function verifyDevStrip(root = '.') {
 				sizes[`${name}TotalGzip`] = production.gzipped;
 				sizes[`${name}Chunks`] = production.chunks;
 				const grammars = lazyGrammars(production.outDir);
+				failures.push(...directiveGrammar(production.code, route, prefix));
 				console.log(
 					`verify-dev-strip: ${route} ${label} ${production.firstLoadGzipped} B gzipped at ` +
 						`first load and ${production.gzipped} B in all over ${production.chunks} chunks ` +
@@ -172,6 +174,42 @@ function highlightJs(outDir, route) {
 		? []
 		: [
 				`the ${route} production page carries ${bytes} B of highlight.js: a core-only editor paints code plain, and highlighting is the highlight package's`
+			];
+}
+
+// ── The directive grammar ────────────────────────────────────────────────────
+
+/** Text only the directive grammar's views spell: its leaf's and opener line's classes and its
+ *  box's element. */
+const DIRECTIVE_MARKS = ['directive-leaf', 'directive-opener-line', 'directive-block'];
+
+/**
+ * A failure per mark the package's prebuilt build no longer spells, since a mark no build carries
+ * would let {@link directiveGrammar} pass on any page.
+ * @param {string} distDir
+ */
+function directiveMarksShipped(distDir) {
+	const shipped = readFileSync(path.join(distDir, 'prebuilt/plugin.js'), 'utf8');
+	return DIRECTIVE_MARKS.filter((mark) => !shipped.includes(mark)).map(
+		(mark) =>
+			`dist/prebuilt/plugin.js no longer spells "${mark}": name a string only the directive grammar carries in DIRECTIVE_MARKS`
+	);
+}
+
+/**
+ * A failure when a production page that lists no `directives` carries the directive grammar
+ * (G4.417): only a host listing it, or a colon type, pays for it. A module-level call a bundler
+ * can't prove pure keeps it in every host importing `/plugin`; mark the call pure.
+ * @param {string} code
+ * @param {'svelte' | 'prebuilt'} route
+ * @param {string} page
+ */
+function directiveGrammar(code, route, page) {
+	const kept = DIRECTIVE_MARKS.filter((mark) => code.includes(mark));
+	return kept.length === 0
+		? []
+		: [
+				`the ${route} ${page} production page lists no \`directives\` but carries the directive grammar (${kept.join(', ')}): a module-level call in it is kept; mark the call pure`
 			];
 }
 

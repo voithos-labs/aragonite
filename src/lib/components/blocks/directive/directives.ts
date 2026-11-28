@@ -13,8 +13,9 @@ import { defineCorePlugin, type Contribution } from '#lib/schema/plugin-unit.js'
 import DirectiveContainerBlock from './DirectiveContainerBlock.svelte';
 import { textBlockView } from '../text/text-block-view';
 
-/** The generic `:::`, `::` and `:text[]` directives, read in the editors that list it. */
-export const directives = defineCorePlugin({
+/** The generic `:::`, `::` and `:text[]` directives, read in the editors that list it. Marked
+ *  pure, so a host that lists it nowhere drops the grammar from a prebuilt chunk too. */
+export const directives = /* @__PURE__ */ defineCorePlugin({
 	name: 'directives',
 	contributes: () => {
 		let syntax!: FallbackSyntax;
