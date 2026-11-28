@@ -1,3 +1,5 @@
+import { fixtureGrammar, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CstNode } from '#lib/core/nodes.js';
 import { declaredPluginKind } from '#lib/schema/plugin-kind.js';
@@ -12,7 +14,6 @@ import {
 } from '#lib/core/directive/kinds.js';
 import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { readBlocks } from '#lib/core/parser.js';
 
 describe('registerDirectiveKinds', () => {
@@ -69,7 +70,7 @@ describe('directiveLeaf render descriptor', () => {
 // replaces, opener colons, info, inner blank lines and the closing line included.
 describe('the colon writer', () => {
 	beforeEach(() => {
-		registerDirectiveKinds(testDirectiveViews());
+		useFixturePlugins([directives]);
 	});
 
 	it.each([
@@ -77,9 +78,9 @@ describe('the colon writer', () => {
 		['::::x\nbody\n::::\n', "the opener line's own colon count"],
 		[':::x\nbody\n:::', 'no closer newline for a document-final directive']
 	])('gives back %j: %s', (source) => {
-		const node = readBlocks(source, { grammar: defaultGrammarView, scope: 'fragment' }).children[0];
+		const node = readBlocks(source, { grammar: fixtureGrammar, scope: 'fragment' }).children[0];
 		expect(node.kind).toBe(DIRECTIVE_CONTAINER);
-		writeContainerRaw(node, defaultGrammarView);
+		writeContainerRaw(node, fixtureGrammar);
 		expect(node.raw).toBe(source);
 	});
 });

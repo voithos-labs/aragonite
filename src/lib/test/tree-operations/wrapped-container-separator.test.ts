@@ -3,7 +3,7 @@ import { serialize } from '#lib/core/serializer.js';
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { firstLineEnding, trailingLineEnding } from '#lib/core/lines.js';
 import { rebuildAncestryRaw } from '#lib/schema/container-raw.js';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
 import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
 import { expectParseConverged } from '../harness/parse-converged';
 import type { CstNode } from '#lib/core/nodes.js';
@@ -13,7 +13,6 @@ import {
 	parseFixture as parse
 } from '#lib/test/harness/fixture-grammar.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
-import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 import { deleteSettled } from '#lib/test/harness/settle-funnel.js';
 
 // Inside a container whose parse strips the blank line after its opener into `innerPrefix`, the
@@ -181,7 +180,7 @@ describe('emptying a body block against the wrap’s chrome lines', () => {
 });
 
 describe('separator settle inside a strip container', () => {
-	beforeEach(() => activateDirectiveGrammar(testDirectiveViews()));
+	beforeEach(() => useFixturePlugins([directives]));
 
 	// A blockquote body opens at the container's own first line, so nothing is stripped and the
 	// fix-up drops the separator it frees.

@@ -3,8 +3,8 @@
 // opener line, whose end is the name a letter would rename; the line is the container's first
 // child and is kept.
 // Miss-analysis: no test pressed Backspace at the start of a directive body.
-import { describe, it, expect, afterEach, beforeEach, beforeAll } from 'vitest';
-import { activateDirectives } from '#lib/plugin.js';
+import { describe, it, expect, afterEach, beforeAll } from 'vitest';
+import { directives } from '#lib/components/blocks/directive/directives.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import {
 	installLayoutStubs,
@@ -16,10 +16,6 @@ beforeAll(installLayoutStubs);
 
 let mounted: ReturnType<typeof mountEditor<EditorTestSurface>>;
 
-beforeEach(() => {
-	activateDirectives();
-});
-
 afterEach(async () => {
 	if (mounted) await mounted.destroy();
 });
@@ -27,7 +23,7 @@ afterEach(async () => {
 const BACKSPACE = { key: 'Backspace' };
 
 function editor(source: string): ReturnType<typeof mountEditor<EditorTestSurface>> {
-	mounted = mountEditor<EditorTestSurface>({ source });
+	mounted = mountEditor<EditorTestSurface>({ source, plugins: [directives] });
 	return mounted;
 }
 

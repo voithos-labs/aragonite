@@ -1,14 +1,16 @@
 /**
- * GitHub-alert conversion over a whole document, and the supported way to rewrite one:
- * `getSource()` → transform → write the `source` prop back. It reads the document as an editor
- * listing `admonitions` does, whatever else the page has turned on, so it is fence-safe and an
- * alert inside a box or a quote stays, since rewriting one would mean rebuilding what holds it.
+ * GitHub-alert conversion, and the supported way to rewrite a document: `getSource()` → transform
+ * → write the `source` prop back. It reads the text as an editor listing `admonitions` does,
+ * whatever else the page lists, so an alert in a code fence, a box or a quote stays, since
+ * rewriting one would mean rebuilding what holds it.
  */
-import { grammar } from '@voithos-labs/aragonite/plugin';
-import { admonitions, alertsAsBoxes } from './admonitions-plugin';
+import { boxedAlerts } from './admonitions-plugin';
 import type { AlertConversion } from './gh-alert';
 
 export function convertGithubAlertsInDocument(source: string): AlertConversion {
-	const converted = alertsAsBoxes(grammar([admonitions]).parse(source));
-	return converted === null ? { converted: source, changed: false } : { converted, changed: true };
+	const converted = boxedAlerts(source);
+	return { converted, changed: converted !== source };
 }
+
+/** The same conversion under the name a text transform reaches for. */
+export const convertGithubAlerts = convertGithubAlertsInDocument;

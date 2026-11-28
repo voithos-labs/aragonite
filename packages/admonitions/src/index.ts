@@ -2,11 +2,11 @@
 export { admonitions } from './admonitions-plugin';
 export type { AdmonitionsOptions } from './admonitions-plugin';
 
-// convertGithubAlerts scans plain text and rewrites inside code fences too; for a whole
-// document prefer convertGithubAlertsInDocument, which goes through the parser.
-export { convertGithubAlerts, hasGithubAlert } from './gh-alert';
+// Both converters read the text through the parser, so an alert in a code fence stays; `hasGithubAlert`
+// is a cheap line scan before one.
+export { hasGithubAlert } from './gh-alert';
 export type { AlertConversion } from './gh-alert';
-export { convertGithubAlertsInDocument } from './convert-document';
+export { convertGithubAlerts, convertGithubAlertsInDocument } from './convert-document';
 export {
 	ADMONITION_KINDS,
 	type AdmonitionData,

@@ -28,9 +28,7 @@ import { latex } from '#packages/latex/src/index.js';
  * Kinds whose opener declines a one-line trial parse, so every edit to their opener line pays the
  * full container parse: a cost, not a correctness problem.
  */
-// A `:::` type opens through the generic directive container, so `directiveContainer` stands for
-// every colon type here.
-const CONSERVATIVE = new Set(['directiveContainer', 'details/details']);
+const CONSERVATIVE = new Set(['details/details']);
 
 beforeEach(() => {
 	useFixturePlugins([admonitions, details, footnotes, latex]);

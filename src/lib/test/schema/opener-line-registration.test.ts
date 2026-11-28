@@ -2,10 +2,11 @@
 // checks read the row it has, not the one it declares.
 // Miss-analysis: the checks read only a declared `reservedChrome`, and no row registered a `:::`
 // container through them once its row stopped being declared.
+import { parseFixture as parse, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { describe, it, expect } from 'vitest';
 import { type InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
 import {
-	activateDirectives,
+	directives,
 	COLON_LINES,
 	declarePluginKind,
 	declaredPluginKind,
@@ -19,7 +20,6 @@ import {
 	type ParsedDirective,
 	type PluginBlockKind
 } from '#lib/plugin.js';
-import { parse } from '#lib/core/parser.js';
 import type { ReservedChrome } from '#lib/schema/block-kind-descriptor.js';
 import { isCollapsedContainer } from '#lib/schema/reserved-chrome.js';
 import { flushPendingRegistrationChecks } from '#lib/schema/registration-checks.js';
@@ -29,7 +29,7 @@ function registerBox(
 	name: string,
 	over: { reservedChrome?: ReservedChrome } = {}
 ): PluginBlockKind {
-	activateDirectives();
+	useFixturePlugins([directives]);
 	const kind = declarePluginKind(name);
 	registerDirective('container', name, {
 		kind,
@@ -81,7 +81,7 @@ describe('a `:::` container registers against the opener line it holds', () => {
 	});
 
 	it('folds from a collapse check declared on its opener line', () => {
-		activateDirectives();
+		useFixturePlugins([directives]);
 		const kind = registerBox('gossip', {
 			reservedChrome: {
 				kind: declaredPluginKind('directiveOpenerLine') as AnyBlockKind,

@@ -1,8 +1,8 @@
 /**
  * One editor's inline syntax, as its parse reads it: the handlers it asks at each character, in
  * order, the characters the parse stops at, and the triggers that pair as they're typed. Built
- * from the editor's own grammar (its plugins' `inline()` constructs first, then the core's handlers
- * and the registrar's records for the plugins it runs) once per change, so the parse never asks
+ * from the editor's own grammar (its plugins' `inline()` constructs first, the generic `:text[]`
+ * directive behind them, then the registrar's records for the plugins it runs) once per change, so the parse never asks
  * which plugin a handler answers to.
  */
 import type { GrammarView } from '../../../schema/block-openers';
@@ -11,14 +11,11 @@ import type { AnyInlineKind } from '../../nodes';
 import { everyInstalledPlugin, resolvesIn } from '../../../schema/plugin-activation';
 import { recordEveryPluginTable, recordInlineTableBuild } from '../../../perf/instruments';
 import { pluginInstallGeneration } from '../../../schema/plugin-install';
-import { enrollTestReset } from '../../../schema/registry-reset';
 import {
 	byHandlerOrder,
 	registeredHandlers,
 	registryVersion,
-	type HandlerRecord,
-	type InlineHandler,
-	type ScopedRecognizer
+	type InlineHandler
 } from './plugin-syntax';
 
 export interface InlineTable {
@@ -41,7 +38,6 @@ export function inlineTable(grammar: GrammarView): InlineTable {
 	if (
 		held &&
 		held.registry === registryVersion() &&
-		held.core === coreVersion &&
 		held.installs === pluginInstallGeneration() &&
 		held.list === activation.generation &&
 		held.own === own
@@ -50,7 +46,6 @@ export function inlineTable(grammar: GrammarView): InlineTable {
 	const table = buildTable(grammar, own);
 	tables.set(grammar, {
 		registry: registryVersion(),
-		core: coreVersion,
 		installs: pluginInstallGeneration(),
 		list: activation.generation,
 		own,
@@ -59,30 +54,12 @@ export function inlineTable(grammar: GrammarView): InlineTable {
 	return table;
 }
 
-/** A handler of the editor's own (directive text): every grammar carries it once it's added. */
-export function addCoreInlineHandler(trigger: string, recognizer: ScopedRecognizer): void {
-	const handler = { prefix: trigger, priority: CORE_PRIORITY, recognizer, owner: null };
-	core.push({ trigger, autoPair: false, handler });
-	coreVersion++;
-}
-
 // ── Internal ─────────────────────────────────────────────────────────────────
 
 const BUILT_IN_SPECIALS = /[\\`&\n*_~[\]!<@]|[wW]{3}\.|[hH][tT]{2}[pP][sS]?:\/\//g;
 
-// Where a core handler sits among a character's registered ones: a bare registration's default.
-const CORE_PRIORITY = 100;
-
-const core: HandlerRecord[] = [];
-let coreVersion = 0;
-enrollTestReset(() => {
-	core.length = 0;
-	coreVersion++;
-});
-
 interface Held {
 	registry: number;
-	core: number;
 	installs: number;
 	list: number | undefined;
 	own: ReadonlyMap<AnyInlineKind, InstalledInline>;
@@ -101,7 +78,7 @@ function buildTable(
 	recordInlineTableBuild();
 	const byChar = new Map<string, InlineHandler[]>();
 	const pairing = new Set<string>();
-	for (const { trigger, autoPair, handler } of [...core, ...registeredHandlers()]) {
+	for (const { trigger, autoPair, handler } of registeredHandlers()) {
 		if (!resolvesIn(grammar.activation, handler.owner)) continue;
 		byChar.set(trigger, [...(byChar.get(trigger) ?? []), handler]);
 		if (autoPair) pairing.add(trigger);

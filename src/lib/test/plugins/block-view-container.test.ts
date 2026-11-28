@@ -2,6 +2,7 @@
 // A container drawn by a Svelte component (`svelteBlockView`) holds editable children: each row
 // runs over the harness GitHub alert's `AdmonitionBlock`. A block type's own drawing places its
 // children through `ctx.children` (`plugins/blocks/container-block.svelte.test.ts`).
+import { directives } from '#lib/components/blocks/directive/directives.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	blockHostAt,
@@ -86,7 +87,7 @@ describe('a directive container drawn by a Svelte component', () => {
 			name: 'view-admonition',
 			setup: () => registerAdmonitions(view())
 		});
-		const editor = mountEditor({ source: ':::note\nbody\n:::\n', plugins: [plugin] });
+		const editor = mountEditor({ source: ':::note\nbody\n:::\n', plugins: [plugin, directives] });
 		await editor.settle();
 		await pressKeyAt(editor, [0, 1], 2, { key: '7', ctrlKey: true });
 		expect(editor.source()).toBe(':::tip\nbody\n:::\n');

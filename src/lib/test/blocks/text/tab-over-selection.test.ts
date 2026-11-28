@@ -4,7 +4,8 @@
 // Miss-analysis: the indent rows over a selection ran across blocks, and the prose Tab rows only
 // ever pressed at a caret, so a selection inside one paragraph reached the literal tab unseen.
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
-import { activateDirectives } from '#lib/plugin.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -17,7 +18,7 @@ import { pressKey } from '#lib/test/harness/settle.js';
 import { cellAt } from '../table/mount-table';
 
 beforeAll(installLayoutStubs);
-beforeEach(activateDirectives);
+beforeEach(() => void useFixturePlugins([directives]));
 afterEach(destroyMountedEditors);
 
 const TAB = { key: 'Tab' };

@@ -7,7 +7,7 @@ import { documentLineEnding } from '#lib/core/lines.js';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { ensureEditableContainers } from '#lib/schema/opened-reading.js';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
 import { DIRECTIVE_CONTAINER } from '#lib/core/directive/kinds.js';
 import { createFocusActions } from '#lib/editor-actions/focus/focus.js';
 import { createBlockEditActions } from '#lib/editor-actions/block-edit.js';
@@ -19,9 +19,8 @@ import {
 	makeTopHarness
 } from '#lib/test/harness/editor-actions.js';
 import { makeHarness, runOp, type Op } from '#lib/test/undo/restoration-ops.js';
-import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { useFixturePlugins, fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 
@@ -257,7 +256,7 @@ describe('a directive container that ends the document', () => {
 			inContainer([1], (bundle) => bundle.blockEdit.splitBlock(1, 2))
 		]
 	])('%s keeps the closer line open', async (_name, source, after, route) => {
-		activateDirectiveGrammar(testDirectiveViews());
+		useFixturePlugins([directives]);
 		const doc = await route(source);
 		expect(doc.children[1].kind).toBe(DIRECTIVE_CONTAINER);
 		expect(serialize(doc)).toBe(after);

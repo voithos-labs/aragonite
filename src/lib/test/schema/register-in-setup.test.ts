@@ -13,7 +13,8 @@ import {
 	getBlockKindDescriptor,
 	registerBlockKind
 } from '#lib/schema/block-kind-descriptor.js';
-import { activateDirectives } from '#lib/plugin.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { DIRECTIVE_CONTAINER } from '#lib/core/directive/kinds.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
@@ -123,7 +124,7 @@ describe('an augment outside a plugin setup on a dev server', () => {
 	beforeEach(asDevServer);
 
 	it('throws for a kind no plugin owns, which the owner check lets through', () => {
-		activateDirectives();
+		useFixturePlugins([directives]);
 		const directive = declaredPluginKind(DIRECTIVE_CONTAINER);
 		const before = getBlockKindDescriptor(directive);
 		expect(() => augmentBlockKind(directive, { label: 'Rewritten' })).toThrow(

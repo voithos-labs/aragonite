@@ -25,7 +25,7 @@ const ROOT = JSON.parse(readFileSync('package.json', 'utf8'));
 const CORE: string = ROOT.name;
 
 /** The core entry points a plugin's source may import; a test may add the kits. */
-const AUTHORING_ENTRIES = [`${CORE}/plugin`, `${CORE}/svelte`];
+const AUTHORING_ENTRIES = [`${CORE}/plugin`, `${CORE}/plugin/grammar`, `${CORE}/svelte`];
 const TEST_ENTRIES = [`${CORE}/testing`, 'vitest'];
 
 interface PluginPackage {

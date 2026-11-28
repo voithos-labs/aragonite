@@ -4,7 +4,7 @@ import type { BlockEditActions } from '#lib/action-contracts.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { describeShapeDivergence } from '#lib/core/shape-divergence.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
-import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { fixtureGrammar, fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { serialize } from '#lib/core/serializer.js';
 import { getContentRange } from '#lib/core/inline/index.js';
@@ -23,7 +23,7 @@ import { EXHAUSTIVE_ALPHABET } from './alphabet';
 /** Unspied, unlike the shared harness: a `vi.fn` lives until its file ends, and every edit here
  *  builds its own harness. */
 export function harnessOver(doc: Document) {
-	const { deps } = createHeadlessActions(doc);
+	const { deps } = createHeadlessActions(doc, { reading: fixtureReading() });
 	const controller = createUndoController(deps);
 	return { deps, controller, blockEdit: createBlockEditActions(deps, controller) };
 }

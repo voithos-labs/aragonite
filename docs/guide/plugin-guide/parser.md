@@ -27,7 +27,7 @@ tryOpen(ctx) {
 
 `consumed` must be at least 1. Claiming nothing is the one return that could spin the parse loop forever, so the parser declines it in every build and warns in dev ([Misuse outcomes](../plugin-guide.md#misuse-outcomes)).
 
-Heads up, the scanners the package exports hand back a position, not a count: `blockquoteExtent` returns a `nextIndex`, so your opener returns `nextIndex - ctx.index`.
+Heads up, a scanner that hands back a position (a `nextIndex`) isn't a count, so your opener returns `nextIndex - ctx.index`.
 
 ## Opener priority
 

@@ -22,7 +22,7 @@ import { normalizeChord } from '#lib/schema/keybindings.js';
 import { everyInstalledPlugin, type PluginActivation } from '#lib/schema/plugin-activation.js';
 import { createEditorContributions } from '#lib/schema/editor-contributions.js';
 import { installPluginList } from '#lib/schema/plugin-unit.js';
-import { installBlockTypes } from '#lib/schema/block-type.js';
+import { installOwnSyntax } from '#lib/schema/own-syntax.js';
 import { HARDCODED_CHORD_SITES } from './hardcoded-chord-sites';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { details } from '#packages/details/src/index.js';
@@ -60,16 +60,12 @@ const VALUES = installPluginList(
 );
 contributions.read(VALUES);
 const BUNDLED: PluginActivation = { isActive: everyInstalledPlugin.isActive, contributions };
-// The values' block types lent to the page, as an editor running them lends them, so their keys
-// join the sweep.
+// The values' syntax lent to the page, as an editor running them lends it (the generic directive
+// kinds a colon type brings included), so their keys join the sweep.
 beforeEach(() => {
-	installBlockTypes(
-		VALUES,
-		({ cause }) => {
-			throw cause;
-		},
-		[]
-	);
+	installOwnSyntax(VALUES, ({ cause }) => {
+		throw cause;
+	});
 });
 
 // ── Doc parsing ─────────────────────────────────────────────────────────────

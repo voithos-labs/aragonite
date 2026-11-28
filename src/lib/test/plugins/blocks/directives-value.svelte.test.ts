@@ -13,7 +13,9 @@ import {
 	type Block,
 	type PluginError
 } from '#lib/plugin.js';
-import { admonitions } from '#packages/admonitions/src/index.js';
+import { parse } from '#lib/core/parser.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { admonitions, convertGithubAlertsInDocument } from '#packages/admonitions/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -43,6 +45,41 @@ describe('an editor listing only admonitions', () => {
 		await m.settle();
 		expect(kinds(m.instance.doc.blocks).slice(1, 3)).toEqual(['directiveLeaf', 'paragraph']);
 		expect(m.source().startsWith(':::foo\nx\n:::\n\n::bar\n\n')).toBe(true);
+	});
+});
+
+describe('an editor listing no colon type', () => {
+	const PROSE = ['paragraph', 'paragraph', 'paragraph', 'paragraph'];
+	const pageWide = () => parse(TIERS, { grammar: defaultGrammarView }).children.map((c) => c.kind);
+
+	it('reads the same before and after another editor on the page lists admonitions', async () => {
+		const quiet = mountEditor({ source: TIERS, plugins: [] });
+		const bare = mountEditor({ source: TIERS });
+		await quiet.settle();
+		expect(kinds(quiet.instance.doc.blocks)).toEqual(PROSE);
+		expect(kinds(grammar([]).parse(TIERS).blocks)).toEqual(PROSE);
+		expect(pageWide()).toEqual(PROSE);
+
+		const listing = mountEditor({ source: TIERS, plugins: [admonitions] });
+		await listing.settle();
+		expect(kinds(listing.instance.doc.blocks)).toEqual(READ);
+		// A key re-reads the quiet editor's text, so a grammar turned on since would show.
+		await pressKeyAt(quiet, [3], 0, { key: 'Enter' });
+		await quiet.settle();
+		expect(kinds(quiet.instance.doc.blocks)).toEqual([...PROSE, 'paragraph']);
+		expect(textPiece(quiet.instance.doc.blocks)).not.toContain('directiveText');
+		expect(kinds(bare.instance.doc.blocks)).toEqual(PROSE);
+		expect(kinds(grammar([]).parse(TIERS).blocks)).toEqual(PROSE);
+		expect(pageWide()).toEqual(PROSE);
+	});
+
+	it('reads `:::` as text beside a document conversion, with no warning', async () => {
+		const quiet = mountEditor({ source: ':::note\nx\n:::\n', plugins: [] });
+		await quiet.settle();
+		expect(convertGithubAlertsInDocument('> [!NOTE]\n> x\n').converted).toBe(':::note\nx\n:::\n');
+		await pressKeyAt(quiet, [0], 0, { key: 'Enter' });
+		await quiet.settle();
+		expect(kinds(quiet.instance.doc.blocks)).toEqual(['paragraph', 'paragraph']);
 	});
 });
 

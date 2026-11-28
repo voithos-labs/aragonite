@@ -19,8 +19,7 @@ import {
 } from './builtin-container-drivers';
 
 // Built-ins only: a plugin container is absent from this process's registry unless its own
-// suite installed it, and opts into the same kit through `runContainerConformance` (see
-// `test/plugins/container-conformance.test.ts`).
+// suite installed it; `check()` derives a plugin container's rows from its sample.
 const registeredContainerKinds = getAllRegisteredKinds()
 	.filter(isBuiltinBlockKind)
 	.filter((k) => getBlockKindDescriptor(k).isContainer);

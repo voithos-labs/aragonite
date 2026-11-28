@@ -1,17 +1,10 @@
 /**
- * The `> [!TYPE]` recognizer for text, which the paste rewrite and the converters share; the alert
- * type reads its head line from the same five names. Both converters ask the parser how far the blockquote runs, so CommonMark §5.1 lazy
- * continuation is handled identically. For a whole document use `convert-document.ts`
- * instead: the scanner here is not fence-safe.
+ * The `> [!TYPE]` line and its box spelling, which the converters share; the alert type reads its
+ * head line from the same five names. Where an alert starts and ends is the parser's answer, read
+ * through `grammar([admonitions])` (`convert-document.ts`), so a fenced or nested one stays put.
  */
-import {
-	blockquoteExtent,
-	escalatedColonCount,
-	firstLineEnding,
-	splitLines,
-	type LineEnding,
-	type ParsedLine
-} from '@voithos-labs/aragonite/plugin';
+import { splitLines, type LineEnding, type ParsedLine } from '@voithos-labs/aragonite/plugin';
+import { escalatedRun } from '@voithos-labs/aragonite/plugin/grammar';
 import { ADMONITION_KINDS } from './kinds';
 
 const ALERT_NAMES = new Set<string>(ADMONITION_KINDS);
@@ -41,18 +34,23 @@ export interface AlertConversion {
 	changed: boolean;
 }
 
-/** Each emitted line keeps its own ending, else `ending`, so CRLF survives. The body converts in
- *  the same pass, since stripping a quote level exposes a nested `> [!TIP]` to a second pass. */
-function emitDirective(name: string, source: ParsedLine[], fallback: LineEnding): string {
+/** Each emitted line keeps its own ending, else `ending`, so CRLF survives. The body goes through
+ *  `boxed` too, since stripping a quote level exposes a nested `> [!TIP]`. */
+function emitDirective(
+	name: string,
+	source: ParsedLine[],
+	fallback: LineEnding,
+	boxed: (text: string) => string
+): string {
 	const stripped = source
 		.slice(1)
 		.map((line) => stripQuoteMarker(line.text) + (line.lineEnding || fallback))
 		.join('');
-	const body = splitLines(convertAlerts(stripped, fallback).converted);
+	const body = splitLines(boxed(stripped));
 	// The fence runs longer than any colon run in the body, which would otherwise read as
 	// this container's own closer once the output is written into the document.
 	const colons = ':'.repeat(
-		escalatedColonCount(body.map((line) => line.text).join('\n'), CANONICAL_COLONS)
+		escalatedRun(body.map((line) => line.text).join('\n'), ':', CANONICAL_COLONS)
 	);
 	let out = `${colons}${name}${source[0].lineEnding || fallback}`;
 	for (let i = 0; i < body.length; i++) out += body[i].text + (body[i].lineEnding || fallback);
@@ -61,43 +59,19 @@ function emitDirective(name: string, source: ParsedLine[], fallback: LineEnding)
 
 /** GitHub honors `[!TYPE]` only on the blockquote's first line; everything after,
  *  lazy-continuation lines and later literal markers alike, is body. */
-export function convertAlertBlockquoteRaw(raw: string, ending: LineEnding): string | null {
+export function convertAlertBlockquoteRaw(
+	raw: string,
+	ending: LineEnding,
+	boxed: (text: string) => string
+): string | null {
 	const lines = splitLines(raw);
 	if (lines.length === 0) return null;
 	const typed = matchAlertMarker(lines[0].text);
-	return typed ? emitDirective(typed.toLowerCase(), lines, ending) : null;
+	return typed ? emitDirective(typed.toLowerCase(), lines, ending, boxed) : null;
 }
 
-export function convertGithubAlerts(text: string): AlertConversion {
-	return convertAlerts(text, firstLineEnding(text) ?? '\n');
-}
-
-function convertAlerts(text: string, ending: LineEnding): AlertConversion {
-	const lines = splitLines(text);
-	let converted = '';
-	let changed = false;
-	let i = 0;
-
-	while (i < lines.length) {
-		const typed = matchAlertMarker(lines[i].text);
-		if (typed && startsBlockquote(lines, i)) {
-			const { nextIndex } = blockquoteExtent(lines, i, lines.length);
-			// A marker line always opens a quote, so the extent covers at least this line;
-			// checked anyway because a loosened indent cap would hang this loop.
-			if (nextIndex > i) {
-				converted += emitDirective(typed.toLowerCase(), lines.slice(i, nextIndex), ending);
-				changed = true;
-				i = nextIndex;
-				continue;
-			}
-		}
-		converted += lines[i].raw;
-		i++;
-	}
-
-	return { converted, changed };
-}
-
+/** Whether `text` may hold an alert: a line scan, so one in a code fence counts too. A cheap check
+ *  before `convertGithubAlerts`, whose `changed` is the answer. */
 export function hasGithubAlert(text: string): boolean {
 	const lines = splitLines(text);
 	return lines.some(

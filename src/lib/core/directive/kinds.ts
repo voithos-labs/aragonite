@@ -1,7 +1,7 @@
 /**
- * Generic fallback kinds for the `:::name` directive primitive, so `:::anything` stays lossless
- * with no plugin installed. Every `:::` container is written from the colon line shape, which
- * keeps its first child, the opener line, as it stands. Imports stay core-relative because the
+ * The generic directive kinds (the `:::name` box, the `::name` leaf, the `:name[]` text), declared
+ * page-wide, and the syntax an editor listing `directives` reads them with. Every `:::` container
+ * is written from the colon line shape, which keeps its first child, the opener line, as it stands. Imports stay core-relative because the
  * plugin barrel (`plugin.ts`) would cycle back through core.
  */
 
@@ -52,8 +52,8 @@ export function registerDirectiveKinds(views: DirectiveViews): void {
 	});
 
 	registerBlockKind(container, {
+		// No opener: `directiveSyntax` hands it to the editors that read directives.
 		view: views.container,
-		opener: directiveContainerOpener(container, leaf),
 		label: 'Directive',
 		mergeRole: 'container',
 		editable: true,

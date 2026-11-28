@@ -9,7 +9,6 @@ import { firstDisplayLine, ownTrailingLineEnding, trimTrailingLineEnding } from 
 import { WRITES_LINES, type ColonLines } from '../core/strip-lines';
 import type { AnyBlockKind } from '../core/nodes';
 import type { PluginList } from './plugin-unit';
-import type { BlockOpener } from './block-openers';
 import type { TitleRowLook } from '../block-component';
 import { escalatedColonCount, matchDirectiveOpener } from '../core/directive/grammar';
 
@@ -24,7 +23,6 @@ export interface ColonReading {
 	/** The value carrying the generic directive grammar, whose shared `:::` opener reads the names,
 	 *  so the type brings no opener of its own. */
 	readonly companion: PluginList[number];
-	openers(): readonly BlockOpener[];
 	/** The opening line `row` with its name set to `name`. */
 	renamed(row: string, name: string): string;
 	/** Whether `lines` open the type. */

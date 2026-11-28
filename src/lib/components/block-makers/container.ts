@@ -69,7 +69,7 @@ export function container<D extends object = never>(spec: ContainerSpec<D>): Blo
 		view: drawnView(drawing),
 		openers: (kind) =>
 			colon
-				? colon.openers()
+				? []
 				: [
 						fenced
 							? fenced.opener(kind, priority, spec.interrupts ?? false)
