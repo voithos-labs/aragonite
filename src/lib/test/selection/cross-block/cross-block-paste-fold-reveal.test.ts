@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import { makeEnv, makeHandlers, selectAcross } from './typed-char-env';
@@ -12,7 +13,7 @@ describe('cross-block paste: a fold above the pasted bytes', () => {
 		const handlers = makeHandlers(env, [1]);
 
 		selectAcross(env.selectionState, [1], [2], 1);
-		await handlers.pasteOverRange({ text: 'x', plain: false, asksRewrites: 'blocks' });
+		await pasteHeld(handlers, { text: 'x', plain: false, asksRewrites: 'blocks' });
 
 		expect(serialize(env.doc)).toBe('a\nxkk\n');
 		expect(env.doc.children).toHaveLength(1);

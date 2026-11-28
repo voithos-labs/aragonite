@@ -1446,6 +1446,7 @@
 			pasteCoordinator,
 			caretLanding
 		},
+		holdRange: editorCrossBlock.holdRange,
 		pasteOverRange: editorCrossBlock.pasteOverRange,
 		insertParagraph: (boundary, text) => blockEdit.insertParagraph(boundary, text),
 		getBlockComponent,

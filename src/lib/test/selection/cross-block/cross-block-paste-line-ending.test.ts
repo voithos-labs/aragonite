@@ -3,6 +3,7 @@
 // though the removal that comes first took every line ending it had.
 // Miss-analysis: the CRLF paste rows kept a line ending outside the range, so the paste after the
 // removal could still read the document's ending off what was left.
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import { makeEnv, makeHandlers } from './typed-char-env';
@@ -15,7 +16,7 @@ describe('a paste over a range that takes every line ending of a CRLF document',
 		const env = makeEnv('one\r\n\r\ntwo');
 		env.selectionState.enterCrossBlock({ path: [0], offset: 1 }, { path: [1], offset: 2 });
 
-		await makeHandlers(env, [0]).pasteOverRange({
+		await pasteHeld(makeHandlers(env, [0]), {
 			text: clip,
 			plain: false,
 			asksRewrites: 'blocks'

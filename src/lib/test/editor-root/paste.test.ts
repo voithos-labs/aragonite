@@ -116,6 +116,7 @@ function harness(options: HarnessOptions = {}) {
 				}
 			}
 		} as never,
+		holdRange: () => (selection.ownsRange ? ({} as never) : null),
 		pasteOverRange: async (clip) => (ranged.push(clip.text), true),
 		insertParagraph: async (boundary) => {
 			opened.push(boundary);

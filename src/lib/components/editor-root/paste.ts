@@ -21,6 +21,7 @@ import {
 	pasteThroughCore,
 	type PasteContext
 } from '../../selection/cross-block/range-paste';
+import type { HeldRange } from '../../selection/cross-block/range-replace';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
 import { placeAfterBlock, placeOfGap, type PasteAim } from '../../selection/range-bytes';
 import type { SelectionState } from '../../selection/selection-state.svelte';
@@ -40,8 +41,9 @@ export interface RootPasteDeps {
 	selection: Pick<SelectionState, 'ownsRange' | 'gapCaret' | 'widget'>;
 	/** What the paste reads and commits through; its controller is the editor's own. */
 	context: PasteContext;
-	/** Pastes over the range the editor holds (`CrossBlockHandlers.pasteOverRange`). */
-	pasteOverRange(clip: RewrittenClip): Promise<boolean>;
+	/** The range the editor holds now, and the paste over it (`CrossBlockHandlers`). */
+	holdRange(): HeldRange | null;
+	pasteOverRange(clip: RewrittenClip, held: HeldRange): Promise<boolean>;
 	/** Makes an empty top-level paragraph at `boundary`. */
 	insertParagraph(boundary: number, text: string): Promise<boolean>;
 	getBlockComponent(path: number[]): BlockComponent | null;
@@ -167,8 +169,11 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			return async (clip) => !!clip.text && madeFor.live && (await land(clip)) && madeFor.live;
 		};
 		switch (holder.at) {
-			case 'range':
-				return live(deps.pasteOverRange);
+			case 'range': {
+				// Held now, so an answer that arrives later lands where the paste was made.
+				const held = deps.holdRange();
+				return held && live((clip) => deps.pasteOverRange(clip, held));
+			}
 			case 'gap': {
 				const gap = deps.selection.gapCaret!;
 				// Undo puts the caret back on the block beside the gap, the nearest place one can stand.
@@ -244,22 +249,13 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	}
 
 	/** Images go to the host's import first, and its Markdown lands as the host's own insert, which
-	 *  no paste rewrite reads: where the paste was, over its range or where it was aimed. */
+	 *  no paste rewrite reads, where the paste was aimed. */
 	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<void> {
 		const images = imageArm.filesOf(clip.files);
 		if (images.length === 0) return void (await aimed(clip));
-		const madeFor = deps.stamps.current();
-		const ranged = deps.selection.ownsRange;
 		// A snippet's last line ending ends it, as insertMarkdown reads one.
 		const answered = scriptedClip(trimTrailingLineEnding(await imageArm.run(images)), false);
-		const overRange = madeFor.live && ranged && deps.selection.ownsRange;
-		const markdown = overRange ? rewrittenAt({ at: 'range' }, answered) : null;
-		// The aim is still asked, with nothing, so a block it prepared lets its records go.
-		const landed = markdown
-			? !(await aimed(scriptedClip('', true))) &&
-				!!markdown.text &&
-				(await deps.pasteOverRange(markdown))
-			: await aimed(answered);
+		const landed = await aimed(answered);
 		if (landed || !answered.text) return;
 		// The asset is imported and nothing shows it, which only the host can clean up.
 		emitClipboardError(deps.events, {

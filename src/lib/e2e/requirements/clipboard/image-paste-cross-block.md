@@ -35,14 +35,13 @@ leaves. The cross-block code addresses the survivor by path.
 - A multi-block selection made _while_ the import is still in progress keeps its text:
   the Markdown lands at the caret held when the paste fired, as the host answers the
   paste it was asked about.
-- Mirror of the above: a cross-block selection collapsed before the import lands falls
-  through to the single-block path and inserts at the caret captured at paste time.
-  Pinned by `test/blocks/editable/surface-clipboard.test.ts`.
-- At the editor root there is no single-block path to fall through to: a selection
-  collapsed while the import was in progress leaves the imported markdown with nowhere
-  to land, and the editor reports it on the `error` channel (`origin: 'clipboard'`) so
-  the host can release the asset. Pinned by
-  `test/editor-root/clipboard.test.ts`.
+- A paste over a cross-block selection lands over that selection even if another one is
+  made, or the selection collapsed, while the import ran: the range is held when the paste
+  fires. Pinned by `test/plugins/unit/whole-paste-rewrites.svelte.test.ts`.
+- If the document changed while the import ran, the held range no longer names the text it
+  was pasted over: the Markdown has nowhere to land, and the editor reports it on the
+  `error` channel (`origin: 'clipboard'`) so the host can release the asset. Pinned there
+  too.
 - The hook still decides first: an import that returns `null` for every image destroys
   nothing, since the selection is only replaced once there is markdown to insert. The
   rejection half of that guarantee shares the same code path and is pinned against a
