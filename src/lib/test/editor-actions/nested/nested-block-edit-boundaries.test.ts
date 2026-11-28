@@ -19,6 +19,7 @@ import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.
 import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { details } from '#packages/details/src/index.js';
 import { DETAILS } from '#lib/test/support/details-grammar.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 let titled: ReturnType<typeof testChromeContainer>;
 beforeEach(() => {
@@ -162,4 +163,11 @@ describe('nested block edit: childless guards', () => {
 		expect(vi.mocked(parent.blockEdit.deleteBlock)).not.toHaveBeenCalled();
 		expect(vi.mocked(parent.containerEdit.commitContainer)).not.toHaveBeenCalled();
 	});
+});
+
+// The suite's rows read the plugins it lists; a list lost on the way would leave them green.
+it('reads with the plugins it lists', () => {
+	expect(
+		parseFixture('<details>\n<summary>S</summary>\n\nx\n\n</details>\n').children[0].kind
+	).toBe('details/details');
 });

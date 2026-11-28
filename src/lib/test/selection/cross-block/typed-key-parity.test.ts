@@ -19,6 +19,9 @@ import {
 import { pressKey } from '#lib/test/harness/settle.js';
 import { makeKeydownEnv } from './keydown-env';
 import { admonitions } from '#packages/admonitions/src/index.js';
+import { ADMONITION } from '#lib/test/support/admonitions-grammar.js';
+import type { PluginBlockKind } from '#lib/core/nodes.js';
+import type { PluginCommandId } from '#lib/schema/command-id.js';
 
 beforeAll(installLayoutStubs);
 afterEach(async () => {
@@ -114,7 +117,14 @@ describe('a chord the keymap binds over a range', () => {
 		vi.stubGlobal('navigator', { platform: 'Win32' });
 		const editor = mountEditor({
 			source: ':::note\na1\n\nb2\n:::\n',
-			plugins: [admonitions]
+			plugins: [admonitions],
+			keybindings: [
+				{
+					kind: ADMONITION as PluginBlockKind,
+					chord: 'Mod+Alt+7',
+					command: 'admonitions/next-kind' as PluginCommandId
+				}
+			]
 		});
 		await editor.settle();
 		await editor.instance.setSelection({
@@ -122,7 +132,7 @@ describe('a chord the keymap binds over a range', () => {
 			focus: { path: [0, 2], offset: 1 }
 		});
 		await editor.settle();
-		await pressKey(surfaceAt(editor, [0, 2]), { key: '7', ctrlKey: true });
+		await pressKey(surfaceAt(editor, [0, 2]), { key: '7', ctrlKey: true, altKey: true });
 		expect(editor.source()).toBe(':::tip\na1\n\nb2\n:::\n');
 	});
 });

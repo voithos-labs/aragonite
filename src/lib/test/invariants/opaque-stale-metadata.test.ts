@@ -12,6 +12,7 @@ import {
 	fixtureGrammar
 } from '#lib/test/harness/fixture-grammar.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 beforeEach(() => {
 	useFixturePlugins([admonitions]);
@@ -50,4 +51,9 @@ describe('the opaque stale-raw check compares metadata with the reparse (#640)',
 		const node = parse(':::spoiler\nhidden\n:::\n').children[0];
 		expect(checkOpaqueStaleRaw(node, fixtureGrammar)).toBeNull();
 	});
+});
+
+// The suite's rows read the plugins it lists; a list lost on the way would leave them green.
+it('reads with the plugins it lists', () => {
+	expect(parseFixture(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
 });

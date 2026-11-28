@@ -20,6 +20,7 @@ import {
 import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 beforeAll(() => installLayoutStubs());
 // Each test starts with the registries reset, so the hand-registered kinds go in again.
@@ -100,4 +101,10 @@ describe('a twin made by the container maker', () => {
 		await m.settle();
 		expect(factsOf(twin.name)).toEqual(factsOf(kind));
 	});
+});
+
+// The suite's rows read the plugins it lists; a list lost on the way would leave them green.
+it('reads with the plugins it lists', () => {
+	expect(parseFixture(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
+	expect(parseFixture('[^1]: x\n').children[0].kind).toBe('footnotes/definition');
 });

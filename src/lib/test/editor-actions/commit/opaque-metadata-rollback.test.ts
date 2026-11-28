@@ -9,6 +9,7 @@ import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
 import { testContainer } from '#lib/test/harness/test-kinds.js';
 import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 let THROWING: AnyBlockKind;
 
@@ -73,4 +74,9 @@ describe('a commit that unwinds after a fence was lengthened (#640)', () => {
 		expect(directive.raw).toBe(':::spoiler\nhidden\n:::\n');
 		expect(directive.metadata).toEqual(parse(directive.raw).children[0].metadata);
 	});
+});
+
+// The suite's rows read the plugins it lists; a list lost on the way would leave them green.
+it('reads with the plugins it lists', () => {
+	expect(parseFixture(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
 });

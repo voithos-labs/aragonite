@@ -18,6 +18,7 @@ import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { latex } from '#packages/latex/src/index.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 beforeAll(() => installLayoutStubs());
 // Each test starts with the registries reset, so the hand-registered kinds go in again.
@@ -95,4 +96,9 @@ describe('a twin made by a block maker', () => {
 		await m.settle();
 		expect(factsOf(twin.name)).toEqual({ ...factsOf(kind), ...differs });
 	});
+});
+
+// The suite's rows read the plugins it lists; a list lost on the way would leave them green.
+it('reads with the plugins it lists', () => {
+	expect(parseFixture('$$\nx\n$$\n').children[0].kind).toBe('latex/block');
 });

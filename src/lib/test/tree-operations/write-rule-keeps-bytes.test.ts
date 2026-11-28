@@ -20,6 +20,7 @@ import {
 	fixtureGrammar
 } from '#lib/test/harness/fixture-grammar.js';
 import { latex } from '#packages/latex/src/index.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 beforeEach(() => {
 	useFixturePlugins([latex]);
@@ -83,4 +84,9 @@ describe('a write rule keeps the bytes below an edited first line', () => {
 			});
 		}
 	}
+});
+
+// The suite's rows read the plugins it lists; a list lost on the way would leave them green.
+it('reads with the plugins it lists', () => {
+	expect(parseFixture('$$\nx\n$$\n').children[0].kind).toBe('latex/block');
 });
