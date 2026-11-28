@@ -146,5 +146,6 @@ took one). A miss is the byte map clamping a line ending (`container-offsets.ts 
 
 **G1.264 · A box marker on a lazy line is text.** A marker that can't interrupt a paragraph, on a line
 under that paragraph's text, is the paragraph's lazy text, as the parser reads it, so a removal or
-a paste beside it leaves what it leaves beside plain text. The rule lives in the range host's
-marker read (`range-edit/host.ts :: pastMarkers`). `lazy-marker-text.svelte.test.ts`.
+a paste beside it leaves what it leaves beside plain text. A list item's paragraph takes no such
+line: there the marker opens its box. The rule lives in the range host's marker read
+(`range-edit/host.ts :: pastMarkers`). `lazy-marker-text.svelte.test.ts`.

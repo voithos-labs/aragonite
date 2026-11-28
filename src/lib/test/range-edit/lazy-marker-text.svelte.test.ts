@@ -2,7 +2,8 @@
 // G1.264: a box marker that can't interrupt a paragraph, on that paragraph's lazy line, is text to
 // the range core, so an edit near it leaves what the same edit leaves around plain text. Miss-analysis:
 // the range rows read plugin markers only on lines inside their box; none put one on a paragraph's
-// lazy line, where the core read it as a marker and dropped the empty paragraph a removal kept.
+// lazy line, where the core read it as a marker and dropped the empty paragraph a removal kept. The
+// list rows: the shape table drew no list item above the marker, whose paragraph takes no lazy box line.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { definePlugin } from '#lib/schema/plugin-install.js';
 import { container } from '#lib/components/block-makers/container.js';
@@ -87,6 +88,13 @@ describe('a box marker on a paragraph lazy line reads as text', () => {
 		expect(out.source).toBe('&> one\n&> t\n\nend\n');
 	});
 
+	it("a paste into a box under a list item's paragraph stays in the box", async () => {
+		const host = await hostWithBoxes();
+		const source = '- item\nlazy\n&> x\n\n# h\n';
+		const out = editRange(source, { from: 15, to: 16 }, paste('y'), 'source', host);
+		expect(out.source).toBe('- item\nlazy\n&> y\n\n# h\n');
+	});
+
 	it('a quote line inside a fenced block in a quote reads as it did', async () => {
 		const host = await hostWithBoxes();
 		const source = '> ```\n> > code\n> ```\n\nend\n';
@@ -106,6 +114,12 @@ describe('the marker read agrees with the parser under each shape', () => {
 		['a definition', '[a]: /u'],
 		['a table', '| a |\n| - |\n| b |'],
 		['a list item', '- item'],
+		["a list item's lazy line", '- item\nlazy'],
+		["a list item's indented line", '1. item\n   more'],
+		["a loose item's second paragraph", '- item\n\n  para'],
+		['an item numbered past one', '2. item'],
+		['a paragraph under a heading', '# head\npara'],
+		['a paragraph under a thematic break', '* * *\npara'],
 		['a quote', '> text'],
 		['a heading', '# head'],
 		['a fence left open', '```\ncode'],

@@ -46,6 +46,7 @@ import { cutKeepingStructure } from '../tree-operations/structural-suffix';
 import { escapeMarkdownLiteral } from '../tree-operations/paste/markdown-literal';
 import { storedAsAt, storedAsIn, writeTargetAt } from '../tree-operations/stored-as';
 import { cellText } from '../core/parsers/table-line';
+import { isContentlessItemLine, matchListItem } from '../core/parsers/list';
 import { editorHost } from '../tree-operations/fix-up/editor-host';
 import { blankLineBelongs } from '../tree-operations/fix-up/joins';
 import { waitTakesPair } from '../tree-operations/fix-up/unfinished';
@@ -613,14 +614,15 @@ function lineFrom(text: string, at: number): string {
 	return text.slice(at, end < 0 ? text.length : end).replace(/\r$/, '');
 }
 
-/** Where `line`'s text starts past its markers (the `n`th read by `shapes(n)`), and how many;
- *  a marker `lazy` calls lazy text ends the run. */
+/** Where `line`'s text starts past its markers (the `n`th read by `shapes(n)`), how many, and where
+ *  the last one ends; a marker `lazy` calls lazy text ends the run. */
 function pastMarkerRun(
 	line: string,
 	shapes: (n: number) => readonly MarkedLines[],
 	lazy?: (n: number, rest: string) => boolean
-): { at: number; markers: number } {
+): { at: number; markers: number; marked: number } {
 	let at = 0;
+	let marked = 0;
 	for (let n = 0; ; n++) {
 		while (line[at] === ' ' || line[at] === '\t') at++;
 		const rest = line.slice(at);
@@ -632,8 +634,9 @@ function pastMarkerRun(
 				break;
 			}
 		}
-		if (width === 0 || lazy?.(n, rest)) return { at, markers: n };
+		if (width === 0 || lazy?.(n, rest)) return { at, markers: n, marked };
 		at += width;
+		marked = at;
 	}
 }
 
@@ -641,9 +644,10 @@ function pastMarkerRun(
 const PARAGRAPH_LOOKBACK = 64;
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
 const DEFINITION_START = /^ {0,3}\[[^\]]+\]:/;
+const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 
 /** Whether the lines above `at`, back to a blank line, are one paragraph at most `n` markers deep:
- *  no heading underline, indented code, definition, table row or line at another depth. */
+ *  no heading underline, indented code, definition, table row, list item, or line at another depth. */
 function paragraphRunsOn(
 	text: string,
 	at: number,
@@ -653,7 +657,7 @@ function paragraphRunsOn(
 ): boolean {
 	let end = at - 1;
 	let depth = -1;
-	let first = { rest: '', lead: '' };
+	let first = { rest: '', indent: '' };
 	for (let i = 0; i < PARAGRAPH_LOOKBACK && end >= 0 && text[end] === '\n'; i++) {
 		const start = text.lastIndexOf('\n', end - 1) + 1;
 		const line = text.slice(start, end).replace(/\r$/, '');
@@ -664,15 +668,19 @@ function paragraphRunsOn(
 			if (run.markers > n || interrupts(rest)) return false;
 			depth = run.markers;
 		} else if (run.markers !== depth || interrupts(rest))
-			return interrupts(rest) && opensParagraph(first);
+			return interrupts(rest) && !opensItem(rest) && opensParagraph(first);
 		if (SETEXT_UNDERLINE.test(rest) || rest.includes('|')) return false;
-		first = { rest, lead: /[ \t]*$/.exec(line.slice(0, run.at))![0] };
+		first = { rest, indent: line.slice(run.marked, run.at) };
 		end = start - 1;
 	}
 	return end < 0 && depth >= 0 && opensParagraph(first);
 }
 
-/** Whether a first line, `lead` the spaces before its text, opens a paragraph: not indented code,
- *  not a definition. */
-const opensParagraph = ({ rest, lead }: { rest: string; lead: string }): boolean =>
-	lead.length < 4 && !lead.includes('\t') && !DEFINITION_START.test(rest);
+/** Whether a first line opens its container's own paragraph, which a lazy marker line can join: not a
+ *  definition or list item, nor indented two or more past its markers (a loose item's, or code). */
+const opensParagraph = ({ rest, indent }: { rest: string; indent: string }): boolean =>
+	indent.length < 2 && !indent.includes('\t') && !opensItem(rest) && !DEFINITION_START.test(rest);
+
+/** Whether `rest` opens a list item with text, so the paragraph it starts is the item's. */
+const opensItem = (rest: string): boolean =>
+	matchListItem(rest) !== null && !isContentlessItemLine(rest) && !THEMATIC_BREAK.test(rest);
