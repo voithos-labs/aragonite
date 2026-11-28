@@ -663,23 +663,27 @@ function paragraphRunsOn(
 		const line = text.slice(start, end).replace(/\r$/, '');
 		const run = pastMarkerRun(line, () => shapes);
 		const rest = line.slice(run.at);
-		if (isBlankText(rest)) return depth >= 0 && opensParagraph(first);
+		// Under a blank line, a line indented two or more may be a loose list item's paragraph.
+		if (isBlankText(rest)) return depth >= 0 && opensParagraph(first, 2);
 		if (depth < 0) {
 			if (run.markers > n || interrupts(rest)) return false;
 			depth = run.markers;
 		} else if (run.markers !== depth || interrupts(rest))
-			return interrupts(rest) && !opensItem(rest) && opensParagraph(first);
+			return interrupts(rest) && !opensItem(rest) && opensParagraph(first, 4);
 		if (SETEXT_UNDERLINE.test(rest) || rest.includes('|')) return false;
 		first = { rest, indent: line.slice(run.marked, run.at) };
 		end = start - 1;
 	}
-	return end < 0 && depth >= 0 && opensParagraph(first);
+	return end < 0 && depth >= 0 && opensParagraph(first, 4);
 }
 
-/** Whether a first line opens its container's own paragraph, which a lazy marker line can join: not a
- *  definition or list item, nor indented two or more past its markers (a loose item's, or code). */
-const opensParagraph = ({ rest, indent }: { rest: string; indent: string }): boolean =>
-	indent.length < 2 && !indent.includes('\t') && !opensItem(rest) && !DEFINITION_START.test(rest);
+/** Whether a first line, indented under `deepest` past its markers, opens its container's own
+ *  paragraph, which a lazy marker line can join: not code, a definition or a list item's. */
+const opensParagraph = (first: { rest: string; indent: string }, deepest: number): boolean =>
+	first.indent.length < deepest &&
+	!first.indent.includes('\t') &&
+	!opensItem(first.rest) &&
+	!DEFINITION_START.test(first.rest);
 
 /** Whether `rest` opens a list item with text, so the paragraph it starts is the item's. */
 const opensItem = (rest: string): boolean =>

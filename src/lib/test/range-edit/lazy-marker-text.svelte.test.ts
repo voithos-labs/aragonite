@@ -91,7 +91,7 @@ describe('a box marker on a paragraph lazy line reads as text', () => {
 	it("a paste into a box under a list item's paragraph stays in the box", async () => {
 		const host = await hostWithBoxes();
 		const source = '- item\nlazy\n&> x\n\n# h\n';
-		const out = editRange(source, { from: 15, to: 16 }, paste('y'), 'source', host);
+		const out = editRange(source, { from: 13, to: 16 }, paste('y'), 'source', host);
 		expect(out.source).toBe('- item\nlazy\n&> y\n\n# h\n');
 	});
 
@@ -120,6 +120,8 @@ describe('the marker read agrees with the parser under each shape', () => {
 		['an item numbered past one', '2. item'],
 		['a paragraph under a heading', '# head\npara'],
 		['a paragraph under a thematic break', '* * *\npara'],
+		['a paragraph indented two spaces', '  para'],
+		['an indented paragraph under a heading', '# head\n   para'],
 		['a quote', '> text'],
 		['a heading', '# head'],
 		['a fence left open', '```\ncode'],
