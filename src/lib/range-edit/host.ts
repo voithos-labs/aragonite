@@ -441,20 +441,11 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 		},
 		pastMarkers(text, at) {
 			const shapes = reading.grammar.markedLines();
-			const line = lineFrom(text, at);
-			// G1.264: under a line whose paragraph runs on, a marker that can't interrupt one is
-			// that paragraph's lazy text, as the parser reads it.
-			const above = text[at - 1] === '\n' ? lineFrom(text, text.lastIndexOf('\n', at - 2) + 1) : '';
-			const depth = pastMarkerRun(above, () => shapes);
-			const rest = above.slice(depth.at);
-			const open = !isBlankText(rest) && !reading.grammar.interruptsParagraph(rest);
-			return (
-				at +
-				pastMarkerRun(line, () => shapes, {
-					from: open ? depth.markers : Infinity,
-					interrupts: (text) => reading.grammar.interruptsParagraph(text)
-				}).at
-			);
+			const interrupts = (rest: string) => reading.grammar.interruptsParagraph(rest);
+			// G1.264: a marker that can't interrupt a paragraph, under one that runs on, is its lazy text.
+			const lazy = (n: number, rest: string) =>
+				paragraphRunsOn(text, at, n, shapes, interrupts) && !interrupts(rest);
+			return at + pastMarkerRun(lineFrom(text, at), () => shapes, lazy).at;
 		},
 		blankIn(kinds, line) {
 			const own = kinds.flatMap((kind) => {
@@ -622,12 +613,12 @@ function lineFrom(text: string, at: number): string {
 	return text.slice(at, end < 0 ? text.length : end).replace(/\r$/, '');
 }
 
-/** Where `line`'s text starts past its markers (the `n`th read by `shapes(n)`), and how many; a marker
- *  from `lazy.from` on that can't interrupt a paragraph is lazy text and ends the run. */
+/** Where `line`'s text starts past its markers (the `n`th read by `shapes(n)`), and how many;
+ *  a marker `lazy` calls lazy text ends the run. */
 function pastMarkerRun(
 	line: string,
 	shapes: (n: number) => readonly MarkedLines[],
-	lazy?: { from: number; interrupts: (text: string) => boolean }
+	lazy?: (n: number, rest: string) => boolean
 ): { at: number; markers: number } {
 	let at = 0;
 	for (let n = 0; ; n++) {
@@ -641,8 +632,47 @@ function pastMarkerRun(
 				break;
 			}
 		}
-		if (width === 0 || (lazy && n >= lazy.from && !lazy.interrupts(rest)))
-			return { at, markers: n };
+		if (width === 0 || lazy?.(n, rest)) return { at, markers: n };
 		at += width;
 	}
 }
+
+// Past this many lines up, a paragraph is taken not to run on: the marker reads as it always did.
+const PARAGRAPH_LOOKBACK = 64;
+const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+const DEFINITION_START = /^ {0,3}\[[^\]]+\]:/;
+
+/** Whether the lines above `at`, back to a blank line, are one paragraph at most `n` markers deep:
+ *  no heading underline, indented code, definition, table row or line at another depth. */
+function paragraphRunsOn(
+	text: string,
+	at: number,
+	n: number,
+	shapes: readonly MarkedLines[],
+	interrupts: (rest: string) => boolean
+): boolean {
+	let end = at - 1;
+	let depth = -1;
+	let first = { rest: '', lead: '' };
+	for (let i = 0; i < PARAGRAPH_LOOKBACK && end >= 0 && text[end] === '\n'; i++) {
+		const start = text.lastIndexOf('\n', end - 1) + 1;
+		const line = text.slice(start, end).replace(/\r$/, '');
+		const run = pastMarkerRun(line, () => shapes);
+		const rest = line.slice(run.at);
+		if (isBlankText(rest)) return depth >= 0 && opensParagraph(first);
+		if (depth < 0) {
+			if (run.markers > n || interrupts(rest)) return false;
+			depth = run.markers;
+		} else if (run.markers !== depth || interrupts(rest))
+			return interrupts(rest) && opensParagraph(first);
+		if (SETEXT_UNDERLINE.test(rest) || rest.includes('|')) return false;
+		first = { rest, lead: /[ \t]*$/.exec(line.slice(0, run.at))![0] };
+		end = start - 1;
+	}
+	return end < 0 && depth >= 0 && opensParagraph(first);
+}
+
+/** Whether a first line, `lead` the spaces before its text, opens a paragraph: not indented code,
+ *  not a definition. */
+const opensParagraph = ({ rest, lead }: { rest: string; lead: string }): boolean =>
+	lead.length < 4 && !lead.includes('\t') && !DEFINITION_START.test(rest);

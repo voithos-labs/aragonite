@@ -9,6 +9,7 @@ import { container } from '#lib/components/block-makers/container.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import { editRange, type Gesture } from '#lib/range-edit/edit-range.js';
 import { rangeHost } from '#lib/range-edit/host.js';
+import { parse } from '#lib/core/parser.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import {
 	destroyMountedEditors,
@@ -91,5 +92,34 @@ describe('a box marker on a paragraph lazy line reads as text', () => {
 		const source = '> ```\n> > code\n> ```\n\nend\n';
 		const out = editRange(source, { from: 10, to: 14 }, 'backspace', 'source', host);
 		expect(out.source).toBe('> ```\n> > \n> ```\n\nend\n');
+	});
+});
+
+// The rule reads only the lines above, so each shape a paragraph doesn't take is a row against the
+// parser: under it a box line opens the box, as it did before the rule.
+describe('the marker read agrees with the parser under each shape', () => {
+	const ABOVE = [
+		['a paragraph', 'para'],
+		['a blank line', ''],
+		['a setext heading', 'Title\n==='],
+		['indented code', '    code'],
+		['a definition', '[a]: /u'],
+		['a table', '| a |\n| - |\n| b |'],
+		['a list item', '- item'],
+		['a quote', '> text'],
+		['a heading', '# head'],
+		['a fence left open', '```\ncode'],
+		['a box line', '&> box'],
+		["a box's lazy line", '&> box\nlazy']
+	];
+	it.each(ABOVE)('under %s', async (_name, above) => {
+		const editor = mountEditor<EditorTestSurface>({ source: 'x\n', plugins: [boxes] });
+		await editor.settle();
+		const grammar = editor.instance.__test.getGrammar();
+		const host = rangeHost(fixtureReading({ grammar }, 'source'));
+		const source = `${above}\n&> x\n`;
+		const at = source.lastIndexOf('&> x');
+		const kinds = JSON.stringify(parse(source, { grammar }));
+		expect(host.pastMarkers(source, at) - at).toBe(kinds.includes('boxes/quiet') ? 3 : 0);
 	});
 });
