@@ -43,7 +43,9 @@ describe('the toolbar scenario', () => {
 	it('a painted range with no cross-block branch declines the rewrites and nothing else', () => {
 		const ctx = context({ ownsRange: () => true });
 		for (const id of TOOLBAR_IDS) expect(canRunCommandById(id, surface(), ctx)).toBe(false);
-		expect(canRunCommandById('block.split', surface(), ctx)).toBe(true);
+		// A line break runs after the range's removal, which only the range's handler makes.
+		expect(canRunCommandById('block.split', surface(), ctx)).toBe(false);
+		expect(canRunCommandById('block.insertTab', surface(), ctx)).toBe(true);
 		expect(canRunCommandById('history.undo', null, ctx)).toBe(true);
 	});
 

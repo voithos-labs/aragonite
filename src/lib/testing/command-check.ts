@@ -9,6 +9,7 @@
 import type { Contribution } from '../schema/plugin-unit';
 import { togglesOf } from '../schema/inline-type';
 import { isThenable, type ContributedCommand } from '../schema/editor-contributions';
+import { AT_CARET } from '../schema/plugin-command';
 import type { ContributedMenu } from '../schema/caret-menu';
 import type { AnyBlockKind } from '../core/nodes';
 import type { Block } from '../schema/doc-view';
@@ -192,7 +193,7 @@ async function waitingCommand(
 	if (!run.contributions.can(entry, block)) {
 		return { status: 'not-applicable', detail: 'its `when` declines the sample' };
 	}
-	return outlives(stage, entry.spec.run(stage.editor, block), 'it');
+	return outlives(stage, entry.spec.run(stage.editor, block, undefined, AT_CARET), 'it');
 }
 
 async function waitingPick(stage: Stage, menu: ContributedMenu['menu']): Promise<Outcome> {
@@ -293,7 +294,11 @@ async function actionTarget(
 	if (!run.contributions.can(entry, second)) {
 		return { status: 'not-applicable', detail: 'its `when` declines the sample' };
 	}
-	const rejected = await ended(stage, entry.spec.run(stage.editor, second), 'it');
+	const rejected = await ended(
+		stage,
+		entry.spec.run(stage.editor, second, undefined, AT_CARET),
+		'it'
+	);
 	if (rejected) return failed(`threw: ${messageOf(rejected.cause)}`);
 	const inserted = stage.writes.find((write) => write.startsWith('an insert'));
 	if (!stage.source().startsWith(kept) || inserted) {
@@ -358,7 +363,11 @@ async function onDrawnBlock(
 	if (!block) return { status: 'not-applicable', detail: 'its sample reads as another type' };
 	const drawn = drawing.draw(block, standInDraw(stage));
 	try {
-		const rejected = await ended(stage, entry.spec.run(stage.editor, block, drawn.controls), 'it');
+		const rejected = await ended(
+			stage,
+			entry.spec.run(stage.editor, block, drawn.controls, AT_CARET),
+			'it'
+		);
 		if (rejected)
 			return failed(`rejected, handed what its drawing declares: ${messageOf(rejected.cause)}`);
 		return { status: 'passed', detail: 'ran on a drawn block, handed what its drawing declares' };

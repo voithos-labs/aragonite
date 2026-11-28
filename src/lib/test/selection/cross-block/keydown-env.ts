@@ -85,7 +85,9 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 		getDoc: () => harness.deps.doc,
 		controller,
 		reading,
-		getContentVersion: harness.contentVersion
+		getContentVersion: harness.contentVersion,
+		// The environment drives keys; `run` over a range is the mounted editor's.
+		afterRemoval: { canRun: () => false, run: () => false }
 	});
 
 	const onCommandError = vi.fn();

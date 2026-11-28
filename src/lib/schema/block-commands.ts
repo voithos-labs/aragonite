@@ -22,6 +22,7 @@ import {
 	AFTER_RANGE_REMOVAL_COMMAND_IDS,
 	AFTER_SELECTION_REMOVAL_COMMAND_IDS,
 	CROSS_BLOCK_RANGE_COMMAND_IDS,
+	kindKeymap,
 	ONE_BLOCK_COMMAND_IDS,
 	RANGE_DECLINED_COMMAND_IDS,
 	type CommandDispatchPath,
@@ -34,6 +35,7 @@ import { pluginEditorFor, type EditorContext } from './plugin-install';
 import { isReadingMode, type PresentationMode } from '../presentation-mode';
 import type { MarkActivation } from '../decorations/mark-activation';
 import type { ContributedCommand } from './editor-contributions';
+import { AT_CARET, type CommandRun } from './plugin-command';
 import { recordPlacedLookup } from '../perf/instruments';
 
 export interface BlockCommandContext extends CommandRun {
@@ -56,14 +58,7 @@ export interface BlockCommandContext extends CommandRun {
 	editor?: EditorContext;
 }
 
-/** How a command came to run. `afterRemoval`: the dispatch removed a selection first, in the
- *  block or across blocks, so neither an "Enter on an empty line" exit nor a line completion may
- *  read the line the removal left. A break over a selection only splits. */
-export interface CommandRun {
-	afterRemoval: boolean;
-}
-
-const AT_CARET: CommandRun = { afterRemoval: false };
+export type { CommandRun };
 
 export type BlockCommandHandler = (ctx: BlockCommandContext) => boolean;
 
@@ -196,12 +191,35 @@ export function removesFirst(entry: ContributedCommand): boolean {
 	return entry.spec.overRange === 'afterRemoval';
 }
 
+/** Whether `id`, run over a selection across blocks, removes it first wherever a block runs it. */
+function removesRangeFirst(id: AnyCommandId, activation: PluginActivation): boolean {
+	if (AFTER_RANGE_REMOVAL_COMMAND_IDS.has(id)) return true;
+	const entry = activation.contributions?.command(id);
+	return !!entry && entry.placedBy.size > 0 && removesFirst(entry);
+}
+
+/** Whether a block of `kind` runs `id` after a range's removal: its type places `id` as a command
+ *  asking for that, or its keymap binds a built-in that does. */
+export function runsAfterRangeRemoval(
+	kind: AnyBlockKind,
+	id: AnyCommandId,
+	activation: PluginActivation
+): boolean {
+	const placed = activation.contributions?.placedAt(id, kind);
+	if (placed) return removesFirst(placed);
+	return (
+		AFTER_RANGE_REMOVAL_COMMAND_IDS.has(id) &&
+		kindKeymap(kind).some((binding) => binding.command === id)
+	);
+}
+
 // ── Dispatch ─────────────────────────────────────────────────────────────
 
 /**
  * The cross-block handler a range command routes to, injected because this schema module may not
  * import the selection code. `canRun` asks whether the handler is reachable, not whether it will
- * act: a keypress whose range reaches no block still consumes the chord and writes nothing.
+ * act: a keypress whose range reaches no block still consumes the chord and writes nothing. An
+ * after-removal command is reachable only where the block text would land in runs it.
  */
 export interface CrossBlockCommandRouter {
 	canRun(id: AnyCommandId): boolean;
@@ -432,7 +450,7 @@ function runAtCaret(
 		case 'placed': {
 			const { target, entry } = resolved;
 			// Run once a shown source is written, so the command reads those bytes.
-			const runIt = () => runPlaced(entry, target, arg, ctx.activation);
+			const runIt = () => runPlaced(entry, target, arg, ctx.activation, run);
 			if (!target.afterSourceCommit) return runIt();
 			let answer = true;
 			target.afterSourceCommit(() => void (answer = runIt()));
@@ -460,11 +478,13 @@ function runPlaced(
 	entry: ContributedCommand,
 	target: KindCommandTarget,
 	arg: unknown,
-	activation: PluginActivation
+	activation: PluginActivation,
+	run: CommandRun
 ): boolean {
 	const contributions = activation.contributions!;
 	const place = target.getBlockPlace?.();
-	return contributions.runAtKey(entry, place && contributions.blockOf(place.node, place.path), arg);
+	const block = place && contributions.blockOf(place.node, place.path);
+	return contributions.runAtKey(entry, block, arg, run);
 }
 
 /** {@link runPlaced}'s "can this run" read. */
@@ -509,7 +529,13 @@ function rangeRouteFor(id: AnyCommandId, gates: CommandGates): RangeRoute {
 	// Called directly, not optionally: a caller without the getter throws rather than skipping.
 	if (!gates.ownsRange() || runsOnItsBlock(id, gates.rangeInOneBlock()))
 		return { kind: 'block-local', ranged: false };
-	if (CROSS_BLOCK_RANGE_COMMAND_IDS.has(id) || marksHere(id, gates.activation)) {
+	// An after-removal command run by id over a range goes the way its key does: the range's handler
+	// removes the range, then runs it where typed text would land.
+	const rangeForm =
+		CROSS_BLOCK_RANGE_COMMAND_IDS.has(id) ||
+		marksHere(id, gates.activation) ||
+		removesRangeFirst(id, gates.activation);
+	if (rangeForm) {
 		const router = gates.crossBlockCommands;
 		return router.canRun(id) ? { kind: 'cross-block', router } : { kind: 'decline' };
 	}
@@ -578,14 +604,16 @@ export function isCommandActiveById(
 	return target?.isCommandActive?.(id) ?? false;
 }
 
-/** The `EditorInstance.runCommand` entry point: an id with no keystroke behind it. */
+/** The `EditorInstance.runCommand` entry point: an id with no keystroke behind it. A command run
+ *  once a range's removal landed says so in `run`. */
 export function runCommandById(
 	id: AnyCommandId,
 	arg: unknown,
 	target: KindCommandTarget | null,
-	ctx: CommandDispatchContext
+	ctx: CommandDispatchContext,
+	run: CommandRun = AT_CARET
 ): boolean {
-	return runResolvedCommand(id, arg, target, ctx, 'door', AT_CARET);
+	return runResolvedCommand(id, arg, target, ctx, 'door', run);
 }
 
 /** Chord dispatch on the focused leaf: an editable block, or a container's title row. A key that

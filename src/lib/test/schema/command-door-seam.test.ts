@@ -76,9 +76,11 @@ describe('runCommandById gates', () => {
 		for (const id of rewrites) expect(runCommandById(id, undefined, target(ran), ctx)).toBe(false);
 		expect(ran).toEqual([]);
 
-		expect(runCommandById('block.split', undefined, target(ran), ctx)).toBe(true);
+		// A line break runs after the range's removal, which only the range's handler makes.
+		expect(runCommandById('block.split', undefined, target(ran), ctx)).toBe(false);
+		expect(runCommandById('block.insertTab', undefined, target(ran), ctx)).toBe(true);
 		expect(runCommandById('history.undo', undefined, null, ctx)).toBe(true);
-		expect(ran).toEqual(['block.split']);
+		expect(ran).toEqual(['block.insertTab']);
 	});
 
 	// A JavaScript caller can omit the required range getter, so a missing one must throw rather

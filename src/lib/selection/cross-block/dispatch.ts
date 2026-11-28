@@ -14,7 +14,7 @@ import type { CaretWriter } from '../../browser/caret-writer';
 import type { SelectionPoint } from '../primitives';
 import type { CaretLanding } from '../caret-landing';
 import type { CommitController } from '../../action-contracts';
-import type { CommandDispatchContext } from '../../schema/block-commands';
+import type { CommandDispatchContext, CrossBlockCommandRouter } from '../../schema/block-commands';
 import type { EditorEvents } from '../../editor-events';
 import type { Reading } from '../../schema/reading';
 import type { DocumentBytes } from '../range-bytes';
@@ -25,7 +25,7 @@ import { isReadingMode } from '../../presentation-mode';
 import { replaceRange, type RangeInsertion } from './range-replace';
 import type { RewrittenClip } from '../../tree-operations/paste/paste-rewrites';
 import { heldInputOf, type HeldInput } from '../held-input';
-import { bindsHeading, createCrossBlockKeydown, headingOver } from './keydown';
+import { bindsHeading, createCrossBlockKeydown, headingOver, runPlace } from './keydown';
 import { createCrossBlockPointer, type PaddingPress } from './pointer';
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -92,6 +92,9 @@ export interface CrossBlockHandlers {
 	handlePointerDown(e: PointerEvent, press?: PointerPressOptions): boolean;
 	/** Pastes `clip` over the range the editor holds; false where it holds none or nothing landed. */
 	pasteOverRange(clip: RewrittenClip): Promise<boolean>;
+	/** `run(id)` of an after-removal command over the range: removed first, then `id` runs where text
+	 *  would land, as its key does; false, nothing written, where the block there doesn't run it. */
+	afterRemoval: Pick<CrossBlockCommandRouter, 'canRun' | 'run'>;
 	/** Whether `handleBeforeInput` takes `e`, known before it runs: any input that reaches a block
 	 *  under a range but an IME's, undo and redo, and a paste, drop or cut's own. */
 	claimsBeforeInput(e: InputEvent): boolean;
@@ -126,6 +129,15 @@ export function createCrossBlockHandlers(ctx: CrossBlockDispatchContext): CrossB
 		handlePointerDown: pointer.handlePointerDown,
 		pasteOverRange: async (clip) =>
 			(await replaceRange(ctx, { kind: 'paste', clip })) === 'written',
+		afterRemoval: {
+			canRun: (id) => runPlace(id, ctx) !== null,
+			run(id, arg) {
+				const at = runPlace(id, ctx);
+				if (!at) return false;
+				void replaceRange(ctx, { kind: 'command', run: { id, arg }, place: at.place });
+				return true;
+			}
+		},
 		claimsBeforeInput: (e) => rangeInput(e) !== null,
 		handleBeforeInput: async (e) => {
 			const input = rangeInput(e);

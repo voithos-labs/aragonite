@@ -26,6 +26,7 @@ const noCross: CrossBlockHandlers = {
 	handleKeyDown: async () => false,
 	handlePointerDown: () => false,
 	pasteOverRange: async () => false,
+	afterRemoval: { canRun: () => false, run: () => false },
 	claimsBeforeInput: () => false,
 	handleBeforeInput: async () => false,
 	handleCompositionStart: () => false,

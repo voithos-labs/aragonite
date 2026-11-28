@@ -31,6 +31,7 @@ import {
 	splitsParagraph,
 	writeInCell,
 	type CoreCommit,
+	type LandingCommand,
 	type Removed
 } from './range-removal';
 import {
@@ -45,7 +46,7 @@ import {
 } from './range-paste';
 import { endsOf, placeOverRange, pointAtByte } from '../range-bytes';
 import type { RangeHost } from '../../range-edit/host';
-import { dispatchKeyCommand } from '../../schema/block-commands';
+import { dispatchKeyCommand, runCommandById } from '../../schema/block-commands';
 import { completeLineOnType } from '../../schema/block-completions';
 import { blockFacts } from '../../schema/block-facts';
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
@@ -60,9 +61,9 @@ export type RangeInsertion =
 	| { kind: 'text'; text: string }
 	| { kind: 'paste'; clip: RewrittenClip }
 	| { kind: 'composition' }
-	/** `place`: the core's place the key's claim asked for, run on while the document holds the
-	 *  bytes it read. */
-	| { kind: 'command'; chord: string; place: PlaceAnswer | null }
+	/** `run`: a key's chord or a command's id. `place`: the core's place the claim asked for, run on
+	 *  while the document holds the bytes it read. */
+	| { kind: 'command'; run: LandingCommand; place: PlaceAnswer | null }
 	/** A line break that came as input, not as a key the range claimed: a soft keyboard's, or one a
 	 *  key's default sent. `chord` is the key it stands for. */
 	| { kind: 'break'; chord: 'Enter' | 'Shift+Enter' };
@@ -197,13 +198,12 @@ async function replaceInStep(
 		if (insertion.kind === 'composition' && !coverage.grid) return compositionPlace(ctx, coverage);
 	}
 
-	const keyed = 'chord' in insertion ? insertion : null;
+	const claimed = insertion.kind === 'command' ? insertion.place : null;
+	const keyed = landingOf(insertion);
 	// A cell's rows or columns have no place for text: their keys run in the cell the removal leaves.
-	const over = keyed
-		? currentPlace(ctx, coverage, keyed.kind === 'command' ? keyed.place : null)
-		: null;
+	const over = keyed ? currentPlace(ctx, coverage, claimed) : null;
 	if (keyed && over && runsAtPlace(placeKind(over), keyed, ctx.commands))
-		return commandAtPlace(ctx, coverage, over, keyed.chord);
+		return commandAtPlace(ctx, coverage, over, keyed);
 	const [removed, held] = await ctx.controller.holdLandings(() =>
 		removeRange(ctx, coverage, removal, coreGestureOf(insertion))
 	);
@@ -221,7 +221,7 @@ async function replaceInStep(
 		await removalCaret?.place();
 		// At a gap there is no block to run the command in, so the key stops at the removal.
 		if (ctx.selection.gapCaret) return 'written';
-		await runCommandAt(ctx, at?.path ?? coverage.range.start.path, keyed.chord);
+		await runCommandAt(ctx, at?.path ?? coverage.range.start.path, keyed);
 		return 'written';
 	}
 	if (insertion.kind === 'none') {
@@ -237,14 +237,14 @@ async function commandAtPlace(
 	ctx: CrossBlockMutationContext,
 	coverage: RangeCoverage,
 	over: PlaceAnswer,
-	chord: string
+	landing: LandingCommand
 ): Promise<RangeReplaceOutcome> {
 	const placed = await commitPlace(ctx, coverage, over);
 	if (!placed) return 'nothing';
-	if (over.answer.opened && splitsParagraph(chord, ctx.commands)) return 'written';
+	if (over.answer.opened && splitsParagraph(landing, ctx.commands)) return 'written';
 	const gap = ctx.selection.gapCaret;
-	if (gap) return commandWhereRangeWas(ctx, [...gap.parentPath, gap.index], chord);
-	await runCommandAt(ctx, placed.caret?.path ?? coverage.range.start.path, chord);
+	if (gap) return commandWhereRangeWas(ctx, [...gap.parentPath, gap.index], landing);
+	await runCommandAt(ctx, placed.caret?.path ?? coverage.range.start.path, landing);
 	return 'written';
 }
 
@@ -269,13 +269,13 @@ async function commitPlace(
 async function commandWhereRangeWas(
 	ctx: CrossBlockMutationContext,
 	slot: number[],
-	chord: string
+	landing: LandingCommand
 ): Promise<RangeReplaceOutcome> {
 	const there = blockNodeAt(ctx.getDoc(), slot);
 	if (there?.kind === 'paragraph' && isBlankText(there.raw))
 		await caretAt(ctx, { path: slot, offset: 0 }).place();
 	else await ctx.pasteCoordinator.insertParagraph(slot, '');
-	if (!splitsParagraph(chord, ctx.commands)) await runCommandAt(ctx, slot, chord);
+	if (!splitsParagraph(landing, ctx.commands)) await runCommandAt(ctx, slot, landing);
 	return 'written';
 }
 
@@ -621,20 +621,24 @@ async function pasteOver(
 async function runCommandAt(
 	ctx: CrossBlockMutationContext,
 	path: number[],
-	chord: string
+	landing: LandingCommand
 ): Promise<void> {
-	const target = await ctx.caretLanding.mount(path);
-	if (!target) return;
-	dispatchKeyCommand(
-		chord,
-		{
-			kind: kindOfPath(path, ctx.getDoc()),
-			runCommand: target.runCommand,
-			getCommandContext: target.getCommandContext,
-			getPath: () => path,
-			afterSourceCommit: target.afterSourceCommit
-		},
-		ctx.commands,
-		{ afterRemoval: true }
-	);
+	const mounted = await ctx.caretLanding.mount(path);
+	if (!mounted) return;
+	const target = {
+		kind: kindOfPath(path, ctx.getDoc()),
+		runCommand: mounted.runCommand,
+		getCommandContext: mounted.getCommandContext,
+		getPath: () => path,
+		afterSourceCommit: mounted.afterSourceCommit
+	};
+	const run = { afterRemoval: true };
+	if ('id' in landing) runCommandById(landing.id, landing.arg, target, ctx.commands, run);
+	else dispatchKeyCommand(landing.chord, target, ctx.commands, run);
+}
+
+/** What runs once the removal lands: a claimed key's command, or a break input's. */
+function landingOf(insertion: KeyedInsertion): LandingCommand | null {
+	if (insertion.kind === 'command') return insertion.run;
+	return insertion.kind === 'break' ? { chord: insertion.chord, isBreak: true } : null;
 }

@@ -58,10 +58,20 @@ describe('a range command with the branch wired', () => {
 		expect(run).not.toHaveBeenCalled();
 	});
 
-	it('a range-safe id still runs on the focused surface', () => {
+	it('an id with no range form still runs on the focused surface', () => {
 		const run = vi.fn(() => true);
-		expect(runCommandById('block.split', undefined, surface(run), ctx)).toBe(true);
+		expect(runCommandById('block.insertTab', undefined, surface(run), ctx)).toBe(true);
 		expect(run).toHaveBeenCalled();
+	});
+
+	// As its key does: the range's handler removes the range, then breaks where text lands.
+	it('a line break goes to the range handler, not the focused surface', () => {
+		const run = vi.fn(() => true);
+		const routed = vi.fn(() => true);
+		const wired = context({ crossBlockCommands: router({ run: routed }) });
+		expect(runCommandById('block.split', undefined, surface(run), wired)).toBe(true);
+		expect(routed).toHaveBeenCalledWith('block.split', undefined);
+		expect(run).not.toHaveBeenCalled();
 	});
 });
 

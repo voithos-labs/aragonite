@@ -785,7 +785,7 @@ _(pre-freeze / unstable)_ Which tier dispatches what: [Block commands](plugin-gu
 | [`registerBlockCommand`](#registerblockcommand) | A `setup` plugin's way to create a `(kind, name)` command and get back its id, for a keymap binding to target. A plugin value puts a `command` in its block type's `chords`, `actions` or `commands` instead |
 | `CommandId` | A built-in command's id; a vocabulary your keymaps may bind too. `decorations.activateAtCaret` ships with no chord at all: it runs the `onActivate` of the mark under the caret ([Interactive marks](plugin-guide/decorations.md#interactive-marks-click-hover-and-the-keyboard)) |
 | `KeyBinding` | One keymap entry: a chord (`Mod` / `Alt` / `Shift` plus the key, normalized to that order), a command id, an optional baked argument. A chord with an unknown modifier or no key throws when the kind registers or is augmented |
-| [`CommandRun`](#commandrun) | The third argument a block's `runCommand` gets: `afterRemoval` |
+| [`CommandRun`](#commandrun) | The fourth argument a command's `run` gets, and the third a block's `runCommand` gets: `afterRemoval` |
 | [`BlockCommandContext`, `BlockCommandHandler`](#blockcommandcontext-blockcommandhandler) | What a block command's handler receives, and the handler's signature |
 | `BlockCommandTarget` | What a block hands a block command to run against (the node, `updateMetadata`, `replaceRaw`, the component's hooks), and what `BlockComponent.getCommandContext` returns, so a hand-built component can let the editor run your `afterRemoval` commands in it |
 | `BlockCommandOptions` | That fourth argument's type |
@@ -816,7 +816,14 @@ handle.run('shout/hello'); // true, and "hello" in the console
 handle.can('shout/hello'); // true; false in reading mode, or where `when` says no
 ```
 
-`overRange` says what a block type's key for the command does over a selection: `'eachBlock'` (the default) runs it on each selected block of the type and keeps the selection; `'afterRemoval'` removes the selection as typing would, then runs it on the block where the text would land.
+`overRange` says what a block type's key for the command does over a selection: `'eachBlock'` (the default) runs it on each selected block of the type and keeps the selection; `'afterRemoval'` removes the selection as typing would, then runs it on the block where the text would land. `run` over a selection across blocks goes the same way. The fourth argument `run` gets, a `CommandRun`, says whether a removal came first:
+
+```ts
+run(editor, block, controls, how) {
+	if (block.text === '' && !how.afterRemoval) return leaveBlock(editor, block);
+	return splitHere(editor, block);
+}
+```
 
 A block type's own command (one in its `chords`, `actions` or `commands`) reaches the block's drawing through `H`, the `controls` the drawing declares. A command whose `H` the drawing doesn't hand won't compile on that type, and one the type doesn't list never gets them. A component's `useDrawn` controls aren't typed against the command, so `check`'s `drawnCommand` row runs each command with what the component hands:
 
@@ -868,7 +875,7 @@ interface CommandRun {
 }
 ```
 
-The third argument a block's `runCommand` gets. `afterRemoval` is true when the editor removed a selection before running the command.
+The fourth argument a command's `run` gets, and the third a block's `runCommand` gets. `afterRemoval` is true when the editor removed a selection before running the command.
 
 A hand-built block reads it in its own `runCommand` to skip an "Enter on an empty line" branch of its own. A plugin handler gets the same field as `ctx.afterRemoval`, since `BlockCommandContext` extends `CommandRun`.
 

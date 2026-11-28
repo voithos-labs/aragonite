@@ -25,6 +25,7 @@ import {
 	commandOverRange,
 	dispatchKeyCommand,
 	removesFirst,
+	runsAfterRangeRemoval,
 	runsOnItsBlock,
 	type CommandDispatchContext
 } from '../../schema/block-commands';
@@ -154,7 +155,8 @@ async function handleCrossBlockActive(
 		case 'command': {
 			const chord = eventToChord(e);
 			if (chord && !isReadingMode(ctx.reading.mode)) {
-				await replaceRange(ctx, { kind: 'command', chord, place: placesByEvent.get(e) ?? null });
+				const place = placesByEvent.get(e) ?? null;
+				await replaceRange(ctx, { kind: 'command', run: { chord }, place });
 			}
 			return true;
 		}
@@ -283,13 +285,37 @@ function boundCommand(
 		const command = commandForKey(e, kind, reads.commands);
 		return kind && command ? { kind, command } : null;
 	}
-	const coverage = rangeCoverage(doc, coverRange(doc, anchor, focus));
-	const over = overRangeAnswer(reads, coverage, 'place');
+	const { over, kind } = landingPlace(reads);
 	if (over) placesByEvent.set(e, over);
-	const kind = over ? placeKind(over) : cellLandingKind(doc, coverage);
 	// The place binding no key is a break input's to answer.
 	const command = kind && commandForKey(e, kind, reads.commands);
 	return kind && command ? { kind, command } : null;
+}
+
+/** Where text typed over the range would land: the core's place and its block's kind, or a table
+ *  cell's kind, the one range with no place for text. */
+function landingPlace(reads: RangeKeyReads): {
+	over: PlaceAnswer | null;
+	kind: AnyBlockKind | null;
+} {
+	const { anchor, focus } = reads.selection;
+	if (!anchor || !focus) return { over: null, kind: null };
+	const doc = reads.getDoc();
+	const coverage = rangeCoverage(doc, coverRange(doc, anchor, focus));
+	const over = overRangeAnswer(reads, coverage, 'place');
+	return { over, kind: over ? placeKind(over) : cellLandingKind(doc, coverage) };
+}
+
+/** The place `run(id)` over the range removes it for and runs `id` at, as `id`'s key would; null
+ *  where the block there doesn't run `id` after a removal. */
+export function runPlace(
+	id: AnyCommandId,
+	reads: RangeKeyReads
+): { place: PlaceAnswer | null } | null {
+	const { over, kind } = landingPlace(reads);
+	return kind && runsAfterRangeRemoval(kind, id, reads.commands.activation)
+		? { place: over }
+		: null;
 }
 
 function runsAfterRemoval(

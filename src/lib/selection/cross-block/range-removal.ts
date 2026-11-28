@@ -22,8 +22,10 @@ import { rangeHost } from '../../range-edit/host';
 import {
 	afterRangeRemovalCommands,
 	commandOverRange,
+	runsAfterRangeRemoval,
 	type CommandDispatchContext
 } from '../../schema/block-commands';
+import type { AnyCommandId } from '../../schema/command-id';
 import { chordsBoundTo, resolveBinding } from '../../schema/commands';
 import { changesBetween } from '../../tree-operations/byte-changes';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
@@ -86,21 +88,27 @@ export function bindsAfterRemoval(chord: string, commands: Keymap): boolean {
 	return chordsBoundTo(afterRangeRemovalCommands(commands.activation), commands).has(chord);
 }
 
-/** Whether a key, or a break that came as input, runs at the core's place in a block of `kind`: its
- *  chord there runs after a removal, and a break input bound to nothing still counts as one. */
+/** What runs where a range's removal leaves the caret: what a key binds there (a break that came as
+ *  input counts though bound to nothing), or a command a host or plugin runs by id. */
+export type LandingCommand =
+	{ chord: string; isBreak?: boolean } | { id: AnyCommandId; arg: unknown };
+
+/** Whether `landing` runs at the core's place in a block of `kind`, after the removal. */
 export function runsAtPlace(
 	kind: AnyBlockKind,
-	insertion: { kind: 'command' | 'break'; chord: string },
+	landing: LandingCommand,
 	commands: Keymap
 ): boolean {
-	const command = boundIn(kind, insertion.chord, commands);
-	if (command === undefined) return insertion.kind === 'break';
+	if ('id' in landing) return runsAfterRangeRemoval(kind, landing.id, commands.activation);
+	const command = boundIn(kind, landing.chord, commands);
+	if (command === undefined) return landing.isBreak === true;
 	return commandOverRange(kind, command, commands.activation) !== undefined;
 }
 
-/** Whether `chord` runs Enter's split in a paragraph, which an empty paragraph opened for it is. */
-export function splitsParagraph(chord: string, commands: Keymap): boolean {
-	return boundIn('paragraph', chord, commands) === 'block.split';
+/** Whether `landing` runs Enter's split in a paragraph, which an empty paragraph opened for it is. */
+export function splitsParagraph(landing: LandingCommand, commands: Keymap): boolean {
+	const id = 'id' in landing ? landing.id : boundIn('paragraph', landing.chord, commands);
+	return id === 'block.split';
 }
 
 const boundIn = (kind: AnyBlockKind, chord: string, commands: Keymap) =>

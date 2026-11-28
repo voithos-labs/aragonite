@@ -44,6 +44,8 @@ export interface CrossBlockCommandDeps {
 	/** The active-marks memo's key alongside the range: the document is mutated in place, so its
 	 *  identity says nothing about whether it changed. */
 	getContentVersion: () => number;
+	/** The after-removal commands `run` reaches over the range, which the range's handlers run. */
+	afterRemoval: Pick<CrossBlockCommandRouter, 'canRun' | 'run'>;
 }
 
 export function createCrossBlockCommands(deps: CrossBlockCommandDeps): CrossBlockCommandRouter {
@@ -51,14 +53,15 @@ export function createCrossBlockCommands(deps: CrossBlockCommandDeps): CrossBloc
 	return {
 		// Whether the command has a cross-block handler, not whether any block joins, which is known
 		// only once the range splits into spans; a keystroke that reaches no block writes nothing.
-		canRun: (id) => inlineMarkForCommand(id) !== null || id === HEADING,
+		canRun: (id) =>
+			inlineMarkForCommand(id) !== null || id === HEADING || deps.afterRemoval.canRun(id),
 		run: (id, arg) => {
 			if (id === HEADING) {
 				void headingOverRange(deps, (kind) => (takesHeading(kind) ? headingLevelOf(arg) : null));
 				return true;
 			}
 			const mark = inlineMarkForCommand(id);
-			if (!mark) return false;
+			if (!mark) return deps.afterRemoval.run(id, arg);
 			void rewriteOverRange(deps, (doc, range) =>
 				planCrossBlockFormat(doc, range, mark.kind, deps.reading)
 			);
@@ -78,7 +81,7 @@ const takesHeading = (kind: AnyBlockKind): boolean =>
 	kindKeymap(kind).some((binding) => binding.command === HEADING);
 
 /** What a rewrite over the range reads and commits through. */
-type RewriteDeps = Omit<CrossBlockCommandDeps, 'getContentVersion'>;
+type RewriteDeps = Omit<CrossBlockCommandDeps, 'getContentVersion' | 'afterRemoval'>;
 
 /** Each text block the range reaches takes the level `levelAt` names for its kind, as one write. */
 export function headingOverRange(deps: RewriteDeps, levelAt: HeadingLevelAt): Promise<void> {

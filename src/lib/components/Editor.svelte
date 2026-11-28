@@ -1060,7 +1060,12 @@
 		getDoc,
 		controller,
 		reading,
-		getContentVersion: contentVersion.read
+		getContentVersion: contentVersion.read,
+		// Read at call time: the root's range handlers are made below, from this router's context.
+		afterRemoval: {
+			canRun: (id) => editorCrossBlock.afterRemoval.canRun(id),
+			run: (id, arg) => editorCrossBlock.afterRemoval.run(id, arg)
+		}
 	});
 
 	// Every chord and `runCommand` dispatches against this one context, so all share one history,

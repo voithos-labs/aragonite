@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { slashCommands } from '#packages/slash-commands/src/index.js';
-import { commandSpec } from '#lib/schema/plugin-command.js';
+import { AT_CARET, commandSpec } from '#lib/schema/plugin-command.js';
 import { slashHarness } from './slash-harness';
 
 describe('the slash-commands open command', () => {
@@ -9,7 +9,8 @@ describe('the slash-commands open command', () => {
 		const opened: unknown[][] = [];
 		const editor = { openMenu: (...args: unknown[]) => (opened.push(args), true) };
 		const [open] = h.unit.contribution.commands!;
-		const run = (arg?: unknown) => commandSpec(open)!.run(editor as never, arg);
+		const run = (arg?: unknown) =>
+			commandSpec(open)!.run(editor as never, arg, undefined, AT_CARET);
 
 		expect([run('table'), run(), run(3)]).toEqual([true, true, true]);
 		const menu = h.unit.contribution.menus![0];

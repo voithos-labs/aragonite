@@ -2738,12 +2738,16 @@ const RANGE_INDENT: ManifestRule[] = [
 		matches: /\{\s*kind:\s*'command',/,
 		declared: {
 			'src/lib/selection/cross-block/keydown.ts':
-				'Enter and Mod+digit, whose candidate test leaves Tab to the range indent'
+				'Enter and Mod+digit, whose candidate test leaves Tab to the range indent',
+			'src/lib/selection/cross-block/dispatch.ts':
+				'`run` of a command that runs after the removal, read where text lands; no Tab command is one'
 		},
 		reason:
 			'a range replace with a command insertion removes the range before the key runs, which Tab must never do: Tab over a range goes to `indentRange`',
-		hits: [at(ROGUE_INDENT_ROUTE, "await replaceRange(ctx, { kind: 'command', chord: 'Tab' });")],
-		misses: [at(ROGUE_INDENT_ROUTE, "| { kind: 'command'; chord: string };")]
+		hits: [
+			at(ROGUE_INDENT_ROUTE, "await replaceRange(ctx, { kind: 'command', run: { chord: 'Tab' } });")
+		],
+		misses: [at(ROGUE_INDENT_ROUTE, "| { kind: 'command'; run: LandingCommand };")]
 	}
 ];
 

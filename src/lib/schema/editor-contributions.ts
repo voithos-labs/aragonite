@@ -11,7 +11,14 @@
  * (`tree-operations/paste/paste-rewrites.ts`).
  */
 import type { Contribution, Editor, InstalledPlugin, PluginError } from './plugin-unit';
-import { claimCommand, commandSpec, type Command, type CommandSpec } from './plugin-command';
+import {
+	AT_CARET,
+	claimCommand,
+	commandSpec,
+	type Command,
+	type CommandRun,
+	type CommandSpec
+} from './plugin-command';
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 import { isMotionChord, normalizeChord } from './keybindings';
 import { refusedClaims } from './plugin-claims';
@@ -114,8 +121,13 @@ export interface EditorContributions {
 	/** `run` for each of `entries`, over a selection across blocks in one undo step. */
 	runEach(entries: readonly ContributedCommand[], arg: unknown): boolean;
 	/** `run` on the block `arg` is, else for a key that landed in `block`: over a selection across
-	 *  blocks, on each placing block it covers instead. */
-	runAtKey(command: ContributedCommand, block: Block | undefined, arg: unknown): boolean;
+	 *  blocks, on each placing block it covers instead. `how` says whether a removal came first. */
+	runAtKey(
+		command: ContributedCommand,
+		block: Block | undefined,
+		arg: unknown,
+		how: CommandRun
+	): boolean;
 	canAtKey(command: ContributedCommand, block: Block | undefined, arg: unknown): boolean;
 	/** Reads a freshly installed list, leaving out and reporting each plugin whose contribution is
 	 *  unusable or claims what one listed before it holds; returns the plugins kept. */
@@ -273,33 +285,35 @@ export function createEditorContributions(deps: {
 	const can = (entry: ContributedCommand, arg: unknown): boolean =>
 		argumentsOf(entry, arg).blocks.some((one) => canOne(entry, one));
 
-	const run = (entry: ContributedCommand, arg: unknown): boolean => runEach([entry], arg);
+	const run = (entry: ContributedCommand, arg: unknown, how = AT_CARET): boolean =>
+		runEach([entry], arg, how);
 
-	function runEach(entries: readonly ContributedCommand[], arg: unknown): boolean {
+	function runEach(entries: readonly ContributedCommand[], arg: unknown, how = AT_CARET): boolean {
 		let step: PlacingBlocks['step'];
 		const runs = entries.flatMap((entry) => {
 			const placing = argumentsOf(entry, arg);
 			step ??= placing.step;
 			return placing.blocks.filter((one) => canOne(entry, one)).map((one) => ({ entry, one }));
 		});
-		if (!step || runs.length === 0) return runs.length === 1 && runOne(runs[0].entry, runs[0].one);
+		if (!step || runs.length === 0)
+			return runs.length === 1 && runOne(runs[0].entry, runs[0].one, how);
 		// The last block first, so a write that re-reads the block after it leaves the blocks still
 		// to run.
 		runs.sort((a, b) => (a.one as Block).from - (b.one as Block).from);
 		step(() => {
-			for (let i = runs.length - 1; i >= 0; i--) runOne(runs[i].entry, runs[i].one);
+			for (let i = runs.length - 1; i >= 0; i--) runOne(runs[i].entry, runs[i].one, how);
 		});
 		return true;
 	}
 
-	function runOne(entry: ContributedCommand, arg: unknown): boolean {
+	function runOne(entry: ContributedCommand, arg: unknown, how: CommandRun): boolean {
 		const editor = deps.editorFor(entry.plugin)!;
 		// Only a command the block's own type places reads its drawing, whose controls' type it shares.
 		const kind = kindOfBlock(arg);
 		const controls =
 			kind !== undefined && entry.placedBy.has(kind) ? deps.controlsOf(arg as Block) : undefined;
 		return guarded(entry, true, () => {
-			const answer = entry.spec.run(editor, arg, controls);
+			const answer = entry.spec.run(editor, arg, controls, how);
 			if (isThenable(answer)) {
 				answer.then(undefined, (cause: unknown) =>
 					deps.report({ plugin: entry.plugin, doing: `run ${entry.id}`, cause })
@@ -386,9 +400,9 @@ export function createEditorContributions(deps: {
 			return highlighters;
 		},
 		run,
-		runEach,
+		runEach: (entries, arg) => runEach(entries, arg),
 		can,
-		runAtKey: (entry, block, arg) => run(entry, keyed(entry, block, arg)),
+		runAtKey: (entry, block, arg, how) => run(entry, keyed(entry, block, arg), how),
 		canAtKey: (entry, block, arg) => can(entry, keyed(entry, block, arg)),
 		read
 	};
