@@ -83,7 +83,7 @@
 		'wiki-embed': [wikiEmbedPlugin],
 		// The bare `#` trigger would take `#` in every other seed's prose once installed,
 		// so it is kept to its own seed.
-		tags: [tagsPlugin()],
+		tags: [tagsPlugin],
 		// `[[` takes `[` ahead of the built-in link in every other seed's prose; kept to its own.
 		wikilinks: [wikiLinksPlugin()],
 		// `[[` again, read as a built-in link in its own syntax; kept to its own seed.
@@ -95,7 +95,7 @@
 		// `{>>` and `{<<` would take `{` in every other seed's prose; kept to its own.
 		'comment-anchor': [anchorPlugin],
 		// `{{` would take `{` in every other seed's prose; kept to its own.
-		chips: [chipsPlugin()],
+		chips: [chipsPlugin],
 		// The same tags as mark decorations over plain text: no widget, no source to show.
 		'tags-marks': [tagMarks],
 		// Every inline-menu source at once: `#`, `[[`, `@` and `/` must not take each other's keys.

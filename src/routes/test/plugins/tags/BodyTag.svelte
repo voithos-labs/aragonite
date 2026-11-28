@@ -1,23 +1,11 @@
 <script lang="ts">
-	/**
-	 * The rendered tag: a chip holding its own `#name` bytes. Ctrl/Cmd-click, or a plain click in
-	 * reading mode, is the gesture a host turns into navigation; the harness only records it, so
-	 * a spec can check that the gesture reached the widget.
-	 */
-	import type { InlineWidgetComponentProps } from '#lib/plugin.js';
+	/** The drawn tag: a chip holding its own `#name` bytes. The editor runs `follow` on the click. */
+	import type { WidgetProps } from '#lib/plugin.js';
 
-	let { source, isActivationClick }: InlineWidgetComponentProps = $props();
-
-	function onClick(e: MouseEvent): void {
-		if (!isActivationClick(e)) return;
-		e.preventDefault();
-		const probe = window as Window & { __tagActivations?: string[] };
-		(probe.__tagActivations ??= []).push(source.slice(1));
-	}
+	let { data, source }: WidgetProps<{ name: string }> = $props();
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<span class="body-tag" data-tag={source.slice(1)} onclick={onClick}>{source}</span>
+<span class="body-tag" data-tag={data.name}>{source}</span>
 
 <style>
 	.body-tag {

@@ -1,4 +1,4 @@
-// G4.407: the repo's pages and examples list plugin values. Each `setup` plugin left tests a
+// G4.407: the repo's pages and examples list plugin values. The `setup` plugins left test a
 // published `setup` surface no value stands in for, so they are named here and nothing joins them
 // unseen. A file that drops its last one leaves the list; a file that gains one fails.
 import { describe, expect, it } from 'vitest';
@@ -11,24 +11,8 @@ import { ignoredPaths, isIgnoredBy } from '../../../../../scripts/docs/doc-corpu
 const HELD: Readonly<Record<string, number>> = {
 	// Only a setup plugin may augment a built-in, and only one whose setup throws leaves a kind
 	// registered with no view: the list-throw and orphan probes.
-	'src/routes/test/editor/test-probes.ts': 2,
-	'src/routes/test/plugins/block-badge/block-badge-plugin.ts': 1,
-	'src/routes/test/plugins/chips/chip-plugin.ts': 1,
-	'src/routes/test/plugins/fold/fold-plugin.ts': 1,
-	'src/routes/test/plugins/ghost-text/ghost-text-plugin.ts': 1,
-	'src/routes/test/plugins/sim-island/sim-island-plugin.ts': 1,
-	'src/routes/test/plugins/sim-mark/sim-mark-plugin.ts': 1,
-	'src/routes/test/plugins/tags/tag-plugin.ts': 1,
-	'examples/vue/src/SharedPlugin.vue': 1
+	'src/routes/test/editor/test-probes.ts': 2
 };
-const HELD_FILES = Object.keys(HELD);
-
-/** The pages that list one of the held plugins defined in another file. */
-const PAGES: readonly string[] = [
-	'src/routes/test/plugins/+page.svelte',
-	'src/routes/test/plugins/activation/+page.svelte'
-];
-
 const ROOTS = ['src/routes', 'examples'];
 const SKIP = ['node_modules', '.svelte-kit', 'dist', 'build', '.next', '.nuxt', '.output'];
 
@@ -56,12 +40,6 @@ export function setupPluginCount(code: string): number {
 	return count;
 }
 
-const HELD_MODULE = new RegExp(
-	`from\\s+['"][^'"]*(?:${HELD_FILES.filter((file) => file.startsWith('src/routes/test/plugins/'))
-		.map((file) => file.replace(/^src\/routes\/test\/plugins\//, '').replace(/\.ts$/, ''))
-		.join('|')})['"]`
-);
-
 describe('G4.407 the setup plugins left are the held ones', () => {
 	const files = sources();
 
@@ -76,13 +54,6 @@ describe('G4.407 the setup plugins left are the held ones', () => {
 			defined,
 			'a page or example lists a plugin value (`definePlugin({ contributes })`); a file that no longer defines a setup plugin leaves HELD'
 		).toEqual(HELD);
-	});
-
-	it('are listed only on the pages named', () => {
-		const listing = files
-			.filter((file) => !(file.relPath in HELD) && HELD_MODULE.test(file.code))
-			.map((file) => file.relPath);
-		expect(listing.sort()).toEqual([...PAGES].sort());
 	});
 
 	// Vacuity guard: a detector that found nothing would pass the first row whatever the tree held.

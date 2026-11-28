@@ -24,7 +24,7 @@ interface KindRow {
 // to the registrations.
 const KINDS: KindRow[] = [
 	{
-		kind: 'harness-tag',
+		kind: 'harness-tags/tag',
 		seed: 'tags',
 		doc: 'few words here\n',
 		at: 0,
