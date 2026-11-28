@@ -17,7 +17,9 @@ const twins = <T>(page: Page, call: string, ...args: unknown[]) =>
 		args
 	});
 
-const PROSE = 'first paragraph of plain words\n\nsecond paragraph here\n';
+const PROSE =
+	'first paragraph of plain words\n\nsecond paragraph here\n\nthird, where the caret parks\n';
+const PARKED = PROSE.indexOf('third') + 5;
 
 test.describe('the handle twins', () => {
 	let editor: EditorPage;
@@ -79,15 +81,28 @@ test.describe('the handle twins', () => {
 		expect(r.boxesOf).toEqual(r.rangeRects);
 	});
 
-	// Each point is read twice, the caret moved off between, so neither call inherits the other's caret.
+	// Each point is read twice, the caret parked in the third paragraph between, so a call that lands
+	// nothing reads as the park, never as the other call's landing.
 	const landings = async (page: Page, x: number, y: number) => {
-		const park = await pointAtRaw(page, [1], 0);
+		const park = await pointAtRaw(page, [2], 5);
 		await page.mouse.click(park.x, park.y);
 		await editor.waitForRenderFlush();
-		const placed = await twins<{ head: number | null }>(page, 'placeCaretAtPoint', x, y);
+		const placed = await twins<{ placed: boolean; head: number | null }>(
+			page,
+			'placeCaretAtPoint',
+			x,
+			y
+		);
 		await page.mouse.click(park.x, park.y);
 		await editor.waitForRenderFlush();
-		const selected = await twins<{ head: number | null }>(page, 'selectPosAt', x, y);
+		const selected = await twins<{ at: number | null; placed: boolean; head: number | null }>(
+			page,
+			'selectPosAt',
+			x,
+			y
+		);
+		expect([placed.placed, selected.at !== null, selected.placed]).toEqual([true, true, true]);
+		expect([placed.head, selected.head]).not.toContain(PARKED);
 		return { placed: placed.head, selected: selected.head };
 	};
 
