@@ -3,7 +3,7 @@
 `#tag` written in prose renders as a chip carrying its own bytes. The harness plugin
 (`routes/test/plugins/tags`) reproduces limestone's integration value for value: a bare `#`
 trigger, a recognizer that opens a tag only at the start of a block, after whitespace or after
-`(`, and a widget registered with `revealSource` and `claimsActivationClick`. So what this
+`(`, and an `inline()` widget with `arrows: 'into'` and `click: 'follow'`. So what this
 battery pins is what that app gets. Seed `tags`: a tag mid-prose and a nested `#work/admin` in
 block 0, a tag opening block 1, a tag inside a heading's content in block 2, and a plain place
 to type in block 3.

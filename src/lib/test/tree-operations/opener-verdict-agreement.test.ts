@@ -28,12 +28,9 @@ import { latex } from '#packages/latex/src/index.js';
  * Kinds whose opener declines a one-line trial parse, so every edit to their opener line pays the
  * full container parse: a cost, not a correctness problem.
  */
-const CONSERVATIVE = new Set([
-	'directiveContainer',
-	'admonitions/admonition',
-	'details/details',
-	'callout/callout'
-]);
+// A `:::` type opens through the generic directive container, so `directiveContainer` stands for
+// every colon type here.
+const CONSERVATIVE = new Set(['directiveContainer', 'details/details']);
 
 beforeEach(() => {
 	useFixturePlugins([admonitions, details, footnotes, latex]);
@@ -72,6 +69,12 @@ function eligibleContainers(): { kind: AnyBlockKind; node: CstNode }[] {
 describe('opener verdict agreement across registered container kinds', () => {
 	it('found the container kinds to partition', () => {
 		expect(eligibleContainers().length).toBeGreaterThan(4);
+	});
+
+	// Miss-analysis: the set kept two colon types the partition never reaches, and nothing said so.
+	it('names only containers the partition reaches', () => {
+		const reached = new Set(eligibleContainers().map(({ kind }) => kind));
+		expect([...CONSERVATIVE].filter((kind) => !reached.has(kind as AnyBlockKind))).toEqual([]);
 	});
 
 	it('every container either identifies itself from line 1 or is declared conservative', () => {
