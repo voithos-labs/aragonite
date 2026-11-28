@@ -346,6 +346,26 @@ export const probes = {
 			select: pressWord(0, 'wrold', { formatControls: true }),
 			presses: ['suggestion']
 		}),
+	"gboard's correction over a long-pressed word": (ctx) =>
+		keyboardOver(ctx, 'over-word-correction', {
+			source: 'wrold beta\n\ngamma delta\n',
+			select: pressWord(0, 'wrold'),
+			presses: ['correction'],
+			word: 'wrold'
+		}),
+	"gboard's Backspace over a long-pressed word": (ctx) =>
+		keyboardOver(ctx, 'over-word-backspace', {
+			source: 'alpha beta gamma\n\ndelta\n',
+			select: pressWord(0, 'beta'),
+			presses: ['backspace']
+		}),
+	"gboard's clipboard entry over a long-pressed word": (ctx) =>
+		keyboardOver(ctx, 'over-word-clip', {
+			source: 'alpha beta\n\ngamma delta\n',
+			select: copyThenPress(0, 'alpha', 1, 'gamma'),
+			presses: ['clip'],
+			word: 'alpha'
+		}),
 	'gboard letter then Enter over a range across blocks': (ctx) =>
 		keyboardOver(ctx, 'over-range-letter', {
 			source: SHORT,
@@ -383,9 +403,10 @@ const SOFT_LETTER = 'q';
 const SETTLE_MS = 2500;
 
 // One keyboard probe: a caret tapped into block 0 so Gboard is up, `select` makes the selection,
-// then each of `presses` on Gboard. The page logs every event from the tap on, marked at each
-// phase; the device's view is read at each phase too. Written to `<name>.probe.json` as it ends.
-async function keyboardOver(ctx, name, { source, url = HARNESS_URL, select, presses }) {
+// then each of `presses` on Gboard (`word` names the strip entry a press looks for). The page logs
+// every event from the tap on, marked at each phase; the device's view is read at each phase too.
+// Written to `<name>.probe.json` as it ends.
+async function keyboardOver(ctx, name, { source, url = HARNESS_URL, select, presses, word }) {
 	const phases = [];
 	let error;
 	const phase = async (label, seen = {}) => {
@@ -399,7 +420,7 @@ async function keyboardOver(ctx, name, { source, url = HARNESS_URL, select, pres
 		await phase('caret');
 		await phase('selected', await select(ctx, name));
 		for (const press of presses) {
-			const pressed = await pressGboard(ctx, `${name}-${press}`, press);
+			const pressed = await pressGboard(ctx, `${name}-${press}`, press, word);
 			await sleep(SETTLE_MS);
 			await phase(press, pressed);
 		}
@@ -434,6 +455,14 @@ const pressWord =
 		if (formatControls) seen.formatControls = formatControlsOnScreen(ctx, `${name}-formats`);
 		return seen;
 	};
+
+// The toolbar's Copy on `copied` in block `copyFrom`, then a long press on `word` in block `index`.
+const copyThenPress = (copyFrom, copied, index, word) => async (ctx, name) => {
+	await pressWord(copyFrom, copied)(ctx, `${name}-copy`);
+	const copiedThere = await tapToolbar(ctx, 'copy', copyFrom);
+	await sleep(800);
+	return { copied: copiedThere, ...(await pressWord(index, word)(ctx, name)) };
+};
 
 // A selection set through the bridge, as the range rows set theirs, with the keyboard left up.
 const bridgeSelection = (selection) => async (ctx) => {
@@ -478,11 +507,13 @@ function gboardScreen(ctx, name) {
 	const header = boxOf('keyboard_header_view_holder');
 	const candidates = boxOf('softkey_holder_fixed_candidates');
 	const labelled = nodes.filter((n) => n.desc);
+	const onStrip = labelled.filter((n) => within(n.box, header));
 	return {
 		suggestions: labelled
 			.filter((n) => within(n.box, candidates))
 			.sort((a, b) => a.box.x1 - b.box.x1),
-		strip: labelled.filter((n) => within(n.box, header)).map((n) => n.desc),
+		onStrip,
+		strip: onStrip.map((n) => n.desc),
 		keys: labelled.filter((n) => !header || n.box.y1 >= header.y2)
 	};
 }
@@ -491,12 +522,19 @@ const GBOARD_PICK = {
 	letter: (screen) => screen.keys.find((n) => n.desc.toLowerCase() === SOFT_LETTER),
 	space: (screen) => screen.keys.find((n) => n.desc === 'Space'),
 	enter: (screen) => screen.keys.find((n) => n.desc === 'Enter'),
-	suggestion: (screen) => screen.suggestions[0]
+	backspace: (screen) => screen.keys.find((n) => n.desc === 'Delete'),
+	suggestion: (screen) => screen.suggestions[0],
+	// The first word on the strip other than the one long-pressed.
+	correction: (screen, word) =>
+		screen.suggestions.find((n) => n.desc !== word && /^[\p{L}' -]+$/u.test(n.desc)),
+	// The strip's chip offering what was copied.
+	clip: (screen, word) =>
+		screen.onStrip.find((n) => n.desc.includes(word) || /\bpaste\b/i.test(n.desc))
 };
 
 // Taps `press` on Gboard once its whole keyboard is on screen, never tapping the keyboard up: a tap
 // on the page would end the selection. Returns what it tapped, or why nothing, with the strip.
-async function pressGboard(ctx, name, press) {
+async function pressGboard(ctx, name, press, word) {
 	const whole = (screen) => ['Space', 'Enter'].every((d) => screen.keys.some((n) => n.desc === d));
 	let screen = gboardScreen(ctx, `${name}-windows`);
 	for (let i = 0; i < 10 && !whole(screen); i++) {
@@ -504,7 +542,7 @@ async function pressGboard(ctx, name, press) {
 		screen = gboardScreen(ctx, `${name}-windows`);
 	}
 	ctx.device.screenshot(`${name}-keyboard`);
-	const target = whole(screen) ? GBOARD_PICK[press](screen) : null;
+	const target = whole(screen) ? GBOARD_PICK[press](screen, word) : null;
 	if (!target) {
 		const why = whole(screen) ? `Gboard showed no ${press}` : 'Gboard showed no whole keyboard';
 		return { press, tapped: null, why, strip: screen.strip };

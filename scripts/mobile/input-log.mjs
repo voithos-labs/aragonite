@@ -1,5 +1,6 @@
 // Page expressions that log what a keyboard sends the harness: every keydown, beforeinput, input
-// and composition event at the document, each with the editor's selection and the page's at that
+// and composition event at the document, and each move of the page's selection, with the editor's
+// selection and the page's at that
 // moment, read before the editor's own handlers run. The probes read it; it judges nothing.
 // A DOM point reads as its block path and the text offset inside its editable (`[1]:4`).
 
@@ -45,10 +46,13 @@ export const START_INPUT_LOG = `(() => {
 	const events = [];
 	let source = window.__test.getSource();
 	let focused = active();
-	const types = ['keydown', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend'];
+	let lastDom = dom();
+	const types = ['keydown', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'selectionchange'];
 	for (const type of types)
 		document.addEventListener(type, (e) => {
 			if (events.length >= 80) return;
+			// A keyboard moves the page's selection with no input event, so only a move is logged.
+			if (type === 'selectionchange' && dom() === lastDom) return;
 			const row = { t: type, ms: Math.round(performance.now() - started) };
 			if (type === 'keydown') Object.assign(row, { key: e.key, keyCode: e.keyCode });
 			if (e.isComposing) row.composing = true;
@@ -57,7 +61,7 @@ export const START_INPUT_LOG = `(() => {
 			if (type === 'beforeinput')
 				row.ranges = e.getTargetRanges().map((r) => span(at(r.startContainer, r.startOffset), at(r.endContainer, r.endOffset)));
 			row.editor = editor();
-			row.dom = dom();
+			row.dom = lastDom = dom();
 			const now = active();
 			if (now !== focused) row.active = focused = now;
 			// The source only where it moved since the last event, so the log shows each write once.
