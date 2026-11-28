@@ -706,7 +706,7 @@ export function installTestProbes({
 		// ── Decoration source probe (register sources without a plugin) ────
 		decorations: {
 			addSource: (source: DecorationSource): void => {
-				decorationHandles.set(source.name, editor.getDecorations().addSource(source));
+				decorationHandles.set(source.name, editor.__test.getDecorations().addSource(source));
 			},
 			disposeSource: (name: string): void => {
 				decorationHandles.get(name)?.dispose();

@@ -20,16 +20,14 @@ import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import {
 	chromeChild,
-	declarePluginKind,
 	OPENER_PRIORITIES,
 	parseContainerBody,
-	registerChromeLeaf,
 	serializeChildren as concatChildren,
 	setPluginMetadata,
 	trimTrailingLineEnding
 } from '#lib/plugin.js';
 import { describeConvergence } from '#lib/testing/parse-convergence.js';
-import { testContainer } from '#lib/test/harness/test-kinds.js';
+import { testContainer, testTitleRow } from '#lib/test/harness/test-kinds.js';
 import {
 	useFixturePlugins,
 	parseFixture as parse,
@@ -52,8 +50,7 @@ function registerTally(name: string, titled: boolean): void {
 		const body = concatChildren(titled ? children.slice(1) : children);
 		node.raw = `==[${body.length}]${title}\n${body}==[end${title}]\n`;
 	};
-	const chrome = titled ? declarePluginKind(`${name}-title`) : undefined;
-	if (chrome) registerChromeLeaf(chrome);
+	const chrome = titled ? testTitleRow(`${name}-title`) : undefined;
 	const group = chrome
 		? { rebuildRaw: rebuild, reservedChrome: { kind: chrome } }
 		: { rebuildRaw: rebuild };

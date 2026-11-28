@@ -54,14 +54,19 @@ type ContainerFields = Partial<Extract<CaretBlockRegistration, { container: obje
 	opener?: BlockOpener;
 };
 
-/** An opaque container whose child 0 is a title row, its title kind declared as a container's
- *  title row is, so production can build it. */
+/** A container's title row kind, declared as a container type's `title` declares its row. */
+export function testTitleRow(name: string): PluginBlockKind {
+	const kind = name as PluginBlockKind;
+	registerKindWithView(kind, { view: testView(), ...titleRowRegistration() });
+	return kind;
+}
+
+/** An opaque container whose child 0 is a title row, so production can build it. */
 export function testChromeContainer(
 	name: string,
 	chromeName = `${name}-title`
 ): { container: PluginBlockKind; chrome: PluginBlockKind } {
-	const chrome = chromeName as PluginBlockKind;
-	registerKindWithView(chrome, { view: testView(), ...titleRowRegistration() });
+	const chrome = testTitleRow(chromeName);
 	const container = testContainer(name, { rebuildRaw: () => {}, reservedChrome: { kind: chrome } });
 	return { container, chrome };
 }

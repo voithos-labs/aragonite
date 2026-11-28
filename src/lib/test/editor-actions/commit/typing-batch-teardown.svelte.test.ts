@@ -32,7 +32,7 @@ describe('an editor unmounted inside the typing pause', () => {
 	it('schedules no decoration work for the document it just tore down', async () => {
 		const { instance: editor, target, inputs } = mountTracking('alpha\n\nbeta\n');
 		const provided: number[] = [];
-		editor.getDecorations().addSource({
+		editor.__test.getDecorations().addSource({
 			name: 'probe',
 			provide: (doc) => {
 				provided.push(doc.children.length);

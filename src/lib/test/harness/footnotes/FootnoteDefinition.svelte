@@ -9,7 +9,8 @@
 		type EditorRects,
 		type NodeView
 	} from '#lib/plugin.js';
-	import { BlockList, createContainerBlock } from '#lib/svelte.js';
+	import BlockList from '#lib/components/BlockList.svelte';
+	import { createContainerBlock } from '#lib/editor-actions/plugin/container.js';
 	import type { FootnoteDefMetadata } from './footnote-definition';
 	import { backToReferenceLabel } from './constants';
 	import { collectFootnoteReferences } from './footnote-numbering';

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { type Decoration, type DecorationSource, type PluginView } from '#lib';
+	import { type PluginView } from '#lib';
+	import type { Decoration, DecorationSource } from '#lib/decorations/types.js';
 	import { definePlugin, menu, type CaretMenu, type MenuRow } from '#lib/plugin.js';
 	import { Editor, svelteView } from '#lib/svelte.js';
 	import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
@@ -88,7 +89,7 @@
 		const instance = editor;
 		if (!instance || !data.hostContent) return;
 		// Untracked: adding a source reads the state it then writes.
-		const handles = untrack(() => [instance.getDecorations().addSource(hostDecorations)]);
+		const handles = untrack(() => [instance.__test.getDecorations().addSource(hostDecorations)]);
 		return () => handles.forEach((handle) => handle.dispose());
 	});
 </script>

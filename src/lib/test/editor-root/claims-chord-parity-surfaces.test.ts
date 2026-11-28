@@ -169,7 +169,7 @@ const CONTEXTS: ClaimContext[] = [
 			{ kind: 'paragraph', chord: 'Enter', command: null }
 		],
 		enter: async (editor) => {
-			const menus = editor.instance.getInlineMenus();
+			const menus = editor.instance.__test.getInlineMenus();
 			menus.addSource({ name: 'tags', trigger: '#', items: () => [TAG, { ...TAG, id: 'b' }] });
 			const para = surfaceAt(editor, [0]);
 			placeCaret(para, 4);

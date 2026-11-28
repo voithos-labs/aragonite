@@ -15,7 +15,7 @@ import {
 	type EditorPlugin,
 	type ParsedLine
 } from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import { headless } from '#lib/testing.js';
 import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';

@@ -5,7 +5,7 @@
  */
 
 import { definePlugin, type EditorPlugin } from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import { registerFootnoteDefinition } from './footnote-definition';
 import { registerFootnoteReference } from './footnote-reference';
 import FootnoteDefinition from './FootnoteDefinition.svelte';

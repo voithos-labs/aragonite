@@ -114,37 +114,3 @@ commit(edited text) ── parse ──▶ same kind?        update in place, ca
 So editing past your own fence re-splits the document instead of wedging foreign text into your node.
 
 **Per-instance configuration.** Your plugin's `contributes(options)` runs once per editor with that editor's options, already merged over your `defaults`, so a `draw` made in there closes over them. The bundled toc block's `maxDepth` is one of these: an editor listing `toc({ maxDepth: 3 })` lists three levels.
-
-### Already in Svelte?
-
-A kind you register with `registerBlockKind` and draw with your own Svelte component (through `svelteBlockView`) gets the same leaf from `createEditableLeaf`, from `@voithos-labs/aragonite/svelte`, a factory your component calls (the container factory's sibling). It reads the editor's contexts itself, so its deps are live thunks: `getNode`, `getIndex`, `getPath`, plus `getEl()` returning your source contenteditable.
-
-```ts
-const leaf = createEditableLeaf({
-	getNode: () => node,
-	getIndex: () => index,
-	getPath: () => myPath,
-	getEl: () => sourceEl ?? null, // null while a render-primary view is folded
-	mode: 'render-primary', // 'plain' is the default
-	singleLine: true, // a one-line kind: Enter splits the block instead of typing a newline
-	isRevealed: () => revealed, // render-primary only; leaving it out there won't compile, or throws
-	setRevealed: (next) => (revealed = next)
-});
-leaf.blockApi; // everything the editor calls on your block: your component's one export
-leaf.sourceText; // the block's raw minus its trailing line ending
-leaf.getPresentationMode(); // 'source'
-leaf.getOptions<MyOptions>(); // this editor's options for your plugin, defaults included
-leaf.getEditor(); // this editor's EditorContext for your plugin, undefined in a bare harness
-```
-
-What `ctx.source` comes with in a `draw`, a component wires up itself:
-
-- **`<div {...leaf.surfaceProps}>`** on the source contenteditable puts the handlers and attributes on it. Add your own `class` / `aria-label`, plus **`bind:this`**, since the factory only reaches the element through `getEl()`.
-- **`white-space: pre-wrap` (or `pre`) on that element** is on you here, for any leaf whose bytes can span lines. Without it the browser collapses the line breaks on screen while the byte count goes on counting them, and the caret sits nowhere near where it looks.
-- **`renderProps`** goes on the folded view of a render-primary block. Put it on a wrapper the reveal never unmounts and the whole folded surface, chrome included, is one click target.
-- `mode` picks plain or render-primary (`edit: 'text'` and `'source'` above), and you own the swap flag (`isRevealed` / `setRevealed`) a `draw` reads as `ctx.focused`.
-- `renderSource`, `reshapeSource` and `onSourceEdit(text)` (the shown text, whose body a `draw` sees as `ctx.typed`) are deps.
-- `leaf.getOptions<MyOptions>()` returns this editor's options typed as you name them, and just your `defaults` with no editor around (a component mounted bare in a unit test), once your plugin is installed.
-- A kind that draws its own fence lines never has an empty content range (the fences are bytes too), so the empty-block hint needs `bodyRange` on its registration: the body a user types into, or null while there's no body line yet. A `fencedBlock` declares its own.
-
-Block math (`$$…$$` in the bundled `@voithos-labs/aragonite-latex` plugin) is a `fencedBlock` with a `draw` now, so it shows what the editor does for you rather than this factory.

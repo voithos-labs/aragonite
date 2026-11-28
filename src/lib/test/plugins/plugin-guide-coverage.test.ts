@@ -66,8 +66,8 @@ describe('plugin-api § API reference catalogs the whole aragonite/plugin surfac
 	});
 
 	it('is not vacuous: a dropped catalog entry is detected', () => {
-		const withoutOne = section.replaceAll('`registerChromeLeaf`', '`__dropped__`');
-		expect(undocumented(exportNames, withoutOne)).toEqual(['registerChromeLeaf']);
+		const withoutOne = section.replaceAll('`chromeChild`', '`__dropped__`');
+		expect(undocumented(exportNames, withoutOne)).toEqual(['chromeChild']);
 	});
 });
 
@@ -77,8 +77,7 @@ describe('plugin-api § API reference catalogs the whole aragonite/svelte surfac
 
 	it('finds the Svelte exports, the default-export aliases resolved', () => {
 		expect(exportNames).toContain('Editor');
-		expect(exportNames).toContain('BlockList');
-		expect(exportNames).toContain('svelteBlockView');
+		expect(exportNames).toContain('svelteView');
 	});
 
 	it('lists every export verbatim in the catalog', () => {
@@ -86,8 +85,8 @@ describe('plugin-api § API reference catalogs the whole aragonite/svelte surfac
 	});
 
 	it('is not vacuous: a dropped catalog entry is detected', () => {
-		const withoutOne = section.replaceAll('`createContainerBlock`', '`__dropped__`');
-		expect(undocumented(exportNames, withoutOne)).toEqual(['createContainerBlock']);
+		const withoutOne = section.replaceAll('`svelteView`', '`__dropped__`');
+		expect(undocumented(exportNames, withoutOne)).toEqual(['svelteView']);
 	});
 });
 

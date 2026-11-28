@@ -15,7 +15,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { dispatchKey } from '#lib/test/harness/settle.js';
 import { newestEntryCaret } from '../harness/undo-entry';
-import { svelteBlockView } from '#lib/svelte.js';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import { markerLeaf } from '../plugins/fixtures/marker-leaf';
 import PlainLeafBlock from '../plugins/fixtures/PlainLeafBlock.svelte';
 import { latex } from '#packages/latex/src/index.js';

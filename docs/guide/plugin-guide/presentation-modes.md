@@ -1,6 +1,6 @@
 # Presentation modes
 
-Part of the [plugin guide](../plugin-guide.md). The reads below come off the `EditorContext` from [One process, many editors](per-editor.md) and the two block factories, [`createContainerBlock`](../plugin-api.md#container-authoring) and [`createEditableLeaf`](editable-content.md#the-editable-leaf).
+Part of the [plugin guide](../plugin-guide.md). The reads below come off the `EditorContext` from [One process, many editors](per-editor.md), a widget's props and the editor root.
 
 **The contract: every plugin tier can learn the editor's current presentation mode and render for it.** The editor isn't permanently the marker-always source view (a **marker** is the syntax itself, the `**` around bold or the `#` before a heading, which the editor shows dimmed). A consumer can flip the editor into any of five modes, and a plugin that assumes source mode renders wrong the day its host flips the prop. What each mode looks like to a user is the [consumer guide's table](../consumer-guide.md#presentation-modes); this section is what each asks of a plugin.
 
@@ -11,22 +11,18 @@ How each tier reads it:
 | Tier | Mode read |
 | --- | --- |
 | Plugin instance logic | `editor.presentationMode` on your `EditorContext` (a live getter); subscribe to the `presentationModeChange` event for flips |
-| Editable leaf | `leaf.getPresentationMode()` on the `createEditableLeaf` surface |
-| Container block (factory) | `container.getPresentationMode()` on the `createContainerBlock` surface |
 | Inline widget | `mode` on the `WidgetProps` your `draw` gets, a `Mode` whose `name` is the mode, which gets an update when the mode flips; `key(event, props)` gets the same props ([Inline kinds](inline-kinds.md#rendering-it-as-a-widget)) |
 | Block component (DOM tier) | The `data-presentation` attribute on the editor root (`el.closest('[data-presentation]')`); **absent means `'source'`**. The fallback for a component holding only a DOM handle, and the one read that isn't live ([What is live, what is point-in-time](#what-is-live-what-is-point-in-time)) |
 
 ```ts
-container.getPresentationMode(); // 'reading'
-leaf.getPresentationMode(); // 'reading'
 el.closest('[data-presentation]')?.getAttribute('data-presentation') ?? 'source'; // 'reading' (the attribute is absent in source mode)
 ```
 
 In `reading` mode the platform does most of it for you, which is why most plugins need no mode code at all:
 
-- your editable leaf never reveals and never commits;
+- an editable leaf never reveals and never commits;
 - chord dispatch (block commands, plugin commands, keymaps) is swallowed at the dispatcher;
-- the container factory gates whole-block Enter and Backspace;
+- a container's whole-block Enter and Backspace do nothing;
 - marker spans hide by CSS.
 
 You read the mode yourself in two cases: when your component owns an edit affordance of its own (a toolbar button, a click-to-edit swap, an interactive widget) which must go inert, the bundled mermaid block's Edit button being the worked example, or when your rendering should genuinely differ between a source view and a reading view.

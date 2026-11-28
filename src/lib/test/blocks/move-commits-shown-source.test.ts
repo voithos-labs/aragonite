@@ -14,7 +14,7 @@ import { pressKey } from '#lib/test/harness/settle.js';
 import { latex } from '#packages/latex/src/index.js';
 import { parrot } from '#packages/parrot/src/index.js';
 import { markerLeaf } from '../plugins/fixtures/marker-leaf';
-import { svelteBlockView } from '#lib/svelte.js';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import RevealLeafBlock from './fixtures/RevealLeafBlock.svelte';
 import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
 import type { AnyBlockKind } from '#lib/core/nodes.js';

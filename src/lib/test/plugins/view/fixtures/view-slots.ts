@@ -91,7 +91,7 @@ async function decorated(
 	provide: () => Decoration[]
 ): Promise<{ m: MountedEditor; errors: EditorError[]; handle: DecorationSourceHandle }> {
 	const { m, errors } = await editorWith(source);
-	const handle = m.instance.getDecorations().addSource({ name: 'probe', provide });
+	const handle = m.instance.__test.getDecorations().addSource({ name: 'probe', provide });
 	await m.settle();
 	return { m, errors, handle };
 }
@@ -149,9 +149,9 @@ export const menuRowSlot: Slot<InlineMenuRowProps> = {
 	async run(view) {
 		const { m, errors } = await editorWith('see\n');
 		const items = () => ['a', 'b'].map((id) => ({ id, label: id, insert: `#${id}` }));
-		m.instance.getInlineMenus().addSource({ name: 'tags', trigger: '#', items, row: view });
+		m.instance.__test.getInlineMenus().addSource({ name: 'tags', trigger: '#', items, row: view });
 		placeCaret(surfaceAt(m, [0]), 3);
-		m.instance.getInlineMenus().open('tags');
+		m.instance.__test.getInlineMenus().open('tags');
 		await m.settle();
 		const firstRow = () => m.target.ownerDocument.querySelector<HTMLElement>('[role="option"]');
 		return {

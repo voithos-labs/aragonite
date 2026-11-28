@@ -34,7 +34,7 @@ async function openMenu(row: InlineMenuSource['row'], ids = ['good', 'bad']) {
 	await mounted.settle();
 	const errors: EditorError[] = [];
 	mounted.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
-	const menus = mounted.instance.getInlineMenus();
+	const menus = mounted.instance.__test.getInlineMenus();
 	menus.addSource({ name: 'tags', trigger: '#', items: () => ids.map(item), row });
 	placeCaret(surfaceAt(mounted, [0]), 3);
 	menus.open('tags');

@@ -3,7 +3,7 @@
 	// sync leaves it alone, since the textContent already matches, so the reveal path puts a caret
 	// where the mode paints nothing.
 	import { type NodeView } from '#lib/plugin.js';
-	import { createEditableLeaf } from '#lib/svelte.js';
+	import { createEditableLeaf } from '#lib/components/blocks/editable/editable-leaf.js';
 
 	let { node, index, myPath = [] }: { node: NodeView; index: number; myPath?: number[] } = $props();
 

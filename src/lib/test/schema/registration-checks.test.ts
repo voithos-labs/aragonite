@@ -12,7 +12,7 @@ import {
 } from '#lib/schema/block-kind-descriptor.js';
 import type { AnyCommandId } from '#lib/schema/command-id.js';
 import type { BlockOpener } from '#lib/schema/block-openers.js';
-import { registerChromeLeaf } from '#lib/plugin.js';
+import { testTitleRow } from '#lib/test/harness/test-kinds.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { collector } from '#lib/test/harness/violation-collector.js';
@@ -97,7 +97,7 @@ describe('flushPendingRegistrationChecks', () => {
 		// Every reference here resolves only once the batch completes, so a check that
 		// fires mid-batch reports a gap that never existed.
 		registerBlockKind(calloutKind, withChrome(title, opener(9102)));
-		registerChromeLeaf(title);
+		testTitleRow(title);
 
 		const { violations, report } = collector();
 		flushPendingRegistrationChecks(report);
@@ -180,7 +180,7 @@ describe('registry-derived first-flush sweep', () => {
 
 	it('accepts a coherent pre-mount callout-shaped batch', () => {
 		const title = declarePluginKind('boot-title');
-		registerChromeLeaf(title);
+		testTitleRow(title);
 		const calloutKind = declarePluginKind('boot-container');
 		registerBlockKind(calloutKind, withChrome(title, opener(9107)));
 

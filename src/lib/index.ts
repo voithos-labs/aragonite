@@ -112,42 +112,11 @@ export type {
 // The bytes-readonly views a consumer reads the CST through; mutation goes through commits.
 export type { NodeView, DocumentView } from './core/node-views';
 
-// ── Decorations ──────────────────────────────────────────────────────────────
-
-// View-only annotations a consumer registers through `editor.getDecorations()`.
-export type {
-	Decoration,
-	MarkDecoration,
-	MarkInteractions,
-	MarkHover,
-	WidgetDecoration,
-	ReplaceDecoration,
-	BlockDecoration,
-	DecorationWidgetSpec,
-	ProvideContext,
-	DecorationSource,
-	DecorationSourceHandle,
-	DecorationRegistry
-} from './decorations/types';
-
 // ── Plugin views ─────────────────────────────────────────────────────────────
 
 // What a decoration widget or a menu row draws with: a function that fills the element the editor
 // hands it. `@voithos-labs/aragonite/svelte` makes one from a Svelte component.
 export type { PluginView, PluginViewHandle } from './plugin-view';
-
-// ── Inline menus ───────────────────────────────────────────────────────────────
-
-// Lists opened under the caret by a typed trigger (`#`, `[[`), via `editor.getInlineMenus()`.
-export type {
-	InlineMenuRegistry,
-	InlineMenuOpenOptions,
-	InlineMenuSource,
-	InlineMenuSourceHandle,
-	InlineMenuItem,
-	InlineMenuQuery,
-	InlineMenuRowProps
-} from './inline-menu/types';
 
 // ── Insert catalogue ───────────────────────────────────────────────────────────
 

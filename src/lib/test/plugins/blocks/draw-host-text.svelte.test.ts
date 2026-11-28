@@ -28,7 +28,7 @@ import {
 } from '#lib/plugin.js';
 import { caretOffsetAtPoint } from '#lib/browser/point.js';
 import type { LineBlockSpec } from '#lib/schema/block-shapes.js';
-import { svelteBlockView } from '#lib/svelte.js';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import type { BlockComponent } from '#lib/block-component.js';
 import {
 	StubDataTransfer,

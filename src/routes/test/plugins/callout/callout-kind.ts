@@ -11,12 +11,11 @@ import {
 	declaredPluginKind,
 	COLON_LINES,
 	registerBlockKind,
-	registerDirective,
 	setPluginMetadata,
 	type BlockView,
-	type CstNode,
-	type ParsedDirective
+	type CstNode
 } from '#lib/plugin.js';
+import { registerDirective, type ParsedDirective } from '#lib/core/directive/registry.js';
 
 export const CALLOUT = 'callout';
 /** The second variant, so the kind switch has somewhere to switch to. */

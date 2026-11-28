@@ -12,7 +12,7 @@ import {
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { definePlugin, type AmbientInteractiveRange, type BlockView } from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import { registerFootnoteDefinition } from '#lib/test/harness/registered-footnotes.js';
 import { FootnoteDefinitionView as FootnoteDefinition } from '#lib/test/harness/registered-footnotes.js';
 

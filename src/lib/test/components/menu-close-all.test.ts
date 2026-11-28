@@ -76,7 +76,7 @@ const KINDS: MenuKind[] = [
 		name: 'the inline menu',
 		selector: '[data-inline-menu]',
 		async open(mounted) {
-			const menus = mounted.instance.getInlineMenus();
+			const menus = mounted.instance.__test.getInlineMenus();
 			menus.addSource({
 				name: 'tags',
 				trigger: '#',

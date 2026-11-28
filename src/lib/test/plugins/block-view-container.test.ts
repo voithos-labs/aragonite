@@ -16,7 +16,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
 import { definePlugin, type BlockView } from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import { registerGithubAlert } from '#lib/test/harness/registered-admonitions.js';
 import { AdmonitionBlock } from '#lib/test/harness/registered-admonitions.js';
 

@@ -71,7 +71,7 @@
 				return r ? { top: r.top, bottom: r.bottom } : null;
 			},
 			// A spec registers decoration sources on one entry, the way a host does.
-			decorations: (id: string) => editors[id]?.getDecorations(),
+			decorations: (id: string) => editors[id]?.__test.getDecorations(),
 			rangeRects: (id: string, path: number[], start: number, end: number) =>
 				(editors[id]?.__test.getEditorRects().rangeRects(path, start, end) ?? []).map((r) => ({
 					left: r.left,

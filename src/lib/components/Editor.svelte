@@ -1700,14 +1700,6 @@
 		return searchState;
 	}
 
-	export function getDecorations(): DecorationRegistry {
-		return decorations;
-	}
-
-	export function getInlineMenus(): InlineMenuRegistry {
-		return inlineMenus;
-	}
-
 	// Recomposed per call: the registries are process-global and not reactive.
 	export function reservedChords(): ReadonlySet<string> {
 		return collectReservedChords({
@@ -2023,8 +2015,6 @@
 		insertMarkdown,
 		isCommandActive,
 		getSearch,
-		getDecorations,
-		getInlineMenus,
 		getDiagnostics,
 		reservedChords,
 		use,
@@ -2077,6 +2067,8 @@
 		getGapCaret: () => selectionState.gapCaret,
 		getKeyFocus: (e) => keyClaims.readKeyFocus(e),
 		getDecorationEngine: () => decorationEngine,
+		getDecorations: () => decorations,
+		getInlineMenus: () => inlineMenus,
 		getHeightOracle: () => heightOracle,
 		getBlockIds: () => blockIds,
 		getMeasuredIds: () => heightOracle.measuredIds(),

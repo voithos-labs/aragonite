@@ -88,48 +88,17 @@ so to speak. One thing: delete the line again and the fence stays at `::::`. Tha
 
 ## Claiming a name
 
-```ts
-registerDirective(tier, name, definition);
-```
+A name is claimed by a block type your plugin lists, one shape per tier:
 
-A tier has to be passed in for registering, so a container and a leaf may share a name. A few things to know:
+- **A `:::name` box** is a `container()` on `colonLines({ names })`. One type can hold many names (`:::note`, `:::warning`, `:::tip` drawn alike), and the name a box was written with is its `data.name`.
+- **A `::name` line** is a `lineBlock` whose `match` reads that line.
+- **A `:name[...]` run** is an `inline()` claiming it.
 
-- **A duplicate register throws.** Same as `customElements`, same as every other registry in aragonite: no silent override. The second `registerDirective` throws on install, which is a rude way for your user to find out. If you want first-wins, opt into it yourself: check `isDirectiveRegistered(tier, name)` and skip your registration when the name is taken.
-- **Binding a name to a kind.** You declare a kind as usual (see plugin guide); registerDirective binds a name to it and, for containers, gives it a fromDirective that builds your node from the parsed fence. e.g.
-
-```ts
-registerDirective('container', 'note', {
-	kind: NOTE, // the kind you declared
-	fromDirective: (parsed) => {
-		// how to build one from a ':::note' fence
-		const node: CstNode = {
-			kind: NOTE,
-			leadingTrivia: parsed.leadingTrivia,
-			raw: parsed.raw,
-			innerPrefix: parsed.body?.prefix ?? '',
-			// just the body; the grammar adds the opener line (see The opener line)
-			children: parsed.body?.children ?? [],
-			innerSuffix: parsed.body?.suffix ?? ''
-		};
-		setPluginMetadata(node, { name: parsed.fence.name });
-		return node;
-	}
-});
-```
-
-- **Binding many names to one kind.** Name to kind is not a one to one relationship - it can be many to one. Say you want `:::note`, `:::warning` and `:::tip`, and they all behave the same (same component, same keymap, same collapse), differing only in colour and icon. Rather than declaring three kinds, declare one, call it callout, and register all three names against it:
-
-```ts
-registerDirective('container', 'note',    { kind: CALLOUT, fromDirective: build });
-registerDirective('container', 'warning', { kind: CALLOUT, fromDirective: build });
-registerDirective('container', 'tip',     { kind: CALLOUT, fromDirective: build });
-```
-
-The factory (broadly, a function that takes the parsed pieces of a fence (its name, info string, body, etc.) and builds the corresponding block's node) (aka fromDirective in this case) just keeps the name in the node's metadata so the component knows which one it is.
+Each one wins over the generic reading with no ordering, in the editors that list it. Two colon types in one editor can't share a name: the later one is left out.
 
 ### The opener line
 
-You don't build the first line. The grammar takes `:::note Heads up` verbatim and puts it in front of whatever your factory returns, as child 0 of kind `directiveOpenerLine`. It's a line you type in, with `:::note` drawn dimmed while you edit it, so the title is just the text after the name. Three things follow from that:
+You don't build the first line. The grammar takes `:::note Heads up` verbatim and puts it in front of the box's body, as child 0 of kind `directiveOpenerLine`. It's a line you type in, with `:::note` drawn dimmed while you edit it, so the title is just the text after the name. Three things follow from that:
 
 - **Reading the title.** `rowContentRange(node)` says where it sits on that line, past the name and the spaces after it:
 
@@ -139,19 +108,9 @@ You don't build the first line. The grammar takes `:::note Heads up` verbatim an
   ```
 
 - **Styling it.** The line draws as `.directive-opener-line` inside `[data-block-kind='directiveOpenerLine']`. A plugin value's `colonLines({ title: { className } })` puts a class of its own on its rows, the way [the walkthrough's CSS](plugin-guide/container-walkthrough.md#the-drawing) styles the theory.
-- **Renaming the box.** The name lives on that line too, so a command that switches `:::note` to `:::tip` rewrites the line: `ctx.replaceRaw(withDirectiveName(ctx.node.raw, 'tip'))`. That's one undo entry, and the container is read again under its new name, metadata and all. Same thing when someone types over the name by hand. One exception: text typed at the end of a bare `:::note` starts its title (`:::note x`), unless the longer name starts another one your editor holds (a `notes` of yours, say). To lengthen a name, select it and type the new one.
+- **Renaming the box.** The name lives on that line too, so a command that switches `:::note` to `:::tip` writes the new name: `editor.edit().data(block, { name: 'tip' }).commit()`. That's one undo entry, and the container is read again under its new name, metadata and all. Same thing when someone types over the name by hand. One exception: text typed at the end of a bare `:::note` starts its title (`:::note x`), unless the longer name starts another one your editor holds (a `notes` of yours, say). To lengthen a name, select it and type the new one.
 
-### When is `fromDirective` required?
-
-`fromDirective` is required, optional or refused depending on the tier (and yes, it fails loud):
-
-| Tier | `fromDirective` | Why |
-| --- | --- | --- |
-| Container | required | a container has to build its own node, or the generic rebuild has nothing to work with |
-| Leaf | optional | without one, the leaf just restamps its kind; with one, you build the node |
-| Text | refused | inline nodes are kind-only; a factory would never be called |
-
-p.s. Please, for chrissake, don't hand-write `rebuildRaw` for a container, lest you enjoy watching a car crash. Give your kind `container: { lines: COLON_LINES }` and the editor writes the bytes for you; the plugin guide's walkthrough shows it in use.
+p.s. Please, for chrissake, don't hand-write `rebuildRaw` for a container, lest you enjoy watching a car crash. A `colonLines` type gets its bytes written for you; the plugin guide's walkthrough shows it in use.
 
 ## The info string and attributes
 
@@ -184,8 +143,6 @@ The ones you will actually use:
 | Entry | When you reach for it |
 | --- | --- |
 | `directives` | in an editor's `plugins`, to read directives with no colon type listed |
-| `registerDirective` | to claim a name for your kind (this whole page) |
-| `isDirectiveRegistered` | to check whether a name is already taken, if you want first-wins instead of a throw |
 | `COLON_LINES` | your container kind's `container.lines`, so the editor writes its bytes (the thing you were told not to hand-write): the opener line back as it stands, then the body and the closing line |
 
 The ones you probably won't:
@@ -197,32 +154,4 @@ The ones you probably won't:
 | `DIRECTIVE_BODY_WRAP` | how a `:::` body is wrapped in blank lines, for a parser of your own; `COLON_LINES` already says it |
 | `escalatedColonCount` | how many colons a fence needs to hold a given body; only if you build `:::name` text by hand |
 
-Plus the types: `DirectiveTier`, `DirectiveDefinition`, `ParsedDirective`, `DirectiveFence` and `DirectiveAttributes`.
-
-The one type worth knowing by heart is `ParsedDirective`, because it is what your `fromDirective` gets handed:
-
-| Field | What it is |
-| --- | --- |
-| `fence` | the opener line, taken apart: `tier`, `colonCount`, `name`, `info` |
-| `body` | everything between the fences, already parsed (a leaf has none); its `children` become your node's body blocks |
-| `leadingTrivia`, `raw` | the blank lines before the block, and the block's exact source text; copy both onto your node untouched, or it will not save back to what was read |
-| `lineEnding` | the opener line's line ending, for a writer of your own that has to keep CRLF |
-
-For the `:::note Heads up` fence at the top of this page, your factory gets:
-
-```ts
-{
-	fence: { tier: 'container', colonCount: 3, name: 'note', info: ' Heads up' },
-	body: {
-		kind: 'document',
-		prefix: '',
-		children: [/* the "Some body markdown." paragraph, already parsed */],
-		suffix: ''
-	},
-	leadingTrivia: '',
-	raw: ':::note Heads up\nSome body markdown.\n:::\n',
-	lineEnding: '\n'
-}
-```
-
-Your metadata needs nothing for the fence lines. The opener line is child 0 and goes back as it stands, and the editor writes the closing line as long as the one it replaces, with or without its newline (a `::::` closer under a `:::` opener, say, or a file that ends without one).
+Plus the types: `DirectiveTier`, `DirectiveFence` and `DirectiveAttributes`.

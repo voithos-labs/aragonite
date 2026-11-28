@@ -29,7 +29,7 @@ The groups, in page order:
 | [Enter completion](#enter-completion) | Letting one typed line become a construct whose lines must sit together |
 | [Directive authoring](#directive-authoring) | Owning a `:::name` block without writing your own parsing |
 | [Container authoring](#container-authoring) | Blocks that hold other blocks, plus their title line |
-| [Editable-leaf authoring](#editable-leaf-authoring) | A text-editing block with the editor's own caret, undo, and selection |
+| [Editable-leaf authoring](#editable-leaf-authoring) | What the editor's own text leaf publishes |
 | [Code-block languages](#code-block-languages) | What highlights fenced code, and drawing a fenced source of your own |
 | [Plugin views](#plugin-views) | What an inline widget, a decoration's widget and an inline menu row are drawn with |
 | [Inline authoring](#inline-authoring) | A `setup` plugin's registrars for syntax inside a paragraph, on their way out |
@@ -353,10 +353,9 @@ A declared title line already decides what Backspace does at its start, so its `
 
 | Export | Role |
 | --- | --- |
-| `AmbientPrefix`, `AmbientInteractiveRange` | What `createContainerBlock`'s `getAmbientPrefix` returns: the marker's text, or `{ text, interactive }` with ranges of it clickable, each with its class, click handler, role and an optional tab stop |
-| `svelteBlockView` | _(from `/svelte`)_ Make a view from your Svelte component, plus an optional per-node extra-props hook; a component that forgot to publish its surface fails the typecheck here |
+| `AmbientPrefix`, `AmbientInteractiveRange` | What a container's `getAmbientPrefix` returns: the marker's text, or `{ text, interactive }` with ranges of it clickable, each with its class, click handler, role and an optional tab stop |
 | `textBlockView` | The editor's own plain text block as a view, with an optional `blockClass` on its element: for a kind that's just editable text |
-| `BlockView` | What draws a kind, the registration's `view`. You can't look inside one: `svelteBlockView` or `textBlockView` makes it, and `registerBlockKind` throws on anything else, a hand-built object included |
+| `BlockView` | What draws a kind, the registration's `view`. You can't look inside one: `textBlockView` makes it, and `registerBlockKind` throws on anything else, a hand-built object included |
 | `BlockComponent`, `BlockComponentExports` | The surface a block component publishes: a factory leaf's single `blockApi` export, a container's single `containerApi` export, or a hand-built leaf's own members |
 | [`BlockComponentProps`](#blockcomponentprops) | The props every block component receives |
 | `PreparedPaste` | What a block's `preparePaste` answers: the raw range of its own bytes a paste replaces, or `draft` to take the text into a source it shows and hasn't written yet |
@@ -487,8 +486,6 @@ _(pre-freeze / unstable)_ The `:::name` grammar itself is the [directives guide]
 | Export | Role |
 | --- | --- |
 | `directives` | The generic `:::name` box, `::name` leaf and inline `:name[]` directive, as a plugin for an editor to list. Any colon type brings it, so list it only to read directives without one. A type your editor lists takes a `::name` line or a `:name[` run first. `definePlugin` refuses the name |
-| `registerDirective` | Map a `(tier, name)` pair to one of your kinds; a container mapping must bring its node factory (`fromDirective`) and a text mapping must not, or registration throws |
-| `isDirectiveRegistered` | The is-it-there check for a directive, asked as `(tier, name)` |
 | `parseDirectiveAttributes` | Opt-in reader pulling a `[label]` and a `{#id .class key=val}` block out of a directive's info string; one-way, it reads and never writes back |
 | `serializeDirective` | Re-emit a directive's exact bytes from its parts (colon count, name, verbatim info string, body, closer shape), growing the fences itself so no body line reads as the closer |
 | `escalatedColonCount` | The fence length a body forces, for an emitter building `:::name` text by hand instead of through `serializeDirective` |
@@ -496,7 +493,6 @@ _(pre-freeze / unstable)_ The `:::name` grammar itself is the [directives guide]
 | `withDirectiveName` | Rename a `:::` container by rewriting its opener line, for a command that switches variants through `replaceRaw` |
 | `DIRECTIVE_BODY_WRAP` | The wrap every `:::` body parses with, for a parser of your own (a kind with `lines: COLON_LINES` gets it without asking) |
 | `DIRECTIVE_OPENER_LINE` | The kind of every `:::` container's first row, its opener line; a `:::` kind that folds names it as `reservedChrome.kind` |
-| `DirectiveDefinition`, `ParsedDirective` | The registration's shape, and the parsed fence your factory receives: the fence parts, the parsed body, the exact consumed bytes |
 | `DirectiveTier`, `DirectiveFence`, `DirectiveAttributes` | The three tiers (container, leaf, text), one parsed opener line, and what the attribute reader returns |
 
 #### `COLON_LINES`
@@ -509,22 +505,16 @@ container: { lines: COLON_LINES }
 
 ### Container authoring
 
-_(pre-freeze / unstable)_ A container's **chrome** is its own furniture: the border, the title line, an icon if you like. The factory hides everything else (child-list state, ancestor wiring, the mounting of only what's visible), so your component only has to supply the chrome. A plugin value's container draws the same chrome from its `draw` ([the walkthrough](plugin-guide/container-walkthrough.md#walkthrough-a-conspiracy-container-end-to-end)).
+_(pre-freeze / unstable)_ A container's **chrome** is its own furniture: the border, the title line, an icon if you like. A plugin value's container draws it from its `draw` ([the walkthrough](plugin-guide/container-walkthrough.md#walkthrough-a-conspiracy-container-end-to-end)).
 
 | Export | Role |
 | --- | --- |
-| `createContainerBlock` | _(from `/svelte`)_ Wire a nested-child-list container so your component is as thin as the built-in blockquote's |
-| `BlockList` | _(from `/svelte`)_ The child-list component your container renders, spread with the factory's props, as a direct child of your box |
-| `registerChromeLeaf` | Register a container's title or summary line as a kind of its own, with a sensible default keymap. The editor keeps it one line: Shift+Enter there writes no line break, and a line break in text put there becomes a space. Not for a `:::` container, whose title row is its opener line (`directiveOpenerLine`), built by the grammar |
-| `chromeChild` | Build the reserved child-0 node for that line: the title text plus its newline (an empty title keeps the bare newline). Again not for a `:::` container |
+| `chromeChild` | Build the reserved child-0 node for a container's title line: the title text plus its newline (an empty title keeps the bare newline). Not for a `:::` container, whose title row is its opener line |
 | `isCollapsedContainer` | Read a container's collapse state through its descriptor, so your component and the editor's own walks agree |
 | `rowContentRange` | Where the title sits on a container's title line, past a `:::name` and the spaces after it, so a view reading the title skips the name |
-| [`ContainerBlock`, `ContainerBlockComponent`](#containerblock-containerblockcomponent) | _(from `/svelte`)_ What the factory returns, and the shape its `containerApi` must satisfy |
-| `ContainerBlockDeps`, `ContainerBlockListProps` | _(from `/svelte`)_ The factory's inputs, live getters rather than captured values, and the props `BlockList` takes |
 | [`DraftSpec`, `DraftCloseCause`](#draftspec-draftclosecause) | An edit your block holds outside the document (a textarea's text), as a draft of its bytes |
 | `RefSlots` | The per-child reference accessors the child-list props carry |
-| `ChildList` | A container's children as the editor walks down to one: their references, their render window, and whether the body is collapsed. `containerApi.childList()` returns it; the factory builds yours, so you'd only write one for a hand-rolled container |
-| `ChromeLeafOptions` | `registerChromeLeaf`'s options: the name a screen reader and the block menu give the line, a CSS class for styling it, keymap overrides, the merge role |
+| `ChildList` | A container's children as the editor walks down to one: their references, their render window, and whether the body is collapsed. `containerApi.childList()` returns it |
 | [`LineShape`, `MarkedLines`, `IndentedLines`](#lineshape-markedlines-indentedlines) | How your container's lines look, as data on `container.lines`. The editor writes the bytes from it, so there's no `rebuildRaw` to write |
 | `fencedLines`, `FencedLines` | Lines of your own around the body, like `<details>` and `</details>`: `fencedLines({ open, data, write, title, close, escape })`. Only the lines `write` and `close.write` spell open and close the block, and in a body a line that spells both, as a bare fence can, closes. With a `title`, the line under the opening one must be one `title.match` reads: it's the title row (child 0), its `text` group the title. `title.label` is what a screen reader and the block menu call the row (default "Title") and `title.className` the class on its text element (default `title-row`); the row's kind is the container's with `.title` after it. A nested pair spelled that way stays inside, and a code fence's lines are code. `open` and `close.match` read every spelling a browser takes for those lines: a body line goes through `escape` where it pairs with nothing, read with the written spellings alone or with every spelling, and a dev build warns when what `escape` returns still reads. The editor writes every line from the data and the title |
 | `colonLines`, `ColonSpec`, `ColonLines` | A `:::name` box: `colonLines({ names, title })`. Its opening line is its title row, shared by every `:::` box (kind `directiveOpenerLine`); `title.label` is what a screen reader calls it there (default "Title") and `title.className` a class on its text. The data is `{ name }`, the name after the colons; anything else on the line (`{.wide}`, a title) is the row's text, which `parseDirectiveAttributes` reads and an edit of the row writes, and `edit().data` writes the name alone, refusing one the type doesn't hold. Listing a colon type brings `directives` into that editor, so a name your editor doesn't list reads as a generic box, and `::leaf` and `:text[]` read too. Two types in one editor can't share a name: the later one is left out. `ColonLines` is also the type of `COLON_LINES` |
@@ -532,23 +522,6 @@ _(pre-freeze / unstable)_ A container's **chrome** is its own furniture: the bor
 | `headedLines`, `HeadedLines` | Marked lines under a head line that holds no child, like an alert's `> [!NOTE]`. `headedLines({ ...QUOTE_LINES, head })` makes one |
 | `stripShapedLines` | Your opener's lines read the way the editor writes them, so the two can't disagree. A `container` doesn't need it, since the editor reads its lines itself |
 | `StripRebuild` | What a `rebuildRaw` may return: `rereads` says a kept line stopped continuing a paragraph, so the bytes have to be read whole |
-
-#### `ContainerBlock`, `ContainerBlockComponent`
-
-_(from `/svelte`)_
-
-```ts
-function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock;
-```
-
-What the factory returns:
-
-- the child-list props (`blockListProps`), which you spread onto `<BlockList>`;
-- the `containerApi` you publish, which must satisfy `ContainerBlockComponent`;
-- the keydown handler (`handleKeydown`);
-- the commit (`updateOwnMetadata`), which can also say where the caret goes after it;
-- the focus-exit (`moveFocusOut`), mode, theme, options, scroll-hold (`captureScrollPosition`) and draft (`openDraft`) entries;
-- `getEditor`, for this editor's `EditorContext`.
 
 #### `DraftSpec`, `DraftCloseCause`
 
@@ -591,54 +564,12 @@ registerBlockKind(kind, { ..., container: { lines: DEFINITION_LINES } });
 
 ### Editable-leaf authoring
 
-_(pre-freeze / unstable)_ The container factory's sibling for leaves; the full story is [The editable leaf](plugin-guide/editable-content.md#the-editable-leaf).
+_(pre-freeze / unstable)_ What the editor's own text leaf publishes, for a block that calls into one.
 
 | Export | Role |
 | --- | --- |
-| `createEditableLeaf` | _(from `/svelte`)_ Wire a text-editing leaf with the editor's own caret, IME, undo, selection and clipboard; one spread wires the whole surface |
-| [`EditableLeaf`](#editableleaf) | _(from `/svelte`)_ What the factory returns |
-| `EditableLeafBlockApi` | The type of `leaf.blockApi`: a `BlockComponent` whose caret, selection, insert and source-commit methods are all there, so you call them without a `?.` |
-| `EditableLeafMode` | _(from `/svelte`)_ The two modes: `'plain'` (always-editable source, per-keystroke commits) and `'render-primary'` (rendered view, reveal to edit, one commit on leaving) |
-| `EditableLeafSurfaceProps`, `EditableLeafRenderProps` | _(from `/svelte`)_ The two spreads: the source surface's, and the folded rendered view's (a render-primary block spreads both) |
-| [`EditableLeafDeps`](#editableleafdeps) | _(from `/svelte`)_ The factory's inputs |
+| `EditableLeafBlockApi` | What the leaf publishes: a `BlockComponent` whose caret, selection, insert and source-commit methods are all there, so you call them without a `?.` |
 | `StickyColumnDirection` | Which vertical direction the caret is entering your block from, handed to `focusAtColumn` so the column carries across lines |
-
-#### `EditableLeaf`
-
-_(from `/svelte`)_
-
-```ts
-function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf;
-```
-
-What the factory returns:
-
-- `blockApi`, everything the editor calls on your block, and your component's one export: `export const blockApi = leaf.blockApi`.
-- The spreads (`surfaceProps`, and `renderProps` for a render-primary block).
-- `sourceText`, the block's text.
-- The mode and theme reads (`getPresentationMode`, `getTheme`).
-- `getOptions<O>()`, your `defaults` when no editor is mounted, once your plugin is installed.
-- `getEditor`, for this editor's `EditorContext`.
-- The programmatic edits, `reveal` and `commitSource`.
-
-#### `EditableLeafDeps`
-
-_(from `/svelte`)_
-
-```ts
-createEditableLeaf({
-	getNode: () => node,
-	getIndex: () => index,
-	getPath: () => myPath,
-	getEl: () => sourceEl
-});
-```
-
-The factory's inputs. The required ones are live getters, for the node, the index, the path and your source element. Then:
-
-- the static `mode` and `singleLine` settings;
-- `isRevealed` / `setRevealed`, in render-primary mode only, where you own the swap. Leaving one out there is a type error, and a throw when the leaf is built;
-- the optional rest: the painted-source trio `renderSource`, `onSourceEdit` and `reshapeSource`.
 
 ### Code-block languages
 
@@ -891,7 +822,7 @@ _(pre-freeze / unstable)_ View-only annotations drawn over the rendered document
 
 _(pre-freeze / unstable)_ A list the editor opens under the caret while the author types after a trigger: `#` for a tag, `[[` for a link to another document. A plugin value lists one in `contributes` as `menus` (`menu`, below). The editor owns the session: it notices the typed trigger, holds the arrow keys, Enter, Tab and Escape while a list is up, anchors the list to the typed range, and writes the pick over the trigger and the query as one undo entry. The caret never leaves the document. The recipe: [Recipe: a typed-trigger menu](consumer-guide/recipes.md#recipe-a-typed-trigger-menu).
 
-A menu whose rows read the document (every tag in the note, say) reads `editor.doc` in `rows`, and `editor.selection` says where the query is. The `InlineMenu*` rows below are the older door, a source on a `setup` plugin's `editor.inlineMenus` or a host's `getInlineMenus()`.
+A menu whose rows read the document (every tag in the note, say) reads `editor.doc` in `rows`, and `editor.selection` says where the query is. The `InlineMenu*` rows below are the older door, a source on a `setup` plugin's `editor.inlineMenus`.
 
 | Export | Role |
 | --- | --- |

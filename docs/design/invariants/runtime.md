@@ -186,7 +186,7 @@ These checks run in three kinds of place:
 
 **G1.17 · No late opener.** A kind registered with an opener after the grammar was read warns: parsed documents never re-parse, so the kind would miss every open document. Register before the first editor mounts. Predicate `checkLateOpenerRegistration` (`registry.ts`) · bootstrap · `test/schema/registration-checks.test.ts`.
 
-**G1.18 · Reserved-chrome coherence.** The chrome kind a container's `reservedChrome` names is registered (`registerChromeLeaf` does that, view included, G3.15) and is the row child 0 holds, so a `:::` container, whose row is its opener line, can only name `directiveOpenerLine`. The bootstrap counterpart to G1.14's per-commit slot check. Predicate `checkReservedChromeCoherence` (`registry.ts`) · bootstrap · `reserved-chrome-coherence.test.ts`, `test/schema/registration-checks.test.ts`, `opener-line-registration.test.ts`.
+**G1.18 · Reserved-chrome coherence.** The chrome kind a container's `reservedChrome` names is registered (a container type's `title` does that, view included, G3.15) and is the row child 0 holds, so a `:::` container, whose row is its opener line, can only name `directiveOpenerLine`. The bootstrap counterpart to G1.14's per-commit slot check. Predicate `checkReservedChromeCoherence` (`registry.ts`) · bootstrap · `reserved-chrome-coherence.test.ts`, `test/schema/registration-checks.test.ts`, `opener-line-registration.test.ts`.
 
 **G1.19 · Multi-scope commit path.** A scope's declared path still resolves to its captured node, checked over all scopes _before_ any spine is copied, since a stale-but-in-range path would copy and rebuild the wrong spine. Inline closure, watcher-netted. In `editor-actions/commit/structural-commit.ts`.
 

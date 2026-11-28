@@ -343,7 +343,7 @@ export function myPlugin(options?: { renderer?: Renderer }): EditorPlugin {
 	return definePlugin({
 		name: 'my-plugin',
 		setup() {
-			registerMyKind(svelteBlockView(MyBlock), options?.renderer ?? defaultRenderer);
+			registerMyKind(options?.renderer ?? defaultRenderer);
 		}
 	});
 }

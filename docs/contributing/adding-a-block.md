@@ -39,7 +39,7 @@ That's six sites, five when the parser needs no opener. Apart from the component
 
 ## Containers
 
-Use `createContainerBlock` from `src/lib/editor-actions/plugin/container.ts`, the factory plugins use. The blockquote component is the whole example, and it's shorter than this section.
+Use `createContainerBlock` from `src/lib/editor-actions/plugin/container.ts`, the factory the built-in blockquote uses. The blockquote component is the whole example, and it's shorter than this section.
 
 Only the list and the table are wired by hand. If yours truly can't use the factory, copy one of those two and keep these rules:
 

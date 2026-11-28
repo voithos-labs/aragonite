@@ -3,13 +3,10 @@
 // Nothing is frozen before 1.0: a (pre-freeze) section may change shape, and an untagged one keeps
 // its model while its call shapes can still change.
 
-import { registerChromeLeaf as bindChromeLeaf } from './editor-actions/plugin/chrome-leaf';
-import { textBlockView } from './components/blocks/text/text-block-view';
 import { computeInlineContent as parseLeafInline } from './core/inline';
 import { defaultGrammarView } from './schema/editor-grammar';
-import type { AnyBlockKind, InlineNode } from './core/nodes';
+import type { InlineNode } from './core/nodes';
 import type { NodeView } from './core/node-views';
-import type { ChromeLeafOptions } from './editor-actions/plugin/chrome-leaf';
 
 // ── Plugin unit (pre-freeze) ─────────────────────────────────────────────────
 // A spec with `contributes` makes a plugin value each editor reads for itself; a spec with
@@ -319,18 +316,10 @@ export function computeInlineContent(node: NodeView): InlineNode[] {
 }
 
 // ── Container-authoring API (pre-freeze) ─────────────────────────────────────
-// The pieces a container plugin shares with the editor; `createContainerBlock` and `BlockList` are
-// on `/svelte`. `registerChromeLeaf` gives a container an editable title row.
+// The pieces a container plugin shares with the editor.
 export type { DraftCloseCause, DraftSpec } from './schema/drafts';
 export type { RefSlots } from './block-lists/child-refs';
 export type { ChildList } from './block-lists/child-list';
-// The one place allowed to import from `components/`, so `editor-actions` keeps no upward
-// value dependency on the component tree.
-export function registerChromeLeaf(kind: AnyBlockKind, opts?: ChromeLeafOptions): void {
-	const { blockClass, ...rest } = opts ?? {};
-	bindChromeLeaf(kind, textBlockView({ blockClass }), rest);
-}
-export type { ChromeLeafOptions };
 // Create the reserved child-0 node for a container's title leaf: the text plus its newline.
 export { chromeChild } from './editor-actions/plugin/chrome-leaf';
 // One definition of collapsed, shared by a component's getter and the traversals over the CST.
@@ -338,14 +327,10 @@ export { chromeChild } from './editor-actions/plugin/chrome-leaf';
 export { isCollapsedContainer, rowContentRange } from './schema/reserved-chrome';
 
 // ── Editable-leaf surface (pre-freeze) ───────────────────────────────────────
-// What a block built on `createEditableLeaf` (from `/svelte`) publishes.
+// What the editor's editable leaf publishes as a block's surface.
 export type { EditableLeafBlockApi, StickyColumnDirection } from './block-component';
 
 // ── Directive authoring (pre-freeze) ─────────────────────────────────────────
-// An editor reads `:::` only when it lists `directives` or a colon type; importing these takes over
-// no grammar.
-export { registerDirective, isDirectiveRegistered } from './core/directive/registry';
-export type { DirectiveDefinition, ParsedDirective } from './core/directive/registry';
 // `escalatedColonCount` is `serializeDirective`'s fence rule, for an emitter building `:::name` text
 // by hand; `withDirectiveName` renames a container on its opener line, for a `replaceRaw`.
 export {

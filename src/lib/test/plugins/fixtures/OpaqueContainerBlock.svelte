@@ -3,7 +3,7 @@
 	// is its own UI. No BlockList: the factory supplies the whole focusable element, and the
 	// kind descriptor supplies the `editable` the mounted block reports.
 	import { type NodeView } from '#lib/plugin.js';
-	import { createContainerBlock } from '#lib/svelte.js';
+	import { createContainerBlock } from '#lib/editor-actions/plugin/container.js';
 
 	let { node, index, myPath = [] }: { node: NodeView; index: number; myPath?: number[] } = $props();
 

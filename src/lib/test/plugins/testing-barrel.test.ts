@@ -16,11 +16,8 @@ import {
 	declarePluginKind,
 	declarePluginInlineKind,
 	registerBlockKind,
-	registerChromeLeaf,
 	registerInlineSyntax,
 	registerInlineWidgetKind,
-	registerDirective,
-	isDirectiveRegistered,
 	definePlugin,
 	isPluginInstalled,
 	textBlockView,
@@ -40,7 +37,6 @@ import { collectFiles, importSpecifiers, readSource } from '../invariants/lint/s
 // survives; the list is held to the barrel's exports, and a reset that misses one reds.
 
 let block: PluginBlockKind;
-let chrome: PluginBlockKind;
 let inline: PluginInlineKind;
 
 const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
@@ -48,7 +44,6 @@ const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
 		entry: 'declarePluginKind',
 		register: () => {
 			block = declarePluginKind('probe-block');
-			chrome = declarePluginKind('probe-chrome');
 		},
 		registered: () => {
 			try {
@@ -77,11 +72,6 @@ const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
 		registered: () => isBlockKindRegistered('probe-block')
 	},
 	{
-		entry: 'registerChromeLeaf',
-		register: () => registerChromeLeaf(chrome),
-		registered: () => isBlockKindRegistered('probe-chrome')
-	},
-	{
 		entry: 'registerInlineSyntax',
 		register: () => registerInlineSyntax('⌘', () => null),
 		registered: () => handlersFor('⌘').length > 0
@@ -91,11 +81,6 @@ const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
 		register: () => registerInlineWidgetKind(inline, { isWidget: () => true, view: () => ({}) }),
 		registered: () =>
 			isInlineWidget({ kind: inline, start: 0, end: 1 } as never, 'x', defaultGrammarView)
-	},
-	{
-		entry: 'registerDirective',
-		register: () => registerDirective('text', 'probe-dir', { kind: inline }),
-		registered: () => isDirectiveRegistered('text', 'probe-dir')
 	}
 ];
 

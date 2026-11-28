@@ -12,17 +12,16 @@ import {
 	declarePluginKind,
 	getPluginMetadata,
 	registerBlockKind,
-	registerChromeLeaf,
-	registerDirective,
 	setPluginMetadata,
 	type CstNode,
-	type ParsedDirective,
 	type PluginBlockKind
 } from '#lib/plugin.js';
+import { registerDirective, type ParsedDirective } from '#lib/core/directive/registry.js';
 import type { ReservedChrome } from '#lib/schema/block-kind-descriptor.js';
 import { isCollapsedContainer } from '#lib/schema/reserved-chrome.js';
 import { flushPendingRegistrationChecks } from '#lib/schema/registration-checks.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import { testTitleRow } from '#lib/test/harness/test-kinds.js';
 
 function registerBox(
 	name: string,
@@ -71,7 +70,7 @@ function violationsAt(tag: string): InvariantViolation[] {
 describe('a `:::` container registers against the opener line it holds', () => {
 	it('names no title row kind of its own', () => {
 		const title = declarePluginKind('hearsay-title');
-		registerChromeLeaf(title);
+		testTitleRow(title);
 		registerBox('hearsay', { reservedChrome: { kind: title } });
 		expect(violationsAt('reserved-chrome-coherence')[0]?.detail).toMatchObject({
 			kind: 'hearsay',

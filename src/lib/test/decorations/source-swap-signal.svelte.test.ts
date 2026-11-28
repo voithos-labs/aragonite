@@ -37,7 +37,7 @@ describe('a `source` prop swap signals the decorations subsystem', () => {
 	it('re-provides every registered source against the new document', async () => {
 		const { instance: editor, props } = mountSource('one\n\ntwo\n\nthree\n');
 		const seen: { blocks: number; epoch: number }[] = [];
-		editor.getDecorations().addSource(tailSource(seen));
+		editor.__test.getDecorations().addSource(tailSource(seen));
 		expect(seen).toEqual([{ blocks: 3, epoch: 0 }]);
 
 		props.source = 'only\n';
@@ -50,7 +50,7 @@ describe('a `source` prop swap signals the decorations subsystem', () => {
 	// and stays empty, so asserting on the counter alone would pass over a stale bucket.
 	it('replaces the published buckets, leaving nothing at a path the new document lacks', async () => {
 		const { instance: editor, props } = mountSource('one\n\ntwo\n\nthree\n');
-		editor.getDecorations().addSource(tailSource([]));
+		editor.__test.getDecorations().addSource(tailSource([]));
 		const engine = editor.__test.getDecorationEngine();
 		expect(paintAt(engine, [2]).marks).toHaveLength(1);
 
@@ -70,7 +70,7 @@ describe('a `source` prop swap signals the decorations subsystem', () => {
 
 		// A source registered after the swap still runs against the new document.
 		const seen: { blocks: number; epoch: number }[] = [];
-		editor.getDecorations().addSource(tailSource(seen));
+		editor.__test.getDecorations().addSource(tailSource(seen));
 		expect(seen).toEqual([{ blocks: 1, epoch: 0 }]);
 	});
 });

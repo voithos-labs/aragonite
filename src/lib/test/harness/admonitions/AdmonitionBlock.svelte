@@ -4,7 +4,8 @@
 -->
 <script lang="ts">
 	import { getPluginMetadata, isBlankText, rowContentRange, type NodeView } from '#lib/plugin.js';
-	import { BlockList, createContainerBlock } from '#lib/svelte.js';
+	import BlockList from '#lib/components/BlockList.svelte';
+	import { createContainerBlock } from '#lib/editor-actions/plugin/container.js';
 	import {
 		capitalize,
 		coerceAdmonitionName,

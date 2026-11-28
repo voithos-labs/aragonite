@@ -1,6 +1,6 @@
 /**
  * A harness block that exercises the plain editable leaf. What it recognizes is deliberately
- * trivial: the kind exists to drive `createEditableLeaf({ mode: 'plain' })` through the public
+ * trivial: the kind exists to drive `createEditableLeaf({ mode: 'plain' })` through the leaf
  * factory, not to be a useful block. Dev and e2e harness only.
  */
 

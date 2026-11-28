@@ -2,7 +2,7 @@
 	// A render-primary leaf whose folded view shows the hint its source would show, so a test can
 	// read the hint while no source element exists.
 	import { type NodeView } from '#lib/plugin.js';
-	import { createEditableLeaf } from '#lib/svelte.js';
+	import { createEditableLeaf } from '#lib/components/blocks/editable/editable-leaf.js';
 
 	let { node, index, myPath = [] }: { node: NodeView; index: number; myPath?: number[] } = $props();
 

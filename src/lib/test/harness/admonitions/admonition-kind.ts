@@ -8,14 +8,16 @@ import {
 	declarePluginKind,
 	COLON_LINES,
 	registerBlockKind,
-	registerDirective,
-	isDirectiveRegistered,
 	setPluginMetadata,
 	type BlockView,
 	type CstNode,
-	type ParsedDirective,
 	type PluginBlockKind
 } from '#lib/plugin.js';
+import {
+	registerDirective,
+	isDirectiveRegistered,
+	type ParsedDirective
+} from '#lib/core/directive/registry.js';
 import { ADMONITION, ADMONITION_KINDS, type AdmonitionMetadata } from './kinds';
 import { registerGithubAlert } from './github-alert-kind';
 

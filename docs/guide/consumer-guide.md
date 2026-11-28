@@ -243,9 +243,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | **Plugins** | `installPlugins`, `EditorPlugin`, `EditorPluginEntry` | A parse-only pipeline with no editor mounted; the unit a plugin exports, and one `plugins` entry (a bare unit, or `{ plugin, options }`) |
 | **Commands** | `TOOLBAR_COMMANDS` | The command ids a formatting toolbar runs through `run()` |
 | **Search** | `SearchState`, `SearchOptions`, `Match` | The find/replace controller `getSearch()` returns, its options, and one hit |
-| **Decorations** | `DecorationRegistry`, `DecorationSource`, `Decoration` | What `getDecorations()` returns, a source you add to it, and the union a source produces |
-| **Plugin views** | `PluginView`, `PluginViewHandle` | The shape a decoration widget and an inline menu row draw with (a function that fills an element the editor makes); `/svelte`'s `svelteView()` makes one from a component |
-| **Inline menus** | `InlineMenuRegistry`, `InlineMenuSource`, `InlineMenuSourceHandle`, `InlineMenuItem`, `InlineMenuQuery`, `InlineMenuOpenOptions`, `InlineMenuRowProps` | What `getInlineMenus()` returns, and the shapes it takes and hands back |
+| **Plugin views** | `PluginView`, `PluginViewHandle` | The shape a painted widget and a menu row draw with (a function that fills an element the editor makes); `/svelte`'s `svelteView()` makes one from a component |
 | **Insert catalogue** | `InsertRow`, `MenuIconName` | One row of `inserts`, and the glyph names its icon takes |
 | **Parsing** | `parse`, `ParseScope`, `serialize`, `parseInline`, `getContentRange`, `ContentRange`, `isProseKind` | Round-tripping Markdown outside the component, and inspecting a block's inline content and editable range |
 | **Node types** | `CstNode`, `Document`, `AnyBlockKind`, `InlineNode`, `NodeView`, `DocumentView` | The parsed document's vocabulary (CST: the concrete syntax tree, the parsed form of a document). Every node the editor hands you to read is a view, so writing to one won't compile |
@@ -366,10 +364,8 @@ You set the editor up with props when it mounts. After that you talk to it throu
 | `getSearch()` | The find/replace controller (see [Driving search yourself](#driving-search-yourself)) |
 | `view` | Where things are on screen, in document bytes (see [Screen geometry](#screen-geometry)) |
 | `getRects()` | The same, by path and offset |
-| `getDecorations()` | The registry for your own view-only annotations (see [Decorations](#decorations)) |
 | `openMenu(menu, query?)` | Types a caret menu's trigger (and the query) at the caret and opens it, the way a shortcut or a toolbar button does; `false`, writing nothing, in a table cell, in reading mode, or for a menu this editor doesn't list |
 | `openRows(action, range, anchor, pointer?)` | Opens a plugin's selection action rows over `range`, just under `anchor` (a rect) or at it (a point), taking no focus, for a hover card over a mark; hands back `{ isOpen, close() }`, and tells `pointer` as the pointer comes onto the menu (`true`) and leaves it (`false`) |
-| `getInlineMenus()` | The registry for a typed-trigger list you add from the host; a plugin lists its own as a caret menu (see [Recipe: a typed-trigger menu](consumer-guide/recipes.md#recipe-a-typed-trigger-menu)) |
 | `inserts` | The blocks the insert menus offer, plugin blocks included (see [Inserting Markdown at the caret](#inserting-markdown-at-the-caret)) |
 | `getDiagnostics()` | The bug-report tooling (see [Diagnostics](consumer-guide/shipping.md#diagnostics)) |
 | `reservedChords()` / `claimsChord(event)` | Which shortcuts this editor consumes (see [Which shortcuts the editor consumes](#which-shortcuts-the-editor-consumes)) |
@@ -1232,27 +1228,25 @@ Everything in this section builds UI around the document (toolbars, popups, high
 
 ### Decorations
 
-`getDecorations()` lets you register a view-only annotation source directly, no plugin needed: highlights, badges, folds that live and die with your app's state. It's the same registry a plugin reaches through its editor context, with the same contract: a named source whose `provide(document)` is pure over a read-only `DocumentView`, re-run after every edit, `invalidate()` for your own state changes, `dispose()` to remove.
+Highlights, badges and folds that live and die with your app's state are a small plugin of your own with a `paint`, listed in the editor's `plugins`. `paint(block)` answers for one block, every position a document byte; the editor asks only about blocks on screen.
 
 ```ts
-const handle = editor.getDecorations().addSource({
+let stale: { from: number; to: number }[] = [];
+const staleLinks = definePlugin({
 	name: 'stale-links',
-	provide: (doc) =>
-		staleLinks.map((link) => ({
-			type: 'mark',
-			path: link.path,
-			start: link.start,
-			end: link.end,
-			class: 'stale'
-		}))
+	contributes: () => ({
+		paint: (block) =>
+			stale
+				.filter((link) => link.from >= block.from && link.to <= block.to)
+				.map((link) => ({ type: 'mark', ...link, class: 'stale' }))
+	})
 });
 
-staleLinks = await recheck(); // your own state changed, the document didn't
-handle.invalidate(); // re-run provide now
-handle.dispose(); // gone
+stale = await recheck(); // your own state changed, the document didn't
+editor.repaint(); // ask again now
 ```
 
-Authoring semantics, the four decoration types, and the memoization recipe are in the [plugin guide](plugin-guide/decorations.md#decorations); everything there applies verbatim to a consumer-registered source.
+`use(list)` adds or drops it later. The paint shapes and the caching rules are in the [plugin guide](plugin-guide/decorations.md#decorations).
 
 A mark's `onActivate` (the keyboard's way into a hover definition, say) has no key until you give it one. Bind the built-in command in `keybindings`, `{ chord: 'Alt+Enter', command: 'decorations.activateAtCaret' }`, or call `runCommand('decorations.activateAtCaret')` from your own UI; [Interactive marks](plugin-guide/decorations.md#interactive-marks-click-hover-and-the-keyboard) has the rest.
 

@@ -17,8 +17,6 @@ import type { PresentationMode } from './presentation-mode';
 import type { LinkClick } from './activation-click';
 import type { KeybindingOverride } from './schema/keybinding-overrides';
 import type { SearchState } from './search/search-state.svelte';
-import type { DecorationRegistry } from './decorations/types';
-import type { InlineMenuRegistry } from './inline-menu/types';
 import type { PluginsProp } from './schema/plugin-install';
 import type { Editor, PluginError } from './schema/plugin-unit';
 import type { Doc } from './schema/doc-view';
@@ -230,10 +228,6 @@ export interface EditorInstance extends Editor {
 	 */
 	isCommandActive(commandId: string): boolean;
 	getSearch(): SearchState;
-	getDecorations(): DecorationRegistry;
-	/** The registry for a typed-trigger list the host adds itself; a plugin value lists its own as a
-	 *  caret menu (`menu()`). */
-	getInlineMenus(): InlineMenuRegistry;
 	getDiagnostics(): EditorDiagnostics;
 	/**
 	 * Every modifier chord `claims` can answer true for somewhere, normalized (`Mod` covers Ctrl
