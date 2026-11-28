@@ -370,12 +370,12 @@ function rangeRouteFor(id: AnyCommandId, gates: CommandGates): RangeRoute {
 	// Called directly, not optionally: a caller without the getter throws rather than skipping.
 	if (!gates.ownsRange() || runsOnItsBlock(id, gates.rangeInOneBlock()))
 		return { kind: 'block-local', ranged: false };
-	// An after-removal command run by id over a range goes the way its key does: the range's handler
-	// removes the range, then runs it where typed text would land.
+	// An after-removal command run by id over a range across blocks goes the way its key does: the
+	// range's handler removes the range, then runs it where typed text would land.
 	const rangeForm =
 		CROSS_BLOCK_RANGE_COMMAND_IDS.has(id) ||
 		marksHere(id, gates.activation) ||
-		removesRangeFirst(id, gates.activation);
+		(!gates.rangeInOneBlock() && removesRangeFirst(id, gates.activation));
 	if (rangeForm) {
 		const router = gates.crossBlockCommands;
 		return router.canRun(id) ? { kind: 'cross-block', router } : { kind: 'decline' };
