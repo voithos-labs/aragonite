@@ -380,7 +380,6 @@ The table lists the flat shape the editor reads back, which isn't quite what you
 
 - **They don't compile.** A leaf declaring a container field (G3.6). A content-start Backspace with no range, a whole-block kind that also parses inline syntax or reserves a title row, a title-row container naming its own first-child Backspace strategy, where a lifting one would carry the title row out as a sibling block, and `contextDependentKind` beside an opener (G3.10). A registration that skips the types (a cast, a plain JavaScript plugin) throws on those same pairs instead.
 - **They warn when an editor mounts.** In a dev build, the merge role is checked against the known roles at the first editor mount or parse after the kind registers. Production doesn't check.
-- **They fail the container conformance kit.** A declared unwrap strategy nobody implements.
 
 What stays prose-only is the class no declaration can decide: whether a kind's surface genuinely traps the caret at the edge it claims with `gapEdges`, and whether a hook patched in after registration (`estimateHeight`, `caretTargetAtPoint`, `foreignDragHitTest`) belongs to a kind whose box has interior addressing at all. Both are answered by the kind's component, which the registry never sees.
 
@@ -582,8 +581,6 @@ A new extension tier meets every editor subsystem whether or not its author cons
 - **`install` runs no plugin code that may need a DOM.** A plugin's `setup` runs once an editor is mounted, so it may touch `document`, and `install` has to answer the same in plain Node and under jsdom. So `setup` is a row of its own, `unchecked` where there's no DOM.
 - **Every wait is bounded.** A check that runs in CI can't hang, so a call that outlasts `timeout` fails its row.
 - **A new check, or one made stricter, is a break.** It lands in a minor, or in a patch as `advisory` where it stops document corruption (`docs/guide/plugin-guide.md` § What is stable, what is not).
-
-**A `setup` plugin's recognizer has its own harness.** An inline recognizer carries no descriptor to hang a row on, so its equivalent is the inline conformance kit on `@voithos-labs/aragonite/testing` ([the testing guide](../guide/plugin-testing.md#the-inline-checkup-runinlinekindconformance) covers its cells). Its four declared cells are required declarations rather than optional ones, like the container kit's `terminatorCollision`, because each failure is invisible to a byte round-trip and an optional cell gets left out by exactly the recognizers that need it. Fixtures are required, an unclaimed one fails rather than skips, and an excuse the kit can falsify, it falsifies.
 
 ### The matrix
 

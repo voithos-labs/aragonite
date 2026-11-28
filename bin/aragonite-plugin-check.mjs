@@ -1,18 +1,13 @@
 #!/usr/bin/env node
 // Runs a plugin package's published conformance suite (its `./conformance` export) the way a plugin
-// listing checks it: `aragonite-plugin-check [package | dir] [--json file]`. A suite holding a
-// plugin value runs through `check`, one listing `setup` plugins through the old kits. Both are
-// this copy of the editor's, the one an install shares with the plugin.
+// listing checks it: `aragonite-plugin-check [package | dir] [--json file]`. The suite holds a
+// plugin value, which runs through `check`: this copy of the editor's, the one an install shares
+// with the plugin.
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import {
-	check,
-	configureEditorEnv,
-	isCheckFailure,
-	runPluginConformance
-} from '@voithos-labs/aragonite/testing';
+import { check, configureEditorEnv, isCheckFailure } from '@voithos-labs/aragonite/testing';
 
 /**
  * @typedef {{ of: string, subject: string, check: string, status: string, detail: string }} Row
@@ -28,20 +23,14 @@ import {
  */
 export function suiteProblem(value) {
 	if (typeof value !== 'object' || value === null) return 'its default export is not an object';
-	if ('plugin' in value) {
-		const { plugin } = /** @type {{ plugin?: { name?: unknown } }} */ (value);
-		// Every function has a name; only a plugin value carries its version beside it.
-		return typeof plugin === 'function' &&
-			typeof plugin.name === 'string' &&
-			'version' in plugin &&
-			typeof plugin.version === 'string'
-			? null
-			: 'its default export holds no plugin value';
-	}
-	const { plugins } = /** @type {{ plugins?: unknown }} */ (value);
-	if (!Array.isArray(plugins) || plugins.length === 0) return 'its default export lists no plugins';
-	const unnamed = plugins.filter((plugin) => typeof plugin?.name !== 'string');
-	return unnamed.length > 0 ? 'a plugin in its default export has no name' : null;
+	const { plugin } = /** @type {{ plugin?: { name?: unknown } }} */ (value);
+	// Every function has a name; only a plugin value carries its version beside it.
+	return typeof plugin === 'function' &&
+		typeof plugin.name === 'string' &&
+		'version' in plugin &&
+		typeof plugin.version === 'string'
+		? null
+		: 'its default export holds no plugin value';
 }
 
 /**
@@ -65,31 +54,21 @@ export function rowLines(rows) {
 }
 
 /**
- * Runs a suite of either shape: `{ plugin, options?, excuse? }` through `check`, and the old
- * `{ plugins, containers?, inline? }` through `runPluginConformance`.
+ * Runs a suite, `{ plugin, options?, excuse? }`, through `check`.
  * @param {any} suite
  * @returns {Promise<Outcome>}
  */
 export async function runSuite(suite) {
-	if ('plugin' in suite) {
-		try {
-			const { rows, warnings } = await check(suite.plugin, {
-				options: suite.options,
-				excuse: suite.excuse
-			});
-			return { result: 'pass', rows: [...rows], warnings: [...warnings], message: null };
-		} catch (error) {
-			if (!isCheckFailure(error)) throw error;
-			const { rows, warnings } = error.report;
-			return { result: 'fail', rows: [...rows], warnings: [...warnings], message: error.message };
-		}
-	}
 	try {
-		const { rows } = await runPluginConformance(suite);
-		return { result: 'pass', rows, warnings: [], message: null };
+		const { rows, warnings } = await check(suite.plugin, {
+			options: suite.options,
+			excuse: suite.excuse
+		});
+		return { result: 'pass', rows: [...rows], warnings: [...warnings], message: null };
 	} catch (error) {
-		const { rows = [], warnings = [], message } = /** @type {any} */ (error);
-		return { result: 'fail', rows, warnings, message };
+		if (!isCheckFailure(error)) throw error;
+		const { rows, warnings } = error.report;
+		return { result: 'fail', rows: [...rows], warnings: [...warnings], message: error.message };
 	}
 }
 

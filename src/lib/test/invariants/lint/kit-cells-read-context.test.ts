@@ -12,7 +12,6 @@ import { SOURCE_DIR } from './source-paths';
 /** The files that may name a default read, each with why. */
 const ALLOWED: Record<string, string> = {
 	'check-context.ts': 'builds the context every cell reads through',
-	'plugin-conformance.ts': 'the legacy door, which checks the page-wide registry by design',
 	'headless-actions.ts': 'defines the headless actions; a cell gets them from the context',
 	'kit-reading.ts': 'defines the default reading the context replaces',
 	'parse-convergence.ts': 'defines the convergence check, which reads with the grammar it is given'

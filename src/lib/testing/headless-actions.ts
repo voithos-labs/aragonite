@@ -1,5 +1,5 @@
 /**
- * The one headless `EditorActionsDeps` builder, behind the published conformance kits and the
+ * The one headless `EditorActionsDeps` builder, behind `check`'s block and container cells and the
  * in-repo test harness alike. Nothing here may import a test runner, since an author's own suite
  * imports this subpath; a runner's mock enters through the `spy` option.
  */

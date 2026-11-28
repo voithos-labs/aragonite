@@ -1,6 +1,6 @@
 // The plugin-testing API, published at the `@voithos-labs/aragonite/testing` subpath. For test
-// processes only, and nothing here may import a test runner: the kits run inside an author's
-// own case, so failures come back as plain `Error`s.
+// processes only, and nothing here may import a test runner: `check` runs inside an author's own
+// case, so failures come back as plain `Error`s.
 
 import { createEditorActivation } from './schema/plugin-activation';
 import {
@@ -58,34 +58,8 @@ export function rewritePaste(text: string, plugins: PluginsProp | undefined): st
 	}
 }
 
-// ── Kits for setup plugins ───────────────────────────────────────────────────
-// The kits for `setup` plugins and the reset of their process-wide registries. Nothing joins
-// this section: a plugin value goes through `check`.
+// ── Reset for setup plugins ──────────────────────────────────────────────────
+// The reset of `setup` plugins' process-wide registries. Nothing joins this section: a plugin
+// value goes through `check`.
 
 export { resetPluginPlatformForTests } from './testing/platform-reset';
-export {
-	runContainerConformance,
-	runInlineKindConformance,
-	runKindConformance,
-	runPluginConformance
-} from './testing/plugin-conformance';
-export type { PluginConformanceReport, PluginConformanceSuite } from './testing/plugin-conformance';
-export type { CellReport, CellStatus, ConformanceCoverage } from './testing/conformance-core';
-export type {
-	ConformanceCell,
-	ContainerConformanceProfile,
-	ContainerConformanceReport,
-	LocalIndexFixture
-} from './testing/container-conformance';
-export type {
-	KindCell,
-	KindCellCheck,
-	KindCellContext,
-	KindConformanceProfile,
-	KindConformanceReport
-} from './testing/kind-conformance';
-export type {
-	InlineConformanceCell,
-	InlineConformanceProfile,
-	InlineConformanceReport
-} from './testing/inline-conformance';

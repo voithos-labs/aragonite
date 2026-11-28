@@ -73,8 +73,8 @@ export interface InlineWidgetComponentProps {
 	isActivationClick: (click: ClickInput) => boolean;
 }
 
-/** The closed vocabularies as values, so the published conformance kit checks a registration
- *  against the type's own members rather than a copy that ages out of step with it. */
+/** The closed vocabularies as values, so `check` reads a policy against the type's own members
+ *  rather than a copy that ages out of step with it. */
 export const DELETE_GRANULARITIES = ['atomic', 'select-then-delete'] as const;
 export const ON_EDGE_POLICIES = ['select', 'step-over'] as const;
 

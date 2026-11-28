@@ -1,10 +1,9 @@
 /**
- * What each conformance cell holds a plugin to, in one sentence, with the plugin-testing guide's
- * section that explains it. Every kit's failure message names the broken contract from here.
+ * What each block and container cell holds a block to, in one sentence, with the plugin-testing
+ * guide's section that explains it. A failed cell's message names the broken contract from here.
  */
 
 import type { ConformanceCell } from './container-conformance';
-import type { InlineConformanceCell } from './inline-conformance';
 import type { KindCell } from './kind-conformance';
 
 export interface CellContract {
@@ -13,9 +12,8 @@ export interface CellContract {
 	anchor: string;
 }
 
-const KIND = 'the-kind-checkup-runkindconformance';
-const CONTAINER = 'the-container-checkup-runcontainerconformance';
-const INLINE = 'the-inline-checkup-runinlinekindconformance';
+const KIND = 'checking-a-plugin-value-check';
+const CONTAINER = KIND;
 
 export const KIND_CELL_CONTRACTS: Record<KindCell, CellContract> = {
 	roundTrip: { promise: 'your fixture serializes back to its exact bytes', anchor: KIND },
@@ -68,25 +66,6 @@ export const CONTAINER_CELL_CONTRACTS: Record<ConformanceCell | 'coverageFloor',
 	declarations: {
 		promise: 'your container declarations match what your parse and rebuild do',
 		anchor: CONTAINER
-	}
-};
-
-export const INLINE_CELL_CONTRACTS: Record<InlineConformanceCell, CellContract> = {
-	claims: { promise: 'your recognizer claims every fixture you gave it', anchor: INLINE },
-	roundTrip: {
-		promise: 'your syntax, beside any other, serializes back to its exact bytes',
-		anchor: INLINE
-	},
-	overlapDecline: { promise: 'you decline syntax the editor itself owns', anchor: INLINE },
-	widget: { promise: 'your widget is one unit over exactly its bytes', anchor: INLINE },
-	editingPolicy: {
-		promise: 'your widget declares an editing policy the editor reads',
-		anchor: INLINE
-	},
-	imageClaim: { promise: 'a recognizer building images can rewrite them', anchor: INLINE },
-	registration: {
-		promise: 'your recognizer is registered the way your profile says',
-		anchor: INLINE
 	}
 };
 

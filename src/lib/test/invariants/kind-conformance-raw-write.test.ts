@@ -13,8 +13,11 @@ import {
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { fencedCodeWrite } from '#lib/schema/fenced-code-raw.js';
 import type { WriteRule } from '#lib/schema/block-kind-descriptor.js';
-import { runKindConformance, type KindConformanceReport } from '#lib/testing.js';
-import { checkLeafRawWrite } from '#lib/testing/kind-conformance.js';
+import {
+	checkLeafRawWrite,
+	runKindCells,
+	type KindConformanceReport
+} from '#lib/testing/kind-conformance.js';
 import { registerMathBlock, MATH_BLOCK, MATH_FENCE } from '#lib/test/harness/registered-math.js';
 import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
@@ -36,18 +39,18 @@ describe('kind conformance: the raw-write cell', () => {
 		() => declaredPluginKind(MATH_FENCE),
 		() => MERMAID as PluginBlockKind
 	])('asserts for a declaring kind (%#)', async (kindOf) => {
-		const report = await runKindConformance(kindOf());
+		const report = await runKindCells(defaultCheckContext, kindOf());
 		expect(rawWriteStatus(report)).toBe('asserted');
 	});
 
 	it('asserts the closer cut for a kind that declares no rule', async () => {
-		const report = await runKindConformance('paragraph');
+		const report = await runKindCells(defaultCheckContext, 'paragraph');
 		expect(rawWriteStatus(report)).toBe('asserted');
 	});
 
 	// A declarer the kit has no fixture to write over is recorded, never reported green.
 	it('is boundary for a declaring kind with no top-level fixture', async () => {
-		const report = await runKindConformance('tableCell');
+		const report = await runKindCells(defaultCheckContext, 'tableCell');
 		expect(rawWriteStatus(report)).toBe('boundary');
 	});
 });
@@ -84,7 +87,7 @@ function registerRulelessFence(): AnyBlockKind {
 describe('kind conformance: the raw-write cell fails a kind that needs a rule and has none', () => {
 	it('fails a fenced kind whose closing line cut swallows the next block', async () => {
 		const kind = registerRulelessFence();
-		await expect(runKindConformance(kind)).rejects.toThrow(
+		await expect(runKindCells(defaultCheckContext, kind)).rejects.toThrow(
 			/rawWrite: .*the closing line cut .*swallows the next block/
 		);
 	});

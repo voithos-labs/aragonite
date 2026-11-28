@@ -139,9 +139,9 @@ describe('plugin-testing § Verifying your plugin names every aragonite/testing 
 	it('finds the section, and the callables without their type exports', () => {
 		expect(section, `${TESTING_DOC} has no "${TESTING_HEADING.trim()}" heading`).not.toBe('');
 		expect(exportNames).toContain('resetPluginPlatformForTests');
-		expect(exportNames).toContain('runKindConformance');
+		expect(exportNames).toContain('check');
 		// A type export is not a callable and carries no documentation duty here.
-		expect(exportNames).not.toContain('KindConformanceReport');
+		expect(exportNames).not.toContain('CheckReport');
 	});
 
 	it('names every callable an author imports from the subpath', () => {

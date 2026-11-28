@@ -6,11 +6,17 @@
  * written in the plugin's syntax, a class, a mark, a pair.
  */
 
-import type { AnyInlineKind, InlineNode } from '../core/nodes';
+import type { AnyInlineKind, ImageFields, InlineNode } from '../core/nodes';
 import { walkBlocks } from '../core/paths';
 import { serialize } from '../core/serializer';
 import { isBuiltinInlineKind } from '../core/nodes';
-import { getInlineWidgetEditing, isInlineWidget } from '../core/inline/inline-widgets';
+import {
+	getInlineWidgetEditing,
+	isInlineWidget,
+	DELETE_GRANULARITIES,
+	ON_EDGE_POLICIES,
+	type InlineWidgetEditingPolicy
+} from '../core/inline/inline-widgets';
 import { getInlineConstructPolicy, getInlineMarkPolicy } from '../schema/inline-construct-policy';
 import type { InstalledInline } from '../schema/inline-type';
 import type { Contribution } from '../schema/plugin-unit';
@@ -18,12 +24,6 @@ import type { Block } from '../schema/doc-view';
 import type { InlineCheck } from './check-names';
 import type { CheckContext, PluginCheckRun } from './check-context';
 import { assert, assertIs, show } from './conformance-core';
-import {
-	assertLineRoundTrips,
-	assertPolicyVocabulary,
-	assertSelfDelimiting,
-	imageFieldsOf
-} from './inline-conformance';
 
 /** One listed construct: an inline's or a mark's name, or a marker pair's, with what it reads as. */
 export interface InlineSubject {
@@ -450,4 +450,140 @@ function checkPairSides(
 	}
 	assert(problems.length === 0, problems.join('; '));
 	return key ? 'each side reads alone, and both sides read one key' : 'each side reads alone';
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                Claim helpers                               */
+/* -------------------------------------------------------------------------- */
+
+/** `line`, a line holding a claim, beside each neighbour: it reads back to its bytes and its scan
+ *  tiles, in full and cut short. Answers how many sources it read. */
+function assertLineRoundTrips(
+	context: CheckContext,
+	line: string,
+	trigger: string,
+	prefix: string
+): number {
+	const sources = interleavings(line, trigger);
+	for (const source of sources) {
+		const withEnding = `${source}\n`;
+		assertIs(
+			serialize(context.parse(withEnding)),
+			withEnding,
+			`serialize(context.parse(source)) round-trips ${JSON.stringify(withEnding)}`
+		);
+		assertScanTiles(context, source, source.length);
+
+		// A scan range short of the raw (a heading's excluded `#` run) catches a terminator
+		// search with no `end` bound; two cut points vary where the boundary falls.
+		assertScanTiles(context, source + line, source.length);
+		assertScanTiles(context, source + line, source.length + openerWidth(line, prefix));
+	}
+	return sources.length;
+}
+
+/**
+ * The neighbours a handler's `end` arithmetic tends to get wrong: a construct starting where the
+ * claim ended, the handler's own trigger on either edge, a wrapper competing for the bytes.
+ */
+function interleavings(fixture: string, trigger: string): string[] {
+	return [
+		fixture,
+		`before ${fixture} after`,
+		`${fixture} ${fixture}`,
+		`${fixture}${fixture}`,
+		`*${fixture}*`,
+		`\`${fixture}\``,
+		`[${fixture}](https://example.com)`,
+		`> ${fixture}`,
+		`${trigger}${fixture}`,
+		`${fixture}${trigger}`
+	];
+}
+
+/** How far into `fixture` its own opener ends; a scan range cut there strands a prefix whose
+ *  closer is out of range, as a heading's excluded `#` run does. */
+function openerWidth(fixture: string, prefix: string): number {
+	const at = fixture.indexOf(prefix);
+	return at < 0 ? prefix.length : at + prefix.length;
+}
+
+/** Round-trip never sees a handler, so check the scanner's contract: the nodes tile `[0, end)`
+ *  with no gap or overlap and their slices reassemble the bytes. */
+function assertScanTiles(context: CheckContext, raw: string, end: number): void {
+	const nodes = context.parseInline(raw, 0, end);
+	let cursor = 0;
+	for (const node of nodes) {
+		assertIs(
+			node.start,
+			cursor,
+			`the scan of ${JSON.stringify(raw.slice(0, end))} tiles without a gap or overlap at ${cursor}`
+		);
+		cursor = node.end;
+	}
+	assertIs(cursor, end, `the scan of ${JSON.stringify(raw.slice(0, end))} covers its whole range`);
+	assertIs(
+		nodes.map((n) => raw.slice(n.start, n.end)).join(''),
+		raw.slice(0, end),
+		`the scanned spans of ${JSON.stringify(raw.slice(0, end))} reassemble its bytes`
+	);
+}
+
+/** The claimed bytes must re-form on their own: `data-source-*` hands exactly this slice to the
+ *  clipboard and a source view, where a context-dependent slice pastes back broken. */
+function assertSelfDelimiting(
+	context: CheckContext,
+	fixture: string,
+	node: InlineNode,
+	kind: AnyInlineKind
+): void {
+	const slice = fixture.slice(node.start, node.end);
+	const alone = context.parseInline(slice, 0, slice.length);
+	const first = alone[0];
+	assert(
+		first !== undefined && first.kind === kind && first.start === 0 && first.end === slice.length,
+		`the claimed slice ${JSON.stringify(slice)} re-forms as a whole "${kind}" on its own — ` +
+			`the bytes data-source-* hands the clipboard and the reveal`
+	);
+}
+
+function assertPolicyVocabulary(policy: InlineWidgetEditingPolicy, kind: AnyInlineKind): void {
+	if (policy.revealSource !== undefined) {
+		assertIs(typeof policy.revealSource, 'boolean', `"${kind}" revealSource is a boolean`);
+	}
+	if (policy.deleteGranularity !== undefined) {
+		assert(
+			DELETE_GRANULARITIES.includes(policy.deleteGranularity),
+			`"${kind}" deleteGranularity is one of ${DELETE_GRANULARITIES.join(' | ')}`
+		);
+	}
+	if (policy.onEdge !== undefined) {
+		assert(
+			ON_EDGE_POLICIES.includes(policy.onEdge),
+			`"${kind}" onEdge is one of ${ON_EDGE_POLICIES.join(' | ')}`
+		);
+	}
+	if (policy.onSelectedKey !== undefined) {
+		assertIs(typeof policy.onSelectedKey, 'function', `"${kind}" onSelectedKey is callable`);
+	}
+	if (policy.claimsActivationClick !== undefined) {
+		assertIs(
+			typeof policy.claimsActivationClick,
+			'boolean',
+			`"${kind}" claimsActivationClick is a boolean`
+		);
+	}
+}
+
+/** What an image edit hands a writer: the fields the scan read out of `node`, unedited. */
+function imageFieldsOf(node: InlineNode): ImageFields {
+	return {
+		alt: node.alt ?? '',
+		url: node.url ?? '',
+		...(node.title !== undefined ? { title: node.title } : {}),
+		...(node.label !== undefined ? { label: node.label } : {}),
+		...(node.width !== undefined ? { width: node.width } : {}),
+		...(node.height !== undefined ? { height: node.height } : {}),
+		...(node.crop !== undefined ? { crop: node.crop } : {})
+	};
 }

@@ -1,8 +1,7 @@
 /**
- * The container conformance kit, published at `@voithos-labs/aragonite/testing`. Register your
- * kind, then run the kit with fixtures and a coverage table saying, per invariant, whether the cell
- * asserts or is excused; a thin excuse fails the run. What each cell expects:
- * `docs/guide/plugin-testing.md` § The container checkup.
+ * The container cells: what `check` runs over a maker's container, on fixtures derived from its
+ * sample, and what the built-in sweep runs over each built-in container with a hand-written
+ * profile saying, per invariant, whether the cell asserts or is excused.
  */
 
 import type { ContainerEditActions, FocusActions } from '../action-contracts';
@@ -31,7 +30,6 @@ import {
 import type { EditEvent } from '../editor-events';
 import { isDirectiveKind } from '../core/directive/registry';
 import { unfinishedReadings, waitingReading } from '../schema/block-openers';
-import { cellFailure, CONTAINER_CELL_CONTRACTS } from './cell-contracts';
 import type { CheckContext } from './check-context';
 import {
 	isGridDescriptor,
@@ -59,11 +57,9 @@ import {
 	findFirstOfKind,
 	nodeAtPath,
 	pathPassesThroughKind,
-	runCells,
 	subjectNode,
 	subjectPath,
 	type CellOutcome,
-	type CellReport,
 	type ConformanceCoverage,
 	type KitCell
 } from './conformance-core';
@@ -134,11 +130,6 @@ export type ConformanceCell =
 	| 'copyMarkers'
 	| 'declarations';
 
-export interface ContainerConformanceReport {
-	kind: AnyBlockKind;
-	cells: CellReport<ConformanceCell>[];
-}
-
 // ── Cell manifest ────────────────────────────────────────────────────────────
 
 export interface ContainerCellContext {
@@ -149,8 +140,8 @@ export interface ContainerCellContext {
 	sample?: string;
 }
 
-/** The kit's cells as data, so {@link runContainerConformance} and the built-in sweep run the
- *  same set; `titleRow`, `openerLine` and `declarations` declare no coverage and always run. */
+/** The cells as data, so `check` and the built-in sweep run the same set; `titleRow`,
+ *  `openerLine` and `declarations` declare no coverage and always run. */
 export const CONTAINER_CONFORMANCE_CELLS: readonly KitCell<
 	ConformanceCell,
 	ContainerCellContext
@@ -227,38 +218,6 @@ export function assertProfileCoverageFloor(
 			`wholeProfileExemption with the reason the kind is covered elsewhere, or assert a cell`
 	);
 	assertReasonDocumented(profile.wholeProfileExemption, `${kind} wholeProfileExemption`);
-}
-
-// ── Runner ───────────────────────────────────────────────────────────────────
-
-/**
- * Run every conformance cell for `kind`. Resolves with the coverage report, or throws an
- * `Error` naming every failed cell.
- */
-export async function runContainerCells(
-	context: CheckContext,
-	kind: AnyBlockKind,
-	profile: ContainerConformanceProfile
-): Promise<ContainerConformanceReport> {
-	const earlier: string[] = [];
-	try {
-		assertProfileCoverageFloor(kind, profile);
-	} catch (error) {
-		const floor = CONTAINER_CELL_CONTRACTS.coverageFloor;
-		earlier.push(cellFailure('coverageFloor', (error as Error).message, floor));
-	}
-	const cells = await runCells(
-		CONTAINER_CONFORMANCE_CELLS,
-		// A published profile never supplies drivers: no published API can perform their ops.
-		{ context, kind, profile: { ...profile, drivers: undefined } },
-		{
-			subject: kind,
-			heading: `container conformance failed for "${kind}"`,
-			contracts: CONTAINER_CELL_CONTRACTS
-		},
-		earlier
-	);
-	return { kind, cells };
 }
 
 // ── (a) local-index addressing ───────────────────────────────────────────────

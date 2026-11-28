@@ -37,7 +37,7 @@ describe('aragonite-plugin-check exit codes', () => {
 			'export default { plugin: function made() {} };',
 			/holds no plugin value/
 		],
-		['lists no plugins', 'export default { plugins: [] };', /lists no plugins/]
+		['lists setup plugins', 'export default { plugins: [] };', /holds no plugin value/]
 	])('exits 2 for a package that %s', async (_name, suite, said) => {
 		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 		expect(await main([packageOf('exit-two', suite)], process.cwd())).toBe(2);
@@ -47,7 +47,10 @@ describe('aragonite-plugin-check exit codes', () => {
 	it('exits 1 for a suite that fails, and writes the rows it failed on', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		vi.spyOn(console, 'log').mockImplementation(() => {});
-		const dir = packageOf('exit-one', "export default { plugins: [{ name: 'no-setup' }] };");
+		// A function shaped like a plugin value, which `check` refuses once it runs.
+		const fake =
+			"export default { plugin: Object.assign(function fake() {}, { version: '1.0.0' }) };";
+		const dir = packageOf('exit-one', fake);
 		const json = path.join(dir, 'result.json');
 		expect(await main([dir, '--json', json], process.cwd())).toBe(1);
 		const result = JSON.parse(readFileSync(json, 'utf8'));

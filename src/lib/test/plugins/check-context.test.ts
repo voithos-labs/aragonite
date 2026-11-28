@@ -6,9 +6,8 @@ import { definePlugin, inline, lineBlock } from '#lib/plugin.js';
 import type { AnyBlockKind, AnyInlineKind } from '#lib/core/nodes.js';
 import { defaultCheckContext, pluginCheckContext } from '#lib/testing/check-context.js';
 import { runKindCells } from '#lib/testing/kind-conformance.js';
-import { runInlineCells, type InlineConformanceProfile } from '#lib/testing/inline-conformance.js';
-
-const NO_WIDGET = 'the construct draws its bytes with a class, so it has no widget';
+import { inlineOutcomes, inlineSubjects } from '#lib/testing/inline-check.js';
+import type { PluginCheckRun } from '#lib/testing/check-context.js';
 
 function installed() {
 	const memo = lineBlock({
@@ -36,18 +35,15 @@ function installed() {
 	const problems: unknown[] = [];
 	const held = pluginCheckContext([plugin], ({ cause }) => problems.push(cause));
 	expect(problems).toEqual([]);
-	return { ...held, memo: memo.name as AnyBlockKind, tag: tag.name as AnyInlineKind };
+	const memoKind = memo.name as AnyBlockKind;
+	return { ...held, memo: memoKind, tag: tag.name as AnyInlineKind, listed: [tag] };
 }
 
-const tagProfile = (kind: AnyInlineKind): InlineConformanceProfile => ({
-	trigger: '#',
-	kind,
-	fixtures: ['a #tag here'],
-	overlapDecline: { mode: 'exempt', reason: 'no built-in construct starts with this character' },
-	widget: { mode: 'exempt', reason: NO_WIDGET },
-	editingPolicy: { mode: 'exempt', reason: NO_WIDGET },
-	imageClaim: { mode: 'exempt', reason: 'the construct builds only its own inline kind' }
-});
+/** What the `claims` check answers for the listed inline, read through `run`'s context. */
+function claimsUnder(run: PluginCheckRun, held: ReturnType<typeof installed>) {
+	const [subject] = inlineSubjects(held.listed, held.inlines);
+	return inlineOutcomes(run, subject).find(([check]) => check === 'claims')?.[1].status;
+}
 
 let release = (): void => {};
 afterEach(() => release());
@@ -84,13 +80,10 @@ describe('a conformance cell reads through its context', () => {
 		expect(held.context.grammar.inlines?.().get(held.tag)?.samples).toEqual(['a #tag here']);
 	});
 
-	it('checks a plugin value inline under its own grammar, and finds none under the default', async () => {
+	it('checks a plugin value inline under its own grammar, and finds none under the default', () => {
 		const held = installed();
 		release = held.release;
-		const report = await runInlineCells(held.context, tagProfile(held.tag));
-		expect(report.cells.find((cell) => cell.cell === 'claims')?.status).toBe('asserted');
-		await expect(runInlineCells(defaultCheckContext, tagProfile(held.tag))).rejects.toThrow(
-			/no rung is registered on "#"/
-		);
+		expect(claimsUnder(held, held)).toBe('passed');
+		expect(claimsUnder({ ...held, context: defaultCheckContext }, held)).toBe('failed');
 	});
 });
