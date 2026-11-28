@@ -12,3 +12,6 @@ The handle carries `getSelection`, `setSelection`, `getRects` and `placeCaretAtP
 
 - A range across two lines of one paragraph: `rangeRects` and `boxesOf` give a box per line, the same boxes
 - A point past a line's end and a point in the gap between two paragraphs: the two calls land the caret on the same byte
+- Over a range from one paragraph into the next: `run('format.toggleStrong')` writes the bytes `runCommand` wrote
+- A point over an inline image: `placeCaretAtPoint` and `select(view.posAt(point))` land the caret on the same byte
+- A block far below the mounted range: `getRects().scrollTo` and `view.reveal` both answer true and leave it at the same height on screen, and `navigateTo` at an offset lands the caret on the byte `view.reveal` then `select` does

@@ -782,6 +782,34 @@ export function installTestProbes({
 				const placed = at !== null && (await editor.select(at));
 				await tick();
 				return { at, placed, head: editor.selection?.head ?? null };
+			},
+			run: async (id: string, old: boolean) => {
+				const ran = old ? editor.runCommand(id) : editor.run(id);
+				await tick();
+				return { ran, source: editor.getSource() };
+			},
+			// Where a scroll to `path` leaves its block: in view, and its top against the root's.
+			scrollTo: async (path: number[], old: boolean) => {
+				const block = blockAtPath(editor.doc.blocks, path)!;
+				const done = old ? await editor.getRects().scrollTo(path) : await editor.view.reveal(block);
+				await tick();
+				const box = editor.view.boxOf(blockAtPath(editor.doc.blocks, path)!);
+				return { done, top: box && Math.round(box.top) + 0 };
+			},
+			navigate: async (path: number[], offset: number, old: boolean) => {
+				const block = blockAtPath(editor.doc.blocks, path)!;
+				const done = old
+					? await editor.getRects().navigateTo(path, offset)
+					: (await editor.view.reveal(block)) && (await editor.select(block.byteAt(offset)));
+				await tick();
+				const sel = editor.selection;
+				const box = editor.view.boxOf(blockAtPath(editor.doc.blocks, path)!);
+				return {
+					done,
+					head: sel?.head ?? null,
+					focused: editor.element.contains(document.activeElement),
+					top: box && Math.round(box.top) + 0
+				};
 			}
 		},
 		// ── The view probe (drives `editor.view` from e2e) ──────────────────

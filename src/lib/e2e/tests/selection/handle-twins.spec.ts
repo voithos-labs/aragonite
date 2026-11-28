@@ -131,4 +131,79 @@ test.describe('the handle twins', () => {
 			expect(selected, name).toBe(placed);
 		}
 	});
+	test('run and runCommand write the same bytes over a range across two paragraphs', async ({
+		page
+	}) => {
+		const bytes: string[] = [];
+		for (const old of [true, false]) {
+			await editor.loadContent(PROSE);
+			await editor.clickBlockAtPath([0], 6);
+			await editor.shiftClickBlock([1], 6);
+			await editor.waitForRenderFlush();
+			const r = await twins<{ ran: boolean; source: string }>(
+				page,
+				'run',
+				'format.toggleStrong',
+				old
+			);
+			expect(r.ran).toBe(true);
+			bytes.push(r.source);
+		}
+		expect(bytes[0]).not.toBe(PROSE);
+		expect(bytes[1]).toBe(bytes[0]);
+	});
+
+	test('placeCaretAtPoint and select at posAt agree over an inline image', async ({ page }) => {
+		await editor.loadContent(
+			'words before ![pic](missing.png) and after\n\nthird, where the caret parks\n'
+		);
+		await editor.waitForRenderFlush();
+		const box = await page
+			.locator('[data-block-path="[0]"] [data-inline-widget]')
+			.first()
+			.boundingBox();
+		expect(box).not.toBeNull();
+		const read = async (method: string) => {
+			const park = await pointAtRaw(page, [1], 5);
+			await page.mouse.click(park.x, park.y);
+			await editor.waitForRenderFlush();
+			return twins<{ head: number | null }>(
+				page,
+				method,
+				box!.x + box!.width / 2,
+				box!.y + box!.height / 2
+			);
+		};
+		const placed = await read('placeCaretAtPoint');
+		const selected = await read('selectPosAt');
+		expect(placed.head).not.toBeNull();
+		expect(selected.head).toBe(placed.head);
+	});
+
+	const FAR = `${Array.from({ length: 300 }, (_, i) => `paragraph ${i} of the far document`).join('\n\n')}\n`;
+
+	test('scrollTo and view.reveal leave a far block at one place', async ({ page }) => {
+		const reads = [];
+		for (const old of [true, false]) {
+			await editor.loadContent(FAR);
+			await editor.waitForRenderFlush();
+			reads.push(await twins<{ done: boolean; top: number | null }>(page, 'scrollTo', [250], old));
+		}
+		expect(reads[0].done).toBe(true);
+		expect(reads[0].top).not.toBeNull();
+		expect(reads[1]).toEqual(reads[0]);
+	});
+
+	test('navigateTo and reveal then select land the caret on one byte of a far block', async ({
+		page
+	}) => {
+		const reads = [];
+		for (const old of [true, false]) {
+			await editor.loadContent(FAR);
+			await editor.waitForRenderFlush();
+			reads.push(await twins(page, 'navigate', [250], 4, old));
+		}
+		expect(reads[0]).toMatchObject({ done: true, focused: true });
+		expect(reads[1]).toEqual(reads[0]);
+	});
 });
