@@ -1,19 +1,17 @@
 // `@@ ` pins and `%% ` notes, one-line block types whose keys run over a selection in both ways a
 // placed command can: Mod+Shift+K on each selected pin, Mod+Shift+Enter and Enter after the
-// selection's removal where its text would land, and a note's Enter on each selected note. Each
-// command rewrites its block's marker (`@!`, `@#`, `@=`, `%!`), so where it ran shows in the bytes.
+// selection's removal where its text would land, and a note's Enter on each selected note. Each run
+// appends its mark (`!`, `#`, `=`) to its block's line, so where it ran, and how often, shows.
 import { command, definePlugin, lineBlock, type Block } from '#lib/plugin.js';
 
-function marking(id: string, marker: string, overRange: 'eachBlock' | 'afterRemoval') {
+function marking(id: string, mark: string, overRange: 'eachBlock' | 'afterRemoval') {
 	return command<Block<never>>({
 		id,
 		title: id,
 		overRange,
 		run(editor, block) {
-			void editor
-				.edit()
-				.replace({ from: block.from, to: block.from + 2 }, marker)
-				.commit();
+			const end = block.from + block.text.replace(/\r?\n$/, '').length;
+			void editor.edit().replace({ from: end, to: end }, mark).commit();
 		}
 	});
 }
@@ -26,9 +24,9 @@ const pin = lineBlock({
 	insert: { none: 'a harness block type' },
 	role: 'object',
 	chords: {
-		'Mod+Shift+K': marking('mark', '@!', 'eachBlock'),
-		'Mod+Shift+Enter': marking('stamp', '@#', 'afterRemoval'),
-		Enter: marking('enter', '@=', 'afterRemoval')
+		'Mod+Shift+K': marking('mark', '!', 'eachBlock'),
+		'Mod+Shift+Enter': marking('stamp', '#', 'afterRemoval'),
+		Enter: marking('enter', '=', 'afterRemoval')
 	}
 });
 
@@ -39,7 +37,7 @@ const note = lineBlock({
 	sample: '%% a note',
 	insert: { none: 'a harness block type' },
 	role: 'object',
-	chords: { Enter: marking('note-enter', '%!', 'eachBlock') }
+	chords: { Enter: marking('note-enter', '!', 'eachBlock') }
 });
 
 export const pinsPlugin = definePlugin({

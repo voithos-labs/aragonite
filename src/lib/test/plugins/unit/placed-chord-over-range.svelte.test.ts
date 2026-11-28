@@ -247,6 +247,24 @@ describe('a key two families bind over one selection', () => {
 		expect(editor.source()).toBe(DOC);
 	});
 
+	it("a built-in the key's own block binds runs there, though a selected type binds it per block", async () => {
+		const source = '@@ one\n\n- [ ] task\n';
+		const toggleOver = async (plugins: PluginsProp) => {
+			const editor = await mounted(source, plugins);
+			await select(editor, { anchor: at([0], 4), focus: at([1, 0, 0], 6) });
+			await pressAtFocus(editor, { key: 'Enter', ctrlKey: true });
+			const after = editor.source();
+			await destroyMountedEditors();
+			return after;
+		};
+		const ran: Ran = [];
+
+		const withType = await toggleOver([typesBinding('Mod+Enter', { pin: 'eachBlock' }, ran)]);
+
+		expect(ran).toEqual([]);
+		expect(withType).toBe(await toggleOver([typesBinding('Mod+Enter', {}, [])]));
+	});
+
 	it("the place's own Enter splits, though a selected type binds Enter per block", async () => {
 		const source = 'beta\n\n%% two\n';
 		const enterOver = async (plugins: PluginsProp) => {

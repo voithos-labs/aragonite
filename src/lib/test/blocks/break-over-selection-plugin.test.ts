@@ -4,7 +4,7 @@
 // Both ways to make one: `registerBlockCommand`'s `overSelection` and a value's `overRange`.
 // Miss-analysis: the in-block removal is a dispatch step, so a row on built-in commands alone
 // would pass with plugin commands skipping it; then a value command had no such option at all.
-import { describe, it, expect, afterEach, beforeAll } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll, beforeEach } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -35,10 +35,15 @@ const KIND = 'verse-leaf';
 /** The text of the block each run was on. */
 type Ran = string[];
 
+/** What `ctx.afterRemoval` said on each run of a `registerBlockCommand` handler. */
+let removals: boolean[] = [];
+beforeEach(() => void (removals = []));
+
 /** An `@@ ` line through `registerBlockCommand`: Mod+Shift+Enter asks for the removal. */
 function registeredVerse(ran: Ran): EditorPlugin {
 	const handler = (ctx: BlockCommandContext) => {
 		ran.push(ctx.node.raw);
+		removals.push(ctx.afterRemoval);
 		return true;
 	};
 	return definePlugin({
@@ -113,6 +118,7 @@ describe.each([
 
 		expect(editor.source()).toBe(twin);
 		expect(ran).toEqual([twin]);
+		if (pluginOf === registeredVerse) expect(removals).toEqual([true]);
 	});
 
 	it('bound without it: the key runs with the selection kept', async () => {
@@ -126,6 +132,7 @@ describe.each([
 
 		expect(editor.source()).toBe('@@ alpha\n');
 		expect(ran).toEqual(['@@ alpha\n']);
+		if (pluginOf === registeredVerse) expect(removals).toEqual([false]);
 	});
 });
 

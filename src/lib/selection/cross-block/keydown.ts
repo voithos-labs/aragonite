@@ -360,10 +360,23 @@ function readRangeKeyRole(e: KeyboardEvent, reads: RangeKeyReads): RangeKeyRole 
 	// the keymap binds runs its command, never types, as at a caret.
 	const bound = boundCommand(e, reads);
 	if (bound && runsAfterRemoval(bound, reads)) return 'command';
-	if (eachBlockCommands(e, reads).length > 0) return 'eachBlock';
+	if (eachBlockCommands(e, reads).length > 0) {
+		// A built-in the key's block or a container around it binds runs there, as at a caret.
+		const own = bound ?? containerBinding(e, reads);
+		if (!own || runsPerBlock(own, reads)) return 'eachBlock';
+	}
 	if (bound) return null;
 	// At its keydown, since beside a widget with no text node an engine sends no `beforeinput`.
-	return typesCharacter(e) && !containerBindsKey(e, reads) ? 'type' : null;
+	return typesCharacter(e) && !containerBinding(e, reads) ? 'type' : null;
+}
+
+/** Whether a block type's own key runs per block: a placed value command not asking for removal. */
+function runsPerBlock(
+	{ kind, command }: { kind: AnyBlockKind; command: AnyCommandId },
+	reads: RangeKeyReads
+): boolean {
+	const entry = reads.commands.activation.contributions?.placedAt(command, kind);
+	return !!entry && !removesFirst(entry);
 }
 
 // The commands a key runs on each selected block, read once for the claim and its run.
@@ -389,19 +402,23 @@ function eachBlockCommands(e: KeyboardEvent, reads: RangeKeyReads): readonly Con
 	return found;
 }
 
-/** Whether a container holding the range's focus binds the key: the block's container walk runs
- *  it after the block's own keys, as at a caret. */
-function containerBindsKey(e: KeyboardEvent, reads: RangeKeyReads): boolean {
+/** What the nearest container holding the range's focus binds the key to, if one does: the
+ *  block's container walk runs it after the block's own keys, as at a caret. */
+function containerBinding(
+	e: KeyboardEvent,
+	reads: RangeKeyReads
+): { kind: AnyBlockKind; command: AnyCommandId } | null {
 	const chord = eventToChord(e);
 	const focus = reads.selection.focus;
 	const overrides = reads.commands.keybindingOverrides();
-	if (!chord || !focus || !containerMayBind(chord, overrides)) return false;
+	if (!chord || !focus || !containerMayBind(chord, overrides)) return null;
 	const doc = reads.getDoc();
 	for (let depth = focus.path.length - 1; depth >= 1; depth--) {
 		const container = blockNodeAt(doc, focus.path.slice(0, depth));
-		if (container && resolveKindBinding(chord, container.kind, overrides)) return true;
+		const binding = container && resolveKindBinding(chord, container.kind, overrides);
+		if (binding) return { kind: container.kind, command: binding.command };
 	}
-	return false;
+	return null;
 }
 
 const HEADING = new Set<AnyCommandId>(['heading.cycle']);

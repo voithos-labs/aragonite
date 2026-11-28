@@ -46,12 +46,12 @@ test.describe("a block type's key over a selection", () => {
 		return editor.bridge.getSelection();
 	}
 
-	/** The bytes a letter typed over the same selection leaves, the letter taken out and the line it
-	 *  landed on given `marker`: where a command run after the removal writes. */
+	/** The bytes a letter typed over the same selection leaves, the letter taken out and `mark`
+	 *  added to the end of the line it landed on: where one run after the removal writes. */
 	async function typedTwin(
 		source: string,
 		select: () => Promise<unknown>,
-		marker: string
+		mark: string
 	): Promise<string> {
 		await editor.loadContent(source);
 		await select();
@@ -59,7 +59,7 @@ test.describe("a block type's key over a selection", () => {
 		await expect.poll(() => editor.bridge.getSource()).toContain('Q');
 		const lines = (await editor.bridge.getSource()).split('\n');
 		const at = lines.findIndex((line) => line.includes('Q'));
-		lines[at] = marker + lines[at].replace('Q', '').slice(2);
+		lines[at] = lines[at].replace('Q', '') + mark;
 		await editor.loadContent(source);
 		return lines.join('\n');
 	}
@@ -76,13 +76,13 @@ test.describe("a block type's key over a selection", () => {
 			page
 		}) => {
 			const selection = await selectFrom(from, down);
-			expect(selection.focus.path).toEqual(focus);
+			expect(selection!.focus.path).toEqual(focus);
 			const before = await editor.bridge.getSource();
 			await page.keyboard.press('ControlOrMeta+Shift+K');
 			await expect.poll(() => editor.bridge.getSource()).not.toBe(before);
 			const after = await editor.bridge.getSource();
 
-			expect(after.match(/@!/g)).toHaveLength(1);
+			expect(after.split('!')).toHaveLength(2);
 			expect(await editor.bridge.getSelection()).toEqual(selection);
 			await page.keyboard.press('ControlOrMeta+z');
 			await expect.poll(() => editor.bridge.getSource()).toBe(SEED);
@@ -94,20 +94,22 @@ test.describe("a block type's key over a selection", () => {
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.press('ControlOrMeta+Shift+K');
-		await expect.poll(() => editor.bridge.getSource()).toBe('@! one\n\nbeta\n\n@! two\n\ngamma\n');
+		await expect
+			.poll(() => editor.bridge.getSource())
+			.toBe('@@ one!\n\nbeta\n\n@@ two!\n\ngamma\n');
 		await page.keyboard.press('ControlOrMeta+z');
 		await expect.poll(() => editor.bridge.getSource()).toBe(SEED);
 	});
 
-	for (const [key, marker] of [
-		['ControlOrMeta+Shift+Enter', '@#'],
-		['Enter', '@=']
+	for (const [key, mark] of [
+		['ControlOrMeta+Shift+Enter', '#'],
+		['Enter', '=']
 	] as const) {
 		test(`${key} from inside a pin into the paragraph removes, then runs once in the pin`, async ({
 			page
 		}) => {
 			const select = () => selectFrom('Pin#0', [DOWN, DOWN, extendKey('lineEnd')]);
-			const twin = await typedTwin(SEED, select, marker);
+			const twin = await typedTwin(SEED, select, mark);
 			await select();
 
 			await page.keyboard.press(key);
@@ -127,7 +129,7 @@ test.describe("a block type's key over a selection", () => {
 			await page.keyboard.press('Shift+ArrowLeft');
 			await page.keyboard.press('Shift+ArrowLeft');
 		};
-		const twin = await typedTwin(SEED, select, '@#');
+		const twin = await typedTwin(SEED, select, '#');
 		await select();
 
 		await page.keyboard.press('ControlOrMeta+Shift+Enter');
@@ -154,7 +156,7 @@ test.describe("a block type's key over a selection", () => {
 		await editor.loadContent(source);
 		const selection = await selectFrom('Note#0', [DOWN, DOWN, extendKey('lineEnd')]);
 		await page.keyboard.press('Enter');
-		await expect.poll(() => editor.bridge.getSource()).toBe('%! one\n\nbeta\n');
+		await expect.poll(() => editor.bridge.getSource()).toBe('%% one!\n\nbeta\n');
 		expect(await editor.bridge.getSelection()).toEqual(selection);
 	});
 
@@ -163,9 +165,9 @@ test.describe("a block type's key over a selection", () => {
 	}) => {
 		const source = 'beta\n\n%% two\n';
 		await editor.loadContent(source);
-		expect((await selectFrom('beta', [shiftClick('Note#0')])).focus.path).toEqual([1]);
+		expect((await selectFrom('beta', [shiftClick('Note#0')]))!.focus.path).toEqual([1]);
 		await page.keyboard.press('Enter');
 		await expect.poll(() => editor.bridge.getSource()).not.toBe(source);
-		expect(await editor.bridge.getSource()).not.toContain('%!');
+		expect(await editor.bridge.getSource()).not.toContain('!');
 	});
 });
