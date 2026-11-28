@@ -195,7 +195,6 @@ The ones you probably won't:
 | `parseDirectiveAttributes` | if your info strings use the `[label]{#id .class key=value}` convention and you want them read into an object |
 | `serializeDirective` | writes a fence back out from its parts, if you build `:::name` text yourself |
 | `DIRECTIVE_BODY_WRAP` | how a `:::` body is wrapped in blank lines, for a parser of your own; `COLON_LINES` already says it |
-| `escalatedColonCount` | how many colons a fence needs to hold a given body; only if you build `:::name` text by hand |
 
 Plus the types: `DirectiveTier`, `DirectiveDefinition`, `ParsedDirective`, `DirectiveFence` and `DirectiveAttributes`.
 
