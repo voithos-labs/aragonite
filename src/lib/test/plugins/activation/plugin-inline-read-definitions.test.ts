@@ -107,7 +107,14 @@ describe('a reader held across a commit reads the definitions current at the cal
 describe('a drawing that reads other blocks redraws when only a definition changes', () => {
 	const DRAWINGS = [
 		['toc', '# See [docs][r]\n\n[[toc]]\n\n[q]: /x\n', '[q]', '[r]', '.toc-block-item'],
-		['footnotes', 'a [t [^x]][q] b [^y]\n\n[p]: /z\n', '[p]', '[q]', '.footnote-ref']
+		['footnotes', 'a [t [^x]][q] b [^y]\n\n[p]: /z\n', '[p]', '[q]', '.footnote-ref'],
+		[
+			'footnotes in a table cell',
+			'| a |\n| - |\n| [t [^x]][q] [^y] |\n\n[p]: /z\n',
+			'[p]',
+			'[q]',
+			'.footnote-ref'
+		]
 	] as const;
 	const ROUTES = {
 		'Replace All': (m: MountedEditor, from: string, to: string) => replaceText(m, from, to),

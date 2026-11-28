@@ -832,6 +832,7 @@
 		follow: starts.follow
 	});
 
+	const piecesVersion = () => (contentVersion.read(), signatureEpoch);
 	const paints = createPaintSources({
 		// Read again whenever `use` changes the list.
 		paints: () => (void pluginNames, contributions.paints),
@@ -843,7 +844,7 @@
 		rectsOf: (dec) => paintedMarkRects(dec, getBlockComponent),
 		report: reportPluginError,
 		keys: documentRead.keys,
-		contentVersion: contentVersion.read
+		piecesVersion
 	});
 	const paintSources = $derived(paints.list);
 	// The find bar's highlights come first while it's open.
@@ -1549,6 +1550,7 @@
 	setContext(EDITOR_DOC_KEY, {
 		doc: getDoc,
 		contentVersion: contentVersion.read,
+		piecesVersion,
 		reading,
 		bytes,
 		pluginEditor: pluginEditorLookup,

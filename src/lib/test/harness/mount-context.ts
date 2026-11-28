@@ -201,6 +201,7 @@ function stubbedDoc(emptyDoc: Document): EditorDoc {
 	return {
 		doc: () => emptyDoc,
 		contentVersion: () => ++version,
+		piecesVersion: () => version,
 		reading: fixtureReading(),
 		// Replaced below by one over the document a test hands in.
 		bytes: freshBytes(() => emptyDoc),

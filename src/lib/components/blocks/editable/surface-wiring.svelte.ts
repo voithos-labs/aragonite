@@ -109,9 +109,6 @@ export function wireSurfaceContexts(): SurfaceWiring {
 		bytes
 	} = doc;
 	const { placeholder } = policies;
-	// An answer reads other blocks' pieces, which change with a write or with the link definitions,
-	// and a write can refresh the definitions after its version was read.
-	const writtenOrRedefined = () => (doc.contentVersion(), reading.resolverEpoch);
 
 	const deps: SharedSurfaceDeps = {
 		selection,
@@ -155,7 +152,7 @@ export function wireSurfaceContexts(): SurfaceWiring {
 	const ownWidgets = (node: () => NodeView, path: () => readonly number[]): OwnWidgetContext => ({
 		editorFor: doc.scopedEditor,
 		byteAt: (offset) => services.read.blockOf(node(), path()).byteAt(offset),
-		keys: (depends, report) => heardWatch(services.read.keys(depends, report), writtenOrRedefined)
+		keys: (depends, report) => heardWatch(services.read.keys(depends, report), doc.piecesVersion)
 	});
 	return { deps, services, policies, doc, dispatchChord, resolveChord, ownWidgets };
 }

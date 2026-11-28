@@ -48,6 +48,26 @@ test.describe('plugin inline footnote references', () => {
 		expect(await capturedErrors(page)).toEqual([]);
 	});
 
+	test('renumbers after Replace All changes only a link definition elsewhere', async ({ page }) => {
+		const md = 'a [t [^x]][q] b [^y]\n\n[p]: /z\n';
+		await editor.loadContent(md);
+		await expect(refsInBlock(editor, 0)).toHaveCount(1);
+		await editor.clickBlock(0);
+		await page.keyboard.press('ControlOrMeta+h');
+		const replace = page.getByRole('textbox', { name: 'Replace' });
+		await replace.waitFor({ state: 'visible' });
+		await page.getByRole('textbox', { name: 'Find' }).click();
+		await page.keyboard.type('[p]');
+		await replace.fill('[q]');
+		await expect(page.locator('.search-count')).toHaveText(/1\s+of\s+1/);
+		await page.getByRole('button', { name: 'All', exact: true }).click();
+		await editor.bridge.waitForSourceContains('[q]: /z');
+		await editor.waitForRenderFlush();
+		// The paragraph's bytes never changed; a fresh mount of these bytes draws 1 and 2.
+		await expect(refsInBlock(editor, 0)).toHaveText(['1', '2']);
+		expect(await capturedErrors(page)).toEqual([]);
+	});
+
 	test('a reference typed live renders once its closing bracket lands', async ({ page }) => {
 		// Append into block 1, after the two seeded references, so the new one is last
 		// in document order (number 3).

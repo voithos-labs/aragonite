@@ -240,7 +240,7 @@ export function createPaintSources<B extends PaintedBlock>(
 		/** The plugins that paint, in list order; a reactive read. */
 		paints(): readonly { plugin: string; contribution: PaintSourceDeps<B>['contribution'] }[];
 		/** Bumped by every write that changes the bytes: a reactive read. */
-		contentVersion(): number;
+		piecesVersion(): unknown;
 	}
 ) {
 	const sources = new WeakMap<object, PaintSource>();
@@ -253,7 +253,7 @@ export function createPaintSources<B extends PaintedBlock>(
 	// Worked out by the first block read after a write. Its value moves only with an answer, so the
 	// blocks that read it are asked again only then.
 	const settled = $derived.by(() => {
-		deps.contentVersion();
+		deps.piecesVersion();
 		const list = sourcesNow();
 		return untrack(() => settle(list));
 	});

@@ -213,6 +213,9 @@ export interface EditorDoc {
 	/** Changes whenever the document's bytes change: the only sound memo key over a
 	 *  document whose `$state` proxy is mutated in place and never changes identity. */
 	contentVersion: () => number;
+	/** Changes with the bytes or the link definitions, which a block's pieces read: the key a
+	 *  `depends` answer redraws on, since a write can refresh the definitions after its version. */
+	piecesVersion: () => unknown;
 	/** How this editor reads its bytes: grammar, link definitions, mode. */
 	reading: Reading;
 	/** The document's bytes and their layout, each made once per content version. */
