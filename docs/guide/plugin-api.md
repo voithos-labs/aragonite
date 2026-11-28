@@ -816,6 +816,8 @@ handle.run('shout/hello'); // true, and "hello" in the console
 handle.can('shout/hello'); // true; false in reading mode, or where `when` says no
 ```
 
+`overRange` says what a block type's key for the command does over a selection: `'eachBlock'` (the default) runs it on each selected block of the type and keeps the selection; `'afterRemoval'` removes the selection as typing would, then runs it on the block where the text would land.
+
 A block type's own command (one in its `chords`, `actions` or `commands`) reaches the block's drawing through `H`, the `controls` the drawing declares. A command whose `H` the drawing doesn't hand won't compile on that type, and one the type doesn't list never gets them. A component's `useDrawn` controls aren't typed against the command, so `check`'s `drawnCommand` row runs each command with what the component hands:
 
 ```ts
