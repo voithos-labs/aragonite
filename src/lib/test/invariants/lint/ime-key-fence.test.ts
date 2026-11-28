@@ -58,8 +58,8 @@ const UNFENCED: Record<string, { wirings: number; why: string }> = {
 		why: 'forgets the right-click a key follows'
 	},
 	'src/lib/components/editor-root/listeners.ts': {
-		wirings: 3,
-		why: 'the modifier-held attribute, the undo step any input ends, and the held scroll a key releases'
+		wirings: 4,
+		why: 'the modifier-held attribute, the undo step any input ends, the held scroll a key releases, and the caret the last key moved, announced'
 	},
 	'src/lib/components/image/ImageProperties.svelte': {
 		wirings: 1,

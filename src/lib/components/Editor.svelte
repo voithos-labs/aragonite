@@ -435,7 +435,7 @@
 	const autoPairs = createAutoPairRecord();
 	const operationsLog = createOperationsLog();
 	const events = createEditorEvents();
-	// Counts announced selection changes, so the handle's `selection` reads again after one.
+	// Counts announced selection changes and keys, so the handle's `selection` reads again after one.
 	let selectionMoves = $state(0);
 	// getSelection is function-hoisted below, so every read here is a fresh snapshot.
 	const selectionAnnouncer = createSelectionAnnouncer({
@@ -1329,6 +1329,7 @@
 			root,
 			isHostChrome,
 			announceIfMoved: selectionAnnouncer.announceIfMoved,
+			keyArrived: () => selectionMoves++,
 			selection: selectionState,
 			isReading: () => reading.mode() === 'reading',
 			caretWriter,
