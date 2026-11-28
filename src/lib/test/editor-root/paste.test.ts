@@ -20,6 +20,7 @@ import { freshBytes } from '#lib/test/harness/copied-text.js';
 import { WHOLE_BLOCK_INPUT_ATTR } from '#lib/selection/whole-block-input.js';
 import { leafWriteLands } from '#lib/editor-actions/paste-coordinator.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 // The fake commits record their bytes and write none, so no document here holds a paste to check.
 vi.mock('#lib/invariants/install.js', async (original) => ({
@@ -116,6 +117,7 @@ function harness(options: HarnessOptions = {}) {
 				}
 			}
 		} as never,
+		asking: createPluginAsking(),
 		holdRange: () => (selection.ownsRange ? ({} as never) : null),
 		pasteOverRange: async (clip) => (ranged.push(clip.text), true),
 		insertParagraph: async (boundary) => {

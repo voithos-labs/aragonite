@@ -29,6 +29,7 @@ import { isWholeBlockInputProxy } from '../../selection/whole-block-input';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import { blockFacts, holdsLiteralBody } from '../../schema/block-facts';
 import { createImagePasteArm } from '../paste-image-arm';
+import type { PluginAsking } from '../../schema/plugin-asking';
 import {
 	wholeRewritten,
 	type PastedClip,
@@ -55,6 +56,7 @@ export interface RootPasteDeps {
 	/** Whether `node` is in the host's header, whose fields keep their own clipboard. */
 	isHostChrome(node: Node | null): boolean;
 	stamps: Pick<DocumentStamps, 'current'>;
+	asking: Pick<PluginAsking, 'awaiting'>;
 }
 
 /** A paste aimed at the place the editor held when it was made; true once it was taken: bytes
@@ -133,6 +135,13 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		return deps.getBlockElByPath(holder.path)?.contains(target) ? holder : null;
 	}
 
+	/** Runs a paste through its landing, refusing writes the whole way where it asks plugins. */
+	function asked(gesture: () => Promise<boolean>): Promise<boolean> {
+		const listed = ctx.activePlugins.contributions;
+		const asks = !!listed && (listed.pasteRewrites.length > 0 || listed.blockRewrites.length > 0);
+		return asks ? deps.asking.awaiting(gesture) : gesture();
+	}
+
 	/** The clip as the whole-paste rewrites leave it, read before anything reads where it lands. */
 	const rewritten = (clip: PastedClip) =>
 		wholeRewritten(clip, ctx.activePlugins, ctx.reading.grammar);
@@ -157,7 +166,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	 *  rewrites read the clip before the paste lands. */
 	function aimAt(holder: Holder, now: boolean): AimedPaste | null {
 		const land = landingAt(holder, now);
-		return land && ((clip) => land(rewrittenAt(holder, clip)));
+		return land && ((clip) => asked(() => land(rewrittenAt(holder, clip))));
 	}
 
 	/** `holder` read into a landing. A paste event's block is asked `now`, before anything waits; a
@@ -283,8 +292,10 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			const block = blockAt(active);
 			if (block?.at !== 'block' || !clip.text || !ctx.controller.admitsGesture(null))
 				return Promise.resolve(false);
-			const taken = rewritten(clip);
-			return taken.text ? below(block.path[0], taken) : Promise.resolve(false);
+			return asked(async () => {
+				const taken = rewritten(clip);
+				return !!taken.text && (await below(block.path[0], taken));
+			});
 		},
 		aim() {
 			const holder = holderAt(document.activeElement);

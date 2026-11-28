@@ -1432,6 +1432,7 @@
 
 	// ── The paste entry ──────────────────────────────────────────────────
 	const rootPaste = createRootPaste({
+		asking,
 		get editorEl() {
 			return editorEl;
 		},
