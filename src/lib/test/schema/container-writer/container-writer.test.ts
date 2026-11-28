@@ -3,7 +3,6 @@
 // `CONTAINER_WRITER_DIFF=full` adds the behavior corpus and the spec's examples, with more draws.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { devChecksOn } from '@voithos-labs/aragonite/dev-checks';
-import { installPlugins } from '#lib/schema/plugin-install.js';
 import { perfEnabled } from '#lib/perf/instruments.js';
 import { tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
@@ -13,7 +12,7 @@ import { LIST_ITEM_LINES } from '#lib/core/parsers/list.js';
 import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { activationFor } from '#lib/schema/plugin-activation.js';
-import { memoPlugin } from '../../../../routes/test/plugins/memo/register';
+import { memoPlugin } from '../../../../routes/test/plugins/memo/memo-plugin';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 import {
 	differentialDocuments,
@@ -347,10 +346,10 @@ describe('named rows', () => {
 });
 
 describe('the editor’s grammar', () => {
-	// A plugin the editor leaves off interrupts no paragraph there, so the line it would open stays
+	// A plugin another editor lists interrupts no paragraph here, so the line it would open stays
 	// the quote's lazy line when the line above it changes.
 	it('keeps a lazy line that only the editor’s grammar continues', () => {
-		installPlugins([memoPlugin()]);
+		useFixturePlugins([memoPlugin]);
 		const grammar = createEditorGrammar({ plugins: activationFor([]) });
 		const quote = parse('> a\n%% m\n', { grammar }).children[0];
 		quote.children![0].raw = 'ab\n%% m\n';

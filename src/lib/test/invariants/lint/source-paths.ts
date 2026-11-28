@@ -170,7 +170,6 @@ export const SOURCE = {
 	appCss: 'src/app.css',
 	showcaseRoute: 'src/routes/+page.svelte',
 	calloutReferenceKind: 'src/routes/test/plugins/callout/callout-kind.ts',
-	memoReferenceBlock: 'src/routes/test/plugins/memo/MemoBlock.svelte',
 	consumerPluginProbe: 'examples/consumer/src/plugin-probe.ts',
 	consumerQuickstartRoute: 'examples/consumer/src/routes/quickstart/+page.svelte',
 
@@ -346,7 +345,6 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	appCss: 'Page-chrome tokens for the demo routes',
 	showcaseRoute: 'function mountBar(',
 	calloutReferenceKind: 'export const CALLOUT',
-	memoReferenceBlock: 'class="memo-block"',
 	consumerPluginProbe: 'export const _probe',
 	consumerQuickstartRoute: "'> That is not dead which can eternal lie,\\n",
 

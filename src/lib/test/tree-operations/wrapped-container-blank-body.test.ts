@@ -1,18 +1,20 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { firstLineEnding, trailingLineEnding } from '#lib/core/lines.js';
 import { rebuildAncestryRaw } from '#lib/schema/container-raw.js';
 import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
 import { makeNestedHarness } from '#lib/test/harness/editor-actions.js';
-import { registerCalloutKind } from '../../../routes/test/plugins/callout/callout-kind';
+import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
 import { expectParseConverged } from '../harness/parse-converged';
 import type { CstNode } from '#lib/core/nodes.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
-import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import {
+	fixtureGrammar,
+	useFixturePlugins,
+	parseFixture as parse
+} from '#lib/test/harness/fixture-grammar.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
-import { testDirectiveViews, testView } from '#lib/test/harness/test-view.js';
+import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 
 // Emptying every body block of a fenced container leaves a blank run that is the whole body, and
 // the reload strips a line into both `innerPrefix` and `innerSuffix`, so the run carries two lines.
@@ -28,7 +30,7 @@ function emptyBodyChild(container: CstNode, at: number): void {
 		},
 		at,
 		trailingLineEnding(container.children![at].raw, '\n'),
-		defaultGrammarView,
+		fixtureGrammar,
 		createSharingState()
 	);
 	rebuildAncestryRaw(container, [], fixtureGrammar);
@@ -36,7 +38,7 @@ function emptyBodyChild(container: CstNode, at: number): void {
 
 describe('a blank run that is the whole wrapped body', () => {
 	beforeEach(() => {
-		registerCalloutKind(testView());
+		useFixturePlugins([calloutPlugin]);
 	});
 
 	// Through the real write: emptying a paragraph is kind-stable, so both writes take the

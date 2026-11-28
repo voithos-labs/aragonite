@@ -99,7 +99,7 @@ test.describe('directive-ops simulation', () => {
 		await assertCheckpoint(ctx, 'tip-body-split');
 
 		// ── Container, registered: edit the callout's body child ──────────────────
-		const noteIndex = await topLevelIndexOf(page, 'callout');
+		const noteIndex = await topLevelIndexOf(page, 'callout/callout');
 		await g.editContainerBody([noteIndex, 1], ' reg');
 		expect(await editor.bridge.getSource()).toContain('Registered body. reg');
 		await assertCheckpoint(ctx, 'note-body-edit');

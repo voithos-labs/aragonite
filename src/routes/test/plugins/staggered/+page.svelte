@@ -1,16 +1,12 @@
 <script module lang="ts">
-	import { calloutPlugin } from '../callout/register';
-	import { memoPlugin } from '../memo/register';
+	import { calloutPlugin } from '../callout/callout-plugin';
+	import { memoPlugin } from '../memo/memo-plugin';
 
-	// Editor 2 adds memoPlugin, a `setup` plugin whose opener registers process-wide: the late mount
-	// this harness is about. Its own plugin objects, not the shared demo set: a set every other
-	// route installs is already registered.
-	const callout = calloutPlugin();
-	const editorOnePlugins = [callout];
-	const editorTwoPlugins = [callout, memoPlugin()];
+	// Editor 2, mounted later, adds the memo value; editor 1 never lists it.
+	const editorOnePlugins = [calloutPlugin];
+	const editorTwoPlugins = [calloutPlugin, memoPlugin];
 
-	// Editor 1 parses these bytes under callout only, so `%%a memo` reads as a paragraph;
-	// editor 2 parses them after memoPlugin registered, so it resolves.
+	// Editor 1 reads `%%a memo` as a paragraph, since it doesn't list the memo; editor 2 reads a memo.
 	const SEED = [':::callout Title', 'First', ':::', '', '%%a memo', ''].join('\n');
 </script>
 

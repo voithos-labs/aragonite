@@ -116,16 +116,16 @@ test.describe('plugin-container ops simulation', () => {
 		// ── A move inside an opaque container is refused and changes no bytes ──────
 		// The note sits mid-document, so a move that escaped the container would change the source,
 		// which the gesture checks.
-		const declineNoteIdx = await topLevelIndexOf(page, 'callout');
+		const declineNoteIdx = await topLevelIndexOf(page, 'callout/callout');
 		await g.reorderInContainer([declineNoteIdx, 1]);
 		await assertCheckpoint(ctx, 'note-body-reorder-declined');
 
 		// ── Typing in the callout's title and body ───────────────────────────────
-		let noteIdx = await topLevelIndexOf(page, 'callout');
+		let noteIdx = await topLevelIndexOf(page, 'callout/callout');
 		await typeAtPath(ctx, [noteIdx, 0], '!');
 		// The container's raw text must have been rebuilt from its children: raw text left
 		// stale would still read `:::callout Title`.
-		expect(await containerRaw(page, 'callout')).toContain(':::callout Title!');
+		expect(await containerRaw(page, 'callout/callout')).toContain(':::callout Title!');
 		await assertCheckpoint(ctx, 'callout-title-edit');
 
 		// A decoration source that stopped would leave this suite green with no decoration coverage.
@@ -141,7 +141,7 @@ test.describe('plugin-container ops simulation', () => {
 		// to the container's handler and commits a metadata update.
 		await g.pause();
 		await g.setCalloutKind();
-		expect(await containerRaw(page, 'callout')).toContain(':::aside');
+		expect(await containerRaw(page, 'callout/callout')).toContain(':::aside');
 		await assertCheckpoint(ctx, 'note-set-kind');
 
 		// ── A plugin command that writes nothing changes nothing ──────────────────
@@ -214,7 +214,7 @@ test.describe('plugin-container ops simulation', () => {
 		// ── Select across containers, copy, paste, undo ──────────────────────────
 		// Drags from the callout body across the list to the details summary: a clipboard commit
 		// spanning two opaque containers is where shared nodes cause trouble.
-		noteIdx = await topLevelIndexOf(page, 'callout');
+		noteIdx = await topLevelIndexOf(page, 'callout/callout');
 		detailsIdx = await topLevelIndexOf(page, 'details/details');
 		await editor.dragFromTo([noteIdx, 1], 0, [detailsIdx, 0], 3);
 		await g.copySelection();

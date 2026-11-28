@@ -6,7 +6,7 @@ import {
 	hasOwnOpener
 } from '#lib/schema/block-kind-descriptor.js';
 import { lineOpensAs } from '#lib/schema/container-raw.js';
-import { registerCalloutKind } from '../../../routes/test/plugins/callout/callout-kind';
+import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
 import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import {
@@ -32,13 +32,13 @@ const CONSERVATIVE = new Set([
 	'directiveContainer',
 	'admonitions/admonition',
 	'details/details',
-	'callout'
+	'callout/callout'
 ]);
 
 beforeEach(() => {
 	useFixturePlugins([admonitions, details, footnotes, latex]);
 	registerMermaidKind(testView());
-	registerCalloutKind(testView());
+	useFixturePlugins([calloutPlugin]);
 });
 
 /** The first node of `kind` anywhere in the fixture's tree. */

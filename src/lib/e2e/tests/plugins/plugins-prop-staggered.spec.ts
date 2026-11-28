@@ -1,12 +1,9 @@
 import { test, expect } from '../../fixtures';
-import { type ConsoleMessage, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
 import { gotoReady } from '../../goto-ready';
 
-// `/test/plugins/staggered` mounts editor 1 with `[calloutPlugin()]` at load and, on a click,
-// editor 2 adding `memoPlugin()`, read through `__test` and `__test2`. The late memo opener
-// registration fires `[invariant:late-opener-registration]`, which the fixture requires; the
-// count here adds that it fires once, not twice.
-test.use({ expectInvariants: ['late-opener-registration'] });
+// `/test/plugins/staggered` mounts editor 1 with the callout value at load and, on a click, editor 2
+// adding the memo value, read through `__test` and `__test2`.
 
 interface BlockInfo {
 	kind: string;
@@ -29,16 +26,8 @@ const blockOfKind = (blocks: BlockInfo[], kind: string): BlockInfo | undefined =
 test.describe('plugins prop: staggered second-editor mount', () => {
 	let editorOne: BlockInfo[];
 	let editorTwo: BlockInfo[];
-	let invariantFires: string[];
 
 	test.beforeEach(async ({ page }) => {
-		invariantFires = [];
-		page.on('console', (m: ConsoleMessage) => {
-			const type = m.type();
-			if ((type === 'warning' || type === 'error') && m.text().includes('[aragonite:invariant:'))
-				invariantFires.push(m.text());
-		});
-
 		await gotoReady(page, '/test/plugins/staggered');
 		editorOne = await readKinds(page, '__test'); // editor 1 has already parsed
 
@@ -51,28 +40,21 @@ test.describe('plugins prop: staggered second-editor mount', () => {
 		editorTwo = await readKinds(page, '__test2');
 	});
 
-	test('the late mount parses its own seed against the just-registered grammar', () => {
-		// Editor 2 installed memoPlugin before parsing, so `%%a memo` resolves to a memo, not to the
-		// paragraph editor 1 reads.
-		expect(blockOfKind(editorTwo, 'memo')).toBeDefined();
-		expect(kindsOf(editorTwo)).toEqual(['callout', 'memo']);
+	test('the late mount reads its own plugin on its first parse', () => {
+		expect(kindsOf(editorTwo)).toEqual(['callout/callout', 'memo/memo']);
 	});
 
-	test('editor 1 does not re-parse against the later grammar; one expected late-opener warn', async () => {
-		// Editor 1 parsed before memoPlugin existed, and a parsed document never re-parses, so its
-		// `%%a memo` stays a paragraph and never becomes a memo.
-		expect(kindsOf(editorOne)).toEqual(['callout', 'paragraph']);
-
-		// The fixture requires the tag and forbids the rest, so all that is left to assert is the
-		// count: a second registration would mean editor 1 re-parsed.
-		await expect
-			.poll(() => invariantFires.filter((f) => f.includes('late-opener-registration')).length)
-			.toBe(1);
+	// The fixture fails the run on any invariant message, so none fired.
+	test("a later editor's plugin never reaches the editor that doesn't list it", async ({
+		page
+	}) => {
+		expect(kindsOf(editorOne)).toEqual(['callout/callout', 'paragraph']);
+		expect(kindsOf(await readKinds(page, '__test'))).toEqual(['callout/callout', 'paragraph']);
 	});
 
 	test('the shared callout plugin resolves the callout in both editors', () => {
-		const noteOne = blockOfKind(editorOne, 'callout');
-		const noteTwo = blockOfKind(editorTwo, 'callout');
+		const noteOne = blockOfKind(editorOne, 'callout/callout');
+		const noteTwo = blockOfKind(editorTwo, 'callout/callout');
 		expect(noteOne?.child0).toBe('directiveOpenerLine');
 		expect(noteTwo?.child0).toBe('directiveOpenerLine');
 	});

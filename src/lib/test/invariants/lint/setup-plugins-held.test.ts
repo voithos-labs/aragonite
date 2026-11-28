@@ -13,11 +13,9 @@ const HELD: Readonly<Record<string, number>> = {
 	// registered with no view: the list-throw and orphan probes.
 	'src/routes/test/editor/test-probes.ts': 2,
 	'src/routes/test/plugins/block-badge/block-badge-plugin.ts': 1,
-	'src/routes/test/plugins/callout/register.ts': 1,
 	'src/routes/test/plugins/chips/chip-plugin.ts': 1,
 	'src/routes/test/plugins/fold/fold-plugin.ts': 1,
 	'src/routes/test/plugins/ghost-text/ghost-text-plugin.ts': 1,
-	'src/routes/test/plugins/memo/register.ts': 1,
 	'src/routes/test/plugins/sim-island/sim-island-plugin.ts': 1,
 	'src/routes/test/plugins/sim-mark/sim-mark-plugin.ts': 1,
 	'src/routes/test/plugins/tags/tag-plugin.ts': 1,
@@ -28,8 +26,7 @@ const HELD_FILES = Object.keys(HELD);
 /** The pages that list one of the held plugins defined in another file. */
 const PAGES: readonly string[] = [
 	'src/routes/test/plugins/+page.svelte',
-	'src/routes/test/plugins/activation/+page.svelte',
-	'src/routes/test/plugins/staggered/+page.svelte'
+	'src/routes/test/plugins/activation/+page.svelte'
 ];
 
 const ROOTS = ['src/routes', 'examples'];

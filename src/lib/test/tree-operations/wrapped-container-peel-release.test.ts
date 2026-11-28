@@ -4,12 +4,11 @@ import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { firstLineEnding, trailingLineEnding } from '#lib/core/lines.js';
 import { rebuildAncestryRaw } from '#lib/schema/container-raw.js';
 import { makeNestedHarness } from '#lib/test/harness/editor-actions.js';
-import { registerCalloutKind } from '../../../routes/test/plugins/callout/callout-kind';
+import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
 import { expectParseConverged } from '../harness/parse-converged';
 import type { CstNode } from '#lib/core/nodes.js';
 import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
-import { testView } from '#lib/test/harness/test-view.js';
 import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { details } from '#packages/details/src/index.js';
 
@@ -37,7 +36,7 @@ const emptyBodyChild = (container: CstNode, at: number) =>
 
 describe('the closer strip a blank tail borrowed', () => {
 	beforeEach(() => {
-		registerCalloutKind(testView());
+		useFixturePlugins([calloutPlugin]);
 	});
 
 	it('comes back when the emptied last body block is filled again', () => {
@@ -81,7 +80,7 @@ describe('the closer strip a blank tail borrowed', () => {
 // inside the commit, so only a bundle-driven case reaches it.
 describe('a tail split then typed, through the container bundle', () => {
 	beforeEach(() => {
-		registerCalloutKind(testView());
+		useFixturePlugins([calloutPlugin]);
 		useFixturePlugins([details]);
 	});
 

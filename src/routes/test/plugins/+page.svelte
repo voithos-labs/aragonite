@@ -2,7 +2,7 @@
 	import { highlight } from '@voithos-labs/aragonite-highlight';
 	import { highlightJs } from '@voithos-labs/aragonite-highlight/renderer';
 	import { allLanguages } from '@voithos-labs/aragonite-highlight/languages';
-	import { calloutPlugin } from './callout/register';
+	import { calloutPlugin } from './callout/callout-plugin';
 	import {
 		DEMO_ADMONITIONS,
 		DEMO_DETAILS,
@@ -16,7 +16,7 @@
 		DEMO_SLASH_COMMANDS,
 		DEMO_TOC
 	} from '../../demo-plugins';
-	import { memoPlugin } from './memo/register';
+	import { memoPlugin } from './memo/memo-plugin';
 	import { docStatsPlugin } from './doc-stats/doc-stats-plugin';
 	import { chordCountPlugin } from './chord-count/chord-count-plugin';
 	import { ghostTextPlugin } from './ghost-text/ghost-text-plugin';
@@ -53,12 +53,12 @@
 
 	// docStatsPlugin and chordCountPlugin are bare entries, so they run on their defaults.
 	const basePlugins: PluginsProp = [
-		calloutPlugin(),
+		calloutPlugin,
 		DEMO_DETAILS,
 		DEMO_LATEX,
 		DEMO_ADMONITIONS,
 		DEMO_MERMAID,
-		memoPlugin(),
+		memoPlugin,
 		docStatsPlugin,
 		chordCountPlugin,
 		DEMO_TOC

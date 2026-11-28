@@ -23,7 +23,7 @@ describe('cross-block copy ending in reserved chrome', () => {
 	it('mid-title endpoint gives a reparseable note with truncated title, empty body', () => {
 		const doc = parse('Above\n\n:::callout Title\nBody\n:::\n\nBelow\n');
 		const text = copiedText(doc, point([0], 2), point([1, 0], 14), SOURCE_READING);
-		const note = parse(text).children.find((c) => c.kind === 'callout');
+		const note = parse(text).children.find((c) => c.kind === 'callout/callout');
 		expect(note).toBeDefined();
 		expect(note!.children?.map((c) => c.kind)).toEqual(['directiveOpenerLine']);
 		expect(trimTrailingLineEnding(note!.children![0].raw)).toBe(':::callout Tit');
@@ -32,7 +32,7 @@ describe('cross-block copy ending in reserved chrome', () => {
 	it('whole-title endpoint (offset at chrome end) gives the full title, empty body', () => {
 		const doc = parse('Above\n\n:::callout Title\nBody\n:::\n\nBelow\n');
 		const text = copiedText(doc, point([0], 2), point([1, 0], 16), SOURCE_READING);
-		const note = parse(text).children.find((c) => c.kind === 'callout');
+		const note = parse(text).children.find((c) => c.kind === 'callout/callout');
 		expect(note!.children?.map((c) => c.kind)).toEqual(['directiveOpenerLine']);
 		expect(trimTrailingLineEnding(note!.children![0].raw)).toBe(':::callout Title');
 	});

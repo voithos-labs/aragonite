@@ -22,8 +22,8 @@ import {
 } from '#lib/test/harness/clipboard-events.js';
 import { pasteGesture } from '../range-laws/gestures';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
-import { memoPlugin } from '../../../routes/test/plugins/memo/register';
-import { MEMO_BLOCK } from '../../../routes/test/plugins/memo/memo-kind';
+import { MEMO_BLOCK, registerMemoBlock } from '../../../routes/test/plugins/memo/memo-kind';
+import { testView } from '#lib/test/harness/test-view.js';
 import { parrot as parrotBlock, parrotPlugin } from '#packages/parrot/src/index.js';
 import { normalizeReplacementForBody } from '#lib/tree-operations/paste/body-write.js';
 import { declaredPluginKind } from '#lib/schema/plugin-kind.js';
@@ -35,7 +35,8 @@ import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { activationFor } from '#lib/schema/plugin-activation.js';
 
 const MEMO_LINE = '%% a memo\n';
-const memo = memoPlugin();
+// A `setup` plugin, installed page-wide, which each editor turns on only where it lists it.
+const memo = definePlugin({ name: 'memo', setup: () => registerMemoBlock(testView()) });
 
 /** The grammar an editor whose `plugins` prop lists `names` parses through. */
 function grammarListing(names: string[]) {

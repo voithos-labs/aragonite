@@ -11,6 +11,6 @@ export class MemoPage extends PluginsPage {
 	async gotoSeed(): Promise<void> {
 		await this.gotoPlugins('memo');
 		await expect(this.memo).toHaveCount(1);
-		expect(await this.bridge.getBlockKind(1)).toBe('memo');
+		expect(await this.bridge.getBlockKind(1)).toBe('memo/memo');
 	}
 }

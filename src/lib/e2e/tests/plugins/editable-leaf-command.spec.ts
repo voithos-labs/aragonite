@@ -5,17 +5,15 @@ import { MemoPage } from './memo-helpers';
 import { edgeKey } from '../../platform-keys';
 
 /**
- * Block commands a plugin registers on an editable leaf
- * (requirements/plugins/editable-leaf-command.md): the `%%` memo kind binds `memo.tag`
- * (Mod+Shift+K, rewrites `%%` to `%%!`) and `memo.boom` (Mod+Shift+J, throws). A registered
- * command resolves through `createEditableLeaf`, and a throwing handler is reported as an
- * `origin: 'command'` error.
+ * A plugin text leaf's chords (requirements/plugins/editable-leaf-command.md): the `%%` memo type
+ * binds `memo/tag` (Mod+Shift+K, rewrites `%%` to `%%!`) and `memo/boom` (Mod+Shift+J, throws), and
+ * a throwing command is reported as one plugin error.
  */
 
 const memoTagged = (page: Page) =>
-	page.evaluate(() => (window as any).__test.getDocument().children[1]?.metadata?.memoTagged);
+	page.evaluate(() => (window as any).__test.getDocument().children[1]?.metadata?.tagged);
 
-test.describe('plugin block commands on the editable-leaf level: the %% memo kind', () => {
+test.describe("a plugin text leaf's chords: the %% memo type", () => {
 	let editor: MemoPage;
 
 	test.beforeEach(async ({ page }) => {
@@ -48,7 +46,7 @@ test.describe('plugin block commands on the editable-leaf level: the %% memo kin
 
 		await page.keyboard.press('ControlOrMeta+z');
 		await editor.bridge.waitForSourceContains('%% memo text!');
-		expect(await memoTagged(page)).toBeUndefined();
+		expect(await memoTagged(page)).toBe(false);
 	});
 
 	test('the caret stays on the text it was in, so the next letter lands there', async ({
@@ -64,7 +62,7 @@ test.describe('plugin block commands on the editable-leaf level: the %% memo kin
 		await editor.bridge.waitForSourceContains('%%! memo tex!t');
 	});
 
-	test('a throwing handler is contained: one origin:command error, no uncaught pageerror', async ({
+	test('a throwing command is contained: one plugin error, no uncaught pageerror', async ({
 		page
 	}) => {
 		await page.evaluate(() => (window as any).__test.startErrorCapture());
@@ -74,12 +72,12 @@ test.describe('plugin block commands on the editable-leaf level: the %% memo kin
 		await page.keyboard.press('ControlOrMeta+Shift+J');
 
 		await page.waitForFunction(
-			() => (window as any).__test.getCapturedErrors().includes('command'),
+			() => (window as any).__test.getCapturedErrors().includes('subscriber'),
 			null,
 			{ timeout: 5000 }
 		);
 		const origins = await capturedErrors(page);
-		expect(origins.filter((o) => o === 'command')).toHaveLength(1);
+		expect(origins.filter((o) => o === 'subscriber')).toHaveLength(1);
 
 		// The gesture did nothing but consume the key, and the editor stays interactive.
 		await page.keyboard.type('!');
@@ -92,7 +90,7 @@ test.describe('plugin block commands on the editable-leaf level: the %% memo kin
 	}) => {
 		await page.evaluate(() =>
 			(window as any).__test.setKeybindings([
-				{ chord: 'Backspace', command: 'memo.tag', kind: 'memo' }
+				{ chord: 'Backspace', command: 'memo/tag', kind: 'memo/memo' }
 			])
 		);
 		await editor.memo.click();

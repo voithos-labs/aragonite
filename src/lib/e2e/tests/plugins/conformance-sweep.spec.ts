@@ -33,7 +33,7 @@ const ENROLLMENT_FLOOR = [
 	'mermaid/diagram',
 	'latex/block',
 	'toc/toc',
-	'callout',
+	'callout/callout',
 	'admonitions/admonition'
 ];
 

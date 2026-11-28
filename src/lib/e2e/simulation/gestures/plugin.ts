@@ -82,13 +82,13 @@ export async function countChord(ctx: SimContext): Promise<void> {
 	ctx.tracker.resync(await ctx.editor.bridge.getSource());
 }
 
-// Top-level index of the callout. Changing its type keeps `kind: 'callout'`, so this still
+// Top-level index of the callout. Changing its name keeps `kind: 'callout/callout'`, so this still
 // finds it afterwards.
 async function topLevelCalloutIndex(page: Page): Promise<number> {
 	return page.evaluate(() =>
 		(window as any).__test
 			.getDocument()
-			.children.findIndex((c: { kind?: string }) => c.kind === 'callout')
+			.children.findIndex((c: { kind?: string }) => c.kind === 'callout/callout')
 	);
 }
 

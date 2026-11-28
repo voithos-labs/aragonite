@@ -1,31 +1,17 @@
 <script lang="ts">
-	// A plugin container on the public `@voithos-labs/aragonite/plugin` API: `createContainerBlock`
-	// hides every editor internal, so this component supplies only the box around BlockList.
-	import { type NodeView } from '#lib/plugin.js';
-	import { BlockList, createContainerBlock } from '#lib/svelte.js';
+	// The box around a callout's blocks: the editor places them, title row first, at the slot.
+	import type { ContainerDrawContext } from '#lib/plugin.js';
+	import type { SvelteBlockProps } from '#lib/svelte.js';
+	import type { CalloutData } from './callout-plugin';
 
-	let { node, index, myPath = [] }: { node: NodeView; index: number; myPath?: number[] } = $props();
-
-	let boxEl: HTMLElement | undefined = $state();
-
-	const { blockListProps, containerApi, handleKeydown } = createContainerBlock({
-		getNode: () => node,
-		getIndex: () => index,
-		getPath: () => myPath,
-		getBoxEl: () => boxEl
-	});
-
-	export { containerApi };
+	let { Slot }: SvelteBlockProps<CalloutData, ContainerDrawContext> = $props();
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="callout-block" bind:this={boxEl} onkeydown={handleKeydown}>
-	<BlockList {...blockListProps} />
+<div class="callout-block">
+	<Slot of="children" />
 </div>
 
 <style>
-	/* A pseudo-element icon is a style choice, not a requirement: windowing's
-	   `:scope > .block-list` lookup needs BlockList to stay a direct child, not the only one. */
 	.callout-block {
 		position: relative;
 		border: 1px solid var(--color-ui-muted);
@@ -44,10 +30,7 @@
 		color: var(--color-text-muted);
 	}
 
-	/* CSS makes the opener line look like a title row, but it stays a real block inside the one
-	   `.block-list`, so selection and windowing treat it as an ordinary child. */
-	.callout-block
-		> :global(.block-list > [data-block-kind='directiveOpenerLine'] .directive-opener-line) {
+	.callout-block :global([data-block-kind='directiveOpenerLine'] .directive-opener-line) {
 		font-weight: 600;
 		border-bottom: 1px solid var(--color-ui-muted);
 		margin-bottom: 4px;

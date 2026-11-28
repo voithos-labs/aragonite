@@ -30,7 +30,7 @@ describe('cross-block copy starting in reserved chrome', () => {
 		const text = copiedText(doc, point([0, 0], 13), point([0, 2], 3), SOURCE_READING);
 
 		const reparsed = parse(text);
-		expect(reparsed.children.map((c) => c.kind)).toEqual(['callout']);
+		expect(reparsed.children.map((c) => c.kind)).toEqual(['callout/callout']);
 		expect(bodies(reparsed.children[0])).toEqual(['Body1', 'Bod']);
 	});
 
@@ -54,7 +54,7 @@ describe('cross-block copy starting in reserved chrome', () => {
 		expect(outer.children!.map((c) => c.kind)).toEqual([
 			'directiveOpenerLine',
 			'paragraph',
-			'callout'
+			'callout/callout'
 		]);
 		expect(title(outer.children![2])).toBe('Inn');
 		expect(bodies(outer.children![2])).toEqual([]);

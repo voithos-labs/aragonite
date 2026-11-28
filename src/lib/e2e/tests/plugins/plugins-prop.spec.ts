@@ -16,7 +16,7 @@ test.describe('plugins prop: install before the first parse', () => {
 		await editor.gotoPlugins(); // default callout seed
 
 		const callout = await readContainer(page, 0);
-		expect(callout.kind).toBe('callout');
+		expect(callout.kind).toBe('callout/callout');
 		expect(callout.childKinds[0]).toBe('directiveOpenerLine');
 		// Installing too late shows as one of two fallbacks: with the grammar off the block is a
 		// `paragraph`, and with the grammar on but callout unregistered a `directiveContainer`.
@@ -34,10 +34,10 @@ test.describe('plugins prop: install before the first parse', () => {
 
 	test('re-runs the prop cleanly on a fresh load', async ({ page }) => {
 		await editor.gotoPlugins();
-		expect((await readContainer(page, 0)).kind).toBe('callout');
+		expect((await readContainer(page, 0)).kind).toBe('callout/callout');
 
 		await editor.gotoPlugins(); // fresh process, prop re-installs
-		expect((await readContainer(page, 0)).kind).toBe('callout');
+		expect((await readContainer(page, 0)).kind).toBe('callout/callout');
 		expect(await roundTripStable(page)).toBe(true);
 	});
 });

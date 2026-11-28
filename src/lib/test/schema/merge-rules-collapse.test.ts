@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { findMergeTarget } from '../../schema/merge-rules';
 import { isCollapsedContainer } from '../../schema/reserved-chrome';
-import { registerCalloutKind } from '../../../routes/test/plugins/callout/callout-kind';
+import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
 import type { CstNode } from '../../core/nodes';
-import { testView } from '#lib/test/harness/test-view.js';
 import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { details } from '#packages/details/src/index.js';
 
@@ -22,7 +21,7 @@ function parseBlock(src: string): CstNode {
 
 function registerTitledKinds(): void {
 	useFixturePlugins([details]);
-	registerCalloutKind(testView());
+	useFixturePlugins([calloutPlugin]);
 }
 
 describe('isCollapsedContainer', () => {
