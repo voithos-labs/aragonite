@@ -4,8 +4,9 @@
  * covers, puts the insertion where the removal left the caret (a line of text inside one cell is
  * one write instead) and lands one caret, all as one undo entry; a paste, and text over any range
  * but a table's cells, are one answer of the range-edit core over the range's bytes, and a
- * composition waits at the place that core names for text. A composition over a widget selected
- * whole removes the widget through it too. The rules by gesture and coverage are
+ * composition waits at the place that core names for text. A composition over a range inside one
+ * text block is that block's own, written at its end (`heldInLeaf`); one over a widget selected
+ * whole removes the widget through the place too. The rules by gesture and coverage are
  * `docs/design/selection.md` § Cross-block selection.
  */
 
@@ -116,6 +117,24 @@ export async function replaceWidget(
 	return replaceHeld(ctx, { anchor: start, focus, start }, insertion);
 }
 
+/** The range the editor holds inside the block at `path`, as offsets in it, where a composition
+ *  there is that block's own over the range; null across blocks, over cells or a block held whole. */
+export function heldInLeaf(
+	ctx: CrossBlockMutationContext,
+	path: readonly number[]
+): { start: number; end: number } | null {
+	const { anchor, focus } = ctx.selection;
+	if (!anchor || !focus || !ctx.selection.rangeInOneBlock || !pathsEqual(anchor.path, path))
+		return null;
+	const doc = ctx.getDoc();
+	const coverage = rangeCoverage(doc, coverRange(doc, anchor, focus));
+	if (overBlocks(coverage) || coverage.grid) return null;
+	return {
+		start: Math.min(anchor.offset, focus.offset),
+		end: Math.max(anchor.offset, focus.offset)
+	};
+}
+
 /** The kind of the deepest block `path` resolves to; the document root reads as its own kind. */
 export function kindOfPath(path: number[], doc: Document): AnyBlockKind {
 	let node: CstNode | Document = doc;
@@ -194,10 +213,7 @@ async function replaceInStep(
 		return withLandingStep(ctx, coverage, (spend) => textOverRange(ctx, coverage, text, spend));
 	}
 	// A table held whole keeps its cells for the IME, emptied, the first one taking the text.
-	if (insertion.kind === 'composition' && !coverage.grid)
-		return overBlocks(coverage)
-			? compositionPlace(ctx, coverage)
-			: compositionInLeaf(ctx, coverage);
+	if (insertion.kind === 'composition' && !coverage.grid) return compositionPlace(ctx, coverage);
 
 	const keyed = 'chord' in insertion ? insertion : null;
 	// A cell's rows or columns have no place for text: their keys run in the cell the removal leaves.
@@ -393,7 +409,7 @@ function typedOp(host: RangeHost, answer: RangeEditResult, across: boolean): Cor
 	return top === undefined ? op : { ...op, eventPath: docPathFrom([top]) };
 }
 
-/** Where a composition over a range across blocks or a block held whole writes: the core's place,
+/** Where a composition over a range no block composes over itself writes: the core's place,
  *  committed as the removal is, the caret put there before the IME's first write. */
 async function compositionPlace(
 	ctx: CrossBlockMutationContext,
@@ -401,42 +417,6 @@ async function compositionPlace(
 ): Promise<RangeReplaceOutcome> {
 	const over = overRangeAnswer(ctx, coverage, 'place');
 	return over && (await commitPlace(ctx, coverage, over)) ? 'written' : 'nothing';
-}
-
-/** Where a composition over a range inside one block writes: where a key's letter over it lands,
- *  the letter taken back, so the IME's text keeps the markers a typed one keeps. */
-async function compositionInLeaf(
-	ctx: CrossBlockMutationContext,
-	coverage: RangeCoverage
-): Promise<RangeReplaceOutcome> {
-	const over = overRangeAnswer(ctx, coverage, { text: STAND_IN, spend: null });
-	const place = over && letterTakenBack(over);
-	if (!place) return compositionPlace(ctx, coverage);
-	return (await commitPlace(ctx, coverage, place)) ? 'written' : 'nothing';
-}
-
-/** The letter a place for text is asked with, then taken back out. */
-const STAND_IN = 'x';
-
-/** `over` less the stand-in letter, the caret where it began; null where that place can't hold
- *  until the IME writes (another block, a blank line, or a format pair around nothing). */
-function letterTakenBack({ read, answer, host }: PlaceAnswer): PlaceAnswer | null {
-	const at = answer.caret.at - STAND_IN.length;
-	const { source: written } = answer;
-	if (answer.caret.holds !== 'text' || !written.startsWith(STAND_IN, at)) return null;
-	if (/[*_~`]/.test(written[at - 1] ?? '') && /[*_~`]/.test(written[answer.caret.at] ?? ''))
-		return null;
-	const source = written.slice(0, at) + written.slice(answer.caret.at);
-	const leafOf = (bytes: string) => {
-		const tree = host.read(bytes);
-		const path = host.layout(tree).leafAt(at)?.path;
-		return path && { path, node: blockNodeAt(tree, path) };
-	};
-	const was = leafOf(written);
-	const now = leafOf(source);
-	if (!was?.node || !now?.node || !pathsEqual(was.path, now.path)) return null;
-	if (was.node.kind !== now.node.kind || isBlankText(now.node.raw)) return null;
-	return { read, host, answer: { source, caret: { at, holds: 'text' } } };
 }
 
 /** The line a typed key left at `caret`, completed as the block completes a line typed there where

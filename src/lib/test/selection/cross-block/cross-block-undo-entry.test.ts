@@ -62,7 +62,7 @@ describe('a cross-block gesture is one undo entry holding the state before it', 
 	it('a composition over a range: the removal and the composed text are one entry', async () => {
 		const env = makeEnv(SOURCE);
 		env.selectionState.enterCrossBlock(ANCHOR, FOCUS);
-		makeHandlers(env, [0]).handleCompositionStart();
+		makeHandlers(env, [0]).handleCompositionStart(true);
 		await settleEditor();
 
 		// The composed text arrives as the block's own typing write.
@@ -111,7 +111,7 @@ describe('a cross-block gesture is one undo entry holding the state before it', 
 			[
 				'typing after the batch ends, before compositionend',
 				async (env: Env) => {
-					makeHandlers(env, [0]).handleCompositionStart();
+					makeHandlers(env, [0]).handleCompositionStart(true);
 					await settleEditor();
 					env.controller.flushDebouncedCheckpoint();
 				},

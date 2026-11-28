@@ -876,10 +876,12 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		);
 		// A block that draws its delimiters keeps the reading verbatim, and so does a run composed
 		// where a record waits, which is that record's insertion.
-		const rewritten =
-			fromComposition && revealsNoMarkers(el) && !held?.waitsAt(preEditOffset)
-				? (deps.compositionSeat?.relocate(text) ?? null)
-				: null;
+		const rewritten = fromComposition
+			? (deps.compositionSeat?.relocate(
+					text,
+					!revealsNoMarkers(el) || !!held?.waitsAt(preEditOffset)
+				) ?? null)
+			: null;
 		const written = writeText({
 			text: rewritten?.raw ?? text,
 			caretAfter: rewritten?.caret ?? savedOffset,
@@ -927,15 +929,18 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		traceCompositionStart();
 		// A range across blocks goes first, and whichever block its removal leaves the caret in opens
 		// the composition at its first update.
-		if (crossBlock.handleCompositionStart()) return deps.composition.start(null);
-		openComposition();
+		const claim = crossBlock.handleCompositionStart(deps.compositionSeat !== undefined);
+		if (claim === 'claimed') return deps.composition.start(null);
+		openComposition(claim === 'declined' ? undefined : claim.composeOver);
 		deps.composition.start(owner);
 	}
 
 	// The records the run spends are held before the caret memory forgets.
-	function openComposition(): void {
-		deps.compositionSeat?.noteStart();
-		preEditOffset = deps.backend.getRaw() ?? 0;
+	function openComposition(held?: { start: number; end: number }): void {
+		const at = deps.backend.getRaw() ?? 0;
+		deps.compositionSeat?.noteStart(held && { range: held, at });
+		// Over a held range the run replaces from the range's start, which undo returns to.
+		preEditOffset = held?.start ?? at;
 		preEditSelection = deps.backend.getRawSelection();
 		heldForComposition?.finish(true);
 		heldForComposition = holdInsertion();
