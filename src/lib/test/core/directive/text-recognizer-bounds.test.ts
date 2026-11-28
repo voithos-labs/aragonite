@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { parseInline } from '#lib/core/inline/index.js';
 import { recognizeTextDirective } from '#lib/core/directive/text-recognizer.js';
-import { declaredPluginInlineKind } from '#lib/schema/plugin-kind.js';
 import type { PluginInlineKind } from '#lib/core/nodes.js';
 import { directives } from '#lib/components/blocks/directive/directives.js';
 import { fixtureGrammar, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
@@ -11,7 +10,7 @@ import { expectBoundedGrowth, measureScanGrowth } from '../../harness/scan-growt
 let kind: PluginInlineKind;
 beforeEach(() => {
 	useFixturePlugins([directives]);
-	kind = declaredPluginInlineKind(DIRECTIVE_TEXT);
+	kind = DIRECTIVE_TEXT;
 });
 const scan = (raw: string) => parseInline(raw, 0, raw.length, undefined, fixtureGrammar);
 

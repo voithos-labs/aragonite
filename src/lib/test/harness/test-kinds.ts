@@ -4,7 +4,7 @@
 
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import {
-	registerKindForTests,
+	registerKindWithView,
 	type BlockKindRegistration,
 	type CaretBlockRegistration,
 	type ContainerDescriptorGroup
@@ -21,7 +21,7 @@ export type TestKindFields =
 /** An editable, not-mergeable leaf with no inline content and no gap stops. */
 export function testLeaf(name: string, over: TestKindFields = {}): PluginBlockKind {
 	const kind = name as PluginBlockKind;
-	registerKindForTests(kind, {
+	registerKindWithView(kind, {
 		gapEdges: 'none',
 		mergeRole: 'not-mergeable',
 		editable: true,
@@ -61,7 +61,7 @@ export function testChromeContainer(
 	chromeName = `${name}-title`
 ): { container: PluginBlockKind; chrome: PluginBlockKind } {
 	const chrome = chromeName as PluginBlockKind;
-	registerKindForTests(chrome, { view: testView(), ...titleRowRegistration() });
+	registerKindWithView(chrome, { view: testView(), ...titleRowRegistration() });
 	const container = testContainer(name, { rebuildRaw: () => {}, reservedChrome: { kind: chrome } });
 	return { container, chrome };
 }

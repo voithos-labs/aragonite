@@ -2,7 +2,6 @@ import { beforeEach, describe, it, expect } from 'vitest';
 import { checkContentRange } from '../../invariants/descriptor';
 import { parse } from '../../core/parser';
 import type { CstNode } from '../../core/nodes';
-import { declaredPluginKind } from '../../schema/plugin-kind';
 import { DIRECTIVE_LEAF, registerDirectiveKinds } from '../../core/directive/kinds';
 import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 
@@ -54,7 +53,7 @@ describe('checkContentRange (G1.8) covers a non-prose kind that declares a conte
 	});
 
 	const directiveLeaf = (): CstNode => ({
-		kind: declaredPluginKind(DIRECTIVE_LEAF),
+		kind: DIRECTIVE_LEAF,
 		leadingTrivia: '',
 		raw: '::toc info\n'
 	});

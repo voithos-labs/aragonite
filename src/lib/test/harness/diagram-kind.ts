@@ -16,7 +16,7 @@ import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
 import { withLineEnding } from '#lib/core/lines.js';
 import type { BlockView } from '#lib/schema/block-view.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
-import { registerKindForTests } from '#lib/schema/block-kind-descriptor.js';
+import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
 
 export const MERMAID = 'mermaid';
 
@@ -82,7 +82,7 @@ function grownCloser(closerRaw: string, marker: '`' | '~', length: number): stri
 export function registerMermaidKind(view: BlockView): void {
 	const mermaid = MERMAID as PluginBlockKind;
 
-	registerKindForTests(mermaid, {
+	registerKindWithView(mermaid, {
 		view,
 		opener: {
 			// `fencedCode` accepts every fence, ```mermaid included, so this has to be tried

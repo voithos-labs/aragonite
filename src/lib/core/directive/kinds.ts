@@ -1,24 +1,17 @@
 /**
- * The generic directive kinds (the `:::name` box, the `::name` leaf, the `:name[]` text), declared
- * page-wide, and the syntax an editor listing `directives` reads them with. Every `:::` container
- * is written from the colon line shape, which keeps its first child, the opener line, as it stands. Imports stay core-relative because the
- * plugin barrel (`plugin.ts`) would cycle back through core.
+ * The generic directive kinds (the `:::name` box, the `::name` leaf, the `:name[]` text), stored
+ * page-wide beside the built-ins, and the syntax an editor listing `directives` reads them with.
+ * Every `:::` container is written from the colon line shape, which keeps its first child, the
+ * opener line, as it stands.
  */
 
-import {
-	declarePluginKind,
-	declarePluginInlineKind,
-	declaredPluginKind,
-	declaredPluginInlineKind,
-	isInlineKindDeclared
-} from '../../schema/plugin-kind';
 import type { FallbackSyntax } from '../../schema/own-syntax';
 import { recognizeTextDirective } from './text-recognizer';
-import { registerBlockKind, isBlockKindRegistered } from '../../schema/block-kind-descriptor';
+import { isBlockKindRegistered, registerKindWithView } from '../../schema/block-kind-descriptor';
 import type { BlockView } from '../../schema/block-view';
-import { registerTitleRowLeaf } from '../../schema/title-row-leaf';
+import { titleRowRegistration } from '../../schema/title-row-leaf';
 import type { KeyBinding } from '../../schema/keybindings';
-import type { InlineNode } from '../nodes';
+import type { InlineNode, PluginBlockKind, PluginInlineKind } from '../nodes';
 import type { NodeView } from '../node-views';
 import { displayLength, trimTrailingLineEnding } from '../lines';
 import { registerCoreInlineWidget } from '../inline/inline-widgets';
@@ -29,8 +22,8 @@ import { DIRECTIVE_CONTAINER, DIRECTIVE_OPENER_LINE } from './container-shape';
 import { COLON_LINES } from '../../schema/colon-lines';
 
 export { DIRECTIVE_CONTAINER, DIRECTIVE_OPENER_LINE };
-export const DIRECTIVE_LEAF = 'directiveLeaf';
-export const DIRECTIVE_TEXT = 'directiveText';
+export const DIRECTIVE_LEAF = 'directiveLeaf' as PluginBlockKind;
+export const DIRECTIVE_TEXT = 'directiveText' as PluginInlineKind;
 
 /** What draws the generic directive kinds and every `:::` container's opener line; core can't
  *  import components, so they arrive here. */
@@ -42,16 +35,16 @@ export interface DirectiveViews {
 
 export function registerDirectiveKinds(views: DirectiveViews): void {
 	if (isBlockKindRegistered(DIRECTIVE_CONTAINER)) return; // idempotent for HMR / re-import
-	const container = declarePluginKind(DIRECTIVE_CONTAINER);
-	const leaf = declarePluginKind(DIRECTIVE_LEAF);
-	const openerLine = declarePluginKind(DIRECTIVE_OPENER_LINE);
 	// The container's own component styles the line, so the row kind has one look for all.
-	registerTitleRowLeaf(openerLine, views.openerLine, {
-		label: 'Title',
-		contentStart: { range: directiveLineContentRange }
+	registerKindWithView(DIRECTIVE_OPENER_LINE, {
+		view: views.openerLine,
+		...titleRowRegistration({
+			label: 'Title',
+			contentStart: { range: directiveLineContentRange }
+		})
 	});
 
-	registerBlockKind(container, {
+	registerKindWithView(DIRECTIVE_CONTAINER, {
 		// No opener: `directiveSyntax` hands it to the editors that read directives.
 		view: views.container,
 		label: 'Directive',
@@ -64,7 +57,7 @@ export function registerDirectiveKinds(views: DirectiveViews): void {
 		samples: [':::spoiler\n\nhidden\n\n:::\n']
 	});
 
-	registerBlockKind(leaf, {
+	registerKindWithView(DIRECTIVE_LEAF, {
 		view: views.leaf,
 		label: 'Directive',
 		gapEdges: 'none',
@@ -75,27 +68,34 @@ export function registerDirectiveKinds(views: DirectiveViews): void {
 		keymap: DIRECTIVE_LEAF_KEYMAP,
 		samples: ['::spoiler\n']
 	});
+
+	// The `:` recognizer gives the text kind to the span it delimits; focus swaps the widget for
+	// its editable source.
+	registerCoreInlineWidget(DIRECTIVE_TEXT, {
+		isWidget: () => true,
+		draw: buildDirectiveTextWidget,
+		editing: { revealSource: true }
+	});
 }
 
 /** The three generic tiers as one editor's grammar holds them, behind every type it lists: the
- *  `:::`/`::` opener and the `:` claim. Declares the kinds page-wide first, so it runs as core. */
+ *  `:::`/`::` opener and the `:` claim. Stores the kinds page-wide first, so it runs as core. */
 export function directiveSyntax(views: DirectiveViews): FallbackSyntax {
 	registerDirectiveKinds(views);
-	registerDirectiveTextKind();
-	const container = declaredPluginKind(DIRECTIVE_CONTAINER);
-	const text = declaredPluginInlineKind(DIRECTIVE_TEXT);
-	const opener = directiveContainerOpener(container, declaredPluginKind(DIRECTIVE_LEAF));
+	const opener = directiveContainerOpener(DIRECTIVE_CONTAINER, DIRECTIVE_LEAF);
 	return {
-		blocks: [{ kind: container, openers: [opener], view: views.container, completer: null }],
+		blocks: [
+			{ kind: DIRECTIVE_CONTAINER, openers: [opener], view: views.container, completer: null }
+		],
 		inlines: [
 			{
-				kind: text,
+				kind: DIRECTIVE_TEXT,
 				trigger: ':',
 				handler: {
 					prefix: ':',
 					priority: 0,
 					recognizer: (raw, pos, end, grammar) =>
-						recognizeTextDirective(raw, pos, end, text, grammar),
+						recognizeTextDirective(raw, pos, end, DIRECTIVE_TEXT, grammar),
 					owner: null
 				},
 				pair: false,
@@ -114,18 +114,6 @@ export function directiveSyntax(views: DirectiveViews): FallbackSyntax {
 }
 
 // ── Text tier: inline `:name[label]{attrs}` ────────────────────────────────────
-
-/** The `:` recognizer gives this kind to the span it delimits. The widget opts into `revealSource`,
- *  so focus swaps it for its editable source. Idempotent for HMR. */
-export function registerDirectiveTextKind(): void {
-	if (isInlineKindDeclared(DIRECTIVE_TEXT)) return;
-	const kind = declarePluginInlineKind(DIRECTIVE_TEXT);
-	registerCoreInlineWidget(kind, {
-		isWidget: () => true,
-		draw: buildDirectiveTextWidget,
-		editing: { revealSource: true }
-	});
-}
 
 /** Renders the verbatim `:name[...]` source dimmed inside the shared widget shell. */
 function buildDirectiveTextWidget(node: InlineNode, raw: string): HTMLElement {

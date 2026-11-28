@@ -5,7 +5,6 @@ import { parseInline } from '#lib/core/inline/index.js';
 import type { InlineNode, PluginInlineKind } from '#lib/core/nodes.js';
 import { recognizeTextDirective } from '#lib/core/directive/text-recognizer.js';
 import { buildCoreInlineWidget, getInlineWidgetEditing } from '#lib/core/inline/inline-widgets.js';
-import { declaredPluginInlineKind } from '#lib/schema/plugin-kind.js';
 import { directives } from '#lib/components/blocks/directive/directives.js';
 import {
 	fixtureGrammar,
@@ -17,7 +16,7 @@ import { DIRECTIVE_TEXT } from '#lib/core/directive/kinds.js';
 let kind: PluginInlineKind;
 beforeEach(() => {
 	useFixturePlugins([directives]);
-	kind = declaredPluginInlineKind(DIRECTIVE_TEXT);
+	kind = DIRECTIVE_TEXT;
 });
 const recognize = (raw: string, pos: number, end: number) =>
 	recognizeTextDirective(raw, pos, end, kind, fixtureGrammar);

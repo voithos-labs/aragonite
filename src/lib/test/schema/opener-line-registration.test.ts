@@ -8,14 +8,13 @@ import { type InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
 import {
 	directives,
 	COLON_LINES,
+	DIRECTIVE_OPENER_LINE,
 	declarePluginKind,
-	declaredPluginKind,
 	getPluginMetadata,
 	registerBlockKind,
 	registerChromeLeaf,
 	registerDirective,
 	setPluginMetadata,
-	type AnyBlockKind,
 	type CstNode,
 	type ParsedDirective,
 	type PluginBlockKind
@@ -84,7 +83,7 @@ describe('a `:::` container registers against the opener line it holds', () => {
 		useFixturePlugins([directives]);
 		const kind = registerBox('gossip', {
 			reservedChrome: {
-				kind: declaredPluginKind('directiveOpenerLine') as AnyBlockKind,
+				kind: DIRECTIVE_OPENER_LINE,
 				isCollapsed: (node) => !getPluginMetadata<{ open?: boolean }>(node)?.open
 			}
 		});

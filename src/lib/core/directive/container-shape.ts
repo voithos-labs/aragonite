@@ -11,7 +11,7 @@ export const DIRECTIVE_BODY_WRAP: ContainerBodyWrap = {
 
 /** The generic container's kind, and the kind of every `:::` container's first child: its opener
  *  line, which the grammar builds and the rebuild writes back as it stands. */
-export const DIRECTIVE_CONTAINER = 'directiveContainer';
+export const DIRECTIVE_CONTAINER = 'directiveContainer' as PluginBlockKind;
 export const DIRECTIVE_OPENER_LINE = 'directiveOpenerLine' as PluginBlockKind;
 
 /** A generic container's name; the opener line is its first child. */

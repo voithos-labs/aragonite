@@ -7,14 +7,13 @@ import { grammar } from '#lib/plugin.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { activationFor } from '#lib/schema/plugin-activation.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
-import { declaredPluginKind } from '#lib/schema/plugin-kind.js';
 import { DIRECTIVE_CONTAINER, DIRECTIVE_LEAF } from '#lib/core/directive/kinds.js';
 
 describe('the generic directive kinds a colon type brings', () => {
 	it('draw in an editor whose list names only the colon type', () => {
 		grammar([admonitions]);
 		const view = createEditorGrammar({ plugins: activationFor(['admonitions']) });
-		expect(view.blockView(declaredPluginKind(DIRECTIVE_CONTAINER))).toBeDefined();
-		expect(view.blockView(declaredPluginKind(DIRECTIVE_LEAF))).toBeDefined();
+		expect(view.blockView(DIRECTIVE_CONTAINER)).toBeDefined();
+		expect(view.blockView(DIRECTIVE_LEAF)).toBeDefined();
 	});
 });

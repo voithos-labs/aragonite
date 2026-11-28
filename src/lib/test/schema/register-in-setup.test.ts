@@ -125,7 +125,7 @@ describe('an augment outside a plugin setup on a dev server', () => {
 
 	it('throws for a kind no plugin owns, which the owner check lets through', () => {
 		useFixturePlugins([directives]);
-		const directive = declaredPluginKind(DIRECTIVE_CONTAINER);
+		const directive = DIRECTIVE_CONTAINER;
 		const before = getBlockKindDescriptor(directive);
 		expect(() => augmentBlockKind(directive, { label: 'Rewritten' })).toThrow(
 			/augmentBlockKind: called outside a plugin's setup/

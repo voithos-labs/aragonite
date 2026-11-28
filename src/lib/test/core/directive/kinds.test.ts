@@ -2,7 +2,6 @@ import { fixtureGrammar, useFixturePlugins } from '#lib/test/harness/fixture-gra
 import { directives } from '#lib/components/blocks/directive/directives.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CstNode } from '#lib/core/nodes.js';
-import { declaredPluginKind } from '#lib/schema/plugin-kind.js';
 import {
 	getBlockKindDescriptor,
 	isBlockKindRegistered
@@ -37,11 +36,11 @@ describe('directiveLeaf render descriptor', () => {
 		registerDirectiveKinds(testDirectiveViews());
 	});
 
-	const leaf = () => getBlockKindDescriptor(declaredPluginKind(DIRECTIVE_LEAF));
+	const leaf = () => getBlockKindDescriptor(DIRECTIVE_LEAF);
 
 	it('marks `::name` and its space as the content-range prefix so only the fence dims', () => {
 		const node: CstNode = {
-			kind: declaredPluginKind(DIRECTIVE_LEAF),
+			kind: DIRECTIVE_LEAF,
 			leadingTrivia: '',
 			raw: '::toc info\n'
 		};
@@ -51,7 +50,7 @@ describe('directiveLeaf render descriptor', () => {
 
 	it('spans the whole line when the info is empty', () => {
 		const node: CstNode = {
-			kind: declaredPluginKind(DIRECTIVE_LEAF),
+			kind: DIRECTIVE_LEAF,
 			leadingTrivia: '',
 			raw: '::toc\n'
 		};
