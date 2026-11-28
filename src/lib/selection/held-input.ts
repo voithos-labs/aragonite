@@ -27,8 +27,9 @@ export function heldInputOf(
 ): HeldInput | null {
 	const input = askedOf(e);
 	if (!input) return null;
-	// An input that names no target aims nowhere in particular, so the selection takes it.
-	const target = targetRange(e);
+	// An input that names no target aims nowhere in particular, so the selection takes it; one no
+	// key matches is refused wherever it aims.
+	const target = input.kind === 'other' ? null : targetRange(e);
 	const toward = input.kind === 'delete' ? input.direction : null;
 	return !target || aimsAtSelection(target, toward) ? input : { kind: 'elsewhere' };
 }

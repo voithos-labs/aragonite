@@ -87,6 +87,37 @@ for (const [name, key, sent] of [
 		expect(after[1]).toBe(after[0]);
 	});
 
+/** Moves the page's selection in block 0's text, as a soft keyboard does before its own edit. */
+async function keyboardSelects(page: Page, from: number, to: number) {
+	await page.evaluate(
+		({ from, to }) => {
+			const el = document.querySelector('[data-block-path="[0]"] [contenteditable="true"]')!;
+			const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode() as Text;
+			document.getSelection()!.setBaseAndExtent(text, from, text, to);
+		},
+		{ from, to }
+	);
+}
+
+// Gboard's suggestion strip over a long-pressed `wrold`: it moves its caret, deletes back over
+// the space (or over `rold `), then types, all aimed past the editor's range.
+for (const [name, from, to, typed, after] of [
+	['the word as typed', 6, 6, ' ', 'wrold beta\n\ngamma\n'],
+	['a correction', 1, 6, 'orld ', 'world beta\n\ngamma\n']
+] as const)
+	test(`a suggestion tap for ${name} over a finger's word is the keyboard's own edit`, async ({
+		page
+	}) => {
+		const editor = await openTouch(page, 'wrold beta\n\ngamma\n');
+		await fingerWord(page, editor, [0], 2);
+		await keyboardSelects(page, from, to);
+		expect(await editor.bridge.ownsRange()).toBe(true);
+		await keyless(page, { command: 'deleteBackward' });
+		await keyless(page, { text: typed });
+		await editor.bridge.waitForSourceEquals(after);
+		expect(await editor.bridge.ownsRange()).toBe(false);
+	});
+
 /** The same word selected with a mouse: a double click, which leaves the browser's own range. */
 async function mouseWord(page: Page, path: number[], at: number) {
 	await multiClick(page, await pointAtRaw(page, path, at), 2);

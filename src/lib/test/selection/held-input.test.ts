@@ -197,6 +197,16 @@ describe('an input a keyboard aims past the selection is its own edit', () => {
 		expect(serialize(env.deps.doc)).toBe(' beta\n\ngamma\n');
 	});
 
+	it('a replacement aimed past the word is refused and the range stands', async () => {
+		const { env, dom, handlers } = heldWord('wrold beta\n\ngamma\n', 0, 5);
+		const e = aimed('insertReplacementText', 6, 10, dom, 'bets');
+		expect(handlers.claimsBeforeInput(e)).toBe(true);
+		await handlers.handleBeforeInput(e);
+		expect(e.defaultPrevented).toBe(true);
+		expect(serialize(env.deps.doc)).toBe('wrold beta\n\ngamma\n');
+		expect(env.selectionState.ownsRange).toBe(true);
+	});
+
 	it('a clipboard entry aimed at the word’s end replaces the word', async () => {
 		const { env, dom, handlers } = heldWord('alpha beta\n\ngamma delta\n', 0, 5);
 		const e = aimed('insertText', 5, 5, dom, 'gamma');

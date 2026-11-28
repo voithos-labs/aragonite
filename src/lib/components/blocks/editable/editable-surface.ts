@@ -876,9 +876,11 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		);
 		// A block that draws its delimiters keeps the reading verbatim, and so does a run composed
 		// where a record waits, which is that record's insertion.
-		const verbatim = !revealsNoMarkers(el) || !!held?.waitsAt(preEditOffset);
 		const rewritten = fromComposition
-			? (deps.compositionSeat?.relocate(text, verbatim) ?? null)
+			? (deps.compositionSeat?.relocate(
+					text,
+					!revealsNoMarkers(el) || !!held?.waitsAt(preEditOffset)
+				) ?? null)
 			: null;
 		const written = writeText({
 			text: rewritten?.raw ?? text,

@@ -28,6 +28,10 @@ Every row runs on a touch screen in Chromium.
   letter), or a forward delete with no key (macOS's Ctrl+D): the bytes equal those `Q` or Delete
   leaves, and the range ends. The browser's hidden caret sits at the word's end, before the hidden
   `**`, and its forward delete aims past those markers.
+- Double tap `wrold` in `wrold beta`, then send what Gboard sends for a suggestion tap: its caret
+  moved, a delete with no key aimed past the word, then text. The word as typed (a caret after the
+  space, the space deleted, a space typed) leaves `wrold beta`. The correction (`rold ` selected,
+  deleted, `orld ` typed) leaves `world beta`. Either way the range ends.
 
 Miss-analysis: the finger's word was only typed over on a plain word, where removing it first and
 typing after lands the same, and no row typed over a whole text inside markers.
