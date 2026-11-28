@@ -24,9 +24,11 @@ import {
 import {
 	commandOverRange,
 	dispatchKeyCommand,
+	removesFirst,
 	runsOnItsBlock,
 	type CommandDispatchContext
 } from '../../schema/block-commands';
+import type { ContributedCommand } from '../../schema/editor-contributions';
 import {
 	chordsBoundTo,
 	commandForKey,
@@ -145,6 +147,10 @@ async function handleCrossBlockActive(
 			if (chord && !isReadingMode(ctx.reading.mode)) await headingOver(ctx, chord);
 			return true;
 		}
+		case 'eachBlock':
+			if (!isReadingMode(ctx.reading.mode))
+				ctx.commands.activation.contributions?.runEach(eachBlockCommands(e, ctx), undefined);
+			return true;
 		case 'command': {
 			const chord = eventToChord(e);
 			if (chord && !isReadingMode(ctx.reading.mode)) {
@@ -313,6 +319,7 @@ type RangeKeyRole =
 	| 'rewrite'
 	| 'indent'
 	| 'heading'
+	| 'eachBlock'
 	| 'command'
 	| 'type'
 	| 'extend'
@@ -352,9 +359,34 @@ function readRangeKeyRole(e: KeyboardEvent, reads: RangeKeyReads): RangeKeyRole 
 	// Last, since it reads the range's coverage: the navigation keys above never need it. A key
 	// the keymap binds runs its command, never types, as at a caret.
 	const bound = boundCommand(e, reads);
-	if (bound) return runsAfterRemoval(bound, reads) ? 'command' : null;
+	if (bound && runsAfterRemoval(bound, reads)) return 'command';
+	if (eachBlockCommands(e, reads).length > 0) return 'eachBlock';
+	if (bound) return null;
 	// At its keydown, since beside a widget with no text node an engine sends no `beforeinput`.
 	return typesCharacter(e) && !containerBindsKey(e, reads) ? 'type' : null;
+}
+
+// The commands a key runs on each selected block, read once for the claim and its run.
+const eachBlockByEvent = new WeakMap<KeyboardEvent, readonly ContributedCommand[]>();
+
+/** The per-block commands the covered blocks' types bind the key to, wherever it landed, less those
+ *  whose `when` refuses every block. Inside one block the block's own key runs the command. */
+function eachBlockCommands(e: KeyboardEvent, reads: RangeKeyReads): readonly ContributedCommand[] {
+	const known = eachBlockByEvent.get(e);
+	if (known) return known;
+	const chord = eventToChord(e);
+	const contributions = reads.commands.activation.contributions;
+	if (!chord || !contributions || reads.selection.rangeInOneBlock) return [];
+	const overrides = reads.commands.keybindingOverrides();
+	const binds = (entry: ContributedCommand) =>
+		[...entry.placedBy].some(
+			(kind) => resolveKindBinding(chord, kind as AnyBlockKind, overrides)?.command === entry.id
+		);
+	const found = contributions.commands.filter(
+		(entry) => !removesFirst(entry) && binds(entry) && contributions.can(entry, undefined)
+	);
+	eachBlockByEvent.set(e, found);
+	return found;
 }
 
 /** Whether a container holding the range's focus binds the key: the block's container walk runs

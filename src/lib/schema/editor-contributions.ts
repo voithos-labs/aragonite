@@ -111,6 +111,8 @@ export interface EditorContributions {
 	 *  A throw counts as run, so the key goes no further, and is reported. */
 	run(command: ContributedCommand, arg: unknown): boolean;
 	can(command: ContributedCommand, arg: unknown): boolean;
+	/** `run` for each of `entries`, over a selection across blocks in one undo step. */
+	runEach(entries: readonly ContributedCommand[], arg: unknown): boolean;
 	/** `run` on the block `arg` is, else for a key that landed in `block`: over a selection across
 	 *  blocks, on each placing block it covers instead. */
 	runAtKey(command: ContributedCommand, block: Block | undefined, arg: unknown): boolean;
@@ -271,14 +273,21 @@ export function createEditorContributions(deps: {
 	const can = (entry: ContributedCommand, arg: unknown): boolean =>
 		argumentsOf(entry, arg).blocks.some((one) => canOne(entry, one));
 
-	function run(entry: ContributedCommand, arg: unknown): boolean {
-		const { blocks, step } = argumentsOf(entry, arg);
-		const args = blocks.filter((one) => canOne(entry, one));
-		if (!step || args.length === 0) return args.length === 1 && runOne(entry, args[0]);
+	const run = (entry: ContributedCommand, arg: unknown): boolean => runEach([entry], arg);
+
+	function runEach(entries: readonly ContributedCommand[], arg: unknown): boolean {
+		let step: PlacingBlocks['step'];
+		const runs = entries.flatMap((entry) => {
+			const placing = argumentsOf(entry, arg);
+			step ??= placing.step;
+			return placing.blocks.filter((one) => canOne(entry, one)).map((one) => ({ entry, one }));
+		});
+		if (!step || runs.length === 0) return runs.length === 1 && runOne(runs[0].entry, runs[0].one);
 		// The last block first, so a write that re-reads the block after it leaves the blocks still
 		// to run.
+		runs.sort((a, b) => (a.one as Block).from - (b.one as Block).from);
 		step(() => {
-			for (let i = args.length - 1; i >= 0; i--) runOne(entry, args[i]);
+			for (let i = runs.length - 1; i >= 0; i--) runOne(runs[i].entry, runs[i].one);
 		});
 		return true;
 	}
@@ -377,6 +386,7 @@ export function createEditorContributions(deps: {
 			return highlighters;
 		},
 		run,
+		runEach,
 		can,
 		runAtKey: (entry, block, arg) => run(entry, keyed(entry, block, arg)),
 		canAtKey: (entry, block, arg) => can(entry, keyed(entry, block, arg)),

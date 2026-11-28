@@ -2,12 +2,12 @@
  * The chords the containers holding a key take, run from the keydown of the block the key is in as
  * its last step rather than from each container's element, so no container's handler, or lack of
  * one, or a plugin's `stopPropagation` decides whether a container chord runs. One attempt per key.
- * Over a selection across blocks, a key none of them takes runs the command a covered block's type
- * binds it to.
+ * Over a selection across blocks, a key a selected block's type binds is the range's own
+ * (`selection/cross-block/keydown.ts`).
  */
 
 import type { BlockComponent } from '../block-component';
-import type { AnyBlockKind, Document } from '../core/nodes';
+import type { Document } from '../core/nodes';
 import { recordContainerChordWalk } from '../perf/instruments';
 import {
 	dispatchKindCommand,
@@ -15,10 +15,8 @@ import {
 	type CommandDispatchContext,
 	type KindCommandTarget
 } from '../schema/block-commands';
-import { containerMayBind, resolveKindBinding } from '../schema/commands';
-import type { ContributedCommand } from '../schema/editor-contributions';
+import { containerMayBind } from '../schema/commands';
 import { eventToChord } from '../schema/keybindings';
-import { isReadingMode } from '../presentation-mode';
 import { rangeOwnsKey, type RangeKeyReads } from '../selection/cross-block/keydown';
 import type { SelectionState } from '../selection/selection-state.svelte';
 
@@ -61,22 +59,6 @@ export function createContainerChords(deps: ContainerChordDeps): ContainerChords
 		return rangeOwns ? null : chord;
 	}
 
-	/** Over a selection across blocks, the first command a block type binds `chord` to whose blocks
-	 *  the selection covers; it runs on each of them, wherever the key landed. */
-	function coveredCommand(chord: string): ContributedCommand | undefined {
-		const { activation, keybindingOverrides, getPresentationMode } = deps.commands;
-		const { ownsRange, rangeInOneBlock } = deps.selection;
-		if (!ownsRange || rangeInOneBlock || isReadingMode(getPresentationMode)) return undefined;
-		const overrides = keybindingOverrides();
-		const binds = (kind: string, id: string) =>
-			resolveKindBinding(chord, kind as AnyBlockKind, overrides)?.command === id;
-		const contributions = activation.contributions;
-		const bound = (contributions?.commands ?? []).filter((entry) =>
-			[...entry.placedBy].some((kind) => binds(kind, entry.id))
-		);
-		return bound.find((entry) => contributions!.can(entry, undefined)) ?? bound[0];
-	}
-
 	return {
 		take(e, from) {
 			if (e.defaultPrevented || attempted.has(e)) return false;
@@ -89,11 +71,7 @@ export function createContainerChords(deps: ContainerChordDeps): ContainerChords
 					return true;
 				}
 			}
-			const covered = coveredCommand(chord);
-			if (!covered || !deps.commands.activation.contributions!.run(covered, undefined))
-				return false;
-			e.preventDefault();
-			return true;
+			return false;
 		},
 		takes(e, from) {
 			const chord = containerChordOf(e);
@@ -101,8 +79,7 @@ export function createContainerChords(deps: ContainerChordDeps): ContainerChords
 			for (const target of targetsAround(chord, from)) {
 				if (kindChordRuns(chord, target, deps.commands)) return true;
 			}
-			const covered = coveredCommand(chord);
-			return !!covered && deps.commands.activation.contributions!.can(covered, undefined);
+			return false;
 		},
 		mayTake: (e) => !e.defaultPrevented && !attempted.has(e) && containerChordOf(e) !== null
 	};

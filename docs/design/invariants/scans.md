@@ -780,4 +780,6 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.407 · Setup plugins, held by name.** The repo's pages and examples list plugin values. The one file left defining `setup` plugins holds the probes that make a built-in's rebuild throw or leave a kind with no view, which test a published `setup` surface the old API's removal takes with it. A new one fails the scan. `lint/setup-plugins-held.test.ts`.
 
+**G4.416 · A block type's key over a range has one claim.** Over a range across blocks, a key a covered block's plugin type binds per block runs from the range's own handler (`selection/cross-block/keydown.ts :: readRangeKeyRole`), which claims it before any await, wherever it landed. The scan holds `runEach` to that file, so the cover can't move back behind a container's chords. `lint/file-rules.test.ts`.
+
 **G4.413 · The testing folder names its grammar.** Every `parse(...)` under `src/lib/testing/` passes the grammar it reads with, so a kit or a headless harness reads a plugin value's syntax as that value's editor does; a bare parse reads only the page-wide registrations, which a value never joins. `createHeadlessActions` reads a string with its reading's grammar, and the convergence helpers require one. `lint/testing-reads-name-grammar.test.ts`.

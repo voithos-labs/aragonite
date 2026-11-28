@@ -146,35 +146,54 @@ export function getBlockCommand(
 	return blockCommands.get(compositeKey(kind, id), activation)?.handler;
 }
 
-/** Every command a key over a range runs after removing it: the built-ins, and each plugin
- *  command registered with `overRange`. */
+/** Every command a key over a range runs after removing it: the built-ins, each plugin command
+ *  registered with `overRange`, and each placed value command whose `overRange` asks for it. */
 export function afterRangeRemovalCommands(activation: PluginActivation): Set<AnyCommandId> {
 	const ids = new Set<AnyCommandId>(AFTER_RANGE_REMOVAL_COMMAND_IDS);
 	for (const [, entry] of blockCommands.entries(activation))
 		if (entry.options.overRange) ids.add(entry.id);
+	for (const entry of activation.contributions?.commands ?? [])
+		if (entry.placedBy.size > 0 && removesFirst(entry)) ids.add(entry.id as PluginCommandId);
 	return ids;
 }
 
 /** What a command at `kind` does over a selection spanning blocks: a built-in in
- *  `AFTER_RANGE_REMOVAL_COMMAND_IDS`, or a plugin command registered with `overRange`. */
+ *  `AFTER_RANGE_REMOVAL_COMMAND_IDS`, else what its registration or its placed value asks. */
 export function commandOverRange(
 	kind: AnyBlockKind,
 	id: AnyCommandId,
 	activation: PluginActivation
 ): BlockCommandOptions['overRange'] {
 	if (AFTER_RANGE_REMOVAL_COMMAND_IDS.has(id)) return 'afterRemoval';
-	return blockCommands.get(compositeKey(kind, id), activation)?.options.overRange;
+	return (
+		blockCommands.get(compositeKey(kind, id), activation)?.options.overRange ??
+		placedOverRange(kind, id, activation)
+	);
 }
 
 /** What a command at `kind` does over a selection inside its block: a built-in in
- *  `AFTER_SELECTION_REMOVAL_COMMAND_IDS`, or a plugin command registered with `overSelection`. */
+ *  `AFTER_SELECTION_REMOVAL_COMMAND_IDS`, else `overSelection`, or a placed value's `overRange`. */
 function commandOverSelection(
 	kind: AnyBlockKind,
 	id: AnyCommandId,
 	activation: PluginActivation
 ): BlockCommandOptions['overSelection'] {
 	if (AFTER_SELECTION_REMOVAL_COMMAND_IDS.has(id)) return 'afterRemoval';
-	return blockCommands.get(compositeKey(kind, id), activation)?.options.overSelection;
+	return (
+		blockCommands.get(compositeKey(kind, id), activation)?.options.overSelection ??
+		placedOverRange(kind, id, activation)
+	);
+}
+
+function placedOverRange(kind: AnyBlockKind, id: AnyCommandId, activation: PluginActivation) {
+	const entry = activation.contributions?.placedAt(id, kind);
+	return entry && removesFirst(entry) ? ('afterRemoval' as const) : undefined;
+}
+
+/** Whether a value command asks a key over a selection to remove it first; else the key runs it on
+ *  each covered block its block types place it in. */
+export function removesFirst(entry: ContributedCommand): boolean {
+	return entry.spec.overRange === 'afterRemoval';
 }
 
 // ── Dispatch ─────────────────────────────────────────────────────────────

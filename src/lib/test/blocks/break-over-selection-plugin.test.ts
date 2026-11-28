@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-// A plugin command registered with `overSelection` runs after the selection inside its block is
-// removed, and reads the block as the removal left it; one registered without runs at the caret.
+// A plugin command bound to run after the removal takes a selection inside its block away first,
+// then runs on the block the removal left; one bound without runs with the selection kept.
+// Both ways to make one: `registerBlockCommand`'s `overSelection` and a value's `overRange`.
 // Miss-analysis: the in-block removal is a dispatch step, so a row on built-in commands alone
-// would pass with plugin commands skipping it.
+// would pass with plugin commands skipping it; then a value command had no such option at all.
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import {
 	destroyMountedEditors,
@@ -14,8 +15,11 @@ import {
 import { pressKey, settleEditor } from '#lib/test/harness/settle.js';
 import {
 	augmentBlockKind,
+	command,
 	definePlugin,
+	lineBlock,
 	registerBlockCommand,
+	type Block,
 	type BlockCommandContext,
 	type EditorPlugin
 } from '#lib/plugin.js';
@@ -28,11 +32,13 @@ afterEach(destroyMountedEditors);
 
 const KIND = 'verse-leaf';
 
-/** An `@@ ` line with two commands that record the text they ran on and whether a removal came
- *  first, one asking for the removal. */
-function verseLeafPlugin(ran: [string, boolean][]): EditorPlugin {
+/** The text of the block each run was on. */
+type Ran = string[];
+
+/** An `@@ ` line through `registerBlockCommand`: Mod+Shift+Enter asks for the removal. */
+function registeredVerse(ran: Ran): EditorPlugin {
 	const handler = (ctx: BlockCommandContext) => {
-		ran.push([ctx.node.raw, ctx.afterRemoval]);
+		ran.push(ctx.node.raw);
 		return true;
 	};
 	return definePlugin({
@@ -63,25 +69,80 @@ function verseLeafPlugin(ran: [string, boolean][]): EditorPlugin {
 	});
 }
 
-describe('a plugin command over a selection inside its block', () => {
-	it.each([
-		[
-			'with `overSelection`, after the removal',
-			{ key: 'Enter', ctrlKey: true, shiftKey: true },
-			'@@ aha\n',
-			true
-		],
-		['without it, at the caret', { key: 'L', ctrlKey: true, shiftKey: true }, '@@ alpha\n', false]
-	])('runs %s', async (_, key, text, afterRemoval) => {
-		const ran: [string, boolean][] = [];
-		const editor = mountEditor({ source: '@@ alpha\n', plugins: [verseLeafPlugin(ran)] });
+/** The same `@@ ` line as a plugin value whose block type binds two commands. */
+function valueVerse(ran: Ran) {
+	const run = (_: unknown, block: Block) => void ran.push(block.text);
+	const brk = command<Block<never>>({
+		id: 'break',
+		title: 'Break',
+		overRange: 'afterRemoval',
+		run
+	});
+	const mark = command<Block<never>>({ id: 'mark', title: 'Mark', run });
+	const verse = lineBlock({
+		name: 'verse',
+		label: 'Verse',
+		match: /^@@ (?<text>.*)$/,
+		sample: '@@ x',
+		insert: { none: 'a test block type' },
+		chords: { 'Mod+Shift+Enter': brk, 'Mod+Shift+L': mark }
+	});
+	return definePlugin({
+		name: 'verse',
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({ blocks: [verse] })
+	});
+}
+
+describe.each([
+	['registerBlockCommand', registeredVerse],
+	['a value command', valueVerse]
+])('%s over a selection inside its block', (_, pluginOf) => {
+	// jsdom types nothing over the browser's range, so the typed twin's bytes are written out here;
+	// `placed-chord-over-range.spec.ts` computes them in Chromium.
+	it('bound to run after the removal: the key removes the selection, then runs', async () => {
+		const twin = '@@ aha\n';
+		const ran: Ran = [];
+		const editor = mountEditor({ source: '@@ alpha\n', plugins: [pluginOf(ran)] });
 		await settleEditor();
 		selectRange(surfaceAt(editor, [0]), 4, 6);
 
-		await pressKey(surfaceAt(editor, [0]), key);
+		await pressKey(surfaceAt(editor, [0]), { key: 'Enter', ctrlKey: true, shiftKey: true });
+		await settleEditor();
+
+		expect(editor.source()).toBe(twin);
+		expect(ran).toEqual([twin]);
+	});
+
+	it('bound without it: the key runs with the selection kept', async () => {
+		const ran: Ran = [];
+		const editor = mountEditor({ source: '@@ alpha\n', plugins: [pluginOf(ran)] });
+		await settleEditor();
+		selectRange(surfaceAt(editor, [0]), 4, 6);
+
+		await pressKey(surfaceAt(editor, [0]), { key: 'L', ctrlKey: true, shiftKey: true });
+		await settleEditor();
+
+		expect(editor.source()).toBe('@@ alpha\n');
+		expect(ran).toEqual(['@@ alpha\n']);
+	});
+});
+
+describe('a value command run by id over a selection inside its block', () => {
+	it.each([
+		['verse/break', '@@ aha\n'],
+		['verse/mark', '@@ alpha\n']
+	])('%s runs as its key does', async (id, text) => {
+		const ran: Ran = [];
+		const editor = mountEditor({ source: '@@ alpha\n', plugins: [valueVerse(ran)] });
+		await settleEditor();
+		selectRange(surfaceAt(editor, [0]), 4, 6);
+
+		expect(editor.instance.run(id)).toBe(true);
 		await settleEditor();
 
 		expect(editor.source()).toBe(text);
-		expect(ran).toEqual([[text, afterRemoval]]);
+		expect(ran).toEqual([text]);
 	});
 });

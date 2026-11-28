@@ -2747,6 +2747,26 @@ const RANGE_INDENT: ManifestRule[] = [
 	}
 ];
 
+// ── G4.416 A block type's key over a range runs per block from the range's handler ──
+
+const ROGUE_COVER_ROUTE = `${SOURCE_DIR.crossBlock}rogue.ts`;
+
+const PER_BLOCK_KEY: ManifestRule[] = [
+	{
+		id: "G4.416 a block type's per-block commands run over a range from the range's handler only",
+		population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
+		matches: /\.runEach\s*\(/,
+		declared: {
+			'src/lib/selection/cross-block/keydown.ts':
+				'the range’s own handler, which claims the key before any await, wherever it landed'
+		},
+		reason:
+			'a key a block type binds per block, run from a later step (a container’s chords), runs nothing where an earlier step passed on the key, and lets the browser’s line break run first: claim it in `readRangeKeyRole`',
+		hits: [at(ROGUE_COVER_ROUTE, 'contributions.runEach(found, undefined);')],
+		misses: [at(ROGUE_COVER_ROUTE, 'contributions.run(entry, undefined);')]
+	}
+];
+
 // ── A caret goes down through the caret landing ─────────────────────────────
 
 const REF_FOCUS: FileRule = {
@@ -3460,6 +3480,7 @@ describeFileRules(
 describeManifests(ITEM_PIECES, SOURCES);
 describeManifests(RANGE_REPLACE, SOURCES);
 describeManifests(RANGE_INDENT, SOURCES);
+describeManifests(PER_BLOCK_KEY, SOURCES);
 describeManifests(TYPED_WRITE_ASKS, SOURCES);
 describeManifests(SCROLL_WRITERS, SOURCES);
 describeManifests(BARE_FOCUSES, SOURCES);

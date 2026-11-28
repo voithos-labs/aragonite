@@ -18,6 +18,9 @@ interface CommandSpecBase<A, H> {
 	title: string;
 	/** Whether it can run with this argument now; false greys a button and refuses `run`. */
 	when?(editor: Editor, arg: A): boolean;
+	/** A block type's key for it over a selection: `'eachBlock'` runs it on each selected block of the
+	 *  type, the selection kept; `'afterRemoval'` deletes the selection, then runs where text would land. */
+	overRange?: 'eachBlock' | 'afterRemoval';
 	/** Returning `false` declines, so `run` answers false; a throw or a rejection is reported under
 	 *  the plugin's name. A block type's own command gets its block's `Drawn.controls` while drawn. */
 	run(editor: Editor, arg: A, controls?: H): boolean | void | Promise<unknown>;
