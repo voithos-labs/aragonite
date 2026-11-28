@@ -489,6 +489,7 @@ _(pre-freeze / unstable)_ The `:::name` grammar itself is the [directives guide]
 
 | Export | Role |
 | --- | --- |
+| `directives` | The generic `:::name` box, `::name` leaf and inline `:name[]` directive, as a plugin for an editor to list. Any colon type brings it, so list it only to read directives without one. A type your editor lists takes a `::name` line or a `:name[` run first. `definePlugin` refuses the name |
 | `activateDirectives` | Turn the `:::name` grammar on, once at startup, before the first parse; until it runs no `:::` line parses as a directive (the pure helpers below work either way) |
 | `registerDirective` | Map a `(tier, name)` pair to one of your kinds; a container mapping must bring its node factory (`fromDirective`) and a text mapping must not, or registration throws |
 | `isDirectiveRegistered` | The is-it-there check for a directive, asked as `(tier, name)` |

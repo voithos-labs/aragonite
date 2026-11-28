@@ -17,3 +17,9 @@ export const OPENER_PRIORITIES = {
 	htmlBlock: 70,
 	linkReferenceDefinition: 80
 } as const satisfies Partial<Record<BlockKind, number>>;
+
+/** Where a plugin block type whose `before` names nothing sits: after every built-in. */
+export const UNPLACED_PRIORITY = 1000;
+
+/** Where a fallback reading sits (the generic `:::` box): after every type an editor lists. */
+export const FALLBACK_PRIORITY = UNPLACED_PRIORITY + 1;

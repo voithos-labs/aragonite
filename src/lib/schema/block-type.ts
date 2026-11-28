@@ -14,7 +14,7 @@ import { holdBlockKind, rejectBlankLabel, type BuiltinRegistration } from './blo
 import { normalizeChord, type KeyBinding } from './keybindings';
 import type { Command } from './plugin-command';
 import { qualifiedName } from './plugin-name';
-import type { BlockType, InstalledPlugin, PluginError } from './plugin-unit';
+import type { BlockType, InstalledPlugin, PluginError, PluginList } from './plugin-unit';
 
 /** What a maker built for a block type; `D` is the data its menu rows read. */
 export interface BlockMaking<D = unknown> {
@@ -44,6 +44,9 @@ export interface BlockMaking<D = unknown> {
 	rows?(kind: PluginBlockKind): readonly BlockRow[];
 	/** The names after `:::` that open a colon type in its editor. */
 	readonly colonNames?: readonly string[];
+	/** Plugins whose syntax the type reads through, added to an editor's syntax when its list
+	 *  lacks them (a colon type's `directives`). */
+	readonly companions?: PluginList;
 }
 
 /** A block kind only its container's reader makes, with what it declares and draws. */

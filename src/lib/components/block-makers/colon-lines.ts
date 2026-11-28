@@ -8,6 +8,7 @@ import { COLON_LINES } from '../../schema/colon-lines';
 import { matchDirectiveOpener, withDirectiveName } from '../../core/directive/grammar';
 import { DIRECTIVE_OPENER_LINE } from '../../core/directive/container-shape';
 import { activateDirectives } from '../blocks/directive/activate-directives';
+import { directives } from '../blocks/directive/directives';
 
 /** What `colonLines` takes. */
 export interface ColonSpec {
@@ -34,6 +35,7 @@ export function colonLines(spec: ColonSpec): ColonLines {
 			names,
 			row: DIRECTIVE_OPENER_LINE,
 			title: { label: spec.title?.label ?? 'Title', className: spec.title?.className },
+			companion: directives,
 			openers() {
 				activateDirectives();
 				return [];

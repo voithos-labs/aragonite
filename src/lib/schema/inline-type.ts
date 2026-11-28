@@ -221,6 +221,8 @@ export interface InstalledInline {
 	readonly mark: Omit<MarkMaking, 'toggle'> | null;
 	/** A marker side's text side; null for any other construct. */
 	readonly marker: 'after' | 'before' | null;
+	/** Tried after every other construct on its character (the generic `:text[]` directive). */
+	readonly fallback?: true;
 }
 
 /** An inline construct a maker made; `name` is its local name until an editor names it. */

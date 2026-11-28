@@ -13,7 +13,7 @@ import type { BlockOpener } from './block-openers';
 import type { BuiltinRegistration, WriteRule } from './block-kind-descriptor';
 import type { BlockCompleter } from './block-completions';
 import { pluginTextKeymap } from './built-in-descriptors';
-import { OPENER_PRIORITIES } from './opener-priorities';
+import { OPENER_PRIORITIES, UNPLACED_PRIORITY } from './opener-priorities';
 import { isValidPluginName } from './plugin-name';
 import { makingOf } from './block-type';
 import type { BlockType } from './plugin-unit';
@@ -187,19 +187,18 @@ export type Fence =
 
 // ── Derived facts ────────────────────────────────────────────────────────────
 
-const UNPLACED = 1000;
 const LINE_BREAK = /[\r\n]/;
 
 /** Where a block type's opener sits: just ahead of the earliest type it names in `before`, else
  *  after every built-in. */
 export function priorityBefore(before: BlockCommon<unknown>['before']): number {
 	const named = before === undefined ? [] : Array.isArray(before) ? before : [before];
-	let earliest = UNPLACED + 1;
+	let earliest = UNPLACED_PRIORITY + 1;
 	for (const type of named as readonly BlockType<unknown>[]) {
 		const place =
 			makingOf(type)?.priority ??
 			(OPENER_PRIORITIES as Record<string, number | undefined>)[type.name] ??
-			UNPLACED;
+			UNPLACED_PRIORITY;
 		earliest = Math.min(earliest, place);
 	}
 	return earliest - 1;

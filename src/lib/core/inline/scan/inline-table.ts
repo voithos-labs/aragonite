@@ -130,7 +130,7 @@ function buildTable(
 }
 
 /** The editor's own constructs per character, in the order they're tried: the longer prefix, then
- *  the name, then each placed after the ones its `after` names. */
+ *  the name, then each placed after the ones its `after` names, and the fallbacks last. */
 function ownByChar(
 	own: ReadonlyMap<AnyInlineKind, InstalledInline>
 ): Map<string, InstalledInline[]> {
@@ -143,7 +143,8 @@ function ownByChar(
 		list.sort(
 			(a, b) => b.handler!.prefix.length - a.handler!.prefix.length || (a.kind < b.kind ? -1 : 1)
 		);
-		byChar.set(trigger, afterOrder(list));
+		const placed = afterOrder(list.filter((c) => !c.fallback));
+		byChar.set(trigger, [...placed, ...list.filter((c) => c.fallback)]);
 	}
 	return byChar;
 }

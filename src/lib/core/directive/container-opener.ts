@@ -6,7 +6,7 @@
  */
 
 import type { BlockOpener } from '../../schema/block-openers';
-import { OPENER_PRIORITIES } from '../../schema/opener-priorities';
+import { FALLBACK_PRIORITY } from '../../schema/opener-priorities';
 import {
 	makeBlockNode,
 	setPluginMetadata,
@@ -36,9 +36,8 @@ export function directiveContainerOpener(
 	leaf: PluginBlockKind
 ): BlockOpener {
 	return {
-		// Derived from the built-in priorities, never a bare integer, so renumbering a built-in
-		// moves this with it. A colon fence collides with no built-in matcher; it only needs a gap.
-		priority: OPENER_PRIORITIES.blockquote + 5,
+		// Behind every listed type, so a type claiming a `::name` line takes it with no ordering.
+		priority: FALLBACK_PRIORITY,
 		interruptsParagraph: (line) => matchDirectiveOpener(line) !== null,
 		// A run of colons alone could be the closer of a container left open above.
 		readingNotFinal: {

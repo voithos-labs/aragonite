@@ -79,7 +79,8 @@ export function container<D extends object = never>(spec: ContainerSpec<D>): Blo
 			colon ? colon.claims(written) : fenced ? fenced.claims(written) : stripClaims(strip, written)
 		),
 		rows: (kind) => (row ? [{ kind: titleRowKind(kind), ...row }] : []),
-		colonNames: colon?.names
+		colonNames: colon?.names,
+		companions: colon ? [colon.companion] : undefined
 	});
 	return type;
 

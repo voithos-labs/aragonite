@@ -293,8 +293,10 @@ export { blockquoteExtent } from './core/parsers/blockquote';
 export { QUOTE_LINES } from './core/parsers/blockquote';
 export { stripShapedLines } from './core/strip-shaped-lines';
 export { fencedLines } from './schema/fenced-lines';
-// A colon type's lines bring the directive grammar into the editors that list it.
+// A colon type's lines bring `directives`, the generic directive grammar, into the editors that
+// list it; a host lists `directives` itself to read directives with no colon type.
 export { colonLines } from './components/block-makers/colon-lines';
+export { directives } from './components/blocks/directive/directives';
 export type { ColonSpec } from './components/block-makers/colon-lines';
 export { headedLines } from './schema/headed-lines';
 export type {
