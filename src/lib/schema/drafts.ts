@@ -6,7 +6,9 @@
 
 import type { Block } from './doc-view';
 
-/** What a draft's commit came to: landed, or refused with the reason. */
+/** What a draft's commit came to: landed, or refused with the reason. A commit from inside a
+ *  callback the editor is asking for an answer (`when`, `accepts`, `rows`, `capture`, a paste
+ *  rewrite) is refused as `busy`, as `run`, `select`, `openMenu` and `openRows` refuse there. */
 export type DraftResult =
 	| { readonly ok: true }
 	| {
