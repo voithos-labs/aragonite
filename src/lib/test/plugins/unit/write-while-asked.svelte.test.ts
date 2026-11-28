@@ -159,6 +159,28 @@ describe('a write from inside a plugin callback answers busy', () => {
 		expect(m.instance.getSource()).not.toMatch(/[XW]/);
 	});
 
+	it('a callback that throws leaves the calls writing after it', async () => {
+		const throws = command({
+			id: 'throws',
+			title: 'Throws',
+			when: () => {
+				throw new Error('no answer');
+			},
+			run: () => {}
+		});
+		const plugin = definePlugin({
+			name: 'thrower',
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({ commands: [throws] })
+		});
+		const m = mountEditor({ source: SOURCE, plugins: [plugin] });
+		await m.settle();
+		expect(m.instance.can(throws)).toBe(false);
+		expect(takeDevWarnsOf('plugin-error')).toHaveLength(1);
+		expect(await m.instance.edit().replace({ from: 0, to: 0 }, 'X').commit()).toEqual({ ok: true });
+	});
+
 	it('outside a callback, the same calls write', async () => {
 		const { plugin } = probe();
 		const m = mountEditor({ source: SOURCE, plugins: [plugin] });
