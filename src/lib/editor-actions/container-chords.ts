@@ -18,12 +18,11 @@ import {
 import { containerMayBind } from '../schema/commands';
 import { eventToChord } from '../schema/keybindings';
 import { rangeOwnsKey, type RangeKeyReads } from '../selection/cross-block/keydown';
-import type { SelectionState } from '../selection/selection-state.svelte';
 
 export interface ContainerChordDeps extends Pick<RangeKeyReads, 'bytes' | 'reading'> {
 	commands: CommandDispatchContext;
 	getBlockComponent(path: number[]): BlockComponent | null;
-	selection: Pick<SelectionState, 'ownsRange' | 'rangeInOneBlock' | 'anchor' | 'focus'>;
+	selection: RangeKeyReads['selection'];
 	getDoc(): Document;
 }
 

@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 // A block type's command made with `overRange: 'afterRemoval'`: run by a host over a selection
 // across blocks it removes the selection first and runs once where typed text would land, as its
-// key does; and its run is told whether a removal came first.
+// key does; its `when` is asked there before anything is removed; and its run is told whether a
+// removal came first.
 // Miss-analysis: the after-removal rows pressed keys only, so `run` over the same selection ran the
-// command on each block under the live range, and no row read what the command was told.
+// command on each block under the live range, and no row read what the command was told; and no
+// row had a `when` refuse, so every route removed the range before asking it.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	command,
@@ -22,6 +24,7 @@ import {
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
+import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 
 beforeEach(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -29,12 +32,18 @@ afterEach(destroyMountedEditors);
 /** Each run: the block's text and whether a removal came first. */
 type Ran = [string, boolean][];
 
-/** `@@ ` pins whose Mod+Shift+K marks the pin (`@@` to `@!`), made with `overRange` as given. */
-function pins(ran: Ran, overRange: 'afterRemoval' | 'eachBlock' = 'afterRemoval') {
+/** `@@ ` pins whose Mod+Shift+K and Shift+Enter mark the pin (`@@` to `@!`), made with `overRange`
+ *  and `when` as given. */
+function pins(
+	ran: Ran,
+	overRange: 'afterRemoval' | 'eachBlock' = 'afterRemoval',
+	when?: (block: Block) => boolean
+) {
 	const mark = command<Block<never>>({
 		id: 'mark',
 		title: 'Mark',
 		overRange,
+		...(when && { when: (_editor: Editor, block: Block) => when(block) }),
 		run(editor: Editor, block: Block, _controls: unknown, how: CommandRun) {
 			ran.push([block.text, how.afterRemoval]);
 			void editor
@@ -50,7 +59,7 @@ function pins(ran: Ran, overRange: 'afterRemoval' | 'eachBlock' = 'afterRemoval'
 		sample: '@@ x',
 		insert: { none: 'a test block type' },
 		role: 'object',
-		chords: { 'Mod+Shift+K': mark }
+		chords: { 'Mod+Shift+K': mark, 'Shift+Enter': mark }
 	});
 	const plugin = definePlugin({
 		name: 'marks',
@@ -63,8 +72,13 @@ function pins(ran: Ran, overRange: 'afterRemoval' | 'eachBlock' = 'afterRemoval'
 
 const MOD_SHIFT_K = { key: 'K', ctrlKey: true, shiftKey: true };
 
-async function mounted(source: string, ran: Ran, overRange?: 'afterRemoval' | 'eachBlock') {
-	const { plugin, mark } = pins(ran, overRange);
+async function mounted(
+	source: string,
+	ran: Ran,
+	overRange?: 'afterRemoval' | 'eachBlock',
+	when?: (block: Block) => boolean
+) {
+	const { plugin, mark } = pins(ran, overRange, when);
 	const editor = mountEditor({ source, plugins: [plugin] });
 	await editor.settle();
 	return { editor, mark };
@@ -123,6 +137,109 @@ describe('`run` over a selection across blocks', () => {
 		expect(ran).toEqual([]);
 		expect(editor.source()).toBe(source);
 		expect(editor.instance.selection).toMatchObject({ anchor: 1, head: 9 });
+	});
+});
+
+describe('a `when` that refuses at the place text would land', () => {
+	/** A pin whose `when` refuses, recording the text of each block it is asked of. */
+	async function refusing() {
+		const ran: Ran = [];
+		const asked: string[] = [];
+		const { editor } = await mounted(PIN_THEN_TEXT, ran, 'afterRemoval', (block) => {
+			asked.push(block.text);
+			return false;
+		});
+		await select(editor, ...ACROSS);
+		return { editor, ran, asked };
+	}
+
+	function unchanged(editor: MountedEditor, ran: Ran, asked: string[]) {
+		expect(ran).toEqual([]);
+		expect(editor.source()).toBe(PIN_THEN_TEXT);
+		expect(editor.instance.selection).toMatchObject({ anchor: ACROSS[0], head: ACROSS[1] });
+		// Asked of the pin as it stands, before the removal would shorten it.
+		expect(asked.length).toBeGreaterThan(0);
+		expect(new Set(asked)).toEqual(new Set(['@@ one\n']));
+	}
+
+	it('`can` answers false, nothing written', async () => {
+		const { editor, ran, asked } = await refusing();
+		expect(editor.instance.can('marks/mark')).toBe(false);
+		await editor.settle();
+		unchanged(editor, ran, asked);
+	});
+
+	it('`run` answers false, nothing written', async () => {
+		const { editor, ran, asked } = await refusing();
+		expect(editor.instance.run('marks/mark')).toBe(false);
+		await editor.settle();
+		unchanged(editor, ran, asked);
+	});
+
+	it.each([
+		['Mod+Shift+K', MOD_SHIFT_K, 'browser'],
+		// Unclaimed, the key's default sends a line break as input, which removes nothing either.
+		['Shift+Enter', { key: 'Enter', shiftKey: true }, 'beforeinput']
+	])('its key %s goes unclaimed, nothing written', async (_, key, outcome) => {
+		const { editor, ran, asked } = await refusing();
+		expect(await pressHardwareKey(surfaceAt(editor, [1]), key)).toBe(outcome);
+		await editor.settle();
+		unchanged(editor, ran, asked);
+	});
+});
+
+describe('a `when` asked before the removal', () => {
+	it('inside one block: refused, its key goes unclaimed and `run` writes nothing', async () => {
+		const ran: Ran = [];
+		const asked: string[] = [];
+		const { editor } = await mounted('@@ alpha\n', ran, 'afterRemoval', (block) => {
+			asked.push(block.text);
+			return false;
+		});
+		selectRange(surfaceAt(editor, [0]), 4, 6);
+
+		expect(await pressHardwareKey(surfaceAt(editor, [0]), MOD_SHIFT_K)).toBe('browser');
+		expect(editor.instance.run('marks/mark')).toBe(false);
+		await editor.settle();
+
+		expect(ran).toEqual([]);
+		expect(editor.source()).toBe('@@ alpha\n');
+		expect(new Set(asked)).toEqual(new Set(['@@ alpha\n']));
+	});
+
+	it.each([
+		['by its key', (editor: MountedEditor) => pressKey(surfaceAt(editor, [1]), MOD_SHIFT_K)],
+		['by `run`', (editor: MountedEditor) => editor.instance.run('marks/mark')]
+	])('its answer stands once the removal changed the block (%s)', async (_, invoke) => {
+		const ran: Ran = [];
+		// Admits the pin as it stands, and would refuse it once the removal shortened it.
+		const { editor } = await mounted(PIN_THEN_TEXT, ran, 'afterRemoval', (block) =>
+			block.text.includes('one')
+		);
+		await select(editor, ...ACROSS);
+
+		await invoke(editor);
+		await editor.settle();
+
+		expect(ran).toEqual([['@@ o\n', true]]);
+		expect(editor.source()).toBe(KEYED);
+	});
+
+	it('is asked of the block text lands in, with a pin at either end', async () => {
+		const ran: Ran = [];
+		const asked: string[] = [];
+		const { editor } = await mounted('@@ one\n\n@@ two\n', ran, 'afterRemoval', (block) => {
+			asked.push(block.text);
+			return true;
+		});
+		// From `@@ o|ne` to `@@ t|wo`: the text lands at the first pin's end.
+		await select(editor, 4, 12);
+
+		expect(editor.instance.run('marks/mark')).toBe(true);
+		await editor.settle();
+
+		expect(ran).toEqual([['@@ o\n', true]]);
+		expect(new Set(asked)).toEqual(new Set(['@@ one\n']));
 	});
 });
 

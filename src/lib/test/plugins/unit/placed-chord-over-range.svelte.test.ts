@@ -181,7 +181,7 @@ describe('a key two families bind over one selection', () => {
 		expect(editor.source()).toBe('@! o\n%% wo\n');
 	});
 
-	it("asks the command's `when` at the place, where a write answers busy", async () => {
+	it("asks the command's `when` of the place's block before the removal, where a write answers busy", async () => {
 		const asked: string[] = [];
 		const writes: Promise<DraftResult>[] = [];
 		const when = (editor: Editor, block: Block) => {
@@ -196,7 +196,7 @@ describe('a key two families bind over one selection', () => {
 
 		await pressAtFocus(editor, MOD_SHIFT_K);
 
-		expect(asked.at(-1)).toBe('@@ o\n');
+		expect(new Set(asked)).toEqual(new Set(['@@ one\n']));
 		expect(ran).toEqual([['pin', '@@ o\n']]);
 		expect((await Promise.all(writes)).map((w) => w.ok || w.reason)).toEqual(
 			writes.map(() => 'busy')

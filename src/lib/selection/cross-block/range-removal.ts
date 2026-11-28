@@ -6,7 +6,7 @@
 
 import type { SourceSplice, SpliceCaret } from '../../action-contracts';
 import type { DocumentView } from '../../core/node-views';
-import type { AnyBlockKind } from '../../core/nodes';
+import type { AnyBlockKind, Document } from '../../core/nodes';
 import { isBlankText } from '../../core/lines';
 import { hidesDelimitersAtCaret } from '../../presentation-mode';
 import {
@@ -109,6 +109,31 @@ export function runsAtPlace(
 export function splitsParagraph(landing: LandingCommand, commands: Keymap): boolean {
 	const id = 'id' in landing ? landing.id : boundIn('paragraph', landing.chord, commands);
 	return id === 'block.split';
+}
+
+/** What asking a landing command's `when` reads: the range's ends, its document and the keymap. */
+export interface LandingReads {
+	selection: { readonly start: SelectionPoint | null; readonly end: SelectionPoint | null };
+	getDoc: () => Document;
+	commands: Keymap;
+}
+
+/** Whether `when` refuses `landing` where the removal leaves text in a block of `kind`, asked first
+ *  of that block as it stands: the range's first end in a block of the kind, else its last. */
+export function refusedAtLanding(
+	kind: AnyBlockKind,
+	landing: LandingCommand,
+	reads: LandingReads
+): boolean {
+	const contributions = reads.commands.activation.contributions;
+	const id = 'id' in landing ? landing.id : boundIn(kind, landing.chord, reads.commands);
+	const entry = id && contributions?.placedAt(id, kind);
+	if (!contributions || !entry) return false;
+	const doc = reads.getDoc();
+	const { start, end } = reads.selection;
+	const at = [start, end].find((point) => point && blockNodeAt(doc, point.path)?.kind === kind);
+	const node = at && blockNodeAt(doc, at.path);
+	return !contributions.can(entry, node ? contributions.blockOf(node, at.path) : undefined);
 }
 
 const boundIn = (kind: AnyBlockKind, chord: string, commands: Keymap) =>

@@ -30,6 +30,7 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 | G2.20  | A `use` that fails part way leaves the editor running the list it ran        | N     |
 | G1.250 | Every block of a CRLF document reads at its LF twin's bytes                  | P·N   |
 | G1.264 | A box marker on a paragraph's lazy line is text to the range core            | N     |
+| G1.268 | An after-removal command's `when` is asked before the removal                | N     |
 
 ### The entries
 
@@ -149,3 +150,9 @@ under that paragraph's text, is the paragraph's lazy text, as the parser reads i
 a paste beside it leaves what it leaves beside plain text. A list item's paragraph takes no such
 line: there the marker opens its box. The rule lives in the range host's marker read
 (`range-edit/host.ts :: pastMarkers`). `lazy-marker-text.svelte.test.ts`.
+
+**G1.268 · A command's `when` is asked before the removal.** An `overRange: 'afterRemoval'`
+command's `when` is asked of the block where text would land, as it stands, before the selection
+goes: by the key's claim, `run`, `can` and a break that came as input (`refusedAtLanding`), and
+inside one block by the dispatch (`runBlockLocalCommand`). A refusal removes nothing and the key
+goes unclaimed; an answer given stands after. `run-after-removal.svelte.test.ts`.

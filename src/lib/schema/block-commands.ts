@@ -283,6 +283,9 @@ function runBlockLocalCommand(
 		warnSelectionKept(target.kind, id, ctx.holdsRange);
 		return runAtCaret(resolved, id, arg, path, ctx, run);
 	}
+	// Asked of the block before its selection goes, as over a range across blocks.
+	if (resolved.tier === 'placed' && !canRunPlaced(resolved.entry, target, arg, ctx.activation))
+		return false;
 	// Resolved again after the removal, so a plugin's handler reads the block it left.
 	return target.afterSelectionRemoved((removed) =>
 		runAtCaret(resolveBlockLocalCommand(id, target, ctx.activation), id, arg, path, ctx, {

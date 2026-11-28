@@ -812,7 +812,7 @@ handle.run('shout/hello'); // true, and "hello" in the console
 handle.can('shout/hello'); // true; false in reading mode, or where `when` says no
 ```
 
-`overRange` says what a block type's key for the command does over a selection: `'eachBlock'` (the default) runs it on each selected block of the type and keeps the selection; `'afterRemoval'` removes the selection as typing would, then runs it on the block where the text would land. `run` over a selection across blocks goes the same way. The fourth argument `run` gets, a `CommandRun`, says whether a removal came first:
+`overRange` says what a block type's key for the command does over a selection: `'eachBlock'` (the default) runs it on each selected block of the type and keeps the selection; `'afterRemoval'` removes the selection as typing would, then runs it on the block where the text would land. Its `when` is asked of that block before anything is removed, and a refusal removes nothing and leaves the key to the page. `run` over a selection across blocks goes the same way. The fourth argument `run` gets, a `CommandRun`, says whether a removal came first:
 
 ```ts
 run(editor, block, controls, how) {

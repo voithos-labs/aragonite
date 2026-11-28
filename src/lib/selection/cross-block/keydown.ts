@@ -3,7 +3,7 @@
 import type { CrossBlockDispatchContext } from './dispatch';
 import type { AnyBlockKind, Document } from '../../core/nodes';
 import { kindOfPath, replaceRange, replaceWidget } from './range-replace';
-import { bindsAfterRemoval, cellLandingKind } from './range-removal';
+import { bindsAfterRemoval, cellLandingKind, refusedAtLanding } from './range-removal';
 import { overRangeAnswer, placeKind, type PlaceAnswer } from './range-paste';
 import { headingOverRange } from './format-toggle';
 import { spannedKinds, type HeadingLevelAt } from './format-range';
@@ -313,22 +313,26 @@ export function runPlace(
 	reads: RangeKeyReads
 ): { place: PlaceAnswer | null } | null {
 	const { over, kind } = landingPlace(reads);
-	return kind && runsAfterRangeRemoval(kind, id, reads.commands.activation)
-		? { place: over }
-		: null;
+	if (!kind || !runsAfterRangeRemoval(kind, id, reads.commands.activation)) return null;
+	return refusedAtLanding(kind, { id, arg: undefined }, reads) ? null : { place: over };
 }
 
+/** Whether the key's command runs after the range's removal, its `when` admitting it there. */
 function runsAfterRemoval(
 	{ kind, command }: { kind: AnyBlockKind; command: AnyCommandId },
 	reads: RangeKeyReads
 ): boolean {
 	if (runsOnItsBlock(command, reads.selection.rangeInOneBlock)) return false;
-	return commandOverRange(kind, command, reads.commands.activation) !== undefined;
+	if (commandOverRange(kind, command, reads.commands.activation) === undefined) return false;
+	return !refusedAtLanding(kind, { id: command, arg: undefined }, reads);
 }
 
 /** What reading a key over a live range takes: the range, its document and its bytes, and the keymap. */
 export interface RangeKeyReads extends Pick<CrossBlockDispatchContext, 'bytes' | 'reading'> {
-	selection: Pick<SelectionState, 'ownsRange' | 'rangeInOneBlock' | 'anchor' | 'focus'>;
+	selection: Pick<
+		SelectionState,
+		'ownsRange' | 'rangeInOneBlock' | 'anchor' | 'focus' | 'start' | 'end'
+	>;
 	getDoc: () => Document;
 	commands: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>;
 }

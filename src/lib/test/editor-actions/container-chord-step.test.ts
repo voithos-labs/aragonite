@@ -165,7 +165,14 @@ describe('the container walk', () => {
 		const chords = createContainerChords({
 			commands: commandContext(),
 			getBlockComponent: () => null,
-			selection: { ownsRange: false, rangeInOneBlock: false, anchor: null, focus: null },
+			selection: {
+				ownsRange: false,
+				rangeInOneBlock: false,
+				anchor: null,
+				focus: null,
+				start: null,
+				end: null
+			},
 			getDoc: () => parse(''),
 			// No range is held, so nothing reads its bytes.
 			bytes: undefined as never,

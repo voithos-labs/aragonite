@@ -54,7 +54,7 @@ export interface KeyClaimsDeps extends KeyFocusDeps, Pick<RangeKeyReads, 'bytes'
 	opensLinkCard(e: KeyboardEvent): boolean;
 	selection: Pick<
 		SelectionState,
-		'gapCaret' | 'ownsRange' | 'rangeInOneBlock' | 'anchor' | 'focus' | 'widgetIn'
+		'gapCaret' | 'ownsRange' | 'rangeInOneBlock' | 'anchor' | 'focus' | 'start' | 'end' | 'widgetIn'
 	>;
 	containerChords: Pick<ContainerChords, 'takes'>;
 	getDoc(): Document;

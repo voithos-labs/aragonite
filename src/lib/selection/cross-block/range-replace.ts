@@ -26,6 +26,7 @@ import {
 	commitBytes,
 	commitRemoval,
 	emptiedPlace,
+	refusedAtLanding,
 	removeThroughCore,
 	runsAtPlace,
 	splitsParagraph,
@@ -225,8 +226,12 @@ async function replaceInStep(
 	const keyed = landingOf(insertion);
 	// A cell's rows or columns have no place for text: their keys run in the cell the removal leaves.
 	const over = keyed ? currentPlace(ctx, coverage, claimed) : null;
-	if (keyed && over && runsAtPlace(placeKind(over), keyed, ctx.commands))
+	const kind = over && placeKind(over);
+	if (keyed && over && kind && runsAtPlace(kind, keyed, ctx.commands)) {
+		// A line break that came as input has had no claim to ask `when` before.
+		if (refusedAtLanding(kind, keyed, ctx)) return 'nothing';
 		return commandAtPlace(ctx, coverage, over, keyed);
+	}
 	const [removed, held] = await ctx.controller.holdLandings(() =>
 		removeRange(ctx, coverage, removal, coreGestureOf(insertion))
 	);

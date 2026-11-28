@@ -293,7 +293,10 @@ export function createEditorContributions(deps: {
 		const runs = entries.flatMap((entry) => {
 			const placing = argumentsOf(entry, arg);
 			step ??= placing.step;
-			return placing.blocks.filter((one) => canOne(entry, one)).map((one) => ({ entry, one }));
+			// After a removal `when` was asked before it, of the block as it stood.
+			const admits = (one: unknown) =>
+				how.afterRemoval ? !!deps.editorFor(entry.plugin) : canOne(entry, one);
+			return placing.blocks.filter(admits).map((one) => ({ entry, one }));
 		});
 		if (!step || runs.length === 0)
 			return runs.length === 1 && runOne(runs[0].entry, runs[0].one, how);
