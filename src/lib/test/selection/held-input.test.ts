@@ -2,7 +2,8 @@
 // Miss-analysis: only an insert was claimed for a selection the editor holds, and no test sent it a
 // delete or a break with no key, so a soft keyboard's Backspace edited at the hidden caret.
 import { describe, it, expect } from 'vitest';
-import { heldInputOf } from '#lib/selection/held-input.js';
+import { aimsAtSpan, heldInputOf } from '#lib/selection/held-input.js';
+import { fingerPress } from '#lib/selection/pointer-gesture.js';
 import { serialize } from '#lib/core/serializer.js';
 import { makeEnv, makeHandlers, selectAcross } from './cross-block/typed-char-env';
 
@@ -21,7 +22,7 @@ describe('what an input asks of a selection the editor holds', () => {
 		['insertReplacementText', { data: 'word' }, { kind: 'other' }],
 		['formatBold', {}, { kind: 'other' }]
 	])('%s is the selection’s', (inputType, init, asked) => {
-		expect(heldInputOf(input(inputType, init))).toEqual(asked);
+		expect(heldInputOf(input(inputType, init), () => true)).toEqual(asked);
 	});
 
 	it.each([
@@ -33,7 +34,7 @@ describe('what an input asks of a selection the editor holds', () => {
 		['the delete half of a cut', 'deleteByCut', {}],
 		['the delete half of a drag', 'deleteByDrag', {}]
 	])('%s is not', (_name, inputType, init) => {
-		expect(heldInputOf(input(inputType, init))).toBeNull();
+		expect(heldInputOf(input(inputType, init), () => true)).toBeNull();
 	});
 });
 
@@ -92,5 +93,101 @@ describe('input with no key over a range across blocks', () => {
 	it('nothing is claimed with no range held', () => {
 		const env = makeEnv('hello\n\nworld\n');
 		expect(makeHandlers(env, [0]).claimsBeforeInput(input('deleteContentBackward'))).toBe(false);
+	});
+});
+
+// Miss-analysis: every input row here aimed at the selection, and none sent what a soft keyboard
+// sends for a suggestion tapped over a long-pressed word: a delete aimed past the word.
+describe('an input a keyboard aims past the selection is its own edit', () => {
+	const order = (a: number, b: number) => a - b;
+	const word = { start: 0, end: 5 };
+
+	it.each([
+		['a Backspace at the caret parked at the end', 3, 5, true],
+		['text collapsed at the end', 5, 5, true],
+		['a Backspace at a caret parked at the start', -1, 0, true],
+		['the word as typed: the space after it', 5, 6, false],
+		['a correction: the word less its first letter, and the space', 1, 6, false],
+		['text placed after the word', 6, 6, false]
+	])('%s', (_name, from, to, onSelection) => {
+		expect(aimsAtSpan(from, to, word, order)).toBe(onSelection);
+	});
+
+	it('reads any input aimed past the selection as elsewhere, and one aimed at it as the key', () => {
+		const e = input('deleteContentBackward');
+		Object.defineProperty(e, 'getTargetRanges', { value: () => [{} as StaticRange] });
+		expect(heldInputOf(e, () => false)).toEqual({ kind: 'elsewhere' });
+		expect(heldInputOf(e, () => true)).toEqual({ kind: 'delete', direction: 'backward' });
+	});
+
+	/** `text` laid out as one paragraph per block, the way the dispatch reads a target's place. */
+	function blocksOf(...texts: string[]) {
+		const root = document.createElement('div');
+		for (const [i, text] of texts.entries()) {
+			const wrapper = document.createElement('div');
+			wrapper.setAttribute('data-block-path', `[${i}]`);
+			const content = document.createElement('div');
+			content.textContent = text;
+			wrapper.append(content);
+			root.append(wrapper);
+		}
+		const at = (block: number, offset: number) =>
+			[root.children[block].firstChild!.firstChild!, offset] as const;
+		return { root, at };
+	}
+
+	/** An input whose target runs from `from` to `to` in block 0. */
+	function aimed(
+		inputType: string,
+		from: number,
+		to: number,
+		root: ReturnType<typeof blocksOf>,
+		data?: string
+	) {
+		const e = input(inputType, data === undefined ? {} : { data });
+		const [startContainer, startOffset] = root.at(0, from);
+		const [endContainer, endOffset] = root.at(0, to);
+		const target = new StaticRange({ startContainer, startOffset, endContainer, endOffset });
+		Object.defineProperty(e, 'getTargetRanges', { value: () => [target] });
+		return e;
+	}
+
+	function heldWord(source: string, start: number, end: number) {
+		const env = makeEnv(source);
+		const finger = fingerPress({ pointerType: 'touch', pointerId: 1 })!;
+		env.selectionState.ownBlockRange(
+			{ path: [0], offset: start },
+			{ path: [0], offset: end },
+			finger
+		);
+		const dom = blocksOf(source.split('\n\n')[0]);
+		return { env, dom, handlers: makeHandlers(env, [0], { editorRoot: dom.root }) };
+	}
+
+	it.each([
+		['the word as typed', 5, 6],
+		['a correction', 1, 6]
+	])('%s ends the range and is left to the block', (_name, from, to) => {
+		const { env, dom, handlers } = heldWord('wrold beta\n\ngamma\n', 0, 5);
+		const e = aimed('deleteContentBackward', from, to, dom);
+		expect(handlers.claimsBeforeInput(e)).toBe(false);
+		expect(env.selectionState.ownsRange).toBe(false);
+		expect(serialize(env.deps.doc)).toBe('wrold beta\n\ngamma\n');
+	});
+
+	it('a Backspace aimed inside the word removes the word', async () => {
+		const { env, dom, handlers } = heldWord('alpha beta gamma\n\ndelta\n', 6, 10);
+		const e = aimed('deleteContentBackward', 9, 10, dom);
+		expect(handlers.claimsBeforeInput(e)).toBe(true);
+		await handlers.handleBeforeInput(e);
+		expect(serialize(env.deps.doc)).toBe('alpha  gamma\n\ndelta\n');
+	});
+
+	it('a clipboard entry aimed at the word’s end replaces the word', async () => {
+		const { env, dom, handlers } = heldWord('alpha beta\n\ngamma delta\n', 0, 5);
+		const e = aimed('insertText', 5, 5, dom, 'gamma');
+		expect(handlers.claimsBeforeInput(e)).toBe(true);
+		await handlers.handleBeforeInput(e);
+		expect(serialize(env.deps.doc)).toBe('gamma beta\n\ngamma delta\n');
 	});
 });

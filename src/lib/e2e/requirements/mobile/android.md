@@ -71,3 +71,22 @@ colon is the row's key, and `mobile-rows-lockstep.test.ts` holds the two lists t
   - Miss-analysis: the caret once went into the code block's closing fence, and only a finger's
     range empties that paragraph whole; the gap caret's focus sits on a hidden proxy jsdom can't
     show, so no unit row could tell whether the keyboard stays.
+
+## Keyboard over a long-pressed word
+
+Each row taps a caret first, so Gboard is up, then long-presses a word, which the editor holds as
+its own range, and taps one thing on Gboard. The range ends either way.
+
+- Backspace over a long-pressed word removes the word: Gboard's Backspace aims at the word's last
+  letter, inside the range, and `alpha beta gamma` becomes `alpha  gamma`.
+- a clipboard entry over a long-pressed word replaces the word: after the toolbar's Copy on
+  `alpha`, Gboard's strip offers the copied text, and tapping it over a long-pressed `gamma`
+  leaves `alpha delta`.
+- the strip's word as typed leaves a long-pressed word as it was: over a long-pressed `wrold`,
+  tapping the strip's `wrold` makes Gboard delete the space after the word and type it again,
+  aiming past the range, and `wrold beta` stays.
+- the strip's correction replaces a long-pressed word: tapping `world` makes Gboard delete from
+  the word's second letter through the space and type `orld `, aiming past the range, and
+  `wrold beta` becomes `world beta`.
+  - Miss-analysis: no row tapped Gboard's strip over a range the editor held, and the editor took
+    Gboard's delete, aimed past the word, as Backspace over the word, so the word was lost.

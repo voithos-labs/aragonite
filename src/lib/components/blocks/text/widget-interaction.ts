@@ -11,7 +11,7 @@ import type { AnyInlineKind, InlineNode } from '../../../core/nodes';
 import type { NodeView } from '../../../core/node-views';
 import type { SurfaceBackend } from '../editable/surface-backend';
 import { selectWidgetWhole } from '../../../selection/place-caret';
-import { heldInputOf } from '../../../selection/held-input';
+import { aimsAtSpan, heldInputOf } from '../../../selection/held-input';
 import {
 	rawSelectionIn,
 	rawSelectionFocus,
@@ -603,8 +603,16 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 	function inputOverSelected(e: InputEvent): boolean {
 		const selected = deps.selection.widgetIn(deps.myPath);
 		const widget = selected && widgetNodeIn(deps.node, selected.sourceStart, deps.reading);
-		const input = selected && widget && e.cancelable ? heldInputOf(e) : null;
+		const aimed = (target: StaticRange) => {
+			const span = deps.cursor.rawRangeOf(target);
+			return !span || !widget || aimsAtSpan(span.start, span.end, widget, (a, b) => a - b);
+		};
+		const input = selected && widget && e.cancelable ? heldInputOf(e, aimed) : null;
 		if (!selected || !widget || !input) return false;
+		if (input.kind === 'elsewhere') {
+			deps.selection.clearWidget();
+			return false;
+		}
 		e.preventDefault();
 		if (input.kind === 'text' && input.text) spliceSelected(widget, selected, input.text);
 		else if (input.kind === 'delete') spliceSelected(widget, selected, '');

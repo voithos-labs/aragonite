@@ -286,7 +286,42 @@ export const rows = {
 		if (reasons.length === 0)
 			reasons.push(...(await tapGboardKey(ctx, 'held-gap-letter', 'h', `${EMPTIED_END}H\n`)));
 		return { reasons, evidence: { ...pressed, gap, after: await source(ctx) } };
-	}
+	},
+
+	'Backspace over a long-pressed word removes the word': (ctx) =>
+		overHeldWord(ctx, 'held-word-backspace', {
+			doc: 'alpha beta gamma\n\ndelta\n',
+			select: pressWord(0, 'beta'),
+			press: 'backspace',
+			want: 'alpha  gamma\n\ndelta\n'
+		}),
+
+	'a clipboard entry over a long-pressed word replaces the word': (ctx) =>
+		overHeldWord(ctx, 'held-word-clip', {
+			doc: 'alpha beta\n\ngamma delta\n',
+			select: copyThenPress(0, 'alpha', 1, 'gamma'),
+			press: 'clip',
+			word: 'alpha',
+			want: 'alpha beta\n\nalpha delta\n'
+		}),
+
+	"the strip's word as typed leaves a long-pressed word as it was": (ctx) =>
+		overHeldWord(ctx, 'held-word-typed', {
+			doc: TYPO,
+			select: pressWord(0, 'wrold'),
+			press: 'typed',
+			word: 'wrold',
+			want: TYPO
+		}),
+
+	"the strip's correction replaces a long-pressed word": (ctx) =>
+		overHeldWord(ctx, 'held-word-correction', {
+			doc: TYPO,
+			select: pressWord(0, 'wrold'),
+			press: 'correction',
+			word: 'wrold',
+			want: TYPO.replace('wrold', 'world')
+		})
 };
 
 // ── Probes ──────────────────────────
@@ -340,32 +375,6 @@ export const probes = {
 			select: pressWord(1, 'para'),
 			presses: ['letter', 'space']
 		}),
-	"gboard's first suggestion over a long-pressed word": (ctx) =>
-		keyboardOver(ctx, 'over-word-suggestion', {
-			source: 'wrold beta\n\ngamma delta\n',
-			select: pressWord(0, 'wrold', { formatControls: true }),
-			presses: ['suggestion']
-		}),
-	"gboard's correction over a long-pressed word": (ctx) =>
-		keyboardOver(ctx, 'over-word-correction', {
-			source: 'wrold beta\n\ngamma delta\n',
-			select: pressWord(0, 'wrold'),
-			presses: ['correction'],
-			word: 'wrold'
-		}),
-	"gboard's Backspace over a long-pressed word": (ctx) =>
-		keyboardOver(ctx, 'over-word-backspace', {
-			source: 'alpha beta gamma\n\ndelta\n',
-			select: pressWord(0, 'beta'),
-			presses: ['backspace']
-		}),
-	"gboard's clipboard entry over a long-pressed word": (ctx) =>
-		keyboardOver(ctx, 'over-word-clip', {
-			source: 'alpha beta\n\ngamma delta\n',
-			select: copyThenPress(0, 'alpha', 1, 'gamma'),
-			presses: ['clip'],
-			word: 'alpha'
-		}),
 	'gboard letter then Enter over a range across blocks': (ctx) =>
 		keyboardOver(ctx, 'over-range-letter', {
 			source: SHORT,
@@ -390,6 +399,31 @@ export const probes = {
 };
 
 // ── Keyboard probes ──────────────────────────
+
+// A misspelled first word, so Gboard's strip offers it as typed and corrected.
+const TYPO = 'wrold beta\n\ngamma delta\n';
+
+// A caret tapped into block 0 so Gboard is up, `select` makes the editor's range over a word, then
+// one `press` on Gboard; the row fails unless the bytes read `want` and the range has ended.
+async function overHeldWord(ctx, name, { doc, select, press, word, want }) {
+	await ctx.fresh(doc);
+	await tapCaret(ctx, 0, `${name}-caret`);
+	const held = await select(ctx, name);
+	if (!held.editor || same(held.editor, { anchor: held.editor.focus, focus: held.editor.focus }))
+		return { reasons: [`the long press left ${json(held.editor)}, not a word`], evidence: held };
+	const pressed = await pressGboard(ctx, `${name}-${press}`, press, word);
+	let text = await source(ctx);
+	for (let i = 0; i < 40 && text !== want; i++) {
+		await sleep(250);
+		text = await source(ctx);
+	}
+	ctx.device.screenshot(name);
+	const reasons = pressed.tapped ? [] : [pressed.why];
+	if (text !== want) reasons.push(`${press} left ${json(text)}, not ${json(want)}`);
+	if (await ctx.page.evaluate('window.__test.ownsRange()'))
+		reasons.push('the editor still holds its range');
+	return { reasons, evidence: { held, pressed, after: text } };
+}
 
 const LIVE_URL = `${HARNESS_URL}?presentationMode=live`;
 // A run that is a paragraph's middle word, under a plain lead line the screen is mapped through.
@@ -435,26 +469,23 @@ async function keyboardOver(ctx, name, { source, url = HARNESS_URL, select, pres
 }
 
 // A long press on `word` in block `index`, found as a text range on the page and mapped to the
-// screen through block 0. `formatControls` also lists any bold or italic control on screen.
-const pressWord =
-	(index, word, { formatControls = false } = {}) =>
-	async (ctx, name) => {
-		const toScreen = await screenMap(ctx, 0);
-		const at = await ctx.page.evaluate(wordPoint(index, word));
-		if (!at) throw new Error(`no "${word}" in block ${index}`);
-		const press = toScreen(at.x, at.y);
-		const { after, pointerLog } = await pressReport(ctx, `${name}-press`, () =>
-			ctx.device.swipe(press.x, press.y, press.x, press.y, 1500)
-		);
-		const seen = {
-			editor: after.editor,
-			nativeCollapsed: after.nativeCollapsed,
-			menus: after.menus,
-			pointerdowns: pointerLog.counts.pointerdown ?? 0
-		};
-		if (formatControls) seen.formatControls = formatControlsOnScreen(ctx, `${name}-formats`);
-		return seen;
+// screen through block 0.
+const pressWord = (index, word) => async (ctx, name) => {
+	const toScreen = await screenMap(ctx, 0);
+	const at = await ctx.page.evaluate(wordPoint(index, word));
+	if (!at) throw new Error(`no "${word}" in block ${index}`);
+	const press = toScreen(at.x, at.y);
+	const { after, pointerLog } = await pressReport(ctx, `${name}-press`, () =>
+		ctx.device.swipe(press.x, press.y, press.x, press.y, 1500)
+	);
+	const seen = {
+		editor: after.editor,
+		nativeCollapsed: after.nativeCollapsed,
+		menus: after.menus,
+		pointerdowns: pointerLog.counts.pointerdown ?? 0
 	};
+	return seen;
+};
 
 // The toolbar's Copy on `copied` in block `copyFrom`, then a long press on `word` in block `index`.
 const copyThenPress = (copyFrom, copied, index, word) => async (ctx, name) => {
@@ -487,14 +518,6 @@ const wordPoint = (index, word) => `(() => {
 	return null;
 })()`;
 
-// Every control on screen, in any window, whose label names a text format.
-function formatControlsOnScreen(ctx, name) {
-	return ctx.device
-		.dumpNodes(name, '--windows')
-		.filter((n) => /\b(bold|italic|underline|strikethrough|format)/i.test(n.text || n.desc))
-		.map((n) => ({ label: n.text || n.desc, pkg: n.pkg }));
-}
-
 // Gboard as one dump of its window shows it: its suggestions left to right, every label on its
 // strip (suggestions, or the toolbar when it offers none), and its keys below the strip.
 function gboardScreen(ctx, name) {
@@ -523,7 +546,8 @@ const GBOARD_PICK = {
 	space: (screen) => screen.keys.find((n) => n.desc === 'Space'),
 	enter: (screen) => screen.keys.find((n) => n.desc === 'Enter'),
 	backspace: (screen) => screen.keys.find((n) => n.desc === 'Delete'),
-	suggestion: (screen) => screen.suggestions[0],
+	// The strip's entry for the word as typed.
+	typed: (screen, word) => screen.suggestions.find((n) => n.desc === word),
 	// The first word on the strip other than the one long-pressed.
 	correction: (screen, word) =>
 		screen.suggestions.find((n) => n.desc !== word && /^[\p{L}' -]+$/u.test(n.desc)),
