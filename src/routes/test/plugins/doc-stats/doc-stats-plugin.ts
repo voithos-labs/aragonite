@@ -1,6 +1,6 @@
-// An example of the per-instance context: the plugin reads the document, the editor's identity,
-// its events and its options from it.
-import { definePlugin, type EditorContext } from '#lib/plugin.js';
+// An example of per-editor state in a plugin value: its `setup` runs once per editor, reads that
+// editor's document, id and events, and keys what it publishes by the editor's id.
+import { definePlugin, type Editor } from '#lib/plugin.js';
 
 export interface DocStatsOptions {
 	label: string;
@@ -24,28 +24,26 @@ function publish() {
 	window.__docStats = Object.fromEntries(statsByEditor);
 }
 
-function recompute(editor: EditorContext<DocStatsOptions>, edits: number) {
-	statsByEditor.set(editor.editorId, {
-		label: editor.options.label,
-		blocks: editor.document.children.length,
-		edits
-	});
+function recompute(editor: Editor, label: string, edits: number) {
+	statsByEditor.set(editor.id, { label, blocks: editor.doc.blocks.length, edits });
 	publish();
 }
 
 export const docStatsPlugin = definePlugin<DocStatsOptions>({
 	name: 'doc-stats',
+	version: '1.0.0',
+	editor: '*',
 	defaults: { label: 'default' },
-	setup(ctx) {
-		ctx.onEditor((editor) => {
+	contributes: ({ label }) => ({
+		setup(editor) {
 			let edits = 0;
-			recompute(editor, edits);
-			const off = editor.events.on('edit', () => recompute(editor, ++edits));
+			recompute(editor, label, edits);
+			const off = editor.on('edit', () => recompute(editor, label, ++edits));
 			return () => {
 				off();
-				statsByEditor.delete(editor.editorId);
+				statsByEditor.delete(editor.id);
 				publish();
 			};
-		});
-	}
+		}
+	})
 });

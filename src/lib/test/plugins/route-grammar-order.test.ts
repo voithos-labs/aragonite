@@ -12,7 +12,6 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { calloutPlugin } from '../../../routes/test/plugins/callout/register';
 import { memoPlugin } from '../../../routes/test/plugins/memo/register';
-import { docStatsPlugin } from '../../../routes/test/plugins/doc-stats/doc-stats-plugin';
 import { DEMO_PLUGINS, DEMO_TAGS } from '../../../routes/demo-plugins';
 import SHOWCASE_DOCUMENT from '../../../../examples/showcase/showcase-content.md?raw';
 import { CHANGELOG_FAMILIES } from '../../../routes/changelog/changelog-content';
@@ -23,7 +22,7 @@ import { CHANGELOG_FAMILIES } from '../../../routes/changelog/changelog-content'
  */
 
 // The `setup` plugins in `/test/plugins`' own list.
-const harnessSet = (): EditorPlugin[] => [calloutPlugin(), memoPlugin(), docStatsPlugin];
+const harnessSet = (): EditorPlugin[] => [calloutPlugin(), memoPlugin()];
 
 /** `/test/plugins`' default seed. */
 const CALLOUT_SEED = ':::callout Title\nFirst\n:::\n';

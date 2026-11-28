@@ -15,7 +15,6 @@ const HELD: Readonly<Record<string, number>> = {
 	'src/routes/test/plugins/block-badge/block-badge-plugin.ts': 1,
 	'src/routes/test/plugins/callout/register.ts': 1,
 	'src/routes/test/plugins/chips/chip-plugin.ts': 1,
-	'src/routes/test/plugins/doc-stats/doc-stats-plugin.ts': 1,
 	'src/routes/test/plugins/fold/fold-plugin.ts': 1,
 	'src/routes/test/plugins/ghost-text/ghost-text-plugin.ts': 1,
 	'src/routes/test/plugins/memo/register.ts': 1,
@@ -30,7 +29,6 @@ const HELD_FILES = Object.keys(HELD);
 const PAGES: readonly string[] = [
 	'src/routes/test/plugins/+page.svelte',
 	'src/routes/test/plugins/activation/+page.svelte',
-	'src/routes/test/plugins/multi/+page.svelte',
 	'src/routes/test/plugins/staggered/+page.svelte'
 ];
 

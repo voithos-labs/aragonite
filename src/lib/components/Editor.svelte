@@ -894,6 +894,8 @@
 	onDestroy(editorView.dispose);
 
 	const editorId = mintEditorId();
+	/** The id a plugin's `Editor.id` reads, the same value. */
+	export const id = editorId;
 
 	// The typed-trigger menus (`#tag`, `[[link`); a pick commits as one undo step, like the
 	// link card's edits.
@@ -1993,6 +1995,7 @@
 
 	// Compile-time conformance: the published handle can't drift from the exports.
 	void ({
+		id,
 		getSource,
 		getBlockKindAt,
 		getSelection,

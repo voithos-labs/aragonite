@@ -201,6 +201,7 @@ export function createEditorPluginContexts(deps: {
 	function scopedEditor(plugin: string): Editor {
 		const view = scopedView(plugin);
 		return {
+			id: deps.editorId,
 			get plugins() {
 				return deps.pluginNames();
 			},

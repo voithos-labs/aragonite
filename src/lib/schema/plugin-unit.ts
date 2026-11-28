@@ -103,6 +103,8 @@ export interface Contribution {
 
 /** The editor as a plugin's `setup` and a host's handle both see it. */
 export interface Editor {
+	/** The editor's own id, the same for its life and unique on the page; the host's handle reads it too. */
+	readonly id: string;
 	/** Names of the plugins on in this editor. */
 	readonly plugins: readonly string[];
 	readonly mode: Mode;

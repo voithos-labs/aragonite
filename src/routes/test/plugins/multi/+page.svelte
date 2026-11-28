@@ -2,16 +2,9 @@
 	import { docStatsPlugin } from '../doc-stats/doc-stats-plugin';
 	import { chordCountPlugin } from '../chord-count/chord-count-plugin';
 
-	// Module scope so the entry arrays stay the same objects across renders, SSR included:
-	// installPlugins skips a re-install of the same object, and the options travel with them.
-	const leftPlugins = [
-		{ plugin: docStatsPlugin, options: { label: 'left' } },
-		chordCountPlugin({ label: 'left' })
-	];
-	const rightPlugins = [
-		{ plugin: docStatsPlugin, options: { label: 'right' } },
-		chordCountPlugin({ label: 'right' })
-	];
+	// Module scope so the lists stay the same objects across renders, SSR included.
+	const leftPlugins = [docStatsPlugin({ label: 'left' }), chordCountPlugin({ label: 'left' })];
+	const rightPlugins = [docStatsPlugin({ label: 'right' }), chordCountPlugin({ label: 'right' })];
 </script>
 
 <script lang="ts">

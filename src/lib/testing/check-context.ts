@@ -314,6 +314,7 @@ function standIn(
 	let swaps = 0;
 	const entryOf = (command: Command<unknown, never> | string) => contributions.command(command);
 	const editor: Editor = {
+		id: 'check',
 		plugins: units.map((unit) => unit.name),
 		mode: modeOf('source'),
 		theme: 'light',
