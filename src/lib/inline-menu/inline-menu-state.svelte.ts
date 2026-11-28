@@ -42,9 +42,12 @@ import {
 import type { Editor } from '../schema/plugin-unit';
 import { byteOfLeaf, leafAtByte } from '../tree-operations/container-offsets';
 import type { Measured } from '../tree-operations/top-level-starts';
+import type { PluginAsking } from '../schema/plugin-asking';
 import type { PluginView } from '../plugin-view';
 
 export interface InlineMenuStateDeps {
+	/** Refuses writes while a caret menu's `accepts` or `rows` answers. */
+	asking: PluginAsking;
 	getDoc: () => DocumentView;
 	/** That document with the starts the editor keeps for it. */
 	measured: () => Measured;
@@ -471,11 +474,13 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 			opensAt: OPENS_AT[menu.where ?? 'word-start'],
 			label: menu.label,
 			accepts:
-				menu.accepts && ((query) => withEditor((editor) => menu.accepts!(query, { editor }))),
+				menu.accepts &&
+				((query) =>
+					withEditor((editor) => deps.asking.asking(() => menu.accepts!(query, { editor })))),
 			items({ query }) {
 				const editor = deps.editorFor(plugin);
 				if (!editor) return [];
-				const rows = menu.rows(query, { editor });
+				const rows = deps.asking.asking(() => menu.rows(query, { editor }));
 				return Array.isArray(rows) ? toItems(rows) : Promise.resolve(rows).then(toItems);
 			},
 			// The list hands every row view the item's `row` beside it, which is what a menu's view reads.

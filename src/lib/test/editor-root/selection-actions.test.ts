@@ -11,6 +11,7 @@ import type { InternalDraft } from '#lib/editor-actions/commit/draft-registry.sv
 import type { Editor } from '#lib/schema/plugin-unit.js';
 import type { SelectionAction } from '#lib/schema/selection-action.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
+import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 const doc = parse('abc def ghi\n');
 
@@ -23,6 +24,7 @@ function actionsOver(selection: Range, action: SelectionAction | null) {
 		capture: (editor, over) => (asked.captures++, action.capture?.(editor, over) ?? over)
 	};
 	const actions = createSelectionActions({
+		asking: createPluginAsking(),
 		actions: () => (counted ? [{ plugin: 'acts', action: counted }] : []),
 		editorFor: () => ({}) as Editor,
 		measured: () => measured(doc),

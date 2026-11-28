@@ -74,9 +74,8 @@ test.describe('image paste: cross-block replacement', () => {
 		await editor.bridge.waitForBlockCount(3);
 	});
 
-	// `ownsRange` is read when the import arrives, so what gets replaced is whatever is
-	// selected then. The within-block branch is deliberately different: it anchors at paste time.
-	test('a selection made while the import is in flight is the one replaced', async ({ page }) => {
+	// The host answers the paste it was asked about, so a selection made while it uploads keeps its text.
+	test('a selection made while the import is in flight keeps its text', async ({ page }) => {
 		await editor.loadContent(THREE_PARAGRAPHS);
 		await setResponses(page, [{ markdown: '![[held.png]]', hold: true }]);
 		await editor.focusBlockEnd(0);
@@ -91,8 +90,7 @@ test.describe('image paste: cross-block replacement', () => {
 
 		await editor.bridge.waitForSourceContains('held.png');
 		const source = await editor.bridge.getSource();
-		expect(source).not.toContain('second');
-		expect(source.trim()).toBe('AB![[held.png]]third');
+		expect(source).toBe(`${PARAGRAPH.trimEnd()}![[held.png]]\n\nsecond\n\nthird\n`);
 		expect(await editor.parseConverged()).toBe(true);
 	});
 

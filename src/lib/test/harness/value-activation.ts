@@ -4,6 +4,7 @@ import { createEditorContributions } from '#lib/schema/editor-contributions.js';
 import { DETACHED_READING } from '#lib/schema/doc-view.js';
 import { everyInstalledPlugin, type PluginActivation } from '#lib/schema/plugin-activation.js';
 import { installPluginList, type Editor, type PluginList } from '#lib/schema/plugin-unit.js';
+import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 export function valueActivation(
 	plugins: PluginList,
@@ -14,6 +15,7 @@ export function valueActivation(
 		throw cause;
 	};
 	const contributions = createEditorContributions({
+		asking: createPluginAsking(),
 		editorFor: () => editor,
 		report: thrown,
 		blocksAround: () => ({ blocks: [] }),

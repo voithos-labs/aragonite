@@ -253,6 +253,7 @@ const ALLOWLIST: Record<string, Exemption> = {
 		specifiers: [
 			'#lib/editor-events.js',
 			'#lib/inline-menu/inline-menu-state.svelte.js',
+			'#lib/schema/plugin-asking.js',
 			'#lib/schema/insert-catalogue.js',
 			'#lib/schema/plugin-activation.js',
 			'#lib/schema/plugin-unit.js',

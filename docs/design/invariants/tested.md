@@ -29,6 +29,7 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 | G2.19  | A keystroke asks the edited block's paint and measures only its marks        | N     |
 | G2.20  | A `use` that fails part way leaves the editor running the list it ran        | N     |
 | G1.250 | Every block of a CRLF document reads at its LF twin's bytes                  | P·N   |
+| G1.264 | A box marker on a paragraph's lazy line is text to the range core            | N     |
 
 ### The entries
 
@@ -142,3 +143,9 @@ document reads its bounds, each character's `byteAt`, `offsetAt` back, its piece
 where its LF twin does, carried past the endings before it (a `\r\n` takes two bytes where a `\n`
 took one). A miss is the byte map clamping a line ending (`container-offsets.ts :: pairLines`).
 `crlf-twin-positions.property.test.ts`, `block-at.svelte.test.ts`.
+
+**G1.264 · A box marker on a lazy line is text.** A marker that can't interrupt a paragraph, on a line
+under that paragraph's text, is the paragraph's lazy text, as the parser reads it, so a removal or
+a paste beside it leaves what it leaves beside plain text. A list item's paragraph takes no such
+line: there the marker opens its box. The rule lives in the range host's marker read
+(`range-edit/host.ts :: pastMarkers`). `lazy-marker-text.svelte.test.ts`.

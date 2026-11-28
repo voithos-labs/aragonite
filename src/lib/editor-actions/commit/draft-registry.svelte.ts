@@ -27,6 +27,7 @@ import { makingOf } from '../../schema/block-type';
 import { nodeOfBlock, type Block } from '../../schema/doc-view';
 import type { Measured } from '../../tree-operations/top-level-starts';
 import type { KeptStarts } from './kept-starts';
+import type { PluginAsking } from '../../schema/plugin-asking';
 import {
 	blockRange,
 	pathOfNode,
@@ -91,6 +92,8 @@ export interface DraftRegistryDeps extends OpenWriteCheck {
 	isOn(plugin: string): boolean;
 	grammar: GrammarView;
 	writes(): DraftWrites;
+	/** A commit while the editor asks a plugin for an answer is refused as `busy`. */
+	asking: PluginAsking;
 }
 
 export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
@@ -319,6 +322,9 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				const none = writes.length + datas.length + bodies.length + inserts.length === 0;
 				answered = none && !illegal;
 				if (answered) return refused('empty', 'nothing was written to it');
+				// Asked before any wait, while the plugin callback that called it is still running.
+				if (deps.asking.refuses('commit'))
+					return refused('busy', 'it was committed while the editor asked a plugin for an answer');
 				try {
 					// A commit made inside a render (a drawing saved as windowing removes its block)
 					// lands once that render is done, as a write from inside one corrupts it.

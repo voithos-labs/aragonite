@@ -747,7 +747,7 @@ Four props deal with URLs: `resolveImageUrl` and `resolveLinkUrl` rewrite a raw 
 - **The paste replaces the selection it lands on**, within a block and across blocks alike, like every other paste. The deletion runs only after your hook has answered, so a declined or failed import destroys nothing.
 - **A block can disappear mid-import.** If the block the paste fired from is unmounted before a slow hook resolves, the insertion is declined on the `error` channel (same `clipboard` origin) rather than dropping Markdown somewhere the user never pointed.
 
-For the curious, where the Markdown lands when the user moves the caret during a slow upload: a paste inside one block freezes its anchor at paste time, so a caret moved mid-upload doesn't drag the insertion with it. A paste over a selection spanning blocks follows the live selection instead, so a selection extended during the import is the one that gets replaced.
+For the curious, where the Markdown lands when the user moves the caret during a slow upload: where the paste was, frozen at paste time, so a caret moved or a selection made mid-upload doesn't drag the insertion with it. The Markdown is your own insert: no plugin's paste rewrite reads it, and its last line ending lands as `insertMarkdown`'s does.
 
 ### Running a code block
 

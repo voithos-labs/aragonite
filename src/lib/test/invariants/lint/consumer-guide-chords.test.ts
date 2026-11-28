@@ -35,10 +35,12 @@ import { slashCommands } from '#packages/slash-commands/src/index.js';
 import { toc } from '#packages/toc/src/index.js';
 import { readSource } from './scan-source';
 import { SOURCE, SOURCE_DIR } from './source-paths';
+import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 // Every bundled plugin, read as one editor reads its list, so its chords and keymaps join the sweep;
 // third-party chords stay out, since the gate only sees code this repo ships.
 const contributions = createEditorContributions({
+	asking: createPluginAsking(),
 	editorFor: () => undefined,
 	blocksAround: () => ({ blocks: [] }),
 	controlsOf: () => undefined,

@@ -114,6 +114,8 @@ export interface SelectionChangeBridgeDeps {
 	/** Announces this editor's current selection, and does nothing when it is the one
 	 *  subscribers were already told about. */
 	announceIfMoved(): void;
+	/** A key arrived, so a selection read now reads the caret again rather than the last report. */
+	keyArrived(): void;
 	/** Read for an inline widget selected whole, which owns the keys while it is. */
 	selection: Pick<SelectionState, 'widget' | 'widgetCaret'>;
 	/** Reading mode holds no caret, a selected widget's included. */
@@ -172,6 +174,8 @@ export function installSelectionChangeBridge(deps: SelectionChangeBridgeDeps): (
 		// The browser reports a click's caret on a later task, which a byte typed straight after
 		// beats. On `document` so the block's own click handling refines the caret first.
 		onRoot(document, 'click', handler),
+		// Ahead of any host's listener: a key outruns the browser's report of the last key's caret.
+		onRoot(document, 'keydown', () => deps.keyArrived(), { capture: true }),
 		// A press moves the caret itself, which no caret key's record is about.
 		onRoot(document, 'pointerdown', () => deps.caretWriter.forgetDecidedMotion())
 	);

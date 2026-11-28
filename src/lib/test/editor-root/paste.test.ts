@@ -479,7 +479,8 @@ describe('a paste carrying images', () => {
 		expect(imported).toEqual(['shot.png']);
 	});
 
-	it('replaces a range the editor came to hold while the import ran', async () => {
+	// The host answers the paste it was asked about, so a range made while it imported keeps its text.
+	it('lands where the paste was, not over a range the editor came to hold while the import ran', async () => {
 		let answer: (markdown: string) => void = () => {};
 		const h = harness({ onPasteImage: () => new Promise((resolve) => (answer = resolve)) });
 		const finish = vi.fn();
@@ -489,9 +490,9 @@ describe('a paste carrying images', () => {
 		h.selection.enterCrossBlock({ path: [0], offset: 0 }, { path: [2], offset: 5 });
 		answer('![[shot.png]]');
 
-		await vi.waitFor(() => expect(h.ranged).toEqual(['![[shot.png]]']));
-		expect(finish).toHaveBeenCalledWith(true);
-		expect(h.leafWrites).toEqual([]);
+		await vi.waitFor(() => expect(finish).toHaveBeenCalledWith(true));
+		expect(h.ranged).toEqual([]);
+		expect(h.leafWrites).toHaveLength(1);
 	});
 
 	it('asks the block where before the import waits', () => {

@@ -24,6 +24,7 @@ import type { BlockRewrite, PasteRewrite } from './paste-rewrite';
 import { togglesOf } from './inline-type';
 import type { ContributedMenu } from './caret-menu';
 import { iconProblem, type Icon } from '../menu-icons';
+import type { PluginAsking } from './plugin-asking';
 import type { BlockAction } from './block-shapes';
 import { openingData } from '../core/parsers/strip-container';
 import { nonObjectData } from './container-writer';
@@ -140,6 +141,8 @@ export function createEditorContributions(deps: {
 	/** What `block`'s drawing hands its type's commands; undefined while it isn't drawn. */
 	controlsOf(block: Block): unknown;
 	pastedReader: EditorContributions['pastedReader'];
+	/** Refuses writes while a command's `when` or a paste rewrite answers. */
+	asking: PluginAsking;
 }): EditorContributions {
 	let commands: ContributedCommand[] = [];
 	let byValue = new Map<Command<unknown, never>, ContributedCommand>();
@@ -259,7 +262,10 @@ export function createEditorContributions(deps: {
 	function canOne(entry: ContributedCommand, arg: unknown): boolean {
 		const editor = deps.editorFor(entry.plugin);
 		const { when } = entry.spec;
-		return !!editor && (!when || guarded(entry, false, () => when(editor, arg)));
+		return (
+			!!editor &&
+			(!when || guarded(entry, false, () => deps.asking.asking(() => when(editor, arg))))
+		);
 	}
 
 	const can = (entry: ContributedCommand, arg: unknown): boolean =>
@@ -317,7 +323,7 @@ export function createEditorContributions(deps: {
 		const editor = deps.editorFor(plugin);
 		if (!editor) return null;
 		try {
-			const out = into(editor);
+			const out = deps.asking.asking(() => into(editor));
 			return typeof out === 'string' ? out : null;
 		} catch (cause) {
 			deps.report({ plugin, doing: 'rewrite paste', cause });
@@ -466,6 +472,8 @@ function actionProblem(unit: InstalledPlugin): string | null {
 		for (const action of making.actions ?? []) {
 			const problem = iconProblem(action.icon);
 			if (problem) return `has a block action that ${problem}`;
+			if (typeof action.label !== 'string' && typeof action.label !== 'function')
+				return `has a block action whose label is a ${typeof action.label}, not text`;
 		}
 	}
 	return null;

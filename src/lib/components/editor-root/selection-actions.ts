@@ -15,6 +15,7 @@ import type {
 import { documentByteMap } from '../../tree-operations/container-offsets';
 import type { Measured } from '../../tree-operations/top-level-starts';
 import { isThenable } from '../../schema/editor-contributions';
+import type { PluginAsking } from '../../schema/plugin-asking';
 import type { MenuEntry } from '../menu/BlockMenu.svelte';
 
 /** An action's capture over one range, which its rows are asked about. */
@@ -63,6 +64,8 @@ export function createSelectionActions(deps: {
 	rangeRects(path: number[], start: number, end: number): DOMRect[];
 	edit(plugin: string): InternalDraft;
 	report(error: PluginError): void;
+	/** Refuses writes while an action's `capture` or `rows` answers. */
+	asking: PluginAsking;
 }): SelectionActions {
 	// One leaf's rects joined; a range across leaves has no one box.
 	function box(from: number, to: number): DOMRect | null {
@@ -91,7 +94,12 @@ export function createSelectionActions(deps: {
 		if (!editor) return null;
 		let range: { from: number; to: number } | null;
 		try {
-			range = action.capture ? action.capture(editor, over) : over.from < over.to ? over : null;
+			const { capture } = action;
+			range = capture
+				? deps.asking.asking(() => capture(editor, over))
+				: over.from < over.to
+					? over
+					: null;
 		} catch (cause) {
 			deps.report({ plugin, doing: `capture for '${action.label}'`, cause });
 			return null;
@@ -118,7 +126,7 @@ export function createSelectionActions(deps: {
 
 	function rowsOf(group: ActionGroup): readonly ActionRow[] | Promise<readonly ActionRow[]> {
 		try {
-			const rows = group.action.rows(group.captured);
+			const rows = deps.asking.asking(() => group.action.rows(group.captured));
 			if (Array.isArray(rows)) return rows;
 			return Promise.resolve(rows).then(undefined, (cause: unknown) => {
 				report(group, 'rows for', cause);

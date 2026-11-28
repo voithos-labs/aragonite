@@ -399,6 +399,26 @@ export async function harnessPasteImage(image: PastedImage): Promise<string | nu
 
 let capturedBlockRef: ReturnType<EditorInstance['__test']['getBlockComponent']> = null;
 const viewProbe: { held: Block | null; drop: (() => void) | null } = { held: null, drop: null };
+type TwinRead = { anchor: number | null; head: number | null };
+const twinProbe: {
+	keys: { key: string; legacy: TwinRead | null; selection: TwinRead | null }[] | null;
+	stop: (() => void) | null;
+} = { keys: null, stop: null };
+
+/** The block at a path of child indices, read through the document's blocks. */
+function blockAtPath(blocks: readonly Block[], path: readonly number[]): Block | null {
+	let block: Block | undefined = blocks[path[0]];
+	for (const index of path.slice(1)) block = block?.children[index];
+	return block ?? null;
+}
+
+/** A path-and-offset point as a document byte; null where no block sits at the path. */
+function byteAtPoint(
+	blocks: readonly Block[],
+	point: { path: readonly number[]; offset: number }
+): number | null {
+	return blockAtPath(blocks, point.path)?.byteAt(point.offset) ?? null;
+}
 // Handles kept by source name so a spec can dispose or invalidate a source it registered:
 // the handle holds functions and cannot cross page.evaluate.
 const decorationHandles = new Map<string, DecorationSourceHandle>();
@@ -708,6 +728,61 @@ export function installTestProbes({
 				editor.getRects().scrollTo(path, opts),
 			navigateTo: (path: number[], offset?: number): Promise<boolean> =>
 				editor.getRects().navigateTo(path, offset)
+		},
+		// ── The handle's old members beside their twins, read at one moment ──
+		twins: {
+			// What a host's capture listener on the editor reads at each keydown, before the editor.
+			startKeydown: (): void => {
+				twinProbe.keys = [];
+				const listen = (e: KeyboardEvent) => {
+					const legacy = editor.getSelection();
+					const sel = editor.selection;
+					twinProbe.keys!.push({
+						key: e.key,
+						legacy: legacy && {
+							anchor: byteAtPoint(editor.doc.blocks, legacy.anchor),
+							head: byteAtPoint(editor.doc.blocks, legacy.focus)
+						},
+						selection: sel && { anchor: sel.anchor, head: sel.head }
+					});
+				};
+				editor.element.addEventListener('keydown', listen, true);
+				twinProbe.stop = () => editor.element.removeEventListener('keydown', listen, true);
+			},
+			stopKeydown: () => {
+				twinProbe.stop?.();
+				return twinProbe.keys;
+			},
+			rects: (path: number[], start: number, end: number) => {
+				const rects = editor.getRects();
+				const block = blockAtPath(editor.doc.blocks, path);
+				const box = block && editor.view.boxOf(block);
+				const caret = rects.caretRect();
+				const caretBox = editor.view.caretBox();
+				return {
+					blockRect: rects.blockRect(path) && plainRect(rects.blockRect(path)!),
+					boxOf: box ? plainRect(box) : null,
+					rangeRects: rects.rangeRects(path, start, end).map(plainRect),
+					boxesOf: block
+						? editor.view
+								.boxesOf({ from: block.byteAt(start), to: block.byteAt(end) })
+								.map(plainRect)
+						: [],
+					caretRect: caret && plainRect(caret),
+					caretBox: caretBox && plainRect(caretBox)
+				};
+			},
+			placeCaretAtPoint: async (x: number, y: number) => {
+				const placed = editor.placeCaretAtPoint(x, y);
+				await tick();
+				return { placed, head: editor.selection?.head ?? null };
+			},
+			selectPosAt: async (x: number, y: number) => {
+				const at = editor.view.posAt({ x, y });
+				const placed = at !== null && (await editor.select(at));
+				await tick();
+				return { at, placed, head: editor.selection?.head ?? null };
+			}
 		},
 		// ── The view probe (drives `editor.view` from e2e) ──────────────────
 		// A held block and an overlay can't cross page.evaluate, so the probe keeps them.

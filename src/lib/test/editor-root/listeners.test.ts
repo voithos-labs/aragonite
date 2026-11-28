@@ -155,6 +155,7 @@ describe('editor-root listeners: selectionchange bridge', () => {
 			root,
 			isHostChrome: (node) => !!node && header.contains(node),
 			announceIfMoved: () => emits++,
+			keyArrived: () => {},
 			selection: {
 				widget: widgetSelected ? { paragraphPath: [0], sourceStart: 0, preSelectOffset: 4 } : null,
 				widgetCaret: () => (widgetSelected ? { path: [0], offset: 4 } : null)
@@ -304,6 +305,7 @@ describe('editor-root listeners: selectionchange bridge', () => {
 					root,
 					isHostChrome: () => false,
 					announceIfMoved: () => emits++,
+					keyArrived: () => {},
 					selection: { widget: null, widgetCaret: () => null },
 					isReading: () => false
 				})
@@ -370,6 +372,7 @@ describe('editor-root listeners: selectionchange bridge', () => {
 				root,
 				isHostChrome: () => false,
 				announceIfMoved: () => {},
+				keyArrived: () => {},
 				selection: { widget: null, widgetCaret: () => null },
 				isReading: () => false
 			})

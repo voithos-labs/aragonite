@@ -16,6 +16,7 @@ import type { DraftResult } from '#lib/schema/drafts.js';
 import { slashCommands, type SlashCommandsOptions } from '#packages/slash-commands/src/index.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { fixtureReading } from '../../harness/fixture-grammar';
+import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 const typedEdit = (path: number[]): EditEvent => ({ op: 'input', path, timestamp: 0 }) as EditEvent;
 
@@ -88,6 +89,7 @@ export function slashHarness(
 	}
 
 	const menu = createInlineMenuState({
+		asking: createPluginAsking(),
 		getDoc: () => doc,
 		measured: () => measured(doc),
 		getSelection: () => ({

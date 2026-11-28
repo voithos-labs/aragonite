@@ -187,20 +187,6 @@ describe('every route to the paste entry asks it once', () => {
 					.click();
 				await editor.settle();
 			}
-		],
-		[
-			"the host's answer to a pasted image",
-			async (editor, text) => {
-				editor.props.onPasteImage = async () => text;
-				const event = new Event('paste', { bubbles: true, cancelable: true });
-				const file = new File(['x'], 'a.png', { type: 'image/png' });
-				Object.defineProperty(event, 'clipboardData', {
-					value: { types: ['Files'], getData: () => '', files: [file], items: [] }
-				});
-				document.activeElement!.dispatchEvent(event);
-				await editor.settle();
-				await editor.settle();
-			}
 		]
 	];
 
@@ -219,26 +205,55 @@ describe('every route to the paste entry asks it once', () => {
 		await control.editor.settle();
 		expect(landed).toBe(control.editor.source());
 	});
+});
 
-	it("the host's answer to an image pasted while a range came to be held", async () => {
+/** Pastes an image whose import waits; the result answers it with Markdown. */
+function pasteImage(editor: Mounted) {
+	let release: (md: string) => void = () => {};
+	editor.props.onPasteImage = () => new Promise<string>((done) => (release = done));
+	const event = new Event('paste', { bubbles: true, cancelable: true });
+	const file = new File(['x'], 'a.png', { type: 'image/png' });
+	Object.defineProperty(event, 'clipboardData', {
+		value: { types: ['Files'], getData: () => '', files: [file], items: [] }
+	});
+	document.activeElement!.dispatchEvent(event);
+	return (markdown: string) => release(markdown);
+}
+
+// Miss-analysis: the image answer was held to the paste routes' parity, so a rewrite read the host's
+// own Markdown as clipboard text and its last line ending landed as a blank line.
+describe("the host's answer to a pasted image is its own insert", () => {
+	it('no rewrite reads it, and its last line ending lands as insertMarkdown lands one', async () => {
 		const { plugin, asked } = rewriting(shout);
 		const { editor } = await mounted(TEXT, [plugin]);
-		let release: (md: string) => void = () => {};
-		editor.props.onPasteImage = () => new Promise<string>((done) => (release = done));
 		await select(point([0], 5))(editor);
-		const event = new Event('paste', { bubbles: true, cancelable: true });
-		const file = new File(['x'], 'a.png', { type: 'image/png' });
-		Object.defineProperty(event, 'clipboardData', {
-			value: { types: ['Files'], getData: () => '', files: [file], items: [] }
-		});
-		document.activeElement!.dispatchEvent(event);
+		const answer = pasteImage(editor);
+		await editor.settle();
+		answer('wow!! ok\n\n# head\n');
+		await editor.settle();
+		await editor.settle();
+		const landed = editor.source();
+		expect(asked).toEqual([]);
+		await destroyMountedEditors();
+		const control = await mounted(TEXT);
+		await select(point([0], 5))(control.editor);
+		await control.editor.instance.insertMarkdown('wow!! ok\n\n# head\n');
+		await control.editor.settle();
+		expect(landed).toBe(control.editor.source());
+	});
+
+	it('lands where the paste was, not over a range held while the host imported', async () => {
+		const { plugin, asked } = rewriting(shout);
+		const { editor } = await mounted(TEXT, [plugin]);
+		await select(point([0], 5))(editor);
+		const answer = pasteImage(editor);
 		await editor.settle();
 		await acrossText(editor);
-		release('wow!! ok');
+		answer('wow!! ok');
 		await editor.settle();
 		await editor.settle();
-		expect(asked).toEqual(['wow!! ok']);
-		expect(editor.source()).toBe('inWOW!! OKter\n');
+		expect(asked).toEqual([]);
+		expect(editor.source()).toBe('introwow!! ok\n\nmiddle\n\nafter\n');
 	});
 });
 

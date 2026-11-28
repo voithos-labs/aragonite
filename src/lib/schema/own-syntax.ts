@@ -19,6 +19,7 @@ import {
 	type PluginList
 } from './plugin-unit';
 import type { Block } from './doc-view';
+import { createPluginAsking, type PluginAsking } from './plugin-asking';
 
 /** A list's own block types and inline constructs, held until `release`. */
 export interface OwnSyntax {
@@ -61,6 +62,8 @@ export function listGrammar(
 		editorFor?: (plugin: string) => Editor | undefined;
 		blockOf?: (node: NodeView, path: readonly number[]) => Block;
 		pastedReader?: EditorContributions['pastedReader'];
+		/** What refuses writes while a plugin answers; its own where nothing writes. */
+		asking?: PluginAsking;
 	} = {}
 ): ListGrammar {
 	const contributions = createEditorContributions({
@@ -70,6 +73,7 @@ export function listGrammar(
 		blocksAround: () => ({ blocks: [] }),
 		blockOf: options.blockOf ?? noEditor,
 		controlsOf: () => undefined,
+		asking: options.asking ?? createPluginAsking(),
 		pastedReader: options.pastedReader ?? (() => ({ doc: noEditor, blockOf: noEditor }))
 	});
 	const units = contributions.read(installPluginList(plugins, report));

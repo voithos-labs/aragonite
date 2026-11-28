@@ -12,7 +12,7 @@ import type { BlockComponent, PreparedPaste } from '../../block-component';
 import { readPasteEvent, scriptedClip, type ClipboardRead } from '../../browser/clipboard';
 import type { BlockElLookup } from '../../caret/block-el-lookup';
 import { docPathFrom } from '../../core/coordinate-spaces';
-import { isBlankText } from '../../core/lines';
+import { isBlankText, trimTrailingLineEnding } from '../../core/lines';
 import type { DocumentStamps } from '../../editor-actions/commit/document-stamp';
 import { emitClipboardError, type EditorEvents } from '../../editor-events';
 import type { PasteImageHook } from '../../host-hooks';
@@ -243,14 +243,16 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		}
 	}
 
-	/** Images go to the host's import first, and what it answers is pasted as Markdown: over a
-	 *  range the editor came to hold meanwhile, else where the paste was aimed as the event arrived. */
+	/** Images go to the host's import first, and its Markdown lands as the host's own insert, which
+	 *  no paste rewrite reads: where the paste was, over its range or where it was aimed. */
 	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<void> {
 		const images = imageArm.filesOf(clip.files);
 		if (images.length === 0) return void (await aimed(clip));
 		const madeFor = deps.stamps.current();
-		const answered = scriptedClip(await imageArm.run(images), true);
-		const overRange = madeFor.live && deps.selection.ownsRange;
+		const ranged = deps.selection.ownsRange;
+		// A snippet's last line ending ends it, as insertMarkdown reads one.
+		const answered = scriptedClip(trimTrailingLineEnding(await imageArm.run(images)), false);
+		const overRange = madeFor.live && ranged && deps.selection.ownsRange;
 		const markdown = overRange ? rewrittenAt({ at: 'range' }, answered) : null;
 		// The aim is still asked, with nothing, so a block it prepared lets its records go.
 		const landed = markdown
