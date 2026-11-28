@@ -7,7 +7,6 @@ import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
 import type { PluginsProp } from '#lib/schema/plugin-install.js';
 import type { Block, Piece } from '#lib/schema/doc-view.js';
 import { details } from '#packages/details/src/index.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
 import {
@@ -201,7 +200,7 @@ describe("a block's positions", () => {
 	it.each(TITLE_ROWS)(
 		'hold a title row $name, and a write over the pair keeps its container',
 		async ({ source, held, write }) => {
-			const { editor, read } = await mountedOn(source, [details, registeredAdmonitions()]);
+			const { editor, read } = await mountedOn(source, [details, admonitions]);
 			const title = editor.blockAt(source.indexOf(held || '</summary>'))!;
 			const kind = title.type.name;
 			expect(source.slice(title.from, title.to)).toBe(held);
