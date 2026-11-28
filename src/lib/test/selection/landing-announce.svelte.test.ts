@@ -26,7 +26,9 @@ afterEach(async () => {
 function recording(source: string) {
 	mounted = mountEditor({ source });
 	const seen: (EditorSelection | null)[] = [];
-	mounted.instance.getEvents().on('selectionChange', (selection) => seen.push(selection));
+	mounted.instance.__test
+		.getEventChannel()
+		.on('selectionChange', (selection) => seen.push(selection));
 	return { seen, editor: mounted };
 }
 
@@ -39,7 +41,7 @@ describe('the editor announces the caret it lands', () => {
 		await pressKeyAt(editor, [0], 'alpha one'.length, { key: 'Enter' });
 
 		expect(seen).toEqual([caretAt([1], 0)]);
-		expect(editor.instance.getSelection()).toEqual(caretAt([1], 0));
+		expect(editor.instance.__test.getPathSelection()).toEqual(caretAt([1], 0));
 	});
 });
 
@@ -73,7 +75,9 @@ describe('a column landing on a box', () => {
 		mounted = editor;
 		await editor.settle();
 		const seen: (EditorSelection | null)[] = [];
-		editor.instance.getEvents().on('selectionChange', (selection) => seen.push(selection));
+		editor.instance.__test
+			.getEventChannel()
+			.on('selectionChange', (selection) => seen.push(selection));
 
 		// What a vertical arrow from the line above calls, once the box is mounted.
 		editor.instance.__test.getBlockComponent([1])!.focusAtColumn!(40, 'above');

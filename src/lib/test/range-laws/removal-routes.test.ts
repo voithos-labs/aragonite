@@ -163,7 +163,7 @@ function coreAnswer(editor: Editor, mode: PresentationMode, gesture: RemovalGest
 	const grammar = editor.instance.__test.getGrammar();
 	const reading = fixtureReading({ grammar }, mode);
 	const doc = readAsOpened(editor.source(), { grammar, scope: 'document' }) as Document;
-	const held = editor.instance.getSelection()!;
+	const held = editor.instance.__test.getPathSelection()!;
 	const selection = createSelectionState({ getDoc: () => doc });
 	selection.enterCrossBlock(held.anchor, held.focus);
 	const { start, end } = selection;
@@ -181,7 +181,7 @@ function coreAnswer(editor: Editor, mode: PresentationMode, gesture: RemovalGest
 }
 
 const heldCaret = (e: Editor) =>
-	JSON.stringify([e.instance.getSelection(), e.instance.__test.getGapCaret()]);
+	JSON.stringify([e.instance.__test.getPathSelection(), e.instance.__test.getGapCaret()]);
 
 /** The caret a route left, read back right after it, over the bytes it left. */
 const leftBy = (editor: Editor) => ({
@@ -205,7 +205,7 @@ async function expectCoreCaret(
 	await fresh.settle();
 	const doc = fresh.instance.__test.getDocument();
 	const landing = landingAt(measured(doc), caret)!;
-	if ('anchor' in landing) await fresh.instance.setSelection(landing);
+	if ('anchor' in landing) await fresh.instance.__test.setPathSelection(landing);
 	else if (!('gapCaret' in landing)) {
 		const target = caretTargetFor(doc, landing)!;
 		fresh.instance.__test.getBlockComponent([...target.leafPath])!.focus(target.offset);
@@ -537,7 +537,7 @@ function corePlace(editor: Editor, mode: PresentationMode, take: Take, route: Pl
 			core,
 			host
 		);
-	const held = editor.instance.getSelection()!;
+	const held = editor.instance.__test.getPathSelection()!;
 	const selection = createSelectionState({ getDoc: () => doc });
 	selection.enterCrossBlock(held.anchor, held.focus);
 	const coverage = rangeCoverage(doc, coverRange(doc, selection.start!, selection.end!));

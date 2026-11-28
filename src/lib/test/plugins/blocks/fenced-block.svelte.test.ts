@@ -55,7 +55,7 @@ describe('a fenced block on a code fence', () => {
 		await m.settle();
 		typeInto(surfaceAt(m, [0]), '```demo\n```\nx\n```');
 		await m.settle();
-		expect(m.instance.getSource()).toBe('````demo\n```\nx\n````\n');
+		expect(m.instance.__test.readSource()).toBe('````demo\n```\nx\n````\n');
 		expect(kindAt(m, 0)).toBe('fences/demo');
 	});
 });
@@ -89,7 +89,7 @@ describe('a fenced block on its own lines', () => {
 		await m.settle();
 		typeInto(surfaceAt(m, [0]), typed);
 		await m.settle();
-		expect(m.instance.getSource()).toBe(`${typed}\n%%end\n\nafter\n`);
+		expect(m.instance.__test.readSource()).toBe(`${typed}\n%%end\n\nafter\n`);
 		expect([kindAt(m, 0), kindAt(m, 1)]).toEqual(['fences/demo', 'paragraph']);
 	});
 
@@ -99,7 +99,7 @@ describe('a fenced block on its own lines', () => {
 		await m.settle();
 		typeInto(surfaceAt(m, [0]), '%%begi\nx\n%%end');
 		await m.settle();
-		expect(m.instance.getSource()).toBe('%%begi\nx\n%%end\n\nafter\n');
+		expect(m.instance.__test.readSource()).toBe('%%begi\nx\n%%end\n\nafter\n');
 		expect([kindAt(m, 0), kindAt(m, 1)]).toEqual(['paragraph', 'paragraph']);
 	});
 
@@ -108,7 +108,7 @@ describe('a fenced block on its own lines', () => {
 		await m.settle();
 		typeInto(surfaceAt(m, [0]), '%%begin\n%%end\nx\n%%end');
 		await m.settle();
-		expect(m.instance.getSource()).toBe('%%begin\n %%end\nx\n%%end\n');
+		expect(m.instance.__test.readSource()).toBe('%%begin\n %%end\nx\n%%end\n');
 		expect(kindAt(m, 0)).toBe('fences/demo');
 	});
 });
@@ -131,7 +131,7 @@ describe('a completion', () => {
 		await m.settle();
 		await pressKeyAt(m, [0], 2, { key: 'Enter' });
 		await m.settle();
-		expect(m.instance.getSource()).toBe('$$\n\n$$\n');
+		expect(m.instance.__test.readSource()).toBe('$$\n\n$$\n');
 		expect(kindAt(m, 0)).toBe('fences/demo');
 	});
 
@@ -140,6 +140,6 @@ describe('a completion', () => {
 		await m.settle();
 		await pressKeyAt(m, [0], 2, { key: 'Enter' });
 		await m.settle();
-		expect(m.instance.getSource()).not.toContain('not a closer');
+		expect(m.instance.__test.readSource()).not.toContain('not a closer');
 	});
 });

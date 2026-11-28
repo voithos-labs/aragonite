@@ -21,7 +21,7 @@ afterEach(() => {
 function mountTracking(source: string) {
 	const mounted = mountEditor({ source });
 	const inputs: EditEvent[] = [];
-	mounted.instance.getEvents().on('edit', (e) => {
+	mounted.instance.__test.getEventChannel().on('edit', (e) => {
 		if (e.op === 'input') inputs.push(e);
 	});
 	return { ...mounted, inputs };

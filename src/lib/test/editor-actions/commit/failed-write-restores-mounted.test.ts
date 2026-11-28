@@ -38,12 +38,12 @@ describe('Enter over a range whose split fails, in a mounted editor', () => {
 	it('every block is as the removal left it', async () => {
 		const m = mountEditor<EditorTestSurface>({ source: 'top\n\n- one\n- two\n  - deep\n\nlast\n' });
 		await m.settle();
-		await m.instance.setSelection({
+		await m.instance.__test.setPathSelection({
 			anchor: { path: [1, 0, 0], offset: 1 },
 			focus: { path: [1, 1, 0], offset: 1 }
 		});
 		await m.settle();
-		const events = m.instance.getEvents();
+		const events = m.instance.__test.getEventChannel();
 		const errors: EditorError[] = [];
 		events.on('error', (error) => errors.push(error));
 		let removed: string[] = [];

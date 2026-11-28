@@ -6,12 +6,7 @@
 	import type { EditorProps } from './editor-component-props';
 	import type { EditorInstance, EditorDiagnostics, InsertMarkdownOptions } from '../editor-props';
 	import type { Draft } from '../schema/drafts';
-	import {
-		onPluginEvent,
-		type EditorEvents,
-		type Events,
-		type PluginEventReads
-	} from '../editor-events';
+	import { onPluginEvent, type Events, type PluginEventReads } from '../editor-events';
 	import {
 		BLOCK_EDIT_KEY,
 		CONTAINER_EDIT_KEY,
@@ -87,7 +82,7 @@
 	import { createMarkActivation } from '../decorations/mark-activation';
 	import { paintedMarkRects, passPointerThrough } from '../decorations/mark-interactions';
 	import type { DecorationRegistry } from '../decorations/types';
-	import { createEditorRects, type EditorRects } from '../editor-rects';
+	import { createEditorRects } from '../editor-rects';
 	import { createEditorView } from '../editor-view';
 	import { observeResize } from '../windowing/observe-resize';
 	import { createCaretLanding } from '../selection/caret-landing';
@@ -126,7 +121,7 @@
 	import { createKindCue } from './kind-cue.svelte';
 	import { createTextMoves } from './overlays/text-moves';
 	import {
-		installEditorBlurAnnouncer,
+		installEditorFocusAnnouncer,
 		installModActiveTracker,
 		installPressTracker,
 		installRevealAnchorRelease,
@@ -324,9 +319,20 @@
 
 	// The one place the prose surfaces' `spellcheck` attribute is decided: the host's prop, off
 	// while a running plugin checks spelling itself.
-	const browserSpellcheck = $derived(
-		spellcheck && !units.some((unit) => unit.contribution.checksSpelling)
-	);
+	const browserSpellcheck = $derived.by(() => {
+		if (devChecksOn) warnSpellcheckOption(spellcheck);
+		return spellcheck && !units.some((unit) => unit.contribution.checksSpelling);
+	});
+	let spellcheckWarned = false;
+	// `{ spellcheck }` shorthand in a plain-JS host hands the option the plugin, which reads as on.
+	function warnSpellcheckOption(value: unknown): void {
+		if (typeof value === 'boolean' || spellcheckWarned) return;
+		spellcheckWarned = true;
+		devWarn(
+			'spellcheck-option',
+			'the spellcheck option takes true or false; list the spellcheck plugin in `plugins` instead'
+		);
+	}
 
 	// Compiled again when `use` changes the list: an entry naming a block type or a command by value
 	// reads its qualified name once the editor runs its plugin.
@@ -421,6 +427,9 @@
 	const blockRefSlots = refSlotsOver(blockRefs);
 	let editorEl: HTMLDivElement | undefined = $state();
 	const rootEffect = createRootEffect(() => editorEl);
+	// The root as plugins and the handle read it: kept past unmount, when `bind:this` clears `editorEl`.
+	let rootElement = $state.raw<HTMLDivElement>()!;
+	rootEffect((root) => void (rootElement = root));
 	// Whether the last press here was a finger: what decides the selection handles and the toolbar's side.
 	let fingerPress = $state(coarsePointer());
 	rootEffect((root) => watchPressKind(root, (finger) => (fingerPress = finger)));
@@ -823,6 +832,7 @@
 		follow: starts.follow
 	});
 
+	const piecesVersion = () => (contentVersion.read(), signatureEpoch);
 	const paints = createPaintSources({
 		// Read again whenever `use` changes the list.
 		paints: () => (void pluginNames, contributions.paints),
@@ -834,7 +844,7 @@
 		rectsOf: (dec) => paintedMarkRects(dec, getBlockComponent),
 		report: reportPluginError,
 		keys: documentRead.keys,
-		contentVersion: contentVersion.read
+		piecesVersion
 	});
 	const paintSources = $derived(paints.list);
 	// The find bar's highlights come first while it's open.
@@ -928,6 +938,8 @@
 
 	const pluginContexts = createEditorPluginContexts({
 		editorId,
+		// Plugin code runs from the first flush on, once the root is bound.
+		element: () => rootElement,
 		getDoc,
 		events,
 		optionsFor: (name) => pluginEntries?.optionsByName.get(name),
@@ -1352,9 +1364,10 @@
 	});
 
 	rootEffect((root) => {
-		return installEditorBlurAnnouncer({
+		return installEditorFocusAnnouncer({
 			root,
-			announce: selectionAnnouncer.announce
+			announce: selectionAnnouncer.announce,
+			focus: (focused) => events.emit('focusChange', focused)
 		});
 	});
 
@@ -1425,6 +1438,7 @@
 
 	// ── The paste entry ──────────────────────────────────────────────────
 	const rootPaste = createRootPaste({
+		asking,
 		get editorEl() {
 			return editorEl;
 		},
@@ -1439,6 +1453,7 @@
 			pasteCoordinator,
 			caretLanding
 		},
+		holdRange: editorCrossBlock.holdRange,
 		pasteOverRange: editorCrossBlock.pasteOverRange,
 		insertParagraph: (boundary, text) => blockEdit.insertParagraph(boundary, text),
 		getBlockComponent,
@@ -1540,6 +1555,7 @@
 	setContext(EDITOR_DOC_KEY, {
 		doc: getDoc,
 		contentVersion: contentVersion.read,
+		piecesVersion,
 		reading,
 		bytes,
 		pluginEditor: pluginEditorLookup,
@@ -1579,10 +1595,6 @@
 
 	// ── Public API ──────────────────────────────────────────────────────
 
-	export function getSource(): string {
-		return currentSource.read();
-	}
-
 	// The kind alone, never the node, so a host holds no handle into the tree.
 	export function getBlockKindAt(path: number[]): AnyBlockKind | null {
 		return blockNodeAt(doc, path)?.kind ?? null;
@@ -1590,7 +1602,7 @@
 
 	/** A snapshot of the current selection with copied paths, or null when nothing is focused.
 	 *  Reading mode has no caret, so a collapsed one the browser holds for a moment reads as null. */
-	export function getSelection(): EditorSelection | null {
+	function getSelection(): EditorSelection | null {
 		const selection = readCurrentSelection(selectionState, blockRefs);
 		if (!selection || reading.mode() !== 'reading') return selection;
 		return !selection.focus.cellCoordinate && isCollapsed(selection) ? null : selection;
@@ -1636,13 +1648,13 @@
 
 	/** True only if the selection was placed and its focus block is in view; a programmatic
 	 *  scroll before it finishes makes it false, a user scroll does not. */
-	export async function setSelection(selection: EditorSelection): Promise<boolean> {
+	async function setSelection(selection: EditorSelection): Promise<boolean> {
 		if (asking.refuses('select')) return false;
 		return (await caretLanding.restore(selection)) === 'applied' && focusInView();
 	}
 
 	// The caret search a click on empty space runs, minus the event checks a host has done.
-	export function placeCaretAtPoint(x: number, y: number): boolean {
+	function placeCaretAtPoint(x: number, y: number): boolean {
 		return editorEl ? rootGestures.placeCaretAtPoint(editorEl, x, y) : false;
 	}
 
@@ -1668,24 +1680,20 @@
 		return (await draft.commit()).ok;
 	}
 
-	export function runCommand(commandId: string, arg?: unknown): boolean {
+	function runCommand(commandId: string, arg?: unknown): boolean {
 		if (asking.refuses('run')) return false;
 		if (!startsAlone({ starts, events })) return false;
 		return runCommandById(commandId as AnyCommandId, arg, focusedSurface.commandTarget(), commands);
 	}
 
-	// Asks through `runCommand`'s own dispatch, so a host greys out exactly what a click refuses.
-	export function canRunCommand(commandId: string): boolean {
+	// Asks through `runCommand`'s own dispatch, so a toolbar greys out exactly what a click refuses.
+	function canRunCommand(commandId: string): boolean {
 		return canRunCommandById(commandId as AnyCommandId, focusedSurface.commandTarget(), commands);
 	}
 
 	// The focused editable reports its toggle state from the bytes the toggle would rewrite.
 	export function isCommandActive(commandId: string): boolean {
 		return isCommandActiveById(commandId as AnyCommandId, focusedSurface.commandTarget(), commands);
-	}
-
-	export function getEvents(): EditorEvents {
-		return events;
 	}
 
 	export function getSearch(): SearchState {
@@ -1698,10 +1706,6 @@
 
 	export function getInlineMenus(): InlineMenuRegistry {
 		return inlineMenus;
-	}
-
-	export function getRects(): EditorRects {
-		return rects;
 	}
 
 	// Recomposed per call: the registries are process-global and not reactive.
@@ -1731,7 +1735,7 @@
 		isFindBar
 	});
 
-	export function claimsChord(event: KeyboardEvent): boolean {
+	function claimsChord(event: KeyboardEvent): boolean {
 		return keyClaims.claims(event);
 	}
 
@@ -1747,7 +1751,6 @@
 	const currentSelection = $derived.by(
 		() => (void contentVersion.read(), void selectionMoves, pluginSelection())
 	);
-	const rootElement = $derived(editorEl!);
 	export {
 		pluginList as plugins,
 		mode,
@@ -1992,9 +1995,11 @@
 		else failWrite({ events }, failure.cause);
 	}
 
+	// The text checked against the tree, for a bug report and the test surface.
+	const checkedText = currentSource.read;
 	const diagnostics = createEditorDiagnostics({
 		getSelection,
-		getSource,
+		getSource: checkedText,
 		operationsLog,
 		recorder: {
 			root: () => editorEl ?? null,
@@ -2013,24 +2018,15 @@
 	// Compile-time conformance: the published handle can't drift from the exports.
 	void ({
 		id,
-		getSource,
 		getBlockKindAt,
-		getSelection,
-		setSelection,
-		placeCaretAtPoint,
 		edit,
 		insertMarkdown,
-		runCommand,
-		canRunCommand,
 		isCommandActive,
-		getEvents,
 		getSearch,
 		getDecorations,
 		getInlineMenus,
-		getRects,
 		getDiagnostics,
 		reservedChords,
-		claimsChord,
 		use,
 		get plugins() {
 			return pluginList;
@@ -2051,7 +2047,7 @@
 			return pluginSelection();
 		},
 		get element() {
-			return editorEl!;
+			return rootElement;
 		},
 		view,
 		load,
@@ -2097,7 +2093,13 @@
 				snapshot: { path: docPathFrom([0]), offset: 0 }
 			}),
 		byteOf: (path, offset) => bytes.layout().byteOf(path, offset),
-		keptSource: bytes.source
+		keptSource: bytes.source,
+		readSource: checkedText,
+		getPathSelection: getSelection,
+		setPathSelection: setSelection,
+		placeCaretAtPoint,
+		getEventChannel: () => events,
+		getEditorRects: () => rects
 	};
 </script>
 
@@ -2177,12 +2179,12 @@
 		<SelectionToolbar
 			editor={{
 				getSelection,
-				getRects,
+				getRects: () => rects,
 				getBlockKindAt,
 				runCommand,
 				canRunCommand,
 				isCommandActive,
-				getEvents
+				getEvents: () => events
 			}}
 			root={editorEl}
 			finger={() => fingerPress}

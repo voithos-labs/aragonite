@@ -106,7 +106,7 @@ describe('a marked container', () => {
 			'paragraph'
 		]);
 		expect(rawAt(m, 0)).toBe('%> # Title\n%> some text\nlazy\n');
-		expect(m.instance.getSource()).toBe(source);
+		expect(m.instance.__test.readSource()).toBe(source);
 	});
 
 	it('takes Enter in a child as a new child, a marked blank line between the two', async () => {
@@ -114,7 +114,7 @@ describe('a marked container', () => {
 		await m.settle();
 		await pressKeyAt(m, [0, 0], 3, { key: 'Enter' });
 		await m.settle();
-		expect(m.instance.getSource()).toBe('%> one\n%>\n%>\n');
+		expect(m.instance.__test.readSource()).toBe('%> one\n%>\n%>\n');
 		expect(kinds(m, [[0, 1]])).toEqual(['paragraph']);
 	});
 
@@ -138,7 +138,7 @@ describe('a marked container', () => {
 		).not.toBeNull();
 		typeInto(surfaceAt(m, [0, 0]), 'one two');
 		await m.settle();
-		expect(m.instance.getSource()).toBe('%> one two\n');
+		expect(m.instance.__test.readSource()).toBe('%> one two\n');
 	});
 
 	it('under a head line reads its data there and keeps the head as spelled', async () => {
@@ -147,7 +147,7 @@ describe('a marked container', () => {
 		expect(kinds(m, [[0], [0, 0]])).toEqual(['boxes/alert', 'paragraph']);
 		typeInto(surfaceAt(m, [0, 0]), 'one two');
 		await m.settle();
-		expect(m.instance.getSource()).toBe('%> [!NOTE]\n%> one two\n');
+		expect(m.instance.__test.readSource()).toBe('%> [!NOTE]\n%> one two\n');
 	});
 
 	// Miss-analysis: a headed container had no child spans until its first rebuild, so no splice
@@ -160,7 +160,7 @@ describe('a marked container', () => {
 		const draft = m.instance.edit().replace({ from: at, to: at + 4 }, 'other');
 		expect(await draft.commit()).toEqual({ ok: true });
 		await m.settle();
-		expect(m.instance.getSource()).toBe(source.slice(0, at) + 'other\n\nafter\n');
+		expect(m.instance.__test.readSource()).toBe(source.slice(0, at) + 'other\n\nafter\n');
 	});
 
 	it('is tried before the type it names in `before`', async () => {
@@ -186,7 +186,7 @@ describe('an indented container', () => {
 			'paragraph'
 		]);
 		expect(rawAt(m, 0)).toBe('[^a]: first\n\n    second\n');
-		expect(m.instance.getSource()).toBe(source);
+		expect(m.instance.__test.readSource()).toBe(source);
 	});
 
 	it('shows its marker ahead of its first child, and writes it back after an edit', async () => {
@@ -195,7 +195,7 @@ describe('an indented container', () => {
 		expect(blockHostAt(m, [0]).textContent).toContain('[^a]: ');
 		typeInto(surfaceAt(m, [0, 0]), 'first word');
 		await m.settle();
-		expect(m.instance.getSource()).toBe('[^a]: first word\n');
+		expect(m.instance.__test.readSource()).toBe('[^a]: first word\n');
 	});
 });
 
@@ -256,7 +256,7 @@ describe('a container whose data is not an object', () => {
 			]
 		]);
 		expect(m.instance.plugins).not.toContain('boxes');
-		expect(m.instance.getSource()).toBe(source);
+		expect(m.instance.__test.readSource()).toBe(source);
 	});
 
 	// Miss-analysis: the check runs the author's line reading at install, where nothing parses yet,
@@ -282,7 +282,7 @@ describe('a container whose data is not an object', () => {
 				]
 			]);
 			expect(m.instance.plugins).not.toContain('boxes');
-			expect(m.instance.getSource()).toBe('plain\n');
+			expect(m.instance.__test.readSource()).toBe('plain\n');
 		}
 	);
 
@@ -308,7 +308,7 @@ describe('a container whose data is not an object', () => {
 		await m.settle();
 		typeInto(surfaceAt(m, [0, 0]), 'first word');
 		await m.settle();
-		expect(m.instance.getSource()).toContain('first word');
+		expect(m.instance.__test.readSource()).toContain('first word');
 		expect([...new Set(takeDevWarnsOf('container-data').map((w) => w.message))]).toEqual(
 			warned(what)
 		);
@@ -327,7 +327,7 @@ describe('a container whose data is not an object', () => {
 			warned('a string')
 		);
 		// The string spreads under the data its first line reads, which writes the same bytes back.
-		expect({ result, source: m.instance.getSource() }).toEqual({
+		expect({ result, source: m.instance.__test.readSource() }).toEqual({
 			result: { ok: false, reason: 'empty', message: 'it writes only the bytes already there' },
 			source: '[^a]: first\n'
 		});

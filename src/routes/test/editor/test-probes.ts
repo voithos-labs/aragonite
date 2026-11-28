@@ -399,9 +399,9 @@ export async function harnessPasteImage(image: PastedImage): Promise<string | nu
 
 let capturedBlockRef: ReturnType<EditorInstance['__test']['getBlockComponent']> = null;
 const viewProbe: { held: Block | null; drop: (() => void) | null } = { held: null, drop: null };
-type TwinRead = { anchor: number | null; head: number | null };
-const twinProbe: {
-	keys: { key: string; legacy: TwinRead | null; selection: TwinRead | null }[] | null;
+type KeyRead = { anchor: number | null; head: number | null };
+const keyProbe: {
+	keys: { key: string; live: KeyRead | null; selection: KeyRead | null }[] | null;
 	stop: (() => void) | null;
 } = { keys: null, stop: null };
 
@@ -451,18 +451,18 @@ export function installTestProbes({
 	// Nothing is filtered out: the requirement files claim "exactly one edit event per user
 	// gesture" with no exceptions, so a filter would let a second commit go uncounted.
 	const subscribeEditOps = (ops: string[]): (() => void) =>
-		editor.getEvents().on('edit', (e: { op: string }) => {
+		editor.__test.getEventChannel().on('edit', (e: { op: string }) => {
 			ops.push(e.op);
 		});
 
 	// The plugin each `error` event names, from mount on, so a spec counts one failure's reports.
 	const errorPlugins: (string | null)[] = [];
-	editor.getEvents().on('error', (e: { context?: { plugin?: string } }) => {
+	editor.__test.getEventChannel().on('error', (e: { context?: { plugin?: string } }) => {
 		errorPlugins.push(e.context?.plugin ?? null);
 	});
 
 	(window as any).__test = {
-		getSource: () => editor.getSource(),
+		getSource: () => editor.__test.readSource(),
 		errorPlugins: () => [...errorPlugins],
 		getDocument: () => editor.__test.getDocument(),
 		// The height guesses a windowed list's spacers are built from, so a spec can recompute them.
@@ -471,9 +471,9 @@ export function installTestProbes({
 		// text, so that write goes through another document first; a load that never swapped throws.
 		setSource: async (md: string): Promise<void> => {
 			let swaps = 0;
-			const off = editor.getEvents().on('sourceSwap', () => swaps++);
+			const off = editor.__test.getEventChannel().on('sourceSwap', () => swaps++);
 			try {
-				if (editor.getSource() === md) {
+				if (editor.__test.readSource() === md) {
 					source.load(md === '' ? '\n' : '');
 					await tick();
 				}
@@ -582,12 +582,12 @@ export function installTestProbes({
 		// Narrower than the check above: a rectangle inside one table turns that on while both
 		// endpoints keep the table's own path.
 		isCrossBlockSelection: (): boolean => {
-			const sel = editor?.getSelection();
+			const sel = editor?.__test.getPathSelection();
 			if (!sel) return false;
 			return isCrossBlockSnapshot(sel);
 		},
 		getSelectionPaths: () => {
-			const sel = editor?.getSelection();
+			const sel = editor?.__test.getPathSelection();
 			if (!sel) return null;
 			return {
 				anchor: { path: sel.anchor.path, offset: sel.anchor.offset },
@@ -596,26 +596,27 @@ export function installTestProbes({
 		},
 		// Exact copies, unlike getSelectionPaths above: a round-trip spec has to hand back the
 		// same endpoint variant it got, and the path-only form drops `cellCoordinate`.
-		getSelection: (): EditorSelection | null => editor.getSelection(),
-		setSelection: (selection: EditorSelection): Promise<boolean> => editor.setSelection(selection),
+		getSelection: (): EditorSelection | null => editor.__test.getPathSelection(),
+		setSelection: (selection: EditorSelection): Promise<boolean> =>
+			editor.__test.setPathSelection(selection),
 		// Through the editor's own block lookup, so a table cell, which has no path attribute, counts.
 		isBlockMounted: (path: number[]): boolean => {
 			const root = editorRoot();
 			return !!root && blockContentElAt(root, path) !== null;
 		},
-		// Spec setup's one caret placement: through `setSelection`, the call every real placement
+		// Spec setup's one caret placement: through the path-form placement every real one
 		// ends in, at a raw offset of the leaf a caret at `path` goes to. It clamps past the end.
 		placeCaret: (path: number[], position: 'start' | 'end' | number): Promise<boolean> => {
 			const leaf = editableLeafAt(path, position === 'end' ? 'last' : 'first');
 			if (!leaf) throw new Error(`placeCaret: no block content at ${JSON.stringify(path)}`);
 			const offset = position === 'start' ? 0 : position === 'end' ? Infinity : position;
 			leaf.el.focus();
-			return editor.setSelection({
+			return editor.__test.setPathSelection({
 				anchor: { path: leaf.path, offset },
 				focus: { path: leaf.path, offset }
 			});
 		},
-		// Measured through `getRects().rangeRects` so a click there lands at the offset; falls
+		// Measured through the rects' `rangeRects` so a click there lands at the offset; falls
 		// back to the other side of the offset, then to the end of the leaf.
 		pointAtRaw: (
 			path: number[],
@@ -625,8 +626,8 @@ export function installTestProbes({
 			const leaf = editableLeafAt(path, 'first');
 			if (!leaf) return null;
 			const painted = (start: number, end: number) =>
-				editor
-					.getRects()
+				editor.__test
+					.getEditorRects()
 					.rangeRects(leaf.path, start, end)
 					.filter((r) => r.width > 0);
 			const after = () => {
@@ -650,7 +651,7 @@ export function installTestProbes({
 		undoDepth: (): number => editor.__test.getUndoStack().undo.length,
 		// The real call on the instance, made the way an app answering a click on its own UI
 		// makes it: viewport coordinates the app read off its own element.
-		placeCaretAtPoint: (x: number, y: number): boolean => editor.placeCaretAtPoint(x, y),
+		placeCaretAtPoint: (x: number, y: number): boolean => editor.__test.placeCaretAtPoint(x, y),
 		// The insertion call, made the way a consumer's toolbar makes it.
 		insertMarkdown: (md: string): Promise<boolean> => editor.insertMarkdown(md),
 		// The byte splice with a text caret, which the perf rows time beside today's paste.
@@ -662,10 +663,10 @@ export function installTestProbes({
 			),
 		// The command call, made the way a toolbar's button makes it: an id and its argument,
 		// no key combination, no keydown.
-		runCommand: (commandId: string, arg?: unknown): boolean => editor.runCommand(commandId, arg),
-		canRunCommand: (commandId: string): boolean => editor.canRunCommand(commandId),
+		runCommand: (commandId: string, arg?: unknown): boolean => editor.run(commandId, arg),
+		canRunCommand: (commandId: string): boolean => editor.can(commandId),
 		roundTripStable: (): boolean => {
-			const src = editor.getSource();
+			const src = editor.__test.readSource();
 			return (
 				serialize(readBlocks(src, { grammar: editor.__test.getGrammar(), scope: 'document' })) ===
 				src
@@ -715,73 +716,42 @@ export function installTestProbes({
 				decorationHandles.get(name)?.invalidate();
 			}
 		},
-		// ── Rect API probe (drives editor.getRects() from e2e) ─────────────
+		// ── Rect probe: geometry by block path, for specs that scroll or measure ──
 		// DOMRects don't survive page.evaluate as class instances, so each spec extracts
 		// the numeric fields it needs inside its own evaluate.
 		rects: {
-			blockRect: (path: number[]): DOMRect | null => editor.getRects().blockRect(path),
+			blockRect: (path: number[]): DOMRect | null => editor.__test.getEditorRects().blockRect(path),
 			rangeRects: (path: number[], start: number, end: number): DOMRect[] =>
-				editor.getRects().rangeRects(path, start, end),
-			caretRect: (): DOMRect | null => editor.getRects().caretRect(),
-			reveal: (path: number[]): Promise<boolean> => editor.getRects().reveal(path),
+				editor.__test.getEditorRects().rangeRects(path, start, end),
+			caretRect: (): DOMRect | null => editor.__test.getEditorRects().caretRect(),
+			reveal: (path: number[]): Promise<boolean> => editor.__test.getEditorRects().reveal(path),
 			scrollTo: (path: number[], opts?: { block?: 'nearest' | 'center' }): Promise<boolean> =>
-				editor.getRects().scrollTo(path, opts),
+				editor.__test.getEditorRects().scrollTo(path, opts),
 			navigateTo: (path: number[], offset?: number): Promise<boolean> =>
-				editor.getRects().navigateTo(path, offset)
+				editor.__test.getEditorRects().navigateTo(path, offset)
 		},
-		// ── The handle's old members beside their twins, read at one moment ──
-		twins: {
-			// What a host's capture listener on the editor reads at each keydown, before the editor.
-			startKeydown: (): void => {
-				twinProbe.keys = [];
+		// ── What a host's key handler reads, beside what the editor's own key commands read ──
+		keyReads: {
+			start: (): void => {
+				keyProbe.keys = [];
 				const listen = (e: KeyboardEvent) => {
-					const legacy = editor.getSelection();
+					const live = editor.__test.getPathSelection();
 					const sel = editor.selection;
-					twinProbe.keys!.push({
+					keyProbe.keys!.push({
 						key: e.key,
-						legacy: legacy && {
-							anchor: byteAtPoint(editor.doc.blocks, legacy.anchor),
-							head: byteAtPoint(editor.doc.blocks, legacy.focus)
+						live: live && {
+							anchor: byteAtPoint(editor.doc.blocks, live.anchor),
+							head: byteAtPoint(editor.doc.blocks, live.focus)
 						},
 						selection: sel && { anchor: sel.anchor, head: sel.head }
 					});
 				};
 				editor.element.addEventListener('keydown', listen, true);
-				twinProbe.stop = () => editor.element.removeEventListener('keydown', listen, true);
+				keyProbe.stop = () => editor.element.removeEventListener('keydown', listen, true);
 			},
-			stopKeydown: () => {
-				twinProbe.stop?.();
-				return twinProbe.keys;
-			},
-			rects: (path: number[], start: number, end: number) => {
-				const rects = editor.getRects();
-				const block = blockAtPath(editor.doc.blocks, path);
-				const box = block && editor.view.boxOf(block);
-				const caret = rects.caretRect();
-				const caretBox = editor.view.caretBox();
-				return {
-					blockRect: rects.blockRect(path) && plainRect(rects.blockRect(path)!),
-					boxOf: box ? plainRect(box) : null,
-					rangeRects: rects.rangeRects(path, start, end).map(plainRect),
-					boxesOf: block
-						? editor.view
-								.boxesOf({ from: block.byteAt(start), to: block.byteAt(end) })
-								.map(plainRect)
-						: [],
-					caretRect: caret && plainRect(caret),
-					caretBox: caretBox && plainRect(caretBox)
-				};
-			},
-			placeCaretAtPoint: async (x: number, y: number) => {
-				const placed = editor.placeCaretAtPoint(x, y);
-				await tick();
-				return { placed, head: editor.selection?.head ?? null };
-			},
-			selectPosAt: async (x: number, y: number) => {
-				const at = editor.view.posAt({ x, y });
-				const placed = at !== null && (await editor.select(at));
-				await tick();
-				return { at, placed, head: editor.selection?.head ?? null };
+			stop: () => {
+				keyProbe.stop?.();
+				return keyProbe.keys;
 			}
 		},
 		// ── The view probe (drives `editor.view` from e2e) ──────────────────
@@ -817,9 +787,9 @@ export function installTestProbes({
 		// the probe fails if caretRect reads the attribute instead of SelectionState.
 		startCrossBlockCaretProbe: (): void =>
 			caretProbe.start((state) =>
-				editor.getEvents().on('selectionChange', (sel) => {
+				editor.__test.getEventChannel().on('selectionChange', (sel) => {
 					if (state.captured || !sel || !isCrossBlockSnapshot(sel)) return;
-					const r = editor.getRects().caretRect();
+					const r = editor.__test.getEditorRects().caretRect();
 					state.captured = true;
 					state.rect = r ? { top: r.top, left: r.left, width: r.width, height: r.height } : null;
 				})
@@ -830,7 +800,7 @@ export function installTestProbes({
 		// whole run of events, not only the last one.
 		startSelectionChangeCapture: (): void =>
 			selectionProbe.start((records) =>
-				editor.getEvents().on('selectionChange', (sel) => {
+				editor.__test.getEventChannel().on('selectionChange', (sel) => {
 					const node = sel
 						? (nodeAt(editor.__test.getDocument(), sel.focus.path) as CstNode | null)
 						: null;
@@ -867,7 +837,7 @@ export function installTestProbes({
 			inputRecording?.stop();
 			inputRecording = editor.getDiagnostics().recordInput(options);
 		},
-		getSourceHash: (): string => hashSource(editor.getSource()),
+		getSourceHash: (): string => hashSource(editor.__test.readSource()),
 		stopInputRecording: (): InputRecording | null => {
 			const recording = inputRecording?.stop() ?? null;
 			inputRecording = null;
@@ -885,7 +855,7 @@ export function installTestProbes({
 		// Asks where the edited block starts on every edit, as a plugin following the caret asks.
 		startPositionReads: (): void =>
 			positionProbe.start((bytes) =>
-				editor.getEvents().on('edit', (e: { path: readonly number[] }) => {
+				editor.__test.getEventChannel().on('edit', (e: { path: readonly number[] }) => {
 					bytes.push(editor.__test.byteOf(e.path, 0));
 				})
 			),
@@ -900,7 +870,7 @@ export function installTestProbes({
 		// failure shows up here.
 		startErrorCapture: (): void =>
 			errorProbe.start((origins) =>
-				editor.getEvents().on('error', (e) => {
+				editor.__test.getEventChannel().on('error', (e) => {
 					origins.push(e.origin);
 				})
 			),
@@ -908,7 +878,7 @@ export function installTestProbes({
 		// ── Menu-change capture probe ─────────────────────────────────────
 		startMenuChangeCapture: (): void =>
 			menuProbe.start((changes) =>
-				editor.getEvents().on('menuChange', (open) => {
+				editor.__test.getEventChannel().on('menuChange', (open) => {
 					changes.push(open);
 				})
 			),
@@ -916,7 +886,7 @@ export function installTestProbes({
 		// ── Source-swap capture probe ─────────────────────────────────────
 		startSourceSwapCapture: (): void =>
 			sourceSwapProbe.start((generations) =>
-				editor.getEvents().on('sourceSwap', ({ generation }) => {
+				editor.__test.getEventChannel().on('sourceSwap', ({ generation }) => {
 					generations.push(generation);
 				})
 			),

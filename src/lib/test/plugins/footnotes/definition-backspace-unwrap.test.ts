@@ -73,6 +73,6 @@ describe('footnote definition Backspace unwrap', () => {
 		await pressKeyAt(mounted, [1], 0, BACKSPACE);
 
 		expect(mounted.source()).toBe('[^a]: First note.\n\nAfter.\n');
-		expect(mounted.instance.getSelection()?.focus).toEqual({ path: [0, 0], offset: 11 });
+		expect(mounted.instance.__test.getPathSelection()?.focus).toEqual({ path: [0, 0], offset: 11 });
 	});
 });

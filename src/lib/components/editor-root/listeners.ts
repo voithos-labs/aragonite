@@ -186,14 +186,21 @@ function inBlockSurface(node: Node): boolean {
 	return findSurfacePathForElement(el) !== null;
 }
 
-/** Announces losing focus, a selection change no browser event reports; decided after the
- *  flush, since a structural commit refocuses its block a tick later. */
-export function installEditorBlurAnnouncer(deps: {
+/** Announces focus coming into the root and leaving it, a leave also as a selection change; decided
+ *  after the flush, since a structural commit refocuses its block a tick later. */
+export function installEditorFocusAnnouncer(deps: {
 	root: HTMLElement;
 	announce: () => void;
+	focus: (focused: boolean) => void;
 }): () => void {
 	let pending = false;
-	const handler = (event: FocusEvent) => {
+	let focused = false;
+	const arrived = () => {
+		if (focused) return;
+		focused = true;
+		deps.focus(true);
+	};
+	const departed = (event: FocusEvent) => {
 		const to = event.relatedTarget;
 		if ((to instanceof Node && deps.root.contains(to)) || pending) return;
 		pending = true;
@@ -202,7 +209,10 @@ export function installEditorBlurAnnouncer(deps: {
 			const active = document.activeElement;
 			if (active instanceof Node && deps.root.contains(active)) return;
 			deps.announce();
+			if (!focused) return;
+			focused = false;
+			deps.focus(false);
 		});
 	};
-	return onRoot(deps.root, 'focusout', handler);
+	return removeAll(onRoot(deps.root, 'focusin', arrived), onRoot(deps.root, 'focusout', departed));
 }

@@ -214,7 +214,7 @@ describe('a drawn text block', () => {
 		)!;
 		content.getBoundingClientRect = () => new DOMRect(0, 10, 300, 40);
 		text.getBoundingClientRect = () => new DOMRect(0, 30, 300, 20);
-		expect(editor.instance.getRects().blockRect(LEAF)?.height).toBe(40);
+		expect(editor.instance.__test.getEditorRects().blockRect(LEAF)?.height).toBe(40);
 	});
 
 	it('that puts an element inside the text element fails the dev check', async () => {

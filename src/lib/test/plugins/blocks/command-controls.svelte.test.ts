@@ -128,7 +128,7 @@ describe("a drawing's controls", () => {
 		const routes: [string, (editor: Mounted, block?: Block) => boolean][] = [
 			['by value', (editor, block) => editor.instance.run(placed, block)],
 			['by id', (editor, block) => editor.instance.run('boxes/placed', block)],
-			['through runCommand', (editor, block) => editor.instance.runCommand('boxes/placed', block)]
+			['through runCommand', (editor, block) => editor.instance.run('boxes/placed', block)]
 		];
 
 		async function caretInFirst() {

@@ -25,9 +25,9 @@ The package's version should match the editor's.
 ## Use it
 
 ```ts
-import { spellcheckPlugin } from '@voithos-labs/aragonite-spellcheck';
+import { spellcheck } from '@voithos-labs/aragonite-spellcheck';
 
-const plugins = [spellcheckPlugin];
+const plugins = [spellcheck];
 ```
 
 Hand `plugins` to the editor. That's the whole setup for the waves and the menus. On React, Vue or plain JS, import `@voithos-labs/aragonite-spellcheck/style.css` beside the editor's stylesheet, since the wave lives in that file.
@@ -37,7 +37,7 @@ Hand `plugins` to the editor. That's the whole setup for the waves and the menus
 The editor never stores a word on its own. Pass the words you saved and a function that hears each new one, and "Add to dictionary" shows up:
 
 ```ts
-spellcheckPlugin({
+spellcheck({
 	words: savedWords, // accepted beyond the dictionary
 	onAddWord: (word) => saveWord(word) // called with each word a user adds
 });
@@ -46,9 +46,9 @@ spellcheckPlugin({
 Leave `onAddWord` out and there's no "Add to dictionary", since nothing would keep the word. If your app has nowhere better, `localStorageWords(key)` keeps them in the browser's localStorage:
 
 ```ts
-import { localStorageWords, spellcheckPlugin } from '@voithos-labs/aragonite-spellcheck';
+import { localStorageWords, spellcheck } from '@voithos-labs/aragonite-spellcheck';
 
-spellcheckPlugin(localStorageWords('my-notes:spelling'));
+spellcheck(localStorageWords('my-notes:spelling'));
 ```
 
 ### Sharing a dictionary, or bringing your own
@@ -56,10 +56,10 @@ spellcheckPlugin(localStorageWords('my-notes:spelling'));
 Each editor makes its own English dictionary unless you pass one. Pass the same one to two editors and a word added in one stops being flagged in both:
 
 ```ts
-import { englishDictionary, spellcheckPlugin } from '@voithos-labs/aragonite-spellcheck';
+import { englishDictionary, spellcheck } from '@voithos-labs/aragonite-spellcheck';
 
 const dictionary = englishDictionary({ words: savedWords, onAddWord: saveWord });
-const plugins = [spellcheckPlugin({ dictionary })];
+const plugins = [spellcheck({ dictionary })];
 ```
 
 Once you pass a `dictionary`, the plugin ignores its own `words` and `onAddWord`. Give them to the dictionary instead. Any object with this shape works, so another language or a server-side checker can stand in:

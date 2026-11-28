@@ -146,7 +146,7 @@ describe('a placed command run from the caret', () => {
 		expect(editor.source()).toBe('intro\n\n%> [!TIP]\n%> inside\n');
 		expect(editor.instance.run(cycle)).toBe(true);
 		await editor.settle();
-		expect(editor.instance.runCommand('alerts/cycle')).toBe(true);
+		expect(editor.instance.run('alerts/cycle')).toBe(true);
 		await editor.settle();
 		expect(editor.source()).toBe('intro\n\n%> [!NOTE]\n%> inside\n');
 	});
@@ -446,10 +446,8 @@ describe("a host's rebinding of a block type's key", () => {
 		placeCaret(el, 2);
 		const press = (init: KeyboardEventInit) =>
 			new KeyboardEvent('keydown', { bubbles: true, ...init });
-		expect(editor.instance.claimsChord(press({ key: '7', ctrlKey: true, shiftKey: true }))).toBe(
-			true
-		);
-		expect(editor.instance.claimsChord(press(CTRL_7))).toBe(false);
+		expect(editor.instance.claims(press({ key: '7', ctrlKey: true, shiftKey: true }))).toBe(true);
+		expect(editor.instance.claims(press(CTRL_7))).toBe(false);
 		expect(editor.instance.reservedChords()).toContain('Mod+Shift+7');
 		await pressKeyAt(editor, [1, 0], 2, { key: '7', ctrlKey: true, shiftKey: true });
 		await editor.settle();
@@ -628,11 +626,11 @@ describe('a placed command over a selection across blocks', () => {
 	])('%s keeps a selection that covers one alert among paragraphs', async (_, go) => {
 		const m = await mounted('intro\n\n%> [!NOTE]\n%> one\n\nlast\n');
 		await selectEverything(m.editor);
-		const held = m.editor.instance.getSelection();
+		const held = m.editor.instance.__test.getPathSelection();
 		go(m);
 		await m.editor.settle();
 		expect(m.editor.source()).toBe('intro\n\n%> [!TIP]\n%> one\n\nlast\n');
-		expect(m.editor.instance.getSelection()).toEqual(held);
+		expect(m.editor.instance.__test.getPathSelection()).toEqual(held);
 	});
 
 	// Miss-analysis: the range rows ended inside a block's text or at a leaf's first byte, never at
@@ -640,16 +638,16 @@ describe('a placed command over a selection across blocks', () => {
 	it('leaves out, by its key, the alert the range ends at the first byte of', async () => {
 		const source = 'intro\n\n%> [!NOTE]\n%> one\n\n%> [!TIP]\n%> two\n\nafter\n';
 		const m = await mounted(source);
-		await m.editor.instance.setSelection({
+		await m.editor.instance.__test.setPathSelection({
 			anchor: { path: [1, 0], offset: 0 },
 			focus: { path: [2, 0], offset: 0 }
 		});
 		await m.editor.settle();
-		const held = m.editor.instance.getSelection();
+		const held = m.editor.instance.__test.getPathSelection();
 		await pressKey(surfaceAt(m.editor, [2, 0]), CTRL_7);
 		await m.editor.settle();
 		expect(m.editor.source()).toBe('intro\n\n%> [!TIP]\n%> one\n\n%> [!TIP]\n%> two\n\nafter\n');
-		expect(m.editor.instance.getSelection()).toEqual(held);
+		expect(m.editor.instance.__test.getPathSelection()).toEqual(held);
 	});
 
 	// Miss-analysis: the key rows ended their selection inside an alert, so the key always landed
@@ -665,7 +663,7 @@ describe('a placed command over a selection across blocks', () => {
 		const last = surfaceAt(m.editor, [2]);
 		last.focus();
 		const press = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...CTRL_7 });
-		expect(m.editor.instance.claimsChord(press)).toBe(true);
+		expect(m.editor.instance.claims(press)).toBe(true);
 		await pressKey(last, CTRL_7);
 		await m.editor.settle();
 		expect(m.editor.source()).toBe('%> [!TIP]\n%> one\n\n%> [!WARNING]\n%> two\n\nlast\n');
@@ -706,12 +704,12 @@ describe('a placed command over a selection across blocks', () => {
 		async (_, go) => {
 			const m = await mounted(TWO);
 			await selectEverything(m.editor);
-			const held = m.editor.instance.getSelection();
+			const held = m.editor.instance.__test.getPathSelection();
 			go(m);
 			await m.editor.settle();
 			expect(m.editor.source()).toBe(BOTH);
 			expect(m.ran).toHaveLength(2);
-			expect(m.editor.instance.getSelection()).toEqual(held);
+			expect(m.editor.instance.__test.getPathSelection()).toEqual(held);
 			await pressKey(surfaceAt(m.editor, [1, 0]), { key: 'z', ctrlKey: true });
 			expect(m.editor.source()).toBe(TWO);
 		}

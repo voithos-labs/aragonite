@@ -8,6 +8,7 @@ import Editor from '#lib/components/Editor.svelte';
 import { createReactiveProps } from '#lib/reactive-props.js';
 import type { EditorInstance } from '#lib/editor-props.js';
 import type { EditorProps } from '#lib/components/editor-component-props.js';
+import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 
 import { settleEditor, pressKey } from '#lib/test/harness/settle.js';
@@ -17,7 +18,7 @@ import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 export { headless as installLayoutStubs } from '#lib/testing.js';
 
 export interface MountedEditor<Seam = unknown> {
-	instance: EditorInstance & { __test: Seam };
+	instance: EditorInstance & { __test: Seam & EditorTestSurface };
 	/** Reactive: write a prop here to drive the component the way a host does. */
 	props: EditorProps;
 	target: HTMLElement;
@@ -43,7 +44,7 @@ export function mountEditor<Seam = unknown>(initial: EditorProps): MountedEditor
 		instance,
 		props,
 		target,
-		source: () => instance.getSource(),
+		source: () => instance.__test.readSource(),
 		settle: settleEditor,
 		destroy: async () => {
 			if (!live.delete(mounted)) return;

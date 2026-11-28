@@ -90,7 +90,7 @@ it('the cut’s text pasted as plain text where its entry fits still declines it
 
 it('another entry of the editor’s own goes where the caret is', async () => {
 	const { editor } = await cutRule();
-	const landing = editor.instance.getSelection()!;
+	const landing = editor.instance.__test.getPathSelection()!;
 	const m = measured(editor.instance.__test.getDocument());
 	const source = editor.source();
 	const last = {
@@ -99,7 +99,7 @@ it('another entry of the editor’s own goes where the caret is', async () => {
 	};
 	expect(await placeOwnedRange(editor, last)).toBe(true);
 	const copied = await clipboardGesture(editor, 'copy', 'key');
-	await editor.instance.setSelection(landing);
+	await editor.instance.__test.setPathSelection(landing);
 	await editor.settle();
 	await pasteGesture(editor, copied, 'key');
 	expect(editor.source()).toBe('intro\n\n- text\n\n  last===\n\nlast\n');
@@ -147,7 +147,7 @@ describe('a cut pastes back after a detour that ends on the bytes it left', () =
 		[
 			'the document swapped away and back',
 			async (editor) => {
-				const landing = editor.instance.getSelection()!;
+				const landing = editor.instance.__test.getPathSelection()!;
 				const left = editor.source();
 				editor.props.source = 'other\n';
 				await editor.settle();
@@ -200,7 +200,7 @@ async function cutMarked(
 	};
 	const range = { anchor: at(marked.indexOf('⟦')), focus: at(marked.indexOf('⟧') - 1) };
 	// A rule alone takes no browser range, so the API selects it.
-	if (!(await placeOwnedRange(editor, range))) await editor.instance.setSelection(range);
+	if (!(await placeOwnedRange(editor, range))) await editor.instance.__test.setPathSelection(range);
 	await editor.settle();
 	const payload = await clipboardGesture(editor, 'cut', 'key');
 	expect(editor.source()).not.toBe(source);

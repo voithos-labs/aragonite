@@ -43,6 +43,7 @@ export const pluginContextDeps = (
 	doc: { readonly children: readonly unknown[] } = { children: [] }
 ) => ({
 	editorId: 'ed-1',
+	element: () => document.createElement('div'),
 	getDoc: () => doc as never,
 	events: { on: () => () => {} } as never,
 	optionsFor: (() => undefined) as (pluginName: string) => unknown,

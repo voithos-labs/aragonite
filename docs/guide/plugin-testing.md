@@ -34,10 +34,10 @@ It installs your plugin the way an editor does, then runs every check over every
 
 ```ts
 import { check } from '@voithos-labs/aragonite/testing';
-import { parrotPlugin } from './parrot-plugin';
+import { parrot } from './parrot-plugin';
 
 it('the parrot passes every check', async () => {
-	const report = await check(parrotPlugin());
+	const report = await check(parrot);
 	report.rows.map((row) => `${row.subject} ${row.check}: ${row.status}`);
 	// [
 	//   'parrot install: passed',
@@ -54,7 +54,7 @@ it('the parrot passes every check', async () => {
 Three things to get right:
 
 - **Await it.** A failed row rejects the promise, and that's what fails your test.
-- **Hand it the plugin value.** If a function of yours makes it, call that first (`parrotPlugin()`).
+- **Hand it the plugin value.** If a function of yours makes it, call that first.
 - **Dev checks have to be on.** They are under Vitest. Anywhere else, [turn them on](#outside-vitest) first.
 
 It needs no DOM, so it runs in plain Node. Give it one (jsdom) and your `setup` runs too.
@@ -277,9 +277,9 @@ Your package's `./conformance` export is the `check` call written down, for [the
 ```ts
 // src/conformance.ts
 import type { Conformance } from '@voithos-labs/aragonite/testing';
-import { parrotPlugin } from './index';
+import { parrot } from './index';
 
-const suite: Conformance = { plugin: parrotPlugin() };
+const suite: Conformance = { plugin: parrot };
 
 export default suite;
 ```

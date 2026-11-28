@@ -3,6 +3,7 @@
 // and the replace puts one caret down (a command's block lands its own too).
 // Miss-analysis: no suite counted the carets a gesture put down, or set a command key's removal
 // over a grid beside Backspace's, and the composition rows pinned no caret at all.
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import { CURSOR_START } from '#lib/block-component.js';
@@ -140,7 +141,7 @@ async function perform(gesture: Gesture, shape: Shape, pasted = 'P') {
 	} else if (gesture === 'cut') await handlers.performCrossBlockCut();
 	else if (gesture === 'type') await handlers.handleBeforeInput(makeBeforeInputEvent('x'));
 	else if (gesture === 'paste')
-		await handlers.pasteOverRange({ text: pasted, plain: false, asksRewrites: 'blocks' });
+		await pasteHeld(handlers, { text: pasted, plain: false, asksRewrites: 'blocks' });
 	else handlers.handleCompositionStart();
 	await settleEditor();
 	return env;

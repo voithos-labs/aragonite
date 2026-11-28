@@ -25,7 +25,7 @@ import {
 import { pasteGesture } from '../range-laws/gestures';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import { MEMO_KIND, memoPlugin as memo } from '../../../routes/test/plugins/memo/memo-plugin';
-import { parrot as parrotBlock, parrotPlugin } from '#packages/parrot/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
 import { details } from '#packages/details/src/index.js';
 import { normalizeReplacementForBody } from '#lib/tree-operations/paste/body-write.js';
 import type { CstNode, PluginBlockKind } from '#lib/core/nodes.js';
@@ -123,11 +123,11 @@ describe('a paste into a mounted editor reads that editor’s plugins', () => {
 		['lists it', true],
 		['lists another plugin, not it', false]
 	] as const)('lands a block type a maker built only where the editor %s', async (_, lands) => {
-		const editor = await pasted([lands ? parrotPlugin() : shouter], '%%parrot hi\n');
+		const editor = await pasted([lands ? parrot : shouter], '%%parrot hi\n');
 		const kinds = editor.instance.__test
 			.getDocument()
 			.children.map((block) => block.kind as string);
-		expect(kinds.includes(parrotBlock.name)).toBe(lands);
+		expect(kinds.includes('parrot/parrot')).toBe(lands);
 	});
 
 	it.each([

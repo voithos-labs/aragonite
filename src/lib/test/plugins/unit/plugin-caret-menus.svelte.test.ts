@@ -205,7 +205,7 @@ describe("a plugin value's caret menu", () => {
 
 		expect(results).toEqual([{ ok: true }]);
 		expect(m.source()).toBe('top!!\n\nnote [c]\n');
-		expect(m.instance.getSelection()?.focus).toMatchObject({ path: [1], offset: 8 });
+		expect(m.instance.__test.getPathSelection()?.focus).toMatchObject({ path: [1], offset: 8 });
 	});
 
 	it('runs a command after removing the query, one undo step with it', async () => {

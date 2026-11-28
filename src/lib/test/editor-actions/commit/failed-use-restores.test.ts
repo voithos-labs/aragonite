@@ -207,7 +207,7 @@ async function mountedHoldingRange(plugins: Listed[]): Promise<Mounted> {
 		plugins: plugins.map((each) => each.plugin)
 	});
 	await m.settle();
-	await m.instance.setSelection({
+	await m.instance.__test.setPathSelection({
 		anchor: { path: [0], offset: 1 },
 		focus: { path: [m.instance.__test.getDocument().children.length - 1], offset: 1 }
 	});
@@ -221,9 +221,9 @@ describe.each(BUILDS)('a `use` that fails part way, in $build', ({ isDev }) => {
 		const m = await mountedHoldingRange(before);
 		const stood = standing(m);
 		const tree = m.instance.__test.getDocument();
-		const range = m.instance.getSelection();
+		const range = m.instance.__test.getPathSelection();
 		expect(stood.kinds).toContain('use-leaving/rule');
-		const events = m.instance.getEvents();
+		const events = m.instance.__test.getEventChannel();
 		const errors: EditorError[] = [];
 		// What each handler finds standing when it is called.
 		const seen: { event: string; stood: ReturnType<typeof standing> }[] = [];
@@ -257,11 +257,11 @@ describe.each(BUILDS)('a `use` that fails part way, in $build', ({ isDev }) => {
 		);
 		for (const { stood: found } of seen) expect(found).toEqual(stood);
 		expect(m.instance.__test.getDocument() === tree).toBe(!scene.rereads);
-		expect(m.instance.getSelection()).toEqual(scene.rereads ? null : range);
+		expect(m.instance.__test.getPathSelection()).toEqual(scene.rereads ? null : range);
 
 		expect(tryGetBlockKindDescriptor('use-stays/keep' as AnyBlockKind)?.isContainer).toBe(false);
 		// The list's definitions answer, the refused list's don't.
-		const defined = (each: Listed) => m.instance.canRunCommand(`${each.name}/ping`);
+		const defined = (each: Listed) => m.instance.can(`${each.name}/ping`);
 		expect([on.map(defined), off.map(defined)]).toEqual([on.map(() => true), off.map(() => false)]);
 		// Each plugin of the list is attached once, and none of the refused list's is.
 		expect(on.map((each) => each.setups - each.cleanups)).toEqual(on.map(() => 1));
@@ -294,7 +294,7 @@ describe('a `use` put back over a plugin that will not start again', () => {
 		const m = await mountedHoldingRange([stays, leaving, once]);
 		const stood = standing(m);
 		const errors: EditorError[] = [];
-		m.instance.getEvents().on('error', (error) => errors.push(error));
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 
 		m.instance.use([stays.plugin, second.plugin]);
 		await m.settle();
@@ -323,7 +323,7 @@ describe('a `use` that fails as its second plugin starts', () => {
 		const second = listed('use-second', { throws: 'setup', sees: sees('second') });
 		m = await mountedHoldingRange([stays, leaving]);
 		const ran = standing(m);
-		m.instance.getEvents().on('error', () => {});
+		m.instance.__test.getEventChannel().on('error', () => {});
 
 		m.instance.use([stays.plugin, first.plugin, second.plugin]);
 		await m.settle();
@@ -347,25 +347,25 @@ describe('a `use` that fails as its second plugin starts', () => {
 		const second = listed('use-second', { blocks: [boom()], throws: 'setup' });
 		const m = await mountedHoldingRange([stays]);
 		const last = () => surfaceAt(m, [m.instance.__test.getDocument().children.length - 1]);
-		await m.instance.setSelection({
+		await m.instance.__test.setPathSelection({
 			anchor: { path: [3], offset: 3 },
 			focus: { path: [3], offset: 3 }
 		});
 		typeInto(last(), 'twox');
 		await m.settle();
-		m.instance.runCommand('history.undo');
+		m.instance.run('history.undo');
 		await m.settle();
 		const stacks = JSON.stringify(m.instance.__test.getUndoStack());
-		m.instance.getEvents().on('error', () => {});
+		m.instance.__test.getEventChannel().on('error', () => {});
 
 		m.instance.use([stays.plugin, second.plugin]);
 		await m.settle();
 
 		expect(JSON.stringify(m.instance.__test.getUndoStack())).toBe(stacks);
-		m.instance.runCommand('history.redo');
+		m.instance.run('history.redo');
 		await m.settle();
 		expect(m.source()).toBe(SOURCE.replace('two', 'twox'));
-		m.instance.runCommand('history.undo');
+		m.instance.run('history.undo');
 		await m.settle();
 		expect(standing(m)).toEqual({
 			plugins: ['use-stays'],
@@ -382,7 +382,7 @@ describe('a `use` that fails as its second plugin starts', () => {
 		const second = listed('use-second', { throws: 'setup' });
 		const m = await mountedHoldingRange([stays]);
 		const errors: EditorError[] = [];
-		m.instance.getEvents().on('error', (error) => errors.push(error));
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 
 		m.instance.use([stays.plugin, first.plugin, second.plugin]);
 		await m.settle();
@@ -405,7 +405,7 @@ describe('a `use` that fails as its second plugin starts', () => {
 		const second = listed('use-second', { throws: 'setup' });
 		const m = await mountedHoldingRange([stays]);
 		const errors: EditorError[] = [];
-		m.instance.getEvents().on('error', (error) => errors.push(error));
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 		inner = () => m.instance.use([]);
 		configureEditorEnv({ isDev: false });
 
@@ -429,7 +429,7 @@ describe('a `use` that fails in an editor mounted with no list', () => {
 		await m.settle();
 		const ran = [...m.instance.plugins];
 		const errors: EditorError[] = [];
-		m.instance.getEvents().on('error', (error) => errors.push(error));
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 
 		m.instance.use([late.plugin, second.plugin]);
 		await m.settle();
@@ -457,7 +457,7 @@ describe.each(BUILDS)(
 			const m = await mountedHoldingRange([stays]);
 			const stood = standing(m);
 			const errors: EditorError[] = [];
-			m.instance.getEvents().on('error', (error) => errors.push(error));
+			m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 			inner = () => m.instance.use([]);
 			configureEditorEnv({ isDev });
 
@@ -483,7 +483,7 @@ describe.each(BUILDS)(
 			});
 			const m = await mountedHoldingRange([stays, leaving]);
 			const errors: EditorError[] = [];
-			m.instance.getEvents().on('error', (error) => errors.push(error));
+			m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 			inner = () => m.instance.use([stays.plugin, leaving.plugin]);
 			configureEditorEnv({ isDev });
 
@@ -508,7 +508,7 @@ describe('a `use` whose list works', () => {
 		const joining = listed('use-joining', { blocks: [boom()] });
 		const m = await mountedHoldingRange([stays, leaving]);
 		const seen: ReturnType<typeof standing>[] = [];
-		m.instance.getEvents().on('selectionChange', () => seen.push(standing(m)));
+		m.instance.__test.getEventChannel().on('selectionChange', () => seen.push(standing(m)));
 
 		m.instance.use([stays.plugin, joining.plugin]);
 		await m.settle();
@@ -532,7 +532,7 @@ describe('a `use` whose list works', () => {
 			const sticky = listed('use-sticky', { throws: 'cleanup' });
 			const m = await mountedHoldingRange([stays, leaving, sticky]);
 			const errors: EditorError[] = [];
-			m.instance.getEvents().on('error', (error) => errors.push(error));
+			m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 			expect(sticky.setups - sticky.cleanups).toBe(1);
 			configureEditorEnv({ isDev });
 
@@ -552,7 +552,7 @@ describe('a `use` whose list works', () => {
 			});
 			expect([sticky.setups, sticky.setups - sticky.cleanups]).toEqual([1, 0]);
 			expect([stays, leaving].map((each) => each.setups - each.cleanups)).toEqual([1, 0]);
-			expect(m.instance.canRunCommand('use-sticky/ping')).toBe(false);
+			expect(m.instance.can('use-sticky/ping')).toBe(false);
 		}
 	);
 
@@ -597,15 +597,15 @@ describe('a `use` whose list works', () => {
 		});
 		const m = await mountedHoldingRange([stays]);
 		const errors: EditorError[] = [];
-		m.instance.getEvents().on('error', (error) => errors.push(error));
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 		let next: PluginList | null = [stays.plugin, joining.plugin];
-		m.instance.getEvents().on('edit', () => {
+		m.instance.__test.getEventChannel().on('edit', () => {
 			const list = next;
 			next = null;
 			if (list) m.instance.use(list);
 		});
 		const end = { path: [3], offset: 3 };
-		await m.instance.setSelection({ anchor: end, focus: end });
+		await m.instance.__test.setPathSelection({ anchor: end, focus: end });
 		typeInto(surfaceAt(m, [3]), 'twox');
 		await m.settle();
 
@@ -623,9 +623,9 @@ describe('a `use` whose list works', () => {
 		const [stays, joining] = [staying(), listed('use-joining', { blocks: [boom()] })];
 		const m = await mountedHoldingRange([stays]);
 		const errors: EditorError[] = [];
-		m.instance.getEvents().on('error', (error) => errors.push(error));
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 		let next: PluginList | null = [stays.plugin];
-		m.instance.getEvents().on('selectionChange', () => {
+		m.instance.__test.getEventChannel().on('selectionChange', () => {
 			const list = next;
 			next = null;
 			if (list) m.instance.use(list);

@@ -40,7 +40,7 @@ async function landed(marked: string, mode: PresentationMode, clip: string) {
 	await pasteGesture(editor, { 'text/plain': clip }, 'key');
 	await editor.settle();
 	const left = editor.source();
-	const caret = editor.instance.getSelection()?.focus;
+	const caret = editor.instance.__test.getPathSelection()?.focus;
 	await pressHardwareKey(document.activeElement as HTMLElement, { key: 'Z' });
 	await editor.settle();
 	const typed = editor.source();
@@ -112,7 +112,7 @@ async function pressed(marked: string, mode: PresentationMode) {
 	await pressHardwareKey(document.activeElement as HTMLElement, { key: 'Enter' });
 	await editor.settle();
 	const left = editor.source();
-	const caret = editor.instance.getSelection()?.focus;
+	const caret = editor.instance.__test.getPathSelection()?.focus;
 	await pressHardwareKey(document.activeElement as HTMLElement, { key: 'Z' });
 	await editor.settle();
 	const typed = editor.source();

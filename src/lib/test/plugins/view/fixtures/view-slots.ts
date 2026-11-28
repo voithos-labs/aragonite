@@ -42,7 +42,7 @@ async function editorWith(source: string): Promise<{ m: MountedEditor; errors: E
 	// Listening before the document loads, since a widget mounts with the first render.
 	const m = mountEditor({ source: '', presentationMode: 'live' });
 	const errors: EditorError[] = [];
-	m.instance.getEvents().on('error', (error) => errors.push(error));
+	m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 	m.props.source = source;
 	await m.settle();
 	return { m, errors };

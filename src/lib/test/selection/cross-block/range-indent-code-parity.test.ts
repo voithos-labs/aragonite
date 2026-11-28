@@ -35,7 +35,7 @@ async function pressOver(code: string, end: number, key: KeyboardEventInit, insi
 	if (inside) {
 		selectRange(surfaceAt(mounted, [1]), code.indexOf('\n') + 1, end);
 	} else {
-		await mounted.instance.setSelection({
+		await mounted.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 1 },
 			focus: { path: [1], offset: end }
 		});

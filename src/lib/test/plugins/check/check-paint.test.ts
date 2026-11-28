@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { definePlugin, type Block, type CodeToken, type Paint } from '#lib/plugin.js';
 import { check, isCheckFailure, type CheckReport } from '#lib/testing/check.js';
-import { spellcheckPlugin } from '#packages/spellcheck/src/index.js';
+import { spellcheck } from '#packages/spellcheck/src/index.js';
 import { highlight } from '#packages/highlight/src/index.js';
 import { highlightJs } from '#packages/highlight/src/renderer.js';
 
@@ -98,7 +98,7 @@ describe('paintRanges', () => {
 	it('places the spell check’s waves over every built-in sample, with a dictionary that answers at once', async () => {
 		const everyWordWrong = { check: () => false, suggest: () => [] };
 		const row = await rowOf(
-			check(spellcheckPlugin, { options: { dictionary: everyWordWrong } }),
+			check(spellcheck, { options: { dictionary: everyWordWrong } }),
 			'paintRanges'
 		);
 		expect(row).toMatchObject({ status: 'passed', detail: expect.stringMatching(/^\d+ paint/) });

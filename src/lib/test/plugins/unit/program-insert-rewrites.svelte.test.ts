@@ -200,7 +200,7 @@ async function landed(
 	await insert(editor, markdown);
 	await editor.settle();
 	const source = editor.source();
-	const caret = editor.instance.getSelection();
+	const caret = editor.instance.__test.getPathSelection();
 	const row = { source, caret, asked: [...asked] };
 	await pressHardwareKey(focused(), { key: 'x' });
 	await editor.settle();

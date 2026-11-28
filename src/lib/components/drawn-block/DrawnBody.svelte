@@ -427,8 +427,9 @@
 	let seen: Watched = { written: [], shown: [] };
 	$effect(() => {
 		const now = watched();
-		// Every write, for a drawing with `depends`: its answers say whether `update` runs.
-		if (view.depends) editorDoc.contentVersion();
+		// Every write or definition change, for a drawing with `depends`: its answers say whether
+		// `update` runs.
+		if (view.depends) editorDoc.piecesVersion();
 		untrack(() => {
 			const answered = keys?.version() ?? 0;
 			const sameView = answered === heard && same(now.shown, seen.shown);

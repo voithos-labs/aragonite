@@ -70,7 +70,7 @@ const point = (path: number[], offset: number): SelectionPoint => ({ path, offse
 const select =
 	(anchor: SelectionPoint, focus = anchor): Place =>
 	async (editor) => {
-		await editor.instance.setSelection({ anchor, focus });
+		await editor.instance.__test.setPathSelection({ anchor, focus });
 		await editor.settle();
 		return document.activeElement as HTMLElement;
 	};
@@ -254,6 +254,36 @@ describe("the host's answer to a pasted image is its own insert", () => {
 		await editor.settle();
 		expect(asked).toEqual([]);
 		expect(editor.source()).toBe('introwow!! ok\n\nmiddle\n\nafter\n');
+	});
+
+	// Miss-analysis: the landing rows held a caret while the host imported; none pasted over a
+	// range and then chose another, so the range the editor held at the answer was the one replaced.
+	it('lands over the range it was pasted over, not one chosen while the host imported', async () => {
+		const { editor } = await mounted(TEXT);
+		await acrossText(editor);
+		const answer = pasteImage(editor);
+		await editor.settle();
+		await select(point([1], 1), point([2], 4))(editor);
+		answer('pic');
+		await editor.settle();
+		await editor.settle();
+		expect(editor.source()).toBe('inpicter\n');
+	});
+
+	it('lands nowhere, and says so, once the text it was pasted over changed', async () => {
+		const { editor } = await mounted(TEXT);
+		const heard: string[] = [];
+		editor.instance.on('error', (e) => void heard.push(e.origin));
+		await acrossText(editor);
+		const answer = pasteImage(editor);
+		await editor.settle();
+		const end = TEXT.length - 1;
+		await editor.instance.edit().replace({ from: end, to: end }, '!').commit();
+		answer('pic');
+		await editor.settle();
+		await editor.settle();
+		expect(editor.source()).toBe('intro\n\nmiddle\n\nafter!\n');
+		expect(heard).toEqual(['clipboard']);
 	});
 });
 

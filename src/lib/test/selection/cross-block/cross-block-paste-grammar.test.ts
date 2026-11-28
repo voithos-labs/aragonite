@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // A paste over a range across blocks reads the editor's own grammar, so the join's reparse
 // honors what that editor switched on.
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect } from 'vitest';
 import { makeEnv, makeHandlers, selectAcross } from './typed-char-env';
 import { fixtureReading } from '../../harness/fixture-grammar';
@@ -15,7 +16,7 @@ describe('a cross-block paste forwards the instance grammar to the join reparse'
 		selectAcross(env.selectionState, [0], [1]);
 
 		const handlers = makeHandlers(env, [0], { grammar });
-		await handlers.pasteOverRange({ text: '1', plain: false, asksRewrites: 'blocks' });
+		await pasteHeld(handlers, { text: '1', plain: false, asksRewrites: 'blocks' });
 
 		expect(env.doc.children).toHaveLength(1);
 		expect(env.doc.children[0].raw.trimEnd()).toBe('1. item');
@@ -29,7 +30,7 @@ describe('a cross-block paste forwards the instance grammar to the join reparse'
 		selectAcross(env.selectionState, [0], [1]);
 
 		const handlers = makeHandlers(env, [0]);
-		await handlers.pasteOverRange({ text: '1', plain: false, asksRewrites: 'blocks' });
+		await pasteHeld(handlers, { text: '1', plain: false, asksRewrites: 'blocks' });
 
 		expect(env.doc.children[0].raw.trimEnd()).toBe('1. item');
 		expect(env.doc.children[0].kind).toBe('list');

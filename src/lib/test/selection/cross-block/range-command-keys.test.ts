@@ -65,7 +65,7 @@ describe('a command key over a range', () => {
 	for (const [name, key, keybindings, after] of ROWS) {
 		it(name, async () => {
 			const mounted = await mountWith(keybindings);
-			await mounted.instance.setSelection(ACROSS);
+			await mounted.instance.__test.setPathSelection(ACROSS);
 			await mounted.settle();
 
 			await pressKey(surfaceAt(mounted, [1]), key);
@@ -78,7 +78,7 @@ describe('a command key over a range', () => {
 	it('Mod+0 by default strips the heading and keeps the paragraph', async () => {
 		const mounted = mountEditor<Seam>({ source: '# alpha\n\nbeta\n' });
 		await mounted.settle();
-		await mounted.instance.setSelection({
+		await mounted.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 4 },
 			focus: { path: [1], offset: 2 }
 		});
@@ -117,7 +117,7 @@ describe('a binding scoped to one kind, over a range', () => {
 	for (const [name, key, keybindings, after] of KIND_ROWS) {
 		it(name, async () => {
 			const mounted = await mountWith(keybindings);
-			await mounted.instance.setSelection(ACROSS);
+			await mounted.instance.__test.setPathSelection(ACROSS);
 			await mounted.settle();
 
 			await pressKey(surfaceAt(mounted, [1]), key);
@@ -136,7 +136,7 @@ describe('a binding scoped to one kind, over a range', () => {
 			keybindings: [{ chord: 'Enter', command: null, kind: 'paragraph' }]
 		});
 		await mounted.settle();
-		await mounted.instance.setSelection({
+		await mounted.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 1 },
 			focus: { path: [1], offset: 4 }
 		});
@@ -153,7 +153,7 @@ describe('a binding scoped to one kind, over a range', () => {
 	it('Enter over two rules runs in the heading the removal lands in, as claimed', async () => {
 		const mounted = mountEditor<Seam>({ source: '# head\n\n---\n\n---\n\nbeta\n' });
 		await mounted.settle();
-		await mounted.instance.setSelection({
+		await mounted.instance.__test.setPathSelection({
 			anchor: { path: [1], offset: 0 },
 			focus: { path: [2], offset: 3 }
 		});
@@ -172,7 +172,7 @@ describe('a binding scoped to one kind, over a range', () => {
 			keybindings: [{ chord: 'Mod+J', command: 'heading.cycle', arg: 1, kind: 'paragraph' }]
 		});
 		await mounted.settle();
-		await mounted.instance.setSelection({
+		await mounted.instance.__test.setPathSelection({
 			anchor: { path: [1], offset: 0 },
 			focus: { path: [2], offset: 2 }
 		});

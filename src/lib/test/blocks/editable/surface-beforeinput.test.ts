@@ -87,7 +87,7 @@ describe("a plugin leaf's beforeinput runs the shared step", () => {
 describe('a key typed over a range across blocks', () => {
 	it('replaces the range, even a key the block pairs itself', async () => {
 		const editor = mountEditor({ source: 'hello\n\nworld\n' });
-		await editor.instance.setSelection({
+		await editor.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 2 },
 			focus: { path: [1], offset: 2 }
 		});

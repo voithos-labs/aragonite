@@ -105,7 +105,7 @@ describe('mounting a plugin block through the published surface', () => {
 
 	it('round-trips the seeded document byte-for-byte with the plugin installed', () => {
 		mountEditor([markerLeafPlugin()]);
-		expect(instance?.getSource()).toBe(SOURCE);
+		expect(instance?.doc.text).toBe(SOURCE);
 	});
 
 	// Non-vacuity: without the plugin the same bytes mount as built-in blocks, so the
@@ -113,7 +113,7 @@ describe('mounting a plugin block through the published surface', () => {
 	it('mounts no plugin surface when the plugin is absent', () => {
 		const root = mountEditor([]);
 		expect(root.querySelector('.plain-leaf-block')).toBeNull();
-		expect(instance?.getSource()).toBe(SOURCE);
+		expect(instance?.doc.text).toBe(SOURCE);
 	});
 });
 
@@ -131,7 +131,7 @@ ${MARKER}`;
 		leaf!.dispatchEvent(new InputEvent('input', { bubbles: true }));
 		await settleEditor();
 
-		expect(instance?.getSource()).toBe(SOURCE.replace('first', 'first!'));
+		expect(instance?.doc.text).toBe(SOURCE.replace('first', 'first!'));
 	});
 });
 
@@ -146,7 +146,7 @@ describe('a plain-mode plugin leaf in reading mode', () => {
 		leaf.dispatchEvent(new InputEvent('input', { bubbles: true }));
 		await settleEditor();
 
-		expect(instance?.getSource()).toBe(SOURCE);
+		expect(instance?.doc.text).toBe(SOURCE);
 		expect(takeDevWarns().map((w) => w.tag)).toEqual([READING_WRITE_TAG]);
 	});
 });

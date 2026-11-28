@@ -31,9 +31,9 @@ describe('the admissibility read on a focused editable leaf', () => {
 		await mounted.settle();
 		mounted.target.querySelector<HTMLElement>('.math-block-source')!.focus();
 
-		expect(mounted.instance.canRunCommand('block.moveDown')).toBe(true);
+		expect(mounted.instance.can('block.moveDown')).toBe(true);
 		for (const id of Object.values(TOOLBAR_COMMANDS)) {
-			expect(mounted.instance.canRunCommand(id), id).toBe(false);
+			expect(mounted.instance.can(id), id).toBe(false);
 		}
 	});
 });

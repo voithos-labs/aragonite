@@ -2,7 +2,7 @@
 // The parrot's line read by an editor running the plugin, and its bytes kept whole.
 import { afterEach, beforeAll, describe, it, expect } from 'vitest';
 import { parse, serialize } from '#lib';
-import { parrotPlugin, parrot } from '#packages/parrot/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -13,7 +13,7 @@ beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);
 
 async function mounted(source: string) {
-	const m = mountEditor({ source, plugins: [parrotPlugin()] });
+	const m = mountEditor({ source, plugins: [parrot] });
 	await m.settle();
 	return m;
 }
@@ -42,21 +42,21 @@ describe('parrot recognition', () => {
 	];
 	it.each(recognition)('%s', async (_name, src, claimed) => {
 		const m = await mounted(src);
-		expect(m.instance.getBlockKindAt([0])).toBe(claimed ? parrot.name : 'paragraph');
+		expect(m.instance.getBlockKindAt([0])).toBe(claimed ? 'parrot/parrot' : 'paragraph');
 	});
 
 	it('interrupts an open paragraph, splitting the parrot onto its own block', async () => {
 		const m = await mounted('intro\n%%parrot hi\n');
 		expect([m.instance.getBlockKindAt([0]), m.instance.getBlockKindAt([1])]).toEqual([
 			'paragraph',
-			parrot.name
+			'parrot/parrot'
 		]);
 	});
 
 	it('is recognized inside a blockquote', async () => {
 		const m = await mounted('> %%parrot hi\n');
 		expect(m.instance.getBlockKindAt([0])).toBe('blockquote');
-		expect(m.instance.getBlockKindAt([0, 0])).toBe(parrot.name);
+		expect(m.instance.getBlockKindAt([0, 0])).toBe('parrot/parrot');
 	});
 });
 

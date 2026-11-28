@@ -34,31 +34,31 @@ function editorWithSelection(props = {}): EditorInstance {
 describe('the admissibility read on the instance surface', () => {
 	it('admits every published toolbar id at a live selection, and the entry point agrees', () => {
 		const editor = editorWithSelection();
-		for (const id of TOOLBAR_IDS) expect(editor.canRunCommand(id), id).toBe(true);
-		expect(editor.runCommand(TOOLBAR_COMMANDS.toggleStrong)).toBe(true);
+		for (const id of TOOLBAR_IDS) expect(editor.can(id), id).toBe(true);
+		expect(editor.run(TOOLBAR_COMMANDS.toggleStrong)).toBe(true);
 	});
 
 	it('declines the block-local half with focus outside, undo still admitted', () => {
 		const editor = editorWithSelection();
-		expect(editor.canRunCommand('history.undo'), 'nothing to undo yet').toBe(false);
-		editor.runCommand(TOOLBAR_COMMANDS.toggleStrong);
+		expect(editor.can('history.undo'), 'nothing to undo yet').toBe(false);
+		editor.run(TOOLBAR_COMMANDS.toggleStrong);
 		(document.activeElement as HTMLElement | null)?.blur();
 
-		for (const id of TOOLBAR_IDS) expect(editor.canRunCommand(id), id).toBe(false);
-		expect(editor.canRunCommand('history.undo')).toBe(true);
+		for (const id of TOOLBAR_IDS) expect(editor.can(id), id).toBe(false);
+		expect(editor.can('history.undo')).toBe(true);
 	});
 
 	it('declines the whole vocabulary in reading mode', () => {
 		const editor = editorWithSelection({ presentationMode: 'reading' });
-		for (const id of TOOLBAR_IDS) expect(editor.canRunCommand(id), id).toBe(false);
-		expect(editor.canRunCommand('history.undo')).toBe(false);
+		for (const id of TOOLBAR_IDS) expect(editor.can(id), id).toBe(false);
+		expect(editor.can('history.undo')).toBe(false);
 	});
 
 	// A host may ask on every selection change, so the read must not spend the one-time
 	// "nothing handles this id" warning a real invocation produces.
 	it('declines an unknown id without dev-warning', () => {
 		const editor = editorWithSelection();
-		expect(editor.canRunCommand('format.toggleRainbow')).toBe(false);
+		expect(editor.can('format.toggleRainbow')).toBe(false);
 		expect(takeDevWarns()).toEqual([]);
 	});
 });

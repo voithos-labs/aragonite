@@ -144,6 +144,7 @@ describe('onPluginEvent', () => {
 		presentationModeChange: 'live',
 		themeChange: 'dark',
 		menuChange: true,
+		focusChange: false,
 		sourceSwap: { generation: 3 },
 		searchChange: undefined
 	};
@@ -159,6 +160,7 @@ describe('onPluginEvent', () => {
 		mode: ['presentationModeChange', modeOf('live')],
 		theme: ['themeChange', 'dark'],
 		menu: ['menuChange', true],
+		focus: ['focusChange', false],
 		load: ['sourceSwap', { doc: 'the doc', generation: 3 }],
 		search: ['searchChange', undefined],
 		error: ['error', failure]

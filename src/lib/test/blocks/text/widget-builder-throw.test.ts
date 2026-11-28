@@ -50,7 +50,7 @@ describe.each<[string, InlineWidgetDescriptor]>([
 		it('renders the construct as its source and reports the failure', async () => {
 			const mounted = mountEditor({ source: '', presentationMode: 'live' });
 			const errors: EditorError[] = [];
-			mounted.instance.getEvents().on('error', (error) => errors.push(error));
+			mounted.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 			mounted.props.source = source;
 			await mounted.settle();
 

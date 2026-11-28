@@ -64,7 +64,7 @@ describe.each(MODES)('%s mode: Enter over a selection that empties a line', (mod
 		await settleEditor();
 
 		expect(editor.source()).toBe(written);
-		expect(editor.instance.getSelection()?.focus.path).toEqual(focus);
+		expect(editor.instance.__test.getPathSelection()?.focus.path).toEqual(focus);
 	});
 
 	// An emptied heading the caret leaves turns into the paragraph it looks like, however it
@@ -141,7 +141,7 @@ describe('Enter over a range spanning blocks that empties a line', () => {
 	] as const)('%s splits and stays in the block', async (_, source, from, to, written) => {
 		const editor = mountEditor({ source });
 		await settleEditor();
-		await editor.instance.setSelection({
+		await editor.instance.__test.setPathSelection({
 			anchor: { path: [...from], offset: 0 },
 			focus: { path: [...to], offset: 4 }
 		});

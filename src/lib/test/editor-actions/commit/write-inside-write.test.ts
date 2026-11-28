@@ -325,7 +325,7 @@ async function mountedHoldingRange(): Promise<Mounted> {
 	await m.settle();
 	m.instance.__test.byteOf([3], 0);
 	m.source();
-	await m.instance.setSelection({
+	await m.instance.__test.setPathSelection({
 		anchor: { path: [3], offset: 2 },
 		focus: { path: [5], offset: 2 }
 	});
@@ -367,7 +367,7 @@ const PUBLIC: { name: string; start(m: Mounted): unknown; refused: unknown }[] =
 		refused: { ok: false, reason: 'busy', message: 'it was committed inside another write' }
 	},
 	{ name: '`insertMarkdown`', start: (m) => m.instance.insertMarkdown('Z'), refused: false },
-	{ name: '`runCommand`', start: (m) => m.instance.runCommand('history.undo'), refused: false },
+	{ name: '`runCommand`', start: (m) => m.instance.run('history.undo'), refused: false },
 	// Refused before it installs anything, so the editor still runs the list it ran.
 	{ name: '`use`', start: (m) => m.instance.use([listed()]), refused: undefined }
 ];
@@ -381,7 +381,7 @@ describe.each(BUILDS)('a public write started inside another, in $build', ({ isD
 		const m = await mountedHoldingRange();
 		contributed = 0;
 		const errors: EditorError[] = [];
-		m.instance.getEvents().on('error', (error) => errors.push(error));
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 		const write = started(() => entry.start(m));
 		insideRemoval(m, write.run);
 		configureEditorEnv({ isDev });
@@ -405,7 +405,7 @@ describe.each(BUILDS)('a public write started inside another, in $build', ({ isD
 
 		const m = await mountedHoldingRange();
 		let read = '';
-		insideRemoval(m, () => (read = m.instance.getSource()));
+		insideRemoval(m, () => (read = m.instance.__test.readSource()));
 		configureEditorEnv({ isDev });
 		await backspace(m);
 
@@ -423,9 +423,9 @@ describe('a public write started from an `edit` handler', () => {
 		await backspace(alone);
 		const m = await mountedHoldingRange();
 		const errors: EditorError[] = [];
-		m.instance.getEvents().on('error', (error) => errors.push(error));
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 		let answer: T | undefined;
-		const off = m.instance.getEvents().on('edit', () => {
+		const off = m.instance.__test.getEventChannel().on('edit', () => {
 			off();
 			answer = start(m);
 		});

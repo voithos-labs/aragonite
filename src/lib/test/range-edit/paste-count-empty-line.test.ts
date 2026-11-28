@@ -40,7 +40,9 @@ async function edits(marked: string, mode: PresentationMode, clip: string) {
 	const [anchor, focus] = [pointAtByte(doc, from)!, pointAtByte(doc, to)!];
 	expect(await placeRange(editor, { anchor, focus })).toBe(true);
 	const seen: unknown[] = [];
-	editor.instance.getEvents().on('edit', (e) => seen.push({ op: e.op, detail: e.detail }));
+	editor.instance.__test
+		.getEventChannel()
+		.on('edit', (e) => seen.push({ op: e.op, detail: e.detail }));
 	await pasteGesture(editor, { 'text/plain': clip }, 'key');
 	await editor.settle();
 	expect(takeDevWarns().map((w) => w.tag)).toEqual([]);

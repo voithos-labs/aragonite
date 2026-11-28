@@ -140,7 +140,7 @@ export async function keyRows(
 		}
 		const took = await pressHardwareKey(el, key.init);
 		const edited = editor.source();
-		const caret = caretField(editor.instance.getSelection());
+		const caret = caretField(editor.instance.__test.getPathSelection());
 		const { undone, redone } = await undoThenRedo(editor);
 		await editor.destroy();
 		rows.push({
@@ -156,10 +156,10 @@ export async function keyRows(
 }
 
 async function undoThenRedo(editor: MountedEditor) {
-	editor.instance.runCommand('history.undo');
+	editor.instance.run('history.undo');
 	await editor.settle();
 	const undone = editor.source();
-	editor.instance.runCommand('history.redo');
+	editor.instance.run('history.redo');
 	await editor.settle();
 	return { undone, redone: editor.source() };
 }
@@ -194,7 +194,7 @@ export async function sequenceRows(
 			do: `${siteName(site)}@${offset} ${key.name}`,
 			took,
 			bytes: textField(before, editor.source()),
-			caret: caretField(editor.instance.getSelection()),
+			caret: caretField(editor.instance.__test.getPathSelection()),
 			warns: warnsField(tagsTaken())
 		});
 	}
@@ -239,7 +239,7 @@ export async function scriptedRows(
 			do: `[${path.join(',')}]@${offset} ${key}`,
 			took,
 			bytes: textField(before, editor.source()),
-			caret: caretField(editor.instance.getSelection()),
+			caret: caretField(editor.instance.__test.getPathSelection()),
 			warns: warnsField(tagsTaken())
 		});
 	}
@@ -265,9 +265,9 @@ export async function scriptedRows(
 async function repeatWhileRunnable(editor: MountedEditor, command: string, cap: number) {
 	let runs = 0;
 	let changed = 0;
-	while (runs < cap && editor.instance.canRunCommand(command)) {
+	while (runs < cap && editor.instance.can(command)) {
 		const before = editor.source();
-		editor.instance.runCommand(command);
+		editor.instance.run(command);
 		await editor.settle();
 		runs++;
 		if (editor.source() !== before) changed++;

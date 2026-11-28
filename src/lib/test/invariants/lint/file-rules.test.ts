@@ -1119,7 +1119,7 @@ const RULES: FileRule[] = [
 		population: (file) => svelteOnly(file) && COMMAND_SURFACE_RE.test(file.code),
 		matches: (file) => !PUBLISHES_RUN_COMMAND_RE.test(file.code),
 		reason:
-			'without an instance export of runCommand, editor.runCommand() declines every built-in text command on that block',
+			'without an instance export of runCommand, editor.run() declines every built-in text command on that block',
 		reaches: [SOURCE.tableCell],
 		atLeast: 3,
 		hits: [
@@ -1811,7 +1811,7 @@ const RULES: FileRule[] = [
 			'a delete at a block’s edge runs what plain Backspace or Delete binds, through `collapsed-delete.ts` and the keymap; a merge run by its id skips the host’s `keybindings`',
 		hits: [
 			"void runCommand(direction === 'backward' ? 'block.mergePrev' : 'block.mergeNext');",
-			"editor.runCommand('block.mergeNext');"
+			"editor.run('block.mergeNext');"
 		],
 		misses: [
 			"{ chord: 'Backspace', command: 'block.mergePrev' },",

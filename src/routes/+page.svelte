@@ -52,12 +52,12 @@
 	const TOGGLE: Partial<Record<ToggleKey, () => void>> = {
 		theme: () => (theme = toggleTheme(theme)),
 		dragHandles: () => {
-			if (editor) source = editor.getSource();
+			if (editor) source = editor.doc.text;
 			dragHandles = !dragHandles;
 		},
 		selectionMenu: () => (selectionMenu = !selectionMenu),
 		occurrences: () => {
-			if (editor) source = editor.getSource();
+			if (editor) source = editor.doc.text;
 			occurrences = !occurrences;
 		},
 		debugPanel: () => panel.toggle()

@@ -43,6 +43,8 @@ export async function mountImageSelected(
 		overlayMounted: () => editor.target.querySelector('[data-image-overlay]') !== null
 	};
 	if (opts.select !== false) await h.selectImage();
-	editor.instance.getEvents().on('selectionChange', (selection) => seen.push(selection));
+	editor.instance.__test
+		.getEventChannel()
+		.on('selectionChange', (selection) => seen.push(selection));
 	return h;
 }

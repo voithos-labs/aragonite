@@ -138,7 +138,7 @@ const CONTEXTS: ClaimContext[] = [
 		source: PROSE,
 		enter: async (editor) => {
 			focusIn(surfaceAt(editor, [0]));
-			await editor.instance.setSelection({
+			await editor.instance.__test.setPathSelection({
 				anchor: { path: [0], offset: 2 },
 				focus: { path: [1], offset: 4 }
 			});
@@ -151,7 +151,7 @@ const CONTEXTS: ClaimContext[] = [
 		source: '- [ ] one item\n- [ ] two item\n- [ ] three item\n',
 		enter: async (editor) => {
 			focusIn(surfaceAt(editor, [0, 0, 0]));
-			await editor.instance.setSelection({
+			await editor.instance.__test.setPathSelection({
 				anchor: { path: [0, 0, 0], offset: 2 },
 				focus: { path: [0, 1, 0], offset: 4 }
 			});

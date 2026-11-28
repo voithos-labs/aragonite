@@ -2,6 +2,7 @@
 // A cross-block gesture is one undo entry holding the document and the range as they stood
 // before it.
 // Miss-analysis: each gesture's suite counted commits, and none read what the undo entry recorded.
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import type { UndoEntry } from '#lib/undo/types.js';
@@ -51,7 +52,7 @@ describe('a cross-block gesture is one undo entry holding the state before it', 
 			const handlers = makeHandlers(env, [0]);
 
 			if (gesture === 'paste')
-				await handlers.pasteOverRange({ text: 'X', plain: false, asksRewrites: 'blocks' });
+				await pasteHeld(handlers, { text: 'X', plain: false, asksRewrites: 'blocks' });
 			else await handlers.handleBeforeInput(makeBeforeInputEvent('X'));
 
 			expect(serialize(env.doc)).not.toBe(SOURCE);

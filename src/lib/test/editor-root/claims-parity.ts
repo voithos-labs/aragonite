@@ -109,7 +109,7 @@ export async function probe(context: ClaimContext, chord: string) {
 		await editor.settle();
 		const el = await context.enter(editor);
 		let claimed: boolean | null = null;
-		const ask = (e: KeyboardEvent) => (claimed = editor.instance.claimsChord(e));
+		const ask = (e: KeyboardEvent) => (claimed = editor.instance.claims(e));
 		window.addEventListener('keydown', ask, true);
 		const event = await pressKey(el, chordInit(chord));
 		window.removeEventListener('keydown', ask, true);
@@ -152,7 +152,7 @@ async function askClaims(context: ClaimContext, chords: string[]): Promise<Map<s
 		const answers = new Map<string, boolean>();
 		let chord = '';
 		const ask = (e: KeyboardEvent) => {
-			answers.set(chord, editor.instance.claimsChord(e));
+			answers.set(chord, editor.instance.claims(e));
 			e.stopImmediatePropagation();
 		};
 		window.addEventListener('keydown', ask, true);
@@ -190,11 +190,14 @@ async function expectKeylessIgnored(context: ClaimContext): Promise<void> {
 	const onError = (e: ErrorEvent) => errors.push(e.error);
 	const onRejection = (reason: unknown) => errors.push(reason);
 	const claims: boolean[] = [];
-	const ask = (e: Event) => claims.push(editor.instance.claimsChord(e as KeyboardEvent));
+	const ask = (e: Event) => claims.push(editor.instance.claims(e as KeyboardEvent));
 	try {
 		await editor.settle();
 		const el = await context.enter(editor);
-		const before = { source: editor.source(), selection: editor.instance.getSelection() };
+		const before = {
+			source: editor.source(),
+			selection: editor.instance.__test.getPathSelection()
+		};
 		window.addEventListener('error', onError);
 		process.on('unhandledRejection', onRejection);
 		window.addEventListener('keydown', ask, true);
@@ -212,7 +215,7 @@ async function expectKeylessIgnored(context: ClaimContext): Promise<void> {
 		expect(claims, `${context.name}: claimsChord`).toEqual([false, false]);
 		expect(sent.map((e) => e.defaultPrevented)).toEqual([false, false, false, false]);
 		expect(editor.source()).toBe(before.source);
-		expect(editor.instance.getSelection()).toEqual(before.selection);
+		expect(editor.instance.__test.getPathSelection()).toEqual(before.selection);
 	} finally {
 		window.removeEventListener('keydown', ask, true);
 		window.removeEventListener('error', onError);

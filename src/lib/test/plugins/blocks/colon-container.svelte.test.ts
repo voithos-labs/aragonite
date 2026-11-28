@@ -159,7 +159,7 @@ describe('a colon type’s data and attributes', () => {
 		await m.settle();
 		expect(m.source()).toBe(':::margin{.a} T\nbody\n:::\n');
 		expect(m.instance.doc.blocks[0].data).toEqual({ name: 'margin' });
-		m.instance.runCommand('history.undo');
+		m.instance.run('history.undo');
 		await m.settle();
 		expect(m.source()).toBe(':::aside{.a} T\nbody\n:::\n');
 	});
@@ -228,7 +228,7 @@ describe('a colon type’s title row', () => {
 			await m.settle();
 			expect(m.source()).toBe(`${written} T\nbody\n:::\n`);
 			expect(kinds(m.instance.doc.blocks)).toEqual([kind]);
-			expect(m.instance.getSelection()).toMatchObject({
+			expect(m.instance.__test.getPathSelection()).toMatchObject({
 				focus: { path: [0, 0], offset: written.length }
 			});
 			expect(row(m)).toEqual({

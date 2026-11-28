@@ -17,6 +17,8 @@ const TEXT_READERS: Record<string, string> = {
 		'`rangeRead`, the one read a range gesture starts from, vouches the blocks it names and reaches',
 	'src/lib/selection/cross-block/range-removal.ts':
 		'the changes it makes from that read land through the byte splice',
+	'src/lib/selection/cross-block/range-replace.ts':
+		'a held range keeps the text it was held over only to find it unchanged, then lands through the paste',
 	'src/lib/selection/cross-block/range-paste.ts':
 		'a paste, or a place a key’s claim asked for, lands only on the text it was answered on, its leaf write once the leaf’s block is vouched',
 	'src/lib/editor-actions/commit/byte-splice.ts':
@@ -103,9 +105,9 @@ describeManifests(
 	sources
 );
 
-// The saved text is read off the tree and never off the record, so it has the two readers a host
-// reaches, and nothing that works out a write may take it in place of the record's text.
-describe('exactly `getSource()` and the swap check read the saved text', () => {
+// The saved text is read off the tree and never off the record, so it has two readers, the checked
+// text and the swap check, and nothing that works out a write may take it in place of the record's text.
+describe('exactly the checked text and the swap check read the saved text', () => {
 	it('each of the editor’s two reads is made once', () => {
 		const editor = sources.find((file) => file.relPath === SOURCE.editorShell);
 		const reads = [...(editor?.code ?? '').matchAll(/\bcurrentSource\.(read\w*)\b/g)].map(

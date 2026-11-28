@@ -156,7 +156,7 @@ describe('a write from inside a plugin callback answers busy', () => {
 		expect([answers!.run, answers!.openMenu, answers!.openRows]).toEqual([false, false, false]);
 		await m.settle();
 		// Those calls would put an X or a W in; opening the menu types its trigger itself.
-		expect(m.instance.getSource()).not.toMatch(/[XW]/);
+		expect(m.instance.__test.readSource()).not.toMatch(/[XW]/);
 	});
 
 	it('a callback that throws leaves the calls writing after it', async () => {
@@ -187,6 +187,78 @@ describe('a write from inside a plugin callback answers busy', () => {
 		await m.settle();
 		expect(await m.instance.edit().replace({ from: 0, to: 0 }, 'X').commit()).toEqual({ ok: true });
 		await m.settle();
-		expect(m.instance.getSource()).toBe(`X${SOURCE}`);
+		expect(m.instance.__test.readSource()).toBe(`X${SOURCE}`);
+	});
+});
+
+// Miss-analysis: every callback row wrote while the callback ran; none deferred the write past its
+// return, so a write a microtask later landed inside the paste still going and corrupted it.
+describe('a write a paste rewrite defers past its return answers busy', () => {
+	const PASTED = '# heading\n\nbody\n';
+
+	/** A plugin whose rewrite of `kind` writes a microtask after it answers, keeping the commit. */
+	function deferring(kind: 'paste' | 'block') {
+		const late: Promise<DraftResult>[] = [];
+		const defer = (ed: Editor) =>
+			void Promise.resolve().then(() =>
+				late.push(ed.edit().replace({ from: 12, to: 13 }, 'Q!!').commit())
+			);
+		const plugin = definePlugin({
+			name: 'late',
+			version: '1.0.0',
+			editor: '*',
+			contributes: () =>
+				kind === 'paste'
+					? {
+							pasteRewrites: [
+								pasteRewrite({
+									name: 'all',
+									sample: 'pasted',
+									into: (_pasted, { editor: ed }) => (defer(ed), null)
+								})
+							]
+						}
+					: {
+							blockRewrites: [
+								blockRewrite({
+									from: builtin.blocks.heading,
+									into: (_block, { editor: ed }) => (defer(ed), null)
+								})
+							]
+						}
+		});
+		return { plugin, late };
+	}
+
+	async function pasted(plugins: ReturnType<typeof deferring>['plugin'][]) {
+		const m = mountEditor({ source: SOURCE, plugins });
+		await m.settle();
+		await m.instance.select(SOURCE.length - 1);
+		await m.settle();
+		await paste(document.activeElement!, PASTED);
+		await m.settle();
+		await m.settle();
+		return m;
+	}
+
+	it.each(['paste', 'block'] as const)(
+		'from a %s rewrite, and the paste lands whole',
+		async (kind) => {
+			const control = (await pasted([])).source();
+			await destroyMountedEditors();
+			const { plugin, late } = deferring(kind);
+			const m = await pasted([plugin]);
+			expect(late).toHaveLength(1);
+			expect(await late[0]).toMatchObject({ ok: false, reason: 'busy' });
+			expect(takeDevWarnsOf('write-while-asked')).toHaveLength(1);
+			expect(m.source()).toBe(control);
+		}
+	);
+
+	it('once the paste has landed, the same write lands', async () => {
+		const { plugin } = deferring('paste');
+		const m = await pasted([plugin]);
+		takeDevWarnsOf('write-while-asked');
+		expect(await m.instance.edit().replace({ from: 0, to: 0 }, 'X').commit()).toEqual({ ok: true });
 	});
 });

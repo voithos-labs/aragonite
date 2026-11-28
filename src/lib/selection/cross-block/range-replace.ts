@@ -104,6 +104,29 @@ export async function replaceRange(
 	return replaceHeld(ctx, { anchor, focus, start }, insertion);
 }
 
+/** The range the editor holds and the text it was held over: where a paste aimed now lands. */
+export interface HeldRange extends HeldSpan {
+	readonly over: string;
+}
+
+export function holdRange(ctx: CrossBlockMutationContext): HeldRange | null {
+	const { anchor, focus, start } = ctx.selection;
+	if (!ctx.selection.ownsRange || !anchor || !focus || !start) return null;
+	const copy = (point: SelectionPoint) => ({ ...point, path: [...point.path] });
+	return { anchor: copy(anchor), focus: copy(focus), start: copy(start), over: ctx.bytes.source() };
+}
+
+/** Pastes `clip` over `held` while the document still holds the text it was held over; a write
+ *  since leaves it nowhere to land. */
+export async function pasteOverHeld(
+	ctx: CrossBlockMutationContext,
+	held: HeldRange,
+	clip: RewrittenClip
+): Promise<RangeReplaceOutcome> {
+	if (ctx.bytes.source() !== held.over) return 'nothing';
+	return replaceHeld(ctx, held, { kind: 'paste', clip });
+}
+
 /** What a composition started over a widget selected whole does first: the widget's bytes go as
  *  a range over them would. Typed text there is the block's own splice (`widget-interaction.ts`). */
 export async function replaceWidget(

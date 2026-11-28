@@ -116,7 +116,7 @@ async function reloaded(editor: Editor, mode: PresentationMode): Promise<unknown
 
 const reads = (editor: Editor) => ({
 	source: editor.source(),
-	caret: editor.instance.getSelection(),
+	caret: editor.instance.__test.getPathSelection(),
 	gap: editor.instance.__test.getGapCaret()
 });
 

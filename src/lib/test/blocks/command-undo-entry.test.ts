@@ -140,7 +140,7 @@ for (const [id, arg, at] of [
 		await editor.settle();
 		placeCaret(surfaceAt(editor, [0]), at);
 
-		expect(editor.instance.runCommand(id, arg)).toBe(true);
+		expect(editor.instance.run(id, arg)).toBe(true);
 		await editor.settle();
 
 		expect(undoStack(editor)).toHaveLength(2);
@@ -153,7 +153,7 @@ it('Ctrl+Z after block.hardBreak undoes the command and leaves the typing', asyn
 	typeInFirstBlock(editor.target, 'abc');
 	await editor.settle();
 	placeCaret(surfaceAt(editor, [0]), 1);
-	editor.instance.runCommand('block.hardBreak');
+	editor.instance.run('block.hardBreak');
 	await editor.settle();
 	expect(editor.source()).toBe('a\\\nbc\n');
 

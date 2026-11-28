@@ -55,7 +55,7 @@ const ROWS = [
 const focused = () => document.activeElement as HTMLElement;
 const undoDepth = (editor: Editor) => editor.instance.__test.getUndoStack().undo.length;
 const caret = (editor: Editor) => {
-	const s = editor.instance.getSelection();
+	const s = editor.instance.__test.getPathSelection();
 	return (
 		s && {
 			path: s.focus.path,

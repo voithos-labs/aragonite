@@ -16,7 +16,7 @@ export interface SpellcheckOptions extends EnglishDictionaryOptions {
 	dictionary?: Dictionary;
 }
 
-export const spellcheckPlugin = definePlugin<SpellcheckOptions>({
+export const spellcheck = definePlugin<SpellcheckOptions>({
 	name: 'spellcheck',
 	version: '0.11.5',
 	editor: '0.11.5',

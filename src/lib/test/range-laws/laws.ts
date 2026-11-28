@@ -184,7 +184,7 @@ function startOf({ anchor, focus }: EditorSelection): SelectionPoint {
 
 const snapshot = (at: Opened) => ({
 	source: at.editor.source(),
-	selection: at.editor.instance.getSelection(),
+	selection: at.editor.instance.__test.getPathSelection(),
 	undo: at.editor.instance.__test.getUndoStack().undo.length
 });
 
@@ -274,7 +274,7 @@ export async function law3(
 		law8(at, `cut:${cut}`, run);
 		// A cut that left its range selected would have the paste replace it, giving the bytes back
 		// whether or not anything was cut.
-		const left = at.editor.instance.getSelection();
+		const left = at.editor.instance.__test.getPathSelection();
 		if (left && keyOf(left.anchor) !== keyOf(left.focus)) {
 			const span = `${keyOf(left.anchor)} to ${keyOf(left.focus)}`;
 			run.lines.push(at.line('L3', `cut:${cut}`, `left the range ${span} selected, not a caret`));
@@ -306,7 +306,7 @@ export async function law3(
  *  copy carries and the removal keeps (law 3's declared exception). */
 function repeatsLinesBefore(at: Opened, source: string): boolean {
 	const doc = at.editor.instance.__test.getDocument();
-	const held = at.editor.instance.getSelection();
+	const held = at.editor.instance.__test.getPathSelection();
 	if (!held) return false;
 	const layout = documentLayout(measured(doc));
 	const range = rangeBytes(
@@ -392,7 +392,7 @@ export async function law5(input: LawInput, r: Replacement): Promise<LawRun> {
 		if (!cut) return run;
 		await clipboardGesture(cut.editor, 'cut', 'key');
 		takeDevWarns();
-		const landing = cut.editor.instance.getSelection();
+		const landing = cut.editor.instance.__test.getPathSelection();
 		if (!(await replace(cut.editor, r))) return run;
 		takeDevWarns();
 		const expected = cut.editor.source();
@@ -494,7 +494,7 @@ export async function law9(
 	const gesture = `paste:${paste} ${blocks.length === 1 && blocks[0].kind === 'paragraph' ? 'text' : 'blocks'}`;
 	try {
 		const source = at.editor.source();
-		const caret = at.editor.instance.getSelection()!.anchor;
+		const caret = at.editor.instance.__test.getPathSelection()!.anchor;
 		const positions = bytePositions(source, grammar);
 		const byte = positions.get(pointKey(caret.path, caret.offset));
 		if (byte === undefined) {
@@ -688,7 +688,7 @@ export async function law11(input: CaretInput, text: string): Promise<LawRun> {
 	if (!at) return run;
 	try {
 		const source = at.editor.source();
-		const caret = at.editor.instance.getSelection()!.anchor;
+		const caret = at.editor.instance.__test.getPathSelection()!.anchor;
 		const grammar = at.editor.instance.__test.getGrammar();
 		const positions = bytePositions(source, grammar);
 		const byte = positions.get(pointKey(caret.path, caret.offset));

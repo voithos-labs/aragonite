@@ -166,7 +166,7 @@ describe('in a running editor', () => {
 			placeCaret(surfaceAt(editor, [block]), offset);
 			await editor.settle();
 			const ops: string[] = [];
-			editor.instance.getEvents().on('edit', (event) => ops.push(event.op));
+			editor.instance.__test.getEventChannel().on('edit', (event) => ops.push(event.op));
 			await pasteGesture(editor, { 'text/plain': clip }, 'key');
 			await editor.settle();
 			expect(takeDevWarns().map((warn) => warn.tag)).toEqual([]);

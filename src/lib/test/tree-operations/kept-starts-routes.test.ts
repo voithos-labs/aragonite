@@ -37,6 +37,7 @@ const EVERY_EVENT: Record<keyof EditorEventMap, true> = {
 	presentationModeChange: true,
 	themeChange: true,
 	menuChange: true,
+	focusChange: true,
 	sourceSwap: true,
 	searchChange: true
 };
@@ -82,7 +83,7 @@ describe('G1.209 the kept starts are the document’s after every write route', 
 		const ask = () => void m.instance.__test.byteOf(path, offset);
 		// Read first, so the record is measured and the write has blocks to name.
 		ask();
-		const events = m.instance.getEvents();
+		const events = m.instance.__test.getEventChannel();
 		const offs = EVENT_NAMES.map((name) => events.on(name, ask));
 		const before = written(m);
 
@@ -230,7 +231,7 @@ describe('G1.219 on the mounted editor', () => {
 		const m = mountEditor<EditorTestSurface>({ source });
 		await m.settle();
 		const errors: unknown[] = [];
-		m.instance.getEvents().on('error', (error) => errors.push(error));
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 		// A block past the first, whose start is a sum the record is measured for.
 		void m.instance.__test.byteOf([N - 1], 0);
 		const grown = 'LINE 2 grown past the blocks below it\n';

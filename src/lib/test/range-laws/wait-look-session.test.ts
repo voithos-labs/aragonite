@@ -123,7 +123,7 @@ async function run(editor: Editor, step: Step): Promise<void> {
 	} else if ('press' in step) {
 		await pressHardwareKey(focused(), { key: step.press });
 	} else if ('move' in step) {
-		editor.instance.runCommand(step.move);
+		editor.instance.run(step.move);
 	} else if ('history' in step) {
 		await runHistory(editor, step.history);
 	} else if ('remove' in step) {

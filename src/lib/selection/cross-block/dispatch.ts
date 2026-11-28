@@ -22,7 +22,13 @@ import type { PluginActivation } from '../../schema/plugin-activation';
 import type { PasteCommitCoordinator } from '../../tree-operations/paste/paste-deps';
 import type { KindCue } from '../../components/kind-cue.svelte';
 import { isReadingMode } from '../../presentation-mode';
-import { replaceRange, type RangeInsertion } from './range-replace';
+import {
+	holdRange,
+	pasteOverHeld,
+	replaceRange,
+	type HeldRange,
+	type RangeInsertion
+} from './range-replace';
 import type { RewrittenClip } from '../../tree-operations/paste/paste-rewrites';
 import { heldInputOf, type HeldInput } from '../held-input';
 import { bindsHeading, createCrossBlockKeydown, headingOver, runPlace } from './keydown';
@@ -90,8 +96,10 @@ export interface CrossBlockHandlers {
 	/** Returns true if the event was fully handled (caller should return). */
 	handleKeyDown(e: KeyboardEvent): Promise<boolean>;
 	handlePointerDown(e: PointerEvent, press?: PointerPressOptions): boolean;
-	/** Pastes `clip` over the range the editor holds; false where it holds none or nothing landed. */
-	pasteOverRange(clip: RewrittenClip): Promise<boolean>;
+	/** The range the editor holds now, for a paste that lands over it later; null with none. */
+	holdRange(): HeldRange | null;
+	/** Pastes `clip` over `held`; false once the text under it changed, or where nothing landed. */
+	pasteOverRange(clip: RewrittenClip, held: HeldRange): Promise<boolean>;
 	/** `run(id)` of an after-removal command over the range: removed first, then `id` runs where text
 	 *  would land, as its key does; false, nothing written, where the block there doesn't run it. */
 	afterRemoval: Pick<CrossBlockCommandRouter, 'canRun' | 'run'>;
@@ -127,8 +135,8 @@ export function createCrossBlockHandlers(ctx: CrossBlockDispatchContext): CrossB
 		handleCompositionStart: keydown.handleCompositionStart,
 		handleCompositionEnd: keydown.handleCompositionEnd,
 		handlePointerDown: pointer.handlePointerDown,
-		pasteOverRange: async (clip) =>
-			(await replaceRange(ctx, { kind: 'paste', clip })) === 'written',
+		holdRange: () => holdRange(ctx),
+		pasteOverRange: async (clip, held) => (await pasteOverHeld(ctx, held, clip)) === 'written',
 		afterRemoval: {
 			canRun: (id) => runPlace(id, ctx) !== null,
 			run(id, arg) {

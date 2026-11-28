@@ -263,7 +263,7 @@ The resolved id is then spent on three tiers in order: the global table; a regis
 
 ### The dispatch point
 
-Chord resolution and the public `EditorInstance.runCommand` entry meet at one id-keyed dispatch point (`schema/block-commands.ts`), where the rules that hold _whatever_ invoked a command live. Reading mode dead-keys the vocabulary there. A painted cross-block range gets one of three answers:
+Chord resolution and the public `run` entry meet at one id-keyed dispatch point (`schema/block-commands.ts`), where the rules that hold _whatever_ invoked a command live. Reading mode dead-keys the vocabulary there. A painted cross-block range gets one of three answers:
 
 - a command whose handler spends one block's own offsets and has no cross-block reading **declines** outright (the link editor, which writes a link into one block);
 - a format toggle routes to the **cross-block executor**, injected into the dispatch point's checks because a schema leaf may not import selection machinery;
@@ -281,7 +281,7 @@ The editor builds one command context (`schema/block-commands.ts` :: `CommandDis
 
 </details>
 
-The same dispatch point answers `EditorInstance.canRunCommand`, the read a host greys a button from, so what a button shows and what a press does can't drift apart. Its sibling `isCommandActive` answers a command's pressed paint from whoever would spend the press: the focused surface at a caret, the range's own coverage across blocks. Paint and press decide by the same guards, so the two can't drift on the three range answers either.
+The same dispatch point answers `can`, the read a host greys a button from, so what a button shows and what a press does can't drift apart. Its sibling `isCommandActive` answers a command's pressed paint from whoever would spend the press: the focused surface at a caret, the range's own coverage across blocks. Paint and press decide by the same guards, so the two can't drift on the three range answers either.
 
 ### The other registries
 
@@ -462,7 +462,7 @@ export function serialize(document) {
 
 It never descends into a container, and it doesn't have to, because a container's `raw` already holds its entire subtree's source (`structural-edits.md` § The container `raw` contract). Parsing a strip container is strip-and-recurse (strip the prefix, parse the inner content into children, keep the original un-stripped lines as `raw`; a table parses its rows and cells instead), and editing inside one writes the child's `raw` and then rebuilds every enclosing container's `raw` on the way out.
 
-**`getSource()` serializes once per edit.** The text is cached on the content version (§ Reactive state plumbing), so two reads with no edit between them get the same string back. A dev build serializes again the first time `getSource()` reuses a version's text and complains if the two differ, since a writer that forgot to bump the version would otherwise have the editor report text it no longer holds. The cache is one more copy of the text per editor (a 10 MB note keeps about 20 MB more, JS strings being UTF-16). A copy, cut or delete over a range makes a second copy, kept only until the next write.
+**The document's text serializes once per edit.** The text is cached on the content version (§ Reactive state plumbing), so two reads with no edit between them get the same string back. A dev build serializes again the first time a read reuses a version's text and complains if the two differ, since a writer that forgot to bump the version would otherwise have the editor report text it no longer holds. The cache is one more copy of the text per editor (a 10 MB note keeps about 20 MB more, JS strings being UTF-16). A copy, cut or delete over a range makes a second copy, kept only until the next write.
 
 That cached text is also what a `source` prop write gets compared with. The write replaces the document only when it differs from what the editor holds right now, never from the prop's previous value. So a host that keeps `source` in step from `edit` hands the editor its own text and nothing happens (undo survives), and a write back to the text the editor mounted with, after the user typed, still loads. Every prop the editor re-applies follows the same rule: it's a change only against the editor's own state.
 

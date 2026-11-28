@@ -130,14 +130,14 @@ async function drive(
 function caretOf(editor: Editor): string {
 	const gap = editor.instance.__test.getGapCaret();
 	if (gap) return `gap [${gap.parentPath.join(',')}]/${gap.index}`;
-	return caretField(editor.instance.getSelection());
+	return caretField(editor.instance.__test.getPathSelection());
 }
 
 async function undoThenRedo(editor: Editor) {
-	editor.instance.runCommand('history.undo');
+	editor.instance.run('history.undo');
 	await editor.settle();
 	const undone = editor.source();
-	editor.instance.runCommand('history.redo');
+	editor.instance.run('history.redo');
 	await editor.settle();
 	return { undone, redone: editor.source() };
 }

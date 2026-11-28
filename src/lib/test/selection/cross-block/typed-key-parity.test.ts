@@ -127,7 +127,7 @@ describe('a chord the keymap binds over a range', () => {
 			]
 		});
 		await editor.settle();
-		await editor.instance.setSelection({
+		await editor.instance.__test.setPathSelection({
 			anchor: { path: [0, 1], offset: 1 },
 			focus: { path: [0, 2], offset: 1 }
 		});

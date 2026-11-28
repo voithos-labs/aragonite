@@ -65,14 +65,14 @@ describe('createEditor', () => {
 	it('mounts the source into the target', () => {
 		const { editor, target } = create({ source: '# Hi\n\nthere\n' });
 
-		expect(editor.getSource()).toBe('# Hi\n\nthere\n');
+		expect(editor.doc.text).toBe('# Hi\n\nthere\n');
 		expect(rootOf(target)).not.toBeNull();
 	});
 
 	it('repaints a theme passed to update, and treats an equal value as no change', async () => {
 		const { editor, target } = create({ source: 'a\n', theme: 'dark' });
 		const themes: string[] = [];
-		editor.getEvents().on('themeChange', (theme) => themes.push(theme));
+		editor.on('theme', (theme) => themes.push(theme));
 
 		await update(editor, { theme: 'light' });
 		await update(editor, { theme: 'light' });
@@ -93,9 +93,9 @@ describe('createEditor', () => {
 	});
 
 	it('with no source, mounts what an empty source mounts', () => {
-		const empty = create({ source: '' }).editor.getSource();
+		const empty = create({ source: '' }).editor.doc.text;
 
-		expect(create().editor.getSource()).toBe(empty);
+		expect(create().editor.doc.text).toBe(empty);
 	});
 
 	it('keeps the document for a source passed as undefined', async () => {
@@ -103,7 +103,7 @@ describe('createEditor', () => {
 
 		await update(editor, { source: undefined });
 
-		expect(editor.getSource()).toBe('# Kept\n');
+		expect(editor.doc.text).toBe('# Kept\n');
 	});
 
 	it('ignores plugins passed after mount', async () => {
@@ -201,7 +201,7 @@ describe('destroy', () => {
 	it('leaves a held handler unheard from when update runs afterwards', async () => {
 		const { editor } = create({ source: 'a\n', theme: 'dark' });
 		const heard = vi.fn();
-		editor.getEvents().on('themeChange', heard);
+		editor.on('theme', heard);
 
 		editor.destroy();
 		await update(editor, { theme: 'light' });

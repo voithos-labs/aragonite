@@ -231,9 +231,9 @@ async function ranOver(
 	const { plugin, mark, ran } = makeMarks();
 	const editor = mountEditor({ source, plugins: [plugin, ...plugins] });
 	await editor.settle();
-	await editor.instance.setSelection({ anchor, focus });
+	await editor.instance.__test.setPathSelection({ anchor, focus });
 	await editor.settle();
-	const selection = editor.instance.getSelection()!;
+	const selection = editor.instance.__test.getPathSelection()!;
 	editor.instance.run(mark);
 	await editor.settle();
 	const doc = documentOf(editor);

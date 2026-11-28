@@ -264,11 +264,11 @@ export async function stepsOver(source: string, draw: Draw): Promise<Step[] | nu
 			await editor.settle();
 			const doc = editor.instance.__test.getDocument();
 			const bytes = editor.source();
-			const { getSelection, __test } = editor.instance;
+			const { __test } = editor.instance;
 			return {
 				name,
 				source: bytes,
-				caret: JSON.stringify([getSelection(), __test.getGapCaret()]),
+				caret: JSON.stringify([__test.getPathSelection(), __test.getGapCaret()]),
 				warns: takeDevWarns().map((warn) => warn.tag),
 				diverges: describeConvergence(doc, __test.getGrammar()),
 				last: lastLineOf(doc)

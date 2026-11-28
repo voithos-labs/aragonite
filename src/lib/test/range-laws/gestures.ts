@@ -80,13 +80,13 @@ export async function placeRange(editor: Editor, range: EditorSelection): Promis
 			else selectRange(el, anchor.offset, focus.offset);
 		} else {
 			// Resolves false in jsdom even once placed, since its scroll never arrives.
-			await editor.instance.setSelection(range);
+			await editor.instance.__test.setPathSelection(range);
 		}
 	} catch {
 		return false;
 	}
 	await editor.settle();
-	return sameSelection(editor.instance.getSelection(), range);
+	return sameSelection(editor.instance.__test.getPathSelection(), range);
 }
 
 /** Puts a range inside one block down as a finger's long press leaves it, the editor's own, so the
@@ -216,11 +216,11 @@ export async function shiftPaste(editor: Editor, clip: string): Promise<void> {
 /** Opens the menu over the focused element, as a right-click on the selection does, and picks
  *  the row labelled `label`. jsdom aims no pointer, so the press keeps the selection it has. */
 async function pickMenuRow(editor: Editor, label: string): Promise<void> {
-	const held = editor.instance.getSelection();
+	const held = editor.instance.__test.getPathSelection();
 	focused().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
 	await editor.settle();
 	// The press may have dropped a collapsed caret where jsdom's zero-size boxes put it.
-	if (held && JSON.stringify(editor.instance.getSelection()) !== JSON.stringify(held)) {
+	if (held && JSON.stringify(editor.instance.__test.getPathSelection()) !== JSON.stringify(held)) {
 		await placeRange(editor, held);
 	}
 	const row = [...document.querySelectorAll<HTMLButtonElement>('.md-menu [role="menuitem"]')].find(
@@ -272,7 +272,7 @@ export async function deleteGesture(editor: Editor, key: 'Backspace' | 'Delete')
 export async function runHistory(editor: Editor, command: 'undo' | 'redo') {
 	const init = command === 'undo' ? { key: 'z', ctrlKey: true } : { key: 'y', ctrlKey: true };
 	const took = await pressHardwareKey(focused(), init);
-	if (took === 'browser') editor.instance.runCommand(`history.${command}`);
+	if (took === 'browser') editor.instance.run(`history.${command}`);
 	await editor.settle();
 	await settleEditor();
 }

@@ -105,6 +105,8 @@ export interface Contribution {
 export interface Editor {
 	/** The editor's own id, the same for its life and unique on the page; the host's handle reads it too. */
 	readonly id: string;
+	/** The editor's root element, from its first flush on; a headless editor's is detached. */
+	readonly element: HTMLElement;
 	/** Names of the plugins on in this editor. */
 	readonly plugins: readonly string[];
 	readonly mode: Mode;

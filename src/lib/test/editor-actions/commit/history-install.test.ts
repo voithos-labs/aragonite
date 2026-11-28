@@ -28,7 +28,7 @@ async function type(editor: MountedEditor, path: number[], offset: number, key: 
 }
 
 async function run(editor: MountedEditor, command: string): Promise<string> {
-	editor.instance.runCommand(command);
+	editor.instance.run(command);
 	await editor.settle();
 	return editor.source();
 }
@@ -107,7 +107,7 @@ describe('the install spans no input event', () => {
 		await editor.settle();
 		await type(editor, [0], 2, 'x');
 
-		editor.instance.runCommand('history.undo');
+		editor.instance.run('history.undo');
 		await new Promise<void>((done) =>
 			setTimeout(() => {
 				const el = surfaceAt(editor, [0]);

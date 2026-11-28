@@ -25,6 +25,7 @@ import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 const noCross: CrossBlockHandlers = {
 	handleKeyDown: async () => false,
 	handlePointerDown: () => false,
+	holdRange: () => null,
 	pasteOverRange: async () => false,
 	afterRemoval: { canRun: () => false, run: () => false },
 	claimsBeforeInput: () => false,

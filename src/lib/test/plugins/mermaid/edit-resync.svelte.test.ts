@@ -37,7 +37,7 @@ function openEdit(root: HTMLElement): void {
 
 /** A host's rewrite of the diagram's code, while the box is open. */
 async function rewriteCodeExternally(code: string): Promise<void> {
-	const from = mounted!.instance.getSource().indexOf(CODE);
+	const from = mounted!.instance.__test.readSource().indexOf(CODE);
 	const draft = mounted!.instance.edit().replace({ from, to: from + CODE.length }, code);
 	expect(await draft.commit()).toEqual({ ok: true });
 	flushSync();
@@ -83,8 +83,8 @@ describe('an external code change under an open mermaid edit box', () => {
 
 		blurEditBox();
 
-		expect(mounted!.instance.getSource()).toContain('graph LR\n\tX --> Y');
-		expect(mounted!.instance.getSource()).not.toContain('A --> C');
+		expect(mounted!.instance.__test.readSource()).toContain('graph LR\n\tX --> Y');
+		expect(mounted!.instance.__test.readSource()).not.toContain('A --> C');
 	});
 
 	// Miss-analysis: every row changed the diagram's code, so a write to the fence alone, which 0.11.5
@@ -93,7 +93,7 @@ describe('an external code change under an open mermaid edit box', () => {
 		const root = mountMermaid();
 		openEdit(root);
 		typeDraft('graph TD\n\tA --> C');
-		const opener = mounted!.instance.getSource().indexOf('```mermaid');
+		const opener = mounted!.instance.__test.readSource().indexOf('```mermaid');
 		const closer = opener + '```mermaid\n'.length + CODE.length;
 		const fence = mounted!.instance
 			.edit()
@@ -105,7 +105,7 @@ describe('an external code change under an open mermaid edit box', () => {
 		blurEditBox();
 		await mounted!.settle();
 
-		expect(mounted!.instance.getSource()).toBe(SOURCE.replaceAll('```', '~~~'));
+		expect(mounted!.instance.__test.readSource()).toBe(SOURCE.replaceAll('```', '~~~'));
 	});
 
 	it('writes nothing once another document replaces the one it opened on', async () => {
@@ -115,8 +115,8 @@ describe('an external code change under an open mermaid edit box', () => {
 		mounted!.props.source = 'Other doc\n';
 		await mounted!.settle();
 
-		expect(mounted!.instance.getSource()).toBe('Other doc\n');
-		expect(mounted!.instance.canRunCommand('history.undo')).toBe(false);
+		expect(mounted!.instance.__test.readSource()).toBe('Other doc\n');
+		expect(mounted!.instance.can('history.undo')).toBe(false);
 	});
 
 	// Miss-analysis: every row kept the box open across the change, so a box an undo reopened on
@@ -132,15 +132,15 @@ describe('an external code change under an open mermaid edit box', () => {
 			new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })
 		);
 		await mounted.settle();
-		expect(mounted.instance.getSource()).toBe('intro\n\n```mermaid\ngraph TD\n```\n');
+		expect(mounted.instance.__test.readSource()).toBe('intro\n\n```mermaid\ngraph TD\n```\n');
 
-		mounted.instance.runCommand('history.undo');
+		mounted.instance.run('history.undo');
 		await mounted.settle();
 
 		expect(textarea().value).toBe('');
 		blurEditBox();
 		await mounted.settle();
-		expect(mounted.instance.getSource()).toBe('intro\n\n```mermaid\n```\n');
+		expect(mounted.instance.__test.readSource()).toBe('intro\n\n```mermaid\n```\n');
 	});
 
 	// Non-vacuity: the re-seed must fire on an external change only, never on ordinary typing.
@@ -151,6 +151,6 @@ describe('an external code change under an open mermaid edit box', () => {
 
 		blurEditBox();
 
-		expect(mounted!.instance.getSource()).toContain('graph TD\n\tA --> C');
+		expect(mounted!.instance.__test.readSource()).toContain('graph TD\n\tA --> C');
 	});
 });

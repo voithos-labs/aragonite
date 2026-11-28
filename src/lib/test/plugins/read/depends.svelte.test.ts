@@ -260,7 +260,7 @@ describe("a block type's drawings", () => {
 		await m.settle();
 		expect(nav(m)).toBeNull();
 		counting();
-		m.instance.runCommand('history.undo');
+		m.instance.run('history.undo');
 		await m.settle();
 		// The blocks the undo put back, never the 41 a mount would ask.
 		expect([nav(m) !== null, asked()]).toEqual([true, 2]);
@@ -352,7 +352,7 @@ const WRITES: [string, (m: Mounted) => Promise<unknown>][] = [
 	[
 		'a paste across blocks',
 		async (m) => {
-			await m.instance.setSelection({
+			await m.instance.__test.setPathSelection({
 				anchor: { path: [2], offset: 2 },
 				focus: { path: [4], offset: 2 }
 			});
@@ -366,7 +366,7 @@ const WRITES: [string, (m: Mounted) => Promise<unknown>][] = [
 		async (m) => {
 			typeInto(surfaceAt(m, [2]), 'para oneX');
 			await m.settle();
-			m.instance.runCommand('history.undo');
+			m.instance.run('history.undo');
 		}
 	],
 	['a document swap', async (m) => void m.instance.load('[[keys]]\n\n# New\n\nbody\n')],

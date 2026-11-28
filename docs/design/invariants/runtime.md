@@ -57,7 +57,7 @@ These checks run in three kinds of place:
 | G1.45 | A caret landing's focus scrolls nothing | A·N |
 | G1.46 | A caret or range the editor puts down leaves no widget selected whole | A·N |
 | G1.47 | A windowed child measures into its own block list | A·N |
-| G1.52 | The text `getSource()` serves for an unchanged content version is the document | A·N |
+| G1.52 | The text the editor serves for an unchanged content version is the document | A·N |
 | G1.53 | _Retired_: a stale write is refused quietly at the write gate, with nothing left to assert | none |
 | G1.54 | A commit's mutation leaves the tree's own top-level array as it found it | A·N |
 | G1.55 | A top-level block an edit wrote reads back, on its own, as the tree it holds | A·N |
@@ -149,6 +149,7 @@ These checks run in three kinds of place:
 | G1.246 | A drawing's save lands before the undo reads its step, and nothing lands once it has | A·N |
 | G1.252 | A press that starts inside a block type's drawing reaches the editor's own handlers | A·N |
 | G1.262 | A call that writes answers busy while the editor asks a plugin for an answer | A·N |
+| G1.265 | A `spellcheck` option that isn't a boolean warns | A |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
 ### The entries
@@ -239,7 +240,7 @@ These checks run in three kinds of place:
 
 **G1.47 · A child measures into its own list** (`measures-in-own-list`). Each block list gives its direct children one measure channel, which they join through `useMeasuredChild` with their own path. The channel refuses any other path: a list item calling the hook after providing its own inner list would put its height in a table that doesn't index it. Predicate `isOwnChild` · `use-container-windowing.svelte.ts` · `measured-child-routes.svelte.test.ts`; G4.97 is the source half.
 
-**G1.52 · The cached text is the document** (`current-source`). `getSource()` serializes once per content version, and a `source` prop write is compared with that string, so a write that skips the version bump (G4.52) reports text the editor no longer holds. A read inside a write serializes afresh. In dev the first reuse of a version's text re-serializes and compares, except with the perf instruments armed and in the `source` swap compare, which an echoing host hits every keystroke. `invariants/current-source.ts` · `commit/current-source.ts :: createCurrentSource` · `current-source.test.ts`.
+**G1.52 · The cached text is the document** (`current-source`). The text is serialized once per content version, and a `source` prop write is compared with that string, so a write that skips the version bump (G4.52) reports text the editor no longer holds. A read inside a write serializes afresh. In dev the first reuse of a version's text re-serializes and compares, except with the perf instruments armed and in the `source` swap compare, which an echoing host hits every keystroke. `invariants/current-source.ts` · `commit/current-source.ts :: createCurrentSource` · `current-source.test.ts`.
 
 **G1.54 · The tree's top-level array comes back untouched** (`top-level-untouched`). A commit with the document among its scopes hands its mutation a copy of the top-level array and installs it at publish, so a write to the tree's own array is thrown away; the commit fails when that array was replaced or written (not with the perf instruments armed). Predicate `checkTopLevelUntouched` · `structural-commit.ts` · `top-level-untouched.test.ts`, `top-level-splice-writes.test.ts`.
 
@@ -415,6 +416,8 @@ These checks run in three kinds of place:
 
 **G1.252 · A press in a drawing reaches the editor** (`press-reaches-editor`). A drawing is mounted inside the editor, so a press its component stops never reaches the editor's drag-select or click handling; `Drawn.keep` claims a press and leaves it bubbling. Dev notes each press entering the drawing's element and names one that never came back up through it by the time the press ends. `checkPressReachedEditor` · `drawn-block/stopped-press.ts` · `press-reaches-editor.svelte.test.ts`, `mermaid-pan-gesture.spec.ts`.
 
-**G1.262 · No write while a plugin answers** (`write-while-asked`). While the editor asks a plugin mid-gesture (a paste rewrite, a command's `when`, a caret menu's `accepts` or `rows`, a selection action's `capture` or `rows`), `commit` answers `busy` and `run`, `select`, `openMenu` and `openRows` answer false, each writing nothing; a write from inside one landed in the middle of the gesture that asked. Dev names the call. `schema/plugin-asking.ts` · `write-while-asked.svelte.test.ts`.
+**G1.262 · No write while a plugin answers** (`write-while-asked`). While the editor asks a plugin mid-gesture (a paste rewrite, a command's `when`, a caret menu's `accepts` or `rows`, a selection action's `capture` or `rows`), and while a paste that asked one lands, `commit` answers `busy` and `run`, `select`, `openMenu` and `openRows` answer false, each writing nothing; a write from inside one landed in the middle of the gesture that asked. Dev names the call. `schema/plugin-asking.ts` · `write-while-asked.svelte.test.ts`.
+
+**G1.265 · The `spellcheck` option is a boolean** (`spellcheck-option`). `{ spellcheck }` shorthand in a plain-JS host hands the option the spellcheck plugin, which reads as on and leaves the plugin unlisted. Dev warns once per editor where the option is read. `components/Editor.svelte :: warnSpellcheckOption` · `spellcheck-option.svelte.test.ts`.
 
 **G4.371 · A held block reads only its node's place** (`held-block-place`). A held block moves where it was last seen through the runs each write reports and answers only where its own node stands, so a block a write replaced reads -1, never a neighbour. Dev compares each moved read with a fresh walk once per version: a read the walk disagrees with, or a block lost from a slot no run named, means a write under-reported. `checkHeldBlockPlace` · `commit/document-read.ts` · `held-block.svelte.test.ts`, `held-block-routes.svelte.test.ts`.

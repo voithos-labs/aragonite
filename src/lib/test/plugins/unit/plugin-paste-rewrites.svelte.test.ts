@@ -145,7 +145,7 @@ describe('a paste rewrite in a mounted editor', () => {
 		placeCaret(surface, 2);
 		await pressKey(surface, { key: 'a', ctrlKey: true });
 		await pressKey(surface, { key: 'a', ctrlKey: true });
-		const held = editor.instance.getSelection()!;
+		const held = editor.instance.__test.getPathSelection()!;
 		expect(held.anchor.path).not.toEqual(held.focus.path);
 		await pasteOn(editor, surface, 'x\n\n%> [!TIP]\n%> pasted\n');
 		expect(read).toHaveLength(1);
@@ -215,7 +215,7 @@ const point = (path: number[], offset: number): SelectionPoint => ({ path, offse
 const select =
 	(anchor: SelectionPoint, focus = anchor): Place =>
 	async (editor) => {
-		await editor.instance.setSelection({ anchor, focus });
+		await editor.instance.__test.setPathSelection({ anchor, focus });
 		await editor.settle();
 		return document.activeElement as HTMLElement;
 	};
@@ -313,14 +313,17 @@ describe('a paste rewrite where pasted blocks land', () => {
 		async (_, place) => {
 			const { editor, read } = await mounted(() => '', TEXT);
 			await pasteOn(editor, await place(editor), EMPTIED);
-			const landed = { source: editor.source(), selection: editor.instance.getSelection() };
+			const landed = {
+				source: editor.source(),
+				selection: editor.instance.__test.getPathSelection()
+			};
 			expect(read).toHaveLength(1);
 			await destroyMountedEditors();
 			const control = await mounted(() => null, TEXT);
 			await pasteOn(control.editor, await place(control.editor), '');
 			expect(landed).toEqual({
 				source: control.editor.source(),
-				selection: control.editor.instance.getSelection()
+				selection: control.editor.instance.__test.getPathSelection()
 			});
 		}
 	);

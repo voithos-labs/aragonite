@@ -18,7 +18,7 @@
 	$effect(() => {
 		const pane = (pane: 'off' | 'on') => (pane === 'off' ? switchedOff : shipped);
 		(window as unknown as { __syntax?: unknown }).__syntax = {
-			source: (which: 'off' | 'on') => pane(which)?.getSource() ?? '',
+			source: (which: 'off' | 'on') => pane(which)?.doc.text ?? '',
 			divergence: (which: 'off' | 'on') => {
 				const editor = pane(which);
 				if (!editor) return 'not mounted';

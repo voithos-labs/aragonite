@@ -30,6 +30,6 @@ describe('the quickstart snippet is the consumer route the smoke gate mounts', (
 		expect(guide.startsWith(readme)).toBe(true);
 		const extra = guide.slice(readme.length).trim().split('\n');
 		expect(extra).toHaveLength(1);
-		expect(extra[0]).toMatch(/^<button .*getSource\(\).*<\/button>$/);
+		expect(extra[0]).toMatch(/^<button .*doc\.text.*<\/button>$/);
 	});
 });

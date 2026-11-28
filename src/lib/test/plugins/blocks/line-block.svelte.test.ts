@@ -58,7 +58,7 @@ describe('a line block', () => {
 		await a.settle();
 		expect([kindAt(a, 0), kindAt(a, 1)]).toEqual(['paragraph', 'notes/note']);
 		expect(kindAt(b, 0)).toBe('paragraph');
-		expect(b.instance.getSource()).toBe('text\n%%note hi\n');
+		expect(b.instance.__test.readSource()).toBe('text\n%%note hi\n');
 	});
 
 	it('takes each editor its own options', async () => {
@@ -199,7 +199,7 @@ describe('a line block', () => {
 		await pressKeyAt(m, [0], '%%note ab'.length, { key: 'Enter' });
 		await m.settle();
 		expect([kindAt(m, 0), kindAt(m, 1)]).toEqual(['notes/note', 'paragraph']);
-		expect(m.instance.getSource()).toMatch(/^%%note ab\n\n?cd\n$/);
+		expect(m.instance.__test.readSource()).toMatch(/^%%note ab\n\n?cd\n$/);
 	});
 
 	// Miss-analysis: every row a paste cut a block in cut a built-in's text, so none asked the
@@ -234,7 +234,7 @@ describe('a line block', () => {
 
 			// The pasted paragraphs taken back out leave Enter's two halves.
 			const halves = pasted.replace('one', '').replace('two', '').replace('\n\n', '\n');
-			expect(halves).toBe(m.instance.getSource());
+			expect(halves).toBe(m.instance.__test.readSource());
 		}
 	);
 
@@ -261,7 +261,7 @@ describe('a line block', () => {
 		const n = mountEditor({ source: 'text\n%%q\n', plugins: [quiet] });
 		await n.settle();
 		expect(kindAt(n, 0)).toBe('paragraph');
-		expect(n.instance.getSource()).toBe('text\n%%q\n');
+		expect(n.instance.__test.readSource()).toBe('text\n%%q\n');
 	});
 
 	it('reads a line through a function, its text short of a closing run and its data its own', async () => {

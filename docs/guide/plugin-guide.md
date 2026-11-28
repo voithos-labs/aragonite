@@ -74,7 +74,7 @@ const REEL = PARROT_FRAMES.join('\n') + '\n';
 // The clip window's height, which is why every frame has to be the same number of rows.
 const FRAME_ROWS = PARROT_FRAMES[0].split('\n').length;
 
-export const parrot = lineBlock({
+const parrotLine = lineBlock({
 	name: 'parrot',
 	label: 'Party parrot',
 	// The caption is whatever follows the marker, minus the spaces and tabs around it.
@@ -112,14 +112,13 @@ export const parrot = lineBlock({
 	}
 });
 
-export function parrotPlugin() {
-	return definePlugin({
-		name: 'parrot',
-		version: '0.1.0',
-		editor: '^0.11.5',
-		contributes: () => ({ blocks: [parrot] })
-	});
-}
+/** A `%%parrot` line as a dancing parrot: list `parrot` in an editor's plugins. */
+export const parrot = definePlugin({
+	name: 'parrot',
+	version: '0.1.0',
+	editor: '^0.11.5',
+	contributes: () => ({ blocks: [parrotLine] })
+});
 ```
 
 Most of the spec reads the way it sounds. A few fields don't:
@@ -289,10 +288,10 @@ It dances through your `draw`.
 
 ```ts
 import { check } from '@voithos-labs/aragonite/testing';
-import { parrotPlugin } from './parrot-plugin';
+import { parrot } from './parrot-plugin';
 
 it('parrot conforms', async () => {
-	await check(parrotPlugin());
+	await check(parrot);
 });
 ```
 

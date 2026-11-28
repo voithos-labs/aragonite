@@ -56,7 +56,7 @@ describe('a call in the same task as a mode switch', () => {
 		const mounted = await editedEditor();
 
 		mounted.props.presentationMode = 'reading';
-		const ran = mounted.instance.runCommand('history.undo');
+		const ran = mounted.instance.run('history.undo');
 		await mounted.settle();
 
 		expect(ran).toBe(false);
@@ -67,7 +67,7 @@ describe('a call in the same task as a mode switch', () => {
 		const mounted = await editedEditor('reading');
 
 		mounted.props.presentationMode = 'source';
-		const ran = mounted.instance.runCommand('history.undo');
+		const ran = mounted.instance.run('history.undo');
 		await mounted.settle();
 
 		expect(ran).toBe(true);

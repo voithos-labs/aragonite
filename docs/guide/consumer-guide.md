@@ -39,11 +39,11 @@ aragonite is a Markdown editor you mount as a Svelte component, or as a React or
 flowchart LR
   app[your app] -- "source" --> parse[parse]
   parse --> blocks[editable blocks]
-  blocks -- "getSource()" --> app
+  blocks -- "doc.text" --> app
   blocks -- "getEvents()" --> app
 ```
 
-When you want the document on disk, call `getSource()` and write it.
+When you want the document on disk, read `doc.text` and write it.
 
 ```svelte
 <script>
@@ -56,13 +56,13 @@ When you want the document on disk, call `getSource()` and write it.
 </script>
 
 <Editor bind:this={editor} {source} theme="light" />
-<button onclick={() => save(editor.getSource())}>Save</button>
+<button onclick={() => save(editor.doc.text)}>Save</button>
 ```
 
 A few things in the above example snippet are decently important; you might want to pay attention to them.
 
-1. **`source` seeds the document at mount**, and a later write loads the new text ([Loading another document](#loading-another-document) has the one Svelte catch). It's not a two way bound: the editor never writes back into it, so the document you read is always `getSource()`.
-2. **`bind:this` is how you talk to a mounted editor.** For example, you might want to use important read functions like `getSource()` and `getSelection()`, or important write functions like `setSelection()` and `runCommand()`. [The instance surface](#the-instance-surface) covers all of it.
+1. **`source` seeds the document at mount**, and a later write loads the new text ([Loading another document](#loading-another-document) has the one Svelte catch). It's not a two way bound: the editor never writes back into it, so the document you read is always `doc.text`.
+2. **`bind:this` is how you talk to a mounted editor.** For example, you might want to read `doc` and `selection`, or write with `select()` and `run()`. [The instance surface](#the-instance-surface) covers all of it.
 3. **`theme` should match your page.** The editor paints no background of its own. Its text takes your page's color, and everything it does paint (menus, the find bar, toolbars, code block fills) uses `theme`'s colors. A fresh app's page is white, hence `light`; on a dark page write `dark`, or nothing, dark being the default. Want the built-in colors and font around the editor too? Wrap it in a `div` with the `aragonite-editor-theme` class and the same `data-editor-theme`, which hands them to the editor's text and to anything of yours inside it. [Theming](#theming) has how to customize the rest.
 
 Two more that aren't in the snippet but bite early: plugins install once, app-wide, but each editor only runs the ones its own `plugins` prop lists ([Plugins](#plugins)); and `editor.__test.*` is internal and will move, so don't build on it.
@@ -237,20 +237,18 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | Group | Exports | What for |
 | --- | --- | --- |
 | **Mounting** | `createEditor`, `CreateEditorOptions`, `EditorHandle`, `EditorOptions`, `EditorInstance`, `EDITOR_OPTION_SPECS` | Mounting without Svelte, and the handle you talk to (`EditorInstance` is the `bind:this` one). `EDITOR_OPTION_SPECS` says whether each option is live or set once, and whether it's a boolean, in case you're writing a wrapper of your own |
-| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Mode`, `Events`, `EditInfo`, `Change`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode` and `on` hand back, every position in document bytes |
+| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Mode`, `Events`, `EditInfo`, `Change`, `EditorError`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode` and `on` hand back, every position in document bytes |
 | **Prop shapes** | `SyntaxOptions`, `PresentationMode`, `LinkClick`, `PlaceholderBlock`, `KeybindingOverride`, `CommandId`, `InsertMarkdownOptions` | What the `syntax`, `presentationMode`, `linkClick`, `placeholder` and `keybindings` props take, and `insertMarkdown()`'s second argument |
 | **Host hooks** | `ResolveImageUrl`, `ResolveLinkUrl`, `ImageLoadPolicy`, `PastedImage`, `PasteImageHook`, `CodeRunRequest`, `RunCodeHook`, `CodeMenuItem`, `CodeMenuItemsHook` | The URL and image props, the image-import hook, and the code-block hooks |
 | **Plugins** | `installPlugins`, `EditorPlugin`, `EditorPluginEntry` | A parse-only pipeline with no editor mounted; the unit a plugin exports, and one `plugins` entry (a bare unit, or `{ plugin, options }`) |
-| **Selection and commands** | `EditorSelection`, `SelectionPoint`, `normalizeSelection`, `TOOLBAR_COMMANDS` | What `getSelection()` returns, its two endpoints put in document order, and the command ids a formatting toolbar runs through `runCommand()` |
+| **Commands** | `TOOLBAR_COMMANDS` | The command ids a formatting toolbar runs through `run()` |
 | **Search** | `SearchState`, `SearchOptions`, `Match` | The find/replace controller `getSearch()` returns, its options, and one hit |
 | **Decorations** | `DecorationRegistry`, `DecorationSource`, `Decoration` | What `getDecorations()` returns, a source you add to it, and the union a source produces |
 | **Plugin views** | `PluginView`, `PluginViewHandle` | The shape a decoration widget and an inline menu row draw with (a function that fills an element the editor makes); `/svelte`'s `svelteView()` makes one from a component |
-| **Rects** | `EditorRects`, `SELECTION_END`, `SelectionEnd` | What `getRects()` returns, and the value its range calls take as "through the end of the block" |
 | **Inline menus** | `InlineMenuRegistry`, `InlineMenuSource`, `InlineMenuSourceHandle`, `InlineMenuItem`, `InlineMenuQuery`, `InlineMenuOpenOptions`, `InlineMenuRowProps` | What `getInlineMenus()` returns, and the shapes it takes and hands back |
 | **Insert catalogue** | `InsertRow`, `MenuIconName` | One row of `inserts`, and the glyph names its icon takes |
 | **Parsing** | `parse`, `ParseScope`, `serialize`, `parseInline`, `getContentRange`, `ContentRange`, `isProseKind` | Round-tripping Markdown outside the component, and inspecting a block's inline content and editable range |
-| **Node types** | `CstNode`, `Document`, `AnyBlockKind`, `InlineNode`, `NodeView`, `DocumentView`, `BlockComponent` | The parsed document's vocabulary (CST: the concrete syntax tree, the parsed form of a document). Every node the editor hands you to read is a view, so writing to one won't compile. A block component is what a mounted block exposes to the editor |
-| **Events** | `EditorEvents`, `EditorEventMap`, `EditEvent`, `SelectionChangeEvent`, `SourceSwapEvent`, `EditorError` | What `getEvents()` returns, and the payload each channel carries |
+| **Node types** | `CstNode`, `Document`, `AnyBlockKind`, `InlineNode`, `NodeView`, `DocumentView` | The parsed document's vocabulary (CST: the concrete syntax tree, the parsed form of a document). Every node the editor hands you to read is a view, so writing to one won't compile |
 | **Diagnostics** | `EditorDiagnostics`, `InteractionTraceEntry`, `InputRecording`, `InputRecordingHandle`, `InputRecordingOptions` | What `getDiagnostics()` returns, a trace entry, and an input recording |
 
 ## Props
@@ -747,7 +745,7 @@ Four props deal with URLs: `resolveImageUrl` and `resolveLinkUrl` rewrite a raw 
 - **The paste replaces the selection it lands on**, within a block and across blocks alike, like every other paste. The deletion runs only after your hook has answered, so a declined or failed import destroys nothing.
 - **A block can disappear mid-import.** If the block the paste fired from is unmounted before a slow hook resolves, the insertion is declined on the `error` channel (same `clipboard` origin) rather than dropping Markdown somewhere the user never pointed.
 
-For the curious, where the Markdown lands when the user moves the caret during a slow upload: where the paste was, frozen at paste time, so a caret moved or a selection made mid-upload doesn't drag the insertion with it. The Markdown is your own insert: no plugin's paste rewrite reads it, and its last line ending lands as `insertMarkdown`'s does.
+For the curious, where the Markdown lands when the user moves the caret during a slow upload: where the paste was, frozen at paste time, so a caret moved or a selection made mid-upload doesn't drag the insertion with it. A paste over a selection whose text changed mid-upload lands nowhere, and says so on `error` (`origin: 'clipboard'`). The Markdown is your own insert: no plugin's paste rewrite reads it, and its last line ending lands as `insertMarkdown`'s does.
 
 ### Running a code block
 
@@ -837,9 +835,9 @@ import { highlight } from '@voithos-labs/aragonite-highlight';
 import { highlightOccurrences } from '@voithos-labs/aragonite-highlight-occurrences';
 import { latex } from '@voithos-labs/aragonite-latex';
 import { mermaid } from '@voithos-labs/aragonite-mermaid';
-import { parrotPlugin } from '@voithos-labs/aragonite-parrot';
+import { parrot } from '@voithos-labs/aragonite-parrot';
 import { slashCommands } from '@voithos-labs/aragonite-slash-commands';
-import { spellcheckPlugin } from '@voithos-labs/aragonite-spellcheck';
+import { spellcheck } from '@voithos-labs/aragonite-spellcheck';
 ```
 
 | Plugin | What it teaches the editor |
@@ -853,9 +851,9 @@ import { spellcheckPlugin } from '@voithos-labs/aragonite-spellcheck';
 | `highlightOccurrences` | Every occurrence of the word under the caret, the one you're on included, is highlighted across the document's prose blocks once you stop typing, as a view-only decoration, never a byte change. The plugin picks no color: style `.decoration-overlay.hl-occurrence` to see it |
 | `latex` or `latex({ renderer?, blockLayout? })` | All three GitHub math forms through one injected engine: inline `$…$`, block `$$…$$`, and the fenced ` ```math ` form; without an engine each formula shows its source. `blockLayout` (`'split'` default, `'stacked'`, `'source'`) is how a block opens for editing, and each editor keeps its own renderings. With latex listed, the code block's picker offers `math` |
 | `mermaid` or `mermaid({ renderer? })` | A ` ```mermaid ` fence renders as a diagram through an injected engine; without one, the fence renders statically (the source, styled). Each editor keeps its own renderings |
-| `parrotPlugin()` | A `%%parrot` line renders as an animated ASCII party parrot, with whatever follows the marker as its caption |
+| `parrot` | A `%%parrot` line renders as an animated ASCII party parrot, with whatever follows the marker as its caption |
 | `slashCommands` or `slashCommands({ entries?, exclude? })` | `/` at the start of a line or after a space opens a list of blocks to insert and headings to turn the line into |
-| `spellcheckPlugin` or `spellcheckPlugin({ words?, onAddWord?, dictionary? })` | Misspelled words in prose get a red wave (an English dictionary unless you pass your own), with their suggestions in the right-click menu, in the selection toolbar when the word is selected, and on a card the pointer opens by resting on the word. "Add to dictionary" shows when `onAddWord` keeps the word. The browser's own checker is off while it runs |
+| `spellcheck` or `spellcheck({ words?, onAddWord?, dictionary? })` | Misspelled words in prose get a red wave (an English dictionary unless you pass your own), with their suggestions in the right-click menu, in the selection toolbar when the word is selected, and on a card the pointer opens by resting on the word. "Add to dictionary" shows when `onAddWord` keeps the word. The browser's own checker is off while it runs |
 
 A few of them take options or need a word more.
 

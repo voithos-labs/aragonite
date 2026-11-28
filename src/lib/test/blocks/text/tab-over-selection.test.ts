@@ -42,7 +42,7 @@ describe.each([
 
 		expect(mounted.source()).toBe(source);
 		expect(event.defaultPrevented).toBe(true);
-		expect(mounted.instance.getSelection()).toEqual({
+		expect(mounted.instance.__test.getPathSelection()).toEqual({
 			anchor: { path, offset: start },
 			focus: { path, offset: end }
 		});

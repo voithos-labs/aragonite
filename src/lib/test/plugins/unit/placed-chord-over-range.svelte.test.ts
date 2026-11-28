@@ -88,13 +88,13 @@ async function mounted(source: string, plugins: PluginsProp) {
 }
 
 async function select(editor: MountedEditor, selection: EditorSelection) {
-	await editor.instance.setSelection(selection);
+	await editor.instance.__test.setPathSelection(selection);
 	await editor.settle();
 }
 
 /** Presses `key` where the selection's focus is, as a real key lands there. */
 async function pressAtFocus(editor: MountedEditor, key: KeyboardEventInit, held = false) {
-	const focus = editor.instance.getSelection()!.focus.path;
+	const focus = editor.instance.__test.getPathSelection()!.focus.path;
 	const el = held ? blockHostAt(editor, focus) : surfaceAt(editor, focus);
 	const event = await pressKey(el, key);
 	await editor.settle();
@@ -130,7 +130,7 @@ describe('a per-block key over a selection across blocks', () => {
 
 			expect(ran.map(([, text]) => text)).toEqual(ranOn);
 			expect(event.defaultPrevented).toBe(true);
-			expect(editor.instance.getSelection()).toEqual(selection);
+			expect(editor.instance.__test.getPathSelection()).toEqual(selection);
 			await undo(editor);
 			expect(editor.source()).toBe(DOC);
 		});
@@ -214,7 +214,7 @@ describe('a key two families bind over one selection', () => {
 		await pressAtFocus(editor, MOD_SHIFT_K);
 
 		expect(ran).toEqual([['pin', '@@ one\n']]);
-		expect(editor.instance.getSelection()).toEqual(range);
+		expect(editor.instance.__test.getPathSelection()).toEqual(range);
 	});
 
 	it('two per-block types: each runs its own command, one undo step', async () => {

@@ -45,7 +45,7 @@ async function blocksMeasured(route: WriteRoute, n: number): Promise<number> {
 	const ask = () => m.instance.__test.byteOf(path, offset);
 	// Asked ahead of the write, so the count below is the write's and not the document's first read.
 	ask();
-	const off = m.instance.getEvents().on('edit', ask);
+	const off = m.instance.__test.getEventChannel().on('edit', ask);
 	const before = perfSnapshot().topBlocksMeasured;
 	const stood = written(m);
 	await route.write(m, n);

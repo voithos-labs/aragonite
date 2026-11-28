@@ -11,7 +11,7 @@ A row is a behavior the way a bug report would say it, the entry to open, and th
 | Behavior | Open | Spec |
 | --- | --- | --- |
 | A keystroke: typing into a block | `src/lib/components/blocks/editable/surface-write.ts` :: `createSurfaceWrite`. A new route that assigns a leaf's `raw` runs `legalizeWrite` first; the lint counts the route but can't check that. | `docs/design/editor.md` § Data flow |
-| A command key (Enter, Tab, Mod+B), or a command run by id (`runCommand`) | `src/lib/schema/block-commands.ts` :: `dispatchKeyCommand` for a key, and `runCommandById` in the same file for an id. The dispatcher names no block kind; a kind's answer is its keymap or a command it registers. | `docs/design/editor.md` § The dispatch point |
+| A command key (Enter, Tab, Mod+B), or a command run by id (`run`) | `src/lib/schema/block-commands.ts` :: `dispatchKeyCommand` for a key, and `runCommandById` in the same file for an id. The dispatcher names no block kind; a kind's answer is its keymap or a command it registers. | `docs/design/editor.md` § The dispatch point |
 | A letter typed beside a widget, or aimed away from the caret | `src/lib/components/blocks/editable/typed-insert.ts` :: `decideTypedInsert` | `docs/design/caret-placement.md` § 5. The next key, at an edge |
 | What an input event asks for; IME composition, and whether a key can be a command (not the IME's, and naming a key) | `src/lib/browser/input.ts`, `src/lib/browser/composition.ts` | `docs/design/editor.md` § Browser engines |
 | Enter or Shift+Enter over a selection in one block | `src/lib/schema/block-commands.ts` :: `runBlockLocalCommand`, which reads `src/lib/schema/commands.ts` :: `AFTER_SELECTION_REMOVAL_COMMAND_IDS`. A new line-breaking command joins that set by hand; nothing notices if it doesn't. | `docs/design/editor.md` § A line break over a selection |
@@ -108,7 +108,7 @@ A row is a behavior the way a bug report would say it, the entry to open, and th
 | A plugin's paint | `src/lib/decorations/plugin-paint.svelte.ts` :: `createPaintSource`, one per plugin that paints. It's asked only for a mounted block and kept while the block's bytes hold; paint that can't land is left out in `src/lib/decorations/paint-lands.ts`. | `docs/design/invariants/runtime.md` § The entries (G1.203, G1.205) |
 | Inline menus (a list under the caret on a typed trigger) | `src/lib/inline-menu/inline-menu-session.ts` :: `findOpening`, the open session in `src/lib/inline-menu/inline-menu-state.svelte.ts`, a plugin value's pick in `src/lib/schema/caret-menu.ts` :: `createMenuPick`, which writes through a draft over the trigger and the query | `docs/design/plugin-contract.md` § Inline menus |
 | Selection actions (a plugin's rows over the selection or a captured range) | `src/lib/components/editor-root/selection-actions.ts` :: `createSelectionActions`. One capture feeds the right-click menu, the toolbar's row and `openRows`, and a picked row's draft opens at the pick. | `docs/guide/plugin-api.md` § Selection actions |
-| Spell check (the waves, the Spelling rows, the hover card) | `packages/spellcheck/src/spellcheck-plugin.ts` :: `spellcheckPlugin`, the scan in `packages/spellcheck/src/words.ts` :: `wordSpans`, every row from `packages/spellcheck/src/rows.ts` :: `spellingRows`, every write from `packages/spellcheck/src/misspelling.ts` :: `writeWord`. The word being typed is found when its block paints. | `packages/spellcheck/README.md` |
+| Spell check (the waves, the Spelling rows, the hover card) | `packages/spellcheck/src/spellcheck-plugin.ts` :: `spellcheck`, the scan in `packages/spellcheck/src/words.ts` :: `wordSpans`, every row from `packages/spellcheck/src/rows.ts` :: `spellingRows`, every write from `packages/spellcheck/src/misspelling.ts` :: `writeWord`. The word being typed is found when its block paints. | `packages/spellcheck/README.md` |
 | The insert catalogue and slash commands | `src/lib/schema/insert-catalogue.ts`, `packages/slash-commands/src` | `docs/design/plugin-contract.md` § Insert catalogue |
 | A first-party plugin package, the plugin template, the plugin check and the listing | `packages/<name>/src`, `packages/create-aragonite-plugin/template`, `bin/aragonite-plugin-check.mjs`, `scripts/plugins/listing.mjs` | `docs/guide/plugin-testing.md` § The check a listing runs |
 | `check(plugin)`: which checks run on what, an excuse, the row a check answers, and what a plugin's `setup` meets | `src/lib/testing/check-names.ts` :: `CHECKS`, `src/lib/testing/check.ts` :: `check`, the cells it runs through `src/lib/testing/check-context.ts` :: `pluginCheckContext`, a container's derived fixtures in `src/lib/testing/container-shape.ts` :: `derivedProfile`, an inline construct's checks by its shape in `src/lib/testing/inline-check.ts` :: `inlineOutcomes`, a command's and a menu's in `src/lib/testing/command-check.ts` :: `commandOutcomes`, a rewrite's in `src/lib/testing/rewrite-check.ts` :: `rewriteOutcome`, a block type's reads in `src/lib/testing/block-reads.ts` :: `blockReadOutcomes`, paint and code tokens in `src/lib/testing/paint-check.ts` :: `paintOutcomes` | `docs/guide/plugin-testing.md` § Checking a plugin value |
@@ -138,14 +138,14 @@ A row is a behavior the way a bug report would say it, the entry to open, and th
 
 ## Reaching a block that isn't mounted
 
-Windowing mounts only the blocks near the viewport, and focusing a block synchronously mounts nothing. So undo, a search jump, a host's `setSelection` and a collapsing range all reveal their block first, through `src/lib/selection/caret-landing.ts`. The method depends on who's asking.
+Windowing mounts only the blocks near the viewport, and focusing a block synchronously mounts nothing. So undo, a search jump, a host's `select` and a collapsing range all reveal their block first, through `src/lib/selection/caret-landing.ts`. The method depends on who's asking.
 
 | You are | Call |
 | --- | --- |
 | A navigation (an outline click) | `navigate`. It mounts, scrolls once, and keeps the block still while heights catch up. |
-| A reveal with no caret (a search match, a host's `getRects().reveal` or `scrollTo`) | `mount`, with `openCollapsed`. Only it and `navigate` open a collapsed container. |
+| A reveal with no caret (a search match, a host's `view.reveal`) | `mount`, with `openCollapsed`. Only it and `navigate` open a collapsed container. |
 | The caret of an edit | `land` |
-| A selection being restored (undo, redo, `setSelection`) | `restore` |
+| A selection being restored (undo, redo, `select`) | `restore` |
 | The moving end of a Shift+Arrow range | `showSelectionEnd` |
 
 - A caret endpoint inside a table resolves through `src/lib/selection/selection-state.svelte.ts` :: `cellLandingFor`. Resolve the table, row, cell path by hand and a cell index becomes a character offset.

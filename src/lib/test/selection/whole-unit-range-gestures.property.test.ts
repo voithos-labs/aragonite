@@ -3,6 +3,7 @@
 // put the gesture's bytes in the block's position and leave both neighbours alone, for every kind a
 // drag can take whole (tables are addressed in cells instead) and both line endings.
 // Miss-analysis: `cross-block-typed-char.test.ts` drove text ranges only, never a block that goes.
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import fc from 'fast-check';
 import { isBlankParagraph } from '#lib/core/parser.js';
@@ -79,7 +80,7 @@ async function applyGesture(
 	if (gesture === 'printable') {
 		await handlers.handleBeforeInput(makeBeforeInputEvent(TYPED));
 	} else if (gesture === 'paste') {
-		await handlers.pasteOverRange({ text: PASTED, plain: false, asksRewrites: 'blocks' });
+		await pasteHeld(handlers, { text: PASTED, plain: false, asksRewrites: 'blocks' });
 	} else {
 		const event = {
 			preventDefault: () => {},

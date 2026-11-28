@@ -50,11 +50,11 @@ async function heldOverBlocks(): Promise<{ editor: Editor; ops: string[] }> {
 		focus: { path: [2], offset: 3 }
 	});
 	const ops: string[] = [];
-	editor.instance.getEvents().on('edit', (event) => ops.push(event.op));
+	editor.instance.__test.getEventChannel().on('edit', (event) => ops.push(event.op));
 	return { editor, ops };
 }
 
-const sourceOf = (editor: Editor) => editor.instance.getSource();
+const sourceOf = (editor: Editor) => editor.instance.__test.readSource();
 
 describe('a paste over a range across blocks', () => {
 	it('reaches a listener as one paste, and one undo takes it back', async () => {

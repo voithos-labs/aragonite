@@ -46,7 +46,7 @@ function load() {
 			{{ themed ? 'Drop theme' : 'Pass theme' }}
 		</button>
 		<button data-testid="unmount" @click="shown = !shown">{{ shown ? 'Unmount' : 'Mount' }}</button>
-		<button data-testid="read" @click="readOut = editor?.handle?.getSource() ?? ''">Read</button>
+		<button data-testid="read" @click="readOut = editor?.handle?.doc.text ?? ''">Read</button>
 		<Aragonite
 			v-if="shown"
 			ref="editor"

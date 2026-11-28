@@ -115,7 +115,7 @@ describe('selection action rows in the right-click menu', () => {
 		const source = 'abc def\n\n| a | b |\n| - | - |\n| 1 | 2 |\n';
 		const m = mountEditor({ source, plugins: [withActions(shout)] });
 		await m.settle();
-		await m.instance.setSelection({ anchor, focus });
+		await m.instance.__test.setPathSelection({ anchor, focus });
 		await m.settle();
 		rightClick(m);
 		await m.settle();

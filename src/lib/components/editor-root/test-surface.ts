@@ -19,6 +19,9 @@ import type { DrawnCaret } from '../../caret/drawn-caret.svelte';
 import type { CaretWriter } from '../../browser/caret-writer';
 import type { SpliceCaret } from '../../action-contracts';
 import type { OpDescriptor } from '../../schema/operations';
+import type { EditorSelection } from '../../selection/primitives';
+import type { EditorEvents } from '../../editor-events';
+import type { EditorRects } from '../../editor-rects';
 
 export interface EditorTestSurface {
 	/** The live CST; read-only by contract, since a write bypasses the undo pipeline. */
@@ -67,4 +70,16 @@ export interface EditorTestSurface {
 	byteOf(path: readonly number[], offset: number): number | null;
 	/** The text a gesture works its bytes out from, read off what the editor keeps across writes. */
 	keptSource(): string;
+	/** The document's bytes, checked against the tree in a dev build: every test's read of them. */
+	readSource(): string;
+	/** The live selection by block path and offset, the coordinates a test places and asserts in. */
+	getPathSelection(): EditorSelection | null;
+	/** Places a `getPathSelection()` value, scrolling it into view; true once placed and in view. */
+	setPathSelection(selection: EditorSelection): Promise<boolean>;
+	/** Puts the caret where a click at a viewport point would. */
+	placeCaretAtPoint(x: number, y: number): boolean;
+	/** The editor's event channel, whose payloads carry block paths. */
+	getEventChannel(): EditorEvents;
+	/** Geometry by block path, which `view` answers in bytes. */
+	getEditorRects(): EditorRects;
 }

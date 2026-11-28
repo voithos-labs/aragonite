@@ -43,10 +43,10 @@ async function pressOver(
 		...(presentationMode ? { presentationMode } : {}),
 		...(keybindings ? { keybindings } : {})
 	});
-	await mounted.instance.setSelection(selection);
+	await mounted.instance.__test.setPathSelection(selection);
 	await mounted.settle();
 	for (let i = 0; i < presses; i++) {
-		const focus = mounted.instance.getSelection()?.focus.path ?? selection.focus.path;
+		const focus = mounted.instance.__test.getPathSelection()?.focus.path ?? selection.focus.path;
 		await pressKey(surfaceAt(mounted, focus), key);
 	}
 }
@@ -81,12 +81,12 @@ describe('Tab and Shift+Tab over a range that holds list items', () => {
 
 		expect(mounted.source()).toBe('- alpha\n  - beta\n  - gamma\n');
 		expect(undoDepth()).toBe(1);
-		expect(mounted.instance.getSelection()).toEqual({
+		expect(mounted.instance.__test.getPathSelection()).toEqual({
 			anchor: { path: [0, 0, 1, 0, 0], offset: 1 },
 			focus: { path: [0, 0, 1, 1, 0], offset: 2 }
 		});
 
-		mounted.instance.runCommand('history.undo');
+		mounted.instance.run('history.undo');
 		await mounted.settle();
 		expect(mounted.source()).toBe(source);
 	});

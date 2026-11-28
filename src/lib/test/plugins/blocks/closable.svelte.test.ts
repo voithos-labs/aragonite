@@ -73,7 +73,7 @@ describe('a fold written', () => {
 		await m.settle();
 		expect(m.source()).toBe(AROUND(OPEN));
 		expect([ctx().closed, bodyMounted(m)]).toEqual([false, true]);
-		m.instance.runCommand('history.undo');
+		m.instance.run('history.undo');
 		await m.settle();
 		expect(m.source()).toBe(AROUND(FOLD_SAMPLE));
 	});
@@ -84,7 +84,7 @@ describe('a fold written', () => {
 		ctx().setClosed(true);
 		await m.settle();
 		expect(m.source()).toBe(AROUND(FOLD_SAMPLE));
-		expect(m.instance.getSelection()).toMatchObject({
+		expect(m.instance.__test.getPathSelection()).toMatchObject({
 			anchor: { path: [1, 0], offset: 0 },
 			focus: { path: [1, 0], offset: 0 }
 		});
@@ -97,26 +97,26 @@ describe('a fold written', () => {
 		await m.instance.edit().data(fold, { open: false }).commit();
 		await m.settle();
 		expect(m.source()).toBe(AROUND(FOLD_SAMPLE));
-		expect(m.instance.getSelection()?.focus.path).toEqual([1, 0]);
+		expect(m.instance.__test.getPathSelection()?.focus.path).toEqual([1, 0]);
 	});
 
 	it('closes under a range from above ending in the body, whose end stays there', async () => {
 		const { m, ctx } = await mounted(AROUND(OPEN));
 		const range = { anchor: { path: [0], offset: 0 }, focus: { path: [1, 1], offset: 0 } };
-		await m.instance.setSelection(range);
+		await m.instance.__test.setPathSelection(range);
 		await m.settle();
 		ctx().setClosed(true);
 		await m.settle();
 		expect(m.source()).toBe(AROUND(FOLD_SAMPLE));
-		expect(m.instance.getSelection()).toMatchObject(range);
+		expect(m.instance.__test.getPathSelection()).toMatchObject(range);
 	});
 
 	it('lands a caret aimed into its closed body on the title row', async () => {
 		const { m } = await mounted(AROUND(FOLD_SAMPLE));
 		const inBody = { path: [1, 1], offset: 2 };
-		await m.instance.setSelection({ anchor: inBody, focus: inBody });
+		await m.instance.__test.setPathSelection({ anchor: inBody, focus: inBody });
 		await m.settle();
-		expect(m.instance.getSelection()?.focus.path).toEqual([1, 0]);
+		expect(m.instance.__test.getPathSelection()?.focus.path).toEqual([1, 0]);
 		expect(m.source()).toBe(AROUND(FOLD_SAMPLE));
 	});
 
@@ -140,7 +140,7 @@ describe('a fold written', () => {
 		const { m, ctx } = await mounted(AROUND(OPEN));
 		ctx().setClosed(false);
 		await m.settle();
-		expect(m.instance.canRunCommand('history.undo')).toBe(false);
+		expect(m.instance.can('history.undo')).toBe(false);
 	});
 });
 
@@ -156,7 +156,7 @@ describe('a fold in reading mode', () => {
 		m.props.presentationMode = 'source';
 		await m.settle();
 		expect([ctx().closed, bodyMounted(m)]).toEqual([true, false]);
-		expect(m.instance.canRunCommand('history.undo')).toBe(false);
+		expect(m.instance.can('history.undo')).toBe(false);
 	});
 });
 
@@ -178,11 +178,11 @@ describe('a fold with no title row', () => {
 describe('a reveal into a folded body', () => {
 	it('opens the fold as one undo step', async () => {
 		const { m, ctx } = await mounted(AROUND(FOLD_SAMPLE));
-		await m.instance.getRects().navigateTo([1, 1], 2);
+		await m.instance.__test.getEditorRects().navigateTo([1, 1], 2);
 		await m.settle();
 		expect(m.source()).toBe(AROUND(OPEN));
 		expect(ctx().closed).toBe(false);
-		m.instance.runCommand('history.undo');
+		m.instance.run('history.undo');
 		await m.settle();
 		expect(m.source()).toBe(AROUND(FOLD_SAMPLE));
 	});
@@ -239,7 +239,7 @@ describe('a colon type that folds by its name', () => {
 		await m.settle();
 		expect(m.source()).toBe(AROUND(SHOWN));
 		expect([ctx().closed, bodyMounted(m)]).toEqual([false, true]);
-		m.instance.runCommand('history.undo');
+		m.instance.run('history.undo');
 		await m.settle();
 		expect(m.source()).toBe(AROUND(SPOILER));
 	});
@@ -252,7 +252,7 @@ describe('a colon type that folds by its name', () => {
 		ctx().setClosed(true);
 		await m.settle();
 		expect(m.source()).toBe(AROUND(SPOILER));
-		expect(m.instance.getSelection()?.focus).toEqual({
+		expect(m.instance.__test.getPathSelection()?.focus).toEqual({
 			path: [1, 0],
 			offset: ':::spoiler '.length
 		});
@@ -266,12 +266,15 @@ describe('a colon type that folds by its name', () => {
 		placeCaret(surfaceAt(m, [1, 0]), at.length);
 		ctx().setClosed(closed);
 		await m.settle();
-		expect(m.instance.getSelection()?.focus).toEqual({ path: [1, 0], offset: to.length });
+		expect(m.instance.__test.getPathSelection()?.focus).toEqual({
+			path: [1, 0],
+			offset: to.length
+		});
 	});
 
 	it('opens on a reveal into its folded body', async () => {
 		const { m, ctx } = await mountedSpoiler(AROUND(SPOILER));
-		await m.instance.getRects().navigateTo([1, 1], 2);
+		await m.instance.__test.getEditorRects().navigateTo([1, 1], 2);
 		await m.settle();
 		expect(m.source()).toBe(AROUND(SHOWN));
 		expect(ctx().closed).toBe(false);
@@ -288,6 +291,6 @@ describe('a colon type that folds by its name', () => {
 		expect(m.source()).toBe(AROUND(SPOILER));
 		expect(errors).toHaveLength(1);
 		expect(takeDevWarns().map((w) => w.tag)).toEqual(['invariant:metadata-without-rebuild']);
-		expect(m.instance.canRunCommand('history.undo')).toBe(false);
+		expect(m.instance.can('history.undo')).toBe(false);
 	});
 });

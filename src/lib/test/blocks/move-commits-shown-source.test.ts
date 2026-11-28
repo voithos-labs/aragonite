@@ -12,7 +12,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
 import { latex } from '#packages/latex/src/index.js';
-import { parrotPlugin } from '#packages/parrot/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
 import { markerLeaf } from '../plugins/fixtures/marker-leaf';
 import { svelteBlockView } from '#lib/svelte.js';
 import RevealLeafBlock from './fixtures/RevealLeafBlock.svelte';
@@ -45,7 +45,7 @@ async function move(
 	via: 'host' | 'key',
 	key: KeyboardEventInit
 ) {
-	if (via === 'host') mounted.instance.runCommand('block.moveDown');
+	if (via === 'host') mounted.instance.run('block.moveDown');
 	else await pressKey(surface, key);
 	await mounted.settle();
 	await mounted.settle();
@@ -82,7 +82,7 @@ describe('a move from a plugin leaf showing its source', () => {
 			await move(mounted, source, via, { key: 'ArrowDown', altKey: true });
 
 			expect(mounted.source()).toBe('next\n\n$$\nnew\n$$\n');
-			mounted.instance.runCommand('history.undo');
+			mounted.instance.run('history.undo');
 			await mounted.settle();
 			expect(mounted.source()).toBe('$$\nnew\n$$\n\nnext\n');
 		});
@@ -96,7 +96,7 @@ describe('a move from a plugin leaf showing its source', () => {
 	const LEAVES = [
 		{
 			name: 'the parrot',
-			plugins: () => [parrotPlugin()],
+			plugins: () => [parrot],
 			raw: '%%parrot old',
 			edited: '%%parrot new',
 			sourceSelector: '.parrot-source'

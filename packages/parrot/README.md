@@ -21,9 +21,9 @@ Btw, the plugin's version should match the editor's version.
 ## Use it
 
 ```ts
-import { parrotPlugin } from '@voithos-labs/aragonite-parrot';
+import { parrot } from '@voithos-labs/aragonite-parrot';
 
-const plugins = [parrotPlugin()];
+const plugins = [parrot];
 ```
 
 Hand `plugins` to the editor. No options. Not much else to it:

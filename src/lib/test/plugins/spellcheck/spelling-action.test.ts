@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installPluginList } from '#lib/schema/plugin-unit.js';
 import type { ActionRow, Captured, Draft, Editor, SelectionAction } from '#lib/plugin.js';
-import { spellcheckPlugin, type SpellcheckOptions } from '#packages/spellcheck/src/index.js';
+import { spellcheck, type SpellcheckOptions } from '#packages/spellcheck/src/index.js';
 import type { Dictionary } from '#packages/spellcheck/src/dictionary.js';
 import {
 	destroyMountedEditors,
@@ -27,7 +27,7 @@ function dictionary(over: Partial<Dictionary> = {}): Dictionary {
 
 /** The plugin's one action, read the way an editor reads its list. */
 function spellingAction(options: Partial<SpellcheckOptions> = {}): SelectionAction {
-	const plugin = spellcheckPlugin({
+	const plugin = spellcheck({
 		dictionary: dictionary(),
 		...options
 	});
