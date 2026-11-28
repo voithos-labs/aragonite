@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // Miss-analysis: the reparsing checks only ran with every plugin active, where any grammar agrees.
 import { describe, expect, it, beforeEach } from 'vitest';
-import { installPlugins } from '#lib/schema/plugin-install.js';
-import { FOOTNOTE_REF_KIND, registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
-import { MATH_INLINE, registeredMath } from '#lib/test/harness/registered-math.js';
+import { REFERENCE as FOOTNOTE_REF_KIND } from '#lib/test/support/footnotes-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { MATH_INLINE } from '#lib/test/support/latex-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 import { parseInline } from '#lib/core/inline/index.js';
 import { screenVisibility } from '#lib/core/inline/visibility.js';
 import { canWrapRangeAsLink } from '#lib/core/inline/link-source-bytes.js';
@@ -12,10 +13,11 @@ import { hiddenEdges } from '#lib/components/blocks/text/edge-seat.js';
 import { resolveEdgeDeletion } from '#lib/components/blocks/text/construct-edge-delete.js';
 import { makeBlockNode } from '#lib/core/nodes.js';
 import { grammarListing } from './grammar-listing';
+import { fixtureGrammar, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { fixtureReading, topLevelStore } from '#lib/test/harness/fixture-grammar.js';
 
 beforeEach(() => {
-	installPlugins([registeredMath(), registeredFootnotes()]);
+	useFixturePlugins([latex, footnotes]);
 });
 
 /** An editor that lists neither latex nor footnotes, so it draws `$x$` and `[^note]` as text. */
@@ -23,10 +25,12 @@ const withoutEither = () => grammarListing([]);
 const LIVE = screenVisibility('live', { chromePaints: false });
 const inlinesOf = (raw: string) => parseInline(raw, 0, raw.length, undefined, withoutEither());
 
-// Without the installs every editor draws `$x$` and `[^note]` as text, and the cases below pass.
-describe('the installed plugins read their syntax', () => {
+// Without the listing every editor draws `$x$` and `[^note]` as text, and the cases below pass.
+describe('the listed plugins read their syntax', () => {
 	it('parses `$x$` and `[^note]` as their constructs where every plugin is listed', () => {
-		const kinds = parseInline('a $x$ [^note]', 0, 13).map((node) => node.kind);
+		const kinds = parseInline('a $x$ [^note]', 0, 13, undefined, fixtureGrammar).map(
+			(node) => node.kind
+		);
 		expect(kinds).toEqual(expect.arrayContaining([MATH_INLINE, FOOTNOTE_REF_KIND]));
 	});
 });

@@ -1,35 +1,32 @@
 // @vitest-environment jsdom
 // Miss-analysis: the url-extent rows ran with no plugin installed, and the plugin fuzz drew no url.
-import { beforeEach, describe, expect, it } from 'vitest';
-import { installPlugins } from '#lib/schema/plugin-install.js';
+import { describe, expect, it } from 'vitest';
 import { parseInline } from '#lib/core/inline/index.js';
-import { grammar } from '#lib/plugin.js';
-import { registeredMath } from '#lib/test/harness/registered-math.js';
-import { registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
+import { grammar, type PluginList } from '#lib/plugin.js';
+import { listGrammar } from '#lib/schema/own-syntax.js';
 import { emoji } from '#packages/emoji/src/index.js';
-import { grammarListing } from './grammar-listing';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
+import { REFERENCE } from '#lib/test/support/footnotes-grammar.js';
+import { MATH_INLINE } from '#lib/test/support/latex-grammar.js';
 
-beforeEach(() => {
-	installPlugins([registeredMath(), registeredFootnotes()]);
-});
+const ALL = [latex, footnotes];
 
-const ALL = ['latex', 'footnotes'];
+const listing = (plugins: PluginList) =>
+	listGrammar(plugins, ({ cause }) => {
+		throw cause;
+	}).grammar;
 
-const read = (raw: string, names: string[]) =>
-	parseInline(raw, 0, raw.length, undefined, grammarListing(names)).map((node) => ({
+const read = (raw: string, plugins: PluginList) =>
+	parseInline(raw, 0, raw.length, undefined, listing(plugins)).map((node) => ({
 		kind: node.kind,
 		bytes: raw.slice(node.start, node.end)
 	}));
 
 describe('a bare url ends where plugin syntax the editor reads starts', () => {
 	it.each([
-		['math', 'see https://a.co/?q=$x$ y', 'https://a.co/?q=', 'math'],
-		[
-			'a footnote reference',
-			'Visit https://example.com[^1] now',
-			'https://example.com',
-			'footnote-ref'
-		]
+		['math', 'see https://a.co/?q=$x$ y', 'https://a.co/?q=', MATH_INLINE],
+		['a footnote reference', 'Visit https://example.com[^1] now', 'https://example.com', REFERENCE]
 	])('%s', (_name, raw, url, kind) => {
 		const nodes = read(raw, ALL);
 		expect(nodes[1]).toEqual({ kind: 'autolink', bytes: url });

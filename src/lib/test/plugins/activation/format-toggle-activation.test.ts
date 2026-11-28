@@ -1,17 +1,22 @@
 // @vitest-environment jsdom
 // Miss-analysis: no toggle test ran over latex or footnote syntax in an editor drawing it as text.
 import { describe, expect, it, beforeEach } from 'vitest';
-import { installPlugins } from '#lib/schema/plugin-install.js';
-import { FOOTNOTE_REF_KIND, registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
-import { MATH_INLINE, registeredMath } from '#lib/test/harness/registered-math.js';
+import { REFERENCE as FOOTNOTE_REF_KIND } from '#lib/test/support/footnotes-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { MATH_INLINE } from '#lib/test/support/latex-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 import { parseInline } from '#lib/core/inline/index.js';
 import { toggleInlineFormat } from '#lib/core/inline/format-toggle.js';
 import type { InlineMarkKind } from '#lib/schema/inline-construct-policy.js';
 import { grammarListing } from './grammar-listing';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import {
+	fixtureGrammar,
+	fixtureReading,
+	useFixturePlugins
+} from '#lib/test/harness/fixture-grammar.js';
 
 beforeEach(() => {
-	installPlugins([registeredMath(), registeredFootnotes()]);
+	useFixturePlugins([latex, footnotes]);
 });
 
 /** The bytes a toggle writes in an editor that lists neither latex nor footnotes. */
@@ -29,10 +34,12 @@ function toggledWithoutEither(
 	);
 }
 
-// Without the installs every editor draws `$x$` and `[^note]` as text, and the cases below pass.
-describe('the installed plugins read their syntax', () => {
+// Without the listing every editor draws `$x$` and `[^note]` as text, and the cases below pass.
+describe('the listed plugins read their syntax', () => {
 	it('parses `$x$` and `[^note]` as their constructs where every plugin is listed', () => {
-		const kinds = parseInline('a $x$ [^note]', 0, 13).map((node) => node.kind);
+		const kinds = parseInline('a $x$ [^note]', 0, 13, undefined, fixtureGrammar).map(
+			(node) => node.kind
+		);
 		expect(kinds).toEqual(expect.arrayContaining([MATH_INLINE, FOOTNOTE_REF_KIND]));
 	});
 });
