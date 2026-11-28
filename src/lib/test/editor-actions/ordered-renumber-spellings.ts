@@ -1,8 +1,8 @@
 // The list spellings the renumber rule is checked over, and the expected result written out: the
 // items above the edit keep the author's numbers, and from it on each takes the start or the number
 // above plus the step, 0 when the first two numbers match.
-import { parse } from '#lib/core/parser.js';
 import type { CstNode } from '#lib/core/nodes.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 export const SPELLINGS = [
 	'1. 1. 1. 1.',

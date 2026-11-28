@@ -1,7 +1,7 @@
 import { describe, test } from 'vitest';
 import { BENCH_TIMEOUT } from './fixtures/bench-timeout';
-import { parse } from '../../core/parser';
 import { FIXTURE_SHAPES, generateFixture } from './fixtures/generate';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 const SIZES: Array<[label: string, bytes: number, opts: { iterations?: number; time?: number }]> = [
 	['100KB', 100_000, { iterations: 10 }],

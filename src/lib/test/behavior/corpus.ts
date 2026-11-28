@@ -4,7 +4,6 @@
 
 import { createHash } from 'node:crypto';
 import type { CstNode } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { details } from '#packages/details/src/index.js';
@@ -15,6 +14,7 @@ import { toc } from '#packages/toc/src/index.js';
 import { MULTI_SEEDS } from '#lib/e2e/simulation/multi-seeds.js';
 import SHOWCASE_DOCUMENT from '../../../../examples/showcase/showcase-content.md?raw';
 import { CHANGELOG_FAMILIES } from '../../../routes/changelog/changelog-content';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** The bundled plugins that add syntax and render without a network or a canvas; a suite reading
  *  without an editor takes their grammar from `syntaxGrammar` (`../support/syntax-grammar`). */

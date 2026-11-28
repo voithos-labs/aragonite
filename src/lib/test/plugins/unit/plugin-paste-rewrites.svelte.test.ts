@@ -5,11 +5,10 @@
 // Miss-analysis: paste rewrites were process-wide text transforms, and no row read a pasted block the
 // way a plugin reads it.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { builtin, definePlugin, type EditorPlugin } from '#lib/plugin.js';
+import { builtin, definePlugin, type PluginList } from '#lib/plugin.js';
 import { container } from '#lib/components/block-makers/container.js';
 import { blockRewrite, type BlockRewrite } from '#lib/schema/paste-rewrite.js';
 import { OWN_CLIPBOARD_TYPE } from '#lib/browser/clipboard.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import type { Block } from '#lib/schema/doc-view.js';
 import type { PluginError } from '#lib/schema/plugin-unit.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
@@ -28,6 +27,7 @@ import {
 	perfSnapshot,
 	resetPerfInstruments
 } from '#lib/perf/instruments.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 beforeEach(installLayoutStubs);
 afterEach(async () => {
@@ -78,7 +78,7 @@ function makeAlerts(into: (block: Block<AlertData>) => string | null, ofParagrap
 async function mounted(
 	into: (block: Block<AlertData>) => string | null,
 	source = 'intro\n\nafter\n',
-	{ ofParagraphs = false, beside = [] as EditorPlugin[] } = {}
+	{ ofParagraphs = false, beside = [] as PluginList[number][] } = {}
 ) {
 	const errors: PluginError[] = [];
 	const alerts = makeAlerts(into, ofParagraphs);
@@ -399,7 +399,9 @@ describe('a paste rewrite is never asked', () => {
 
 	it("about blocks pasted in a callout's title, which takes them as its one line of text", async () => {
 		const doc = ':::note Title\nbody\n:::\n';
-		const { editor, read } = await mounted(again, doc, { beside: [registeredAdmonitions()] });
+		const { editor, read } = await mounted(again, doc, {
+			beside: [admonitions]
+		});
 		const title = surfaceAt(editor, [0, 0]);
 		placeCaret(title, ':::note Ti'.length);
 		await pasteOn(editor, title, CLIP);

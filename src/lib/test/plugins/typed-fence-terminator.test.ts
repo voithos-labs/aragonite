@@ -1,13 +1,17 @@
+import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
-import { registerMathFence, MATH_FENCE } from '#lib/test/harness/registered-math.js';
 import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 // A fence a plugin opener takes needs the same terminator the built-in one does. Both bundled
 // fence kinds are here because they read an unterminated fence oppositely (mermaid takes it,
@@ -17,13 +21,13 @@ import { testView } from '#lib/test/harness/test-view.js';
 describe('a typed plugin fence closes over an empty body (GH #180)', () => {
 	beforeEach(() => {
 		registerMermaidKind(testView());
-		registerMathFence(testView());
+		useFixturePlugins([latex]);
 	});
 
 	it('```mermaid leaves one diagram and the neighbours standing', () => {
 		const doc = parse('x\n\nalpha beta\n\ngamma delta\n');
 
-		updateNodeContent(doc, 0, '```mermaid\n', defaultGrammarView, createSharingState());
+		updateNodeContent(doc, 0, '```mermaid\n', fixtureGrammar, createSharingState());
 
 		expect(doc.children.map((c) => [c.kind, c.raw])).toEqual([
 			[MERMAID, '```mermaid\n```\n'],
@@ -37,7 +41,7 @@ describe('a typed plugin fence closes over an empty body (GH #180)', () => {
 	it('```mermaid holds against a tight follower', () => {
 		const doc = parse('# h\ntail\n');
 
-		updateNodeContent(doc, 0, '```mermaid\n', defaultGrammarView, createSharingState());
+		updateNodeContent(doc, 0, '```mermaid\n', fixtureGrammar, createSharingState());
 
 		expect(doc.children.map((c) => [c.kind, c.raw])).toEqual([
 			[MERMAID, '```mermaid\n```\n'],
@@ -51,10 +55,10 @@ describe('a typed plugin fence closes over an empty body (GH #180)', () => {
 	it('```math becomes a math fence rather than swallowing the rest', () => {
 		const doc = parse('x\n\nalpha beta\n\ngamma delta\n');
 
-		updateNodeContent(doc, 0, '```math\n', defaultGrammarView, createSharingState());
+		updateNodeContent(doc, 0, '```math\n', fixtureGrammar, createSharingState());
 
 		expect(doc.children.map((c) => [c.kind, c.raw])).toEqual([
-			[MATH_FENCE, '```math\n```\n'],
+			[MATH_BLOCK, '```math\n```\n'],
 			['paragraph', 'alpha beta\n'],
 			['paragraph', 'gamma delta\n']
 		]);
@@ -64,10 +68,10 @@ describe('a typed plugin fence closes over an empty body (GH #180)', () => {
 	it('```math holds against a tight follower', () => {
 		const doc = parse('# h\ntail\n');
 
-		updateNodeContent(doc, 0, '```math\n', defaultGrammarView, createSharingState());
+		updateNodeContent(doc, 0, '```math\n', fixtureGrammar, createSharingState());
 
 		expect(doc.children.map((c) => [c.kind, c.raw])).toEqual([
-			[MATH_FENCE, '```math\n```\n'],
+			[MATH_BLOCK, '```math\n```\n'],
 			['paragraph', 'tail\n']
 		]);
 		expect(describeConvergence(doc)).toBeNull();

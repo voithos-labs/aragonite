@@ -5,7 +5,6 @@
 import { defaultCheckContext } from '#lib/testing/check-context.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { documentLineEnding } from '#lib/core/lines.js';
-import { parse } from '#lib/core/parser.js';
 import { createContainerEditActions } from '#lib/editor-actions/container-edit.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createListContext } from '#lib/editor-actions/list-context.js';
@@ -26,6 +25,7 @@ import {
 import { mountBlockListState } from '#lib/testing/headless-block-list.svelte.js';
 import { assertParseConverged } from '#lib/testing/parse-convergence.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** A table column op addresses cells by (rowIdx, colIdx) and emits the table's own path; the
  *  leading paragraph keeps the table off index 0, so a global index would differ. */

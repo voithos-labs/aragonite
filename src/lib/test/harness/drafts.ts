@@ -5,10 +5,9 @@ import {
 	createDocumentStamps,
 	type DocumentStamps
 } from '#lib/editor-actions/commit/document-stamp.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { DocumentView } from '#lib/core/node-views.js';
-import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { fixtureGrammar, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import type { TopHarness } from './editor-actions';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 

@@ -4,14 +4,9 @@
 // so no row drove a route that splices blocks (a drop, a split, a merge, a range delete, a move).
 // Miss-analysis: no row wrote through the byte splice, the commit a draft and the range edits use.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
 import type { Document } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
-import { registeredMath } from '#lib/test/harness/registered-math.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { registeredDetails } from '#lib/test/harness/registered-details.js';
 import { createReorderAction } from '#lib/editor-actions/reorder-action.js';
 import { makeTopHarness, type TopHarness } from '#lib/test/harness/editor-actions.js';
 import { draftRegistryOver } from '#lib/test/harness/drafts.js';
@@ -22,9 +17,13 @@ import { checkSplicedOpenersClosed } from '#lib/tree-operations/written-openers.
 import { checkSplicedChangesClosed } from '#lib/tree-operations/spliced-openers.js';
 import { spliceReading } from '#lib/tree-operations/byte-splice.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 
 beforeEach(() => {
-	installPlugins([registeredMath(), registeredAdmonitions(), registeredDetails()]);
+	useFixturePlugins([latex, admonitions, details]);
 });
 
 /** Each opener, the block below it, the closer it gets, and a cut whose two halves open nothing. */

@@ -12,9 +12,8 @@ import {
 	fencedBlock,
 	lineBlock,
 	pasteRewrite,
-	type EditorPlugin
+	type PluginList
 } from '#lib/plugin.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
 import {
 	destroyMountedEditors,
@@ -23,6 +22,7 @@ import {
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 beforeEach(installLayoutStubs);
 afterEach(async () => {
@@ -55,7 +55,7 @@ function rewriting() {
 			]
 		})
 	});
-	return { plugin: plugin as unknown as EditorPlugin, asked };
+	return { plugin: plugin as unknown as PluginList[number], asked };
 }
 
 const literalLeaves = definePlugin({
@@ -80,9 +80,9 @@ const literalLeaves = definePlugin({
 			})
 		]
 	})
-}) as unknown as EditorPlugin;
+}) as unknown as PluginList[number];
 
-async function mounted(source: string, plugins: EditorPlugin[]) {
+async function mounted(source: string, plugins: PluginList[number][]) {
 	const editor = mountEditor({ source, plugins: [literalLeaves, ...plugins] });
 	await editor.settle();
 	return editor;
@@ -223,7 +223,7 @@ describe('a paste at a link definition', () => {
 describe('a paste into a title row', () => {
 	it('is read by a whole-paste rewrite, as inline Markdown', async () => {
 		const { plugin, asked } = rewriting();
-		const editor = await mounted(':::note Title\nbody\n:::\n', [registeredAdmonitions(), plugin]);
+		const editor = await mounted(':::note Title\nbody\n:::\n', [admonitions, plugin]);
 		const title = surfaceAt(editor, [0, 0]);
 		placeCaret(title, ':::note Title'.length);
 		title.dispatchEvent(pasteEvent(' one!!'));

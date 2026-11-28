@@ -3,8 +3,6 @@
 // Miss-analysis: no reader of a wait was asked about a container's own children, so a `:::` opener
 // row answered "waiting" above every block in its body and hid the opener typed under it.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { installPlugins } from '#lib';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import {
 	closedWaitsOf,
 	unfinishedReadings,
@@ -12,7 +10,6 @@ import {
 	waitingAboveThrough,
 	waitingInto
 } from '#lib/schema/block-openers.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { DIRECTIVE_OPENER_LINE } from '#lib/core/directive/container-shape.js';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
 import {
@@ -25,13 +22,16 @@ import {
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 const ROW = DIRECTIVE_OPENER_LINE as AnyBlockKind;
 const block = (raw: string, kind: AnyBlockKind = 'paragraph') => ({ raw, leadingTrivia: '', kind });
-const readings = () => unfinishedReadings(defaultGrammarView);
-const admonitions = registeredAdmonitions();
+const readings = () => unfinishedReadings(fixtureGrammar);
 
-beforeEach(() => installPlugins([admonitions]));
+beforeEach(() => {
+	useFixturePlugins([admonitions]);
+});
 
 describe('the readers of a wait pass over a title row', () => {
 	it('a typed closer finishes the opener under the row, not the row', () => {

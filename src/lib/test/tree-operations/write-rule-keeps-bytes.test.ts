@@ -4,22 +4,25 @@
 // check compared what a rule kept against what the write left alone.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
-import { parse } from '#lib/core/parser.js';
 import type { Document } from '#lib/core/nodes.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { legalizeWrite, updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
-import { registerMathBlock } from '#lib/test/harness/registered-math.js';
 import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { expectParseConverged } from '#lib/test/harness/parse-converged.js';
 import { makeSearchReplace, scanCompiled } from '#lib/test/harness/search-replace.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 beforeEach(() => {
-	registerMathBlock(testView());
+	useFixturePlugins([latex]);
 	registerMermaidKind(testView());
 });
 
@@ -29,7 +32,7 @@ const KINDS: Array<{ kind: string; raw: string; cut: number; query: string; skip
 	// A replace into a block drawn as a picture of its source applies only when the kind survives it.
 	{ kind: 'mathFence', raw: '```math\nx\n```\n', cut: 1, query: '```math', skip: 'a replace' },
 	{ kind: 'mermaid', raw: '```mermaid\nA\n```\n', cut: 1, query: '```mermaid', skip: 'a replace' },
-	{ kind: 'mathBlock', raw: '$$\nx\n$$\n', cut: 1, query: '$$\nx', skip: 'a replace' }
+	{ kind: 'latex/block', raw: '$$\nx\n$$\n', cut: 1, query: '$$\nx', skip: 'a replace' }
 ];
 
 const sourceOf = (raw: string) => `para\n\n${raw}\nafter\n`;
@@ -42,7 +45,7 @@ const ROUTES: Array<[string, Route, (raw: string, cut: number) => string]> = [
 		(source, { raw, cut }) => {
 			const { deps } = makeEditorActionsDeps(source);
 			const typing = createUndoController(deps);
-			const write = legalizeWrite(deps.doc, 1, raw.slice(cut), 'authored', defaultGrammarView);
+			const write = legalizeWrite(deps.doc, 1, raw.slice(cut), 'authored', fixtureGrammar);
 			typing.typeLeaf(docPathFrom([1]), write, 0);
 			return deps.doc;
 		},
@@ -52,7 +55,7 @@ const ROUTES: Array<[string, Route, (raw: string, cut: number) => string]> = [
 		'a write no commit follows',
 		(source, { raw, cut }) => {
 			const doc = parse(source);
-			updateNodeContent(doc, 1, raw.slice(cut), defaultGrammarView, createSharingState());
+			updateNodeContent(doc, 1, raw.slice(cut), fixtureGrammar, createSharingState());
 			return doc;
 		},
 		(raw, cut) => sourceOf(raw.slice(cut))

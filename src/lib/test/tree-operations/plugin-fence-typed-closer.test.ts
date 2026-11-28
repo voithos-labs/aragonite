@@ -4,23 +4,19 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { serialize } from '#lib';
 import { resetPluginPlatformForTests } from '#lib/testing.js';
-import {
-	registerMathBlock,
-	registerMathFence,
-	MATH_BLOCK,
-	MATH_FENCE
-} from '#lib/test/harness/registered-math.js';
 import { makeContainerHarness, makeTopHarness } from '#lib/test/harness/editor-actions.js';
-import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
+import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
 
 beforeEach(() => {
-	registerMathFence(testView());
+	useFixturePlugins([latex]);
 });
 
 describe('typing a closer-shaped line into a math fence', () => {
 	it('grows both fence runs and keeps one block', async () => {
 		const h = makeTopHarness('```math\nx\n```\n\npara\n');
-		expect(h.deps.doc.children[0].kind).toBe(MATH_FENCE);
+		expect(h.deps.doc.children[0].kind).toBe(MATH_BLOCK);
 
 		await h.actions.updateBlockContent(
 			0,
@@ -31,14 +27,14 @@ describe('typing a closer-shaped line into a math fence', () => {
 			14
 		);
 
-		expect(h.deps.doc.children.map((c) => c.kind)).toEqual([MATH_FENCE, 'paragraph']);
+		expect(h.deps.doc.children.map((c) => c.kind)).toEqual([MATH_BLOCK, 'paragraph']);
 		expect(serialize(h.deps.doc)).toBe('````math\nx\n```\ny\n````\n\npara\n');
 	});
 
 	// The quote's keystroke takes the write path a container shares with the top level.
 	it('does the same inside a quote', async () => {
 		const h = makeContainerHarness('> ```math\n> x\n> ```\n>\n> para\n', [0]);
-		expect(h.getNode().children![0].kind).toBe(MATH_FENCE);
+		expect(h.getNode().children![0].kind).toBe(MATH_BLOCK);
 
 		await h.bundle.blockEdit.updateBlockContent(
 			0,
@@ -49,7 +45,7 @@ describe('typing a closer-shaped line into a math fence', () => {
 			14
 		);
 
-		expect(h.getNode().children!.map((c) => c.kind)).toEqual([MATH_FENCE, 'paragraph']);
+		expect(h.getNode().children!.map((c) => c.kind)).toEqual([MATH_BLOCK, 'paragraph']);
 		expect(serialize(h.deps.doc)).toBe('> ````math\n> x\n> ```\n> y\n> ````\n>\n> para\n');
 	});
 });
@@ -58,7 +54,7 @@ describe('typing a closer-shaped line into a math fence', () => {
 describe('a $$ source committed without its closer', () => {
 	it('gets the closer back', async () => {
 		resetPluginPlatformForTests();
-		registerMathBlock(testView());
+		useFixturePlugins([latex]);
 		const h = makeTopHarness('$$\nx\n$$\n');
 		expect(h.deps.doc.children[0].kind).toBe(MATH_BLOCK);
 

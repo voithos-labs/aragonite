@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import type { CstNode, Document } from '../../../core/nodes';
-import { parse } from '../../../core/parser';
 import { arbGfmDoc, arbIndentedGfmDoc } from './gfm';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /**
  * Parsed `Document` trees for suites that mutate or traverse a tree. Both source generators feed

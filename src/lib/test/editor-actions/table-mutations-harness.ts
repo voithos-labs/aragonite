@@ -3,7 +3,6 @@
 // windowing leaves a mounted slice.
 
 import { vi } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { createTableMutationsContext } from '#lib/editor-actions/table-context.js';
 import { createContainerEditActions } from '#lib/editor-actions/container-edit.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
@@ -14,6 +13,7 @@ import {
 	mountEveryBlock
 } from '#lib/test/harness/editor-actions.js';
 import type { EditEvent } from '#lib/editor-events.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 export function makeTableMutations(
 	source: string,

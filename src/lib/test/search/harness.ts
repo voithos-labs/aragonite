@@ -4,12 +4,12 @@
  * comes in as an option.
  */
 
-import { parse } from '../../core/parser';
 import { createDecorationEngine } from '../../decorations/decoration-state.svelte';
 import { createSearchState } from '../../search/search-state.svelte';
 import type { RegexExecutor } from '../../search/regex-executor';
 import type { Match } from '../../search/document-scan';
 import type { Document } from '../../core/nodes';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 export interface ReplaceStub {
 	replaceOne(m: Match, text: string): Promise<number>;

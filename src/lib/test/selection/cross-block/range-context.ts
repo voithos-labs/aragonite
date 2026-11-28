@@ -4,7 +4,6 @@
 import type { EditorActionsDeps, UndoController } from '#lib/editor-actions/deps.js';
 import type { CrossBlockMutationContext } from '#lib/selection/cross-block/range-replace.js';
 import type { Reading } from '#lib/schema/reading.js';
-import { parse } from '#lib/core/parser.js';
 import { createBlockEditActions } from '#lib/editor-actions/block-edit.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
@@ -12,7 +11,7 @@ import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js
 import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { makeEditorActionsDeps } from '../../harness/editor-actions';
-import { fixtureReading } from '../../harness/fixture-grammar';
+import { fixtureReading, parseFixture as parse } from '../../harness/fixture-grammar';
 import { commandContext } from '../../harness/command-context';
 import { freshBytes } from '../../harness/copied-text';
 

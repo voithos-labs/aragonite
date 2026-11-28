@@ -3,7 +3,6 @@
 
 import type { CstNode, InlineNode } from '#lib/core/nodes.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { getContentRange, parseInline } from '#lib/core/inline/index.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
@@ -25,6 +24,7 @@ import { rangeRows, rangesOf } from './range-driver';
 import { ISSUE_DOCUMENTS } from '../range-laws/shapes';
 import { textField, type Row } from './rows';
 import { syntaxGrammar } from '../support/syntax-grammar';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** Every key at every offset of every site of the small documents and the flush joins, and each
  *  flush join's blocks moved up and down. */

@@ -20,10 +20,9 @@ import {
 	markedChars,
 	type MarkedChar
 } from '#lib/test/harness/live-oracles.js';
-import { parse } from '#lib/core/parser.js';
 import { hiddenEdges } from '#lib/components/blocks/text/edge-seat.js';
 import { insertsExactly } from '#lib/components/blocks/text/screen-diff.js';
-import { fixtureReading, renderOptions } from '../harness/fixture-grammar';
+import { fixtureReading, renderOptions, parseFixture as parse } from '../harness/fixture-grammar';
 
 /** A prose leaf and the path that addresses it. */
 export interface ProseLeaf {

@@ -4,7 +4,7 @@
 // Miss-analysis: the twins compared cut, copy and paste facts only, so no row read gap edges or role.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
-import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
+import { definePlugin } from '#lib/schema/plugin-install.js';
 import { blockFacts } from '#lib/schema/block-facts.js';
 import { tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { fencedBlock } from '#lib/components/block-makers/fenced-block.js';
@@ -14,14 +14,15 @@ import {
 	installLayoutStubs,
 	mountEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { registeredMath } from '#lib/test/harness/registered-math.js';
 import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 beforeAll(() => installLayoutStubs());
 // Each test starts with the registries reset, so the hand-registered kinds go in again.
 beforeEach(() => {
-	installPlugins([registeredMath()]);
+	useFixturePlugins([latex]);
 	registerMermaidKind(testView());
 });
 afterEach(destroyMountedEditors);
@@ -45,7 +46,7 @@ const TWINS: { kind: string; twin: BlockType<unknown>; differs?: Partial<Facts> 
 		})
 	},
 	{
-		kind: 'mathBlock',
+		kind: 'latex/block',
 		twin: fencedBlock({
 			name: 'math',
 			label: 'Math block',

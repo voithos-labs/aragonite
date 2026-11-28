@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
 import { serialize } from '#lib/core/serializer.js';
 import { makeReorderContainer } from './reorder-harness';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
-import { registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 // An alert-style plugin container reorders its body children within itself. The hazard of
 // rebuilding it as a blockquote (which drops the `[!TYPE]` marker) is hidden in committed
@@ -11,7 +11,7 @@ import { registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
 // observable contract instead: reorder within, marker survives, tree converges.
 
 beforeEach(() => {
-	installPlugins([registeredAdmonitions(), registeredFootnotes()]);
+	useFixturePlugins([admonitions, footnotes]);
 });
 
 describe('reorder action: githubAlert body children reorder within', () => {

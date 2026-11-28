@@ -5,11 +5,12 @@ import { rangeSelectionOf } from '#lib/test/harness/undo-entry.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { makeSearchReplace, scanCompiled } from '#lib/test/harness/search-replace.js';
 import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
-import { registerMathBlock } from '#lib/test/harness/registered-math.js';
 import { testLeaf, testContainer } from '#lib/test/harness/test-kinds.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import { grammarWithout } from '#lib/test/harness/grammar-without.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 // A minimal stand-in for search/document-scan.ts, which the container cases below use instead.
 function scanForLiteral(doc: Document, needle: string) {
@@ -263,7 +264,7 @@ describe('replace: a block drawn as a picture of its source keeps its kind', () 
 	// Miss-analysis: the decline keyed on a childless container and read only the top-level block,
 	// so a leaf drawn as a picture (math, toc, mermaid as a box) converted, nested or not.
 	beforeEach(() => {
-		registerMathBlock(testView());
+		useFixturePlugins([latex]);
 	});
 
 	it.each([
@@ -300,13 +301,13 @@ describe('replace: a block drawn as a picture of its source keeps its kind', () 
 
 		expect(await sr.replaceAll(scanCompiled(deps.doc, 'x'), 'y')).toBe(1);
 		expect(serialize(deps.doc)).toBe('```math\ny\n```\n');
-		expect(deps.doc.children[0].kind).toBe('mathFence');
+		expect(deps.doc.children[0].kind).toBe('latex/block');
 	});
 
 	it('leaves a code block free to become a formula', async () => {
 		const { deps, sr } = makeSearchReplace('```js\nx\n```\n');
 
 		expect(await sr.replaceAll(scanCompiled(deps.doc, 'js'), 'math')).toBe(1);
-		expect(deps.doc.children[0].kind).toBe('mathFence');
+		expect(deps.doc.children[0].kind).toBe('latex/block');
 	});
 });

@@ -4,13 +4,13 @@
 // leaves it to `title`.
 // Miss-analysis: every container row was a quote or a list, and neither has a title row.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import { details } from '#packages/details/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);
@@ -18,7 +18,7 @@ afterEach(destroyMountedEditors);
 const titled = [
 	{
 		name: 'an admonition',
-		plugin: registeredAdmonitions(),
+		plugin: admonitions,
 		source: ':::note My *title*\nbody *text*\n:::\n',
 		title: 'My *title*'
 	},
