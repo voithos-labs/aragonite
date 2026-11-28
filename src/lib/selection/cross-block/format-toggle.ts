@@ -29,8 +29,7 @@ import {
 	type HeadingLevelAt
 } from './format-range';
 import { headingLevelOf } from '../../tree-operations/heading-level';
-import { kindKeymap } from '../../schema/commands';
-import type { AnyCommandId } from '../../schema/command-id';
+import { kindKeymap, type CommandId } from '../../schema/commands';
 import type { AnyBlockKind } from '../../core/nodes';
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -72,7 +71,7 @@ export function createCrossBlockCommands(deps: CrossBlockCommandDeps): CrossBloc
 	};
 }
 
-const HEADING: AnyCommandId = 'heading.cycle';
+const HEADING: CommandId = 'heading.cycle';
 
 /** A kind whose keymap binds the heading command at all: the blocks a toolbar's level reaches. */
 const takesHeading = (kind: AnyBlockKind): boolean =>
