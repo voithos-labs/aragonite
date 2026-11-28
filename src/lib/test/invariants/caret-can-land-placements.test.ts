@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { Component } from 'svelte';
 import type { BlockComponent, BlockComponentExports, BlockComponentProps } from '#lib/plugin.js';
-import { definePlugin, OPENER_PRIORITIES, type EditorPlugin } from '#lib/plugin.js';
+import { OPENER_PRIORITIES } from '#lib/plugin.js';
 import { svelteBlockView } from '#lib/svelte.js';
 import { headless } from '#lib/testing.js';
 import { mountEditor, type MountedEditor } from '#lib/test/harness/mount-editor.svelte.js';
@@ -20,39 +20,36 @@ const PLAIN_MARKER = '@@plain';
 const REVEAL_MARKER = '@@reveal';
 const INERT_MARKER = '@@inert';
 
-/** A plugin whose kind is one whole line spelled `marker`, the smallest kind an opener can make. */
-function markerLinePlugin<P extends Partial<BlockComponentProps> & Record<string, unknown>>(
+/** Registers, when called, a test kind that is one whole line spelled `marker`, the smallest kind
+ *  an opener can make. */
+function markerLineKind<P extends Partial<BlockComponentProps> & Record<string, unknown>>(
 	kind: string,
 	marker: string,
 	component: Component<P, BlockComponentExports>
-): EditorPlugin {
-	return definePlugin({
-		name: kind,
-		setup: () => {
-			testLeaf(kind, (declared) => ({
-				opener: {
-					priority: OPENER_PRIORITIES.thematicBreak - 5,
-					interruptsParagraph: false,
-					tryOpen: (ctx) =>
-						ctx.lines[ctx.index].text === marker
-							? {
-									node: {
-										kind: declared,
-										raw: ctx.lines[ctx.index].raw,
-										leadingTrivia: ctx.leadingTrivia
-									},
-									consumed: 1
-								}
-							: null
-				},
-				view: svelteBlockView(component)
-			}));
-		}
-	});
+): () => void {
+	return () =>
+		void testLeaf(kind, (declared) => ({
+			opener: {
+				priority: OPENER_PRIORITIES.thematicBreak - 5,
+				interruptsParagraph: false,
+				tryOpen: (ctx) =>
+					ctx.lines[ctx.index].text === marker
+						? {
+								node: {
+									kind: declared,
+									raw: ctx.lines[ctx.index].raw,
+									leadingTrivia: ctx.leadingTrivia
+								},
+								consumed: 1
+							}
+						: null
+			},
+			view: svelteBlockView(component)
+		}));
 }
 
-/** The plugin whose own `parkCaret` is the bypass under test, in both editable modes. */
-const ROGUE_CARET_DOOR = markerLinePlugin('rogue-caret-door', ROGUE_MARKER, RogueCaretDoorBlock);
+/** The kind whose own `parkCaret` is the bypass under test, in both editable modes. */
+const ROGUE_CARET_DOOR = markerLineKind('rogue-caret-door', ROGUE_MARKER, RogueCaretDoorBlock);
 
 function blockComponentAt(mounted: MountedEditor, path: number[]): BlockComponent {
 	const probe = mounted.instance as unknown as {
@@ -75,12 +72,12 @@ let mounted: MountedEditor | null = null;
 
 async function mountWith(
 	marker: string,
-	plugin: EditorPlugin,
+	register: () => void,
 	presentationMode: 'live' | 'source'
 ) {
+	register();
 	mounted = mountEditor({
 		source: `${marker}\n`,
-		plugins: [plugin],
 		presentationMode,
 		// Windowing off, so the block under assertion stays mounted in a zero-height jsdom.
 		scrollMode: 'host'
@@ -125,7 +122,7 @@ describe('G1.33 fires from the focus boundary', () => {
 	it('does nothing for an inert surface, over chrome the rogue entry point fires on', async () => {
 		const editor = await mountWith(
 			INERT_MARKER,
-			markerLinePlugin('inert-caret-door', INERT_MARKER, InertSurfaceBlock),
+			markerLineKind('inert-caret-door', INERT_MARKER, InertSurfaceBlock),
 			'live'
 		);
 
@@ -140,7 +137,7 @@ describe('G1.33 fires from the focus boundary', () => {
 	it('fires when the shared editable factory puts the caret into a marker-only surface', async () => {
 		const editor = await mountWith(
 			PLAIN_MARKER,
-			markerLinePlugin('marker-source-plain', PLAIN_MARKER, MarkerSourcePlainBlock),
+			markerLineKind('marker-source-plain', PLAIN_MARKER, MarkerSourcePlainBlock),
 			'live'
 		);
 		expect(takeDevWarns(), 'a block nothing has focused traps no caret').toEqual([]);
@@ -158,7 +155,7 @@ describe('G1.33 fires from the focus boundary', () => {
 	it('fires when the render-primary reveal puts a caret in a marker-only source', async () => {
 		const editor = await mountWith(
 			REVEAL_MARKER,
-			markerLinePlugin('marker-source-reveal', REVEAL_MARKER, MarkerSourceRevealBlock),
+			markerLineKind('marker-source-reveal', REVEAL_MARKER, MarkerSourceRevealBlock),
 			'live'
 		);
 		expect(takeDevWarns(), 'the folded rendered view holds no caret').toEqual([]);

@@ -1,47 +1,51 @@
-// A one-line plugin leaf whose metadata is one flag its bytes spell (`%%!` tagged, `%%` not), with
-// `Mod+Shift+K` bound to the command that tags it by rewriting the bytes.
-
-import {
-	definePlugin,
-	registerBlockCommand,
-	setPluginMetadata,
-	type CstNode,
-	type EditorPlugin
-} from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
-import { testLeaf } from '#lib/test/harness/test-kinds.js';
-import PlainOneLineLeafBlock from './PlainOneLineLeafBlock.svelte';
-import RevealLeafBlock from './RevealLeafBlock.svelte';
+// A plugin value's one-line block on `%%` lines whose data is one flag its bytes spell (`%%!`
+// tagged, `%%` not), with `Mod+Shift+K` bound to the command that tags it by rewriting the bytes.
+// `text` writes each keystroke; `source` shows the text only while the caret is in it.
+import { command, definePlugin, lineBlock, type Block } from '#lib/plugin.js';
 
 export const TAG_KEY: KeyboardEventInit = { key: 'K', ctrlKey: true, shiftKey: true };
 
-/** The tag leaf in either editable-leaf mode: `plain` keeps its source mounted, `reveal` shows it
- *  only while focused. */
-export function tagLeafPlugin(mode: 'plain' | 'reveal' = 'plain'): EditorPlugin {
-	return definePlugin({
-		name: `tag-leaf-${mode}`,
-		setup: () => {
-			testLeaf(`tag-leaf-${mode}`, (kind) => {
-				const tag = registerBlockCommand(kind, 'tagLeaf.tag', (ctx) => {
-					if (ctx.node.raw.startsWith('%%!')) return false;
-					ctx.replaceRaw(`%%!${ctx.node.raw.slice(2)}`);
-					return true;
-				});
-				return {
-					opener: {
-						priority: 25,
-						interruptsParagraph: false,
-						tryOpen: (ctx) => {
-							if (!ctx.line.text.startsWith('%%')) return null;
-							const node: CstNode = { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw };
-							if (ctx.line.text.startsWith('%%!')) setPluginMetadata(node, { tagged: true });
-							return { node, consumed: 1 };
-						}
-					},
-					view: svelteBlockView(mode === 'plain' ? PlainOneLineLeafBlock : RevealLeafBlock),
-					keymap: [{ chord: 'Mod+Shift+K', command: tag }]
-				};
-			});
+/** The class on the leaf's text element, which a `source` leaf shows while the caret is in it. */
+export const TAG_SOURCE = 'tag-leaf-source';
+
+interface TagData {
+	tagged: boolean;
+}
+
+export function tagLeafPlugin(edit: 'text' | 'source' = 'text') {
+	const tag = command<Block<TagData>>({
+		id: 'tag',
+		title: 'Tag',
+		when: (_editor, block) => !block.data.tagged,
+		run(editor, block) {
+			void editor
+				.edit()
+				.replace({ from: block.from, to: block.from + 2 }, '%%!')
+				.commit();
 		}
+	});
+	const leaf = lineBlock<TagData>({
+		name: 'leaf',
+		label: 'Tag leaf',
+		match: (line) =>
+			line.startsWith('%%')
+				? { text: [0, line.length], data: { tagged: line.startsWith('%%!') } }
+				: null,
+		sample: '%% a leaf',
+		insert: { none: 'a test block type' },
+		chords: { 'Mod+Shift+K': tag },
+		edit,
+		draw(_block, ctx) {
+			ctx.source.classList.add(TAG_SOURCE);
+			const dom = document.createElement('div');
+			dom.append(ctx.source);
+			return { dom };
+		}
+	});
+	return definePlugin({
+		name: `tag-${edit}`,
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({ blocks: [leaf] })
 	});
 }

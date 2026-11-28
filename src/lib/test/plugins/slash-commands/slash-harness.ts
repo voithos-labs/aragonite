@@ -8,7 +8,7 @@ import { tick } from 'svelte';
 import { parse, type DocumentView } from '#lib';
 import { createEditorEvents, type EditEvent } from '#lib/editor-events.js';
 import { createInlineMenuState } from '#lib/inline-menu/inline-menu-state.svelte.js';
-import { insertRows } from '#lib/schema/insert-catalogue.js';
+import { insertRows, type InsertRow } from '#lib/schema/insert-catalogue.js';
 import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
 import { installPluginList, type Editor, type Plugin } from '#lib/schema/plugin-unit.js';
 import type { PickDraft } from '#lib/schema/caret-menu.js';
@@ -19,13 +19,15 @@ import { fixtureReading } from '../../harness/fixture-grammar';
 
 const typedEdit = (path: number[]): EditEvent => ({ op: 'input', path, timestamp: 0 }) as EditEvent;
 
-/** The slash plugin as an editor lists it; `onError` hears what the install reports. */
+/** The slash plugin as an editor lists it; `onError` hears what the install reports, and `rows`
+ *  are another plugin's insert rows, listed after the built-ins as the editor lists them. */
 export function slashHarness(
 	initial: string,
 	plugin: Plugin<SlashCommandsOptions> = slashCommands,
 	onError: (error: unknown) => void = (error) => {
 		throw error;
-	}
+	},
+	rows: readonly InsertRow[] = []
 ) {
 	let doc: DocumentView;
 	let caret = initial.length;
@@ -45,9 +47,8 @@ export function slashHarness(
 
 	const [unit] = installPluginList([plugin], ({ cause }) => onError(cause));
 	const editor = {
-		// The real rows, so a plugin a test installs lists its entries as in an editor.
 		get inserts() {
-			return insertRows(everyInstalledPlugin);
+			return [...insertRows(everyInstalledPlugin), ...rows];
 		},
 		run: (id: unknown, arg?: unknown) => (ran.push({ id, arg }), true)
 	} as unknown as Editor;

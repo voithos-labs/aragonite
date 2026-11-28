@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { tick } from 'svelte';
 import { parse } from '#lib/core/parser.js';
 import type { DocumentView } from '#lib/core/node-views.js';
@@ -7,27 +7,36 @@ import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { createInlineMenuState } from '#lib/inline-menu/inline-menu-state.svelte.js';
 import type { InlineMenuItem, InlineMenuSource } from '#lib/inline-menu/types.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
-import { declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
-import { registerInlineSyntax } from '#lib/plugin.js';
+import { definePlugin, inline } from '#lib/plugin.js';
+import { listGrammar } from '#lib/schema/own-syntax.js';
 import { fixtureReading } from '../harness/fixture-grammar';
-import { grammarListing } from '../plugins/activation/grammar-listing';
 import { idleDraftRegistry } from '../harness/drafts';
 
 // `%%…%%` takes its bytes ahead of any code span inside it, in an editor that lists the plugin.
 const masker = definePlugin({
 	name: 'masker',
-	setup() {
-		const kind = declarePluginInlineKind('masked');
-		registerInlineSyntax('%', (raw, pos, end) => {
-			const close = raw[pos + 1] === '%' ? raw.indexOf('%%', pos + 2) : -1;
-			return close >= 0 && close + 2 <= end ? { kind, start: pos, end: close + 2 } : null;
-		});
-	}
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		inlines: [
+			inline({
+				name: 'masked',
+				label: 'Masked',
+				prefix: '%%',
+				match: /%%[^%]*%%/,
+				read: () => ({}),
+				sample: '%%a%%',
+				class: 'masked'
+			})
+		]
+	})
 });
-beforeEach(() => installPlugins([definePlugin({ name: 'listed', setup() {} }), masker]));
 const MASKED = '%%a `b` c%%';
-const scopedLinkRef = fixtureReading({ grammar: grammarListing(['listed']) });
+const maskerListed = fixtureReading({
+	grammar: listGrammar([masker], ({ cause }) => {
+		throw cause;
+	}).grammar
+});
 const toR = (label: string) => (label === 'r#' ? { url: 'x' } : undefined);
 
 const item = (id: string, insert = id): InlineMenuItem => ({ id, label: id, insert });
@@ -303,8 +312,8 @@ describe('a typed trigger opens its source', () => {
 	it.each([
 		['a resolved reference link’s label', '[t][r]', 5, fixtureReading({ resolver: toR }), false],
 		['an unresolved reference link’s label', '[t][r]', 5, fixtureReading(), true],
-		['a code span inside an unlisted plugin’s construct', MASKED, 6, scopedLinkRef, false],
-		['the same code span where every plugin is on', MASKED, 6, fixtureReading(), true]
+		['a code span inside an unlisted plugin’s construct', MASKED, 6, fixtureReading(), false],
+		['the same code span where the plugin is listed', MASKED, 6, maskerListed, true]
 	])('reads the editor’s ref for %s', async (_, source, at, reading, opens) => {
 		const h = harness(source, { reading });
 		h.menu.registry.addSource(tags({ opensAt: () => true }));

@@ -2,11 +2,10 @@
 // A keystroke that an on-type completer turns into a structure: the typed caret goes back first,
 // so the completion's undo entry holds it, then the completion puts the caret in what it made.
 // Miss-analysis: the `keepsCaret` cases never registered a completer, so none typed one's trigger.
-import { beforeAll, beforeEach, afterEach, describe, expect, it } from 'vitest';
-import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import { registerBlockCompleter } from '#lib/schema/block-completions.js';
+import { beforeAll, afterEach, describe, expect, it } from 'vitest';
 import { rawSelectionFocus } from '#lib/browser/selection-read.js';
+import { latex } from '#packages/latex/src/index.js';
+import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -15,39 +14,29 @@ import {
 	typeInto
 } from '../../harness/mount-editor.svelte';
 
-const ruleBox = definePlugin({
-	name: 'rule-box',
-	setup() {
-		registerBlockCompleter(declarePluginKind('rule-box'), {
-			onType: true,
-			tryComplete: (line) =>
-				line === '%%%' ? { lines: ['%%%', 'x'], caret: { path: [], line: 1, column: 0 } } : null
-		});
-	}
-});
+const stubRenderer: MathRenderer = () => ({ dom: document.createElement('span') });
+// The math block completes a lone `$$` into its fence pair, the caret on the empty line between.
+const plugins = [latex({ renderer: stubRenderer })];
 
 beforeAll(installLayoutStubs);
-beforeEach(() => {
-	installPlugins([ruleBox]);
-});
 afterEach(destroyMountedEditors);
 
 describe('a keystroke an on-type completer answers', () => {
 	it('forms the structure, with the caret where the completion put it', async () => {
-		const editor = mountEditor({ source: '%%\n' });
-		typeInto(surfaceAt(editor, [0]), '%%%');
+		const editor = mountEditor({ source: '$\n', plugins });
+		typeInto(surfaceAt(editor, [0]), '$$');
 		await editor.settle();
 
-		expect(editor.source()).toBe('%%%\nx\n');
-		expect(rawSelectionFocus(surfaceAt(editor, [0]))).toBe(4);
+		expect(editor.source()).toBe('$$\n\n$$\n');
+		expect(rawSelectionFocus(surfaceAt(editor, [0]))).toBe(3);
 	});
 
 	it('leaves a line that is not a trigger as typed', async () => {
-		const editor = mountEditor({ source: '%%\n' });
-		typeInto(surfaceAt(editor, [0]), '%%a');
+		const editor = mountEditor({ source: '$\n', plugins });
+		typeInto(surfaceAt(editor, [0]), '$a');
 		await editor.settle();
 
-		expect(editor.source()).toBe('%%a\n');
-		expect(rawSelectionFocus(surfaceAt(editor, [0]))).toBe(3);
+		expect(editor.source()).toBe('$a\n');
+		expect(rawSelectionFocus(surfaceAt(editor, [0]))).toBe(2);
 	});
 });

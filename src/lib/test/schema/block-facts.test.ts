@@ -1,7 +1,8 @@
-// G4.303: each block kind's cut, copy and paste facts agree with what its registration and its own
-// parse already say, with every bundled plugin installed. Only a fact nothing else states is
-// written out below, and each field is its own row, whatever source the facts later read from.
-import { beforeEach, describe, expect, it } from 'vitest';
+// G4.303: each registered block kind's cut, copy and paste facts agree with what its registration
+// and its own parse already say. Only a fact nothing else states is written out below, and each
+// field is its own row, whatever source the facts later read from. A plugin value's container
+// facts are `plugins/blocks/container-facts-parity.svelte.test.ts`'s rows.
+import { describe, expect, it } from 'vitest';
 import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
 import { parse } from '#lib/core/parser.js';
 import {
@@ -10,43 +11,9 @@ import {
 	tryGetBlockKindDescriptor,
 	type MergeRole
 } from '#lib/schema/block-kind-descriptor.js';
-import {
-	installPlugins,
-	normalizePluginEntries,
-	type PluginsProp
-} from '#lib/schema/plugin-install.js';
 import { reservedChromeKindOf } from '#lib/schema/reserved-chrome.js';
 import { blockFacts, type BlockFacts } from '#lib/schema/block-facts.js';
 import { isWholeBlockUnit } from '#lib/schema/whole-block-unit.js';
-import { bundledPluginDirs, PLUGIN_VALUE_DIRS } from '../invariants/lint/scan-source';
-import { admonitions } from '#packages/admonitions/src/index.js';
-import { details } from '#packages/details/src/index.js';
-import { emoji } from '#packages/emoji/src/index.js';
-import { footnotes } from '#packages/footnotes/src/index.js';
-import { highlightOccurrences } from '#packages/highlight-occurrences/src/index.js';
-import { latex } from '#packages/latex/src/index.js';
-import { mermaid } from '#packages/mermaid/src/index.js';
-import { parrotPlugin } from '#packages/parrot/src/index.js';
-import { slashCommands } from '#packages/slash-commands/src/index.js';
-import { toc } from '#packages/toc/src/index.js';
-
-/** Every bundled plugin by its directory, so a plugin added on disk fails until it is listed. */
-const BUNDLED: Record<string, () => PluginsProp[number]> = {
-	admonitions: () => admonitions,
-	details: () => details,
-	emoji: () => emoji,
-	footnotes: () => footnotes,
-	'highlight-occurrences': () => highlightOccurrences,
-	latex: () => latex,
-	mermaid: () => mermaid,
-	parrot: parrotPlugin,
-	'slash-commands': () => slashCommands,
-	toc: () => toc
-};
-// One instance each: installing a second object under a plugin's name warns.
-const PLUGINS = normalizePluginEntries(Object.values(BUNDLED).map((plugin) => plugin())).plugins;
-
-beforeEach(() => installPlugins(PLUGINS));
 
 // ── What nothing else states ─────────────────────────────────────────────────
 
@@ -137,10 +104,6 @@ const EXPECTED: { [Field in keyof BlockFacts]-?: (kind: string) => BlockFacts[Fi
 // ── The rows ─────────────────────────────────────────────────────────────────
 
 describe('block facts agree with every registration', () => {
-	it('enrolls every bundled plugin directory', () => {
-		expect([...Object.keys(BUNDLED), ...PLUGIN_VALUE_DIRS].sort()).toEqual(bundledPluginDirs());
-	});
-
 	it('names only registered kinds in the tables of facts nothing else states', () => {
 		const registered = new Set<string>(getAllRegisteredKinds());
 		const named = [

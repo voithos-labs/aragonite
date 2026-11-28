@@ -2,17 +2,15 @@
 // What a mounted editor does with its own plugin list: two editors apart, errors heard from mount
 // on, what a plugin adds dying with it, and `use` turning plugins on and off in a running editor.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
+import { definePlugin as defineSetupPlugin } from '#lib/schema/plugin-install.js';
+import { builtin, definePlugin, lineBlock } from '#lib/plugin.js';
 import { registerDirective } from '#lib/core/directive/registry.js';
 import { activateDirectives } from '#lib/components/blocks/directive/activate-directives.js';
 import { DIRECTIVE_LEAF } from '#lib/core/directive/kinds.js';
 import type { Draft } from '#lib/schema/drafts.js';
-import type { BlockOpener } from '#lib/schema/block-openers.js';
-import type { PluginBlockKind } from '#lib/core/nodes.js';
 import type { Editor, PluginError } from '#lib/schema/plugin-unit.js';
 import { createEditor } from '#lib/create-editor.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
-import { testView } from '#lib/test/harness/test-view.js';
 import { settleEditor } from '#lib/test/harness/settle.js';
 import { takeDevWarns, takeDevWarnsOf } from '#lib/test/support/warn-gate.js';
 import {
@@ -26,34 +24,36 @@ import {
 beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);
 
-const markerOpener = (kind: PluginBlockKind, marker = '@b'): BlockOpener => ({
-	priority: 5,
-	tryOpen: (ctx) =>
-		ctx.line.text.startsWith(marker)
-			? { node: { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw }, consumed: 1 }
-			: null,
-	interruptsParagraph: (t) => t.startsWith(marker)
-});
+/** A plugin whose one block type is a line starting `marker`, which ends a paragraph. */
+const lineOf = (name: string, marker: string) =>
+	definePlugin({
+		name,
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			blocks: [
+				lineBlock({
+					name: 'block',
+					label: 'Marked line',
+					// Ahead of the link definition, so a `[x]:` line is the plugin's.
+					before: builtin.blocks.linkReferenceDefinition,
+					match: (line) => (line.startsWith(marker) ? { text: [0, line.length] } : null),
+					interrupts: true,
+					sample: `${marker} hi`,
+					insert: { none: 'a test block type' }
+				})
+			]
+		})
+	});
 
-// A `setup` plugin with block syntax, installed once for the file by the first editor listing it.
-const marks = definePlugin({
-	name: 'unit-marks',
-	setup: () =>
-		void testLeaf('unit-marks-block', (kind) => ({ opener: markerOpener(kind), view: testView() }))
-});
+const marks = lineOf('unit-marks', '@b');
+const MARKS = 'unit-marks/block';
 
 // A plugin whose block is a line that reads as a link definition without it.
-const claims = definePlugin({
-	name: 'unit-claims',
-	setup: () =>
-		void testLeaf('unit-claims-block', (kind) => ({
-			opener: markerOpener(kind, '[x]:'),
-			view: testView()
-		}))
-});
+const claims = lineOf('unit-claims', '[x]:');
 
 // A plugin whose only syntax is a `::` name: turning it off leaves the block openers as they were.
-const glosses = definePlugin({
+const glosses = defineSetupPlugin({
 	name: 'unit-glosses',
 	setup: () => {
 		activateDirectives();
@@ -85,7 +85,7 @@ const kinds = (m: ReturnType<typeof mountEditor>) =>
 
 // Miss-analysis: every list put its `setup` plugins first, so their order and the list's agreed.
 describe("an editor's plugins", () => {
-	it('read in list order, whichever shape each plugin takes', async () => {
+	it('read in list order', async () => {
 		const { plugin } = recorder();
 		const m = mountEditor({ source: 'text\n', plugins: [plugin, marks] });
 		await m.settle();
@@ -103,7 +103,7 @@ describe('two editors on one page', () => {
 		expect(seen.map((s) => s.tag)).toEqual(['a', 'b']);
 		expect(a.instance.plugins).toEqual(['unit-marks', 'unit-recorder']);
 		expect(b.instance.plugins).toEqual(['unit-recorder']);
-		expect(kinds(a)).toEqual(['paragraph', 'unit-marks-block']);
+		expect(kinds(a)).toEqual(['paragraph', MARKS]);
 		expect(kinds(b)).toEqual(['paragraph', 'paragraph']);
 	});
 
@@ -113,7 +113,7 @@ describe('two editors on one page', () => {
 		const b = mountEditor({ source: 'text\n@b hi\n', plugins: [plugin] });
 		await a.settle();
 
-		expect(kinds(a)).toEqual(['paragraph', 'unit-marks-block']);
+		expect(kinds(a)).toEqual(['paragraph', MARKS]);
 		expect(kinds(b)).toEqual(['paragraph', null]);
 		expect(b.target.querySelectorAll('.text-editable-block')).toHaveLength(1);
 	});
@@ -132,20 +132,25 @@ describe('an error raised while the editor mounts', () => {
 	});
 	const rejectsOptions = definePlugin({
 		name: 'unit-rejects',
+		version: '1.0.0',
+		editor: '*',
 		defaults: { size: 1 },
-		parseOptions: () => {
+		validate: () => {
 			throw new Error('bad size');
 		},
-		setup: (ctx) => ctx.onEditor((editor) => void editor.options)
+		contributes: () => ({})
 	});
 	const throwingHook = definePlugin({
 		name: 'unit-hook-throws',
-		setup: (ctx) =>
-			ctx.onEditor(() => {
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			setup() {
 				throw new Error('hook failed');
-			})
+			}
+		})
 	});
-	const plugins = [throwingValue, { plugin: rejectsOptions, options: { size: -1 } }, throwingHook];
+	const plugins = [throwingValue, rejectsOptions({ size: -1 }), throwingHook];
 	const heard = (errors: PluginError[]) => errors.map((e) => `${e.plugin} ${e.doing}`);
 
 	it('reaches onError on a mounted component with no error listener', async () => {
@@ -236,25 +241,14 @@ describe('a listener a plugin added that throws', () => {
 		editor: '*',
 		contributes: () => ({ setup: (editor) => void editor.on('edit', fail) })
 	});
-	const old = definePlugin({
-		name: 'unit-old-listens',
-		setup: (ctx) => ctx.onEditor((editor) => editor.events.on('edit', fail))
-	});
 
-	it('reaches onError naming the plugin, from either plugin shape', async () => {
+	it('reaches onError naming the plugin', async () => {
 		const errors: PluginError[] = [];
-		const m = mountEditor({
-			source: 'text\n',
-			plugins: [value, old],
-			onError: (e) => errors.push(e)
-		});
+		const m = mountEditor({ source: 'text\n', plugins: [value], onError: (e) => errors.push(e) });
 		await m.settle();
 		typeInFirstBlock(m.target, 'texts');
 		await m.settle();
-		expect(errors.map((e) => `${e.plugin} ${e.doing}`).sort()).toEqual([
-			"unit-listens on('edit')",
-			"unit-old-listens on('edit')"
-		]);
+		expect(errors.map((e) => `${e.plugin} ${e.doing}`)).toEqual(["unit-listens on('edit')"]);
 	});
 });
 
@@ -289,7 +283,7 @@ describe('use', () => {
 
 		m.instance.use([marks]);
 		await m.settle();
-		expect(kinds(m)).toEqual(['paragraph', 'unit-marks-block']);
+		expect(kinds(m)).toEqual(['paragraph', MARKS]);
 	});
 
 	// Miss-analysis: every definition row wrote through a commit; `use` reads the document again
@@ -319,28 +313,15 @@ describe('use', () => {
 		expect(kept.seen[0].edits).toBe(1);
 	});
 
-	// Miss-analysis: every `use` row listed plugin values, where new options are a new value.
-	it('gives a setup plugin listed again with new options a fresh start on them', async () => {
-		const attached: string[] = [];
-		const old = definePlugin<{ tag: string }>({
-			name: 'unit-old-options',
-			defaults: { tag: '' },
-			setup: (ctx) => ctx.onEditor((editor) => void attached.push(editor.options.tag))
-		});
-		const m = mountEditor({ source: 'x\n', plugins: [{ plugin: old, options: { tag: 'a' } }] });
-		await m.settle();
-		m.instance.use([{ plugin: old, options: { tag: 'b' } }]);
-		await m.settle();
-		expect(attached).toEqual(['a', 'b']);
-	});
-
 	// Miss-analysis: every `use` row mounted with a list, where the names on before `use` don't
 	// move when a plugin installs.
-	it('attaches a setup plugin new to the page in an editor mounted with no list', async () => {
+	it('attaches a plugin in an editor mounted with no list', async () => {
 		const attached: string[] = [];
 		const late = definePlugin({
 			name: 'unit-late',
-			setup: (ctx) => ctx.onEditor((editor) => void attached.push(editor.editorId))
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({ setup: (editor) => void attached.push(editor.id) })
 		});
 		const m = mountEditor({ source: 'x\n' });
 		await m.settle();
@@ -395,7 +376,7 @@ describe('use', () => {
 	it("lands a host's waiting edit across a switch that left its bytes alone", async () => {
 		const m = mountEditor({ source: 'one\n@b hi\n', plugins: [marks] });
 		await m.settle();
-		expect(kinds(m)).toEqual(['paragraph', 'unit-marks-block']);
+		expect(kinds(m)).toEqual(['paragraph', MARKS]);
 		const draft = m.instance
 			.edit()
 			.replace({ from: 0, to: 3 }, 'ONE')
@@ -409,28 +390,15 @@ describe('use', () => {
 		expect(m.source()).toBe('ONE\n@b yo\n');
 	});
 
-	it.each([
-		[
-			'an `onEditor` context',
-			(p: (edit: () => Draft) => void) =>
-				definePlugin({
-					name: 'unit-off-ctx',
-					setup: (ctx) => ctx.onEditor((editor) => void p(editor.edit))
-				})
-		],
-		[
-			'a `setup` editor',
-			(p: (edit: () => Draft) => void) =>
-				definePlugin({
-					name: 'unit-off-unit',
-					version: '1.0.0',
-					editor: '*',
-					contributes: () => ({ setup: (editor) => p(() => editor.edit()) })
-				})
-		]
-	])("refuses a plugin's waiting edit from %s once the plugin is off", async (_route, make) => {
+	it("refuses a plugin's waiting edit once the plugin is off", async () => {
 		let edit: (() => Draft) | null = null;
-		const m = mountEditor({ source: 'one\n', plugins: [make((e) => void (edit = e))] });
+		const plugin = definePlugin({
+			name: 'unit-off-unit',
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({ setup: (editor) => void (edit = () => editor.edit()) })
+		});
+		const m = mountEditor({ source: 'one\n', plugins: [plugin] });
 		await m.settle();
 		const draft = edit!().replace({ from: 0, to: 3 }, 'ONE');
 		m.instance.use([]);

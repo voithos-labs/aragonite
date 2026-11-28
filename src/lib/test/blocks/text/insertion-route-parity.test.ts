@@ -19,18 +19,8 @@ import {
 	insertBy,
 	type InsertionRoute
 } from '#lib/test/harness/insertion-routes.js';
-import {
-	activateDirectives,
-	COLON_LINES,
-	colonLines,
-	container,
-	definePlugin,
-	registerDirective,
-	type CstNode
-} from '#lib/plugin.js';
-import { installPlugins } from '#lib';
+import { colonLines, container, definePlugin } from '#lib/plugin.js';
 import { SYNTAX_PLUGINS } from '#lib/test/behavior/corpus.js';
-import { testLeaf } from '#lib/test/harness/test-kinds.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -79,24 +69,24 @@ describe.each(TEXT_HOSTS)(
 // A `notes` box beside the admonitions' `note`, so one name the editor holds starts another.
 const notesBox = definePlugin({
 	name: 'spec-notes-box',
-	setup() {
-		const kind = testLeaf('spec-notes-box', {
-			mergeRole: 'container',
-			container: { lines: COLON_LINES }
-		});
-		registerDirective('container', 'notes', {
-			kind,
-			fromDirective: (parsed) =>
-				({
-					kind,
-					leadingTrivia: parsed.leadingTrivia,
-					raw: parsed.raw,
-					innerPrefix: parsed.body?.prefix ?? '',
-					children: parsed.body?.children ?? [],
-					innerSuffix: parsed.body?.suffix ?? ''
-				}) as CstNode
-		});
-	}
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		blocks: [
+			container({
+				name: 'notes',
+				label: 'Notes',
+				lines: colonLines({ names: ['notes'] }),
+				sample: ':::notes\nin\n:::\n',
+				insert: { none: 'a test block type' },
+				draw: (_block, ctx) => {
+					const dom = document.createElement('div');
+					dom.append(ctx.children);
+					return { dom };
+				}
+			})
+		]
+	})
 });
 
 // A paste the browser inserts with no paste event reads back as typed text, so it types.
@@ -130,15 +120,13 @@ describe.each(INSERTION_ROUTES)('text at an untitled row’s name end, by %s', (
 		});
 });
 
-// The held names are the editor's own list's: a `notes` installed for the page continues a generic
-// `note` box in an editor that lists nothing, never in one whose list leaves it out.
+// The held names are the editor's own list's: `notes` continues a `note` box only in an editor that
+// lists the box.
 describe('a name end reads the names of the plugins its editor runs', () => {
 	it.each([
-		['an editor running every installed plugin', undefined, ':::notes'],
+		['an editor listing the box', [...SYNTAX_PLUGINS, notesBox], ':::notes'],
 		['an editor whose list leaves the box out', SYNTAX_PLUGINS, ':::note s']
 	])('%s', async (_, plugins, typed) => {
-		activateDirectives();
-		installPlugins([notesBox]);
 		const editor = mountEditor({ source: ':::note\nin\n:::\n', plugins });
 		await editor.settle();
 		placeCaret(surfaceAt(editor, [0, 0]), ':::note'.length);

@@ -5,7 +5,6 @@
 // editor after a read that threw, where a document retired first refuses every key.
 import { afterEach, beforeAll, expect, it } from 'vitest';
 import { flushSync } from 'svelte';
-import { definePlugin } from '#lib/plugin.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -20,25 +19,22 @@ beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
 
 let thrown = 0;
-const boom = definePlugin({
-	name: 'boom',
-	setup: () => {
-		testLeaf('boom', {
-			opener: {
-				priority: 25,
-				interruptsParagraph: false,
-				tryOpen: (ctx) => {
-					if (!ctx.line.text.startsWith('@@boom')) return null;
-					thrown++;
-					throw new Error('the opener blew up');
-				}
+const registerBoom = () =>
+	testLeaf('boom', {
+		opener: {
+			priority: 25,
+			interruptsParagraph: false,
+			tryOpen: (ctx) => {
+				if (!ctx.line.text.startsWith('@@boom')) return null;
+				thrown++;
+				throw new Error('the opener blew up');
 			}
-		});
-	}
-});
+		}
+	});
 
 it('a source write whose read throws leaves the held document taking keys', async () => {
-	const editor = mountEditor({ source: 'old\n', plugins: [boom] });
+	registerBoom();
+	const editor = mountEditor({ source: 'old\n' });
 	await editor.settle();
 	const typeAtEnd = async (key: string) => {
 		const el = surfaceAt(editor, [0]);

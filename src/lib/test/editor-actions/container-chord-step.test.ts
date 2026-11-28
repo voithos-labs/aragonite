@@ -2,11 +2,16 @@
 // Miss-analysis: a container's chords ran only from its own keydown handler, so a container that
 // bound none lost them, and every suite's container bound one.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { definePlugin, fencedBlock } from '#lib/plugin.js';
-import { registeredAdmonitions } from '#lib/test/harness/registered-admonitions.js';
+import {
+	colonLines,
+	command,
+	container,
+	definePlugin,
+	fencedBlock,
+	type Block
+} from '#lib/plugin.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 import { pressKey } from '#lib/test/harness/settle.js';
-import { svelteBlockView } from '#lib/svelte.js';
-import { registerAdmonitions } from '#lib/test/harness/registered-admonitions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -27,7 +32,6 @@ import {
 	perfSnapshot,
 	resetPerfInstruments
 } from '#lib/perf/instruments.js';
-import KeylessContainerBlock from '../plugins/fixtures/KeylessContainerBlock.svelte';
 import { createContainerChords } from '#lib/editor-actions/container-chords.js';
 import { parse } from '#lib/core/parser.js';
 import { commandContext } from '../harness/command-context';
@@ -37,11 +41,42 @@ afterEach(destroyMountedEditors);
 
 const NOTE = ':::note\nbody\n:::\n';
 
+type Named = { name: string };
+
+/** A `:::note` box whose Mod+7 steps its name, drawn with a button of its own; with `stops`, the
+ *  drawing swallows every key that reaches it. */
 function notePlugin(stops: boolean) {
-	const view = svelteBlockView(KeylessContainerBlock, () => ({ stops }));
+	const nextName = command<Block<Named>>({
+		id: 'next',
+		title: 'Next name',
+		run(editor, block) {
+			const name = block.data.name === 'note' ? 'tip' : 'note';
+			void editor.edit().data(block, { name }).commit();
+		}
+	});
+	const note = container<Named>({
+		name: 'note',
+		label: 'Note',
+		lines: colonLines({ names: ['note', 'tip'], title: { label: 'Title' } }),
+		chords: { 'Mod+7': nextName },
+		sample: NOTE,
+		insert: { none: 'a test block type' },
+		draw: (_block, ctx) => {
+			const dom = document.createElement('div');
+			dom.className = 'keyless-container';
+			const button = document.createElement('button');
+			button.className = 'container-chrome';
+			button.textContent = 'kind';
+			dom.append(button, ctx.children);
+			if (stops) dom.addEventListener('keydown', (e) => e.stopPropagation());
+			return { dom };
+		}
+	});
 	return definePlugin({
 		name: stops ? 'stopping-note' : 'keyless-note',
-		setup: () => registerAdmonitions(view)
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({ blocks: [note] })
 	});
 }
 
@@ -51,7 +86,7 @@ const mountNote = (stops: boolean) => mountEditor({ source: NOTE, plugins: [note
 // admonition.
 const DIAGRAM_IN_NOTE = ':::note\n\n```mermaid\ngraph TD\n```\n\n:::\n';
 const DIAGRAM_PLUGINS = [
-	registeredAdmonitions(),
+	admonitions,
 	definePlugin({
 		name: 'box-diagram',
 		version: '1.0.0',
@@ -164,7 +199,7 @@ describe('a container chord bound to a command the container cannot run', () => 
 // control, a plugin's own editor inside it, or a built-in block's button inside a list item.
 describe('a container chord pressed outside any block inside the container', () => {
 	it('runs from the container’s own button', async () => {
-		const editor = mountNote(true);
+		const editor = mountNote(false);
 		await editor.settle();
 		const button = editor.target.querySelector<HTMLElement>('.container-chrome')!;
 		button.focus();
@@ -197,7 +232,7 @@ const OFF_LEAF: (ClaimContext & { keys: string[] })[] = [
 	{
 		name: 'the container’s own button',
 		source: NOTE,
-		plugins: [notePlugin(true)],
+		plugins: [notePlugin(false)],
 		focus: { at: 'control', path: [0] },
 		enter: focusOn('.container-chrome'),
 		keys: ['Mod+7', 'Tab', 'Mod+Z', 'A']

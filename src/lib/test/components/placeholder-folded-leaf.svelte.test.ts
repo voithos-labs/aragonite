@@ -2,7 +2,7 @@
 // A render-primary leaf's hint judges its shown source only while that source is open: once it
 // folds, an undo that empties the block brings the hint back without reopening it.
 import { describe, it, expect, afterEach } from 'vitest';
-import { definePlugin, OPENER_PRIORITIES } from '#lib/plugin.js';
+import { OPENER_PRIORITIES } from '#lib/plugin.js';
 import { svelteBlockView } from '#lib/svelte.js';
 import { displayLength } from '#lib/core/lines.js';
 import {
@@ -21,36 +21,32 @@ afterEach(destroyMountedEditors);
 
 const MARKER = '@@';
 
-/** A one-line kind spelled `@@ <body>`, whose body is what follows the marker and its space. */
-const hintRevealPlugin = definePlugin({
-	name: 'hint-reveal',
-	setup: () => {
-		testLeaf('hint-reveal', (kind) => ({
-			opener: {
-				priority: OPENER_PRIORITIES.thematicBreak - 5,
-				interruptsParagraph: false,
-				tryOpen: (ctx) =>
-					ctx.lines[ctx.index].text.startsWith(MARKER)
-						? {
-								node: { kind, raw: ctx.lines[ctx.index].raw, leadingTrivia: ctx.leadingTrivia },
-								consumed: 1
-							}
-						: null
-			},
-			view: svelteBlockView(HintRevealBlock),
-			bodyRange: (node) =>
-				node.raw.startsWith(`${MARKER} `)
-					? { start: MARKER.length + 1, end: displayLength(node.raw) }
+/** A one-line test kind spelled `@@ <body>`, whose body is what follows the marker and its space. */
+const registerHintReveal = () =>
+	testLeaf('hint-reveal', (kind) => ({
+		opener: {
+			priority: OPENER_PRIORITIES.thematicBreak - 5,
+			interruptsParagraph: false,
+			tryOpen: (ctx) =>
+				ctx.lines[ctx.index].text.startsWith(MARKER)
+					? {
+							node: { kind, raw: ctx.lines[ctx.index].raw, leadingTrivia: ctx.leadingTrivia },
+							consumed: 1
+						}
 					: null
-		}));
-	}
-});
+		},
+		view: svelteBlockView(HintRevealBlock),
+		bodyRange: (node) =>
+			node.raw.startsWith(`${MARKER} `)
+				? { start: MARKER.length + 1, end: displayLength(node.raw) }
+				: null
+	}));
 
 describe('placeholder: a folded render-primary leaf', () => {
 	it('an undo while folded brings the hint back, judged against the node', async () => {
+		registerHintReveal();
 		const editor = mountEditor<BlockLookup>({
 			source: `${MARKER} \n`,
-			plugins: [hintRevealPlugin],
 			placeholder: (block) => block.kind,
 			scrollMode: 'host'
 		});

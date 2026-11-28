@@ -421,18 +421,9 @@ describe('a `use` that fails as its second plugin starts', () => {
 });
 
 describe('a `use` that fails in an editor mounted with no list', () => {
-	// Miss-analysis: an editor with no list runs every installed plugin, and no row failed a `use`
-	// that had just installed one page-wide.
-	it('leaves it running the plugins it ran, not the one the call installed', async () => {
-		let attached = 0;
-		const late = definePlugin({
-			name: 'use-late',
-			setup: (ctx) =>
-				ctx.onEditor(() => {
-					attached++;
-					return () => void attached--;
-				})
-		});
+	// Miss-analysis: no row failed a `use` in an editor mounted with no list.
+	it('leaves it running the plugins it ran, not the one the call added', async () => {
+		const late = listed('use-late');
 		const second = listed('use-second', { throws: 'setup' });
 		const m = mountEditor<EditorTestSurface>({ source: 'x\n' });
 		await m.settle();
@@ -440,12 +431,12 @@ describe('a `use` that fails in an editor mounted with no list', () => {
 		const errors: EditorError[] = [];
 		m.instance.getEvents().on('error', (error) => errors.push(error));
 
-		m.instance.use([late, second.plugin]);
+		m.instance.use([late.plugin, second.plugin]);
 		await m.settle();
 
 		expect(errors.map((e) => e.context?.plugin)).toEqual(['use-second']);
 		expect(m.instance.plugins).toEqual(ran);
-		expect(attached).toBe(0);
+		expect(late.setups - late.cleanups, 'the added plugin is still attached').toBe(0);
 	});
 });
 

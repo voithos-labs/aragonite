@@ -13,7 +13,9 @@ import {
 import { pressKey } from '#lib/test/harness/settle.js';
 import { latex } from '#packages/latex/src/index.js';
 import { parrotPlugin } from '#packages/parrot/src/index.js';
-import { revealLeafPlugin } from './fixtures/reveal-leaf';
+import { markerLeaf } from '../plugins/fixtures/marker-leaf';
+import { svelteBlockView } from '#lib/svelte.js';
+import RevealLeafBlock from './fixtures/RevealLeafBlock.svelte';
 import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
 import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
@@ -86,19 +88,22 @@ describe('a move from a plugin leaf showing its source', () => {
 		});
 	}
 
+	// A test kind every editor reads, so a mount lists nothing for it.
+	const revealLeaf = () => markerLeaf(svelteBlockView(RevealLeafBlock), 'move-leaf');
+
 	// Miss-analysis: the host rows moved only the math block, whose component re-exported the hook
 	// by hand, so a leaf component that didn't lost the edit with every suite green.
 	const LEAVES = [
 		{
 			name: 'the parrot',
-			plugin: () => parrotPlugin(),
+			plugins: () => [parrotPlugin()],
 			raw: '%%parrot old',
 			edited: '%%parrot new',
 			sourceSelector: '.parrot-source'
 		},
 		{
 			name: 'a test leaf',
-			plugin: () => revealLeafPlugin('move-leaf'),
+			plugins: () => (revealLeaf(), []),
 			raw: '@@ old',
 			edited: '@@ new',
 			sourceSelector: '.reveal-leaf-source'
@@ -109,7 +114,7 @@ describe('a move from a plugin leaf showing its source', () => {
 		it(`writes the source first from runCommand on ${leaf.name}`, async () => {
 			const mounted = mountEditor<Seam>({
 				source: `${leaf.raw}\n\nnext\n`,
-				plugins: [leaf.plugin()]
+				plugins: leaf.plugins()
 			});
 			await mounted.settle();
 			mounted.instance.__test.getBlockComponent([0]).focus?.(3);
@@ -125,10 +130,8 @@ describe('a move from a plugin leaf showing its source', () => {
 	}
 
 	it('keeps the edit when the kind binds no move key', async () => {
-		const mounted = mountEditor<Seam>({
-			source: '@@ old\n\nnext\n',
-			plugins: [revealLeafPlugin('move-leaf')]
-		});
+		revealLeaf();
+		const mounted = mountEditor<Seam>({ source: '@@ old\n\nnext\n', plugins: [] });
 		await mounted.settle();
 		mounted.instance.__test.getBlockComponent([0]).focus?.(3);
 		await mounted.settle();

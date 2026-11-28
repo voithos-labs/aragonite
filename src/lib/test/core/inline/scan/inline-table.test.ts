@@ -9,9 +9,37 @@ import { registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
 import { addCoreInlineHandler, inlineTable } from '#lib/core/inline/scan/inline-table.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { activationFor } from '#lib/schema/plugin-activation.js';
+import { listGrammar } from '#lib/schema/own-syntax.js';
+import { definePlugin as definePluginValue, inline } from '#lib/plugin.js';
+import { fixtureGrammar, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import type { InlineNode } from '#lib';
 
-const percent = definePlugin({
+const percent = definePluginValue({
+	name: 'percent',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		inlines: [
+			inline({
+				name: 'sign',
+				label: 'Percent',
+				prefix: '%',
+				match: /%/,
+				read: () => ({}),
+				sample: '%',
+				class: 'pct'
+			})
+		]
+	})
+});
+
+const listing = (plugins: (typeof percent)[]) =>
+	listGrammar(plugins, ({ cause }) => {
+		throw cause;
+	}).grammar;
+
+// A page-wide registration, which an editor reads behind the core's handlers on its character.
+const registeredPercent = definePlugin({
 	name: 'percent',
 	setup() {
 		registerInlineSyntax('%', (raw, pos) => ({
@@ -22,33 +50,32 @@ const percent = definePlugin({
 	}
 });
 
-const listing = (names: string[]) => createEditorGrammar({ plugins: activationFor(names) });
+const registeredListing = (names: string[]) =>
+	createEditorGrammar({ plugins: activationFor(names) });
 
 describe('an editor’s inline table', () => {
-	it('is the same object until a handler or the plugin list changes', () => {
-		const grammar = listing(['percent']);
-		const before = inlineTable(grammar);
-		expect(inlineTable(grammar)).toBe(before);
-		installPlugins([percent]);
-		const after = inlineTable(grammar);
+	it('is the same object until the plugin list changes', () => {
+		const before = inlineTable(fixtureGrammar);
+		expect(inlineTable(fixtureGrammar)).toBe(before);
+		useFixturePlugins([percent]);
+		const after = inlineTable(fixtureGrammar);
 		expect(after).not.toBe(before);
-		expect(inlineTable(grammar)).toBe(after);
+		expect(inlineTable(fixtureGrammar)).toBe(after);
 	});
 
 	it('holds a plugin’s handler only where the editor runs the plugin', () => {
-		installPlugins([percent]);
-		const on = listing(['percent']);
+		const on = listing([percent]);
 		const off = listing([]);
 		expect(inlineTable(on).handlers('%')).toHaveLength(1);
 		expect(inlineTable(off).handlers('%')).toHaveLength(0);
 		const kinds = (grammar: ReturnType<typeof listing>) =>
 			parseInline('a % b', 0, 5, undefined, grammar).map((n) => n.kind);
-		expect(kinds(on)).toEqual(['text', 'percent', 'text']);
+		expect(kinds(on)).toEqual(['text', 'percent/sign', 'text']);
 		expect(kinds(off)).toEqual(['text']);
 	});
 
 	it('gives every editor the core’s handlers, ahead of a plugin’s on the same character', () => {
-		installPlugins([percent]);
+		installPlugins([registeredPercent]);
 		const core = (raw: string, pos: number): InlineNode => ({
 			kind: 'core' as InlineNode['kind'],
 			start: pos,
@@ -56,10 +83,10 @@ describe('an editor’s inline table', () => {
 		});
 		addCoreInlineHandler('%', core);
 		expect(
-			inlineTable(listing([]))
+			inlineTable(registeredListing([]))
 				.handlers('%')
 				.map((h) => h.recognizer)
 		).toEqual([core]);
-		expect(inlineTable(listing(['percent'])).handlers('%')[0].recognizer).toBe(core);
+		expect(inlineTable(registeredListing(['percent'])).handlers('%')[0].recognizer).toBe(core);
 	});
 });

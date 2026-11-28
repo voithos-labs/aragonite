@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-// A paste reads the plugins of the editor it lands in: a plugin's kind and its paste transform
-// apply where the editor lists it, and nowhere else, though the plugin is installed.
+// A paste reads the plugins of the editor it lands in: a plugin's block type and its paste rewrite
+// apply where the editor lists it, and nowhere else.
 // Miss-analysis: no test pasted a plugin kind's syntax into an editor that left it out, and the
 // mounted rows that did drove the dispatcher the range-edit core replaced.
 import { afterEach, beforeAll, beforeEach, describe, it, expect } from 'vitest';
 import { installPlugins } from '#lib';
-import { definePlugin, registerPasteTransform } from '#lib/plugin.js';
-import type { PluginsProp } from '#lib/schema/plugin-install.js';
+import { definePlugin, pasteRewrite } from '#lib/plugin.js';
+import { definePlugin as defineSetupPlugin } from '#lib/schema/plugin-install.js';
+import type { PluginList } from '#lib/schema/plugin-unit.js';
+import { listGrammar } from '#lib/schema/own-syntax.js';
 import { registerPasteSurface } from '#lib/tree-operations/paste-surfaces.js';
 import { cellAt } from '../blocks/table/mount-table';
 import {
@@ -22,34 +24,22 @@ import {
 } from '#lib/test/harness/clipboard-events.js';
 import { pasteGesture } from '../range-laws/gestures';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
-import { MEMO_BLOCK, registerMemoBlock } from '../../../routes/test/plugins/memo/memo-kind';
-import { testView } from '#lib/test/harness/test-view.js';
+import { MEMO_KIND, memoPlugin as memo } from '../../../routes/test/plugins/memo/memo-plugin';
 import { parrot as parrotBlock, parrotPlugin } from '#packages/parrot/src/index.js';
+import { details } from '#packages/details/src/index.js';
 import { normalizeReplacementForBody } from '#lib/tree-operations/paste/body-write.js';
-import { declaredPluginKind } from '#lib/schema/plugin-kind.js';
-import { DETAILS, registerDetailsPageWide } from '#lib/test/harness/registered-details.js';
-import type { CstNode } from '#lib/core/nodes.js';
-import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
+import type { CstNode, PluginBlockKind } from '#lib/core/nodes.js';
 import { type GrammarView } from '#lib/schema/block-openers.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
-import { activationFor } from '#lib/schema/plugin-activation.js';
 
 const MEMO_LINE = '%% a memo\n';
-// A `setup` plugin, installed page-wide, which each editor turns on only where it lists it.
-const memo = definePlugin({ name: 'memo', setup: () => registerMemoBlock(testView()) });
 
-/** The grammar an editor whose `plugins` prop lists `names` parses through. */
-function grammarListing(names: string[]) {
-	return createEditorGrammar({ plugins: activationFor(names) });
-}
+/** The grammar an editor listing `plugins` parses through. */
+const grammarListing = (plugins: PluginList): GrammarView =>
+	listGrammar(plugins, ({ cause }) => {
+		throw cause;
+	}).grammar;
 
-beforeEach(() => {
-	installPlugins([memo]);
-	// A bodyWrite-declaring owner, so the escape below has a reparse to run.
-	registerDetailsPageWide();
-});
-
-// The splice's own reparse: a `bodyWrite` container
+// The splice's own reparse: a `bodyWrite` container (details, whose body ends at `</details>`)
 // escapes the pasted bytes and re-reads them, so it has to use the grammar the clipboard used.
 describe('the bodyWrite escape reparse reads the instance grammar', () => {
 	const pasted = (): CstNode[] => [
@@ -57,33 +47,39 @@ describe('the bodyWrite escape reparse reads the instance grammar', () => {
 	];
 	const landedKinds = (grammar: GrammarView) =>
 		normalizeReplacementForBody(
-			{ kind: declaredPluginKind(DETAILS), leadingTrivia: '', raw: '' } as CstNode,
+			{ kind: 'details/details' as PluginBlockKind, leadingTrivia: '', raw: '' } as CstNode,
 			pasted(),
 			'\n',
 			grammar
 		).replacement.map((n) => n.kind);
 
-	it('the global grammar creates the plugin kind', () => {
-		expect(landedKinds(defaultGrammarView)).toContain(MEMO_BLOCK);
+	it('the grammar of an editor listing the plugin creates its block', () => {
+		expect(landedKinds(grammarListing([details, memo]))).toContain(MEMO_KIND);
 	});
 
 	it('the grammar of an editor without the plugin keeps it prose', () => {
-		expect(landedKinds(grammarListing([]))).not.toContain(MEMO_BLOCK);
+		expect(landedKinds(grammarListing([details]))).not.toContain(MEMO_KIND);
 	});
 });
 
 describe('a paste into a mounted editor reads that editor’s plugins', () => {
 	const shouter = definePlugin({
 		name: 'shouter',
-		setup: () =>
-			registerPasteTransform({
-				name: 'upcase-headings',
-				transform: (text) => (text.startsWith('# ') ? text.toUpperCase() : null)
-			})
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			pasteRewrites: [
+				pasteRewrite({
+					name: 'upcase-headings',
+					sample: '# title',
+					into: ({ text }) => (text.startsWith('# ') ? text.toUpperCase() : null)
+				})
+			]
+		})
 	});
 	/** What `gatekeeper`'s paste surface was asked, in order. */
 	let asked: string[] = [];
-	const gatekeeper = definePlugin({
+	const gatekeeper = defineSetupPlugin({
 		name: 'gatekeeper',
 		setup: () =>
 			registerPasteSurface({
@@ -94,7 +90,7 @@ describe('a paste into a mounted editor reads that editor’s plugins', () => {
 	});
 	beforeAll(installLayoutStubs);
 	beforeEach(() => {
-		installPlugins([shouter, gatekeeper]);
+		installPlugins([gatekeeper]);
 		installClipboardEvents();
 		installSystemClipboard();
 		asked = [];
@@ -102,7 +98,7 @@ describe('a paste into a mounted editor reads that editor’s plugins', () => {
 	afterEach(destroyMountedEditors);
 
 	/** The empty document's one line, pasted into by the key route, in an editor listing `plugins`. */
-	async function pasted(plugins: PluginsProp, text: string) {
+	async function pasted(plugins: Parameters<typeof mountEditor>[0]['plugins'], text: string) {
 		const editor = mountEditor<EditorTestSurface>({ source: '', plugins });
 		await editor.settle();
 		(editor.target.querySelector('[contenteditable="true"]') as HTMLElement).focus();
@@ -118,7 +114,7 @@ describe('a paste into a mounted editor reads that editor’s plugins', () => {
 		const kinds = editor.instance.__test
 			.getDocument()
 			.children.map((block) => block.kind as string);
-		expect(kinds.includes(MEMO_BLOCK)).toBe(lands);
+		expect(kinds.includes(MEMO_KIND)).toBe(lands);
 	});
 
 	// Miss-analysis: the kind rows pasted a kind registered in a plugin's setup; a block type a

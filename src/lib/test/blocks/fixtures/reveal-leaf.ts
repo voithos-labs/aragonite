@@ -1,17 +1,14 @@
-// The render-primary editable leaf (`RevealLeafBlock.svelte`) registered as a plugin kind, mounted
-// on its own or installed in an editor: the fixture every editable-leaf suite drives.
+// The render-primary editable leaf (`RevealLeafBlock.svelte`) registered as a test kind and mounted
+// on its own: the fixture every editable-leaf suite drives.
 
 import { expect } from 'vitest';
 import RevealLeafBlock from './RevealLeafBlock.svelte';
-import { definePlugin, type BlockView, type EditorPlugin } from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
 import type { EditableLeafBlockApi } from '#lib/block-component.js';
 import type { CstNode, Document, PluginBlockKind } from '#lib/core/nodes.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import { mountBlock, type MountBlockOptions } from '../../harness/mount-block';
 import { settleEditor } from '#lib/test/harness/settle.js';
 import { testLeaf, type TestKindFields } from '#lib/test/harness/test-kinds.js';
-import type { BlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 
 /** What the leaf takes: a one-line kind, a source painter, and where each source change goes. */
 export interface RevealLeafProps {
@@ -24,32 +21,6 @@ export function registerRevealLeafKind(name: string, over: TestKindFields = {}):
 	return testLeaf(name, (kind) => ({
 		...(typeof over === 'function' ? over(kind) : over)
 	}));
-}
-
-/** The same leaf installed as a plugin whose block is one `@@ ` line, for a suite that mounts an
- *  editor; `view` may be one of the suite's own. */
-export function revealLeafPlugin(
-	name: string,
-	view: BlockView = svelteBlockView(RevealLeafBlock),
-	over: Pick<BlockKindDescriptor, 'caretTargetAtPoint'> = {}
-): EditorPlugin {
-	return definePlugin({
-		name,
-		setup: () => {
-			registerRevealLeafKind(name, (kind) => ({
-				opener: {
-					priority: 25,
-					interruptsParagraph: false,
-					tryOpen: (ctx) =>
-						ctx.line.text.startsWith('@@ ')
-							? { node: { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw }, consumed: 1 }
-							: null
-				},
-				...over,
-				view
-			}));
-		}
-	});
 }
 
 export function leafDocument(kind: PluginBlockKind, raw: string): Document {

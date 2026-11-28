@@ -9,7 +9,6 @@ import type { NodeView } from '#lib/core/node-views.js';
 import { serialize } from '#lib/core/serializer.js';
 import { describeShapeDivergence } from '#lib/core/shape-divergence.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
-import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
 import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
 import { stripOpener } from '#lib/core/parsers/strip-container.js';
 import { initDocument } from '#lib/components/editor-root/document-swap.js';
@@ -48,19 +47,17 @@ const BOX_LINES = {
 	lazy: true
 } as const;
 
-const boxes = definePlugin({
-	name: 'boxes',
-	setup: () =>
-		void testLeaf('box', (kind) => ({
-			mergeRole: 'container',
-			container: { lines: BOX_LINES },
-			opener: stripOpener(kind, BOX_LINES, OPENER_PRIORITIES.blockquote - 3, true)
-		}))
-});
+/** Registers the box as a test kind, which every grammar reads as it reads a built-in. */
+const registerBoxes = () =>
+	testLeaf('box', (kind) => ({
+		mergeRole: 'container',
+		container: { lines: BOX_LINES },
+		opener: stripOpener(kind, BOX_LINES, OPENER_PRIORITIES.blockquote - 3, true)
+	}));
 
 let grammar: GrammarView;
 beforeEach(() => {
-	installPlugins([boxes]);
+	registerBoxes();
 	grammar = syntaxGrammar();
 });
 

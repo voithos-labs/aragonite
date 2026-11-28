@@ -4,8 +4,6 @@
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Document } from '#lib/core/nodes.js';
-import type { EditorContext } from '#lib/schema/plugin-install.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
@@ -52,10 +50,12 @@ const CARD = '[card]';
 
 describe('a draft', () => {
 	it('writes two far-apart ranges as one undo step, the block between left alone', async () => {
-		let context: EditorContext | null = null;
-		const writer = definePlugin({
+		let context: Editor | null = null;
+		const writer = definePluginUnit({
 			name: 'unit-draft-writer',
-			setup: (ctx) => ctx.onEditor((editor) => void (context = editor))
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({ setup: (given) => void (context = given) })
 		});
 		const editor = mountEditor<Surface>({ source: 'one\n\ntwo\n\nthree\n', plugins: [writer] });
 		await editor.settle();

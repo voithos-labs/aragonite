@@ -1,8 +1,6 @@
 import { beforeEach, describe, it, expect } from 'vitest';
 import { bundledPluginDirs } from '../invariants/lint/scan-source';
 import { parse } from '#lib/core/parser.js';
-import { installPlugins } from '#lib';
-import { normalizePluginEntries } from '#lib/schema/plugin-install.js';
 import { getAllRegisteredKinds } from '#lib/schema/block-kind-descriptor.js';
 import {
 	ALL_BLOCK_KINDS,
@@ -72,7 +70,7 @@ const PLUGIN_DEMONSTRATED_BY: Record<string, string[]> = {
 /** The inline kinds the bundled plugins add. No registry lists them, so their names stand in. */
 const PLUGIN_INLINE_KINDS = [EMOJI, REFERENCE, MATH];
 
-const { plugins: SETUP_PLUGINS, values: PLUGIN_VALUES } = normalizePluginEntries(DEMO_PLUGINS);
+const PLUGIN_VALUES = DEMO_PLUGINS;
 
 function kindsIn(document: Document): Set<string> {
 	const found = new Set<string>();
@@ -117,7 +115,6 @@ let demonstrated: Set<string>;
 let expected: Set<string>;
 
 beforeEach(() => {
-	installPlugins(SETUP_PLUGINS);
 	// The demo editor's reading: every page-wide kind beside its plugin values' block types.
 	const values = listGrammar(PLUGIN_VALUES, ({ cause }) => {
 		throw cause;

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { installPlugins } from '#lib';
-import { definePlugin, registerInsertEntry, type InsertEntry } from '#lib/plugin.js';
+import type { InsertRow } from '#lib/plugin.js';
 import { slashCommands, type SlashCommandEntry } from '#packages/slash-commands/src/index.js';
 import { slashHarness } from './slash-harness';
 
@@ -61,20 +60,19 @@ describe('the slash list', () => {
 });
 
 describe('a plugin insert entry with an argument', () => {
-	const stickyNote: InsertEntry = {
-		id: 'sticky',
+	const stickyNote: InsertRow = {
+		id: 'sticky-notes/sticky',
 		label: 'Sticky note',
 		icon: 'plus',
 		keywords: ['postit'],
-		markdown: ':::sticky\n\n:::\n',
-		withArgument: (colour) => ({ markdown: `:::sticky ${colour}\n\n:::\n`, detail: colour })
+		insert: (colour) =>
+			colour
+				? { markdown: `:::sticky ${colour}\n\n:::\n`, detail: colour }
+				: { markdown: ':::sticky\n\n:::\n' }
 	};
 
 	it('offers the argument in the list and inserts the Markdown the entry builds from it', async () => {
-		installPlugins([
-			definePlugin({ name: 'sticky-notes', setup: () => registerInsertEntry(stickyNote) })
-		]);
-		const h = slashHarness('');
+		const h = slashHarness('', undefined, undefined, [stickyNote]);
 		await h.type('/sticky yellow');
 		expect(h.rows()).toEqual(['Sticky note']);
 		expect(h.details()).toEqual(['yellow']);
@@ -85,19 +83,16 @@ describe('a plugin insert entry with an argument', () => {
 
 // Miss-analysis: the source was only typed into beside the built-ins, where no two rows share a word.
 describe('an argument beside a row sharing its word', () => {
-	const contents: InsertEntry = {
-		id: 'contents',
+	const contents: InsertRow = {
+		id: 'contents/contents',
 		label: 'Table of contents',
 		icon: 'list-tree',
 		keywords: ['toc'],
-		markdown: '[[toc]]\n'
+		insert: '[[toc]]\n'
 	};
 
 	it('/table 2x3 lists only the table, and Enter inserts the sized grid', async () => {
-		installPlugins([
-			definePlugin({ name: 'contents', setup: () => registerInsertEntry(contents) })
-		]);
-		const h = slashHarness('');
+		const h = slashHarness('', undefined, undefined, [contents]);
 		await h.type('/table');
 		expect(h.rows()).toEqual(['Table', 'Table of contents']);
 		await h.type(' 2x3');
@@ -113,20 +108,17 @@ describe('an argument beside a row sharing its word', () => {
 // Miss-analysis: every typed query was one word, or one word and an argument, so a label with a
 // space was never typed in full.
 describe('a label typed in full, spaces and all', () => {
-	const contents: InsertEntry = {
-		id: 'contents',
+	const contents: InsertRow = {
+		id: 'contents/contents',
 		label: 'Table of contents',
 		icon: 'list-tree',
 		keywords: ['toc'],
-		markdown: '[[toc]]\n'
+		insert: '[[toc]]\n'
 	};
 
 	// Miss-analysis: the full-label rows typed past the space, never stopped on it before the size.
 	it('/table with a trailing space lists Table first, and Enter inserts the table', async () => {
-		installPlugins([
-			definePlugin({ name: 'contents', setup: () => registerInsertEntry(contents) })
-		]);
-		const h = slashHarness('');
+		const h = slashHarness('', undefined, undefined, [contents]);
 		await h.type('/table ');
 		expect(h.rows()).toEqual(['Table', 'Table of contents']);
 		expect(h.details()).toEqual([undefined, undefined]);
@@ -139,10 +131,7 @@ describe('a label typed in full, spaces and all', () => {
 	it.each(['/table of', '/table of c', '/table of contents'])(
 		'%s lists only Table of contents, and Enter inserts it',
 		async (query) => {
-			installPlugins([
-				definePlugin({ name: 'contents', setup: () => registerInsertEntry(contents) })
-			]);
-			const h = slashHarness('');
+			const h = slashHarness('', undefined, undefined, [contents]);
 			await h.type(query);
 			expect(h.rows()).toEqual(['Table of contents']);
 			expect(h.details()).toEqual([undefined]);

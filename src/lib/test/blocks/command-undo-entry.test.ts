@@ -17,7 +17,7 @@ import {
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
-import type { EditorPlugin } from '#lib/plugin.js';
+import type { PluginList } from '#lib/schema/plugin-unit.js';
 import { cellAt, installTableLayoutStubs } from './table/mount-table';
 import { TAG_KEY, tagLeafPlugin } from './fixtures/tag-leaf';
 
@@ -40,7 +40,7 @@ interface CommandCaller {
 	name: string;
 	source: string;
 	mode: PresentationMode;
-	plugins?: EditorPlugin[];
+	plugins?: PluginList;
 	surface(editor: MountedEditor): HTMLElement;
 	/** The editable element's whole text once the burst is typed; the caret ends after it. */
 	typed: string;

@@ -23,7 +23,6 @@ import {
 	definePlugin,
 	lineBlock,
 	type Block,
-	type EditorPlugin,
 	type ViewportPoint,
 	type TextDrawContext
 } from '#lib/plugin.js';
@@ -38,7 +37,7 @@ import {
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
 import { clipboardGesture, pasteGesture, placeRange, type Editor } from '../../range-laws/gestures';
-import { markerLeafPlugin } from '../fixtures/marker-leaf';
+import { markerLeaf } from '../fixtures/marker-leaf';
 import PlainLeafBlock from '../fixtures/PlainLeafBlock.svelte';
 
 const SOURCE = 'intro\n\n@@ abcd\n\noutro\n';
@@ -90,16 +89,17 @@ function badged(ctx: TextDrawContext) {
 	return { dom };
 }
 
-type AnyPlugin = EditorPlugin | ReturnType<typeof marked>;
+type AnyPlugin = ReturnType<typeof marked>;
 
-const mount = (plugin: AnyPlugin, source = SOURCE) =>
-	mountEditor({ source, plugins: [plugin] }) as MountedEditor<Seam>;
+const mount = (plugin: AnyPlugin | null, source = SOURCE) =>
+	mountEditor({ source, plugins: plugin ? [plugin] : [] }) as MountedEditor<Seam>;
 
 // A component paints its text as one node; a `draw` gets the editor's marker drawn before it.
-const FORMS: { form: string; plugin: () => AnyPlugin; nodes: string[] }[] = [
+const FORMS: { form: string; plugin: () => AnyPlugin | null; nodes: string[] }[] = [
 	{
 		form: 'a Svelte component',
-		plugin: () => markerLeafPlugin(svelteBlockView(PlainLeafBlock)),
+		// A test kind every editor reads, so the editor lists nothing for it.
+		plugin: () => (markerLeaf(svelteBlockView(PlainLeafBlock)), null),
 		nodes: ['@@ abcd']
 	},
 	{
