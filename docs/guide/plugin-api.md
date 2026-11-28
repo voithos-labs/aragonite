@@ -641,7 +641,7 @@ The factory's inputs. The required ones are live getters, for the node, the inde
 
 - the static `mode` and `singleLine` settings;
 - `isRevealed` / `setRevealed`, in render-primary mode only, where you own the swap. Leaving one out there is a type error, and a throw when the leaf is built;
-- the optional rest: `commandHooks`, and the painted-source trio `renderSource`, `onSourceEdit` and `reshapeSource`.
+- the optional rest: the painted-source trio `renderSource`, `onSourceEdit` and `reshapeSource`.
 
 ### Code-block languages
 
@@ -780,16 +780,12 @@ _(pre-freeze / unstable)_ Which tier dispatches what: [Block commands](plugin-gu
 | --- | --- |
 | [`command`](#command) | Make a command your plugin lists in `contributes`. An editor runs it by value, as `yourplugin/id`, or by its chord |
 | `Command` | What `command` hands back. Its `id` reads `yourplugin/id` once an editor installs your plugin |
-| `CommandSpec` | What `command` takes: `id`, `title`, an optional `chord`, `when(editor, arg)` and `run(editor, arg, controls?)`, both handed your plugin's own `Editor`. A block type's own command gets the block's `Drawn.controls` as `controls` while the block is drawn, and undefined while it isn't |
+| `CommandSpec` | What `command` takes: `id`, `title`, an optional `chord`, `when(editor, arg)` and `run(editor, arg, controls, how)`, both handed your plugin's own `Editor`. A block type's own command gets the block's `Drawn.controls` as `controls` while the block is drawn, and undefined while it isn't |
 | `Chord` | A chord as a type: `Mod`, `Alt` and `Shift` in any combination, then the key. Only a command that can run without its argument takes one, since a key can't hand it anything; a block type's `chords` hand theirs the block |
-| [`registerBlockCommand`](#registerblockcommand) | A `setup` plugin's way to create a `(kind, name)` command and get back its id, for a keymap binding to target. A plugin value puts a `command` in its block type's `chords`, `actions` or `commands` instead |
 | `CommandId` | A built-in command's id; a vocabulary your keymaps may bind too. `decorations.activateAtCaret` ships with no chord at all: it runs the `onActivate` of the mark under the caret ([Interactive marks](plugin-guide/decorations.md#interactive-marks-click-hover-and-the-keyboard)) |
 | `KeyBinding` | One keymap entry: a chord (`Mod` / `Alt` / `Shift` plus the key, normalized to that order), a command id, an optional baked argument. A chord with an unknown modifier or no key throws when the kind registers or is augmented |
 | [`CommandRun`](#commandrun) | The fourth argument a command's `run` gets, and the third a block's `runCommand` gets: `afterRemoval` |
-| [`BlockCommandContext`, `BlockCommandHandler`](#blockcommandcontext-blockcommandhandler) | What a block command's handler receives, and the handler's signature |
-| `BlockCommandTarget` | What a block hands a block command to run against (the node, `updateMetadata`, `replaceRaw`, the component's hooks), and what `BlockComponent.getCommandContext` returns, so a hand-built component can let the editor run your `afterRemoval` commands in it |
-| `BlockCommandOptions` | That fourth argument's type |
-| `PluginCommandId`, `AnyCommandId` | The id `registerBlockCommand` hands back, and the union of that and a built-in `CommandId` |
+| `PluginCommandId`, `AnyCommandId` | A plugin command's installed id, `plugin/id`, and the union of that and a built-in `CommandId` |
 | [`imeOwnsKey`](#imeownskey) | Whether a keydown belongs to the IME |
 
 #### `command`
@@ -840,33 +836,6 @@ const edit = command<Block<never>, { open(): void }>({
 
 A chord goes to the first of three owners. One the editor takes everywhere (search's `Mod+F` and `Mod+H`, undo and redo) leaves your plugin out at install. Then the host's `keybindings` beat yours. Then, between two plugins in one editor, the one listed first keeps it and the later one's left out. A key in a block type's `chords` counts as a chord here, except that two plugins' block types may take the same key, each in its own blocks. The editor tells `onError` about each plugin it leaves out.
 
-#### `registerBlockCommand`
-
-```ts
-function registerBlockCommand(
-	kind: AnyBlockKind,
-	name: string,
-	handler: BlockCommandHandler,
-	options?: BlockCommandOptions
-): PluginCommandId;
-```
-
-A `setup` plugin's way: it creates a `(kind, name)` command and gets back its id, for a keymap binding to target. The fourth argument says what a key bound to it does over a selection:
-
-- `{ overRange: 'afterRemoval' }` removes a selection spanning blocks first, then runs the command.
-- `{ overSelection: 'afterRemoval' }` does the same over a selection inside the block.
-
-```ts
-const tag = registerBlockCommand(memo, 'memo.tag', (ctx) => {
-	if (ctx.node.raw.startsWith('%%!')) return false; // already tagged
-	ctx.replaceRaw('%%!' + ctx.node.raw.slice(2));
-	return true;
-});
-// in the descriptor: keymap: [{ chord: 'Mod+Alt+T', command: tag }]
-```
-
-Names, metadata writes and the selection options at length: [Block commands](plugin-guide/commands.md#block-commands).
-
 #### `CommandRun`
 
 ```ts
@@ -877,23 +846,7 @@ interface CommandRun {
 
 The fourth argument a command's `run` gets, and the third a block's `runCommand` gets. `afterRemoval` is true when the editor removed a selection before running the command.
 
-A hand-built block reads it in its own `runCommand` to skip an "Enter on an empty line" branch of its own. A plugin handler gets the same field as `ctx.afterRemoval`, since `BlockCommandContext` extends `CommandRun`.
-
-#### `BlockCommandContext`, `BlockCommandHandler`
-
-```ts
-type BlockCommandHandler = (ctx: BlockCommandContext) => boolean;
-```
-
-What a block command's handler receives, and the handler's signature. The context:
-
-- `node`, the focused node, read-only;
-- `arg`, the argument;
-- `updateMetadata(patch)`, a container's metadata patch, which its `rebuildRaw` writes into the bytes;
-- `replaceRaw(raw)`, a rewrite of the block's bytes as one undo entry (none, and no `edit` event, when they come out as the block's own), which is how a leaf's command changes its metadata;
-- `hooks`, the mounted component's own hooks;
-- `editor`, the dispatching editor's `EditorContext`;
-- `afterRemoval`, from `CommandRun`.
+A command reads it to skip an "Enter on an empty line" branch of its own, and a hand-built block does the same in its `runCommand`.
 
 #### `imeOwnsKey`
 

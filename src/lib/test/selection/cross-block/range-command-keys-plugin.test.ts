@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 // A plugin command bound to run after a range's removal is a command key over a range in its own
 // kind's blocks, on Enter and on a chord no built-in kind binds alike. Enter over whole blocks under
-// one runs where text typed over them would land, not in the plugin's block. Both ways
-// to make one: `registerBlockCommand`'s `overRange` and a value command's.
+// one runs where text typed over them would land, not in the plugin's block.
 // Miss-analysis: every command-key row bound a built-in command, so no row asked a plugin's; then
 // a value command read no `overRange`, so its rows were never written.
 import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest';
@@ -14,63 +13,16 @@ import {
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
-import {
-	augmentBlockKind,
-	command,
-	definePlugin,
-	lineBlock,
-	registerBlockCommand,
-	type Block,
-	type BlockCommandContext,
-	type EditorPlugin
-} from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
+import { command, definePlugin, lineBlock, type Block } from '#lib/plugin.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
 import type { PluginsProp } from '#lib/schema/plugin-install.js';
-import RevealLeafBlock from '../../blocks/fixtures/RevealLeafBlock.svelte';
-import { registerRevealLeafKind } from '../../blocks/fixtures/reveal-leaf';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
 
 type Seam = { ownsRange(): boolean };
 
-const KIND = 'pin-leaf';
-
-/** An `@@ ` line whose two commands record the text they ran on, through `registerBlockCommand`. */
-function registeredPin(ran: (text: string) => void): EditorPlugin {
-	const handler = (ctx: BlockCommandContext) => {
-		ran(ctx.node.raw);
-		return true;
-	};
-	return definePlugin({
-		name: KIND,
-		setup: () => {
-			const kind = registerRevealLeafKind(KIND, (kind) => ({
-				opener: {
-					priority: 25,
-					interruptsParagraph: false,
-					tryOpen: (ctx) =>
-						ctx.line.text.startsWith('@@ ')
-							? { node: { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw }, consumed: 1 }
-							: null
-				},
-				view: svelteBlockView(RevealLeafBlock)
-			}));
-			const options = { overRange: 'afterRemoval' } as const;
-			const enter = registerBlockCommand(kind, 'pinLeaf.enter', handler, options);
-			const mark = registerBlockCommand(kind, 'pinLeaf.mark', handler, options);
-			augmentBlockKind(kind, {
-				keymap: [
-					{ chord: 'Enter', command: enter },
-					{ chord: 'Mod+Shift+Enter', command: mark }
-				]
-			});
-		}
-	});
-}
-
-/** The same `@@ ` line as a plugin value whose block type binds the two keys. */
+/** An `@@ ` line as a plugin value whose block type binds two keys, each recording its text. */
 function valuePin(ran: (text: string) => void) {
 	const run = (_: unknown, block: Block) => void ran(block.text);
 	const enter = command<Block<never>>({
@@ -86,7 +38,7 @@ function valuePin(ran: (text: string) => void) {
 		match: /^@@ (?<text>.*)$/,
 		sample: '@@ x',
 		insert: { none: 'a test block type' },
-		// Takes no joined text, as the registered kind's `not-mergeable`.
+		// Takes no joined text.
 		role: 'object',
 		chords: { Enter: enter, 'Mod+Shift+Enter': mark }
 	});
@@ -98,10 +50,8 @@ function valuePin(ran: (text: string) => void) {
 	});
 }
 
-describe.each([
-	['registerBlockCommand', registeredPin],
-	['a value command', valuePin]
-])('%s that runs after the removal, over a range', (_, pinLeafPlugin) => {
+describe('a value command that runs after the removal, over a range', () => {
+	const pinLeafPlugin = valuePin;
 	for (const [name, key] of [
 		['Enter', { key: 'Enter' }],
 		['Mod+Shift+Enter', { key: 'Enter', ctrlKey: true, shiftKey: true }]

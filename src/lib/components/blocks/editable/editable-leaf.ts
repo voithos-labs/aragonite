@@ -55,11 +55,7 @@ import { traceRevealOpen, traceRevealFold } from '../../../debug/interaction-tra
 import { isBlankText, trimTrailingLineEnding, type LineEnding } from '../../../core/lines';
 import type { PresentationMode } from '../../../presentation-mode';
 import { tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
-import {
-	blockCommandTarget,
-	type CommandRun,
-	type KindCommandTarget
-} from '../../../schema/block-commands';
+import type { CommandRun, KindCommandTarget } from '../../../schema/block-commands';
 import type { EditorContext } from '../../../schema/plugin-install';
 import { componentPluginEditor, componentPluginOptions } from '../../../schema/block-kind-plugin';
 import { createTextBatch } from '../../../editor-actions/commit/text-batch';
@@ -98,9 +94,6 @@ interface LeafDepsBase {
 	getEl(): HTMLElement | null;
 	/** A kind whose bytes are one line: Enter splits the block rather than typing a newline. */
 	singleLine?: boolean;
-	/** The component's view-state hooks, handed to a block command as `ctx.hooks` and read at
-	 *  dispatch, so return live values. Typed `unknown`; the plugin casts it. */
-	commandHooks?: () => unknown;
 	/** Draws the source as DOM (hidden fence lines, highlight tokens through `paint`) instead of one
 	 *  text node. Must keep `fragment.textContent === text`, or caret offsets drift (G1.28). */
 	renderSource?(text: string, paint: CodePainter): DocumentFragment;
@@ -451,8 +444,6 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 		})();
 	}
 
-	const getCommandContext = () => blockCommandTarget(deps, blockEdit, backend.getRaw);
-
 	// ── View sync ──────────────────────────────────────────────────────────────
 
 	// The text the view knows the source shows: the node's, which a fresh element is filled with, or
@@ -664,7 +655,6 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 		get kind() {
 			return deps.getNode().kind;
 		},
-		getCommandContext,
 		getBlockPlace: () => ({ node: deps.getNode(), path: deps.getPath() }),
 		getPath: deps.getPath,
 		afterSourceCommit,
@@ -909,8 +899,7 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 		typeText: surface.typeText,
 		holdInsertion: editableSurface.caret.holdInsertion,
 		afterSourceCommit,
-		afterSelectionRemoved: editableSurface.afterSelectionRemoved,
-		getCommandContext
+		afterSelectionRemoved: editableSurface.afterSelectionRemoved
 	} satisfies EditableLeafBlockApi;
 
 	return {

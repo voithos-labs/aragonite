@@ -54,64 +54,6 @@ const setKind = Object.fromEntries(
 // actions: KINDS.map((kind) => ({ label: kind, command: setKind[kind] }))
 ```
 
-**`registerBlockCommand(kind, name, handler, options?)`**
-
-A `setup` plugin's way, for a kind it registers: it creates a `(kind, name)` command and returns its id, which a keymap binding then targets. The optional `options` say what the command does over a selection (**Over a selection**, below). The name is dot-separated words that each start with a lowercase letter (`conspiracy.setVerdict`), and it can't be a built-in command's id. Your plugin may reuse one name across several of its own kinds (one `conspiracy.setVerdict` on every kind it ships), as long as the registrations run inside its `setup`. A name already taken by a **different** plugin is rejected, and so is a reuse from outside any plugin's setup.
-
-```ts
-const setVerdict = registerBlockCommand(conspiracy, 'conspiracy.setVerdict', (ctx) => {
-	if (typeof ctx.arg !== 'string') return false; // the binding's arg arrives as unknown
-	ctx.updateMetadata({ name: ctx.arg }); // one undoable commit, through the kind's rebuildRaw
-	return true;
-});
-setVerdict; // 'conspiracy.setVerdict', branded as a command id
-// where it goes, in the descriptor: keymap: [{ chord: 'Mod+8', command: setVerdict, arg: 'debunked' }]
-registerBlockCommand(conspiracy, 'conspiracy.setVerdict', handler); // throws: already registered
-```
-
-Metadata survives a reload only when it's in the bytes. `updateMetadata` is the container's write: it merges the patch and your kind's `rebuildRaw` writes it into the bytes. A leaf has no `rebuildRaw`, since its metadata is whatever its opener reads out of its bytes, so a leaf's command rewrites the bytes with `ctx.replaceRaw(raw)` and lets the parse work the metadata out. Here's a memo leaf that tags itself, with an opener that sets `{ tagged: true }` on a line starting `%%!`:
-
-```ts
-const tag = registerBlockCommand(memo, 'memo.tag', (ctx) => {
-	if (ctx.node.raw.startsWith('%%!')) return false; // already tagged
-	ctx.replaceRaw('%%!' + ctx.node.raw.slice(2)); // its own undo entry, even right after typing
-	return true;
-});
-```
-
-Call `updateMetadata` on a leaf and it writes nothing: a dev build warns, and every build reports an `error` event (`origin: 'commit'`) naming `replaceRaw`. One more thing, for a block that shows its source while focused (your leaf, or a block inside your container): press a command's key mid-edit and the command runs once that edit is written, so `ctx.node` holds what the user typed. The key counts as handled then, even if your handler returns `false`.
-
-A block command's chord fires in two places, the ones that hand it a `BlockCommandContext` (the focused node plus the writes that change it):
-
-- a `createEditableLeaf` block, from the focused leaf's keymap;
-- a container-factory block, as a chord bubbles up from a leaf inside it.
-
-So bind commands to your own plugin kinds. A command bound on a built-in kind (paragraph, code, table cell) does **not** dispatch, and the chord is swallowed.
-
-A host's `editor.runCommand(id)` doesn't reach a **block** command either: it finds no handler and a dev build warns. Bind a chord, or expose an API of your own, for a block affordance a host must invoke without a keystroke. A **global** command (below) is different: `editor.runCommand('wordCount.log')` runs it and `canRunCommand` answers `true` for it.
-
-**View state rides `ctx.hooks`.** A view-state command (open an editor, open a focus overlay) has to reach the mounted component, so hand `createContainerBlock` a `commandHooks: () => ({ openEdit, openFocusView })` getter and the handler gets it back as `ctx.hooks`. It's read at dispatch, so an undo that replaces the node still hits the current handlers. `hooks` is typed `unknown`: cast it to your own type in the handler, and decline when it's `undefined`, which means no instance of the kind is mounted. A plugin value's block type does this with its drawing's `controls`, typed, which its own commands get as `run`'s third argument ([`command`](../plugin-api.md#command)).
-
-A handler that throws doesn't take the editor down: the gesture does nothing and an `error` event of origin `command` fires, naming the kind, the command id, and the plugin that registered the command. That's also the plugin whose `EditorContext` the handler gets as `ctx.editor`, even when the kind belongs to someone else.
-
-**Over a selection.** The examples here use a made-up `poem` kind whose verses start with `~ `, and a `splitVerse` handler, bound to Enter, that breaks a verse in two at the caret.
-
-Over a selection spanning blocks, a key bound to your command does nothing by default: your handler isn't called and the selection stays. Pass `{ overRange: 'afterRemoval' }` as a fourth argument and the key removes the selection first, then runs your command where text typed over the selection would land, as the built-in Enter does. The binding the editor reads is the one in the block there, so your command runs when that block is one of yours. Over whole blocks that's an empty paragraph where they stood, so Enter opens a line there instead of running your command, and a key you bound only on your own kind does nothing. Whether the rest of the selection joins your block first follows your kind's `mergeRole`: a `'prose'` kind takes it, as the poem below does, and a `'not-mergeable'` one keeps it on a line of its own.
-
-Over a selection inside your block, your command runs at the caret with the selection still there, which is right for most commands (a toggle reads the selection, it doesn't want it gone). A command that breaks the line wants what Enter does: pass `overSelection: 'afterRemoval'` too, and the selected text goes first, then your handler runs at the caret it left, with `ctx.node` already holding the shorter text. The removal and whatever your handler writes before it returns undo as one step (a write after an `await` lands in a step of its own).
-
-```ts
-const newVerse = registerBlockCommand(poem, 'poem.newVerse', splitVerse, {
-	overRange: 'afterRemoval',
-	overSelection: 'afterRemoval'
-});
-// in the descriptor: keymap: [{ chord: 'Enter', command: newVerse }]
-// select from '~ ro|ses' into 'vio|lets', press Enter: '~ rolets' is left, then splitVerse runs between 'ro' and 'lets'
-// in '~ roses', select 'se' and press Enter: '~ ros' is left, then splitVerse runs between 'ro' and 's'
-```
-
-Two things are different once a removal came first. `ctx.afterRemoval` is `true`, so if your command has an "Enter on an empty line" branch of its own (leaving the block, say), skip it then: the line is empty because the selection went, not because the user left it empty. That's how the built-in Enter keeps a whole-item selection inside its list. And the key is taken once the removal runs, whatever your handler returns: `false` can't hand it on to the browser or another binding, since the selection is already gone.
-
 **`command({ id, title, chord?, when?, run })`**
 
 The editor-wide sibling, for a plugin value: list it in `contributes` as `commands`, and it runs regardless of which block holds focus, for editor-scope actions like opening a panel. `run` gets your plugin's `Editor` and whatever argument `editor.run(command, arg)` passed (`undefined` from a chord). The editor puts your plugin's name in front of the id, so it runs by value, as `word-count/log`, or by its chord:

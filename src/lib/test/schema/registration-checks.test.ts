@@ -10,7 +10,7 @@ import {
 	registerBlockKind,
 	type BlockKindRegistration
 } from '#lib/schema/block-kind-descriptor.js';
-import { registerBlockCommand } from '#lib/schema/block-commands.js';
+import type { AnyCommandId } from '#lib/schema/command-id.js';
 import type { BlockOpener } from '#lib/schema/block-openers.js';
 import { registerChromeLeaf } from '#lib/plugin.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
@@ -168,9 +168,9 @@ describe('registry-derived first-flush sweep', () => {
 		expect(byTag('keymap-coherence')[0].violation.message).toContain('pre-mount-keymap');
 	});
 
-	it('accepts a pre-mount plugin keymap binding its own created command', () => {
+	it('accepts a pre-mount plugin keymap binding its own plugin command', () => {
 		const kind = declarePluginKind('pre-mount-command');
-		const command = registerBlockCommand(kind, 'toggleThing', () => true);
+		const command = 'pre-mount/toggle-thing' as AnyCommandId;
 		registerBlockKind(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
 
 		const { report, byTag } = collector();
@@ -193,10 +193,10 @@ describe('registry-derived first-flush sweep', () => {
 // The same keymap cases on the later, incremental path: the sibling path a first-run-only check,
 // or a known-command set holding only built-ins, would leave unguarded.
 describe('keymap coherence at the incremental flush', () => {
-	it('accepts a plugin keymap binding its own created command', () => {
+	it('accepts a plugin keymap binding its own plugin command', () => {
 		flushPendingRegistrationChecks();
 		const kind = declarePluginKind('inc-minted');
-		const command = registerBlockCommand(kind, 'toggleIncThing', () => true);
+		const command = 'inc-minted/toggle' as AnyCommandId;
 		registerBlockKind(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
 
 		const { violations, report } = collector();

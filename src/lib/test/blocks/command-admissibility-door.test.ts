@@ -4,7 +4,6 @@
 // where a painted range needs no live selection.
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { TOOLBAR_COMMANDS, type EditorInstance } from '#lib';
-import { registerBlockCommand } from '#lib/schema/block-commands.js';
 import { takeDevWarns } from '../support/warn-gate';
 import {
 	installLayoutStubs,
@@ -61,17 +60,5 @@ describe('the admissibility read on the instance surface', () => {
 		const editor = editorWithSelection();
 		expect(editor.canRunCommand('format.toggleRainbow')).toBe(false);
 		expect(takeDevWarns()).toEqual([]);
-	});
-
-	// A block command is reachable by its chord only: the API resolves a block with no command
-	// context, so a created plugin id is refused by both the read and the run.
-	it('reaches no created plugin command, neither read nor run', () => {
-		const minted = registerBlockCommand('paragraph', 'demo.doorOnly', () => true);
-		const editor = editorWithSelection();
-
-		expect(editor.canRunCommand(minted)).toBe(false);
-		expect(editor.runCommand(minted)).toBe(false);
-		// The run must produce the diagnostic the read holds back.
-		expect(takeDevWarns().map((w) => w.tag)).toEqual(['commands']);
 	});
 });

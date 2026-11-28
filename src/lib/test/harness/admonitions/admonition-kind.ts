@@ -8,23 +8,15 @@ import {
 	declarePluginKind,
 	COLON_LINES,
 	registerBlockKind,
-	registerBlockCommand,
 	registerDirective,
 	isDirectiveRegistered,
 	setPluginMetadata,
-	getPluginMetadata,
-	withDirectiveName,
 	type BlockView,
 	type CstNode,
 	type ParsedDirective,
 	type PluginBlockKind
 } from '#lib/plugin.js';
-import {
-	ADMONITION,
-	ADMONITION_KINDS,
-	coerceAdmonitionName,
-	type AdmonitionMetadata
-} from './kinds';
+import { ADMONITION, ADMONITION_KINDS, type AdmonitionMetadata } from './kinds';
 import { registerGithubAlert } from './github-alert-kind';
 
 /** The body's blocks; the grammar puts the opener line, which holds the title, in front of them. */
@@ -61,16 +53,6 @@ export function registerAdmonitions(view: BlockView): void {
 		}
 	}
 
-	// The name lives on the opener line, so the cycle rewrites that line as one undoable edit.
-	const cycleKind = registerBlockCommand(admonition, 'admonition.cycleKind', (ctx) => {
-		const meta = getPluginMetadata<AdmonitionMetadata>(ctx.node);
-		const dir = ctx.arg === 'prev' ? -1 : 1;
-		const from = ADMONITION_KINDS.indexOf(coerceAdmonitionName(meta?.name));
-		const next = ADMONITION_KINDS[(from + dir + ADMONITION_KINDS.length) % ADMONITION_KINDS.length];
-		ctx.replaceRaw(withDirectiveName(ctx.node.raw, next));
-		return true;
-	});
-
 	registerBlockKind(admonition, {
 		view,
 		label: 'Admonition',
@@ -86,7 +68,6 @@ export function registerAdmonitions(view: BlockView): void {
 			// The fence lines frame the children, so raw is not a strip of them.
 			lines: COLON_LINES
 		},
-		keymap: [{ chord: 'Mod+7', command: cycleKind }],
 		samples: [':::note Heads up\n\nbody\n\n:::\n']
 	});
 

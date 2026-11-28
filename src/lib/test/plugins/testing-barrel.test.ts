@@ -17,7 +17,6 @@ import {
 	declarePluginInlineKind,
 	registerBlockKind,
 	registerBlockCompleter,
-	registerBlockCommand,
 	registerChromeLeaf,
 	registerInlineSyntax,
 	registerInlineWidgetKind,
@@ -32,7 +31,6 @@ import {
 	type PluginInlineKind
 } from '#lib/plugin.js';
 import { installPlugins, onEditorCallbacks } from '#lib/schema/plugin-install.js';
-import { getBlockCommand } from '#lib/schema/block-commands.js';
 import { insertRows } from '#lib/schema/insert-catalogue.js';
 import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
@@ -92,12 +90,6 @@ const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
 					line === '¤probe' ? { lines: ['x', 'y'], caret: { path: [], line: 1, column: 0 } } : null
 			}),
 		registered: () => completeTypedLine('¤probe', defaultGrammarView) !== null
-	},
-	{
-		entry: 'registerBlockCommand',
-		register: () => void registerBlockCommand(block, 'probe.cmd', () => true),
-		registered: () =>
-			getBlockCommand(block, 'probe.cmd' as never, everyInstalledPlugin) !== undefined
 	},
 	{
 		entry: 'registerChromeLeaf',

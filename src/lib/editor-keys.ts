@@ -217,8 +217,8 @@ export interface EditorDoc {
 	reading: Reading;
 	/** The document's bytes and their layout, each made once per content version. */
 	bytes: DocumentBytes;
-	/** Resolves a plugin's per-instance `EditorContext`: the one object `onEditor` callbacks,
-	 *  global-command handlers and `BlockCommandContext.editor` all share. */
+	/** Resolves a plugin's per-instance `EditorContext`: the one object `onEditor` callbacks and
+	 *  global-command handlers share. */
 	pluginEditor: PluginEditorLookup;
 	/** The editor a plugin value sees, scoped to that plugin: what its block drawings get. */
 	scopedEditor: (pluginName: string) => Editor;

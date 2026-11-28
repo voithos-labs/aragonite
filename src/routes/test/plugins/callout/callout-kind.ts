@@ -10,9 +10,7 @@ import {
 	declarePluginKind,
 	declaredPluginKind,
 	COLON_LINES,
-	withDirectiveName,
 	registerBlockKind,
-	registerBlockCommand,
 	registerDirective,
 	setPluginMetadata,
 	type BlockView,
@@ -51,13 +49,6 @@ function calloutFromDirective(parsed: ParsedDirective): CstNode {
 export function registerCalloutKind(view: BlockView): void {
 	const callout = declarePluginKind(CALLOUT);
 
-	// The variant is the opener line's name, so the switch rewrites that line.
-	const setKind = registerBlockCommand(callout, 'callout.setKind', (ctx) => {
-		if (typeof ctx.arg !== 'string') return false;
-		ctx.replaceRaw(withDirectiveName(ctx.node.raw, ctx.arg));
-		return true;
-	});
-
 	registerDirective('container', CALLOUT, { kind: callout, fromDirective: calloutFromDirective });
 	registerDirective('container', ASIDE, { kind: callout, fromDirective: calloutFromDirective });
 
@@ -68,12 +59,6 @@ export function registerCalloutKind(view: BlockView): void {
 		editable: true,
 		supportsInline: false,
 		container: { lines: COLON_LINES },
-		samples: [':::callout My Title\n\nbody\n\n:::\n'],
-		// Not Mod+Shift+digit: the browser turns a Shift-held digit into its layout's symbol, so
-		// the chord would never match. Mod+0 to Mod+6 belong to heading.cycle.
-		keymap: [
-			{ chord: 'Mod+7', command: setKind, arg: CALLOUT },
-			{ chord: 'Mod+8', command: setKind, arg: ASIDE }
-		]
+		samples: [':::callout My Title\n\nbody\n\n:::\n']
 	});
 }

@@ -10,7 +10,7 @@ import {
 	isDefaultGlobalChord,
 	resolveGlobalBinding
 } from '#lib/schema/commands.js';
-import { mintCommandId } from '#lib/schema/command-id.js';
+import type { PluginCommandId } from '#lib/schema/command-id.js';
 import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
@@ -32,15 +32,15 @@ describe('normalizeKeybindingOverrides', () => {
 		});
 	});
 
-	it('carries a non-number arg through normalization (widened for created commands)', () => {
-		const command = mintCommandId('demo.setKind');
+	it('carries a non-number arg through normalization (widened for plugin commands)', () => {
+		const command = 'demo/set-kind' as PluginCommandId;
 		const map = normalizeKeybindingOverrides([{ chord: 'Mod+Shift+K', command, arg: 'warning' }]);
 		expect(lookupOverride(map, 'global', 'Mod+Shift+K')).toMatchObject({ command, arg: 'warning' });
 	});
 
-	it('scopes a created command chord to a declared plugin kind (widened kind)', () => {
+	it('scopes a plugin command chord to a declared plugin kind (widened kind)', () => {
 		const kind = declarePluginKind('kb-override-demo');
-		const command = mintCommandId('demo.run');
+		const command = 'demo/run' as PluginCommandId;
 		const map = normalizeKeybindingOverrides([{ chord: 'Mod+Shift+M', command, kind }]);
 		expect(lookupOverride(map, 'global', 'Mod+Shift+M')).toBeUndefined();
 		expect(lookupOverride(map, kind, 'Mod+Shift+M')).toMatchObject({ command });

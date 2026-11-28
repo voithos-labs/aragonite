@@ -37,7 +37,6 @@ import {
 } from './block-kind-descriptor';
 import { reservedChromeKindOf } from './reserved-chrome';
 import { isBuiltinCommandId } from './commands';
-import { isPluginCommandId } from './command-id';
 import { takeRegistrationFlushWork } from './registration-pending';
 
 export { hasPendingRegistrationChecks } from './registration-pending';
@@ -80,8 +79,7 @@ const presentationFactEntries = (kinds: readonly AnyBlockKind[]): PresentationFa
 	});
 
 // A `plugin/id` is a plugin value's command, which the editor running it checks at install.
-const isKnownCommandId = (id: string): boolean =>
-	isBuiltinCommandId(id) || isPluginCommandId(id) || id.includes('/');
+const isKnownCommandId = (id: string): boolean => isBuiltinCommandId(id) || id.includes('/');
 
 /**
  * Run the registry checks. Later calls check only the kinds registered since the last, plus the

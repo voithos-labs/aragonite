@@ -16,7 +16,7 @@ import {
 	flushPendingRegistrationChecks,
 	checkInlineConstructPoliciesAtMount
 } from '#lib/schema/registration-checks.js';
-import { mintCommandId } from '#lib/schema/command-id.js';
+import type { PluginCommandId } from '#lib/schema/command-id.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { collector } from '#lib/test/harness/violation-collector.js';
 
@@ -217,10 +217,9 @@ describe('coherence check scope', () => {
 		revealable: true,
 		mark
 	});
-	// Created properly rather than cast: a mark row's command is an `AnyCommandId`, and
-	// `mintCommandId` is the only way to get the plugin half of it.
-	const tiedCommand = mintCommandId('spec.toggleTied');
-	const sharedCommand = mintCommandId('spec.toggleShared');
+	// A mark row's command is an `AnyCommandId`; a plugin's is `plugin/id`.
+	const tiedCommand = 'spec/toggle-tied' as PluginCommandId;
+	const sharedCommand = 'spec/toggle-shared' as PluginCommandId;
 
 	it('fires when a plugin row ties a built-in mark on its nesting rank', () => {
 		registerInlineConstructPolicy(

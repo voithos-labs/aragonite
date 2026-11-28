@@ -628,7 +628,6 @@ async function runCommandAt(
 	const target = {
 		kind: kindOfPath(path, ctx.getDoc()),
 		runCommand: mounted.runCommand,
-		getCommandContext: mounted.getCommandContext,
 		getPath: () => path,
 		afterSourceCommit: mounted.afterSourceCommit
 	};

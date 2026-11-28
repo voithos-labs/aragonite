@@ -9,7 +9,7 @@ import type { DocumentView, NodeView } from './core/node-views';
 import type { EditorRects } from './editor-rects';
 import type { ChildList } from './block-lists/child-list';
 import type { AnyCommandId } from './schema/command-id';
-import type { BlockCommandTarget, CommandRun, KindCommandTarget } from './schema/block-commands';
+import type { CommandRun, KindCommandTarget } from './schema/block-commands';
 
 // ── Sentinels ──────────────────────────────────────────────────────────────
 
@@ -300,10 +300,6 @@ export interface BlockComponent {
 	/** What a chord this container's kind binds runs against when it's pressed in the block at
 	 *  `from`, inside it or in this block's own controls; null or absent, it takes none from there. */
 	containerChordTarget?(from: readonly number[]): KindCommandTarget | null;
-	/** What a plugin's block command runs against at this block, for a command the editor runs
-	 *  here itself (a key over a selection, after the selection's removal). Its `replaceRaw`
-	 *  rewrites the block's bytes in the block's own list. */
-	getCommandContext?(): BlockCommandTarget;
 	/**
 	 * Whether the command's toggle reads on at this block's own caret or selection: the read
 	 * a toolbar paints a pressed state from. Absent, or an id with no toggle state, reads
@@ -418,7 +414,6 @@ export type EditableLeafBlockApi = BlockComponent &
 			| 'measurePartialRects'
 			| 'caretBounds'
 			| 'afterSourceCommit'
-			| 'getCommandContext'
 		>
 	>;
 

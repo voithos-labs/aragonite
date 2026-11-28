@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 // A plugin command bound to run after the removal takes a selection inside its block away first,
 // then runs on the block the removal left; one bound without runs with the selection kept.
-// Both ways to make one: `registerBlockCommand`'s `overSelection` and a value's `overRange`.
 // Miss-analysis: the in-block removal is a dispatch step, so a row on built-in commands alone
 // would pass with plugin commands skipping it; then a value command had no such option at all.
-import { describe, it, expect, afterEach, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -13,68 +12,15 @@ import {
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey, settleEditor } from '#lib/test/harness/settle.js';
-import {
-	augmentBlockKind,
-	command,
-	definePlugin,
-	lineBlock,
-	registerBlockCommand,
-	type Block,
-	type BlockCommandContext,
-	type EditorPlugin
-} from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
-import PlainOneLineLeafBlock from './fixtures/PlainOneLineLeafBlock.svelte';
-import { registerRevealLeafKind } from './fixtures/reveal-leaf';
+import { command, definePlugin, lineBlock, type Block } from '#lib/plugin.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
 
-const KIND = 'verse-leaf';
-
 /** The text of the block each run was on. */
 type Ran = string[];
 
-/** What `ctx.afterRemoval` said on each run of a `registerBlockCommand` handler. */
-let removals: boolean[] = [];
-beforeEach(() => void (removals = []));
-
-/** An `@@ ` line through `registerBlockCommand`: Mod+Shift+Enter asks for the removal. */
-function registeredVerse(ran: Ran): EditorPlugin {
-	const handler = (ctx: BlockCommandContext) => {
-		ran.push(ctx.node.raw);
-		removals.push(ctx.afterRemoval);
-		return true;
-	};
-	return definePlugin({
-		name: KIND,
-		setup: () => {
-			const kind = registerRevealLeafKind(KIND, (kind) => ({
-				opener: {
-					priority: 25,
-					interruptsParagraph: false,
-					tryOpen: (ctx) =>
-						ctx.line.text.startsWith('@@ ')
-							? { node: { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw }, consumed: 1 }
-							: null
-				},
-				view: svelteBlockView(PlainOneLineLeafBlock)
-			}));
-			const removing = registerBlockCommand(kind, 'verseLeaf.break', handler, {
-				overSelection: 'afterRemoval'
-			});
-			const atCaret = registerBlockCommand(kind, 'verseLeaf.mark', handler);
-			augmentBlockKind(kind, {
-				keymap: [
-					{ chord: 'Mod+Shift+Enter', command: removing },
-					{ chord: 'Mod+Shift+L', command: atCaret }
-				]
-			});
-		}
-	});
-}
-
-/** The same `@@ ` line as a plugin value whose block type binds two commands. */
+/** An `@@ ` line as a plugin value whose block type binds two commands. */
 function valueVerse(ran: Ran) {
 	const run = (_: unknown, block: Block) => void ran.push(block.text);
 	const brk = command<Block<never>>({
@@ -100,10 +46,8 @@ function valueVerse(ran: Ran) {
 	});
 }
 
-describe.each([
-	['registerBlockCommand', registeredVerse],
-	['a value command', valueVerse]
-])('%s over a selection inside its block', (_, pluginOf) => {
+describe('a value command over a selection inside its block', () => {
+	const pluginOf = valueVerse;
 	// jsdom types nothing over the browser's range, so the typed twin's bytes are written out here;
 	// `placed-chord-over-range.spec.ts` computes them in Chromium.
 	it('bound to run after the removal: the key removes the selection, then runs', async () => {
@@ -118,7 +62,6 @@ describe.each([
 
 		expect(editor.source()).toBe(twin);
 		expect(ran).toEqual([twin]);
-		if (pluginOf === registeredVerse) expect(removals).toEqual([true]);
 	});
 
 	it('bound without it: the key runs with the selection kept', async () => {
@@ -132,7 +75,6 @@ describe.each([
 
 		expect(editor.source()).toBe('@@ alpha\n');
 		expect(ran).toEqual(['@@ alpha\n']);
-		if (pluginOf === registeredVerse) expect(removals).toEqual([false]);
 	});
 });
 

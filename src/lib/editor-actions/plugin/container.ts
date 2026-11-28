@@ -22,11 +22,7 @@ import type {
 } from '../../block-component';
 import { getBlockKindDescriptor } from '../../schema/block-kind-descriptor';
 import { expandContainerPatch, isCollapsedContainer } from '../../schema/reserved-chrome';
-import {
-	blockCommandTarget,
-	type BlockCommandWrites,
-	type KindCommandTarget
-} from '../../schema/block-commands';
+import type { KindCommandTarget } from '../../schema/block-commands';
 import { commandForKey } from '../../schema/commands';
 import { isReadingMode, type PresentationMode } from '../../presentation-mode';
 import { blockAccessibleName } from '../../a11y-strings';
@@ -82,8 +78,6 @@ export interface ContainerBlockDeps {
 	getFocusEl?: () => HTMLElement | null | undefined;
 	/** Escape hatch only: the collapsed state comes from a declared `reservedChrome.isCollapsed`. */
 	isCollapsed?: () => boolean;
-	/** View-state hooks handed to a block command as `ctx.hooks`; typed `unknown`. */
-	commandHooks?: () => unknown;
 	/** The marker prefix drawn before the first child's bytes, like a list item's `- `. */
 	getAmbientPrefix?: () => AmbientPrefix;
 	/** The look its title row takes, where the row's kind is shared by several container types. */
@@ -257,14 +251,12 @@ export function composeCollapseGates(
 /** The kind-command target a plugin container hands to `dispatchKindCommand`. It has no
  *  `runCommand`, since a plugin container owns no built-in kind commands. */
 export function buildContainerKindTarget(
-	deps: Pick<ContainerBlockDeps, 'getNode' | 'getIndex' | 'getPath' | 'commandHooks'>,
-	parentBlockEdit: BlockCommandWrites
+	deps: Pick<ContainerBlockDeps, 'getNode' | 'getPath'>
 ): KindCommandTarget {
 	return {
 		get kind() {
 			return deps.getNode().kind;
 		},
-		getCommandContext: () => blockCommandTarget(deps, parentBlockEdit),
 		getBlockPlace: () => ({ node: deps.getNode(), path: deps.getPath() })
 	};
 }
@@ -425,14 +417,13 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		await parentBlockEdit.updateBlockMetadata(deps.getIndex(), patch, options);
 	};
 
-	const kindTarget = buildContainerKindTarget(deps, parentBlockEdit);
+	const kindTarget = buildContainerKindTarget(deps);
 	// Focused as a whole, the block is the one a reorder chord moves; a key bubbling from an
 	// inner leaf was that leaf's to move.
 	const wholeBlockTarget: KindCommandTarget = {
 		get kind() {
 			return kindTarget.kind;
 		},
-		getCommandContext: kindTarget.getCommandContext,
 		getBlockPlace: kindTarget.getBlockPlace,
 		getPath: deps.getPath
 	};

@@ -129,7 +129,6 @@ const leaf = createEditableLeaf({
 	singleLine: true, // a one-line kind: Enter splits the block instead of typing a newline
 	isRevealed: () => revealed, // render-primary only; leaving it out there won't compile, or throws
 	setRevealed: (next) => (revealed = next)
-	// optional too: commandHooks, handed to your block commands as ctx.hooks (see Block commands)
 });
 leaf.blockApi; // everything the editor calls on your block: your component's one export
 leaf.sourceText; // the block's raw minus its trailing line ending

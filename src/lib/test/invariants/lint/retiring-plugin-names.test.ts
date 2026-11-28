@@ -1,17 +1,11 @@
-// G4.369: the process-wide block-command and paste-transform names keep the callers they have, so
-// nothing new is built on the surface a plugin value's `chords`, `actions`, `commands`,
-// `pasteRewrites` and `blockRewrites` replace. A file that drops its last use leaves the list; a file
-// that gains one fails.
+// G4.369: the process-wide paste-transform names and the command id types keep the callers they
+// have, so nothing new is built on the surface a plugin value's `pasteRewrites` and `blockRewrites`
+// replace. A file that drops its last use leaves the list; a file that gains one fails.
 import { describe, expect, it } from 'vitest';
 import { collectEditorSources, REPO_WIDE_ROOTS, ROUTES_SRC, sourceFile } from './scan-source';
 
 const RETIRING = new RegExp(
 	`\\b(?:${[
-		'registerBlockCommand',
-		'BlockCommandContext',
-		'BlockCommandHandler',
-		'BlockCommandOptions',
-		'BlockCommandTarget',
 		'PluginCommandId',
 		'AnyCommandId',
 		'registerPasteTransform',
@@ -42,17 +36,12 @@ const CALLERS: readonly string[] = [
 	'src/lib/selection/cross-block/keydown.ts',
 	'src/lib/selection/cross-block/range-removal.ts',
 	'src/lib/tree-operations/paste/paste-rewrites.ts',
-	'src/lib/tree-operations/paste/paste-transforms.ts',
-	'src/routes/test/plugins/callout/callout-kind.ts',
-	'src/routes/test/plugins/memo/memo-kind.ts'
+	'src/lib/tree-operations/paste/paste-transforms.ts'
 ];
 
 /** How often each file calls a registering name today, the two definitions included. */
 const REGISTERING: Readonly<Record<string, number>> = {
-	'src/lib/schema/block-commands.ts': 1,
-	'src/lib/tree-operations/paste/paste-transforms.ts': 1,
-	'src/routes/test/plugins/callout/callout-kind.ts': 1,
-	'src/routes/test/plugins/memo/memo-kind.ts': 2
+	'src/lib/tree-operations/paste/paste-transforms.ts': 1
 };
 
 describe('G4.369 the retiring plugin names gain no caller', () => {
@@ -70,7 +59,7 @@ describe('G4.369 the retiring plugin names gain no caller', () => {
 	// Miss-analysis: the list freezes files, so a second registration in a listed file passed.
 	it('register through them no more often than today', () => {
 		const calls = sources.flatMap((file) => {
-			const count = file.code.match(/\bregister(?:BlockCommand|PasteTransform)\(/g)?.length;
+			const count = file.code.match(/\bregisterPasteTransform\(/g)?.length;
 			return count ? [[file.relPath, count] as const] : [];
 		});
 		expect(Object.fromEntries(calls)).toEqual(REGISTERING);
@@ -78,9 +67,9 @@ describe('G4.369 the retiring plugin names gain no caller', () => {
 
 	it('count a name in code, whole, and not in a comment', () => {
 		const names = (code: string) => RETIRING.test(sourceFile('probe.ts', code).code);
-		expect(names('registerBlockCommand(kind, name, handler);')).toBe(true);
+		expect(names('registerPasteTransform(transform);')).toBe(true);
 		expect(names('const id: AnyCommandId = run;')).toBe(true);
-		expect(names('registerBlockCommands(kind);')).toBe(false);
-		expect(names('// registerBlockCommand is retiring')).toBe(false);
+		expect(names('registerPasteTransforms(list);')).toBe(false);
+		expect(names('// registerPasteTransform is retiring')).toBe(false);
 	});
 });

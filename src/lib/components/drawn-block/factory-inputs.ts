@@ -6,7 +6,7 @@
 import type { EditableLeafDeps } from '../blocks/editable/editable-leaf';
 
 /** The draw host itself, the block type's spec, or the drawing's own `Drawn`. */
-type InputSource = 'host' | 'spec' | 'drawn';
+type InputSource = 'host' | 'spec';
 
 type KeysOfEach<T> = T extends unknown ? keyof T : never;
 
@@ -21,7 +21,5 @@ const _leafInputs = {
 	reshapeSource: 'spec',
 	onSourceEdit: 'host',
 	isRevealed: 'host',
-	setRevealed: 'host',
-	// A block type's own commands are handed `Drawn.controls` instead (`editor-contributions.ts`).
-	commandHooks: 'drawn'
+	setRevealed: 'host'
 } as const satisfies Record<KeysOfEach<EditableLeafDeps>, InputSource>;

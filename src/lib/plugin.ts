@@ -27,7 +27,7 @@ export type {
 export { builtin } from './components/block-makers/builtin';
 // A command a plugin lists, run by value, by `plugin/id` or by its chord.
 export { command } from './schema/plugin-command';
-export type { Chord, Command, CommandSpec } from './schema/plugin-command';
+export type { Chord, Command, CommandRun, CommandSpec } from './schema/plugin-command';
 // A list under the caret, opened by its trigger; a pick writes through a `MenuPick`.
 export { menu } from './schema/caret-menu';
 export type { CaretMenu, MenuPick, MenuRow, MenuRowProps } from './schema/caret-menu';
@@ -215,16 +215,7 @@ export type {
 export type { CommandId } from './schema/commands';
 export type { KeyBinding } from './schema/keybindings';
 
-// ── Registering commands (pre-freeze) ────────────────────────────────────────
-// A (kind, name) block command creates a `PluginCommandId`; `AnyCommandId` covers both.
-export { registerBlockCommand } from './schema/block-commands';
-export type {
-	BlockCommandContext,
-	BlockCommandHandler,
-	BlockCommandOptions,
-	BlockCommandTarget,
-	CommandRun
-} from './schema/block-commands';
+// A plugin command's id once installed, `plugin/id`; `AnyCommandId` covers it and the built-ins.
 export type { PluginCommandId, AnyCommandId } from './schema/command-id';
 
 // ── Parse / serialize helpers (pre-freeze) ───────────────────────────────────
