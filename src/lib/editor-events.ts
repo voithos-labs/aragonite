@@ -40,6 +40,8 @@ export interface Events {
 	mode: Mode;
 	theme: string;
 	menu: boolean;
+	/** True as focus comes into the editor, false once it has left; a move between blocks is neither. */
+	focus: boolean;
 	/** A whole document replaced the last: a `source` change or `load`. No `edit` fires for it. */
 	load: { readonly doc: Doc; readonly generation: number };
 	search: void;
@@ -90,6 +92,7 @@ const HEARD_ON: { [K in keyof Events]: Heard<K> } = {
 	mode: { on: 'presentationModeChange', read: (mode) => modeOf(mode as PresentationMode) },
 	theme: { on: 'themeChange', read: (theme) => theme as string },
 	menu: { on: 'menuChange', read: (open) => open as boolean },
+	focus: { on: 'focusChange', read: (focused) => focused as boolean },
 	load: {
 		on: 'sourceSwap',
 		read: (swap, reads) => ({ doc: reads.doc(), generation: (swap as SourceSwapEvent).generation })
@@ -152,6 +155,7 @@ export interface EditorEventMap {
 	/** `true` when an editor-owned menu or popover opens while none was, `false` when the last one
 	 *  closes, so a host's own controls over the selection can step aside rather than stack. */
 	menuChange: boolean;
+	focusChange: boolean;
 	/** A `source` prop write replaced the whole document. Fires once the new tree, its selection
 	 *  and its link references are in place; an `edit` never fires for it. */
 	sourceSwap: SourceSwapEvent;

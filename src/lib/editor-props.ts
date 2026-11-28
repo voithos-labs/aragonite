@@ -193,8 +193,6 @@ export interface InsertMarkdownOptions {
 
 /** The `bind:this` handle a consumer can name and hold a ref to. */
 export interface EditorInstance extends Editor {
-	/** The editor's root element. */
-	readonly element: HTMLElement;
 	/** Replaces the document with `text`, even text it already holds, clearing undo; heard as
 	 *  `load`, never `edit`. Returns the new document. */
 	load(text: string): Doc;

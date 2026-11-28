@@ -315,8 +315,12 @@ function standIn(
 	let caret: number | null = null;
 	let swaps = 0;
 	const entryOf = (command: Command<unknown, never> | string) => contributions.command(command);
+	let element: HTMLElement | undefined;
 	const editor: Editor = {
 		id: 'check',
+		get element() {
+			return (element ??= document.createElement('div'));
+		},
 		plugins: units.map((unit) => unit.name),
 		mode: modeOf('source'),
 		theme: 'light',

@@ -126,7 +126,7 @@
 	import { createKindCue } from './kind-cue.svelte';
 	import { createTextMoves } from './overlays/text-moves';
 	import {
-		installEditorBlurAnnouncer,
+		installEditorFocusAnnouncer,
 		installModActiveTracker,
 		installPressTracker,
 		installRevealAnchorRelease,
@@ -421,6 +421,9 @@
 	const blockRefSlots = refSlotsOver(blockRefs);
 	let editorEl: HTMLDivElement | undefined = $state();
 	const rootEffect = createRootEffect(() => editorEl);
+	// The root as plugins and the handle read it: kept past unmount, when `bind:this` clears `editorEl`.
+	let rootElement = $state.raw<HTMLDivElement>()!;
+	rootEffect((root) => void (rootElement = root));
 	// Whether the last press here was a finger: what decides the selection handles and the toolbar's side.
 	let fingerPress = $state(coarsePointer());
 	rootEffect((root) => watchPressKind(root, (finger) => (fingerPress = finger)));
@@ -928,6 +931,8 @@
 
 	const pluginContexts = createEditorPluginContexts({
 		editorId,
+		// Plugin code runs from the first flush on, once the root is bound.
+		element: () => rootElement,
 		getDoc,
 		events,
 		optionsFor: (name) => pluginEntries?.optionsByName.get(name),
@@ -1347,9 +1352,10 @@
 	});
 
 	rootEffect((root) => {
-		return installEditorBlurAnnouncer({
+		return installEditorFocusAnnouncer({
 			root,
-			announce: selectionAnnouncer.announce
+			announce: selectionAnnouncer.announce,
+			focus: (focused) => events.emit('focusChange', focused)
 		});
 	});
 
@@ -1742,7 +1748,6 @@
 	const currentSelection = $derived.by(
 		() => (void contentVersion.read(), void selectionMoves, pluginSelection())
 	);
-	const rootElement = $derived(editorEl!);
 	export {
 		pluginList as plugins,
 		mode,
@@ -2046,7 +2051,7 @@
 			return pluginSelection();
 		},
 		get element() {
-			return editorEl!;
+			return rootElement;
 		},
 		view,
 		load,

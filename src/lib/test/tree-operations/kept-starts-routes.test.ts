@@ -37,6 +37,7 @@ const EVERY_EVENT: Record<keyof EditorEventMap, true> = {
 	presentationModeChange: true,
 	themeChange: true,
 	menuChange: true,
+	focusChange: true,
 	sourceSwap: true,
 	searchChange: true
 };

@@ -72,6 +72,7 @@ interface AttachStep {
 
 export function createEditorPluginContexts(deps: {
 	editorId: string;
+	element: () => HTMLElement;
 	getDoc: () => DocumentView;
 	events: EditorEventSubscriptions;
 	/** The entry's options as the host wrote them, before the merge. */
@@ -202,6 +203,9 @@ export function createEditorPluginContexts(deps: {
 		const view = scopedView(plugin);
 		return {
 			id: deps.editorId,
+			get element() {
+				return deps.element();
+			},
 			get plugins() {
 				return deps.pluginNames();
 			},

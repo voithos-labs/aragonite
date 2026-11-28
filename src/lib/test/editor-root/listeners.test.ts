@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { tick } from 'svelte';
 import {
-	installEditorBlurAnnouncer,
+	installEditorFocusAnnouncer,
 	installModActiveTracker,
 	installPressTracker,
 	installRevealAnchorRelease,
@@ -35,7 +35,9 @@ describe('editor-root listeners: blur announcer', () => {
 		const outside = document.createElement('button');
 		document.body.append(root, outside);
 		let emitted = 0;
-		teardowns.push(installEditorBlurAnnouncer({ root, announce: () => emitted++ }));
+		teardowns.push(
+			installEditorFocusAnnouncer({ root, announce: () => emitted++, focus: () => {} })
+		);
 		return { root, inside, outside, count: () => emitted };
 	}
 
