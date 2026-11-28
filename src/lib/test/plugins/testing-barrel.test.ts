@@ -16,12 +16,9 @@ import {
 	declarePluginKind,
 	declarePluginInlineKind,
 	registerBlockKind,
-	registerBlockCompleter,
 	registerChromeLeaf,
 	registerInlineSyntax,
 	registerInlineWidgetKind,
-	registerInsertEntry,
-	registerPasteTransform,
 	registerDirective,
 	isDirectiveRegistered,
 	definePlugin,
@@ -31,14 +28,11 @@ import {
 	type PluginInlineKind
 } from '#lib/plugin.js';
 import { installPlugins, onEditorCallbacks } from '#lib/schema/plugin-install.js';
-import { insertRows } from '#lib/schema/insert-catalogue.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { isInlineWidget } from '#lib/core/inline/inline-widgets.js';
 import { handlersFor } from '#lib/core/inline/scan/plugin-syntax.js';
 import { isBlockKindRegistered } from '#lib/schema/block-kind-descriptor.js';
 import { declaredPluginKind, isInlineKindDeclared } from '#lib/schema/plugin-kind.js';
-import { completeTypedLine } from '#lib/schema/block-completions.js';
 import { collectFiles, importSpecifiers, readSource } from '../invariants/lint/scan-source';
 
 // ── One probe per public registration ────────────────────────────────────────
@@ -83,15 +77,6 @@ const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
 		registered: () => isBlockKindRegistered('probe-block')
 	},
 	{
-		entry: 'registerBlockCompleter',
-		register: () =>
-			registerBlockCompleter(block, {
-				tryComplete: (line) =>
-					line === '¤probe' ? { lines: ['x', 'y'], caret: { path: [], line: 1, column: 0 } } : null
-			}),
-		registered: () => completeTypedLine('¤probe', defaultGrammarView) !== null
-	},
-	{
 		entry: 'registerChromeLeaf',
 		register: () => registerChromeLeaf(chrome),
 		registered: () => isBlockKindRegistered('probe-chrome')
@@ -106,27 +91,6 @@ const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
 		register: () => registerInlineWidgetKind(inline, { isWidget: () => true, view: () => ({}) }),
 		registered: () =>
 			isInlineWidget({ kind: inline, start: 0, end: 1 } as never, 'x', defaultGrammarView)
-	},
-	{
-		entry: 'registerInsertEntry',
-		register: () =>
-			registerInsertEntry({
-				id: 'probe-entry',
-				label: 'Probe',
-				icon: 'plus',
-				keywords: [],
-				markdown: 'probe\n'
-			}),
-		registered: () => insertRows(everyInstalledPlugin).some((e) => e.id === 'probe-entry')
-	},
-	{
-		entry: 'registerPasteTransform',
-		register: () =>
-			registerPasteTransform({
-				name: 'probe-transform',
-				transform: (text) => (text === 'probe' ? 'probed' : null)
-			}),
-		registered: () => rewritePaste('probe', undefined) === 'probed'
 	},
 	{
 		entry: 'registerDirective',

@@ -371,7 +371,7 @@ Install by passing units to the editor's **`plugins` prop**, set once at mount, 
 - Units install in array order.
 - A `setup` that throws stays failed. The throw comes out of the install (so out of the editor's mount), the units after it in the array don't install, and a later attempt rethrows and tells you to reload, because a partial setup can't re-run against the register-once registries.
 - Two editors passing the same plugin share one registration, but their _configuration_ isn't shared: an editor may pass `{ plugin, options }` and the plugin reads its own `options` off each instance ([the options recipe](plugin-guide/per-editor.md#recipe-per-instance-options-and-the-factory-closure-trap)).
-- **The prop is also the enablement set.** Registration is process-wide, but an editor only runs the plugins its own array lists. A plugin another editor on the page installed but this one left out does nothing here: its syntax reads as the plain Markdown it is, and its `onEditor` hooks, commands, completers and paste transforms never run. An editor with no `plugins` prop at all (or an empty array) is the exception: it activates everything installed.
+- **The prop is also the enablement set.** Registration is process-wide, but an editor only runs the plugins its own array lists. A plugin another editor on the page installed but this one left out does nothing here: its syntax reads as the plain Markdown it is, and its `onEditor` hooks, commands, completers and paste rewrites never run. An editor with no `plugins` prop at all (or an empty array) is the exception: it activates everything installed.
 
 Two smaller routes. For an editor-less `parse()` pipeline that needs the grammar live without mounting `<Editor>`, call `installPlugins(units)` from `@voithos-labs/aragonite`, with the same once-per-process semantics. And `isPluginInstalled(name)` probes an install, for the rare setup that has to branch on it; the prop and `installPlugins` are already safe to call twice, and most people never reach for it.
 
@@ -392,7 +392,7 @@ installPlugins([mine]); // no-op (a fresh myPlugin() here would no-op too, with 
 The API is going to freeze, and you deserve to know which half of it has settled already.
 
 - **The registration base, settled.** Kind declaration, kind registration (descriptor, view and opener in one call), and typed per-node metadata. The model won't change: which calls exist, that each registers once, what a kind is. The exact shapes those calls take (a descriptor field, what an opener returns) can still change before the freeze, and freeze with everything else at the public release.
-- **Pre-freeze, still moving.** Everything else: the plugin unit itself, the authoring tiers (container, editable leaf, inline, directive), the grammar hooks, paste transforms, and the view surfaces (decorations, rects, selection geometry). The [API reference](plugin-api.md) labels each such section _(pre-freeze / unstable)_, and they all freeze at the public release.
+- **Pre-freeze, still moving.** Everything else: the plugin unit itself, the authoring tiers (container, editable leaf, inline, directive), the grammar hooks, paste rewrites, and the view surfaces (decorations, rects, selection geometry). The [API reference](plugin-api.md) labels each such section _(pre-freeze / unstable)_, and they all freeze at the public release.
 
 Breaks follow a schedule you can pin a peer range to:
 
@@ -417,7 +417,7 @@ Which apps can run your plugin follows from that. An app whose bundler compiles 
 
 | Your plugin draws with | It runs in |
 | --- | --- |
-| Plain DOM (a block type's `draw`, widgets, decorations, menu rows), or nothing at all (syntax, commands, paste transforms) | Every app |
+| Plain DOM (a block type's `draw`, widgets, decorations, menu rows), or nothing at all (syntax, commands, paste rewrites) | Every app |
 | React or Vue components, through `reactBlock` or `vueBlock` | Every app with that framework installed |
 | Any Svelte component | An app whose bundler compiles Svelte (a Svelte app, say) |
 

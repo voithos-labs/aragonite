@@ -10,7 +10,6 @@ import {
 	definePlugin,
 	menu,
 	pasteRewrite,
-	registerPasteTransform,
 	blockRewrite,
 	type EditorPlugin,
 	type MenuPick,
@@ -35,19 +34,6 @@ afterEach(async () => {
 });
 
 const asked: string[] = [];
-
-// A `setup` plugin's paste transform: every quote line of the paste becomes REWRITTEN.
-const textTransform = definePlugin({
-	name: 'program-insert-transform',
-	setup: () =>
-		registerPasteTransform({
-			name: 'program-insert-transform',
-			transform: (text) => {
-				asked.push(text);
-				return /^> /m.test(text) ? text.replace(/^> .*$/gm, 'REWRITTEN') : null;
-			}
-		})
-});
 
 // A plugin value's rewrite by type: every pasted quote becomes REWRITTEN.
 const byType = definePlugin({
@@ -103,7 +89,6 @@ const picker = definePlugin({
 }) as unknown as EditorPlugin;
 
 const REWRITERS: [string, EditorPlugin[]][] = [
-	['a paste transform', [textTransform]],
 	['a rewrite by type', [byType as unknown as EditorPlugin]],
 	['a whole-paste rewrite', [whole as unknown as EditorPlugin]]
 ];

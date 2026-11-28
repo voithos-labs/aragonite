@@ -18,7 +18,6 @@ import {
 	matchFenceInfo,
 	OPENER_PRIORITIES,
 	ownTrailingLineEnding,
-	registerBlockCompleter,
 	registerBlockKind,
 	registerInlineSyntax,
 	registerInlineWidgetKind,
@@ -37,6 +36,7 @@ import {
 	type WriteRule
 } from '#lib/plugin.js';
 import { displayLength } from '#lib/core/lines.js';
+import { registerBlockCompleter } from '#lib/schema/block-completions.js';
 import { fenceAnatomy } from '#lib/core/parsers/fence-syntax.js';
 import { testView } from './test-view';
 

@@ -135,6 +135,31 @@ describe('a completion', () => {
 		expect(kindAt(m, 0)).toBe('fences/demo');
 	});
 
+	// `registerBlockCompleter` took a function of the line; a pattern taking any line is that.
+	it('reads the whole line through a pattern taking any line, and declines with null', async () => {
+		const byLine = fenced({
+			fence: { open: /^\$\$$/, close: '$$' },
+			sample: '$$\nx\n$$',
+			insert: { none: 'a test block type' },
+			complete: {
+				on: 'enter',
+				line: /^.*$/,
+				complete: ([line]) =>
+					line === '$$' ? { lines: ['$$', '', '$$'], caret: { line: 1, col: 0 } } : null
+			}
+		});
+		const taken = mountEditor({ source: '$$\n', plugins: [byLine] });
+		const declined = mountEditor({ source: 'ab\n', plugins: [byLine] });
+		const plain = mountEditor({ source: 'ab\n' });
+		for (const m of [taken, declined, plain]) {
+			await m.settle();
+			await pressKeyAt(m, [0], 2, { key: 'Enter' });
+			await m.settle();
+		}
+		expect(taken.instance.__test.readSource()).toBe('$$\n\n$$\n');
+		expect(declined.instance.__test.readSource()).toBe(plain.instance.__test.readSource());
+	});
+
 	it("is refused when what it writes wouldn't read back as the block", async () => {
 		const m = mountEditor({ source: '$$\n', plugins: [completing(['$$', '', 'not a closer'])] });
 		await m.settle();

@@ -118,7 +118,7 @@ _(pre-freeze / unstable)_ The installable package, and the per-editor context it
 | `BlockPaint` | The `block` kind of `Paint`, and all `paintContainer` hands back: `class`, `attrs` and a `badge` view on the block's own element |
 | `MarkAt` | What a mark's handlers get: `range`, its bytes in the document as the handler runs, `anchor`, the rect the pointer or the caret is on (put your popup there), and `rects`, every rect it paints. `click` runs before the caret lands where the press was, and `event.preventDefault()` keeps the caret where it was |
 | `EditorPlugin` | The unit's shape; the `plugins` prop and the main entry's `installPlugins` take these |
-| The `plugins` prop | A `setup` plugin installs once per process and a plugin value is read by each editor on its own, but either way an editor runs the hooks, kinds, commands and paste transforms of exactly the plugins it lists (no prop at all runs every installed one). The host's `use` changes the list later |
+| The `plugins` prop | A `setup` plugin installs once per process and a plugin value is read by each editor on its own, but either way an editor runs the hooks, kinds, commands and paste rewrites of exactly the plugins it lists (no prop at all runs every installed one). The host's `use` changes the list later |
 | `EditorPluginEntry` | One `plugins` prop entry: a bare unit, or `{ plugin, options }` to vary options per editor. A field you pass replaces the plugin's default for it (arrays too); the rest keep theirs |
 | `PluginSetupContext` | What `setup(ctx)` receives; its `onEditor(cb)` registers a per-editor callback (call it from `setup`, synchronously) |
 | `OnEditorCallback` | The callback itself: receives the `EditorContext` of each mounted editor that listed your plugin, may return a cleanup function the editor runs at unmount |
@@ -478,10 +478,7 @@ lineStartsOuterBlock(lazy, { paragraphOpen: true, grammar: ctx.grammar }); // fa
 _(pre-freeze / unstable)_ The recipe: [Typing a multi-line construct into existence](plugin-guide/parser.md#typing-a-multi-line-construct-into-existence).
 
 | Export | Role |
-| --- | --- |
-| `registerBlockCompleter` | Let one typed line complete into a grammar whose lines must sit adjacent, which Enter alone can never type |
-| `BlockCompleter` | The contract: `tryComplete(line)` claims with a result, or declines with null; `onType: true` also consults it as the line is typed |
-| `CompletionResult` | A claim: the lines to insert, endings omitted (the editor attaches the block's own ending, else the document's), plus where the caret lands inside the insertion |
+| ------ | ---- |
 
 ### Directive authoring
 
@@ -873,8 +870,6 @@ _(pre-freeze / unstable)_ The recipe: [Paste transforms](plugin-guide/paste-tran
 | `PasteRewrite` | A rewrite of the whole paste, listed in `Contribution.pasteRewrites`: a `name` unique in the plugin, a `sample` paste it rewrites, and `into(pasted, { editor })`, the Markdown to paste instead (`''` pastes nothing, null keeps it). It reads every paste before the editor reads where it lands, in plugin list order, each reading the paste as the one before left it; never plain text, the editor's own copy, a drop, a paste into code (a code block's body, a shown math source), or Markdown a draft, a menu pick or an insert row puts in |
 | `blockRewrite` | Makes a plugin value's `BlockRewrite`, so `into` reads `from`'s data |
 | `BlockRewrite` | A rewrite of pasted blocks of one type, listed in `Contribution.blockRewrites`: `from`, the block type, and `into(block, { editor, pasted })`, the Markdown for its place (`''` leaves it out, null keeps it); `pasted` is the paste as the whole-paste rewrites left it, which `block`'s positions count in. It runs wherever a paste lands as blocks, after the whole-paste rewrites, never on plain text, one line pasted into text, the editor's own copy, a drop, or Markdown a draft, a menu pick or an insert row puts in |
-| `registerPasteTransform` | A `setup` plugin's pre-parse rewrite of pasted text; transforms run where the rewrites by type do, after them, in install order, each seeing the previous one's output (the first gets CRLF already turned to LF), and never on load or typing |
-| `PasteTransform` | The unit: a process-unique `name`, plus `transform(text)` returning the replacement or null for "not mine" |
 
 ### Decorations
 
@@ -1051,8 +1046,6 @@ _(pre-freeze / unstable)_ The blocks the insert menus offer: the built-in lists,
 | Export | Role |
 | --- | --- |
 | `InsertRow` | One row: an `id`, a `label`, an `icon`, optional `keywords` a filter should also match, and `insert`, the Markdown, or a function of the word typed after the row (`/table 3x4`, empty when there's none) giving the Markdown and the dim text saying how it read the word. List yours in `contributes` as `inserts`, and an editor shows each as `yourplugin/id`, only where your plugin is on. An icon the menu can't draw, or an id twice, leaves your plugin out |
-| `registerInsertEntry` | A `setup` plugin's way to add its block, called from `setup`. It is listed only in the editors that activate your plugin. Throws on a duplicate id and on an icon the menu cannot draw |
-| `InsertEntry` | What `registerInsertEntry` takes: an `id`, a `label`, an `icon`, `keywords`, its `markdown`, and an optional `withArgument` giving the Markdown and dim text for a typed word |
 | `MenuIconName` | The glyph names a menu row can draw |
 
 ### Events

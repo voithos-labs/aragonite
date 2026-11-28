@@ -38,7 +38,6 @@ const namesToken = (token: string): RegExp => new RegExp(`(?<![\\w'"])${token}\\
 // ── G4.11 paste rewrites ─────────────────────────────────────────────────────
 
 /** A call, excluding the declaration in the module that defines it. */
-const TRANSFORMS_CALL = /(?<!function\s)\bapplyPasteTransforms\s*\(/;
 const REWRITES_CALL = /(?<!function\s)\brewrittenPaste\s*\(/;
 
 /** Pulling a payload off a clipboard or a drop, keyed on the read and the carrier type rather
@@ -455,22 +454,7 @@ const MANIFESTS: ManifestRule[] = [
 		]
 	},
 	{
-		id: 'G4.11 the process-wide paste transforms run only inside rewrittenPaste',
-		matches: TRANSFORMS_CALL,
-		declared: {
-			'src/lib/tree-operations/paste/paste-rewrites.ts':
-				'the one function every paste route calls, which runs the transforms after the value rewrites'
-		},
-		reason:
-			'a direct call skips the value rewrites and the decline on plain text and the editor’s own copy',
-		hits: ['const out = applyPasteTransforms(text);', 'parse(applyPasteTransforms(pasted))'],
-		misses: [
-			'export function applyPasteTransforms(text: string): string {',
-			"import { applyPasteTransforms } from './paste-transforms';"
-		]
-	},
-	{
-		id: 'G4.11 every clipboard or drop read site is a declared route to the transforms',
+		id: 'G4.11 every clipboard or drop read site is a declared route to the rewrites',
 		matches: CLIPBOARD_READ_RE,
 		declared: { ...readSiteRoles, ...REPORT_ONLY_READS },
 		reason:

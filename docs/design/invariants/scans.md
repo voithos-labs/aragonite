@@ -258,7 +258,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.366 | Which marker sides pair is read in the live join alone | L |
 | G4.367 | A plugin's read of the document walks no block it wasn't asked for | L |
 | G4.368 | Reading a block, held or at the caret, walks nothing and costs as much at 2,000 blocks as at 400 | harness |
-| G4.369 | The process-wide block-command and paste-transform names gain no caller | L |
+| G4.369 | _Retired_: `registerPasteTransform` went, and the command id types leave `/plugin` with the barrel's pin | none |
 | G4.372 | A core-only editor's production page carries no highlight.js | harness |
 | G4.373 | The core imports no highlight.js | L |
 | G4.374 | A conformance cell reads through its context | L |
@@ -292,7 +292,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.10 · Retired upward.** Each bundled plugin is a package of its own now, whose manifest and pack G4.277 and `scripts/pack/verify-plugin-package.mjs` check.
 
-**G4.11 · Paste-rewrite site parity.** One file calls `rewrittenPaste`, `selection/cross-block/range-paste.ts`: the core's host, and `rewrittenClip` for every other route that lands a paste as blocks, so each hands in the core's join question. A new route without it drops plugin rewrites, and `applyPasteTransforms` runs only inside it. A route that never names the symbol is caught too: every clipboard or drop read must reach an allowed route. `lint/manifest-rules.test.ts`.
+**G4.11 · Paste-rewrite site parity.** One file calls `rewrittenPaste`, `selection/cross-block/range-paste.ts`: the core's host, and `rewrittenClip` for every other route that lands a paste as blocks, so each hands in the core's join question. A new route without it drops plugin rewrites. A route that never names the symbol is caught too: every clipboard or drop read must reach an allowed route. `lint/manifest-rules.test.ts`.
 
 **G4.12 · Caret-edge destructive keys.** Every plain Backspace or Delete intercepted at a caret edge in a prose block routes through the one edge-policy dispatch, which resolves what sits at the edge against declarative policies and commits through `surface-write.ts :: writeText` or `updateBlockContent`. The only other interceptors are the selected-widget second-press delete and the pending break's Backspace (`pending-break-keys.ts`). `lint/manifest-rules.test.ts`.
 
@@ -763,7 +763,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.368 · A block read costs its block.** A plugin reading the block at the caret, a block by index and a block it holds, on every edit, walks no document and builds and measures as many blocks at 2,000 as at 400. A key no plugin reads logs no runs and builds no block. `test/plugins/read/held-block.svelte.test.ts` on `documentWalks`, `blocksBuilt`, `hintRunsLogged`.
 
-**G4.369 · Retiring plugin names, frozen.** `PluginCommandId`, `AnyCommandId`, `registerPasteTransform`, `PasteTransform` and `applyPasteTransforms` are named only in the production files that name them today, and no file registers through them more often than it does today. A new command goes on a block type's `chords` or `actions`, or in `commands`, and a new paste rewrite in `pasteRewrites` or `blockRewrites`. `lint/retiring-plugin-names.test.ts`.
+**G4.369 · Retired.** `registerPasteTransform`, which it froze, is gone; a paste rewrite goes in `pasteRewrites` or `blockRewrites`. The command id types stay internal and leave `/plugin`, which G4.415 pins by name.
 
 **G4.372 · A core-only page carries no highlight.js.** A core-only editor paints code plain, so `scripts/pack/verify-dev-strip.mjs` fails when its production page's source maps name a highlight.js module, through either build. The core's prebuilt inlines what it imports, which the maps can't see, so on that route G4.373 is the guard. Highlighting is the highlight package's, which an editor lists.
 

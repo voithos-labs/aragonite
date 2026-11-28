@@ -499,7 +499,7 @@ await editor.insertMarkdown('**hi**'); // false with no caret (reading mode, or 
 One call runs the whole paste route:
 
 1. A live selection is deleted, then the text goes in the way a paste would pick: a table as a block, a one-liner inline at the caret, a list beside a list of its type as more of its items.
-2. Where it lands as blocks, any registered paste transforms rewrite it first (a plugin hook, see the [plugin guide](plugin-guide.md)).
+2. Where it lands as blocks, the listed plugins' paste rewrites rewrite it first (a plugin hook, see the [plugin guide](plugin-guide.md)).
 3. Focus lands at the last place a caret takes in what went in (a code block's body, a table's last cell), and the whole thing is one undo entry.
 
 The caret is read when you call, and the promise resolves once the edit has landed and the caret is placed, so `getSource()` after an `await` sees it. `false` means nothing changed: no caret in this editor, or reading mode. A caret parked between two blocks takes the insert as blocks there.

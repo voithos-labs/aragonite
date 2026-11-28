@@ -2,9 +2,8 @@
  * The one place a paste's rewrites run. The whole-paste rewrites read every paste the entry hands
  * them first, in plugin list order, before anything reads where it lands (`wholeRewritten`). Then,
  * wherever the paste lands as blocks (the range-edit core's host, a table cell, the block menu's
- * Replace with clipboard), each plugin value's rewrites by block type, outermost block first, then
- * the process-wide paste transforms. Plain text, the editor's own copy, a paste into code and a
- * program's own insert are never rewritten.
+ * Replace with clipboard), each plugin value's rewrites by block type, outermost block first. Plain
+ * text, the editor's own copy, a paste into code and a program's own insert are never rewritten.
  */
 import type { CstNode } from '../../core/nodes';
 import type { DocumentView, NodeView } from '../../core/node-views';
@@ -17,7 +16,6 @@ import type { ContributedBlockRewrite } from '../../schema/editor-contributions'
 import type { PluginActivation } from '../../schema/plugin-activation';
 import type { Doc } from '../../schema/doc-view';
 import { cloneNode } from '../clone';
-import { applyPasteTransforms } from './paste-transforms';
 
 /** What a paste brings: LF text, whether it goes in as plain text, and the editor's own entry
  *  where the clipboard carried one. */
@@ -91,7 +89,8 @@ export function rewrittenPaste(
 	if (!clip.asksRewrites || clip.plain || clip.own !== undefined) return clip.text;
 	const whole = wholeRewritten(clip, activation, grammar);
 	const blocks = whole.text === clip.text ? read : () => readPaste(whole.text, grammar);
-	return applyPasteTransforms(byType(whole.text, blocks, activation, grammar, parts), activation);
+	// A rewrite's answer may hold any line ending; the paste lands LF.
+	return normalizeLineEndings(byType(whole.text, blocks, activation, grammar, parts));
 }
 
 const isRewritten = (clip: PastedClip): clip is RewrittenClip => clip.asksRewrites !== true;

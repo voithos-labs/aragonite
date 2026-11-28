@@ -6,7 +6,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { configureEditorEnv } from '#lib/testing.js';
 import { definePlugin, installPlugins, registerAsCore } from '#lib/schema/plugin-install.js';
 import { createPluginRegistry } from '#lib/schema/plugin-registry.js';
-import { registerPasteTransform } from '#lib/tree-operations/paste/paste-transforms.js';
+import { registerBlockCompleter } from '#lib/schema/block-completions.js';
+import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { declarePluginKind, declaredPluginKind } from '#lib/schema/plugin-kind.js';
 import {
 	augmentBlockKind,
@@ -20,28 +21,27 @@ import { testView } from '#lib/test/harness/test-view.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 
 const asDevServer = () => configureEditorEnv({ isDev: true, isTest: false });
-const transform = (name: string) => ({ name, transform: () => null });
+const completer = { tryComplete: () => null };
+const complete = (kind: string) => registerBlockCompleter(kind as PluginBlockKind, completer);
 
 describe('a registration outside a plugin setup', () => {
 	beforeEach(asDevServer);
 
 	it('throws in dev, naming definePlugin and the test-runner switch', () => {
-		expect(() => registerPasteTransform(transform('bare'))).toThrow(
-			/registerPasteTransform: called outside a plugin's setup.*definePlugin.*configureEditorEnv\(\{ isTest: true \}\)/
+		expect(() => complete('bare')).toThrow(
+			/registerBlockCompleter: called outside a plugin's setup.*definePlugin.*configureEditorEnv\(\{ isTest: true \}\)/
 		);
 		expect(() => declarePluginKind('bare-kind')).toThrow(/declarePluginKind: called outside/);
 	});
 
 	it('passes once a runner other than Vitest says it is a test', () => {
 		configureEditorEnv({ isTest: true });
-		expect(() => registerPasteTransform(transform('runner'))).not.toThrow();
+		expect(() => complete('runner')).not.toThrow();
 	});
 
 	it('passes inside a setup, and inside the editor’s own bootstraps', () => {
-		installPlugins([
-			definePlugin({ name: 'in-setup', setup: () => registerPasteTransform(transform('ok')) })
-		]);
-		expect(() => registerAsCore(() => registerPasteTransform(transform('core')))).not.toThrow();
+		installPlugins([definePlugin({ name: 'in-setup', setup: () => complete('ok') })]);
+		expect(() => registerAsCore(() => complete('core'))).not.toThrow();
 	});
 });
 
@@ -65,8 +65,8 @@ describe('a duplicate on a dev server', () => {
 				definePlugin({
 					name: 'twice',
 					setup() {
-						registerPasteTransform(transform('dup'));
-						registerPasteTransform(transform('dup'));
+						complete('dup');
+						complete('dup');
 					}
 				})
 			])

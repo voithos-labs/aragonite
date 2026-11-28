@@ -1,11 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createEditorPluginContexts } from '#lib/schema/plugin-editor-context.js';
-import {
-	activationFor,
-	everyInstalledPlugin,
-	type PluginActivation
-} from '#lib/schema/plugin-activation.js';
-import { registerInsertEntry } from '#lib/schema/insert-catalogue.js';
+import { activationFor } from '#lib/schema/plugin-activation.js';
 import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
 import { createEditorEvents, type EditorError } from '#lib/editor-events.js';
 import { createDecorationEngine } from '#lib/decorations/decoration-state.svelte.js';
@@ -95,28 +90,6 @@ describe('createEditorPluginContexts', () => {
 			['heading.cycle', 2],
 			['nope', undefined]
 		]);
-	});
-
-	it('insertCatalogue lists a plugin block only where this editor activated its plugin', () => {
-		installPlugins([
-			definePlugin({
-				name: 'blocky',
-				setup: () =>
-					registerInsertEntry({
-						id: 'blocky',
-						label: 'Blocky',
-						icon: 'plus',
-						keywords: [],
-						markdown: ':::blocky\n\n:::\n'
-					})
-			})
-		]);
-		const listed = (activation: PluginActivation) =>
-			createEditorPluginContexts({ ...deps({ children: [] }), activation })
-				.get('')!
-				.insertCatalogue.map((e) => e.id);
-		expect(listed(everyInstalledPlugin)).toContain('blocky');
-		expect(listed(activationFor([]))).not.toContain('blocky');
 	});
 
 	it('presentationMode is a live getter, not a snapshot', () => {

@@ -194,12 +194,6 @@ export type { OuterBlockScan } from './schema/block-openers';
 // plugin guide's opener-priority section for the two placement rules.
 export { OPENER_PRIORITIES } from './schema/opener-priorities';
 
-// ── Enter-completion registry (pre-freeze) ───────────────────────────────────
-// A completer reads one typed line and answers the lines that complete it, plus the caret: for a
-// grammar whose lines must be adjacent, which Enter alone never types.
-export { registerBlockCompleter } from './schema/block-completions';
-export type { BlockCompleter, CompletionResult } from './schema/block-completions';
-
 // ── Code-block languages (pre-freeze) ────────────────────────────────────────
 // What `contributes(...).code` answers, the editor drawing the tokens; a fence no plugin highlights
 // paints plain. A source view's `renderSource` paints its code through the `CodePainter` it gets.
@@ -387,15 +381,11 @@ export type {
 // the first at or after `from` (-1 when none) behind a two-entry memo.
 export { createScanIndex } from './scan-index';
 
-// ── Paste transforms (pre-freeze) ────────────────────────────────────────────
+// ── Paste rewrites (pre-freeze) ──────────────────────────────────────────────
 // A plugin value's rewrites of a paste: of the whole paste before it lands, and of pasted blocks by
 // type where it lands as blocks.
 export { blockRewrite, pasteRewrite } from './schema/paste-rewrite';
 export type { BlockRewrite, PasteRewrite } from './schema/paste-rewrite';
-// A `setup` plugin's pre-parse clipboard rewrite: inspect the raw pasted text, replace it or
-// decline (null). Transforms run in install order after the rewrites, never on load or typing.
-export { registerPasteTransform } from './tree-operations/paste/paste-transforms';
-export type { PasteTransform } from './tree-operations/paste/paste-transforms';
 
 // ── Decorations (pre-freeze) ─────────────────────────────────────────────────
 // View-only annotations layered over the rendered document, never part of the CST.
@@ -442,10 +432,9 @@ export type {
 } from './inline-menu/types';
 
 // ── Insert catalogue (pre-freeze) ────────────────────────────────────────────
-// The rows the insert menus offer, read through `editor.inserts`. A plugin value lists its own in
-// `contributes`, a `setup` plugin registers one; the icon is a menu glyph name.
-export { registerInsertEntry } from './schema/insert-catalogue';
-export type { InsertEntry, InsertRow } from './schema/insert-catalogue';
+// The rows the insert menus offer, read through `editor.inserts`. A plugin lists its own in
+// `contributes`; the icon is a menu glyph name.
+export type { InsertRow } from './schema/insert-catalogue';
 export type { MenuIconName } from './menu-icons';
 
 // ── Rects (pre-freeze) ───────────────────────────────────────────────────────

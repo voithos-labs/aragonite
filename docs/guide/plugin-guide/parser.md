@@ -61,7 +61,7 @@ Some openers read past their first line looking for something and decline when i
 
 - `notFinal(raw, grammar)` gets a block's own bytes: is my reading of these final, or could more lines below change it?
 - `mayClose(line)` gets one line's text: could this be the line that changes it?
-- `closer(raw)` gets a waiting block's bytes and hands back the line that closes it, `$$` for the math block. When your opener lands on a line of its own and a line further down would close it, the editor writes this line under the opener right away, so your block doesn't swallow everything down to that line. Typed, pasted, dropped, split off by Enter, moved up with Alt+ArrowUp: it doesn't matter what put it there. A `:::note` typed a letter at a time gets it too, at `:::n`, and the rest of the name lands on the opener line, since that line is the container's first row and holds the caret. Nothing closes a link definition but a blank line, so its `closer` is `null`. Got an on-type completer for the same line too (`registerBlockCompleter` with `onType: true`)? It goes first when the line is typed with the caret at its end, since it can put the caret in the body, and `closer` covers the rest.
+- `closer(raw)` gets a waiting block's bytes and hands back the line that closes it, `$$` for the math block. When your opener lands on a line of its own and a line further down would close it, the editor writes this line under the opener right away, so your block doesn't swallow everything down to that line. Typed, pasted, dropped, split off by Enter, moved up with Alt+ArrowUp: it doesn't matter what put it there. A `:::note` typed a letter at a time gets it too, at `:::n`, and the rest of the name lands on the opener line, since that line is the container's first row and holds the caret. Nothing closes a link definition but a blank line, so its `closer` is `null`. Got a completion for the same line that runs as it's typed too (a block type's `complete` with `on: 'typed'` or `'both'`)? It goes first when the line is typed with the caret at its end, since it can put the caret in the body, and `closer` covers the rest.
 
 A fence is the other shape. It never backs out: left open, it takes in every line below it. But where it closes can still move, and when it does, every fence further down pairs up differently. If your opener claims a fence, declare `readingNotFinal: fenceReading` and you're done. Writing your own reading for something that takes everything below like that? Add `readsOn: true`. Then the editor knows it can't be waiting above anything, so it never walks up for it, and when nothing below closes it, the block reads on to the end.
 
@@ -126,35 +126,37 @@ Three habits complete the gate:
 
 - **The flag stays the same inside nested containers**, so `depth` is what tells you a blockquote or list body isn't the document top. If your opener parses its own body with `parseContainerBody`, pass the scope on yourself: `ctx.isDocumentParse ? 'document' : 'fragment'`, plus `depth: ctx.depth + 1` and `grammar: ctx.grammar`. A body you assembled yourself passes `'fragment'`.
 - **Declare `interruptsParagraph: false`**: a line that interrupts a paragraph has a paragraph before it, so it's never at line 0.
-- **Pair the opener with a paste transform** ([Paste transforms](paste-transforms.md#paste-transforms)): pasted text reaches `parse` as a fragment, so your opener declines it, and the transform is where you decide what pasted front matter should become (a fenced block, say) instead of leaving the syntax live mid-document.
+- **Pair the opener with a paste rewrite** ([Paste transforms](paste-transforms.md#paste-transforms)): pasted text reaches `parse` as a fragment, so your opener declines it, and the rewrite is where you decide what pasted front matter should become (a fenced block, say) instead of leaving the syntax live mid-document.
 
 One limit, stated plainly. A fragment edit that should dissolve the kind does dissolve it: break the closing fence and the block becomes whatever blocks its bytes now warrant. Restoring those bytes doesn't put the kind back in the live tree, because every reparse after a commit is a fragment parse (the one that joins neighbouring blocks included), and your opener declines those. `getSource()` returns the correct bytes and a reload restores the block. Typing the syntax at the document top hits the same wall: the kind only appears after a reload.
 
 ## Typing a multi-line construct into existence
 
-An opener recognizes syntax that's already there. A grammar whose lines must be **adjacent** (a table's header over its delimiter, a `$$` fence over its closer) can never get there by typing at all, because Enter splits a paragraph into a blank-line-separated pair, and two adjacent prose lines would just re-parse as one paragraph. `registerBlockCompleter` closes that gap: your completer reads the one line the user typed and answers the canonical lines that complete it.
+An opener recognizes syntax that's already there. A grammar whose lines must be **adjacent** (a table's header over its delimiter, a `$$` fence over its closer) can never get there by typing at all, because Enter splits a paragraph into a blank-line-separated pair, and two adjacent prose lines would just re-parse as one paragraph. A block type's `complete` closes that gap: it reads the one line the user typed and answers the canonical lines that complete it.
 
 ```ts
-registerBlockCompleter(myKind, {
-	tryComplete: (line) =>
-		trimWhitespace(line) === '$$'
-			? { lines: ['$$', '', '$$'], caret: { path: [], line: 1, column: 0 } }
-			: null
+fencedBlock({
+	// ...
+	complete: {
+		on: 'enter',
+		line: /^\$\$$/,
+		complete: () => ({ lines: ['$$', '', '$$'], caret: { line: 1, col: 0 } })
+	}
 });
 ```
 
-Your `tryComplete` only runs on a one-line block of prose with no markers of its own and the caret at its end, so the line you receive is the whole typed line and never a kind's own markers. Return `null` to decline, and the press splits as usual. Completers are asked in kind-name order, never registration order.
+It only runs on a one-line block of prose with no markers of its own and the caret at its end, so the line it reads is the whole typed line and never a kind's own markers. `line` is a pattern; `complete` gets its match, and answers `null` to decline, so the press splits as usual. A pattern that takes any line (`/^.*$/`) hands `complete` the whole line to decide on.
 
-With that completer registered, typing `$$` into an empty paragraph and pressing Enter leaves the document holding `$$\n\n$$\n`, with the caret on the empty middle line, ready for the formula. Add `onType: true` beside `tryComplete` and it's also tried as the line is typed, no Enter needed, which suits a line that means one thing the moment it's complete (a lone `$$`). It's off by default, since a table's header row might be a longer row someone's still typing.
+With that, typing `$$` into an empty paragraph and pressing Enter leaves the document holding `$$\n\n$$\n`, with the caret on the empty middle line, ready for the formula. `on: 'both'` also tries it as the line is typed, no Enter needed, which suits a line that means one thing the moment it's complete (a lone `$$`). `'enter'` is the safe choice when a longer line might still be on its way, as a table's header row might.
 
 Two rules for the answer:
 
 - `lines` come **without** line endings. The editor attaches the block's own (or the document's), so a CRLF document stays CRLF.
-- The caret is a `path` (child indices inside the completed block, empty for the block itself) plus a `line` and `column` inside that node, never a byte offset, since only the editor knows which line ending went in.
+- The caret is a `line` and `col` inside the lines you wrote, never a byte offset, since only the editor knows which line ending went in.
 
 The completion is one undo entry: undo gives you back the typed line with the caret at its end.
 
 Two bounds worth knowing:
 
-- Your lines are re-parsed by the ordinary parser, so a completer can only create what a reload of those bytes would produce, which means registering the opener that recognizes them first.
-- A completer sees a line, never a position, so a grammar that's only legal at one place in the document isn't a completion candidate.
+- Your lines are re-parsed by the ordinary parser, so a completion can only create what a reload of those bytes would produce: your type's own `fence` or `match` has to read them.
+- A completion sees a line, never a position, so a grammar that's only legal at one place in the document isn't a completion candidate.

@@ -2,39 +2,37 @@
 // A plugin author's suite, written against the published testing API: reset in `beforeEach`,
 // re-install in each case, and every case sees exactly one install's registrations.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { resetPluginPlatformForTests, rewritePaste } from '#lib/testing.js';
-import {
-	definePlugin,
-	registerBlockCompleter,
-	registerInlineWidgetKind,
-	registerPasteTransform
-} from '#lib/plugin.js';
+import { resetPluginPlatformForTests } from '#lib/testing.js';
+import { definePlugin, registerInlineWidgetKind } from '#lib/plugin.js';
 import { installPlugins } from '#lib/schema/plugin-install.js';
-import { completeTypedLine } from '#lib/schema/block-completions.js';
+import { completeTypedLine, registerBlockCompleter } from '#lib/schema/block-completions.js';
 import { isInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 
-function installRewrite(to: string): void {
-	const transform = (text: string) => (text === 'probe' ? to : null);
+function installCompleter(to: string): void {
+	const caret = { path: [], line: 0, column: 0 };
+	const tryComplete = (line: string) => (line === 'probe' ? { lines: [to], caret } : null);
 	installPlugins([
 		definePlugin({
 			name: 'rows',
-			setup: () => registerPasteTransform({ name: 'probe-rewrite', transform })
+			setup: () => registerBlockCompleter('paragraph', { tryComplete })
 		})
 	]);
 }
 
+const completed = () => completeTypedLine('probe', defaultGrammarView)?.lines;
+
 describe('resetPluginPlatformForTests between cases', () => {
 	beforeEach(() => resetPluginPlatformForTests());
 
-	it('case 1 pastes through its own transform', () => {
-		installRewrite('one');
-		expect(rewritePaste('probe', undefined)).toBe('one');
+	it('case 1 completes through its own completer', () => {
+		installCompleter('one');
+		expect(completed()).toEqual(['one']);
 	});
 
-	it("case 2 pastes through its own transform, not an earlier case's", () => {
-		installRewrite('two');
-		expect(rewritePaste('probe', undefined)).toBe('two');
+	it("case 2 completes through its own completer, not an earlier case's", () => {
+		installCompleter('two');
+		expect(completed()).toEqual(['two']);
 	});
 });
 

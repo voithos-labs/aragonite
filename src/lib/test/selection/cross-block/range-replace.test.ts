@@ -8,7 +8,6 @@ import { describe, it, expect } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import { CURSOR_START } from '#lib/block-component.js';
 import { cellPoint, type SelectionEndpoint } from '#lib/selection/primitives.js';
-import { registerPasteTransform } from '#lib/tree-operations/paste/paste-transforms.js';
 import { makeTableStateAt, stubBlockComponent } from '../../harness/editor-actions';
 import { settleEditor } from '../../harness/settle';
 import { makeEnv, makeHandlers, makeBeforeInputEvent } from './typed-char-env';
@@ -193,19 +192,6 @@ describe('Tab over a range with nothing to indent', () => {
 			expect(landedAt(env)).toEqual([]);
 		});
 	}
-});
-
-// A paste of nothing removes nothing, and a paste its transforms empty is a paste of nothing.
-describe('a paste whose transforms leave nothing', () => {
-	// Blocks, since one line after text goes in as text and no transform sees it.
-	it('over prose: no write, no undo entry, no landing', async () => {
-		registerPasteTransform({ name: 'drops-everything', transform: () => '' });
-		const env = await perform('paste', SHAPES['plain prose'], 'P\n\nQ');
-
-		expect(serialize(env.doc)).toBe(SHAPES['plain prose'].source);
-		expect(env.deps.undoManager.getStacks().undo).toHaveLength(0);
-		expect(landedAt(env)).toEqual([]);
-	});
 });
 
 // Miss-analysis: every row over a block held whole held a rule or a table, so none set a heading's

@@ -7,7 +7,6 @@ import { newTableLines } from '../core/parsers/table-line';
 import { isMenuIconName, type MenuIconName } from '../menu-icons';
 import { legalFenceInfo } from './fenced-code-raw';
 import type { PluginActivation } from './plugin-activation';
-import { createPluginRegistry } from './plugin-registry';
 import { isValidPluginName } from './plugin-name';
 
 /** A row of the insert menus (the right-click flyout, the `/` list, a host's `+` button). */
@@ -21,20 +20,6 @@ export interface InsertRow {
 	/** The Markdown it inserts, or a function of the word typed after it (`/table 3x4`, empty when
 	 *  none was) giving the Markdown and the dim text saying how the word was read. */
 	readonly insert: string | ((word: string) => { markdown: string; detail?: string });
-}
-
-/** What `registerInsertEntry` takes: a `setup` plugin's row. */
-export interface InsertEntry {
-	readonly id: string;
-	readonly label: string;
-	readonly icon: MenuIconName;
-	/** Other words a filter should find the entry by: `todo` for "To-do list". */
-	readonly keywords: readonly string[];
-	/** The Markdown the row inserts, whose last line ending ends the snippet rather than going in. */
-	readonly markdown: string;
-	/** The Markdown for the word typed after the entry (`/table 3x4`; the word is never empty),
-	 *  and the dim text saying how it was read. Absent: the entry takes no argument. */
-	readonly withArgument?: (argument: string) => { markdown: string; detail?: string };
 }
 
 interface TableSize {
@@ -70,39 +55,11 @@ const BUILT_IN: readonly InsertRow[] = [
 	frozenRow('code', 'Code block', 'code', ['fence', 'pre', 'snippet'], codeArgument),
 	frozenRow('table', 'Table', 'table', ['grid'], tableArgument)
 ];
-const BUILT_IN_IDS = new Set(BUILT_IN.map((e) => e.id));
 
-// Listed in registration order.
-const fromPlugins = createPluginRegistry<string, InsertRow>({
-	label: 'registerInsertEntry',
-	isBuiltin: () => false
-});
-
-/**
- * Call from a plugin's `setup`: the entry is listed after the built-ins, and only in editors that
- * activated that plugin. Throws on a taken id or an icon name the menu cannot draw.
- */
-export function registerInsertEntry(entry: InsertEntry): void {
-	if (!isMenuIconName(entry.icon)) {
-		throw new Error(
-			`registerInsertEntry: '${entry.id}' names icon '${entry.icon}', which the menu cannot draw`
-		);
-	}
-	if (BUILT_IN_IDS.has(entry.id)) {
-		throw new Error(`registerInsertEntry: '${entry.id}' is a built-in insert entry`);
-	}
-	fromPlugins.register(
-		entry.id,
-		rowOf(entry),
-		`registerInsertEntry: an insert entry '${entry.id}' is already registered`
-	);
-}
-
-/** Every row one editor lists: the built-ins, each `setup` plugin entry `activation` resolves,
- *  then the rows its plugin values contribute. A fresh frozen list per call. */
+/** Every row one editor lists: the built-ins, then the rows its plugins contribute. A fresh frozen
+ *  list per call. */
 export function insertRows(activation: PluginActivation): readonly InsertRow[] {
-	const registered = fromPlugins.entries(activation).map(([, entry]) => entry);
-	return Object.freeze([...BUILT_IN, ...registered, ...(activation.contributions?.inserts ?? [])]);
+	return Object.freeze([...BUILT_IN, ...(activation.contributions?.inserts ?? [])]);
 }
 
 /** The Markdown a row inserts for the word typed after it, empty when none was. */
@@ -128,15 +85,6 @@ function frozenRow(
 	insert: InsertRow['insert']
 ): InsertRow {
 	return Object.freeze({ id, label, icon, keywords: Object.freeze(keywords), insert });
-}
-
-// A `setup` plugin's entry reads its default Markdown until a word is typed.
-function rowOf(entry: InsertEntry): InsertRow {
-	const { withArgument, markdown } = entry;
-	const insert = withArgument
-		? (word: string) => (word ? withArgument(word) : { markdown })
-		: markdown;
-	return frozenRow(entry.id, entry.label, entry.icon, [...entry.keywords], insert);
 }
 
 // ── Arguments ────────────────────────────────────────────────────────────────

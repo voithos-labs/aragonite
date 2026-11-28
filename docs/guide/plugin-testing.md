@@ -431,7 +431,7 @@ It answers for a paste from outside the editor that reads as blocks, and nothing
 
 `check` runs the same function over each whole-paste rewrite's sample and each type your plugin rewrites (`rewriteLands`, in [the checks](#the-checks)). `rewritePaste` is for the cases a sample doesn't hold.
 
-For a `setup` plugin, `plugins` takes the unit, and `undefined` runs every installed `setup` plugin's paste transforms, as an editor with no prop does. A unit you list is installed for the process, so reset between cases ([a blank slate per test](#a-blank-slate-per-test)).
+For a `setup` plugin, `plugins` takes the unit, and `undefined` reads as an editor with no prop does. A unit you list is installed for the process, so reset between cases ([a blank slate per test](#a-blank-slate-per-test)).
 
 ### Turning warnings into failures
 
@@ -527,7 +527,7 @@ isPluginInstalled('conspiracy'); // false, and declaredPluginKind('conspiracy') 
 
 What that clears, and what it deliberately leaves alone:
 
-- Cleared: everything a plugin registered (kinds, components, openers, commands, inline syntax, paste transforms, directive names and the rest), the renderer a plugin set on a renderer slot, and the installed-plugin set.
+- Cleared: everything a plugin registered (kinds, components, openers, commands, inline syntax, directive names and the rest), the renderer a plugin set on a renderer slot, and the installed-plugin set.
 - Built-in registrations survive, exactly as in production, the built-in paste surfaces included, so a case that pastes into a built-in block after a reset needs nothing re-registered.
 - Runtime state is untouched. The undo stack, the selection, and any live document are yours to set up.
 - It's test-only and throws outside a detected test environment. Detection is Vitest-specific (it reads `process.env.VITEST`), so a suite on another runner (Jest, Playwright component tests, anything else) opts in first and puts the detected defaults back after. The same switch lets a test call a register function outside a plugin's setup, which throws in a dev build otherwise:

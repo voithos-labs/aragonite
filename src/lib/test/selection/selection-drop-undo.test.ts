@@ -13,7 +13,6 @@ import {
 	type DragSource,
 	type SelectionDropDeps
 } from '#lib/selection/selection-drop.js';
-import { registerPasteTransform } from '#lib/plugin.js';
 import { makeEditorActionsDeps } from '../harness/editor-actions';
 import { fixtureReading } from '../harness/fixture-grammar';
 
@@ -78,11 +77,10 @@ describe('dropping a selection into another block', () => {
 	});
 });
 
-// Miss-analysis: the drop ran the paste transforms over the editor's own bytes, and no row dragged
-// text a transform claims.
+// Miss-analysis: the drop ran the paste rewrites over the editor's own bytes, and no row read the
+// text a drag moves.
 describe('the bytes a drag moves', () => {
-	it("are the editor's own, which no paste transform rewrites", () => {
-		registerPasteTransform({ name: 'shout', transform: (text) => text.toUpperCase() });
+	it("are the editor's own, as they stand", () => {
 		const { deps } = makeDrop();
 		expect(movedText(deps, { path: [0], start: 6, end: 10, inCell: false })).toBe('beta');
 	});
