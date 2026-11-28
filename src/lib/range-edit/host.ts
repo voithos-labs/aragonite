@@ -8,7 +8,12 @@ import type { DocumentView, NodeView } from '../core/node-views';
 import { getContentRange } from '../core/inline';
 import { serialize } from '../core/serializer';
 import { cutOutsideWhole } from '../core/inline/live-edit/live-split';
-import { documentLineEnding, ownTrailingLineEnding, trimTrailingLineEnding } from '../core/lines';
+import {
+	documentLineEnding,
+	isBlankText,
+	ownTrailingLineEnding,
+	trimTrailingLineEnding
+} from '../core/lines';
 import { makeBlockNode, metadataIfKind, type AnyBlockKind } from '../core/nodes';
 import { codecFromShape, INNER_LINE, type MarkedLines } from '../core/strip-lines';
 import { hidesDelimitersAtCaret } from '../presentation-mode';
@@ -436,20 +441,31 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 		},
 		pastMarkers(text, at) {
 			const shapes = reading.grammar.markedLines();
-			const end = text.indexOf('\n', at);
-			const line = text.slice(at, end < 0 ? text.length : end).replace(/\r$/, '');
-			return at + pastMarkerRun(line, () => shapes);
+			const line = lineFrom(text, at);
+			// G1.264: under a line whose paragraph runs on, a marker that can't interrupt one is
+			// that paragraph's lazy text, as the parser reads it.
+			const above = text[at - 1] === '\n' ? lineFrom(text, text.lastIndexOf('\n', at - 2) + 1) : '';
+			const depth = pastMarkerRun(above, () => shapes);
+			const rest = above.slice(depth.at);
+			const open = !isBlankText(rest) && !reading.grammar.interruptsParagraph(rest);
+			return (
+				at +
+				pastMarkerRun(line, () => shapes, {
+					from: open ? depth.markers : Infinity,
+					interrupts: (text) => reading.grammar.interruptsParagraph(text)
+				}).at
+			);
 		},
 		blankIn(kinds, line) {
 			const own = kinds.flatMap((kind) => {
 				const lines = tryGetBlockKindDescriptor(kind as AnyBlockKind)?.lines;
 				return lines?.shape === 'marked' ? [lines] : [];
 			});
-			const rest = line.slice(pastMarkerRun(line, (n) => own.slice(n, n + 1)));
+			const rest = line.slice(pastMarkerRun(line, (n) => own.slice(n, n + 1)).at);
 			if (rest === '') return true;
 			const shapes = reading.grammar.markedLines();
 			return (
-				pastMarkerRun(rest, () => shapes) === rest.length &&
+				pastMarkerRun(rest, () => shapes).at === rest.length &&
 				reading.grammar.interruptsParagraph(rest)
 			);
 		},
@@ -600,9 +616,19 @@ function oneLineFence(node: NodeView): Fence | null {
 	};
 }
 
-/** Where `line`'s text starts, past one marker after another, the `n`th read by one of `shapes(n)`;
- *  spaces and tabs are free between markers, and a lazy or empty read ends the run. */
-function pastMarkerRun(line: string, shapes: (n: number) => readonly MarkedLines[]): number {
+/** The line of `text` starting at `at`, its ending left off. */
+function lineFrom(text: string, at: number): string {
+	const end = text.indexOf('\n', at);
+	return text.slice(at, end < 0 ? text.length : end).replace(/\r$/, '');
+}
+
+/** Where `line`'s text starts past its markers (the `n`th read by `shapes(n)`), and how many; a marker
+ *  from `lazy.from` on that can't interrupt a paragraph is lazy text and ends the run. */
+function pastMarkerRun(
+	line: string,
+	shapes: (n: number) => readonly MarkedLines[],
+	lazy?: { from: number; interrupts: (text: string) => boolean }
+): { at: number; markers: number } {
 	let at = 0;
 	for (let n = 0; ; n++) {
 		while (line[at] === ' ' || line[at] === '\t') at++;
@@ -615,7 +641,8 @@ function pastMarkerRun(line: string, shapes: (n: number) => readonly MarkedLines
 				break;
 			}
 		}
-		if (width === 0) return at;
+		if (width === 0 || (lazy && n >= lazy.from && !lazy.interrupts(rest)))
+			return { at, markers: n };
 		at += width;
 	}
 }

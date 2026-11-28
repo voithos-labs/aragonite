@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+// G1.264: a box marker that can't interrupt a paragraph, on that paragraph's lazy line, is text to
+// the range core, so an edit near it leaves what the same edit leaves around plain text. Miss-analysis:
+// the range rows read plugin markers only on lines inside their box; none put one on a paragraph's
+// lazy line, where the core read it as a marker and dropped the empty paragraph a removal kept.
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { definePlugin } from '#lib/schema/plugin-install.js';
+import { container } from '#lib/components/block-makers/container.js';
+import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
+import { editRange, type Gesture } from '#lib/range-edit/edit-range.js';
+import { rangeHost } from '#lib/range-edit/host.js';
+import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import {
+	destroyMountedEditors,
+	installLayoutStubs,
+	mountEditor
+} from '#lib/test/harness/mount-editor.svelte.js';
+import { noTransforms } from './test-host';
+
+beforeAll(installLayoutStubs);
+afterEach(destroyMountedEditors);
+
+// The container's default: its marker can't interrupt a paragraph.
+const boxes = definePlugin({
+	name: 'boxes',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		blocks: [
+			container({
+				name: 'quiet',
+				label: 'Quiet',
+				lines: { shape: 'marked', first: '&> ', rest: '&> ', reads: /^ {0,3}&>[ \t]?/, lazy: true },
+				sample: '&> x',
+				insert: { none: 'a test block type' }
+			})
+		]
+	})
+});
+
+async function hostWithBoxes() {
+	const editor = mountEditor<EditorTestSurface>({ source: 'x\n', plugins: [boxes] });
+	await editor.settle();
+	const grammar = editor.instance.__test.getGrammar();
+	return noTransforms(rangeHost(fixtureReading({ grammar }, 'source')));
+}
+
+const paste = (text: string): Gesture => ({ paste: text, plain: false, holds: 'text' });
+
+describe('a box marker on a paragraph lazy line reads as text', () => {
+	const rows: [string, string, number, number, Gesture][] = [
+		[
+			'a removal under it keeps the emptied paragraph',
+			'para\n&>\n&> x\n\n# h\n',
+			8,
+			12,
+			'backspace'
+		],
+		['the same by Delete', 'para\n&>\n&> x\n\n# h\n', 8, 12, 'delete'],
+		['the same by a cut', 'para\n&>\n&> x\n\n# h\n', 8, 12, 'cut'],
+		['a line emptied under it stays a paragraph', 'a\n&>\nb\n\nc\n', 5, 6, 'backspace'],
+		[
+			'a paste under it stays apart from the paragraph',
+			'para\n&>\n&> x\n\n# h\n',
+			8,
+			14,
+			paste('y')
+		]
+	];
+	it.each(rows)('%s', async (_name, source, from, to, gesture) => {
+		const host = await hostWithBoxes();
+		const box = editRange(source, { from, to }, gesture, 'source', host).source;
+		const plain = editRange(source.replaceAll('&>', 'zz'), { from, to }, gesture, 'source', host);
+		expect(box).toBe(plain.source.replaceAll('zz', '&>'));
+	});
+
+	it("a box's own later line still reads its marker", async () => {
+		const host = await hostWithBoxes();
+		const out = editRange(
+			'&> one\n&> two\n\nend\n',
+			{ from: 11, to: 13 },
+			'backspace',
+			'source',
+			host
+		);
+		expect(out.source).toBe('&> one\n&> t\n\nend\n');
+	});
+
+	it('a quote line inside a fenced block in a quote reads as it did', async () => {
+		const host = await hostWithBoxes();
+		const source = '> ```\n> > code\n> ```\n\nend\n';
+		const out = editRange(source, { from: 10, to: 14 }, 'backspace', 'source', host);
+		expect(out.source).toBe('> ```\n> > \n> ```\n\nend\n');
+	});
+});
