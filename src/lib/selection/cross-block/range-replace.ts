@@ -26,7 +26,7 @@ import {
 	commitBytes,
 	commitRemoval,
 	emptiedPlace,
-	refusedAtLanding,
+	landingAt,
 	removeThroughCore,
 	runsAtPlace,
 	splitsParagraph,
@@ -223,15 +223,16 @@ async function replaceInStep(
 	}
 
 	const claimed = insertion.kind === 'command' ? insertion.place : null;
-	const keyed = landingOf(insertion);
+	const bound = landingOf(insertion);
 	// A cell's rows or columns have no place for text: their keys run in the cell the removal leaves.
-	const over = keyed ? currentPlace(ctx, coverage, claimed) : null;
+	const over = bound ? currentPlace(ctx, coverage, claimed) : null;
 	const kind = over && placeKind(over);
-	if (keyed && over && kind && runsAtPlace(kind, keyed, ctx.commands)) {
-		// A line break that came as input has had no claim to ask `when` before.
-		if (refusedAtLanding(kind, keyed, ctx)) return 'nothing';
+	// A line break that came as input has had no claim to ask `when` before.
+	const keyed =
+		bound && kind && runsAtPlace(kind, bound, ctx.commands) ? landingAt(kind, bound, ctx) : bound;
+	if (bound && !keyed) return 'nothing';
+	if (keyed && over && kind && runsAtPlace(kind, keyed, ctx.commands))
 		return commandAtPlace(ctx, coverage, over, keyed);
-	}
 	const [removed, held] = await ctx.controller.holdLandings(() =>
 		removeRange(ctx, coverage, removal, coreGestureOf(insertion))
 	);
@@ -249,7 +250,12 @@ async function replaceInStep(
 		await removalCaret?.place();
 		// At a gap there is no block to run the command in, so the key stops at the removal.
 		if (ctx.selection.gapCaret) return 'written';
-		await runCommandAt(ctx, at?.path ?? coverage.range.start.path, keyed);
+		const path = at?.path ?? coverage.range.start.path;
+		// A per-block command is asked of the block the removal left; refused, the key runs what it
+		// binds beneath.
+		const there = kindOfPath(path, ctx.getDoc());
+		const landing = runsAtPlace(there, keyed, ctx.commands) ? keyed : landingAt(there, keyed, ctx);
+		if (landing) await runCommandAt(ctx, path, landing);
 		return 'written';
 	}
 	if (insertion.kind === 'none') {
@@ -661,7 +667,7 @@ async function runCommandAt(
 	};
 	const run = { afterRemoval: true };
 	if ('id' in landing) runCommandById(landing.id, landing.arg, target, ctx.commands, run);
-	else dispatchKeyCommand(landing.chord, target, ctx.commands, run);
+	else if (landing.chord) dispatchKeyCommand(landing.chord, target, ctx.commands, run);
 }
 
 /** What runs once the removal lands: a claimed key's command, or a break input's. */

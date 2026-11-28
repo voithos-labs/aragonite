@@ -154,5 +154,6 @@ line: there the marker opens its box. The rule lives in the range host's marker 
 **G1.268 · A command's `when` is asked before the removal.** An `overRange: 'afterRemoval'`
 command's `when` is asked of the block where text would land, as it stands, before the selection
 goes: by the key's claim, `run`, `can` and a break that came as input (`refusedAtLanding`), and
-inside one block by the dispatch (`runBlockLocalCommand`). A refusal removes nothing and the key
-goes unclaimed; an answer given stands after. `run-after-removal.svelte.test.ts`.
+inside one block by the dispatch (`runBlockLocalCommand`). An answer given stands after. A refused
+command writes nothing; over a selection across blocks its key then does what it does with no plugin
+binding (`landingAt`, `landingBeneath`). `run-after-removal.svelte.test.ts`.
