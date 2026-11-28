@@ -7,7 +7,6 @@
  */
 
 import {
-	activateDirectives,
 	declarePluginKind,
 	declaredPluginKind,
 	COLON_LINES,
@@ -50,10 +49,6 @@ function calloutFromDirective(parsed: ParsedDirective): CstNode {
 }
 
 export function registerCalloutKind(view: BlockView): void {
-	// The shared directive grammar must be live before the callout names resolve.
-	// Idempotent, so it re-runs cleanly after a schema reset.
-	activateDirectives();
-
 	const callout = declarePluginKind(CALLOUT);
 
 	// The variant is the opener line's name, so the switch rewrites that line.

@@ -2,15 +2,18 @@
 // What a mounted editor does with its own plugin list: two editors apart, errors heard from mount
 // on, what a plugin adds dying with it, and `use` turning plugins on and off in a running editor.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { definePlugin as defineSetupPlugin } from '#lib/schema/plugin-install.js';
-import { builtin, definePlugin, lineBlock } from '#lib/plugin.js';
-import { registerDirective } from '#lib/core/directive/registry.js';
-import { activateDirectives } from '#lib/components/blocks/directive/activate-directives.js';
-import { DIRECTIVE_LEAF } from '#lib/core/directive/kinds.js';
+import {
+	builtin,
+	colonLines,
+	container,
+	definePlugin,
+	directives,
+	lineBlock
+} from '#lib/plugin.js';
+import { DIRECTIVE_CONTAINER } from '#lib/core/directive/kinds.js';
 import type { Draft } from '#lib/schema/drafts.js';
 import type { Editor, PluginError } from '#lib/schema/plugin-unit.js';
 import { createEditor } from '#lib/create-editor.js';
-import { testLeaf } from '#lib/test/harness/test-kinds.js';
 import { settleEditor } from '#lib/test/harness/settle.js';
 import { takeDevWarns, takeDevWarnsOf } from '#lib/test/support/warn-gate.js';
 import {
@@ -52,13 +55,22 @@ const MARKS = 'unit-marks/block';
 // A plugin whose block is a line that reads as a link definition without it.
 const claims = lineOf('unit-claims', '[x]:');
 
-// A plugin whose only syntax is a `::` name: turning it off leaves the block openers as they were.
-const glosses = defineSetupPlugin({
+// A plugin whose only syntax is a `:::` name: turning it off leaves the block openers as they were.
+const glosses = definePlugin({
 	name: 'unit-glosses',
-	setup: () => {
-		activateDirectives();
-		registerDirective('leaf', 'unit-gloss', { kind: testLeaf('unit-gloss-block') });
-	}
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		blocks: [
+			container({
+				name: 'gloss',
+				label: 'Gloss',
+				lines: colonLines({ names: ['unit-gloss'] }),
+				sample: ':::unit-gloss\nhi\n:::\n',
+				insert: { none: 'a test block type' }
+			})
+		]
+	})
 });
 
 /** A plugin value that records, per editor, the options it got and the edits it heard. */
@@ -352,22 +364,22 @@ describe('use', () => {
 		expect(kinds(m)).toEqual(['paragraph', 'paragraph']);
 	});
 
-	const GLOSSED = 'text\n\n::unit-gloss hi\n';
+	const GLOSSED = 'text\n\n:::unit-gloss\nhi\n:::\n';
 
 	// Miss-analysis: the restore row turned off a plugin with an opener of its own, never one whose
 	// syntax is a directive name, which the opener list doesn't show.
 	it('restores an undo step after a plugin list change that only moves a directive', async () => {
-		const m = mountEditor({ source: GLOSSED, plugins: [glosses] });
+		const m = mountEditor({ source: GLOSSED, plugins: [glosses, directives] });
 		await m.settle();
-		expect(kinds(m)).toEqual(['paragraph', 'unit-gloss-block']);
+		expect(kinds(m)).toEqual(['paragraph', 'unit-glosses/gloss']);
 		typeInFirstBlock(m.target, 'texts');
 		await m.settle();
-		m.instance.use([]);
+		m.instance.use([directives]);
 		await m.settle();
 		m.instance.run('history.undo');
 		await m.settle();
 		expect(m.source()).toBe(GLOSSED);
-		expect(kinds(m)).toEqual(['paragraph', DIRECTIVE_LEAF]);
+		expect(kinds(m)).toEqual(['paragraph', DIRECTIVE_CONTAINER]);
 		expect(takeDevWarns()).toEqual([]);
 	});
 

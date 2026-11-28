@@ -193,8 +193,22 @@ export function definePluginUnit<O extends object>(spec: PluginSpec<O>): Plugin<
 			`definePlugin: invalid plugin name "${spec.name}"; lowercase first letter, then letters/digits/hyphens`
 		);
 	}
+	if (RESERVED_NAMES.has(spec.name)) {
+		throw new Error(`definePlugin: "${spec.name}" is the name of the editor's own plugin`);
+	}
 	return configured(spec, {});
 }
+
+/** One of the editor's own plugin values, which alone may hold a reserved name; it runs on the
+ *  editor it ships with. */
+export function defineCorePlugin<O extends object>(
+	spec: Omit<PluginSpec<O>, 'version' | 'editor'>
+): Plugin<O> {
+	return configured({ ...spec, version: ARAGONITE_VERSION, editor: ARAGONITE_VERSION }, {});
+}
+
+// The names of the editor's own plugin values.
+const RESERVED_NAMES = new Set(['directives']);
 
 /** Whether a `plugins` entry is a plugin value rather than a `setup` plugin. */
 export function isPluginValue(entry: unknown): entry is Plugin<object> {

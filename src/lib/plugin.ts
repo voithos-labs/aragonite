@@ -234,8 +234,7 @@ export { parse, type ParseScope } from './core/parser';
 export type { Document } from './core/nodes';
 export { serialize, concatChildren as serializeChildren } from './core/serializer';
 export { trimTrailingLineEnding, normalizeLineEndings, withLineEnding } from './core/lines';
-// The `ParsedLine[]` every line-based helper here takes; without it a `source →
-// source` transform holding nothing but a string could not reach `blockquoteExtent`.
+// The `ParsedLine[]` every line-based helper here takes.
 export { splitLines } from './core/lines';
 export type { ParsedLine } from './core/lines';
 // A line a plugin writes takes the document's ending, and per-line work reads a line's text
@@ -282,19 +281,16 @@ export type { FenceShape } from './schema/fenced-code-raw';
 // the spec passes through raw, looser than the canonical form a rebuild emits.
 export { htmlBlockTagLineMatcher } from './core/parsers/html-block';
 
-// ── Blockquote grammar (pre-freeze) ──────────────────────────────────────────
-// The built-in blockquote extent scanner, so a plugin that takes over a blockquote-shaped
-// construct (`> [!NOTE]`) reuses CommonMark §5.1 lazy continuation instead of writing its own.
-export { blockquoteExtent } from './core/parsers/blockquote';
-
 // ── Container line shapes (pre-freeze) ───────────────────────────────────────
 // A container states how its lines look as `container.lines`, and the editor writes its bytes from
 // that. `stripShapedLines` reads an opener's lines the same way, until the editor parses them itself.
 export { QUOTE_LINES } from './core/parsers/blockquote';
 export { stripShapedLines } from './core/strip-shaped-lines';
 export { fencedLines } from './schema/fenced-lines';
-// A colon type's lines bring the directive grammar into the editors that list it.
+// A colon type's lines bring `directives`, the generic directive grammar, into the editors that
+// list it; a host lists `directives` itself to read directives with no colon type.
 export { colonLines } from './components/block-makers/colon-lines';
+export { directives } from './components/blocks/directive/directives';
 export type { ColonSpec } from './components/block-makers/colon-lines';
 export { headedLines } from './schema/headed-lines';
 export type {
@@ -361,9 +357,8 @@ export { isCollapsedContainer, rowContentRange } from './schema/reserved-chrome'
 export type { EditableLeafBlockApi, StickyColumnDirection } from './block-component';
 
 // ── Directive authoring (pre-freeze) ─────────────────────────────────────────
-// `activateDirectives()` takes over `:::`; call it once at startup, before the editor
-// parses. The other symbols do nothing on their own: importing them takes over no grammar.
-export { activateDirectives } from './components/blocks/directive/activate-directives';
+// An editor reads `:::` only when it lists `directives` or a colon type; importing these takes over
+// no grammar.
 export { registerDirective, isDirectiveRegistered } from './core/directive/registry';
 export type { DirectiveDefinition, ParsedDirective } from './core/directive/registry';
 // `escalatedColonCount` is `serializeDirective`'s fence rule, for an emitter building `:::name` text

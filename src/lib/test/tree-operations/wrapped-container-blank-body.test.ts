@@ -3,7 +3,7 @@ import { serialize } from '#lib/core/serializer.js';
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { firstLineEnding, trailingLineEnding } from '#lib/core/lines.js';
 import { rebuildAncestryRaw } from '#lib/schema/container-raw.js';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
 import { makeNestedHarness } from '#lib/test/harness/editor-actions.js';
 import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
 import { expectParseConverged } from '../harness/parse-converged';
@@ -14,7 +14,6 @@ import {
 	parseFixture as parse
 } from '#lib/test/harness/fixture-grammar.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
-import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 
 // Emptying every body block of a fenced container leaves a blank run that is the whole body, and
 // the reload strips a line into both `innerPrefix` and `innerSuffix`, so the run carries two lines.
@@ -98,7 +97,7 @@ describe('a blank run that is the whole wrapped body', () => {
 // A blockquote's body opens at the container's own first line, so nothing is stripped and a
 // whole-blank body needs no fence line at all.
 describe('a blank run that is the whole unwrapped body', () => {
-	beforeEach(() => activateDirectiveGrammar(testDirectiveViews()));
+	beforeEach(() => useFixturePlugins([directives]));
 
 	it('takes no wrap line: a blockquote strips nothing', () => {
 		const doc = parse('> a\n>\n> b\n');

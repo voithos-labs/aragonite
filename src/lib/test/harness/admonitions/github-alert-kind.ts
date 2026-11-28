@@ -7,7 +7,6 @@
 
 import {
 	OPENER_PRIORITIES,
-	blockquoteExtent,
 	declarePluginKind,
 	declaredPluginKind,
 	headedLines,
@@ -22,6 +21,7 @@ import {
 	type CstNode,
 	type OpenContext
 } from '#lib/plugin.js';
+import { blockquoteExtent } from '#lib/core/parsers/blockquote.js';
 import { matchAlertMarker } from '#packages/admonitions/src/gh-alert.js';
 import { GITHUB_ALERT, type GithubAlertMetadata } from './kinds';
 

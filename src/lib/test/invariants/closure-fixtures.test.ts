@@ -4,7 +4,7 @@ import {
 	getBlockKindDescriptor,
 	tryGetBlockKindDescriptor
 } from '#lib/schema/block-kind-descriptor.js';
-import { activateDirectives } from '#lib/components/blocks/directive/activate-directives.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
 import { DIRECTIVE_CONTAINER, DIRECTIVE_LEAF } from '#lib/core/directive/kinds.js';
 import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
@@ -61,7 +61,7 @@ describe('built-in conformance fixtures parse to their kind', () => {
 
 describe('directive + bundled-plugin conformance fixtures parse to their kind', () => {
 	it('generic directive fallback (container + leaf)', () => {
-		activateDirectives();
+		useFixturePlugins([directives]);
 		checkFixture(DIRECTIVE_CONTAINER);
 		checkFixture(DIRECTIVE_LEAF);
 	});
@@ -82,7 +82,7 @@ describe('directive + bundled-plugin conformance fixtures parse to their kind', 
 	});
 
 	it('admonitions/admonition', () => {
-		activateDirectives();
+		useFixturePlugins([directives]);
 		useFixturePlugins([admonitions]);
 		checkFixture(ADMONITION);
 	});

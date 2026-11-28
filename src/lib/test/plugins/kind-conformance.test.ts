@@ -6,7 +6,7 @@ import { augmentBlockKind, getAllRegisteredKinds } from '#lib/schema/block-kind-
 import { runKindConformance } from '#lib/testing.js';
 import { KIND_CELL_CONTRACTS } from '#lib/testing/cell-contracts.js';
 import { registerMemoBlock, MEMO_BLOCK } from '../../../routes/test/plugins/memo/memo-kind';
-import { registerCalloutKind, CALLOUT } from '../../../routes/test/plugins/callout/callout-kind';
+
 import { registerAdmonitions, GITHUB_ALERT } from '#lib/test/harness/registered-admonitions.js';
 import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
@@ -26,7 +26,6 @@ import { testLeaf } from '#lib/test/harness/test-kinds.js';
 // them, so each case resets and re-installs.
 
 const MEMO_KIND = () => declaredPluginKind(MEMO_BLOCK);
-const CALLOUT_KIND = () => declaredPluginKind(CALLOUT);
 
 const statusOf = (report: Awaited<ReturnType<typeof runKindConformance>>, cell: string) =>
 	report.cells.find((c) => c.cell === cell)?.status;
@@ -34,7 +33,6 @@ const statusOf = (report: Awaited<ReturnType<typeof runKindConformance>>, cell: 
 describe('kind conformance: plugin kinds enroll', () => {
 	beforeEach(() => {
 		registerMemoBlock(testView());
-		registerCalloutKind(testView());
 	});
 
 	// The byte-slice copy cell runs through the same runner the built-ins use, so the battery
@@ -47,18 +45,11 @@ describe('kind conformance: plugin kinds enroll', () => {
 		expect(statusOf(report, 'focus')).toBe('boundary');
 	});
 
-	it('executes round-trip, merge and copy cells for a container kind', async () => {
-		const report = await runKindConformance(CALLOUT_KIND());
-		expect(statusOf(report, 'roundTrip')).toBe('asserted');
-		expect(statusOf(report, 'mergeBackspace')).toBe('asserted');
-		expect(statusOf(report, 'clipboard')).toBe('asserted');
-	});
-
 	// Mirrors the bundled sweep below: the extra kinds a registrar adds run their
 	// fixture-free cells too, so no registered kind sits outside every battery.
 	it('every kind the dogfood registrars register executes its headless cells', async () => {
 		const registered = getAllRegisteredKinds().filter((k) => !isBuiltinBlockKind(k));
-		expect(registered).toContain(declaredPluginKind('directiveOpenerLine'));
+		expect(registered).toContain(MEMO_KIND());
 		for (const k of registered) {
 			const report = await runKindConformance(k);
 			expect(new Set(report.cells.map((c) => c.cell))).toEqual(

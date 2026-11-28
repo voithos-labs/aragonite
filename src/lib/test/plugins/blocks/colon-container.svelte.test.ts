@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
-// A `:::name` container a maker makes: listing it turns the directive grammar on (unlisted names read
-// as generic boxes, `::leaf` and `:text[]` read too), its names stay its editor's, its data is the
+// A `:::name` container a maker makes: listing it brings `directives` into that editor (unlisted names
+// read as generic boxes, `::leaf` and `:text[]` read too), its names stay its editor's, its data is the
 // name alone and its title row is the shared opening line, named and classed by its type.
 // Miss-analysis: `container()` refused colon lines, so every `:::` row ran on a `setup` plugin that
 // turned directives on itself, and no row held a value that brings them.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
-	activateDirectives,
 	colonLines,
 	container,
 	definePlugin,
@@ -71,25 +70,13 @@ describe('an editor listing a colon type and nothing else', () => {
 		expect(m.source()).toBe(MIXED);
 	});
 
-	it('leaves its names to it: an editor on the same page listing nothing reads them generic', async () => {
+	it('leaves its names to it: an editor on the same page listing nothing reads them as text', async () => {
 		const listing = mountEditor({ source: ':::aside T\nn\n:::\n', plugins: [asides] });
 		const other = mountEditor({ source: ':::aside T\nn\n:::\n', plugins: [] });
 		await listing.settle();
 		await other.settle();
 		expect(kinds(listing.instance.doc.blocks)).toEqual(['asides/aside']);
-		expect(kinds(other.instance.doc.blocks)).toEqual(['directiveContainer']);
-	});
-
-	it('reads as before on a page that turned directives on itself', async () => {
-		activateDirectives();
-		const m = mountEditor({ source: MIXED, plugins: [] });
-		await m.settle();
-		expect(kinds(m.instance.doc.blocks)).toEqual([
-			'directiveContainer',
-			'directiveLeaf',
-			'paragraph',
-			'directiveContainer'
-		]);
+		expect(kinds(other.instance.doc.blocks)).toEqual(['paragraph']);
 	});
 
 	it('starts a title from a letter typed at its bare name’s end, the kind and name kept', async () => {

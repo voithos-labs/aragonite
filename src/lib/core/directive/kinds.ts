@@ -1,15 +1,19 @@
 /**
- * Generic fallback kinds for the `:::name` directive primitive, so `:::anything` stays lossless
- * with no plugin installed. Every `:::` container is written from the colon line shape, which
- * keeps its first child, the opener line, as it stands. Imports stay core-relative because the
+ * The generic directive kinds (the `:::name` box, the `::name` leaf, the `:name[]` text), declared
+ * page-wide, and the syntax an editor listing `directives` reads them with. Every `:::` container
+ * is written from the colon line shape, which keeps its first child, the opener line, as it stands. Imports stay core-relative because the
  * plugin barrel (`plugin.ts`) would cycle back through core.
  */
 
 import {
 	declarePluginKind,
 	declarePluginInlineKind,
+	declaredPluginKind,
+	declaredPluginInlineKind,
 	isInlineKindDeclared
 } from '../../schema/plugin-kind';
+import type { FallbackSyntax } from '../../schema/own-syntax';
+import { recognizeTextDirective } from './text-recognizer';
 import { registerBlockKind, isBlockKindRegistered } from '../../schema/block-kind-descriptor';
 import type { BlockView } from '../../schema/block-view';
 import { registerTitleRowLeaf } from '../../schema/title-row-leaf';
@@ -48,8 +52,8 @@ export function registerDirectiveKinds(views: DirectiveViews): void {
 	});
 
 	registerBlockKind(container, {
+		// No opener: `directiveSyntax` hands it to the editors that read directives.
 		view: views.container,
-		opener: directiveContainerOpener(container, leaf),
 		label: 'Directive',
 		mergeRole: 'container',
 		editable: true,
@@ -71,6 +75,42 @@ export function registerDirectiveKinds(views: DirectiveViews): void {
 		keymap: DIRECTIVE_LEAF_KEYMAP,
 		samples: ['::spoiler\n']
 	});
+}
+
+/** The three generic tiers as one editor's grammar holds them, behind every type it lists: the
+ *  `:::`/`::` opener and the `:` claim. Declares the kinds page-wide first, so it runs as core. */
+export function directiveSyntax(views: DirectiveViews): FallbackSyntax {
+	registerDirectiveKinds(views);
+	registerDirectiveTextKind();
+	const container = declaredPluginKind(DIRECTIVE_CONTAINER);
+	const text = declaredPluginInlineKind(DIRECTIVE_TEXT);
+	const opener = directiveContainerOpener(container, declaredPluginKind(DIRECTIVE_LEAF));
+	return {
+		blocks: [{ kind: container, openers: [opener], view: views.container, completer: null }],
+		inlines: [
+			{
+				kind: text,
+				trigger: ':',
+				handler: {
+					prefix: ':',
+					priority: 0,
+					recognizer: (raw, pos, end, grammar) =>
+						recognizeTextDirective(raw, pos, end, text, grammar),
+					owner: null
+				},
+				pair: false,
+				after: [],
+				split: 'whole',
+				samples: [],
+				widget: null,
+				className: null,
+				follow: null,
+				mark: null,
+				marker: null,
+				fallback: true
+			}
+		]
+	};
 }
 
 // ── Text tier: inline `:name[label]{attrs}` ────────────────────────────────────

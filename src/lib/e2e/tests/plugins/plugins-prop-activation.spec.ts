@@ -81,12 +81,15 @@ test.describe('the plugins prop is the enablement set', () => {
 			await expect(unlisted).toHaveText(/Heading :smile:/);
 		});
 
-		await test.step('an unlisted directive name reads as the generic directive', async () => {
+		await test.step('an editor listing no colon type reads `:::note` as a paragraph', async () => {
 			const listed = page.getByTestId('editor-listing');
 			const unlisted = page.getByTestId('editor-not-listing');
 			await expect(listed.locator('[data-block-kind="admonitions/admonition"]')).toHaveCount(1);
 			await expect(unlisted.locator('[data-block-kind="admonitions/admonition"]')).toHaveCount(0);
-			await expect(unlisted.locator('[data-block-kind="directiveContainer"]')).toHaveCount(1);
+			await expect(unlisted.locator('[data-block-kind="directiveContainer"]')).toHaveCount(0);
+			await expect(
+				unlisted.locator('[data-block-kind="paragraph"]').filter({ hasText: ':::note' })
+			).toHaveCount(1);
 		});
 
 		// The unlisted editor hands the badge plugin no context, so its decoration source never
@@ -104,8 +107,8 @@ test.describe('the plugins prop is the enablement set', () => {
 		await page.keyboard.press(edgeKey('lineStart'));
 		await page.keyboard.press('Enter');
 
-		// The new empty paragraph, the parrot bytes, the note's body, the dollars and `Body`.
-		await expect(pane.locator('[data-block-kind="paragraph"]')).toHaveCount(5);
+		// The new empty paragraph, the parrot bytes, the note's three lines, the dollars and `Body`.
+		await expect(pane.locator('[data-block-kind="paragraph"]')).toHaveCount(7);
 		await expect(pane.locator('[data-block-kind="parrot/parrot"]')).toHaveCount(0);
 		expect(await convergedIn(page, 'notListing')).toBe(true);
 	});
@@ -122,16 +125,15 @@ test.describe('the plugins prop is the enablement set', () => {
 	});
 
 	// The fixture fails at teardown on any dev invariant, so passing is the no-warning check.
-	test('Enter inside the generic directive box commits without an invariant', async ({ page }) => {
-		const box = page
-			.getByTestId('editor-not-listing')
-			.locator('[data-block-kind="directiveContainer"]');
-		await box.getByText('Tip').click();
+	test('Enter after the unlisted note body commits without an invariant', async ({ page }) => {
+		const pane = page.getByTestId('editor-not-listing');
+		await pane.getByText('Tip', { exact: true }).click();
 		await page.keyboard.press(edgeKey('lineEnd'));
 		await page.keyboard.press('Enter');
 		await page.keyboard.type('Z');
 
-		await expect(box).toContainText('Z');
+		await expect(pane).toContainText('Z');
+		await expect(pane.locator('[data-block-kind="directiveContainer"]')).toHaveCount(0);
 		expect(await convergedIn(page, 'notListing')).toBe(true);
 	});
 });

@@ -171,9 +171,9 @@ One limitation though: the helper goes one way, info to structure, not the inver
 
 ## Switching it on
 
-Directives ship inert. `activateDirectives()` turns the grammar on (the generic boxes, the block opener for `:::` and `::`, and the inline `:` recognizer), and so does an editor listing a plugin value's `:::` type, made with `colonLines`.
+Directives ship inert. An editor reads them (the generic boxes, the block opener for `:::` and `::`, and the inline `:` recognizer) when its `plugins` list holds `directives`, or a `:::` type made with `colonLines`, which brings `directives` along. An editor listing neither, and `parse()`, read `:::note` as a paragraph.
 
-Remember, call it once at startup, before the editor first parses anything (a document parsed before the call will not re-parse, and a dev-mode warning will call you out). The call is also idempotent, so several plugins (and hot-reload re-runs) can each make it without stepping on each other.
+The generic readings go last: a type your editor lists that claims a `::name` line or a `:name[` run gets it first, no ordering needed.
 
 ## What you get on `@voithos-labs/aragonite/plugin`
 
@@ -183,7 +183,7 @@ The ones you will actually use:
 
 | Entry | When you reach for it |
 | --- | --- |
-| `activateDirectives` | once, at startup, to turn directives on at all |
+| `directives` | in an editor's `plugins`, to read directives with no colon type listed |
 | `registerDirective` | to claim a name for your kind (this whole page) |
 | `isDirectiveRegistered` | to check whether a name is already taken, if you want first-wins instead of a throw |
 | `COLON_LINES` | your container kind's `container.lines`, so the editor writes its bytes (the thing you were told not to hand-write): the opener line back as it stands, then the body and the closing line |

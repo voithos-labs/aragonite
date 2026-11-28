@@ -1,19 +1,15 @@
 // @vitest-environment jsdom
 // The conformance kit over the inline syntax handlers the process-wide registrars still take: the
-// directive text, the footnote reference as it was registered before it became a plugin value (a
-// Svelte view), and a local glyph (a plain DOM view, a whole delete). The kit's failing cases live
+// footnote reference as it was registered before it became a plugin value (a Svelte view), and a
+// local glyph (a plain DOM view, a whole delete). The kit's failing cases live
 // in `inline-conformance-red.test.ts`.
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { installPlugins } from '#lib';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
-import { DIRECTIVE_TEXT } from '#lib/core/directive/kinds.js';
-import { INLINE_PRIORITIES } from '#lib/plugin.js';
 import { declaredPluginInlineKind } from '#lib/plugin.js';
 import { runInlineKindConformance } from '#lib/testing.js';
 import type { InlineConformanceProfile } from '#lib/testing.js';
 import { FOOTNOTE_REF_KIND, registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
-import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 import { GLYPH_KIND, GLYPH_PRIORITY, glyphPlugin } from '#lib/test/harness/glyph-plugin.js';
 
 const MINTS_ONLY_ITS_OWN_KIND =
@@ -50,33 +46,13 @@ const glyphRung: InlineConformanceProfile = {
 	imageClaim: { mode: 'exempt', reason: MINTS_ONLY_ITS_OWN_KIND }
 };
 
-const directiveTextRung: InlineConformanceProfile = {
-	trigger: ':',
-	priority: INLINE_PRIORITIES.plugin,
-	get kind() {
-		return declaredPluginInlineKind(DIRECTIVE_TEXT);
-	},
-	fixtures: [':name[label]', ':name{.cls}', 'a :name[label]{.cls} b'],
-	overlapFixtures: [':smile:', 'meet at 10:30', 'see https://x.dev', ':bare'],
-	overlapDecline: { mode: 'assert' },
-	widget: { mode: 'assert' },
-	editingPolicy: { mode: 'assert' },
-	imageClaim: { mode: 'exempt', reason: MINTS_ONLY_ITS_OWN_KIND }
-};
-
 describe('every bundled inline syntax handler passes the conformance kit', () => {
 	beforeEach(() => {
-		// A `:` handler before the directive activation on purpose: that order is what leaves the
-		// directive recognizer unregistered, making its `registration` cell a live check.
 		installPlugins([glyphPlugin(), registeredFootnotes()]);
-		activateDirectiveGrammar(testDirectiveViews());
 	});
 
-	it.each([
-		['footnote reference', footnoteRung],
-		['directive text', directiveTextRung]
-	])('%s', async (_name, profile) => {
-		const report = await runInlineKindConformance(profile);
+	it('footnote reference', async () => {
+		const report = await runInlineKindConformance(footnoteRung);
 		expect(report.cells.map((c) => c.cell)).toEqual([
 			'claims',
 			'roundTrip',
@@ -94,7 +70,6 @@ describe('every bundled inline syntax handler passes the conformance kit', () =>
 describe('the enrolled inline syntax handlers execute the cells their shape owns', () => {
 	beforeEach(() => {
 		installPlugins([glyphPlugin(), registeredFootnotes()]);
-		activateDirectiveGrammar(testDirectiveViews());
 	});
 
 	const cellOf = async (profile: InlineConformanceProfile, cell: string) =>
@@ -113,9 +88,5 @@ describe('the enrolled inline syntax handlers execute the cells their shape owns
 
 	it('checks the whole-delete bytes for an atomic-delete inline syntax handler', async () => {
 		expect((await cellOf(glyphRung, 'editingPolicy')).detail).toContain('whole-delete');
-	});
-
-	it('excuses imageClaim only where no fixture creates a built-in', async () => {
-		expect((await cellOf(directiveTextRung, 'imageClaim')).status).toBe('exempt');
 	});
 });

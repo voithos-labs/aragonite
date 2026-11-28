@@ -1,11 +1,11 @@
 // The generic `:::name` container's first child is its opener line as written: attributes,
 // trailing spaces and the line ending all round-trip through it, since the rebuild writes it back.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { activateDirectives } from '#lib/plugin.js';
-import { parse } from '#lib/core/parser.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import { parseFixture as parse, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { serialize } from '#lib/core/serializer.js';
 
-beforeEach(() => activateDirectives());
+beforeEach(() => useFixturePlugins([directives]));
 
 describe('the directive container holds its opener line verbatim', () => {
 	it.each([

@@ -10,6 +10,7 @@ import {
 	command,
 	container,
 	definePlugin,
+	grammar,
 	pasteRewrite,
 	QUOTE_LINES,
 	type Block,
@@ -95,13 +96,20 @@ export function alertsAsBoxes(doc: Doc): string | null {
 	let out = '';
 	let at = 0;
 	for (const block of doc.blocks) {
-		const box = block.is(alert) ? convertAlertBlockquoteRaw(block.text, doc.eol) : null;
+		const box = block.is(alert)
+			? convertAlertBlockquoteRaw(block.text, doc.eol, boxedAlerts)
+			: null;
 		if (box === null) continue;
 		out += doc.text.slice(at, block.from) + box;
 		at = block.to;
 	}
 	return at === 0 ? null : out + doc.text.slice(at);
 }
+
+/** `text` with each top-level alert written as its `:::` box, read as an editor listing
+ *  `admonitions` reads it. */
+export const boxedAlerts = (text: string): string =>
+	alertsAsBoxes(grammar([admonitions]).parse(text)) ?? text;
 
 // The whole paste as the editor reads it, so one alert line pasted into a paragraph converts too.
 const alertsToBoxes = pasteRewrite({

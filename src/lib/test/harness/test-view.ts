@@ -9,7 +9,7 @@ export function testView(): BlockView {
 	return textBlockView();
 }
 
-/** The two views `activateDirectiveGrammar` takes. */
+/** The views the generic directive kinds draw with. */
 export function testDirectiveViews(): DirectiveViews {
 	return { container: testView(), leaf: testView(), openerLine: testView() };
 }

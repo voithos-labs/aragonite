@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { activateDirectives, definePlugin, type EditorPlugin } from '#lib/plugin.js';
+import { definePlugin, type EditorPlugin } from '#lib/plugin.js';
 import { configureEditorEnv, resetEditorEnv, runPluginConformance } from '#lib/testing.js';
 import { devWarn } from '#lib/dev-checks.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
@@ -63,11 +63,6 @@ describe('runPluginConformance', () => {
 		await expect(runPluginConformance({ plugins: [value, pair] })).rejects.toThrow(
 			'"unit-value" is a plugin value: check it with check(plugin) from @voithos-labs/aragonite/testing'
 		);
-	});
-
-	it("leaves out the editor's own kinds a plugin's setup switches on", async () => {
-		const directives = plugin('directive-user', () => activateDirectives());
-		expect((await runPluginConformance({ plugins: [directives] })).kinds).toEqual([]);
 	});
 
 	it('names the kind, the cell and the contract a failure breaks', async () => {

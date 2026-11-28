@@ -8,7 +8,7 @@ import { concatChildren } from '../core/serializer';
 import { firstDisplayLine, ownTrailingLineEnding, trimTrailingLineEnding } from '../core/lines';
 import { WRITES_LINES, type ColonLines } from '../core/strip-lines';
 import type { AnyBlockKind } from '../core/nodes';
-import type { BlockOpener } from './block-openers';
+import type { PluginList } from './plugin-unit';
 import type { TitleRowLook } from '../block-component';
 import { escalatedColonCount, matchDirectiveOpener } from '../core/directive/grammar';
 
@@ -20,9 +20,9 @@ export interface ColonReading {
 	readonly row: AnyBlockKind;
 	/** What a screen reader calls the title row, and a class for its text. */
 	readonly title: TitleRowLook;
-	/** Turns the editor's directive grammar on; its shared `:::` opener reads the names, so the type
-	 *  brings no opener of its own. */
-	openers(): readonly BlockOpener[];
+	/** The value carrying the generic directive grammar, whose shared `:::` opener reads the names,
+	 *  so the type brings no opener of its own. */
+	readonly companion: PluginList[number];
 	/** The opening line `row` with its name set to `name`. */
 	renamed(row: string, name: string): string;
 	/** Whether `lines` open the type. */

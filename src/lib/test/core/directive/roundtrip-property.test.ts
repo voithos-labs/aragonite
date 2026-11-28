@@ -1,16 +1,18 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import type { CstNode, PluginBlockKind } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import { registerDirective } from '#lib/core/directive/registry.js';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import {
+	fixtureGrammar,
+	parseFixture as parse,
+	useFixturePlugins
+} from '#lib/test/harness/fixture-grammar.js';
 import { roundTripCases } from '#lib/test/harness/round-trip.js';
-import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 
-beforeEach(() => activateDirectiveGrammar(testDirectiveViews()));
+beforeEach(() => useFixturePlugins([directives]));
 
 const cases = [
 	':::note\nbody\n:::\n',
@@ -47,7 +49,7 @@ describe('directive container rebuild is the opener inverse', () => {
 		it(`reconstructs ${JSON.stringify(src)} from captured fields`, () => {
 			const node = parse(src).children[0];
 			const before = node.raw;
-			writeContainerRaw(node, defaultGrammarView);
+			writeContainerRaw(node, fixtureGrammar);
 			expect(node.raw).toBe(before);
 		});
 	}

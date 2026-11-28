@@ -1,15 +1,16 @@
 /**
  * plugin-testing.md's "case that matters most": a document authored with the directive
  * but with the plugin not registered still round-trips byte for byte through the
- * generic fallback, so uninstalling never corrupts a saved document. Activates
- * directives only; never installs the admonition kind.
+ * generic fallback, so uninstalling never corrupts a saved document. Lists `directives`
+ * only; never installs the admonition kind.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse, serialize } from '#lib';
-import { activateDirectives } from '#lib/plugin.js';
+import { serialize } from '#lib';
+import { directives } from '#lib/plugin.js';
+import { parseFixture as parse, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 
 beforeEach(() => {
-	activateDirectives();
+	useFixturePlugins([directives]);
 });
 
 describe('unregistered-plugin fallback round-trip', () => {

@@ -1,15 +1,18 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import type { CstNode, PluginBlockKind, PluginInlineKind } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { parseInline } from '#lib/core/inline/index.js';
 import { declarePluginKind, declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
 import { registerDirective } from '#lib/core/directive/registry.js';
 import { DIRECTIVE_LEAF, DIRECTIVE_TEXT } from '#lib/core/directive/kinds.js';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
-import { testDirectiveViews } from '#lib/test/harness/test-view.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import {
+	fixtureGrammar,
+	parseFixture as parse,
+	useFixturePlugins
+} from '#lib/test/harness/fixture-grammar.js';
 
-beforeEach(() => activateDirectiveGrammar(testDirectiveViews()));
+beforeEach(() => useFixturePlugins([directives]));
 
 // Leaf and text directives must dispatch a registered name exactly as a container does
 // (pinned in roundtrip-property.test.ts).
@@ -54,7 +57,7 @@ describe('leaf level registered dispatch', () => {
 describe('text level registered dispatch', () => {
 	it('marks the registered kind on a matched :name[label] span, not directiveText', () => {
 		const src = 'see :gloss[HTML] here';
-		const nodes = parseInline(src, 0, src.length);
+		const nodes = parseInline(src, 0, src.length, undefined, fixtureGrammar);
 		const directive = nodes.find((n) => n.kind === GLOSS);
 		expect(directive).toBeDefined();
 		expect(src.slice(directive!.start, directive!.end)).toBe(':gloss[HTML]');
@@ -67,7 +70,7 @@ describe('text level registered dispatch', () => {
 	});
 
 	it('leaves an unregistered :name[label] as the generic directiveText', () => {
-		const nodes = parseInline(':x[y] z', 0, 7);
+		const nodes = parseInline(':x[y] z', 0, 7, undefined, fixtureGrammar);
 		const directive = nodes.find((n) => n.kind === DIRECTIVE_TEXT);
 		expect(directive).toMatchObject({ start: 0, end: 5 });
 		expect(nodes.some((n) => n.kind === GLOSS)).toBe(false);

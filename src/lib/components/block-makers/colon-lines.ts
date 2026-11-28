@@ -1,13 +1,13 @@
 /**
- * `colonLines`: the lines of a `:::name` container a maker makes. Listing such a type turns the
- * directive grammar on as `activateDirectives()` does (the generic boxes, `::leaf`, `:text[]`), so a
- * plugin value brings `:::` with it and an app with no colon type ships none of it.
+ * `colonLines`: the lines of a `:::name` container a maker makes. Listing such a type brings
+ * `directives` into that editor (the generic boxes, `::leaf`, `:text[]`), so a plugin value brings
+ * `:::` with it and an app with no colon type ships none of it.
  */
 import { READS_LINES, WRITES_LINES, type ColonLines } from '../../core/strip-lines';
 import { COLON_LINES } from '../../schema/colon-lines';
 import { matchDirectiveOpener, withDirectiveName } from '../../core/directive/grammar';
 import { DIRECTIVE_OPENER_LINE } from '../../core/directive/container-shape';
-import { activateDirectives } from '../blocks/directive/activate-directives';
+import { directives } from '../blocks/directive/directives';
 
 /** What `colonLines` takes. */
 export interface ColonSpec {
@@ -34,10 +34,7 @@ export function colonLines(spec: ColonSpec): ColonLines {
 			names,
 			row: DIRECTIVE_OPENER_LINE,
 			title: { label: spec.title?.label ?? 'Title', className: spec.title?.className },
-			openers() {
-				activateDirectives();
-				return [];
-			},
+			companion: directives,
 			renamed: withDirectiveName,
 			claims(lines) {
 				const fence = matchDirectiveOpener(lines[0] ?? '');

@@ -2,8 +2,9 @@
  * The reference `:::name` directive container. Reuses the shared directive grammar rather
  * than a hand-written opener, so the fence bytes stay the round-trip truth.
  */
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import {
-	activateDirectives,
+	directives,
 	declarePluginKind,
 	COLON_LINES,
 	registerBlockKind,
@@ -46,7 +47,8 @@ function admonitionFromDirective(kind: PluginBlockKind) {
 
 /** `view` draws both the admonition and the GitHub alert. */
 export function registerAdmonitions(view: BlockView): void {
-	activateDirectives(); // idempotent; the shared grammar must be live before the first parse
+	// The fixture editor lists the generic grammar, whose shared opener reads the names.
+	useFixturePlugins([directives]);
 
 	const admonition = declarePluginKind(ADMONITION);
 	const build = admonitionFromDirective(admonition);

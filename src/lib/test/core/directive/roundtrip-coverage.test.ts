@@ -4,23 +4,25 @@ import fc from 'fast-check';
 import type { CstNode, PluginBlockKind } from '#lib/core/nodes.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import { matchDirectiveOpener } from '#lib/core/directive/grammar.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { parseInline } from '#lib/core/inline/index.js';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import { DIRECTIVE_CONTAINER, DIRECTIVE_TEXT } from '#lib/core/directive/kinds.js';
 import { registerDirective, type ParsedDirective } from '#lib/core/directive/registry.js';
 import { arbGfmDoc, freshOrFixedSeed } from '../../invariants/arbitraries';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
-import { testDirectiveViews } from '#lib/test/harness/test-view.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import {
+	fixtureGrammar,
+	parseFixture as parse,
+	useFixturePlugins
+} from '#lib/test/harness/fixture-grammar.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 
 let NOTE: PluginBlockKind;
 let WARNING: PluginBlockKind;
 
 beforeEach(() => {
-	activateDirectiveGrammar(testDirectiveViews());
+	useFixturePlugins([directives]);
 	NOTE = declarePluginKind('directiveNoteProbe');
 	WARNING = declarePluginKind('directiveWarningProbe');
 });
@@ -281,7 +283,7 @@ describe('directive total-coverage round-trip', () => {
 			fc.property(arbDirectiveDoc, (src) => {
 				eachGenericContainer(parse(src).children, (node) => {
 					const before = node.raw;
-					writeContainerRaw(node, defaultGrammarView);
+					writeContainerRaw(node, fixtureGrammar);
 					if (node.raw !== before) {
 						throw new Error(
 							`rebuild changed raw:\n${JSON.stringify(before)}\n→ ${JSON.stringify(node.raw)}`
@@ -309,7 +311,13 @@ describe('directive total-coverage round-trip', () => {
 		const found = samples.some((src) =>
 			parse(src).children.some((block) => {
 				if (block.kind !== 'paragraph') return false;
-				const inline = parseInline(block.raw, 0, block.raw.replace(/\n$/, '').length);
+				const inline = parseInline(
+					block.raw,
+					0,
+					block.raw.replace(/\n$/, '').length,
+					undefined,
+					fixtureGrammar
+				);
 				return (
 					inline.some((n) => n.kind === DIRECTIVE_TEXT) && inline.some((n) => n.kind === 'link')
 				);
@@ -339,7 +347,7 @@ describe('directive round-trip: adversarial interleaving + edge cases', () => {
 	it('keeps a text directive, a real link, and emphasis coexisting in one paragraph', () => {
 		const src = 'a :x[y] [real](u) **b** :z{k=v} c';
 		expect(serialize(parse(src))).toBe(src);
-		const inline = parseInline(src, 0, src.length);
+		const inline = parseInline(src, 0, src.length, undefined, fixtureGrammar);
 		expect(inline.filter((n) => n.kind === DIRECTIVE_TEXT).length).toBe(2);
 		expect(inline.some((n) => n.kind === 'link')).toBe(true);
 		expect(inline.some((n) => n.kind === 'strong')).toBe(true);

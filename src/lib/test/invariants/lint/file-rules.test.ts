@@ -1332,8 +1332,8 @@ const RULES: FileRule[] = [
 				'`registerCore`, which also flags a key the registry can’t tell is built-in so the reset keeps it',
 			'src/lib/schema/built-in-descriptors.ts':
 				'the built-in kinds, whose first registration can fall inside a plugin’s setup (the first grammar read)',
-			'src/lib/components/blocks/directive/activate-directives.ts':
-				'the directive grammar and its components, which a consumer may turn on from a plugin’s setup and the reset drops',
+			'src/lib/components/blocks/directive/directives.ts':
+				'the generic directive kinds, which a colon type brings to an editor without listing `directives`',
 			'src/lib/core/inline/inline-widgets.ts':
 				'`registerCoreInlineWidget`, the inline widgets the editor draws itself'
 		},

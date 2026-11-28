@@ -1,18 +1,20 @@
 /**
  * What a plugin list adds to an editor's grammar: the block types and inline constructs its plugins
- * contribute, held all of them or none, and, with no editor mounted, the grammar that reads them.
+ * contribute, and those of the core values their types read through, held all of them or none, and,
+ * with no editor mounted, the grammar that reads them.
  * An editor, `grammar(plugins)` and `check(plugin)` install a list's own syntax here, so all three
  * read one text alike.
  */
 import type { AnyInlineKind } from '../core/nodes';
 import type { NodeView } from '../core/node-views';
-import { installBlockTypes, type InstalledBlock } from './block-type';
+import { installBlockTypes, makingOf, type InstalledBlock } from './block-type';
 import { installInlines, type InstalledInline } from './inline-type';
 import { createEditorContributions, type EditorContributions } from './editor-contributions';
 import { createEditorActivation } from './plugin-activation';
 import { createEditorGrammar, type EditorGrammar, type SyntaxOptions } from './editor-grammar';
 import {
 	installPluginList,
+	type Contribution,
 	type Editor,
 	type InstalledPlugin,
 	type PluginError,
@@ -28,8 +30,18 @@ export interface OwnSyntax {
 	release(): void;
 }
 
-/** Holds the block types and inline constructs `units` contribute: all of them, or none where
- *  holding one throws. */
+/** A core value's readings, which keep their core kind names and sit behind every listed type's
+ *  (the generic directive tiers). */
+export interface FallbackSyntax {
+	readonly blocks: readonly InstalledBlock[];
+	readonly inlines: readonly InstalledInline[];
+}
+
+/** Where a core value's contribution carries its {@link FallbackSyntax}. */
+export const FALLBACK_SYNTAX = Symbol('Contribution.fallbackSyntax');
+
+/** Holds the block types and inline constructs `units` contribute, and those of the companions
+ *  their types read through: all of them, or none where holding one throws. */
 export function installOwnSyntax(
 	units: readonly InstalledPlugin[],
 	report: (error: PluginError) => void
@@ -37,13 +49,45 @@ export function installOwnSyntax(
 	const held: (() => void)[] = [];
 	const release = () => held.splice(0).forEach((give) => give());
 	try {
-		const blocks = installBlockTypes(units, report, held);
-		return { blocks, inlines: installInlines(units, report, held), release };
+		const all = [...units, ...companionsOf(units, report)];
+		const blocks = installBlockTypes(all, report, held);
+		const inlines = installInlines(all, report, held);
+		const fallback = all.flatMap((unit) => fallbackOf(unit.contribution) ?? []);
+		if (fallback.length === 0) return { blocks, inlines, release };
+		return {
+			blocks: [...blocks, ...fallback.flatMap((syntax) => syntax.blocks)],
+			inlines: new Map([
+				...inlines,
+				...fallback.flatMap((syntax) => syntax.inlines.map((i) => [i.kind, i] as const))
+			]),
+			release
+		};
 	} catch (error) {
 		release();
 		throw error;
 	}
 }
+
+/** The companions `units`' block types name that the list lacks, each installed once. */
+function companionsOf(
+	units: readonly InstalledPlugin[],
+	report: (error: PluginError) => void
+): InstalledPlugin[] {
+	const missing = new Map<string, PluginList[number]>();
+	for (const { contribution } of units) {
+		for (const type of contribution.blocks ?? []) {
+			for (const companion of makingOf(type)?.companions ?? []) {
+				if (!units.some((unit) => unit.name === companion.name)) {
+					missing.set(companion.name, companion);
+				}
+			}
+		}
+	}
+	return missing.size ? installPluginList([...missing.values()], report) : [];
+}
+
+const fallbackOf = (contribution: Contribution): FallbackSyntax | undefined =>
+	(contribution as { [FALLBACK_SYNTAX]?: FallbackSyntax })[FALLBACK_SYNTAX];
 
 /** A plugin list installed as an editor installs it, with no editor mounted. */
 export interface ListGrammar extends OwnSyntax {

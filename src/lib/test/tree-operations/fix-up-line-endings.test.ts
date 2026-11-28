@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { endsOpen, keepOpenTail, fixUpEdit } from '#lib/tree-operations/fix-up/apply.js';
@@ -9,10 +8,13 @@ import { documentBody, type BodyParent } from '#lib/tree-operations/node-primiti
 import { createSharingState, type SharingState } from '#lib/tree-operations/sharing.js';
 import { rebuildListRaw } from '#lib/schema/container-rebuilders.js';
 import { checkStaleRaw } from '#lib/invariants/node-shape.js';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import {
+	fixtureGrammar,
+	parseFixture as parse,
+	useFixturePlugins
+} from '#lib/test/harness/fixture-grammar.js';
 import { DIRECTIVE_CONTAINER } from '#lib/core/directive/kinds.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
-import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 
 /** The body of the list that is `source`'s first block, as a list scope's commit sees it. */
 function listBody(source: string): BodyParent {
@@ -27,7 +29,7 @@ function fixedUp(
 	sharing = createSharingState()
 ): void {
 	const before = [...body.children];
-	fixUpEdit(body, { change: edit(body.children), before }, defaultGrammarView, sharing);
+	fixUpEdit(body, { change: edit(body.children), before }, fixtureGrammar, sharing);
 }
 
 /** A block placed at the end of `body`, as a commit's change reports it. */
@@ -104,7 +106,7 @@ describe('the lines a placed block ends', () => {
 		const nested = body.children[0].children!.at(-1)!;
 		expect(nested.kind).toBe('list');
 		placeLast(body, item('- c'));
-		expect(checkStaleRaw(body.children[0].children!.at(-1)!, defaultGrammarView)).toBeNull();
+		expect(checkStaleRaw(body.children[0].children!.at(-1)!, fixtureGrammar)).toBeNull();
 		expect(body.children[0].raw).toBe('- a\n  - b\n');
 	});
 
@@ -116,13 +118,13 @@ describe('the lines a placed block ends', () => {
 		expect(body.children[0].children!.at(-1)!.kind).toBe('table');
 		placeLast(body, item('- e'));
 		expect(body.children[0].raw).toBe(source + '\n');
-		expect(checkStaleRaw(body.children[0], defaultGrammarView)).toBeNull();
+		expect(checkStaleRaw(body.children[0], fixtureGrammar)).toBeNull();
 	});
 
 	// `directiveContainer` is core's own `:::` fallback, so the opaque case needs no plugin.
 	// Miss-analysis: no case drove the descent into an opaque body, where it fails silently.
 	it('stops above an opaque container body rather than leaving the item unended', () => {
-		activateDirectiveGrammar(testDirectiveViews());
+		useFixturePlugins([directives]);
 		const source = '- text\n\n  :::note Heads up\n  body\n  :::';
 		const body = listBody(source);
 		const opaque = body.children[0].children!.at(-1)!;
@@ -131,7 +133,7 @@ describe('the lines a placed block ends', () => {
 		placeLast(body, item('- e'));
 		expect(body.children[0].raw).toBe(source + '\n');
 		expect(body.children[0].children!.at(-1)!.children!.map((c) => c.raw)).toEqual(bodyRaws);
-		expect(checkStaleRaw(body.children[0], defaultGrammarView)).toBeNull();
+		expect(checkStaleRaw(body.children[0], fixtureGrammar)).toBeNull();
 	});
 
 	it('keeps pasted items on their own lines once the list rebuilds', () => {
@@ -179,7 +181,7 @@ describe('keepOpenTail', () => {
 	it('gives the ending up down the last line, container levels included', () => {
 		const doc = ended('a\n\n> q\n>\n> r');
 		expect(serialize(doc)).toBe('a\n\n> q\n>\n> r\n');
-		keepOpenTail(doc, true, createSharingState(), defaultGrammarView);
+		keepOpenTail(doc, true, createSharingState(), fixtureGrammar);
 		expect(serialize(doc)).toBe('a\n\n> q\n>\n> r');
 		expect(doc.children[1].children!.at(-1)!.raw).toBe('r');
 	});
@@ -188,38 +190,38 @@ describe('keepOpenTail', () => {
 	// table's own delimiter line, and the table rebuild rewrote the trimmed header on the next edit.
 	it('releases a header-only table’s delimiter line and leaves its header row ended', () => {
 		const doc = ended('| h1 | h2 |\n| --- | :---: |');
-		keepOpenTail(doc, true, createSharingState(), defaultGrammarView);
+		keepOpenTail(doc, true, createSharingState(), fixtureGrammar);
 		expect(serialize(doc)).toBe('| h1 | h2 |\n| --- | :---: |');
 		expect(doc.children[0].children![0].raw).toBe('| h1 | h2 |\n');
 	});
 
 	it('keeps a blank last line, which is nothing but its break', () => {
 		const doc = parse('a\n\n\n');
-		keepOpenTail(doc, true, createSharingState(), defaultGrammarView);
+		keepOpenTail(doc, true, createSharingState(), fixtureGrammar);
 		expect(serialize(doc)).toBe('a\n\n\n');
 	});
 
 	it('keeps a fence’s empty last line', () => {
 		const doc = parse('```\ncode\n\n');
-		keepOpenTail(doc, true, createSharingState(), defaultGrammarView);
+		keepOpenTail(doc, true, createSharingState(), fixtureGrammar);
 		expect(serialize(doc)).toBe('```\ncode\n\n');
 	});
 
 	it('releases a quote’s blank quote line, which keeps its marker', () => {
 		const doc = ended('> q\n>');
-		keepOpenTail(doc, true, createSharingState(), defaultGrammarView);
+		keepOpenTail(doc, true, createSharingState(), fixtureGrammar);
 		expect(serialize(doc)).toBe('> q\n>');
 	});
 
 	it('does nothing to a document that ended in a line break', () => {
 		const doc = parse('a\n');
-		keepOpenTail(doc, false, createSharingState(), defaultGrammarView);
+		keepOpenTail(doc, false, createSharingState(), fixtureGrammar);
 		expect(serialize(doc)).toBe('a\n');
 	});
 
 	it('does nothing when the document’s trailing blank line holds the last line', () => {
 		const doc = parse('a\n\n');
-		keepOpenTail(doc, true, createSharingState(), defaultGrammarView);
+		keepOpenTail(doc, true, createSharingState(), fixtureGrammar);
 		expect(serialize(doc)).toBe('a\n\n');
 	});
 });
