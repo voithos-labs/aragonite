@@ -77,6 +77,13 @@ describe('previewContentReparse reads the write the owning container made legal'
 		useFixturePlugins([details]);
 	});
 
+	// The rows read the plugins listed above; a list lost on the way would leave them green.
+	it('reads with the plugins it lists', () => {
+		expect(parse('<details>\n<summary>s</summary>\n\nx\n</details>\n').children[0].kind).toBe(
+			'details/details'
+		);
+	});
+
 	const bodyParagraph = () => parse('body\n').children[0];
 
 	it('reports a kind change for a bare terminator with no owner to escape it', () => {

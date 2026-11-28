@@ -42,6 +42,11 @@ describe('an emptied middle block takes its own blank line with it', () => {
 		useFixturePlugins([footnotes]);
 	});
 
+	// The rows read the plugins listed above; a list lost on the way would leave them green.
+	it('reads with the plugins it lists', () => {
+		expect(parse('[^a]: b\n').children[0].kind).toBe('footnotes/definition');
+	});
+
 	describe.each(TAILS)('above / blank / %s', (_name, tail) => {
 		it('merges into the block above, leaving one separator', () => {
 			const doc = collapsed(tail, (d) => {

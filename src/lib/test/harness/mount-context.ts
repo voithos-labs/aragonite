@@ -22,6 +22,7 @@ import type {
 	FocusActions
 } from '#lib/action-contracts.js';
 import type { Document } from '#lib/core/nodes.js';
+import type { Editor } from '#lib/schema/plugin-unit.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { CommandDispatchContext } from '#lib/schema/block-commands.js';
 import type { DocumentView } from '#lib/core/node-views.js';
@@ -182,6 +183,17 @@ function stubbedPolicies(): EditorPolicies {
 	};
 }
 
+// A block mounted alone draws a plugin's widget, which holds its editor; any use of it throws, so
+// a test that needs one mounts an editor instead.
+function aloneEditor(plugin: string): Editor {
+	return new Proxy({} as Editor, {
+		get(_target, member) {
+			if (typeof member === 'symbol' || member === 'then') return undefined;
+			throw new Error(`a block mounted alone has no editor: plugin '${plugin}' read ${member}`);
+		}
+	});
+}
+
 function stubbedDoc(emptyDoc: Document): EditorDoc {
 	// Fresh on every read: with no reactive graph to invalidate a memo, always missing is the only
 	// answer that is never stale. A test measuring memo hits supplies its own.
@@ -193,9 +205,7 @@ function stubbedDoc(emptyDoc: Document): EditorDoc {
 		// Replaced below by one over the document a test hands in.
 		bytes: freshBytes(() => emptyDoc),
 		pluginEditor: (() => undefined) as unknown as EditorDoc['pluginEditor'],
-		scopedEditor: () => {
-			throw new Error('a block mounted alone has no editor to scope');
-		},
+		scopedEditor: aloneEditor,
 		lifetime: new AbortController().signal,
 		editorRoot: () => null,
 		blockElLookup: () => null,

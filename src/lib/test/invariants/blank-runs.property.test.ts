@@ -3,7 +3,7 @@
 // it where a reload puts them, inside bodies between fence lines too (G2.13, G1.145).
 // Miss-analysis: the shape property drew top-level blocks only and compared block counts, so a
 // body under a fence line and a separator on the wrong block of a run went unread.
-import { describe, it, beforeEach } from 'vitest';
+import { describe, it, beforeEach, expect } from 'vitest';
 import fc from 'fast-check';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { isBlankParagraph } from '#lib/core/parser.js';
@@ -92,6 +92,11 @@ function divergenceAfter(source: string, write: Write, pick: number): string | n
 describe('the blank lines a write leaves read back as they stand', () => {
 	beforeEach(() => {
 		useFixturePlugins([admonitions, details]);
+	});
+
+	// The rows read the plugins listed above; a list lost on the way would leave them green.
+	it('reads with the plugins it lists', () => {
+		expect(parse(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
 	});
 
 	it.each(['empty', 'fill', 'erase'] as const)('%s, at any depth', (write) => {

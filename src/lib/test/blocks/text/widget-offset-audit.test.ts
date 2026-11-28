@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, it, expect } from 'vitest';
-import { parse, serialize, type InlineNode } from '#lib';
-import { computeInlineContent } from '#lib/plugin.js';
+import { serialize, type InlineNode } from '#lib';
+import { computeInlineContent } from '#lib/core/inline/index.js';
 import { rawTextOfNode } from '#lib/browser/block-text.js';
-import { registerMathInline, MATH_INLINE } from '#lib/test/harness/registered-math.js';
+import {
+	fixtureGrammar,
+	parseFixture as parse,
+	useFixturePlugins
+} from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
+import { MATH_INLINE } from '#lib/test/support/latex-grammar.js';
 
 // The render layer's wrapper span around a component widget, with glyph-like text in place of
 // KaTeX's; the traversal reads only its attributes, so the real component is left to the e2e.
@@ -28,7 +34,7 @@ const BLOCK_RAW = 'a $x^2$ b';
 const SOURCE = '$x^2$';
 
 beforeEach(() => {
-	registerMathInline();
+	useFixturePlugins([latex]);
 });
 
 afterEach(() => {
@@ -38,7 +44,7 @@ afterEach(() => {
 // Mount the block the way the render path builds it: outer text, the rendered math widget
 // with its glyph-like interior, outer text.
 function mountRenderedBlock(): { el: HTMLElement; widget: HTMLElement } {
-	const math = computeInlineContent(parse(BLOCK_RAW).children[0]).find(
+	const math = computeInlineContent(parse(BLOCK_RAW).children[0], undefined, fixtureGrammar).find(
 		(n) => n.kind === MATH_INLINE
 	) as InlineNode;
 	const widget = stampMathWidget(math);

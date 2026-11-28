@@ -13,7 +13,11 @@ import { createUndoController } from '#lib/editor-actions/commit/undo-controller
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
-import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import {
+	useFixturePlugins,
+	fixtureGrammar,
+	parseFixture
+} from '#lib/test/harness/fixture-grammar.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 
 /** A keystroke writing `raw` into the leaf at `leaf`, the caret at `caret`, and where it relanded. */
@@ -44,6 +48,11 @@ describe('a keystroke relands in front of the text once a container re-reads it'
 // never at the outer container's first byte (G1.237).
 describe('a keystroke relands where it typed once a `:::` fence grows around it', () => {
 	beforeEach(() => useFixturePlugins([admonitions]));
+
+	// The rows read the plugins listed above; a list lost on the way would leave them green.
+	it('reads with the plugins it lists', () => {
+		expect(parseFixture(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
+	});
 
 	const NESTED = '::::note Outer\n:::tip Inner\nin\n:::\n::::\n';
 	it.each([

@@ -4,10 +4,11 @@
 // Miss-analysis: the toggle tests ran at a collapsed caret, where reading the selection after the
 // close or before it gives the same range.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { registerMathInline } from '#lib/test/harness/registered-math.js';
 import { mountCell } from './mount-cell';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import { settleEditor, dispatchKey } from '#lib/test/harness/settle.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 const CELL = 'x $a$ yz';
 
@@ -19,7 +20,7 @@ afterEach(async () => {
 
 describe('a cell command closes the shown source before it runs', () => {
 	it('toggles the range selected when the chord ran, which closing the source collapses', async () => {
-		registerMathInline();
+		useFixturePlugins([latex]);
 		mounted = mountCell(CELL);
 		const { el, blockEdit, instance } = mounted;
 		el.focus();

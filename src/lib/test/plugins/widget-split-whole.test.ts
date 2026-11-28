@@ -3,12 +3,11 @@
 // nearer edge, as a cut inside any widget does. Source mode splits at the caret and never asks.
 // Miss-analysis: a plugin's widget had no policy row, so no row asked where a cut inside one goes.
 import { describe, expect, it } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { rebalanceLiveSplit } from '#lib/core/inline/live-edit/live-split.js';
-import { installPlugins } from '#lib/schema/plugin-install.js';
 import { topLevelSplit } from '#lib/test/harness/fixture-grammar.js';
-import { registeredMath } from '#lib/test/harness/registered-math.js';
-import { registeredFootnotes } from '#lib/test/harness/registered-footnotes.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 
 /** The halves a live Enter at `offset` writes, or null for the literal cut. */
 function liveEnter(source: string, offset: number) {
@@ -29,7 +28,7 @@ describe('a live Enter inside a plugin widget’s shown source', () => {
 		['a formula', '$x^q2$ tail\n', 4, { firstRaw: '$x^q2$\n', secondRaw: ' tail\n' }],
 		['a footnote reference', 'a [^nn] z\n', 5, { firstRaw: 'a [^nn]\n', secondRaw: ' z\n' }]
 	])('cuts at the nearer edge of %s', (_name, source, offset, halves) => {
-		installPlugins([registeredMath(), registeredFootnotes()]);
+		useFixturePlugins([latex, footnotes]);
 		expect(liveEnter(source, offset)).toEqual(halves);
 	});
 });

@@ -29,6 +29,11 @@ afterEach(async () => {
 describe('a replace that dissolves a container', () => {
 	beforeEach(() => useFixturePlugins([admonitions]));
 
+	// The rows read the plugins listed above; a list lost on the way would leave them green.
+	it('reads with the plugins it lists', () => {
+		expect(parse(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
+	});
+
 	it.each([
 		{
 			where: 'a nested opener line under a blank line',

@@ -9,7 +9,11 @@ import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { makeTopHarness, type TopHarness } from '#lib/test/harness/editor-actions.js';
 import { describeConvergence } from '#lib/testing/parse-convergence.js';
 import { testView } from '#lib/test/harness/test-view.js';
-import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import {
+	useFixturePlugins,
+	fixtureGrammar,
+	parseFixture
+} from '#lib/test/harness/fixture-grammar.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 
 type Edit = (h: TopHarness) => Promise<unknown> | void;
@@ -66,6 +70,11 @@ describe('an opaque container’s metadata follows the open last line (#640)', (
 	beforeEach(() => {
 		useFixturePlugins([admonitions]);
 		registerMermaidKind(testView());
+	});
+
+	// The rows read the plugins listed above; a list lost on the way would leave them green.
+	it('reads with the plugins it lists', () => {
+		expect(parseFixture(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
 	});
 
 	for (const row of ROWS) {

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { registerMathInline } from '#lib/test/harness/registered-math.js';
 import {
 	findOpening,
 	isProseOffset,
@@ -11,8 +10,9 @@ import {
 import type { InlineMenuSource } from '#lib/inline-menu/types.js';
 import { resolvedInlineContent } from '#lib/core/inline/inline-cache.js';
 import type { NodeView } from '#lib/core/node-views.js';
-import { parse } from '#lib/core/parser.js';
 import { fixtureReading } from '../harness/fixture-grammar';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 const source = (over: Partial<InlineMenuSource> & { name: string; trigger: string }) =>
 	({ items: () => [], ...over }) satisfies InlineMenuSource;
@@ -167,7 +167,7 @@ describe('isProseOffset', () => {
 	// Miss-analysis: every case used a built-in construct, never a plugin widget's source.
 	describe('inside a plugin widget', () => {
 		beforeEach(() => {
-			registerMathInline();
+			useFixturePlugins([latex]);
 		});
 
 		it('is false in an inline formula’s source, which is not prose', () => {

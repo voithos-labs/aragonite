@@ -5,14 +5,13 @@
 // to the original bytes and redo to the edit.
 import { it } from 'vitest';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
-import { installPlugins } from '#lib/schema/plugin-install.js';
 import { enumerateStrings } from '../gfm-conformance/corpus';
-import { ALPHABET_PLUGINS, EDIT_LENGTH, EXHAUSTIVE_ALPHABET } from './alphabet';
+import { useAlphabetPlugins, EDIT_LENGTH, EXHAUSTIVE_ALPHABET } from './alphabet';
 import { EDITS, judge, leafAt, leafPaths, opened } from './edit-driver';
 import { holdToKnownFailures } from './known-failures';
 
 it(`keeps every block edit at every offset up to length ${EDIT_LENGTH} reading back as a reload`, async () => {
-	installPlugins(ALPHABET_PLUGINS());
+	useAlphabetPlugins();
 	const failures: string[] = [];
 	for (const source of enumerateStrings(EXHAUSTIVE_ALPHABET, 1, EDIT_LENGTH)) {
 		const blocks = opened(source).children;

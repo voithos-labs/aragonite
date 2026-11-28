@@ -415,6 +415,8 @@ describe('G2.13 shape fixed point across load → edit → reload', () => {
 	// respelled every body line per edit with no row to see it.
 	it('a keystroke in a bundled strip container changes only the line it types on', () => {
 		useFixturePlugins([admonitions, footnotes]);
+		// The drawn documents read as the listed plugins' containers, or the row tests nothing.
+		expect(parse('> [!NOTE]\n> x\n').children[0].kind).toBe('admonitions/alert');
 		fc.assert(
 			fc.property(arbRespelledPluginContainerDoc, fc.nat(), fc.nat(), keystrokeMovesOneLine),
 			PARAMS

@@ -132,6 +132,11 @@ describe('a directive container reaches the same recognizer', () => {
 		useFixturePlugins([admonitions]);
 	});
 
+	// The rows read the plugins listed above; a list lost on the way would leave them green.
+	it('reads with the plugins it lists', () => {
+		expect(parse(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
+	});
+
 	const PROSE = 'One part in $10^5$ here.\n';
 	const mathIn = (node: CstNode) => computeInlineContent(node, undefined, math).filter(isMath);
 

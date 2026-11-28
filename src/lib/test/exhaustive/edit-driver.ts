@@ -4,7 +4,7 @@ import type { BlockEditActions } from '#lib/action-contracts.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { describeShapeDivergence } from '#lib/core/shape-divergence.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { serialize } from '#lib/core/serializer.js';
 import { getContentRange } from '#lib/core/inline/index.js';
@@ -123,7 +123,7 @@ export function leafAt(nodes: readonly CstNode[], path: number[]): CstNode {
 
 /** `source` the way the editor opens it, a container left empty given a paragraph to type in. */
 export const opened = (source: string) =>
-	readAsOpened(source, { grammar: defaultGrammarView, scope: 'document' });
+	readAsOpened(source, { grammar: fixtureGrammar, scope: 'document' });
 
 /** Where the tree differs from the editor opening its bytes with `grammar`. Emptied, the document
  *  keeps one empty paragraph, which no reading of no bytes builds, so the caller skips that case. */
@@ -155,8 +155,7 @@ async function editFailure(source: string, path: number[], offset: number, edit:
 		if (!applied) return null;
 		const edited = serialize(h.deps.doc);
 		if (edited === source) return 'landed, but the bytes are the input';
-		const diverged =
-			edited === '' ? null : reloadDivergence(h.deps.doc, edited, defaultGrammarView);
+		const diverged = edited === '' ? null : reloadDivergence(h.deps.doc, edited, fixtureGrammar);
 		if (diverged) return `${JSON.stringify(edited)} differs from a reload: ${diverged}`;
 		const history = createHistoryActions(h.deps, h.controller);
 		await history.requestUndo();

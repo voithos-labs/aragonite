@@ -6,7 +6,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { BlockEditActions } from '#lib/action-contracts.js';
 import type { CstNode } from '#lib/core/nodes.js';
-import { installPlugins } from '#lib/schema/plugin-install.js';
 import {
 	EDITS,
 	harnessOver,
@@ -17,7 +16,7 @@ import {
 } from '#lib/test/exhaustive/edit-driver.js';
 import { endTypingBatchesForTests } from '#lib/editor-actions/commit/text-batch.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { ALPHABET_PLUGINS } from '#lib/test/exhaustive/alphabet.js';
+import { useAlphabetPlugins } from '#lib/test/exhaustive/alphabet.js';
 import fc from 'fast-check';
 import { changesBetween } from '#lib/tree-operations/byte-changes.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
@@ -124,7 +123,7 @@ const TITLES: [string, string[], string][] = [
 	['after the line a title in parens starts on', ['[a]: /u', '(title', 'more)'], '(title']
 ];
 
-beforeEach(() => installPlugins(ALPHABET_PLUGINS()));
+beforeEach(() => useAlphabetPlugins());
 
 describe('a key under a definition whose title has started', () => {
 	for (const wrap of ['top', 'quote', 'item'] as const) {
