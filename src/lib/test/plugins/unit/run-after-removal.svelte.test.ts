@@ -225,6 +225,19 @@ describe('a `when` asked before the removal', () => {
 		expect(editor.source()).toBe(KEYED);
 	});
 
+	// Miss-analysis: the answer-stands rows all removed first, so none ran a per-block command a
+	// break input reaches after its own removal, which was never asked before it.
+	it('is still asked of a per-block command a line break reaches after the removal', async () => {
+		const ran: Ran = [];
+		const { editor } = await mounted(PIN_THEN_TEXT, ran, 'eachBlock', () => false);
+		await select(editor, ...ACROSS);
+
+		await pressHardwareKey(surfaceAt(editor, [1]), { key: 'Enter', shiftKey: true });
+		await editor.settle();
+
+		expect(ran).toEqual([]);
+	});
+
 	it('is asked of the block text lands in, with a pin at either end', async () => {
 		const ran: Ran = [];
 		const asked: string[] = [];

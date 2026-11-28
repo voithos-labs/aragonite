@@ -153,6 +153,15 @@ describe('a paste rewrite in a mounted editor', () => {
 		expect(editor.source()).toBe('x\n\nREWRITTEN\n\n');
 	});
 
+	// Miss-analysis: only the removed text transforms' suite gave a CRLF answer, so dropping their
+	// line-ending pass left the rewrites' answers unread.
+	it('lands an answer written with CRLF line endings as the LF document it pastes into', async () => {
+		const { editor } = await mounted(() => 'one\r\ntwo');
+		await pasteAfterIntro(editor, 'x\n\n%> [!TIP]\n%> pasted\n');
+		expect(editor.source()).toContain('one\ntwo');
+		expect(editor.source()).not.toContain('\r');
+	});
+
 	it('asks nothing for one line pasted after text, which lands as text', async () => {
 		const { editor, read } = await mounted(() => 'REWRITTEN');
 		await pasteAfterIntro(editor, '%> [!TIP]');

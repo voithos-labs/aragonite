@@ -293,9 +293,10 @@ export function createEditorContributions(deps: {
 		const runs = entries.flatMap((entry) => {
 			const placing = argumentsOf(entry, arg);
 			step ??= placing.step;
-			// After a removal `when` was asked before it, of the block as it stood.
+			// A command that removes first was asked `when` before its removal, of the block as it stood.
+			const asked = how.afterRemoval && entry.spec.overRange === 'afterRemoval';
 			const admits = (one: unknown) =>
-				how.afterRemoval ? !!deps.editorFor(entry.plugin) : canOne(entry, one);
+				asked ? !!deps.editorFor(entry.plugin) : canOne(entry, one);
 			return placing.blocks.filter(admits).map((one) => ({ entry, one }));
 		});
 		if (!step || runs.length === 0)
