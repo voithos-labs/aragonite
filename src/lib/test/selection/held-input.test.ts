@@ -103,14 +103,18 @@ describe('an input a keyboard aims past the selection is its own edit', () => {
 	const word = { start: 0, end: 5 };
 
 	it.each([
-		['a Backspace at the caret parked at the end', 3, 5, true],
-		['text collapsed at the end', 5, 5, true],
-		['a Backspace at a caret parked at the start', -1, 0, true],
-		['the word as typed: the space after it', 5, 6, false],
-		['a correction: the word less its first letter, and the space', 1, 6, false],
-		['text placed after the word', 6, 6, false]
-	])('%s', (_name, from, to, onSelection) => {
-		expect(aimsAtSpan(from, to, word, order)).toBe(onSelection);
+		['a Backspace at the caret parked at the end', 3, 5, 'backward', true],
+		['text collapsed at the end', 5, 5, null, true],
+		['a Backspace at a caret parked at the start', -1, 0, 'backward', true],
+		['a Delete at the caret parked at the end', 5, 6, 'forward', true],
+		['a Delete over a hidden closing marker after the end', 7, 8, 'forward', true],
+		['a Backspace over a hidden opening marker before the start', -3, -2, 'backward', true],
+		['the word as typed: the space after it', 5, 6, 'backward', false],
+		['a correction: the word less its first letter, and the space', 1, 6, 'backward', false],
+		['text placed after the word', 6, 6, null, false],
+		['text over the word before it', -3, 0, null, false]
+	] as const)('%s', (_name, from, to, toward, onSelection) => {
+		expect(aimsAtSpan(from, to, word, order, toward)).toBe(onSelection);
 	});
 
 	it('reads any input aimed past the selection as elsewhere, and one aimed at it as the key', () => {
@@ -181,6 +185,16 @@ describe('an input a keyboard aims past the selection is its own edit', () => {
 		expect(handlers.claimsBeforeInput(e)).toBe(true);
 		await handlers.handleBeforeInput(e);
 		expect(serialize(env.deps.doc)).toBe('alpha  gamma\n\ndelta\n');
+	});
+
+	// Miss-analysis: the device's four rows were all backward or text, so no row sent a forward
+	// delete from the caret parked at the word's end, which read as aimed past the word.
+	it('a forward delete from the caret parked at the word’s end removes the word', async () => {
+		const { env, dom, handlers } = heldWord('alpha beta\n\ngamma\n', 0, 5);
+		const e = aimed('deleteContentForward', 5, 6, dom);
+		expect(handlers.claimsBeforeInput(e)).toBe(true);
+		await handlers.handleBeforeInput(e);
+		expect(serialize(env.deps.doc)).toBe(' beta\n\ngamma\n');
 	});
 
 	it('a clipboard entry aimed at the word’s end replaces the word', async () => {

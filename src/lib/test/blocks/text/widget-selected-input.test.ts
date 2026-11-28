@@ -84,6 +84,13 @@ describe('input a keyboard aims past a widget selected whole', () => {
 		expect(selection.widget).toBeNull();
 	});
 
+	it('removes it for a forward delete from the caret parked at its end', () => {
+		const { e, cursor } = aimedAt('deleteContentForward', 9, 10);
+		const { interaction, commits } = harness('a ![x](u) b\n', 2, undefined, { cursor });
+		expect(interaction.inputOverSelected(e)).toBe(true);
+		expect(commits.map((c) => c.raw)).toEqual(['a  b\n']);
+	});
+
 	it('takes text aimed at its edge as text over it', () => {
 		const { e, cursor } = aimedAt('insertText', 9, 9, { data: 'Z' });
 		const { interaction, commits } = harness('a ![x](u) b\n', 2, undefined, { cursor });

@@ -20,27 +20,32 @@ export type HeldInput =
 	| { readonly kind: 'elsewhere' };
 
 /** Null for input that is not the selection's: an IME's, undo and redo, a paste or a drop, and
- *  the delete half of a cut or a drag. `aimsAtSelection` reads the input's target range. */
+ *  the delete half of a cut or a drag. `aimsAtSelection` reads its target, and a delete's way. */
 export function heldInputOf(
 	e: InputEvent,
-	aimsAtSelection: (target: StaticRange) => boolean
+	aimsAtSelection: (target: StaticRange, toward: DeleteDirection | null) => boolean
 ): HeldInput | null {
 	const input = askedOf(e);
 	if (!input) return null;
 	// An input that names no target aims nowhere in particular, so the selection takes it.
 	const target = targetRange(e);
-	return !target || aimsAtSelection(target) ? input : { kind: 'elsewhere' };
+	const toward = input.kind === 'delete' ? input.direction : null;
+	return !target || aimsAtSelection(target, toward) ? input : { kind: 'elsewhere' };
 }
 
-/** Whether a target from `from` to `to` acts on the selection from `start` to `end`: inside it, or
- *  ending at its start, where a Backspace at a caret parked there aims. */
+/** Whether a target from `from` to `to` acts on the selection: inside it, or a delete going outward
+ *  as Backspace or Delete at the hidden caret goes. Across an end, it is the keyboard's own edit. */
 export function aimsAtSpan<P>(
 	from: P,
 	to: P,
 	{ start, end }: { start: P; end: P },
-	order: (a: P, b: P) => number
+	order: (a: P, b: P) => number,
+	toward: DeleteDirection | null
 ): boolean {
-	return (order(from, start) >= 0 && order(to, end) <= 0) || order(to, start) === 0;
+	if (order(from, start) >= 0 && order(to, end) <= 0) return true;
+	// Not only next to the end: the browser's delete steps over hidden markers there.
+	if (toward === 'forward') return order(from, end) >= 0;
+	return toward === 'backward' && order(to, start) <= 0;
 }
 
 function askedOf(e: InputEvent): HeldInput | null {

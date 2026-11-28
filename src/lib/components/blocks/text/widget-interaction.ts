@@ -130,7 +130,7 @@ export interface WidgetInteraction {
 	 *  true return must not fall through to the shared pipeline. */
 	handleSelectedWidgetKeydown(e: KeyboardEvent): Promise<boolean>;
 	/** Input over a widget selected whole, as its keys: text replaces it, a delete removes it, the
-	 *  rest is refused. False with none selected, or for input `heldInputOf` leaves alone. */
+	 *  rest is refused. False for input `heldInputOf` leaves alone or aims past the widget. */
 	inputOverSelected(e: InputEvent): boolean;
 	/** Enter a widget at a caret edge: show its source or select it, as the kind's policy
 	 *  says. The caret-edge dispatch decides which edge and calls this. */
@@ -603,12 +603,12 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 	function inputOverSelected(e: InputEvent): boolean {
 		const selected = deps.selection.widgetIn(deps.myPath);
 		const widget = selected && widgetNodeIn(deps.node, selected.sourceStart, deps.reading);
-		const aimed = (target: StaticRange) => {
+		if (!selected || !widget || !e.cancelable) return false;
+		const input = heldInputOf(e, (target, toward) => {
 			const span = deps.cursor.rawRangeOf(target);
-			return !span || !widget || aimsAtSpan(span.start, span.end, widget, (a, b) => a - b);
-		};
-		const input = selected && widget && e.cancelable ? heldInputOf(e, aimed) : null;
-		if (!selected || !widget || !input) return false;
+			return !span || aimsAtSpan(span.start, span.end, widget, (a, b) => a - b, toward);
+		});
+		if (!input) return false;
 		if (input.kind === 'elsewhere') {
 			deps.selection.clearWidget();
 			return false;

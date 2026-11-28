@@ -48,6 +48,45 @@ for (const row of ROWS)
 			await editor.bridge.waitForSourceEquals(row.typed);
 		});
 
+/** Sends what a key sends with no keydown of its own: text, or an editing command the browser
+ *  runs at its caret (macOS binds Ctrl+D to a forward delete). */
+async function keyless(page: Page, sent: { text: string } | { command: string }) {
+	const cdp = await page.context().newCDPSession(page);
+	if ('text' in sent) await cdp.send('Input.insertText', sent);
+	else
+		for (const type of ['rawKeyDown', 'keyUp'] as const)
+			await cdp.send('Input.dispatchKeyEvent', {
+				type,
+				key: 'F13',
+				windowsVirtualKeyCode: 124,
+				...(type === 'rawKeyDown' ? { commands: [sent.command] } : {})
+			});
+	await cdp.detach();
+}
+
+// The browser's caret sits at the word's end under hidden markers, where a keyless input's
+// target must still read as the word's.
+for (const [name, key, sent] of [
+	['a letter', 'Q', { text: 'Q' }],
+	['a forward delete', 'Delete', { command: 'deleteForward' }]
+] as const)
+	test(`${name} with no key over a finger's word in a bold run does what its key does, live`, async ({
+		page
+	}) => {
+		const after: string[] = [];
+		for (const send of ['key', 'keyless'] as const) {
+			const editor = await openTouch(page, 'a **bold** c\n');
+			await editor.setPresentationMode('live');
+			await fingerWord(page, editor, [0], 6);
+			if (send === 'key') await page.keyboard.press(key);
+			else await keyless(page, sent);
+			await editor.waitForNoSourceMutation();
+			after.push(await editor.bridge.getSource());
+			expect(await editor.bridge.ownsRange()).toBe(false);
+		}
+		expect(after[1]).toBe(after[0]);
+	});
+
 /** The same word selected with a mouse: a double click, which leaves the browser's own range. */
 async function mouseWord(page: Page, path: number[], at: number) {
 	await multiClick(page, await pointAtRaw(page, path, at), 2);

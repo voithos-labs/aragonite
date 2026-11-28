@@ -24,6 +24,10 @@ Every row runs on a touch screen in Chromium.
   - a code block's word: committed, `漢` in its place
   - an open last line, `above\n\npara` with no final line break: committed, `above\n\n漢`
 - One Ctrl+Z after composing `漢` over the bold run's word in live mode puts back `a **bold** c`.
+- Double tap the text of `a **bold** c` in live mode, then send `Q` with no key (a soft keyboard's
+  letter), or a forward delete with no key (macOS's Ctrl+D): the bytes equal those `Q` or Delete
+  leaves, and the range ends. The browser's hidden caret sits at the word's end, before the hidden
+  `**`, and its forward delete aims past those markers.
 
 Miss-analysis: the finger's word was only typed over on a plain word, where removing it first and
 typing after lands the same, and no row typed over a whole text inside markers.
@@ -31,3 +35,7 @@ typing after lands the same, and no row typed over a whole text inside markers.
 Miss-analysis, for the compositions: the one composition row held a heading's text, where the
 place a typed letter leaves survives the letter taken back out, so no row composed over a run or
 setext text, whose emptied place reads back as another block.
+
+Miss-analysis, for input with no key: the device rows sent only backward deletes and text, and
+Chromium's scripted delete carries no target, so no row sent a forward delete whose target starts
+at or past the word's end, which read as aimed past the word.

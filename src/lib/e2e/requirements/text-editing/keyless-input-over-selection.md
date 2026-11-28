@@ -20,7 +20,7 @@ A delete or a break with no key is the browser's own command (`e2e/insert-text.t
 
 ## Pinned below the browser
 
-- `test/selection/held-input.test.ts`: which inputs are the selection's (text, a delete from the keyboard, a break, a replacement, a format command) and which aren't (an IME's, undo, a paste or a drop, the delete half of a cut or a drag); a range claims text, deletes and breaks, and refuses a replacement or a format command, as a selected widget does.
+- `test/selection/held-input.test.ts`: which inputs are the selection's (text, a delete from the keyboard, a break, a replacement, a format command) and which aren't (an IME's, undo, a paste or a drop, the delete half of a cut or a drag); a range claims text, deletes and breaks, and refuses a replacement or a format command, as a selected widget does. A delete whose target goes outward from either end (Backspace up to the start, Delete from the end, over hidden markers too) is the selection's; one across an end, or text placed outside, is the keyboard's own edit.
 - `test/blocks/text/widget-selected-input.test.ts`: over a widget selected whole, text replaces it, a delete in either direction removes it, and a break, a replacement or a format command is refused with the widget still selected.
 
 ## Miss-analysis
