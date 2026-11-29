@@ -11,7 +11,7 @@ import {
 	registerBlockKind,
 	type BlockKindRegistration
 } from '#lib/schema/block-kind-descriptor.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { registerBuiltInBlocks } from '#lib/components/built-in-blocks.js';
 import { blockViewEntry } from '#lib/components/block-view-entry.js';
 import CodeBlock from '#lib/components/blocks/code/CodeBlock.svelte';
@@ -37,7 +37,7 @@ describe('registerBlockKind refuses a kind with no view', () => {
 		).toThrow(
 			/"legacy-block" needs a `view`.*`textBlockView\(\)` from `[^`]*\/plugin`.*svelteBlockView/
 		);
-		expect(blockViewFor(kind, everyInstalledPlugin)).toBeUndefined();
+		expect(blockViewFor(kind, noPlugins)).toBeUndefined();
 	});
 });
 
@@ -49,7 +49,7 @@ describe('a built-in keeps its view through the augments that follow it', () => 
 		['fencedCode', CodeBlock],
 		['table', TableBlock]
 	] as const)('%s still draws through its own component', (kind, component) => {
-		const view = blockViewFor(kind, everyInstalledPlugin);
+		const view = blockViewFor(kind, noPlugins);
 		expect(view && blockViewEntry(view).component).toBe(component);
 	});
 });

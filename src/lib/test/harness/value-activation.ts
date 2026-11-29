@@ -2,14 +2,14 @@
 // list, so the command lookups resolve their commands and chords without a mounted editor.
 import { createEditorContributions } from '#lib/schema/editor-contributions.js';
 import { DETACHED_READING } from '#lib/schema/doc-view.js';
-import { everyInstalledPlugin, type PluginActivation } from '#lib/schema/plugin-activation.js';
+import { noPlugins, type PluginActivation } from '#lib/schema/plugin-activation.js';
 import { installPluginList, type Editor, type PluginList } from '#lib/schema/plugin-unit.js';
 import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 export function valueActivation(
 	plugins: PluginList,
 	editor: Editor = {} as Editor,
-	base: PluginActivation = everyInstalledPlugin
+	base: PluginActivation = noPlugins
 ): PluginActivation {
 	const thrown = ({ cause }: { cause: unknown }) => {
 		throw cause;

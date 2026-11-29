@@ -9,7 +9,7 @@ import { parse, type DocumentView } from '#lib';
 import { createEditorEvents, type EditEvent } from '#lib/editor-events.js';
 import { createInlineMenuState } from '#lib/inline-menu/inline-menu-state.svelte.js';
 import { insertRows, type InsertRow } from '#lib/schema/insert-catalogue.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { installPluginList, type Editor, type Plugin } from '#lib/schema/plugin-unit.js';
 import type { PickDraft } from '#lib/schema/caret-menu.js';
 import type { DraftResult } from '#lib/schema/drafts.js';
@@ -49,7 +49,7 @@ export function slashHarness(
 	const [unit] = installPluginList([plugin], ({ cause }) => onError(cause));
 	const editor = {
 		get inserts() {
-			return [...insertRows(everyInstalledPlugin), ...rows];
+			return [...insertRows(noPlugins), ...rows];
 		},
 		run: (id: unknown, arg?: unknown) => (ran.push({ id, arg }), true)
 	} as unknown as Editor;

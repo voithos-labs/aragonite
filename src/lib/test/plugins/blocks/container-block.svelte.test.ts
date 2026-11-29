@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // A plugin's `container` read by the editors that run its plugin: its lines read through the shape's
 // own line syntax, its children drawn where its drawing puts them, its bytes written by the editor.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { container } from '#lib/components/block-makers/container.js';
 import { builtin } from '#lib/components/block-makers/builtin.js';
 import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';

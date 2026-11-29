@@ -214,7 +214,7 @@ export function defineCorePlugin<O extends object>(
 // The names of the editor's own plugin values.
 const RESERVED_NAMES = new Set(['directives']);
 
-/** Whether a `plugins` entry is a plugin value rather than a `setup` plugin. */
+/** Whether `entry` is a plugin value, as an export a package check reads may not be. */
 export function isPluginValue(entry: unknown): entry is Plugin<object> {
 	return typeof entry === 'function' && UNIT in entry;
 }

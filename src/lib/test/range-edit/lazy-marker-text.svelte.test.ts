@@ -4,8 +4,8 @@
 // the range rows read plugin markers only on lines inside their box; none put one on a paragraph's
 // lazy line, where the core read it as a marker and dropped the empty paragraph a removal kept. The
 // list rows: the shape table drew no list item above the marker, whose paragraph takes no lazy box line.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { container } from '#lib/components/block-makers/container.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import { editRange, type Gesture } from '#lib/range-edit/edit-range.js';

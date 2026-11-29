@@ -2,12 +2,11 @@
 // `Block.body` is the text the author writes, its markers left out, whichever way the block edits.
 // Miss-analysis: every `body` read was a text leaf's, so a box falling back to its whole bytes had no row.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import { fencedBlock } from '#lib/components/block-makers/fenced-block.js';
 import type { BlockType } from '#lib/schema/plugin-unit.js';
 import type { Block } from '#lib/schema/doc-view.js';
-import { grammar } from '#lib/plugin.js';
+import { definePlugin, grammar } from '#lib/plugin.js';
 import { toc } from '#packages/toc/src/index.js';
 import {
 	destroyMountedEditors,

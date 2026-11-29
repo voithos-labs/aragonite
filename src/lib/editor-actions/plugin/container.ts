@@ -34,8 +34,6 @@ import {
 	type EditorPolicies,
 	type EditorServices
 } from '../../editor-keys';
-import type { EditorContext } from '../../schema/plugin-install';
-import { componentPluginEditor } from '../../schema/block-kind-plugin';
 import type { WindowResult } from '../../windowing/block-window.svelte';
 import type { RefSlots } from '../../block-lists/child-refs';
 import { componentAt, type ChildList } from '../../block-lists/child-list';
@@ -131,12 +129,6 @@ export interface ContainerBlock {
 	 * rather than CSS must key its render on this and re-render when it changes.
 	 */
 	getTheme(): string;
-	/** This editor's options for the plugin owning this block's kind (its `{ plugin, options }`
-	 *  entry), so two editors can configure one kind differently. `unknown`: the plugin narrows it. */
-	getOptions(): unknown;
-	/** This editor's context for the plugin that owns this block's kind; undefined in a bare
-	 *  harness. Its `computeInlineContent` reads the inline syntax this editor draws. */
-	getEditor(): EditorContext | undefined;
 	/** The `BlockComponent` the host re-exports for BlockHost. */
 	containerApi: ContainerBlockComponent;
 	/** Commit a shallow metadata patch as one undo entry, written into the container's bytes; the
@@ -276,18 +268,8 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		containerChords
 	} = getContext<EditorServices>(EDITOR_SERVICES_KEY);
 	const { theme: getTheme } = getContext<EditorPolicies>(EDITOR_POLICIES_KEY);
-	const {
-		pluginEditor,
-		reading,
-		bytes,
-		doc: getDoc,
-		blockElLookup
-	} = getContext<EditorDoc>(EDITOR_DOC_KEY);
+	const { reading, bytes, doc: getDoc, blockElLookup } = getContext<EditorDoc>(EDITOR_DOC_KEY);
 	const getPresentationMode = reading.mode;
-
-	const getEditor = (): EditorContext | undefined =>
-		componentPluginEditor(pluginEditor, deps.getNode().kind);
-	const getOptions = (): unknown => getEditor()?.options;
 
 	const collapsed = composeCollapseProbe(deps.isCollapsed, deps.getNode, getPresentationMode);
 
@@ -504,8 +486,6 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		captureScrollPosition: scrollOwner.keep,
 		openDraft: (spec) => drafts.open(spec, deps.getPath()),
 		getPresentationMode,
-		getTheme,
-		getOptions,
-		getEditor
+		getTheme
 	};
 }

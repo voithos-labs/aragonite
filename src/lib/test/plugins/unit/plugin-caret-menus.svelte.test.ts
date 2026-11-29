@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // A plugin value's caret menu in a mounted editor: a pick writes nothing until it commits, a
 // block lands as its own block, and a waiting pick is its own undo step or nothing.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { menu, type MenuPick, type MenuRow } from '#lib/schema/caret-menu.js';
 import type { DraftResult } from '#lib/schema/drafts.js';
 import {

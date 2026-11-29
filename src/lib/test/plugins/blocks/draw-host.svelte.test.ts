@@ -2,8 +2,8 @@
 // A line block's `draw` run by the editor's draw host: the editor makes the text element and the
 // drawing only places it, both commit models write as they promise, a box takes and gives back the
 // caret, and `ctx.render` caches per bytes and theme.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import type { LineBlockSpec } from '#lib/schema/block-shapes.js';
 import type { BoxDrawContext, TextDrawContext } from '#lib/schema/drawing.js';

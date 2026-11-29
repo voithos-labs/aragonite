@@ -205,7 +205,6 @@ function stubbedDoc(emptyDoc: Document): EditorDoc {
 		reading: fixtureReading(),
 		// Replaced below by one over the document a test hands in.
 		bytes: freshBytes(() => emptyDoc),
-		pluginEditor: (() => undefined) as unknown as EditorDoc['pluginEditor'],
 		scopedEditor: aloneEditor,
 		lifetime: new AbortController().signal,
 		editorRoot: () => null,
@@ -298,7 +297,6 @@ export function editorMountContext(overrides: MountContextOverrides = {}): Map<s
 	// history, the policies or a service reaches every chord the block dispatches.
 	services.commands = overrides.services?.commands ?? {
 		history,
-		pluginEditor: doc.pluginEditor,
 		activation: services.activePlugins,
 		getPresentationMode: () => doc.reading.mode(),
 		ownsRange: () => services.selection.ownsRange,

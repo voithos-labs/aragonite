@@ -2,7 +2,7 @@
 // The plugins' code highlighters as the editor asks them: list order, late answers, failures.
 import { describe, expect, it, vi } from 'vitest';
 import type { CodeHighlighter, CodeToken } from '#lib/plugin.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { createCodePainter } from '#lib/components/blocks/code/code-painter.js';
 import { activationWith } from '#lib/test/harness/code-highlighters.js';
 import { highlighterLanguages, languageOwner } from '#lib/components/blocks/code/code-languages.js';
@@ -148,7 +148,7 @@ describe('createCodePainter', () => {
 	it('paints plain in an editor that lists no highlighter', () => {
 		registerEditorBuiltIns();
 		const painter = createCodePainter(
-			() => everyInstalledPlugin,
+			() => noPlugins,
 			() => {}
 		);
 		expect(html(painter.code('const x = 1;', 'javascript'))).toBe('const x = 1;');

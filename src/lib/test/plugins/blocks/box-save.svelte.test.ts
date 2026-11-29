@@ -3,8 +3,8 @@
 // document, since the only box with one (mermaid's) saved through a draft of its own, untested here.
 // `Drawn.save`: the editor saves a box's unwritten text before an undo, a redo or a mode change, as
 // one step that undo then takes back, and drops it when a new document comes in.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { fencedBlock } from '#lib/components/block-makers/fenced-block.js';
 import type { Block } from '#lib/schema/doc-view.js';
 import type { BoxDrawContext } from '#lib/schema/drawing.js';

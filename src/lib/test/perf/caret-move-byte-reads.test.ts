@@ -6,8 +6,8 @@
 // that pairs one child's lines with the container's, however many siblings the child has.
 // Miss-analysis: the keystroke cost rows drove the commit alone, never the `selectionchange` that
 // follows it, where the selection toolbar read the caret's byte through the container around it.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import type { SelectionAction } from '#lib/schema/selection-action.js';
 import type { Editor } from '#lib/schema/plugin-unit.js';
 import {

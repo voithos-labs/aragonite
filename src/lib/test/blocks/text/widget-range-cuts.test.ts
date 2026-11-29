@@ -20,7 +20,7 @@ import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { storedAsAt } from '#lib/tree-operations/stored-as.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { stubCaretMemory } from '#lib/testing/headless-actions.js';
 import { makeEditorActionsDeps, makeStubBlockEdit } from '../../harness/editor-actions';
 import { fixtureReading } from '../../harness/fixture-grammar';
@@ -138,7 +138,7 @@ function clipboardOver(source: string, start = IMAGE_RANGE.start) {
 		caretMemory: stubCaretMemory(),
 		blockEdit,
 		pasteCoordinator: createPasteCoordinator(actions, createUndoController(actions)),
-		activePlugins: everyInstalledPlugin,
+		activePlugins: noPlugins,
 		getDoc: () => actions.doc,
 		setPendingCursor: () => {},
 		isReadOnly: () => false,

@@ -14,7 +14,6 @@ import type { MountedHost } from './mount-host';
 import { headless } from '#lib/testing.js';
 import { allowDevWarns } from '#lib/test/support/warn-gate.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
-import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 
 // The harness mounts BlockHost without the component layer, so unregistered kinds render raw.
@@ -92,25 +91,6 @@ describe('BlockHost dispatches each kind class to its registered component', () 
 });
 
 describe('BlockHost falls back to a raw-editable surface when no component resolves', () => {
-	it('renders a kind whose plugin threw during setup, with its view registered', () => {
-		let kind: PluginBlockKind | undefined;
-		const broken = definePlugin({
-			name: 'host-broken',
-			setup() {
-				kind = testLeaf('host-orphan', { view: svelteBlockView(RecordingBlock) });
-				throw new Error('setup fails after registering');
-			}
-		});
-		expect(() => installPlugins([broken])).toThrow(/setup fails/);
-		const doc = parse('orphan text\n');
-		doc.children[0].kind = kind!;
-
-		mounted = mountBlockHost(doc);
-
-		expect(mounted.el.querySelector('.recording-block')).toBeNull();
-		expect(mounted.el.querySelector('.raw-block')?.textContent).toBe('orphan text');
-	});
-
 	// An editor's plugin list reaches BlockHost through that editor's own grammar: a host reading
 	// the one another editor installed the plugin into would still draw it.
 	it.each([

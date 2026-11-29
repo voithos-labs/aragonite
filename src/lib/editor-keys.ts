@@ -15,7 +15,6 @@ import type { ImageLoadPolicy } from './core/inline-render';
 import type { UserScrollport } from './windowing/scroll-ancestors';
 import type { ScrollportReader } from './windowing/scrollport';
 import type { ActivationClick, PressTracker } from './activation-click';
-import type { EditorContext } from './schema/plugin-install';
 import type { EditorGrammar } from './schema/editor-grammar';
 import type { Reading } from './schema/reading';
 import type { PluginActivation } from './schema/plugin-activation';
@@ -62,8 +61,6 @@ import type {
 /** The editor's theme name, as reflected to `data-editor-theme`. An open string:
  *  built-ins are `'dark'`/`'light'`, and a consumer may name its own. */
 export type ThemeGetter = () => string;
-/** `undefined` for a plugin installed in the process that this instance did not activate. */
-export type PluginEditorLookup = (pluginName: string) => EditorContext | undefined;
 export type DocumentGetter = () => Document;
 export type FocusedPathGetter = () => number[] | null;
 export type VersionGetter = () => number;
@@ -220,9 +217,6 @@ export interface EditorDoc {
 	reading: Reading;
 	/** The document's bytes and their layout, each made once per content version. */
 	bytes: DocumentBytes;
-	/** Resolves a plugin's per-instance `EditorContext`: the one object `onEditor` callbacks and
-	 *  global-command handlers share. */
-	pluginEditor: PluginEditorLookup;
 	/** The editor a plugin value sees, scoped to that plugin: what its block drawings get. */
 	scopedEditor: (pluginName: string) => Editor;
 	/** AbortSignal tied to the editor's mount lifetime; document-level listeners

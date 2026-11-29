@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // A plugin's `lineBlock` read by the editors that run the plugin: parsed there and nowhere else,
 // named after the plugin, its facts lent to the page while an editor runs it.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import { builtin } from '#lib/components/block-makers/builtin.js';
 import { tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';

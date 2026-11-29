@@ -19,8 +19,7 @@ import {
 	type GrammarView,
 	type OpenerRecord
 } from './block-openers';
-import { everyInstalledPlugin, resolvesIn, type PluginActivation } from './plugin-activation';
-import { pluginInstallGeneration } from './plugin-install';
+import { noPlugins, resolvesIn, type PluginActivation } from './plugin-activation';
 import type { InstalledBlock } from './block-type';
 import type { BlockCompleter } from './block-completions';
 import type { MarkedLines } from '../core/strip-lines';
@@ -55,12 +54,11 @@ export function createEditorGrammar(
 		inlines?: () => ReadonlyMap<AnyInlineKind, InstalledInline>;
 	} = {}
 ): EditorGrammar {
-	const activation = options.plugins ?? everyInstalledPlugin;
+	const activation = options.plugins ?? noPlugins;
 	const indentedCode = options.syntax?.indentedCode ?? true;
-	// A reparse reads both lists once per block, so they're kept against the registered records, the
-	// installed set and the editor's own list, and rebuilt when any of them changes.
+	// A reparse reads both lists once per block, so they're kept against the registered records and
+	// the editor's own list, and rebuilt when either changes.
 	let builtFrom: readonly OpenerRecord[] | null = null;
-	let builtAt = -1;
 	let builtForList: number | undefined;
 	let builtForBlocks: readonly InstalledBlock[] = [];
 	let openers: readonly BlockOpener[] = [];
@@ -71,17 +69,14 @@ export function createEditorGrammar(
 	let colon: ReadonlyMap<string, AnyBlockKind> = new Map();
 	const refresh = (): void => {
 		const records = grammarRecords();
-		const generation = pluginInstallGeneration();
 		const blocks = options.blocks?.() ?? builtForBlocks;
 		if (
 			records === builtFrom &&
-			generation === builtAt &&
 			activation.generation === builtForList &&
 			blocks === builtForBlocks
 		)
 			return;
 		builtFrom = records;
-		builtAt = generation;
 		builtForList = activation.generation;
 		builtForBlocks = blocks;
 		ownViews = new Map(blocks.map((b) => [b.kind, b.view]));

@@ -13,7 +13,7 @@ import { createEditorEvents, type EditorError } from '#lib/editor-events.js';
 import type { BlockComponent } from '#lib/block-component.js';
 import type { SourceSplice } from '#lib/action-contracts.js';
 import type { PasteImageHook } from '#lib/host-hooks.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { changedBytes } from '#lib/tree-operations/byte-changes.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { freshBytes } from '#lib/test/harness/copied-text.js';
@@ -100,7 +100,7 @@ function harness(options: HarnessOptions = {}) {
 			},
 			selection,
 			getDoc: () => doc,
-			activePlugins: everyInstalledPlugin,
+			activePlugins: noPlugins,
 			pasteCoordinator: {
 				writeLeaf: (path: readonly number[], raw: string, _before: number, caret: number) => {
 					leafWrites.push({ path: [...path], raw });

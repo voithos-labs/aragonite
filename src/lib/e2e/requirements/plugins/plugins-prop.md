@@ -6,8 +6,8 @@ synchronously before the editor parses its seed, so the seed resolves to plugin 
 checks pin the prop's own path: they assert the tree read by path through `window.__test`, not
 visuals and not editing behavior, which belong to the per-plugin specs.
 
-Installing the same plugin twice in one process, where the second install does nothing, is
-pinned at the unit layer (`schema/plugin-install.test.ts`). A browser reload is a fresh process, so the e2e covers
+A plugin listed twice in one editor, where the first is kept, is pinned at the unit layer
+(`plugins/unit/install-plugin-list.test.ts`). A browser reload is a fresh process, so the e2e covers
 only the reload path here.
 
 ## Happy paths

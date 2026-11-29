@@ -10,7 +10,7 @@ import { idleDraftRegistry } from '#lib/test/harness/drafts.js';
 import { BLOCK_ACTIONS_LABEL } from '#lib/a11y-strings.js';
 import { parse } from '#lib/core/parser.js';
 import { insertRows } from '#lib/schema/insert-catalogue.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
@@ -96,8 +96,8 @@ function harness(
 		insertBelow,
 		clipboard: { take: () => null, pasteTarget: aimInsertAtFocus },
 		openDraft: (spec, path) => idleDraftRegistry().open(spec, path),
-		inserts: () => insertRows(everyInstalledPlugin),
-		activation: everyInstalledPlugin,
+		inserts: () => insertRows(noPlugins),
+		activation: noPlugins,
 		reading: fixtureReading(),
 		stamps: createDocumentStamps(),
 		canEditLinkAtCaret: () => (order.push('ask'), !!opts.editsLink),

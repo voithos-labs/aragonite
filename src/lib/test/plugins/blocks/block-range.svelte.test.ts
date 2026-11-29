@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // `Block.from`/`to`, read when asked: a box writes its own bytes through `edit().replace` with the
 // block its first `draw` got, after an edit above moved them and no `update` came.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import type { Block } from '#lib/schema/doc-view.js';
 import {

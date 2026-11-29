@@ -1,7 +1,7 @@
 // What an editor does with its own plugin list before anything mounts: which plugins run, with
 // which options, and what gets reported instead of thrown.
+import { definePlugin } from '#lib/plugin.js';
 import { describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import {
 	installPluginList,
 	type Contribution,

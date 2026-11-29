@@ -476,9 +476,7 @@ const RULES: FileRule[] = [
 		population: under(SOURCE_DIR.unitTests),
 		matches: (file) => platformResetHooks(file.code).length > 0,
 		allowed: {
-			'src/lib/test/support/plugin-platform.ts': 'the unit setup’s own reset, before every test',
-			'src/lib/test/plugins/plugin-reset-isolation.test.ts':
-				'a plugin author’s suite on the published testing API, whose `beforeEach` reset is the recipe under test'
+			'src/lib/test/support/plugin-platform.ts': 'the unit setup’s own reset, before every test'
 		},
 		reason:
 			'test/support/plugin-platform.ts resets the plugin platform before every test, so a hook of a file’s own, whole or partial, is a second copy that drifts; a test asserting what a reset does calls it inside the test',
@@ -613,7 +611,6 @@ describe('the reset names the platform scans read off the source', () => {
 		expect(enrolledResets([probe])).toEqual(['__resetProbeForTests']);
 		expect(enrolledResets(SOURCES).sort()).toEqual([
 			['__reset', 'CommandWarningsForTests'].join(''),
-			['__reset', 'InstalledPluginsForTests'].join(''),
 			['__reset', 'RegistrationChecksForTests'].join('')
 		]);
 	});

@@ -11,14 +11,11 @@ import {
 } from '#lib/testing.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { textBlockView } from '#lib/plugin.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { declarePluginKind, declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
 import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
 import { registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
 import { registerInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
-import { isPluginInstalled } from '#lib/schema/plugin-install.js';
 import type { PluginBlockKind, PluginInlineKind } from '#lib/core/nodes.js';
-import { installPlugins, onEditorCallbacks } from '#lib/schema/plugin-install.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { isInlineWidget } from '#lib/core/inline/inline-widgets.js';
 import { handlersFor } from '#lib/core/inline/scan/plugin-syntax.js';
@@ -95,9 +92,8 @@ function publicRegistrations(): string[] {
 	return names.filter((name) => /^(register|declare)[A-Z]/.test(name));
 }
 
-function installProbePlugin(): void {
+function registerProbes(): void {
 	for (const probe of PROBES) probe.register();
-	installPlugins([definePlugin({ name: 'probeplugin', setup: (ctx) => ctx.onEditor(() => {}) })]);
 }
 
 describe('the test reset', () => {
@@ -106,20 +102,15 @@ describe('the test reset', () => {
 	});
 
 	it('clears every public registration so a re-install never throws a dup', () => {
-		installProbePlugin();
+		registerProbes();
 		const still = () => PROBES.filter((p) => p.registered()).map((p) => p.entry);
 		expect(still()).toEqual(PROBES.map((p) => p.entry));
-		expect(isPluginInstalled('probeplugin')).toBe(true);
-		expect(onEditorCallbacks('probeplugin')).toHaveLength(1);
 
 		__resetSchemaRegistriesForTests();
 
 		expect(still()).toEqual([]);
-		expect(isPluginInstalled('probeplugin')).toBe(false);
-		expect(onEditorCallbacks('probeplugin')).toHaveLength(0);
-
 		// Re-registering after the reset must not meet the duplicate throw.
-		expect(() => installProbePlugin()).not.toThrow();
+		expect(() => registerProbes()).not.toThrow();
 	});
 });
 

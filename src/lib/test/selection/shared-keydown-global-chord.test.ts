@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { definePlugin } from '#lib/plugin.js';
 import { describe, it, expect } from 'vitest';
 import {
 	handleSharedKeydown,
@@ -10,7 +11,6 @@ import type { FocusActions } from '#lib/action-contracts.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { makeCaretMemory } from '#lib/test/harness/editor-actions.js';
 import { command } from '#lib/schema/plugin-command.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import type { PluginActivation } from '#lib/schema/plugin-activation.js';
 import { valueActivation } from '#lib/test/harness/value-activation.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';

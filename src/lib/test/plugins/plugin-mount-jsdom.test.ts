@@ -1,76 +1,44 @@
 // @vitest-environment jsdom
-// Mounting a plugin component through the published API only: the in-repo mount harness is not
-// packaged, so an author's recipe has to stand alone, and this file is that recipe.
+// Mounting a plugin through the published API only: the in-repo mount harness is not packaged, so
+// an author's recipe has to stand alone, and this file is that recipe.
 // Miss-analysis: every mounted-block suite used the internal harness, never the published API.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import type { EditorInstance } from '#lib';
+import type { EditorInstance, PluginsProp } from '#lib';
 import { Editor } from '#lib/svelte.js';
-import { textBlockView, OPENER_PRIORITIES, type ParsedLine } from '#lib/plugin.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
-import type { EditorPlugin } from '#lib/schema/plugin-install.js';
-import { svelteBlockView } from '#lib/components/svelte-block-view.js';
+import { definePlugin, lineBlock } from '#lib/plugin.js';
 import { headless } from '#lib/testing.js';
-import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';
-import type { PresentationMode } from '#lib/presentation-mode.js';
 import { settleEditor } from '#lib/test/harness/settle.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import PlainLeafBlock from './fixtures/PlainLeafBlock.svelte';
 
-const KIND = 'jsdom-mount-leaf';
-const MARKER = '@@';
-const SOURCE = `intro\n\n${MARKER}\nfirst\nsecond\n${MARKER}\n\noutro\n`;
+const SOURCE = 'intro\n\n@@ marked\n\noutro\n';
 
-/** A closed `@@ … @@` block, multi-line on purpose so the block's newlines are observable. */
-function markerBlockExtent(lines: readonly ParsedLine[], index: number): number {
-	if (lines[index].text !== MARKER) return 0;
-	for (let i = index + 1; i < lines.length; i++) {
-		if (lines[i].text === MARKER) return i - index + 1;
-	}
-	return 0;
-}
-
-function markerLeafPlugin(view = svelteBlockView(PlainLeafBlock)): EditorPlugin {
-	return definePlugin({
-		name: 'jsdommountplugin',
-		setup: () => {
-			const kind = declarePluginKind(KIND);
-			registerBlockKind(kind, {
-				opener: {
-					priority: OPENER_PRIORITIES.thematicBreak - 5,
-					interruptsParagraph: false,
-					tryOpen: (ctx) => {
-						const consumed = markerBlockExtent(ctx.lines, ctx.index);
-						if (consumed === 0) return null;
-						const raw = ctx.lines
-							.slice(ctx.index, ctx.index + consumed)
-							.map((l) => l.raw)
-							.join('');
-						return { node: { kind, raw, leadingTrivia: ctx.leadingTrivia }, consumed };
-					}
-				},
-				view,
-				gapEdges: 'none',
-				mergeRole: 'not-mergeable',
-				editable: true,
-				supportsInline: false
-			});
-		}
-	});
-}
+const marker = definePlugin({
+	name: 'jsdommount',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		blocks: [
+			lineBlock({
+				name: 'marker',
+				label: 'Marker',
+				match: /^@@ (?<text>.*)$/,
+				sample: '@@ x',
+				insert: { none: 'a test block type' }
+			})
+		]
+	})
+});
 
 let instance: EditorInstance | null = null;
 let target: HTMLElement | null = null;
 
-function mountEditor(plugins: EditorPlugin[], presentationMode?: PresentationMode): HTMLElement {
+function mountEditor(plugins: PluginsProp): HTMLElement {
 	target = document.createElement('div');
 	document.body.appendChild(target);
 	instance = mount(Editor, {
 		target,
 		// A short fixture, so it stays under the windowing watermark and every block mounts.
-		props: { source: SOURCE, plugins, scrollMode: 'host' as const, presentationMode }
+		props: { source: SOURCE, plugins, scrollMode: 'host' as const }
 	}) as EditorInstance;
 	flushSync();
 	return target;
@@ -87,63 +55,29 @@ afterEach(() => {
 	target = null;
 });
 
-describe('mounting a plugin block through the published surface', () => {
-	it('renders the plugin leaf as an editable surface holding its raw bytes', () => {
-		const root = mountEditor([markerLeafPlugin()]);
-
-		const leaf = root.querySelector<HTMLElement>('.plain-leaf-block');
-		expect(leaf, 'the plugin component mounted').not.toBeNull();
-		expect(leaf?.getAttribute('contenteditable')).toBe('true');
-		// The single-text-node rule: the element's text is the block's raw, newlines included.
-		expect(leaf?.textContent).toBe(`${MARKER}\nfirst\nsecond\n${MARKER}`);
-		expect(leaf?.childNodes).toHaveLength(1);
-	});
-
-	it('round-trips the seeded document byte-for-byte with the plugin installed', () => {
-		mountEditor([markerLeafPlugin()]);
+describe('mounting a plugin block type through the published surface', () => {
+	it('reads its line as the type and round-trips the document byte for byte', () => {
+		mountEditor([marker]);
+		expect(instance?.doc.blocks.map((block) => block.type.name)).toContain('jsdommount/marker');
 		expect(instance?.doc.text).toBe(SOURCE);
 	});
 
-	// Non-vacuity: without the plugin the same bytes mount as built-in blocks, so the
-	// assertions above are reading the plugin's own component, not a coincidence.
-	it('mounts no plugin surface when the plugin is absent', () => {
-		const root = mountEditor([]);
-		expect(root.querySelector('.plain-leaf-block')).toBeNull();
-		expect(instance?.doc.text).toBe(SOURCE);
-	});
-});
-
-describe('a plugin kind drawn by textBlockView', () => {
-	it('mounts the editor text block with its class, and typing into it writes the source', async () => {
-		const root = mountEditor([markerLeafPlugin(textBlockView({ blockClass: 'marker-text' }))]);
-		const leaf = root.querySelector<HTMLElement>('.text-editable-block.marker-text');
-		expect(leaf, 'the text block mounted for the plugin kind').not.toBeNull();
-		expect(leaf?.getAttribute('contenteditable')).toBe('true');
-
-		leaf!.textContent = `${MARKER}
-first!
-second
-${MARKER}`;
-		leaf!.dispatchEvent(new InputEvent('input', { bubbles: true }));
+	it('writes what is typed into its line to the source', async () => {
+		const root = mountEditor([marker]);
+		const line = [...root.querySelectorAll<HTMLElement>('[contenteditable="true"]')].find((el) =>
+			el.textContent?.includes('marked')
+		)!;
+		line.textContent = line.textContent!.replace('marked', 'marked!');
+		line.dispatchEvent(new InputEvent('input', { bubbles: true }));
 		await settleEditor();
-
-		expect(instance?.doc.text).toBe(SOURCE.replace('first', 'first!'));
+		expect(instance?.doc.text).toBe(SOURCE.replace('marked', 'marked!'));
 	});
-});
 
-// Miss-analysis: no test drove an input into a plain-mode leaf in reading mode.
-describe('a plain-mode plugin leaf in reading mode', () => {
-	it('is not editable, and an input that reaches it anyway writes nothing', async () => {
-		const root = mountEditor([markerLeafPlugin()], 'reading');
-		const leaf = root.querySelector<HTMLElement>('.plain-leaf-block')!;
-		expect(leaf.getAttribute('contenteditable')).toBe('false');
-
-		leaf.textContent = `${MARKER}\nedited\n${MARKER}`;
-		leaf.dispatchEvent(new InputEvent('input', { bubbles: true }));
-		await settleEditor();
-
+	// Non-vacuity: without the plugin the same bytes read as a paragraph.
+	it('reads the line as a paragraph when the plugin is absent', () => {
+		mountEditor([]);
+		expect(instance?.doc.blocks.map((block) => block.type.name)).not.toContain('jsdommount/marker');
 		expect(instance?.doc.text).toBe(SOURCE);
-		expect(takeDevWarns().map((w) => w.tag)).toEqual([READING_WRITE_TAG]);
 	});
 });
 

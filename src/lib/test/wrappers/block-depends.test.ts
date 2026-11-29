@@ -3,11 +3,11 @@
 // the component reads the answers as `ctx.depends`: listed as it first renders and again after a
 // heading's key, in React, Vue and Svelte.
 // Miss-analysis: the answers reached a helper only through an option of its own.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { flushSync } from 'svelte';
 import { createElement, type ComponentType } from 'react';
 import { defineComponent, h, type PropType } from 'vue';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import { svelteBlock } from '#lib/components/drawn-block/svelte-block.svelte.js';
 import type { Block } from '#lib/schema/doc-view.js';

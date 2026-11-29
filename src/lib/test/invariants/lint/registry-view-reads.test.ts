@@ -16,9 +16,7 @@ import { renderInlineNodes } from '#lib/core/inline-render.js';
 import type { NodeView } from '#lib/core/node-views.js';
 import type { EditorActionsDeps } from '#lib/editor-actions/deps.js';
 import { withEnterCompletion } from '#lib/editor-actions/enter-completion.js';
-import { createEditorPluginContexts } from '#lib/schema/plugin-editor-context.js';
 import type { Reading } from '#lib/schema/reading.js';
-import { pluginContextDeps } from '../../harness/plugin-context-deps';
 import {
 	callArguments,
 	collectEditorSources,
@@ -190,8 +188,6 @@ export function inlineCacheCallWithoutGrammar(node: NodeView, reading: Reading):
 export function pluginReaderWithoutDefinitions(reading: Reading): void {
 	// @ts-expect-error a grammar alone carries no link reference definitions
 	inlineReaderFor(reading.grammar);
-	// @ts-expect-error the plugin contexts build their reader from the reading
-	createEditorPluginContexts({ ...pluginContextDeps(), computeInlineContent: () => [] });
 }
 
 export function renderCallWithoutGrammar(nodes: InlineNode[], raw: string): void {

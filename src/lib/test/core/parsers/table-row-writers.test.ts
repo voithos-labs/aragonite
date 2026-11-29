@@ -12,7 +12,7 @@ import {
 import { copyRectangleAsSubTable } from '#lib/tree-operations/sub-table-copy.js';
 import { tryCompleteTableRow } from '#lib/core/parsers/table-completion.js';
 import { insertRows, rowMarkdown } from '#lib/schema/insert-catalogue.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 
 const ENDINGS = [
 	['LF', '\n'],
@@ -184,7 +184,7 @@ describe('the lines the Enter completer answers a header with', () => {
 	});
 });
 
-const tableEntry = () => insertRows(everyInstalledPlugin).find((e) => e.id === 'table')!;
+const tableEntry = () => insertRows(noPlugins).find((e) => e.id === 'table')!;
 
 describe('the insert menu’s table', () => {
 	it('with no size', () => {

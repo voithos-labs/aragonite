@@ -1,10 +1,8 @@
 /**
- * One editor's view for each plugin it runs: the `EditorContext` a `setup` plugin's `onEditor`
- * callbacks get, and the `Editor` a plugin value's `setup` gets. What either adds is disposed
- * when the plugin is turned off or the editor unmounts, and an error either raises is reported
- * once, through the editor's own report.
+ * One editor's view for each plugin it runs: the `Editor` a plugin value's `setup`, commands and
+ * drawings get. What a plugin adds through it is disposed when the plugin is turned off or the
+ * editor unmounts, and an error it raises is reported once, through the editor's own report.
  */
-import type { DocumentView } from '../core/node-views';
 import {
 	onPluginEvent,
 	type EditorEventMap,
@@ -12,35 +10,17 @@ import {
 	type PluginEventReads
 } from '../editor-events';
 import { modeOf } from '../presentation-mode';
-import { inlineReaderFor } from '../core/inline';
-import type { DecorationRegistry } from '../decorations/types';
-import type { EditorRects } from '../editor-rects';
 import type { EditorView, View } from './view';
-import type { InsertMarkdownOptions } from '../editor-props';
-import type { InlineMenuRegistry } from '../inline-menu/types';
 import type { PresentationMode } from '../presentation-mode';
-import type { ActivationClick } from '../activation-click';
 import { insertRows } from './insert-catalogue';
-import type { Reading } from './reading';
 import type { Draft } from './drafts';
-import { resolvesIn, type PluginActivation } from './plugin-activation';
-import {
-	installedPlugin,
-	installedPluginNames,
-	onEditorCallbacks,
-	resolvePluginOptions,
-	type EditorContext,
-	type EditorEventSubscriptions
-} from './plugin-install';
+import type { PluginActivation } from './plugin-activation';
 import type { Editor, InstalledPlugin, PluginError } from './plugin-unit';
 import type { Command } from './plugin-command';
 import type { CaretMenu } from './caret-menu';
 
 export interface EditorPluginContexts {
-	/** This editor's context for a plugin it activated; `undefined` for one it did not. The empty
-	 *  name returns the editor's base context, the one kinds no plugin owns use, never filtered. */
-	get(pluginName: string): EditorContext | undefined;
-	/** Runs every turned-on plugin's `onEditor` callbacks and `setup`, once the editor is mounted.
+	/** Runs every turned-on plugin's `setup`, once the editor is mounted.
 	 *  One that throws is reported and left with nothing attached; the rest attach. */
 	attachAll(): void;
 	/** Attaches the plugins `use` turned on, all or none: the first throw is returned, with
@@ -60,7 +40,7 @@ export interface EditorPluginContexts {
 }
 
 // Editor ids counted up across the process: `editor-1`, `editor-2`, … Stable for the life of a
-// mount, so a plugin can key its per-editor state on `editor.editorId`.
+// mount, so a plugin can key its per-editor state on `editor.id`.
 let n = 0;
 export const mintEditorId = () => `editor-${++n}`;
 
@@ -73,20 +53,11 @@ interface AttachStep {
 export function createEditorPluginContexts(deps: {
 	editorId: string;
 	element: () => HTMLElement;
-	getDoc: () => DocumentView;
-	events: EditorEventSubscriptions;
-	/** The entry's options as the host wrote them, before the merge. */
-	optionsFor: (pluginName: string) => unknown;
-	decorations: DecorationRegistry;
-	rects: EditorRects;
-	inlineMenus: InlineMenuRegistry;
-	getDocumentGeneration: () => number;
+	events: Pick<EditorEvents, 'on'>;
 	getPresentationMode: () => PresentationMode;
 	getTheme: () => string;
-	activationClick: ActivationClick;
 	activation: PluginActivation;
-	/** The instance's own entry points; the context only delegates. */
-	insertMarkdown: (md: string, options?: InsertMarkdownOptions) => Promise<boolean>;
+	/** The instance's own entry points; the editor only delegates. */
 	runCommand: (command: Command<unknown, never> | string, arg?: unknown) => boolean;
 	canRunCommand: (command: Command<unknown, never> | string, arg?: unknown) => boolean;
 	claims: (event: KeyboardEvent) => boolean;
@@ -103,75 +74,15 @@ export function createEditorPluginContexts(deps: {
 	repaint: (plugin: string, blocks?: Parameters<Editor['repaint']>[0]) => void;
 	/** A draft; `plugin` names the plugin it's refused for once that plugin is off. */
 	edit: (plugin?: string) => Draft;
-	/** How the editor reads its bytes, which every plugin inline read follows. */
-	reading: Reading;
 	/** The plugin values this editor runs, with what each contributed. */
 	units: () => readonly InstalledPlugin[];
 	pluginNames: () => readonly string[];
 	report: (error: PluginError) => void;
 }): EditorPluginContexts {
-	const contexts = new Map<string, EditorContext>();
 	const editors = new Map<string, Editor>();
 	const disposers: { plugin: string; dispose: () => void }[] = [];
 	const { report } = deps;
 	const reportThrown = (error: PluginError | null) => void (error && report(error));
-
-	function optionsFor(pluginName: string): unknown {
-		const plugin = installedPlugin(pluginName) ?? {};
-		try {
-			return resolvePluginOptions(plugin, deps.optionsFor(pluginName));
-		} catch (cause) {
-			const message = cause instanceof Error ? cause.message : String(cause);
-			const error = new Error(
-				`plugin '${pluginName}': options rejected, running on its defaults: ${message}`,
-				{ cause }
-			);
-			report({ plugin: pluginName, doing: 'validate', cause: error });
-			return resolvePluginOptions(plugin, undefined);
-		}
-	}
-
-	function get(pluginName: string): EditorContext | undefined {
-		if (pluginName !== '' && !resolvesIn(deps.activation, pluginName)) return undefined;
-		let ctx = contexts.get(pluginName);
-		if (!ctx) {
-			ctx = {
-				editorId: deps.editorId,
-				get document() {
-					return deps.getDoc();
-				},
-				get documentGeneration() {
-					return deps.getDocumentGeneration();
-				},
-				events:
-					pluginName === ''
-						? deps.events
-						: { on: (event, listen) => listenAs(pluginName, event, listen) },
-				options: optionsFor(pluginName),
-				decorations: deps.decorations,
-				rects: deps.rects,
-				inlineMenus: deps.inlineMenus,
-				get insertCatalogue() {
-					return insertRows(deps.activation);
-				},
-				insertMarkdown: (md, options) => deps.insertMarkdown(md, options),
-				runCommand: (commandId, arg) => deps.runCommand(commandId, arg),
-				edit: () => deps.edit(pluginName || undefined),
-				get computeInlineContent() {
-					return inlineReaderFor(deps.reading);
-				},
-				get presentationMode() {
-					return deps.getPresentationMode();
-				},
-				get theme() {
-					return deps.getTheme();
-				},
-				isActivationClick: (click) => deps.activationClick(click)
-			};
-			contexts.set(pluginName, ctx);
-		}
-		return ctx;
-	}
 
 	function editorFor(plugin: string): Editor {
 		let editor = editors.get(plugin);
@@ -264,15 +175,9 @@ export function createEditorPluginContexts(deps: {
 		});
 	}
 
-	/** What attaching runs, in order: each `onEditor` callback of a turned-on `setup` plugin, then
-	 *  each plugin value's `setup`; `names` keeps only those plugins. */
+	/** What attaching runs, in order: each plugin value's `setup`; `names` keeps only those plugins. */
 	function attachSteps(names: ReadonlySet<string> | null): AttachStep[] {
 		const steps: AttachStep[] = [];
-		for (const plugin of installedPluginNames()) {
-			if (!resolvesIn(deps.activation, plugin) || (names && !names.has(plugin))) continue;
-			for (const cb of onEditorCallbacks(plugin))
-				steps.push({ plugin, run: () => cb(get(plugin)!) });
-		}
 		for (const { name, contribution } of deps.units()) {
 			const { setup } = contribution;
 			if (setup && (!names || names.has(name)))
@@ -324,13 +229,11 @@ export function createEditorPluginContexts(deps: {
 			.filter((disposer) => disposer.plugin === plugin)
 			.map(disposeOne)
 			.filter((error) => error !== null);
-		contexts.delete(plugin);
 		editors.delete(plugin);
 		return thrown;
 	}
 
 	return {
-		get,
 		editor: editorFor,
 		scoped: (pluginName) =>
 			deps.units().some((unit) => unit.name === pluginName) ? editorFor(pluginName) : undefined,

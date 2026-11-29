@@ -4,12 +4,12 @@
 // through the editor's routes and over the range-edit core's named rows.
 // Miss-analysis: every byte map and removal row drew a built-in's or a bundled plugin's marker,
 // which the map read by a pattern of its own, so no row held a marker only a line shape states.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { displayLength } from '#lib/core/lines.js';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { container } from '#lib/components/block-makers/container.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';

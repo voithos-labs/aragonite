@@ -25,7 +25,6 @@ export const INERT_MARK_ACTIVATION: MarkActivation = {
 export function commandContext(over: Partial<CommandDispatchContext> = {}): CommandDispatchContext {
 	return {
 		history: { requestUndo: () => {}, requestRedo: () => {} },
-		pluginEditor: undefined,
 		activation: fixtureActivation,
 		getPresentationMode: () => 'source',
 		ownsRange: () => false,

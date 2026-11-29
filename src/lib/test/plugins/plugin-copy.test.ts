@@ -1,7 +1,7 @@
 // The package check's reading of a plugin package's exports: a `setup` plugin's factory, or a plugin
 // value, and a value another copy of the core defined.
+import { definePlugin } from '#lib/plugin.js';
 import { describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { fromAnotherCopy, pluginExports } from '../../../../scripts/pack/plugin-copy.mjs';
 
 const value = definePlugin({
@@ -10,7 +10,8 @@ const value = definePlugin({
 	editor: '*',
 	contributes: () => ({})
 });
-const factory = () => definePlugin({ name: 'copy-setup', setup: () => {} });
+// A `setup` plugin's factory, as a package built for an older core still exports one.
+const factory = () => ({ name: 'copy-setup', setup: () => {} });
 
 describe('pluginExports', () => {
 	it('reads a value by its mark, whatever its name, and a factory only under a `*Plugin` name', () => {

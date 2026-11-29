@@ -24,7 +24,6 @@ import type { SyntaxOptions } from './schema/editor-grammar';
 import type { InteractionTraceEntry } from './debug/interaction-trace';
 import type { InputRecordingHandle, InputRecordingOptions } from './debug/input-recorder';
 
-export type { EditorPluginEntry } from './schema/plugin-install';
 export type { SyntaxOptions } from './schema/editor-grammar';
 export type { InteractionTraceEntry } from './debug/interaction-trace';
 export type { InputRecordingHandle, InputRecordingOptions } from './debug/input-recorder';
@@ -105,9 +104,7 @@ export interface EditorOptions {
 	/** Per-instance keymap overrides over the built-in command vocabulary. */
 	keybindings?: KeybindingOverride[];
 	/** The plugins this editor runs, read at mount; `use` changes them later, a new value here
-	 *  doesn't. A plugin value is read for this editor alone (call it with options for
-	 *  per-editor ones); a `setup` plugin installs once per process, and `{ plugin, options }`
-	 *  gives it options here. No prop at all runs every installed `setup` plugin. */
+	 *  doesn't. Each is read for this editor alone: call it with options for per-editor ones. */
 	plugins?: PluginsProp;
 	/** Hears what a plugin throws installing, reading its options, setting up or in a listener, the
 	 *  errors raised while the editor mounts included. Its commands, views and decorations still

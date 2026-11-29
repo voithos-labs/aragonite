@@ -3,8 +3,8 @@
 // editor renders gets its events after the editor's, and a drawing is mounted inside the editor.
 // G1.252: a press that starts inside a block type's drawing reaches the editor; a dev build names
 // one the drawing stopped, and stays quiet for one it claims with `keep`.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { fencedBlock } from '#lib/components/block-makers/fenced-block.js';
 import {
 	destroyMountedEditors,

@@ -9,7 +9,7 @@ import { serialize } from '#lib/core/serializer.js';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import { createDraftRegistry } from '#lib/editor-actions/commit/draft-registry.svelte.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { makeTopHarness } from '../harness/editor-actions';
 import { settleEditor } from '../harness/settle';
@@ -72,7 +72,7 @@ function fenceMenu(source: string) {
 		insertBelow: async () => true,
 		clipboard: { take: () => null, pasteTarget: () => null },
 		inserts: () => [],
-		activation: everyInstalledPlugin,
+		activation: noPlugins,
 		reading: fixtureReading(),
 		stamps: editor.deps.stamps,
 		canEditLinkAtCaret: () => false,

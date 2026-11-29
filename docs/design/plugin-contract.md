@@ -59,7 +59,7 @@ Verdict is whether a surface has to freeze now (breaking-if-deferred) or can be 
 | `CstNode.kind` widening to `AnyBlockKind` | breaking-if-deferred | In the freeze | A closed `switch (node.kind)` in external code goes non-exhaustive the moment a plugin kind appears |
 | Registry model: global, register-once, conflict-on-duplicate | breaking-if-deferred | In the freeze | Flipping silent-override to conflict after plugins bind changes observable behavior they relied on |
 | Plugin-kind naming + collision rules (`declarePluginKind`) | breaking-if-deferred | In the freeze | The collision contract is what a plugin's kind name binds to |
-| Events access (`on`, and the older `getEvents()` + `EditorContext.events`) | additive-later | All three, built now | `on` hears the `Events` map on a plugin's editor and a host's handle; `getEvents()` and `EditorContext.events` are the older map, kept until it's deleted |
+| Events access (`on`, and the host's older `getEvents()`) | additive-later | Both, built now | `on` hears the `Events` map on a plugin's editor and a host's handle; `getEvents()` is the older map, kept until it's deleted |
 | `EditInfo` / `EditorError` payload shapes | additive-later | Bound as-is; extensible | New fields and origins never break a _receiver_ |
 | Plugin manifest / `plugins` prop | additive-later | Unit, prop and per-instance options built now; manifest after 1.0 | The prop's element type is the `EditorPluginEntry` union (`plugin \| { plugin, options }`), an additive widening; the declarative manifest overload awaits the post-1.0 reference plugins to validate it |
 | Plugin-op vocabulary extension | additive-later | Sketched | No plugin ops exist; the extension mechanism is additive |
@@ -100,70 +100,34 @@ A **descriptor** (the per-kind metadata record: how the kind merges, edits, rend
 
 `CstNode` carries no `inlineContent` field. A prose node's inline tree is derived from `raw`, by the render path and through an internal accessor no plugin calls. What a plugin binds to is a single descriptor flag: an inline-bearing kind declares `supportsInline`, with no node-field cache to assume. Don't add a derived cache back onto the node type; once plugins bind it, removing it is breaking.
 
-### The registries: global, register-once
+### The registries: the editor's own, register-once
 
-Everything a plugin can register lives in a **process-global** registry: block kinds (a descriptor, the view that draws it and the opener that recognizes it, registered together), completers, block and global commands, plugin-global chords, insert entries, block context actions, inline syntax and widgets, directive names, and paste surfaces and transforms. They're all built by `schema/plugin-registry.ts :: buildRegistry`, so the rules below live in one place. Most come from `createPluginRegistry`, and the ones keyed by a kind come from `createBlockKindRegistry` or `createInlineKindRegistry` in `schema/plugin-kind.ts` (more on who owns those entries in [Per-instance enablement](#per-instance-enablement)). This is the `customElements` model: a kind is a _definition_ every editor instance in the process shares, exactly as `customElements.define` defines an element for every document.
+The process registries (block kinds with their view and opener, completers, commands, inline syntax and widgets, directive names, paste surfaces) hold the editor's own entries: the built-ins, the generic directive kinds and the internal wiring. They're all built by `src/lib/schema/plugin-registry.ts :: buildRegistry`, so the rules below live in one place. No plugin writes to them. A plugin value's block types, inlines and the rest are held by each editor that lists it, for as long as it runs them (`src/lib/schema/own-syntax.ts`), so nothing a plugin brings is process-wide.
 
-```
-Registration model
-┌─────────────────────────────────────────────┐
-│  Definitions (kinds, components, openers,   │  ← process-global, register-once
-│  commands)  =  CODE                         │
-├─────────────────────────────────────────────┤
-│  State (selection, undo, render caches,     │  ← per editor instance
-│  broken-url cache)  =  STATE                │
-└─────────────────────────────────────────────┘
-```
+**Register-once.** Registering a key that's already registered throws rather than silently overriding.
 
-**Register-once.** Registering a kind that's already registered throws rather than silently overriding, so a plugin colliding with a built-in (or another plugin) is a loud, immediate error instead of last-writer-wins corruption.
+**Registered by the editor alone.** A register or declare call outside the editor's own bootstraps (`registerAsCore`, internal) throws in a dev build with the fix in the message (G1.104). A test run is exempt, since suites register throwaway kinds; Vitest is detected, and another runner says so with `configureEditorEnv({ isTest: true })` from `/testing`. Production doesn't check.
 
-**Registered from a setup, and nowhere else.** A plugin's registrations run inside its `definePlugin` setup, which installs once per process, so no registration needs an is-it-there check first. A register or declare call outside any setup, and outside the editor's own bootstraps (`registerAsCore`, internal), throws in a dev build with the fix in the message (G1.104). A test run is exempt, since suites register throwaway kinds outside a plugin; Vitest is detected, and another runner says so with `configureEditorEnv({ isTest: true })` from `/testing`. Production doesn't check, so a module-scope call still runs there, unsupported.
+**Reset is a test affordance; a dev server replaces only the editor's own entries.** Neither softens register-once:
 
-**Augmentation is distinct from registration.** `augmentBlockKind` merges fields into an _existing_ plugin-kind registration: a built-in kind, a kind another plugin owns, and an unregistered kind are each refused with a throw. So is an augment naming a field that's fixed at registration (the view, `blockFocus`, `supportsInline`, `contentStart`, the title row, the unwrap strategies), since a kind's view is part of what the kind is and each of the others only makes sense next to the fields it was registered with; the types refuse it too, but a plain JavaScript plugin never sees them. The editor's own wire-up patches built-ins through the internal `augmentBuiltin` (`schema/block-kind-descriptor.ts`), kept off the plugin barrel so a plugin can't rewrite a built-in. There's no unregister and no replace: a registration lasts as long as the process, and an editor's `use` only turns a plugin off in that editor.
-
-**A global opener means global syntax recognition, resolved through a per-instance view.** A plugin that registers a block opener teaches the _parser_ to recognize that syntax process-wide. Definitions stay global; each instance _resolves_ them through its own grammar (`schema/editor-grammar.ts`), and which definitions an instance's view admits is the enablement question, answered [below](#per-instance-enablement).
-
-**Reset is a test affordance; a dev server replaces only the editor's own entries.** Two carve-outs from the throw, neither of which softens the frozen contract (in production and under test the register-once throw is unchanged):
-
-- For tests, `__resetSchemaRegistriesForTests()` clears every _non-built-in_ registration in every registry, plus the state that isn't a registry (the installed-plugin set, pending registration checks, a renderer slot's renderer). Built-ins survive, so a test isolates without losing the grammar. What counts as built-in is who made the entry, not whose kind it's for: an entry registered outside any plugin for a key the registry knows is built-in, or one made through a registry's `registerCore` (the context-menu rows). So a plugin's completer for `paragraph` is still dropped, and the editor's own bootstrap, `registerEditorBuiltIns`, registers as no plugin even when a plugin's setup reaches it first. Building a registry signs it up for the reset. The public entry is `resetPluginPlatformForTests()` on the `@voithos-labs/aragonite/testing` subpath, which throws outside a detected test environment.
-- Under a **dev server** (a dev build, not a test run) the editor re-registering its own entry (a call under `registerAsCore`) replaces with a note instead of throwing (`schema/register-once.ts`), since Vite re-runs an invalidated editor module's registrations while the registry survives, and every route would 500 otherwise. A plugin registering a built-in's key gets the throw, in a setup or out of one. A plugin's entry never meets a duplicate: a `definePlugin` unit installs once per process keyed by name, so a re-evaluated plugin module is ignored (first wins, with a dev warn) and editing a plugin's own definition still wants a reload. A duplicate inside a setup throws, dev server or not.
-
-#### Who wins on a name collision
-
-Three layers stack, and each answers differently.
-
-| Layer | Same name, second time | Where it lives |
-| --- | --- | --- |
-| **Plugin unit install** (`plugins` prop, `installPlugins`) | Same identity: no-op. A different definition under one name: **first wins**, the later one and its options ignored with a dev warn (the re-evaluated plugin module) | `schema/plugin-install.ts` |
-| **Registrars** (kind with its view and opener, completer, command, context action, insert entry, inline syntax and widget, paste surface and transform, directive) | **Register-once**: throws in production and under test; on a dev server it replaces with a note, so a re-run registrar survives hot reload | `schema/plugin-registry.ts` |
-
-Installing a unit is a declaration of intent, so repeating it isn't an error; registering a name is a definition, so two of them are. A directive name is the one collision the platform can't resolve for you, since both claimants are plugins.
+- For tests, `__resetSchemaRegistriesForTests()` clears every entry a test registered, and the state that isn't a registry (pending registration checks, a renderer slot's renderer). The editor's own entries survive, so a test isolates without losing the grammar. The unit setup runs it before every test.
+- Under a **dev server** (a dev build, not a test run) the editor re-registering its own entry replaces with a note instead of throwing (`schema/register-once.ts`), since Vite re-runs an invalidated editor module's registrations while the registry survives, and every route would 500 otherwise.
 
 #### Per-instance enablement
 
-Kind _definitions_ are global because, like custom elements, a kind can't be defined differently for two editors in one process. What's per instance is **activation**, and the `plugins` prop is the enablement set: an editor activates exactly the plugins it lists. That's everything a plugin brings: its `onEditor` hooks, its kinds and openers (through the `RegistryView` over the global definitions), the chords its kinds' keymaps and its global commands bind, its paste transforms and paste surfaces, its inline syntax and the delimiters it auto-pairs, its inline widget kinds, the directive names it registers, its block completers, its insert-catalogue entries, its block context actions, and what its value contributes (code highlighting among it).
+The `plugins` prop is the enablement set: an editor runs exactly the plugin values it lists, with any one of them `needs` placed ahead of it, and one mounted with no `plugins` prop runs none. That's everything a plugin brings: its `setup`, its block types and their openers, keys and commands, its inlines and the delimiters they pair, its paste rewrites, insert rows, menus and `paint`. A plugin listed twice keeps the first; one whose install fails is reported and left out of that editor alone.
 
-- A plugin another editor installed but this one didn't list attaches nothing here, and its kinds resolve no view and degrade to the raw-editable fallback.
-- An editor mounted with no `plugins` prop activates everything installed in the process. That's the documented default, not a leak.
-- A plugin whose setup threw resolves in no editor, not even one with no `plugins` prop. Whatever it registered before the throw stays registered, but every registry read goes through `schema/plugin-activation.ts` :: `resolvesIn`, which only lets a plugin's entry through once its setup has finished.
-- A block kind's view and opener are part of its registration, so they resolve wherever the kind does, and no other plugin can supply either. Any other entry keyed by a kind, block or inline (its completer, paste surface, inline widget), belongs to the plugin that declared the kind, whichever plugin's setup registered it, so all the pieces of one kind resolve or degrade together. The descriptor has the same owner, though it's never filtered; its owner only decides who may augment it.
-- A kind no plugin declared (every built-in, say) leaves the entry with whoever registered it, so a plugin's completer for `paragraph` or widget for `emphasis` shows only in the editors that list that plugin. The kind registries are built that way (`createBlockKindRegistry`, `createInlineKindRegistry`), and `createPluginRegistry` won't compile with a kind as its key.
+`parse(source, { grammar })` threads the editor's grammar through every parse (first load, each edit's reparse, a paste, every container body), and the inline scan reads the same grammar, so a plugin another editor lists reads as plain Markdown here. A built-in is switched off only by the `syntax` prop (indented code and setext headings). The generic directive kinds belong to no plugin, so an editor whose colon type brought `directives` without listing it still reads `:::name` as the generic directive. A plugin reads inline content through its block's `pieces`, which follow that editor's syntax and its document's reference links; the free `computeInlineContent` is for a pipeline with no editor mounted.
 
-The view is frozen-safe because it's additive over the global definitions: a built-in is switched off only by the `syntax` prop (indented code and setext headings), and the descriptor is never filtered. `parse(source, { grammar })` threads the instance's view through every parse (first load, each edit's reparse, a paste, every container body), and the inline scan reads the same view, so an unlisted plugin's syntax reads as plain Markdown there. The shared directive kinds (the generic container, leaf and text directive) belong to no plugin, whichever plugin's setup turns directives on, so an editor that left that plugin out still reads `:::name` as the generic directive. A plugin reads inline content through its editor (`EditorContext.computeInlineContent`, the factories' `getEditor()`, a widget view's props), which reads that editor's syntax; the free `computeInlineContent` is for a pipeline with no editor mounted.
+### Block type names and collision rules
 
-### Plugin-kind naming and collision rules
-
-`declarePluginKind(name)` is the only place a `PluginBlockKind` is created. It enforces the name pattern (a lowercase first letter, then letters, digits and hyphens) and rejects collisions with **built-in kinds**, **previously declared plugin kinds**, and two **reserved names**: `document`, the marker that distinguishes the CST root, and `global`, the keybinding-override scope. A second `declarePluginKind` with the same name throws, naming the first declarer when a plugin's setup did the declaring.
-
-The `document` reservation matters less than it looks: node-vs-document narrowing is structural (`'raw' in node`), so a kind named `document` wouldn't corrupt the tree, and reserving it just keeps the contract unsurprising. `global` is the one carrying weight: override lookup takes a `'global' | AnyBlockKind` scope, so a kind spelled `global` would resolve its per-kind keymap through the global table.
+A block type's `name` follows the plugin name pattern (a lowercase first letter, then letters, digits and hyphens), and an editor qualifies it by its plugin, `plugin/name`, so two plugins never collide on one. Two names stay reserved for the editor's own kinds: `document`, the marker that distinguishes the CST root, and `global`, the keybinding-override scope, which a kind spelled that way would read its keymap through.
 
 ### Events access: `on` canonical
 
 The canonical path is `editor.on(event, listen)`, on the `Editor` a plugin value's `setup` gets and on a host's handle alike. It hears the `Events` map (`edit`, `selection`, `mode`, `theme`, `menu`, `load`, `search`, `error`) and returns a disposer. An `edit` carries the document after the write and the bytes it replaced (`changes`, worked out only when read); a whole document replaced is `load`, never `edit`. `src/lib/editor-events.ts :: onPluginEvent` reads each one off the older channel below, which stays until the old surface is deleted.
 
-The older surface (`edit`, `selectionChange`, `presentationModeChange`, `themeChange`, `menuChange`, `sourceSwap`, `searchChange`, `error`) has two access paths, one per audience. A **consumer** reaches the full surface through the component method `getEvents()` (via `bind:this`), where `on(event, handler)` returns a disposer. A **plugin** reaches it through `EditorContext.events`, the subscribe-only view (`Pick<EditorEvents, 'on'>`, so `on` only, no `emit`) handed to an `onEditor` callback, a global-command handler, or a block command's `ctx.editor`. A plugin-visible `emit` would freeze at 1.0, so the plugin path exposes subscription and nothing more. The internal `setContext` wiring that hands the same emitter to child components isn't part of the contract.
-
-`sourceSwap` exists so neither audience has to infer a whole-document replacement: `edit` stays the channel for edits alone (a host marking dirty on it never hears its own `source` write), and `editEpoch` bumps for both, so a plugin tells them apart by the event, or by `EditorContext.documentGeneration`.
+A host still reaches the older channel (`edit`, `selectionChange`, `presentationModeChange`, `themeChange`, `menuChange`, `sourceSwap`, `searchChange`, `error`) through `getEvents()`; a plugin hears only `on`. `load` exists so nobody infers a whole-document replacement: `edit` stays the channel for edits alone, so a host marking dirty on it never hears its own `source` write.
 
 ## The pre-freeze surface
 
@@ -173,58 +137,30 @@ One packaging fact first: the tarball carries every internal module's `.d.ts`, o
 
 ### The plugin unit and the `plugins` prop
 
-`definePlugin({ name, setup, defaults?, parseOptions? })` packages a plugin's global registrations into one installable unit, along with the defaults its per-editor options start from; the editor's set-once `plugins` prop installs each once per process, before the instance's first parse. `installPlugins` on the main barrel is the editor-less entry for `parse()` pipelines, and `isPluginInstalled` probes an install.
+`definePlugin({ name, version, editor, contributes, defaults?, validate?, needs? })` makes a plugin a value: a function you call with options (`toc({ maxDepth: 3 })`) that answers a configured copy, and whose `contributes(options)` lists what it brings (block types, inlines, commands, menus, paste rewrites, insert rows, a `paint`, and a `setup(editor)` for per-editor work). An editor's `plugins` prop lists values; each editor reads its own list, so two editors on one page run different plugins, or one plugin with different options. Nothing is installed in the process, so nothing needs a reset between tests, and `grammar(plugins).parse(text)` reads text as an editor listing those plugins would.
 
 ```ts
 import { definePlugin } from '@voithos-labs/aragonite/plugin';
 
-export const callouts = definePlugin<{ maxDepth: number }>({
+export const callouts = definePlugin({
 	name: 'callouts',
+	version: '1.0.0',
+	editor: '^0.11.0',
 	defaults: { maxDepth: 6 },
-	setup(ctx) {
-		// global registrations go here: declarePluginKind, registerBlockKind, registerBlockCompleter, ...
-		ctx.onEditor((editor) => {
-			editor.editorId; // 'editor-1', stable for the life of that mount
-			editor.document; // the live document, read-only (a DocumentView)
-			editor.options; // { maxDepth: 3 } from the entry below ({ maxDepth: 6 } bare), typed by the generic
-			const off = editor.events.on('edit', (e) => console.log(e.op, e.path)); // subscribe-only: no emit
-			return off; // the disposer, run at unmount
-		});
-	}
+	contributes: (options) => ({
+		setup(editor) {
+			editor.id; // 'editor-1', stable for the life of that mount
+			return editor.on('edit', (e) => console.log(e.op, options.maxDepth)); // disposed at unmount
+		}
+	})
 });
 
-// the consumer's side: one array, shared by every <Editor>; an entry is a bare unit or { plugin, options }
-const plugins = [{ plugin: callouts, options: { maxDepth: 3 } }];
+const plugins = [callouts({ maxDepth: 3 })];
 ```
 
-The decided shape is an **imperative `setup(ctx)`** unit; a declarative manifest stays additive-later, as a `definePlugin` overload rather than a restructure. Install is once-per-process keyed by name: a same-identity re-install no-ops, same-name-different-identity is first-wins with a dev warn, and a setup that throws stays failed. Kind declarations made during a setup are attributed to their plugin, so a duplicate-registration error names the first declarer.
+`setup` gets the plugin's own `Editor`, scoped to it: a listener or overlay it adds comes off when the plugin is turned off (`use`) or the editor unmounts, and a throw is reported under the plugin's name with the plugin left out. Per-editor state keys a `Map` on `editor.id`; the platform stores nothing. A write waiting on something opens its `edit()` draft before the wait, so a document loaded meanwhile refuses it (§ Explicitly excluded).
 
-**The per-instance context.** `setup` receives a `PluginSetupContext`, and its `ctx.onEditor(cb)` registers a callback fired once per `<Editor>` instance. The callback receives an **`EditorContext`**:
-
-- `editorId`, the instance's identity, stable per mount;
-- `document`, a live getter;
-- `documentGeneration`, a live count of `source` swaps (not reactive, so a plugin hears a change on `sourceSwap`);
-- `events`, the subscribe-only view;
-- `options`, typed: the plugin's defaults with this editor's entry merged over them (`definePlugin<Options>` carries the type through);
-- `decorations`, `rects`, `inlineMenus`, `insertCatalogue`, `presentationMode` and `theme`, each covered in its own section below;
-- `insertMarkdown` and `runCommand`, which delegate to the instance's own entry points with the same answers: false, and nothing written, wherever the instance would decline;
-- `computeInlineContent`, an inline parse the way that editor draws it (its syntax, and its document's reference links). The editor hands out a new function whenever the link reference definitions change, so a plugin cache keyed on it refreshes.
-
-The callback may return a disposer, run at unmount. Per-instance state needs no plugin-state field: a plugin keys its own `Map` on `editorId`. Registration is **synchronous-only**: a context leaked past `setup` throws, the same boundary as kind attribution.
-
-**Per-instance options** ride the `plugins` prop's `EditorPluginEntry` element type (`plugin | { plugin, options }`), so two editors sharing one process-global registration can still run different options, the split-pane case. A plugin factory's own argument is right for a process-global dependency (a render engine) and for filling `defaults`, but it can't differ between two instances; anything that does belongs in the prop entry.
-
-The merge happens once per editor and plugin, in `src/lib/schema/plugin-install.ts :: resolvePluginOptions`. The rules:
-
-- The entry's defined fields go over `defaults`, each replacing its default whole. Arrays aren't concatenated, so a host that wants none of a default list passes `[]`.
-- A bare install reads the defaults, never `undefined`.
-- `parseOptions`, when the unit has one, sees the raw entry first and returns the fields to keep. A field it leaves out keeps its default.
-- A throw from `parseOptions` goes to the editor's `error` event the way a throwing `onEditor` callback's does, and that plugin runs on its defaults in that editor.
-- A block can read its options while it renders, which is before the editor attaches its error handler. A throw that early waits in a queue until the handler arrives.
-
-Options are read off the owning plugin's `EditorContext`: `options` from `onEditor`, and at the two block tiers the factories' `getOptions`. The container's is shorthand for `getEditor()?.options`, typed `unknown`. The leaf's is `getOptions<O>()`, typed by the caller, and with no editor mounted it answers the plugin's `defaults`.
-
-_Freeze litmus._ The unit's frozen shape must leave additive room for (a) the per-instance enablement policy layer over the global definitions, (b) lazy or deferred setup, and (c) a declarative-manifest overload. None is needed by a pre-freeze consumer; all are additive. Two boundaries matter. The ambient marker that attributes a setup's kind declarations to its plugin is **synchronous-only by design**, so a future async or lazy setup path must thread the owning plugin explicitly rather than widen the ambient mechanism. And there's **one context object**: the `EditorContext` an `onEditor` callback receives and a block command reads through `ctx.editor` are one type, and must stay one.
+Options merge once per editor and plugin (`src/lib/schema/plugin-unit.ts :: mergeOptions`): each defined field the host passes replaces its default whole (an array isn't joined), and `validate` answering a sentence reports it and runs that editor on the defaults.
 
 ### Registration base (frozen)
 
@@ -390,12 +326,12 @@ What stays prose-only is the class no declaration can decide: whether a kind's s
 
 1. the live `presentationMode` prop, reflected as `data-presentation` on the editor root (absent in source, so the default DOM is unchanged);
 2. an internal getter on the block context that joins the prose render key, so a mode flip re-renders every mounted prose block (the previews then reveal markers with CSS alone, never rebuilding the inline DOM on a focus or caret move);
-3. `EditorContext.presentationMode` (a live getter) plus the `presentationModeChange` event;
+3. a plugin's `editor.mode` (a live getter) plus the `mode` event;
 4. the leaf and widget tiers: `EditableLeaf.getPresentationMode()`, an `inline()` widget's `mode` prop (updated on a flip), and on a registrar widget the live `getPresentationMode` getter in its view's props and `InlineWidgetEditingContext.presentationMode`.
 
 **Mode litmus: handle non-exhaustively.** The union has grown once already, so a plugin that switches exhaustively over it is wrong by construction: the next mode is an addition to the union, not an API break. Read the one property your rendering depends on (most often "does this mode paint markers", or "does it write bytes") and default the rest. The platform's own read sites are written that way, which is why live mode arrived with no plugin-facing change.
 
-The editor's theme travels the same paths (`EditorContext.theme` plus a `themeChange` event, the factories' `getTheme()`, the inline-widget `getTheme` prop). It's for content whose colors a rendering engine paints into its own markup, which must be redrawn rather than restyled. A renderer slot takes it as a required input (`render(input, { theme })`) and keys its cache on it.
+The editor's theme travels the same paths (`editor.theme` plus a `theme` event, the factories' `getTheme()`, the inline-widget `getTheme` prop). It's for content whose colors a rendering engine paints into its own markup, which must be redrawn rather than restyled. A renderer slot takes it as a required input (`render(input, { theme })`) and keys its cache on it.
 
 Reading mode is enforced where the bytes are written: every commit, typing write, undo and redo declines in reading mode, whatever route reached it. The platform's own edges also stop offering the gestures (the chord dispatchers ignore a chord, the editable leaf never reveals its source, the container factory's whole-block keys run nothing), so a plugin inherits the inertness without writing mode code. The contract is that the mode writes no bytes, not that nothing responds: a view-only affordance may stay live (the bundled details disclosure does).
 
@@ -444,7 +380,7 @@ command({ id: 'find-things', title: 'Find', chord: 'Mod+F', run });
 
 A plugin command's throw, or its rejected promise, is reported under the plugin's name (`run plugin/id`) and counts as run. A block command's throw is contained at the dispatch boundary and surfaces as an `error` of origin `command`, attributed to its command, the plugin that registered it, and its kind. A block command bound on a built-in kind's leaf does nothing (with a dev warning), since those surfaces supply no context.
 
-**A `setup` plugin's _block_ command is reached by chord, not by the consumer.** The instance's `editor.runCommand(id)` resolves the focused surface without a command context, so such a command's id finds no handler there and dev-warns. That boundary is part of what freezes: a plugin exposes a keystroke-free _block_ affordance by binding a chord or by publishing an API of its own. Lifting it later means widening the id space, which is additive. A plugin value's command sits outside the boundary, since `runCommand` resolves the global tier first, and so does a block type's placed command, which runs on the nearest block at the caret whose type places it.
+**A block type's command runs on a block.** `run(id)` with no block runs it on the nearest block at the caret whose type places it, or on each such block a selection across blocks covers, and answers false with none.
 
 **Over a selection.** A few pre-freeze additions let a plugin's command join what built-in keys do over a selection, each additive-later:
 
@@ -460,18 +396,7 @@ A plugin command's throw, or its rejected promise, is reported under the plugin'
 
 ### Decorations
 
-The view-only annotation layer, for everything that owns no syntax: spellcheck, ghost text, inline comments, badges, occurrence highlights. A decoration never enters the CST. A plugin registers a named, per-instance **source** through `EditorContext.decorations`, and the engine re-runs every source once per document edit. A source is **pure over the document plus its own state**; there's no decoration set to map forward through edits, because positions are `(path, offset)` into a tree re-derived per edit (see plugin-local state in [Explicitly excluded](#explicitly-excluded)). The handle returned by registration carries `invalidate()`, synchronous (the new result is queryable before it returns) everywhere but inside a commit, where it waits for the commit to publish so no source reads a half-applied tree, and an idempotent `dispose()`. A throwing source is contained: the error surfaces on the `error` channel attributed to the source, and its prior decorations are retained rather than blanked.
-
-```ts
-ctx.onEditor((editor) => {
-	const handle = editor.decorations.addSource({
-		name: 'stale-links', // per-instance unique; a duplicate addSource throws
-		provide: (doc, { editEpoch }) => marksFor(doc) // pure over doc plus your own state
-	});
-	handle.invalidate(); // synchronous: the new result is queryable before this returns
-	return () => handle.dispose(); // idempotent
-});
-```
+The view-only annotation layer, for everything that owns no syntax: spellcheck, ghost text, inline comments, badges, occurrence highlights. A decoration never enters the CST. A plugin value paints through its `paint`, below; the editor's own search highlights come from an internal source of the same engine, which re-runs each source once per document edit.
 
 Four decoration types:
 
@@ -492,7 +417,7 @@ A mark's hover has one lifecycle the editor owns, `src/lib/decorations/mark-hove
 
 ### Rects
 
-Viewport-space geometry over the rendered document, reached through `EditorContext.rects` (plugin) and `getRects()` (consumer): a block's bounding box; the rects covering an inline range (per visual line on wrapped prose, per cell on a table, with the end marker meaning "through the last measurable position"); the live native caret (null while a cross-block range is live); a `reveal` that mounts a block windowing skipped; and a `scrollTo(path, { block })` that reveals then scrolls.
+Viewport-space geometry over the rendered document, reached through `view` on a plugin's editor and on the host's handle alike: a block's bounding box; the rects covering an inline range (per visual line on wrapped prose, per cell on a table, with the end marker meaning "through the last measurable position"); the live native caret (null while a cross-block range is live); a `reveal` that mounts a block windowing skipped; and a `scrollTo(path, { block })` that reveals then scrolls.
 
 `scrollTo` doesn't just scroll once. It sets a **reveal anchor** (held in `windowing/scroll-owner.ts`) that the top-level block list re-asserts after every measure pass, because a target past unloaded images would otherwise slide away: the images reserve height off screen and shrink on mount, and the browser clamps the scroll off the target.
 
@@ -632,7 +557,7 @@ const source: DecorationSource = {
 
 | Surface | Type |
 | --- | --- |
-| Component props (`node`, `document`), `EditorContext.document`, `DecorationSource.provide` doc | view |
+| Component props (`node`, `document`), `DecorationSource.provide` doc | view |
 | Descriptor read hooks (`contentStart.range`, `estimateHeight`, `reservedChrome.isCollapsed`) | view |
 | Widget-editing contexts (`InlineWidgetEditingContext.node`), `getPluginMetadata` | view |
 | `parse` result, opener / directive-factory products, `chromeChild` | mutable |

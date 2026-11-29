@@ -1,6 +1,6 @@
 // The plugin value `definePlugin` returns for a spec with `contributes`.
+import { definePlugin } from '#lib/plugin.js';
 import { describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { isPluginValue } from '#lib/schema/plugin-unit.js';
 import { qualifiedName } from '#lib/schema/plugin-name.js';
 
@@ -29,7 +29,7 @@ describe('a plugin value', () => {
 	});
 
 	it('is told apart from a setup plugin', () => {
-		const old = definePlugin({ name: 'old', setup: () => {} });
+		const old = { name: 'old', setup: () => {} };
 		expect(isPluginValue(old)).toBe(false);
 	});
 });

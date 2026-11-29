@@ -47,7 +47,7 @@ export interface EditorTestSurface {
 	/** The decoration engine, not the `addSource`-only registry: its per-path buckets are the
 	 *  only place a stale bucket shows, since jsdom measures every range at zero width. */
 	getDecorationEngine(): DecorationEngine;
-	/** The registries a `setup` plugin's editor context hands out, which no host method reaches. */
+	/** The decoration and inline-menu registries, which no host method reaches. */
 	getDecorations(): DecorationRegistry;
 	getInlineMenus(): InlineMenuRegistry;
 	/** Root-constructed and handed down through context, so its lifetime against a document

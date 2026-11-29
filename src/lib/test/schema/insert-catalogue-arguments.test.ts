@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { insertRows, rowMarkdown } from '#lib/schema/insert-catalogue.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 
-const builtIn = (id: string) => insertRows(everyInstalledPlugin).find((e) => e.id === id)!;
+const builtIn = (id: string) => insertRows(noPlugins).find((e) => e.id === id)!;
 
 const withArgument = (id: string, argument: string) => {
 	const { insert } = builtIn(id);

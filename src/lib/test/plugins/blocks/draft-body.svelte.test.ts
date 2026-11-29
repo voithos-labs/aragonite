@@ -4,9 +4,9 @@
 // `Draft.body`: a block's body replaced as `block.body` reads it, in the block's line ending, a fence
 // grown past a body line that would close it, inside a container's markers; `body(b, b.body)`
 // writes nothing.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { fencedBlock } from '#lib/components/block-makers/fenced-block.js';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import type { Block } from '#lib/schema/doc-view.js';

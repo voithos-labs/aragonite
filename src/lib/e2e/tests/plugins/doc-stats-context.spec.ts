@@ -51,7 +51,7 @@ test.describe('doc-stats context chain: single instance', () => {
 		await waitForStats(page, (s) => Object.keys(s).length === 1);
 	});
 
-	test('onEditor fires once with a live document: initial stats reflect the seed', async ({
+	test('setup runs once per editor with a live document: the stats match the seeded content', async ({
 		page
 	}) => {
 		const stats = await readStats(page);

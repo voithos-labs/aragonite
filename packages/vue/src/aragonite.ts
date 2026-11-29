@@ -135,15 +135,10 @@ function editorOptions(props: AragoniteProps, header: HTMLElement | null): Creat
 	return options;
 }
 
-// The editor keeps a plugin by identity, and a list built from reactive state (`held.filter(...)`,
-// `[{ plugin: store.plugin }]`) holds a proxy in each entry even when the list itself is plain.
+// The editor keeps a plugin by identity, and a list built from reactive state (`held.filter(...)`)
+// holds a proxy in each entry even when the list itself is plain.
 function rawPlugins(entries: PluginsProp | undefined): PluginsProp | undefined {
-	return toRaw(entries)?.map((entry) => {
-		const raw = toRaw(entry);
-		if (typeof raw === 'function' || !('plugin' in raw)) return raw;
-		const plugin = toRaw(raw.plugin);
-		return 'options' in raw ? { plugin, options: toRaw(raw.options) } : { plugin };
-	});
+	return toRaw(entries)?.map((entry) => toRaw(entry));
 }
 
 // The declared props are exactly the component's, and no editor option hides behind a Vue-only

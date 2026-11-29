@@ -9,7 +9,7 @@ import { idleDraftRegistry } from '../harness/drafts';
 import { serialize } from '#lib/core/serializer.js';
 import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { makeTopHarness } from '../harness/editor-actions';
 import { settleEditor } from '../harness/settle';
@@ -53,7 +53,7 @@ async function removeFenceAfterSwitchToReading() {
 		clipboard: { take: () => null, pasteTarget: () => null },
 		openDraft: (spec, path) => idleDraftRegistry().open(spec, path),
 		inserts: () => [],
-		activation: everyInstalledPlugin,
+		activation: noPlugins,
 		reading: fixtureReading(),
 		stamps: editor.deps.stamps,
 		canEditLinkAtCaret: () => false,

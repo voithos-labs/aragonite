@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // A plugin value's commands in a mounted editor: run by value, by `plugin/id` and by chord, only
 // where the plugin is listed, with the chord tiers and the scoped editor each command gets.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { command, type Chord, type Command } from '#lib/schema/plugin-command.js';
 import type { Editor, PluginError } from '#lib/schema/plugin-unit.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';

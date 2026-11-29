@@ -1,4 +1,5 @@
 // Miss-analysis: GH #265; each plugin-global chord suite used one editor, never asking a second.
+import { definePlugin } from '#lib/plugin.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
 	isDefaultGlobalChord,
@@ -12,7 +13,6 @@ import type { CommandDispatchContext } from '#lib/schema/block-commands.js';
 import { collectReservedChords } from '#lib/schema/reserved-chords.js';
 import type { PluginActivation } from '#lib/schema/plugin-activation.js';
 import { command } from '#lib/schema/plugin-command.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { commandContext } from '../harness/command-context';
 import { valueActivation } from '../harness/value-activation';
 

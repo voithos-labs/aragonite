@@ -95,8 +95,7 @@ describe('built-ins register on the first grammar read', () => {
 		}
 	);
 
-	// Built-ins first registered inside a plugin's setup, by either route, still belong to no plugin,
-	// so they outlive the test reset and a setup that throws.
+	// Built-ins first registered by either route belong to no plugin, so they outlive the test reset.
 	it.each([
 		[
 			'a grammar read',
@@ -113,20 +112,12 @@ describe('built-ins register on the first grammar read', () => {
 			}
 		]
 	])(
-		'keeps the built-ins that %s registered inside a setup, through a reset and a failed setup',
+		'keeps the built-ins that %s registered through a reset',
 		{ timeout: 60_000 },
 		async (_route, load) => {
 			vi.resetModules();
-			const { definePlugin, installPlugins } = await import('#lib/schema/plugin-install.js');
 			const firstRegistration = await load();
-			const reader = definePlugin({
-				name: 'first-reader',
-				setup() {
-					firstRegistration();
-					throw new Error('setup fails after the first registration');
-				}
-			});
-			expect(() => installPlugins([reader])).toThrow(/setup fails/);
+			firstRegistration();
 			expect(await parsedKinds()).toEqual(OPENED_KINDS);
 
 			const { __resetSchemaRegistriesForTests } = await import('#lib/schema/registry-reset.js');

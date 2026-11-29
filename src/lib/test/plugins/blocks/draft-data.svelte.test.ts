@@ -2,8 +2,8 @@
 // `Draft.data`: a block's data written into only the bytes that carry it, as one undo step, inside
 // a container's markers too; refused when the block changed since it was read or its type has no
 // writer for data.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import { container } from '#lib/components/block-makers/container.js';
 import { builtin } from '#lib/components/block-makers/builtin.js';

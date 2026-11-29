@@ -1,8 +1,8 @@
 # Feature: doc-stats plugin, per-instance context all the way through
 
-The `doc-stats` dogfood proves the per-instance context all the way through: `onEditor` receives
-an `EditorContext` for that one editor (editorId, live document, subscribe-only events, typed
-options), and the disposer runs on unmount. A plugin command's chord is `plugin-commands.md`. The plugin writes its registry to `window.__docStats`, one record per
+The `doc-stats` dogfood proves the per-editor plugin all the way through: its `setup` gets the
+plugin's `Editor` for that one editor (its id, the live document, `on`, its options), and the
+disposer runs on unmount. A plugin command's chord is `plugin-commands.md`. The plugin writes its registry to `window.__docStats`, one record per
 live editor holding a label, a block count and a running edit count, and every scenario asserts
 through that record, driven by real keyboard and mouse input. Single-editor scenarios run on
 `/test/plugins?seed=docstats`; the ones with two editors run on `/test/plugins/multi`, which
@@ -10,7 +10,7 @@ mounts two editors with the same plugin, labeled left and right.
 
 ## Happy paths
 
-- onEditor fires once per editor instance with a live document: the stats match the seeded content
+- setup runs once per editor with a live document: the stats match the seeded content
 - an edit event recomputes the stats: typing updates the record's edit count while the block count holds
 
 ## Edge cases

@@ -8,9 +8,8 @@
 import type { GrammarView } from '../../../schema/block-openers';
 import type { InstalledInline } from '../../../schema/inline-type';
 import type { AnyInlineKind } from '../../nodes';
-import { everyInstalledPlugin, resolvesIn } from '../../../schema/plugin-activation';
+import { noPlugins, resolvesIn } from '../../../schema/plugin-activation';
 import { recordEveryPluginTable, recordInlineTableBuild } from '../../../perf/instruments';
-import { pluginInstallGeneration } from '../../../schema/plugin-install';
 import {
 	byHandlerOrder,
 	registeredHandlers,
@@ -32,13 +31,12 @@ export interface InlineTable {
 /** The table `grammar` reads; the same object until a handler, a plugin or its list changes. */
 export function inlineTable(grammar: GrammarView): InlineTable {
 	const { activation } = grammar;
-	if (activation === everyInstalledPlugin) recordEveryPluginTable();
+	if (activation === noPlugins) recordEveryPluginTable();
 	const held = tables.get(grammar);
 	const own = grammar.inlines?.() ?? NO_INLINES;
 	if (
 		held &&
 		held.registry === registryVersion() &&
-		held.installs === pluginInstallGeneration() &&
 		held.list === activation.generation &&
 		held.own === own
 	)
@@ -46,7 +44,6 @@ export function inlineTable(grammar: GrammarView): InlineTable {
 	const table = buildTable(grammar, own);
 	tables.set(grammar, {
 		registry: registryVersion(),
-		installs: pluginInstallGeneration(),
 		list: activation.generation,
 		own,
 		table
@@ -60,7 +57,6 @@ const BUILT_IN_SPECIALS = /[\\`&\n*_~[\]!<@]|[wW]{3}\.|[hH][tT]{2}[pP][sS]?:\/\/
 
 interface Held {
 	registry: number;
-	installs: number;
 	list: number | undefined;
 	own: ReadonlyMap<AnyInlineKind, InstalledInline>;
 	table: InlineTable;

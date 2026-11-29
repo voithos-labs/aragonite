@@ -4,12 +4,9 @@
 // Miss-analysis: no test pasted a plugin kind's syntax into an editor that left it out, and the
 // mounted rows that did drove the dispatcher the range-edit core replaced.
 import { afterEach, beforeAll, beforeEach, describe, it, expect } from 'vitest';
-import { installPlugins } from '#lib/schema/plugin-install.js';
 import { definePlugin, pasteRewrite } from '#lib/plugin.js';
-import { definePlugin as defineSetupPlugin } from '#lib/schema/plugin-install.js';
 import type { PluginList } from '#lib/schema/plugin-unit.js';
 import { listGrammar } from '#lib/schema/own-syntax.js';
-import { registerPasteSurface } from '#lib/tree-operations/paste-surfaces.js';
 import { cellAt } from '../blocks/table/mount-table';
 import {
 	destroyMountedEditors,
@@ -77,23 +74,10 @@ describe('a paste into a mounted editor reads that editor’s plugins', () => {
 			]
 		})
 	});
-	/** What `gatekeeper`'s paste surface was asked, in order. */
-	let asked: string[] = [];
-	const gatekeeper = defineSetupPlugin({
-		name: 'gatekeeper',
-		setup: () =>
-			registerPasteSurface({
-				kind: 'paragraph',
-				onClipPaste: async () => (asked.push('ahead'), false),
-				pastedText: (text) => (asked.push('text'), text)
-			})
-	});
 	beforeAll(installLayoutStubs);
 	beforeEach(() => {
-		installPlugins([gatekeeper]);
 		installClipboardEvents();
 		installSystemClipboard();
-		asked = [];
 	});
 	afterEach(destroyMountedEditors);
 
@@ -157,19 +141,6 @@ describe('a paste into a mounted editor reads that editor’s plugins', () => {
 			dispatchClipboardEvent(cell, 'paste', clip);
 			await editor.settle();
 			expect(editor.source()).toContain(`${head}\n`);
-		}
-	);
-
-	// Miss-analysis: the row that asked a plugin's paste surface only where its plugin is listed
-	// drove the dispatcher the range-edit core replaced, and no live row registered one.
-	it.each([
-		['lists it', [gatekeeper], ['ahead', 'text']],
-		['lists another plugin, not it', [memo], []]
-	] as const)(
-		'asks a plugin’s paste surface only where the editor %s',
-		async (_, plugins, said) => {
-			await pasted([...plugins], 'word');
-			expect(asked).toEqual(said);
 		}
 	);
 });

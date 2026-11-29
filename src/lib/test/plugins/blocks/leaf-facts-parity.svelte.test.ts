@@ -2,9 +2,9 @@
 // A twin built with `fencedBlock` reads its hand-registered kind's cut, copy and paste facts and
 // the same gap and drag answers, so L8's move onto the makers keeps them.
 // Miss-analysis: the twins compared cut, copy and paste facts only, so no row read gap edges or role.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { blockFacts } from '#lib/schema/block-facts.js';
 import { tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { fencedBlock } from '#lib/components/block-makers/fenced-block.js';

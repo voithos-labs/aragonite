@@ -8,7 +8,7 @@ import { createBlockEditActions } from '#lib/editor-actions/block-edit.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { makeEditorActionsDeps } from '../../harness/editor-actions';
 import { fixtureReading, parseFixture as parse } from '../../harness/fixture-grammar';
@@ -30,7 +30,7 @@ export function rangeContext(
 		events: deps.events,
 		blockEdit: createBlockEditActions(deps, controller),
 		pasteCoordinator: createPasteCoordinator(deps, controller),
-		activePlugins: everyInstalledPlugin,
+		activePlugins: noPlugins,
 		commands: commandContext({ ownsRange: () => deps.selectionState.ownsRange }),
 		bytes: freshBytes(() => deps.doc),
 		kindCue: { afterTypedWrite: async () => {} }

@@ -19,7 +19,7 @@ import {
 	tryGetBlockKindDescriptor
 } from '#lib/schema/block-kind-descriptor.js';
 import { normalizeChord } from '#lib/schema/keybindings.js';
-import { everyInstalledPlugin, type PluginActivation } from '#lib/schema/plugin-activation.js';
+import { noPlugins, type PluginActivation } from '#lib/schema/plugin-activation.js';
 import { createEditorContributions } from '#lib/schema/editor-contributions.js';
 import { installPluginList } from '#lib/schema/plugin-unit.js';
 import { installOwnSyntax } from '#lib/schema/own-syntax.js';
@@ -61,7 +61,7 @@ const VALUES = installPluginList(
 	}
 );
 contributions.read(VALUES);
-const BUNDLED: PluginActivation = { isActive: everyInstalledPlugin.isActive, contributions };
+const BUNDLED: PluginActivation = { isActive: noPlugins.isActive, contributions };
 // The values' syntax lent to the page, as an editor running them lends it (the generic directive
 // kinds a colon type brings included), so their keys join the sweep.
 beforeEach(() => {
@@ -581,16 +581,12 @@ describe('consumer-guide chord coherence: self-tests', () => {
 	});
 
 	it('reads a kind-scoped binding, so one chord is three commands across three rows', () => {
-		expect(resolveBinding('Tab', 'listItem', undefined, everyInstalledPlugin)?.command).toBe(
-			'list.indent'
-		);
-		expect(resolveBinding('Tab', 'fencedCode', undefined, everyInstalledPlugin)?.command).toBe(
-			'code.indent'
-		);
-		expect(resolveBinding('Tab', 'paragraph', undefined, everyInstalledPlugin)?.command).toBe(
+		expect(resolveBinding('Tab', 'listItem', undefined, noPlugins)?.command).toBe('list.indent');
+		expect(resolveBinding('Tab', 'fencedCode', undefined, noPlugins)?.command).toBe('code.indent');
+		expect(resolveBinding('Tab', 'paragraph', undefined, noPlugins)?.command).toBe(
 			'block.insertTab'
 		);
-		expect(resolveBinding('Mod+Q', 'paragraph', undefined, everyInstalledPlugin)).toBeNull();
+		expect(resolveBinding('Mod+Q', 'paragraph', undefined, noPlugins)).toBeNull();
 	});
 
 	it('finds a non-empty claim set on both code axes', () => {

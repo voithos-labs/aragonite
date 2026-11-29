@@ -13,7 +13,7 @@ import { getAllRegisteredKinds } from '#lib/schema/block-kind-descriptor.js';
 import { kindKeymap } from '#lib/schema/commands.js';
 import { textKeyRole } from '#lib/schema/keybindings.js';
 import { collectReservedChords } from '#lib/schema/reserved-chords.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import type { GapCaretPosition } from '#lib/selection/gap-caret.js';
 import type { KeyFocus } from '#lib/components/editor-root/key-claims.js';
 import { mountEditor, type MountedEditor } from '#lib/test/harness/mount-editor.svelte.js';
@@ -93,7 +93,7 @@ const EXTRA_KEYS = [
  *  bind, read once the suite's kinds are registered. */
 export function keysToProbe(): string[] {
 	const keymaps = getAllRegisteredKinds().flatMap((kind) => kindKeymap(kind).map((b) => b.chord));
-	const union = collectReservedChords({ searchBar: true, activation: everyInstalledPlugin });
+	const union = collectReservedChords({ searchBar: true, activation: noPlugins });
 	return [...new Set([...union, ...keymaps, ...EXTRA_KEYS])].sort();
 }
 

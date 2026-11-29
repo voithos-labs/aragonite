@@ -5,6 +5,7 @@
 // as a refused write does. The outer write lands whole. A text read in there still serializes.
 // Miss-analysis: the only rows that nested a write asserted the inner one landed, and none ran an
 // outer write alone beside it, so nobody saw the outer write's publish erase the inner one's bytes.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { configureEditorEnv, resetEditorEnv } from '@voithos-labs/aragonite/dev-checks';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
@@ -16,7 +17,6 @@ import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import type { KeptStarts } from '#lib/editor-actions/commit/kept-starts.js';
 import type { HistoryActions } from '#lib/action-contracts.js';
 import type { Draft } from '#lib/schema/drafts.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import type { EditorError } from '#lib/editor-events.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';

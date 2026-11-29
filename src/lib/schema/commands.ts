@@ -19,8 +19,7 @@ import {
 	overrideDecision,
 	type KeybindingOverrideMap
 } from './keybinding-overrides';
-// Type-only imports, so this file has no runtime dependency on plugin-install or block-commands.
-import type { EditorContext } from './plugin-install';
+// Type-only imports, so this file has no runtime dependency on block-commands.
 import type { PluginActivation } from './plugin-activation';
 import type { CommandDispatchContext, CommandErrorSink, CommandGates } from './block-commands';
 import type { MarkActivation } from '../decorations/mark-activation';
@@ -162,11 +161,8 @@ export const TOOLBAR_COMMANDS = {
 /** Minimal context a global command needs; HistoryActions is structurally compatible. */
 export interface GlobalCommandContext {
 	history: { requestUndo(): void | Promise<void>; requestRedo(): void | Promise<void> };
-	/** Per-instance context lookup, threaded from the dispatching editor; it resolves nothing
-	 *  for a plugin installed in the process that this editor did not activate. */
-	pluginEditor?: (pluginName: string) => EditorContext | undefined;
 	/** The plugins the dispatching editor activated, so a plugin's global chord (registered
-	 *  process-wide) fires only where its plugin is active; `everyInstalledPlugin` with no editor. */
+	 *  process-wide) fires only where its plugin is active; `noPlugins` with no editor. */
 	activation: PluginActivation;
 	/** The effective presentation mode, read live; the reading-mode check reads this, not the
 	 *  plugin lookup. */

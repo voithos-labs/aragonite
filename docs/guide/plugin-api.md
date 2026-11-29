@@ -762,7 +762,7 @@ _(pre-freeze / unstable)_ What `editor.on(name, listen)` hears. The channel itse
 
 ### Rects
 
-_(pre-freeze / unstable)_ Where things are on screen, reached through `editor.rects` (your `onEditor` context) or the `rects` prop every block component receives. `editor.view` (a `View`) answers the same in document bytes; new code reads that.
+_(pre-freeze / unstable)_ Where things are on screen, through the `rects` prop every block component receives. `editor.view` (a `View`) answers the same in document bytes; new code reads that.
 
 #### `EditorRects`
 
@@ -962,7 +962,7 @@ _(pre-freeze / unstable, beyond the stable metadata pair `setPluginMetadata` / `
 | `setPluginMetadata`, `getPluginMetadata` | Store and read your kind's own typed per-node data, no casting; keep the stored shape primitive-valued |
 | `getContentRange`, `ContentRange` | The content span inside a block's raw, syntax markers excluded (a heading's `#`s at either end, a setext underline) |
 | `headingLevel` | A heading's level, ATX or setext, null for anything else: the outline read a table-of-contents plugin wants |
-| [`computeInlineContent`](#computeinlinecontent) | Inline-parse a prose leaf with every installed plugin's syntax, for a pipeline with no editor mounted |
+| [`computeInlineContent`](#computeinlinecontent) | Inline-parse a prose leaf with the editor's own syntax, for a pipeline with no editor mounted |
 | `isProseKind` | Does this kind host inline content? The gate that keeps a code block's bytes out of an inline walk |
 | [`walkBlocks`, `WalkControl`](#walkblocks-walkcontrol) | Visit every block under a document or a block, parents first |
 | `blockNodeAt` | The block at a path, or null when there's none. The empty path is the document itself, which isn't a block, so that's null too |
@@ -973,7 +973,7 @@ _(pre-freeze / unstable, beyond the stable metadata pair `setPluginMetadata` / `
 function computeInlineContent(node: NodeView): InlineNode[];
 ```
 
-Inline-parses a prose leaf with every installed plugin's syntax, for a pipeline with no editor mounted. Inside an editor use `editor.computeInlineContent`, which reads only what that editor lists.
+Inline-parses a prose leaf with the editor's own syntax, for a pipeline with no editor mounted. Inside an editor read a block's `pieces`, which follow what that editor lists.
 
 It's uncached. With no document to define them, reference-style links come back as plain text.
 

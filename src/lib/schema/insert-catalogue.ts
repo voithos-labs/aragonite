@@ -1,7 +1,7 @@
 /**
  * The blocks a menu can insert: the built-ins, then the rows plugins add, each with the Markdown it
- * inserts. The right-click flyout, an editor's `inserts` and a `setup` plugin's
- * `editor.insertCatalogue` all read this one list, so no two of them can disagree.
+ * inserts. The right-click flyout and an editor's `inserts` both read this one list, so the two
+ * can't disagree.
  */
 import { newTableLines } from '../core/parsers/table-line';
 import { isMenuIconName, type MenuIconName } from '../menu-icons';

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-// Under a dev server's flags the entries load and every bundled plugin installs without tripping
-// the setup-only registration guard (G1.104), so no module in the package registers at load.
+// Under a dev server's flags the entries load and every bundled plugin reads a document without
+// tripping the registration guard (G1.104), so no module in the package registers at load.
 // Miss-analysis: unit runs carry the test flag, so a module-scope registration failed only in an
 // app's dev server.
 import { it, expect, vi } from 'vitest';
 
 it(
-	'loads, bootstraps and installs every bundled plugin with dev on and no test flag',
+	'loads, bootstraps and reads with every bundled plugin with dev on and no test flag',
 	{ timeout: 60_000 },
 	async () => {
 		vi.resetModules();
@@ -17,8 +17,6 @@ it(
 		const { grammar } = await import('#lib/plugin.js');
 		const { declarePluginKind } = await import('#lib/schema/plugin-kind.js');
 		const { registerEditorBuiltIns } = await import('#lib/components/editor-built-ins.js');
-		const { installPlugins, normalizePluginEntries } =
-			await import('#lib/schema/plugin-install.js');
 		const { admonitions } = await import('#packages/admonitions/src/index.js');
 		const plugins = await Promise.all([
 			admonitions,
@@ -35,7 +33,7 @@ it(
 
 		expect(() => {
 			registerEditorBuiltIns();
-			installPlugins(normalizePluginEntries(plugins).plugins);
+			grammar(plugins).parse(':::note\nx\n:::\n\n[[toc]]\n');
 		}).not.toThrow();
 		expect(
 			grammar([admonitions])
@@ -43,7 +41,9 @@ it(
 				.blocks.map((b) => b.type.name)
 		).toEqual(['admonitions/admonition']);
 		// The guard is live in this module graph, so the silence above is the package's own.
-		expect(() => declarePluginKind('dev-load-bare')).toThrow(/outside a plugin's setup/);
+		expect(() => declarePluginKind('dev-load-bare')).toThrow(
+			/outside the editor's own registrations/
+		);
 	}
 );
 

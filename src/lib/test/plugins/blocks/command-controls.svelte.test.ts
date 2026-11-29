@@ -3,8 +3,8 @@
 // row ran a command beside a drawing, or one listed elsewhere over a drawn block.
 // `Drawn.controls`: a block type's own command is handed its block's controls while the block is drawn;
 // a command its type doesn't place never is, whatever block it runs on.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { fencedBlock } from '#lib/components/block-makers/fenced-block.js';
 import { command } from '#lib/schema/plugin-command.js';
 import type { Block } from '#lib/schema/doc-view.js';

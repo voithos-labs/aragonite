@@ -2,8 +2,8 @@
 // A line block drawn by a Svelte component through `svelteBlock`: its `<Slot>` holds the editor's
 // text element by the time `draw` returns, the component follows each edit, and what it declares
 // with `useDrawn` reaches the editor.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import { fencedBlock } from '#lib/components/block-makers/fenced-block.js';
 import { command } from '#lib/schema/plugin-command.js';

@@ -3,7 +3,6 @@
 
 import { beforeAll, describe, it, expect } from 'vitest';
 import { declarePluginKind, declaredPluginKind } from '#lib/schema/plugin-kind.js';
-import { definePlugin, installPlugins, isPluginInstalled } from '#lib/schema/plugin-install.js';
 import { tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 
 const LOADED_KIND = 'reset-probe-loaded';
@@ -33,16 +32,13 @@ describe('the unit setup resets the plugin platform before every test', () => {
 	});
 
 	// The last two cases run in order: the first registers what the second must not see.
-	it('lets a test register and install', () => {
+	it('lets a test register', () => {
 		declarePluginKind(TEST_KIND);
-		installPlugins([definePlugin({ name: 'reset-probe', setup() {} })]);
 		expect(isDeclared(TEST_KIND)).toBe(true);
-		expect(isPluginInstalled('reset-probe')).toBe(true);
 	});
 
 	it('hands the next test none of it, and the built-ins intact', () => {
 		expect(isDeclared(TEST_KIND)).toBe(false);
-		expect(isPluginInstalled('reset-probe')).toBe(false);
 		expect(tryGetBlockKindDescriptor('paragraph')).toBeDefined();
 	});
 });

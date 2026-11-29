@@ -114,7 +114,7 @@ export interface PluginCheckRun {
 	editor(source: string): Editor;
 	/** The editor over `source`, with what a row reads of what the plugin did to it. */
 	stage(source: string): Stage;
-	/** The list's own syntax read with the plugins `activation` turns on, `setup` plugins among them. */
+	/** The list's own syntax read with the plugins `activation` turns on. */
 	readingWith(activation: PluginActivation): CheckContext;
 	/** `wait`, or a throw of {@link Unsettled} naming `what` once it outlasts the run's bound. */
 	within<T>(wait: T | PromiseLike<T>, what: string): Promise<T>;

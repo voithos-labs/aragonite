@@ -12,7 +12,7 @@ import {
 	pasteRewrite,
 	type PasteRewrite
 } from '#lib/plugin.js';
-import type { EditorPlugin } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-install.js';
 import { OWN_CLIPBOARD_TYPE } from '#lib/browser/clipboard.js';
 import type { Doc } from '#lib/schema/doc-view.js';
 import type { PluginError } from '#lib/schema/plugin-unit.js';
@@ -51,10 +51,10 @@ function rewriting(into: Into, name = 'whole', asked: string[] = []) {
 			]
 		})
 	});
-	return { plugin: plugin as unknown as EditorPlugin, asked };
+	return { plugin: plugin, asked };
 }
 
-async function mounted(source: string, plugins: EditorPlugin[] = []) {
+async function mounted(source: string, plugins: PluginsProp = []) {
 	const errors: PluginError[] = [];
 	const editor = mountEditor({ source, plugins, onError: (error) => errors.push(error) });
 	await editor.settle();
@@ -415,7 +415,7 @@ describe('the pasted text', () => {
 					})
 				]
 			})
-		}) as unknown as EditorPlugin;
+		});
 		const { editor } = await mounted(doc, [plugin]);
 		await place(editor);
 		await paste(editor);
@@ -527,7 +527,7 @@ describe('rewritePaste', () => {
 					})
 				]
 			})
-		}) as unknown as EditorPlugin;
+		});
 		const clip = '# quiet!!\n\nand more\n';
 		const answer = rewritePaste(clip, [both]);
 		expect(answer).toBe('# QUIET!! of 2\n\nAND MORE\n');

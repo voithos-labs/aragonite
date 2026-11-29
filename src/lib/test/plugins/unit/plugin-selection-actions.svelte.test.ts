@@ -3,9 +3,9 @@
 // `openRows`, rows asked only when one opens, and a draft opened at the pick that the menu's
 // closing refuses. The toolbar's row is `decorations/selection-toolbar.spec.ts`, since jsdom
 // never places the bar.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'svelte';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import type { ActionRow, Captured, SelectionAction } from '#lib/schema/selection-action.js';
 import type { DraftResult } from '#lib/schema/drafts.js';
 import type { PluginError } from '#lib/schema/plugin-unit.js';

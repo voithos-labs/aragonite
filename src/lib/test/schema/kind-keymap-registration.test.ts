@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { augmentBlockKind } from '#lib/schema/block-kind-descriptor.js';
 import { resolveBinding } from '#lib/schema/commands.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { testLeaf } from '../harness/test-kinds';
 
 const MALFORMED = ['Ctrl+B', 'Mod+', 'Cmd+Shift+K'];
@@ -38,7 +38,7 @@ describe('a malformed kind keymap chord', () => {
 			entry === 'register' ? testLeaf('spec-order', { keymap }) : testLeaf('spec-order-aug');
 		if (entry === 'augment') augmentBlockKind(kind, { keymap });
 
-		expect(resolveBinding('Mod+Shift+B', kind, undefined, everyInstalledPlugin)?.command).toBe(
+		expect(resolveBinding('Mod+Shift+B', kind, undefined, noPlugins)?.command).toBe(
 			'format.toggleStrong'
 		);
 	});

@@ -25,13 +25,12 @@ import {
 	augmentBuiltin,
 	getAllRegisteredKinds,
 	getBlockKindDescriptor,
-	registerBlockKind,
+	isBlockKindRegistered,
+	registerKindWithView,
 	tryGetBlockKindDescriptor
 } from '#lib/schema/block-kind-descriptor.js';
-import { fencedBlock } from '#lib/plugin.js';
-import { textBlockView } from '#lib/components/blocks/text/text-block-view.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import { definePlugin, installPlugins, type PluginsProp } from '#lib/schema/plugin-install.js';
+import { definePlugin, fencedBlock } from '#lib/plugin.js';
+import { registerAsCore, type PluginsProp } from '#lib/schema/plugin-install.js';
 import type { HarnessSource } from './harness-source.svelte';
 import {
 	dumpTree,
@@ -87,17 +86,23 @@ export const throwProbePlugin = definePlugin({
 	contributes: () => ({ blocks: [throwTest] })
 });
 
-// The two `setup` plugins below stay until the setup API goes: only a setup plugin may augment a
-// built-in, and only one whose setup throws leaves a kind registered with no view.
-let orphanKind: PluginBlockKind | undefined;
+// A kind stored with no view draws none in any editor, as a block type whose plugin left does.
+const ORPHAN_KIND = 'orphanTest' as PluginBlockKind;
+
+function orphanKind(): PluginBlockKind {
+	if (isBlockKindRegistered(ORPHAN_KIND)) return ORPHAN_KIND;
+	const fields = { gapEdges: 'none', mergeRole: 'not-mergeable', editable: true } as const;
+	const registration = { ...fields, supportsInline: false, view: undefined as never };
+	registerAsCore(() => registerKindWithView(ORPHAN_KIND, registration));
+	return ORPHAN_KIND;
+}
 let listRebuildThrows = false;
 let listThrowProbeInstalled = false;
 
 // The list's own rebuild, wrapped once per page to throw while the probe is on.
-const listThrowProbePlugin = definePlugin({
-	name: 'list-throw-probe',
-	setup() {
-		const original = tryGetBlockKindDescriptor('list')!.rebuildRaw!;
+function wrapListRebuild(): void {
+	const original = tryGetBlockKindDescriptor('list')!.rebuildRaw!;
+	registerAsCore(() =>
 		augmentBuiltin('list', {
 			container: {
 				rebuildRaw: (...args: Parameters<typeof original>) => {
@@ -105,34 +110,8 @@ const listThrowProbePlugin = definePlugin({
 					return original(...args);
 				}
 			}
-		});
-	}
-});
-
-// The plugin installs once per page, and a failed install can't be retried, so the kind is kept.
-function installOrphanKind(): PluginBlockKind {
-	try {
-		installPlugins([
-			definePlugin({
-				name: 'orphan-probe',
-				setup() {
-					orphanKind = declarePluginKind('orphanTest');
-					registerBlockKind(orphanKind, {
-						gapEdges: 'none',
-						mergeRole: 'not-mergeable',
-						editable: true,
-						supportsInline: false,
-						view: textBlockView()
-					});
-					throw new Error('orphan-probe: setup fails on purpose');
-				}
-			})
-		]);
-	} catch {
-		// The failed setup is the point: it leaves the kind registered under a plugin that never
-		// installed.
-	}
-	return orphanKind!;
+		})
+	);
 }
 
 export interface TestProbeDeps {
@@ -489,13 +468,7 @@ export function installTestProbes({
 		},
 		// The route's own plugins, keeping only the named ones, through the editor's `use`.
 		usePlugins: (names: string[]) =>
-			editor.use(
-				plugins.filter((entry) =>
-					names.includes(
-						'plugin' in entry && typeof entry !== 'function' ? entry.plugin.name : entry.name
-					)
-				)
-			),
+			editor.use(plugins.filter((entry) => names.includes(entry.name))),
 		// Changes the prop without moving DOM focus, the one path that exercises how the editor
 		// reconciles data-focused on a mode change (the header toggles blur instead).
 		setPresentationMode: (mode: PresentationMode) => {
@@ -547,10 +520,10 @@ export function installTestProbes({
 		},
 		getConformanceEntries: (): ConformanceSweepEntry[] =>
 			collectConformanceEntries(editor.__test.getGrammar()),
-		// A kind whose plugin's setup threw resolves no view in any editor, so it reaches BlockHost's
-		// visible-raw fallback, the way a broken plugin's blocks do.
+		// A kind with no view reaches BlockHost's visible-raw fallback, the way a block type whose
+		// plugin left does.
 		makeBlockOrphan: (index: number): void => {
-			const kind = orphanKind ?? installOrphanKind();
+			const kind = orphanKind();
 			const doc = editor.__test.getDocument();
 			const node = doc.children[index] as CstNode | undefined;
 			if (!node) return;
@@ -561,7 +534,7 @@ export function installTestProbes({
 		// off; a keystroke inside one rolls back.
 		throwOnListRebuild: (on: boolean): void => {
 			if (on && !listThrowProbeInstalled) {
-				installPlugins([listThrowProbePlugin]);
+				wrapListRebuild();
 				listThrowProbeInstalled = true;
 			}
 			listRebuildThrows = on;

@@ -56,8 +56,6 @@ import { isBlankText, trimTrailingLineEnding, type LineEnding } from '../../../c
 import type { PresentationMode } from '../../../presentation-mode';
 import { tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
 import type { CommandRun, KindCommandTarget } from '../../../schema/block-commands';
-import type { EditorContext } from '../../../schema/plugin-install';
-import { componentPluginEditor, componentPluginOptions } from '../../../schema/block-kind-plugin';
 import { createTextBatch } from '../../../editor-actions/commit/text-batch';
 import type { Draft } from '../../../schema/drafts';
 import type { CodePainter } from '../../../schema/code-highlighter';
@@ -170,13 +168,6 @@ export interface EditableLeaf {
 	 *  that emits its own colours rather than by CSS. */
 	getTheme(): string;
 
-	/** This editor's options for the plugin owning this kind, so two editors can configure one
-	 *  kind differently; the plugin's `defaults` when no editor is mounted. */
-	getOptions<Options>(): Options;
-	/** This editor's context for the plugin that owns this block's kind; undefined in a bare
-	 *  harness. Its `computeInlineContent` reads the inline syntax this editor draws. */
-	getEditor(): EditorContext | undefined;
-
 	/** Mount/focus the source with the caret at `offset` (plain mode: focus only). */
 	reveal(offset?: number): Promise<void>;
 	/** Commit edited source as one undo entry, fire and forget; the parse decides update / kind
@@ -212,17 +203,11 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 		getBlockElByPath,
 		getEditorRoot,
 		reading,
-		commands,
 		activePlugins
 	} = wiring.deps;
-	const { pluginEditor } = commands;
 	const { inlineMenuCombobox, drafts, presses } = wiring.services;
 	const { theme: getTheme } = wiring.policies;
 	const getPresentationMode = reading.mode;
-	const getEditor = (): EditorContext | undefined =>
-		componentPluginEditor(pluginEditor, deps.getNode().kind);
-	const getOptions = <Options>(): Options =>
-		componentPluginOptions(pluginEditor, deps.getNode().kind) as Options;
 	const isReading = () => getPresentationMode() === 'reading';
 
 	let pendingCursor: number | null = null;
@@ -914,8 +899,6 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 
 		getPresentationMode,
 		getTheme,
-		getOptions,
-		getEditor,
 
 		reveal: (offset = 0) => {
 			if (mode !== 'render-primary') return Promise.resolve(surface.focus(offset));

@@ -2,10 +2,10 @@
 // The facts the container maker derives against a bundled container's hand registration: a twin
 // built with `container` reads the same cut, copy and paste facts and the same Backspace, gap and
 // drag answers, so L8's rewrite of each package onto the maker keeps them.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
 import { QUOTE_LINES } from '#lib/core/parsers/blockquote.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { blockFacts } from '#lib/schema/block-facts.js';
 import { tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { unwrapRoleOf } from '#lib/schema/reserved-chrome.js';

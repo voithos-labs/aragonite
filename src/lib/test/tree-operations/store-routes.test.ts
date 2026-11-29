@@ -20,7 +20,7 @@ import { createInlineRangeCommit } from '#lib/editor-actions/inline-range-commit
 import { tableCellPasteSurface } from '#lib/components/blocks/table/table-cell-paste.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { registerBlockListState } from '#lib/block-lists/state-registry.js';
 import { allowDevWarns } from '../support/warn-gate';
 import {
@@ -392,7 +392,7 @@ async function dragXAway(place: Place, inCell: boolean): Promise<string> {
 		controller,
 		coordinator: createPasteCoordinator(harness.deps, controller),
 		reading: LIVE,
-		activePlugins: everyInstalledPlugin,
+		activePlugins: noPlugins,
 		events: harness.events,
 		setDropCaret: () => {},
 		isReadOnly: () => false
@@ -416,7 +416,7 @@ async function dropCopy(place: Place, offset: number, text: string): Promise<str
 		controller,
 		coordinator: createPasteCoordinator(harness.deps, controller),
 		reading: LIVE,
-		activePlugins: everyInstalledPlugin,
+		activePlugins: noPlugins,
 		events: harness.events,
 		setDropCaret: () => {},
 		isReadOnly: () => false

@@ -21,7 +21,7 @@ import type { Commit } from './widget-selected-fixture';
 import { fixtureReading, topLevelStore } from '../../harness/fixture-grammar';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { stubCaretMemory } from '#lib/testing/headless-actions.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { createInsertionRecords } from '#lib/caret/next-insertion.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 
@@ -108,7 +108,7 @@ function harness(source: string, sourceStart: number, options: HarnessOptions = 
 		},
 		pasteCoordinator: trap,
 		getDoc: () => doc,
-		activePlugins: everyInstalledPlugin,
+		activePlugins: noPlugins,
 		setPendingCursor: () => {},
 		isReadOnly: () => options.readOnly === true,
 		foldRevealBeforeMutation: () => null,
@@ -288,7 +288,7 @@ function foldSettleHarness() {
 		blockEdit: { updateBlockContent: recordingWrite(() => order.push('seam-commit')) },
 		pasteCoordinator: {},
 		getDoc: () => doc,
-		activePlugins: everyInstalledPlugin,
+		activePlugins: noPlugins,
 		setPendingCursor: () => {},
 		isReadOnly: () => false,
 		foldRevealBeforeMutation: () => ({

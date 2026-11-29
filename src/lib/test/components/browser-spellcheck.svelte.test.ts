@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // Whether the browser's own spell checker runs on the editor's prose: the host's `spellcheck`
 // prop, turned off on its own wherever a running plugin checks spelling itself.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,

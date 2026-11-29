@@ -4,9 +4,9 @@
 // blocks a write changed, `update` runs when an answer that says something comes, goes, changes or
 // moves, and the answers it's handed equal asking every block again after every kind of write.
 // Miss-analysis: a new home; a drawing that read the document walked it on every key instead.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { flushSync } from 'svelte';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import { container } from '#lib/components/block-makers/container.js';
 import type { Block } from '#lib/schema/doc-view.js';

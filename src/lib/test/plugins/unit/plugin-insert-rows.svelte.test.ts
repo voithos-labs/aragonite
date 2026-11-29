@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// A plugin value's insert rows in a mounted editor: one list for the host, the plugin's own editor
-// and a `setup` plugin's context, listed only where the plugin is on.
+// A plugin value's insert rows in a mounted editor: one list for the host and the plugin's own
+// editor, listed only where the plugin is on.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { definePlugin, type EditorContext } from '#lib/schema/plugin-install.js';
 import type { InsertRow } from '#lib/schema/insert-catalogue.js';
 import type { Editor, PluginError } from '#lib/schema/plugin-unit.js';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
@@ -35,25 +35,17 @@ function rowsPlugin(name: string, inserts: InsertRow[]) {
 	return { plugin, editors };
 }
 
-// A `setup` plugin reading the list through its old context, as the slash list does.
-const contexts: EditorContext[] = [];
-const reader = definePlugin({
-	name: 'row-reader',
-	setup: (ctx) => ctx.onEditor((editor) => void contexts.push(editor))
-});
-
 const ids = (rows: readonly InsertRow[]) => rows.map((row) => row.id);
 
 describe("a plugin value's insert rows", () => {
 	it('list after the built-ins as plugin/id, the same for every reader', async () => {
 		const callouts = rowsPlugin('callouts', [callout]);
-		const m = mountEditor({ source: 'text\n', plugins: [reader, callouts.plugin] });
+		const m = mountEditor({ source: 'text\n', plugins: [callouts.plugin] });
 		await m.settle();
 
 		const listed = [...BUILT_IN, 'callouts/callout'];
 		expect(ids(m.instance.inserts)).toEqual(listed);
 		expect(ids(callouts.editors[0].inserts)).toEqual(listed);
-		expect(ids(contexts.at(-1)!.insertCatalogue)).toEqual(listed);
 		expect(m.instance.inserts.at(-1)).toMatchObject({ label: 'Callout', insert: ':::note\n:::\n' });
 	});
 

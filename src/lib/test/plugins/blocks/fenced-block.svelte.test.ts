@@ -2,8 +2,8 @@
 // A plugin's `fencedBlock`: a code fence with its info string, or its own opening and closing lines,
 // read by the editors that run the plugin; a written body line never closes it early, and a
 // completion that wouldn't read back as it is refused.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { fencedBlock } from '#lib/components/block-makers/fenced-block.js';
 import type { FencedBlockSpec } from '#lib/schema/block-shapes.js';
 import {

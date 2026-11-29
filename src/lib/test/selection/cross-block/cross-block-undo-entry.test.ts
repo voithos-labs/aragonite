@@ -14,7 +14,7 @@ import { makeKeydownEnv, press } from './keydown-env';
 import { settleEditor } from '../../harness/settle';
 import { makeSurface } from '../../harness/editable-surface';
 import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 
 const SOURCE = 'alpha\n\nbeta\n\ngamma\n';
 const ANCHOR: SelectionPoint = { path: [0], offset: 2 };
@@ -95,7 +95,7 @@ describe('a cross-block gesture is one undo entry holding the state before it', 
 					events: env.events,
 					reading: env.deps.reading,
 					pasteCoordinator: createPasteCoordinator(env.deps, env.controller),
-					activePlugins: everyInstalledPlugin
+					activePlugins: noPlugins
 				}
 			});
 			surface.onCompositionStart();

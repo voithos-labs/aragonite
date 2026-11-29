@@ -1,17 +1,16 @@
 // @vitest-environment jsdom
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { registerBuiltInDescriptors } from '#lib/schema/built-in-descriptors.js';
 import { collectReservedChords } from '#lib/schema/reserved-chords.js';
 import { normalizeKeybindingOverrides } from '#lib/schema/keybinding-overrides.js';
 import { command } from '#lib/schema/plugin-command.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { valueActivation } from '../harness/value-activation';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 
 registerBuiltInDescriptors();
 
-const chords = (searchBar = true) =>
-	collectReservedChords({ searchBar, activation: everyInstalledPlugin });
+const chords = (searchBar = true) => collectReservedChords({ searchBar, activation: noPlugins });
 
 describe('collectReservedChords: sources', () => {
 	it('unions the kind keymaps and the editor-global keymap', () => {
@@ -71,7 +70,7 @@ describe('collectReservedChords: per-instance overrides', () => {
 	const withOverrides = (overrides: Parameters<typeof normalizeKeybindingOverrides>[0]) =>
 		collectReservedChords({
 			searchBar: true,
-			activation: everyInstalledPlugin,
+			activation: noPlugins,
 			keybindings: normalizeKeybindingOverrides(overrides)
 		});
 

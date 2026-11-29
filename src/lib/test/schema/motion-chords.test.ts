@@ -1,5 +1,6 @@
 // Miss-analysis: the table cell's column chords took Option+Arrow, a Mac's word key, and no test
 // read a keymap against the caret keys of the platform it runs on; only a macOS run saw the cell.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	resolveBinding,
@@ -8,10 +9,9 @@ import {
 	pluginGlobalBinding
 } from '#lib/schema/commands.js';
 import { command } from '#lib/schema/plugin-command.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import { valueActivation } from '../harness/value-activation';
 import { normalizeKeybindingOverrides } from '#lib/schema/keybinding-overrides.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 
 /** The platform the editor reads its conventions off, a Mac's for the rest of the test. */
@@ -22,12 +22,8 @@ afterEach(() => {
 });
 
 const resolve = (chord: string, keybindings?: Parameters<typeof normalizeKeybindingOverrides>[0]) =>
-	resolveBinding(
-		chord,
-		'tableCell',
-		normalizeKeybindingOverrides(keybindings),
-		everyInstalledPlugin
-	)?.command ?? null;
+	resolveBinding(chord, 'tableCell', normalizeKeybindingOverrides(keybindings), noPlugins)
+		?.command ?? null;
 
 describe('the editor’s and plugins’ chords yield to the platform’s caret keys', () => {
 	it('on a Mac, the cell’s Option+Arrow column chords yield to the word key', () => {
@@ -50,7 +46,7 @@ describe('the editor’s and plugins’ chords yield to the platform’s caret k
 		const own = [{ chord: 'Alt+ArrowRight', command: 'table.moveColumnRight' as const }];
 		expect(resolve('Alt+ArrowRight', own)).toBe('table.moveColumnRight');
 		const home = normalizeKeybindingOverrides([{ chord: 'Home', command: 'history.undo' }]);
-		expect(resolveGlobalBinding('Home', home, everyInstalledPlugin)?.command).toBe('history.undo');
+		expect(resolveGlobalBinding('Home', home, noPlugins)?.command).toBe('history.undo');
 		expect(takeDevWarns()).toEqual([]);
 	});
 

@@ -14,7 +14,7 @@ import {
 	type MenuPick,
 	type MenuRow
 } from '#lib/plugin.js';
-import type { EditorPlugin } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-install.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -86,11 +86,11 @@ const picker = definePlugin({
 			})
 		]
 	})
-}) as unknown as EditorPlugin;
+});
 
-const REWRITERS: [string, EditorPlugin[]][] = [
-	['a rewrite by type', [byType as unknown as EditorPlugin]],
-	['a whole-paste rewrite', [whole as unknown as EditorPlugin]]
+const REWRITERS: [string, PluginsProp][] = [
+	['a rewrite by type', [byType]],
+	['a whole-paste rewrite', [whole]]
 ];
 
 const focused = () => (document.activeElement as HTMLElement | null) ?? document.body;
@@ -170,7 +170,7 @@ const PLACES = ['after text', 'on an empty line'] as const;
 
 /** What `insert` lands with `plugins` listed: the bytes, the caret, and the bytes after a typed `x`. */
 async function landed(
-	plugins: EditorPlugin[],
+	plugins: PluginsProp,
 	place: (typeof PLACES)[number],
 	insert: Insert,
 	markdown: string

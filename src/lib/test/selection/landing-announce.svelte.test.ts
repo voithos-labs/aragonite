@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // Miss-analysis: every selection-channel test moved a state field; a plain caret move moves none.
+import { definePlugin } from '#lib/plugin.js';
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import {
 	installLayoutStubs,
@@ -9,7 +10,6 @@ import {
 import type { MountedEditor } from '#lib/test/harness/mount-editor.svelte.js';
 import type { EditorSelection } from '../../selection/primitives';
 import { caretAt } from '#lib/test/harness/editor-selection.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import { fencedBlock } from '#lib/components/block-makers/fenced-block.js';
 

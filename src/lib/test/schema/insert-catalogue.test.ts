@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { insertRows, rowMarkdown } from '#lib/schema/insert-catalogue.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 
-const everyone = everyInstalledPlugin;
+const everyone = noPlugins;
 const ids = () => insertRows(everyone).map((e) => e.id);
 
 const BUILT_IN_IDS = ['bullet', 'numbered', 'todo', 'quote', 'divider', 'code', 'table'];

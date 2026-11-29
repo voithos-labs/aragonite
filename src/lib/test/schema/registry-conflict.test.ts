@@ -10,7 +10,7 @@ import {
 import type { BlockOpener } from '#lib/schema/block-openers.js';
 import { getCommand } from '#lib/schema/commands.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { testView } from '#lib/test/harness/test-view.js';
 
 const minimal = {
@@ -43,11 +43,11 @@ describe('__resetSchemaRegistriesForTests', () => {
 		__resetSchemaRegistriesForTests();
 
 		expect(tryGetBlockKindDescriptor(kind)).toBeUndefined();
-		expect(blockViewFor(kind, everyInstalledPlugin)).toBeUndefined();
+		expect(blockViewFor(kind, noPlugins)).toBeUndefined();
 		expect(openerRecords().some((o) => o.key === kind)).toBe(false);
 
 		expect(getBlockKindDescriptor('paragraph')).toBeDefined();
-		expect(getCommand('history.undo', everyInstalledPlugin)).toBeDefined();
+		expect(getCommand('history.undo', noPlugins)).toBeDefined();
 
 		// Declared-kind set cleared, so the name is re-declarable.
 		expect(() => declarePluginKind('ephemeral-kind')).not.toThrow();

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
-import { declarePluginKind, declaredPluginKind } from '#lib/schema/plugin-kind.js';
+import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
 	registerBlockKind,
 	augmentBlockKind,
@@ -9,7 +9,6 @@ import {
 	FIXED_AT_REGISTRATION,
 	type BlockKindAugmentation
 } from '#lib/schema/block-kind-descriptor.js';
-import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
 import { testView } from '#lib/test/harness/test-view.js';
 
 const minimal = {
@@ -132,63 +131,6 @@ describe('fields fixed at registration refuse every augment', () => {
 });
 
 describe('augmentBlockKind ownership gate', () => {
-	// Owner is recorded only while a plugin's setup runs (declarePluginKind reads
-	// currentInstallingPlugin), so ownership scenarios drive through installPlugins.
-	it("rejects a plugin augmenting another plugin's kind, naming both", () => {
-		installPlugins([
-			definePlugin({
-				name: 'owner-plugin',
-				setup() {
-					registerBlockKind(declarePluginKind('ownedKind'), minimal);
-				}
-			})
-		]);
-
-		expect(() =>
-			installPlugins([
-				definePlugin({
-					name: 'intruder-plugin',
-					setup() {
-						augmentBlockKind(declaredPluginKind('ownedKind'), { renderImagesAsWidgets: true });
-					}
-				})
-			])
-		).toThrow(/owner-plugin[\s\S]*intruder-plugin|intruder-plugin[\s\S]*owner-plugin/);
-	});
-
-	it('allows a plugin to augment its own kind from its setup', () => {
-		installPlugins([
-			definePlugin({
-				name: 'self-plugin',
-				setup() {
-					const kind = declarePluginKind('selfOwnedKind');
-					registerBlockKind(kind, minimal);
-					augmentBlockKind(kind, { renderImagesAsWidgets: true });
-				}
-			})
-		]);
-		expect(
-			tryGetBlockKindDescriptor(declaredPluginKind('selfOwnedKind'))?.renderImagesAsWidgets
-		).toBe(true);
-	});
-
-	it('rejects a top-level augment of an owned kind after install (only its plugin may)', () => {
-		installPlugins([
-			definePlugin({
-				name: 'owner-plugin',
-				setup() {
-					registerBlockKind(declarePluginKind('ownedKind'), minimal);
-				}
-			})
-		]);
-
-		// No install is active here (currentInstallingPlugin() is null), so this is a consumer or
-		// harness augmenting a plugin-owned kind, and that is still a silent override.
-		expect(() =>
-			augmentBlockKind(declaredPluginKind('ownedKind'), { renderImagesAsWidgets: true })
-		).toThrow(/only plugin 'owner-plugin'/);
-	});
-
 	it('leaves an ownerless (harness-declared) kind open to augmentation', () => {
 		// Declared outside any install → no recorded owner → the test/harness path stays open.
 		const kind = declarePluginKind('ownerlessKind');

@@ -544,7 +544,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 			if (disposed) {
 				throw new Error(
 					`inlineMenus.addSource: this editor is gone, so source '${source.name}' would ` +
-						`never open; add it from an onEditor callback and dispose it when that returns`
+						`never open; add it while the editor is mounted and dispose it when it unmounts`
 				);
 			}
 			if (sources.has(source.name)) {

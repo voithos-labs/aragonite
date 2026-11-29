@@ -65,8 +65,8 @@ export interface InlineWidgetComponentProps {
 	/** `EditorRects.navigateTo`: mount, scroll to and put the caret at a raw offset in a block
 	 *  path. Resolves false where it can't land, so a widget never needs a fallback. */
 	navigateTo: (path: number[], offset?: number) => Promise<boolean>;
-	/** `EditorContext.computeInlineContent` for the widget's editor: it parses as that editor draws,
-	 *  and it's a new function whenever the document's definitions change. */
+	/** An inline parse as the widget's editor draws, a new function whenever the document's
+	 *  definitions change. */
 	computeInlineContent: (node: NodeView) => InlineNode[];
 	/** Whether a click is this widget's to act on: false unless the kind claims the activation
 	 *  click, then the host's gesture in the mode in force. The editor shows no source for these. */

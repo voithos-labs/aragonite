@@ -18,8 +18,7 @@
 		type DocumentGetter,
 		type EditorDoc,
 		type EditorPolicies,
-		type EditorServices,
-		type PluginEditorLookup
+		type EditorServices
 	} from '../editor-keys';
 	import type { ResolveImageUrl, ResolveLinkUrl } from '../host-hooks';
 	import { createCaretMemory } from '../caret/caret-memory';
@@ -150,12 +149,7 @@
 		type CommandErrorSink
 	} from '../schema/block-commands';
 	import type { AnyCommandId } from '../schema/command-id';
-	import {
-		installPlugins,
-		normalizePluginEntries,
-		runningNames,
-		type PluginsProp
-	} from '../schema/plugin-install';
+	import type { PluginsProp } from '../schema/plugin-install';
 	import { createEditorActivation } from '../schema/plugin-activation';
 	import { createEditorContributions, type PlacingBlocks } from '../schema/editor-contributions';
 	import { drawnControlsOf } from '../schema/drawing';
@@ -273,10 +267,9 @@
 		}
 	}
 
-	// Installed before the first parse of `source`; `use` changes them, a new prop value doesn't.
+	// Read before the first parse of `source`; `use` changes them, a new prop value doesn't.
 	// svelte-ignore state_referenced_locally
-	let pluginEntries = plugins?.length ? normalizePluginEntries(plugins) : undefined;
-	if (pluginEntries) installPlugins(pluginEntries.plugins);
+	let pluginEntries: PluginsProp = plugins ?? [];
 	// Commands reach their plugin's scoped editor, which exists once the plugin contexts below do.
 	// Shut while the editor asks a plugin for an answer mid-gesture: every call that writes is refused.
 	const asking = createPluginAsking();
@@ -304,7 +297,7 @@
 	});
 	const installList = (values: PluginList, previous?: readonly InstalledPlugin[]) =>
 		contributions.read(installPluginList(values, reportPluginError, previous));
-	const firstUnits = pluginEntries ? installList(pluginEntries.values) : [];
+	const firstUnits = installList(pluginEntries);
 	let units = $state.raw<readonly InstalledPlugin[]>(firstUnits);
 	// The block types and inline constructs a list's plugins contribute, held until it stops running.
 	const installOwn = (kept: readonly InstalledPlugin[]) =>
@@ -312,9 +305,9 @@
 	let ownBlocks = installOwn(firstUnits);
 	onDestroy(() => ownBlocks.release());
 
-	// The editor runs exactly the plugins it lists; with no `plugins` prop, every installed one.
-	const listedNames = () => (pluginEntries ? runningNames(pluginEntries, units) : null);
-	const activePlugins = createEditorActivation(listedNames(), contributions);
+	// The editor runs exactly the plugins it lists, with any one of them needs ahead of it.
+	const runningNames = (kept: readonly InstalledPlugin[]) => kept.map((unit) => unit.name);
+	const activePlugins = createEditorActivation(runningNames(firstUnits), contributions);
 	let pluginNames = $state<readonly string[]>(activePlugins.names);
 
 	// The one place the prose surfaces' `spellcheck` attribute is decided: the host's prop, off
@@ -940,20 +933,11 @@
 		editorId,
 		// Plugin code runs from the first flush on, once the root is bound.
 		element: () => rootElement,
-		getDoc,
 		events,
-		optionsFor: (name) => pluginEntries?.optionsByName.get(name),
-		decorations,
-		rects,
-		inlineMenus,
-		getDocumentGeneration: documentSwap.generation,
-		// The one place the mode enters command dispatch, read back through `pluginEditor`.
 		getPresentationMode: reading.mode,
 		getTheme: () => theme,
-		activationClick,
 		activation: activePlugins,
 		// Called at use, never here: these read state declared further down this component.
-		insertMarkdown: (md, options) => insertMarkdown(md, options),
 		runCommand: (command, arg) => run(command, arg),
 		canRunCommand: (command, arg) => can(command, arg),
 		claims: (event) => claimsChord(event),
@@ -967,14 +951,11 @@
 		blockAt: (at) => blockAt(at),
 		repaint: (plugin, blocks) => repaintPlugin(plugin, blocks),
 		edit: (plugin) => drafts.edit(plugin),
-		reading,
 		units: () => units,
 		pluginNames: () => pluginNames,
 		report: reportPluginError
 	});
 
-	// One lookup for every dispatch level, so block, cross-block and root route plugins alike.
-	const pluginEditorLookup: PluginEditorLookup = (name) => pluginContexts.get(name);
 	const commandErrorSink: CommandErrorSink = (report) => emitCommandError(events, report);
 
 	// onMount, not $effect: plugin callbacks read reactive state, and an effect would tear
@@ -1084,7 +1065,6 @@
 	// mode, overrides, range handling and error channel.
 	const commands: CommandDispatchContext = {
 		history,
-		pluginEditor: pluginEditorLookup,
 		activation: activePlugins,
 		getPresentationMode: reading.mode,
 		ownsRange: () => selectionState.ownsRange,
@@ -1558,7 +1538,6 @@
 		piecesVersion,
 		reading,
 		bytes,
-		pluginEditor: pluginEditorLookup,
 		scopedEditor: (name: string) => pluginContexts.editor(name),
 		lifetime: lifetimeController.signal,
 		editorRoot: () => editorEl ?? null,
@@ -1891,21 +1870,20 @@
 	/** Installs `entries` (its block types go to `held`), detaches what leaves `was` into `detached`,
 	 *  runs the new list, reads the document again and attaches what joins; the first failure. */
 	function changeList(
-		entries: NonNullable<typeof pluginEntries>,
+		entries: PluginsProp,
 		was: RunningList,
 		detached: string[],
 		held: (blocks: typeof ownBlocks) => void
 	): UseFailure | null {
-		const kept = installList(entries.values, was.units);
+		const kept = installList(entries, was.units);
 		// Both lists' block types are held until the call lands, so one in both keeps its facts.
 		const blocks = installOwn(kept);
 		held(blocks);
-		const names = runningNames(entries, kept);
-		// A plugin listed again with other options starts over on them, whichever shape it has.
+		const names = runningNames(kept);
+		// A plugin listed again with other options starts over on them.
 		const replaced = (name: string) =>
 			was.units.find((u) => u.name === name)?.contribution !==
-				kept.find((u) => u.name === name)?.contribution ||
-			was.entries?.optionsByName.get(name) !== entries.optionsByName.get(name);
+			kept.find((u) => u.name === name)?.contribution;
 		const leaving = was.names.filter((name) => !names.includes(name) || replaced(name));
 		const joining = names.filter((name) => !was.names.includes(name) || replaced(name));
 		// Before the new list runs: a plugin cleans up still turned on, so what it writes lands.
@@ -1934,7 +1912,6 @@
 		}
 		// Before the list changes: the re-read below is a write, refused inside another.
 		if (!startsAlone({ starts, events })) return;
-		// Read before installing: with no list, the names are whatever the page has installed.
 		const was: RunningList = {
 			entries: pluginEntries,
 			units,
@@ -1942,9 +1919,7 @@
 			names: activePlugins.names
 		};
 		const tree = doc;
-		const entries = normalizePluginEntries(next);
-		// Page-wide and before this editor changes, so a `setup` that throws leaves it as it ran.
-		installPlugins(entries.plugins);
+		const entries = next;
 		let failure = null as UseFailure | null;
 		const waiting: UseFailure[] = [];
 		// One selection change for the whole call, announced once the list is settled.

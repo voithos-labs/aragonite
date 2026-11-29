@@ -9,7 +9,7 @@ import { isBuiltinInlineKind, type AnyInlineKind, type InlineNode } from '../cor
 import type { ContentRange } from '../core/inline';
 import type { AnyCommandId } from './command-id';
 import { isBuiltinCommandId } from './commands';
-import { everyInstalledPlugin } from './plugin-activation';
+import { noPlugins } from './plugin-activation';
 import { createInlineKindRegistry } from './plugin-kind';
 import { enrollTestReset } from './registry-reset';
 import { devChecksOn, devWarn } from '@voithos-labs/aragonite/dev-checks';
@@ -80,8 +80,7 @@ const policies = createInlineKindRegistry<InlineConstructPolicy>({
 	label: 'registerInlineConstructPolicy',
 	isBuiltin: isBuiltinInlineKind
 });
-const policyOf = (kind: AnyInlineKind) =>
-	held.get(kind)?.policy ?? policies.get(kind, everyInstalledPlugin);
+const policyOf = (kind: AnyInlineKind) => held.get(kind)?.policy ?? policies.get(kind, noPlugins);
 
 // A plugin mark's row, page-wide by its qualified name while any editor runs it, so every reader
 // that takes a kind answers for it.
@@ -130,7 +129,7 @@ export const isHeldInlineKind = (kind: AnyInlineKind): boolean => held.has(kind)
 
 /** Every row: the registered ones, then the held marks'. */
 function allPolicies(): [AnyInlineKind, InlineConstructPolicy][] {
-	const rows = policies.entries(everyInstalledPlugin);
+	const rows = policies.entries(noPlugins);
 	return held.size === 0
 		? rows
 		: [

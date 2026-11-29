@@ -3,12 +3,7 @@
 // case, so failures come back as plain `Error`s.
 
 import { createEditorActivation } from './schema/plugin-activation';
-import {
-	installPlugins,
-	normalizePluginEntries,
-	runningNames,
-	type PluginsProp
-} from './schema/plugin-install';
+import type { PluginsProp } from './schema/plugin-install';
 import { pluginCheckContext } from './testing/check-context';
 import { heardOutside, pasted } from './testing/rewrite-check';
 
@@ -40,17 +35,14 @@ export { tabOrder } from './testing/reading-tab-order';
 
 /**
  * `text` as an editor listing `plugins` rewrites a paste from the clipboard that reads as blocks:
- * the whole-paste rewrites, then those by type; undefined lists every installed `setup` plugin. It
- * answers for that paste alone: plain text and the editor's own copy are never rewritten. A listed
- * `setup` plugin is installed in the process, as an editor's `plugins` prop installs it.
+ * the whole-paste rewrites, then those by type. It answers for that paste alone: plain text and
+ * the editor's own copy are never rewritten.
  */
 export function rewritePaste(text: string, plugins: PluginsProp | undefined): string {
-	const entries = plugins?.length ? normalizePluginEntries(plugins) : undefined;
-	if (entries) installPlugins(entries.plugins);
-	const run = pluginCheckContext(entries?.values ?? [], heardOutside);
+	const run = pluginCheckContext(plugins ?? [], heardOutside);
 	try {
 		run.stage(text);
-		const names = entries ? runningNames(entries, run.units) : null;
+		const names = run.units.map((unit) => unit.name);
 		const activation = createEditorActivation(names, run.contributions);
 		return pasted(run.readingWith(activation), activation, text);
 	} finally {

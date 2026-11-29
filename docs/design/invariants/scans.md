@@ -140,7 +140,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.151 | One click-side check, called from the click entry both prose blocks share | L |
 | G4.152 | Every rendered link has an Edit link target, and only the root click follows one | T·L |
 | G4.155 | A composition event goes to one of the two composition hosts, which keep it in the one tracker | L |
-| G4.157 | Every block kind a bundled plugin installs has an insert entry, or says why it has none | harness |
+| G4.157 | Every block type a bundled plugin lists inserts from its row, which parses back to it | harness |
 | G4.159 | An emptied quote, list item or bundled strip container keeps bytes that reload as it | harness |
 | G4.163 | A mark's own handlers are called only by the hover lifecycle, activation and the click | L |
 | G4.165 | A write that moves text without resizing its block reports it, so its overlays measure | L |
@@ -266,7 +266,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.389 | Every caret the editor writes says whether it arrives, steps or puts back a byte | L |
 | G4.396 | A `:::` container name is read in one file | L |
 | G4.397 | A fenced shape's lines are paired in one file | L |
-| G4.407 | The repo's pages and examples list plugin values, save the `setup` plugins held by name | L |
+| G4.407 | _Retired_: `setup` plugins are gone, so no page or example can define one | none |
 | G4.413 | Every parse in the testing folder names its grammar | L |
 | G4.417 | A host that lists no `directives` ships none of the directive grammar | harness |
 
@@ -533,7 +533,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.155 · One composition tracker.** `browser/composition.ts :: createCompositionTracker` holds the composition in progress and ends one the browser dropped at any key or input in the editor. A file wiring `compositionstart` or `compositionend` hands it to a host (the editable surface, the caret host), both open, adopt and end through the tracker (a range claims a start, so the block its removal leaves the caret in adopts the runs), and no file keeps a composing flag of its own. `lint/composition-holders.test.ts`.
 
-**G4.157 · Every bundled block kind can be inserted.** `test/plugins/insertable-kinds.test.ts` installs every plugin package under `packages/` from its zero-argument factory and reads the kinds they register: each one is in the tree some insert entry's Markdown parses to (a title row comes with its container), or is listed with why no entry makes it. A listed kind that's gone or has gained an entry fails too.
+**G4.157 · Every bundled block type can be inserted.** A block type's `insert` is a row or a reason, so the type itself holds the "or says why" half. `test/plugins/insertable-kinds.test.ts` reads every plugin package under `packages/`: each type's row parses, in an editor listing its plugin, to a tree holding the type.
 
 **G4.159 · An emptied container keeps its opening line.** Each container kind (bullet, ordered and task item, quote, nested pairs of them, footnote definition, alert, admonition) has its last text deleted at the very end of the document, through the text write and through the ancestry rebuild, and the bytes must reload as the empty container the editor still shows: `- `, `>`, `[^1]: `. `test/schema/emptied-body-bytes.test.ts`.
 
@@ -779,7 +779,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.397 · A fenced shape is paired in one file.** A fixed fence and a fenced container find their closing line in `schema/fence-shape.ts`, which counts depth and skips a code fence in a body there, so the reader and the escape a write runs can't disagree. No other file but the code fence's own parser looks for a code fence's closer to pair lines past it. `lint/fenced-pairing-home.test.ts`.
 
-**G4.407 · Setup plugins, held by name.** The repo's pages and examples list plugin values. The one file left defining `setup` plugins holds the probes that make a built-in's rebuild throw or leave a kind with no view, which test a published `setup` surface the old API's removal takes with it. A new one fails the scan. `lint/setup-plugins-held.test.ts`.
+**G4.407 · Retired.** The last `setup` plugins, the harness probes, became plain registrations when `definePlugin({ setup })` and `installPlugins` went; the public `definePlugin` takes a value's spec alone.
 
 **G4.416 · A block type's key over a range has one claim.** Over a range across blocks, a key a covered block's plugin type binds per block runs from the range's own handler (`selection/cross-block/keydown.ts :: readRangeKeyRole`), which claims it before any await, wherever it landed. The scan holds `runEach` to that file, so the cover can't move back behind a container's chords. `lint/file-rules.test.ts`.
 

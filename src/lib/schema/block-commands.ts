@@ -152,7 +152,6 @@ export interface BlockMover {
  *  every dispatch site shares one history, one set of overrides and one error channel. */
 export interface CommandDispatchContext extends CommandGates {
 	history: GlobalCommandContext['history'];
-	pluginEditor: GlobalCommandContext['pluginEditor'];
 	keybindingOverrides(): KeybindingOverrideMap | undefined;
 	onCommandError: CommandErrorSink;
 	/** Runs `block.moveUp` and `block.moveDown` for every block, against the target's path. */

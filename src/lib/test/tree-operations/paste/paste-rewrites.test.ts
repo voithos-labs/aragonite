@@ -7,7 +7,7 @@ import { rewrittenPaste } from '#lib/tree-operations/paste/paste-rewrites.js';
 import { readBlocks } from '#lib/core/parser.js';
 import { rangeHost } from '#lib/range-edit/host.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
-import { everyInstalledPlugin, type PluginActivation } from '#lib/schema/plugin-activation.js';
+import { noPlugins, type PluginActivation } from '#lib/schema/plugin-activation.js';
 import type { NodeView } from '#lib/core/node-views.js';
 
 const reading = fixtureReading();
@@ -35,7 +35,7 @@ function listing(...rewrites: [kind: string, into: (node: NodeView) => string | 
 		answer
 	};
 	return {
-		activation: { ...everyInstalledPlugin, contributions } as unknown as PluginActivation,
+		activation: { ...noPlugins, contributions } as unknown as PluginActivation,
 		answer
 	};
 }

@@ -4,7 +4,7 @@
 // module-scope call the way an app's dev server runs it.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { configureEditorEnv } from '#lib/testing.js';
-import { definePlugin, installPlugins, registerAsCore } from '#lib/schema/plugin-install.js';
+import { registerAsCore } from '#lib/schema/plugin-install.js';
 import { createPluginRegistry } from '#lib/schema/plugin-registry.js';
 import { registerBlockCompleter } from '#lib/schema/block-completions.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
@@ -27,9 +27,9 @@ const complete = (kind: string) => registerBlockCompleter(kind as PluginBlockKin
 describe('a registration outside a plugin setup', () => {
 	beforeEach(asDevServer);
 
-	it('throws in dev, naming definePlugin and the test-runner switch', () => {
+	it('throws in dev, naming the plugins prop and the test-runner switch', () => {
 		expect(() => complete('bare')).toThrow(
-			/registerBlockCompleter: called outside a plugin's setup.*definePlugin.*configureEditorEnv\(\{ isTest: true \}\)/
+			/registerBlockCompleter: called outside the editor's own registrations.*plugins. prop.*configureEditorEnv\(\{ isTest: true \}\)/
 		);
 		expect(() => declarePluginKind('bare-kind')).toThrow(/declarePluginKind: called outside/);
 	});
@@ -39,8 +39,7 @@ describe('a registration outside a plugin setup', () => {
 		expect(() => complete('runner')).not.toThrow();
 	});
 
-	it('passes inside a setup, and inside the editor’s own bootstraps', () => {
-		installPlugins([definePlugin({ name: 'in-setup', setup: () => complete('ok') })]);
+	it('passes inside the editor’s own bootstraps', () => {
 		expect(() => registerAsCore(() => complete('core'))).not.toThrow();
 	});
 });
@@ -58,20 +57,6 @@ describe('a duplicate on a dev server', () => {
 		expect(registry.getIgnoringActivation('core-key')).toBe(2);
 		expect(takeDevWarns().map((w) => w.tag)).toEqual(['registry']);
 	});
-
-	it('throws for a plugin entry, as production does', () => {
-		expect(() =>
-			installPlugins([
-				definePlugin({
-					name: 'twice',
-					setup() {
-						complete('dup');
-						complete('dup');
-					}
-				})
-			])
-		).toThrow(/already registered/);
-	});
 });
 
 // Miss: every duplicate row used a plugin key, so a plugin re-registering a built-in key, which the
@@ -88,17 +73,9 @@ describe('a plugin registering a built-in key on a dev server', () => {
 			view: testView()
 		});
 
-	it('throws inside a setup, and leaves the built-in in place', () => {
-		const before = getBlockKindDescriptor('paragraph');
-		expect(() => installPlugins([definePlugin({ name: 'rival', setup: paragraphRival })])).toThrow(
-			/already registered/
-		);
-		expect(getBlockKindDescriptor('paragraph')).toBe(before);
-	});
-
 	it('throws outside a setup, and leaves the built-in in place', () => {
 		const before = getBlockKindDescriptor('paragraph');
-		expect(paragraphRival).toThrow(/outside a plugin's setup/);
+		expect(paragraphRival).toThrow(/outside the editor's own registrations/);
 		expect(getBlockKindDescriptor('paragraph')).toBe(before);
 	});
 });
@@ -112,7 +89,7 @@ describe('an augment outside a plugin setup on a dev server', () => {
 		const directive = DIRECTIVE_CONTAINER;
 		const before = getBlockKindDescriptor(directive);
 		expect(() => augmentBlockKind(directive, { label: 'Rewritten' })).toThrow(
-			/augmentBlockKind: called outside a plugin's setup/
+			/augmentBlockKind: called outside the editor's own registrations/
 		);
 		expect(getBlockKindDescriptor(directive)).toBe(before);
 	});
