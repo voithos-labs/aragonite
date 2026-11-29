@@ -238,6 +238,7 @@ test.describe("a block type's key over a finger's word", () => {
 	// per-block Enter runs on the block as over a mouse's word, removing nothing.
 	test("a note's Enter over a finger's word marks the note as over a mouse's", async ({ page }) => {
 		skipUnlessSupported(page, 'touch');
+		skipUnlessSupported(page, 'doubleTap');
 		const editor = new PluginsPage(page);
 		await editor.gotoPlugins('pins');
 		const after = async (select: 'finger' | 'mouse') => {
