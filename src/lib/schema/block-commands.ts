@@ -520,14 +520,19 @@ function resolveKindChord(chord: string, target: KindCommandTarget, ctx: Command
 	return { binding, resolved: resolveBlockLocalCommand(binding.command, target, ctx.activation) };
 }
 
-/** Whether `dispatchKindCommand` would reach a handler for `chord` at `target`, short of running it. */
+/** Whether `dispatchKindCommand` would run a command for `chord` at `target`, short of running it. */
 export function kindChordRuns(
 	chord: string,
 	target: KindCommandTarget,
 	ctx: CommandDispatchContext
 ): boolean {
 	const found = resolveKindChord(chord, target, ctx);
-	return !!found && reachesHandler(found.resolved);
+	if (!found) return false;
+	const { binding, resolved } = found;
+	// A command its `when` refuses runs nothing, so the key goes on past this container.
+	if (resolved.tier === 'placed')
+		return canRunPlaced(resolved.entry, resolved.target, binding.arg, ctx.activation);
+	return reachesHandler(resolved);
 }
 
 /** Dispatch for a chord at a container, through the lookup `kindChordRuns` reads. */

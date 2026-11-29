@@ -185,6 +185,28 @@ describe('a placed command run from the caret', () => {
 		allowed = true;
 		expect(editor.instance.can(cycle)).toBe(true);
 	});
+
+	// Miss-analysis: `claims` read a container's key by its binding alone, and no row asked it of a
+	// key whose `when` refuses, which the key then leaves to the browser.
+	it("leaves a container's key unclaimed where `when` says no, as the key goes on", async () => {
+		let allowed = false;
+		const { editor, ran } = await mounted(
+			DOC,
+			makeAlerts(undefined, () => allowed)
+		);
+		const el = surfaceAt(editor, [1, 0]);
+		placeCaret(el, 2);
+		const press = () =>
+			new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...CTRL_7 });
+		expect(editor.instance.claims(press())).toBe(false);
+		const key = press();
+		el.dispatchEvent(key);
+		await editor.settle();
+		expect(key.defaultPrevented).toBe(false);
+		expect(ran).toEqual([]);
+		allowed = true;
+		expect(editor.instance.claims(press())).toBe(true);
+	});
 });
 
 // Miss-analysis: every key and menu row wrote through a draft, which finds a node by identity, so a
