@@ -19,6 +19,7 @@ const DISPATCH_SRCS = [
 // ── Forbidden-set derivation (plugin block-kind literals) ─────────────────────
 
 const PLUGIN_NAME = /\bdefinePlugin(?:<[^>]*>)?\(\s*\{\s*name:\s*(['"])([^'"]+)\1/g;
+const MAKER_CALL = /\b(?:lineBlock|fencedBlock|container)(?:<[^>]*>)?\(/g;
 const TYPE_NAME =
 	/\b(?:lineBlock|fencedBlock|container)(?:<[^>]*>)?\(\s*\{\s*name:\s*(['"])([^'"]+)\1/g;
 
@@ -68,6 +69,10 @@ describe('G4.x no plugin kind name in a core dispatch layer', () => {
 
 	it('derived a non-trivial forbidden set including the known instance', () => {
 		expect(forbidden.size).toBeGreaterThan(1);
+		// A maker call whose `name` isn't its first field would slip past the derivation.
+		const code = packages.flat().map((f) => f.code);
+		const calls = code.flatMap((c) => [...c.matchAll(MAKER_CALL)]).length;
+		expect(code.flatMap((c) => [...c.matchAll(TYPE_NAME)]).length).toBe(calls);
 		expect(forbidden.has('admonitions/alert')).toBe(true);
 		expect(forbidden.has('admonitions/admonition')).toBe(true);
 		// Built-in kinds are core's own vocabulary: never forbidden.

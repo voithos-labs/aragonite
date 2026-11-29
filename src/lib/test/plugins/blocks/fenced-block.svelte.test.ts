@@ -135,6 +135,20 @@ describe('a completion', () => {
 		expect(kindAt(m, 0)).toBe('fences/demo');
 	});
 
+	// Miss-analysis: no test parsed a fence or pressed Enter with the owning plugin left out (GH #266).
+	it('is not asked in an editor that leaves its plugin out', async () => {
+		const plugin = completing(['$$', '', '$$']);
+		const listing = mountEditor({ source: '$$\n', plugins: [plugin] });
+		const leaving = mountEditor({ source: '$$\n', plugins: [] });
+		for (const m of [listing, leaving]) {
+			await m.settle();
+			await pressKeyAt(m, [0], 2, { key: 'Enter' });
+			await m.settle();
+		}
+		expect(listing.instance.__test.readSource()).toBe('$$\n\n$$\n');
+		expect(leaving.instance.__test.readSource()).not.toContain('$$\n\n$$');
+	});
+
 	// `registerBlockCompleter` took a function of the line; a pattern taking any line is that.
 	it('reads the whole line through a pattern taking any line, and declines with null', async () => {
 		const byLine = fenced({
