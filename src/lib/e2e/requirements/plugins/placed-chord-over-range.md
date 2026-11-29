@@ -46,6 +46,12 @@ it ran nothing. The after-removal rows existed only for `registerBlockCommand`.
   removes nothing and keeps the selection (the browser's own line break never runs)
 - Enter from a paragraph into a note breaks the line at the paragraph and leaves the note's
   Enter unrun
+- `insertParagraph` and `insertLineBreak` with no key, from inside a note into the paragraph,
+  leave the bytes, the selection and the undo depth Enter and Shift+Enter leave: the note marked,
+  nothing removed (miss-analysis: the keyless rows held refused commands only, so a break with no
+  key that removed the selection before running an admitted per-block command passed)
+- `insertParagraph` with no key over a finger's word in a note marks the note as Enter does
+  (Chromium only, as the row above)
 
 ## Error cases
 

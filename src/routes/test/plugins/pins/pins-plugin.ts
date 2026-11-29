@@ -1,7 +1,8 @@
 // `@@ ` pins and `%% ` notes, one-line block types whose keys run over a selection in both ways a
 // placed command can: Mod+Shift+K on each selected pin, Mod+Shift+Enter and Enter after the
-// selection's removal where its text would land, and a note's Enter on each selected note. Each run
-// appends its mark (`!`, `#`, `=`) to its block's line, so where it ran, and how often, shows.
+// selection's removal where its text would land, and a note's Enter and Shift+Enter on each selected
+// note. Each run appends its mark (`!`, `#`, `=`, `?`) to its block's line, so where it ran, and how
+// often, shows.
 // `&& ` shut pins bind Enter, Shift+Enter and Mod+B to commands whose `when` always refuses;
 // `~~ ` plain pins bind no key.
 import { command, definePlugin, lineBlock, type Block } from '#lib/plugin.js';
@@ -45,7 +46,10 @@ const note = lineBlock({
 	sample: '%% a note',
 	insert: { none: 'a harness block type' },
 	role: 'object',
-	chords: { Enter: marking('note-enter', '!', 'eachBlock') }
+	chords: {
+		Enter: marking('note-enter', '!', 'eachBlock'),
+		'Shift+Enter': marking('note-break', '?', 'eachBlock')
+	}
 });
 
 const shut = lineBlock({

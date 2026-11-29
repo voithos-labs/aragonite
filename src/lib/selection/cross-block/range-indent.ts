@@ -20,6 +20,7 @@ import { blockNodeAt, isBlockNode, nodeAt } from '../../tree-operations/node-pri
 import { containerScopeState } from '../../tree-operations/paste/parent-scope';
 import { nestListItem, liftNestedItem } from '../../tree-operations/list/item-moves';
 import { commandForKey } from '../../schema/commands';
+import type { ChordKeys } from '../../schema/keybindings';
 import type { CommandDispatchContext } from '../../schema/block-commands';
 import {
 	rangeIndentForm,
@@ -43,7 +44,7 @@ export type RangeIndentContext = Pick<
 
 // ── Public API ─────────────────────────────────────────────────────────────
 
-export async function indentRange(ctx: RangeIndentContext, e: KeyboardEvent): Promise<void> {
+export async function indentRange(ctx: RangeIndentContext, e: ChordKeys): Promise<void> {
 	const { anchor, focus, start } = ctx.selection;
 	if (!ctx.selection.ownsRange || !anchor || !focus || !start) return;
 	if (!ctx.controller.admitsGesture('rangeIndent')) return;
@@ -83,7 +84,7 @@ export type IndentFormOf = (node: CstNode) => RangeIndentForm | null;
 
 /** {@link IndentFormOf} for one keypress, read once per kind. */
 export function indentFormsFor(
-	e: KeyboardEvent,
+	e: ChordKeys,
 	commands: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>
 ): IndentFormOf {
 	const byKind = new Map<string, RangeIndentForm | null>();

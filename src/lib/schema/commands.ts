@@ -13,7 +13,7 @@ import {
 	onBlockKindChange,
 	tryGetBlockKindDescriptor
 } from './block-kind-descriptor';
-import { eventToChord, isMotionChord, type KeyBinding } from './keybindings';
+import { eventToChord, isMotionChord, type ChordKeys, type KeyBinding } from './keybindings';
 import {
 	lookupOverride,
 	overrideDecision,
@@ -466,7 +466,7 @@ export function bindingBeneath(
  * with no block under it (a null kind) resolves at global scope.
  */
 export function commandForKey(
-	e: KeyboardEvent,
+	e: ChordKeys,
 	kind: AnyBlockKind | null,
 	ctx: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>
 ): AnyCommandId | null {
