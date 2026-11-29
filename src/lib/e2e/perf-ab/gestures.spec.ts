@@ -937,8 +937,8 @@ async function wordRow(page: Page, id: RowId) {
 	return { editor, middle, word, texts, taken, moved: texts[0].slice(...word) };
 }
 
-/** A word dragged past its own paragraph's end, or onto the next paragraph's first glyph: the two
- *  points whose offset no font metric moves. */
+/** A word dragged past its own paragraph's end, or to just before the next paragraph's first glyph:
+ *  the two points whose offset no font metric moves. */
 async function dropRow(page: Page, id: RowId, across: boolean): Promise<void> {
 	const { editor, middle, word, texts, taken, moved } = await wordRow(page, id);
 	const wanted = across ? [taken, moved + texts[1]] : [taken + moved];
@@ -948,7 +948,7 @@ async function dropRow(page: Page, id: RowId, across: boolean): Promise<void> {
 		press: async () => {
 			const from = await pointOn(page, middle, word[0] + 1);
 			const to = across
-				? await pointOn(page, middle + 1, 0)
+				? await pointOn(page, middle + 1, 0, -2)
 				: await pointOn(page, middle, texts[0].length, 4);
 			await dragSelection(page, from, to);
 		},
