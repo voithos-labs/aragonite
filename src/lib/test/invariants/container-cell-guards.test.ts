@@ -19,10 +19,11 @@ const EXCUSED = 'the kind in this suite exists only to probe the cell it asserts
 /** A strip of `%` lines, one child each, written back by `rebuildRaw`. */
 function percentStrip(
 	name: string,
-	rebuildRaw: NonNullable<ContainerDescriptorGroup['rebuildRaw']>
+	rebuildRaw: NonNullable<ContainerDescriptorGroup['rebuildRaw']>,
+	group: { lastLineChild?: () => number } = {}
 ) {
 	const line = testLeaf(`${name}-line`);
-	return testContainer(name, { contract: 'strip', rebuildRaw }, (strip) => ({
+	return testContainer(name, { contract: 'strip', rebuildRaw, ...group }, (strip) => ({
 		samples: ['%a\n%b\n'],
 		opener: {
 			priority: 45,
@@ -77,11 +78,19 @@ describe('the localIndex cell checks the kind it was given', () => {
 
 describe('the declarations cell holds an edit to the lines it changed', () => {
 	/** A strip that writes its children back, then respells `%a` once an edit has run. */
-	const respelling = (name: string, respell: boolean): PluginBlockKind =>
-		percentStrip(name, (node, changed) => {
-			node.raw = node.children!.map((child) => child.raw).join('');
-			if (changed && respell) node.raw = node.raw.replace('%a\n', '% a\n');
-		});
+	const respelling = (
+		name: string,
+		respell: boolean,
+		group?: { lastLineChild?: () => number }
+	): PluginBlockKind =>
+		percentStrip(
+			name,
+			(node, changed) => {
+				node.raw = node.children!.map((child) => child.raw).join('');
+				if (changed && respell) node.raw = node.raw.replace('%a\n', '% a\n');
+			},
+			group
+		);
 
 	it('fails a rebuild that respells a line above the edited child', () => {
 		const kind = respelling('respelling-strip', true);
@@ -96,5 +105,21 @@ describe('the declarations cell holds an edit to the lines it changed', () => {
 		expect(() =>
 			assertUntouchedLinesKept(defaultCheckContext, kind, descriptor, '%a\n%b\n')
 		).not.toThrow();
+	});
+
+	// The last child holds the strip's last line, so a rebuild writes back the ending -1 gave up.
+	it("fails a lastLineChild that answers -1 for a child's line", () => {
+		const kind = respelling('own-line-strip', false, { lastLineChild: () => -1 });
+		expect(() =>
+			checkDeclarationSanity(defaultCheckContext, kind, profileOver('%a\n%b\n'))
+		).toThrow(/answers that its own bytes hold its last line/);
+	});
+
+	// The strip declares no body wrap, yet its parse leaves a blank line against the end to the body.
+	it('fails a body wrap declaration its parse disagrees with', () => {
+		const kind = respelling('wrapless-strip', false);
+		expect(() =>
+			checkDeclarationSanity(defaultCheckContext, kind, profileOver('%a\n%b\n'))
+		).toThrow(/bodyWrap\.beforeCloserLine agrees with what its parse does/);
 	});
 });

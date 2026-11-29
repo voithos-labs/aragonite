@@ -420,13 +420,24 @@ function readRangeKeyRole(e: KeyboardEvent, reads: RangeKeyReads): RangeKeyRole 
 		if (!own || runsPerBlock(own, reads)) return 'eachBlock';
 	}
 	// A per-block command refused on every block hands the key to what it binds beneath.
-	if (bound && runsPerBlock(bound, reads)) {
+	if (bound && refusedOnEveryBlock(e, bound, reads)) {
 		const beneath = landingBeneath(bound.kind, { chord }, reads.commands);
 		if (landsAfterRemoval(bound.kind, beneath, reads)) return 'command';
 	}
 	if (bound) return null;
 	// At its keydown, since beside a widget with no text node an engine sends no `beforeinput`.
 	return typesCharacter(e) && !containerBinding(e, reads) ? 'type' : null;
+}
+
+/** Whether the key's per-block command is one `eachBlockCommands` left out, its `when` refusing
+ *  every covered block; inside one block that read asks nothing, and the block runs the key. */
+function refusedOnEveryBlock(
+	e: KeyboardEvent,
+	bound: { kind: AnyBlockKind; command: AnyCommandId },
+	reads: RangeKeyReads
+): boolean {
+	if (reads.selection.rangeInOneBlock || !runsPerBlock(bound, reads)) return false;
+	return !eachBlockCommands(e, reads).some((entry) => entry.id === bound.command);
 }
 
 /** Whether a block type's own key runs per block: a placed value command not asking for removal. */
