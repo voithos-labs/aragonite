@@ -21,6 +21,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { EditorPage } from '../editor-page';
 import { gotoReady } from '../goto-ready';
+import { dragSelection } from '../selection-drag';
 import { percentileMs } from '../tests/perf/latency-harness';
 import { generateFixture, generateTriggerDense } from '../../test/perf/fixtures/generate';
 
@@ -50,6 +51,9 @@ const ROWS = {
 	'caret-enter': { label: 'Enter at a paragraph end' },
 	'caret-paste-paragraphs': { label: 'a paste of "one\\n\\ntwo" mid-paragraph' },
 	'caret-paste-text': { label: 'a paste of "one\\ntwo" at a paragraph end' },
+	'drop-word': { label: 'a word dragged to its paragraph end', key: ['caret-paste-text'] },
+	'drop-across': { label: 'a word dragged to the next paragraph start', key: ['range-paste-line'] },
+	'cut-paste-word': { label: 'the same word cut, then pasted at its paragraph end, by keys' },
 	'blocks-letter': { label: 'a letter typed at the end of the first block' },
 	'prose-letter': { label: 'a letter typed at the end of the first block, flat prose' },
 	'list-letter': { label: 'a letter typed in the first item of a giant bullet list' },
@@ -147,47 +151,60 @@ function absent(id: RowId, reason: string): never {
 
 /* ---- The page side ---- */
 
-/** What a row watches: the top-level block count, and the raw length of `span` siblings from `path`. */
+/** What a row watches: the top-level block count, and the raw length of `span` siblings from `path`;
+ *  with `content`, their bytes too, for an edit that moves bytes and keeps the length. */
 interface Watch {
 	path: number[];
 	span?: number;
+	content?: true;
 }
 
 interface Snapshot {
 	blocks: number;
 	bytes: number;
+	text?: string;
 }
 
-type Change = Snapshot;
+type Change = Omit<Snapshot, 'text'>;
 
 type Timed = { ms: number; change: Change } | { unheard: true } | { unchanged: true };
 
 /** Installs `window.__ab`: the watched snapshot, and a timer armed on one key. Runs in the page. */
 function installInPage(): void {
 	const w = window as any;
-	const snapshot = ({ path, span = 1 }: Watch): Snapshot => {
+	const snapshot = ({ path, span = 1, content }: Watch): Snapshot => {
 		const doc = w.__test.getDocument();
 		let parent = doc;
 		for (const i of path.slice(0, -1)) parent = parent.children[i];
 		const first = path[path.length - 1];
 		let bytes = 0;
-		for (let i = first; i < first + span; i++) bytes += parent.children[i]?.raw.length ?? 0;
-		return { blocks: doc.children.length, bytes };
+		let text = '';
+		for (let i = first; i < first + span; i++) {
+			bytes += parent.children[i]?.raw.length ?? 0;
+			if (content) text += parent.children[i]?.raw ?? '';
+		}
+		return content
+			? { blocks: doc.children.length, bytes, text }
+			: { blocks: doc.children.length, bytes };
 	};
+	const same = (a: Snapshot, b: Snapshot) =>
+		a.blocks === b.blocks && a.bytes === b.bytes && a.text === b.text;
+	// A key's timer starts at its keydown; a drop's, named `drop`, at the drop event.
 	const arm = (key: string, watch: Watch, base: Snapshot, deadline: number) => {
+		const type = key === 'drop' ? 'drop' : 'keydown';
 		w.__ab.timed = new Promise<Timed>((done) => {
 			// A deadline, not an order: a key that never reaches the page ends the row.
 			const unheard = setTimeout(() => done({ unheard: true }), deadline);
-			const onKey = (e: KeyboardEvent) => {
+			const onKey = (e: Event) => {
 				// A chord's modifier goes down first, and the edit belongs to the key after it.
-				if (e.key.toLowerCase() !== key) return;
+				if (type === 'keydown' && (e as KeyboardEvent).key.toLowerCase() !== key) return;
 				clearTimeout(unheard);
-				window.removeEventListener('keydown', onKey, true);
+				window.removeEventListener(type, onKey, true);
 				const start = performance.now();
 				const poll = () =>
 					requestAnimationFrame(() => {
 						const now = snapshot(watch);
-						if (now.blocks !== base.blocks || now.bytes !== base.bytes) {
+						if (!same(now, base)) {
 							requestAnimationFrame(() => {
 								const end = snapshot(watch);
 								const change = { blocks: end.blocks - base.blocks, bytes: end.bytes - base.bytes };
@@ -198,7 +215,7 @@ function installInPage(): void {
 					});
 				poll();
 			};
-			window.addEventListener('keydown', onKey, true);
+			window.addEventListener(type, onKey, true);
 		});
 	};
 	// A caret move changes no bytes: its timer ends on the frame after the selection's focus moves.
@@ -225,7 +242,7 @@ function installInPage(): void {
 			window.addEventListener('keydown', onKey, true);
 		});
 	};
-	w.__ab = { snapshot, arm, armMove };
+	w.__ab = { snapshot, same, arm, armMove };
 }
 
 const snapshot = (page: Page, watch: Watch): Promise<Snapshot> =>
@@ -336,7 +353,8 @@ async function undoTo(editor: EditorPage, watch: Watch, loaded: Snapshot): Promi
 		await editor.undo();
 		await editor.waitForRenderFlush();
 		const now = await snapshot(editor.page, watch);
-		if (now.blocks === loaded.blocks && now.bytes === loaded.bytes) return;
+		if (now.blocks === loaded.blocks && now.bytes === loaded.bytes && now.text === loaded.text)
+			return;
 	}
 	throw new Error('three undos did not put the watched blocks back');
 }
@@ -851,6 +869,139 @@ test.describe('perf a/b: at a caret, 1 MB of small blocks', () => {
 			check: () => splicedAt(page, at, 0, ['onetwo']),
 			samples: LEAF_SAMPLES
 		});
+	});
+});
+
+/* ---- A dragged word ---- */
+
+/** The text of top-level blocks `first` to `last`, each block's raw less its line ending. */
+function textsOf(page: Page, first: number, last: number): Promise<string[]> {
+	return page.evaluate(
+		({ first, last }) => {
+			const children = (window as any).__test.getDocument().children;
+			const texts: string[] = [];
+			for (let i = first; i <= last; i++) texts.push(children[i].raw.replace(/\r?\n$/, ''));
+			return texts;
+		},
+		{ first, last }
+	);
+}
+
+/** What is wrong with blocks `first` on, if their texts aren't `wanted`. */
+async function textsWrong(page: Page, first: number, wanted: string[]): Promise<string | null> {
+	const got = await textsOf(page, first, first + wanted.length - 1);
+	return got.join('\n') === wanted.join('\n')
+		? null
+		: `${JSON.stringify(got)}, wanted ${JSON.stringify(wanted)}`;
+}
+
+/** The viewport point on raw offset `offset` of top-level block `block`, `right` pixels on. */
+async function pointOn(page: Page, block: number, offset: number, right = 0) {
+	const at = await page.evaluate(
+		({ block, offset }) => (window as any).__test.pointAtRaw([block], offset, 'after'),
+		{ block, offset }
+	);
+	if (!at) throw new Error(`no point at ${offset} of block ${block}`);
+	return { x: at.x + right, y: at.y };
+}
+
+/** The middle paragraph's second word selected, the browser's own range inside the block. */
+async function selectWord(
+	editor: EditorPage,
+	middle: number,
+	word: [number, number],
+	last: number
+) {
+	await bringIntoView(editor.page, middle, last);
+	await editor.focusBlockAtPath([middle], word[0]);
+	const range = {
+		anchor: { path: [middle], offset: word[0] },
+		focus: { path: [middle], offset: word[1] }
+	};
+	await editor.page.evaluate((range) => (window as any).__test.setSelection(range), range);
+}
+
+/** Loads the small-blocks document and finds the middle paragraph's second word: its raw offsets,
+ *  and the texts of that paragraph and the next. */
+async function wordRow(page: Page, id: RowId) {
+	const { editor, middle } = await loadMiddle(page, id);
+	const missing = await page.evaluate(
+		() => typeof (window as any).__test.pointAtRaw !== 'function'
+	);
+	if (missing) absent(id, 'the bridge has no pointAtRaw');
+	const texts = await textsOf(page, middle, middle + 1);
+	const space = texts[0].indexOf(' ');
+	const word: [number, number] = [space + 1, texts[0].indexOf(' ', space + 1)];
+	if (space < 0 || word[1] < 0) throw new Error(`no second word in ${JSON.stringify(texts[0])}`);
+	const taken = texts[0].slice(0, word[0]) + texts[0].slice(word[1]);
+	return { editor, middle, word, texts, taken, moved: texts[0].slice(...word) };
+}
+
+/** A word dragged past its own paragraph's end, or onto the next paragraph's first glyph: the two
+ *  points whose offset no font metric moves. */
+async function dropRow(page: Page, id: RowId, across: boolean): Promise<void> {
+	const { editor, middle, word, texts, taken, moved } = await wordRow(page, id);
+	const wanted = across ? [taken, moved + texts[1]] : [taken + moved];
+	await editRow(editor, id, {
+		place: () => selectWord(editor, middle, word, middle + 1),
+		key: 'drop',
+		press: async () => {
+			const from = await pointOn(page, middle, word[0] + 1);
+			const to = across
+				? await pointOn(page, middle + 1, 0)
+				: await pointOn(page, middle, texts[0].length, 4);
+			await dragSelection(page, from, to);
+		},
+		watch: { path: [middle], span: across ? 2 : 1, content: true },
+		check: () => textsWrong(page, middle, wanted),
+		samples: LEAF_SAMPLES
+	});
+}
+
+/** The same word cut by keys, then pasted at its paragraph's end: the two keys' times summed. */
+async function cutPasteRow(page: Page, id: RowId): Promise<void> {
+	const { editor, middle, word, taken, moved } = await wordRow(page, id);
+	const watch: Watch = { path: [middle], content: true };
+	const samples: number[] = [];
+	let change: Change = { blocks: 0, bytes: 0 };
+	for (let i = -1; i < LEAF_SAMPLES; i++) {
+		const loaded = await snapshot(page, watch);
+		await selectWord(editor, middle, word, middle);
+		await editor.waitForRenderFlush();
+		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
+		const cut = await timedKey(
+			page,
+			'x',
+			watch,
+			() => page.keyboard.press('ControlOrMeta+x'),
+			deadline
+		);
+		if (!('ms' in cut)) absent(id, 'the cut changed nothing');
+		await editor.focusBlockAtPath([middle], taken.length);
+		await editor.waitForRenderFlush();
+		const pasted = await timedKey(page, 'v', watch, () => editor.paste(), deadline);
+		if (!('ms' in pasted)) absent(id, 'the paste changed nothing');
+		const wrong = await textsWrong(page, middle, [taken + moved]);
+		if (wrong !== null) throw new Error(`the cut and paste left ${wrong}`);
+		if (i >= 0) samples.push(cut.ms + pasted.ms);
+		change = pasted.change;
+		await undoTo(editor, watch, loaded);
+	}
+	await expectRestored(page);
+	report(id, samples, change);
+}
+
+test.describe('perf a/b: a word dragged, 1 MB of small blocks', () => {
+	test('drop-word', async ({ page }) => {
+		await dropRow(page, 'drop-word', false);
+	});
+
+	test('drop-across', async ({ page }) => {
+		await dropRow(page, 'drop-across', true);
+	});
+
+	test('cut-paste-word', async ({ page }) => {
+		await cutPasteRow(page, 'cut-paste-word');
 	});
 });
 

@@ -1,6 +1,7 @@
 /**
- * Dragging a selection and dropping it, as one undo entry over two raw writes (the cut, then
- * the insert). The browser's own drag is two separate edits, which undo would take in two steps.
+ * Dragging a selection and dropping it: the listeners, the drop caret, and the drop itself, one
+ * commit of the range-edit core's answer (`dropThroughCore`). The browser's own drag is two
+ * separate edits, which undo would take in two steps.
  */
 
 import type { CstNode, Document } from '../core/nodes';
@@ -36,6 +37,7 @@ import { readNativeSelection } from '../browser/selection-read';
 import { charOffsetOf } from './primitives';
 import { storedAsAt } from '../tree-operations/stored-as';
 import { docPathFrom } from '../core/coordinate-spaces';
+import { dropThroughCore, type PasteContext } from './cross-block/range-paste';
 
 export interface SelectionDropDeps {
 	editorRoot: HTMLElement;
@@ -45,12 +47,17 @@ export interface SelectionDropDeps {
 	/** How the editor reads its bytes: the cut is a join, and the reparse reads its grammar. */
 	reading: Reading;
 	activePlugins: PluginActivation;
+	/** What the drop reads and commits through, as a paste does. */
+	paste: PasteContext;
 	/** The editor's event emitter: a move that throws halfway has nowhere else to report. */
 	events: EditorEvents;
 	/** Draws the caret saying where a release lands; null takes it away again. */
 	setDropCaret(rect: DropCaretRect | null): void;
 	isReadOnly(): boolean;
 }
+
+/** What the two-write drop reads and writes through, which the core's drop replaces. */
+export type DropWriteDeps = Omit<SelectionDropDeps, 'paste'>;
 
 /** Where the drop caret stands, in viewport coordinates. */
 export interface DropCaretRect {
@@ -151,9 +158,8 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		if (from === DECLINED || deps.isReadOnly()) return;
 		const target = dropTarget(deps, e.clientX, e.clientY);
 		if (!target) return;
-		void runDrop(deps, from, target, isCopyDrag(e)).catch((error) => {
-			// A throw between the two writes leaves half the move applied; the host hears about it on
-			// the same channel paste errors use.
+		void dropThroughCore(deps.paste, from, target, isCopyDrag(e)).catch((error) => {
+			// The host hears of a drop that threw on the channel paste errors use.
 			emitClipboardError(deps.events, { error, path: from.path });
 		});
 	};
@@ -281,7 +287,7 @@ export function movedText(
 // ── The commit ─────────────────────────────────────────────────────────────
 
 export function runDrop(
-	deps: SelectionDropDeps,
+	deps: DropWriteDeps,
 	from: DragSource,
 	to: { path: number[]; offset: number },
 	copy: boolean
@@ -293,7 +299,7 @@ export function runDrop(
 }
 
 async function moveOrCopy(
-	deps: SelectionDropDeps,
+	deps: DropWriteDeps,
 	from: DragSource,
 	to: { path: number[]; offset: number },
 	copy: boolean
@@ -325,7 +331,7 @@ async function moveOrCopy(
 /** Writes `text` at `offset` of the leaf at `path` (`display` its bytes, or the tree's when null)
  *  the way a paste lands it, so a run it lands in closes around the runs it brings. */
 async function landAndWrite(
-	deps: SelectionDropDeps,
+	deps: DropWriteDeps,
 	path: number[],
 	display: string | null,
 	offset: number,
@@ -344,7 +350,7 @@ async function landAndWrite(
 
 /** The source element's display bytes with the dragged range gone, cut as any in-leaf edit is so
  *  a live-mode join cleans up after itself. */
-function cutFrom(deps: SelectionDropDeps, from: DragSource): ScopeCut | null {
+function cutFrom(deps: DropWriteDeps, from: DragSource): ScopeCut | null {
 	const node = blockNodeAt(deps.getDoc(), from.path);
 	if (!node) return null;
 	if (from.inCell) return cutFromCell(deps, from, node);
@@ -357,7 +363,7 @@ function cutFrom(deps: SelectionDropDeps, from: DragSource): ScopeCut | null {
 
 /** A cell's bytes are joined into its row, so the table is the block the cut rewrites: the cell's
  *  own cut on a copy, then the kind's escaping and the ancestor rebuild around it. */
-function cutFromCell(deps: SelectionDropDeps, from: DragSource, cell: CstNode): ScopeCut | null {
+function cutFromCell(deps: DropWriteDeps, from: DragSource, cell: CstNode): ScopeCut | null {
 	const tablePath = from.path.slice(0, -2);
 	// The cell path is resolved from a DOM selector contract, so the kind is read, not assumed.
 	const table = blockNodeAt(deps.getDoc(), tablePath);
@@ -383,7 +389,7 @@ function cutFromCell(deps: SelectionDropDeps, from: DragSource, cell: CstNode): 
 /** Replaces the block at `path` with the reparse of `rewrite`'s bytes. Returns the change in block
  *  count at that position, so a second write's path stays right, or null when nothing landed. */
 async function writeBlockRaw(
-	deps: SelectionDropDeps,
+	deps: DropWriteDeps,
 	path: number[],
 	rewrite: (displayRaw: string) => string,
 	caret: number

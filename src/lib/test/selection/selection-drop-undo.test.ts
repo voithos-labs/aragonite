@@ -8,7 +8,7 @@ import { createUndoController } from '#lib/editor-actions/commit/undo-controller
 import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
 import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
 import type { PasteCommitCoordinator } from '#lib/tree-operations/paste/paste-deps.js';
-import { runDrop, type DragSource, type SelectionDropDeps } from '#lib/selection/selection-drop.js';
+import { runDrop, type DragSource, type DropWriteDeps } from '#lib/selection/selection-drop.js';
 import { makeEditorActionsDeps } from '../harness/editor-actions';
 import { fixtureReading } from '../harness/fixture-grammar';
 
@@ -27,7 +27,7 @@ function makeDrop(declined = 0) {
 		replaceBlock: (...args) =>
 			calls++ < declined ? Promise.resolve(null) : real.replaceBlock(...args)
 	};
-	const deps: SelectionDropDeps = {
+	const deps: DropWriteDeps = {
 		editorRoot: document.createElement('div'),
 		getDoc: () => harness.deps.doc,
 		controller,

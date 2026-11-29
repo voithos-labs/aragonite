@@ -23,7 +23,8 @@ export interface OperationDetailMap {
 				nestedItemIdx?: number;
 		  }
 		| { source: 'cross-block-covered-block' | 'selection-drop' | 'draft' };
-	paste: { count: number };
+	/** `drop` marks a dragged selection dropped in the editor, moved or copied. */
+	paste: { count: number; drop?: 'move' | 'copy' };
 	appendBlock: { itemIndex?: number } | undefined;
 	/** Insert at an index inside the list; `appendBlock`'s sibling for a block created between two. */
 	insertBlock: undefined;

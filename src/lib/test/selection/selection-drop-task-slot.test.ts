@@ -9,14 +9,14 @@ import type { CstNode } from '#lib/core/nodes.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
 import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
-import { runDrop, type SelectionDropDeps } from '#lib/selection/selection-drop.js';
+import { runDrop, type DropWriteDeps } from '#lib/selection/selection-drop.js';
 import { makeEditorActionsDeps } from '../harness/editor-actions';
 import { fixtureReading } from '../harness/fixture-grammar';
 
 function makeDrop(source: string) {
 	const harness = makeEditorActionsDeps(source);
 	const controller = createUndoController(harness.deps);
-	const deps: SelectionDropDeps = {
+	const deps: DropWriteDeps = {
 		editorRoot: document.createElement('div'),
 		getDoc: () => harness.deps.doc,
 		controller,

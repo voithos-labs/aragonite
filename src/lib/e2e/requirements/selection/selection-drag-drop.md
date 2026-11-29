@@ -24,7 +24,7 @@ edits, and one undo then leaves the source's bytes gone.
 ## Happy paths
 
 - drag a double-clicked word to the end of its own paragraph: the word lands there and is gone
-  from where it was
+  from where it was, as one `paste` edit event; one Ctrl+Z puts it back with the word selected
   - Miss-analysis: no spec ever pressed on an existing selection and dragged it, so both native
     drag mutations and the pair of undo entries they push were outside the suite entirely
 - drag a double-clicked word onto the first glyph of another paragraph: the word lands at that

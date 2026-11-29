@@ -81,12 +81,18 @@ test.describe('dragging a selection', () => {
 
 	test('a word dropped at the end of its own paragraph moves there', async ({ page }) => {
 		const beta = await doubleClickOn('beta');
+		await page.evaluate(() => (window as any).__test.startEditOpCapture());
 		await dragSelection(page, beta, await pastLineEnd(page, 'gamma'));
 		await editor.bridge.waitForSourceEquals('alpha  gammabeta\n\nsecond para here\n');
+		expect(await page.evaluate(() => (window as any).__test.stopEditOpCapture())).toEqual([
+			'paste'
+		]);
 		expect(await converged(page)).toBe(true);
 		expect(await domMatchesRaw(page, 0)).toBe(true);
 		await page.keyboard.press('ControlOrMeta+z');
 		await editor.bridge.waitForSourceEquals(TWO);
+		const range = { anchor: { path: [0], offset: 6 }, focus: { path: [0], offset: 10 } };
+		expect(await page.evaluate(() => (window as any).__test.getSelection())).toEqual(range);
 		await page.keyboard.press('ControlOrMeta+y');
 		await editor.bridge.waitForSourceEquals('alpha  gammabeta\n\nsecond para here\n');
 	});
