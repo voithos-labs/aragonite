@@ -169,7 +169,7 @@ export const SOURCE = {
 	// ── Demo routes and the consumer example ────────────────────────────────
 	appCss: 'src/app.css',
 	showcaseRoute: 'src/routes/+page.svelte',
-	calloutReferenceKind: 'src/routes/test/plugins/callout/callout-kind.ts',
+	calloutReferenceKind: 'src/routes/test/plugins/callout/callout-plugin.ts',
 	consumerPluginProbe: 'examples/consumer/src/plugin-probe.ts',
 	consumerQuickstartRoute: 'examples/consumer/src/routes/quickstart/+page.svelte',
 

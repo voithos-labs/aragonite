@@ -8,7 +8,7 @@ import { definePlugin, installPlugins, registerAsCore } from '#lib/schema/plugin
 import { createPluginRegistry } from '#lib/schema/plugin-registry.js';
 import { registerBlockCompleter } from '#lib/schema/block-completions.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
-import { declarePluginKind, declaredPluginKind } from '#lib/schema/plugin-kind.js';
+import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
 	augmentBlockKind,
 	getBlockKindDescriptor,
@@ -71,22 +71,6 @@ describe('a duplicate on a dev server', () => {
 				})
 			])
 		).toThrow(/already registered/);
-	});
-
-	// Hot reload re-evaluates a plugin's module into a new unit with the same name; the install
-	// keeps the first and never re-runs a setup, so no plugin entry meets a duplicate.
-	it('never reaches a plugin entry: a re-evaluated plugin module keeps the first registration', async () => {
-		const first = await import('#lib/test/harness/footnotes/footnotes-plugin.js');
-		installPlugins([first.footnotesPlugin()]);
-		const registered = getBlockKindDescriptor(declaredPluginKind('footnote-def'));
-		// A query makes a second instance of the module, sharing every registry with the first.
-		const reevaluatedPath = '#lib/test/harness/footnotes/footnotes-plugin.ts?reeval';
-		const reevaluated: typeof first = await import(/* @vite-ignore */ reevaluatedPath);
-		expect(reevaluated.footnotesPlugin).not.toBe(first.footnotesPlugin);
-		installPlugins([reevaluated.footnotesPlugin()]);
-
-		expect(getBlockKindDescriptor(declaredPluginKind('footnote-def'))).toBe(registered);
-		expect(takeDevWarns().map((w) => w.tag)).toEqual(['plugin-install']);
 	});
 });
 

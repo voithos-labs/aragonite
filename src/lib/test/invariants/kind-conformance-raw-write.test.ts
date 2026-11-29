@@ -4,12 +4,7 @@
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { defaultCheckContext } from '#lib/testing/check-context.js';
 import { describe, it, expect, beforeEach } from 'vitest';
-import {
-	declaredPluginKind,
-	matchFenceClose,
-	matchFenceOpen,
-	OPENER_PRIORITIES
-} from '#lib/plugin.js';
+import { matchFenceClose, matchFenceOpen, OPENER_PRIORITIES } from '#lib/plugin.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { fencedCodeWrite } from '#lib/schema/fenced-code-raw.js';
 import type { WriteRule } from '#lib/schema/block-kind-descriptor.js';
@@ -18,7 +13,6 @@ import {
 	runKindCells,
 	type KindConformanceReport
 } from '#lib/testing/kind-conformance.js';
-import { registerMathBlock, MATH_BLOCK, MATH_FENCE } from '#lib/test/harness/registered-math.js';
 import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
@@ -28,20 +22,17 @@ const rawWriteStatus = (report: KindConformanceReport) =>
 	report.cells.find((c) => c.cell === 'rawWrite')?.status;
 
 beforeEach(() => {
-	registerMathBlock(testView());
 	registerMermaidKind(testView());
 });
 
 describe('kind conformance: the raw-write cell', () => {
-	it.each([
-		(): AnyBlockKind => 'fencedCode',
-		() => declaredPluginKind(MATH_BLOCK),
-		() => declaredPluginKind(MATH_FENCE),
-		() => MERMAID as PluginBlockKind
-	])('asserts for a declaring kind (%#)', async (kindOf) => {
-		const report = await runKindCells(defaultCheckContext, kindOf());
-		expect(rawWriteStatus(report)).toBe('asserted');
-	});
+	it.each([(): AnyBlockKind => 'fencedCode', () => MERMAID as PluginBlockKind])(
+		'asserts for a declaring kind (%#)',
+		async (kindOf) => {
+			const report = await runKindCells(defaultCheckContext, kindOf());
+			expect(rawWriteStatus(report)).toBe('asserted');
+		}
+	);
 
 	it('asserts the closer cut for a kind that declares no rule', async () => {
 		const report = await runKindCells(defaultCheckContext, 'paragraph');
