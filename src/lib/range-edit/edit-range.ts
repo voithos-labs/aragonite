@@ -33,6 +33,7 @@ import {
 } from './document';
 import type { LaidBlock } from './layout';
 import { blankedApart, byteAt, writeText, type Edit, type LeafEdit } from './leaf-splice';
+import { dropEdit, type DropGesture } from './drop';
 import { ownEntry, restored } from './own-entry';
 import { numberedOn } from './list-numbers';
 import { asPasted, filledApart, pasteAt, type Pasted } from './paste';
@@ -74,8 +75,8 @@ export type Gesture =
 	/** Clipboard text with LF line endings, the editor's own entry, what the caret holds (anywhere
 	 *  but in text the clipboard lands as blocks), and the line ending a removal before it took. */
 	| ({ paste: string; plain: boolean; own?: string; ending?: LineEnding } & Held)
-	/** The range dragged and dropped at byte `drop`: moved, or copied. */
-	| { drop: number; copy: boolean };
+	/** The range dragged and dropped at byte `drop`, which holds what `Held` names: moved or copied. */
+	| DropGesture;
 
 export type { Held, Place };
 
@@ -234,18 +235,9 @@ function edited(
 		const over = filled || pastedOver;
 		return keepLastEnding({ ...landed(over), blocks: over.blocks ?? 0, ...into });
 	}
-	const { removed, clipboard, own } = taken(doc, from, to);
-	const { drop } = gesture;
-	const dropped: Pasted = { text: clipboard, plain: false, held: TEXT, transform: null };
-	const onClosed = reclosed(drop, clipboard);
-	if (onClosed) return onClosed;
-	if (gesture.copy) return answer(pasteAt(doc, drop, drop, dropped));
-	// A moving drop is a cut, then a paste of its text and own entry at the drop point.
-	const after = read(removed);
-	// A drop point past the cut's caret lay in what the cut took, so the caret is where it stands.
-	const before = Math.min(drop, removed.caret);
-	const at = drop <= from ? before : drop - (source.length - removed.source.length);
-	return answer(restored(removed.source, at, at, own) ?? pasteAt(after, at, at, dropped));
+	const cut = taken(doc, from, to);
+	const onClosed = reclosed(gesture.drop, cut.clipboard);
+	return onClosed ?? answer(dropEdit(doc, from, to, gesture, cut, read));
 }
 
 const TEXT: Held = { holds: 'text' };

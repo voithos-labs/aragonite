@@ -142,7 +142,7 @@ describe('G4.342 the editor’s host reads an answer as a fresh parse does', () 
 				if (seen.reads - before > 1) overRange++;
 				run(range, paste(text, true));
 				const drop = input.carets[0]?.at ?? 0;
-				if (drop < from || drop > to) run(range, { drop, copy: false });
+				if (drop < from || drop > to) run(range, { drop, copy: false, holds: 'text' });
 			}
 			for (const { at, texts } of input.carets) run({ from: at, to: at }, paste(texts[0]));
 		}

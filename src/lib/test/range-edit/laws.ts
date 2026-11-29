@@ -3,7 +3,7 @@
 // shape is one the rows hold) says nothing.
 
 import { isBlankText, ownTrailingLineEnding } from '#lib/core/lines.js';
-import { sharedPrefixLength, sharedSuffixLength } from '#lib/core/written-span.js';
+import { sharedPrefixLength } from '#lib/core/written-span.js';
 import type {
 	Gesture,
 	Held,
@@ -625,14 +625,24 @@ export function dropLaws(call: Call, input: RangeInput, at: number): string[] {
 	const out: string[] = [];
 	const copy = call(input.source, input.range, 'copy', input.mode);
 	if (!copy?.clipboard) return out;
-	const copied = call(input.source, input.range, { drop: at, copy: true }, input.mode);
+	const copied = call(
+		input.source,
+		input.range,
+		{ drop: at, copy: true, holds: 'text' },
+		input.mode
+	);
 	const pasted = call(input.source, caretRange(at), paste(copy.clipboard), input.mode);
 	if (copied && pasted && copied.source !== pasted.source)
 		out.push(`L6 copying drop gave ${q(copied.source)}, a paste there ${q(pasted.source)}`);
 	const cut = call(input.source, input.range, 'cut', input.mode);
-	const moved = call(input.source, input.range, { drop: at, copy: false }, input.mode);
+	const moved = call(
+		input.source,
+		input.range,
+		{ drop: at, copy: false, holds: 'text' },
+		input.mode
+	);
 	if (!cut || !moved) return out;
-	const mapped = mapThrough(input.source, cut.source, at);
+	const mapped = betweenSame(input.source, input.range, cut.source, at);
 	if (mapped === null) return out;
 	const carried: Gesture = { ...paste(cut.clipboard ?? ''), own: cut.own };
 	const then = call(cut.source, caretRange(mapped), carried, input.mode);
@@ -641,12 +651,32 @@ export function dropLaws(call: Call, input: RangeInput, at: number): string[] {
 	return out;
 }
 
-/** Where byte `at` of `before` sits in `after`, outside the bytes that changed; null inside them. */
-export function mapThrough(before: string, after: string, at: number): number | null {
-	const head = sharedPrefixLength(before, after, Math.min(before.length, after.length));
-	const tail = sharedSuffixLength(before, after, Math.min(before.length, after.length) - head);
-	if (at <= head) return at;
-	if (at >= before.length - tail) return at - before.length + after.length;
+/** The byte of `after` between the same two characters as byte `at` of `before`, found by the text
+ *  around `at` on its line and outside `range`, once; null where that text is gone or found twice. */
+export function betweenSame(
+	before: string,
+	range: Range,
+	after: string,
+	at: number
+): number | null {
+	const lineStart = before.lastIndexOf('\n', at - 1) + 1;
+	const ends = before.indexOf('\n', at);
+	const lineEnd = ends < 0 ? before.length : ends;
+	// A line's markers are bytes a cut may rewrite, so the text starts past them.
+	const markers = /^(?:[ \t]*(?:>|[-*+]|\d+[.)])[ \t]?)*/.exec(before.slice(lineStart, at))![0];
+	const left = Math.max(lineStart + markers.length, at >= range.to ? range.to : 0, at - 12);
+	const right = Math.min(lineEnd, at <= range.from ? range.from : before.length, at + 12);
+	for (let total = at - left + (right - at); total > 0; total--) {
+		let twice = false;
+		for (let l = Math.min(total, at - left); l >= 0 && total - l <= right - at; l--) {
+			const needle = before.slice(at - l, at + total - l);
+			const found = after.indexOf(needle);
+			if (found < 0) continue;
+			if (after.indexOf(needle, found + 1) < 0) return found + l;
+			twice = true;
+		}
+		if (twice) return null;
+	}
 	return null;
 }
 

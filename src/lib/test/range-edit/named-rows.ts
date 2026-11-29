@@ -1023,8 +1023,42 @@ export const NAMED_ROWS: NamedRow[] = [
 	{
 		name: 'L6 a word dragged to the end of the line',
 		source: 'alpha ⟦bravo ⟧charlie\n',
-		gesture: { drop: 19, copy: false },
+		gesture: { drop: 19, copy: false, holds: 'text' },
 		expect: { source: 'alpha charliebravo \n' }
+	},
+	// Miss-analysis: the law mapped a drop point only through unchanged bytes and skipped the rest,
+	// so no row dropped into lines whose markers the cut rewrote.
+	{
+		name: 'L6 a drop into lines the cut takes out of a quote lands after the same word',
+		source: '⟦para\n\n> one\n> more\n>\n> ⟧two\n> end\n\ntail\n',
+		gesture: { drop: 26, copy: false, holds: 'text' },
+		expect: { source: 'twopara\n\n> one\n> more\n>\n> \nend\n\ntail\n' }
+	},
+	{
+		name: 'L6 a drop inside the word the cut leaves its quote lands inside it',
+		source: '⟦para\n\n> o⟧ne\n> more\n\ntail\n',
+		gesture: { drop: 10, copy: false, holds: 'text' },
+		expect: { source: 'npara\n\n> oe\nmore\n\ntail\n' }
+	},
+	{
+		name: 'L6 a drop after the items the cut renumbers lands in the same item',
+		source: 'p⟦p\n\n8. aa\n9. b⟧b\n10. cc\n',
+		gesture: { drop: 21, copy: false, holds: 'text' },
+		expect: { source: 'pb\n\n8. cp\n\n   8. aa\n   9. bc\n' }
+	},
+	{
+		name: 'L6 a word dropped at the boundary above a paragraph lands as a block of its own there',
+		source: 'alpha ⟦bravo⟧\n\n---\n\nend\n',
+		mode: 'live',
+		gesture: { drop: 18, copy: false, holds: 'boundary', parent: [] },
+		expect: { source: 'alpha \n\n---\n\nbravo\n\nend\n' }
+	},
+	{
+		name: 'L6 live, a drop past the runs the cut closes lands between the same letters',
+		source: 'a **b⟦old** and **mo⟧re** text\n',
+		mode: 'live',
+		gesture: { drop: 26, copy: false, holds: 'text' },
+		expect: { source: 'a **bre** te**old** and **mo**xt\n' }
 	},
 	// ── A first-line marker whose line goes moves to the container's new first line ──
 	{
