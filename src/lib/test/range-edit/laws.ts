@@ -441,6 +441,11 @@ function oneWrite(
 	const { source } = input;
 	const read = readOf(host, source);
 	const allText = block.text!.from === from && block.text!.to === to;
+	// Lines pasted over a setext title's whole text split it, the underline kept under the first,
+	// where its cut leaves an empty paragraph: the cut then the paste is no guide, the rows hold it.
+	const end = block.to - endingLength(source, block.to);
+	const underlined = block.from === from && source.slice(to, end).trim() !== '';
+	if (allText && underlined && /\n/.test(text.trimEnd())) return [];
 	// Blocks pasted over a heading's whole text answer as the cut then the paste. A live cut leaves
 	// a paragraph and a place between blocks, no guide: there the answer is the source mode's.
 	const blocks = readOf(host, lf(text)).blocks[0]?.type !== 'paragraph';

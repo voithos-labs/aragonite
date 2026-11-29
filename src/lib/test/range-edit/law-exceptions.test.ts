@@ -101,6 +101,19 @@ describe('law 5', () => {
 		}
 	});
 
+	it('is silent on lines over a setext title’s whole text, which split it under its underline', () => {
+		const { host, real, fake } = calls('zzz\n', true);
+		const declared = marked('⟦Title⟧\n===\n');
+		const lines = 'para\n\n- a';
+		expect(l5(replaceLaws(fake, host, declared, lines))).toEqual([]);
+		const cut = real(declared.source, declared.range, 'cut', 'source')!;
+		const at = { from: cut.caret.at, to: cut.caret.at };
+		const then = real(cut.source, at, paste(lines), 'source')!;
+		const over = real(declared.source, declared.range, paste(lines), 'source')!;
+		expect(then.source).not.toBe(over.source);
+		expect(l5(replaceLaws(fake, host, marked('Ti⟦tle⟧\n===\n'), lines))).not.toEqual([]);
+	});
+
 	it('holds blocks over a heading’s whole text to the cut then the paste, live to source', () => {
 		for (const mode of ['source', 'live'] as const) {
 			const kept = calls('# \n\n> q\n', true, mode);
