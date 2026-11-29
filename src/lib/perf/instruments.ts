@@ -46,7 +46,7 @@ export interface PerfSnapshot {
 	inlineComputeCount: number;
 	/** Inline parses that built scan state: the ones plain text could not skip. */
 	inlineScanCount: number;
-	/** Inline tables read for every installed plugin, which no editor's own parse should ask. */
+	/** Inline tables read with no plugin list, which no editor's own parse should ask. */
 	everyPluginTableReads: number;
 	/** Inline tables built: once per change to what an editor reads, never per keystroke. */
 	inlineTableBuilds: number;

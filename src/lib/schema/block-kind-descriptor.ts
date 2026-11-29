@@ -495,8 +495,7 @@ const announceKindChange = () => {
 	for (const listener of changeListeners) listener();
 };
 
-// The descriptor is never filtered by activation: a kind an editor left out still needs it to
-// degrade. The view is read only through `blockViewFor`, which filters.
+// The editor's own kinds and a test's: a plugin's block types are held per editor below.
 const registry = createPluginRegistry<AnyBlockKind, KindEntry>({
 	label: 'registerKindWithView',
 	isBuiltin: isBuiltinBlockKind,

@@ -135,10 +135,10 @@ export function registerInlineSyntax(
 	);
 }
 
-/** Every registration, unfiltered, for an inline table to filter by its editor's plugins. */
+/** Every registration, for an inline table to read behind its editor's own constructs. */
 export const registeredHandlers = (): readonly HandlerRecord[] => records;
 
-/** Every registered handler on `trigger`, whatever plugin it answers to, in the parse's order. */
+/** Every registered handler on `trigger`, in the parse's order. */
 export const handlersFor = (trigger: string): readonly InlineHandler[] =>
 	records
 		.filter((record) => record.trigger === trigger)

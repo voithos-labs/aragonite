@@ -2,7 +2,7 @@
  * One editor's grammar: the block openers it tries, the lines that end its paragraphs, the marked
  * line shapes of its containers and the block views it draws, built from the built-ins, the plugins
  * its own list names and the block types those plugins contribute. A `parse()` with no editor
- * reads `defaultGrammarView`, the same table over every installed plugin.
+ * reads `defaultGrammarView`, the built-ins alone.
  */
 import type { AnyBlockKind, AnyInlineKind } from '../core/nodes';
 import type { BlockView } from './block-view';
@@ -45,7 +45,7 @@ export interface EditorGrammar extends GrammarView {
 
 export function createEditorGrammar(
 	options: {
-		/** The plugins this editor turns on; absent turns on every installed plugin. */
+		/** The plugins this editor turns on; absent turns on none. */
 		plugins?: PluginActivation;
 		syntax?: SyntaxOptions;
 		/** The block types this editor's plugins contribute; a new list after `use`. */
@@ -133,5 +133,5 @@ function markedShapes(records: readonly { key: AnyBlockKind }[]): readonly Marke
 	return [...shapes];
 }
 
-/** The grammar of a parse with no editor: every installed plugin's syntax. */
+/** The grammar of a parse with no editor: the built-ins alone. */
 export const defaultGrammarView: EditorGrammar = createEditorGrammar();

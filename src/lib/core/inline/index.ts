@@ -166,7 +166,7 @@ export function inlineReaderFor(reading: Reading): InlineReader {
 // ── Inline Parser ──────────────────────────────────────────────────────────
 
 /** Node offsets are absolute into raw, and each byte of raw[start, end) lands in exactly one node.
- *  With no grammar it reads every installed plugin's syntax; the editor uses {@link readInline}. */
+ *  With no grammar it reads the built-ins alone; the editor uses {@link readInline}. */
 export function parseInline(
 	raw: string,
 	start: number,

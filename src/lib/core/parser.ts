@@ -28,7 +28,7 @@ export const MAX_NESTING_DEPTH = 512;
 /** Whether `source` is a whole document or one block's bytes read standalone. */
 export type ParseScope = 'document' | 'fragment';
 
-/** Parse GFM to a lossless CST, with every installed plugin's openers and `'document'` scope by
+/** Parse GFM to a lossless CST, with the built-in openers and `'document'` scope by
  *  default. Code inside the editor calls {@link readBlocks}, which takes both. */
 export function parse(
 	source: string,

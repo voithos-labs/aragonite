@@ -208,7 +208,7 @@ export function pluginCheckContext(
 	};
 }
 
-/** The context of a check with no editor: every installed plugin's syntax. */
+/** The context of a check with no editor: the built-ins alone. */
 export const defaultCheckContext: CheckContext = checkContext(defaultGrammarView);
 
 /* -------------------------------------------------------------------------- */
