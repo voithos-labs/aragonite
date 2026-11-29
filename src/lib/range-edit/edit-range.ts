@@ -44,7 +44,14 @@ import {
 	unwrapping,
 	type Removal
 } from './removal';
-import { fenceBody, holdsText, lastPlaceAt, literalBody } from './removal-range';
+import {
+	fenceBody,
+	heldAlone,
+	holdsText,
+	inOneText,
+	lastPlaceAt,
+	literalBody
+} from './removal-range';
 
 /** Two byte offsets, `from <= to`, after the editor widened the range to every block it takes
  *  whole; a caret is a range with `from === to`. */
@@ -502,16 +509,6 @@ function lastLineOf(doc: Doc): LastLine {
 /** A last line with text, a blank one, or a code block's empty last line. */
 type LastLine = 'text' | 'blank' | 'literal';
 
-/** Whether the range sits in one block's text, between its fence lines where it has them: a paste
- *  over it is that block's one write. A block held whole gives way to the text instead. */
-function inOneText(doc: Doc, from: number, to: number): boolean {
-	const held = leafHolding(doc, from, to);
-	if (!held || heldAlone(doc, from, to)) return false;
-	const { leaf } = held;
-	const fence = titleOwner(doc, leaf) ? null : doc.host.fence(nodeAt(doc, leaf.path).raw);
-	return !fence || (held.from >= fence.body && (fence.closer === null || held.to < fence.closer));
-}
-
 /** A removal's answer alone, for a caller that never pastes, so the paste stays unloaded. */
 export function removalOf(
 	source: string,
@@ -709,17 +706,6 @@ function taken(doc: Doc, from: number, to: number) {
 	const copy = copyOf(doc, from, to);
 	const copies = removed.source !== doc.source || isBlankText(copy) || holdsText(doc, from, to);
 	return { removed, clipboard: copies ? copy : '', own: ownEntry(doc.source, from, to, removed) };
-}
-
-/** The block the range is exactly, one other than a paragraph, from its first byte to the end of
- *  its last line. A cell's whole text is text of its table, never a block held alone. */
-function heldAlone(doc: Doc, from: number, to: number): LaidBlock | undefined {
-	const alone = (b: LaidBlock) =>
-		b.from === from &&
-		contentEnd(doc, b) === to &&
-		factsOf(doc, b).joins !== 'text' &&
-		!isCell(doc, b);
-	return from < to ? findWithin(doc, from, from, alone) : undefined;
 }
 
 /** The caret of a range from byte `from`, named by what the new bytes hold there: text, a block

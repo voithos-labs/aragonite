@@ -292,7 +292,10 @@ export function keepsOutside(call: Call, host: CheckHost, input: RangeInput): st
 		const kept = [from, lineGoes].some((at) =>
 			runless(parted).startsWith(runless(source.slice(0, at)))
 		);
-		if (!kept || (tail !== '' && got.source.indexOf(tail, from) < 0))
+		if (
+			!(kept || quoteLineEmptied(source, from, parted)) ||
+			(tail !== '' && got.source.indexOf(tail, from) < 0)
+		)
 			out.push(`L4 ${key} changed bytes outside the range: ${q(got.source)}`);
 		const glued = input.mode === 'source' && gluedStart(host, read, from, to, got.source);
 		const moved =
@@ -300,6 +303,16 @@ export function keepsOutside(call: Call, host: CheckHost, input: RangeInput): st
 		if (moved) out.push(`L4 ${key} ${moved}: ${q(got.source)}`);
 	}
 	return out;
+}
+
+/** Whether `got` keeps the bytes before `from` but the space after the last `>` of a start line
+ *  holding only container markers, which the removal emptied: that line ends at its `>` (§ 5.2). */
+function quoteLineEmptied(source: string, from: number, got: string): boolean {
+	const head = source.slice(source.lastIndexOf('\n', from - 1) + 1, from);
+	const space = /^(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*>([ \t]+)$/.exec(head)?.[1];
+	if (!space) return false;
+	const kept = source.slice(0, from - space.length);
+	return got.startsWith(kept) && /^(\r?\n|$)/.test(got.slice(kept.length));
 }
 
 /** `got` less a blank line a removal put right above `from`'s line, where it left that line blank:
@@ -427,12 +440,7 @@ function oneWrite(
 	const { from, to } = input.range;
 	const { source } = input;
 	const read = readOf(host, source);
-	// The cut of a setext title's whole text leaves its underline a line of its own, so the cut
-	// then the paste is no guide there: the rows hold the bytes.
 	const allText = block.text!.from === from && block.text!.to === to;
-	const end = block.to - endingLength(source, block.to);
-	const underlined = block.from === from && source.slice(to, end).trim() !== '';
-	if (allText && underlined) return [];
 	// Blocks pasted over a heading's whole text answer as the cut then the paste. A live cut leaves
 	// a paragraph and a place between blocks, no guide: there the answer is the source mode's.
 	const blocks = readOf(host, lf(text)).blocks[0]?.type !== 'paragraph';

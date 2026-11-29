@@ -720,8 +720,8 @@ export const NAMED_ROWS: NamedRow[] = [
 		name: 'L3 text cut from a quote’s last line leaves its caret among the quote’s children',
 		source: '> a\n> ⟦b⟧',
 		gesture: 'cut',
-		expect: { source: '> a\n> ', caret: boundary(6, [0]) },
-		then: { gesture: 'paste back', expect: { source: '> a\n>\n> b' } }
+		expect: { source: '> a\n>', caret: boundary(5, [0]) },
+		then: { gesture: 'paste back', expect: { source: '> a\n>\n>b' } }
 	},
 	// ── Blocks pasted between blocks stand a blank line apart from each (ruled 2026-11-10) ──
 	// Miss-analysis: the rows asked for a blank line only where two blocks would read as one, which
@@ -1092,13 +1092,13 @@ export const NAMED_ROWS: NamedRow[] = [
 		name: 'Q1 a quoted paragraph selected whole: Backspace leaves the quote, emptied',
 		source: '> ⟦alpha⟧\n\nnext\n',
 		gesture: 'backspace',
-		expect: { source: '> \n\nnext\n', caret: text(2) }
+		expect: { source: '>\n\nnext\n', caret: text(1) }
 	},
 	{
 		name: 'Q1 the same range copies the text alone, and its cut pastes back',
 		source: '> ⟦alpha⟧\n\nnext\n',
 		gesture: 'cut',
-		expect: { source: '> \n\nnext\n', clipboard: 'alpha', caret: text(2) },
+		expect: { source: '>\n\nnext\n', clipboard: 'alpha', caret: text(1) },
 		then: { gesture: 'paste back', expect: backToStart('> alpha\n\nnext\n') }
 	},
 	{
@@ -2127,6 +2127,76 @@ export const NAMED_ROWS: NamedRow[] = [
 		source: '⟦Title⟧\n===\n\nAfter\n',
 		gesture: paste('\n\n'),
 		expect: { source: '\n\nAfter\n', caret: { ...text(1), line: true } }
+	},
+	// ── A range inside one block goes as that block's own write (ruling 47) ──
+	// Miss-analysis: no row compared the core's in-block removal with the browser's write over the
+	// same range, and a setext title taken from its first byte read as the heading held whole.
+	...(['source', 'live'] as const).map((mode): NamedRow => ({
+		name: `I1 a setext title's whole text leaves an empty paragraph, its underline gone, ${mode}`,
+		source: '⟦heading⟧\n====\n\nnext\n',
+		mode,
+		gesture: 'cut',
+		expect: { source: '\nnext\n', clipboard: 'heading', caret: text(0) }
+	})),
+	{
+		name: 'I1 a dash underline goes with its title too, so no divider is left',
+		source: '⟦heading⟧\n---\n\nnext\n',
+		gesture: 'backspace',
+		expect: { source: '\nnext\n', caret: text(0) }
+	},
+	{
+		name: 'I1 a setext title in a quote, CRLF',
+		source: '> ⟦head⟧\r\n> ===\r\n\r\nnext\r\n',
+		gesture: 'delete',
+		expect: { source: '>\r\n\r\nnext\r\n', caret: text(1) }
+	},
+	{
+		name: 'I1 a title cut short of its first byte keeps the underline',
+		source: 'head⟦ing⟧\n====\n\nnext\n',
+		gesture: 'cut',
+		expect: { source: 'head\n====\n\nnext\n', caret: text(4) }
+	},
+	{
+		name: 'I2 a quote line emptied from its text start ends at its marker, a tab’s too',
+		source: '>\t⟦a⟧\n\nnext\n',
+		gesture: 'cut',
+		expect: { source: '>\n\nnext\n', caret: text(1) }
+	},
+	{
+		name: 'I2 a nested quote line emptied',
+		source: '> > ⟦a⟧\n\nnext\n',
+		gesture: 'backspace',
+		expect: { source: '> >\n\nnext\n', caret: text(3) }
+	},
+	{
+		name: 'I2 a code line inside a quote',
+		source: '> ```\n> ⟦code⟧\n> more\n> ```\n',
+		gesture: 'cut',
+		expect: { source: '> ```\n>\n> more\n> ```\n' }
+	},
+	{
+		name: 'I2 a quote inside an item',
+		source: '- > ⟦a⟧\n\nnext\n',
+		gesture: 'cut',
+		expect: { source: '- >\n\nnext\n' }
+	},
+	{
+		name: 'I2 an item’s line inside a quote keeps the item’s indent',
+		source: '> - one\n>   ⟦two⟧\n> - three\n',
+		gesture: 'cut',
+		expect: { source: '> - one\n>   \n> - three\n' }
+	},
+	{
+		name: 'I2 text before the range on its line keeps the space after it',
+		source: '> 3 > ⟦2⟧\n',
+		gesture: 'cut',
+		expect: { source: '> 3 > \n' }
+	},
+	{
+		name: 'I2 a heading’s marker in a quote is the heading’s, kept',
+		source: '> # ⟦Title⟧\n\nnext\n',
+		gesture: 'cut',
+		expect: { source: '> # \n\nnext\n' }
 	},
 	...SPLIT_ROWS,
 	...CLOSER_ROWS

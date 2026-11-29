@@ -93,16 +93,9 @@ describe('law 3', () => {
 describe('law 5', () => {
 	const l5 = (lines: string[]) => lines.filter((line) => line.startsWith('L5'));
 
-	it('is silent on a setext title’s whole text, whose cut leaves the underline a line', () => {
+	it('holds a setext title’s whole text to the cut then the paste, its underline gone with it', () => {
 		const { host, real, fake } = calls('zzz\n', true);
-		const declared = marked('⟦Title⟧\n===\n');
-		expect(l5(replaceLaws(fake, host, declared, '> q'))).toEqual([]);
-		const cut = real(declared.source, declared.range, 'cut', 'source')!;
-		const at = { from: cut.caret.at, to: cut.caret.at };
-		const then = real(cut.source, at, paste('> q'), 'source')!;
-		const over = real(declared.source, declared.range, paste('> q'), 'source')!;
-		expect(then.source).not.toBe(over.source);
-		for (const beside of ['Ti⟦tl⟧e\n===\n', 'Ti⟦tle⟧\n===\n', '# ⟦Title⟧ #\n']) {
+		for (const beside of ['⟦Title⟧\n===\n', 'Ti⟦tl⟧e\n===\n', 'Ti⟦tle⟧\n===\n', '# ⟦Title⟧ #\n']) {
 			expect(l5(replaceLaws(real, host, marked(beside), '> q'))).toEqual([]);
 			expect(l5(replaceLaws(fake, host, marked(beside), '> q'))).not.toEqual([]);
 		}
