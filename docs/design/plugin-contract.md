@@ -94,7 +94,7 @@ A **descriptor** (the per-kind metadata record: how the kind merges, edits, rend
 
 ### The registries: the editor's own, register-once
 
-The process registries (block kinds with their view and opener, commands, inline syntax and widgets, directive names, paste surfaces) hold the editor's own entries: the built-ins, the generic directive kinds and the internal wiring. They're all built by `src/lib/schema/plugin-registry.ts :: createPluginRegistry`, so the rules below live in one place. No plugin writes to them. A plugin value's block types, inlines and the rest are held by each editor that lists it, for as long as it runs them (`src/lib/schema/own-syntax.ts`), so nothing a plugin brings is process-wide.
+The process registries (block kinds with their view and opener, commands, inline syntax and widgets, paste surfaces) hold the editor's own entries: the built-ins, the generic directive kinds and the internal wiring. They're all built by `src/lib/schema/plugin-registry.ts :: createPluginRegistry`, so the rules below live in one place. No plugin writes to them. A plugin value's block types, inlines and the rest are held by each editor that lists it, for as long as it runs them (`src/lib/schema/own-syntax.ts`), so nothing a plugin brings is process-wide.
 
 **Register-once.** Registering a key that's already registered throws rather than silently overriding.
 
