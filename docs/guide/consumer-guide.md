@@ -622,7 +622,7 @@ events.on('error', (err) => err);
 
 A plugin error raised while the editor mounts fires before a Svelte parent's `onMount` runs (the editor mounts first), so a listener added there misses it. Pass `onError` to hear those.
 
-**`mode`** and **`theme`** carry bare values (`'reading'`, `'light'`), not envelopes, and never fire at mount. Only plugin content that paints its own colors needs `theme`; anything styled through the tokens rethemes itself through the CSS cascade.
+**`mode`** carries a `Mode` (its `name`, `'reading'` say, and whether it's `editable`) and **`theme`** the theme's name (`'light'`); neither fires at mount. Only plugin content that paints its own colors needs `theme`; anything styled through the tokens rethemes itself through the CSS cascade.
 
 ## Presentation modes
 

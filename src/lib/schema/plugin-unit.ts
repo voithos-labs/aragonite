@@ -189,7 +189,9 @@ export interface InstalledPlugin {
 	readonly contribution: Contribution;
 }
 
-export function definePluginUnit<O extends object>(spec: PluginSpec<O>): Plugin<O> {
+export function definePluginUnit<O extends object = Record<never, never>>(
+	spec: PluginSpec<O>
+): Plugin<O> {
 	if (!isValidPluginName(spec.name)) {
 		throw new Error(
 			`definePlugin: invalid plugin name "${spec.name}"; lowercase first letter, then letters/digits/hyphens`

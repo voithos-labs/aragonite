@@ -9,7 +9,7 @@ contributes: () => ({
 	setup(editor) {
 		editor.id; // 'editor-1' (the next editor to mount gets 'editor-2')
 		editor.doc.text.length; // the document as it stands, read again whenever you need it
-		editor.mode; // 'source'
+		editor.mode.name; // 'source'
 		return () => {}; // runs at unmount
 	}
 });

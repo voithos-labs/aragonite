@@ -104,9 +104,9 @@ export function verifyPluginPackage(dir) {
 // ── Checks ───────────────────────────────────────────────────────────────────
 
 /**
- * Installs every `setup` plugin the package's prebuilt index exports into the core's prebuilt, and
- * runs `check` over every plugin value, with dev checks on, in a Node process of its own: a plugin
- * that brought its own copy of the core warns, a value by carrying another copy's mark.
+ * Runs `check` over every plugin value the package's prebuilt index exports, with dev checks on, in
+ * a Node process of its own: a value that brought its own copy of the core carries that copy's mark.
+ * A `setup` plugin fails it, since no editor installs one.
  * @param {{ name: string }} pkg
  * @param {string} index
  */
@@ -119,11 +119,11 @@ const { pluginExports, fromAnotherCopy } = await import(${JSON.stringify(PLUGIN_
 testing.configureEditorEnv({ isDev: true });
 const plugin = await import(${JSON.stringify(pathToFileURL(path.resolve(index)).href)});
 const { setups, values } = pluginExports(plugin);
-if (setups.length + values.length === 0) throw new Error('exports no plugin');
+if (setups.length > 0) throw new Error('exports a setup plugin, which no editor installs');
+if (values.length === 0) throw new Error('exports no plugin');
 const probe = definePlugin({ name: 'copy-probe', version: '0.0.0', editor: '*', contributes: () => ({}) });
 const strays = fromAnotherCopy(values, probe);
 if (strays.length > 0) console.error(${JSON.stringify(SECOND_COPY)}, strays.join(', '));
-core.installPlugins(setups.map(([, setup]) => setup));
 for (const [, value] of values) await testing.check(value);
 `;
 	const run = spawnSync(

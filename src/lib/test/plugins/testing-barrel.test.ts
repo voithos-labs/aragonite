@@ -81,14 +81,17 @@ const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
 /** Every `register*` and `declare*` value the plugin barrel exports. */
 function publicRegistrations(): string[] {
 	const { code } = readSource('src/lib/plugin.ts');
-	const names = [...code.matchAll(/export\s*\{([^}]*)\}\s*from/g)].flatMap((m) =>
-		m[1].split(',').map((spec) =>
-			spec
-				.trim()
-				.split(/\s+as\s+/)
-				.pop()!
-		)
-	);
+	const names = [
+		...[...code.matchAll(/export\s*\{([^}]*)\}\s*from/g)].flatMap((m) =>
+			m[1].split(',').map((spec) =>
+				spec
+					.trim()
+					.split(/\s+as\s+/)
+					.pop()!
+			)
+		),
+		...[...code.matchAll(/export\s+function\s+(\w+)/g)].map((m) => m[1])
+	];
 	return names.filter((name) => /^(register|declare)[A-Z]/.test(name));
 }
 

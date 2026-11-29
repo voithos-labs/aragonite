@@ -82,8 +82,8 @@ async function loadsWithoutDom(entries, imports) {
 }
 
 /**
- * A kind registered through the prebuilt `/plugin` entry must parse through the prebuilt root, or
- * the entries hold separate copies of the registries.
+ * A block type made through the prebuilt `/plugin` entry must read through its `grammar`, beside
+ * the built-ins the prebuilt root reads, or the entries hold separate copies of the editor.
  * @param {import('../lib-alias.mjs').EntryPoint[]} entries
  */
 async function sharesOneRegistry(entries) {
@@ -93,39 +93,27 @@ async function sharesOneRegistry(entries) {
 	};
 	const root = await load('.');
 	const plugin = await load('./plugin');
-	root.installPlugins([
-		plugin.definePlugin({
-			name: 'prebuilt-probe',
-			setup() {
-				const kind = plugin.declarePluginKind('prebuiltProbe');
-				plugin.registerBlockKind(kind, {
-					gapEdges: 'none',
-					mergeRole: 'not-mergeable',
-					editable: true,
-					supportsInline: false,
-					samples: ['%%probe\n'],
-					// The prebuilt can't compile a component, so its one view is the text block.
-					view: plugin.textBlockView(),
-					opener: {
-						priority: 25,
-						interruptsParagraph: false,
-						tryOpen(/** @type {any} */ ctx) {
-							if (!ctx.line.text.startsWith('%%probe')) return null;
-							return {
-								node: { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw },
-								consumed: 1
-							};
-						}
-					}
-				});
-			}
-		})
-	]);
-	const kind = root.parse('%%probe\n').children[0]?.kind;
-	return kind === 'prebuiltProbe'
+	const probe = plugin.lineBlock({
+		name: 'probe',
+		label: 'Probe',
+		match: /^%%probe (?<text>.*)$/,
+		sample: '%%probe x',
+		insert: { none: 'a prebuilt probe' },
+		role: 'object'
+	});
+	const value = plugin.definePlugin({
+		name: 'prebuilt-probe',
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({ blocks: [probe] })
+	});
+	const read = plugin.grammar([value]).parse('%%probe x\n\n# h\n');
+	const names = read.blocks.map((/** @type {any} */ block) => block.type.name);
+	const rootKind = root.parse('# h\n').children[0]?.kind;
+	return names[0] === 'prebuilt-probe/probe' && names[1] === 'heading' && rootKind === 'heading'
 		? []
 		: [
-				`a kind registered through the prebuilt /plugin parsed as "${kind}" through the prebuilt root`
+				`a block type made through the prebuilt /plugin read as ${JSON.stringify(names)}, the root's heading as "${rootKind}"`
 			];
 }
 
