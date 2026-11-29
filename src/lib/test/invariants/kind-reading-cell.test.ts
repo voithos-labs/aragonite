@@ -1,63 +1,17 @@
-import type { PluginBlockKind } from '#lib/core/nodes.js';
-import { describe, it, expect, beforeEach } from 'vitest';
-import { bundledPluginDirs } from '../invariants/lint/scan-source';
-import { isBuiltinBlockKind } from '#lib/core/nodes.js';
-import { augmentBlockKind, getAllRegisteredKinds } from '#lib/schema/block-kind-descriptor.js';
-import { runKindConformance } from '#lib/testing.js';
-import { KIND_CELL_CONTRACTS } from '#lib/testing/cell-contracts.js';
-import { registerMemoBlock, MEMO_BLOCK } from '../../../routes/test/plugins/memo/memo-kind';
-
-import { registerAdmonitions, GITHUB_ALERT } from '#lib/test/harness/registered-admonitions.js';
-import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
-import { testView } from '#lib/test/harness/test-view.js';
+// The unfinished-reading cell shown failing: `check` runs it over every block type's samples, and
+// the built-in sweep over each built-in kind. The rows moved here from the setup-plugin kit.
+import { describe, expect, it } from 'vitest';
 import type { UnfinishedReading } from '#lib/schema/block-openers.js';
 import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
-import {
-	declaredPluginKind,
-	fenceRawWrite,
-	fenceReading,
-	fenceShapeOfRaw,
-	matchFenceInfo,
-	scanFence
-} from '#lib/plugin.js';
+import { fenceReading, matchFenceInfo } from '#lib/core/parsers/fence-syntax.js';
+import { scanFence } from '#lib/core/parsers/fenced-code.js';
+import { fenceRawWrite, fenceShapeOfRaw } from '#lib/schema/fenced-code-raw.js';
+import { defaultCheckContext } from '#lib/testing/check-context.js';
+import { runKindCells } from '#lib/testing/kind-conformance.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 
-// The generic battery pointed at real plugin kinds, which exist only once their setup installs
-// them, so each case resets and re-installs.
-
-const MEMO_KIND = () => declaredPluginKind(MEMO_BLOCK);
-
-const statusOf = (report: Awaited<ReturnType<typeof runKindConformance>>, cell: string) =>
+const statusOf = (report: Awaited<ReturnType<typeof runKindCells>>, cell: string) =>
 	report.cells.find((c) => c.cell === cell)?.status;
-
-describe('kind conformance: plugin kinds enroll', () => {
-	beforeEach(() => {
-		registerMemoBlock(testView());
-	});
-
-	// The byte-slice copy cell runs through the same runner the built-ins use, so the battery
-	// is not built-in only.
-	it('executes the byte-slice clipboard cell for an editable leaf', async () => {
-		const report = await runKindConformance(MEMO_KIND());
-		expect(statusOf(report, 'roundTrip')).toBe('asserted');
-		expect(statusOf(report, 'mergeBackspace')).toBe('asserted');
-		expect(statusOf(report, 'clipboard')).toBe('asserted');
-		expect(statusOf(report, 'focus')).toBe('boundary');
-	});
-
-	// Mirrors the bundled sweep below: the extra kinds a registrar adds run their
-	// fixture-free cells too, so no registered kind sits outside every battery.
-	it('every kind the dogfood registrars register executes its headless cells', async () => {
-		const registered = getAllRegisteredKinds().filter((k) => !isBuiltinBlockKind(k));
-		expect(registered).toContain(MEMO_KIND());
-		for (const k of registered) {
-			const report = await runKindConformance(k);
-			expect(new Set(report.cells.map((c) => c.cell))).toEqual(
-				new Set(Object.keys(KIND_CELL_CONTRACTS))
-			);
-		}
-	});
-});
 
 // ── A fence kind's reading ───────────────────────────────────────────────────
 
@@ -88,13 +42,16 @@ function demoFence(name: string, reading?: UnfinishedReading) {
 // that omitted it lost the re-pairing below an edited opener without a red anywhere.
 describe('kind conformance: a fence kind declares the fence reading', () => {
 	it('fails a fence kind whose opener declares no readingNotFinal', async () => {
-		await expect(runKindConformance(demoFence('demo-fence-bare'))).rejects.toThrow(
+		await expect(runKindCells(defaultCheckContext, demoFence('demo-fence-bare'))).rejects.toThrow(
 			/declares no readingNotFinal: declare fenceReading/
 		);
 	});
 
 	it('asserts a fence kind declaring fenceReading', async () => {
-		const report = await runKindConformance(demoFence('demo-fence-read', fenceReading));
+		const report = await runKindCells(
+			defaultCheckContext,
+			demoFence('demo-fence-read', fenceReading)
+		);
 		expect(statusOf(report, 'unfinishedReading')).toBe('asserted');
 	});
 });
@@ -144,19 +101,25 @@ function backingOut(
 // closer let an opener typed on its own line take in every block below it.
 describe('kind conformance: a backing-out kind names its closer', () => {
 	it('fails a backing-out kind whose reading declares no closer', async () => {
-		await expect(runKindConformance(backingOut('bare-closer', '@@1', null))).rejects.toThrow(
-			/declares no closer/
-		);
+		await expect(
+			runKindCells(defaultCheckContext, backingOut('bare-closer', '@@1', null))
+		).rejects.toThrow(/declares no closer/);
 	});
 
 	it('fails a closer that leaves the fixture open', async () => {
-		await expect(runKindConformance(backingOut('wrong-closer', '@@2', () => '@@'))).rejects.toThrow(
-			/doesn't close its fixture/
-		);
+		await expect(
+			runKindCells(
+				defaultCheckContext,
+				backingOut('wrong-closer', '@@2', () => '@@')
+			)
+		).rejects.toThrow(/doesn't close its fixture/);
 	});
 
 	it('asserts a closer that closes the fixture', async () => {
-		const report = await runKindConformance(backingOut('own-closer', '@@3', () => '@@3'));
+		const report = await runKindCells(
+			defaultCheckContext,
+			backingOut('own-closer', '@@3', () => '@@3')
+		);
 		expect(statusOf(report, 'unfinishedReading')).toBe('asserted');
 	});
 
@@ -169,7 +132,9 @@ describe('kind conformance: a backing-out kind names its closer', () => {
 			() => '@@4',
 			(rest) => rest.length > 1
 		);
-		await expect(runKindConformance(flips)).rejects.toThrow(/once final it has to stay final/);
+		await expect(runKindCells(defaultCheckContext, flips)).rejects.toThrow(
+			/once final it has to stay final/
+		);
 	});
 });
 
@@ -224,7 +189,10 @@ function bodyTaker(
 // `closer: null`, the shape a link definition has, could not pass and nothing held its `crosses`.
 describe('kind conformance: a kind no line closes says what its wait crosses', () => {
 	it('asserts a reading whose wait crosses every line of its fixture', async () => {
-		const report = await runKindConformance(bodyTaker('takes', (line) => !line.startsWith('!!')));
+		const report = await runKindCells(
+			defaultCheckContext,
+			bodyTaker('takes', (line) => !line.startsWith('!!'))
+		);
 		expect(statusOf(report, 'unfinishedReading')).toBe('asserted');
 	});
 
@@ -234,7 +202,9 @@ describe('kind conformance: a kind no line closes says what its wait crosses', (
 			(line) => line !== 'text',
 			() => true
 		);
-		await expect(runKindConformance(refuses)).rejects.toThrow(/crosses refuses "text"/);
+		await expect(runKindCells(defaultCheckContext, refuses)).rejects.toThrow(
+			/crosses refuses "text"/
+		);
 	});
 
 	// Miss-analysis: a reading written for the block's own bytes says final for the fixture less
@@ -248,87 +218,11 @@ describe('kind conformance: a kind no line closes says what its wait crosses', (
 		]
 	])('fails a `notFinal` written for %s', async (_name, waits, message) => {
 		const taker = bodyTaker('own', undefined, () => true, waits);
-		await expect(runKindConformance(taker)).rejects.toThrow(message);
+		await expect(runKindCells(defaultCheckContext, taker)).rejects.toThrow(message);
 	});
 
 	it('asserts a reading that leaves `crosses` out, whose wait runs to the blank line', async () => {
-		const report = await runKindConformance(bodyTaker('bare', undefined));
+		const report = await runKindCells(defaultCheckContext, bodyTaker('bare', undefined));
 		expect(statusOf(report, 'unfinishedReading')).toBe('asserted');
-	});
-});
-
-// ── Bundled plugins: the shipped kinds enroll too ────────────────────────────
-// The workspace's plugin packages are the bundled set, so a plugin directory added or
-// dropped outside this table fails the check below at once.
-const NO_BLOCK_KIND_DIRS = new Set([
-	'highlight',
-	'highlight-occurrences',
-	'emoji',
-	'slash-commands',
-	'spellcheck'
-]);
-// Plugins whose blocks are block types, which only an editor running them parses: the kit reads
-// the page's grammar, so it doesn't reach them yet.
-const BLOCK_TYPE_DIRS = new Set([
-	'admonitions',
-	'details',
-	'footnotes',
-	'latex',
-	'mermaid',
-	'parrot',
-	'toc'
-]);
-
-describe('kind conformance: bundled plugin kinds enroll', () => {
-	// Checked both ways at the directory level, so neither an unaccounted new plugin nor a stale
-	// entry for a deleted one survives.
-	it('every plugin directory on disk is a declared exception', () => {
-		const dirs = bundledPluginDirs();
-		const excepted = new Set([...NO_BLOCK_KIND_DIRS, ...BLOCK_TYPE_DIRS]);
-		const unaccounted = dirs.filter((d) => !excepted.has(d));
-		expect(unaccounted, 'plugin dirs that are no declared exception').toEqual([]);
-		const stale = [...excepted].filter((d) => !dirs.includes(d));
-		expect(stale, 'exception entries with no plugin directory').toEqual([]);
-	});
-});
-
-// Non-vacuity: a battery that passes everything guards nothing, so these break a
-// plugin registration on purpose and require the red.
-describe('kind conformance: a broken plugin registration fails', () => {
-	beforeEach(() => {
-		registerMemoBlock(testView());
-	});
-
-	// Profile drift: when an author's fixture stops producing their kind, the runner
-	// must refuse the tree rather than exercise the wrong nodes.
-	it('rejects a sample that parses to the wrong kind', async () => {
-		augmentBlockKind(MEMO_KIND(), { samples: ['just a paragraph\n'] });
-		await expect(runKindConformance(MEMO_KIND())).rejects.toThrow(
-			/sample parses to no "memo" node/
-		);
-	});
-
-	// Undo and the byte-slice copy both act on the fixture's first block, so a kind under a
-	// later block lets the undo cell delete something else and still report `asserted`.
-	it('rejects a sample whose kind is not under the first block', async () => {
-		registerAdmonitions(testView());
-		const alert = declaredPluginKind(GITHUB_ALERT);
-		augmentBlockKind(alert, {
-			samples: ['lead paragraph\n\n> > [!NOTE]\n> > Heads up.\n']
-		});
-
-		await expect(runKindConformance(alert)).rejects.toThrow(
-			/sample must open with the "githubAlert" block/
-		);
-	});
-
-	// The undo cell's trailing marker must parse as its own block: a fixture that swallows it
-	// leaves one block, and deleting a document's only block still pushes an undo entry.
-	it('rejects a sample that swallows the undo cell sentinel', async () => {
-		registerMermaidKind(testView());
-		const kind = MERMAID as PluginBlockKind;
-		augmentBlockKind(kind, { samples: ['```mermaid\ngraph TD\n'] });
-
-		await expect(runKindConformance(kind)).rejects.toThrow(/trailing sentinel/);
 	});
 });

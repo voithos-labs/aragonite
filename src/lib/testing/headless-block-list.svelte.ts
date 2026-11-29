@@ -1,5 +1,5 @@
 /**
- * The production `BlockListState` for a container no component mounts, as the conformance kits
+ * The production `BlockListState` for a container no component mounts, as `check`'s cells
  * and the in-repo harness build it. `getNode` must read the live node: a commit replaces the
  * ancestor nodes, so a captured reference goes stale after the first commit.
  */

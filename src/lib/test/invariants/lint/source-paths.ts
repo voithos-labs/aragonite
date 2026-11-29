@@ -439,7 +439,7 @@ export const SOURCE_DIR_ANCHORS: Record<keyof typeof SOURCE_DIR, string> = {
 	invariantTests: 'builtin-container-drivers.ts',
 	testHarness: 'settle.ts',
 	testSupport: 'plugin-platform.ts',
-	pluginTests: 'kind-conformance.test.ts',
+	pluginTests: 'check-context.test.ts',
 	e2e: 'browser-engine.ts',
 	e2eTests: 'perf',
 	e2ePerfTests: 'attribution.perf.spec.ts',

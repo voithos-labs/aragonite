@@ -149,6 +149,21 @@ test.describe("a block type's key over a selection", () => {
 		await expect.poll(() => editor.bridge.getSource()).toBe('@@ one\n\n\n');
 	});
 
+	test('a refused Enter from inside a pin into the paragraph breaks as with no binding', async ({
+		page
+	}) => {
+		const after = async (marker: string, label: string) => {
+			await editor.loadContent(`${marker} one\n\nbeta\n`);
+			await selectFrom(`${label}#0`, [DOWN, DOWN, extendKey('lineEnd')]);
+			await page.keyboard.press('Enter');
+			await expect.poll(() => editor.bridge.getSource()).not.toContain('beta');
+			return (await editor.bridge.getSource()).replace(marker, '');
+		};
+		const bare = await after('~~', 'Plain');
+		expect(bare).toContain('\n\n');
+		expect(await after('&&', 'Shut')).toBe(bare);
+	});
+
 	test("a note's Enter from inside it into the paragraph marks the note and removes nothing", async ({
 		page
 	}) => {

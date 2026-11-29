@@ -26,7 +26,7 @@ import {
 	type CommandDispatchContext
 } from '../../schema/block-commands';
 import type { AnyCommandId } from '../../schema/command-id';
-import { chordsBoundTo, resolveBinding } from '../../schema/commands';
+import { bindingBeneath, chordsBoundTo, resolveBinding } from '../../schema/commands';
 import { changesBetween } from '../../tree-operations/byte-changes';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import type { Measured } from '../../tree-operations/top-level-starts';
@@ -89,9 +89,10 @@ export function bindsAfterRemoval(chord: string, commands: Keymap): boolean {
 }
 
 /** What runs where a range's removal leaves the caret: what a key binds there (a break that came as
- *  input counts though bound to nothing), or a command a host or plugin runs by id. */
+ *  input counts though bound to nothing), or a command a host or plugin runs by id. A null chord is
+ *  a key whose command refused and that binds nothing beneath it. */
 export type LandingCommand =
-	{ chord: string; isBreak?: boolean } | { id: AnyCommandId; arg: unknown };
+	{ chord: string | null; isBreak?: boolean } | { id: AnyCommandId; arg: unknown };
 
 /** Whether `landing` runs at the core's place in a block of `kind`, after the removal. */
 export function runsAtPlace(
@@ -136,8 +137,33 @@ export function refusedAtLanding(
 	return !contributions.can(entry, node ? contributions.blockOf(node, at.path) : undefined);
 }
 
-const boundIn = (kind: AnyBlockKind, chord: string, commands: Keymap) =>
-	resolveBinding(chord, kind, commands.keybindingOverrides(), commands.activation)?.command;
+/** What `landing` runs where text lands in a block of `kind`: itself, or where `when` refuses its
+ *  command there, what its key binds beneath it. Null for a command run by id that `when` refuses. */
+export function landingAt(
+	kind: AnyBlockKind,
+	landing: LandingCommand,
+	reads: LandingReads
+): LandingCommand | null {
+	if (!refusedAtLanding(kind, landing, reads)) return landing;
+	return 'id' in landing ? null : landingBeneath(kind, landing, reads.commands);
+}
+
+/** What a key does in a block of `kind` once the command it binds there refused: what it binds with
+ *  that command left out, by id so no later read finds the refused one. */
+export function landingBeneath(
+	kind: AnyBlockKind,
+	{ chord, isBreak }: { chord: string | null; isBreak?: boolean },
+	commands: Keymap
+): LandingCommand {
+	const refused = boundIn(kind, chord, commands);
+	const beneath = chord && refused && bindingBeneath(chord, kind, refused, commands.activation);
+	return beneath ? { id: beneath.command, arg: beneath.arg } : { chord: null, isBreak };
+}
+
+const boundIn = (kind: AnyBlockKind, chord: string | null, commands: Keymap) =>
+	chord === null
+		? undefined
+		: resolveBinding(chord, kind, commands.keybindingOverrides(), commands.activation)?.command;
 
 /** Removes what `coverage` holds as `gesture` does, in one commit. */
 export async function removeThroughCore(

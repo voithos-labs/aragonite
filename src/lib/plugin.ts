@@ -331,10 +331,8 @@ export { isCollapsedContainer, rowContentRange } from './schema/reserved-chrome'
 export type { EditableLeafBlockApi, StickyColumnDirection } from './block-component';
 
 // ── Directive authoring (pre-freeze) ─────────────────────────────────────────
-// `escalatedColonCount` is `serializeDirective`'s fence rule, for an emitter building `:::name` text
-// by hand; `withDirectiveName` renames a container on its opener line, for a `replaceRaw`.
+// `withDirectiveName` renames a container on its opener line, for a `replaceRaw`.
 export {
-	escalatedColonCount,
 	parseDirectiveAttributes,
 	serializeDirective,
 	withDirectiveName
@@ -391,17 +389,10 @@ export type {
 } from './decorations/types';
 
 // ── Events (pre-freeze) ──────────────────────────────────────────────────────
-// What `editor.on` hears (`Events`), and the payloads the older `EditorContext.events` delivers.
-// `EditEvent` pairs each operation name with its detail, so a handler narrows `op` against them.
-export type { Change, EditInfo, Events } from './editor-events';
+// What `editor.on` hears (`Events`). `EditInfo` pairs each operation name with its detail, so a
+// listener narrows `op` against them.
+export type { Change, EditInfo, EditorError, Events } from './editor-events';
 export type { Selection, SelectionInput } from './schema/selection-read';
-export type {
-	EditEvent,
-	EditorEventMap,
-	SelectionChangeEvent,
-	EditorError,
-	SourceSwapEvent
-} from './editor-events';
 export type { OperationKind } from './schema/operations';
 
 // ── Inline menus (pre-freeze) ────────────────────────────────────────────────
@@ -433,10 +424,10 @@ export type { CaretTarget } from './schema/block-kind-descriptor';
 export { CURSOR_END } from './block-component';
 export type { CursorEnd } from './block-component';
 
-// ── IME keys (pre-freeze) ────────────────────────────────────────────────────
-// The IME's keys are never commands, so a keydown handler of your own starts with
-// `if (imeOwnsKey(e)) return;`.
-export { imeOwnsKey } from './browser/composition';
+// ── Keys that are never commands (pre-freeze) ────────────────────────────────
+// A keydown handler of your own that acts on a key starts with `if (neverACommand(e)) return;`,
+// the question every editor keydown handler asks first.
+export { neverACommand } from './browser/composition';
 
 // ── Pointer gestures (pre-freeze) ────────────────────────────────────────────
 // Put this attribute on an element whose drags belong to your widget (a pan, a brush) and the

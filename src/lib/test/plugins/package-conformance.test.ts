@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { bundledPluginDirs } from '../invariants/lint/scan-source';
 import { runSuite } from '../../../../bin/aragonite-plugin-check.mjs';
 
-// Each bundled plugin passes its own published suite through the bin's reading of either shape,
+// Each bundled plugin passes its own published suite through the bin's reading of it,
 // with no DOM, as a listing runs it: the first-party packages clear an outside author's bar.
 const suiteOf = async (dir: string) =>
 	((await import(`../../../../packages/${dir}/src/conformance.ts`)) as { default: object }).default;

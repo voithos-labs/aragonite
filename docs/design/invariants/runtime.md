@@ -110,7 +110,7 @@ These checks run in three kinds of place:
 | G1.163 | A caret key the editor decided leaves the selection it wrote | A·N |
 | G1.165 | _Retired upward_: a container's chords run from the block they're pressed in, so no element needs marking | A·N |
 | G1.166 | A plugin installs into the copy of the editor that defined it | A·N |
-| G1.167 | A whole-plugin conformance run checks every kind a `setup` plugin declares, refuses a plugin value, and a dev warning fails it | harness·N |
+| G1.167 | _Retired_: the `setup` plugin kits left `/testing`; `check` holds a plugin value | none |
 | G1.168 | A key or a composition over a selection in live mode is written by the editor, never left to the browser | A·N |
 | G1.169 | While a finger's range is the editor's, the DOM holds only a caret | A·N |
 | G1.170 | The editor owns a range inside one block only when a finger's press made it | A·N |
@@ -340,7 +340,7 @@ These checks run in three kinds of place:
 
 **G1.166 · One copy of the editor** (`plugin-one-core-copy`). `definePlugin` marks each plugin with the copy of the core it ran in, so a plugin package that resolved a second copy (a version that doesn't match, or a bundler that didn't dedupe) warns at install, `installPlugins` or an editor's own list, instead of running where the editor never reads. The mark is written in every build, so a copy running without checks is still caught; a hand-built plugin object carries none. `checkDefinedByThisCopy` · `schema/plugin-unit.ts` · `plugin-one-core-copy.test.ts`.
 
-**G1.167 · A `setup` plugin's conformance covers all of it** (`runPluginConformance`). It installs the `setup` plugins on a blank platform and runs the kind checkup on every kind they declared, the container checkup on each container, the inline checkup on each inline profile. A kind with no profile, a profile naming none, and a plugin value (G1.233's) each fail it, and so does a dev warning; with dev checks off it won't start. Its error carries each cell as a row. `testing/plugin-conformance.ts` · `plugin-conformance.test.ts`.
+**G1.167 · Retired.** The whole-plugin run for `setup` plugins left `/testing` with the kits. `check` holds a plugin value: it refuses anything else, won't start with dev checks off, and fails on a dev warning (`check/check.test.ts`, `check/check-refusals.test.ts`).
 
 **G1.168 · The editor writes a live edit over a selection** (`live-range-written`). The browser edits the selection as the DOM holds it, and an end of that can sit on either side of a hidden bracket, so in live mode every key and every composition over a selection in one block goes through `replaceDrawnRange`. Dev fails the shared range-edit wrapper declining a key over one; the composition commit takes the block's node and store, so it has no way to skip the write. `checkLiveRangeWritten` · `live-range-written.test.ts`, `live-ranged-edit.test.ts`.
 

@@ -13,13 +13,11 @@ import {
 
 // The bin's own logic; `verify-plugin-package.mjs` runs it whole over every packed plugin.
 describe('aragonite-plugin-check', () => {
-	it('accepts a plugin value or a suite listing named plugins, and refuses anything else', () => {
+	it('accepts a plugin value, and refuses anything else', () => {
 		expect(suiteProblem({ plugin: parrot })).toBeNull();
-		expect(suiteProblem({ plugins: [{ name: 'parrot' }] })).toBeNull();
 		expect(suiteProblem(undefined)).toMatch(/not an object/);
 		expect(suiteProblem({ plugin: { name: 'parrot' } })).toMatch(/holds no plugin value/);
-		expect(suiteProblem({ plugins: [] })).toMatch(/lists no plugins/);
-		expect(suiteProblem({ plugins: [{}] })).toMatch(/has no name/);
+		expect(suiteProblem({ plugins: [{ name: 'parrot' }] })).toMatch(/holds no plugin value/);
 	});
 
 	it('prints a line per row, its detail where it did not pass, then a count of each status', () => {
@@ -37,29 +35,10 @@ describe('aragonite-plugin-check', () => {
 		]);
 	});
 
-	it('runs a plugin value through check, and a list of setup plugins through the old kits', async () => {
+	it('runs a plugin value through check', async () => {
 		const value = await runSuite({ plugin: parrot });
 		expect(value.result).toBe('pass');
 		expect(value.rows.map((r) => `${r.subject} ${r.check}`)).toContain('parrot/parrot roundTrip');
-		const empty = definePlugin({ name: 'bin-empty', setup: () => {} });
-		// A setup plugin declaring no kind still installed, and the run says so in a row.
-		expect(await runSuite({ plugins: [empty] })).toEqual({
-			result: 'pass',
-			rows: [
-				{
-					of: 'plugin',
-					subject: 'bin-empty',
-					check: 'install',
-					status: 'passed',
-					detail: 'installs'
-				}
-			],
-			warnings: [],
-			message: null
-		});
-		const failed = await runSuite({ plugins: [parrot] });
-		expect(failed.result).toBe('fail');
-		expect(failed.rows.map((r) => r.detail)).toEqual([expect.stringMatching(/check\(plugin\)/)]);
 	});
 
 	afterEach(() => void vi.useRealTimers());

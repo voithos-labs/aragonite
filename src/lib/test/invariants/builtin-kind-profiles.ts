@@ -8,7 +8,7 @@ import type { BlockKind } from '#lib/core/nodes.js';
 import { metadataOf } from '#lib/core/nodes.js';
 import { serialize } from '#lib/core/serializer.js';
 import { copyRectangleAsSubTable } from '#lib/tree-operations/sub-table-copy.js';
-import type { KindCellContext, KindConformanceProfile } from '#lib/testing.js';
+import type { KindCellContext, KindConformanceProfile } from '#lib/testing/kind-conformance.js';
 import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 // ── table: rectangular copy → synthesized sub-table ──────────────────────────

@@ -4,8 +4,7 @@ import {
 	getAllRegisteredKinds,
 	getBlockKindDescriptor
 } from '#lib/schema/block-kind-descriptor.js';
-import { runKindConformance } from '#lib/testing.js';
-import { checkCopyIsRawByteSlice } from '#lib/testing/kind-conformance.js';
+import { checkCopyIsRawByteSlice, runKindCells } from '#lib/testing/kind-conformance.js';
 import { defaultCheckContext } from '#lib/testing/check-context.js';
 import { KIND_CELL_CONTRACTS } from '#lib/testing/cell-contracts.js';
 import { BUILTIN_KIND_PROFILES } from './builtin-kind-profiles';
@@ -22,7 +21,7 @@ const fixturedKinds = builtinKinds.filter((k) => getBlockKindDescriptor(k).sampl
 
 describe.each(builtinKinds)('kind conformance — %s', (kind) => {
 	it('every headless cell holds or is recorded', async () => {
-		const report = await runKindConformance(kind, BUILTIN_KIND_PROFILES[kind]);
+		const report = await runKindCells(defaultCheckContext, kind, BUILTIN_KIND_PROFILES[kind]);
 		expect(new Set(report.cells.map((c) => c.cell))).toEqual(
 			new Set(Object.keys(KIND_CELL_CONTRACTS))
 		);
@@ -53,7 +52,7 @@ describe('kind conformance: a fixtured kind produces green generic cells', () =>
 	// Pinning `asserted`, not merely "the run resolved": a mechanism that quietly becomes
 	// `boundary` is an unexercised cell, and stays green under a resolve-only check.
 	it.each(fixturedKinds)('%s executes round-trip, merge, and undo (not boundary)', async (kind) => {
-		const report = await runKindConformance(kind, BUILTIN_KIND_PROFILES[kind]);
+		const report = await runKindCells(defaultCheckContext, kind, BUILTIN_KIND_PROFILES[kind]);
 		const asserted = (cell: string) =>
 			expect(report.cells.find((c) => c.cell === cell)?.status).toBe('asserted');
 		asserted('roundTrip');
@@ -62,13 +61,13 @@ describe('kind conformance: a fixtured kind produces green generic cells', () =>
 	});
 
 	it('table clipboard executes its rectangular-copy mechanism', async () => {
-		const report = await runKindConformance('table', BUILTIN_KIND_PROFILES.table);
+		const report = await runKindCells(defaultCheckContext, 'table', BUILTIN_KIND_PROFILES.table);
 		expect(report.cells.find((c) => c.cell === 'clipboard')?.status).toBe('asserted');
 	});
 
 	// The one built-in that isn't editable, so the scan has to skip it.
 	it('thematicBreak searchPaint asserts the scan finds nothing in it', async () => {
-		const report = await runKindConformance('thematicBreak');
+		const report = await runKindCells(defaultCheckContext, 'thematicBreak');
 		expect(report.cells.find((c) => c.cell === 'searchPaint')?.status).toBe('asserted');
 	});
 });

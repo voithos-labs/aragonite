@@ -8,8 +8,6 @@ import {
 	resetEditorEnv,
 	resetPluginPlatformForTests,
 	rewritePaste,
-	runContainerConformance,
-	runKindConformance,
 	tabOrder
 } from '#lib/testing.js';
 import {
@@ -152,11 +150,6 @@ describe('@voithos-labs/aragonite/testing conformance surface', () => {
 		).toBeInstanceOf(Error);
 	});
 
-	it('publishes the conformance runners for setup plugins', () => {
-		expect(typeof runContainerConformance).toBe('function');
-		expect(typeof runKindConformance).toBe('function');
-	});
-
 	it('publishes the three helpers', () => {
 		expect(typeof headless).toBe('function');
 		expect(typeof rewritePaste).toBe('function');
@@ -195,31 +188,8 @@ const STAYS = [
 	'rewritePaste'
 ];
 
-/** What leaves: the kits for `setup` plugins, their types and the reset of their registries. */
-const LEAVES = [
-	'resetPluginPlatformForTests',
-	'CellReport',
-	'CellStatus',
-	'ConformanceCoverage',
-	'runContainerConformance',
-	'ConformanceCell',
-	'ContainerConformanceProfile',
-	'ContainerConformanceReport',
-	'LocalIndexFixture',
-	'runKindConformance',
-	'KindCell',
-	'KindCellCheck',
-	'KindCellContext',
-	'KindConformanceProfile',
-	'KindConformanceReport',
-	'runInlineKindConformance',
-	'InlineConformanceCell',
-	'InlineConformanceProfile',
-	'InlineConformanceReport',
-	'runPluginConformance',
-	'PluginConformanceReport',
-	'PluginConformanceSuite'
-];
+/** What leaves: the reset of `setup` plugins' registries. */
+const LEAVES = ['resetPluginPlatformForTests'];
 
 /** Every name `code` exports, by a list or a declaration. */
 function exportedNames(code: string): string[] {

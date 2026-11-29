@@ -440,6 +440,20 @@ export function resolveBinding(
 	return builtinKindBinding(chord, kind) ?? builtinGlobalBinding(chord, activation);
 }
 
+/** What `chord` binds at `kind` with `command` left out: what the key does once that command
+ *  refused it, as if no keymap bound the key to it. */
+export function bindingBeneath(
+	chord: string,
+	kind: AnyBlockKind,
+	command: AnyCommandId,
+	activation: PluginActivation
+): KeyBinding | null {
+	if (isMotionChord(chord)) return null;
+	const own = kindKeymap(kind).find((b) => b.chord === chord && b.command !== command);
+	const beneath = own ?? builtinGlobalBinding(chord, activation);
+	return beneath?.command === command ? null : beneath;
+}
+
 /**
  * The command a keypress names at `kind`, overrides included, without running it; a keypress
  * with no block under it (a null kind) resolves at global scope.

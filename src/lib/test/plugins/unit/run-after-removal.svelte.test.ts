@@ -24,7 +24,7 @@ import {
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
-import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
+import { dispatchBeforeInput, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 
 beforeEach(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -32,12 +32,13 @@ afterEach(destroyMountedEditors);
 /** Each run: the block's text and whether a removal came first. */
 type Ran = [string, boolean][];
 
-/** `@@ ` pins whose Mod+Shift+K and Shift+Enter mark the pin (`@@` to `@!`), made with `overRange`
- *  and `when` as given. */
+/** `@@ ` pins whose Mod+Shift+K, Shift+Enter and Enter mark the pin (`@@` to `@!`), made with `overRange`
+ *  and `when` as given; `bound` false binds no key. */
 function pins(
 	ran: Ran,
 	overRange: 'afterRemoval' | 'eachBlock' = 'afterRemoval',
-	when?: (block: Block) => boolean
+	when?: (block: Block) => boolean,
+	bound = true
 ) {
 	const mark = command<Block<never>>({
 		id: 'mark',
@@ -53,13 +54,14 @@ function pins(
 		}
 	});
 	const pin = lineBlock({
-		name: 'pin',
+		// A type's keys are one of its facts, so the unbound pin is a type of its own.
+		name: bound ? 'pin' : 'bare-pin',
 		label: 'Pin',
 		match: /^@@ (?<text>.*)$/,
 		sample: '@@ x',
 		insert: { none: 'a test block type' },
 		role: 'object',
-		chords: { 'Mod+Shift+K': mark, 'Shift+Enter': mark }
+		chords: bound ? { 'Mod+Shift+K': mark, 'Shift+Enter': mark, Enter: mark } : {}
 	});
 	const plugin = definePlugin({
 		name: 'marks',
@@ -76,9 +78,10 @@ async function mounted(
 	source: string,
 	ran: Ran,
 	overRange?: 'afterRemoval' | 'eachBlock',
-	when?: (block: Block) => boolean
+	when?: (block: Block) => boolean,
+	bound?: boolean
 ) {
-	const { plugin, mark } = pins(ran, overRange, when);
+	const { plugin, mark } = pins(ran, overRange, when, bound);
 	const editor = mountEditor({ source, plugins: [plugin] });
 	await editor.settle();
 	return { editor, mark };
@@ -176,15 +179,55 @@ describe('a `when` that refuses at the place text would land', () => {
 		unchanged(editor, ran, asked);
 	});
 
-	it.each([
-		['Mod+Shift+K', MOD_SHIFT_K, 'browser'],
-		// Unclaimed, the key's default sends a line break as input, which removes nothing either.
-		['Shift+Enter', { key: 'Enter', shiftKey: true }, 'beforeinput']
-	])('its key %s goes unclaimed, nothing written', async (_, key, outcome) => {
+	it('its key Mod+Shift+K goes unclaimed, nothing written', async () => {
 		const { editor, ran, asked } = await refusing();
-		expect(await pressHardwareKey(surfaceAt(editor, [1]), key)).toBe(outcome);
+		expect(await pressHardwareKey(surfaceAt(editor, [1]), MOD_SHIFT_K)).toBe('browser');
 		await editor.settle();
 		unchanged(editor, ran, asked);
+	});
+});
+
+// Miss-analysis: the refusal rows read only that nothing ran, so a refused key doing nothing at all
+// passed where the key with no plugin binding removes the selection and breaks the line.
+describe('a refused key over a selection across blocks does what it does with no plugin binding', () => {
+	type Arrival = (el: HTMLElement) => Promise<unknown>;
+	const arrivals = (key: KeyboardEventInit, inputType: string): [string, Arrival][] => [
+		['a keydown', (el) => pressHardwareKey(el, key)],
+		['input with no keydown', async (el) => dispatchBeforeInput(el, inputType).defaultPrevented]
+	];
+	// Shift+Enter's break at a pin's end writes no bytes, so its rows tell the fall-through from
+	// doing nothing but not from the removal alone; Enter's opened paragraph shows.
+	const ROWS = [
+		...arrivals({ key: 'Enter' }, 'insertParagraph').map(
+			([way, go]) => ['Enter', way, go] as const
+		),
+		...arrivals({ key: 'Enter', shiftKey: true }, 'insertLineBreak').map(
+			([way, go]) => ['Shift+Enter', way, go] as const
+		)
+	];
+
+	/** What `arrive` answers and leaves over {@link ACROSS}, the pin's keys bound or not. */
+	async function after(arrive: Arrival, bound: boolean, overRange: 'afterRemoval' | 'eachBlock') {
+		const ran: Ran = [];
+		const { editor } = await mounted(PIN_THEN_TEXT, ran, overRange, () => false, bound);
+		await select(editor, ...ACROSS);
+		const answer = await arrive(surfaceAt(editor, [0]));
+		await editor.settle();
+		expect(ran).toEqual([]);
+		const { anchor, head } = editor.instance.selection!;
+		return { answer, source: editor.source(), anchor, head };
+	}
+
+	it.each(ROWS)('%s, by %s', async (_, __, arrive) => {
+		const bare = await after(arrive, false, 'afterRemoval');
+		expect(bare.source).not.toBe(PIN_THEN_TEXT);
+		expect(await after(arrive, true, 'afterRemoval')).toEqual(bare);
+	});
+
+	it.each(ROWS)('%s over a per-block command, by %s', async (_, __, arrive) => {
+		const bare = await after(arrive, false, 'eachBlock');
+		expect(bare.source).not.toBe(PIN_THEN_TEXT);
+		expect(await after(arrive, true, 'eachBlock')).toEqual(bare);
 	});
 });
 

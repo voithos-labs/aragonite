@@ -3,7 +3,14 @@
 import type { CrossBlockDispatchContext } from './dispatch';
 import type { AnyBlockKind, Document } from '../../core/nodes';
 import { kindOfPath, replaceRange, replaceWidget } from './range-replace';
-import { bindsAfterRemoval, cellLandingKind, refusedAtLanding } from './range-removal';
+import {
+	bindsAfterRemoval,
+	cellLandingKind,
+	landingAt,
+	landingBeneath,
+	refusedAtLanding,
+	type LandingCommand
+} from './range-removal';
 import { overRangeAnswer, placeKind, type PlaceAnswer } from './range-paste';
 import { headingOverRange } from './format-toggle';
 import { spannedKinds, type HeadingLevelAt } from './format-range';
@@ -317,14 +324,30 @@ export function runPlace(
 	return refusedAtLanding(kind, { id, arg: undefined }, reads) ? null : { place: over };
 }
 
-/** Whether the key's command runs after the range's removal, its `when` admitting it there. */
-function runsAfterRemoval(
+/** Whether the key runs a command after the range's removal: its own, or where `when` refuses that
+ *  at the landing, what the key binds beneath it. */
+function claimsAfterRemoval(
+	chord: string,
 	{ kind, command }: { kind: AnyBlockKind; command: AnyCommandId },
 	reads: RangeKeyReads
 ): boolean {
+	if (!runsAfterRemoval(kind, command, reads)) return false;
+	return landsAfterRemoval(kind, landingAt(kind, { chord }, reads), reads);
+}
+
+/** Whether `landing` runs a command after the range's removal in a block of `kind`. */
+function landsAfterRemoval(
+	kind: AnyBlockKind,
+	landing: LandingCommand | null,
+	reads: RangeKeyReads
+): boolean {
+	if (landing && 'id' in landing) return runsAfterRemoval(kind, landing.id, reads);
+	return !!landing?.chord;
+}
+
+function runsAfterRemoval(kind: AnyBlockKind, command: AnyCommandId, reads: RangeKeyReads) {
 	if (runsOnItsBlock(command, reads.selection.rangeInOneBlock)) return false;
-	if (commandOverRange(kind, command, reads.commands.activation) === undefined) return false;
-	return !refusedAtLanding(kind, { id: command, arg: undefined }, reads);
+	return commandOverRange(kind, command, reads.commands.activation) !== undefined;
 }
 
 /** What reading a key over a live range takes: the range, its document and its bytes, and the keymap. */
@@ -388,16 +411,33 @@ function readRangeKeyRole(e: KeyboardEvent, reads: RangeKeyReads): RangeKeyRole 
 	if (isSelectAllChord(e)) return reads.selection.rangeInOneBlock ? null : 'selectAll';
 	// Last, since it reads the range's coverage: the navigation keys above never need it. A key
 	// the keymap binds runs its command, never types, as at a caret.
+	const chord = eventToChord(e)!;
 	const bound = boundCommand(e, reads);
-	if (bound && runsAfterRemoval(bound, reads)) return 'command';
+	if (bound && claimsAfterRemoval(chord, bound, reads)) return 'command';
 	if (eachBlockCommands(e, reads).length > 0) {
 		// A built-in the key's block or a container around it binds runs there, as at a caret.
 		const own = bound ?? containerBinding(e, reads);
 		if (!own || runsPerBlock(own, reads)) return 'eachBlock';
 	}
+	// A per-block command refused on every block hands the key to what it binds beneath.
+	if (bound && refusedOnEveryBlock(e, bound, reads)) {
+		const beneath = landingBeneath(bound.kind, { chord }, reads.commands);
+		if (landsAfterRemoval(bound.kind, beneath, reads)) return 'command';
+	}
 	if (bound) return null;
 	// At its keydown, since beside a widget with no text node an engine sends no `beforeinput`.
 	return typesCharacter(e) && !containerBinding(e, reads) ? 'type' : null;
+}
+
+/** Whether the key's per-block command is one `eachBlockCommands` left out, its `when` refusing
+ *  every covered block; inside one block that read asks nothing, and the block runs the key. */
+function refusedOnEveryBlock(
+	e: KeyboardEvent,
+	bound: { kind: AnyBlockKind; command: AnyCommandId },
+	reads: RangeKeyReads
+): boolean {
+	if (reads.selection.rangeInOneBlock || !runsPerBlock(bound, reads)) return false;
+	return !eachBlockCommands(e, reads).some((entry) => entry.id === bound.command);
 }
 
 /** Whether a block type's own key runs per block: a placed value command not asking for removal. */

@@ -488,7 +488,6 @@ _(pre-freeze / unstable)_ The `:::name` grammar itself is the [directives guide]
 | `directives` | The generic `:::name` box, `::name` leaf and inline `:name[]` directive, as a plugin for an editor to list. Any colon type brings it, so list it only to read directives without one. A type your editor lists takes a `::name` line or a `:name[` run first. `definePlugin` refuses the name |
 | `parseDirectiveAttributes` | Opt-in reader pulling a `[label]` and a `{#id .class key=val}` block out of a directive's info string; one-way, it reads and never writes back |
 | `serializeDirective` | Re-emit a directive's exact bytes from its parts (colon count, name, verbatim info string, body, closer shape), growing the fences itself so no body line reads as the closer |
-| `escalatedColonCount` | The fence length a body forces, for an emitter building `:::name` text by hand instead of through `serializeDirective` |
 | [`COLON_LINES`](#colon_lines) | A `:::` container's lines, for your kind's `container.lines`: the editor writes its bytes from them |
 | `withDirectiveName` | Rename a `:::` container by rewriting its opener line, for a command that switches variants through `replaceRaw` |
 | `DIRECTIVE_BODY_WRAP` | The wrap every `:::` body parses with, for a parser of your own (a kind with `lines: COLON_LINES` gets it without asking) |
@@ -714,7 +713,7 @@ _(pre-freeze / unstable)_ Which tier dispatches what: [Block commands](plugin-gu
 | `KeyBinding` | One keymap entry: a chord (`Mod` / `Alt` / `Shift` plus the key, normalized to that order), a command id, an optional baked argument. A chord with an unknown modifier or no key throws when the kind registers or is augmented |
 | [`CommandRun`](#commandrun) | The fourth argument a command's `run` gets, and the third a block's `runCommand` gets: `afterRemoval` |
 | `PluginCommandId`, `AnyCommandId` | A plugin command's installed id, `plugin/id`, and the union of that and a built-in `CommandId` |
-| [`imeOwnsKey`](#imeownskey) | Whether a keydown belongs to the IME |
+| [`neverACommand`](#neveracommand) | Whether a keydown can never be a command: the IME's, or a key event naming no key |
 
 #### `command`
 
@@ -740,7 +739,7 @@ handle.run('shout/hello'); // true, and "hello" in the console
 handle.can('shout/hello'); // true; false in reading mode, or where `when` says no
 ```
 
-`overRange` says what a block type's key for the command does over a selection: `'eachBlock'` (the default) runs it on each selected block of the type and keeps the selection; `'afterRemoval'` removes the selection as typing would, then runs it on the block where the text would land. Its `when` is asked of that block before anything is removed, and a refusal removes nothing and leaves the key to the page. `run` over a selection across blocks goes the same way. The fourth argument `run` gets, a `CommandRun`, says whether a removal came first:
+`overRange` says what a block type's key for the command does over a selection: `'eachBlock'` (the default) runs it on each selected block of the type and keeps the selection; `'afterRemoval'` removes the selection as typing would, then runs it on the block where the text would land. Its `when` is asked of that block before anything is removed. A refusal runs nothing, and the key does what it would with no binding: Enter over the selection still removes it and breaks the line. `run` over a selection across blocks goes the same way. The fourth argument `run` gets, a `CommandRun`, says whether a removal came first:
 
 ```ts
 run(editor, block, controls, how) {
@@ -776,17 +775,17 @@ The fourth argument a command's `run` gets, and the third a block's `runCommand`
 
 A command reads it to skip an "Enter on an empty line" branch of its own, and a hand-built block does the same in its `runCommand`.
 
-#### `imeOwnsKey`
+#### `neverACommand`
 
 ```ts
-function imeOwnsKey(e: KeyboardEvent): boolean;
+function neverACommand(e: KeyboardEvent): boolean;
 ```
 
-Whether a keydown belongs to the IME: one inside a composition, or the key that opens one (Chromium and WebKit send that with `isComposing` false, as `Process` or code 229). Start a keydown handler of your own, a textarea's or an overlay's, with it, so the Enter or Escape someone typing Chinese or Japanese presses to pick a word never runs your command.
+Whether a keydown can never be a command: one inside a composition, the key that opens one (Chromium and WebKit send that with `isComposing` false, as `Process` or code 229), or a key event naming no key, as Chrome sends when it autofills a field. The editor's own keydown handlers ask it first. Start a keydown handler of your own, a textarea's or an overlay's, with it, so the Enter or Escape someone typing Chinese or Japanese presses to pick a word never runs your command.
 
 ```ts
 textarea.addEventListener('keydown', (e) => {
-	if (imeOwnsKey(e)) return;
+	if (neverACommand(e)) return;
 	if (e.key === 'Enter') save();
 });
 ```
@@ -981,7 +980,7 @@ _(pre-freeze / unstable)_ The blocks the insert menus offer: the built-in lists,
 
 ### Events
 
-_(pre-freeze / unstable)_ What `editor.on(name, listen)` hears, and the older map `EditorContext.events` delivers. The channel itself: [The plugin unit](plugin-guide.md#the-plugin-unit).
+_(pre-freeze / unstable)_ What `editor.on(name, listen)` hears. The channel itself: [The plugin unit](plugin-guide.md#the-plugin-unit).
 
 | Export | Role |
 | --- | --- |
@@ -989,11 +988,8 @@ _(pre-freeze / unstable)_ What `editor.on(name, listen)` hears, and the older ma
 | `EditInfo` | The `edit` payload: `op` and its `detail`, the `doc` after the write, its `changes` and a `timestamp`. `changes` is worked out only when you read it, so read it in the listener |
 | `Change` | One change in the document before the write: bytes `from` to `to` gave way to `insert`. Apply a write's changes last first and you have the text after it |
 | `Selection`, `SelectionInput` | The selection in document bytes (`anchor`, `head`, `from`, `to`, `empty`, the `block` holding the head, and `cells` with table cells selected), and what `editor.select` takes. `editor.selection` stays one object until the next write or selection change. Handed a block or table this editor doesn't place (gone, or read from another editor), `select` selects nothing and resolves false |
-| `EditorEventMap` | Event name to payload, so a handler you declare apart from the `on` call still types |
-| `EditEvent` | The `edit` payload: `op`, the `path` it landed at, a per-op `detail`, and a `timestamp`. `op` and `detail` are correlated, so narrowing `op` narrows `detail` with it |
-| `OperationKind` | The structural-operation vocabulary `EditEvent.op` draws from |
-| `SelectionChangeEvent`, `EditorError` | The other two payloads worth naming: the anchor/focus pair (or null), and a contained failure with its `origin` and context |
-| `SourceSwapEvent` | The `sourceSwap` payload: the `generation` a `source` write replaced the document at |
+| `OperationKind` | The operation vocabulary `EditInfo.op` draws from. `op` and `detail` are correlated, so narrowing `op` narrows `detail` with it |
+| `EditorError` | The `error` payload: a contained failure with its `origin` and context |
 
 ### Rects
 

@@ -3,7 +3,11 @@
 	// of its own. The box holds no draft: it writes the fence's body through `Draft.body` once, as
 	// it closes or when the editor asks (`save`).
 	import { getContext, tick } from 'svelte';
-	import { imeOwnsKey, type BoxDrawContext, type BoxFocus } from '@voithos-labs/aragonite/plugin';
+	import {
+		neverACommand,
+		type BoxDrawContext,
+		type BoxFocus
+	} from '@voithos-labs/aragonite/plugin';
 	import { useDrawn, type SvelteBlockProps } from '@voithos-labs/aragonite/svelte';
 	import { DIAGRAMS, type MermaidRenders, type MermaidRenderResult } from './mermaid-renderer';
 	import type { DiagramUi } from './mermaid-plugin';
@@ -267,10 +271,10 @@
 		!typedIn && (e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key);
 
 	function onTextareaKeydown(e: KeyboardEvent): void {
-		if (!imeOwnsKey(e) && handsOnHistory(e)) return;
+		if (!neverACommand(e) && handsOnHistory(e)) return;
 		// The textarea owns every other key, its own undo once typed in; no other chord bubbles out.
 		e.stopPropagation();
-		if (imeOwnsKey(e)) return;
+		if (neverACommand(e)) return;
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
 			commitEdit(true);
@@ -306,7 +310,7 @@
 
 	function onOverlayKeydown(e: KeyboardEvent): void {
 		e.stopPropagation();
-		if (imeOwnsKey(e)) return;
+		if (neverACommand(e)) return;
 		if (e.key === 'Escape') {
 			e.preventDefault();
 			closeFocusView();

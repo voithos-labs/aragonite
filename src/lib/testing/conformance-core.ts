@@ -1,6 +1,6 @@
 /**
- * The cell runner, assertion helpers and tree traversals the conformance kits share. A failure is
- * a plain thrown `Error`, so using one never forces a suite to load a test runner.
+ * The cell runner, assertion helpers and tree traversals the block and container cells share. A
+ * failure is a plain thrown `Error`, so using one never forces a suite to load a test runner.
  */
 
 import type { AnyBlockKind, CstNode, Document } from '../core/nodes';
