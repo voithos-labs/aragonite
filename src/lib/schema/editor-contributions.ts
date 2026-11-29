@@ -126,7 +126,9 @@ export interface EditorContributions {
 		command: ContributedCommand,
 		block: Block | undefined,
 		arg: unknown,
-		how: CommandRun
+		how: CommandRun,
+		// `when` already admitted the block; asked again over several.
+		asked?: boolean
 	): boolean;
 	canAtKey(command: ContributedCommand, block: Block | undefined, arg: unknown): boolean;
 	/** Reads a freshly installed list, leaving out and reporting each plugin whose contribution is
@@ -288,13 +290,21 @@ export function createEditorContributions(deps: {
 	const run = (entry: ContributedCommand, arg: unknown, how = AT_CARET): boolean =>
 		runEach([entry], arg, how);
 
-	function runEach(entries: readonly ContributedCommand[], arg: unknown, how = AT_CARET): boolean {
+	function runEach(
+		entries: readonly ContributedCommand[],
+		arg: unknown,
+		how = AT_CARET,
+		askedFirst = false
+	): boolean {
 		let step: PlacingBlocks['step'];
 		const runs = entries.flatMap((entry) => {
 			const placing = argumentsOf(entry, arg);
 			step ??= placing.step;
-			// A command that removes first was asked `when` before its removal, of the block as it stood.
-			const asked = how.afterRemoval && entry.spec.overRange === 'afterRemoval';
+			// A key's dispatch already had `when` admit the one block it runs on; a command that removes
+			// first was asked before its removal, of the block as it stood.
+			const asked =
+				(askedFirst && !placing.step && placing.blocks.length === 1) ||
+				(how.afterRemoval && entry.spec.overRange === 'afterRemoval');
 			const admits = (one: unknown) =>
 				asked ? !!deps.editorFor(entry.plugin) : canOne(entry, one);
 			return placing.blocks.filter(admits).map((one) => ({ entry, one }));
@@ -406,7 +416,8 @@ export function createEditorContributions(deps: {
 		run,
 		runEach: (entries, arg) => runEach(entries, arg),
 		can,
-		runAtKey: (entry, block, arg, how) => run(entry, keyed(entry, block, arg), how),
+		runAtKey: (entry, block, arg, how, asked = false) =>
+			runEach([entry], keyed(entry, block, arg), how, asked),
 		canAtKey: (entry, block, arg) => can(entry, keyed(entry, block, arg)),
 		read
 	};

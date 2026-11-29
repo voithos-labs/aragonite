@@ -364,6 +364,30 @@ describe("a block type's key", () => {
 		}
 	});
 
+	// Miss-analysis: the refusal read made its own lookup and `when` ask, and no row counted either.
+	it("asks its key's `when` once and looks the command up once, at a caret", async () => {
+		let asked = 0;
+		const ran: string[] = [];
+		const mark = command<Block<never>>({
+			id: 'mark',
+			title: 'Mark',
+			when: () => (asked++, true),
+			run: (_, block) => void ran.push(block.text)
+		});
+		const { plugin } = makeMemos(() => ({ chords: { Enter: mark } }));
+		const editor = mountEditor({ source: '@@ note\n', plugins: [plugin] });
+		await editor.settle();
+		placeCaret(surfaceAt(editor, [0]), 4);
+		enablePerfInstruments();
+		resetPerfInstruments();
+		try {
+			await pressKey(surfaceAt(editor, [0]), { key: 'Enter' });
+			expect([asked, perfSnapshot().placedLookups, ran]).toEqual([1, 1, ['@@ note\n']]);
+		} finally {
+			disablePerfInstruments();
+		}
+	});
+
 	// Miss-analysis: the keys a container keeps as text keys of one platform only were installed and
 	// never pressed under that platform's conventions, where the claim is they never reach it.
 	it.each([

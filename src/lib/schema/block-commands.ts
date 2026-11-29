@@ -198,7 +198,8 @@ export type CommandErrorSink = (report: CommandErrorReport) => void;
  *  block or `runCommand` to reach. */
 type BlockLocalResolution =
 	| { tier: 'builtin'; target: KindCommandTarget }
-	| { tier: 'placed'; target: KindCommandTarget; entry: ContributedCommand }
+	// `asked`: the key's dispatch already had the command's `when` admit the target's block.
+	| { tier: 'placed'; target: KindCommandTarget; entry: ContributedCommand; asked?: true }
 	| { tier: 'move'; target: KindCommandTarget; path: () => number[]; dir: -1 | 1 }
 	| { tier: 'dead' }
 	| { tier: 'no-surface' };
@@ -224,9 +225,13 @@ function placedAt(
 	target: KindCommandTarget,
 	activation: PluginActivation
 ): BlockLocalResolution | null {
-	recordPlacedLookup();
-	const entry = activation.contributions?.placedAt(id, target.kind);
+	const entry = placedEntry(id, target.kind, activation);
 	return entry ? { tier: 'placed', target, entry } : null;
+}
+
+function placedEntry(id: AnyCommandId, kind: AnyBlockKind, activation: PluginActivation) {
+	recordPlacedLookup();
+	return activation.contributions?.placedAt(id, kind);
 }
 
 function resolveUnplaced(
@@ -255,9 +260,15 @@ function marksHere(id: AnyCommandId, activation: PluginActivation): boolean {
 function resolveCommand(
 	id: AnyCommandId,
 	target: KindCommandTarget | null,
-	activation: PluginActivation
+	activation: PluginActivation,
+	// The placed lookup a key's dispatch already made, its entry admitted by `when`.
+	read?: ContributedCommand | null
 ): CommandResolution {
-	const placed = target && placedAt(id, target, activation);
+	const placed =
+		target &&
+		(read === undefined
+			? placedAt(id, target, activation)
+			: read && { tier: 'placed' as const, target, entry: read, asked: true as const });
 	if (placed) return placed;
 	// A plugin mark's toggle runs at the block, as Mod+B does, though its plugin lists it.
 	const globalRun = !marksHere(id, activation) && getCommand(id, activation);
@@ -285,7 +296,11 @@ function runBlockLocalCommand(
 		return runAtCaret(resolved, id, arg, path, ctx, run);
 	}
 	// Asked of the block before its selection goes, as over a range across blocks.
-	if (resolved.tier === 'placed' && !canRunPlaced(resolved.entry, target, arg, ctx.activation))
+	if (
+		resolved.tier === 'placed' &&
+		!resolved.asked &&
+		!canRunPlaced(resolved.entry, target, arg, ctx.activation)
+	)
 		return false;
 	// Resolved again after the removal, so a plugin's handler reads the block it left.
 	return target.afterSelectionRemoved((removed) =>
@@ -310,11 +325,14 @@ function runAtCaret(
 			return resolved.target.runCommand?.(id, arg, run) ?? false;
 		case 'placed': {
 			const { target, entry } = resolved;
-			// Run once a shown source is written, so the command reads those bytes.
-			const runIt = () => runPlaced(entry, target, arg, ctx.activation, run);
-			if (!target.afterSourceCommit) return runIt();
+			const runIt = (asked: boolean) => runPlaced(entry, target, arg, ctx.activation, run, asked);
+			if (!target.afterSourceCommit) return runIt(!!resolved.asked);
+			// Run once a shown source is written, so the command reads those bytes; a run put off
+			// until then asks `when` again, since the dispatch's answer read the bytes before them.
 			let answer = true;
-			target.afterSourceCommit(() => void (answer = runIt()));
+			let now = true;
+			target.afterSourceCommit(() => void (answer = runIt(now && !!resolved.asked)));
+			now = false;
 			return answer;
 		}
 		case 'move': {
@@ -339,12 +357,13 @@ function runPlaced(
 	target: KindCommandTarget,
 	arg: unknown,
 	activation: PluginActivation,
-	run: CommandRun
+	run: CommandRun,
+	asked: boolean
 ): boolean {
 	const contributions = activation.contributions!;
 	const place = target.getBlockPlace?.();
 	const block = place && contributions.blockOf(place.node, place.path);
-	return contributions.runAtKey(entry, block, arg, run);
+	return contributions.runAtKey(entry, block, arg, run, asked);
 }
 
 /** {@link runPlaced}'s "can this run" read. */
@@ -397,13 +416,14 @@ function runResolvedCommand(
 	target: KindCommandTarget | null,
 	ctx: CommandDispatchContext,
 	path: CommandDispatchPath,
-	run: CommandRun
+	run: CommandRun,
+	read?: ContributedCommand | null
 ): boolean {
 	if (isReadingMode(ctx.getPresentationMode)) return false;
 	const route = rangeRouteFor(id, ctx);
 	if (route.kind === 'decline') return false;
 	if (route.kind === 'cross-block') return route.router.run(id, arg);
-	const resolved = resolveCommand(id, target, ctx.activation);
+	const resolved = resolveCommand(id, target, ctx.activation, read);
 	if (resolved.tier === 'global') return resolved.run({ ...ctx, arg });
 	return runBlockLocalCommand(resolved, id, arg, path, ctx, run);
 }
@@ -469,9 +489,10 @@ export function dispatchKeyCommand(
 	ctx: CommandDispatchContext,
 	run: CommandRun = AT_CARET
 ): boolean {
-	const binding = leafKeyBinding(chord, target, ctx, run);
-	if (!binding || leftUnderLiveRange(binding.command, target.kind, ctx)) return false;
-	return runResolvedCommand(binding.command, binding.arg, target, ctx, 'chord', run);
+	const key = leafKey(chord, target, ctx, run);
+	if (!key || leftUnderLiveRange(key.binding.command, target.kind, ctx)) return false;
+	const { command, arg } = key.binding;
+	return runResolvedCommand(command, arg, target, ctx, 'chord', run, key.placed);
 }
 
 /** What `chord` names at the focused leaf, read by its dispatch and its claim alike: the block
@@ -482,10 +503,25 @@ export function leafKeyBinding(
 	ctx: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>,
 	run: CommandRun = AT_CARET
 ): KeyBinding | null {
+	return leafKey(chord, target, ctx, run)?.binding ?? null;
+}
+
+/** {@link leafKeyBinding}'s read, keeping the placed lookup it made for the binding's command (an
+ *  entry `when` admitted, or null for none) so the dispatch makes neither again. */
+function leafKey(
+	chord: string,
+	target: Pick<KindCommandTarget, 'kind' | 'getBlockPlace'>,
+	ctx: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>,
+	run: CommandRun
+): { binding: KeyBinding; placed?: ContributedCommand | null } | null {
 	const bound = resolveBinding(chord, target.kind, ctx.keybindingOverrides(), ctx.activation);
 	// After a removal the landing already asked `when`, before it, and that answer stands.
-	if (!bound || run.afterRemoval || !refusedAt(bound, target, ctx.activation)) return bound;
-	return bindingBeneath(chord, target.kind, bound.command, ctx.activation);
+	if (!bound || run.afterRemoval) return bound && { binding: bound };
+	const entry = placedEntry(bound.command, target.kind, ctx.activation);
+	if (!entry || canRunPlaced(entry, target, bound.arg, ctx.activation))
+		return { binding: bound, placed: entry ?? null };
+	const beneath = bindingBeneath(chord, target.kind, bound.command, ctx.activation);
+	return beneath && { binding: beneath };
 }
 
 function refusedAt(
@@ -493,7 +529,7 @@ function refusedAt(
 	target: Pick<KindCommandTarget, 'kind' | 'getBlockPlace'>,
 	activation: PluginActivation
 ): boolean {
-	const entry = activation.contributions?.placedAt(binding.command, target.kind);
+	const entry = placedEntry(binding.command, target.kind, activation);
 	return !!entry && !canRunPlaced(entry, target, binding.arg, activation);
 }
 
