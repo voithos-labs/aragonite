@@ -20,7 +20,7 @@ This is gonna be a long one, so here are the sections:
 | [The public surface](#the-public-surface) | What the package exports, and what the version number promises about it |
 | [Props](#props) | Every prop, and which ones you can change after mount |
 | [The instance surface](#the-instance-surface) | The methods on a mounted editor: read the document, move the caret, run commands |
-| [Events](#events) | The eight channels an editor reports on, and what each one carries |
+| [Events](#events) | The nine channels an editor reports on, and what each one carries |
 | [Presentation modes](#presentation-modes) | One document shown five ways, from raw Markdown to fully rendered |
 | [Images and links](#images-and-links) | Rewriting URLs, importing pasted images, and which URLs the editor refuses to load |
 | [Plugins](#plugins) | Listing plugins per editor, and the twelve that ship in the box |
@@ -198,7 +198,7 @@ The props are the editor's [props](#props), in kebab-case if you like (`presenta
 - `class` and `style` land on the element the editor mounts into. Give it a height and the editor scrolls inside it, same as in React.
 - A boolean option you leave out keeps the editor's default, and a bare attribute (`search-bar`) means `true`.
 
-A template ref on it holds `handle`, the same handle `createEditor` returns (`editor.value?.handle?.getSource()`), and it's `null` until the editor mounts. `plugins` may come from reactive state. In Nuxt, use it as is, no `<ClientOnly>` needed: the server renders an empty container and the editor mounts in the browser. The two stylesheets go in `nuxt.config`'s `css` array.
+A template ref on it holds `handle`, the same handle `createEditor` returns (`editor.value?.handle?.doc.text`), and it's `null` until the editor mounts. `plugins` may come from reactive state. In Nuxt, use it as is, no `<ClientOnly>` needed: the server renders an empty container and the editor mounts in the browser. The two stylesheets go in `nuxt.config`'s `css` array.
 
 ### Plain JavaScript
 
@@ -232,7 +232,7 @@ editor.destroy();
 
 Everything supported is exported from `@voithos-labs/aragonite`, except the Svelte half: the `Editor` component and its `EditorProps` live on `@voithos-labs/aragonite/svelte`, along with the helpers that turn a Svelte component into a view. A React or Vue app never imports that one, so nothing it type-checks mentions Svelte. Before 1.0 the public surface is still unstable, and the changelog records any change to it.
 
-The table is the exports you'll actually reach for, grouped by job. It's not every type (the per-kind metadata shapes and the decoration union's members are left out), so for the full list open `dist/index.d.ts` in your `node_modules`.
+The table is the exports you'll actually reach for, grouped by job. It's not every type (the per-kind metadata shapes are left out), so for the full list open `dist/index.d.ts` in your `node_modules`.
 
 | Group | Exports | What for |
 | --- | --- | --- |
@@ -253,7 +253,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 
 | Prop | What it does |
 | --- | --- |
-| `source` | Seeds the document at mount; a later write replaces it only when it differs from `getSource()` (see [Loading another document](#loading-another-document)); never two-way bound |
+| `source` | Seeds the document at mount; a later write replaces it only when it differs from `doc.text` (see [Loading another document](#loading-another-document)); never two-way bound |
 | `theme` | Theme name, reflected to `data-editor-theme` on the editor root: `'dark'` (default), `'light'`, or a name of your own (see [Theming](#theming)) |
 | `presentationMode` | How the document presents, from raw source to fully rendered: `'source'` (default), `'reading'`, `'preview-block'`, `'preview-inline'`, or `'live'` (see [Presentation modes](#presentation-modes)) |
 | `linkClick` | Which click follows a link in live mode: `'modifier'` (default) is Ctrl/Cmd-click, so a plain click puts the caret in it; `'plain'` is any click, like a web page, and you edit it with the arrow keys, `Mod+K` or "Edit link". Reading mode follows any click either way, and source and preview modes, which show a link's syntax, keep Ctrl/Cmd. Plugin widgets that go somewhere (a footnote reference, say) follow the same click |
@@ -286,7 +286,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 
 ### Loading another document
 
-Switching notes is a `source` write: hand it the new text and the editor replaces the document, clears undo, and says so on `sourceSwap` (not on `edit`; the handle's own `on` hears it as `load`). It compares the write with `getSource()`, not with whatever the prop held last, so writing the text it already holds does nothing and undo survives.
+Switching notes is a `source` write: hand it the new text and the editor replaces the document, clears undo, and says so on `load` (not on `edit`). It compares the write with `doc.text`, not with whatever the prop held last, so writing the text it already holds does nothing and undo survives.
 
 One Svelte thing to watch for: a `$state` ignores a write equal to what it already holds, so that write never reaches the editor at all. Say `source` still holds the text you loaded and the user has typed since. Writing that same text back (to revert, say) does nothing, because as far as Svelte's concerned nothing changed. Hold the loaded document in an object you replace on each load, and the prop re-reads on every load, same text or not:
 
@@ -302,7 +302,7 @@ One Svelte thing to watch for: a `$state` ignores a write equal to what it alrea
 <Editor source={note.text} />
 ```
 
-Echoing `getSource()` back into `source` on every `edit` works too. It reads the whole document every keystroke though, so the object is cheaper.
+Echoing `doc.text` back into `source` on every `edit` works too. It reads the whole document every keystroke though, so the object is cheaper.
 
 Or skip the prop and call `load(text)` on the handle. It loads every time, even text the editor already holds, clears undo, and is heard as `load` too. A `source` prop you keep passing takes over again the next time its value changes.
 
@@ -348,52 +348,62 @@ The `block` it gets is a `PlaceholderBlock`:
 
 ## The instance surface
 
-You set the editor up with props when it mounts. After that you talk to it through its handle: `bind:this` in Svelte, the ref in React or Vue, or what `createEditor` returns. Here's what you can read:
+You set the editor up with props when it mounts. After that you talk to it through its handle: `bind:this` in Svelte, the ref in React or Vue, or what `createEditor` returns. Every position it takes or hands back is a **document byte**: an offset into `doc.text`, the Markdown you save. Here's what you can read:
 
-| Method | What it answers |
+| Member | What it answers |
 | --- | --- |
-| `getSource()` | The live document, serialized back to Markdown |
-| `doc` | The document as it stands, in document bytes: its text, its blocks and the block at a byte (see [`Doc`](plugin-api.md#the-plugin-unit)) |
-| `element` | The editor's root element |
-| `getSelection()` | A frozen snapshot of the current selection, or `null` |
-| `selection` | The same selection in document bytes, the positions a plugin's own functions take (see `Selection` in the [plugin API](plugin-api.md#events)) |
+| `doc` | The document as it stands: its `text` (the Markdown to save), its blocks, and the block at a byte (see [`Doc`](plugin-api.md#the-plugin-unit)) |
+| `selection` | The selection in document bytes, or `null` (see [Reading the document and the selection](#reading-the-document-and-the-selection)) |
+| `element` / `id` | The editor's root element, and its id, unique on the page |
+| `mode` / `theme` / `plugins` | The presentation mode as a `Mode`, the theme's name, and the names of the plugins on |
 | `getBlockKindAt(path)` | What kind of block sits at a path, or `null` |
-| `canRunCommand(id)` / `isCommandActive(id)` | Whether a toolbar button should be enabled, and whether it should paint pressed (see [Toolbar commands](#toolbar-commands)) |
-| `on(event, listen)` | Listens the way a plugin does, in document bytes: `edit` hands you the `doc` after the write and its `changes`, and a replaced document is `load`. Returns the function that stops it (see `Events` in the [plugin API](plugin-api.md#events)) |
+| `blockAt(at)` | The deepest block holding a byte (a list item's paragraph, a table cell), or `null` |
+| `can(command, arg?)` / `isCommandActive(id)` | Whether a toolbar button should be enabled, and whether it should paint pressed (see [Toolbar commands](#toolbar-commands)) |
+| `on(event, listen)` | Listens for what happens: `edit` hands you the `doc` after the write and its `changes`, and a replaced document is `load`. Returns the function that stops it (see [Events](#events)) |
 | `getSearch()` | The find/replace controller (see [Driving search yourself](#driving-search-yourself)) |
-| `view` | Where things are on screen, in document bytes (see [Screen geometry](#screen-geometry)) |
-| `getRects()` | The same, by path and offset |
-| `openMenu(menu, query?)` | Types a caret menu's trigger (and the query) at the caret and opens it, the way a shortcut or a toolbar button does; `false`, writing nothing, in a table cell, in reading mode, or for a menu this editor doesn't list |
-| `openRows(action, range, anchor, pointer?)` | Opens a plugin's selection action rows over `range`, just under `anchor` (a rect) or at it (a point), taking no focus, for a hover card over a mark; hands back `{ isOpen, close() }`, and tells `pointer` as the pointer comes onto the menu (`true`) and leaves it (`false`) |
+| `view` | Where things are on screen (see [Screen geometry](#screen-geometry)) |
 | `inserts` | The blocks the insert menus offer, plugin blocks included (see [Inserting Markdown at the caret](#inserting-markdown-at-the-caret)) |
 | `getDiagnostics()` | The bug-report tooling (see [Diagnostics](consumer-guide/shipping.md#diagnostics)) |
-| `reservedChords()` / `claimsChord(event)` | Which shortcuts this editor consumes (see [Which shortcuts the editor consumes](#which-shortcuts-the-editor-consumes)) |
+| `reservedChords()` / `claims(event)` | Which shortcuts this editor consumes (see [Which shortcuts the editor consumes](#which-shortcuts-the-editor-consumes)) |
 
 And what you can write:
 
-| Method | What it does |
+| Member | What it does |
 | --- | --- |
-| `setSelection(snapshot)` | Puts a `getSelection()` snapshot back on the document (see [Restoring a selection](#restoring-a-selection)) |
-| `select(input)` | Selects in document bytes: a caret's byte, a range, a block whole or table cells, scrolled into view first |
+| `select(input)` | Selects a caret's byte, a range, a block whole or table cells, scrolled into view first (see [Restoring a selection](#restoring-a-selection)) |
 | `load(text)` | Replaces the document, clearing undo, and hands back the new `doc` (see [Loading another document](#loading-another-document)) |
 | `setMode(mode)` / `setTheme(theme)` | Switches the presentation mode or the theme until the prop of that name next changes, so a wrapper re-rendering with the same prop keeps it |
-| `placeCaretAtPoint(x, y)` | Lands the caret at a viewport point, exactly as a click there would (see [Placing the caret at a point](#placing-the-caret-at-a-point)) |
 | `insertMarkdown(md, options?)` | Inserts Markdown at the caret, or as a block of its own, exactly as pasting it would, less its last line ending (see [Inserting Markdown at the caret](#inserting-markdown-at-the-caret)) |
 | `edit()` | Writes byte ranges of the document as one undo step, now or after a wait, and is refused with a reason if the author wrote over them meanwhile (see [`Draft`](plugin-api.md#draft-draftresult)) |
-| `runCommand(id, arg?)` | Runs an editor command by name, no keystroke involved (see [Toolbar commands](#toolbar-commands)) |
-| `use(plugins)` | Swaps this editor's plugin list for a new one and reads the document again under it, keeping the bytes and the undo history but not the selection. Whatever a plugin you took off added goes with it. Called while a write is still running (from a plugin's `rebuildRaw`, say), it changes nothing and says so on `error`, and a dev build throws. If a plugin throws as the document is read again or as it starts, the editor goes back to the list it was running and says so on `error` |
+| `run(command, arg?)` | Runs an editor command by id, or a plugin's command, no keystroke involved (see [Toolbar commands](#toolbar-commands)) |
+| `openMenu(menu, query?)` | Types a caret menu's trigger (and the query) at the caret and opens it, the way a shortcut or a toolbar button does; `false`, writing nothing, in a table cell, in reading mode, or for a menu this editor doesn't list |
+| `openRows(action, range, anchor, pointer?)` | Opens a plugin's selection action rows over `range`, just under `anchor` (a rect) or at it (a point), taking no focus, for a hover card over a mark; hands back `{ isOpen, close() }`, and tells `pointer` as the pointer comes onto the menu (`true`) and leaves it (`false`) |
+| `repaint(blocks?)` | Asks every listed plugin's `paint` again, for those blocks or every one on screen (see [Decorations](#decorations)) |
+| `use(plugins)` | Swaps this editor's plugin list for a new one and reads the document again under it, keeping the bytes and the undo history but not the selection. Whatever a plugin you took off added goes with it. Called while a write is still running, it changes nothing and says so on `error`, and a dev build throws. If a plugin throws as the document is read again or as it starts, the editor goes back to the list it was running and says so on `error` |
 
 ### Reading the document and the selection
 
-Before the methods, there are some terms you ought to understand.
+Before the members, two terms.
 
-A **path** is the list of child indices that walks from the document root down to a block: `[3]` is the fourth top-level block, `[3, 0]` is the first child inside it.
+A **path** is the list of child indices that walks from the document root down to a block: `[3]` is the fourth top-level block, `[3, 0]` is the first child inside it. Only a few older members speak in paths (`getBlockKindAt`, the `placeholder` prop's block, the code-block hooks); everything else speaks in bytes.
 
-**Virtual rendering** (aka windowing) means the editor only mounts the blocks near the viewport, which is why big documents stay fast. So a block can exist in the document and not in the DOM, and a method that targets one sometimes has to **reveal** it (scroll until it mounts) before it can act.
+**Virtual rendering** (aka windowing) means the editor only mounts the blocks near the viewport, which is why big documents stay fast. So a block can exist in the document and not in the DOM, and a member that targets one sometimes has to **reveal** it (scroll until it mounts) before it can act.
+
+`doc: Doc`
+
+The document as it stands. Its `text` is the Markdown you save, and its blocks read it as the editor does.
+
+```ts
+editor.doc.text; // '# Plans\n\nnap\n'
+editor.doc.blocks.length; // 2, the top-level blocks
+editor.doc.blockAt(10)?.type.name; // 'paragraph', the block holding byte 10
+```
+
+Each write makes a new `Doc`, and the one you held turns `current: false`, so read `editor.doc` again after an `await`.
 
 `getBlockKindAt(path: number[]): AnyBlockKind | null`
 
-Tells you what kind of block sits at a path, or `null` if nothing does (an out-of-range index, or the empty path, which is the document itself). Handy for questions like "is that selection endpoint inside a table?" without walking the document yourself. Plugin blocks answer with the name they were registered under.
+Tells you what kind of block sits at a path, or `null` if nothing does (an out-of-range index, or the empty path, which is the document itself). Plugin blocks answer with their qualified name, `plugin/name`.
 
 ```ts
 editor.getBlockKindAt([0]); // 'heading'
@@ -402,82 +412,60 @@ editor.getBlockKindAt([3, 0]); // 'tableRow'
 editor.getBlockKindAt([99]); // null
 ```
 
-`getSelection(): EditorSelection | null`
+`selection: Selection | null`
 
-Returns a snapshot of the current selection (a copy, so changing it changes nothing), or `null` when the editor isn't focused. Reading mode has no caret, so there it's `null` unless a range is selected. While an image is selected whole, it returns a collapsed caret at the image's edge (its end, after a click): the next `insertMarkdown` or keystroke still replaces the image, and passing that value to `setSelection` puts a caret back there without selecting the image again.
+The selection in document bytes, or `null` when the editor isn't focused. Reading mode has no caret, so there it's `null` unless a range is selected. It stays one object until the next write or selection change.
 
 ```ts
-editor.getSelection();
-// {
-//   anchor: { path: [3], offset: 12 },
-//   focus: { path: [5, 1], offset: 0 }
-// }
+editor.selection;
+// { anchor: 12, head: 40, from: 12, to: 40, empty: false, block: Block, cells: null }
 ```
 
-`anchor` is where the selection started and `focus` is where it ends, so a plain caret has the two equal. `offset` is a character index into the block's source, with one exception: inside a table it's a cell index (row by row), and the point carries `cellCoordinate: true` to say so. So the flag's all you need to check before you trust `offset` as a character.
+`anchor` is where the selection started and `head` is where it ends, so a plain caret has the two equal (and `empty` true); `from` and `to` are the same two in order. `block` is the deepest block holding the head. While table cells are selected, `cells` names the table and the two corner cells by row and column (`[0, 0]` is the header's first cell), and `from` and `to` cover their text. While an image is selected whole, it reads a collapsed caret at the image's edge (its end, after a click): the next `insertMarkdown` or keystroke still replaces the image, and selecting that byte puts a caret back there without selecting the image again.
 
 ### Restoring a selection
 
-`setSelection(selection: EditorSelection): Promise<boolean>`
+`select(input: SelectionInput): Promise<boolean>`
 
-Puts a `getSelection()` snapshot back, say to restore the caret you saved for a document, or after swapping `source`. It's async because the target block may not be mounted yet; the restore reveals it first.
+Selects in document bytes: a caret's byte, `{ anchor, head }`, `{ block }` to take a block whole, or `{ cells, anchor, head }` for a table's cells by row and column. Say, to restore the caret you saved for a document, or after swapping `source`. It's async because the target block may not be mounted yet; the call reveals it first.
 
 ```ts
-const saved = editor.getSelection();
+const { anchor, head } = editor.selection!;
 // later, after a reload or a source swap
-const ok = await editor.setSelection(saved); // true when placed and in view
+const ok = await editor.select({ anchor, head }); // true when placed and in view
 ```
 
-`true` means placed **and** in view, the same way `scrollTo` answers ([Screen geometry](#screen-geometry)). A block already on screen doesn't move; one off screen scrolls in just far enough to sit at the nearest edge. [The insert toolbar recipe](consumer-guide/recipes.md#recipe-an-insert-toolbar) uses this stash-and-restore to survive a focus-stealing button.
+`true` means placed **and** in view. A block already on screen doesn't move; one off screen scrolls in just far enough to sit at the nearest edge. [The insert toolbar recipe](consumer-guide/recipes.md#recipe-an-insert-toolbar) uses this stash-and-restore to survive a focus-stealing button.
 
 `false` never throws, and covers three shapes:
 
 | Why it answered `false` | What happened anyway |
 | --- | --- |
-| The path no longer addresses any block | Nothing: no scroll, no focus steal, no state write |
-| The path resolves, but its block's element never appeared | The scroll ran, but no caret landed |
+| The byte, block or cell isn't in this document (past its end, a block gone or read from another editor, a cell outside the table) | Nothing: no scroll, no focus steal, no state write |
+| The block resolves, but its element never appeared | The scroll ran, but no caret landed |
 | The caret placed, but the scroll could not settle it into view | The caret is placed; only the viewport ended up elsewhere |
 
-The third shape also happens when your own `scrollTo` or `navigateTo` (or the find bar) fires before the restore settles: the newer target gets the viewport. Branch on it as "the viewport didn't end up where I asked", never as "nothing happened", or a fallback selection of yours will throw away a caret that landed fine.
+The third shape also happens when your own scroll (`view.reveal`, say, or the find bar) fires before the selection settles: the newer target gets the viewport. Branch on it as "the viewport didn't end up where I asked", never as "nothing happened", or a fallback selection of yours will throw away a caret that landed fine.
 
-In reading mode, which has no caret, a saved caret lands as focus on its block instead (a saved range still selects), the same way `navigateTo` does there.
+In reading mode, which has no caret, a caret lands as focus on its block instead (a range still selects). A caret inside a closed `<details>` lands at the end of its title row, and the block stays closed.
 
-Out-of-range offsets clamp, each in its own coordinate space: a character offset clamps to the block's source length, and an endpoint addressing a table clamps to the last cell, so a huge offset there becomes the bottom-right cell rather than a character position.
-
-A caret doesn't have to name the block it ends up in. Point it at offset 0 of a block that holds other blocks (a list at `[2]`, say) and it lands at the start of the list's first item, so the next key types there. A caret inside a closed `<details>` lands at the end of its title row, and the block stays closed.
-
-You can leave the flag off when you build a selection by hand. An offset on a table's path always counts cells, so plain numbers there paint the rectangle with those two cells at its corners, and `getSelection()` hands it back flagged:
-
-```ts
-// a two-column table at [3]; cells count row by row from the header, so 5 is the third row's right cell
-await editor.setSelection({ anchor: { path: [3], offset: 0 }, focus: { path: [3], offset: 5 } });
-editor.getSelection();
-// {
-//   anchor: { path: [3], offset: 0, cellCoordinate: true },
-//   focus: { path: [3], offset: 5, cellCoordinate: true }
-// }
-```
-
-While a successful restore runs, `selectionChange` only ever reports the restored selection, so a host that saves the selection on every change saves the right one. It's usually one emission, but don't count on the count. A `false` restore is the exception: its emission can report the selection from before, so after a `false`, read the selection back with `getSelection()` instead of trusting the event.
+While a successful `select` runs, the `selection` event only ever reports the selection it placed, so a host that saves the selection on every change saves the right one. It's usually one event, but don't count on the count. A `false` is the exception: its event can report the selection from before, so after a `false`, read `editor.selection` back instead of trusting the event.
 
 ### Placing the caret at a point
 
-`placeCaretAtPoint(x: number, y: number): boolean`
+`view.posAt(point: { x: number; y: number }): number | null`
 
-Lands the caret at a viewport point the way a click there would, and tells you whether it landed. It's for a shell that owns UI beside the document (a margin, a gutter): you decide whether a click on your territory should go to the editor, the editor decides where the caret goes. `false` means nothing focusable was under the point, so the click is still yours to handle. The dead-margin note in [Host scroll mode](#host-scroll-mode) ends in exactly this call.
+The byte a click at a viewport point would put the caret at, placing nothing. Hand it to `select` and the caret lands there, the way a click would. It's for a shell that owns UI beside the document (a margin, a gutter): you decide whether a click on your territory should go to the editor, the editor decides where the caret goes. `null` means the point is outside the editor or a click there would place nothing, so the click is still yours to handle. The dead-margin note in [Host scroll mode](#host-scroll-mode) ends in exactly this pair.
 
 ```ts
 gutter.addEventListener('click', (e) => {
-	const landed = editor.placeCaretAtPoint(e.clientX, e.clientY); // true
-	if (!landed) openGutterMenu(e);
+	const at = editor.view.posAt({ x: e.clientX, y: e.clientY }); // 131
+	if (at === null) openGutterMenu(e);
+	else editor.select(at);
 });
 ```
 
-A few things about where a point lands:
-
-- **A point resolves against the blocks on screen**, with one exception: a point below the whole document lands at the real end, even when virtual rendering has the tail unmounted. That landing has to mount its target first, so the call returns `true` and the caret shows up a frame or two later.
-- **In reading mode there's no caret,** so the block the point picks takes focus instead (and becomes the editor's tab stop), and the call still returns `true`.
-- **A point can land between two blocks.** Above a document that opens with a table, say, the caret parks at the document-start boundary rather than clamping into the table. That caret is real (typing there inserts a paragraph) but it isn't part of the public selection shape, so the call returns `true` while `getSelection()` reports `null`.
+In reading mode there's no caret, so the block holding that byte takes focus instead (and becomes the editor's tab stop).
 
 ### Inserting Markdown at the caret
 
@@ -497,63 +485,63 @@ One call runs the whole paste route:
 2. Where it lands as blocks, the listed plugins' paste rewrites rewrite it first (a plugin hook, see the [plugin guide](plugin-guide.md)).
 3. Focus lands at the last place a caret takes in what went in (a code block's body, a table's last cell), and the whole thing is one undo entry.
 
-The caret is read when you call, and the promise resolves once the edit has landed and the caret is placed, so `getSource()` after an `await` sees it. `false` means nothing changed: no caret in this editor, or reading mode. A caret parked between two blocks takes the insert as blocks there.
+The caret is read when you call, and the promise resolves once the edit has landed and the caret is placed, so `doc.text` after an `await` sees it. `false` means nothing changed: no caret in this editor, or reading mode. A caret parked between two blocks takes the insert as blocks there.
 
 `placement: 'below'` is what the right-click "Insert block" rows do: an empty paragraph goes in after the top-level block holding the caret, and the text is pasted into it, so a sentence is never split around a new block. On an empty line, an empty item or an empty to-do it goes in right there instead. The paragraph and the insert are one undo entry. An `edit` listener hears the two as `insertBlock` and then `paste`, and on an empty line just the `paste`.
 
-`inserts` lists the blocks those rows offer, in their order: an `id`, a `label`, an `icon` name, maybe some `keywords`, and `insert`, the Markdown to hand this call. On the code block and the table, `insert` is a function of a typed word (`/table 3x4`) instead, and calling it with `''` gives the plain block. A plugin's block is in the list while this editor lists its plugin, so a `+` button or a menu of your own shows it without naming it. Hand its Markdown over with `placement: 'below'`: an entry such as `- ` is one line, and one line after text goes in as text.
+`inserts` lists the blocks those rows offer, in their order: an `id`, a `label`, an `icon` name, maybe some `keywords`, and `insert`, the Markdown to hand this call. On the code block and the table, `insert` is a function of a typed word (`/table 3x4`) instead, returning `{ markdown, detail }`; call it with `''` and hand over its `markdown` for the plain block. A plugin's block is in the list while this editor lists its plugin, so a `+` button or a menu of your own shows it without naming it. Hand its Markdown over with `placement: 'below'`: an entry such as `- ` is one line, and one line after text goes in as text.
 
 ### Toolbar commands
 
-`runCommand(commandId: string, arg?: unknown): boolean`
+`run(command: string | Command, arg?: unknown): boolean`
 
-Runs an editor command by name at the focused block, no keystroke involved. It's what a formatting button calls: the button means "toggle bold", not "press Ctrl+B", so a user who rebinds the shortcut moves it without silently rewiring your button. The command behaves exactly as it would from the keyboard: same edit, one undo entry, caret and selection left where the keystroke would leave them.
+Runs an editor command by id at the focused block, no keystroke involved. It's what a formatting button calls: the button means "toggle bold", not "press Ctrl+B", so a user who rebinds the shortcut moves it without silently rewiring your button. The command behaves exactly as it would from the keyboard: same edit, one undo entry, caret and selection left where the keystroke would leave them.
 
 ```ts
 import { TOOLBAR_COMMANDS } from '@voithos-labs/aragonite';
 
-editor.runCommand(TOOLBAR_COMMANDS.toggleStrong); // true, the selection is now **bold**
-editor.runCommand('format.toggleStrong'); // same thing, by the raw id
-editor.runCommand('nope'); // false, unknown id, nothing changed
+editor.run(TOOLBAR_COMMANDS.toggleStrong); // true, the selection is now **bold**
+editor.run('format.toggleStrong'); // same thing, by the raw id
+editor.run('nope'); // false, unknown id, nothing changed
 ```
 
 The ids you can pass:
 
 - **`TOOLBAR_COMMANDS`** (exported from the package) has what a selection toolbar needs: `toggleStrong`, `toggleEmphasis`, `toggleStrikethrough`, `toggleCode`, `editLink`, and `setHeading`. Any other id in the exported `CommandId` union runs too (`history.undo`, `block.moveUp`, and so on); those just don't get a named constant.
-- **`setHeading`, with a level.** The command behind `Mod+0` to `Mod+6`: `runCommand(TOOLBAR_COMMANDS.setHeading, 2)` re-marks the focused prose block as a level-2 heading and `0` makes it a paragraph, which is what a heading picker calls. Over a selection spanning blocks it re-marks every text block the selection reaches and keeps the selection, as `Mod+2` does.
-- **A plugin's command**, as `plugin/id` (a plugin value's `command`, see the [plugin guide](plugin-guide.md); `run` takes the command itself too), so you can fire a plugin's editor-wide action without a keystroke. A plugin's per-block command stays keyboard-only.
+- **`setHeading`, with a level.** The command behind `Mod+0` to `Mod+6`: `run(TOOLBAR_COMMANDS.setHeading, 2)` re-marks the focused prose block as a level-2 heading and `0` makes it a paragraph, which is what a heading picker calls. Over a selection spanning blocks it re-marks every text block the selection reaches and keeps the selection, as `Mod+2` does.
+- **A plugin's command**, as `plugin/id` or as the command value itself (a plugin's `command`, see the [plugin guide](plugin-guide.md)), so you can fire a plugin's action without a keystroke. A block type's command with no argument runs on the nearest block at the caret whose type places it, or on each such block a selection across blocks covers.
 
 `arg` is the argument a keymap binding would bake in (`{ chord: 'Mod+2', command: 'heading.cycle', arg: 2 }`), handed to the command as it is; a command that takes none ignores it.
 
 What the boolean means:
 
-- **`true` means the editor took the command, not that the edit has landed.** When the caret's block has a source open for editing (inline math's `$…$`, say, or a math or diagram block), in any editable mode, the editor saves that source first and the command lands a moment later, as its own undo entry. So read the outcome on the `edit` channel rather than polling `getSource()`.
-- **`false` means nothing changed**, either for one of the reasons `canRunCommand` lists just below, or because the command ran and found nothing it could write.
+- **`true` means the editor took the command, not that the edit has landed.** When the caret's block has a source open for editing (inline math's `$…$`, say, or a math or diagram block), in any editable mode, the editor saves that source first and the command lands a moment later, as its own undo entry. So read the outcome on the `edit` channel rather than polling `doc.text`.
+- **`false` means nothing changed**, either for one of the reasons `can` lists just below, or because the command ran and found nothing it could write.
 
 Two more things before you wire buttons:
 
 - **`editLink` edits what the caret would go to.** On a link that's its card, and only in `'live'` mode, since every other editable mode already shows the URL (there the call's consumed, `true`, and no card opens, same as pressing `Mod+K`). A bare URL or a `<https://...>` one opens the same card, its URL in both fields: change the URL and the autolink follows it, change the text and it becomes an ordinary bracketed link showing that text. Beside a plugin widget that goes somewhere (a footnote reference, say) it shows the widget's source, in any editable mode.
 - **Over a selection spanning blocks**, a format toggle rewrites every block the range touches (the first block's tail, each middle block whole, the last block's head) as one undo entry. It applies everywhere unless every block already carries the mark, in which case it removes it everywhere. Blocks that can't hold inline syntax (a code block, a thematic break) are skipped and the rest still change. A table joins by its cells: the range covers each cell whole, so the cells it lights up are the cells it marks.
 
-`canRunCommand(commandId: string): boolean`
+`can(command: string | Command, arg?: unknown): boolean`
 
-Tells you whether `runCommand(id)` would reach the command right now, which is what greys a toolbar button out instead of hiding it. It answers `false` in exactly these cases:
+Tells you whether `run` would reach the command right now, which is what greys a toolbar button out instead of hiding it. It answers `false` in exactly these cases:
 
 - an unknown id
 - reading mode
 - a block-scoped id with nothing focused
 - a text command on a block that can't run one (a divider, a diagram, a formula)
-- a plugin command whose plugin this editor didn't list
+- a plugin command whose plugin this editor didn't list, or whose `when` says no
 - the link editor while the selection spans blocks (a link lives inside one block)
-- `history.undo` or `history.redo` with nothing to undo or redo (typing a letter and deleting it again counts as nothing). `runCommand` still answers `true` for those two, since the editor always takes Mod+Z for itself rather than let the browser's own undo loose on the document
+- `history.undo` or `history.redo` with nothing to undo or redo (typing a letter and deleting it again counts as nothing). `run` still answers `true` for those two, since the editor always takes Mod+Z for itself rather than let the browser's own undo loose on the document
 
-`true` means reachable, not that it'll write (across blocks it may find no block that can hold the mark or the heading), so keep reading `runCommand`'s boolean too.
+`true` means reachable, not that it'll write (across blocks it may find no block that can hold the mark or the heading), so keep reading `run`'s boolean too.
 
 ```ts
 // with a selection spanning two paragraphs
-editor.canRunCommand(TOOLBAR_COMMANDS.toggleStrong); // true
-editor.canRunCommand(TOOLBAR_COMMANDS.editLink); // false, a link can't span blocks
-editor.canRunCommand(TOOLBAR_COMMANDS.setHeading); // true, each paragraph takes the level
+editor.can(TOOLBAR_COMMANDS.toggleStrong); // true
+editor.can(TOOLBAR_COMMANDS.editLink); // false, a link can't span blocks
+editor.can(TOOLBAR_COMMANDS.setHeading); // true, each paragraph takes the level
 ```
 
 `isCommandActive(commandId: string): boolean`
@@ -572,7 +560,7 @@ Two details:
 - Over a selection spanning blocks it reports the range's coverage: `true` only when every block the range touches already carries the mark, the same reading the press uses.
 - The link editor isn't a mark, so it reads its own state: `true` in live mode when the caret, or a selection lying wholly inside a link, sits in the link its card would edit. `false` for an id with no state of its own, and with nothing focused.
 
-Ask both questions on the same `selectionChange` (it's cheap). [The selection toolbar recipe](consumer-guide/recipes.md#recipe-a-selection-toolbar) puts all three together.
+Ask both questions on the same `selection` event (it's cheap). [The selection toolbar recipe](consumer-guide/recipes.md#recipe-a-selection-toolbar) puts all three together.
 
 ## Events
 
@@ -603,7 +591,7 @@ A keystroke fires its `edit` as it's written, one per key. Undo still groups a b
 **`error`** carries an `EditorError`, `{ origin, error, context? }`.
 
 ```ts
-events.on('error', (err) => err);
+editor.on('error', (err) => err);
 // { origin: 'link', error: Error('aragonite: blocked link with disallowed scheme: file:///notes.md'), context: { url: 'file:///notes.md' } }
 // { origin: 'command', error: TypeError(...), context: { kind: 'admonitions/admonition', command: 'admonitions/next-kind', plugin: 'admonitions' } }
 ```
@@ -615,10 +603,10 @@ events.on('error', (err) => err);
 | `render` | `path` of the block |
 | `commit` | `op` and `path`; `op: 'input'` for a keystroke the editor rolled back, whose typed character it took off the screen too |
 | `command` | `kind`, `command`, and `plugin` when a plugin owns the command |
-| `decoration` | `source`, the decoration source's name; `path` instead when one of a mark's own handlers (`onClick`, `onHover`, `onActivate`) threw |
+| `decoration` | `source` or `path`, from the editor's own highlight layer; a plugin's paint reports as `subscriber` instead |
 | `clipboard` | `path` the paste was aimed at, when it was aimed at a range |
 | `link` | `url` the editor refused |
-| `subscriber` | nothing when one of your own handlers threw; `plugin` when a plugin's callback threw; `source` when an inline menu source threw |
+| `subscriber` | nothing when one of your own handlers threw; `plugin` when a plugin's `setup`, paint, command, menu or listener threw |
 
 A plugin error raised while the editor mounts fires before a Svelte parent's `onMount` runs (the editor mounts first), so a listener added there misses it. Pass `onError` to hear those.
 
@@ -626,7 +614,7 @@ A plugin error raised while the editor mounts fires before a Svelte parent's `on
 
 ## Presentation modes
 
-`presentationMode` dials one document from the raw side to the rendered side, and you can switch it at runtime like `theme`. Only what's shown changes: the bytes and the offsets (the ones `getSelection()` reports, say) are the same in every mode.
+`presentationMode` dials one document from the raw side to the rendered side, and you can switch it at runtime like `theme`. Only what's shown changes: the bytes and the positions (the ones `selection` reports, say) are the same in every mode.
 
 | Mode | What you see | Editable |
 | --- | --- | --- |
@@ -683,7 +671,7 @@ Bytes only change where a rule above says so; a gesture that strands nothing wri
 
 **The code rail.** Wherever a mode hides a fenced code block's fence, a small rail appears at the code box's top-right on hover or with the caret inside: the block's language (outside reading mode a click opens a picker over every language the editor's highlighters list, and Enter or a pick commits as a single undoable edit), a copy button, and whatever your app installed through `onRunCode` and `codeMenuItems` (see [Running a code block](#running-a-code-block)). A fence that has just taken the caret with no language opens the picker by itself, unless the caret arrowed in from a neighbouring block. The rail is the only way to reach an info string (the text after the opening fence that names the language) in those modes; source mode shows the fence itself and gets no rail.
 
-The effective mode is reflected as `data-presentation` on the editor root (absent in source mode) and announced on the `presentationModeChange` channel.
+The effective mode is reflected as `data-presentation` on the editor root (absent in source mode) and announced on the `mode` channel.
 
 ## Images and links
 
@@ -820,7 +808,7 @@ Two editors in one process can list different depths this way. At runtime anythi
 
 **Footnotes.** A reference jumps to its definition on the click a link follows: a plain click in reading mode, Ctrl/Cmd+click while editing, or a plain click in live mode too if you set `linkClick: 'plain'`. Any other plain click opens the reference's source to edit. The definition's own `[^label]` marker is the way back, on the same gesture, and it lands the caret right after the first citation. In reading mode both are links a keyboard reaches with Tab and follows with Enter or Space, and the way back focuses that first citation, so Tab carries on from it; the editing modes give them no tab stop.
 
-**Slash commands.** Type `/` at the start of a line or after a space and a list opens under the caret: every block the right-click "Insert block" menu offers (your plugins' blocks included), then Heading 1 to 3. Typing narrows it by label or keyword (`/td` finds the to-do list), Enter picks, and Escape closes it and leaves what you typed. On an empty line the block replaces the line. On a line with text, the `/query` goes and the block lands below it, except a heading row, which turns the line itself into a heading. It never opens in a table cell. Two built-in rows take a word after a space: `/code js` opens a fence tagged `js`, and `/table 3x4` makes three columns by four rows. A plugin's block can take one too, if its insert entry declares [`withArgument`](plugin-api.md#insert-catalogue). `Mod+/` types the `/` for you, and `run('slash-commands/open', 'table')` opens the list already narrowed, which is how a toolbar button or a touch UI gets there.
+**Slash commands.** Type `/` at the start of a line or after a space and a list opens under the caret: every block the right-click "Insert block" menu offers (your plugins' blocks included), then Heading 1 to 3. Typing narrows it by label or keyword (`/td` finds the to-do list), Enter picks, and Escape closes it and leaves what you typed. On an empty line the block replaces the line. On a line with text, the `/query` goes and the block lands below it, except a heading row, which turns the line itself into a heading. It never opens in a table cell. Two built-in rows take a word after a space: `/code js` opens a fence tagged `js`, and `/table 3x4` makes three columns by four rows. A plugin's block can take one too, if its [insert row](plugin-api.md#insert-catalogue)'s `insert` is a function of the word. `Mod+/` types the `/` for you, and `run('slash-commands/open', 'table')` opens the list already narrowed, which is how a toolbar button or a touch UI gets there.
 
 The two options:
 
@@ -1045,7 +1033,7 @@ The `keybindings` prop rebinds (or disables, with `command: null`) chords that g
 />
 ```
 
-An override's `kind` scope takes a plugin kind too: hand it the plugin's block type itself (`{ kind: alert, chord: 'Mod+Shift+7', command: cycle }`, both values from the plugin), or an older plugin's exported kind constant, a branded string, so a raw literal won't typecheck. A bind reaches every surface the editor owns, including the ones with no focused block for a kind scope to apply to: the caret between two blocks, a block focused as a whole (a thematic break, a plugin diagram), and the document with nothing focused inside it. A disable unbinds the command and lets the press through to the page, undo and redo aside, as [Which shortcuts the editor consumes](#which-shortcuts-the-editor-consumes) explains.
+An override's `kind` scope takes a plugin kind too: hand it the plugin's block type itself (`{ kind: alert, chord: 'Mod+Shift+7', command: cycle }`, both values from the plugin). A bind reaches every surface the editor owns, including the ones with no focused block for a kind scope to apply to: the caret between two blocks, a block focused as a whole (a thematic break, a plugin diagram), and the document with nothing focused inside it. A disable unbinds the command and lets the press through to the page, undo and redo aside, as [Which shortcuts the editor consumes](#which-shortcuts-the-editor-consumes) explains.
 
 **Over a selection spanning blocks, a chord goes by what you bound it to.** If the key is bound to something that happens at a caret (splitting a block, a hard line break, a plugin command that asks for it), it first removes the selection, then does its thing where text typed over the selection would land: before the rest of the text the selection ended in, else on a line it emptied, else in an empty paragraph where the selection was. The binding that counts is the one in the block there, so a binding scoped to one kind works here too. A heading key and the indent keys act on each block instead and delete nothing: rebind the heading to `Mod+Alt+1` and that chord makes every paragraph in a selection a heading, while a disabled `Mod+1` leaves them alone, and a chord you bind to `list.indent` indents a selection's list items, like Tab.
 
@@ -1072,7 +1060,7 @@ The Find / replace chords ignore `keybindings` and aren't rebindable today; `sea
 
 An app that registers its own accelerators needs to know what the document already takes. Ask the editor rather than keeping a copy. There are two questions here, so there are two methods.
 
-`claimsChord(event: KeyboardEvent): boolean`
+`claims(event: KeyboardEvent): boolean`
 
 Whether the editor takes this keystroke where it lands. It answers for the block the key is aimed at (the event's target, or whatever has focus for an event you built and never dispatched), and for any key, bare or chorded. That covers the block's own keymap and the containers around it, the editor's global chords, your `keybindings`, and the keys a block edits or moves through by itself: typing, deleting, the caret keys, the clipboard chords. In a field or a button of your own it's `false`. With nothing focused at all, undo and redo still go to the editor the user last touched, so that editor answers `true` for those two and nothing else. And while one of its menus is open (the block menu, an inline menu under the caret, an image crop), Escape is `true` too, since the menu closes on it, and an inline menu's arrows, Enter and Tab are `true` even where your `keybindings` freed them.
 
@@ -1084,7 +1072,7 @@ It reads the key with the editor's own normalization, so your handler doesn't re
 window.addEventListener(
 	'keydown',
 	(e) => {
-		if (editor.claimsChord(e)) return; // the document's, leave it
+		if (editor.claims(e)) return; // the document's, leave it
 		runMyAccelerator(e);
 	},
 	{ capture: true }
@@ -1093,18 +1081,18 @@ window.addEventListener(
 
 `reservedChords(): ReadonlySet<string>`
 
-Every modifier chord `claimsChord` can answer `true` for somewhere, normalized. It's the union over every block kind, so a chord only a table binds is in it even if your document has no table, and it holds the text keys too (`Ctrl+←`, `Shift+Home`, `Mod+V` and the like). That makes it the input for an accelerator table or a settings screen that warns about clashes; for the keystroke in hand, ask `claimsChord`.
+Every modifier chord `claims` can answer `true` for somewhere, normalized. It's the union over every block kind, so a chord only a table binds is in it even if your document has no table, and it holds the text keys too (`Ctrl+←`, `Shift+Home`, `Mod+V` and the like). That makes it the input for an accelerator table or a settings screen that warns about clashes; for the keystroke in hand, ask `claims`.
 
 ```ts
 editor.reservedChords();
 // Set { 'Mod+B', 'Mod+I', 'Mod+Shift+X', 'Mod+E', 'Mod+K', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z', 'Alt+ArrowUp', 'Mod+F', 'Mod+H', ... }
 ```
 
-The set is built on each call, so it reflects the plugins this editor listed and the `keybindings` you passed: a keymap chord you disabled globally drops out, one you bound appears, and turning `searchBar` off drops `Mod+F` and `Mod+H`. A per-kind disable doesn't drop a chord from the set (other kinds still take it), and neither does disabling a text key like `Mod+Z` or `Shift+ArrowUp`, which the editor takes anyway. `claimsChord` follows a per-kind disable to the kind it's about.
+The set is built on each call, so it reflects the plugins this editor listed and the `keybindings` you passed: a keymap chord you disabled globally drops out, one you bound appears, and turning `searchBar` off drops `Mod+F` and `Mod+H`. A per-kind disable doesn't drop a chord from the set (other kinds still take it), and neither does disabling a text key like `Mod+Z` or `Shift+ArrowUp`, which the editor takes anyway. `claims` follows a per-kind disable to the kind it's about.
 
 **Modifier chords only, in the set.** Bare keys (`Enter`, `Tab`, `Escape`, the arrows, `Backspace`) never appear in it: a focused document owns them (except Tab in reading mode, which is the page's), and an accelerator table has no use for them. For a "what can I press here" help sheet, use the [shortcut table](#keyboard-shortcuts).
 
-**A disable frees the command, and usually the press.** Some chords are taken even where they do nothing: `Mod+K` with the caret outside a link opens no card and still takes the press, so the browser's own `Mod+K` never runs. Disable a keymap chord like that and the press falls through to the page instead. Undo and redo are the exception. `{ chord: 'Mod+Z', command: null }` unbinds the command, but the editor still takes the press wherever it would have undone, and runs nothing, because the browser's own undo inside a `contenteditable` would rewrite the document behind the editor's back. So an app-wide `Mod+Z` of yours fires where `claimsChord` says `false` (in a field of your own, say), and if you want the chord to act inside the document too, bind it to a command rather than disabling it. Reading mode runs nothing at all and splits the answer in two: the history chords stay taken there (a read-only document mustn't fall through to the browser's undo either), while a block's keymap chord is left to the page.
+**A disable frees the command, and usually the press.** Some chords are taken even where they do nothing: `Mod+K` with the caret outside a link opens no card and still takes the press, so the browser's own `Mod+K` never runs. Disable a keymap chord like that and the press falls through to the page instead. Undo and redo are the exception. `{ chord: 'Mod+Z', command: null }` unbinds the command, but the editor still takes the press wherever it would have undone, and runs nothing, because the browser's own undo inside a `contenteditable` would rewrite the document behind the editor's back. So an app-wide `Mod+Z` of yours fires where `claims` says `false` (in a field of your own, say), and if you want the chord to act inside the document too, bind it to a command rather than disabling it. Reading mode runs nothing at all and splits the answer in two: the history chords stay taken there (a read-only document mustn't fall through to the browser's undo either), while a block's keymap chord is left to the page.
 
 Two things the answer can't cover. It describes the chords the editor consumes, not the ones that reach it: a shell that resolves its accelerator first takes the chord before any handler runs (see [the webview section](consumer-guide/shipping.md#embedding-in-a-webview-shell)). And a chord the editor doesn't claim isn't thereby free: the browser's own editing chords still apply inside a `contenteditable`.
 
@@ -1126,7 +1114,7 @@ What your CSS has to provide:
 
 - **Resolve the scroller before the editor's first use.** The editor finds the ancestor that scrolls it once, at first need. A shell that swaps its scroller in afterwards (a panel that expands, a wrapper replaced on a route transition) leaves the editor measuring against the wrong box. Settle the layout first, or remount the editor.
 - **A clipping wrapper needs left padding.** Host mode drops the editor's own padding, and the drag handle sits in a gutter outside the block box. A wrapper with `overflow: hidden` and no padding clips the handle away entirely, so pointer drag-reorder silently disappears. Reserve at least `1.5rem` on the left, which is what the editor's own padding gives it. Keyboard reorder (Alt+Arrow) works either way.
-- **The reading column's side inset belongs to the editor, not an ancestor.** Host mode drops the editor's own padding, so the inset that narrows the text column is yours to add, and where you put it decides whether the margin beside the text is clickable. On the editor element or the block list inside it, the editor claims the whole gutter and a click there lands the caret on the nearest line. On any ancestor, that band is your shell's: the click never reaches a surface the editor can claim, and the margin beside every line goes dead while looking like part of the document. If the band genuinely is your chrome, answer the click yourself and hand the point to [`placeCaretAtPoint(x, y)`](#placing-the-caret-at-a-point).
+- **The reading column's side inset belongs to the editor, not an ancestor.** Host mode drops the editor's own padding, so the inset that narrows the text column is yours to add, and where you put it decides whether the margin beside the text is clickable. On the editor element or the block list inside it, the editor claims the whole gutter and a click there lands the caret on the nearest line. On any ancestor, that band is your shell's: the click never reaches a surface the editor can claim, and the margin beside every line goes dead while looking like part of the document. If the band genuinely is your chrome, answer the click yourself and hand the point to `view.posAt` and then `select` ([Placing the caret at a point](#placing-the-caret-at-a-point)).
 - **A drag autoscrolls whatever actually scrolls.** That's the nearest ancestor you made scrollable, or the page's own viewport when nothing between the editor and the document scrolls. One box it will never scroll is a fixed-height `overflow: hidden` wrapper: a reader can't wheel one back, so a drag that scrolled it would strand content out of reach. A programmatic reveal does move such a box, deliberately: it can put the block on screen and leave it there.
 
 You'll see a `data-scroll-mode` attribute on the root in host mode. Don't style off it (it may start showing up in self mode too); style your own wrapper elements instead.
@@ -1184,9 +1172,13 @@ Everything in this section builds UI around the document (toolbars, popups, high
 Highlights, badges and folds that live and die with your app's state are a small plugin of your own with a `paint`, listed in the editor's `plugins`. `paint(block)` answers for one block, every position a document byte; the editor asks only about blocks on screen.
 
 ```ts
+import { definePlugin } from '@voithos-labs/aragonite/plugin';
+
 let stale: { from: number; to: number }[] = [];
 const staleLinks = definePlugin({
 	name: 'stale-links',
+	version: '1.0.0',
+	editor: '*',
 	contributes: () => ({
 		paint: (block) =>
 			stale
@@ -1218,29 +1210,7 @@ const unpin = editor.view.overlay(badge, block); // your element, at the block's
 
 An overlay moves with its block through scrolls and edits, and comes off at `unpin()` or once its block is replaced (typing inside it does that), so pin again on the block you read next. Keys and right-clicks inside it are yours.
 
-`getRects()` answers the same by path and offset.
-
-```ts
-const rects = editor.getRects();
-rects.blockRect([3]); // DOMRect { x: 96, y: 412, width: 640, height: 58, ... }, or null when unmounted
-rects.rangeRects([3], 0, 12); // [DOMRect, ...], one per visual line
-rects.caretRect(); // DOMRect, or null
-await rects.reveal([840]); // true once the block's element exists
-await rects.scrollTo([840], { block: 'center' }); // true once it's in view
-await rects.navigateTo([840]); // true: in view, and the caret sits at its start
-await rects.navigateTo([840], 12); // the same, with the caret after the block's twelfth byte
-```
-
-| Method | Returns |
-| --- | --- |
-| `blockRect(path)` | The block's bounding box, or `null` when it isn't mounted |
-| `rangeRects(path, start, end)` | The rects covering an inline range: one per visual line on wrapped text, one per cell on a table |
-| `caretRect()` | The live native caret, or `null` (also while a cross-block selection is active or a widget such as an image is selected) |
-| `reveal(path)` | Mounts a block virtual rendering has unmounted, resolving `true` once its element exists |
-| `scrollTo(path, opts?)` | Mounts the block, then scrolls the viewport to it (`opts.block`: `'nearest'` default, or `'center'`; `opts.hold`: keep holding it, default true) |
-| `navigateTo(path, offset?)` | The same, plus lands the caret in the block (at its start, or at the offset you pass), which is what a navigation button should do for the user. Reading mode has no caret, so it moves focus there instead |
-
-Offsets are raw offsets into the block (dimmed markers included) on text blocks, and cell indices on tables. `rangeRects` accepts the exported `SELECTION_END` as `end`, meaning "through the block's last measurable position".
+To take the reader somewhere, `select(block.from)` lands the caret at the block's start and scrolls it into view, and `view.reveal(block)` scrolls it into view without moving the caret. `reveal` opens a closed `<details>` on the way; `select` leaves it closed ([Restoring a selection](#restoring-a-selection)).
 
 ### Driving search yourself
 
@@ -1260,6 +1230,6 @@ await search.replaceAll();
 search.close();
 ```
 
-The getters are live, so Svelte chrome just reads them. Anywhere else, repaint your bar on the `searchChange` event ([Events](#events)).
+The getters are live, so Svelte chrome just reads them. Anywhere else, repaint your bar on the `search` event ([Events](#events)).
 
 A replace that would turn a block drawn as a picture of its source (a diagram, a formula, a table of contents) into another kind of block is skipped. Its match stays in `matches`, and `replacedCount` counts only what landed.
