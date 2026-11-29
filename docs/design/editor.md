@@ -192,7 +192,7 @@ The caret surface reads as three layers, and a new gesture composes them rather 
 
 [`caret-placement.md`](caret-placement.md) walks one click through all three layers, and then through what the caret does on the next keystroke, one file per stage.
 
-A block publishes the shape one of four ways, and `BlockHost` resolves them all at the single point it stores a ref (`resolveBlockSurface`): a hand-built leaf as its own instance exports, a leaf built on `createEditableLeaf` under one `blockApi` export, a container under one `containerApi` export, and a block drawn by a block type's `draw` through its host's `viewRef`. The two factories hand their surface over as one object because Svelte 5 instance exports can't be spread. `svelteBlockView` types the first three shapes as a union, so a block publishing none of them doesn't compile. A drawing reaches BlockHost as one more component (`DrawnBlock`), which the view carries and `blockViewEntry` hands over, so BlockHost holds no branch for it and a page with no drawn block never loads the host. The draw host builds the text leaf, box or container a block type's `edit` names, and publishes that.
+A block publishes the shape one of four ways, and `BlockHost` resolves them all at the single point it stores a ref (`resolveBlockSurface`): a hand-built leaf as its own instance exports, a leaf built on `createEditableLeaf` under one `blockApi` export, a container under one `containerApi` export, and a block drawn by a block type's `draw` through its host's `viewRef`. The two factories hand their surface over as one object because Svelte 5 instance exports can't be spread. The internal `svelteBlockView` types the first three shapes as a union, so a built-in publishing none of them doesn't compile. A drawing reaches BlockHost as one more component (`DrawnBlock`), which the view carries and `blockViewEntry` hands over, so BlockHost holds no branch for it and a page with no drawn block never loads the host. The draw host builds the text leaf, box or container a block type's `edit` names, and publishes that.
 
 ## Schema
 
@@ -205,7 +205,7 @@ How it sits in the import graph:
 
 ### The block-kind descriptor
 
-Each kind registers once. A plugin kind goes through `registerBlockKind`, which takes its `view` in the same call. A built-in goes through `registerBuiltinBlockKind` in `src/lib/schema/built-in-descriptors.ts` and gets its view later. Here's a built-in leaf, trimmed to the fields this doc talks about:
+Each built-in kind registers once, through `registerBuiltinBlockKind` in `src/lib/schema/built-in-descriptors.ts`, and gets its view later; the generic directive kinds register with their view through `registerKindWithView`. A plugin's block type registers nothing: its maker derives the descriptor, the openers and the view and hangs them on the type, and each editor reads them while it runs the plugin (`plugin-contract.md` § Block types). Here's a built-in leaf, trimmed to the fields this doc talks about:
 
 ```ts
 registerBuiltinBlockKind('thematicBreak', {
@@ -259,7 +259,7 @@ A focused leaf resolves a chord through the consumer's overrides first, then thr
 
 Override source beats specificity, so a consumer disabling a chord globally suppresses one a kind defines; and a plugin's global chord never beats a built-in one, on any kind. Tiers 2 to 4 skip a caret key of the platform (an arrow, a word key, Home, End and their Mac spellings, `schema/keybindings.ts` :: `isMotionChord`), so only a consumer's override can take one from the caret.
 
-The resolved id is then spent on three tiers in order: the global table; a registered `(kind, id)` block command (created by the one authorized registration, where a duplicate throws), which runs its own registered handler; and the built-in vocabulary on the focused component's `runCommand`. The two reorder ids skip that last step: `block.moveUp` and `block.moveDown` move whichever block reports its path, through the editor's reorder action (once the block has written any source it's showing), so every block (a plugin container too) moves on whatever chord the keymap binds to the two ids. A container's chords resolve kind-only, from the block they're pressed in (`editor-actions/container-chords.ts`), so they never double-fire a leaf's global command, and `runCommand` reads the caret live rather than an offset captured at keydown.
+The resolved id is then spent on three tiers in order: the global table; a plugin block type's own command for that kind, from the editor's contributions, which runs its plugin's handler; and the built-in vocabulary on the focused component's `runCommand`. The two reorder ids skip that last step: `block.moveUp` and `block.moveDown` move whichever block reports its path, through the editor's reorder action (once the block has written any source it's showing), so every block (a plugin container too) moves on whatever chord the keymap binds to the two ids. A container's chords resolve kind-only, from the block they're pressed in (`editor-actions/container-chords.ts`), so they never double-fire a leaf's global command, and `runCommand` reads the caret live rather than an offset captured at keydown.
 
 ### The dispatch point
 
@@ -285,38 +285,22 @@ The same dispatch point answers `can`, the read a host greys a button from, so w
 
 ### The other registries
 
-- **Block openers.** Not a registry of their own: an opener is the part of the parser that recognizes the syntax a block starts with, and a kind the block parser dispatches carries one on its `registerBlockKind` call:
-
-  ```ts
-  registerBlockKind(kind, {
-  	// ...the descriptor fields and the view
-  	opener: {
-  		priority: OPENER_PRIORITIES.heading + 5, // lower dispatches first; ties break by kind name
-  		tryOpen(ctx) {
-  			/* claim the lines from ctx.index: return { node, consumed }, or null to decline */
-  		},
-  		interruptsParagraph: (lineText) => lineText.startsWith(':::') // or false
-  	}
-  });
-  ```
-
-  Both the parser's dispatch order and its paragraph-interrupt scan derive from the registrations (`schema/block-openers.ts`), and each editor keeps only the ones its own plugin list turns on (`schema/editor-grammar.ts`). Built-in openers live in `core/parsers/built-in-openers.ts`, ride on the built-in registrations, and register on the first read of the grammar, so a parse finds them whichever module loaded first (G4.197), and their priorities are published as one constant, `OPENER_PRIORITIES` (`schema/opener-priorities.ts`), so a plugin opener whose matcher is a superset of a built-in's prices below that built-in's entry, and one that only slots between built-ins prices into the gap.
-
-- **Enter completion.** The opener's sibling, for kinds whose grammar spans adjacent lines and so can't be typed into existence. A registered completer reads one typed line and answers the lines completing it plus where the caret lands; `structural-edits.md` § Structural operations shows the call.
-- **Views.** Not a registry of their own: what draws a kind rides on its `registerBlockKind` call, and `BlockHost` reads it through the editor's activation (`schema/block-kind-descriptor.ts` :: `blockViewFor`). Built-ins register without one, since `schema/` can't import a component, and get theirs from `components/built-in-blocks.ts`, which every editor calls when it's created; only the first call does anything.
+- **Block openers.** Not a registry of their own: an opener is the part of the parser that recognizes the syntax a block starts with, and it rides on a built-in's registration or on a maker's block type. Both the parser's dispatch order and its paragraph-interrupt scan derive from them (`schema/block-openers.ts`), and each editor keeps only the ones its own plugin list turns on (`schema/editor-grammar.ts`). Built-in openers live in `core/parsers/built-in-openers.ts`, ride on the built-in registrations, and register on the first read of the grammar, so a parse finds them whichever module loaded first (G4.197). Their priorities are one constant, `OPENER_PRIORITIES` (`schema/opener-priorities.ts`); a maker turns a type's `before` into a priority below the built-ins it names, so a plugin never picks a number.
+- **Enter completion.** For kinds whose grammar spans adjacent lines and so can't be typed into existence: a block type's `complete`, then the table's own completer, reads one typed line and answers the lines completing it plus where the caret lands (`schema/block-completions.ts`); `structural-edits.md` § Structural operations shows the call.
+- **Views.** Not a registry of their own: what draws a built-in or a directive kind rides on its registration, and a plugin's on its block type; `BlockHost` reads either through the editor's activation (`schema/block-kind-descriptor.ts` :: `blockViewFor`). Built-ins register without one, since `schema/` can't import a component, and get theirs from `components/built-in-blocks.ts`, which every editor calls when it's created; only the first call does anything.
 
 Two more things live in `schema/` that read like registries but aren't: the merge rules (eligibility predicates for Backspace-merge, plus the walker that finds the deepest mergeable leaf, `structural-edits.md` § Merge eligibility) and the container raw rebuild (per-kind rebuild plus ancestry dispatch, so an edit deep in a nesting chain re-emits every enclosing container's `raw`, `structural-edits.md` § The container `raw` contract). Both are functions over descriptor fields (`mergeRole`, `container.rebuildRaw`).
 
 Registries are code, not state: register once, throw on duplicate, no unregister (the `customElements` model), in production and under test.
 
 ```ts
-registerBlockKind('paragraph', {
+registerBuiltinBlockKind('paragraph', {
 	/* again */
 });
-// throws: registerBlockKind: "paragraph" is already registered. Kinds are register-once ...
+// throws: "paragraph" is already registered
 ```
 
-Strict on purpose, because a registry you can quietly overwrite is a registry two plugins can fight over. Under a dev server the editor re-registering one of its own entries replaces it with a note instead (`schema/register-once.ts`), so a re-evaluated editor module survives hot reload rather than 500-ing every route. A plugin never gets that: it registers only inside its setup, which runs once per process (G1.104), and a duplicate from it throws, a built-in's key included.
+Strict on purpose, because a registry you can quietly overwrite is a registry two plugins can fight over. Under a dev server the editor re-registering one of its own entries replaces it with a note instead (`schema/register-once.ts`), so a re-evaluated editor module survives hot reload rather than 500-ing every route. A plugin never reaches a registry at all: each editor reads its block types from the plugin list.
 
 ## CST ↔ DOM synchronization
 
@@ -348,7 +332,7 @@ One thing the editor deliberately doesn't own: between `compositionstart` and `c
 
 ### Atomic inline widgets
 
-Some inline nodes render as opaque widgets: `contenteditable="false"` spans with no interior the caret can enter. Images, `<br>`, inline directives, decoded HTML entities, and the bundled plugins' inline math, footnote references and emoji are the shipped set, and the inline-widget registry (`core/inline/inline-widgets.ts`) is the one place that says which inline kinds are widgets. A widget's shell carries its raw byte range on the root element rather than in `textContent`:
+Some inline nodes render as opaque widgets: `contenteditable="false"` spans with no interior the caret can enter. Images, `<br>`, inline directives, decoded HTML entities, and the bundled plugins' inline math, footnote references and emoji are the shipped set, and the inline-widget registry (`core/inline/inline-widgets.ts`) is the one place that says which of the editor's own inline kinds are widgets; a plugin's widget is an `inline()` construct with a `widget` arm, read from that editor's inline table. A widget's shell carries its raw byte range on the root element rather than in `textContent`:
 
 ```html
 <span data-inline-widget="" data-source-start="4" data-source-end="20" contenteditable="false">…</span>
@@ -378,7 +362,7 @@ The editor moves the caret for every horizontal caret key itself, since the engi
 - A clipboard splice and every branch of the block's command dispatch close the reveal first, so they act on the rendered block. That's what keeps Enter meaning "split" inside a revealed source (the command dispatch closes the reveal, then splits at the caret) rather than the reveal claiming the key and costing the user the press.
 - The reveal claims exactly one key of its own, Escape, which closes it and keeps what was typed (Ctrl+Z is the undo). A table cell carries one carve-out at its own keydown: a cell's Enter is a row hop rather than a split, so inside a revealed source it only closes the source and the caret stays in the cell.
 
-To add a widget kind, register it in the inline-widget registry so recognition stays in one place, then give it a `view` that draws into the span the editor makes for it (`inline-parsing.md` § Widget render paths).
+To add a widget kind to the editor itself, register it in the inline-widget registry (`registerCoreInlineWidget`) so recognition stays in one place, then give it a `view` that draws into the span the editor makes for it (`inline-parsing.md` § Widget render paths).
 
 ### Browser engines
 
@@ -497,7 +481,7 @@ The built-in kinds and what the editor does with each. A kind with no dedicated 
 | `list` / `listItem` | Containers (strip). The list renders items; each item renders its own `BlockList`. |
 | `unrecognized` | Raw-editable, self-merging. **Reserved: no parser path emits it today**; `paragraph` is the total fallback. [`syntax-tree.md`](syntax-tree.md) says why the kind is kept anyway. |
 
-Plugin kinds sit alongside these in the same registries, keyed by their own strings.
+A plugin's block types sit alongside these, in the page table each editor reads while it runs the plugin, keyed by their qualified names.
 
 ## Extension points
 
