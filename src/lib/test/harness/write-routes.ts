@@ -4,7 +4,7 @@
 
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import { container, definePlugin, lineBlock, type Block } from '#lib/plugin.js';
-import type { PluginsProp } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import { pressKey } from '#lib/test/harness/settle.js';
 import { dispatchPaste, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { dispatchClipboardEvent, StubDataTransfer } from '#lib/test/harness/clipboard-events.js';

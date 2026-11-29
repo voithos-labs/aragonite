@@ -1,6 +1,5 @@
-// The plugin name pattern and the qualified names built on it. It sits in its own file with no
-// imports: `plugin-kind` already imports `plugin-install`, so keeping the pattern there would close
-// a cycle.
+// The plugin name pattern and the qualified names built on it, in a file with no imports so any
+// schema module can read it without a cycle.
 const PLUGIN_NAME_PATTERN = /^[a-z][a-zA-Z0-9-]*$/;
 
 export function isValidPluginName(name: string): boolean {

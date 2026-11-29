@@ -7,7 +7,7 @@ import {
 } from '#lib/schema/registration-checks.js';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
-	registerBlockKind,
+	registerKindWithView,
 	type BlockKindRegistration
 } from '#lib/schema/block-kind-descriptor.js';
 import type { AnyCommandId } from '#lib/schema/command-id.js';
@@ -66,7 +66,7 @@ describe('flushPendingRegistrationChecks', () => {
 		flushPendingRegistrationChecks();
 		defaultGrammarView.orderedOpeners();
 		const kind = declarePluginKind('late-kind');
-		registerBlockKind(kind, { ...leaf, opener: opener(101) });
+		registerKindWithView(kind, { ...leaf, opener: opener(101) });
 
 		const { report, byTag } = collector();
 		flushPendingRegistrationChecks(report);
@@ -82,7 +82,7 @@ describe('flushPendingRegistrationChecks', () => {
 		// `didFirstFlush` stays false and a late opener must still warn (G1.17).
 		defaultGrammarView.orderedOpeners();
 		const kind = declarePluginKind('pre-flush-late');
-		registerBlockKind(kind, { ...leaf, opener: opener(9108) });
+		registerKindWithView(kind, { ...leaf, opener: opener(9108) });
 
 		const { report, byTag } = collector();
 		flushPendingRegistrationChecks(report);
@@ -96,7 +96,7 @@ describe('flushPendingRegistrationChecks', () => {
 		const title = declarePluginKind('fwd-title');
 		// Every reference here resolves only once the batch completes, so a check that
 		// fires mid-batch reports a gap that never existed.
-		registerBlockKind(calloutKind, withChrome(title, opener(9102)));
+		registerKindWithView(calloutKind, withChrome(title, opener(9102)));
 		testTitleRow(title);
 
 		const { violations, report } = collector();
@@ -107,11 +107,11 @@ describe('flushPendingRegistrationChecks', () => {
 	it('re-checks opener coherence across batches (duplicate priority)', () => {
 		flushPendingRegistrationChecks();
 		const first = declarePluginKind('pri-a');
-		registerBlockKind(first, { ...leaf, opener: opener(103) });
+		registerKindWithView(first, { ...leaf, opener: opener(103) });
 		flushPendingRegistrationChecks();
 
 		const second = declarePluginKind('pri-b');
-		registerBlockKind(second, { ...leaf, opener: opener(103) });
+		registerKindWithView(second, { ...leaf, opener: opener(103) });
 
 		const { report, byTag } = collector();
 		flushPendingRegistrationChecks(report);
@@ -122,7 +122,7 @@ describe('flushPendingRegistrationChecks', () => {
 		flushPendingRegistrationChecks();
 		defaultGrammarView.orderedOpeners();
 		const kind = declarePluginKind('parse-flushed');
-		registerBlockKind(kind, { ...leaf, opener: opener(104) });
+		registerKindWithView(kind, { ...leaf, opener: opener(104) });
 
 		defaultGrammarView.orderedOpeners();
 
@@ -136,14 +136,14 @@ describe('flushPendingRegistrationChecks', () => {
 		flushPendingRegistrationChecks();
 		defaultGrammarView.orderedOpeners();
 		const stale = declarePluginKind('stale-kind');
-		registerBlockKind(stale, { ...leaf, opener: opener(9105) });
+		registerKindWithView(stale, { ...leaf, opener: opener(9105) });
 
 		__resetSchemaRegistriesForTests();
 
 		// Registrations after a reset count as startup again: both flags are cleared, so they queue
 		// nothing and the opener must not warn about being late.
 		const fresh = declarePluginKind('post-reset');
-		registerBlockKind(fresh, { ...leaf, opener: opener(9106) });
+		registerKindWithView(fresh, { ...leaf, opener: opener(9106) });
 		expect(hasPendingRegistrationChecks()).toBe(false);
 
 		const { report, byTag } = collector();
@@ -157,7 +157,7 @@ describe('flushPendingRegistrationChecks', () => {
 describe('registry-derived first-flush sweep', () => {
 	it('flags a pre-mount plugin keymap binding an unknown command', () => {
 		const kind = declarePluginKind('pre-mount-keymap');
-		registerBlockKind(kind, {
+		registerKindWithView(kind, {
 			...leaf,
 			keymap: [{ chord: 'Mod+B', command: 'no.such.command' as never }]
 		});
@@ -171,7 +171,7 @@ describe('registry-derived first-flush sweep', () => {
 	it('accepts a pre-mount plugin keymap binding its own plugin command', () => {
 		const kind = declarePluginKind('pre-mount-command');
 		const command = 'pre-mount/toggle-thing' as AnyCommandId;
-		registerBlockKind(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
+		registerKindWithView(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
 
 		const { report, byTag } = collector();
 		flushPendingRegistrationChecks(report);
@@ -182,7 +182,7 @@ describe('registry-derived first-flush sweep', () => {
 		const title = declarePluginKind('boot-title');
 		testTitleRow(title);
 		const calloutKind = declarePluginKind('boot-container');
-		registerBlockKind(calloutKind, withChrome(title, opener(9107)));
+		registerKindWithView(calloutKind, withChrome(title, opener(9107)));
 
 		const { violations, report } = collector();
 		flushPendingRegistrationChecks(report);
@@ -197,7 +197,7 @@ describe('keymap coherence at the incremental flush', () => {
 		flushPendingRegistrationChecks();
 		const kind = declarePluginKind('inc-minted');
 		const command = 'inc-minted/toggle' as AnyCommandId;
-		registerBlockKind(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
+		registerKindWithView(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
 
 		const { violations, report } = collector();
 		flushPendingRegistrationChecks(report);
@@ -207,7 +207,7 @@ describe('keymap coherence at the incremental flush', () => {
 	it('flags a keymap naming an unminted plugin-shaped id', () => {
 		flushPendingRegistrationChecks();
 		const kind = declarePluginKind('inc-unminted');
-		registerBlockKind(kind, {
+		registerKindWithView(kind, {
 			...leaf,
 			keymap: [{ chord: 'Mod+K', command: 'plugin.never-minted' as never }]
 		});
@@ -227,7 +227,7 @@ describe('reservedChrome coherence at the flush', () => {
 	it('flags a chrome kind that was declared but never registered (first-flush sweep)', () => {
 		const title = declarePluginKind('rc-declared-only');
 		const calloutKind = declarePluginKind('rc-container');
-		registerBlockKind(calloutKind, withChrome(title));
+		registerKindWithView(calloutKind, withChrome(title));
 
 		const { report, byTag } = collector();
 		flushPendingRegistrationChecks(report);

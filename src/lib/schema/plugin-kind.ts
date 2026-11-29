@@ -1,23 +1,16 @@
 /**
- * Declaring the names plugin kinds take, block and inline, and which plugin declared each: a
- * kind's owner is the plugin whose setup declared it, and it decides where the kind resolves.
- * The registries keyed by a kind are built here, since they answer to that owner.
+ * Declaring the names a test's throwaway kinds take, block and inline: checked against the
+ * built-in and reserved names, and once each.
  */
 import {
 	BLOCK_KIND_TABLE,
 	isBuiltinInlineKind,
-	type AnyBlockKind,
 	type AnyInlineKind,
 	type PluginBlockKind,
 	type PluginInlineKind
 } from '../core/nodes';
 import { isValidPluginName } from './plugin-name';
-import {
-	buildRegistry,
-	createPluginRegistry,
-	type KindRegistry,
-	type PluginRegistryOptions
-} from './plugin-registry';
+import { createPluginRegistry } from './plugin-registry';
 
 const declaredPluginKinds = createPluginRegistry<string, true>({
 	label: 'declarePluginKind',
@@ -40,27 +33,8 @@ export function declarePluginKind(name: string): PluginBlockKind {
 	if (RESERVED_KIND_NAMES.has(name)) {
 		throw new Error(`declarePluginKind: "${name}" is a reserved structural sentinel`);
 	}
-	const owner = declaredPluginKinds.ownerOf(name);
-	declaredPluginKinds.register(
-		name,
-		true,
-		`declarePluginKind: "${name}" was already declared by another plugin` +
-			(owner ? ` — first declared by plugin '${owner}'` : '')
-	);
+	declaredPluginKinds.register(name, true, `declarePluginKind: "${name}" was already declared`);
 	return name as PluginBlockKind;
-}
-
-/** The plugin whose setup declared `kind`; null for a built-in or a kind declared outside one. */
-export function pluginKindOwner(kind: string): string | null {
-	return declaredPluginKinds.ownerOf(kind);
-}
-
-/** Every block kind the setup of plugin `owner` declared, in declaration order. */
-export function pluginKindsDeclaredBy(owner: string): PluginBlockKind[] {
-	return declaredPluginKinds
-		.records()
-		.filter((record) => record.owner === owner)
-		.map((record) => record.key as PluginBlockKind);
 }
 
 /**
@@ -93,7 +67,7 @@ export function declarePluginInlineKind(name: string): PluginInlineKind {
 	declaredPluginInlineKinds.register(
 		name,
 		true,
-		`declarePluginInlineKind: "${name}" was already declared by another plugin`
+		`declarePluginInlineKind: "${name}" was already declared`
 	);
 	return name as PluginInlineKind;
 }
@@ -108,40 +82,7 @@ export function declaredPluginInlineKind(name: string): PluginInlineKind {
 	return name as PluginInlineKind;
 }
 
-/** The inline mirror of {@link pluginKindOwner}. */
-export function pluginInlineKindOwner(kind: string): string | null {
-	return declaredPluginInlineKinds.ownerOf(kind);
-}
-
-/** The inline mirror of {@link pluginKindsDeclaredBy}. */
-export function pluginInlineKindsDeclaredBy(owner: string): PluginInlineKind[] {
-	return declaredPluginInlineKinds
-		.records()
-		.filter((record) => record.owner === owner)
-		.map((record) => record.key as PluginInlineKind);
-}
-
 /** Whether an inline kind name is declared, for the editor's own checks. */
 export function isInlineKindDeclared(name: string): boolean {
 	return declaredPluginInlineKinds.has(name);
-}
-
-// ── Registries keyed by a kind ───────────────────────────────────────────────
-
-export function createBlockKindRegistry<V>(
-	options: PluginRegistryOptions<AnyBlockKind>
-): KindRegistry<AnyBlockKind, V> {
-	return buildRegistry<AnyBlockKind, V>(
-		options,
-		(key, registrant) => pluginKindOwner(key) ?? registrant
-	);
-}
-
-export function createInlineKindRegistry<V>(
-	options: PluginRegistryOptions<AnyInlineKind>
-): KindRegistry<AnyInlineKind, V> {
-	return buildRegistry<AnyInlineKind, V>(
-		options,
-		(key, registrant) => pluginInlineKindOwner(key) ?? registrant
-	);
 }

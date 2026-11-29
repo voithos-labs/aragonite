@@ -14,7 +14,7 @@ import {
 	type CstNode
 } from '#lib/plugin.js';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
+import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { registerDirective, type ParsedDirective } from '#lib/core/directive/registry.js';
 import type { ReservedChrome } from '#lib/schema/block-kind-descriptor.js';
@@ -44,7 +44,7 @@ function registerBox(
 			return node;
 		}
 	});
-	registerBlockKind(kind, {
+	registerKindWithView(kind, {
 		view: testView(),
 		gapEdges: 'none',
 		mergeRole: 'container',

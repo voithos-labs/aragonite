@@ -2,7 +2,7 @@
 // mounted on its own over the standard block context.
 import { mount, unmount, flushSync } from 'svelte';
 import { declarePluginKind, declaredPluginKind } from '#lib/schema/plugin-kind.js';
-import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
+import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
 import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import type { ContainerBlockComponent } from '#lib/block-component.js';
@@ -14,7 +14,7 @@ export const OPAQUE_KIND = 'opaque-fixture-container';
 
 export function registerOpaqueKind(): void {
 	const kind = declarePluginKind(OPAQUE_KIND);
-	registerBlockKind(kind, {
+	registerKindWithView(kind, {
 		view: svelteBlockView(OpaqueContainerBlock),
 		gapEdges: 'none',
 		mergeRole: 'not-mergeable',

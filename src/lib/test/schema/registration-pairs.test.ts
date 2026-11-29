@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
-	augmentBlockKind,
+	augmentBuiltin,
 	holdBlockKind,
-	registerBlockKind,
+	registerKindWithView,
 	tryGetBlockKindDescriptor,
 	type BlockKindAugmentation,
 	type BlockKindRegistration
@@ -74,13 +74,13 @@ const pairs: Record<IncoherentPairId, () => object> = {
 	'closing-line-merges': () => ({ ...leaf, container: { ...group, bodyWrap: closed, merges: {} } })
 };
 
-describe('registerBlockKind refuses an incoherent pair the types refuse', () => {
+describe('registerKindWithView refuses an incoherent pair the types refuse', () => {
 	for (const row of INCOHERENT_REGISTRATION_PAIRS) {
 		it(`refuses ${row.id} and registers nothing`, () => {
 			const kind = declarePluginKind(`pair-${row.id}`);
 			expect(() =>
-				registerBlockKind(kind, pairs[row.id]() as unknown as BlockKindRegistration)
-			).toThrow(`registerBlockKind: "pair-${row.id}" declares ${row.fields};`);
+				registerKindWithView(kind, pairs[row.id]() as unknown as BlockKindRegistration)
+			).toThrow(`registerKindWithView: "pair-${row.id}" declares ${row.fields};`);
 			expect(tryGetBlockKindDescriptor(kind)).toBeUndefined();
 		});
 	}
@@ -99,23 +99,23 @@ describe('registerBlockKind refuses an incoherent pair the types refuse', () => 
 	it('refuses the pair an augment would complete, from either side, and merges nothing', () => {
 		const declares = 'declares container.merges with a closing line of its own;';
 		const fenced = declarePluginKind('pair-augment-fenced');
-		registerBlockKind(fenced, {
+		registerKindWithView(fenced, {
 			...leaf,
 			container: { ...group, bodyWrap: closed }
 		} as BlockKindRegistration);
-		expect(() => augmentBlockKind(fenced, { container: { merges: {} } })).toThrow(
-			`augmentBlockKind: "pair-augment-fenced" ${declares}`
+		expect(() => augmentBuiltin(fenced, { container: { merges: {} } })).toThrow(
+			`augmentBuiltin: "pair-augment-fenced" ${declares}`
 		);
 		expect(tryGetBlockKindDescriptor(fenced)?.merges).toBeUndefined();
 
 		const merging = declarePluginKind('pair-augment-merging');
-		registerBlockKind(merging, {
+		registerKindWithView(merging, {
 			...leaf,
 			container: { ...group, merges: {} }
 		} as BlockKindRegistration);
 		const closing = { container: { bodyWrap: closed } } as BlockKindAugmentation;
-		expect(() => augmentBlockKind(merging, closing)).toThrow(
-			`augmentBlockKind: "pair-augment-merging" ${declares}`
+		expect(() => augmentBuiltin(merging, closing)).toThrow(
+			`augmentBuiltin: "pair-augment-merging" ${declares}`
 		);
 		expect(tryGetBlockKindDescriptor(merging)?.bodyWrap).toBeUndefined();
 	});
@@ -127,7 +127,7 @@ describe('registerBlockKind refuses an incoherent pair the types refuse', () => 
 			...leaf,
 			container: { ...group, bodyWrap: { beforeCloserLine: 1 }, merges: {} }
 		};
-		expect(() => registerBlockKind(kind, truthy as unknown as BlockKindRegistration)).toThrow(
+		expect(() => registerKindWithView(kind, truthy as unknown as BlockKindRegistration)).toThrow(
 			'declares container.merges with a closing line of its own;'
 		);
 		expect(tryGetBlockKindDescriptor(kind)).toBeUndefined();
@@ -154,7 +154,7 @@ describe('registerBlockKind refuses an incoherent pair the types refuse', () => 
 
 		it('is refused beside merges, registered or held as a block type', () => {
 			const kind = declarePluginKind(`pair-shape-${shape}`);
-			expect(() => registerBlockKind(kind, shaped({ merges: {} }))).toThrow(declares);
+			expect(() => registerKindWithView(kind, shaped({ merges: {} }))).toThrow(declares);
 			expect(() => holdBlockKind(kind, shaped({ merges: {} }), true, 'shapes')).toThrow(
 				`block type: "pair-shape-${shape}" ${declares}`
 			);
@@ -165,24 +165,24 @@ describe('registerBlockKind refuses an incoherent pair the types refuse', () => 
 		// shape to a kind already merging read no closing line and went through.
 		it('is refused by an augment that completes the pair, from either side', () => {
 			const closing = declarePluginKind(`pair-shape-closing-${shape}`);
-			registerBlockKind(closing, shaped({}));
-			expect(() => augmentBlockKind(closing, { container: { merges: {} } })).toThrow(declares);
+			registerKindWithView(closing, shaped({}));
+			expect(() => augmentBuiltin(closing, { container: { merges: {} } })).toThrow(declares);
 			expect(tryGetBlockKindDescriptor(closing)?.merges).toBeUndefined();
 
 			const merging = declarePluginKind(`pair-shape-merging-${shape}`);
-			registerBlockKind(merging, {
+			registerKindWithView(merging, {
 				...leaf,
 				container: { ...group, merges: {} }
 			} as BlockKindRegistration);
 			const shapes = { container: { lines } } as BlockKindAugmentation;
-			expect(() => augmentBlockKind(merging, shapes)).toThrow(declares);
+			expect(() => augmentBuiltin(merging, shapes)).toThrow(declares);
 			expect(tryGetBlockKindDescriptor(merging)?.lines).toBeUndefined();
 		});
 	});
 
 	it('keeps a coherent registration of each shape', () => {
 		const chrome = declarePluginKind('pair-ok-chrome');
-		registerBlockKind(chrome, {
+		registerKindWithView(chrome, {
 			...leaf,
 			mergeRole: 'container',
 			container: {
@@ -192,11 +192,11 @@ describe('registerBlockKind refuses an incoherent pair the types refuse', () => 
 			}
 		} as BlockKindRegistration);
 		const unit = declarePluginKind('pair-ok-unit');
-		registerBlockKind(unit, { ...leaf, blockFocus: 'whole-block' } as BlockKindRegistration);
+		registerKindWithView(unit, { ...leaf, blockFocus: 'whole-block' } as BlockKindRegistration);
 
 		// Markers on every line with a merge rule, and a closing line with none.
 		const marked = declarePluginKind('pair-ok-merging');
-		registerBlockKind(marked, {
+		registerKindWithView(marked, {
 			...leaf,
 			container: { ...group, bodyWrap: { afterOpenerLine: true }, merges: { key: 'name' } }
 		} as BlockKindRegistration);

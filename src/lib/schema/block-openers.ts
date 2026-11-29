@@ -8,7 +8,6 @@ import type { AnyBlockKind, AnyInlineKind, CstNode } from '../core/nodes';
 import type { ParsedLine } from '../core/lines';
 import { hasPendingRegistrationChecks, markGrammarConsumed } from './registration-pending';
 import { flushPendingRegistrationChecks } from './registration-checks';
-import type { RegistryRecord } from './plugin-registry';
 import type { PluginActivation } from './plugin-activation';
 import {
 	onBlockKindChange,
@@ -108,7 +107,7 @@ export type UnclosedInGrammar = Omit<UnclosedReading, 'notFinal' | 'crosses'> & 
 export const closed = (readings: readonly GrammarReading[]): ClosedInGrammar[] =>
 	readings.filter((reading): reading is ClosedInGrammar => reading.closer !== null);
 
-export type OpenerRecord = RegistryRecord<AnyBlockKind, BlockOpener>;
+export type OpenerRecord = { readonly key: AnyBlockKind; readonly value: BlockOpener };
 
 // A registration change drops the ordering; each editor's grammar keeps the list it was built from.
 let orderedRecordsCache: OpenerRecord[] | null = null;

@@ -30,7 +30,8 @@ import {
 	tryGetBlockKindDescriptor
 } from '#lib/schema/block-kind-descriptor.js';
 import { definePlugin, fencedBlock } from '#lib/plugin.js';
-import { registerAsCore, type PluginsProp } from '#lib/schema/plugin-install.js';
+import { registerAsCore } from '#lib/schema/plugin-registry.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import type { HarnessSource } from './harness-source.svelte';
 import {
 	dumpTree,

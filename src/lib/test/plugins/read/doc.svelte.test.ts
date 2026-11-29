@@ -3,7 +3,7 @@
 // built only when reached, one `Block` per node, and each block's place in the tree.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
-import type { PluginsProp } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import type { Block } from '#lib/schema/doc-view.js';
 import { details as detailsPlugin } from '#packages/details/src/index.js';
 import {

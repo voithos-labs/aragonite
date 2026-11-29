@@ -3,7 +3,7 @@
  * no plugin, so each belongs to the editor and survives the test reset even when a plugin's setup
  * is the first thing to reach them.
  */
-import { registerAsCore } from '../schema/plugin-install';
+import { registerAsCore } from '../schema/plugin-registry';
 import { registerBuiltInBlocks } from './built-in-blocks';
 
 export function registerEditorBuiltIns(): void {

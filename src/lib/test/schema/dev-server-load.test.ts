@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Under a dev server's flags the entries load and every bundled plugin reads a document without
-// tripping the registration guard (G1.104), so no module in the package registers at load.
+// a registration throwing, so no module in the package registers twice at load.
 // Miss-analysis: unit runs carry the test flag, so a module-scope registration failed only in an
 // app's dev server.
 import { it, expect, vi } from 'vitest';
@@ -15,7 +15,6 @@ it(
 		await import('#lib/index.js');
 		await import('#lib/svelte.js');
 		const { grammar } = await import('#lib/plugin.js');
-		const { declarePluginKind } = await import('#lib/schema/plugin-kind.js');
 		const { registerEditorBuiltIns } = await import('#lib/components/editor-built-ins.js');
 		const { admonitions } = await import('#packages/admonitions/src/index.js');
 		const plugins = await Promise.all([
@@ -40,10 +39,6 @@ it(
 				.parse(':::note\nx\n:::\n')
 				.blocks.map((b) => b.type.name)
 		).toEqual(['admonitions/admonition']);
-		// The guard is live in this module graph, so the silence above is the package's own.
-		expect(() => declarePluginKind('dev-load-bare')).toThrow(
-			/outside the editor's own registrations/
-		);
 	}
 );
 

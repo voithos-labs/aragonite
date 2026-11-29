@@ -5,7 +5,7 @@ import { grammar } from '#lib/plugin.js';
 import { assignFootnoteNumbers, footnotes } from '#packages/footnotes/src/index.js';
 import { latex } from '#packages/latex/src/index.js';
 import { toc } from '#packages/toc/src/index.js';
-import type { PluginsProp } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,

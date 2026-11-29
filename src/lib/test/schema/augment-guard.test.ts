@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
-	registerBlockKind,
-	augmentBlockKind,
+	registerKindWithView,
 	augmentBuiltin,
 	tryGetBlockKindDescriptor,
 	FIXED_AT_REGISTRATION,
@@ -19,21 +18,16 @@ const minimal = {
 	view: testView()
 } as const;
 
-describe('augmentBlockKind rejects built-in kinds', () => {
-	it('throws when the kind is a built-in: a plugin cannot rewrite it', () => {
-		// `editable: true` is a no-op merge, so a missing throw cannot corrupt paragraph.
-		expect(() => augmentBlockKind('paragraph', { editable: true })).toThrow(/built-in/i);
-	});
-
-	it('still throws for an unregistered plugin kind (no accidental creation)', () => {
+describe('augmentBuiltin on a kind', () => {
+	it('throws for an unregistered kind (no accidental creation)', () => {
 		const kind = declarePluginKind('neverRegistered');
-		expect(() => augmentBlockKind(kind, { editable: false })).toThrow(/no base descriptor/i);
+		expect(() => augmentBuiltin(kind, { editable: false })).toThrow(/no base descriptor/i);
 	});
 
-	it('merges into a registered plugin kind: the surviving public path', () => {
+	it('merges into a registered kind', () => {
 		const kind = declarePluginKind('augmentablePlugin');
-		registerBlockKind(kind, minimal);
-		augmentBlockKind(kind, { renderImagesAsWidgets: true });
+		registerKindWithView(kind, minimal);
+		augmentBuiltin(kind, { renderImagesAsWidgets: true });
 		expect(tryGetBlockKindDescriptor(kind)?.renderImagesAsWidgets).toBe(true);
 	});
 });
@@ -41,8 +35,8 @@ describe('augmentBlockKind rejects built-in kinds', () => {
 describe('container-group augments are gated on the registered category', () => {
 	it('throws for a plugin kind registered as a leaf', () => {
 		const kind = declarePluginKind('leafNoContainerAugment');
-		registerBlockKind(kind, minimal);
-		expect(() => augmentBlockKind(kind, { container: { rebuildRaw: () => {} } })).toThrow(
+		registerKindWithView(kind, minimal);
+		expect(() => augmentBuiltin(kind, { container: { rebuildRaw: () => {} } })).toThrow(
 			/registered as a leaf/
 		);
 	});
@@ -92,7 +86,7 @@ describe('fields fixed at registration refuse every augment', () => {
 
 	function registerContainer(name: string) {
 		const kind = declarePluginKind(name);
-		registerBlockKind(kind, {
+		registerKindWithView(kind, {
 			...minimal,
 			mergeRole: 'container',
 			container: { contract: 'opaque', rebuildRaw: () => {} }
@@ -101,11 +95,11 @@ describe('fields fixed at registration refuse every augment', () => {
 	}
 
 	for (const { field, fields } of cases) {
-		it(`augmentBlockKind refuses ${field} and leaves the descriptor as registered`, () => {
+		it(`augmentBuiltin refuses ${field} and leaves the descriptor as registered`, () => {
 			const kind = registerContainer(`fixed-${field.replace('.', '-')}`);
 			const before = { ...tryGetBlockKindDescriptor(kind) };
-			expect(() => augmentBlockKind(kind, fields() as BlockKindAugmentation)).toThrow(
-				new RegExp(`augmentBlockKind: .*${field.replace('.', '\\.')}.*fixed at registration`)
+			expect(() => augmentBuiltin(kind, fields() as BlockKindAugmentation)).toThrow(
+				new RegExp(`augmentBuiltin: .*${field.replace('.', '\\.')}.*fixed at registration`)
 			);
 			expect(tryGetBlockKindDescriptor(kind)).toEqual(before);
 		});
@@ -122,26 +116,16 @@ describe('fields fixed at registration refuse every augment', () => {
 	// An explicit undefined would spread over the registered value, so presence alone refuses.
 	it('refuses a fixed field set to undefined', () => {
 		const kind = declarePluginKind('fixedUndefined');
-		registerBlockKind(kind, { ...minimal, supportsInline: true });
+		registerKindWithView(kind, { ...minimal, supportsInline: true });
 		expect(() =>
-			augmentBlockKind(kind, { supportsInline: undefined } as unknown as BlockKindAugmentation)
+			augmentBuiltin(kind, { supportsInline: undefined } as unknown as BlockKindAugmentation)
 		).toThrow(/supportsInline.*fixed at registration/);
 		expect(tryGetBlockKindDescriptor(kind)?.supportsInline).toBe(true);
 	});
 });
 
-describe('augmentBlockKind ownership gate', () => {
-	it('leaves an ownerless (harness-declared) kind open to augmentation', () => {
-		// Declared outside any install → no recorded owner → the test/harness path stays open.
-		const kind = declarePluginKind('ownerlessKind');
-		registerBlockKind(kind, minimal);
-		augmentBlockKind(kind, { renderImagesAsWidgets: true });
-		expect(tryGetBlockKindDescriptor(kind)?.renderImagesAsWidgets).toBe(true);
-	});
-});
-
 describe('augmentBuiltin: the one allowed built-in wire-up', () => {
-	it('merges into a built-in descriptor where augmentBlockKind refuses', () => {
+	it('merges into a built-in descriptor', () => {
 		const original = tryGetBlockKindDescriptor('paragraph')!;
 		try {
 			augmentBuiltin('paragraph', { renderImagesAsWidgets: false });

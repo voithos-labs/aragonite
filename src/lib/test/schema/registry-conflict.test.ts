@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
 	blockViewFor,
-	registerBlockKind,
+	registerKindWithView,
 	getBlockKindDescriptor,
 	tryGetBlockKindDescriptor,
 	openerRecords
@@ -24,26 +24,26 @@ const minimal = {
 const stubOpener: BlockOpener = { priority: 999, tryOpen: () => null, interruptsParagraph: false };
 
 describe('schema registries are register-once', () => {
-	it('registerBlockKind throws on a built-in re-registration', () => {
-		expect(() => registerBlockKind('paragraph', minimal)).toThrow(/already registered/i);
+	it('registerKindWithView throws on a built-in re-registration', () => {
+		expect(() => registerKindWithView('paragraph', minimal)).toThrow(/already registered/i);
 	});
 
-	it('registerBlockKind throws on a duplicate plugin kind', () => {
+	it('registerKindWithView throws on a duplicate plugin kind', () => {
 		const kind = declarePluginKind('conflict-kind');
-		registerBlockKind(kind, minimal);
-		expect(() => registerBlockKind(kind, minimal)).toThrow(/already registered/i);
+		registerKindWithView(kind, minimal);
+		expect(() => registerKindWithView(kind, minimal)).toThrow(/already registered/i);
 	});
 });
 
 describe('__resetSchemaRegistriesForTests', () => {
 	it('removes plugin registrations across every registry but keeps built-ins', () => {
 		const kind = declarePluginKind('ephemeral-kind');
-		registerBlockKind(kind, { ...minimal, opener: stubOpener });
+		registerKindWithView(kind, { ...minimal, opener: stubOpener });
 
 		__resetSchemaRegistriesForTests();
 
 		expect(tryGetBlockKindDescriptor(kind)).toBeUndefined();
-		expect(blockViewFor(kind, noPlugins)).toBeUndefined();
+		expect(blockViewFor(kind)).toBeUndefined();
 		expect(openerRecords().some((o) => o.key === kind)).toBe(false);
 
 		expect(getBlockKindDescriptor('paragraph')).toBeDefined();

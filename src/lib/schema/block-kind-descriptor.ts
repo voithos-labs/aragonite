@@ -10,17 +10,15 @@ import type { DocumentView, NodeView } from '../core/node-views';
 import type { LineEnding } from '../core/lines';
 import type { ContainerBodyWrap } from '../core/parser';
 import { enqueueRegistrationCheck } from './registration-pending';
-import { currentInstallingPlugin } from './plugin-install';
-import { createBlockKindRegistry } from './plugin-kind';
+import { createPluginRegistry } from './plugin-registry';
 import { enrollTestReset } from './registry-reset';
 import type { ChildRawChange } from './child-spans';
 import type { StripRebuild } from './strip-rebuild';
 import { registeredChord, type KeyBinding } from './keybindings';
 import type { HeightMetrics } from './height-estimates';
 import { closesOwnLine, rejectIncoherentPairs } from './registration-pairs';
-import { isBlockView, type BlockView } from './block-view';
+import type { BlockView } from './block-view';
 import type { PluginActivation } from './plugin-activation';
-import type { RegistryRecord } from './plugin-registry';
 import type { BlockOpener, GrammarView } from './block-openers';
 import type { LineShape, MarkedLines } from '../core/strip-lines';
 
@@ -461,7 +459,7 @@ type OpenerFacet =
 export type BuiltinRegistration = (WholeBlockRegistration | CaretBlockRegistration) & OpenerFacet;
 
 /**
- * The write-side shape `registerBlockKind` accepts: the descriptor fields plus the view that draws
+ * The write-side shape `registerKindWithView` accepts: the descriptor fields plus the view that draws
  * the kind. `isContainer` is derived (`container !== undefined`), never declared.
  */
 export type BlockKindRegistration = BuiltinRegistration & {
@@ -499,27 +497,15 @@ const announceKindChange = () => {
 
 // The descriptor is never filtered by activation: a kind an editor left out still needs it to
 // degrade. The view is read only through `blockViewFor`, which filters.
-const registry = createBlockKindRegistry<KindEntry>({
-	label: 'registerBlockKind',
+const registry = createPluginRegistry<AnyBlockKind, KindEntry>({
+	label: 'registerKindWithView',
 	isBuiltin: isBuiltinBlockKind,
 	onChange: announceKindChange
 });
 
 // ── Public API ──────────────────────────────────────────────────────────────
 
-export function registerBlockKind(kind: AnyBlockKind, registration: BlockKindRegistration): void {
-	const { view, ...fields } = registration;
-	if (!isBlockView(view)) {
-		throw new TypeError(
-			`registerBlockKind: "${kind}" needs a \`view\`, such as \`textBlockView()\` from ` +
-				'`@voithos-labs/aragonite/plugin`, or `svelteBlockView(Component)` ' +
-				'from `@voithos-labs/aragonite/svelte`'
-		);
-	}
-	storeKind('registerBlockKind', kind, fields, view);
-}
-
-/** `registerBlockKind` for a built-in, whose view `attachBuiltinViews` adds from the component
+/** A built-in's registration, whose view `attachBuiltinViews` adds from the component
  *  layer, so headless parsing never loads a component. */
 export function registerBuiltinBlockKind(kind: BlockKind, registration: BuiltinRegistration): void {
 	storeKind('registerBuiltinBlockKind', kind, registration, undefined);
@@ -538,41 +524,26 @@ export function registerKindWithView(
 /** Give every standalone built-in its view; the table type makes a missing one a compile error. */
 export function attachBuiltinViews(views: Record<StandaloneBuiltinKind, BlockView>): void {
 	for (const [kind, view] of Object.entries(views) as [StandaloneBuiltinKind, BlockView][]) {
-		registry.update(
-			kind,
-			{ ...existingEntry('attachBuiltinViews', kind), view },
-			'attachBuiltinViews'
-		);
+		registry.update(kind, { ...existingEntry('attachBuiltinViews', kind), view });
 	}
 }
 
-/** The kind's view where `activation` resolves the plugin that owns the kind. */
-export function blockViewFor(
-	kind: AnyBlockKind,
-	activation: PluginActivation
-): BlockView | undefined {
-	return registry.get(kind, activation)?.view;
-}
-
-/** The plugin a kind answers to: the one that declared it, else the one that registered it. */
-export function blockKindOwner(kind: AnyBlockKind): string | null {
-	return registry.ownerOf(kind);
+/** The kind's registered view: a built-in's, or a directive or test kind's. */
+export function blockViewFor(kind: AnyBlockKind): BlockView | undefined {
+	return registry.get(kind)?.view;
 }
 
 /** Whether the parser can open this kind from a line: a kind with no opener of its own is only
  *  ever made by its container. */
 export function hasOwnOpener(kind: AnyBlockKind): boolean {
-	return registry.getIgnoringActivation(kind)?.opener !== undefined || !!held.get(kind)?.hasOpener;
+	return registry.get(kind)?.opener !== undefined || !!held.get(kind)?.hasOpener;
 }
 
-/** Every kind's opener with the plugin it answers to, in registration order, for the parser's
- *  dispatch order to filter per editor. */
-export function openerRecords(): RegistryRecord<AnyBlockKind, BlockOpener>[] {
+/** Every registered kind's opener, in registration order, for the parser's dispatch order. */
+export function openerRecords(): { key: AnyBlockKind; value: BlockOpener }[] {
 	return registry
-		.records()
-		.flatMap(({ key, value, owner }) =>
-			value.opener ? [{ key, value: value.opener, owner }] : []
-		);
+		.entries()
+		.flatMap(([key, value]) => (value.opener ? [{ key, value: value.opener }] : []));
 }
 
 /** Runs `listener` after every registration change, a block type held or let go and the test reset
@@ -593,22 +564,19 @@ function storeKind(
 	const { opener } = registration;
 	const descriptor = normalizeRegistration(kind, registration);
 	if (descriptor.keymap) descriptor.keymap = registeredKeymap(entry, kind, descriptor.keymap);
-	const owner = registry.ownerOf(kind);
 	registry.register(
 		kind,
 		{ descriptor, ...(view ? { view } : {}), ...(opener ? { opener } : {}) },
-		`${entry}: "${kind}" is already registered. Kinds are register-once — ` +
-			`use augmentBlockKind to merge fields into an existing registration.` +
-			(owner ? ` — first declared by plugin '${owner}'` : '')
+		`${entry}: "${kind}" is already registered. Kinds are register-once.`
 	);
 	enqueueRegistrationCheck(kind, opener ? 'opener' : 'descriptor');
 }
 
 function existingEntry(entry: string, kind: AnyBlockKind): KindEntry {
-	const existing = registry.getIgnoringActivation(kind);
+	const existing = registry.get(kind);
 	if (!existing) {
 		throw new Error(
-			`${entry}: cannot augment "${kind}"; no base descriptor. Call registerBlockKind first.`
+			`${entry}: cannot augment "${kind}"; no base descriptor. Register the kind first.`
 		);
 	}
 	return existing;
@@ -744,32 +712,8 @@ function mergeBlockKindFields(
 		rejectIncoherentPairs(entry, kind, { container: { merges, bodyWrap, lines } });
 	}
 	// The entry keeps its view: a built-in's augment runs after the view attaches.
-	registry.update(kind, { ...existing, descriptor: next }, entry);
+	registry.update(kind, { ...existing, descriptor: next });
 	enqueueRegistrationCheck(kind);
-}
-
-/**
- * Merge fields into a plugin's own kind. Throws for a built-in or another plugin's kind, so an
- * overwrite is never silent; a kind whose descriptor no plugin owns stays open.
- */
-export function augmentBlockKind(kind: AnyBlockKind, fields: BlockKindAugmentation): void {
-	if (isBuiltinBlockKind(kind)) {
-		throw new Error(
-			`augmentBlockKind: "${kind}" is a built-in kind; the plugin surface may only augment ` +
-				`plugin-declared kinds.`
-		);
-	}
-	const owner = registry.ownerOf(kind);
-	const installer = currentInstallingPlugin();
-	if (owner !== null && owner !== installer) {
-		throw new Error(
-			`augmentBlockKind: "${kind}" is owned by plugin '${owner}' — ` +
-				(installer
-					? `plugin '${installer}' may not augment another plugin's kind.`
-					: `only plugin '${owner}' may augment its own kind, from its setup.`)
-		);
-	}
-	mergeBlockKindFields('augmentBlockKind', kind, fields);
 }
 
 /**
@@ -792,7 +736,7 @@ export function getBlockKindDescriptor(kind: AnyBlockKind): BlockKindDescriptor 
 }
 
 export function tryGetBlockKindDescriptor(kind: AnyBlockKind): BlockKindDescriptor | undefined {
-	return registry.getIgnoringActivation(kind)?.descriptor ?? held.get(kind)?.descriptor;
+	return registry.get(kind)?.descriptor ?? held.get(kind)?.descriptor;
 }
 
 /** Whether a kind declares the grid contract: a table and its rows, or a plugin's equivalent. A
@@ -841,14 +785,14 @@ export function isBlockKindRegistered(kind: string): boolean {
 
 /** Every kind the page knows: each registered kind, then each block type a mounted editor runs. */
 export function getAllRegisteredKinds(): AnyBlockKind[] {
-	return [...registry.records().map((r) => r.key), ...held.keys()];
+	return [...registry.entries().map(([kind]) => kind), ...held.keys()];
 }
 
 /** The kinds an editor with this activation resolves: a kind its plugin left out isn't one, and
  *  a block type is one where its plugin runs. */
 export function registeredKinds(activation: PluginActivation): AnyBlockKind[] {
 	const own = [...held].filter(([, entry]) => activation.isActive(entry.owner));
-	return [...registry.entries(activation).map(([kind]) => kind), ...own.map(([kind]) => kind)];
+	return [...registry.entries().map(([kind]) => kind), ...own.map(([kind]) => kind)];
 }
 
 // ── Plugin block types held by mounted editors ──────────────────────────────

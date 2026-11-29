@@ -23,9 +23,8 @@ import { tableCellWrite } from './table-cell-raw';
 import { codeBodyRange, fencedCodeWrite } from './fenced-code-raw';
 import { setextHeadingContentRange, setextHeadingWrite } from './setext-raw';
 import { registerInlineConstructPolicy } from './inline-construct-policy';
-import { registerAsCore } from './plugin-install';
+import { registerAsCore } from './plugin-registry';
 import { setBuiltInRangeIndent } from './range-indent-forms';
-import { registerTableCompleter } from '../core/parsers/table-completion';
 import { asCodeSpan } from '../core/inline/scan/code-span';
 import {
 	containerEstimate,
@@ -221,7 +220,6 @@ export function registerBuiltInDescriptors(): void {
 
 function registerBuiltIns(): void {
 	registerBuiltInInlinePolicies();
-	registerTableCompleter();
 
 	registerBuiltinBlockKind('paragraph', {
 		pageRole: 'prose',

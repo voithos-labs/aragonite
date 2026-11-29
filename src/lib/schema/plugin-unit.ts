@@ -59,6 +59,9 @@ export interface Plugin<O extends object = Record<never, never>> {
 /** The list a host hands an editor, of plugins with any options; the same value twice is one. */
 export type PluginList = readonly Pick<Plugin, 'name' | 'version' | 'editor'>[];
 
+/** What the `plugins` prop and `use` take: plugin values, in list order. */
+export type PluginsProp = PluginList;
+
 /** What a plugin adds to one editor. */
 export interface Contribution {
 	/** Its block types, made by `lineBlock`, `fencedBlock` or `container`; each is named after the

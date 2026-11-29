@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { builtin } from '#lib/components/block-makers/builtin.js';
 import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
-import type { PluginsProp } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import type { Block, Piece } from '#lib/schema/doc-view.js';
 import { details } from '#packages/details/src/index.js';
 import { admonitions } from '#packages/admonitions/src/index.js';

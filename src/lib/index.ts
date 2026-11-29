@@ -62,7 +62,7 @@ export type { Match } from './search/document-scan';
 
 // ── Plugins ────────────────────────────────────────────────────────────────────
 
-export type { PluginsProp } from './schema/plugin-install';
+export type { PluginsProp } from './schema/plugin-unit';
 export type { PluginError } from './schema/plugin-unit';
 
 // ── Keybindings ────────────────────────────────────────────────────────────────

@@ -1,10 +1,9 @@
 /**
  * The table's Enter completer: a lone header-shaped row completes into that header, the
- * canonical delimiter row and one empty body row, caret in the first body cell. Registered with
- * the built-in kinds, on the first grammar read.
+ * canonical delimiter row and one empty body row, caret in the first body cell.
  */
 
-import { registerBlockCompleter, type CompletionResult } from '../../schema/block-completions';
+import type { CompletionResult } from '../../schema/block-completions';
 import { tableHeaderCells } from './table';
 import { newTableLines, opensOnPipe } from './table-line';
 
@@ -22,8 +21,4 @@ export function tryCompleteTableRow(line: string): CompletionResult | null {
 		lines: newTableLines(cells, 1),
 		caret: { path: FIRST_BODY_CELL, line: 0, column: 0 }
 	};
-}
-
-export function registerTableCompleter(): void {
-	registerBlockCompleter('table', { tryComplete: tryCompleteTableRow });
 }

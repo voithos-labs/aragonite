@@ -6,7 +6,6 @@ import type { BlockOpener } from '#lib/schema/block-openers.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
-import { noPlugins } from '#lib/schema/plugin-activation.js';
 
 const stubView = testView();
 
@@ -34,7 +33,7 @@ function registerCallout(): PluginBlockKind {
 describe('defaultGrammarView resolves every installed definition', () => {
 	it('component + descriptor + grammar match the global registry', () => {
 		const kind = registerCallout();
-		expect(defaultGrammarView.blockView(kind)).toBe(blockViewFor(kind, noPlugins));
+		expect(defaultGrammarView.blockView(kind)).toBe(blockViewFor(kind));
 		expect(defaultGrammarView.descriptor(kind)).toBe(getBlockKindDescriptor(kind));
 		expect(parse('@x hi\n', { grammar: defaultGrammarView }).children[0].kind).toBe(kind);
 	});

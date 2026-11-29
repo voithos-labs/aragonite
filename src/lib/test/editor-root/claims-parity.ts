@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BlockComponent } from '#lib/block-component.js';
 import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
-import type { PluginsProp } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { getAllRegisteredKinds } from '#lib/schema/block-kind-descriptor.js';
 import { kindKeymap } from '#lib/schema/commands.js';

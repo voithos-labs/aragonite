@@ -5,7 +5,7 @@ import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { container } from '#lib/components/block-makers/container.js';
 import { builtin } from '#lib/components/block-makers/builtin.js';
-import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
+import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import { textBlockView } from '#lib/components/blocks/text/text-block-view.js';
 import type { ContainerSpec } from '#lib/schema/container-block.js';
@@ -203,7 +203,7 @@ describe("a marked line shape's `reads`", () => {
 	it('that stops short of a marker it writes throws where the type registers (G1.191)', () => {
 		const kind = declarePluginKind('shortreads');
 		expect(() =>
-			registerBlockKind(kind, {
+			registerKindWithView(kind, {
 				view: textBlockView(),
 				label: 'Short',
 				editable: true,

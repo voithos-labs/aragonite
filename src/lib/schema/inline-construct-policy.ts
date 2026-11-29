@@ -9,8 +9,7 @@ import { isBuiltinInlineKind, type AnyInlineKind, type InlineNode } from '../cor
 import type { ContentRange } from '../core/inline';
 import type { AnyCommandId } from './command-id';
 import { isBuiltinCommandId } from './commands';
-import { noPlugins } from './plugin-activation';
-import { createInlineKindRegistry } from './plugin-kind';
+import { createPluginRegistry } from './plugin-registry';
 import { enrollTestReset } from './registry-reset';
 import { devChecksOn, devWarn } from '@voithos-labs/aragonite/dev-checks';
 
@@ -74,13 +73,12 @@ export type SplitBehavior = 'close-and-reopen' | 'whole' | 'plain';
  *  the URL (`docs/design/live-mode.md` § 4.6 The link card). */
 export type FollowEdit = 'card';
 
-// Read with no editor at hand: a row matters only for a node of its kind, and only an editor
-// that activated the kind's plugin parses one, so the rows answer for every installed plugin.
-const policies = createInlineKindRegistry<InlineConstructPolicy>({
+// The editor's own rows and a test's, read with no editor at hand.
+const policies = createPluginRegistry<AnyInlineKind, InlineConstructPolicy>({
 	label: 'registerInlineConstructPolicy',
 	isBuiltin: isBuiltinInlineKind
 });
-const policyOf = (kind: AnyInlineKind) => held.get(kind)?.policy ?? policies.get(kind, noPlugins);
+const policyOf = (kind: AnyInlineKind) => held.get(kind)?.policy ?? policies.get(kind);
 
 // A plugin mark's row, page-wide by its qualified name while any editor runs it, so every reader
 // that takes a kind answers for it.
@@ -129,7 +127,7 @@ export const isHeldInlineKind = (kind: AnyInlineKind): boolean => held.has(kind)
 
 /** Every row: the registered ones, then the held marks'. */
 function allPolicies(): [AnyInlineKind, InlineConstructPolicy][] {
-	const rows = policies.entries(noPlugins);
+	const rows = policies.entries();
 	return held.size === 0
 		? rows
 		: [

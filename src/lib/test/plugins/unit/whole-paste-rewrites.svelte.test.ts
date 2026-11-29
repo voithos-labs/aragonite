@@ -12,7 +12,7 @@ import {
 	pasteRewrite,
 	type PasteRewrite
 } from '#lib/plugin.js';
-import type { PluginsProp } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import { OWN_CLIPBOARD_TYPE } from '#lib/browser/clipboard.js';
 import type { Doc } from '#lib/schema/doc-view.js';
 import type { PluginError } from '#lib/schema/plugin-unit.js';

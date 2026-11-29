@@ -15,7 +15,7 @@ import {
 	type DraftResult,
 	type Editor
 } from '#lib/plugin.js';
-import type { PluginsProp } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import type { EditorSelection, SelectionPoint } from '#lib/selection/primitives.js';
 import {
 	blockHostAt,

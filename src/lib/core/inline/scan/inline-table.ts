@@ -2,13 +2,12 @@
  * One editor's inline syntax, as its parse reads it: the handlers it asks at each character, in
  * order, the characters the parse stops at, and the triggers that pair as they're typed. Built
  * from the editor's own grammar (its plugins' `inline()` constructs first, the generic `:text[]`
- * directive behind them, then the registrar's records for the plugins it runs) once per change, so the parse never asks
- * which plugin a handler answers to.
+ * directive behind them, then a test's registered handlers) once per change.
  */
 import type { GrammarView } from '../../../schema/block-openers';
 import type { InstalledInline } from '../../../schema/inline-type';
 import type { AnyInlineKind } from '../../nodes';
-import { noPlugins, resolvesIn } from '../../../schema/plugin-activation';
+import { noPlugins } from '../../../schema/plugin-activation';
 import { recordEveryPluginTable, recordInlineTableBuild } from '../../../perf/instruments';
 import {
 	byHandlerOrder,
@@ -75,7 +74,6 @@ function buildTable(
 	const byChar = new Map<string, InlineHandler[]>();
 	const pairing = new Set<string>();
 	for (const { trigger, autoPair, handler } of registeredHandlers()) {
-		if (!resolvesIn(grammar.activation, handler.owner)) continue;
 		byChar.set(trigger, [...(byChar.get(trigger) ?? []), handler]);
 		if (autoPair) pairing.add(trigger);
 	}

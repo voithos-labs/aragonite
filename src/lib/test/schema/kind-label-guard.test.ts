@@ -2,7 +2,7 @@
 // ways a label reaches the registry refuse it and name the kind.
 import { describe, expect, it } from 'vitest';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import { augmentBlockKind, registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
+import { augmentBuiltin, registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
 import { testView } from '#lib/test/harness/test-view.js';
 
 const minimal = {
@@ -14,15 +14,15 @@ const minimal = {
 } as const;
 
 describe('a block kind label is never blank', () => {
-	it('registerBlockKind throws on an empty or whitespace label, naming the kind', () => {
+	it('registerKindWithView throws on an empty or whitespace label, naming the kind', () => {
 		const kind = declarePluginKind('blankLabelled');
-		expect(() => registerBlockKind(kind, { ...minimal, label: '' })).toThrow(/"blankLabelled"/);
-		expect(() => registerBlockKind(kind, { ...minimal, label: '  ' })).toThrow(/label/);
+		expect(() => registerKindWithView(kind, { ...minimal, label: '' })).toThrow(/"blankLabelled"/);
+		expect(() => registerKindWithView(kind, { ...minimal, label: '  ' })).toThrow(/label/);
 	});
 
-	it('augmentBlockKind throws on a blank label too', () => {
+	it('augmentBuiltin throws on a blank label too', () => {
 		const kind = declarePluginKind('laterBlanked');
-		registerBlockKind(kind, { ...minimal, label: 'Later' });
-		expect(() => augmentBlockKind(kind, { label: '' })).toThrow(/"laterBlanked"/);
+		registerKindWithView(kind, { ...minimal, label: 'Later' });
+		expect(() => augmentBuiltin(kind, { label: '' })).toThrow(/"laterBlanked"/);
 	});
 });

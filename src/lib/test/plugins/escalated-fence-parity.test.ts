@@ -13,7 +13,7 @@ import {
 	type CstNode
 } from '#lib/plugin.js';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
+import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createSearchReplace } from '#lib/editor-actions/search-replace.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
@@ -52,7 +52,7 @@ function rebuildSketchRaw(node: CstNode): void {
 function registerSketchKind(): void {
 	const sketch = declarePluginKind('sketch');
 	const matchSketch = matchFenceInfo('sketch');
-	registerBlockKind(sketch, {
+	registerKindWithView(sketch, {
 		opener: {
 			priority: OPENER_PRIORITIES.fencedCode - 6,
 			interruptsParagraph: (line) => matchSketch(line) !== null,

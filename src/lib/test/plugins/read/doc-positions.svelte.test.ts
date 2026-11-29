@@ -12,7 +12,7 @@ import { grammar } from '#lib/components/editor-root/headless-grammar.js';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import { container } from '#lib/components/block-makers/container.js';
 import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
-import type { PluginsProp } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import type { Doc } from '#lib/schema/doc-view.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { createEditorActivation } from '#lib/schema/plugin-activation.js';

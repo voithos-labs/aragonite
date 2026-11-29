@@ -1,4 +1,3 @@
-import { noPlugins } from '#lib/schema/plugin-activation.js';
 import {
 	getPasteSurface,
 	registerPasteSurface,
@@ -8,5 +7,5 @@ import {
 /** Register a built-in kind's paste surface unless its module already did: built-in surfaces
  *  survive the registry reset, so a second registration would throw. */
 export function ensurePasteSurface(surface: PasteSurface): void {
-	if (!getPasteSurface(surface.kind, noPlugins)) registerPasteSurface(surface);
+	if (!getPasteSurface(surface.kind)) registerPasteSurface(surface);
 }

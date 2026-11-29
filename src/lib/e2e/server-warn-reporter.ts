@@ -13,7 +13,7 @@ import { warnTagOfLine } from '../warn-tags';
 const CLIENT_RELAY = '[vite] (client)';
 
 // Expected from the shared demo server process: registration order, not a defect.
-const EXEMPT_TAGS = ['invariant:late-opener-registration', 'plugin-install'];
+const EXEMPT_TAGS = ['invariant:late-opener-registration'];
 
 class ServerWarnReporter implements Reporter {
 	private readonly fires: string[] = [];

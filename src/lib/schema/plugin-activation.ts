@@ -1,7 +1,7 @@
 /**
- * Which plugins one editor turned on, and the one check every plugin registration is read
- * through. An editor turns on exactly the plugins its `plugins` prop lists, and one mounted
- * without that prop turns on none (`docs/design/plugin-contract.md` § Per-instance enablement).
+ * Which plugins one editor turned on, and what their values contribute. An editor turns on exactly
+ * the plugins its `plugins` prop lists, and one mounted without that prop turns on none
+ * (`docs/design/plugin-contract.md` § Per-instance enablement).
  */
 import type { EditorContributions } from './editor-contributions';
 
@@ -48,9 +48,4 @@ export function createEditorActivation(
 			generation++;
 		}
 	};
-}
-
-/** An entry no plugin owns always resolves; a plugin's only where the editor turned it on. */
-export function resolvesIn(activation: PluginActivation, owner: string | null): boolean {
-	return owner === null || activation.isActive(owner);
 }

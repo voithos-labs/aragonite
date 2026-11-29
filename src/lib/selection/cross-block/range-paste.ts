@@ -93,7 +93,7 @@ export async function pasteInBlock(
 /** `clip` as the kind of the text block at `path` takes text in. */
 function takenBy(ctx: PasteContext, path: readonly number[], clip: RewrittenClip): RewrittenClip {
 	const node = blockNodeAt(ctx.getDoc(), path);
-	const text = node && getPasteSurface(node.kind, ctx.activePlugins)?.pastedText?.(clip.text);
+	const text = node && getPasteSurface(node.kind)?.pastedText?.(clip.text);
 	return text === undefined || text === null ? clip : { ...clip, text };
 }
 
@@ -107,7 +107,7 @@ export async function answeredAhead(
 ): Promise<boolean> {
 	const doc = ctx.getDoc();
 	const node = clip.text ? blockNodeAt(doc, path) : null;
-	const answer = node && getPasteSurface(node.kind, ctx.activePlugins)?.onClipPaste;
+	const answer = node && getPasteSurface(node.kind)?.onClipPaste;
 	if (!answer) return false;
 	return answer({
 		doc,

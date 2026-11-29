@@ -11,8 +11,7 @@ import type { PresentationMode } from '../../presentation-mode';
 import type { ActivationClick, ClickInput } from '../../activation-click';
 import { isLiveHtmlTag, buildLiveHtmlWidget } from './raw-html-widget';
 import { entityRendersGlyph, buildEntityWidget } from './entity-widget';
-import { createInlineKindRegistry } from '../../schema/plugin-kind';
-import { registerAsCore } from '../../schema/plugin-install';
+import { createPluginRegistry, registerAsCore } from '../../schema/plugin-registry';
 import type { GrammarView } from '../../schema/block-openers';
 import { inlineDescendants } from './walk';
 import type { PluginView } from '../../plugin-view';
@@ -180,15 +179,15 @@ export interface WidgetEntry extends Omit<InlineWidgetDescriptor, 'view' | 'edit
 	};
 }
 
-const registry = createInlineKindRegistry<WidgetEntry>({
+const registry = createPluginRegistry<AnyInlineKind, WidgetEntry>({
 	label: 'registerInlineWidgetKind',
 	isBuiltin: isBuiltinInlineKind
 });
 
 /** The kind's descriptor under an editor's grammar: the editor's own construct's, else the
- *  registry's, absent where the editor left out its plugin, so a node of that kind shows its source. */
+ *  editor's own widget kind's; absent for a plugin's construct the editor doesn't list. */
 export function widgetOf(kind: AnyInlineKind, grammar: GrammarView): WidgetEntry | undefined {
-	return grammar.inlines?.().get(kind)?.widget ?? registry.get(kind, grammar.activation);
+	return grammar.inlines?.().get(kind)?.widget ?? registry.get(kind);
 }
 
 /** Whether a click on the widget shows its source. */
@@ -239,7 +238,7 @@ export function augmentInlineWidgetKind(
 	kind: AnyInlineKind,
 	editing: Partial<InlineWidgetEditingPolicy>
 ): void {
-	const descriptor = registry.getIgnoringActivation(kind);
+	const descriptor = registry.get(kind);
 	if (!descriptor) {
 		throw new Error(
 			`augmentInlineWidgetKind: "${kind}" is not registered; register the widget kind before ` +

@@ -17,7 +17,7 @@ import type { PresentationMode } from './presentation-mode';
 import type { LinkClick } from './activation-click';
 import type { KeybindingOverride } from './schema/keybinding-overrides';
 import type { SearchState } from './search/search-state.svelte';
-import type { PluginsProp } from './schema/plugin-install';
+import type { PluginsProp } from './schema/plugin-unit';
 import type { Editor, PluginError } from './schema/plugin-unit';
 import type { Doc } from './schema/doc-view';
 import type { SyntaxOptions } from './schema/editor-grammar';

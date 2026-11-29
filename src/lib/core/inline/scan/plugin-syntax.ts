@@ -52,8 +52,6 @@ export interface InlineHandler {
 	priority: number;
 	recognizer: ScopedRecognizer;
 	rewriteImage?: ImageSyntaxRewriter;
-	/** The plugin whose setup registered the handler; null for a core one. */
-	owner: string | null;
 }
 
 /** A handler as an inline table holds it: its trigger, and whether typing the trigger pairs it. */
@@ -63,7 +61,7 @@ export interface HandlerRecord {
 	handler: InlineHandler;
 }
 
-interface Registration extends Omit<InlineHandler, 'owner'> {
+interface Registration extends InlineHandler {
 	trigger: string;
 	autoPair: boolean;
 }
@@ -81,9 +79,9 @@ let records: readonly HandlerRecord[] = [];
 let version = 0;
 
 function rebuild(): void {
-	records = registrations.records().map(({ value, owner }) => {
+	records = registrations.entries().map(([, value]) => {
 		const { trigger, autoPair, ...handler } = value;
-		return { trigger, autoPair, handler: { ...handler, owner } };
+		return { trigger, autoPair, handler };
 	});
 	version++;
 }

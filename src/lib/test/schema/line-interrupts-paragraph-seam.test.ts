@@ -5,7 +5,7 @@ import {
 } from '#lib/schema/registration-checks.js';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
-	registerBlockKind,
+	registerKindWithView,
 	type BlockKindRegistration
 } from '#lib/schema/block-kind-descriptor.js';
 import type { BlockOpener } from '#lib/schema/block-openers.js';
@@ -34,7 +34,7 @@ describe('the interrupt scan as a read of the grammar', () => {
 	it('drains pending registration checks like the opener read', () => {
 		flushPendingRegistrationChecks();
 		const kind = declarePluginKind('interrupt-flushed');
-		registerBlockKind(kind, { ...leaf, opener: opener(9201) });
+		registerKindWithView(kind, { ...leaf, opener: opener(9201) });
 		expect(hasPendingRegistrationChecks()).toBe(true);
 
 		defaultGrammarView.interruptsParagraph('# h');
@@ -47,7 +47,7 @@ describe('the interrupt scan as a read of the grammar', () => {
 		defaultGrammarView.interruptsParagraph('# h');
 
 		const kind = declarePluginKind('interrupt-late');
-		registerBlockKind(kind, { ...leaf, opener: opener(9202) });
+		registerKindWithView(kind, { ...leaf, opener: opener(9202) });
 
 		const { report, byTag } = collector();
 		flushPendingRegistrationChecks(report);

@@ -3,7 +3,7 @@
 // case, so failures come back as plain `Error`s.
 
 import { createEditorActivation } from './schema/plugin-activation';
-import type { PluginsProp } from './schema/plugin-install';
+import type { PluginsProp } from './schema/plugin-unit';
 import { pluginCheckContext } from './testing/check-context';
 import { heardOutside, pasted } from './testing/rewrite-check';
 

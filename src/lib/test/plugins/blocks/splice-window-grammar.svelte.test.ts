@@ -10,7 +10,7 @@ import { initDocument } from '#lib/components/editor-root/document-swap.js';
 import type { NodeView } from '#lib/core/node-views.js';
 import { serialize } from '#lib/core/serializer.js';
 import { definePlugin, lineBlock } from '#lib/plugin.js';
-import type { PluginsProp } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,

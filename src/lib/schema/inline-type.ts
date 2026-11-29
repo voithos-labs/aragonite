@@ -293,8 +293,7 @@ export function installInlines(
 					: {
 							prefix: making.prefix,
 							priority: 0,
-							recognizer: (raw, pos, end) => making.claim(raw, pos, end, kind),
-							owner: plugin
+							recognizer: (raw, pos, end) => making.claim(raw, pos, end, kind)
 						},
 				pair: making.pair,
 				after: making.after,

@@ -73,7 +73,7 @@ These checks run in three kinds of place:
 | G1.96 | A plugin's widget, decoration or row view mounts once, updates in place, is destroyed once | N |
 | G1.97 | A value a Vue app holds in reactive state reaches the editor unwrapped | harness |
 | G1.99 | A styled editor resolves the host colors, from the theme stylesheet or the page | A |
-| G1.104 | Only the editor's own bootstraps register into the process registries | N |
+| G1.104 | _Retired_: no plugin registers into the process registries; a plugin is a value the `plugins` prop lists | none |
 | G1.106 | A range delete takes whole rows from a table it keeps an edge of | A·N |
 | G1.110 | A metadata write lands in bytes or is refused: a leaf's, or data its type can't spell | A·N |
 | G1.112 | A content write inside a commit leaves its fix-up to the commit | A·N |
@@ -270,7 +270,7 @@ These checks run in three kinds of place:
 
 **G1.99 · The host colors resolve.** A host color read inside the editor carries no fallback (G4.189), since `editor.css` resolves each to the page's value or the `editor-theme.css` palette, so an app that forgets the theme stylesheet on a colorless page gets menus painted with none. A mounting editor with its stylesheet applied checks that `--md-color-bg` resolves on its root, and warns `invariant:host-colors-resolve`, naming the import, when it doesn't. `invariants/theme-stylesheet.ts`; `e2e/tests/theme-stylesheet.spec.ts`.
 
-**G1.104 · Registered by the editor alone.** A register or declare call outside the editor's own `registerAsCore` bootstraps throws in a dev build, naming the `plugins` prop and, for a test on another runner, `configureEditorEnv({ isTest: true })`; test runs are exempt, production unchecked. Every registry's store checks it (`rejectRegistrationOutsideSetup`), and only the editor's own entries replace a duplicate on a dev server. `register-in-setup.test.ts`, `dev-server-load.test.ts`.
+**G1.104 · Retired.** A plugin is a value an editor's `plugins` prop lists, so nothing outside the editor's own code registers into the process registries; the dev-server duplicate rule it carried stays in `schema/register-once.ts` (`register-once-dev-server.test.ts`).
 
 **G1.106 · A kept table edge loses whole rows.** A selection that starts or ends inside a table and runs past it deletes whole rows of that table, never part of one. `coverRange` in `selection/range-coverage.ts` snaps both ends to a row's edge first. If a run that splits a row still shows up (only an end that skipped the snap could hand one over), `rangeCoverage` warns `invariant:kept-table-edge`. `test/selection/range-coverage.test.ts`.
 

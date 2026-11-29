@@ -86,7 +86,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.74 | _Retired upward_: the last-line walk is the commit’s own step (G4.258) | L |
 | G4.75 | A leaf's new text goes through one commit or one in-place write, at every depth | L |
 | G4.76 | Every join into a leaf, and every other text built from two sources, is declared | L |
-| G4.77 | Only three routes register on behalf of no plugin | L |
+| G4.77 | _Retired_: no registration answers to a plugin, so none needs a route to belong to none | none |
 | G4.78 | The editor's built-in bootstraps run only through `registerEditorBuiltIns` | L |
 | G4.79 | Whether a kind is a grid is asked through `isGridKind`, nowhere else | L |
 | G4.80 | In `selection/`, only the range coverage and the caret walks ask if a container is closed | L |
@@ -427,9 +427,9 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.76 · Joins into a leaf.** Two texts joined into one leaf go through `joinIntoLeaf` (the join cleanup, the kind's and container's rules, a reparse). The scan declares each file calling it or naming `cleanJoinedRaw`, and follows the text a file hands a leaf (a `.raw =`, a leaf write's argument) to its value: text from more than one source is a join, so its file names the cleanup or says why not (a paste between one leaf's own halves). `lint/cross-node-join-doors.test.ts`.
 
-**G4.77 · One way to belong to no plugin.** `registerAsCore` (`schema/plugin-install.ts`) runs registrations as if no plugin were installing. Its callers are the editor's bootstrap (`registerEditorBuiltIns`) and a registry's `registerCore` for a key it can't recognize itself, both kept by the test reset; the `directives` value's generic kinds, which the reset drops; and `registerBuiltInDescriptors` with the modules that register at load. The scan matches the bare name, so an aliased import is caught at its import line. `lint/file-rules.test.ts`.
+**G4.77 · Retired.** No registration answers to a plugin any more; `registerAsCore` (`schema/plugin-registry.ts`) now only marks the editor's own entries, which the test reset keeps and a dev server replaces.
 
-**G4.78 · The editor's built-ins come in one way.** `registerBuiltInBlocks` is called only from `src/lib/components/editor-built-ins.ts` :: `registerEditorBuiltIns`, which runs it as no plugin (G4.77). Called anywhere else, whichever plugin's setup gets there first owns the paragraph component. Shipped source only; unit tests may call the bootstrap directly. `lint/file-rules.test.ts`.
+**G4.78 · The editor's built-ins come in one way.** `registerBuiltInBlocks` is called only from `src/lib/components/editor-built-ins.ts` :: `registerEditorBuiltIns`, so the built-in views attach once, from one place. Shipped source only; unit tests may call the bootstrap directly. `lint/file-rules.test.ts`.
 
 **G4.79 · One way to ask whether it's a grid.** Ask through `src/lib/schema/block-kind-descriptor.ts` :: `isGridKind` (or `isGridDescriptor` with a descriptor in hand). Any other file with a `'grid'` string in its code fails, a list check like `['strip', 'grid'].includes(contract)` included; declaring the contract, naming it in the type, `role="grid"`, and the insert menu's search keyword are left alone. `lint/file-rules.test.ts`.
 
@@ -571,7 +571,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.194 · A block's clipboard comes from its surface.** A block gets its copy and cut handlers, and its answer to a paste (`preparePaste`), from `editable-surface.ts :: clipboard`, which adds the editor's half (the reading-mode check, caret memory, a cross-block copy and cut). A block's own copies would drift. `lint/file-rules.test.ts` fails a `createClipboardHandlers` call outside the surface.
 
-**G4.197 · Built-ins register on the first grammar read.** The block parser's modules import each other in a loop, so a built-in registered at a module's top level runs before that module finishes loading, and a host importing it first crashes or gets none. `schema/block-openers.ts` instead registers them, the table's Enter completer included, on the first grammar read, as no plugin (`registerAsCore`), so they survive the test reset. `built-in-load-order.test.ts` imports each loop module first, then parses every built-in kind and builds an editor's grammar from a plugin list.
+**G4.197 · Built-ins register on the first grammar read.** The block parser's modules import each other in a loop, so a built-in registered at a module's top level runs before that module finishes loading, and a host importing it first crashes or gets none. `schema/block-openers.ts` instead registers them on the first grammar read, inside `registerAsCore`, so they survive the test reset. `built-in-load-order.test.ts` imports each loop module first, then parses every built-in kind and builds an editor's grammar from a plugin list.
 
 **G4.200 · One read of a block's hidden screen.** The rules for a construct's hidden edge only apply where the block hides markers at the caret, and they need the screen it hides them on. `browser/painted.ts :: hidingScreenOf` answers both at once. `lint/edge-rule-guards.test.ts` fails any other file that calls `screenVisibilityOf`, except the dev check that compares it with the stylesheet.
 

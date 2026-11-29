@@ -12,7 +12,7 @@ import {
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { textBlockView } from '#lib/plugin.js';
 import { declarePluginKind, declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
-import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
+import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
 import { registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
 import { registerInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
 import type { PluginBlockKind, PluginInlineKind } from '#lib/core/nodes.js';
@@ -51,9 +51,9 @@ const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
 		registered: () => isInlineKindDeclared('probe-inline')
 	},
 	{
-		entry: 'registerBlockKind',
+		entry: 'registerKindWithView',
 		register: () =>
-			registerBlockKind(block, {
+			registerKindWithView(block, {
 				gapEdges: 'none',
 				mergeRole: 'not-mergeable',
 				editable: false,

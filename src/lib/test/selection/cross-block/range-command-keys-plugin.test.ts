@@ -15,7 +15,7 @@ import {
 import { pressKey } from '#lib/test/harness/settle.js';
 import { command, definePlugin, lineBlock, type Block } from '#lib/plugin.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
-import type { PluginsProp } from '#lib/schema/plugin-install.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);

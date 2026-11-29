@@ -542,7 +542,7 @@ const RULES: FileRule[] = [
 			'const stored = titleRowWrite.normalize(raw, ctx);'
 		],
 		misses: [
-			'registerBlockKind(kind, { rawWrite: fencedCodeWrite });',
+			'registerKindWithView(kind, { rawWrite: fencedCodeWrite });',
 			'rawWrite: mathBlockWrite,',
 			'export const titleRowWrite: WriteRule = {'
 		]
@@ -1318,32 +1318,6 @@ const RULES: FileRule[] = [
 			'navigateTo: (path) => rects?.navigateTo(path) ?? Promise.resolve(false),',
 			"if (mode === 'reading') return;"
 		]
-	},
-	{
-		id: 'G4.77 only the editor’s own registrations run on behalf of no plugin',
-		// The bare name, so an aliased import is flagged at its import line.
-		matches: /\bregisterAsCore\b/,
-		allowed: {
-			'src/lib/schema/plugin-install.ts':
-				'the function itself, which runs its callback with no plugin installing',
-			'src/lib/components/editor-built-ins.ts':
-				'the editor’s own built-in blocks, which the reset keeps',
-			'src/lib/schema/plugin-registry.ts':
-				'`registerCore`, which also flags a key the registry can’t tell is built-in so the reset keeps it',
-			'src/lib/schema/built-in-descriptors.ts':
-				'the built-in kinds, whose first registration can fall inside a plugin’s setup (the first grammar read)',
-			'src/lib/components/blocks/directive/directives.ts':
-				'the generic directive kinds, which a colon type brings to an editor without listing `directives`',
-			'src/lib/core/inline/inline-widgets.ts':
-				'`registerCoreInlineWidget`, the inline widgets the editor draws itself'
-		},
-		reason:
-			'an entry belongs to no plugin only through one of these routes: an editor built-in goes in `registerEditorBuiltIns` or registers as its module loads, a built-in key the reset can’t recognize goes through `registerCore`, and a kind a plugin declared already answers to that plugin',
-		hits: [
-			'registerAsCore(() => registerBlockKind(kind, spec));',
-			"import { registerAsCore as runUnowned } from './plugin-install';"
-		],
-		misses: ['grammars.registerCore(key, language);', 'registerAsCoreLater();']
 	},
 	{
 		id: 'G4.249 a measured height enters the height table and the estimator only through applyMeasured',

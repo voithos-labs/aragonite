@@ -7,7 +7,7 @@
  */
 import { directiveSyntax } from '#lib/core/directive/kinds.js';
 import { svelteBlockView } from '#lib/components/svelte-block-view.js';
-import { registerAsCore } from '#lib/schema/plugin-install.js';
+import { registerAsCore } from '#lib/schema/plugin-registry.js';
 import { FALLBACK_SYNTAX, type FallbackSyntax } from '#lib/schema/own-syntax.js';
 import { defineCorePlugin, type Contribution } from '#lib/schema/plugin-unit.js';
 import DirectiveContainerBlock from './DirectiveContainerBlock.svelte';

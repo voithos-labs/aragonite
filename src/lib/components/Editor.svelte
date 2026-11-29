@@ -149,7 +149,7 @@
 		type CommandErrorSink
 	} from '../schema/block-commands';
 	import type { AnyCommandId } from '../schema/command-id';
-	import type { PluginsProp } from '../schema/plugin-install';
+	import type { PluginsProp } from '../schema/plugin-unit';
 	import { createEditorActivation } from '../schema/plugin-activation';
 	import { createEditorContributions, type PlacingBlocks } from '../schema/editor-contributions';
 	import { drawnControlsOf } from '../schema/drawing';

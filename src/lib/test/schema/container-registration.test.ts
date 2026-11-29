@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
-	augmentBlockKind,
+	augmentBuiltin,
 	getBlockKindDescriptor,
-	registerBlockKind,
+	registerKindWithView,
 	tryGetBlockKindDescriptor,
 	type BlockKindAugmentation,
 	type BlockKindRegistration
@@ -29,21 +29,21 @@ const UNWRAP = {
 const typePins = (): void => {
 	const kind = declarePluginKind('shape-pin');
 	// @ts-expect-error rebuildRaw lives in the container group, not at top level
-	registerBlockKind(kind, { ...leaf, rebuildRaw: () => {} });
+	registerKindWithView(kind, { ...leaf, rebuildRaw: () => {} });
 	// @ts-expect-error a container group without rebuildRaw is incomplete
-	registerBlockKind(kind, { ...leaf, container: { contract: 'strip' } });
+	registerKindWithView(kind, { ...leaf, container: { contract: 'strip' } });
 	// @ts-expect-error unwrapRole lives in the container group, not at top level
-	registerBlockKind(kind, { ...leaf, unwrapRole: UNWRAP });
+	registerKindWithView(kind, { ...leaf, unwrapRole: UNWRAP });
 };
 void typePins;
 
 // ── Normalization ───────────────────────────────────────────────────────────
 
-describe('registerBlockKind normalizes the container group', () => {
+describe('registerKindWithView normalizes the container group', () => {
 	it('spreads group fields flat and derives isContainer for a container registration', () => {
 		const kind = declarePluginKind('norm-container');
 		const rebuildRaw = (): void => {};
-		registerBlockKind(kind, {
+		registerKindWithView(kind, {
 			...leaf,
 			container: { contract: 'opaque', rebuildRaw, unwrapRole: UNWRAP }
 		});
@@ -58,7 +58,7 @@ describe('registerBlockKind normalizes the container group', () => {
 
 	it('derives isContainer: false for a leaf registration', () => {
 		const kind = declarePluginKind('norm-leaf');
-		registerBlockKind(kind, leaf);
+		registerKindWithView(kind, leaf);
 
 		const d = tryGetBlockKindDescriptor(kind)!;
 		expect(d.isContainer).toBe(false);
@@ -67,7 +67,7 @@ describe('registerBlockKind normalizes the container group', () => {
 
 	it('a stale isContainer property on a non-fresh registration object cannot leak', () => {
 		const kind = declarePluginKind('norm-stale');
-		registerBlockKind(kind, { ...leaf, isContainer: true } as BlockKindRegistration);
+		registerKindWithView(kind, { ...leaf, isContainer: true } as BlockKindRegistration);
 		expect(tryGetBlockKindDescriptor(kind)?.isContainer).toBe(false);
 	});
 
@@ -75,7 +75,7 @@ describe('registerBlockKind normalizes the container group', () => {
 	// only protection to test; the casts here stand in for a JS caller.
 	it('a widened flat descriptor cannot smuggle container-only fields past the group', () => {
 		const kind = declarePluginKind('norm-widened');
-		registerBlockKind(kind, {
+		registerKindWithView(kind, {
 			...getBlockKindDescriptor('blockquote'),
 			view: testView()
 		} as BlockKindRegistration);
@@ -91,10 +91,10 @@ describe('registerBlockKind normalizes the container group', () => {
 
 	it('a widened flat descriptor cannot smuggle container-only fields through augment', () => {
 		const kind = declarePluginKind('aug-widened');
-		registerBlockKind(kind, leaf);
+		registerKindWithView(kind, leaf);
 		// A fixed field would throw before the strip, so the widened value drops blockquote's one.
 		const { supportsInline: _fixed, ...widened } = getBlockKindDescriptor('blockquote');
-		augmentBlockKind(kind, widened as unknown as BlockKindAugmentation);
+		augmentBuiltin(kind, widened as unknown as BlockKindAugmentation);
 
 		const d = tryGetBlockKindDescriptor(kind)!;
 		expect(d.isContainer).toBe(false);
@@ -109,7 +109,7 @@ describe('augment merges a partial container group', () => {
 	function registerContainer(name: string) {
 		const kind = declarePluginKind(name);
 		const rebuildRaw = (): void => {};
-		registerBlockKind(kind, {
+		registerKindWithView(kind, {
 			...leaf,
 			mergeRole: 'container',
 			container: { contract: 'opaque', rebuildRaw }
@@ -120,7 +120,7 @@ describe('augment merges a partial container group', () => {
 	it('adds a group field while preserving the rest of the group', () => {
 		const { kind, rebuildRaw } = registerContainer('aug-partial');
 		const reorderChildren = {};
-		augmentBlockKind(kind, { container: { reorderChildren } });
+		augmentBuiltin(kind, { container: { reorderChildren } });
 
 		const d = tryGetBlockKindDescriptor(kind)!;
 		expect(d.reorderChildren).toEqual(reorderChildren);
@@ -130,7 +130,7 @@ describe('augment merges a partial container group', () => {
 
 	it('an explicitly-undefined group field cannot unset the contract/rebuild pairing', () => {
 		const { kind, rebuildRaw } = registerContainer('aug-undefined');
-		augmentBlockKind(kind, { container: { rebuildRaw: undefined } });
+		augmentBuiltin(kind, { container: { rebuildRaw: undefined } });
 		expect(tryGetBlockKindDescriptor(kind)?.rebuildRaw).toBe(rebuildRaw);
 	});
 
@@ -139,7 +139,7 @@ describe('augment merges a partial container group', () => {
 	it('carries a group field the merge was never written to name', () => {
 		const { kind } = registerContainer('aug-every-field');
 		const bodyWrite = { normalize: (raw: string) => raw, mapOffset: (_r: string, o: number) => o };
-		augmentBlockKind(kind, { container: { bodyWrite } });
+		augmentBuiltin(kind, { container: { bodyWrite } });
 
 		expect(tryGetBlockKindDescriptor(kind)?.bodyWrite).toBe(bodyWrite);
 	});

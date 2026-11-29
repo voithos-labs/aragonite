@@ -19,7 +19,7 @@ import {
 	type GrammarView,
 	type OpenerRecord
 } from './block-openers';
-import { noPlugins, resolvesIn, type PluginActivation } from './plugin-activation';
+import { noPlugins, type PluginActivation } from './plugin-activation';
 import type { InstalledBlock } from './block-type';
 import type { BlockCompleter } from './block-completions';
 import type { MarkedLines } from '../core/strip-lines';
@@ -84,9 +84,7 @@ export function createEditorGrammar(
 		colon = new Map(blocks.flatMap((b) => (b.colonNames ?? []).map((name) => [name, b.kind])));
 		const own = blocks.flatMap((b) => b.openers.map((value) => ({ key: b.kind, value })));
 		// A switched-off syntax leaves the grammar only: a block of that kind still renders.
-		const kept = records.filter(
-			(r) => resolvesIn(activation, r.owner) && (indentedCode || r.key !== 'indentedCode')
-		);
+		const kept = records.filter((r) => indentedCode || r.key !== 'indentedCode');
 		const ordered = own.length ? [...kept, ...own].sort(byOpenerOrder) : kept;
 		openers = ordered.map((r) => r.value);
 		interrupts = openers.flatMap((opener) => opener.interruptsParagraph || []);
@@ -118,7 +116,7 @@ export function createEditorGrammar(
 		inlines: () => options.inlines?.() ?? NO_INLINES,
 		blockView(kind) {
 			refresh();
-			return ownViews.get(kind) ?? blockViewFor(kind, activation);
+			return ownViews.get(kind) ?? blockViewFor(kind);
 		},
 		descriptor: (kind) => getBlockKindDescriptor(kind),
 		tryDescriptor: (kind) => tryGetBlockKindDescriptor(kind)

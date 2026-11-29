@@ -102,16 +102,14 @@ A **descriptor** (the per-kind metadata record: how the kind merges, edits, rend
 
 ### The registries: the editor's own, register-once
 
-The process registries (block kinds with their view and opener, completers, commands, inline syntax and widgets, directive names, paste surfaces) hold the editor's own entries: the built-ins, the generic directive kinds and the internal wiring. They're all built by `src/lib/schema/plugin-registry.ts :: buildRegistry`, so the rules below live in one place. No plugin writes to them. A plugin value's block types, inlines and the rest are held by each editor that lists it, for as long as it runs them (`src/lib/schema/own-syntax.ts`), so nothing a plugin brings is process-wide.
+The process registries (block kinds with their view and opener, commands, inline syntax and widgets, directive names, paste surfaces) hold the editor's own entries: the built-ins, the generic directive kinds and the internal wiring. They're all built by `src/lib/schema/plugin-registry.ts :: createPluginRegistry`, so the rules below live in one place. No plugin writes to them. A plugin value's block types, inlines and the rest are held by each editor that lists it, for as long as it runs them (`src/lib/schema/own-syntax.ts`), so nothing a plugin brings is process-wide.
 
 **Register-once.** Registering a key that's already registered throws rather than silently overriding.
-
-**Registered by the editor alone.** A register or declare call outside the editor's own bootstraps (`registerAsCore`, internal) throws in a dev build with the fix in the message (G1.104). A test run is exempt, since suites register throwaway kinds; Vitest is detected, and another runner says so with `configureEditorEnv({ isTest: true })` from `/testing`. Production doesn't check.
 
 **Reset is a test affordance; a dev server replaces only the editor's own entries.** Neither softens register-once:
 
 - For tests, `__resetSchemaRegistriesForTests()` clears every entry a test registered, and the state that isn't a registry (pending registration checks, a renderer slot's renderer). The editor's own entries survive, so a test isolates without losing the grammar. The unit setup runs it before every test.
-- Under a **dev server** (a dev build, not a test run) the editor re-registering its own entry replaces with a note instead of throwing (`schema/register-once.ts`), since Vite re-runs an invalidated editor module's registrations while the registry survives, and every route would 500 otherwise.
+- Under a **dev server** (a dev build, not a test run) the editor re-registering its own entry inside its bootstrap (`registerAsCore`) replaces with a note instead of throwing (`schema/register-once.ts`), since Vite re-runs an invalidated editor module's registrations while the registry survives, and every route would 500 otherwise.
 
 #### Per-instance enablement
 

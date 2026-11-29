@@ -5,7 +5,6 @@ import {
 	type PasteSurface
 } from '../../tree-operations/paste-surfaces';
 import { tableCellPasteSurface } from '../../components/blocks/table/table-cell-paste';
-import { noPlugins } from '../../schema/plugin-activation';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { ensurePasteSurface } from '#lib/test/harness/paste-surface.js';
 import type { AnyBlockKind } from '../../core/nodes';
@@ -22,11 +21,11 @@ describe('paste-surfaces registry', () => {
 	it('resolves a registered surface by kind', () => {
 		const surface = makeSurface(NOTE);
 		registerPasteSurface(surface);
-		expect(getPasteSurface(NOTE, noPlugins)).toBe(surface);
+		expect(getPasteSurface(NOTE)).toBe(surface);
 	});
 
 	it('returns undefined for an unregistered kind', () => {
-		expect(getPasteSurface(NOTE, noPlugins)).toBeUndefined();
+		expect(getPasteSurface(NOTE)).toBeUndefined();
 	});
 
 	it('throws on re-register of the same kind (register-once)', () => {
@@ -37,14 +36,14 @@ describe('paste-surfaces registry', () => {
 	it('keeps entries for different kinds independent', () => {
 		registerPasteSurface(makeSurface(NOTE));
 		registerPasteSurface(makeSurface(ASIDE));
-		expect(getPasteSurface(NOTE, noPlugins)).toBeDefined();
-		expect(getPasteSurface(ASIDE, noPlugins)).toBeDefined();
-		expect(getPasteSurface(NOTE, noPlugins)).not.toBe(getPasteSurface(ASIDE, noPlugins));
+		expect(getPasteSurface(NOTE)).toBeDefined();
+		expect(getPasteSurface(ASIDE)).toBeDefined();
+		expect(getPasteSurface(NOTE)).not.toBe(getPasteSurface(ASIDE));
 	});
 
 	it('keeps the built-in table-cell surface through the reset', () => {
 		ensurePasteSurface(tableCellPasteSurface);
 		__resetSchemaRegistriesForTests();
-		expect(getPasteSurface('tableCell', noPlugins)).toBe(tableCellPasteSurface);
+		expect(getPasteSurface('tableCell')).toBe(tableCellPasteSurface);
 	});
 });

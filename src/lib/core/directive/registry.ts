@@ -81,15 +81,15 @@ export function registerDirective(
 export function isDirectiveContainerKind(kind: AnyBlockKind | PluginInlineKind): boolean {
 	containerKinds ??= new Set(
 		definitions
-			.records()
-			.filter(({ key }) => key.startsWith('container:'))
-			.map(({ value }) => value.kind)
+			.entries()
+			.filter(([key]) => key.startsWith('container:'))
+			.map(([, value]) => value.kind)
 	);
 	return kind === DIRECTIVE_CONTAINER || containerKinds.has(kind) || isColonType(kind);
 }
 
 /** The name's definition under an editor's grammar: its own colon types first, then a registered
- *  name, absent where the editor left that plugin out, so the fence reads as the generic directive. */
+ *  name; with neither, the fence reads as the generic directive. */
 export function resolveDirective(
 	tier: DirectiveTier,
 	name: string,
@@ -98,14 +98,14 @@ export function resolveDirective(
 	const own = tier === 'container' ? grammar.colonTypes().get(name) : undefined;
 	return own
 		? { kind: own, fromDirective: colonNode(own as PluginBlockKind) }
-		: definitions.get(keyOf(tier, name), grammar.activation);
+		: definitions.get(keyOf(tier, name));
 }
 
 /** Whether a container name the editor's grammar holds starts with `prefix`, the name itself counting. */
 export function startsContainerName(prefix: string, grammar: GrammarView): boolean {
 	for (const own of grammar.colonTypes().keys()) if (own.startsWith(prefix)) return true;
 	const key = keyOf('container', prefix);
-	return definitions.entries(grammar.activation).some(([held]) => held.startsWith(key));
+	return definitions.entries().some(([held]) => held.startsWith(key));
 }
 
 // Read from the descriptor, which is page-wide by qualified name, so no editor is needed.
@@ -150,5 +150,5 @@ export function isDirectiveRegistered(tier: DirectiveTier, name: string): boolea
  * so checking the opener registry alone reads every directive kind as unrecognizable.
  */
 export function isDirectiveKind(kind: AnyBlockKind | PluginInlineKind): boolean {
-	return isColonType(kind) || definitions.records().some(({ value }) => value.kind === kind);
+	return isColonType(kind) || definitions.entries().some(([, value]) => value.kind === kind);
 }
