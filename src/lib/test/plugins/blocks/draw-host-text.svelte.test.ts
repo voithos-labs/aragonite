@@ -16,6 +16,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { dispatchKey, pressKey } from '#lib/test/harness/settle.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';
 import { newestEntryCaret } from '../../harness/undo-entry';
 import { blockContentElAt } from '#lib/caret/block-el-lookup.js';
 import { VIEW_TEXT_ATTR } from '#lib/caret/block-content-selector.js';
@@ -157,12 +158,17 @@ describe.each(FORMS)('a plain text block drawn by $form', ({ plugin, nodes }) =>
 		expect(newestEntryCaret(editor)).toEqual({ path: LEAF, offset: 4 });
 	});
 
-	it('goes inert in reading mode and editable again after it', async () => {
+	// Miss-analysis: no test drove an input into a plain-mode leaf in reading mode.
+	it('goes inert in reading mode, writes nothing an input brings, and is editable after', async () => {
 		const editor = mount(plugin());
 		await editor.settle();
 		editor.props.presentationMode = 'reading';
 		await editor.settle();
 		expect(surfaceAt(editor, LEAF).getAttribute('contenteditable')).toBe('false');
+		typeInto(surfaceAt(editor, LEAF), '@@ edited');
+		await editor.settle();
+		expect(editor.source()).toBe(SOURCE);
+		expect(takeDevWarns().map((w) => w.tag)).toEqual([READING_WRITE_TAG]);
 		editor.props.presentationMode = 'source';
 		await editor.settle();
 		expect(surfaceAt(editor, LEAF).getAttribute('contenteditable')).toBe('true');

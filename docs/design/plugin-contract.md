@@ -61,7 +61,7 @@ Verdict is whether a surface has to freeze now (breaking-if-deferred) or can be 
 | Plugin-kind naming + collision rules (`declarePluginKind`) | breaking-if-deferred | In the freeze | The collision contract is what a plugin's kind name binds to |
 | Events access (`on`, and the host's older `getEvents()`) | additive-later | Both, built now | `on` hears the `Events` map on a plugin's editor and a host's handle; `getEvents()` is the older map, kept until it's deleted |
 | `EditInfo` / `EditorError` payload shapes | additive-later | Bound as-is; extensible | New fields and origins never break a _receiver_ |
-| Plugin manifest / `plugins` prop | additive-later | Unit, prop and per-instance options built now; manifest after 1.0 | The prop's element type is the `EditorPluginEntry` union (`plugin \| { plugin, options }`), an additive widening; the declarative manifest overload awaits the post-1.0 reference plugins to validate it |
+| Plugin manifest / `plugins` prop | additive-later | Unit, prop and per-instance options built now; manifest after 1.0 | The prop takes plugin values, options given by calling one (`toc({ maxDepth: 3 })`); the declarative manifest overload awaits the post-1.0 reference plugins to validate it |
 | Plugin-op vocabulary extension | additive-later | Sketched | No plugin ops exist; the extension mechanism is additive |
 | `EditInfo` snapshot/real-delta discriminant | additive-later | Deferred | Its binding consumer (persistent version history) is post-v1 app-infra, and its meaning must be designed _with_ that consumer (see Deferred and excluded) |
 | Inline-parser _stage_ hook | n/a | Excluded | A parse-pipeline stage, a different thing from the `registerInlineSyntax` scanner hook (see Deferred and excluded) |
@@ -158,7 +158,7 @@ export const callouts = definePlugin({
 const plugins = [callouts({ maxDepth: 3 })];
 ```
 
-`setup` gets the plugin's own `Editor`, scoped to it: a listener or overlay it adds comes off when the plugin is turned off (`use`) or the editor unmounts, and a throw is reported under the plugin's name with the plugin left out. Per-editor state keys a `Map` on `editor.id`; the platform stores nothing. A write waiting on something opens its `edit()` draft before the wait, so a document loaded meanwhile refuses it (§ Explicitly excluded).
+`setup` gets the plugin's own `Editor`, scoped to it: a listener or overlay it adds comes off when the plugin is turned off (`use`) or the editor unmounts, and a throw is reported under the plugin's name and takes back what that `setup` attached, while the rest of the plugin (its block types, commands, inlines) still runs. Per-editor state keys a `Map` on `editor.id`; the platform stores nothing. A write waiting on something opens its `edit()` draft before the wait, so a document loaded meanwhile refuses it (§ Explicitly excluded).
 
 Options merge once per editor and plugin (`src/lib/schema/plugin-unit.ts :: mergeOptions`): each defined field the host passes replaces its default whole (an array isn't joined), and `validate` answering a sentence reports it and runs that editor on the defaults.
 
