@@ -359,8 +359,14 @@ const WHOLE_BLOCK_KEYMAP: readonly KeyBinding[] = [
 
 /** The bindings a kind resolves: its declared keymap, plus the whole-block defaults above. */
 export function kindKeymap(kind: AnyBlockKind): readonly KeyBinding[] {
+	return keymapKeeping(kind, () => true);
+}
+
+/** A kind's keymap built from the declared bindings `keeps` admits, so a whole-block default a
+ *  left-out binding shadowed comes back. */
+function keymapKeeping(kind: AnyBlockKind, keeps: (binding: KeyBinding) => boolean) {
 	const descriptor = tryGetBlockKindDescriptor(kind);
-	const declared = descriptor?.keymap ?? [];
+	const declared = (descriptor?.keymap ?? []).filter(keeps);
 	if (descriptor?.blockFocus !== 'whole-block') return declared;
 	const bound = new Set(declared.map((binding) => binding.chord));
 	return [...declared, ...WHOLE_BLOCK_KEYMAP.filter((binding) => !bound.has(binding.chord))];
@@ -449,7 +455,8 @@ export function bindingBeneath(
 	activation: PluginActivation
 ): KeyBinding | null {
 	if (isMotionChord(chord)) return null;
-	const own = kindKeymap(kind).find((b) => b.chord === chord && b.command !== command);
+	const left = keymapKeeping(kind, (binding) => binding.command !== command);
+	const own = left.find((binding) => binding.chord === chord);
 	const beneath = own ?? builtinGlobalBinding(chord, activation);
 	return beneath?.command === command ? null : beneath;
 }
@@ -536,9 +543,7 @@ export function runGlobalChordOnKind(
 	kind: AnyBlockKind,
 	context: CommandDispatchContext
 ): boolean {
-	const overrides = context.keybindingOverrides();
-	const binding = resolveBinding(chord, kind, overrides, context.activation);
-	return runClaimedGlobalChord(binding, chord, context, true);
+	return runClaimedGlobalChord(kindGlobalBinding(chord, kind, context), chord, context, true);
 }
 
 /** Whether `runGlobalChord` takes `chord` here, without running it. */
@@ -556,8 +561,19 @@ export function takesGlobalChordOnKind(
 	kind: AnyBlockKind,
 	context: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>
 ): boolean {
+	return consumesGlobalChord(kindGlobalBinding(chord, kind, context), chord, context.activation);
+}
+
+/** What `chord` binds at `kind` for the global run, less a command the kind's type places: the
+ *  block's own key dispatch runs that one, where a refusal hands the key on. */
+function kindGlobalBinding(
+	chord: string,
+	kind: AnyBlockKind,
+	context: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>
+): KeyBinding | null {
 	const binding = resolveBinding(chord, kind, context.keybindingOverrides(), context.activation);
-	return consumesGlobalChord(binding, chord, context.activation);
+	const placed = binding && context.activation.contributions?.placedAt(binding.command, kind);
+	return placed ? null : binding;
 }
 
 /** A chord the built-in tables bind is consumed whatever an override resolves it to, since the
