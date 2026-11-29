@@ -7,24 +7,19 @@ Content that's _itself editable_ comes in four tiers, all of them pre-freeze:
 | Tier | What it hosts |
 | --- | --- |
 | **Container** | Real document blocks in a nested child list; the walkthrough's body |
-| **Chrome leaf** | One reserved, single-line, plain-text child whose bytes the container's raw owns |
+| **Title row** | One single-line, plain-text row heading a container, like `<summary>` or a `:::note Title` line |
 | **Editable leaf** | A standalone text surface with native caret/IME/undo/selection/clipboard parity |
 | **Atomic widget** | An opaque, non-text embed, which the caret can address only at its edges |
 
-The chrome leaf is deliberately narrow, and each limit is a guarantee its container can lean on:
+The title row is deliberately narrow, and each limit is a guarantee its container can lean on:
 
 - **Always present**: a destructive range clears it rather than deleting it.
 - **Single-line and unsplittable**: paste into it flattens to inline.
-- **Kind-stable**: it stays the same kind through every edit.
+- **Its kind stays put** through every edit.
 
-The contract guarantees the empty leaf's presence, not its look. An empty-state affordance (placeholder text over an untitled title, say) is yours to build with CSS on the leaf's block class.
+The contract guarantees the empty row's presence, not its look. An empty-state affordance (placeholder text over an untitled title, say) is yours to build with CSS on the row's class (`title.className`).
 
-**Declare `gapEdges` for every kind: it names the edges where your surface traps the caret.** A grid, a fence or an opaque embed leaves the boundary it shares with a neighbour unreachable: no caret can sit there, so no paragraph can be typed between two of them. The field's values:
-
-- `'before'` / `'after'` / `'both'` opens the named edges to a between-blocks caret, where typing or Enter inserts a paragraph.
-- `'none'` says your surface already hosts insertion at both edges.
-
-The bundled kinds set the precedent: an opaque container whose fences leave no textual way out (the callouts, the generic directive container) declares `'both'`, as a `container()` on fenced lines derives it (details); a container whose own edges are prose the caret can already stand on (a blockquote's marked lines, a list item's) declares `'none'`.
+You don't say where the caret can stand between your block and its neighbours: the editor works it out from the shape (below, under [The editable leaf](#the-editable-leaf)).
 
 A fifth tier, a second editor nested inside your block whose state saves as an opaque blob, is never getting built (and yes, people ask): it can't save back the bytes it read.
 
