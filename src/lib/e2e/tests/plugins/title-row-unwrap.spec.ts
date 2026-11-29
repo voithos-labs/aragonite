@@ -2,7 +2,8 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { attachIme } from '../../simulation/ime';
 import { keylessEdit } from '../../insert-text';
-import { pointAtRaw } from '../../text-runs';
+import { pointAtRaw, textRunEnd } from '../../text-runs';
+import { dragSelection } from '../../selection-drag';
 import { extendKey } from '../../platform-keys';
 import { PluginsPage } from './helpers';
 
@@ -121,6 +122,18 @@ test.describe('A selection that breaks an opening row', () => {
 				await act(editor);
 				await editor.bridge.waitForSourceEquals(bytes);
 			});
+
+		test(`(${mode}) the marker dragged into a paragraph below unwraps the box`, async ({
+			page
+		}) => {
+			const source = `${T}\npara\n`;
+			const editor = await open(page, mode, source);
+			await selectMarker(editor, mode);
+			await dragSelection(page, await pointAtRaw(page, [0, 0], 2), await textRunEnd(page, 'para'));
+			await editor.bridge.waitForSourceEquals('Title\n\nbody\n\npara:::tip \n');
+			await page.keyboard.press('ControlOrMeta+z');
+			await editor.bridge.waitForSourceEquals(source);
+		});
 
 		test(`(${mode}) Shift+Enter over the marker removes it first`, async ({ page }) => {
 			const editor = await open(page, mode);

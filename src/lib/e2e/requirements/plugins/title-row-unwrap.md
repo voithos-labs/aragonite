@@ -16,6 +16,9 @@ none removed a selection inside the row, and the closing line it left read as te
 - The same, then a letter: the letter starts the paragraph (`QTitle`), a blank line, `body`
 - The same, then a paste of one line: as the letter, in live mode too. Miss-analysis: every paste row ran in source mode, where no clamp stands, so a live paste that kept the box beside a letter that unwraps it had no row
 - The same, then Cut from the right-click menu: as Ctrl+X
+- The same, dragged to the end of a paragraph below: the box unwraps as above and the paragraph
+  ends in `:::tip `; one undo gives the box back. Miss-analysis (#848): the drop's cut was a
+  write of its own that never read the row, and no row dragged a marker
 - The same, then an IME composition: the committed text starts the paragraph
 - In source mode, the colons selected by the selection API, then Backspace: as above (a live range from the row's first byte starts before the marker's span, where WebKit's own delete takes one character)
 - The same marker, then Shift+Enter: the box goes before the key runs

@@ -45,6 +45,9 @@ edits, and one undo then leaves the source's bytes gone.
 ## Edge cases
 
 - drop a selection inside itself: the document is untouched
+- drop a double-clicked word past its own end: the document is untouched and no undo step is added
+  - Miss-analysis: the drop at an edge read only the bytes, so the empty step it pushed showed
+    nowhere a test looked
 - undo after a drop: one press restores the whole document byte for byte, and redo re-lands it
 - after a drop the live tree still serializes to what it parses back from, and each touched
   block's rendered text still equals its raw, so no native edit leaked past the handler

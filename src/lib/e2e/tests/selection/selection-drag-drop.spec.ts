@@ -190,6 +190,14 @@ test.describe('dragging a selection', () => {
 		expect(await page.evaluate(() => (window as any).__test.getSource())).toBe(TWO);
 	});
 
+	test('a word dropped at its own end writes nothing and adds no undo step', async ({ page }) => {
+		const gamma = await doubleClickOn('gamma');
+		await dragSelection(page, gamma, await pastLineEnd(page, 'gamma'));
+		await editor.waitForNoSourceMutation();
+		expect(await page.evaluate(() => (window as any).__test.getSource())).toBe(TWO);
+		expect(await page.evaluate(() => (window as any).__test.undoDepth())).toBe(0);
+	});
+
 	// ── Drops the editor declines: cancelled outright, never half applied ──
 
 	test('a drop onto a table cell cancels', async ({ page }) => {
