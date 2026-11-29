@@ -9,6 +9,7 @@ import type { NodeView } from '../core/node-views';
 import type { AnyCommandId } from './command-id';
 import type { PluginActivation } from './plugin-activation';
 import {
+	bindingBeneath,
 	resolveBinding,
 	resolveKindBinding,
 	getCommand,
@@ -27,6 +28,7 @@ import {
 	type GlobalCommandRun
 } from './commands';
 import type { KeybindingOverrideMap } from './keybinding-overrides';
+import type { KeyBinding } from './keybindings';
 import { inlineMarkForCommand } from './inline-construct-policy';
 import { isReadingMode, type PresentationMode } from '../presentation-mode';
 import type { MarkActivation } from '../decorations/mark-activation';
@@ -468,9 +470,25 @@ export function dispatchKeyCommand(
 	ctx: CommandDispatchContext,
 	run: CommandRun = AT_CARET
 ): boolean {
-	const binding = resolveBinding(chord, target.kind, ctx.keybindingOverrides(), ctx.activation);
+	const bound = resolveBinding(chord, target.kind, ctx.keybindingOverrides(), ctx.activation);
+	// After a removal the landing already asked `when`, before it, and that answer stands.
+	const binding =
+		bound && !run.afterRemoval && refusedAt(bound, target, ctx.activation)
+			? bindingBeneath(chord, target.kind, bound.command, ctx.activation)
+			: bound;
 	if (!binding || leftUnderLiveRange(binding.command, target.kind, ctx)) return false;
 	return runResolvedCommand(binding.command, binding.arg, target, ctx, 'chord', run);
+}
+
+/** Whether the block type's own command `binding` names is one its `when` refuses here, so its key
+ *  does what it does unbound. */
+function refusedAt(
+	binding: KeyBinding,
+	target: KindCommandTarget,
+	activation: PluginActivation
+): boolean {
+	const entry = activation.contributions?.placedAt(binding.command, target.kind);
+	return !!entry && !canRunPlaced(entry, target, binding.arg, activation);
 }
 
 /** Whether the focused leaf's chord dispatch would run `id` at `kind` now, short of running it. */

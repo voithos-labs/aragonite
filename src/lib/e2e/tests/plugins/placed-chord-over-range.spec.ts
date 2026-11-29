@@ -1,6 +1,9 @@
 import { test, expect } from '../../fixtures';
 import { PluginsPage, capturedErrors } from './helpers';
 import { edgeKey, extendKey } from '../../platform-keys';
+import { skipUnlessSupported } from '../../browser-engine';
+import { multiClick } from '../../multi-click';
+import { pointAtRaw } from '../../text-runs';
 
 // The pins harness's `@@ ` and `%% ` types bind keys that run over a selection in both ways a block
 // type's command can: on each selected block, or after the removal where typed text lands
@@ -164,6 +167,47 @@ test.describe("a block type's key over a selection", () => {
 		expect(await after('&&', 'Shut')).toBe(bare);
 	});
 
+	// A refused key at a caret or over a mouse range in one block does what it does unbound: the
+	// shut pin's bytes and caret after the key match the plain pin's, its marker aside.
+	const PLACES: [string, (label: string) => Promise<void>][] = [
+		[
+			'at a caret',
+			async (label) => {
+				await blockAt(`${label}#0`).click();
+				await editor.page.keyboard.press(edgeKey('lineEnd'));
+				await editor.page.keyboard.press('ArrowLeft');
+				await editor.page.keyboard.press('ArrowLeft');
+			}
+		],
+		// `pha b` in `XX alpha beta`, the marker and its space counted.
+		['over a mouse range in the block', () => editor.dragFromTo([0], 5, [0], 10)]
+	];
+	// Tab is not among them: an install refuses a block type binding it, the page's focus key. A
+	// pin's Mod+B writes no bytes, so its rows hold the caret and the selection only.
+	for (const [key, writes] of [
+		['Enter', true],
+		['Shift+Enter', true],
+		['ControlOrMeta+b', false]
+	] as const)
+		for (const [where, place] of PLACES)
+			test(`a refused ${key} ${where} does what it does in a plain pin`, async ({ page }) => {
+				const after = async (marker: string, label: string) => {
+					await editor.loadContent(`${marker} alpha beta\n`);
+					await place(label);
+					const before = await editor.bridge.getSelection();
+					await page.keyboard.press(key);
+					await editor.waitForRenderFlush();
+					return {
+						before,
+						bytes: (await editor.bridge.getSource()).replace(marker, ''),
+						selection: await editor.bridge.getSelection()
+					};
+				};
+				const bare = await after('~~', 'Plain');
+				expect(bare.bytes !== ' alpha beta\n').toBe(writes);
+				expect(await after('&&', 'Shut')).toEqual(bare);
+			});
+
 	test("a note's Enter from inside it into the paragraph marks the note and removes nothing", async ({
 		page
 	}) => {
@@ -184,5 +228,33 @@ test.describe("a block type's key over a selection", () => {
 		await page.keyboard.press('Enter');
 		await expect.poll(() => editor.bridge.getSource()).not.toBe(source);
 		expect(await editor.bridge.getSource()).not.toContain('!');
+	});
+});
+
+test.describe("a block type's key over a finger's word", () => {
+	test.use({ hasTouch: true });
+
+	// A double tap holds the word as the editor's own range inside the note, where the note's
+	// per-block Enter runs on the block as over a mouse's word, removing nothing.
+	test("a note's Enter over a finger's word marks the note as over a mouse's", async ({ page }) => {
+		skipUnlessSupported(page, 'touch');
+		const editor = new PluginsPage(page);
+		await editor.gotoPlugins('pins');
+		const after = async (select: 'finger' | 'mouse') => {
+			await editor.loadContent('%% one two\n');
+			const point = await pointAtRaw(page, [0], 8);
+			if (select === 'mouse') await multiClick(page, point, 2);
+			else {
+				await page.touchscreen.tap(point.x, point.y);
+				await page.touchscreen.tap(point.x, point.y);
+				await expect.poll(() => editor.bridge.ownsRange()).toBe(true);
+			}
+			await page.keyboard.press('Enter');
+			await expect.poll(() => editor.bridge.getSource()).not.toBe('%% one two\n');
+			return editor.bridge.getSource();
+		};
+		expect(await after('mouse')).toBe('%% one two!\n');
+		expect(await after('finger')).toBe('%% one two!\n');
+		expect(await capturedErrors(page)).toEqual([]);
 	});
 });

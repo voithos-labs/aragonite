@@ -2,7 +2,8 @@
 // placed command can: Mod+Shift+K on each selected pin, Mod+Shift+Enter and Enter after the
 // selection's removal where its text would land, and a note's Enter on each selected note. Each run
 // appends its mark (`!`, `#`, `=`) to its block's line, so where it ran, and how often, shows.
-// `&& ` shut pins bind an Enter whose `when` always refuses; `~~ ` plain pins bind no key.
+// `&& ` shut pins bind Enter, Shift+Enter and Mod+B to commands whose `when` always refuses;
+// `~~ ` plain pins bind no key.
 import { command, definePlugin, lineBlock, type Block } from '#lib/plugin.js';
 
 function marking(
@@ -54,7 +55,11 @@ const shut = lineBlock({
 	sample: '&& a shut pin',
 	insert: { none: 'a harness block type' },
 	role: 'object',
-	chords: { Enter: marking('shut-enter', '=', 'afterRemoval', () => false) }
+	chords: {
+		Enter: marking('shut-enter', '=', 'afterRemoval', () => false),
+		'Shift+Enter': marking('shut-break', '=', 'afterRemoval', () => false),
+		'Mod+B': marking('shut-bold', '=', 'eachBlock', () => false)
+	}
 });
 
 const plain = lineBlock({

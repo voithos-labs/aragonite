@@ -4,8 +4,8 @@ A plugin value's block type binds a key to a command in its `chords`. Over a sel
 runs one of two ways, picked by its `overRange`: on each selected block of the type, the selection
 kept (the default), or after the selection's removal, where text typed over it would land. The pins
 harness (`/test/plugins?seed=pins`) has `@@ ` pins binding Mod+Shift+K per block, Mod+Shift+Enter
-and Enter after the removal, `%% ` notes binding Enter per block, `&& ` shut pins whose Enter's
-`when` refuses, and `~~ ` plain pins binding nothing. Each command rewrites its
+and Enter after the removal, `%% ` notes binding Enter per block, `&& ` shut pins whose Enter, Shift+Enter and
+Mod+B have a `when` that refuses, and `~~ ` plain pins binding nothing. Each command rewrites its
 block's marker, so the bytes show where it ran. Selections are made with real keys. The
 mixed rows (two types, two ways, one key) and `claims` are held by
 `placed-chord-over-range.svelte.test.ts`.
@@ -33,6 +33,13 @@ it ran nothing. The after-removal rows existed only for `registerBlockCommand`.
 - Enter from inside a shut pin into the paragraph, its command refused, removes the selection and
   breaks the line as Enter does in a plain pin, and marks nothing (miss-analysis: no row had a
   `when` refuse in a browser, so a refused key doing nothing at all passed)
+- Enter, Shift+Enter and Mod+B in a shut pin, at a caret and over a mouse's range inside it, each
+  leave the bytes and caret the same key leaves in a plain pin (miss-analysis: the refused-key rows
+  covered only a range across blocks, so a refused Enter at a caret, swallowed, passed). Tab has no
+  row: an install refuses a block type binding the page's focus key.
+- A note's Enter over a word a finger's double tap holds marks the note and removes nothing, as
+  over a mouse's word (miss-analysis: an editor-held range inside one block came only from a
+  finger, and no row pressed a block type's key over one)
 - A note's Enter, bound per block, from inside the note into the paragraph marks the note,
   removes nothing and keeps the selection (the browser's own line break never runs)
 - Enter from a paragraph into a note breaks the line at the paragraph and leaves the note's

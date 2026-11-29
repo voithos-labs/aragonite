@@ -231,6 +231,31 @@ describe('a refused key over a selection across blocks does what it does with no
 	});
 });
 
+// Miss-analysis: the refused-key rows held a range across blocks only, so a refused Enter at a
+// caret, left to the browser, passed; and none read `claims` against the twin.
+describe('a refused key at a caret does what it does with no plugin binding', () => {
+	const ENTER = { key: 'Enter' };
+
+	/** What `key` answers, claims and leaves at `@@ o|ne`, the pin's keys bound or not. */
+	async function after(key: KeyboardEventInit, bound: boolean) {
+		const ran: Ran = [];
+		const { editor } = await mounted('@@ one\n', ran, 'afterRemoval', () => false, bound);
+		await select(editor, 4, 4);
+		const el = surfaceAt(editor, [0]);
+		const claims = editor.instance.claims(new KeyboardEvent('keydown', key));
+		const answer = await pressHardwareKey(el, key);
+		await editor.settle();
+		expect(ran).toEqual([]);
+		return { answer, claims, source: editor.source(), head: editor.instance.selection!.head };
+	}
+
+	it('Enter breaks the line as in a pin binding nothing, and is claimed alike', async () => {
+		const bare = await after(ENTER, false);
+		expect(bare.source).toBe('@@ o\nne\n');
+		expect(await after(ENTER, true)).toEqual(bare);
+	});
+});
+
 describe('a `when` asked before the removal', () => {
 	it('inside one block: refused, its key goes unclaimed and `run` writes nothing', async () => {
 		const ran: Ran = [];
