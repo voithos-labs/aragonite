@@ -2,11 +2,12 @@
  * The one replace every destructive gesture over a live range goes through: Backspace, Delete, cut,
  * typing, an IME composition, paste, and a command key such as Enter. It removes what the range
  * covers, puts the insertion where the removal left the caret (a line of text inside one cell is
- * one write instead) and lands one caret, all as one undo entry; a paste, and text across blocks,
- * are one answer of the range-edit core over the range's bytes, and a composition waits at the
- * place that core names for text. A composition over a widget selected whole removes the
- * widget through it too. The rules by gesture and coverage are `docs/design/selection.md`
- * § Cross-block selection.
+ * one write instead) and lands one caret, all as one undo entry; a paste, and text over any range
+ * but a table's cells, are one answer of the range-edit core over the range's bytes, and a
+ * composition waits at the place that core names for text. A composition over a range inside one
+ * text block is that block's own, written at its end (`heldInLeaf`); one over a widget selected
+ * whole removes the widget through the place too. The rules by gesture and coverage are
+ * `docs/design/selection.md` § Cross-block selection.
  */
 
 import type { AnyBlockKind, CstNode, Document } from '../../core/nodes';
@@ -141,6 +142,24 @@ export async function replaceWidget(
 	return replaceHeld(ctx, { anchor: start, focus, start }, insertion);
 }
 
+/** The range the editor holds inside the block at `path`, as offsets in it, where a composition
+ *  there is that block's own over the range; null across blocks, over cells or a block held whole. */
+export function heldInLeaf(
+	ctx: CrossBlockMutationContext,
+	path: readonly number[]
+): { start: number; end: number } | null {
+	const { anchor, focus } = ctx.selection;
+	if (!anchor || !focus || !ctx.selection.rangeInOneBlock || !pathsEqual(anchor.path, path))
+		return null;
+	const doc = ctx.getDoc();
+	const coverage = rangeCoverage(doc, coverRange(doc, anchor, focus));
+	if (overBlocks(coverage) || coverage.grid) return null;
+	return {
+		start: Math.min(anchor.offset, focus.offset),
+		end: Math.max(anchor.offset, focus.offset)
+	};
+}
+
 /** The kind of the deepest block `path` resolves to; the document root reads as its own kind. */
 export function kindOfPath(path: number[], doc: Document): AnyBlockKind {
 	let node: CstNode | Document = doc;
@@ -213,14 +232,13 @@ async function replaceInStep(
 	const removal = REMOVAL[family][reachOf(coverage)];
 	const inCell = family === 'content' ? await replaceInCell(ctx, coverage, insertion) : null;
 	if (inCell !== null) return inCell;
-	if (overBlocks(coverage)) {
-		if (insertion.kind === 'text' && insertion.text) {
-			const { text } = insertion;
-			return withLandingStep(ctx, coverage, (spend) => textOverRange(ctx, coverage, text, spend));
-		}
-		// A table held whole keeps its cells for the IME, emptied, the first one taking the text.
-		if (insertion.kind === 'composition' && !coverage.grid) return compositionPlace(ctx, coverage);
+	// A table's cells are the grid's to clear first; anything else takes text as the core answers it.
+	if (insertion.kind === 'text' && insertion.text && (overBlocks(coverage) || !coverage.grid)) {
+		const { text } = insertion;
+		return withLandingStep(ctx, coverage, (spend) => textOverRange(ctx, coverage, text, spend));
 	}
+	// A table held whole keeps its cells for the IME, emptied, the first one taking the text.
+	if (insertion.kind === 'composition' && !coverage.grid) return compositionPlace(ctx, coverage);
 
 	const claimed = insertion.kind === 'command' ? insertion.place : null;
 	const bound = landingOf(insertion);
@@ -378,8 +396,8 @@ async function withLandingStep(
 	return outcome;
 }
 
-/** Text over a range across blocks or over a block it holds whole, as one answer of the core in one
- *  commit; a key's line an on-type completer takes then completes as the block's own write. */
+/** Text over a range, a table's cells aside, as one answer of the core in one commit; a key's line
+ *  an on-type completer takes then completes as the block's own write. */
 async function textOverRange(
 	ctx: CrossBlockMutationContext,
 	coverage: RangeCoverage,
@@ -390,14 +408,16 @@ async function textOverRange(
 	if (!over || over.answer.source === over.read.source) return 'nothing';
 	const { answer, host } = over;
 	const { start, end } = coverage.range;
+	const inOneBlock = pathsEqual(start.path, end.path);
 	// One block held whole is replaced where it stands, so its event names it, nested or not.
-	const op: CoreCommit['op'] = pathsEqual(start.path, end.path)
-		? {
-				kind: 'replaceBlock',
-				detail: { source: 'cross-block-covered-block' },
-				eventPath: docPathFrom(start.path)
-			}
-		: typedOp(host, answer);
+	const op: CoreCommit['op'] =
+		inOneBlock && coverage.wholeRoots.length === 1
+			? {
+					kind: 'replaceBlock',
+					detail: { source: 'cross-block-covered-block' },
+					eventPath: docPathFrom(start.path)
+				}
+			: typedOp(host, answer, !inOneBlock);
 	const snapshot = deleteSnapshot(start.path, start.offset);
 	const [wrote, landing] = await ctx.controller.holdLandings(() =>
 		commitBytes(ctx, answer.source, { caret: answer.caret, op, snapshot })
@@ -410,17 +430,20 @@ async function textOverRange(
 	return 'written';
 }
 
-/** The edit a key's text over a range across blocks names: the top-level block it landed in, a path
- *  the document before the write still resolves, and that block's length after the write. */
-function typedOp(host: RangeHost, answer: RangeEditResult): CoreCommit['op'] {
+/** The edit a key's text over a range names: the top-level block it landed in, a path the document
+ *  before the write still resolves, and that block's length after the write. */
+function typedOp(host: RangeHost, answer: RangeEditResult, across: boolean): CoreCommit['op'] {
 	const tree = host.read(answer.source);
 	const top = host.layout(tree).leafAt(answer.caret.at)?.path[0];
 	const length = (top !== undefined && tree.children[top]?.raw.length) || 0;
-	const op = { kind: 'updateContent', detail: { length, crossBlock: true } } as const;
+	const detail: { length: number; crossBlock?: true } = across
+		? { length, crossBlock: true }
+		: { length };
+	const op = { kind: 'updateContent', detail } as const;
 	return top === undefined ? op : { ...op, eventPath: docPathFrom([top]) };
 }
 
-/** Where a composition over a range across blocks or a block held whole writes: the core's place,
+/** Where a composition over a range no block composes over itself writes: the core's place,
  *  committed as the removal is, the caret put there before the IME's first write. */
 async function compositionPlace(
 	ctx: CrossBlockMutationContext,

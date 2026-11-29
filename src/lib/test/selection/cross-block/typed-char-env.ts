@@ -36,6 +36,8 @@ export function envOver(h: TopHarness) {
 export interface HandlerOptions {
 	/** Instance grammar the dispatch must forward onto its commit contexts. */
 	grammar?: GrammarView;
+	/** The blocks' DOM, for a dispatch that reads where an input aims. */
+	editorRoot?: HTMLElement;
 }
 
 export function makeHandlers(
@@ -54,7 +56,7 @@ export function makeHandlers(
 		getDoc: () => env.doc,
 		getBlockElByPath: () => null,
 		caretLanding: env.deps.caretLanding,
-		getEditorRoot: () => null,
+		getEditorRoot: () => opts.editorRoot ?? null,
 		getScrollHost: () => null,
 		scroll: {
 			port: () => null,

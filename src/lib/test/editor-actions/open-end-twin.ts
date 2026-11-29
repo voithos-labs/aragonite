@@ -397,13 +397,6 @@ interface Known {
 export const KNOWN: Known[] = [
 	{
 		defect:
-			'a letter over a range the editor holds is a removal, then the letter: the line the removal ' +
-			'left blank kept its break, so the letter lands in a file that has one',
-		holds: (draw) => editorHeld(draw) && 'letter' in draw.gesture,
-		repro: over('above\npq', 'editor', { letter: 'x', route: 'hardware key' }, 'source')
-	},
-	{
-		defect:
 			'a live composition over the browser’s range in literal text takes the range away ' +
 			'first, a removal and then the composition, so the break the removal left stays',
 		holds: ({ mode, where, gesture }) =>

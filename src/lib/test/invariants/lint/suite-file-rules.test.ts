@@ -458,7 +458,9 @@ const RULES: FileRule[] = [
 			'src/lib/e2e/tests/blocks/list/marker-column.spec.ts':
 				'measures the painted width of a list marker’s glyphs, which sit outside the editable text the offset mapping addresses',
 			'src/lib/e2e/tests/blocks/list/item-marker.spec.ts':
-				'finds the first painted glyph of whatever block an item opens with (a fence, a cell, a nested item), to set the marker beside it'
+				'finds the first painted glyph of whatever block an item opens with (a fence, a cell, a nested item), to set the marker beside it',
+			'src/lib/e2e/tests/selection/finger-word-typed.spec.ts':
+				'moves the page’s selection by DOM text offsets, as a soft keyboard does before its own edit, in a plain source line where they equal raw offsets'
 		},
 		reason:
 			'a text walk in a spec counts widget glyphs and hidden marker text its own way, so its aim point drifts from the offset the editor means: use pointAtRaw or textRunRect from e2e/text-runs.ts',

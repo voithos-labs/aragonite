@@ -30,7 +30,7 @@ const noCross: CrossBlockHandlers = {
 	afterRemoval: { canRun: () => false, run: () => false },
 	claimsBeforeInput: () => false,
 	handleBeforeInput: async () => false,
-	handleCompositionStart: () => false,
+	handleCompositionStart: () => 'declined',
 	handleCompositionEnd: () => {},
 	performCrossBlockCut: async () => {},
 	reading: fixtureReading(),

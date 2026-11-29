@@ -3,6 +3,7 @@
 // text, so the auto-pair took `*` first and no test sent a delete or a break with no key.
 import { describe, it, expect } from 'vitest';
 import { harness } from './widget-selected-fixture';
+import type { WidgetInteractionDeps } from '#lib/components/blocks/text/widget-interaction.js';
 
 const input = (inputType: string, init: InputEventInit = {}) =>
 	new InputEvent('beforeinput', { inputType, cancelable: true, ...init });
@@ -58,5 +59,42 @@ describe('input that reaches a block whose widget is selected whole', () => {
 		const { interaction, selection } = harness('a ![x](u) b\n', 2);
 		selection.clearWidget();
 		expect(interaction.inputOverSelected(input('insertText', { data: 'Z' }))).toBe(false);
+	});
+});
+
+// Miss-analysis: every input here aimed at the widget, and none was a soft keyboard's edit aimed
+// past it, which the widget took as its own delete.
+describe('input a keyboard aims past a widget selected whole', () => {
+	/** An input whose one target the block reads as `start`..`end`. */
+	function aimedAt(inputType: string, start: number, end: number, init: InputEventInit = {}) {
+		const e = input(inputType, init);
+		Object.defineProperty(e, 'getTargetRanges', { value: () => [{} as StaticRange] });
+		const cursor = {
+			rawRangeOf: () => ({ start, end })
+		} as unknown as WidgetInteractionDeps['cursor'];
+		return { e, cursor };
+	}
+
+	it('ends the widget selection and is left to the block', () => {
+		const { e, cursor } = aimedAt('deleteContentBackward', 9, 10);
+		const { interaction, commits, selection } = harness('a ![x](u) b\n', 2, undefined, { cursor });
+		expect(interaction.inputOverSelected(e)).toBe(false);
+		expect(e.defaultPrevented).toBe(false);
+		expect(commits).toEqual([]);
+		expect(selection.widget).toBeNull();
+	});
+
+	it('removes it for a forward delete from the caret parked at its end', () => {
+		const { e, cursor } = aimedAt('deleteContentForward', 9, 10);
+		const { interaction, commits } = harness('a ![x](u) b\n', 2, undefined, { cursor });
+		expect(interaction.inputOverSelected(e)).toBe(true);
+		expect(commits.map((c) => c.raw)).toEqual(['a  b\n']);
+	});
+
+	it('takes text aimed at its edge as text over it', () => {
+		const { e, cursor } = aimedAt('insertText', 9, 9, { data: 'Z' });
+		const { interaction, commits } = harness('a ![x](u) b\n', 2, undefined, { cursor });
+		expect(interaction.inputOverSelected(e)).toBe(true);
+		expect(commits.map((c) => c.raw)).toEqual(['a Z b\n']);
 	});
 });

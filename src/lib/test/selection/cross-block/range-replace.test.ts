@@ -141,7 +141,7 @@ async function perform(gesture: Gesture, shape: Shape, pasted = 'P') {
 	else if (gesture === 'type') await handlers.handleBeforeInput(makeBeforeInputEvent('x'));
 	else if (gesture === 'paste')
 		await pasteHeld(handlers, { text: pasted, plain: false, asksRewrites: 'blocks' });
-	else handlers.handleCompositionStart();
+	else handlers.handleCompositionStart(true);
 	await settleEditor();
 	return env;
 }

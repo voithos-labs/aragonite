@@ -30,8 +30,17 @@ import {
 	type RangeInsertion
 } from './range-replace';
 import type { RewrittenClip } from '../../tree-operations/paste/paste-rewrites';
-import { heldInputOf, type HeldInput } from '../held-input';
-import { bindsHeading, createCrossBlockKeydown, headingOver, runPlace } from './keydown';
+import { aimsAtSpan, heldInputOf, type HeldInput } from '../held-input';
+import type { DeleteDirection } from '../../browser/input';
+import { readDomPoint } from '../native-bridge';
+import { comparePaths } from '../path-math';
+import {
+	bindsHeading,
+	createCrossBlockKeydown,
+	headingOver,
+	runPlace,
+	type CompositionClaim
+} from './keydown';
 import { createCrossBlockPointer, type PaddingPress } from './pointer';
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -103,11 +112,11 @@ export interface CrossBlockHandlers {
 	/** `run(id)` of an after-removal command over the range: removed first, then `id` runs where text
 	 *  would land, as its key does; false, nothing written, where the block there doesn't run it. */
 	afterRemoval: Pick<CrossBlockCommandRouter, 'canRun' | 'run'>;
-	/** Whether `handleBeforeInput` takes `e`, known before it runs: any input that reaches a block
-	 *  under a range but an IME's, undo and redo, and a paste, drop or cut's own. */
+	/** Whether `handleBeforeInput` takes `e`, known before it runs; an input aimed past the range
+	 *  ends the range here and is the block's. Not an IME's, undo, redo, a paste, drop or cut. */
 	claimsBeforeInput(e: InputEvent): boolean;
 	handleBeforeInput(e: InputEvent): Promise<boolean>;
-	handleCompositionStart(): boolean;
+	handleCompositionStart(seated: boolean): CompositionClaim;
 	/** After the composed text's write, whether or not there was one. */
 	handleCompositionEnd(): void;
 	/** The delete half of a cut, run once the handler wrote the clipboard synchronously. */
@@ -121,8 +130,13 @@ export function createCrossBlockHandlers(ctx: CrossBlockDispatchContext): CrossB
 	const keydown = createCrossBlockKeydown(ctx);
 	const pointer = createCrossBlockPointer(ctx);
 
-	const rangeInput = (e: InputEvent): HeldInput | null =>
-		ctx.selection.ownsRange ? heldInputOf(e) : null;
+	const rangeInput = (e: InputEvent): KeyedInput | null => {
+		if (!ctx.selection.ownsRange) return null;
+		const input = heldInputOf(e, (target, toward) => aimsAtRange(ctx, target, toward));
+		if (input?.kind !== 'elsewhere') return input;
+		ctx.selection.collapse();
+		return null;
+	};
 
 	return {
 		get reading() {
@@ -166,9 +180,31 @@ export function createCrossBlockHandlers(ctx: CrossBlockDispatchContext): CrossB
 	};
 }
 
+/** Whether an input's target acts on the range the editor holds; a target the editor can't place,
+ *  or a range with a cell end, is the range's. */
+function aimsAtRange(
+	ctx: CrossBlockDispatchContext,
+	target: StaticRange,
+	toward: DeleteDirection | null
+): boolean {
+	const root = ctx.getEditorRoot();
+	const { start, end } = ctx.selection;
+	if (!root || !start || !end || start.cellCoordinate || end.cellCoordinate) return true;
+	const from = readDomPoint(root, target.startContainer, target.startOffset);
+	const to = readDomPoint(root, target.endContainer, target.endOffset);
+	if (!from || !to) return true;
+	return aimsAtSpan(from, to, { start, end }, inDocument, toward);
+}
+
+/** An input the range answers as a key: one aimed elsewhere has ended the range already. */
+type KeyedInput = Exclude<HeldInput, { kind: 'elsewhere' }>;
+
+const inDocument = (a: SelectionPoint, b: SelectionPoint): number =>
+	comparePaths(a.path, b.path) || a.offset - b.offset;
+
 /** What input with no key writes over a range: the text, or what Backspace, Delete, Enter or
  *  Shift+Enter writes there. Null for input no key matches, which the range refuses. */
-function insertionOf(input: HeldInput): RangeInsertion | null {
+function insertionOf(input: KeyedInput): RangeInsertion | null {
 	switch (input.kind) {
 		case 'text':
 			return { kind: 'text', text: input.text };
