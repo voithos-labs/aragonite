@@ -181,6 +181,7 @@ describe('a `when` that refuses at the place text would land', () => {
 
 	it('its key Mod+Shift+K goes unclaimed, nothing written', async () => {
 		const { editor, ran, asked } = await refusing();
+		expect(editor.instance.claims(new KeyboardEvent('keydown', MOD_SHIFT_K))).toBe(false);
 		expect(await pressHardwareKey(surfaceAt(editor, [1]), MOD_SHIFT_K)).toBe('browser');
 		await editor.settle();
 		unchanged(editor, ran, asked);
@@ -254,6 +255,14 @@ describe('a refused key at a caret does what it does with no plugin binding', ()
 		expect(bare.source).toBe('@@ o\nne\n');
 		expect(await after(ENTER, true)).toEqual(bare);
 	});
+
+	// Miss-analysis: the caret row bound Enter, which always has a binding beneath, so `claims`
+	// was never read for a refused key the browser then gets.
+	it('Mod+Shift+K, with nothing beneath, goes to the browser unclaimed alike', async () => {
+		const bare = await after(MOD_SHIFT_K, false);
+		expect(bare).toMatchObject({ answer: 'browser', claims: false, source: '@@ one\n' });
+		expect(await after(MOD_SHIFT_K, true)).toEqual(bare);
+	});
 });
 
 describe('a `when` asked before the removal', () => {
@@ -266,6 +275,7 @@ describe('a `when` asked before the removal', () => {
 		});
 		selectRange(surfaceAt(editor, [0]), 4, 6);
 
+		expect(editor.instance.claims(new KeyboardEvent('keydown', MOD_SHIFT_K))).toBe(false);
 		expect(await pressHardwareKey(surfaceAt(editor, [0]), MOD_SHIFT_K)).toBe('browser');
 		expect(editor.instance.run('marks/mark')).toBe(false);
 		await editor.settle();

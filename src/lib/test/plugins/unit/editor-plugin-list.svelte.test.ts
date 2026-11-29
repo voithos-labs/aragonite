@@ -418,4 +418,30 @@ describe('use', () => {
 		expect(await draft.commit()).toMatchObject({ ok: false, reason: 'off' });
 		expect(m.source()).toBe('one\n');
 	});
+
+	// A plugin keeps no document count: the `load` it hears and this refusal stand in for one.
+	it("refuses a plugin's edit opened before a load and committed after", async () => {
+		let editor: Editor | null = null;
+		const loads: string[] = [];
+		const plugin = definePlugin({
+			name: 'unit-load-unit',
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({
+				setup: (made) => {
+					editor = made;
+					made.on('load', (load) => loads.push(load.doc.text));
+				}
+			})
+		});
+		const m = mountEditor({ source: 'one\n', plugins: [plugin] });
+		await m.settle();
+		const draft = editor!.edit().replace({ from: 0, to: 3 }, 'ONE').insert('two');
+		m.props.source = 'other\n';
+		await m.settle();
+		expect(loads).toEqual(['other\n']);
+		expect(await draft.commit()).toMatchObject({ ok: false, reason: 'unloaded' });
+		await m.settle();
+		expect(m.source()).toBe('other\n');
+	});
 });

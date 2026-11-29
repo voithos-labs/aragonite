@@ -351,7 +351,7 @@ function runPlaced(
 /** {@link runPlaced}'s "can this run" read. */
 function canRunPlaced(
 	entry: ContributedCommand,
-	target: KindCommandTarget,
+	target: Pick<KindCommandTarget, 'getBlockPlace'>,
 	arg: unknown,
 	activation: PluginActivation
 ): boolean {
@@ -470,21 +470,28 @@ export function dispatchKeyCommand(
 	ctx: CommandDispatchContext,
 	run: CommandRun = AT_CARET
 ): boolean {
-	const bound = resolveBinding(chord, target.kind, ctx.keybindingOverrides(), ctx.activation);
-	// After a removal the landing already asked `when`, before it, and that answer stands.
-	const binding =
-		bound && !run.afterRemoval && refusedAt(bound, target, ctx.activation)
-			? bindingBeneath(chord, target.kind, bound.command, ctx.activation)
-			: bound;
+	const binding = leafKeyBinding(chord, target, ctx, run);
 	if (!binding || leftUnderLiveRange(binding.command, target.kind, ctx)) return false;
 	return runResolvedCommand(binding.command, binding.arg, target, ctx, 'chord', run);
 }
 
-/** Whether the block type's own command `binding` names is one its `when` refuses here, so its key
- *  does what it does unbound. */
+/** What `chord` names at the focused leaf, read by its dispatch and its claim alike: the block
+ *  type's own command, or what the key does unbound where that command's `when` refuses. */
+export function leafKeyBinding(
+	chord: string,
+	target: Pick<KindCommandTarget, 'kind' | 'getBlockPlace'>,
+	ctx: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>,
+	run: CommandRun = AT_CARET
+): KeyBinding | null {
+	const bound = resolveBinding(chord, target.kind, ctx.keybindingOverrides(), ctx.activation);
+	// After a removal the landing already asked `when`, before it, and that answer stands.
+	if (!bound || run.afterRemoval || !refusedAt(bound, target, ctx.activation)) return bound;
+	return bindingBeneath(chord, target.kind, bound.command, ctx.activation);
+}
+
 function refusedAt(
 	binding: KeyBinding,
-	target: KindCommandTarget,
+	target: Pick<KindCommandTarget, 'kind' | 'getBlockPlace'>,
 	activation: PluginActivation
 ): boolean {
 	const entry = activation.contributions?.placedAt(binding.command, target.kind);
@@ -517,6 +524,8 @@ function resolveKindChord(chord: string, target: KindCommandTarget, ctx: Command
 	if (!binding || isReadingMode(ctx.getPresentationMode)) return null;
 	if (leftUnderLiveRange(binding.command, target.kind, ctx)) return null;
 	if (rangeRouteFor(binding.command, ctx).kind !== 'block-local') return null;
+	// A type's own command its `when` refuses passes the key on, to the next container out or the page.
+	if (refusedAt(binding, target, ctx.activation)) return null;
 	return { binding, resolved: resolveBlockLocalCommand(binding.command, target, ctx.activation) };
 }
 

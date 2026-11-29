@@ -13,11 +13,14 @@ import type { GapCaretPosition } from '../../selection/gap-caret';
 import { isEditableEventTarget } from '../../editor-actions/whole-block-focus-surface.svelte';
 import { isReadingMode } from '../../presentation-mode';
 import { tryGetBlockKindDescriptor } from '../../schema/block-kind-descriptor';
-import { leafKeyCommandRuns, type CommandDispatchContext } from '../../schema/block-commands';
+import {
+	leafKeyBinding,
+	leafKeyCommandRuns,
+	type CommandDispatchContext
+} from '../../schema/block-commands';
 import {
 	isDefaultGlobalChord,
 	isReservedUiChord,
-	resolveBinding,
 	takesGlobalChord,
 	takesGlobalChordOnKind
 } from '../../schema/commands';
@@ -92,11 +95,15 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 		path: readonly number[],
 		leaf: boolean
 	): boolean {
+		return (leaf && leafRuns(chord, kind, path)) || deps.containerChords.takes(e, path);
+	}
+
+	function leafRuns(chord: string, kind: AnyBlockKind, path: readonly number[]): boolean {
 		const { commands } = deps;
-		const overrides = commands.keybindingOverrides();
-		const bound = leaf ? resolveBinding(chord, kind, overrides, commands.activation) : null;
-		if (bound && leafKeyCommandRuns(bound.command, kind, commands)) return true;
-		return deps.containerChords.takes(e, path);
+		const node = blockNodeAt(deps.getDoc(), path);
+		const getBlockPlace = node ? () => ({ node, path }) : undefined;
+		const bound = leafKeyBinding(chord, { kind, getBlockPlace }, commands);
+		return !!bound && leafKeyCommandRuns(bound.command, kind, commands);
 	}
 
 	/** The editor root's own keys, which reach it from wherever focus is in the editor. */
