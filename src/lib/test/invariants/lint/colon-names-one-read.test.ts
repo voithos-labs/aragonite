@@ -1,8 +1,7 @@
 /**
- * G4.396: a `:::` container name is read in one file. The names an editor's colon types hold and
- * the names a plugin registered both answer through `core/directive/registry.ts`
- * (`resolveDirective`, `startsContainerName`), so a title-row rule never reads one set and misses the
- * other.
+ * G4.396: a `:::` container name is read in one file. The names an editor's colon types hold answer
+ * through `core/directive/registry.ts` (`resolveDirective`, `startsContainerName`), so a title-row
+ * rule and the opener never read two copies of the set.
  */
 
 import { collectEditorSources, LIBRARY_ROOTS } from './scan-source';
@@ -13,7 +12,7 @@ const HOME = 'src/lib/core/directive/registry.ts';
 const NAMES_READ_IN_ONE_FILE: CallSiteRule = {
 	id: 'G4.396 a `:::` container name is read in one file',
 	population: (file) => file.relPath !== HOME,
-	calls: ['.colonTypes', 'isDirectiveRegistered'],
+	calls: ['.colonTypes'],
 	holds: () => false,
 	allowed: {
 		'src/lib/invariants/install.ts :: assertRestoredUnderGrammar':

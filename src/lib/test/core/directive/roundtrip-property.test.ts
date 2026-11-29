@@ -1,8 +1,4 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import type { CstNode, PluginBlockKind } from '#lib/core/nodes.js';
-import { serialize } from '#lib/core/serializer.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import { registerDirective } from '#lib/core/directive/registry.js';
 import { directives } from '#lib/components/blocks/directive/directives.js';
 import {
 	fixtureGrammar,
@@ -53,35 +49,4 @@ describe('directive container rebuild is the opener inverse', () => {
 			expect(node.raw).toBe(before);
 		});
 	}
-});
-
-// The dispatch half of the opener: a registered name resolves through the registry to its
-// `fromDirective` factory. No case above registers a name, so this is its only exercise.
-describe('registered-name dispatch via fromDirective', () => {
-	let CHART: PluginBlockKind;
-	beforeEach(() => {
-		CHART = declarePluginKind('directiveChartProbe');
-		registerDirective('container', 'chart', {
-			kind: CHART,
-			// A factory can build a byte-exact node straight from the contract's
-			// `raw` + `leadingTrivia` — no re-derivation through serializeDirective.
-			fromDirective: (parsed) => {
-				const node: CstNode = {
-					kind: CHART,
-					leadingTrivia: parsed.leadingTrivia,
-					raw: parsed.raw
-				};
-				return node;
-			}
-		});
-	});
-
-	it('delegates a registered name to its factory node, not the generic kind', () => {
-		expect(parse(':::chart\nx\n:::\n').children[0].kind).toBe('directiveChartProbe');
-	});
-
-	it('round-trips a registered directive byte-for-byte', () => {
-		const src = ':::chart\nx\n:::\n';
-		expect(serialize(parse(src))).toBe(src);
-	});
 });

@@ -5,10 +5,8 @@
  * `:smile:`, `10:30`, and `://` stay literal. Meaning is parsed elsewhere (`grammar.ts`).
  */
 
-import type { AnyInlineKind, InlineNode, PluginInlineKind } from '../nodes';
+import type { InlineNode, PluginInlineKind } from '../nodes';
 import { createBoundedMemo } from '../../bounded-memo';
-import { resolveDirective } from './registry';
-import type { GrammarView } from '../../schema/block-openers';
 
 const isNameStart = (code: number): boolean =>
 	(code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a); // A-Z a-z
@@ -65,8 +63,7 @@ export function recognizeTextDirective(
 	raw: string,
 	pos: number,
 	end: number,
-	kind: PluginInlineKind,
-	grammar: GrammarView
+	kind: PluginInlineKind
 ): InlineNode | null {
 	// `://` is a scheme separator (http://, mailto:), never a directive.
 	if (raw[pos + 1] === '/' && raw[pos + 2] === '/') return null;
@@ -75,7 +72,6 @@ export function recognizeTextDirective(
 	if (i >= end || !isNameStart(raw.charCodeAt(i))) return null;
 	i++;
 	while (i < end && isNameChar(raw.charCodeAt(i))) i++;
-	const nameEnd = i;
 
 	// The conservative gate: a bare `:name` stays literal unless `[` or `{` follows immediately.
 	if (i >= end) return null;
@@ -94,8 +90,5 @@ export function recognizeTextDirective(
 		i = attrsEnd;
 	}
 
-	// Sibling-path parity with the block opener: a registered name resolves to the plugin's own
-	// inline kind, an unregistered one keeps the generic `kind`.
-	const def = resolveDirective('text', raw.slice(pos + 1, nameEnd), grammar);
-	return { kind: (def?.kind ?? kind) as AnyInlineKind, start: pos, end: i };
+	return { kind, start: pos, end: i };
 }

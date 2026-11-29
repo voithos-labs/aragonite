@@ -19,7 +19,7 @@ beforeEach(() => {
 	kind = DIRECTIVE_TEXT;
 });
 const recognize = (raw: string, pos: number, end: number) =>
-	recognizeTextDirective(raw, pos, end, kind, fixtureGrammar);
+	recognizeTextDirective(raw, pos, end, kind);
 
 // The recognizer owns `:name[label]{attrs}` atomically, so the scanner's bracket stack
 // never sees the inner `[label]`; everywhere else it stays conservative and declines.

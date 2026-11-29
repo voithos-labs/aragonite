@@ -101,7 +101,7 @@ export function typedTitleGap(
 	if (!fence || written.length <= line.length || !written.startsWith(line)) return '';
 	const owner = container();
 	if (!owner || !isReservedChromeChild(owner, index) || !rowIsOpenerLine(owner.kind)) return '';
-	if (!resolveDirective('container', fence.name, grammar)) return '';
+	if (!resolveDirective(fence.name, grammar)) return '';
 	// The grammar's own matcher says what joins a name, so a `!` or an `é` ends it as it reads.
 	const joined = matchDirectiveOpener(written)!.name;
 	return joined === fence.name || startsContainerName(joined, grammar) ? '' : ' ';

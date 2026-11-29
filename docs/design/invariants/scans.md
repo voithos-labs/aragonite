@@ -775,7 +775,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.389 · A caret write names its kind.** Every function that writes a caret at a raw offset (`placeCaretAtRaw`, a backend's `setRaw`, a landing's `restore`) is listed as an arrival, a step or an exact byte. An arrival has no byte in hand, so on a `:::` row in live mode it rests no earlier than the title's start, and its function must read `arrivalRawStart` or a reader of it. A collapse, a page step and `navigateTo` once landed before the colons, each a write nobody had to classify. `lint/caret-write-classes.test.ts`.
 
-**G4.396 · A `:::` name is read in one file.** The names a plugin value's colon types hold reach their editor's grammar, and the names a `setup` plugin registered sit in the directive registry. `core/directive/registry.ts` reads both (`resolveDirective`, `startsContainerName`), so a title-row rule can't miss one set; no other file asks the grammar or the registry for a name. `lint/colon-names-one-read.test.ts`.
+**G4.396 · A `:::` name is read in one file.** The names a plugin value's colon types hold reach their editor's grammar. `core/directive/registry.ts` reads them (`resolveDirective`, `startsContainerName`), so the opener and a title-row rule read one set; no other file asks the grammar for a name. `lint/colon-names-one-read.test.ts`.
 
 **G4.397 · A fenced shape is paired in one file.** A fixed fence and a fenced container find their closing line in `schema/fence-shape.ts`, which counts depth and skips a code fence in a body there, so the reader and the escape a write runs can't disagree. No other file but the code fence's own parser looks for a code fence's closer to pair lines past it. `lint/fenced-pairing-home.test.ts`.
 

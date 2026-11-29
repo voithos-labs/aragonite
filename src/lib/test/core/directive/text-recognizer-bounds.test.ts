@@ -34,8 +34,8 @@ describe('text directive decline bounds', () => {
 	// The scan range, not the block string, bounds a claim — a `]` past `end` must
 	// leave the run unbalanced.
 	it('ignores a closing bracket beyond the scan range', () => {
-		expect(recognizeTextDirective(':x[a]', 0, 4, kind, fixtureGrammar)).toBeNull();
-		expect(recognizeTextDirective(':x[a]', 0, 5, kind, fixtureGrammar)).toEqual({
+		expect(recognizeTextDirective(':x[a]', 0, 4, kind)).toBeNull();
+		expect(recognizeTextDirective(':x[a]', 0, 5, kind)).toEqual({
 			kind,
 			start: 0,
 			end: 5

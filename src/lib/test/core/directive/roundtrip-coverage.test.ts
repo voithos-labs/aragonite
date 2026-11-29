@@ -1,16 +1,14 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import type { CstNode, PluginBlockKind } from '#lib/core/nodes.js';
+import type { CstNode } from '#lib/core/nodes.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import { matchDirectiveOpener } from '#lib/core/directive/grammar.js';
 import { serialize } from '#lib/core/serializer.js';
 import { parseInline } from '#lib/core/inline/index.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import { DIRECTIVE_CONTAINER, DIRECTIVE_TEXT } from '#lib/core/directive/kinds.js';
-import { registerDirective, type ParsedDirective } from '#lib/core/directive/registry.js';
 import { arbGfmDoc, freshOrFixedSeed } from '../../invariants/arbitraries';
-import { directives } from '#lib/components/blocks/directive/directives.js';
+import { colonLines, container, definePlugin } from '#lib/plugin.js';
 import {
 	fixtureGrammar,
 	parseFixture as parse,
@@ -18,14 +16,26 @@ import {
 } from '#lib/test/harness/fixture-grammar.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
 
-let NOTE: PluginBlockKind;
-let WARNING: PluginBlockKind;
-
-beforeEach(() => {
-	useFixturePlugins([directives]);
-	NOTE = declarePluginKind('directiveNoteProbe');
-	WARNING = declarePluginKind('directiveWarningProbe');
+// `note` and `warning` read as a colon type's own; every other name as the generic container.
+const NOTES = 'probe/notes';
+const probe = definePlugin({
+	name: 'probe',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		blocks: [
+			container({
+				name: 'notes',
+				label: 'Notes',
+				lines: colonLines({ names: ['note', 'warning'] }),
+				sample: ':::note\nbody\n:::\n',
+				insert: { none: 'a test block type' }
+			})
+		]
+	})
 });
+
+beforeEach(() => useFixturePlugins([probe]));
 
 // Round-trips a generator spanning every directive shape. Curated non-ASCII pools keep CJK,
 // astral and combining boundaries reachable, and the self-tests below prove they are reached.
@@ -41,8 +51,8 @@ const arbGenericName = fc
 	.tuple(fc.constantFrom(...NAME_START), fc.array(fc.constantFrom(...NAME_CHAR), { maxLength: 6 }))
 	.map(([head, tail]) => head + tail.join(''));
 
-// `note`/`warning` are registered as container kinds below; a generic draw may also
-// land on them, so both the registry-dispatch and the fallback path must round-trip.
+// `note`/`warning` are the colon type's names; a generic draw may also land on them, so both the
+// type's path and the generic one must round-trip.
 const arbName = fc.oneof(
 	{ arbitrary: arbGenericName, weight: 4 },
 	{ arbitrary: fc.constantFrom('note', 'warning'), weight: 1 },
@@ -214,7 +224,7 @@ const arbDirectiveDoc = fc.oneof(
 // ── CST walks (rebuild inverse + reachability) ────────────────────────────────
 
 const isContainerNode = (node: CstNode): boolean =>
-	node.kind === DIRECTIVE_CONTAINER || node.kind === NOTE || node.kind === WARNING;
+	node.kind === DIRECTIVE_CONTAINER || node.kind === NOTES;
 
 function eachGenericContainer(nodes: CstNode[], visit: (node: CstNode) => void): void {
 	for (const node of nodes) {
@@ -256,19 +266,6 @@ describe('directive total-coverage round-trip', () => {
 	beforeAll(() => {
 		samples = fc.sample(arbDirectiveDoc, SAMPLE_PARAMS);
 	});
-	beforeEach(() => {
-		const wrapRaw = (kind: typeof NOTE) => ({
-			kind,
-			fromDirective: (parsed: ParsedDirective): CstNode => ({
-				kind,
-				leadingTrivia: parsed.leadingTrivia,
-				raw: parsed.raw
-			})
-		});
-		registerDirective('container', 'note', wrapRaw(NOTE));
-		registerDirective('container', 'warning', wrapRaw(WARNING));
-	});
-
 	it('serialize(parse(s)) === s over generated directive constructs', () => {
 		fc.assert(
 			fc.property(arbDirectiveDoc, (src) => serialize(parse(src)) === src),

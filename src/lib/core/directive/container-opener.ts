@@ -1,19 +1,12 @@
 /**
- * The one block opener owning `:::`/`::` directive syntax, dispatching by name through the
- * registry: a registered name delegates to its `fromDirective` factory, an unregistered one
- * falls back to the lossless generic kinds. Imports stay core-relative because the
+ * The one block opener owning `:::`/`::` directive syntax: a `:::` name the editor holds as a colon
+ * type builds that type's node, any other fence the lossless generic kinds. Imports stay core-relative because the
  * plugin barrel (`plugin.ts`) pulls in a Svelte component and would cycle.
  */
 
 import type { BlockOpener } from '../../schema/block-openers';
 import { FALLBACK_PRIORITY } from '../../schema/opener-priorities';
-import {
-	makeBlockNode,
-	setPluginMetadata,
-	type AnyBlockKind,
-	type CstNode,
-	type PluginBlockKind
-} from '../nodes';
+import { makeBlockNode, setPluginMetadata, type CstNode, type PluginBlockKind } from '../nodes';
 import { parseContainerBody, joinRaw } from '../parser';
 import {
 	firstDisplayLine,
@@ -23,7 +16,7 @@ import {
 	type ParsedLine
 } from '../lines';
 import { matchDirectiveOpener, isDirectiveCloser } from './grammar';
-import { resolveBlockDirectiveFactory, resolveDirective, type ParsedDirective } from './registry';
+import { resolveDirective, type ParsedDirective } from './registry';
 import {
 	DIRECTIVE_BODY_WRAP,
 	DIRECTIVE_OPENER_LINE,
@@ -54,21 +47,9 @@ export function directiveContainerOpener(
 			const lineEnding = trailingLineEnding(ctx.line.raw, sourceEnding);
 
 			if (fence.tier === 'leaf') {
-				const def = resolveDirective('leaf', fence.name, ctx.grammar);
-				const factory = resolveBlockDirectiveFactory('leaf', fence.name, ctx.grammar);
-				if (factory) {
-					const parsed: ParsedDirective = {
-						fence,
-						body: undefined,
-						leadingTrivia: ctx.leadingTrivia,
-						raw: ctx.line.raw,
-						lineEnding
-					};
-					return { node: factory(parsed), consumed: 1 };
-				}
 				// A leaf re-derives its content range from `node.raw`, so it needs no metadata.
 				const node = makeBlockNode({
-					kind: (def?.kind ?? leaf) as AnyBlockKind,
+					kind: leaf,
 					leadingTrivia: ctx.leadingTrivia,
 					raw: ctx.line.raw
 				});
@@ -93,7 +74,7 @@ export function directiveContainerOpener(
 				leadingTrivia: '',
 				raw: ctx.line.raw
 			});
-			const factory = resolveBlockDirectiveFactory('container', fence.name, ctx.grammar);
+			const factory = resolveDirective(fence.name, ctx.grammar);
 			if (factory) {
 				const parsed: ParsedDirective = {
 					fence,
