@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { chromeChild, declarePluginKind } from '#lib/plugin.js';
+import { chromeChild } from '#lib/plugin.js';
+import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
 import {

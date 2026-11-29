@@ -129,8 +129,8 @@ describe('built-ins register on the first grammar read', () => {
 			expect(() => installPlugins([reader])).toThrow(/setup fails/);
 			expect(await parsedKinds()).toEqual(OPENED_KINDS);
 
-			const { resetPluginPlatformForTests } = await import('#lib/testing.js');
-			resetPluginPlatformForTests();
+			const { __resetSchemaRegistriesForTests } = await import('#lib/schema/registry-reset.js');
+			__resetSchemaRegistriesForTests();
 			expect(await parsedKinds()).toEqual(OPENED_KINDS);
 		}
 	);

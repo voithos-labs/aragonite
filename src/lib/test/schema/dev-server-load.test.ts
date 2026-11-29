@@ -14,7 +14,8 @@ it(
 		configureEditorEnv({ isDev: true, isTest: false });
 		await import('#lib/index.js');
 		await import('#lib/svelte.js');
-		const { declarePluginKind, grammar } = await import('#lib/plugin.js');
+		const { grammar } = await import('#lib/plugin.js');
+		const { declarePluginKind } = await import('#lib/schema/plugin-kind.js');
 		const { registerEditorBuiltIns } = await import('#lib/components/editor-built-ins.js');
 		const { installPlugins, normalizePluginEntries } =
 			await import('#lib/schema/plugin-install.js');

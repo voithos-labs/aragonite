@@ -8,8 +8,8 @@ import {
 	registerInlineSyntax,
 	type InlineSyntaxOptions,
 	type InlineSyntaxRecognizer
-} from '#lib/plugin.js';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
+} from '#lib/core/inline/scan/plugin-syntax.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { parsed } from './scan/scan-test-helpers';
 
 interface Handler {
@@ -116,7 +116,7 @@ describe('a handler on a character the editor parses itself', () => {
 		];
 		for (const [, order] of ORDERS) {
 			expect(kindsWith('[^x]', order(handlers))).toEqual(['short', 'text']);
-			resetPluginPlatformForTests();
+			__resetSchemaRegistriesForTests();
 		}
 	});
 });

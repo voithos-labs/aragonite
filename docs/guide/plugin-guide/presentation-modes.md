@@ -1,6 +1,6 @@
 # Presentation modes
 
-Part of the [plugin guide](../plugin-guide.md). The reads below come off the `EditorContext` from [One process, many editors](per-editor.md), a widget's props and the editor root.
+Part of the [plugin guide](../plugin-guide.md). The reads below come off your plugin's `Editor` ([One process, many editors](per-editor.md)), a widget's props and the editor root.
 
 **The contract: every plugin tier can learn the editor's current presentation mode and render for it.** The editor isn't permanently the marker-always source view (a **marker** is the syntax itself, the `**` around bold or the `#` before a heading, which the editor shows dimmed). A consumer can flip the editor into any of five modes, and a plugin that assumes source mode renders wrong the day its host flips the prop. What each mode looks like to a user is the [consumer guide's table](../consumer-guide.md#presentation-modes); this section is what each asks of a plugin.
 
@@ -10,7 +10,7 @@ How each tier reads it:
 
 | Tier | Mode read |
 | --- | --- |
-| Plugin instance logic | `editor.presentationMode` on your `EditorContext` (a live getter); subscribe to the `presentationModeChange` event for flips |
+| Plugin instance logic | `editor.mode` on your plugin's `Editor`, a live getter |
 | Inline widget | `mode` on the `WidgetProps` your `draw` gets, a `Mode` whose `name` is the mode, which gets an update when the mode flips; `key(event, props)` gets the same props ([Inline kinds](inline-kinds.md#rendering-it-as-a-widget)) |
 | Block component (DOM tier) | The `data-presentation` attribute on the editor root (`el.closest('[data-presentation]')`); **absent means `'source'`**. The fallback for a component holding only a DOM handle, and the one read that isn't live ([What is live, what is point-in-time](#what-is-live-what-is-point-in-time)) |
 
@@ -39,11 +39,11 @@ You read the mode yourself in two cases: when your component owns an edit afford
 
 ## What is live, what is point-in-time
 
-**The live reads.** The `EditorContext` getter, both factories' `getPresentationMode()` and the inline-widget prop are reactive, so a read inside a `$derived` or an effect re-runs on a switch. A plugin value's drawing reads `ctx.mode` instead, as the bundled mermaid's does: `$derived(ctx.mode.name === 'reading')`.
+**The live reads.** The `Editor` getter, both factories' `getPresentationMode()` and the inline-widget prop are reactive, so a read inside a `$derived` or an effect re-runs on a switch. A plugin value's drawing reads `ctx.mode` instead, as the bundled mermaid's does: `$derived(ctx.mode.name === 'reading')`.
 
 **The block-component DOM read is point-in-time.** `closest()` learns the mode when your code runs, but a live flip does **not** re-render a mounted block through it. A component holding only a DOM handle has to react explicitly: subscribe to `presentationModeChange` on your `EditorContext`'s `events` (from `onEditor`) and update from the handler, or re-read the attribute at each gesture.
 
-**The theme rides exactly where the mode rides.** `EditorContext.theme` (paired with the `themeChange` event), the container and leaf factories' `getTheme()`, and the inline-widget `getTheme` prop are the same four routes with the same liveness. The theme is never missing (the editor defaults to `'dark'`), so call `getTheme()` as is. Reach for it only when your content's colors are painted by an engine CSS can't reach; token-styled chrome rethemes itself through the cascade.
+**The theme rides exactly where the mode rides.** `Editor.theme`, the container and leaf factories' `getTheme()`, and the inline-widget `getTheme` prop are the same four routes with the same liveness. The theme is never missing (the editor defaults to `'dark'`), so call `getTheme()` as is. Reach for it only when your content's colors are painted by an engine CSS can't reach; token-styled chrome rethemes itself through the cascade.
 
 **Reading mode writes no bytes, which isn't the same as "nothing happens".** An affordance whose flip is view-only may stay live there: the built-in `<details>` disclosure lets a reader open a collapsed section. An affordance whose flip would rewrite the document (a task checkbox) stays inert. A `container()` type that declares `closable` gets that from `ctx.setClosed`, as `<details>` does. If you build the view-only kind on the container factory instead:
 

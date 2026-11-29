@@ -4,7 +4,7 @@
 // Miss-analysis: no test pasted a plugin kind's syntax into an editor that left it out, and the
 // mounted rows that did drove the dispatcher the range-edit core replaced.
 import { afterEach, beforeAll, beforeEach, describe, it, expect } from 'vitest';
-import { installPlugins } from '#lib';
+import { installPlugins } from '#lib/schema/plugin-install.js';
 import { definePlugin, pasteRewrite } from '#lib/plugin.js';
 import { definePlugin as defineSetupPlugin } from '#lib/schema/plugin-install.js';
 import type { PluginList } from '#lib/schema/plugin-unit.js';

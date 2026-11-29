@@ -303,89 +303,28 @@ When yours works, publish it to npm with the `aragonite-plugin` keyword (an `ara
 
 ## What a plugin is
 
-A plugin teaches the editor new block types that parse, render and save alongside the built-ins. A block type is a value one of three makers builds: `lineBlock` for one line, `fencedBlock` for a block between fence lines, `container` for a block that holds other blocks. The spec you hand a maker says how the block reads from its lines, how it's edited and how it draws, and the plugin lists the type in `contributes`. That's what the quickstart above did.
-
-A couple of shapes don't have a maker yet: a `:::name` container with a title line, and a block that redraws on every edit anywhere in the document (a table of contents, say). Those still declare a **kind** (the older name for a block type) inside the plugin's `setup` and wire up to three things, the descriptor, the view and a block opener, all in one `registerBlockKind` call:
-
-```
-declare a kind ──┬─▶ descriptor   how it merges, its container shape, its keymap
-                 ├─▶ view         how it renders and hosts any editable content
-                 └─▶ grammar      how source becomes the kind:
-                                    a block opener  │  a :::name directive  │  an inline recognizer
-```
-
-Each part has a defined absence, which is prob the easiest way to remember what each one is for:
-
-| Part | It makes the kind | Leave it out and |
-| --- | --- | --- |
-| descriptor | behave | the kind errors at first use; this one is never optional |
-| view | visible | the registration doesn't compile (and throws from plain JavaScript); an editor that leaves your plugin out shows the kind as a raw-text fallback |
-| grammar | parseable from Markdown | nothing ever parses to the kind, so it doesn't survive a reload ([the menu recipe](plugin-guide/menu-only-kinds.md#recipe-a-kind-only-a-menu-creates) is the route to a kind nobody types) |
-
-### Registration is global, and register-once
-
-A kind is a definition every editor on the page shares, and it's defined exactly once. Registering the same kind twice **throws**, never silently overrides, whether you collided with a built-in or with another plugin. There's no unregister, and the one way to change a kind you registered is `augmentBlockKind`, which merges extra descriptor fields in. (If you've met the browser's `customElements.define`, it's the same model: one definition for the whole page, not one per document.)
-
-Every `register*` and `declare*` call goes inside a plugin unit's `setup` (the next section), which runs at most once per page, so you write each call straight and never check whether it already ran. A call anywhere else, a module's top level say, throws in development with that fix in the message. (Hot reload of a changed plugin module keeps the old definition, with a console warning, since the first install of a name wins. Reload the page to pick up your edit.)
+A plugin teaches the editor new block types that parse, render and save alongside the built-ins. A block type is a value one of three makers builds: `lineBlock` for one line, `fencedBlock` for a block between fence lines, `container` for a block that holds other blocks. The spec you hand a maker says how the block reads from its lines, how it's edited and how it draws, and the plugin lists the type in `contributes`. That's what the quickstart above did. A shape no maker covers is a request for a maker.
 
 ### The plugin unit
 
-A **plugin unit** is the installable package: a name plus a `setup` that runs your `register*` calls.
+**`definePlugin({ name, version, editor, contributes, defaults?, validate?, needs?, conflicts? })`** checks the spec when you define it and returns a plugin value. The name is a lowercase first letter followed by letters, digits and hyphens, and it names every block type the plugin makes (`callouts/callout`). `editor` is the npm range of editor versions the plugin runs on. `contributes(options)` is called by each editor that lists the plugin, with that editor's options, and returns what the plugin adds there: block types, inlines, commands, paint, paste rewrites, and a `setup(editor)` for the rest ([One process, many editors](plugin-guide/per-editor.md#one-process-many-editors)).
 
-**`definePlugin({ name, setup, version?, defaults?, parseOptions? })`**
-
-Validates the unit at definition time (the name is a lowercase first letter followed by letters, digits, and hyphens, and `setup` has to be a function) and returns an `EditorPlugin`. `version` is only a label, printed by the warning when two units share a name. The other two optional fields are for options that can differ per editor: `defaults` is where every editor's options start, and `parseOptions` checks what an editor passes ([the options recipe](plugin-guide/per-editor.md#recipe-per-instance-options-and-the-factory-closure-trap) has both).
-
-By convention you export a **factory**, meaning `export function myPlugin(deps?)` returns the unit. The factory's argument is where a **process-global dependency** comes in (a render engine, say, which is the same for every editor), and it can fill your `defaults` too. What it can't do is give two editors different values; that takes a different path ([One process, many editors](plugin-guide/per-editor.md#one-process-many-editors)).
-
-```ts
-export function myPlugin(options?: { renderer?: Renderer }): EditorPlugin {
-	return definePlugin({
-		name: 'my-plugin',
-		setup() {
-			registerMyKind(options?.renderer ?? defaultRenderer);
-		}
-	});
-}
-```
-
-Install by passing units to the editor's **`plugins` prop**, set once at mount, before the first parse:
+Install by listing values in the editor's **`plugins` prop**:
 
 ```svelte
-<script module lang="ts">
+<script lang="ts">
 	import { myPlugin } from './my-plugin';
 
-	// Build the array once at module scope, not inline in the markup: an inline
-	// `plugins={[myPlugin()]}` builds a fresh unit for every editor that mounts, and each
-	// one after the first trips a harmless first-wins dev warning.
-	const plugins = [myPlugin()];
+	const plugins = [myPlugin];
 </script>
 
 <Editor {source} {plugins} />
 ```
 
-**A plugin installs once per process, keyed by name.** The consequences, one per line:
-
-- Passing the same unit again no-ops.
-- Passing a _different_ unit under a name already installed keeps the first and warns in a dev build, naming the loser as `name@version` when it carries one.
-- Units install in array order.
-- A `setup` that throws stays failed. The throw comes out of the install (so out of the editor's mount), the units after it in the array don't install, and a later attempt rethrows and tells you to reload, because a partial setup can't re-run against the register-once registries.
-- Two editors passing the same plugin share one registration, but their _configuration_ isn't shared: an editor may pass `{ plugin, options }` and the plugin reads its own `options` off each instance ([the options recipe](plugin-guide/per-editor.md#recipe-per-instance-options-and-the-factory-closure-trap)).
-- **The prop is also the enablement set.** Registration is process-wide, but an editor only runs the plugins its own array lists. A plugin another editor on the page installed but this one left out does nothing here: its syntax reads as the plain Markdown it is, and its `onEditor` hooks, commands, completers and paste rewrites never run. An editor with no `plugins` prop at all (or an empty array) is the exception: it activates everything installed.
-
-Two smaller routes. For an editor-less `parse()` pipeline that needs the grammar live without mounting `<Editor>`, call `installPlugins(units)` from `@voithos-labs/aragonite`, with the same once-per-process semantics. And `isPluginInstalled(name)` probes an install, for the rare setup that has to branch on it; the prop and `installPlugins` are already safe to call twice, and most people never reach for it.
-
-```ts
-import { installPlugins } from '@voithos-labs/aragonite';
-import { isPluginInstalled } from '@voithos-labs/aragonite/plugin';
-import { myPlugin } from './my-plugin';
-
-const mine = myPlugin();
-isPluginInstalled('my-plugin'); // false
-installPlugins([mine]);
-isPluginInstalled('my-plugin'); // true
-installPlugins([mine]); // no-op (a fresh myPlugin() here would no-op too, with a dev warning)
-```
+- **Each editor reads its own list.** Nothing a plugin adds is shared between editors, so two editors can list different plugins, or the same one with different options: `myPlugin({ depth: 2 })` is the same plugin with those options laid over its `defaults`.
+- **The prop is also the enablement set.** A plugin an editor leaves out does nothing there: its syntax reads as the plain Markdown it is, and its commands, paint and paste rewrites never run. No prop runs no plugins.
+- The host's `use(list)` changes the list later.
+- With no editor mounted, `grammar(plugins).parse(text)` reads text as an editor listing those plugins would.
 
 ### What is stable, what is not
 

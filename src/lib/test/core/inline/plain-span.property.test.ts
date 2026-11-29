@@ -6,8 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { parseInline } from '#lib';
-import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/plugin.js';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
+import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { freshOrFixedSeed } from '../../invariants/arbitraries/property-seed';
 
 const PARAMS = { numRuns: 2000, seed: freshOrFixedSeed(20261024) } as const;
@@ -32,7 +32,7 @@ function forceFullReads(): void {
 }
 
 function agree(raw: string): void {
-	resetPluginPlatformForTests();
+	__resetSchemaRegistriesForTests();
 	const plain = parseInline(raw, 0, raw.length);
 	forceFullReads();
 	expect(parseInline(raw, 0, raw.length)).toEqual(plain);

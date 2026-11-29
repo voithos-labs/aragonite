@@ -1,6 +1,6 @@
 // Miss-analysis: no case paired one trigger from two plugins under a grammar listing only one.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
 import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
 import { inlineTable } from '#lib/core/inline/scan/inline-table.js';
@@ -39,7 +39,7 @@ describe('a trigger two plugins pair belongs to both', () => {
 
 describe('the platform reset', () => {
 	it('drops every owner of the trigger', () => {
-		resetPluginPlatformForTests();
+		__resetSchemaRegistriesForTests();
 		expect(inlineTable(defaultGrammarView).pairs('%')).toBe(false);
 	});
 });

@@ -22,8 +22,6 @@ The groups, in page order:
 | Group | What it covers |
 | --- | --- |
 | [The plugin unit](#the-plugin-unit) | Packaging your extension, installing it, and what each mounted editor hands it back |
-| [Kind declaration](#kind-declaration) | Creating a new block type's identity |
-| [The block-kind descriptor](#the-block-kind-descriptor) | Telling the editor how your block type behaves, and the checklist every one must fill in |
 | [Block views](#block-views) | Binding a block type to what draws it |
 | [The parser opener](#the-parser-opener) | Teaching the parser to recognize your block's syntax |
 | [Enter completion](#enter-completion) | Letting one typed line become a construct whose lines must sit together |
@@ -32,7 +30,6 @@ The groups, in page order:
 | [Editable-leaf authoring](#editable-leaf-authoring) | What the editor's own text leaf publishes |
 | [Code-block languages](#code-block-languages) | What highlights fenced code, and drawing a fenced source of your own |
 | [Plugin views](#plugin-views) | What an inline widget, a decoration's widget and an inline menu row are drawn with |
-| [Inline authoring](#inline-authoring) | A `setup` plugin's registrars for syntax inside a paragraph, on their way out |
 | [Commands and keybindings](#commands-and-keybindings) | Keyboard shortcuts and commands, per block type or editor-wide |
 | [Paste transforms](#paste-transforms) | Rewriting pasted text before the editor parses it |
 | [Decorations](#decorations) | View-only annotations over content your plugin does not own |
@@ -56,9 +53,8 @@ _(pre-freeze / unstable)_ The installable package, and the per-editor context it
 
 | Export | Role |
 | --- | --- |
-| [`definePlugin`](#defineplugin) | Validate a plugin unit and return it, ready for the editor's `plugins` prop |
-| `isPluginInstalled` | Has a plugin of this name installed? For the rare setup that has to branch on it |
-| `PluginSpec` | What you hand `definePlugin` to get a plugin value instead: `name`, `version`, the `editor` range it runs on, `defaults`, `validate`, `needs`, `conflicts`, and `contributes(options)`, which each editor calls with its own options |
+| [`definePlugin`](#defineplugin) | Validate a plugin spec and return the plugin value, ready for the editor's `plugins` prop |
+| `PluginSpec` | What you hand `definePlugin`: `name`, `version`, the `editor` range it runs on, `defaults`, `validate`, `needs`, `conflicts`, and `contributes(options)`, which each editor calls with its own options |
 | `Plugin` | The plugin value that comes back. Call it with options (`math({ render })`) to give one editor different ones |
 | `PluginList` | A list of plugin values, whatever their options, as `needs` takes it |
 | `Contribution` | What `contributes` hands back for one editor: its `blocks`, its `inlines`, a `setup(editor)` that runs once that editor mounts (a function it returns runs when the plugin's turned off or the editor goes), the `commands` it runs, its `inserts` rows, its caret `menus`, its `selectionActions`, its `pasteRewrites` of a whole paste and `blockRewrites` of pasted blocks, a `paint(block, ctx)` that says what to lay over a block of text, a `paintContainer(block, ctx)` for the classes and badge of a block holding other blocks (a list, a quote, a table row), a `paintDepends(block)` when your paint reads other blocks, answered from each block's own content (footnote numbers: [the document recipe](plugin-guide/reading-the-document.md)), a `code` highlighter for fenced code ([Code-block languages](#code-block-languages)), and `checksSpelling: true` if your plugin underlines misspelled words itself (the editor turns the browser's checker off on its prose while your plugin runs) |
@@ -117,13 +113,7 @@ _(pre-freeze / unstable)_ The installable package, and the per-editor context it
 | `Paint` | What `paint(block, ctx)` hands back, every position in document bytes: a `mark` (a class over `from`..`to`, with `hover`, `activate` and `click` if you want them), a `widget` view at byte `at`, a `replace` view (or an empty span with a `class`) standing in for `from`..`to`, or `block` classes, attributes and a `badge` view on the block itself. A view gets `{ paint }`, the paint it came from. The editor asks only about blocks on screen and keeps an answer while the block's bytes stay the same, so call `editor.repaint` when something else your paint reads changes, or declare what it reads of the document with `paintDepends` |
 | `BlockPaint` | The `block` kind of `Paint`, and all `paintContainer` hands back: `class`, `attrs` and a `badge` view on the block's own element |
 | `MarkAt` | What a mark's handlers get: `range`, its bytes in the document as the handler runs, `anchor`, the rect the pointer or the caret is on (put your popup there), and `rects`, every rect it paints. `click` runs before the caret lands where the press was, and `event.preventDefault()` keeps the caret where it was |
-| `EditorPlugin` | The unit's shape; the `plugins` prop and the main entry's `installPlugins` take these |
-| The `plugins` prop | A `setup` plugin installs once per process and a plugin value is read by each editor on its own, but either way an editor runs the hooks, kinds, commands and paste rewrites of exactly the plugins it lists (no prop at all runs every installed one). The host's `use` changes the list later |
-| `EditorPluginEntry` | One `plugins` prop entry: a bare unit, or `{ plugin, options }` to vary options per editor. A field you pass replaces the plugin's default for it (arrays too); the rest keep theirs |
-| `PluginSetupContext` | What `setup(ctx)` receives; its `onEditor(cb)` registers a per-editor callback (call it from `setup`, synchronously) |
-| `OnEditorCallback` | The callback itself: receives the `EditorContext` of each mounted editor that listed your plugin, may return a cleanup function the editor runs at unmount |
-| [`EditorContext`](#editorcontext) | One editor's view for your plugin, handed to your `onEditor` callback |
-| `InsertMarkdownOptions` | `insertMarkdown`'s second argument: `placement: 'below'` makes the text a block of its own: at a caret on an empty line, item or to-do, else in a new paragraph after the top-level block holding the caret, in one undo entry; the default inserts at the caret |
+| The `plugins` prop | Each editor reads the plugin values it lists, on its own: their kinds, commands, paint and paste rewrites, and nothing from a plugin it leaves out. The host's `use` changes the list later |
 | [`Draft`, `DraftResult`](#draft-draftresult) | A write in the document's bytes from `edit()`, and what its commit came to |
 | `PresentationMode` | The union of the editor's view modes (source, reading, the two previews, live). Switch on it with a default branch, since a new mode would join the union. [Presentation modes](plugin-guide/presentation-modes.md#presentation-modes) |
 | `ClickInput` | What `isActivationClick` reads off a click: its Ctrl and Cmd keys, its click count and its target. A `MouseEvent` is one, so pass the event |
@@ -131,55 +121,10 @@ _(pre-freeze / unstable)_ The installable package, and the per-editor context it
 #### `definePlugin`
 
 ```ts
-function definePlugin<Options>(plugin: EditorPlugin<Options>): EditorPlugin<Options>;
+function definePlugin<Options>(spec: PluginSpec<Options>): Plugin<Options>;
 ```
 
-Validates a `{ name, setup }` unit at definition time and returns it, ready for the editor's `plugins` prop. What the unit carries:
-
-- `name`, a lowercase letter followed by letters, digits and hyphens.
-- `setup(ctx)`, where every `register*` and `declare*` call on this page goes. One anywhere else throws in development.
-- `defaults` (optional), where every editor's `options` start.
-- `parseOptions(raw)` (optional), which checks an editor's entry before it lands on them.
-
-```ts
-export const shoutPlugin = definePlugin({
-	name: 'shout',
-	defaults: { volume: 11 },
-	setup(ctx) {
-		ctx.onEditor((editor) => {
-			editor.options.volume; // 11, unless this editor's entry said otherwise
-		});
-	}
-});
-```
-
-The factory convention, install order and what a throwing `setup` does: [The plugin unit](plugin-guide.md#the-plugin-unit).
-
-#### `EditorContext`
-
-One editor's view for your plugin, handed to your `onEditor` callback once for each mounted editor that lists your plugin. What's on it:
-
-- `editorId`, the editor's id.
-- `document`, the live, read-only document, and `documentGeneration`, how many times a `source` write has replaced it.
-- `events`, subscribe-only: `on(name, handler)` ([Events](#events)).
-- `options`, this editor's entry over your `defaults`.
-- `decorations`, `rects` and `inlineMenus`, this editor's [decorations](#decorations), [geometry](#rects) and [inline menus](#inline-menus).
-- `insertCatalogue`, `presentationMode` and `theme`, all live.
-- `insertMarkdown(md, options?)`, a promise resolved when the insert lands, and `runCommand(id, arg?)`. Both act like the instance's own methods and return false where those would.
-- `edit()`, a write in the document's bytes that commits as one undo step, now or after a wait ([`Draft`](#draft-draftresult)).
-- `computeInlineContent(node)`, this editor's inline parse.
-- `isActivationClick(e)`, whether a click on a link your block draws (a footnote's back-link, say) should follow it, by the host's `linkClick` and the mode.
-
-```ts
-ctx.onEditor((editor) => {
-	const off = editor.events.on('edit', () => {
-		console.log(editor.document.children.length); // 3, then 4 after an Enter
-	});
-	return off; // runs at unmount
-});
-```
-
-Per-editor state, and the closure trap that comes with it: [One process, many editors](plugin-guide/per-editor.md#one-process-many-editors).
+Checks a spec at definition time and returns the plugin value: `name` (a lowercase letter, then letters, digits and hyphens), `version`, the `editor` range it runs on, and `contributes(options)`, which each editor calls with its own options. The rest of the spec, and the traps: [The plugin unit](plugin-guide.md#the-plugin-unit).
 
 #### `Draft`, `DraftResult`
 
@@ -204,7 +149,7 @@ type DraftResult =
 	  };
 ```
 
-The way your plugin writes bytes, from `edit()` on the `Editor` your `setup` gets or on an `EditorContext` (a host gets the same from `EditorInstance.edit()`). Positions are byte offsets into the document's text as it stood when you called `edit()`, so you can measure a range, go fetch something, and write when it comes back:
+The way your plugin writes bytes, from `edit()` on the `Editor` your `setup` gets (a host gets the same from `EditorInstance.edit()`). Positions are byte offsets into the document's text as it stood when you called `edit()`, so you can measure a range, go fetch something, and write when it comes back:
 
 ```ts
 const draft = editor.edit();
@@ -234,120 +179,6 @@ What a commit can come back with (nothing throws in production, and a refused co
 | `busy` | You committed while another write was still running (from your `rebuildRaw`, say). A dev build also throws |
 | `empty` | Nothing to write: no ranges, only the bytes already there, or the draft was ended |
 | `closed` | The menu the row was picked from closed before the write (a selection action's row) |
-
-### Kind declaration
-
-Every kind starts here. No other call accepts a bare string where a kind goes.
-
-| Export | Role |
-| --- | --- |
-| `declarePluginKind` | Create a block kind from a name and get the kind back; a collision with a built-in or a prior kind throws, and so do the reserved names `document` and `global` and a name that isn't a lowercase letter followed by letters, digits and hyphens |
-| `declaredPluginKind` | Recover an already-declared kind in another module, no cast; throws for a name nobody declared |
-| `PluginBlockKind`, `AnyBlockKind` | The plugin-declared kind type, and the union of built-in and plugin kinds a node can carry |
-
-### The block-kind descriptor
-
-The **descriptor** is a kind's written behavior: how it merges, whether it's editable, its container shape.
-
-| Export | Role |
-| --- | --- |
-| `registerBlockKind` | Register a kind: its descriptor, the `view` that draws it and, for a kind a line starts, the `opener` that recognizes it, in one call. A registration with no view doesn't compile, and a kind never registered errors at first use |
-| `augmentBlockKind` | Merge extra fields into a kind your own plugin registered; built-in kinds and another plugin's kinds are refused with a throw |
-| [`BlockKindRegistration`](#blockkindregistration) | What `registerBlockKind` accepts |
-| `HeightEstimateEnv` | `HeightMetrics` under the name `estimateHeight` reads it by: the editor's width, its line heights and character width, the frame it adds to every block, and the floor for an unsized image |
-| [`BlockKindAugmentation`](#blockkindaugmentation) | The patch `augmentBlockKind` merges |
-| [`WriteRule`, `WriteContext`](#writerule-writecontext) | A kind's rule for making written bytes legal, and what it reads besides them |
-| [`ContainerDescriptorGroup`](#containerdescriptorgroup) | The descriptor's container-only half |
-| `MergeRole`, `ContainerUnwrapRole` | Closed sets naming how a kind merges on Backspace, and how a container releases a child at its edge |
-| `ChildRawChange` | `rebuildRaw`'s optional second argument: which one child's bytes just moved, for a rebuilder that re-emits only that region. Ignoring it and re-deriving the whole raw is always correct, just slower |
-
-#### `BlockKindRegistration`
-
-```ts
-function registerBlockKind(kind: AnyBlockKind, registration: BlockKindRegistration): void;
-```
-
-What `registerBlockKind` accepts: the descriptor's fields, plus the `view` that draws the kind and, for a kind a line starts, its `opener`. The quickstart's parrot registration is a whole one ([The first fifteen minutes](plugin-guide.md#the-first-fifteen-minutes)). The optional fields worth knowing by name:
-
-- `label`, what a screen reader and the block menu call the block.
-- `pageRole`, whether it reads as prose (no drag handle) or as an object.
-- `estimateHeight(node, env)`, its height guess before it's measured (`env` is a `HeightEstimateEnv`).
-- `dragLabel`, what the drag ghost calls it.
-- `textPosition: 'while-source-shows'`, for a block your own component draws as a picture of its source until a click opens the text. Cut, copy and paste only reach the text while it's open, and Backspace or Delete beside it goes to the gap at its edge (or the paragraph right there), unless it has a body: a fence's, or the `bodyRange` you declare. A cut before it holds the gap, where its paste goes back. A block type drawn with `edit: 'source'` already says this, so it doesn't need the field.
-
-Fields that only work together are declared together:
-
-- `contentStart: { range, backspace? }`, typed `ContentStart`, for a kind whose markers sit in front of its text.
-- The `container` group, for a container ([`ContainerDescriptorGroup`](#containerdescriptorgroup)).
-
-A combination that can't work, like a block focused as one unit or a container that also parses inline syntax, won't compile.
-
-#### `BlockKindAugmentation`
-
-```ts
-function augmentBlockKind(kind: AnyBlockKind, patch: BlockKindAugmentation): void;
-```
-
-The patch `augmentBlockKind` merges into a kind your plugin registered. Top-level fields replace, and a partial `container` group merges into the existing one.
-
-Some fields are fixed at registration, and an augment naming one throws, even from plain JavaScript:
-
-- the view and the opener;
-- the fields other fields depend on: `contextDependentKind`, `blockFocus`, `supportsInline`, `textPosition`, `contentStart`, the title row and the unwrap strategies.
-
-#### `WriteRule`, `WriteContext`
-
-```ts
-interface WriteRule {
-	normalize(raw: string, ctx: WriteContext): string;
-	mapOffset(raw: string, offset: number, ctx: WriteContext): number;
-	text?(raw: string): string;
-}
-
-interface WriteContext {
-	node: NodeView;
-	mode: 'authored' | 'literal';
-	lineEnding: LineEnding;
-}
-```
-
-A kind's write rule, which makes written bytes legal. You declare one as `rawWrite` for the kind's own bytes, or as `container.bodyWrite` for a child's. The editor runs your rule on every content write and moves the caret with your `mapOffset`.
-
-- `normalize(raw, ctx)` makes the written bytes legal.
-- `mapOffset(raw, offset, ctx)` says where a caret in them lands.
-- `text(raw)` (optional) returns the part of the bytes that is the block's text, leaving out structure your rule may rewrite (a fence's lines). The dev checks that an indent or a list move kept your text read it.
-
-`ctx` carries the block (`node`), the document's `lineEnding` for any line the rule puts back, and a `mode`: `'authored'` when the user typed the bytes into the block, `'literal'` for content that arrives whole (a paste, a replace, a range delete). A rule that repairs half-written syntax should check `mode`, or it'll fight the user's typing.
-
-For a kind that holds its own fence, [`fenceRawWrite`](#fencerawwrite-fenceshapeofraw-fenceshape) is a finished one.
-
-#### `ContainerDescriptorGroup`
-
-```ts
-type ContainerDescriptorGroup =
-	| { lines: LineShape<YourMetadata> }
-	| {
-			contract: 'strip' | 'grid' | 'opaque';
-			rebuildRaw: (node: CstNode, changed?: ChildRawChange) => void | StripRebuild;
-	  };
-// plus the optional fields below
-```
-
-The descriptor's container-only half, declared as `container` on the registration. It says who writes the container's bytes, one way or the other (both together won't compile):
-
-- `lines`, a [line shape](#lineshape-markedlines-indentedlines): the editor writes the bytes, and cut, copy and paste read your markers from it. Pick this one whenever a shape fits.
-- `contract` (`'strip'`, `'grid'` or `'opaque'`) with `rebuildRaw`, the hook that recomputes a container's raw from its children after an edit ([the write hook](plugin-guide.md#rebuildraw-the-write-hook)).
-
-The rest are optional:
-
-- the body wrap (`bodyWrap`), and which child holds its last line (`lastLineChild`), for a container whose own bytes end it, like a table holding only its header row. Both go beside `rebuildRaw` only, since a line shape already says them;
-- the body write rule (`bodyWrite`);
-- the reserved title line (`reservedChrome`) and unwrap behavior (`unwrapRole`);
-- when two of it count as one container (`merges`: `{ key }` names the metadata field they share, `{}` means any two), so a pasted one joins the one it lands in. A container with a closing line of its own (a `fenced` or `colon` line shape, or `bodyWrap.beforeCloserLine`) can't declare `merges`: registering it throws, and a pasted one always nests;
-- a content line's first space (`contentStartSpace`);
-- whether its children reorder among themselves (`reorderChildren`).
-
-A declared title line already decides what Backspace does at its start, so its `unwrapRole` names only `middleChildBackspace`.
 
 ### Block views
 
@@ -636,68 +467,6 @@ _(pre-freeze / unstable)_ What an inline widget, a decoration's widget or badge,
 | `svelteView` | _(from `/svelte`)_ A Svelte component as a view for any of these slots, as long as the props it declares are ones the slot passes: it's mounted into the target with the props live, so `update` re-renders only what reads a prop that changed |
 | `reactView`, `ReactViewOptions` | _(from `@voithos-labs/aragonite-react`)_ A React component as a view for any of these slots, with the slot's props as its props; `update` re-renders it, `destroy` unmounts its root, and `wrap` hands it your providers |
 | `vueView`, `VueViewOptions` | _(from `@voithos-labs/aragonite-vue`)_ A Vue component as a view for any of these slots, given the props it declares; `update` re-renders it, and `app` hands it your app's `provide`s and plugins |
-
-### Inline authoring
-
-_(pre-freeze / unstable)_ A `setup` plugin's registrars for syntax inside a paragraph, on their way out: a recognizer at a trigger character, asked in priority order (a **prefix handler** only where its multi-character prefix matches), drawn as an **atomic widget** with an editing policy. New syntax is a plugin value's `inline`, `mark` or `markerPair` instead ([The plugin unit](#the-plugin-unit), [Inline kinds](plugin-guide/inline-kinds.md#inline-kinds)).
-
-| Export | Role |
-| --- | --- |
-| `declarePluginInlineKind` | Create an inline kind, the one-level-down twin of `declarePluginKind` |
-| `declaredPluginInlineKind` | Recover a declared inline kind in another module |
-| `registerInlineSyntax` | Hook the inline scanner on one trigger character with your recognizer; a reserved trigger (one a built-in owns, like `[`) takes only a prefix handler, priced below `INLINE_PRIORITIES.builtin` |
-| `INLINE_PRIORITIES` | The inline priority order, lower asked first: `prefixOverride` (40) outranks a reserved trigger's built-in case, `builtin` (50) is where that case sits and the ceiling a reserved-trigger prefix stays under, `plugin` (100) is the bare-trigger default |
-| `InlineSyntaxRecognizer` | The recognizer contract: inspect the raw at the trigger, claim a span by returning a node, or decline with null |
-| `InlineSyntaxOptions` | The options bag: the multi-character `prefix`, the `priority`, `rewriteImage`, and `autoPair` |
-| `ImageSyntaxRewriter`, `ImageFields` | The `rewriteImage` contract, for a registration whose recognizer builds built-in image nodes and must write edits back in its own syntax, and the edited fields it receives |
-| `registerInlineWidgetKind` | Render an inline kind as a live atomic widget, drawn by the descriptor's `view` |
-| `PluginInlineKind`, `InlineNode` | The inline kind type, and the node your recognizer builds |
-| `InlineWidgetDescriptor` | The widget registration: the is-this-a-widget test, the `view` that draws it, the editing policy, and `frame` for a widget that stands as a box taller than its text, the way a picture does |
-| [`InlineWidgetComponentProps`](#inlinewidgetcomponentprops) | A widget view's props |
-| [`InlineWidgetEditingPolicy`, `InlineWidgetEditingContext`](#inlinewidgeteditingpolicy-inlinewidgeteditingcontext) | How the caret, a click and the delete keys treat your widget |
-
-#### `InlineWidgetComponentProps`
-
-```ts
-interface InlineWidgetComponentProps {
-	inline: InlineNode;
-	source: string;
-	getPresentationMode: () => PresentationMode;
-	getTheme: () => string;
-	getDocument: () => DocumentView | undefined;
-	getContentVersion: () => number;
-	navigateTo: (path: number[], offset?: number) => Promise<boolean>;
-	computeInlineContent: (node: NodeView) => InlineNode[];
-	isActivationClick: (click: ClickInput) => boolean;
-}
-```
-
-A widget view's props. First, `{ inline, source }`: typing that moves the widget sends a new `inline` through `update`, and a changed source mounts a new view. Then the live getters, all always passed, so there's no default to pick:
-
-- `getPresentationMode`, `getTheme`, `getDocument` and `getContentVersion`, for the mode, the theme, the document and the content version.
-- `navigateTo(path, offset?)`, to jump to another block, optionally at an offset in it. A container path with no offset lands at the start of its first line, and an offset into its bytes lands in the child holding that byte.
-- `computeInlineContent`, the editor's own inline parse.
-- `isActivationClick(e)`, whether a click is the widget's to act on.
-
-#### `InlineWidgetEditingPolicy`, `InlineWidgetEditingContext`
-
-```ts
-registerInlineWidgetKind(mention, {
-	isWidget: () => true,
-	view: mentionView,
-	editing: { revealSource: true, deleteGranularity: 'atomic', onEdge: 'step-over' }
-});
-```
-
-The policy, the descriptor's `editing` field. Every field is optional:
-
-- `revealSource`, to reveal the source on caret entry;
-- `revealContentSpan`, where the content sits inside the delimiters;
-- `revealOffsetAtPoint`, which offset a press on the rendered widget names, so a click puts the caret where it landed;
-- `deleteGranularity`, `'atomic'` or `'select-then-delete'`;
-- `onEdge`, the edge behavior: `'select'` or `'step-over'`;
-- `onSelectedKey`, a selected-key handler, which receives an `InlineWidgetEditingContext`;
-- `claimsActivationClick`, whether the widget goes somewhere on a click the way a link does.
 
 ### Commands and keybindings
 

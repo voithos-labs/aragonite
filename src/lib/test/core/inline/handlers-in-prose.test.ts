@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { InlineNode } from '#lib/core/nodes.js';
-import { registerInlineSyntax, type InlineSyntaxRecognizer } from '#lib/plugin.js';
+import {
+	registerInlineSyntax,
+	type InlineSyntaxRecognizer
+} from '#lib/core/inline/scan/plugin-syntax.js';
 import { parsed } from './scan/scan-test-helpers';
 
 // The label-less `{…}` form holds nothing the parse reads by itself (`{`, `}`, `=`), so only

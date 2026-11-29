@@ -9,9 +9,8 @@ import type { InlineNode } from './core/nodes';
 import type { NodeView } from './core/node-views';
 
 // ── Plugin unit (pre-freeze) ─────────────────────────────────────────────────
-// A spec with `contributes` makes a plugin value each editor reads for itself; a spec with
-// `setup` installs once per process, through the editor's `plugins` prop.
-export { definePlugin, isPluginInstalled } from './schema/plugin-install';
+// A spec with `contributes` makes a plugin value each editor reads for itself.
+export { definePluginUnit as definePlugin } from './schema/plugin-unit';
 export type {
 	BlockType,
 	Contribution,
@@ -105,63 +104,19 @@ export type {
 	TextDrawContext,
 	ViewportPoint
 } from './schema/drawing';
-export type { EditorPlugin, EditorPluginEntry } from './schema/plugin-install';
-// `setup(ctx)` registers `onEditor` callbacks that receive a per-instance `EditorContext`.
-export type { PluginSetupContext, OnEditorCallback, EditorContext } from './schema/plugin-install';
-// `EditorContext.insertMarkdown`'s options: at the caret, or as a block of its own.
-export type { InsertMarkdownOptions } from './editor-props';
-// `EditorContext.edit()`'s write, in the document's bytes, and what its commit came to.
+// `Editor.edit()`'s write, in the document's bytes, and what its commit came to.
 export type { Draft, DraftResult } from './schema/drafts';
 // The names every presentation-mode read reports, the `data-presentation` attribute included.
 export type { PresentationMode } from './presentation-mode';
 export type { ClickInput } from './activation-click';
-
-// ── Kind declaration ─────────────────────────────────────────────────────────
-export { declarePluginKind, declaredPluginKind } from './schema/plugin-kind';
-export type { PluginBlockKind, AnyBlockKind } from './core/nodes';
-
-// ── Inline authoring API (pre-freeze) ────────────────────────────────────────
-// Declare an inline kind, hook the scanner on a trigger character, register a live widget.
-export { declarePluginInlineKind, declaredPluginInlineKind } from './schema/plugin-kind';
-export type { PluginInlineKind, InlineNode, ImageFields, ImageSyntaxRewriter } from './core/nodes';
-export { registerInlineSyntax, INLINE_PRIORITIES } from './core/inline/scan/plugin-syntax';
-export type { InlineSyntaxRecognizer, InlineSyntaxOptions } from './core/inline/scan/plugin-syntax';
-export { registerInlineWidgetKind } from './core/inline/inline-widgets';
-export type {
-	InlineWidgetDescriptor,
-	InlineWidgetComponentProps,
-	InlineWidgetEditingPolicy,
-	InlineWidgetEditingContext
-} from './core/inline/inline-widgets';
 
 // ── Plugin views ─────────────────────────────────────────────────────────────
 // The one shape an inline widget, a decoration widget and a menu row take: fill the element the
 // editor hands over, take new props through `update`. `/svelte` makes one from a Svelte component.
 export type { PluginView, PluginViewHandle } from './plugin-view';
 
-// ── Block-kind descriptor registry ───────────────────────────────────────────
-// `BlockKindRegistration` is the shape you register, the view that draws the kind included. A pair
-// of fields that mean nothing together fails to compile, or throws where the types can't see it.
-export { registerBlockKind, augmentBlockKind } from './schema/block-kind-descriptor';
-export type {
-	BlockKindRegistration,
-	BlockKindAugmentation,
-	ContainerDescriptorGroup,
-	ContentStart,
-	MergeRole,
-	ContainerUnwrapRole,
-	WriteContext,
-	WriteRule
-} from './schema/block-kind-descriptor';
-// `HeightMetrics`, under the name `estimateHeight` reads it by.
-export type { HeightMetrics as HeightEstimateEnv } from './schema/height-estimates';
-// `rebuildRaw`'s optional second argument, the one child whose raw moved (ignoring it is correct);
-// a rebuild returns `{ rereads: true }` when its bytes must then be read whole.
-export type { ChildRawChange } from './schema/child-spans';
-
 // ── Block views ──────────────────────────────────────────────────────────────
-// What draws a kind, the registration's `view`: `svelteBlockView` on `/svelte` draws with a
-// component.
+// What draws a built-in kind.
 export type { BlockView } from './schema/block-view';
 // The editor's plain editable text block, for a kind drawn as plain text; `blockClass` lands on
 // its element.
@@ -306,10 +261,8 @@ export { walkBlocks, type WalkControl } from './core/paths';
 export { blockNodeAt } from './tree-operations/node-primitives';
 
 /**
- * Inline-parse a prose leaf with every installed plugin's syntax, for a pipeline with no editor
- * mounted. Inside an editor use `EditorContext.computeInlineContent`, which reads only the plugins
- * that editor lists and resolves the document's reference links. With no document here, a
- * reference link reads as its bracketed text.
+ * Inline-parse a prose leaf with the editor's own syntax, for a pipeline with no editor mounted.
+ * With no document here, a reference link reads as its bracketed text.
  */
 export function computeInlineContent(node: NodeView): InlineNode[] {
 	return parseLeafInline(node, undefined, defaultGrammarView);
@@ -372,7 +325,6 @@ export type { BlockRewrite, PasteRewrite } from './schema/paste-rewrite';
 
 // ── Decorations (pre-freeze) ─────────────────────────────────────────────────
 // View-only annotations layered over the rendered document, never part of the CST.
-// Sources register per-instance through `editor.decorations` (the onEditor context).
 export type {
 	Decoration,
 	MarkDecoration,
@@ -396,7 +348,7 @@ export type { Selection, SelectionInput } from './schema/selection-read';
 export type { OperationKind } from './schema/operations';
 
 // ── Inline menus (pre-freeze) ────────────────────────────────────────────────
-// Lists opened under the caret by a typed trigger, reached through `editor.inlineMenus`.
+// Lists opened under the caret by a typed trigger.
 export type {
 	InlineMenuRegistry,
 	InlineMenuOpenOptions,
@@ -414,7 +366,7 @@ export type { InsertRow } from './schema/insert-catalogue';
 export type { MenuIconName } from './menu-icons';
 
 // ── Rects (pre-freeze) ───────────────────────────────────────────────────────
-// Viewport-space geometry over the rendered document, reached through `editor.rects`.
+// Viewport-space geometry over the rendered document.
 export type { EditorRects } from './editor-rects';
 
 // ── Caret geometry (pre-freeze) ──────────────────────────────────────────────

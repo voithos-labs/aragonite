@@ -4,9 +4,9 @@ import {
 	getPluginMetadata,
 	setPluginMetadata,
 	OPENER_PRIORITIES,
-	type AnyBlockKind,
 	type CstNode
 } from '#lib/plugin.js';
+import type { AnyBlockKind } from '#lib/core/nodes.js';
 import {
 	checkTerminatorCollision,
 	type ContainerConformanceProfile

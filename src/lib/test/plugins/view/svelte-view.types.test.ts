@@ -7,11 +7,13 @@ import type { Component } from 'svelte';
 import type {
 	DecorationWidgetSpec,
 	InlineMenuSource,
-	InlineWidgetDescriptor,
-	InlineWidgetComponentProps,
 	InlineMenuRowProps,
 	Decoration
 } from '#lib/plugin.js';
+import type {
+	InlineWidgetDescriptor,
+	InlineWidgetComponentProps
+} from '#lib/core/inline/inline-widgets.js';
 import { svelteView } from '#lib/svelte.js';
 
 const sourceOnly = null as unknown as Component<{ source: string }>;

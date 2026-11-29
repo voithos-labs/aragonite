@@ -2,7 +2,7 @@
 // implementation of it.
 import { describe, it, expect } from 'vitest';
 import { parseInline, type InlineNode } from '#lib';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 
 // ── Coverage assertions ─────────────────────────────────────────────────────
 // Each check runs as plain code and calls `expect` only where it fails: on a flood of tens of
@@ -239,7 +239,7 @@ export function parsed(...args: Parameters<typeof parseInline>): InlineNode[] {
  * measured against. Resets first, so a caller can register after taking it.
  */
 export function scanClean(raw: string, end = raw.length): InlineNode[] {
-	resetPluginPlatformForTests();
+	__resetSchemaRegistriesForTests();
 	return parsed(raw, 0, end);
 }
 

@@ -4,16 +4,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { InlineNode } from '#lib';
 import {
-	INLINE_PRIORITIES,
 	inline,
 	type ViewportPoint,
-	registerInlineSyntax,
 	type ImagePiece,
 	type Inline,
 	type InlineSpec,
 	type LinkPiece,
 	type PluginError
 } from '#lib/plugin.js';
+import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
 import { readInline } from '#lib/core/inline/scan/index.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { installOwnSyntax } from '#lib/schema/own-syntax.js';

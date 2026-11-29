@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { parseInline } from '#lib';
 import fc from 'fast-check';
-import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/plugin.js';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
+import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { arbInlineSource } from '../../invariants/arbitraries/inline';
 import { freshOrFixedSeed } from '../../invariants/arbitraries/property-seed';
 
@@ -32,7 +32,7 @@ describe('inline priority order: all-decline recognizers leave parseInline byte-
 	it('bare-`:`, `[^`-prefix and `![[`-prefix decliners never perturb the scan output', () => {
 		fc.assert(
 			fc.property(arbLadderSource, (source) => {
-				resetPluginPlatformForTests();
+				__resetSchemaRegistriesForTests();
 				const clean = parseInline(source, 0, source.length);
 				registerInlineSyntax(':', () => null);
 				registerInlineSyntax('[', () => null, {

@@ -2,8 +2,9 @@
 // A plugin author's suite, written against the published testing API: reset in `beforeEach`,
 // re-install in each case, and every case sees exactly one install's registrations.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
-import { definePlugin, registerInlineWidgetKind } from '#lib/plugin.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
+import { definePlugin } from '#lib/schema/plugin-install.js';
+import { registerInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
 import { installPlugins } from '#lib/schema/plugin-install.js';
 import { completeTypedLine, registerBlockCompleter } from '#lib/schema/block-completions.js';
 import { isInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
@@ -22,8 +23,8 @@ function installCompleter(to: string): void {
 
 const completed = () => completeTypedLine('probe', defaultGrammarView)?.lines;
 
-describe('resetPluginPlatformForTests between cases', () => {
-	beforeEach(() => resetPluginPlatformForTests());
+describe('__resetSchemaRegistriesForTests between cases', () => {
+	beforeEach(() => __resetSchemaRegistriesForTests());
 
 	it('case 1 completes through its own completer', () => {
 		installCompleter('one');
@@ -66,10 +67,10 @@ describe('a plugin’s entry for a built-in kind', () => {
 			const install = () =>
 				installPlugins([definePlugin({ name: 'fills-a-slot', setup: route.register })]);
 			install();
-			resetPluginPlatformForTests();
+			__resetSchemaRegistriesForTests();
 			expect(route.isRegistered()).toBe(false);
 			expect(install).not.toThrow();
-			resetPluginPlatformForTests();
+			__resetSchemaRegistriesForTests();
 		}
 	);
 });

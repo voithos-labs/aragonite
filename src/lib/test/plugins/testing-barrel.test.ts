@@ -6,22 +6,18 @@ import {
 	configureEditorEnv,
 	headless,
 	resetEditorEnv,
-	resetPluginPlatformForTests,
 	rewritePaste,
 	tabOrder
 } from '#lib/testing.js';
-import {
-	declarePluginKind,
-	declarePluginInlineKind,
-	registerBlockKind,
-	registerInlineSyntax,
-	registerInlineWidgetKind,
-	definePlugin,
-	isPluginInstalled,
-	textBlockView,
-	type PluginBlockKind,
-	type PluginInlineKind
-} from '#lib/plugin.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
+import { textBlockView } from '#lib/plugin.js';
+import { definePlugin } from '#lib/schema/plugin-install.js';
+import { declarePluginKind, declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
+import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
+import { registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
+import { registerInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
+import { isPluginInstalled } from '#lib/schema/plugin-install.js';
+import type { PluginBlockKind, PluginInlineKind } from '#lib/core/nodes.js';
 import { installPlugins, onEditorCallbacks } from '#lib/schema/plugin-install.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { isInlineWidget } from '#lib/core/inline/inline-widgets.js';
@@ -30,9 +26,9 @@ import { isBlockKindRegistered } from '#lib/schema/block-kind-descriptor.js';
 import { declaredPluginKind, isInlineKindDeclared } from '#lib/schema/plugin-kind.js';
 import { collectFiles, importSpecifiers, readSource } from '../invariants/lint/scan-source';
 
-// ── One probe per public registration ────────────────────────────────────────
-// Each check registers through an exported register or declare function and reports whether it
-// survives; the list is held to the barrel's exports, and a reset that misses one reds.
+// ── The test reset ───────────────────────────────────────────────────────────
+// Each probe registers through one of the process-wide registries and reports whether it survives
+// the reset every unit test starts from; a reset that misses one reds. No plugin reaches them.
 
 let block: PluginBlockKind;
 let inline: PluginInlineKind;
@@ -85,18 +81,15 @@ const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
 /** Every `register*` and `declare*` value the plugin barrel exports. */
 function publicRegistrations(): string[] {
 	const { code } = readSource('src/lib/plugin.ts');
-	const names = [
-		...[...code.matchAll(/export\s*\{([^}]*)\}\s*from/g)].flatMap((m) =>
-			m[1].split(',').map((spec) =>
-				spec
-					.trim()
-					.split(/\s+as\s+/)
-					.pop()!
-			)
-		),
-		...[...code.matchAll(/export\s+function\s+(\w+)/g)].map((m) => m[1])
-	];
-	return names.filter((name) => /^(register|declare)[A-Z]/.test(name)).sort();
+	const names = [...code.matchAll(/export\s*\{([^}]*)\}\s*from/g)].flatMap((m) =>
+		m[1].split(',').map((spec) =>
+			spec
+				.trim()
+				.split(/\s+as\s+/)
+				.pop()!
+		)
+	);
+	return names.filter((name) => /^(register|declare)[A-Z]/.test(name));
 }
 
 function installProbePlugin(): void {
@@ -104,9 +97,9 @@ function installProbePlugin(): void {
 	installPlugins([definePlugin({ name: 'probeplugin', setup: (ctx) => ctx.onEditor(() => {}) })]);
 }
 
-describe('resetPluginPlatformForTests aggregate', () => {
-	it('probes every registration the plugin barrel exports', () => {
-		expect(PROBES.map((p) => p.entry).sort()).toEqual(publicRegistrations());
+describe('the test reset', () => {
+	it('leaves a plugin no registration to make: the plugin barrel exports none', () => {
+		expect(publicRegistrations()).toEqual([]);
 	});
 
 	it('clears every public registration so a re-install never throws a dup', () => {
@@ -116,24 +109,14 @@ describe('resetPluginPlatformForTests aggregate', () => {
 		expect(isPluginInstalled('probeplugin')).toBe(true);
 		expect(onEditorCallbacks('probeplugin')).toHaveLength(1);
 
-		resetPluginPlatformForTests();
+		__resetSchemaRegistriesForTests();
 
 		expect(still()).toEqual([]);
 		expect(isPluginInstalled('probeplugin')).toBe(false);
 		expect(onEditorCallbacks('probeplugin')).toHaveLength(0);
 
-		// The duplicate-registration throw is exactly what a third-party suite hits without
-		// the supported reset; re-running the whole setup must be clean.
+		// Re-registering after the reset must not meet the duplicate throw.
 		expect(() => installProbePlugin()).not.toThrow();
-	});
-
-	it('throws when called outside a detected test environment', () => {
-		configureEditorEnv({ isTest: false });
-		try {
-			expect(() => resetPluginPlatformForTests()).toThrow(/test-only/);
-		} finally {
-			resetEditorEnv();
-		}
 	});
 });
 
@@ -188,9 +171,6 @@ const STAYS = [
 	'rewritePaste'
 ];
 
-/** What leaves: the reset of `setup` plugins' registries. */
-const LEAVES = ['resetPluginPlatformForTests'];
-
 /** Every name `code` exports, by a list or a declaration. */
 function exportedNames(code: string): string[] {
 	const listed = [...code.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)].flatMap(([, body]) =>
@@ -205,15 +185,13 @@ function exportedNames(code: string): string[] {
 	return [...listed, ...declared.map(([, name]) => name)].filter((name) => name !== '');
 }
 
-describe('@voithos-labs/aragonite/testing names that leave with setup plugins', () => {
+describe('@voithos-labs/aragonite/testing names', () => {
 	const names = exportedNames(readSource('src/lib/testing.ts').code);
 
 	it('gain no member: a new name stays, or the entry does not take it', () => {
-		const reason =
-			'a name for plugin values joins STAYS; nothing new is built for `setup` plugins, and a ' +
-			'name that left the entry leaves its list';
-		const unlisted = names.filter((name) => !STAYS.includes(name) && !LEAVES.includes(name));
-		const gone = [...STAYS, ...LEAVES].filter((name) => !names.includes(name));
+		const reason = 'a new name joins STAYS, and a name that left the entry leaves it';
+		const unlisted = names.filter((name) => !STAYS.includes(name));
+		const gone = STAYS.filter((name) => !names.includes(name));
 		expect({ unlisted, gone }, reason).toEqual({ unlisted: [], gone: [] });
 	});
 

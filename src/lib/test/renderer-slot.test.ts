@@ -11,7 +11,7 @@ import {
 	renderSourceFallback,
 	type RenderContext
 } from '#lib/plugin.js';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 
 const DARK: RenderContext = { theme: 'dark' };
 const LIGHT: RenderContext = { theme: 'light' };
@@ -144,7 +144,7 @@ describe('createRendererSlot', () => {
 		slot.set(() => 'drawn');
 		expect(slot.render('x', DARK)).toBe('drawn');
 
-		resetPluginPlatformForTests();
+		__resetSchemaRegistriesForTests();
 		expect(slot.configured).toBe(false);
 		expect(slot.render('x', DARK)).toBe('missing:x');
 	});
@@ -194,7 +194,7 @@ describe('createAsyncRendererSlot', () => {
 
 		slot.set(async () => 'drawn');
 		expect(slot.configured).toBe(true);
-		resetPluginPlatformForTests();
+		__resetSchemaRegistriesForTests();
 		expect(slot.configured).toBe(false);
 		expect(await slot.render('x', DARK)).toBe('missing:x');
 	});

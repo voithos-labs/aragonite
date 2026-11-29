@@ -228,7 +228,7 @@ _Freeze litmus._ The unit's frozen shape must leave additive room for (a) the pe
 
 ### Registration base (frozen)
 
-The frozen layer is kind declaration (with `declaredPluginKind`, which gets a declared kind's brand, its typed name, back in another module without a cast), kind registration (the descriptor, its view and its opener in one call, the view made by `textBlockView`), and typed per-node plugin metadata. The calls are listed in `docs/guide/plugin-api.md` § Kind declaration, § Block views and § Node access and metadata.
+Kind declaration and kind registration have left the plugin entry: a plugin value's makers declare and register its block types. What stays of the base is typed per-node plugin metadata, listed in `docs/guide/plugin-api.md` § Node access and metadata.
 
 Frozen here means the model: which calls exist, that they register once and conflict on a duplicate, and what a kind is. The shapes those calls take still follow the pre-freeze rule, and freeze with the authoring surface at the release cut.
 
@@ -669,7 +669,7 @@ Persistent version history (post-v1 app-infra) needs `EditInfo` to distinguish a
 ### Explicitly excluded
 
 - **Nested-editor interiors**, a second editor state serialized as a blob. A blob can't round-trip through the CST, and that ends the conversation.
-- **Inline-parser _stage_ hook.** A hook that inserts a plugin stage into the inline parse _pipeline_, a different thing from `registerInlineSyntax` ([Inline authoring](#inline-authoring)). Widget-ness is a render-plus-model decision, not a parse-pipeline one, so no built-in validates a stage hook. Its real consumer is the post-1.0 inline-syntax work.
+- **Inline-parser _stage_ hook.** A hook that inserts a plugin stage into the inline parse _pipeline_, a different thing from a plugin value's `inline()` claim. Widget-ness is a render-plus-model decision, not a parse-pipeline one, so no built-in validates a stage hook. Its real consumer is the post-1.0 inline-syntax work.
 - **Runtime unregister / replace**, and with it registry-level replacement of a built-in kind's component or descriptor. Plugin System II. Registries are process-global, so an override would be global and last-writer-wins, the collision problem every surveyed ecosystem has already hit. The supported replacement path is **grammar-level**: a plugin kind claims the syntax ahead of the built-in in the opener priority order and proves it answers every system by enrolling in the conformance suite.
 - **GitHub's repo-context sugar**: issue and PR refs (`#123`), `@`-mentions, cross-repo `user/repo#123`. It resolves against a repo or vault the editor doesn't own, so it belongs to the consumer rather than to the library.
 - **Plugin-local state** (ProseMirror `StateField`/`PluginKey`, TipTap `addStorage`). The omission is a decision, not a gap. State belonging to a node goes _on_ the node, where it undoes, redoes, and, if it feeds `rebuildRaw`, round-trips. The rest of the need disappears: a state field elsewhere mostly holds a decoration set and maps it forward through edits, because positions there are integers into a flat sequence. Positions here are `(path, offset)` into a tree re-derived every edit, so a decoration source is a pure `doc → Decoration[]`. A plugin wanting state keeps its own `Map` keyed on the editor id; the platform stores nothing.

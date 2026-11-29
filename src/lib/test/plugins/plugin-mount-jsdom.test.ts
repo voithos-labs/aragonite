@@ -6,15 +6,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import type { EditorInstance } from '#lib';
 import { Editor } from '#lib/svelte.js';
-import {
-	declarePluginKind,
-	definePlugin,
-	registerBlockKind,
-	textBlockView,
-	OPENER_PRIORITIES,
-	type EditorPlugin,
-	type ParsedLine
-} from '#lib/plugin.js';
+import { textBlockView, OPENER_PRIORITIES, type ParsedLine } from '#lib/plugin.js';
+import { definePlugin } from '#lib/schema/plugin-install.js';
+import { declarePluginKind } from '#lib/schema/plugin-kind.js';
+import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
+import type { EditorPlugin } from '#lib/schema/plugin-install.js';
 import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import { headless } from '#lib/testing.js';
 import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';

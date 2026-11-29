@@ -1,7 +1,8 @@
 // Miss-analysis: the convergence compare read a hand-kept list of built-in metadata fields, and
 // every test drove a built-in kind, so none asked whether a plugin kind's metadata was compared.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { parse, setPluginMetadata, type CstNode, type PluginBlockKind } from '#lib/plugin.js';
+import { parse, setPluginMetadata, type CstNode } from '#lib/plugin.js';
+import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { assertParseConverged } from '#lib/testing/parse-convergence.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';

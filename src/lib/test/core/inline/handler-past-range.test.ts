@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { InlineNode } from '../../../core/nodes';
-import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/plugin.js';
+import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
 import { parsed } from './scan/scan-test-helpers';
 
 const RAW = '@tag@ trailing';

@@ -3,7 +3,7 @@
 // that accepted a handler which can never fire passed every test reaching the published entries.
 import { describe, expect, it } from 'vitest';
 import { parseInline, type InlineNode } from '#lib';
-import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/plugin.js';
+import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
 
 const claimOne = (kind: string) => (_raw: string, pos: number) => ({
 	kind: kind as InlineNode['kind'],

@@ -23,7 +23,7 @@ This is gonna be a long one, so here are the sections:
 | [Events](#events) | The eight channels an editor reports on, and what each one carries |
 | [Presentation modes](#presentation-modes) | One document shown five ways, from raw Markdown to fully rendered |
 | [Images and links](#images-and-links) | Rewriting URLs, importing pasted images, and which URLs the editor refuses to load |
-| [Plugins](#plugins) | Installing plugins, why the whole app should share one set, and the twelve that ship in the box |
+| [Plugins](#plugins) | Listing plugins per editor, and the twelve that ship in the box |
 | [Theming](#theming) | The CSS variables the editor reads, and three ways to restyle it |
 | [Keyboard shortcuts](#keyboard-shortcuts) | Every shortcut, how to rebind or disable one, and which keys the editor swallows |
 | [Embedding in a host layout](#embedding-in-a-host-layout) | Letting your page scroll the editor, and putting your own content above the document |
@@ -40,7 +40,7 @@ flowchart LR
   app[your app] -- "source" --> parse[parse]
   parse --> blocks[editable blocks]
   blocks -- "doc.text" --> app
-  blocks -- "getEvents()" --> app
+  blocks -- "on()" --> app
 ```
 
 When you want the document on disk, read `doc.text` and write it.
@@ -65,7 +65,7 @@ A few things in the above example snippet are decently important; you might want
 2. **`bind:this` is how you talk to a mounted editor.** For example, you might want to read `doc` and `selection`, or write with `select()` and `run()`. [The instance surface](#the-instance-surface) covers all of it.
 3. **`theme` should match your page.** The editor paints no background of its own. Its text takes your page's color, and everything it does paint (menus, the find bar, toolbars, code block fills) uses `theme`'s colors. A fresh app's page is white, hence `light`; on a dark page write `dark`, or nothing, dark being the default. Want the built-in colors and font around the editor too? Wrap it in a `div` with the `aragonite-editor-theme` class and the same `data-editor-theme`, which hands them to the editor's text and to anything of yours inside it. [Theming](#theming) has how to customize the rest.
 
-Two more that aren't in the snippet but bite early: plugins install once, app-wide, but each editor only runs the ones its own `plugins` prop lists ([Plugins](#plugins)); and `editor.__test.*` is internal and will move, so don't build on it.
+Two more that aren't in the snippet but bite early: each editor runs only the plugins its own `plugins` prop lists ([Plugins](#plugins)); and `editor.__test.*` is internal and will move, so don't build on it.
 
 One more if you're upgrading: code blocks paint plain until an editor lists the highlight package. 0.11.5 highlighted them out of the box, so run `npm install @voithos-labs/aragonite-highlight highlight.js` and add `highlight({ renderer: highlightJs() })` to `plugins` to keep them colored ([Bundled plugins](#bundled-plugins)). That highlights the same 24 languages 0.11.5 did, under the same spellings, and the picker lists the same rows. A math block's source under latex shows plain without it too. And `latexPlugin(options)` is `latex(options)` now: the math kinds are `latex/math` and `latex/block` (one type for both fences), the insert row is `latex/block`, and `MATH_INLINE`, `MATH_BLOCK` and `MATH_FENCE` are gone.
 
@@ -221,7 +221,7 @@ const editor = createEditor(document.querySelector<HTMLElement>('#note')!, {
 	header: title
 });
 
-editor.getEvents().on('edit', () => save(editor.getSource()));
+editor.on('edit', ({ doc }) => save(doc.text));
 editor.update({ theme: 'dark' });
 editor.destroy();
 ```
@@ -240,7 +240,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Mode`, `Events`, `EditInfo`, `Change`, `EditorError`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode` and `on` hand back, every position in document bytes |
 | **Prop shapes** | `SyntaxOptions`, `PresentationMode`, `LinkClick`, `PlaceholderBlock`, `KeybindingOverride`, `CommandId`, `InsertMarkdownOptions` | What the `syntax`, `presentationMode`, `linkClick`, `placeholder` and `keybindings` props take, and `insertMarkdown()`'s second argument |
 | **Host hooks** | `ResolveImageUrl`, `ResolveLinkUrl`, `ImageLoadPolicy`, `PastedImage`, `PasteImageHook`, `CodeRunRequest`, `RunCodeHook`, `CodeMenuItem`, `CodeMenuItemsHook` | The URL and image props, the image-import hook, and the code-block hooks |
-| **Plugins** | `installPlugins`, `EditorPlugin`, `EditorPluginEntry` | A parse-only pipeline with no editor mounted; the unit a plugin exports, and one `plugins` entry (a bare unit, or `{ plugin, options }`) |
+| **Plugins** | `PluginsProp`, `PluginError` | What the `plugins` prop and `use` take, and what a plugin's failure reports |
 | **Commands** | `TOOLBAR_COMMANDS` | The command ids a formatting toolbar runs through `run()` |
 | **Search** | `SearchState`, `SearchOptions`, `Match` | The find/replace controller `getSearch()` returns, its options, and one hit |
 | **Plugin views** | `PluginView`, `PluginViewHandle` | The shape a painted widget and a menu row draw with (a function that fills an element the editor makes); `/svelte`'s `svelteView()` makes one from a component |
@@ -258,7 +258,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | `presentationMode` | How the document presents, from raw source to fully rendered: `'source'` (default), `'reading'`, `'preview-block'`, `'preview-inline'`, or `'live'` (see [Presentation modes](#presentation-modes)) |
 | `linkClick` | Which click follows a link in live mode: `'modifier'` (default) is Ctrl/Cmd-click, so a plain click puts the caret in it; `'plain'` is any click, like a web page, and you edit it with the arrow keys, `Mod+K` or "Edit link". Reading mode follows any click either way, and source and preview modes, which show a link's syntax, keep Ctrl/Cmd. Plugin widgets that go somewhere (a footnote reference, say) follow the same click |
 | `caret` | Who draws the caret: `'auto'` (default) on a fine pointer, not a touch screen; `'drawn'` on any pointer; `'native'` keeps the browser's plain caret, which can't show bold or italic before you type. Beside an inline widget, between blocks with no text to type into, or at a code chip's edge, the browser can't, so the editor does. Forced colors keep the browser's everywhere. Selection, IME and screen readers stay the browser's |
-| `plugins` | Plugin units installed once at mount, in array order, before the first parse; the array is also the set this editor activates (see [Plugins](#plugins)) |
+| `plugins` | The plugin values this editor runs, read at mount; `use(list)` changes them later (see [Plugins](#plugins)) |
 | `onError` | Called with each error a plugin throws installing, reading its options, setting up or in a listener, including the ones raised while the editor mounts, which an `error` listener added in your `onMount` is too late for (see [Events](#events)) |
 | `syntax` | Switch a GFM syntax off for this editor: `{ indentedCode: false, setextHeading: false }` (see [Switching a syntax off](#switching-a-syntax-off)) |
 | `keybindings` | Rebind or disable the editor's shortcuts, per instance (see [Rebinding chords](#rebinding-chords)) |
@@ -359,7 +359,6 @@ You set the editor up with props when it mounts. After that you talk to it throu
 | `selection` | The same selection in document bytes, the positions a plugin's own functions take (see `Selection` in the [plugin API](plugin-api.md#events)) |
 | `getBlockKindAt(path)` | What kind of block sits at a path, or `null` |
 | `canRunCommand(id)` / `isCommandActive(id)` | Whether a toolbar button should be enabled, and whether it should paint pressed (see [Toolbar commands](#toolbar-commands)) |
-| `getEvents()` | The subscription surface (see [Events](#events)) |
 | `on(event, listen)` | Listens the way a plugin does, in document bytes: `edit` hands you the `doc` after the write and its `changes`, and a replaced document is `load`. Returns the function that stops it (see `Events` in the [plugin API](plugin-api.md#events)) |
 | `getSearch()` | The find/replace controller (see [Driving search yourself](#driving-search-yourself)) |
 | `view` | Where things are on screen, in document bytes (see [Screen geometry](#screen-geometry)) |
@@ -577,56 +576,29 @@ Ask both questions on the same `selectionChange` (it's cheap). [The selection to
 
 ## Events
 
-Subscribe through `editor.getEvents()`. `on(name, handler)` returns the function that unsubscribes.
+Listen with `editor.on(name, listen)`, which returns the function that stops listening. Every position in a payload is in document bytes.
 
 ```ts
-const events = editor.getEvents();
-const off = events.on('edit', (e) => console.log(e.op, e.path));
+const off = editor.on('edit', ({ op, doc }) => console.log(op, doc.text.length));
 // later
 off();
 ```
 
-Eight channels:
+| Channel | Fires | Payload |
+| --- | --- | --- |
+| `edit` | After every applied edit: a structural operation, a keystroke (each one, as it's written), an undo or redo | `EditInfo`: `op`, its `detail`, the `doc` after the write and its `changes` |
+| `selection` | Whenever the selection changes | `{ selection }`, a `Selection` or `null` |
+| `focus` | As focus comes into the editor, and once it has left (a move between blocks is neither) | `true` or `false` |
+| `load` | A whole document replaced the last: a `source` write or `load()`. No `edit` fires for it | `{ doc, generation }` |
+| `mode` | After a `presentationMode` change | the `Mode` |
+| `theme` | After a `theme` change | the theme name |
+| `menu` | `true` when an editor-owned menu or popover opens and `false` when the last one closes; hide selection chrome meanwhile | `true` or `false` |
+| `search` | When what the find bar shows changes; read `getSearch()` | none |
+| `error` | On a failure the editor contained rather than threw | `EditorError` |
 
-| Channel | Fires |
-| --- | --- |
-| `edit` | After every applied edit: a structural operation, a keystroke (each one, as it's written), an undo or redo |
-| `selectionChange` | Whenever the selection changes; the payload is the snapshot, or `null` |
-| `error` | On a failure the editor contained rather than threw |
-| `presentationModeChange` | After a `presentationMode` prop change; the payload is the effective mode (never at mount) |
-| `themeChange` | After a `theme` prop change; the payload is the theme name (never at mount) |
-| `sourceSwap` | After a `source` prop write replaces the whole document (a write of the text the editor already holds replaces nothing); the payload is `{ generation }` (never at mount, and never on `edit`) |
-| `menuChange` | `true` when an editor-owned menu or popover opens and `false` when the last one closes (not the selection toolbar's own flyout, nor a view a plugin draws); hide selection chrome meanwhile. A mode change or a `source` swap closes them all. |
-| `searchChange` | When what the find bar shows changes: open or closed, the query, the options, the current match, the match count, the error or a replace's count. No payload; read `getSearch()`. Once per change; a regex search or a replace fires when it's done |
+Events fire synchronously from wherever they happen. **An `edit` or `selection` listener may edit the document**: both fire once the write has landed. A write started while another is still being written is refused: nothing lands and `error` hears it.
 
-Events fire synchronously from wherever they happen. **An `edit` or `selectionChange` handler may edit the document**: both fire once the write has landed. A write started while another is still being written is refused: nothing lands and `error` hears it.
-
-What each channel hands you:
-
-**`edit`** carries an `EditEvent`, `{ op, path, detail?, timestamp }`, discriminated by `op`. The per-operation `detail` shapes live in the source types and grow as operations are added.
-
-```ts
-events.on('edit', (e) => e);
-// { op: 'input', path: [2], timestamp: 1788390000412 }
-// { op: 'split', path: [2], detail: { at: 14 }, timestamp: 1788390001033 }
-// { op: 'delete', path: [1], detail: { crossBlock: true }, timestamp: 1788390004120 }
-```
-
-A keystroke fires its `input` as it's written, one per key, with no `detail` (read the block if you need its text). A key that changes its block's kind (the space that makes `#` a heading, say) fires `updateContent` instead of `input`. So does a key typed over a selection spanning blocks: one `updateContent` with `detail.crossBlock`, naming the top-level block the text landed in. Undo still groups a burst of typing into one step, but `edit` doesn't wait for the burst to end. So if you save on `edit`, that's a save per keystroke: debounce your own, say a second after the last `edit`.
-
-`path` always walks from the document root to the block operated on, nested blocks and typing included. One event names one path even when the write spanned several blocks; a `delete`, `updateContent`, `tableDeleteRow` or `tableDeleteColumn` that did carries `detail.crossBlock: true`, and a host that reconciles incrementally should re-read the whole affected range on those rather than just `path`.
-
-**`selectionChange`** carries the same snapshot [`getSelection()`](#reading-the-document-and-the-selection) returns, or `null` when the editor holds no selection: nothing is focused, or a delete has just taken a selection and its caret is about to land (the next event carries it). In reading mode, which has no caret, a click or a jump reports `null` too.
-
-```ts
-events.on('selectionChange', (sel) => sel);
-// { anchor: { path: [0], offset: 3 }, focus: { path: [0], offset: 3 } }
-// null    (no selection: focus left, or a delete's caret is about to land)
-```
-
-Read the value the channel settles on rather than counting emissions. Most changes emit once, but a caret landing between two blocks emits a short burst, and its last value is `null` (a caret between blocks has no selection to report). Focus leaving the editor reads `null` too, so a button greyed off this channel can't go stale when the user clicks out.
-
-If your handler cares which block the caret just arrived in: a caret the editor puts down itself (the paragraph an Enter creates, the block a merge or an arrow leaves you in) and a click are both announced right away, before anything can be typed there. Other moves, mostly within one block, arrive a task later, from the browser's own `selectionchange`; what's late there is the new offset, never a new block.
+A keystroke fires its `edit` as it's written, one per key. Undo still groups a burst of typing into one step, but `edit` doesn't wait for the burst to end. So if you save on `edit`, that's a save per keystroke: debounce your own, say a second after the last `edit`.
 
 **`error`** carries an `EditorError`, `{ origin, error, context? }`.
 
@@ -650,9 +622,7 @@ events.on('error', (err) => err);
 
 A plugin error raised while the editor mounts fires before a Svelte parent's `onMount` runs (the editor mounts first), so a listener added there misses it. Pass `onError` to hear those.
 
-**`presentationModeChange`** and **`themeChange`** carry bare values (`'reading'`, `'light'`), not envelopes, and never fire at mount. Only plugin content that paints its own colors needs `themeChange`; anything styled through the tokens rethemes itself through the CSS cascade.
-
-**`sourceSwap`** carries `{ generation }`, how many times a `source` write has replaced the document since mount (the first swap is 1). It fires once the new document is in place, so a handler reading `getSource()` sees it. Since a swap fires nothing on `edit`, a host that marks a document dirty on `edit` never hears its own `source` write echoed back.
+**`mode`** and **`theme`** carry bare values (`'reading'`, `'light'`), not envelopes, and never fire at mount. Only plugin content that paints its own colors needs `theme`; anything styled through the tokens rethemes itself through the CSS cascade.
 
 ## Presentation modes
 
@@ -792,24 +762,7 @@ Plugins teach the editor new block and inline kinds. Writing one is the [plugin 
 <Editor {source} {plugins} />
 ```
 
-Plugins install once at mount, in array order, before the first parse. Build the array once, in a shared module, and pass that same array to every `<Editor>` in your app (why is under "one plugin set per app" below). An inline array in the markup builds fresh plugin units for every editor that mounts, and each one after the first is a different unit under a name that's already installed: harmless, but a dev-build warning every time.
-
-**Installation is process-global.** The grammar (the kinds, their components, their parsing rules, their commands) is one shared set per JavaScript context, the way `customElements` is, so registering the same kind twice is a conflict rather than a per-instance override. Everything else (selection, undo history, caches) is per editor, so mounting several on one page is fine. What that means for you:
-
-- **Passing the same plugin to two editors registers it once.** Per-instance configuration still works: an entry may be `{ plugin, options }` instead of a bare plugin, and each editor gets its own `options` even though the registration is shared (the split-pane case). Reach for this over the plugin's own factory argument for anything two editors would vary, because a factory argument only takes effect on the first install. An entry doesn't have to spell out everything, either: each field it names replaces the plugin's default for that field (a list included), and the rest keep their defaults.
-- **The prop is the enablement set.** Registration is shared, but an editor only runs the plugins it lists, so leaving one out of an editor's array switches it off there, syntax included: its blocks read as the plain Markdown they are. An editor mounted with no `plugins` prop (or an empty array) is the exception: it activates everything installed in the process.
-- **A later editor may mount carrying a plugin an earlier one never had.** The late install is legal and serves the new editor's own parse; an editor that already parsed doesn't re-parse against the newer grammar, and a dev-build warning names the late registration.
-- **For a `parse()` pipeline with no `<Editor>` mounted**, call `installPlugins(plugins)` from the package to make the grammar live. A plugin value (`toc`, `emoji`, `highlight`) doesn't install that way: `grammar(values).parse(text)`, from `/plugin`, reads text as an editor running those values would. It takes plugin values only, and it doesn't see what `installPlugins` installed.
-
-**One plugin set per app, not per route.** Installation is first-wins per plugin name: once a plugin is installed, a later set's own definition of it (its factory options included) is ignored with a dev-build warning (a plugin new to the process still installs late, as above). Under SSR, that turns per-route sets into a hydration hazard:
-
-1. The server process outlives a request, so whichever route it happened to render first decided the server's grammar.
-2. Each browser load starts fresh, so the client decides its grammar from the route it actually loaded.
-3. When the two disagree, the server-rendered block and the hydrating one resolve to different kinds, and the block fails at its error boundary.
-
-One shared set removes the disagreement by construction, which is a lot cheaper than debugging a hydration mismatch that only shows up on one route.
-
-The same rule covers [directive](directives.md) names. A plugin that claims an already-claimed `:::name` wins or loses by which setup ran first in the process, which under SSR is route order again, so a pre-claim behaves predictably only when one set installs everywhere. If a route really does need its plugins configured differently, use per-instance options (`{ plugin, options }` in the array), not a different set.
+Each editor reads the plugins its own array lists, at mount, and again when you call `use(list)`. Nothing a plugin adds is shared between editors, so two editors on one page can list different plugins, or the same plugin with different options: call it with them, `toc({ maxDepth: 3 })`. A plugin an editor leaves out does nothing there, and its syntax reads as the plain Markdown it is. With no editor mounted, `grammar(plugins).parse(text)` from `/plugin` reads text as an editor listing those plugins would.
 
 ### Bundled plugins
 

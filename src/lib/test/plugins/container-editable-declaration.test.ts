@@ -4,7 +4,7 @@
 // Miss-analysis: no fixture declared `editable: false`, so no test told it from a hardcoded value.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { flushSync } from 'svelte';
-import { declaredPluginKind } from '#lib/plugin.js';
+import { declaredPluginKind } from '#lib/schema/plugin-kind.js';
 import { headless } from '#lib/testing.js';
 import { isBlockEditable } from '#lib/schema/merge-rules.js';
 import { OPAQUE_KIND as KIND, mountOpaque, registerOpaqueKind } from './fixtures/opaque-container';

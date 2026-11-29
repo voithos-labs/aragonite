@@ -278,7 +278,6 @@ export const TYPE_EDGES: readonly string[] = [
 	'plugin.ts -> block-lists',
 	'plugin.ts -> decorations',
 	'plugin.ts -> editor-events.ts',
-	'plugin.ts -> editor-props.ts',
 	'plugin.ts -> editor-rects.ts',
 	'plugin.ts -> inline-menu',
 	'plugin.ts -> menu-icons.ts',

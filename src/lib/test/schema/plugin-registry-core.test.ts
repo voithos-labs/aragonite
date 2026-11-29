@@ -1,7 +1,7 @@
 // Miss-analysis: each built-in registry kept its own set of reset-surviving keys, and only those two
 // sets had tests, so a third registry needing a core entry had no shared route to test.
 import { describe, expect, it } from 'vitest';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
 import { activationFor } from '#lib/schema/plugin-activation.js';
 import { createPluginRegistry } from '#lib/schema/plugin-registry.js';
@@ -47,7 +47,7 @@ describe('a core registration', () => {
 				}
 			})
 		]);
-		resetPluginPlatformForTests();
+		__resetSchemaRegistriesForTests();
 		expect(registry.has('kept')).toBe(true);
 		expect(registry.has('dropped')).toBe(false);
 	});

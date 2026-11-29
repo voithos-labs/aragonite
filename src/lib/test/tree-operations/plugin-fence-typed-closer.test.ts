@@ -3,7 +3,7 @@
 // Miss-analysis: the fence rule's tests wrote from outside the block, never by typing (GH #593).
 import { describe, it, expect, beforeEach } from 'vitest';
 import { serialize } from '#lib';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { makeContainerHarness, makeTopHarness } from '#lib/test/harness/editor-actions.js';
 import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { latex } from '#packages/latex/src/index.js';
@@ -53,7 +53,7 @@ describe('typing a closer-shaped line into a math fence', () => {
 // A `$$` block is closed by parse, so its rule puts back a closer the source edit dropped.
 describe('a $$ source committed without its closer', () => {
 	it('gets the closer back', async () => {
-		resetPluginPlatformForTests();
+		__resetSchemaRegistriesForTests();
 		useFixturePlugins([latex]);
 		const h = makeTopHarness('$$\nx\n$$\n');
 		expect(h.deps.doc.children[0].kind).toBe(MATH_BLOCK);

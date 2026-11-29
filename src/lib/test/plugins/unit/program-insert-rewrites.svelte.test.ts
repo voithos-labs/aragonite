@@ -11,10 +11,10 @@ import {
 	menu,
 	pasteRewrite,
 	blockRewrite,
-	type EditorPlugin,
 	type MenuPick,
 	type MenuRow
 } from '#lib/plugin.js';
+import type { EditorPlugin } from '#lib/schema/plugin-install.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,

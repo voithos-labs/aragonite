@@ -8,7 +8,10 @@
 import { describe, expect, it } from 'vitest';
 import type { InlineNode } from '../../../core/nodes';
 import { parseInline } from '../../../core/inline';
-import { registerInlineSyntax, type InlineSyntaxRecognizer } from '#lib/plugin.js';
+import {
+	registerInlineSyntax,
+	type InlineSyntaxRecognizer
+} from '#lib/core/inline/scan/plugin-syntax.js';
 
 // The same minimal embed stand-in the `!` handler checks use; its extension gate
 // is what declines the `![[a]](u)` overlap with the built-in image grammar.

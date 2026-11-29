@@ -220,7 +220,3 @@ The editor pairs the sides for one thing, a removal in live mode. A selection or
 That pairing reaches one paragraph, or the two a selection joins. Inside one paragraph a side whose partner it can't see stays, so an anchor over two paragraphs keeps its end when a word delete crosses it, and a side with no partner can't be deleted in live mode (source mode deletes it). An anchor over two paragraphs still loses an end when a selection takes that paragraph whole, and a selection from a paragraph into a table can leave a lone side. A cut across both paragraphs that crosses one end keeps that end and carries a copy too, so one id can show up on two sides of the same kind. Expect both now and then, and clear or repair them in your plugin.
 
 `text` changes which side of each marker a letter typed at it joins. The default is `{ open: 'after', close: 'before' }`, the text between them; `{ open: 'before', close: 'after' }` makes an anchor that never grows at its ends.
-
-## The `setup` registrars
-
-`registerInlineSyntax`, `registerInlineWidgetKind` and `declarePluginInlineKind` still work on a `setup` plugin, and they're on their way out. New syntax belongs in the makers above.

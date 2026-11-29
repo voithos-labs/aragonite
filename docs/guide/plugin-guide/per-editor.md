@@ -1,115 +1,64 @@
 # One process, many editors
 
-Part of the [plugin guide](../plugin-guide.md). It builds on [the plugin unit](../plugin-guide.md#the-plugin-unit), where `setup`, `defaults` and the `plugins` prop come from.
+Part of the [plugin guide](../plugin-guide.md). It builds on [the plugin unit](../plugin-guide.md#the-plugin-unit), where `definePlugin`, `defaults` and the `plugins` prop come from.
 
-`setup` runs once per process, but a plugin usually needs to react to _each editor_: recompute derived state on every edit, hold per-document data, read the options a given editor passed. `ctx.onEditor(cb)` is that entry point. It registers a callback fired once per mounted `<Editor>` that listed your plugin (or that has no `plugins` prop, since those activate everything), handed that instance's **`EditorContext`**:
+Each editor that lists your plugin calls its `contributes(options)` with that editor's options, so the local variables of one call are that editor's state. For anything the block types and commands don't cover (a listener, a count you keep), return a `setup(editor)`: it runs once the editor is mounted, gets your plugin's `Editor`, and may return a cleanup the editor runs at unmount or when the host's `use` turns your plugin off. What you add through `editor` (a listener from `on`, an overlay) goes away with your plugin anyway.
 
 ```ts
-setup(ctx) {
-	ctx.onEditor((editor) => {
-		editor.editorId; // 'editor-1' (the next editor to mount gets 'editor-2')
-		editor.document.children.length; // 3, and live: read it again later and you get the current count
-		editor.presentationMode; // 'source'
-		editor.theme; // 'dark'
+contributes: () => ({
+	setup(editor) {
+		editor.id; // 'editor-1' (the next editor to mount gets 'editor-2')
+		editor.doc.text.length; // the document as it stands, read again whenever you need it
+		editor.mode; // 'source'
 		return () => {}; // runs at unmount
-	});
-}
+	}
+});
 ```
 
-| Field | What it gives you |
-| --- | --- |
-| `editorId` | A stable per-mount id. Key your own `Map` / `WeakMap` on it for per-editor state |
-| `document` | A live getter for the root document, as a read-only `DocumentView` ([Views](../plugin-guide.md#views-what-you-read-what-you-own)) |
-| `documentGeneration` | How many times a `source` write has replaced the document, live but not reactive: subscribe to the `sourceSwap` event to hear a change |
-| `events` | The subscribe-only event view; `events.on('edit', …)` returns a disposer |
-| `options` | Your `defaults` with this editor's options merged over them (just the defaults if it passed none), typed by your `defaults` or by `definePlugin<Options>` (recipe below) |
-| `decorations` | This editor's decoration registry, where you register a source ([Decorations](decorations.md#decorations)) |
-| `rects` | This editor's viewport-space geometry: block box, range rects, caret, reveal, `scrollTo`, `navigateTo` |
-| `inlineMenus` | This editor's registry for lists opened by a typed trigger ([Recipe: a typed-trigger menu](../consumer-guide/recipes.md#recipe-a-typed-trigger-menu)) |
-| `insertCatalogue` | The rows this editor's insert menus offer, live; the same list as `Editor.inserts` |
-| `insertMarkdown(md, options?)` | Insert Markdown the way the instance's own call does ([Inserting Markdown at the caret](../consumer-guide.md#inserting-markdown-at-the-caret)); a promise that resolves false where that call would |
-| `runCommand(id, arg?)` | Run a command by id the way the instance's own call does; false where that would be |
-| `edit()` | Write bytes as one undo step, now or after a wait; a commit is refused with the reason if the author wrote over them meanwhile ([`Draft`](../plugin-api.md#draft-draftresult)) |
-| `computeInlineContent(node)` | Parse a prose block's inline content the way this editor draws it: syntax from a plugin its `plugins` prop left out comes back as plain text, and reference links resolve against the document's link definitions (its `[r]: /x` lines). Reach for it wherever you walk inline nodes |
-| `presentationMode` | The effective presentation mode, live, paired with the `presentationModeChange` event ([Presentation modes](presentation-modes.md#presentation-modes)) |
-| `theme` | The editor's theme name, live, paired with the `themeChange` event, for content whose colors an engine paints |
-
-Return a disposer from the callback and the editor runs it at unmount, or when the host's `use` turns your plugin off. Registration is synchronous-only: call `onEditor` from `setup`, since a call after `setup` returns throws.
+The rest of `Editor` (`selection`, `view`, `on`, `run`, `edit`, `repaint` and more) is in the [API reference](../plugin-api.md#the-plugin-unit).
 
 ## Recipe: per-instance derived state
 
-There's no plugin-state field on the platform, and you don't need one. Keep your own map keyed on `editorId`, seed it when the editor mounts, recompute on the `edit` event, and delete the entry in the disposer. That's the whole feature.
+There's no plugin-state field on the platform, and you don't need one. Keep the state in `contributes`' own variables, recompute it on the `edit` event, and drop it in the cleanup.
 
 ```ts
-import { definePlugin, type EditorContext } from '@voithos-labs/aragonite/plugin';
+import { definePlugin } from '@voithos-labs/aragonite/plugin';
 
 interface WordCountOptions {
 	live: boolean; // recount on every edit, or only at mount
 }
 
-// Per-editor state lives in a plugin-owned map, not a platform field.
-const countByEditor = new Map<string, number>();
-
-function recount(editor: EditorContext<WordCountOptions>): void {
-	const words = editor.document.children.reduce(
-		(n, block) => n + block.raw.split(/\s+/).filter(Boolean).length,
-		0
-	);
-	countByEditor.set(editor.editorId, words);
-}
-
-export const wordCountPlugin = definePlugin<WordCountOptions>({
+export const wordCount = definePlugin<WordCountOptions>({
 	name: 'word-count',
-	defaults: { live: true }, // what a bare-unit install reads
-	setup(ctx) {
-		ctx.onEditor((editor) => {
-			const { live } = editor.options;
-			recount(editor); // seed on mount
-			const off = live ? editor.events.on('edit', () => recount(editor)) : () => {};
-			return () => {
-				off();
-				countByEditor.delete(editor.editorId); // per-editor cleanup
-			};
-		});
+	version: '1.0.0',
+	editor: '*',
+	defaults: { live: true },
+	contributes: ({ live }) => {
+		let words = 0; // this editor's count
+		return {
+			setup(editor) {
+				const recount = () => (words = editor.doc.text.split(/\s+/).filter(Boolean).length);
+				recount(); // seed on mount
+				return live ? editor.on('edit', recount) : undefined;
+			}
+		};
 	}
 });
 ```
 
-## Recipe: per-instance options (and the factory-closure trap)
+## Recipe: per-instance options
 
-Two editors share one process-global registration but may still want different options; a split-pane host is the classic case. The consumer varies them per editor through the `plugins` prop's entry form:
+Two editors may want different options; a split-pane host is the classic case. The host calls your plugin with the options for one editor:
 
 ```svelte
-<Editor source={left} plugins={[{ plugin: wordCountPlugin, options: { live: true } }]} />
-<Editor source={right} plugins={[{ plugin: wordCountPlugin, options: { live: false } }]} />
+<Editor source={left} plugins={[wordCount({ live: true })]} />
+<Editor source={right} plugins={[wordCount({ live: false })]} />
 ```
 
-Whatever an editor passes lands on your `defaults` one field at a time. A field it passes replaces yours whole (an array too, nothing gets concatenated), and a field it leaves out keeps its default. Say your defaults hold a list of rows:
+The options land on your `defaults` one field at a time. A field passed replaces yours whole (an array too, nothing gets concatenated), and a field left out keeps its default.
+
+`definePlugin<WordCountOptions>` carries the type through, so `contributes` reads them typed with no cast. The type is your word, though, not a check. What checks is **`validate(options)`**: return a sentence when they're unusable, and the editor reports it, naming your plugin, and runs your plugin on its defaults, so somebody's typo never takes their document down.
 
 ```ts
-const stamp = { id: 'stamp', label: 'Stamp', insert: 'approved' }; // one row
-definePlugin({ name: 'stamps', defaults: { entries: [stamp] }, setup /* … */ });
-
-// this editor's options      editor.options
-// (none, a bare unit)        { entries: [stamp] }
-// { exclude: ['table'] }     { entries: [stamp], exclude: ['table'] }
-// { entries: [] }            { entries: [] }
+validate: ({ live }) => (typeof live === 'boolean' ? undefined : '`live` takes true or false');
 ```
-
-`definePlugin<WordCountOptions>` carries the type through, so `editor.options` reads typed inside `onEditor` with no cast. The type is your word, though, not a check. What checks is **`parseOptions(raw)`**: it gets an editor's options exactly as the host wrote them (once per editor, and only if the host wrote some) and returns the fields to apply. Leave a field out and it keeps its default. Throw, and the editor reports it, naming your plugin, to the host's `onError` and on its `error` event (origin `subscriber`), and runs your plugin on its defaults, so somebody's typo never takes their document down.
-
-```ts
-export const wordCountPlugin = definePlugin<WordCountOptions>({
-	name: 'word-count',
-	defaults: { live: true },
-	parseOptions(raw) {
-		const live = (raw as Partial<WordCountOptions> | null)?.live;
-		return typeof live === 'boolean' ? { live } : {}; // { live: 'yes' } keeps live: true
-	},
-	setup(ctx) {
-		/* the recipe above */
-	}
-});
-```
-
-**The trap.** Don't hold per-instance config in the plugin factory's closure. `wordCountPlugin({ live: false })` looks like it configures the instance, but a plugin installs once per process, so only the first editor's factory value ever takes effect (a dev build warns; production says nothing). The question that decides it: _would two editors ever want different values?_ If yes, pass it through the prop entry and read `editor.options`. If no (a render engine, a shared parser), the factory argument is the right home. A factory argument that fills `defaults` is fine too, since each editor's entry can still override it.

@@ -6,7 +6,7 @@
  */
 
 import type { ImageFields, InlineNode } from '../../core/nodes';
-import { registerInlineSyntax, INLINE_PRIORITIES } from '#lib/plugin.js';
+import { registerInlineSyntax, INLINE_PRIORITIES } from '#lib/core/inline/scan/plugin-syntax.js';
 
 const WIKI_EMBED = /^!\[\[([^\]|]+?)(?:\|(\d+))?\]\]/;
 // The two grammars overlap (`![[a]](u)` is a built-in image whose alt is `[a]`), and

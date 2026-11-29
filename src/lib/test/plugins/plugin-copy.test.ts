@@ -1,7 +1,7 @@
 // The package check's reading of a plugin package's exports: a `setup` plugin's factory, or a plugin
 // value, and a value another copy of the core defined.
 import { describe, expect, it } from 'vitest';
-import { definePlugin } from '#lib/plugin.js';
+import { definePlugin } from '#lib/schema/plugin-install.js';
 import { fromAnotherCopy, pluginExports } from '../../../../scripts/pack/plugin-copy.mjs';
 
 const value = definePlugin({

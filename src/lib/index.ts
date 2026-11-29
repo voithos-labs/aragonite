@@ -62,10 +62,7 @@ export type { Match } from './search/document-scan';
 
 // ── Plugins ────────────────────────────────────────────────────────────────────
 
-// installPlugins is for editor-less `parse()` pipelines that need the grammar live
-// without mounting <Editor>.
-export { installPlugins } from './schema/plugin-install';
-export type { EditorPlugin, EditorPluginEntry, PluginsProp } from './schema/plugin-install';
+export type { PluginsProp } from './schema/plugin-install';
 export type { PluginError } from './schema/plugin-unit';
 
 // ── Keybindings ────────────────────────────────────────────────────────────────

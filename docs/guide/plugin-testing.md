@@ -22,7 +22,7 @@ A map, so you can jump straight at your question:
 | [Proving a paste rewrite is wired](#proving-a-paste-rewrite-is-wired-rewritepaste) | `rewritePaste`: the real paste over a string, no clipboard involved |
 | [Turning warnings into failures](#turning-warnings-into-failures) | Making the editor's dev warnings fail your own mounted tests |
 
-`check` takes a plugin value, the thing `definePlugin({ name, version, editor, contributes })` returns. A plugin that registers kinds in a `setup` has no checkup here: make it a plugin value.
+`check` takes a plugin value, the thing `definePlugin({ name, version, editor, contributes })` returns.
 
 ## Verifying your plugin
 
@@ -406,7 +406,7 @@ expect(tabOrder(target.querySelector('.editor')!)).toBeNull();
 
 **`rewritePaste(text, plugins)`**
 
-The rewrites a paste from the clipboard runs, over a string: the whole-paste ones, then those by type, then a `setup` plugin's transforms, as the editor runs them where a paste lands as blocks. So a test proves your rewrite is **wired**, not merely that your `into` works. `plugins` is what you'd hand an editor's `plugins` prop.
+The rewrites a paste from the clipboard runs, over a string: the whole-paste ones, then those by type, as the editor runs them where a paste lands as blocks. So a test proves your rewrite is **wired**, not merely that your `into` works. `plugins` is what you'd hand an editor's `plugins` prop.
 
 ```ts
 import { blockRewrite, builtin, definePlugin } from '@voithos-labs/aragonite/plugin';
@@ -430,8 +430,6 @@ rewritePaste('quiet please\n', [shout]); // 'quiet please\n' (a paragraph, so no
 It answers for a paste from outside the editor that reads as blocks, and nothing else. Plain text and the editor's own copy are never rewritten, so it's not the route for testing those.
 
 `check` runs the same function over each whole-paste rewrite's sample and each type your plugin rewrites (`rewriteLands`, in [the checks](#the-checks)). `rewritePaste` is for the cases a sample doesn't hold.
-
-For a `setup` plugin, `plugins` takes the unit, and `undefined` reads as an editor with no prop does. A unit you list is installed for the process, so reset between cases ([a blank slate per test](#a-blank-slate-per-test)).
 
 ### Turning warnings into failures
 
@@ -482,57 +480,3 @@ fires[0];
 `setDevWarnSink` returns the callback it replaced, so a nested harness restores rather than clears.
 
 One prerequisite: warnings only run while the editor believes it's in a dev build, and a callback over a production build stays empty for the wrong reason. Vitest gets the dev flag by itself; another runner turns it on as [outside Vitest](#outside-vitest) shows.
-
-### A blank slate per test
-
-A `setup` plugin registers once: its setup writes into process-global registries that throw on a duplicate and never unregister. A test runner reuses one process across cases, so a plugin installed in a second `beforeEach` would collide with the first. That's what the reset is for.
-
-**`resetPluginPlatformForTests()`**
-
-Empties every registry a plugin writes into, so each case re-installs from nothing. Call it, then re-install your plugin's **unit**, the installable package `definePlugin` returns:
-
-```ts
-import { installPlugins } from '@voithos-labs/aragonite';
-import { resetPluginPlatformForTests } from '@voithos-labs/aragonite/testing';
-import { conspiracySetupPlugin } from './conspiracy-setup';
-
-const conspiracy = conspiracySetupPlugin(); // one unit instance for the whole file
-
-beforeEach(() => {
-	resetPluginPlatformForTests(); // empty the registries
-	installPlugins([conspiracy]); // the unit, exactly as the `plugins` prop installs it
-});
-```
-
-Seen from outside, a reset takes the plugin's whole footprint with it:
-
-```ts
-import { isPluginInstalled } from '@voithos-labs/aragonite/plugin';
-
-installPlugins([conspiracy]);
-isPluginInstalled('conspiracy'); // true
-resetPluginPlatformForTests();
-isPluginInstalled('conspiracy'); // false, and declaredPluginKind('conspiracy') throws until the next install
-```
-
-What that clears, and what it deliberately leaves alone:
-
-- Cleared: everything a plugin registered (kinds, components, openers, commands, inline syntax, directive names and the rest), the renderer a plugin set on a renderer slot, and the installed-plugin set.
-- Built-in registrations survive, exactly as in production, the built-in paste surfaces included, so a case that pastes into a built-in block after a reset needs nothing re-registered.
-- Runtime state is untouched. The undo stack, the selection, and any live document are yours to set up.
-- It's test-only and throws outside a detected test environment. Detection is Vitest-specific (it reads `process.env.VITEST`), so a suite on another runner (Jest, Playwright component tests, anything else) opts in first and puts the detected defaults back after. The same switch lets a test call a register function outside a plugin's setup, which throws in a dev build otherwise:
-
-```ts
-import { configureEditorEnv, resetEditorEnv } from '@voithos-labs/aragonite/testing';
-
-beforeAll(() => configureEditorEnv({ isTest: true })); // "yes, this really is a test process"
-afterAll(() => resetEditorEnv());
-```
-
-Add `isDev: true` beside it to get the dev warnings too. `isTest` keeps the test-process rules, so the reset works and a register call outside a plugin's setup doesn't throw.
-
-**Install the unit, not your register function.** Your registrations answer to your plugin only when its setup runs them, and that's how an editor's `plugins` list turns your kind on or off. Call `registerConspiracy(view)` yourself and the kind belongs to no plugin at all, so every editor shows it and your activation tests pass against a setup no user runs. Three more identity rules keep a suite honest:
-
-- Installing the **same unit instance** twice (the `beforeEach` above plus an editor's `plugins` prop, say) is a no-op, which is why the sample builds `conspiracy` once at module scope.
-- A **different instance under the same name** is kept out by a first-wins rule, with a dev warning naming the loser.
-- Calling your register function directly **beside** a unit install makes the unit's setup re-register your kind, which **throws**. The register-once throw stays live under test on purpose, so the collision fails your suite instead of silently winning.

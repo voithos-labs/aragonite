@@ -5,13 +5,8 @@
 // through a raw rewrite of its own, so nothing held what a value listed alone reads, or the cycle
 // through `edit().data`.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-	getPluginMetadata,
-	type Block,
-	type CstNode,
-	type PluginBlockKind,
-	type PluginCommandId
-} from '#lib/plugin.js';
+import { getPluginMetadata, type Block, type CstNode, type PluginCommandId } from '#lib/plugin.js';
+import type { AnyBlockKind } from '#lib/index.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { ADMONITION } from '#lib/test/support/admonitions-grammar.js';
 import {
@@ -86,7 +81,7 @@ describe('the cycle', () => {
 			plugins: [admonitions],
 			keybindings: [
 				{
-					kind: ADMONITION as PluginBlockKind,
+					kind: ADMONITION as AnyBlockKind,
 					chord: 'Mod+Alt+7',
 					command: 'admonitions/previous-kind' as PluginCommandId
 				}

@@ -57,9 +57,3 @@ export function rewritePaste(text: string, plugins: PluginsProp | undefined): st
 		run.release();
 	}
 }
-
-// ── Reset for setup plugins ──────────────────────────────────────────────────
-// The reset of `setup` plugins' process-wide registries. Nothing joins this section: a plugin
-// value goes through `check`.
-
-export { resetPluginPlatformForTests } from './testing/platform-reset';

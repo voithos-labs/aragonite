@@ -3,17 +3,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { serialize } from '#lib';
 import {
-	declarePluginKind,
 	documentLineEnding,
 	escalatedFenceLength,
 	getPluginMetadata,
 	matchFenceInfo,
 	OPENER_PRIORITIES,
-	registerBlockKind,
 	scanFence,
 	setPluginMetadata,
 	type CstNode
 } from '#lib/plugin.js';
+import { declarePluginKind } from '#lib/schema/plugin-kind.js';
+import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createSearchReplace } from '#lib/editor-actions/search-replace.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';

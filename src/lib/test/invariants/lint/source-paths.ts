@@ -184,7 +184,7 @@ export const SOURCE = {
 export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	// ── Published entry points and root modules ─────────────────────────────
 	publicBarrel: 'export { createEditor',
-	pluginBarrel: 'export { definePlugin, isPluginInstalled }',
+	pluginBarrel: 'export { definePluginUnit as definePlugin }',
 	svelteBarrel: 'export { default as Editor }',
 	testingBarrel: 'export function rewritePaste',
 	editorProps: 'export interface EditorOptions',

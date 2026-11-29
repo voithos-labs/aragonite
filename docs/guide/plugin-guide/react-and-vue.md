@@ -65,7 +65,7 @@ On a memo every keystroke commits, so `block.text` changes, and the memo renders
 
 | The block | `ctx` has |
 | --- | --- |
-| any | `ctx.editor` (your plugin's `EditorContext` in the editor drawing the block, the same object the [per-editor recipes](per-editor.md#one-process-many-editors) use), `ctx.mode`, `ctx.theme`, `ctx.focused` (the caret is in the block) |
+| any | `ctx.editor` (your plugin's `Editor` in the editor drawing the block, the same object your `setup` gets), `ctx.mode`, `ctx.theme`, `ctx.focused` (the caret is in the block) |
 | a line or fence with text | `ctx.source`, the element `<Slot of="source" />` places, and `ctx.typed`, the text inside its marker as typed and not yet written, while a click-to-edit block is open |
 | a container | `ctx.children`, the element `<Slot of="children" />` places |
 | a box (`edit: 'box'`) | `ctx.leave(edge, x?)`, to hand the caret to the block above or below, and `ctx.focusWhole()`, to focus the box whole again from a field of your own |

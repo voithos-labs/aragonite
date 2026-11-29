@@ -2,8 +2,8 @@
 // leaked its registrations into its next test, and no test pinned the setup file doing it for all.
 
 import { beforeAll, describe, it, expect } from 'vitest';
-import { declarePluginKind, declaredPluginKind, definePlugin } from '#lib/plugin.js';
-import { installPlugins, isPluginInstalled } from '#lib/schema/plugin-install.js';
+import { declarePluginKind, declaredPluginKind } from '#lib/schema/plugin-kind.js';
+import { definePlugin, installPlugins, isPluginInstalled } from '#lib/schema/plugin-install.js';
 import { tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 
 const LOADED_KIND = 'reset-probe-loaded';

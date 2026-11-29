@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { InlineNode } from '../../../core/nodes';
-import { registerInlineSyntax, type InlineSyntaxRecognizer } from '#lib/plugin.js';
+import {
+	registerInlineSyntax,
+	type InlineSyntaxRecognizer
+} from '#lib/core/inline/scan/plugin-syntax.js';
 import {
 	assertConstructCoverage,
 	assertTotalCoverage,

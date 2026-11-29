@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import type { InlineNode } from '#lib';
 import { parseInline } from '#lib';
-import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/plugin.js';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
+import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { Scan } from '#lib/core/inline/scan/scan.js';
 import { arbInlineSource } from '../../invariants/arbitraries/inline';
 import { freshOrFixedSeed } from '../../invariants/arbitraries/property-seed';
@@ -119,7 +119,7 @@ describe('a swallowing plugin never takes a built-in link or image', () => {
 	it('never claims a bracket that closes as a link or image inside the claim', () => {
 		fc.assert(
 			fc.property(source, (raw) => {
-				resetPluginPlatformForTests();
+				__resetSchemaRegistriesForTests();
 				const clean = walk(parseInline(raw, 0, raw.length)).filter(
 					(n) => n.kind === 'link' || n.kind === 'image'
 				);

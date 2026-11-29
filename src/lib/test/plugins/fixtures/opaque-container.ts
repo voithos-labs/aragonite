@@ -1,7 +1,8 @@
 // The childless whole-block container fixture, registered the way a plugin registers one and
 // mounted on its own over the standard block context.
 import { mount, unmount, flushSync } from 'svelte';
-import { declarePluginKind, declaredPluginKind, registerBlockKind } from '#lib/plugin.js';
+import { declarePluginKind, declaredPluginKind } from '#lib/schema/plugin-kind.js';
+import { registerBlockKind } from '#lib/schema/block-kind-descriptor.js';
 import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import type { ContainerBlockComponent } from '#lib/block-component.js';
