@@ -158,7 +158,10 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		if (from === DECLINED || deps.isReadOnly()) return;
 		const target = dropTarget(deps, e.clientX, e.clientY);
 		if (!target) return;
-		void dropThroughCore(deps.paste, from, target, isCopyDrag(e)).catch((error) => {
+		// One entry for the drop, seeded at the range so undo selects it again; none where nothing lands.
+		const seed = { path: docPathFrom(from.path), offset: from.start };
+		const drop = () => dropThroughCore(deps.paste, from, target, isCopyDrag(e));
+		void deps.paste.controller.undoStep(seed, drop).catch((error) => {
 			// The host hears of a drop that threw on the channel paste errors use.
 			emitClipboardError(deps.events, { error, path: from.path });
 		});

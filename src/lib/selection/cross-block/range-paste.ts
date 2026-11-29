@@ -145,8 +145,8 @@ export async function pasteThroughCore(
 	return landAnswer(ctx, read.source, answer, undo);
 }
 
-/** Drops the text block span `dragged` at raw offset `at.offset` of the block at `at.path`, moved
- *  or copied, in one commit whose undo puts the dragged range back. False where nothing changed. */
+/** Drops `dragged` at offset `at.offset` of the block at `at.path`, moved or copied, in one commit,
+ *  inside the caller's undo step seeded at the range so undo selects it again. False for no change. */
 export async function dropThroughCore(
 	ctx: PasteContext,
 	dragged: BlockSpan,
@@ -179,11 +179,7 @@ export async function dropThroughCore(
 	);
 	if (answer.source === read.source) return false;
 	const seed = { path: docPathFrom([...dragged.path]), offset: dragged.start };
-	let wrote = false;
-	await ctx.controller.undoStep(seed, async () => {
-		wrote = await landAnswer(ctx, read.source, answer, seed, copy ? 'copy' : 'move');
-	});
-	return wrote;
+	return landAnswer(ctx, read.source, answer, seed, copy ? 'copy' : 'move');
 }
 
 /** The core's answer for `clip` pasted at `place` in `doc`. */
