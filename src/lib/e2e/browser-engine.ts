@@ -21,6 +21,7 @@ export function isFirefox(page: Page): boolean {
 export type EngineCapability =
 	| 'cdp'
 	| 'touch'
+	| 'doubleTap'
 	| 'mediaEmulation'
 	| 'caretScreenshot'
 	| 'contextMenuKey'
@@ -33,7 +34,7 @@ export type EngineCapability =
 /** Firefox over BiDi and Playwright's WebKit each lack a few gestures; `SKIP_REASONS` says which
  *  and why. */
 export function engineSupports(page: Page, capability: EngineCapability): boolean {
-	if (capability === 'cdp') return isChromium(page);
+	if (capability === 'cdp' || capability === 'doubleTap') return isChromium(page);
 	if (capability === 'modifierDrop') return !(isWebKit(page) && isWindows);
 	if (capability === 'inertBackspace' || capability === 'syntheticTargetRanges') {
 		return !isWebKit(page);
@@ -44,6 +45,8 @@ export function engineSupports(page: Page, capability: EngineCapability): boolea
 const SKIP_REASONS: Record<EngineCapability, string> = {
 	cdp: 'needs a CDP session, Chromium only',
 	touch: 'Firefox over BiDi emulates no touch input',
+	doubleTap:
+		'desktop WebKit sends two taps as two single clicks, and Firefox over BiDi emulates no touch input',
 	mediaEmulation: 'Firefox over BiDi applies no emulated media features',
 	caretScreenshot: 'the Firefox caret never reaches a BiDi screenshot',
 	contextMenuKey: 'Firefox over BiDi has no ContextMenu key',

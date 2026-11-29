@@ -245,9 +245,10 @@ async function replaceInStep(
 	// A cell's rows or columns have no place for text: their keys run in the cell the removal leaves.
 	const over = bound ? currentPlace(ctx, coverage, claimed) : null;
 	const kind = over && placeKind(over);
-	// A line break that came as input has had no claim to ask `when` before.
-	const keyed =
-		bound && kind && runsAtPlace(kind, bound, ctx.commands) ? landingAt(kind, bound, ctx) : bound;
+	// A claimed key's landing comes resolved; a line break that came as input had no claim to ask.
+	const asks =
+		insertion.kind === 'break' && bound && kind && runsAtPlace(kind, bound, ctx.commands);
+	const keyed = asks ? landingAt(kind, bound, ctx) : bound;
 	if (bound && !keyed) return 'nothing';
 	if (keyed && over && kind && runsAtPlace(kind, keyed, ctx.commands))
 		return commandAtPlace(ctx, coverage, over, keyed);

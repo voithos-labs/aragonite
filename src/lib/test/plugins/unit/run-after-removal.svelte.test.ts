@@ -232,6 +232,31 @@ describe('a refused key over a selection across blocks does what it does with no
 	});
 });
 
+describe('a line break with no key over a selection across blocks', () => {
+	// Miss-analysis: the keyless rows held refused commands only, so a line break with no key that
+	// removed the selection and then ran an admitted per-block command passed beside its key.
+	it.each([
+		['Enter', { key: 'Enter' }, 'insertParagraph'],
+		['Shift+Enter', { key: 'Enter', shiftKey: true }, 'insertLineBreak']
+	])(
+		'a break with no key runs a per-block %s on its block as the key does',
+		async (_, key, input) => {
+			const after = async (arrive: (el: HTMLElement) => unknown) => {
+				const ran: Ran = [];
+				const { editor } = await mounted(PIN_THEN_TEXT, ran, 'eachBlock', () => true);
+				await select(editor, ...ACROSS);
+				await arrive(surfaceAt(editor, [0]));
+				await editor.settle();
+				const { anchor, head } = editor.instance.selection!;
+				return { ran, source: editor.source(), anchor, head };
+			};
+			const byKey = await after((el) => pressHardwareKey(el, key));
+			expect(byKey.ran).toEqual([['@@ one\n', false]]);
+			expect(await after((el) => dispatchBeforeInput(el, input))).toEqual(byKey);
+		}
+	);
+});
+
 // Miss-analysis: the refused-key rows held a range across blocks only, so a refused Enter at a
 // caret, left to the browser, passed; and none read `claims` against the twin.
 describe('a refused key at a caret does what it does with no plugin binding', () => {
@@ -301,19 +326,6 @@ describe('a `when` asked before the removal', () => {
 
 		expect(ran).toEqual([['@@ o\n', true]]);
 		expect(editor.source()).toBe(KEYED);
-	});
-
-	// Miss-analysis: the answer-stands rows all removed first, so none ran a per-block command a
-	// break input reaches after its own removal, which was never asked before it.
-	it('is still asked of a per-block command a line break reaches after the removal', async () => {
-		const ran: Ran = [];
-		const { editor } = await mounted(PIN_THEN_TEXT, ran, 'eachBlock', () => false);
-		await select(editor, ...ACROSS);
-
-		await pressHardwareKey(surfaceAt(editor, [1]), { key: 'Enter', shiftKey: true });
-		await editor.settle();
-
-		expect(ran).toEqual([]);
 	});
 
 	it('is asked of the block text lands in, with a pin at either end', async () => {

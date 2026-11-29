@@ -4,12 +4,17 @@ import { edgeKey, extendKey } from '../../platform-keys';
 import { skipUnlessSupported } from '../../browser-engine';
 import { multiClick } from '../../multi-click';
 import { pointAtRaw } from '../../text-runs';
+import { keylessEdit } from '../../insert-text';
+import type { Page } from '@playwright/test';
 
 // The pins harness's `@@ ` and `%% ` types bind keys that run over a selection in both ways a block
 // type's command can: on each selected block, or after the removal where typed text lands
 // (requirements/plugins/placed-chord-over-range.md).
 
 const SEED = '@@ one\n\nbeta\n\n@@ two\n\ngamma\n';
+
+const undoDepth = (page: Page): Promise<number> =>
+	page.evaluate(() => (window as any).__test.undoDepth() as number);
 
 test.describe("a block type's key over a selection", () => {
 	let editor: PluginsPage;
@@ -219,6 +224,32 @@ test.describe("a block type's key over a selection", () => {
 		expect(await editor.bridge.getSelection()).toEqual(selection);
 	});
 
+	// A line break with no key stands for its key, so the bytes, the selection and the undo depth
+	// it leaves are the key's.
+	for (const [key, edit] of [
+		['Enter', 'insertParagraph'],
+		['Shift+Enter', 'insertLineBreak']
+	] as const)
+		test(`${edit} with no key from inside a note into the paragraph does what ${key} does`, async ({
+			page
+		}) => {
+			const after = async (send: () => Promise<void>) => {
+				await editor.loadContent('%% one\n\nbeta\n');
+				await selectFrom('Note#0', [DOWN, DOWN, extendKey('lineEnd')]);
+				const depth = await undoDepth(page);
+				await send();
+				await expect.poll(() => editor.bridge.getSource()).not.toBe('%% one\n\nbeta\n');
+				return {
+					source: await editor.bridge.getSource(),
+					selection: await editor.bridge.getSelection(),
+					steps: (await undoDepth(page)) - depth
+				};
+			};
+			const byKey = await after(() => page.keyboard.press(key));
+			expect(byKey.source).toMatch(/^%% one[!?]\n\nbeta\n$/);
+			expect(await after(() => keylessEdit(page, edit))).toEqual(byKey);
+		});
+
 	test("Enter from a paragraph into a note splits at the paragraph and leaves the note's Enter", async ({
 		page
 	}) => {
@@ -238,6 +269,7 @@ test.describe("a block type's key over a finger's word", () => {
 	// per-block Enter runs on the block as over a mouse's word, removing nothing.
 	test("a note's Enter over a finger's word marks the note as over a mouse's", async ({ page }) => {
 		skipUnlessSupported(page, 'touch');
+		skipUnlessSupported(page, 'doubleTap');
 		const editor = new PluginsPage(page);
 		await editor.gotoPlugins('pins');
 		const after = async (select: 'finger' | 'mouse') => {
@@ -255,6 +287,24 @@ test.describe("a block type's key over a finger's word", () => {
 		};
 		expect(await after('mouse')).toBe('%% one two!\n');
 		expect(await after('finger')).toBe('%% one two!\n');
+		expect(await capturedErrors(page)).toEqual([]);
+	});
+
+	// Inside one block the range leaves the key to the note's own keymap, and so a break with no key.
+	test("insertParagraph with no key over a finger's word marks the note as Enter does", async ({
+		page
+	}) => {
+		skipUnlessSupported(page, 'touch');
+		skipUnlessSupported(page, 'doubleTap');
+		const editor = new PluginsPage(page);
+		await editor.gotoPlugins('pins');
+		await editor.loadContent('%% one two\n');
+		const point = await pointAtRaw(page, [0], 8);
+		await page.touchscreen.tap(point.x, point.y);
+		await page.touchscreen.tap(point.x, point.y);
+		await expect.poll(() => editor.bridge.ownsRange()).toBe(true);
+		await keylessEdit(page, 'insertParagraph');
+		await expect.poll(() => editor.bridge.getSource()).toBe('%% one two!\n');
 		expect(await capturedErrors(page)).toEqual([]);
 	});
 });

@@ -34,13 +34,7 @@ import { aimsAtSpan, heldInputOf, type HeldInput } from '../held-input';
 import type { DeleteDirection } from '../../browser/input';
 import { readDomPoint } from '../native-bridge';
 import { comparePaths } from '../path-math';
-import {
-	bindsHeading,
-	createCrossBlockKeydown,
-	headingOver,
-	runPlace,
-	type CompositionClaim
-} from './keydown';
+import { breakAsKey, createCrossBlockKeydown, runPlace, type CompositionClaim } from './keydown';
 import { createCrossBlockPointer, type PaddingPress } from './pointer';
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -168,9 +162,8 @@ export function createCrossBlockHandlers(ctx: CrossBlockDispatchContext): CrossB
 			const insertion = insertionOf(input);
 			// Refused here, quietly: the range replace's own refusal warns, for a key let through.
 			if (!insertion || isReadingMode(ctx.reading.mode)) return true;
-			// A break input stands for its key, which a host may bind to a heading level.
-			if (insertion.kind === 'break' && bindsHeading(insertion.chord, ctx))
-				await headingOver(ctx, insertion.chord);
+			// A break input stands for its key, and goes the way that key goes.
+			if (input.kind === 'break') await breakAsKey(ctx, input.paragraph);
 			else await replaceRange(ctx, insertion);
 			return true;
 		},

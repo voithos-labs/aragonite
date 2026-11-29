@@ -528,7 +528,7 @@ function resolveKindChord(chord: string, target: KindCommandTarget, ctx: Command
 	return { binding, resolved: resolveBlockLocalCommand(binding.command, target, ctx.activation) };
 }
 
-/** Whether `dispatchKindCommand` would reach a handler for `chord` at `target`, short of running it. */
+/** Whether `dispatchKindCommand` would run a command for `chord` at `target`, short of running it. */
 export function kindChordRuns(
 	chord: string,
 	target: KindCommandTarget,

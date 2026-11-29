@@ -185,6 +185,28 @@ describe('a placed command run from the caret', () => {
 		allowed = true;
 		expect(editor.instance.can(cycle)).toBe(true);
 	});
+
+	// Miss-analysis: `claims` read a container's key by its binding alone, and no row asked it of a
+	// key whose `when` refuses, which the key then leaves to the browser.
+	it("leaves a container's key unclaimed where `when` says no, as the key goes on", async () => {
+		let allowed = false;
+		const { editor, ran } = await mounted(
+			DOC,
+			makeAlerts(undefined, () => allowed)
+		);
+		const el = surfaceAt(editor, [1, 0]);
+		placeCaret(el, 2);
+		const press = () =>
+			new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...CTRL_7 });
+		expect(editor.instance.claims(press())).toBe(false);
+		const key = press();
+		el.dispatchEvent(key);
+		await editor.settle();
+		expect(key.defaultPrevented).toBe(false);
+		expect(ran).toEqual([]);
+		allowed = true;
+		expect(editor.instance.claims(press())).toBe(true);
+	});
 });
 
 // Miss-analysis: every key and menu row wrote through a draft, which finds a node by identity, so a
@@ -359,6 +381,53 @@ describe("a block type's key", () => {
 		await editor.settle();
 		expect(ran).toHaveLength(runs);
 		expect(event.defaultPrevented).toBe(taken);
+	});
+
+	// Miss-analysis: the refused-key twins held text blocks only, and a box held whole ran its type's
+	// key as a global command, past the refusal, with the Alt+ArrowUp default its keymap shadowed.
+	it('on a box held whole, refused by its `when`, moves the box as with no binding', async () => {
+		const after = async (bound: boolean) => {
+			const stay = command<Block<never>>({
+				id: 'stay',
+				title: 'Stay',
+				when: () => false,
+				run() {}
+			});
+			const box = lineBlock({
+				name: 'memo',
+				label: 'Memo',
+				match: /^@@ (?<text>.*)$/,
+				sample: '@@ x',
+				insert: { none: 'a test block type' },
+				chords: bound ? { 'Alt+ArrowUp': stay } : {},
+				edit: 'box',
+				draw: (_: unknown, ctx: BoxDrawContext) => {
+					const dom = document.createElement('button');
+					dom.addEventListener('click', () => ctx.focusWhole());
+					return { dom };
+				}
+			} as Parameters<typeof lineBlock>[0]);
+			const plugin = definePlugin({
+				name: 'memos',
+				version: '1.0.0',
+				editor: '*',
+				contributes: () => ({ blocks: [box] })
+			});
+			const editor = mountEditor({ source: 'intro\n\n@@ note\n', plugins: [plugin] });
+			await editor.settle();
+			blockHostAt(editor, [1]).querySelector('button')!.click();
+			await editor.settle();
+			const init = { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true };
+			const claims = editor.instance.claims(new KeyboardEvent('keydown', init));
+			await pressKey(document.activeElement!, init);
+			await editor.settle();
+			const out = { claims, source: editor.source() };
+			await destroyMountedEditors();
+			return out;
+		};
+		const bare = await after(false);
+		expect(bare.source).toBe('@@ note\n\nintro\n');
+		expect(await after(true)).toEqual(bare);
 	});
 });
 

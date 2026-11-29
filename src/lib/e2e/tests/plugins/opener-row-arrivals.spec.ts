@@ -958,9 +958,9 @@ test.describe('a tap on a :::tip row not showing its name', () => {
 		expect(await typeX(page, editor)).toBe(':::tip Title xwords\nbody\n:::\n');
 	});
 
-	test('a double tap selects the title word under it', async ({ page, browserName }) => {
+	test('a double tap selects the title word under it', async ({ page }) => {
 		skipUnlessSupported(page, 'touch');
-		test.skip(browserName === 'webkit', 'desktop WebKit sends two taps as two single clicks');
+		skipUnlessSupported(page, 'doubleTap');
 		await loadWithCaretInBody(page, WORDS, [0, 1]);
 		const at = await textRunCenter(page, 'words', { path: ROW });
 		await page.touchscreen.tap(at.x, at.y);
