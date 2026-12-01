@@ -70,7 +70,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.58 | One commit-message rule, enforced at the hook and in CI | L |
 | G4.59 | The VR tag catalog and the tags cited in source are one set | L |
 | G4.60 | Every spread into a call's argument list declares what bounds its count | L |
-| G4.61 | The commit scope is set in production, not behind a build flag | L |
+| G4.61 | _Retired_: nothing reads whether a commit is running, so the flag went | none |
 | G4.62 | Code, grey, marker and faded-block text clear AA on the backgrounds under it | L |
 | G4.63 | The bundled plugins' own suites import only the published entry points | L |
 | G4.64 | The tree-ops layers import only downward | L |
@@ -350,7 +350,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.38 · Editable surface parity.** Every component mounting the text surface (`createEditableSurface`) publishes each member of `src/lib/block-component.ts` :: `EDITABLE_SURFACE_MEMBERS`, as an instance export or in the surface literal it hands `publishRefSlot`. `BlockComponent` declares them optional, so a missing one compiles and silently declines (every paste into the block, say). A `createEditableLeaf` leaf is G4.73's. Add a member to the tuple and both rules take it. `lint/insert-door-surface-parity.test.ts`.
 
-**G4.39 · Command surface parity.** Every component mounting the text surface (`createEditableSurface`) publishes `runCommand` as an instance export, since that's where the built-in text commands live; it's optional on `BlockComponent`, so a missing one compiles and declines every built-in `editor.runCommand()`. The two reorder ids resolve in the dispatch and don't count. `lint/file-rules.test.ts`.
+**G4.39 · Command surface parity.** Every component mounting the text surface (`createEditableSurface`) publishes `runCommand` as an instance export, since that's where the built-in text commands live; it's optional on `BlockComponent`, so a missing one compiles and declines every built-in `editor.run()`. The two reorder ids resolve in the dispatch and don't count. `lint/file-rules.test.ts`.
 
 **G4.40 · Rewrite-claim set parity.** Three lists name one set of rewrites: the ids built-in keymaps bind to a rewrite over one block's selection, the ids the dispatch answers specially over a cross-block range (`RANGE_DECLINED_COMMAND_IDS` declines, `CROSS_BLOCK_RANGE_COMMAND_IDS` routes), and the chords `selection/cross-block/keydown.ts` claims; each rewrite id sits on exactly one of the two dispatch lists. Membership is listed by hand, not by prefix (`link.openCard` isn't `format.`). `test/selection/cross-block/rewrite-claim-parity.test.ts`.
 
@@ -390,7 +390,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.60 · Spread-into-call declarations.** Every spread into a call's arguments in shipped source is declared, by file and function, with what bounds its count, since a list past the engine's limit throws "Maximum call stack size exceeded". A `bounded` row names its ceiling (`MAX_UNDO`, the parser's nesting cap, the `spliceMany` chunk); a `gap` row, where the count follows the document, names a defect. A splice a paste can scale goes through `spliceMany`. Array-literal spread and rest parameters are out of scope. `lint/spread-call-census.test.ts`.
 
-**G4.61 · The production commit scope.** `src/lib/commit-scope.ts` imports no build flag and writes its depth counter at plain statement position. Nothing in the library reads the scope now; the tests do (an `edit` listener runs inside it, `keystroke-commit-frame.test.ts`). `lint/commit-scope-production.test.ts`.
+**G4.61 · Retired.** The commit scope lost its last library reader, the decorations' in-commit check, and went with its tests.
 
 **G4.62 · Text contrast.** Every `--code-tok-*` color, the grey text and done-or-inert tokens, each marker colour at `--syntax-marker-dim` and faded raw-block text clear WCAG AA (4.5:1) in both themes against `--color-surface`, the fence background and, for UI greys, `--color-bg`. It's computed from `editor-theme.css`, since the editor paints no background and axe would measure the host's. Code tokens are found by prefix and an unparseable value fails; the other families are named lists, so a new text token in one needs its own row in `lint/code-token-contrast.test.ts`.
 
@@ -539,7 +539,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.159 · An emptied container keeps its opening line.** Each container kind (bullet, ordered and task item, quote, nested pairs of them, footnote definition, alert, admonition) has its last text deleted at the very end of the document, through the text write and through the ancestry rebuild, and the bytes must reload as the empty container the editor still shows: `- `, `>`, `[^1]: `. `test/schema/emptied-body-bytes.test.ts`.
 
-**G4.163 · One caller per mark gesture.** A call into a mark's `interactive.onClick`, `onHover` or `onActivate` sits only in `decorations/mark-hover.ts` (the hover lifecycle, keyed by the decoration), `decorations/mark-activation.ts` (the activate command) and `decorations/decoration-state.svelte.ts :: clickMark` (the click, before the caret lands), each inside the engine's `runMarkHandler`. A new route that called a handler itself would skip the one-end rule or the `error` event. `test/invariants/lint/file-rules.test.ts`.
+**G4.163 · One caller per mark gesture.** A call into a mark's `interactive.onClick`, `onHover` or `onActivate` sits only in `decorations/mark-hover.ts` (the hover lifecycle, keyed by the decoration), `decorations/mark-activation.ts` (the activate command) and `decorations/decoration-state.svelte.ts :: clickMark` (the click, before the caret lands). A new route that called a handler itself would skip the one-end rule. A plugin's handler reports its own throw (`decorations/plugin-paint.svelte.ts`). `test/invariants/lint/file-rules.test.ts`.
 
 **G4.165 · Text that moves inside an unresized block is reported.** An overlay is measured against the text under it, and a resize observer misses text sliding in a box that keeps its size, as when markers show or hide. Every marker-hook write (`data-focused`, the reveal class, the root's mode, theme and held press) reports to `createTextMoves`, as do a widget swapping to its source, focus crossing a markers-only block, and image and font loads. `lint/file-rules.test.ts` lists the hook writers; `mark-overlay-follows-text.spec.ts` holds the swap and the focus.
 
@@ -659,7 +659,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.262 · The fix-up package is pure.** Every file in `tree-operations/fix-up/` but its writer (`apply.ts`) and the host over the editor's grammar (`editor-host.ts`) loads at runtime only its own files, `core/lines.ts` and `tree-operations/splice-many.ts`. The package reads Markdown only through the host it's handed and returns a patch, so it can't parse on its own or write a list it was handed; the writer is the one place a patch lands. `lint/fix-up-package-pure.test.ts`.
 
-**G4.265 · A production build carries no dev-only module.** `scripts/pack/verify-dev-strip.mjs` builds the Svelte page for production with source maps and fails on any byte owned by a file under `invariants/` or by `debug/dump-tree.ts`. A predicate is reached only inside `assertInvariant` or behind `devChecksOn`; code production runs (the commit scope, a list move's wrapper) lives elsewhere. The prebuilt page's maps name its chunks, not the modules, so only the Svelte page is read.
+**G4.265 · A production build carries no dev-only module.** `scripts/pack/verify-dev-strip.mjs` builds the Svelte page for production with source maps and fails on any byte owned by a file under `invariants/` or by `debug/dump-tree.ts`. A predicate is reached only inside `assertInvariant` or behind `devChecksOn`; code production runs (a list move's wrapper) lives elsewhere. The prebuilt page's maps name its chunks, not the modules, so only the Svelte page is read.
 
 **G4.268 · Every script has a caller.** A file under `scripts/` is run by an npm script, a workflow step, a git hook, or another script (an import, or a spawned path), or it is imported by a root config or by `src/`. A doc mention, a test that only reads the file and an error message naming it don't count: a script reached only that way is hand-run, and is listed with its reason in the test. A listed script that gains a caller, or goes away, fails too, so the list can't rot. `lint/script-callers.test.ts`.
 

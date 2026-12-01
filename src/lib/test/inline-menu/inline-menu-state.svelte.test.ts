@@ -65,7 +65,6 @@ function harness(
 	let mode: PresentationMode = 'source';
 	const events = createEditorEvents();
 	const errors: unknown[] = [];
-	events.on('error', (e) => errors.push(e.error));
 	const landed: number[] = [];
 	/** Each range splice, one undo entry apiece. */
 	const commits: string[] = [];
@@ -91,6 +90,7 @@ function harness(
 		pickDraft: () => idleDraftRegistry().edit(),
 		endBurst: () => {},
 		events,
+		report: (error) => errors.push(error.cause),
 		editorId: 'editor-test',
 		reading,
 		// A pick's write raises the same events a keystroke does, so the read they schedule is
@@ -689,6 +689,7 @@ describe('a table cell', () => {
 			pickDraft: () => idleDraftRegistry().edit(),
 			endBurst: () => {},
 			events,
+			report: () => {},
 			editorId: 'editor-cell',
 			reading: fixtureReading(),
 			commitRange: async (_path, _start, _end, bytes) => {

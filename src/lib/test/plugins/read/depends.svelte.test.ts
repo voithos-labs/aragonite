@@ -370,14 +370,25 @@ const WRITES: [string, (m: Mounted) => Promise<unknown>][] = [
 		}
 	],
 	['a document swap', async (m) => void m.instance.load('[[keys]]\n\n# New\n\nbody\n')],
-	['a use', async (m) => m.instance.use([KEYS, EXTRA])]
+	['a use that changes the grammar', async (m) => m.instance.use([KEYS, EXTRA])]
 ];
 
+// A block type of its own, so the `use` reads the document again; one that doesn't reads nothing.
 const EXTRA = definePlugin({
 	name: 'extra',
 	version: '1.0.0',
 	editor: '*',
-	contributes: () => ({})
+	contributes: () => ({
+		blocks: [
+			lineBlock({
+				name: 'extra',
+				label: 'Extra',
+				match: /^%%extra$/,
+				sample: '%%extra',
+				insert: { none: 'a test block type' }
+			})
+		]
+	})
 });
 const TEXT_LOG: string[][] = [];
 const KEYS = keysPlugin((block) => block.text, TEXT_LOG);

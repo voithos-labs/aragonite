@@ -2206,8 +2206,8 @@ const MEASURE_CHANNEL: ManifestRule = {
 	]
 };
 
-/** A mark's handlers are plugin code: called from one place per gesture, each through the
- *  engine's guarded runner, so a new route cannot skip the hover lifecycle or the error event. */
+/** A mark's handlers are called from one place per gesture, so a new route cannot skip the hover
+ *  lifecycle. */
 const MARK_HANDLER_CALLERS: ManifestRule = {
 	id: 'G4.163 a mark’s interactive handlers are called only by the hover lifecycle, the activate command and the engine’s click',
 	matches: /\binteractive\s*\??\.\s*on(?:Click|Hover|Activate)\s*(?:\?\.)?\s*\(/,
@@ -2220,7 +2220,7 @@ const MARK_HANDLER_CALLERS: ManifestRule = {
 			'`onClick`, for the rect the click landed on, before the caret lands there'
 	},
 	reason:
-		'a mark handler called from anywhere else skips the hover lifecycle’s one-end rule or the `error` event: route the gesture through `DecorationEngine.markHover` or `runMarkHandler`',
+		'a mark handler called from anywhere else skips the hover lifecycle’s one-end rule: route the gesture through `DecorationEngine.markHover` or `clickMark`',
 	reaches: [SOURCE.markHover],
 	hits: [
 		'dec.interactive?.onHover?.(dec, null);',

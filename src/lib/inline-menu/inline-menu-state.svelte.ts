@@ -8,7 +8,7 @@ import { tick } from 'svelte';
 import { isProseKind } from '../core/inline';
 import { resolvedInlineContent } from '../core/inline/inline-cache';
 import type { DocumentView, NodeView } from '../core/node-views';
-import type { EditorError, EditorEvents } from '../editor-events';
+import type { EditorEvents } from '../editor-events';
 import type { PresentationMode } from '../presentation-mode';
 import type { EditorSelection } from '../selection/primitives';
 import { isGridKind } from '../schema/block-kind-descriptor';
@@ -32,7 +32,7 @@ import {
 	type MenuRow,
 	type PickDraft
 } from '../schema/caret-menu';
-import type { Editor } from '../schema/plugin-unit';
+import type { Editor, PluginError } from '../schema/plugin-unit';
 import { byteOfLeaf, leafAtByte } from '../tree-operations/container-offsets';
 import type { Measured } from '../tree-operations/top-level-starts';
 import type { PluginAsking } from '../schema/plugin-asking';
@@ -47,6 +47,8 @@ export interface InlineMenuStateDeps {
 	getSelection: () => EditorSelection | null;
 	getMode: () => PresentationMode;
 	events: EditorEvents;
+	/** Where a throw from a plugin's menu goes, naming the plugin. */
+	report: (error: PluginError) => void;
 	/** This instance's id, so two editors on one page never give their lists the same DOM id. */
 	editorId: string;
 	/** The editor's resolver and grammar, so a trigger inside a construct reads as the render drew it. */
@@ -99,7 +101,7 @@ export interface InlineMenuState {
 	/** Commit the active row, or the row at `index`. False with no row to commit. */
 	commit(index?: number): boolean;
 	close(): void;
-	/** Report a failure of the menu named `source` on the `error` event, as its other failures are. */
+	/** Report a failure of the menu named `source` as its plugin's, as its other failures are. */
 	reportSourceError(error: unknown, source: string): void;
 	/** The caret menus the editor's plugin values contribute, replacing the last list. */
 	setMenus(menus: readonly ContributedMenu[]): void;
@@ -170,9 +172,10 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 	let scheduled = false;
 	let disposed = false;
 
-	function report(error: unknown, source: string): void {
-		const payload: EditorError = { origin: 'subscriber', error, context: { source } };
-		deps.events.emit('error', payload);
+	// Kept past `setMenus`: a row's `destroy` can reject after its menu is gone.
+	const pluginOfMenu = new Map<string, string>();
+	function report(cause: unknown, source: string, doing: string): void {
+		deps.report({ plugin: pluginOfMenu.get(source) ?? source, doing, cause });
 	}
 
 	/**
@@ -225,7 +228,8 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 					`caret menu '${source}' offered rows sharing an id; all but the first of each ` +
 						`were dropped`
 				),
-				source
+				source,
+				'menu rows'
 			);
 		}
 		return kept;
@@ -243,7 +247,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 		};
 		const fail = (error: unknown) => {
 			if (!isCurrent()) return;
-			report(error, source.name);
+			report(error, source.name, 'menu rows');
 			land([]);
 		};
 		try {
@@ -381,7 +385,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 			try {
 				if (!(await deps.commitRange(caret.path, start, start, typed, caretAfter))) return;
 			} catch (error) {
-				report(error, name);
+				report(error, name, 'open menu');
 				return;
 			} finally {
 				writing = false;
@@ -415,6 +419,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 			counts.set(entry.plugin, n + 1);
 			const name = n === 0 ? entry.plugin : `${entry.plugin}:${n}`;
 			menus.set(name, entry);
+			pluginOfMenu.set(name, entry.plugin);
 			sources.set(name, menuSource(name, entry));
 		}
 	}
@@ -477,7 +482,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 		try {
 			await menu.pick(rowOfItem.get(item), pick);
 		} catch (error) {
-			report(error, live.source);
+			report(error, live.source, 'menu pick');
 		} finally {
 			pick.end();
 		}
@@ -554,7 +559,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 			return true;
 		},
 		close,
-		reportSourceError: report,
+		reportSourceError: (error, source) => report(error, source, 'menu row'),
 		setMenus,
 		openMenu,
 		primeBaseline,

@@ -192,7 +192,8 @@ export interface EditorInstance extends Editor {
 	setMode(mode: PresentationMode): void;
 	/** Switches the theme until the `theme` prop next changes. */
 	setTheme(theme: string): void;
-	/** Turns plugins on and off in this editor and reads the document again; undo history stays.
+	/** Turns plugins on and off in this editor; undo history stays. A list that reads the text
+	 *  differently reads the document again and drops the selection; one that doesn't keeps both.
 	 *  What a plugin turned off added goes away with it. A call that fails part way leaves the
 	 *  editor running the list it ran and says so on `error`. */
 	use(plugins: PluginsProp): void;

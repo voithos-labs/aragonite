@@ -105,14 +105,14 @@ describeManifests(
 	sources
 );
 
-// The saved text is read off the tree and never off the record, so it has two readers, the checked
-// text and the swap check, and nothing that works out a write may take it in place of the record's text.
-describe('exactly the checked text and the swap check read the saved text', () => {
-	it('each of the editor’s two reads is made once', () => {
+// The saved text is read off the tree and never off the record. Its readers are the checked text, the
+// swap check and `doc.text`; nothing that works out a write may take it in place of the record's text.
+describe('exactly the checked text, the swap check and `doc.text` read the saved text', () => {
+	it('each of the editor’s three reads is made once', () => {
 		const editor = sources.find((file) => file.relPath === SOURCE.editorShell);
 		const reads = [...(editor?.code ?? '').matchAll(/\bcurrentSource\.(read\w*)\b/g)].map(
 			(m) => m[1]
 		);
-		expect(reads.sort()).toEqual(['read', 'readUnchecked']);
+		expect(reads.sort()).toEqual(['read', 'readUnchecked', 'readUnchecked']);
 	});
 });
