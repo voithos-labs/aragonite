@@ -102,7 +102,7 @@ _(pre-freeze / unstable)_ The installable package, what it brings, and the `Edit
 #### `definePlugin`
 
 ```ts
-function definePlugin<Options>(spec: PluginSpec<Options>): Plugin<Options>;
+function definePlugin<Options extends object = Record<never, never>>(spec: PluginSpec<Options>): Plugin<Options>;
 ```
 
 Checks a spec at definition time and returns the plugin value: `name` (a lowercase letter, then letters, digits and hyphens), `version`, the `editor` range it runs on, and `contributes(options)`, which each editor calls with its own options. The rest of the spec, and the traps: [The plugin unit](plugin-guide.md#the-plugin-unit).
