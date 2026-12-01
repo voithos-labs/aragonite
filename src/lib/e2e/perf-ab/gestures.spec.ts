@@ -1081,12 +1081,14 @@ async function fingerCutLineRow(page: Page, id: RowId): Promise<void> {
 		key: 'x',
 		press: () => page.keyboard.press('ControlOrMeta+x'),
 		watch: { path: [middle], span: 2, content: true },
-		// The emptied line goes as the build answers it; the first line and the block under stay.
+		// The emptied line goes as the build answers it, an empty block included; the first line and
+		// the paragraph under stay.
 		check: async () => {
-			const [left, under] = await textsOf(page, middle, middle + 1);
-			return left.trimEnd() === first && under === next
+			const texts = await textsOf(page, middle, middle + 2);
+			const kept = texts.map((text) => text.trimEnd()).filter((text) => text !== '');
+			return kept[0] === first && kept[1] === next
 				? null
-				: `${JSON.stringify([left, under])}, wanted ${JSON.stringify([first, next])}`;
+				: `${JSON.stringify(texts)}, wanted ${JSON.stringify([first, next])}`;
 		},
 		samples: LEAF_SAMPLES
 	});
