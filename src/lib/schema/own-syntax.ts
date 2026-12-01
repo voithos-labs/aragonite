@@ -89,6 +89,55 @@ function companionsOf(
 const fallbackOf = (contribution: Contribution): FallbackSyntax | undefined =>
 	(contribution as { [FALLBACK_SYNTAX]?: FallbackSyntax })[FALLBACK_SYNTAX];
 
+// What a contribution adds that the editor reads as it draws or acts, never as it reads the text.
+const READ_LIVE = new Set<string>([
+	'setup',
+	'commands',
+	'inserts',
+	'menus',
+	'selectionActions',
+	'blockRewrites',
+	'pasteRewrites',
+	'paint',
+	'paintContainer',
+	'paintDepends'
+]);
+
+/** Whether two plugin lists read a text alike: the same plugins, in order, add the same block
+ *  types, inlines and every other field a reading takes, so a `use` between them reads nothing. */
+export function readsAlike(a: readonly InstalledPlugin[], b: readonly InstalledPlugin[]): boolean {
+	const was = a.filter(readsText);
+	const now = b.filter(readsText);
+	return (
+		was.length === now.length &&
+		was.every(
+			(unit, i) => unit.name === now[i].name && sameReading(unit.contribution, now[i].contribution)
+		)
+	);
+}
+
+function readsText({ contribution }: InstalledPlugin): boolean {
+	return readingKeys(contribution).length > 0 || fallbackOf(contribution) !== undefined;
+}
+
+function readingKeys(contribution: Contribution): string[] {
+	return Object.keys(contribution).filter(
+		(key) => !READ_LIVE.has(key) && contribution[key as keyof Contribution] !== undefined
+	);
+}
+
+// Arrays by their items: a plugin called again lists the same types in a new array.
+function sameReading(a: Contribution, b: Contribution): boolean {
+	if (fallbackOf(a) !== fallbackOf(b)) return false;
+	const keys = new Set([...readingKeys(a), ...readingKeys(b)]);
+	return [...keys].every((key) => {
+		const x: unknown = a[key as keyof Contribution];
+		const y: unknown = b[key as keyof Contribution];
+		if (!Array.isArray(x) || !Array.isArray(y)) return x === y;
+		return x.length === y.length && x.every((item, i) => item === y[i]);
+	});
+}
+
 /** A plugin list installed as an editor installs it, with no editor mounted. */
 export interface ListGrammar extends OwnSyntax {
 	/** The plugins an editor keeps, in list order. */

@@ -379,7 +379,7 @@ And what you can write:
 | `openMenu(menu, query?)` | Types a caret menu's trigger (and the query) at the caret and opens it, the way a shortcut or a toolbar button does; `false`, writing nothing, in a table cell, in reading mode, or for a menu this editor doesn't list |
 | `openRows(action, range, anchor, pointer?)` | Opens a plugin's selection action rows over `range`, just under `anchor` (a rect) or at it (a point), taking no focus, for a hover card over a mark; hands back `{ isOpen, close() }`, and tells `pointer` as the pointer comes onto the menu (`true`) and leaves it (`false`) |
 | `repaint(blocks?)` | Asks every listed plugin's `paint` again, for those blocks or every one on screen (see [Decorations](#decorations)) |
-| `use(plugins)` | Swaps this editor's plugin list for a new one and reads the document again under it, keeping the bytes and the undo history but not the selection. Whatever a plugin you took off added goes with it. Called while a write is still running, it changes nothing and says so on `error`, and a dev build throws. If a plugin throws as the document is read again or as it starts, the editor goes back to the list it was running and says so on `error` |
+| `use(plugins)` | Swaps this editor's plugin list for a new one. Where the new list reads the text differently (a block type or an inline it adds or drops), it reads the document again, keeping the bytes and the undo history but not the selection. A list that only adds or drops paint, menus, commands or listeners keeps the selection too. Whatever a plugin you took off added goes with it. Called while a write is still running, it changes nothing and says so on `error`, and a dev build throws. If a plugin throws as the document is read again or as it starts, the editor goes back to the list it was running and says so on `error` |
 
 ### Reading the document and the selection
 
@@ -1192,7 +1192,7 @@ stale = await recheck(); // your own state changed, the document didn't
 editor.repaint(); // ask again now
 ```
 
-`use(list)` adds or drops it later. The paint shapes and the caching rules are in the [plugin guide](plugin-guide/decorations.md#decorations).
+`use(list)` adds or drops it later, and the caret stays where it was. The paint shapes and the caching rules are in the [plugin guide](plugin-guide/decorations.md#decorations).
 
 A mark's `activate` (the keyboard's way into a hover definition, say) has no key until you give it one. Bind the built-in command in `keybindings`, `{ chord: 'Alt+Enter', command: 'decorations.activateAtCaret' }`, or call `run('decorations.activateAtCaret')` from your own UI; [Interactive marks](plugin-guide/decorations.md#interactive-marks-click-hover-and-the-keyboard) has the rest.
 

@@ -171,7 +171,7 @@
 	import { createEditorPluginContexts, mintEditorId } from '../schema/plugin-editor-context';
 	import { insertRows } from '../schema/insert-catalogue';
 	import { createEditorGrammar } from '../schema/editor-grammar';
-	import { installOwnSyntax } from '../schema/own-syntax';
+	import { installOwnSyntax, readsAlike } from '../schema/own-syntax';
 	import type { Reading } from '../schema/reading';
 	import { hidesDelimitersAtCaret, modeOf, type PresentationMode } from '../presentation-mode';
 	import { selectionOf, selectionTarget } from '../editor-actions/commit/plugin-selection';
@@ -1858,8 +1858,8 @@
 	const hearFailure = (said: UseFailure) =>
 		'plugin' in said ? reportPluginError(said) : emitCommitError(events, { error: said.cause });
 
-	/** Installs `entries` (its block types go to `held`), detaches what leaves `was` into `detached`,
-	 *  runs the new list, reads the document again and attaches what joins; the first failure. */
+	/** Installs `entries` (block types to `held`), detaches what leaves `was` into `detached`, runs
+	 *  the new list, reads the document again where it reads differently, attaches what joins. */
 	function changeList(
 		entries: PluginsProp,
 		was: RunningList,
@@ -1867,8 +1867,10 @@
 		held: (blocks: typeof ownBlocks) => void
 	): UseFailure | null {
 		const kept = installList(entries, was.units);
+		// A list that reads the text as the last one did keeps the tree, the selection and its types.
+		const rereads = !readsAlike(was.units, kept);
 		// Both lists' block types are held until the call lands, so one in both keeps its facts.
-		const blocks = installOwn(kept);
+		const blocks = rereads ? installOwn(kept) : was.blocks;
 		held(blocks);
 		const names = runningNames(kept);
 		// A plugin listed again with other options starts over on them.
@@ -1884,15 +1886,15 @@
 		}
 		runList({ entries, units: kept, blocks, names });
 		try {
-			documentSwap.reparse();
+			if (rereads) documentSwap.reparse();
 		} catch (cause) {
 			return { cause };
 		}
 		return pluginContexts.attach(joining);
 	}
 
-	/** Turns plugins on and off in this editor, reading the document again; the history stays. A
-	 *  call that fails part way leaves the editor running the list it ran and says so on `error`. */
+	/** Turns plugins on and off, reading the document again where the new list reads it otherwise.
+	 *  A call that fails part way leaves the editor running the list it ran and says so on `error`. */
 	export function use(next: PluginsProp): void {
 		// Started from a plugin's `setup` or cleanup while the list changes: refused as a write inside a
 		// write is. A dev build throws into that plugin, whose report says it; production says it after.
@@ -1929,12 +1931,13 @@
 				} catch (cause) {
 					failure = { cause };
 				}
-				if (!failure) return was.blocks.release();
+				const own = blocks as typeof ownBlocks | null;
+				if (!failure) return void (own !== was.blocks && was.blocks.release());
 				// A list that never ran left nothing out, so what its install said is dropped.
 				waiting.splice(0, installSaid);
 				contributions.read(was.units);
 				runList(was);
-				(blocks as typeof ownBlocks | null)?.release();
+				if (own !== was.blocks) own?.release();
 				try {
 					if (doc !== tree) documentSwap.reparse();
 				} catch (cause) {
