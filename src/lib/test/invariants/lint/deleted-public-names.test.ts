@@ -1,19 +1,20 @@
 /**
  * G4.414: a public name the plugin API freeze deleted is named nowhere: not in the library's code,
- * the bundled packages, the examples or the docs. A retired catalog entry names its door on
- * purpose, so that line is skipped. verify-pack.mjs holds the published declarations.
+ * the bundled packages, the examples or the docs. A retired catalog entry names the deleted name
+ * on purpose, so that line is skipped. verify-pack.mjs holds the published declarations.
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { deletedNamesIn } from '../../../../../scripts/pack/deleted-names.mjs';
 import { collectFiles } from './scan-source';
+import { SOURCE_DIR } from './source-paths';
 
 const SKIP = ['node_modules', 'dist', '.svelte-kit', 'build'];
 const CODE = ['.ts', '.svelte', '.tsx', '.vue', '.js', '.mjs'];
 
-// The library's suites are left out: a row that pins a door's absence names it.
+// The library's suites are left out: a row that pins a name's absence names it.
 const codeFiles = (): string[] => [
-	...collectFiles('src/lib', { extensions: CODE, skip: [...SKIP, 'test', 'e2e'] }),
+	...collectFiles(SOURCE_DIR.library, { extensions: CODE, skip: [...SKIP, 'test', 'e2e'] }),
 	...collectFiles('packages', { extensions: CODE, skip: [...SKIP, 'test'] }),
 	...collectFiles('examples', { extensions: CODE, skip: SKIP })
 ];

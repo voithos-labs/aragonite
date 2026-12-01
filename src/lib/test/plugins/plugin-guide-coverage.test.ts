@@ -22,8 +22,7 @@ function barrelExports(relPath: string, valuesOnly = false): string[] {
 		for (const spec of body.split(',')) {
 			const trimmed = spec.trim();
 			if (valuesOnly && trimmed.startsWith('type ')) continue;
-			// `default as BlockList` / `concatChildren as serializeChildren`: the
-			// published name is the alias, never the local one.
+			// `definePluginUnit as definePlugin`: the published name is the alias, never the local one.
 			const name = trimmed
 				.replace(/^type\s+/, '')
 				.split(/\s+as\s+/)
@@ -57,8 +56,8 @@ describe('plugin-api § API reference catalogs the whole aragonite/plugin surfac
 	it('finds the catalog section, and a non-trivial export set with aliases resolved', () => {
 		expect(section, `${CATALOG_DOC} has no "${CATALOG_HEADING.trim()}" heading`).not.toBe('');
 		expect(exportNames.length).toBeGreaterThan(40);
-		expect(exportNames).toContain('serializeChildren');
-		expect(exportNames).not.toContain('concatChildren');
+		expect(exportNames).toContain('definePlugin');
+		expect(exportNames).not.toContain('definePluginUnit');
 	});
 
 	it('lists every export verbatim in the catalog tables', () => {
@@ -66,8 +65,8 @@ describe('plugin-api § API reference catalogs the whole aragonite/plugin surfac
 	});
 
 	it('is not vacuous: a dropped catalog entry is detected', () => {
-		const withoutOne = section.replaceAll('`chromeChild`', '`__dropped__`');
-		expect(undocumented(exportNames, withoutOne)).toEqual(['chromeChild']);
+		const withoutOne = section.replaceAll('`colonLines`', '`__dropped__`');
+		expect(undocumented(exportNames, withoutOne)).toEqual(['colonLines']);
 	});
 });
 

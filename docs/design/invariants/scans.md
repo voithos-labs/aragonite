@@ -406,7 +406,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.68 · Reads take the editor's grammar.** An editor's own block types, inlines, colon names and syntax switches live on its grammar, so a reader that skips it reads another editor's document. Every internal reader takes the grammar, or the whole `Reading` (`src/lib/schema/reading.ts`: grammar, link resolver, mode), as a required parameter. A fallback to the built-ins' grammar is spelled only in the listed places, and a write that reparses a block the editor drew reads with the link resolver it was drawn with. `lint/registry-view-reads.test.ts`.
 
-**G4.69 · The defaulted readers stay at the edge.** The published `parse` and `parseInline`, and the plugin barrel's `computeInlineContent`, read the built-ins alone when no grammar is given. Code inside the library calls `readBlocks` and `readInline`, which require one; only the public entry points, the test kits and listed editor-free code may import the defaulted readers. `lint/registry-view-reads.test.ts`.
+**G4.69 · The defaulted readers stay at the edge.** The published `parse` and `parseInline` read the built-ins alone when no grammar is given. Code inside the library calls `readBlocks` and `readInline`, which require one; only the public entry points, the test kits and listed editor-free code may import the defaulted readers. `lint/registry-view-reads.test.ts`.
 
 **G4.70 · Decorations keep off the editor's attributes.** A block decoration can set attributes on a block's own element (a block host, a list item's box, a table row or cell), and a `data-` name the editor uses there would answer its lookups or paint a state it never set. `RESERVED_BLOCK_ATTRS` (`reserved-attrs.ts`) must match exactly the names the scan finds on those tags, in `closest()` lookups and in stylesheets (`attr()` included), so a name used only inside a block stays free. `lint/reserved-block-attrs.test.ts`.
 
@@ -787,7 +787,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.413 · The testing folder names its grammar.** Every `parse(...)` under `src/lib/testing/` passes the grammar it reads with, so a kit or a headless harness reads a plugin value's syntax as that value's editor does; a bare parse reads only the page-wide registrations, which a value never joins. `createHeadlessActions` reads a string with its reading's grammar, and the convergence helpers require one. `lint/testing-reads-name-grammar.test.ts`.
 
-**G4.414 · A deleted name stays deleted.** The names the plugin API freeze deleted with nothing behind them (`scripts/pack/deleted-names.mjs`) appear in no library code, bundled package, example or doc; a retired catalog entry's line names its door on purpose and is skipped. `lint/deleted-public-names.test.ts` holds the sources, and `verify-pack.mjs` the published declarations.
+**G4.414 · A deleted name stays deleted.** The names the plugin API freeze deleted with nothing behind them (`scripts/pack/deleted-names.mjs`) appear in no library code, bundled package, example or doc; a retired catalog entry's line names the deleted name on purpose and is skipped. `lint/deleted-public-names.test.ts` holds the sources, and `verify-pack.mjs` the published declarations.
 
 **G4.415 · The plugin entry is pinned by name.** `src/lib/plugin.ts` publishes exactly the pinned list, so a name added or dropped is a contract change made on purpose, with its upgrade note. `lint/plugin-entry-names.test.ts`.
 

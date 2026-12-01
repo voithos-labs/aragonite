@@ -30,7 +30,6 @@ const ESCALATION_SITES: Record<string, string> = {
 	[FENCE_HOME]: 'the fencedCode write rule',
 	'src/lib/debug/diagnostics-report.ts':
 		'sizes the section fences of a field report whose bodies routinely carry fences of their own',
-	'src/lib/plugin.ts': 'the author barrel: a plugin rebuilding its own raw needs the same rule',
 	'src/lib/core/escalated-run.ts':
 		'one helper over the fence and `:::` runs, for a plugin writing either around text'
 };

@@ -25,7 +25,6 @@ import {
 	isLibrarySpecifier,
 	languageOf,
 	lexicalClasses,
-	resolveSpecifier,
 	stripComments,
 	type SourceFile
 } from './scan-source';
@@ -38,30 +37,24 @@ import { SOURCE, SOURCE_DIR } from './source-paths';
 /** The files that may import a reader whose grammar defaults to the built-ins alone: the
  *  barrels publishing them, and the published code that runs with no editor. */
 const DEFAULTED_READER_IMPORTERS: Record<string, string> = {
-	'src/lib/index.ts': 'the public barrel publishes parse and parseInline',
-	'src/lib/plugin.ts': 'the plugin barrel publishes parse and its no-editor computeInlineContent'
+	'src/lib/index.ts': 'the public barrel publishes parse and parseInline'
 };
 const mayImportDefaulted = (relPath: string): boolean =>
 	relPath in DEFAULTED_READER_IMPORTERS || relPath.startsWith(SOURCE_DIR.testing);
 
-/** Each defaulted reader a file imports from inside the library: `parse` and `parseInline` from
- *  anywhere in it, and the plugin barrel's `computeInlineContent`, which reads the built-ins. */
+/** Each defaulted reader a file imports from inside the library: `parse` and `parseInline`. */
 function defaultedReaderImports(relPath: string, code: string): string[] {
 	const found: string[] = [];
 	const statement = /\b(?:import|export)\s*(?:type\s*)?\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g;
 	for (const match of code.matchAll(statement)) {
 		const specifier = match[2];
 		if (!isLibrarySpecifier(specifier)) continue;
-		const fromPluginBarrel = resolveSpecifier(relPath, specifier) === SOURCE.pluginBarrel;
 		for (const entry of match[1].split(',')) {
 			const name = entry
 				.trim()
 				.replace(/^type\s+/, '')
 				.split(/\s+as\s+/)[0];
 			if (name === 'parse' || name === 'parseInline') found.push(`${name} <- ${specifier}`);
-			else if (name === 'computeInlineContent' && fromPluginBarrel) {
-				found.push(`${name} <- ${specifier}`);
-			}
 		}
 	}
 	return found;
@@ -104,11 +97,6 @@ describe('G4.69 only the barrels, the kits and no-editor code import the default
 				"import {\n\ttype X,\n\tparseInline as p\n} from '#lib/core/inline/index.js';"
 			)
 		).toEqual(['parseInline <- #lib/core/inline/index.js']);
-		for (const barrel of ['#lib/plugin.js', '../plugin']) {
-			expect(
-				defaultedReaderImports(probe, `import { computeInlineContent } from '${barrel}';`)
-			).toEqual([`computeInlineContent <- ${barrel}`]);
-		}
 	});
 
 	it('spares the internal readers, other names and other packages', () => {

@@ -4,7 +4,7 @@
 // is still a definition rather than the blockquote a quote lift leaves.
 // Miss-analysis: no test asserted what Backspace did, only that the bytes stayed unchanged.
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
-import { type Document } from '#lib/core/nodes.js';
+import { type Document } from '#lib';
 import { footnotes } from '#packages/footnotes/src/index.js';
 import { DEFINITION } from '#lib/test/support/footnotes-grammar.js';
 import {

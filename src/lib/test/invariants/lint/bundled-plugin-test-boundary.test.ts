@@ -28,6 +28,26 @@ interface Exemption {
 
 /** Publishing the entry point an entry waits on empties that entry, and a dead one fails below. */
 const ALLOWLIST: Record<string, Exemption> = {
+	'src/lib/test/plugins/admonitions/round-trip.test.ts': {
+		specifiers: ['#lib/core/nodes.js', '#lib/schema/reserved-chrome.js'],
+		reason:
+			'the CST and line helpers it reads left `/plugin` at the freeze, and no entry publishes them'
+	},
+	'src/lib/test/plugins/admonitions/github-alert.test.ts': {
+		specifiers: ['#lib/core/nodes.js'],
+		reason:
+			'the CST and line helpers it reads left `/plugin` at the freeze, and no entry publishes them'
+	},
+	'src/lib/test/plugins/admonitions/editors.svelte.test.ts': {
+		specifiers: ['#lib/core/nodes.js', '#lib/schema/command-id.js'],
+		reason:
+			'the CST and line helpers it reads left `/plugin` at the freeze, and no entry publishes them'
+	},
+	'src/lib/test/plugins/admonitions/converter-parity.test.ts': {
+		specifiers: ['#lib/core/lines.js'],
+		reason:
+			'the CST and line helpers it reads left `/plugin` at the freeze, and no entry publishes them'
+	},
 	'src/lib/test/plugins/admonitions/blockquote-indent-cap.test.ts': {
 		specifiers: ['#lib/schema/container-writer.js'],
 		reason: 'nothing published writes a container from its line shape outside a commit'
@@ -136,7 +156,7 @@ const ALLOWLIST: Record<string, Exemption> = {
 		reason: 'nothing published writes a container from its line shape outside a commit'
 	},
 	'src/lib/test/plugins/details/round-trip.test.ts': {
-		specifiers: ['#lib/schema/container-writer.js'],
+		specifiers: ['#lib/schema/container-writer.js', '#lib/core/nodes.js'],
 		reason: 'nothing published writes a container from its line shape outside a commit'
 	},
 	'src/lib/test/plugins/emoji/coexistence.test.ts': {
@@ -180,7 +200,8 @@ const ALLOWLIST: Record<string, Exemption> = {
 			'#lib/schema/block-type.js',
 			'#lib/schema/drawing.js',
 			'#lib/schema/block-openers.js',
-			'#lib/test/invariants/arbitraries/property-seed.js'
+			'#lib/test/invariants/arbitraries/property-seed.js',
+			'#lib/core/lines.js'
 		],
 		reason:
 			'nothing published applies a write the way a leaf commit does, nor hands back a block ' +
