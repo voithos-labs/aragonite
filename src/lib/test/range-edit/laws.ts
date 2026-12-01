@@ -328,7 +328,8 @@ function blankLineBack(source: string, from: number, got: string): string {
 	if (!got.startsWith(source.slice(0, start))) return got;
 	const above = lineAt(got, start);
 	const under = lineAt(got, start + above.length);
-	if (!markersOnly(above) || !under || !markersOnly(under)) return got;
+	// The line that stands above is the source's blank line byte for byte, else nothing moved.
+	if (above !== blank || !under || !markersOnly(under)) return got;
 	return got.slice(0, start) + under + above + got.slice(start + above.length + under.length);
 }
 
