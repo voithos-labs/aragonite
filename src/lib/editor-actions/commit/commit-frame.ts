@@ -3,7 +3,7 @@
  * written in place alike: the refusal of a write started inside another, the reading-mode check,
  * the undo entry, the write with its rollback on a throw, the dev checks over what it wrote, then
  * the content version, the gap caret and `edit`.
- * No block reads its paint while it runs (`commit-scope.ts`).
+ * It runs inside the commit scope (`commit-scope.ts`).
  */
 
 import { devChecksOn } from '@voithos-labs/aragonite/dev-checks';

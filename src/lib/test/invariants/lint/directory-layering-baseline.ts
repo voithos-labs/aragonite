@@ -71,7 +71,6 @@ export const RUNTIME_EDGES: readonly string[] = [
 	'debug -> dev-checks.ts',
 	'debug -> version.ts',
 	'decorations -> browser',
-	'decorations -> commit-scope.ts',
 	'decorations -> core',
 	'decorations -> dev-checks.ts',
 	'decorations -> perf',

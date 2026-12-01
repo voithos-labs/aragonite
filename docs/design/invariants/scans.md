@@ -70,7 +70,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.58 | One commit-message rule, enforced at the hook and in CI | L |
 | G4.59 | The VR tag catalog and the tags cited in source are one set | L |
 | G4.60 | Every spread into a call's argument list declares what bounds its count | L |
-| G4.61 | The commit scope is set in every build, not behind a build flag | L |
+| G4.61 | The commit scope is set in production, not behind a build flag | L |
 | G4.62 | Code, grey, marker and faded-block text clear AA on the backgrounds under it | L |
 | G4.63 | The bundled plugins' own suites import only the published entry points | L |
 | G4.64 | The tree-ops layers import only downward | L |
@@ -390,7 +390,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.60 · Spread-into-call declarations.** Every spread into a call's arguments in shipped source is declared, by file and function, with what bounds its count, since a list past the engine's limit throws "Maximum call stack size exceeded". A `bounded` row names its ceiling (`MAX_UNDO`, the parser's nesting cap, the `spliceMany` chunk); a `gap` row, where the count follows the document, names a defect. A splice a paste can scale goes through `spliceMany`. Array-literal spread and rest parameters are out of scope. `lint/spread-call-census.test.ts`.
 
-**G4.61 · The production commit scope.** `src/lib/commit-scope.ts` imports no build flag and writes its depth counter at plain statement position. The paint check (G1.23) reads it wherever dev checks run, a production build whose host turned them on included, so a `DEV` guard on it would read zero there, and `esm-env` reads DEV as true under vitest, where no behavior test could see it. `lint/commit-scope-production.test.ts`.
+**G4.61 · The production commit scope.** `src/lib/commit-scope.ts` imports no build flag and writes its depth counter at plain statement position. Nothing in the library reads the scope now; the tests do (an `edit` listener runs inside it, `keystroke-commit-frame.test.ts`). `lint/commit-scope-production.test.ts`.
 
 **G4.62 · Text contrast.** Every `--code-tok-*` color, the grey text and done-or-inert tokens, each marker colour at `--syntax-marker-dim` and faded raw-block text clear WCAG AA (4.5:1) in both themes against `--color-surface`, the fence background and, for UI greys, `--color-bg`. It's computed from `editor-theme.css`, since the editor paints no background and axe would measure the host's. Code tokens are found by prefix and an unparseable value fails; the other families are named lists, so a new text token in one needs its own row in `lint/code-token-contrast.test.ts`.
 

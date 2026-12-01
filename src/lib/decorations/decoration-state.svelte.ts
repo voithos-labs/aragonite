@@ -1,7 +1,6 @@
 /** One editor's paint over each mounted block, which the overlays, inline widgets and block classes
  *  read: each source (the find bar's highlights, each plugin's `paint`) asked one block at a time,
- *  in precedence order, and never inside a commit. */
-import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
+ *  in precedence order. */
 import type { DocumentView, NodeView } from '../core/node-views';
 import { pathKey, type IndexedDecoration } from './buckets';
 import {
@@ -13,7 +12,6 @@ import {
 } from './block-paint';
 import { createMarkHover, type MarkHoverTracker, type MarkIdentity } from './mark-hover';
 import type { Decoration, MarkDecoration } from './types';
-import { isCommitInProgress } from '../commit-scope';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 
 const EMPTY_MARKS: IndexedDecoration<MarkDecoration>[] = [];
@@ -54,7 +52,6 @@ export function createDecorationEngine(deps: DecorationEngineDeps): DecorationEn
 	function paintOf(node: NodeView, path: readonly number[]): PaintParts {
 		const blockSources = deps.blockSources?.() ?? NO_SOURCES;
 		if (blockSources.length === 0) return NO_PAINT;
-		assertNotInCommit();
 		const parts = blockSources.map((source) => source.decorationsOf(node, path));
 		const held = combined.get(node);
 		if (held && sameItems(held.parts, parts)) return held.paint;
@@ -127,13 +124,4 @@ function sameHoverRange(
 
 function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
 	return a.length === b.length && a.every((item, i) => item === b[i]);
-}
-
-// Paint read inside a commit would see a half-applied tree.
-function assertNotInCommit(): void {
-	assertInvariant('paint-in-commit', () =>
-		isCommitInProgress()
-			? { code: 'paint-in-commit', message: 'a block asked for its paint inside a commit' }
-			: null
-	);
 }

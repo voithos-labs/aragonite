@@ -1,15 +1,17 @@
 import { test, expect } from '../../fixtures';
 import { type Page } from '@playwright/test';
 import { PluginsPage } from '../plugins/helpers';
-import { freezeInPageClock, PAST_OCCURRENCE_PAUSE_MS } from '../../page-probes';
+import { freezeInPageClock, PAST_OCCURRENCE_PAUSE_MS, watchPaintAsks } from '../../page-probes';
 
 /**
- * Marks follow the keystroke (requirements/decorations/epoch-per-keystroke.md). The clock is frozen after setup, so the occurrence
- * plugin's typing pause elapses only when the spec advances it: the marks step aside on the
- * keystroke and the advance is what brings them back.
+ * Paint follows the keystroke (requirements/decorations/epoch-per-keystroke.md). The clock is frozen
+ * after setup, so the occurrence plugin's typing pause elapses only when the spec advances it: the
+ * marks step aside on the keystroke and the advance is what brings them back.
  */
 
 const WORD = 'alpha';
+/** Two frames of clock, far short of the occurrence plugin's typing pause. */
+const FRAMES_MS = 40;
 const OCCURRENCE = '.decoration-overlay.hl-occurrence';
 
 interface Probe {
@@ -82,5 +84,24 @@ test.describe('decoration refresh per keystroke, not per typing batch', () => {
 
 		await page.clock.runFor(PAST_OCCURRENCE_PAUSE_MS);
 		await expect.poll(() => coverage(page)).toEqual({ aligned: 2, painted: 2, words: 2 });
+	});
+
+	// A typed character is written in place, so the block next reads its paint when the overlay
+	// measures on the following frame: two frames of clock, far short of the typing pause.
+	test('a typed space asks the paint of its block once a frame later, not a pause later', async ({
+		page
+	}) => {
+		const asks = await watchPaintAsks(page);
+		await expect.poll(asks).toBeGreaterThan(0);
+		// Listing the probe changes the editor's plugins, which drops the caret.
+		await editor.clickBlockAtPath([0], 0);
+		await editor.waitForRenderFlush();
+		const before = await asks();
+
+		await freezeInPageClock(page);
+		await page.keyboard.type(' ');
+		await page.clock.runFor(FRAMES_MS);
+
+		await expect.poll(asks).toBe(before + 1);
 	});
 });

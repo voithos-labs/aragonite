@@ -6,9 +6,11 @@ to end would serve the previous bytes' marks, and the overlays would measure tho
 offsets, so marks visibly drag behind the text the user just moved.
 
 The occurrence highlight steps aside on purpose: its marks hide on the keystroke and come back
-once typing pauses, on the words where they now sit.
+once typing pauses, on the words where they now sit, so the ask is read off a probe paint of
+its own instead.
 
-Scenarios run on `/test/plugins?seed=hloccur-memo`. Block [0] is the paragraph
+Scenarios run on `/test/plugins?seed=hloccur-memo`; the ask row lists a probe paint through
+`window.__test.docPaint` that counts each time a block asks for it. Block [0] is the paragraph
 `alpha beta alpha`, so a caret on the first `alpha` paints two overlays in it.
 
 Playwright's fake clock is installed and paused once the caret is placed, so no timer in the
@@ -31,6 +33,9 @@ overlay's own offset mapping, so an overlay drawn off its word matched its own r
 - advancing the frozen clock past the typing pause paints the overlays back onto the words they mark: every overlay's left and right edge
   sits within a pixel of the word's painted text, measured off the text node itself rather
   than through the offset mapping the overlay paints with, and no extra overlay is painted
+- the same keystroke asks the probe paint of the typed block exactly once within two frames of
+  frozen clock, far short of the typing pause, so the paint followed the bytes without waiting
+  for the pause or the undo batch
 
 ## Edge cases
 

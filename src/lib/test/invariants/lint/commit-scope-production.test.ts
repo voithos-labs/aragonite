@@ -1,8 +1,6 @@
 /**
- * The commit scope in `commit-scope.ts` runs in every build (G4.61): the paint check reads it
- * wherever dev checks run, a production build that turned them on included, so a DEV guard on its
- * depth counter would read zero there. Only a source scan can see that, because `esm-env` resolves
- * DEV to true under vitest.
+ * The commit scope in `commit-scope.ts` carries no build flag (G4.61). Only a source scan can see a
+ * flag on its depth counter, because `esm-env` resolves DEV to true under vitest.
  */
 
 import { describe, it, expect } from 'vitest';

@@ -1,7 +1,7 @@
 /**
  * Says whether a commit is running. The commit steps in `editor-actions` bracket their synchronous
- * body with it, and the paint engine's dev check reads it so no block reads paint off a
- * half-applied tree (G1.23). It carries no build flag (G4.61).
+ * body with it, the `edit` announcement included. Nothing in the library reads it; the tests do.
+ * It carries no build flag (G4.61).
  */
 
 // A depth, not a boolean: a commit started from an `edit` handler must not end the outer one.

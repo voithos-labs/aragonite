@@ -32,7 +32,7 @@ These checks run in three kinds of place:
 | G1.20 | An unshared chain is as deep as the path it was asked for | A |
 | G1.21 | A column edit's row scopes are the owned table's own children | A |
 | G1.22 | Every index on an unshare path addresses a live child | A |
-| G1.23 | No block reads its paint mid-commit | A |
+| G1.23 | `repaint` runs no plugin paint itself; a block asks when it next reads | D |
 | G1.24 | _Retired_: kinds declare no per-system answers; the kind kit runs every cell their facts make apply | none |
 | G1.25 | Widget-pool acquires happen only inside an open render pass | A·N |
 | G1.26 | A fold implies an active reveal, and an open reveal blocks command mutation | A·N |
@@ -196,7 +196,7 @@ These checks run in three kinds of place:
 
 **G1.22 · Unshare path in range.** Every index on an unshare path addresses a live child; an out-of-range index silently truncates the chain. Inline closure, watcher-netted. In `tree-operations/unshare.ts :: ensureUnsharedPath`.
 
-**G1.23 · No paint read mid-commit** (`paint-in-commit`). Paint read mid-commit would see a half-written tree, so `paintOf` asserts no commit is open; a plugin's `editor.repaint()` from an `edit` listener only marks its blocks, and they ask once the commit is done. The commit helper opens and closes the scope in `src/lib/commit-scope.ts`. Inline closure, watcher-netted. In `decorations/decoration-state.svelte.ts` · `decoration-state.svelte.test.ts`, `plugin-paint.svelte.test.ts`.
+**G1.23 · Repaint runs no plugin code.** `editor.repaint()` only marks the blocks to ask again; each asks its paint when it next reads it. So a repaint from an `edit` listener, which runs inside the commit that announced it, runs no plugin code there, and a paint never reads a write still in progress. `decorations/plugin-paint.svelte.ts :: repaint` · `plugin-paint.svelte.test.ts`.
 
 **G1.24 · Retired.** The per-system answers it checked are gone from the descriptor. The kind kit (`testing/kind-conformance.ts`) runs every cell a kind's descriptor and fixture make apply, and fails a sample that doesn't open with its kind.
 

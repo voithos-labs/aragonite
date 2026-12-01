@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
 // The engine lays each block source's decorations on their block, split for the overlay, the widget
-// pass and the block's classes, and never reads paint inside a commit.
+// pass and the block's classes.
 import { describe, it, expect } from 'vitest';
 import { parse } from '../../core/parser';
 import { createDecorationEngine } from '../../decorations/decoration-state.svelte';
-import { beginCommit, endCommit } from '../../commit-scope';
 import { fixturePaints } from '../harness/fixture-paint.svelte';
-import { takeDevWarns } from '../support/warn-gate';
 import type { Decoration } from '../../decorations/types';
 import { mark, paintAt, replace, widget } from './fixtures/decorations';
 
@@ -47,18 +45,5 @@ describe('createDecorationEngine', () => {
 		const { engine, sources } = makeEngine();
 		sources.add('x', [{ type: 'block', path: [2], class: 'b' }]);
 		expect(paintAt(engine, [2]).blocks.map((d) => d.class)).toEqual(['b']);
-	});
-
-	// Miss-analysis: the in-commit check guarded only the whole-document sources it went with.
-	it('warns when a block reads its paint inside a commit', () => {
-		const { engine, sources } = makeEngine();
-		sources.add('a', [mark([0])]);
-		beginCommit();
-		try {
-			paintAt(engine, [0]);
-		} finally {
-			endCommit();
-		}
-		expect(takeDevWarns().map((w) => w.tag)).toEqual(['invariant:paint-in-commit']);
 	});
 });

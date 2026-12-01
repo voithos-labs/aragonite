@@ -10,7 +10,6 @@ import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import type { DecorationEngine } from '#lib/decorations/decoration-state.svelte.js';
 import type { MarkDecoration, WidgetDecoration } from '#lib/decorations/types.js';
 import { appendView } from '#lib/test/harness/views.js';
-import { isCommitInProgress } from '#lib/commit-scope.js';
 import { takeDevWarns } from '../support/warn-gate';
 import {
 	destroyMountedEditors,
@@ -292,17 +291,19 @@ describe('when paint fails', () => {
 // Miss-analysis: the three guards below were rows of the whole-document sources only, never of the
 // paint route that replaced them.
 describe('what paint never sees', () => {
-	it('is asked after a commit an `edit` listener repaints from, never inside it', async () => {
-		const seen: { inCommit: boolean; text: string }[] = [];
-		const { editor, m } = await painted('one\n', (block) => {
-			seen.push({ inCommit: isCommitInProgress(), text: block.text });
-			return firstWord(block);
+	// An `edit` listener runs inside the commit that announced it.
+	it('runs none from a repaint an `edit` listener makes, and is asked once the block reads it', async () => {
+		const { editor, m, asked } = await painted('one\n');
+		const duringRepaint: number[] = [];
+		editor.on('edit', () => {
+			const before = asked.length;
+			editor.repaint();
+			duringRepaint.push(asked.length - before);
 		});
-		editor.on('edit', () => editor.repaint());
-		seen.length = 0;
+		asked.length = 0;
 		await editor.edit().replace({ from: 0, to: 3 }, 'two').commit();
 		await m.settle();
-		expect(seen).toEqual([{ inCommit: false, text: 'two\n' }]);
+		expect([duringRepaint, asked]).toEqual([[0], ['two\n']]);
 	});
 
 	it.each([
