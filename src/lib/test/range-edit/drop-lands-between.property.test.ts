@@ -19,10 +19,20 @@ const DOCUMENTS = 120;
 const DROPS = 4;
 
 type Shape =
-	'para' | 'heading' | 'quote' | 'nested quote' | 'items' | 'numbered' | 'fence' | 'note' | 'alert';
+	| 'para'
+	| 'heading'
+	| 'setext'
+	| 'quote'
+	| 'nested quote'
+	| 'items'
+	| 'numbered'
+	| 'fence'
+	| 'note'
+	| 'alert';
 const SHAPES: Shape[] = [
 	'para',
 	'heading',
+	'setext',
 	'quote',
 	'nested quote',
 	'items',
@@ -45,6 +55,9 @@ function documentOf(shapes: { shape: Shape; lines: number; start: number }[]) {
 				return body.join('\n');
 			case 'heading':
 				return `# ${words(2)}`;
+			case 'setext':
+				return `${words(2)}
+===`;
 			case 'quote':
 				return body.map((l) => `> ${l}`).join('\n');
 			case 'nested quote':
@@ -98,7 +111,8 @@ describe('a moving drop lands between the same two characters', () => {
 					const outside = spans.filter((s) => s.at + s.text.length < range.from || s.at > range.to);
 					if (range.from === range.to || outside.length === 0) continue;
 					const target = outside[c % outside.length];
-					const inside = 1 + (c % (target.text.length - 1));
+					// A word's two edges too: there one neighbour is a letter, the other a space or a line end.
+					const inside = c % (target.text.length + 1);
 					const drop = target.at + inside;
 					const call = (src: string, from: number, to: number, gesture: Gesture) =>
 						editRange(src, { from, to }, gesture, mode, host);

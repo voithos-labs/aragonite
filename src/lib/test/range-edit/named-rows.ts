@@ -1060,6 +1060,14 @@ export const NAMED_ROWS: NamedRow[] = [
 		gesture: { drop: 26, copy: false, holds: 'text' },
 		expect: { source: 'a **bre** te**old** and **mo**xt\n' }
 	},
+	// Miss-analysis: the property dropped only inside a word, never where the text the cut joined
+	// above a setext underline ends, so a drop beside the rewritten bytes took the far side.
+	...['', '\n'].map((end): NamedRow => ({
+		name: `L6 a drop at the end of text the cut joins above an underline lands after it${end ? ', its line ending kept' : ''}`,
+		source: `a ⟦b\n===\n\nc ⟧d${end}`,
+		gesture: { drop: 12, copy: false, holds: 'text' },
+		expect: { source: `a d\n===\n\nb\n===\n\nc ${end}` }
+	})),
 	// ── A first-line marker whose line goes moves to the container's new first line ──
 	{
 		name: 'C5 a footnote keeps its label when the range takes its first line',
