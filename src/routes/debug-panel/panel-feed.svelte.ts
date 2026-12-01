@@ -64,7 +64,7 @@ export function createDebugPanelFeed(getEditor: () => EditorInstance | undefined
 			const reparsed = editor
 				? readBlocks(liveSource, { grammar: editor.__test.getGrammar(), scope: 'document' })
 				: parse(liveSource, { scope: 'document' });
-			const reparse = `--- REPARSE OF getSource() ---\n${dumpTree(reparsed)}`;
+			const reparse = `--- REPARSE OF doc.text ---\n${dumpTree(reparsed)}`;
 			if (!editor) return reparse;
 			return `--- LIVE ---\n${dumpTree(editor.__test.getDocument())}\n\n${reparse}`;
 		},
