@@ -21,13 +21,6 @@ export interface InlineMenuItem {
 export interface InlineMenuQuery {
 	/** What the author typed after the trigger, up to the caret. */
 	query: string;
-	/** The leaf the session lives in. */
-	path: readonly number[];
-	/** The raw range a pick replaces: the trigger's first byte to the caret. */
-	start: number;
-	end: number;
-	/** Aborted once a later keystroke supersedes this read, or the menu closes. */
-	signal: AbortSignal;
 }
 
 export interface InlineMenuRowProps {
