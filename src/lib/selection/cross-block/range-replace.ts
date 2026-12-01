@@ -50,6 +50,7 @@ import type { RangeHost } from '../../range-edit/host';
 import { dispatchKeyCommand, runCommandById } from '../../schema/block-commands';
 import { completeLineOnType } from '../../schema/block-completions';
 import { blockFacts } from '../../schema/block-facts';
+import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 import type { RewrittenClip } from '../../tree-operations/paste/paste-rewrites';
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -346,9 +347,7 @@ async function insertAtCaret(
 			? await typedByBlock(ctx, at, insertion.text, caretLanding)
 			: null;
 	if (typed) return typed;
-	const text = insertion.kind === 'text' ? insertion.text : '';
-	const [, insertionLanding] = await ctx.controller.holdLandings(() => insertAt(ctx, at, text));
-	await (insertionLanding ?? caretLanding)?.place();
+	await caretLanding?.place();
 	return 'written';
 }
 
@@ -564,8 +563,8 @@ async function replaceInCell(
 	return wrote ? 'written' : 'refused';
 }
 
-/** A character typed over a range is the range's removal, then the write the block makes for a
- *  character typed at its caret (`BlockComponent.typeText`); null where the block has none. */
+/** A character typed over a range is the range's removal, then the block's write for a character
+ *  typed at its caret (`BlockComponent.typeText`), which a block without one refuses. */
 async function typedByBlock(
 	ctx: CrossBlockMutationContext,
 	caret: SelectionPoint,
@@ -574,35 +573,19 @@ async function typedByBlock(
 ): Promise<RangeReplaceOutcome | null> {
 	const block = await ctx.caretLanding.mount(caret.path);
 	const typeText = block?.typeText;
-	if (!typeText) return null;
+	if (!typeText && !text) return null;
 	// Placed first, so the typed write's own caret lands from where the removal left it.
 	await removalCaret?.place();
+	if (!typeText) {
+		// A block that didn't mount went with a document swapped in since the removal.
+		if (block) devWarn('range-replace', 'a block with no typeText dropped the text', caret);
+		return 'refused';
+	}
 	const offset = charOffsetOf(caret, 'range-replace:type');
 	const [wrote, landing] = await ctx.controller.holdLandings(() => typeText(text, offset));
 	await landing?.place();
 	// A document swapped in between the removal and the typed write refuses the write.
 	return wrote ? 'written' : 'refused';
-}
-
-/** Text into a block with no typing write of its own goes through the reparsing commit, so a
- *  marker at offset 0 still makes the kind. */
-async function insertAt(
-	ctx: CrossBlockMutationContext,
-	caret: SelectionPoint | null,
-	text: string
-): Promise<void> {
-	const leaf = caret && blockNodeAt(ctx.getDoc(), caret.path);
-	if (!text || !caret || !leaf) return;
-	const at = charOffsetOf(caret, 'range-replace:type');
-	await ctx.pasteCoordinator.commitLeafText(
-		caret.path,
-		leaf.raw.slice(0, at) + text + leaf.raw.slice(at),
-		{
-			caret: at + text.length,
-			snapshotOffset: caret.offset,
-			landing: (landed) => landed.caret
-		}
-	);
 }
 
 // ── A paste ────────────────────────────────────────────────────────────────

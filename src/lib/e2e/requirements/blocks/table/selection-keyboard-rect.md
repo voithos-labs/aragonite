@@ -9,6 +9,9 @@ cross-block selection (the reverse of how a Shift+Arrow enters one).
 - Shift+ArrowDown from a body cell: focus moves down one row (same column) per
   press.
 - Shift+ArrowUp mirrors it: focus moves up one row per press.
+- A letter typed over the rectangle lands in its first cell, as the cell types it, and the
+  other cells are emptied. Miss-analysis: every typed row over cells ran in a unit harness
+  whose cells never mounted, so the cell's own typing write had no row.
 
 ## Edge cases
 
