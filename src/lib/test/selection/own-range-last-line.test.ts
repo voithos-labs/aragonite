@@ -54,7 +54,11 @@ const ROWS: [string, string][] = [
 	// Miss-analysis: every container row spelled its markers on the last line, so none had the core
 	// answer a lazy line left with no marker, where the block's write spells one.
 	['> a\nb\n\nnext\n', 'b'],
-	['- one\ntwo\n\nnext\n', 'two']
+	['- one\ntwo\n\nnext\n', 'two'],
+	['> - one\n> two\n\nnext\n', 'two'],
+	['1. one\n  two\n\nnext\n', 'two'],
+	['> a\r\nb\r\n\r\nnext\r\n', 'b'],
+	['> [!NOTE]\n> a\nb\n\nnext\n', 'b']
 ];
 
 type Key = 'cut' | 'Backspace' | 'Delete' | 'Enter' | 'Shift+Enter';
