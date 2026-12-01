@@ -813,7 +813,7 @@
 		reading,
 		version: () => untrack(contentVersion.read),
 		// The tree's text, vouched, never the kept record: `doc.text` is what a host saves.
-		source: currentSource.read,
+		source: currentSource.readUnchecked,
 		follow: starts.follow
 	});
 
