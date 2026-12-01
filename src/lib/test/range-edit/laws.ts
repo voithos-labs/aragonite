@@ -285,34 +285,32 @@ export function keepsOutside(call: Call, host: CheckHost, input: RangeInput): st
 			: '';
 	const out: string[] = [];
 	for (const key of ['cut', 'backspace', 'delete'] as const) {
-		const got = call(source, input.range, key, input.mode);
-		if (!got) continue;
+		const answer = call(source, input.range, key, input.mode);
+		if (!answer) continue;
+		const got = withQuoteSpace(source, from, answer.source);
 		const runless = (text: string) => (input.mode === 'live' ? text.replace(/[*_~`]/g, '') : text);
-		const parted = withoutLineAbove(source, from, got.source);
+		const parted = withoutLineAbove(source, from, got);
 		const kept = [from, lineGoes].some((at) =>
 			runless(parted).startsWith(runless(source.slice(0, at)))
 		);
-		if (
-			!(kept || quoteLineEmptied(source, from, parted)) ||
-			(tail !== '' && got.source.indexOf(tail, from) < 0)
-		)
-			out.push(`L4 ${key} changed bytes outside the range: ${q(got.source)}`);
-		const glued = input.mode === 'source' && gluedStart(host, read, from, to, got.source);
-		const moved =
-			glued || movedLine(host, read, from, to, got.source) || loneReturn(source, got.source);
-		if (moved) out.push(`L4 ${key} ${moved}: ${q(got.source)}`);
+		if (!kept || (tail !== '' && got.indexOf(tail, from) < 0))
+			out.push(`L4 ${key} changed bytes outside the range: ${q(answer.source)}`);
+		const glued = input.mode === 'source' && gluedStart(host, read, from, to, got);
+		const moved = glued || movedLine(host, read, from, to, got) || loneReturn(source, got);
+		if (moved) out.push(`L4 ${key} ${moved}: ${q(answer.source)}`);
 	}
 	return out;
 }
 
-/** Whether `got` keeps the bytes before `from` but the space after the last `>` of a start line
- *  holding only container markers, which the removal emptied: that line ends at its `>` (§ 5.2). */
-function quoteLineEmptied(source: string, from: number, got: string): boolean {
+/** `got` with the space after the last `>` put back where the removal emptied a start line holding
+ *  only container markers and ended it at its `>` (§ 5.2), so the law reads that line as kept. */
+function withQuoteSpace(source: string, from: number, got: string): string {
 	const head = source.slice(source.lastIndexOf('\n', from - 1) + 1, from);
 	const space = /^(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*>([ \t]+)$/.exec(head)?.[1];
-	if (!space) return false;
+	if (!space) return got;
 	const kept = source.slice(0, from - space.length);
-	return got.startsWith(kept) && /^(\r?\n|$)/.test(got.slice(kept.length));
+	const ended = got.startsWith(kept) && /^(\r?\n|$)/.test(got.slice(kept.length));
+	return ended ? kept + space + got.slice(kept.length) : got;
 }
 
 /** `got` less a blank line a removal put right above `from`'s line, where it left that line blank:
@@ -665,7 +663,7 @@ export function dropLaws(call: Call, input: RangeInput, at: number): string[] {
 }
 
 /** The byte of `after` between the same two characters as byte `at` of `before`, found by the text
- *  around `at` on its line and outside `range`, once; null where that text is gone or found twice. */
+ *  around `at` on its line and outside `range`; null where that text is gone or twice in either. */
 export function betweenSame(
 	before: string,
 	range: Range,
@@ -675,8 +673,10 @@ export function betweenSame(
 	const lineStart = before.lastIndexOf('\n', at - 1) + 1;
 	const ends = before.indexOf('\n', at);
 	const lineEnd = ends < 0 ? before.length : ends;
-	// A line's markers are bytes a cut may rewrite, so the text starts past them.
-	const markers = /^(?:[ \t]*(?:>|[-*+]|\d+[.)])[ \t]?)*/.exec(before.slice(lineStart, at))![0];
+	// A line's markers and indent are bytes a cut may rewrite, so the text starts past them.
+	const markers = /^(?:[ \t]*(?:>|[-*+]|\d+[.)])[ \t]?)*[ \t]*/.exec(
+		before.slice(lineStart, at)
+	)![0];
 	const left = Math.max(lineStart + markers.length, at >= range.to ? range.to : 0, at - 12);
 	const right = Math.min(lineEnd, at <= range.from ? range.from : before.length, at + 12);
 	for (let total = at - left + (right - at); total > 0; total--) {
@@ -685,7 +685,9 @@ export function betweenSame(
 			const needle = before.slice(at - l, at + total - l);
 			const found = after.indexOf(needle);
 			if (found < 0) continue;
-			if (after.indexOf(needle, found + 1) < 0) return found + l;
+			// Text written twice in the source may be the other copy wherever it is found.
+			const once = before.indexOf(needle) === before.lastIndexOf(needle);
+			if (once && after.indexOf(needle, found + 1) < 0) return found + l;
 			twice = true;
 		}
 		if (twice) return null;
