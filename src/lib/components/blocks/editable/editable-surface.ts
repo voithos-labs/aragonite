@@ -112,7 +112,8 @@ import {
 	readInput,
 	targetRange,
 	type DeleteDirection,
-	type DeleteIntent
+	type DeleteIntent,
+	type InputIntent
 } from '../../../browser/input';
 import {
 	decideCollapsedDelete,
@@ -821,15 +822,24 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 			void (read.redo ? deps.history.requestRedo() : deps.history.requestUndo());
 			return true;
 		}
-		// The browser's formatting is an element the read-back drops, and the selection goes with it.
+		// The browser's formatting is an element the read-back drops, so the chord's command runs.
 		if (read.kind === 'format' && !composing()) {
 			e.preventDefault();
+			runFormatChord(read);
 			return true;
 		}
 		if (!composing() && deps.inputOverWidget?.(e)) return true;
 		if (!crossBlock.claimsBeforeInput(e)) return false;
 		void crossBlock.handleBeforeInput(e);
 		return true;
+	}
+
+	/** Runs what the keymap binds to the chord a format input stands for, as its key would. One
+	 *  that follows its own chord was that key's, which the same dispatch already declined. */
+	function runFormatChord(read: InputIntent): void {
+		if (read.kind !== 'format' || !read.chord) return;
+		const target = deps.commandTarget?.();
+		if (target) dispatchKeyCommand(read.chord, target, deps.commands);
 	}
 
 	function onInput(e: Event): void {
