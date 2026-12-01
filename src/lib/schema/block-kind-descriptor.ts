@@ -568,7 +568,7 @@ function storeKind(
 		{ descriptor, ...(view ? { view } : {}), ...(opener ? { opener } : {}) },
 		`${entry}: "${kind}" is already registered. Kinds are register-once.`
 	);
-	enqueueRegistrationCheck(kind, opener ? 'opener' : 'descriptor');
+	enqueueRegistrationCheck(kind);
 }
 
 function existingEntry(entry: string, kind: AnyBlockKind): KindEntry {

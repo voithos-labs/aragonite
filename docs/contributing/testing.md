@@ -82,7 +82,7 @@ Four ways, narrowest first. Use the first that fits. The helpers are in `src/lib
 
 A fire deferred by a tick still belongs to its test: claim it there (`await tick()`, then take it), not with a file-level allowance. Two more things are red: a file-level allowance whose tag never fires, and a fire that arrives after the file's last test has its verdict.
 
-In e2e, declare a fire you intend with `test.use`, as in `test.use({ expectInvariants: ['late-opener-registration'] })`. There's one option per kind (`expectInvariants`, `expectWarns`, `expectSvelteWarns`, `expectPageErrors`), all in `src/lib/e2e/fixtures.ts`. A declared fire that never comes is red too.
+In e2e, declare a fire you intend with `test.use`, as in `test.use({ expectInvariants: ['host-colors-resolve'] })`. There's one option per kind (`expectInvariants`, `expectWarns`, `expectSvelteWarns`, `expectPageErrors`), all in `src/lib/e2e/fixtures.ts`. A declared fire that never comes is red too.
 
 ## Writing an e2e spec
 

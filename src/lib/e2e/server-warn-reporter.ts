@@ -12,9 +12,6 @@ import { warnTagOfLine } from '../warn-tags';
 // Browser-side warnings vite copies into the server output; the page watcher already covers them.
 const CLIENT_RELAY = '[vite] (client)';
 
-// Expected from the shared demo server process: registration order, not a defect.
-const EXEMPT_TAGS = ['invariant:late-opener-registration'];
-
 class ServerWarnReporter implements Reporter {
 	private readonly fires: string[] = [];
 
@@ -43,7 +40,7 @@ class ServerWarnReporter implements Reporter {
 			// eslint-disable-next-line no-control-regex -- vite colors its relay marker
 			const line = raw.replace(/\x1b\[[0-9;]*m/g, '');
 			const tag = warnTagOfLine(line);
-			if (tag === null || EXEMPT_TAGS.includes(tag)) continue;
+			if (tag === null) continue;
 			if (line.includes(CLIENT_RELAY)) continue;
 			this.fires.push(line.trimEnd());
 		}

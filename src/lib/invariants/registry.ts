@@ -81,20 +81,6 @@ export function checkKeymapCoherence(
 	return null;
 }
 
-/** G1.17: an opener registered after the grammar was read. Parsed documents never reparse, so the
- *  new kind misses every document already open. */
-export function checkLateOpenerRegistration(
-	kind: AnyBlockKind,
-	grammarConsumed: boolean
-): InvariantViolation | null {
-	if (!grammarConsumed) return null;
-	return {
-		code: 'late-opener-registration',
-		message: `opener for "${kind}" registered after documents were parsed: already-parsed documents will not re-parse; register plugins before first mount`,
-		detail: { kind }
-	};
-}
-
 export interface ReservedChromeCoherenceEntry {
 	kind: AnyBlockKind;
 	/** The row kind the container's `reservedChrome` declares. */

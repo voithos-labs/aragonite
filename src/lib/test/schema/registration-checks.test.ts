@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
-import { checkLateOpenerRegistration } from '#lib/invariants/registry.js';
 import {
 	flushPendingRegistrationChecks,
 	hasPendingRegistrationChecks
@@ -13,7 +12,6 @@ import type { AnyCommandId } from '#lib/schema/command-id.js';
 import type { BlockOpener } from '#lib/schema/block-openers.js';
 import { kindNamed, testTitleRow } from '#lib/test/harness/test-kinds.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { collector } from '#lib/test/harness/violation-collector.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
@@ -49,46 +47,7 @@ const opener = (priority: number): BlockOpener => ({
 	interruptsParagraph: false
 });
 
-describe('checkLateOpenerRegistration', () => {
-	it('passes while the grammar is unconsumed', () => {
-		expect(checkLateOpenerRegistration('x' as AnyBlockKind, false)).toBeNull();
-	});
-
-	it('fires once documents have parsed, naming the kind', () => {
-		const violation = checkLateOpenerRegistration('x' as AnyBlockKind, true);
-		expect(violation?.message).toContain('opener for "x" registered after documents were parsed');
-	});
-});
-
 describe('flushPendingRegistrationChecks', () => {
-	it('reports a late opener exactly once, only at the flush', () => {
-		flushPendingRegistrationChecks();
-		defaultGrammarView.orderedOpeners();
-		const kind = kindNamed('late-kind');
-		registerKindWithView(kind, { ...leaf, opener: opener(101) });
-
-		const { report, byTag } = collector();
-		flushPendingRegistrationChecks(report);
-		expect(byTag('late-opener-registration')).toHaveLength(1);
-		expect(byTag('late-opener-registration')[0].violation.message).toContain('late-kind');
-
-		flushPendingRegistrationChecks(report);
-		expect(byTag('late-opener-registration')).toHaveLength(1);
-	});
-
-	it('reports an opener registered pre-flush after an editorless grammar read', () => {
-		// A `parse()` with no editor marks the grammar used without running the checks, so
-		// `didFirstFlush` stays false and a late opener must still warn (G1.17).
-		defaultGrammarView.orderedOpeners();
-		const kind = kindNamed('pre-flush-late');
-		registerKindWithView(kind, { ...leaf, opener: opener(9108) });
-
-		const { report, byTag } = collector();
-		flushPendingRegistrationChecks(report);
-		expect(byTag('late-opener-registration')).toHaveLength(1);
-		expect(byTag('late-opener-registration')[0].violation.message).toContain('pre-flush-late');
-	});
-
 	it('tolerates forward references in a coherent callout-shaped batch', () => {
 		flushPendingRegistrationChecks();
 		const calloutKind = kindNamed('fwd-container');
@@ -119,35 +78,26 @@ describe('flushPendingRegistrationChecks', () => {
 
 	it('drains pending checks on the next grammar read', () => {
 		flushPendingRegistrationChecks();
-		defaultGrammarView.orderedOpeners();
 		const kind = kindNamed('parse-flushed');
 		registerKindWithView(kind, { ...leaf, opener: opener(104) });
+		expect(hasPendingRegistrationChecks()).toBe(true);
 
 		defaultGrammarView.orderedOpeners();
 
-		const { violations, report } = collector();
-		flushPendingRegistrationChecks(report);
-		expect(violations).toEqual([]);
-		expect(takeDevWarns().map((w) => w.tag)).toContain('invariant:late-opener-registration');
+		expect(hasPendingRegistrationChecks()).toBe(false);
 	});
 
-	it('resets both latches and the pending set via the schema reset', () => {
+	it('resets the latch and the pending set via the schema reset', () => {
 		flushPendingRegistrationChecks();
-		defaultGrammarView.orderedOpeners();
 		const stale = kindNamed('stale-kind');
 		registerKindWithView(stale, { ...leaf, opener: opener(9105) });
 
 		__resetSchemaRegistriesForTests();
 
-		// Registrations after a reset count as startup again: both flags are cleared, so they queue
-		// nothing and the opener must not warn about being late.
+		// Registrations after a reset count as startup again, so they queue nothing.
 		const fresh = kindNamed('post-reset');
 		registerKindWithView(fresh, { ...leaf, opener: opener(9106) });
 		expect(hasPendingRegistrationChecks()).toBe(false);
-
-		const { report, byTag } = collector();
-		flushPendingRegistrationChecks(report);
-		expect(byTag('late-opener-registration')).toEqual([]);
 	});
 });
 

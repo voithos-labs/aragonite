@@ -11,7 +11,7 @@ import { withFixmeRerun } from './fixme-rerun';
 // cannot: BlockHost's error boundary swallows `each_key_duplicate` silently.
 
 interface WarnFixtures {
-	/** Invariant tags this spec deliberately triggers, e.g. `['late-opener-registration']`. */
+	/** Invariant tags this spec deliberately triggers, e.g. `['host-colors-resolve']`. */
 	expectInvariants: string[];
 	/** Plain devWarn tags this spec deliberately triggers, e.g. `['tree-ops']`. */
 	expectWarns: string[];

@@ -20,7 +20,6 @@ import {
 	checkOpenerRegistry,
 	checkKeymapCoherence,
 	checkReservedChromeCoherence,
-	checkLateOpenerRegistration,
 	checkMergeRoleVocabulary,
 	checkInlineConstructPolicy,
 	checkBuiltinPresentationFacts,
@@ -111,9 +110,6 @@ export function flushPendingRegistrationChecks(
 	report('builtin-presentation-facts', () =>
 		checkBuiltinPresentationFacts(presentationFactEntries(kinds))
 	);
-	for (const kind of work.lateOpeners) {
-		report('late-opener-registration', () => checkLateOpenerRegistration(kind, true));
-	}
 }
 
 const isKnownInlineKind = (kind: AnyInlineKind): boolean =>

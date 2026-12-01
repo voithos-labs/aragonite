@@ -6,7 +6,7 @@
 
 import type { AnyBlockKind, AnyInlineKind, CstNode } from '../core/nodes';
 import type { ParsedLine } from '../core/lines';
-import { hasPendingRegistrationChecks, markGrammarConsumed } from './registration-pending';
+import { hasPendingRegistrationChecks } from './registration-pending';
 import { flushPendingRegistrationChecks } from './registration-checks';
 import type { PluginActivation } from './plugin-activation';
 import {
@@ -131,10 +131,7 @@ let builtInsRegistered = false;
  *  first call registers the built-ins, whichever module loaded first (G4.197). */
 export function grammarRecords(): readonly OpenerRecord[] {
 	if (!builtInsRegistered) registerBuiltIns();
-	// Checked before the read and marked used after it, so a registration racing the first read
-	// isn't warned about as late (G1.17).
 	if (hasPendingRegistrationChecks()) flushPendingRegistrationChecks();
-	markGrammarConsumed();
 	return orderedRecords();
 }
 

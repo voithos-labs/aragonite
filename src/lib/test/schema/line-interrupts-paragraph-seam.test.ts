@@ -9,12 +9,11 @@ import {
 } from '#lib/schema/block-kind-descriptor.js';
 import type { BlockOpener } from '#lib/schema/block-openers.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
-import { collector } from '#lib/test/harness/violation-collector.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
-// The interrupt scan reads the same records as the opener list, so it has the same duties
-// around pending registrations: the two sibling paths must behave alike.
+// The interrupt scan reads the same records as the opener list, so it drains pending registration
+// checks as the opener read does.
 
 const leaf: BlockKindRegistration = {
 	view: testView(),
@@ -40,18 +39,5 @@ describe('the interrupt scan as a read of the grammar', () => {
 		defaultGrammarView.interruptsParagraph('# h');
 
 		expect(hasPendingRegistrationChecks()).toBe(false);
-	});
-
-	it('trips the latch: an opener registered after an interrupt read warns late', () => {
-		flushPendingRegistrationChecks();
-		defaultGrammarView.interruptsParagraph('# h');
-
-		const kind = kindNamed('interrupt-late');
-		registerKindWithView(kind, { ...leaf, opener: opener(9202) });
-
-		const { report, byTag } = collector();
-		flushPendingRegistrationChecks(report);
-		expect(byTag('late-opener-registration')).toHaveLength(1);
-		expect(byTag('late-opener-registration')[0].violation.message).toContain('interrupt-late');
 	});
 });

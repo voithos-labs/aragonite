@@ -26,7 +26,7 @@ These checks run in three kinds of place:
 | G1.14 | A container with a title row holds it at child 0; a `:::` row is the container's first line | A·N |
 | G1.15 | A plugin opener claims at least one line, and its raw matches the lines it consumed | A·N |
 | G1.16 | Every coordinate a commit declares is document-absolute | A·N |
-| G1.17 | An opener registered after the grammar was read warns | A·N |
+| G1.17 | _Retired_: an editor builds its grammar from its own list, so no opener can arrive late | none |
 | G1.18 | A container's `reservedChrome` names a registered chrome kind, the one child 0 holds | A·N |
 | G1.19 | A commit scope's declared path still resolves to its captured node | A |
 | G1.20 | An unshared chain is as deep as the path it was asked for | A |
@@ -184,7 +184,7 @@ These checks run in three kinds of place:
 
 **G1.16 · Commit paths are document-absolute** (`commit-path-dialect`). Every coordinate a commit declares (`op.eventPath`, `snapshot.path`) resolves from the document root, prefix by prefix; the final index may name the one-past-end insert slot (append-shaped ops). Predicate `checkCommitPathAddressable` (`commit-paths.ts`) · commit primitive, before the mutation, via `invariants/install.ts :: assertCommitPaths` · `commit-paths.test.ts`.
 
-**G1.17 · No late opener.** A kind registered with an opener after the grammar was read warns: parsed documents never re-parse, so the kind would miss every open document. Register before the first editor mounts. Predicate `checkLateOpenerRegistration` (`registry.ts`) · bootstrap · `test/schema/registration-checks.test.ts`.
+**G1.17 · Retired.** A plugin's block types join the grammar of the editor that lists it when that editor builds it, so a document never meets an opener registered after it was parsed. Only a suite's own kind could still register late.
 
 **G1.18 · Reserved-chrome coherence.** The chrome kind a container's `reservedChrome` names is registered (a container type's `title` does that, view included, G3.15) and is the row child 0 holds, so a `:::` container, whose row is its opener line, can only name `directiveOpenerLine`. The bootstrap counterpart to G1.14's per-commit slot check. Predicate `checkReservedChromeCoherence` (`registry.ts`) · bootstrap · `reserved-chrome-coherence.test.ts`, `test/schema/registration-checks.test.ts`.
 
