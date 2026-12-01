@@ -3,7 +3,6 @@
  * written in place alike: the refusal of a write started inside another, the reading-mode check,
  * the undo entry, the write with its rollback on a throw, the dev checks over what it wrote, then
  * the content version, the gap caret and `edit`.
- * It runs inside the commit scope (`commit-scope.ts`).
  */
 
 import { devChecksOn } from '@voithos-labs/aragonite/dev-checks';
@@ -11,7 +10,6 @@ import type { CommitSnapshotArg, UndoGrouping } from '../../action-contracts';
 import type { ScopedOpDescriptor } from '../../schema/operations';
 import type { CstNode } from '../../core/nodes';
 import { asDocPath } from '../../core/coordinate-spaces';
-import { beginCommit, endCommit } from '../../commit-scope';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import { endsOpen } from '../../tree-operations/fix-up/apply';
 import { emitCommitError, toEditEvent } from '../../editor-events';
@@ -216,12 +214,7 @@ export function createCommitFrame(
 		const target = write.op?.eventPath ?? write.snapshot.path;
 		const op = write.op?.kind ?? write.entry;
 		if (!admitsWrite(deps, op, () => blockNodeAt(deps.doc, target)?.kind)) return 'refused';
-		beginCommit();
-		try {
-			return prepared(write) ?? run(write);
-		} finally {
-			endCommit();
-		}
+		return prepared(write) ?? run(write);
 	}
 
 	return runFrame;

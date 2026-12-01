@@ -19,8 +19,6 @@ const NO_SOURCES: readonly BlockSource[] = [];
 
 export interface DecorationEngineDeps {
 	getDoc: () => DocumentView;
-	/** A mark's own handler threw; `path` is the mark's. */
-	onMarkError?: (path: number[], error: unknown) => void;
 	/** The sources asked one block at a time, in precedence order; a reactive read. */
 	blockSources?: () => readonly BlockSource[];
 	/** Lands the caret where a click on a mark pressed, once its handler let it. */
@@ -31,8 +29,6 @@ export type DecorationEngine = {
 	/** What paints over the mounted block `node` at `path`, for its reactive reads: the same arrays
 	 *  come back until that block's paint changes. */
 	paintOf(node: NodeView, path: readonly number[]): PaintParts;
-	/** Every call into a mark's `interactive` handlers goes through here, so a throw is reported. */
-	runMarkHandler(dec: MarkDecoration, call: () => void): void;
 	/** A click on a mark that takes the pointer: its handler runs, then, unless it called
 	 *  `preventDefault`, the caret lands where the press was. */
 	clickMark(dec: MarkDecoration, event: MouseEvent): void;
@@ -65,15 +61,7 @@ export function createDecorationEngine(deps: DecorationEngineDeps): DecorationEn
 		return paint;
 	}
 
-	function runMarkHandler(dec: MarkDecoration, call: () => void): void {
-		try {
-			call();
-		} catch (error) {
-			deps.onMarkError?.(dec.path, error);
-		}
-	}
-
-	const markHover = createMarkHover({ identify, runHandler: runMarkHandler });
+	const markHover = createMarkHover({ identify });
 
 	// From the block's kept paint, not the latest answers: a mark equal to the one it replaced is
 	// the object that was painted.
@@ -99,9 +87,8 @@ export function createDecorationEngine(deps: DecorationEngineDeps): DecorationEn
 
 	return {
 		paintOf,
-		runMarkHandler,
 		clickMark(dec, event) {
-			runMarkHandler(dec, () => dec.interactive?.onClick?.(dec, event));
+			dec.interactive?.onClick?.(dec, event);
 			if (!event.defaultPrevented) deps.landClick?.(event);
 		},
 		markHover

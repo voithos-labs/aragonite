@@ -83,7 +83,6 @@ export const RUNTIME_EDGES: readonly string[] = [
 	'editor-actions -> block-id.ts',
 	'editor-actions -> block-lists',
 	'editor-actions -> browser',
-	'editor-actions -> commit-scope.ts',
 	'editor-actions -> core',
 	'editor-actions -> dev-checks.ts',
 	'editor-actions -> editor-events.ts',

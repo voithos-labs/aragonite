@@ -598,17 +598,16 @@ editor.on('error', (err) => err);
 // { origin: 'subscriber', error: TypeError(...), context: { plugin: 'admonitions' } }
 ```
 
-`origin` is one of `subscriber`, `render`, `commit`, `command`, `decoration`, `clipboard`, or `link`, and `context` carries what's known for it:
+`origin` is one of `subscriber`, `render`, `commit`, `command`, `clipboard`, or `link`, and `context` carries what's known for it:
 
 | Origin | `context` |
 | --- | --- |
 | `render` | `path` of the block |
 | `commit` | `op` and `path`; `op: 'input'` for a keystroke the editor rolled back, whose typed character it took off the screen too |
 | `command` | `kind` and `command`, when a built-in step a key runs threw; a plugin's command reports as `subscriber` |
-| `decoration` | `path`, from a mark of the editor's own; a plugin's paint reports as `subscriber` instead |
 | `clipboard` | `path` the paste was aimed at, when it was aimed at a range |
 | `link` | `url` the editor refused |
-| `subscriber` | nothing when one of your own handlers threw; `plugin` when a plugin's `setup`, paint, command, menu or listener threw |
+| `subscriber` | nothing when one of your own handlers threw; `plugin` when a plugin's `setup`, paint, mark handler, command, menu or listener threw |
 
 A plugin error raised while the editor mounts fires before a Svelte parent's `onMount` runs (the editor mounts first), so a listener added there misses it. Pass `onError` to hear those.
 

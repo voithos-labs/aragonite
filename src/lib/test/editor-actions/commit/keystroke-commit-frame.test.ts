@@ -1,15 +1,14 @@
 // A keystroke written in place runs inside the commit frame: a throw rolls the tree back and
-// reports it, and the `edit` it announces fires inside the commit bracket.
+// reports it.
 // Miss-analysis: every rollback test drove a structural commit; the in-place keystroke had none.
 import { describe, it, expect, afterEach } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import type { EditorError } from '#lib/editor-events.js';
-import { isCommitInProgress } from '#lib/commit-scope.js';
 import { augmentBuiltin } from '#lib/schema/block-kind-descriptor.js';
 import { QUOTE_LINES } from '#lib/core/parsers/blockquote.js';
 import type { MarkedLines } from '#lib/core/strip-lines.js';
-import { makeNestedHarness, makeTopHarness } from '#lib/test/harness/editor-actions.js';
+import { makeNestedHarness } from '#lib/test/harness/editor-actions.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 
 const THROWN = 'the quote writer blew up';
@@ -104,28 +103,6 @@ describe('a keystroke whose ancestor rebuild throws', () => {
 
 		expect(serialize(h.deps.doc)).toBe('> abx\n');
 		expect(h.deps.undoManager.getStacks().undo).toHaveLength(1);
-	});
-});
-
-describe('a keystroke written in place announces its edit inside the commit bracket', () => {
-	it('at the top level', async () => {
-		const h = makeTopHarness('ab\n');
-		const seen: boolean[] = [];
-		h.events.on('edit', () => seen.push(isCommitInProgress()));
-
-		await h.actions.updateBlockContent(0, 'abx\n', 'authored', 'join-typing', 2, 3);
-
-		expect(seen).toEqual([true]);
-	});
-
-	it('inside a container', async () => {
-		const h = quoteHarness();
-		const seen: boolean[] = [];
-		h.events.on('edit', () => seen.push(isCommitInProgress()));
-
-		await typeX(h);
-
-		expect(seen).toEqual([true]);
 	});
 });
 

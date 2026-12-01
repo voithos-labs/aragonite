@@ -61,13 +61,8 @@ afterEach(async () => {
 function setup(opts: { path?: number[]; leaf?: BlockComponent; container?: boolean } = {}) {
 	const path = opts.path ?? [0];
 	const node = opts.container ? TABLE : doc.children[0];
-	const errors: { path: number[]; error: unknown }[] = [];
 	const sources = fixturePaints();
-	const engine = createDecorationEngine({
-		getDoc: () => doc,
-		onMarkError: (errPath, error) => errors.push({ path: errPath, error }),
-		blockSources: sources.read
-	});
+	const engine = createDecorationEngine({ getDoc: () => doc, blockSources: sources.read });
 	const target = document.createElement('div');
 	// The block's own element sits at the viewport origin in jsdom, so local and viewport agree.
 	const blockEl = document.createElement('div');
@@ -94,7 +89,7 @@ function setup(opts: { path?: number[]; leaf?: BlockComponent; container?: boole
 			target: blockEl,
 			...over
 		});
-	return { engine, sources, errors, pointer, blockEl };
+	return { engine, sources, pointer, blockEl };
 }
 
 /** A source whose marks the test swaps. Each swap waits for the overlay's measure, queued behind
@@ -185,31 +180,6 @@ describe('a started hover ends exactly once, whatever ends it', () => {
 		flushSync();
 
 		expect(calls.map((c) => c.hover === null)).toEqual([false, true]);
-	});
-
-	it('routes a throwing onHover to the error sink and keeps reporting later hovers', async () => {
-		const calls: HoverCall[] = [];
-		const { sources, errors, pointer } = setup();
-		const boom: MarkDecoration = {
-			...hoverMark(calls),
-			interactive: {
-				onHover: () => {
-					throw new Error('plugin onHover blew up');
-				}
-			}
-		};
-		const provide = await swappableSource(sources, [boom]);
-		pointer(10, 8);
-		pointer(60, 8);
-		expect(errors.map((e) => (e.error as Error).message)).toEqual([
-			'plugin onHover blew up',
-			'plugin onHover blew up'
-		]);
-		expect(errors[0].path).toEqual([0]);
-
-		await provide([hoverMark(calls)]);
-		pointer(10, 8);
-		expect(calls).toHaveLength(1);
 	});
 });
 
@@ -387,27 +357,24 @@ describe('a table cell measures its marks like a leaf', () => {
 		expect(clicks).toBe(1);
 	});
 
-	it("reports a throwing onClick on a cell with the cell's path, not the table's", async () => {
-		const { sources, errors } = setup({ path: [1], leaf: paintingGrid(), container: true });
-		sources.add('boom', [
+	it("hands a cell mark's onClick the cell's path, not the table's", async () => {
+		const clicked: number[][] = [];
+		const { sources } = setup({ path: [1], leaf: paintingGrid(), container: true });
+		sources.add('cell', [
 			{
 				type: 'mark',
 				path: [1, 1, 0],
 				start: 0,
 				end: 1,
-				class: 'boom',
-				interactive: {
-					onClick: () => {
-						throw new Error('cell onClick blew up');
-					}
-				}
+				class: 'cell',
+				interactive: { onClick: (dec) => void clicked.push(dec.path) }
 			}
 		]);
 		await settle();
 		document
 			.querySelector('.decoration-overlay')!
 			.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-		expect(errors.map((e) => e.path)).toEqual([[1, 1, 0]]);
+		expect(clicked).toEqual([[1, 1, 0]]);
 	});
 });
 
@@ -419,8 +386,7 @@ describe('what a pointer move costs', () => {
 			identify: (d) => {
 				identifies++;
 				return { source: 'probe', path: d.path, start: d.start, end: d.end, ordinal: 0 };
-			},
-			runHandler: (_dec, call) => call()
+			}
 		});
 		const block = document.createElement('div');
 		block.className = 'block-host';

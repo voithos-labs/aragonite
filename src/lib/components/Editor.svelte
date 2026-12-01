@@ -802,8 +802,6 @@
 
 	const decorationEngine = createDecorationEngine({
 		getDoc,
-		onMarkError: (path, error) =>
-			events.emit('error', { origin: 'decoration', error, context: { path } }),
 		blockSources: () => blockSources,
 		landClick: (event) =>
 			passPointerThrough(event, () => placeCaretAtPoint(event.clientX, event.clientY))
@@ -862,8 +860,7 @@
 			return node ? decorationEngine.paintOf(node, path).marks : [];
 		},
 		paintedRects: (dec) => paintedMarkRects(dec, getBlockComponent),
-		caretRect: () => rects.caretRect(),
-		runMarkHandler: decorationEngine.runMarkHandler
+		caretRect: () => rects.caretRect()
 	});
 
 	const rects = createEditorRects({

@@ -74,7 +74,6 @@ export const SOURCE = {
 	draftRegistry: 'src/lib/editor-actions/commit/draft-registry.svelte.ts',
 	byteSplice: 'src/lib/editor-actions/commit/byte-splice.ts',
 	historyActions: 'src/lib/editor-actions/commit/history.ts',
-	commitScope: 'src/lib/commit-scope.ts',
 	containerBlockComponent: 'src/lib/editor-actions/container-block-component.ts',
 	pluginContainer: 'src/lib/editor-actions/plugin/container.ts',
 
@@ -249,7 +248,6 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	draftRegistry: 'export function createDraftRegistry',
 	byteSplice: 'export function createByteSplice',
 	historyActions: 'export function createHistoryActions',
-	commitScope: 'export function isCommitInProgress',
 	containerBlockComponent: 'export function dispatchWholeBlockGlobalChord',
 	pluginContainer: 'export interface ContainerBlockDeps',
 

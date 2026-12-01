@@ -123,10 +123,10 @@ export interface EditorError {
 	 * `clipboard` is a failure while pasting: the channel a host needs in order to release
 	 * an asset `onPasteImage` already imported for it.
 	 */
-	origin: 'subscriber' | 'render' | 'commit' | 'command' | 'decoration' | 'clipboard' | 'link';
+	origin: 'subscriber' | 'render' | 'commit' | 'command' | 'clipboard' | 'link';
 	error: unknown;
 	/** Origin-specific: `path` for render, `op`+`path` for commit, `kind`+`command` (+`plugin`) for a
-	 *  command, `path` for decoration, `url` for link, the aimed-at start path for clipboard. */
+	 *  command, `url` for link, the aimed-at start path for clipboard. */
 	context?: {
 		path?: number[];
 		op?: OperationKind;

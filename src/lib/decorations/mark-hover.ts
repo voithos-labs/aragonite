@@ -39,8 +39,6 @@ export interface HoverPointer {
 export interface MarkHoverDeps {
 	/** Null for a mark no live source offers, or one without `onHover`. */
 	identify(dec: MarkDecoration): MarkIdentity | null;
-	/** Runs a plugin's handler, reporting a throw instead of raising it. */
-	runHandler(dec: MarkDecoration, call: () => void): void;
 }
 
 /** `owner` is the overlay instance that painted the targets; `block` is its block's element. */
@@ -68,7 +66,7 @@ export function createMarkHover(deps: MarkHoverDeps): MarkHoverTracker {
 		if (!ended) return;
 		current = null;
 		const { dec } = ended;
-		deps.runHandler(dec, () => dec.interactive?.onHover?.(dec, null));
+		dec.interactive?.onHover?.(dec, null);
 	}
 
 	function enter(dec: MarkDecoration, hover: MarkHover): void {
@@ -83,7 +81,7 @@ export function createMarkHover(deps: MarkHoverDeps): MarkHoverTracker {
 		end();
 		// Set before the handler runs: a start that throws still gets its end.
 		current = { id, dec };
-		deps.runHandler(dec, () => dec.interactive?.onHover?.(dec, hover));
+		dec.interactive?.onHover?.(dec, hover);
 	}
 
 	// Costs one block-box read per painted block holding a hover mark, and one comparison per
