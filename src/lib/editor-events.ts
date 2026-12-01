@@ -133,7 +133,6 @@ export interface EditorError {
 		kind?: AnyBlockKind;
 		command?: string;
 		plugin?: string;
-		source?: string;
 		url?: string;
 	};
 }
