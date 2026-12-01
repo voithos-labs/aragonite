@@ -10,9 +10,9 @@ Open this when a word in the code or the docs doesn't parse. First the terms the
 | commit | Two meanings. In the editor, one change to the tree with its undo snapshot and reparse. Otherwise a git commit, and the commit gate is the test run before one. |
 | container, leaf | A container holds child blocks (blockquote, list, list item, table, table row, plugin containers). A leaf doesn't. |
 | CST | Concrete syntax tree: the parsed Markdown, where every node keeps its own slice of the source, markers included. The single source of truth. |
-| descriptor | The record each block kind registers, saying how it merges, edits and renders (`BlockKindDescriptor`). |
+| descriptor | The record saying how a block kind merges, edits and renders (`BlockKindDescriptor`). A built-in registers one; a plugin's maker derives one from its block type's spec. |
 | guard | A dev-mode check of an invariant, off in production. A `G1.28` number is catalogued in `docs/design/invariants.md`, a `VR-5` tag (a windowing hazard) in `docs/design/virtual-rendering.md`. |
-| kind | The string on a node that says what block it is (`paragraph`, `table`, a plugin's name). Every registry looks things up by it. |
+| kind | The string on a node that says what block it is (`paragraph`, `table`, a plugin block type's `plugin/name`). Every registry looks things up by it. A plugin author's word for it is block type. |
 | live mode | The presentation mode that hides every marker standing over content and stays editable. |
 | opener | The parser function that recognizes one kind's syntax (`BlockOpener`). |
 | path | Child indices from the document root down to a block. `[2, 0]` is the first child of the third block. |

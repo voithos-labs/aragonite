@@ -344,9 +344,9 @@ Vue is `vueView(component)`, and it hands the component only the props it declar
 ```vue
 <!-- Pin.vue -->
 <script setup lang="ts">
-import type { Decoration } from '@voithos-labs/aragonite/plugin';
+import type { BlockPaint } from '@voithos-labs/aragonite/plugin';
 
-defineProps<{ decoration: Decoration }>();
+defineProps<{ paint: BlockPaint }>();
 </script>
 
 <template>
@@ -355,14 +355,13 @@ defineProps<{ decoration: Decoration }>();
 ```
 
 ```ts
-const pin = vueView(Pin, { app });
-editor.decorations.addSource({
-	name: 'pins',
-	provide: () => [{ type: 'block', path: [0], badge: { view: pin } }]
-});
+const badge = vueView(Pin, { app });
+
+// in your contribution: the first top-level block of text gets the badge
+paint: (block) => (block.parent === null && block.index === 0 ? [{ type: 'block', badge }] : [])
 ```
 
-The first block gets a `pinned` badge. A changed decoration at the same spot keeps the badge and re-renders it with the new `decoration`.
+The first block gets a `pinned` badge. A changed paint at the same spot keeps the badge and re-renders it with the new `paint`.
 
 ## Providers and app context
 

@@ -1,6 +1,6 @@
 # Plugin Author Guide
 
-This guide is for teaching the editor your own block or inline content. The authoring API comes from `@voithos-labs/aragonite/plugin`, plus `@voithos-labs/aragonite/svelte` for the parts typed with Svelte's types (the block factories, and the helpers that turn a Svelte component into a view). The package root, `@voithos-labs/aragonite`, is the embedding side, what a host app mounts the editor with (you'll borrow its `installPlugins` once or twice), and your test suite imports from `@voithos-labs/aragonite/testing`.
+This guide is for teaching the editor your own block or inline content. The authoring API comes from `@voithos-labs/aragonite/plugin`, plus `@voithos-labs/aragonite/svelte` for the parts typed with Svelte's types (the block factories, and the helpers that turn a Svelte component into a view). The package root, `@voithos-labs/aragonite`, is the embedding side, what a host app mounts the editor with, and your test suite imports from `@voithos-labs/aragonite/testing`.
 
 Five neighbouring docs carry what this one doesn't:
 
@@ -16,7 +16,7 @@ This page is the first read: [a working plugin in fifteen minutes](#the-first-fi
 | --- | --- |
 | [One process, many editors](plugin-guide/per-editor.md) | Your plugin keeps state per editor, listens for edits, or takes options that differ between two editors on one page |
 | [Walkthrough: a `:::conspiracy` container end to end](plugin-guide/container-walkthrough.md) | Your block holds other blocks (a callout, a box with a title). It's the biggest worked example |
-| [Teaching the parser](plugin-guide/parser.md) | Your syntax needs an opener of its own: its place among the built-ins, a construct that spans lines, one that only counts at the top of the document |
+| [Teaching the parser](plugin-guide/parser.md) | Your type has to go ahead of a built-in that reads the same lines, cut a paragraph short, or complete a typed line into lines that must sit together |
 | [Editable-content tiers](plugin-guide/editable-content.md) | You're picking how your block hosts editable content, or building a text block (block math's shape) |
 | [Recipe: a render-primary block](plugin-guide/render-primary.md) | Your block is a picture (a diagram, a chart) that's edited through your own UI |
 | [React and Vue blocks](plugin-guide/react-and-vue.md) | Your app is React or Vue, and you'd rather draw your blocks with its components |
@@ -48,7 +48,7 @@ Before the code, two terms everything below leans on.
 
 A **block type** is what aragonite calls a kind of block. Paragraph is one, fenced code is one, and the parrot's about to be one.
 
-A block's **raw** is its exact source bytes, markers included. The editor saves a document by joining raws (plus the blank lines kept between blocks) and nothing else, so whatever lands in a block's raw is exactly what lands in the user's file.
+A block's **text** is its exact source bytes, markers included. The editor saves a document by joining them (plus the blank lines kept between blocks) and nothing else, so whatever lands in a block's text is exactly what lands in the user's file.
 
 **Two calls.** The rest of the guide keeps coming back to them, and so will you:
 
@@ -125,7 +125,7 @@ Most of the spec reads the way it sounds. A few fields don't:
 
 - `label` is what a screen reader and the block menu call your block.
 - `sample` is Markdown holding one of your blocks. `check` ([plugin-testing.md](plugin-testing.md)) reads it and runs every check over it, which is why it's required.
-- `insert` is your block's row in the insert menus (`{ label, icon, markdown }`), or `{ none }` with the reason it has none. A toy parrot doesn't need a menu row, and writing the reason down makes leaving it out a decision rather than an accident.
+- `insert` is your block's row in the insert menus (`{ label, icon, insert }`, the Markdown it puts in), or `{ none }` with the reason it has none. A toy parrot doesn't need a menu row, and writing the reason down makes leaving it out a decision rather than an accident.
 - `interrupts: true` lets a `%%parrot` line cut a paragraph short, the way a heading does. Leave it off and the line joins the paragraph above it.
 
 **Render.** The parrot is a **leaf**, a block with no child blocks (a container holds other blocks; [the walkthrough](plugin-guide/container-walkthrough.md) builds one). `draw(block, ctx)` runs once when the block mounts and hands back what it drew. The parrot's `dom` holds three things: the bird, the caption, and `ctx.source`.
@@ -134,7 +134,7 @@ That last one is the editor's own element for the line. The editor fills it and 
 
 - `update` runs whenever something the drawing shows changes: the block's bytes, the caret coming or going (`ctx.focused`), the theme. The parrot's hides the caption while the source line shows and writes the new caption in when it doesn't.
 - `caret` says where a click lands. The caption's text is the block's text (the `text` group), so handing over the caption element is enough: click halfway into the caption and the source opens with the caret on that letter. Leave it out and a click anywhere opens the source with the caret at the start of the text.
-- The commit happens when the caret leaves, not per keystroke. Click in, type, arrow out: one undo entry, and the caption follows the new raw.
+- The commit happens when the caret leaves, not per keystroke. Click in, type, arrow out: one undo entry, and the caption follows the new text.
 - A line block is one line, so Enter ends it instead of typing a newline nothing could show you. Whatever sits after the caret becomes a paragraph below and the caret goes with it, same as in a heading.
 
 The bird itself is ordinary **chrome** (a block's furniture, as opposed to its content): every frame stacked in one `<pre>` that CSS scrolls a frame at a time. If you ever give your chrome a button that shows on hover in the block's top-right corner (where the bundled diagram block keeps its toolbar), put `data-corner-control` on it. The find bar opens in that same corner, and the attribute is how it knows to move your button below itself instead of sitting on top of it.
@@ -330,8 +330,8 @@ Install by listing values in the editor's **`plugins` prop**:
 
 The API is going to freeze, and you deserve to know which half of it has settled already.
 
-- **The registration base, settled.** Kind declaration, kind registration (descriptor, view and opener in one call), and typed per-node metadata. The model won't change: which calls exist, that each registers once, what a kind is. The exact shapes those calls take (a descriptor field, what an opener returns) can still change before the freeze, and freeze with everything else at the public release.
-- **Pre-freeze, still moving.** Everything else: the plugin unit itself, the authoring tiers (container, editable leaf, inline, directive), the grammar hooks, paste rewrites, and the view surfaces (decorations, rects, selection geometry). The [API reference](plugin-api.md) labels each such section _(pre-freeze / unstable)_, and they all freeze at the public release.
+- **The model, settled.** A plugin is a value, each editor reads its own list, a block type comes from a maker and an inline construct from `inline`, `mark` or `markerPair`, and every position you read or write is a document byte. The exact shapes those calls take (a spec field, an argument) can still change before the freeze, and freeze with everything else at the public release.
+- **Pre-freeze, still moving.** The details: each maker's spec, the drawing contexts, paint, menus, paste rewrites and the grammar helpers. The [API reference](plugin-api.md) labels each such section _(pre-freeze / unstable)_, and they all freeze at the public release.
 
 Breaks follow a schedule you can pin a peer range to:
 
@@ -347,16 +347,16 @@ One exception: a check that stops a plugin corrupting a document can't wait for 
 
 ## What draws your plugin, and where it runs
 
-Two shapes draw everything a plugin puts on screen. (Not to be confused with the read-only node types in [Views](#views-what-you-read-what-you-own), below; same word, different job.)
+Two shapes draw everything a plugin puts on screen.
 
-- **A block type draws through its `draw`**, the function its maker takes. It gets the block and the editor's own elements to place (the text as `ctx.source`, child blocks as `ctx.children`) and hands back the DOM it built, no framework involved. `svelteBlock` (from `@voithos-labs/aragonite/svelte`), `reactBlock` and `vueBlock` (from `@voithos-labs/aragonite-react` and `-vue`) make a `draw` from your own components ([React and Vue blocks](plugin-guide/react-and-vue.md)). A kind you register with `registerBlockKind` draws through a `BlockView` instead: `svelteBlockView(YourComponent)`, or `textBlockView()`, the editor's own plain text block ([Block views](plugin-api.md#block-views)).
-- **Everything else draws through a `PluginView`**: an inline widget, a decoration's widget or badge, and an inline menu row. It's a plain function, `(target, props) => ({ update?, destroy? })`, that fills an element the editor made for it ([Rendering it as a widget](plugin-guide/inline-kinds.md#rendering-it-as-a-widget) walks one through). Already writing Svelte? `svelteView(Component)`, also from `/svelte`, turns a component into one for any of those slots.
+- **A block type draws through its `draw`**, the function its maker takes. It gets the block and the editor's own elements to place (the text as `ctx.source`, child blocks as `ctx.children`) and hands back the DOM it built, no framework involved. `svelteBlock` (from `@voithos-labs/aragonite/svelte`), `reactBlock` and `vueBlock` (from `@voithos-labs/aragonite-react` and `-vue`) make a `draw` from your own components ([React and Vue blocks](plugin-guide/react-and-vue.md)).
+- **Everything else draws through a `PluginView`**: an inline widget, a painted widget or badge, and a caret menu's row. It's a plain function, `(target, props) => ({ update?, destroy? })`, that fills an element the editor made for it ([Rendering it as a widget](plugin-guide/inline-kinds.md#rendering-it-as-a-widget) walks one through). Already writing Svelte? `svelteView(Component)`, also from `/svelte`, turns a component into one for any of those slots.
 
 Which apps can run your plugin follows from that. An app whose bundler compiles Svelte (a Svelte app, say) compiles the editor from source, along with your components. An app whose bundler doesn't (most React, Vue and plain JavaScript apps) runs a prebuilt copy with its own Svelte compiled in, and a Svelte component of yours can't run on that copy's Svelte. So:
 
 | Your plugin draws with | It runs in |
 | --- | --- |
-| Plain DOM (a block type's `draw`, widgets, decorations, menu rows), or nothing at all (syntax, commands, paste rewrites) | Every app |
+| Plain DOM (a block type's `draw`, widgets, paint, menu rows), or nothing at all (syntax, commands, paste rewrites) | Every app |
 | React or Vue components, through `reactBlock` or `vueBlock` | Every app with that framework installed |
 | Any Svelte component | An app whose bundler compiles Svelte (a Svelte app, say) |
 
@@ -364,39 +364,11 @@ The bundled plugins run everywhere, since each one's prebuilt build is compiled 
 
 ## Views: what you read, what you own
 
-Every surface that hands your plugin a node to **read** types it as a view: `NodeView` for a block node, `DocumentView` for the root document. A view is deep-readonly on the serialized bytes: a byte write through one is a compile error. "Never mutate the tree from the view layer" isn't a rule you have to remember.
+Everything the editor hands your plugin to **read** is a snapshot in document bytes: `editor.doc` (a `Doc`), its `Block`s and their inline `Piece`s. None of them has a setter. You change the document one way, through a write: `editor.edit()` hands you a `Draft`, you `replace` byte ranges (or set a block's `data` or `body`), and `commit()` lands it as one undo step. A **commit** is an edit the editor records as one undoable step.
 
-The readonly covers `raw`, `kind`, `metadata` (the typed per-node data a plugin stores beside the bytes), trivia (the preserved blank-line bytes around a block, a node's `leadingTrivia`), and the children structure.
+A `Doc` is one version of the document. A write makes a new one, and the old one's `current` turns false, so read `editor.doc` again after an `await`. A `Draft` holds its ranges against the text as it stood when you opened it: if the author types inside one meanwhile, the commit comes back refused (`moved`) rather than writing over them.
 
-`CstNode` and `Document` are the shapes a plugin **constructs and owns**: an opener or directive factory builds a `CstNode`, and `rebuildRaw` receives one to write. A document you parsed yourself is mutable, and feeds every view-typed parameter with no conversion.
-
-Mutating the **live** tree goes through the supported commit paths: `updateOwnMetadata` (defined in the walkthrough), `rebuildRaw` (just below), and [Block commands](plugin-guide/commands.md#block-commands). A **commit** is an edit the editor records as one undoable step. Never write through a view, and don't cast a view back to `CstNode` either: undo snapshots share nodes with the live tree, so a stray write through a cast corrupts history.
-
-### `rebuildRaw`, the write hook
-
-You'll meet it again and again in this guide, so here's the fuller treatment.
-
-**`rebuildRaw(node, changed?)`**
-
-The hook a container kind declares so the editor can recompute the container's raw from its children and metadata after an edit. It receives the **owned** `CstNode` and writes the recomputed bytes onto it. Ignoring the second argument and re-deriving the whole raw is always correct, and it's what most rebuilders should do (it's also what every rebuilder does when the argument is absent).
-
-```ts
-// A fence around its children, nothing else in the raw. serializeChildren joins each
-// child's leadingTrivia + raw, the same join a save runs.
-function rebuildBoxRaw(node: CstNode): void {
-	node.raw = `:::box\n${serializeChildren(node.children ?? [])}:::\n`;
-}
-// the editor calls it after a child edit; node.raw now reads ':::box\nedited line\n:::\n'
-```
-
-A `:::` directive container doesn't hand-write this at all: `container: { lines: COLON_LINES }` in the walkthrough has the editor write the opener line, the closing line and the line ending for you.
-
-The optional `changed` argument (`ChildRawChange`, shaped `{ index, previousRaw }`) is a performance opt-in for a container big enough that re-reading every child on every keystroke costs real time (the built-in list's rebuild takes it). It names the one child whose raw just changed and the bytes it held before, so you can re-emit that child's region alone. If you take it:
-
-- Your kind has to know exactly where each child's bytes sit inside its raw.
-- Keep those offsets in `node.childSpans` (a start and an end offset per child). It's the one cache the editor clears for you when its own edits move a sibling's bytes, and a span that no longer matches falls back to the full rebuild. Offsets you cache anywhere else are yours to invalidate.
-
-One rule holds either way: an edit to one child rewrites that child's lines and nobody else's. If your author wrote `>b` with no space, it stays `>b` when they type somewhere else in the container (people have strong feelings about their spacing, and they're allowed to). For a container that puts a marker on its lines, skip `rebuildRaw` entirely: say how the lines look in `container.lines` and the editor writes them, the changed-child shortcut included, the way the bundled alert and footnote do ([the API table](plugin-api.md#container-authoring)).
+What you **own** is your plugin's state: the variables `contributes` closes over, one set per editor, and the DOM your `draw` builds. Your drawing reads the block it's handed and writes through the editor; the document never reads your DOM back.
 
 ## What a plugin may and may not do
 
@@ -404,21 +376,19 @@ One rule holds either way: an edit to one child rewrites that child's lines and 
 
 | Layer | Owns |
 | --- | --- |
-| **aragonite plugins** | Anything touching the document or the editing surface: kinds, grammar, decorations, commands over the document, presentation |
+| **aragonite plugins** | Anything touching the document or the editing surface: block types, grammar, paint, commands over the document, presentation |
 | **The embedding app's plugins** | Anything touching the app: ribbon, sidebar, status bar, settings tabs, modals, the command palette UI, the vault, sync |
 
-Vault-wide indexing sits on the app's side of that line: aragonite hands you the raw material (`getEvents()` and `parse()`) and never the index. It's not simply "editor = view", though. Derived state over the _one_ document you're editing (a table of contents, footnote numbering, the tasks in this note) is an editor plugin's to build, which is why a block type or a paint can say what it reads of the document ([the document recipe](plugin-guide/reading-the-document.md)).
+Vault-wide indexing sits on the app's side of that line: aragonite hands you the raw material (`on('edit')` and `grammar(plugins).parse`) and never the index. It's not simply "editor = view", though. Derived state over the _one_ document you're editing (a table of contents, footnote numbering, the tasks in this note) is an editor plugin's to build, which is why a block type or a paint can say what it reads of the document ([the document recipe](plugin-guide/reading-the-document.md)).
 
 Everything the sections above show is fair game. A plugin **may not**:
 
-- Treat its DOM as authoritative, or mutate the tree from its component. The tree always wins, and the types enforce it: every node a plugin is handed is read-only on its bytes ([Views](#views-what-you-read-what-you-own)).
-- Write bytes through a node reference captured before an edit. After any change, read the node back from the tree; the old reference is stale.
-- Pass reactive tree state by value across a module boundary. Hand it through a live read instead (a getter, or a `() =>` thunk as the factory deps take).
-- Invent merge-role, unwrap, or container-contract values. Those are closed sets.
-- Silently override a built-in or another plugin's registration.
-- Intercept loading or typing, or rewrite the whole document from a paste. The paste hook sees the clipboard text, never the load path or keystrokes. A whole-document migration goes through the document instead: read `getSource()`, transform the Markdown, and write the editor's `source` prop.
+- Treat its DOM as authoritative. The document's bytes always win, and every block you're handed is read-only ([Views](#views-what-you-read-what-you-own)).
+- Write against a block read before a change. Read `editor.doc` again, or open the `Draft` first and let its commit refuse what moved.
+- Write from inside a question the editor is asking (`when`, `accepts`, `rows`, `capture`, a paste rewrite). That write is refused as `busy`.
+- Intercept loading or typing, or rewrite the whole document from a paste. The paste hook sees the clipboard text, never the load path or keystrokes. A whole-document migration is the host's: read `doc.text`, transform the Markdown, and `load` the result.
 
-Most of that is enforced by **shape**: the factories never hand you a way to make the disallowed move. The rest is enforced by **dev-mode checks that are stripped from a production build**, so a plugin developed against a production build gets no signal whatsoever. **Develop against a dev build.**
+Most of that is enforced by **shape**: the makers and the `Editor` never hand you a way to make the disallowed move. The rest is enforced by **dev-mode checks that are stripped from a production build**, so a plugin developed against a production build gets no signal whatsoever. **Develop against a dev build.**
 
 ### Misuse outcomes
 
@@ -426,10 +396,8 @@ What each mistake does in each build:
 
 | Misuse | Dev build | Production build |
 | --- | --- | --- |
-| `rebuildRaw` writes the wrong bytes | Warns at edit time, naming the kind | Silent until the bytes surface in a round-trip |
-| A component throws while rendering | Contained as a failed-block fallback plus an `error` event, by path | Same containment (the boundary ships in production) |
-| `rebuildRaw` throws | The edit rolls back, a typed key included (its character goes away), fires an `error` of origin `commit`, then rethrows | Same rollback and `error`; nothing rethrown |
-| An opener claims no line (`consumed < 1`) | Warns, naming the kind, and declines the opener | Declines the same way, silently; no hang |
-| An opener's `raw` ≠ the lines it consumed | Parse warns, naming the kind | Silent round-trip break |
-| An opener throws | Propagates uncaught (parse runs at init and on every edit) | Same; uncaught |
-| A register call outside a plugin's setup | Throws, naming `definePlugin` | Runs, unchecked and unsupported |
+| A drawing throws while rendering | Contained as a failed-block fallback plus an `error` event | Same containment (the boundary ships in production) |
+| `contributes` throws | Reported to `onError` and the `error` event; the plugin is left out of that editor | Same |
+| `validate` refuses the options, or throws | Reported; the plugin runs on its `defaults` | Same |
+| `setup` throws | Reported; what that `setup` attached goes, and the plugin's block types, commands and inlines still run | Same |
+| The editor is outside your `editor` range | Reported as `version check`; the plugin runs anyway | Not checked |

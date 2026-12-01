@@ -2,7 +2,7 @@
 
 Part of the [plugin guide](../plugin-guide.md).
 
-Everything so far teaches the editor content you **own**: a kind, its grammar, its component. A decoration is the other half of the story, for annotating content you **don't own**. Highlight every occurrence of a word, ghost-complete a sentence, fold a range, badge a heading. Decorations are view-only: they never enter the document tree, never change `getSource()`, and never touch undo.
+Everything so far teaches the editor content you **own**: a block type, its grammar, its drawing. A decoration is the other half of the story, for annotating content you **don't own**. Highlight every occurrence of a word, ghost-complete a sentence, fold a range, badge a heading. Decorations are view-only: they never enter the document, never change `doc.text`, and never touch undo.
 
 A plugin value paints with `paint(block)`, up next.
 
@@ -63,59 +63,65 @@ setup(editor) {
 }
 ```
 
-A mark's handlers each get a `MarkAt`: `range`, the mark's bytes in the document as the handler runs, `anchor`, the rect the pointer or the caret is on, and `rects`, every rect the mark paints. `hover` and `activate` work as in [Interactive marks](#interactive-marks-click-hover-and-the-keyboard) below, `hover(null)` included. `click` runs before the caret lands where the press was, and `event.preventDefault()` keeps the caret where it was. Hand the same function over each time you paint: a fresh closure makes every mark look new, and the editor measures it again.
+A mark's handlers each get a `MarkAt`: `range`, the mark's bytes in the document as the handler runs, `anchor`, the rect the pointer or the caret is on, and `rects`, every rect the mark paints. `hover`, `activate` and `click` work as in [Interactive marks](#interactive-marks-click-hover-and-the-keyboard) below. Hand the same function over each time you paint: a fresh closure makes every mark look new, and the editor measures it again.
 
 A paint that throws keeps the block's last paint and reports a `PluginError` once, with `doing: 'paint'`, until the block changes or you repaint.
 
 ## Interactive marks: click, hover and the keyboard
 
-A mark answers the user through its `interactive` field. It takes up to three handlers, and at least one (an empty `interactive: {}` doesn't compile):
+A mark answers the user through three optional handlers, each handed a `MarkAt`:
 
-| Handler | Runs when | Gets |
+| Handler | Runs when | Its `MarkAt` |
 | --- | --- | --- |
-| `onClick(dec, ev)` | the mark is clicked, before the caret lands | the click event |
-| `onHover(dec, hover)` | the pointer enters the mark, then once more with `null` when the hover's over | `{ anchor, rects }`, in viewport coordinates |
-| `onActivate(dec, { anchor })` | the `decorations.activateAtCaret` command runs with the caret in the mark | the mark's rect on the caret's line |
+| `click(at, event)` | the mark is clicked, before the caret lands | `anchor`: the rect clicked |
+| `hover(at)` | the pointer enters the mark, then once more with `null` when the hover's over | `anchor`: the rect the pointer came in through |
+| `activate(at)` | the `decorations.activateAtCaret` command runs with the caret in the mark | `anchor`: the mark's rect on the caret's line |
 
-The two pointer handlers differ in one way. A mark with `onClick` takes the click: your handler runs first, then the caret lands where you clicked, unless the handler calls `ev.preventDefault()`, which keeps it where it was. A hover-only mark lets every click, drag and double-click through to the text under it, so a defined word still edits like any other word (and keeps the text cursor). The editor works out the hover from where the pointer is, and it skips that work when no hover mark is on screen.
+The two pointer handlers differ in one way. A mark with `click` takes the click: your handler runs first, then the caret lands where you clicked, unless the handler calls `event.preventDefault()`, which keeps it where it was. A mark with only `hover` or `activate` lets every click, drag and double-click through to the text under it, so a defined word still edits like any other word (and keeps the text cursor). The editor works out the hover from where the pointer is, and it skips that work when no hover mark is on screen.
 
-Here's a glossary: hover a term for its definition, or reach the same popup from the keyboard. `popup` is yours; the editor never sees it.
+Here's a glossary: hover a term for its definition, or reach the same popup from the keyboard. `popup` and `findTerms` are yours; the editor never sees them.
 
 ```ts
-const handle = editor.decorations.addSource({
+import { definePlugin, type MarkAt } from '@voithos-labs/aragonite/plugin';
+
+const show = (at: MarkAt | null) => (at ? popup.show(at.range, at.anchor) : popup.pointerLeft());
+const open = (at: MarkAt) => popup.show(at.range, at.anchor);
+
+export const glossary = definePlugin({
 	name: 'glossary',
-	provide: (doc) =>
-		findTerms(doc).map(({ path, start, end, term }) => ({
-			type: 'mark',
-			path,
-			start,
-			end,
-			class: 'glossary-term',
-			interactive: {
-				onHover: (dec, hover) => (hover ? popup.show(term, hover.anchor) : popup.pointerLeft()),
-				onActivate: (dec, { anchor }) => popup.show(term, anchor)
-			}
-		}))
+	version: '1.0.0',
+	editor: '^0.11.6',
+	contributes: () => ({
+		paint: (block) =>
+			findTerms(block.text).map(({ start, end }) => ({
+				type: 'mark',
+				from: block.byteAt(start),
+				to: block.byteAt(end - 1) + 1,
+				class: 'glossary-term',
+				hover: show,
+				activate: open
+			}))
+	})
 });
 
-// pointer onto "aragonite" in block [3]:
-//   onHover(dec, { anchor: DOMRect { x: 212, y: 388, width: 71, height: 20 }, rects: [that same rect] })
+// pointer onto "aragonite":
+//   show({ range: { from: 212, to: 221 }, anchor: DOMRect { x: 212, y: 388, width: 71, height: 20 }, rects: [that rect] })
 // pointer off it:
-//   onHover(dec, null)
+//   show(null)
 ```
 
 What you can count on:
 
 - **One hover per mark.** A mark that wraps paints one rect per line, and moving between them (across the gap between the lines too) fires nothing. `anchor` is the rect the pointer came in through, and `rects` is all of them.
-- **Every hover ends exactly once.** The pointer leaving, your source dropping the mark, its block scrolling out of the rendered range, a new document, the editor unmounting: whichever happens first sends the `null`, and nothing sends a second.
+- **Every hover ends exactly once.** The pointer leaving, your paint dropping the mark, its block scrolling out of the rendered range, a new document, the editor unmounting: whichever happens first sends the `null`, and nothing sends a second.
 - **`null` means the hover's over, nothing more.** Moving onto your popup counts as leaving too, even where the popup covers another mark, and so does moving onto a menu the editor opens over the text. Whether the popup closes is your call; the usual move is a short grace period so the pointer can travel onto it, and the editor won't time that for you.
 - **Only a mouse, or a pen held above the screen, hovers.** A touch never does, and moving with a button down (dragging a selection, say) ends the hover and starts none until the button's up. A plain click leaves the hover alone.
-- **Restyling keeps the hover.** A hover belongs to your source, the mark's block and its range, not its class, so an `invalidate()` that adds a `glossary-term-hovered` class doesn't end and restart it. Move the range and it's a new mark (which it is, really). Two hover marks from one source over the same range are told apart by their order in your answer, so swap them mid-hover and the `null` goes to the other one.
-- **Throws stay contained.** A handler that throws shows up on the `error` event as origin `decoration`, with the mark's `path`, and the editor carries on.
+- **Restyling keeps the hover.** A hover belongs to your plugin, the mark's block and its range, not its class, so a repaint that adds a `glossary-term-hovered` class doesn't end and restart it. Move the range and it's a new mark (which it is, really).
+- **Throws stay contained.** A handler that throws is reported as your plugin's `PluginError` (`doing: 'hover'`, `'activate'` or `'click'`), and the editor carries on.
 
-When marks overlap, the shortest range wins, then the earlier-registered source (a whole-document source before any plugin's paint), then the earlier mark in its answer. The pointer follows the same rule, for hovers and clicks alike.
+When marks overlap, the shortest range wins, then the plugin listed first, then the earlier mark in its answer. The pointer follows the same rule, for hovers and clicks alike.
 
-The keyboard's way in is one command instead of a tab stop per mark. `decorations.activateAtCaret` runs the `onActivate` of the mark under the caret (a caret on either edge counts, and over a selection it's the end you're extending). It ships with no chord. A host binds one through its `keybindings` prop (`{ chord: 'Alt+Enter', command: 'decorations.activateAtCaret' }`), and a plugin that wants its own key wraps it in a command:
+The keyboard's way in is one command instead of a tab stop per mark. `decorations.activateAtCaret` runs the `activate` of the mark under the caret (a caret on either edge counts, and over a selection it's the end you're extending). It ships with no chord. A host binds one through its `keybindings` prop (`{ chord: 'Alt+Enter', command: 'decorations.activateAtCaret' }`), and a plugin that wants its own key wraps it in a command:
 
 ```ts
 command({
@@ -130,8 +136,8 @@ command({
 The built-in id answers like any other command, which is handy for a host's own button:
 
 ```ts
-editor.canRunCommand('decorations.activateAtCaret'); // false: no mark with onActivate under the caret
-editor.runCommand('decorations.activateAtCaret'); // true: the mark's onActivate ran
+editor.can('decorations.activateAtCaret'); // false: no mark with activate under the caret
+editor.run('decorations.activateAtCaret'); // true: the mark's activate ran
 ```
 
-Off every such mark, `runCommand` answers false as well and runs nothing.
+Off every such mark, `run` answers false as well and runs nothing.

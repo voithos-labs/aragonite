@@ -320,7 +320,7 @@ Each row gets a line, with its detail where it didn't pass, then a count of each
 | --- | --- |
 | 0 | Nothing failed. Unchecked rows are counted, not failed |
 | 1 | A check failed, or a dev warning was raised. The message `check` threw is printed |
-| 2 | Nothing to run: the package has no `./conformance` export, or its default export holds no plugin |
+| 2 | Nothing to run: the package has no `./conformance` export, or its default export holds no plugin (an older `{ plugins }` suite holds none: put your plugin value in `plugin`) |
 
 `--json` also writes the result to a file: `{ package, version, editor, result, rows, warnings }`, where `result` is `pass` or `fail`. The command takes no `timeout` and no `warningsFail`, so each wait gets `check`'s two seconds and a warning fails. It exits once it has answered, whatever timer your plugin left running.
 
@@ -338,12 +338,12 @@ Pin the tag to the editor release you build against. With no inputs it checks yo
 
 The one promise your plugin has to keep is the one the README makes: `serialize(parse(source)) === source`. `check`'s `roundTrip` rows hold it over your samples. Two more checks want a whole document, and those are yours to write.
 
-**Live.** Mount an editor over a document that uses your syntax (the [mounting section](#mounting-the-editor-under-jsdom) shows how), read it back with `editor.getSource()`, and compare with what you authored.
+**Live.** Mount an editor over a document that uses your syntax (the [mounting section](#mounting-the-editor-under-jsdom) shows how), read it back with `editor.doc.text`, and compare with what you authored.
 
-**Left out.** Author a document using your syntax, then read it with your plugin nowhere in sight, and check it comes back unchanged. `parse` and `serialize` on `@voithos-labs/aragonite/plugin` read a document with no plugin value's types, so two lines do it:
+**Left out.** Author a document using your syntax, then read it with your plugin nowhere in sight, and check it comes back unchanged. `parse` and `serialize` on the main entry read a document with no plugin's types, so two lines do it:
 
 ```ts
-import { parse, serialize } from '@voithos-labs/aragonite/plugin';
+import { parse, serialize } from '@voithos-labs/aragonite';
 
 const MY_SOURCE = '%%parrot party responsibly\n';
 expect(parse(MY_SOURCE).children[0].kind).toBe('paragraph'); // no dancing
@@ -377,11 +377,11 @@ document.elementFromPoint ??= () => null;
 
 `scrollMode: 'host'` is the second thing: it drops the editor's own scroll container and the chrome a jsdom box can't size anyway ([host scroll mode](consumer-guide.md#host-scroll-mode)). And keep the fixture document short. The editor stops mounting blocks past an estimated-height budget in either scroll mode, jsdom reports a zero-height viewport, and a fixture tall enough to trip that unmounts the very block you're asserting on.
 
-From there `target.querySelector` reaches your own markup, and `editor.getSource()` hands you the bytes to compare:
+From there `target.querySelector` reaches your own markup, and `editor.doc.text` hands you the bytes to compare:
 
 ```ts
 expect(target.querySelector('.parrot-block')).not.toBeNull(); // your drawing, not the raw-text fallback
-expect(editor.getSource()).toBe(MY_SOURCE);
+expect(editor.doc.text).toBe(MY_SOURCE);
 ```
 
 ### One tab stop in reading mode: `tabOrder`

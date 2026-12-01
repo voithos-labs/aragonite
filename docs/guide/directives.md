@@ -8,7 +8,7 @@ Some body markdown.
 :::
 ```
 
-Claim the `note` name and you get a real block kind for it: your own component, keymap, commands, the works. A name nobody claimed, or claimed by a plugin this editor's `plugins` prop leaves out, still parses, renders as a plain labelled box, and saves back byte for byte (i.e. a document written with your plugin survives being opened without it).
+Claim the `note` name and you get a real block type for it: your own drawing, chords, commands, the works. A name nobody claimed, or claimed by a plugin this editor's `plugins` prop leaves out, still parses, renders as a plain labelled box, and saves back byte for byte (i.e. a document written with your plugin survives being opened without it).
 
 ---
 
@@ -19,21 +19,21 @@ Claim the `note` name and you get a real block kind for it: your own component, 
 
 ---
 
-This page assumes you have read the [plugin guide](plugin-guide.md). Directives replace the parsing half of a plugin (you don't write an opener; defined in the next section), not the registration underneath it (you still have to declare a kind).
+This page assumes you have read the [plugin guide](plugin-guide.md). A directive type reads its lines through the editor's own directive grammar, so you write no parsing at all.
 
-## One opener for everyone
+## One grammar for everyone
 
-There is exactly one opener (opener /ˈōp(ə)nər/: the part of the aragonite parser that recognizes the syntax a block starts with. Each block kind usually brings its own; a paragraph is what you get when none of them match.) for `:::` and `::`, plus one inline recognizer for `:`, and both dispatch on the name. Your plugin never registers an opener of its own.
+There is exactly one reading for `:::` and `::` lines, plus one for an inline `:`, and all of them look the name up among the colon types this editor lists. Your plugin never reads `:::` lines itself.
 
-The reason is the way this feature usually gets built wrong: if every plugin registered its own `:::` opener, the first one to register would greedily claim every `:::whatever` fence, and no second plugin could ever own its own name. One shared opener, a registry lookup by name, done.
+The reason is the way this feature usually gets built wrong: if every plugin read its own `:::` lines, the first one tried would greedily claim every `:::whatever` fence, and no second plugin could ever own its own name. One shared reading, a lookup by name, done.
 
 ```
 :::name info…
-      │  the one opener
+      │  the one reading
       ▼
-  registry lookup by (tier, name)
-      ├─ registered   → your kind
-      └─ unregistered → the generic box
+  lookup by (tier, name) in this editor's types
+      ├─ listed     → your type
+      └─ not listed → the generic box
 ```
 
 ## The three tiers
@@ -100,37 +100,26 @@ Each one wins over the generic reading with no ordering, in the editors that lis
 
 You don't build the first line. The grammar takes `:::note Heads up` verbatim and puts it in front of the box's body, as child 0 of kind `directiveOpenerLine`. It's a line you type in, with `:::note` drawn dimmed while you edit it, so the title is just the text after the name. Three things follow from that:
 
-- **Reading the title.** `rowContentRange(node)` says where it sits on that line, past the name and the spaces after it:
+- **Reading the title.** The box's `title` says what it is and where it sits on that line, past the name and the spaces after it:
 
   ```ts
-  const { start, end } = rowContentRange(node);
-  node.children[0].raw.slice(start, end); // 'Heads up'
+  block.title; // { text: 'Heads up', from: 8, to: 16 } for a box opening the document
   ```
 
 - **Styling it.** The line draws as `.directive-opener-line` inside `[data-block-kind='directiveOpenerLine']`. A plugin value's `colonLines({ title: { className } })` puts a class of its own on its rows, the way [the walkthrough's CSS](plugin-guide/container-walkthrough.md#the-drawing) styles the theory.
-- **Renaming the box.** The name lives on that line too, so a command that switches `:::note` to `:::tip` writes the new name: `editor.edit().data(block, { name: 'tip' }).commit()`. That's one undo entry, and the container is read again under its new name, metadata and all. Same thing when someone types over the name by hand. One exception: text typed at the end of a bare `:::note` starts its title (`:::note x`), unless the longer name starts another one your editor holds (a `notes` of yours, say). To lengthen a name, select it and type the new one.
+- **Renaming the box.** The name lives on that line too, so a command that switches `:::note` to `:::tip` writes the new name: `editor.edit().data(block, { name: 'tip' }).commit()`. That's one undo entry, and the container is read again under its new name, data and all. Same thing when someone types over the name by hand. One exception: text typed at the end of a bare `:::note` starts its title (`:::note x`), unless the longer name starts another one your editor holds (a `notes` of yours, say). To lengthen a name, select it and type the new one.
 
-p.s. Please, for chrissake, don't hand-write `rebuildRaw` for a container, lest you enjoy watching a car crash. A `colonLines` type gets its bytes written for you; the plugin guide's walkthrough shows it in use.
+p.s. You never write a colon box's bytes yourself, which spares you a car crash or two: a `colonLines` type gets them written for you, fences grown and all. The plugin guide's walkthrough shows it in use.
 
 ## The info string and attributes
 
-Everything after the name on the opener line is the **info string**. For `:::note Heads up` that's `' Heads up'`, leading space included, so trim it with `trimWhitespace` (from `@voithos-labs/aragonite/plugin`) before you show it (plain `trim()` would also eat a non-breaking space someone typed on purpose).
+Everything after the name on the opener line is the title row's text. For `:::note Heads up` that's `Heads up`, and an edit of the row writes it. Trim what you show with `trimWhitespace` (from `@voithos-labs/aragonite/plugin/grammar`): plain `trim()` would also eat a non-breaking space someone typed on purpose.
 
-If you want the remark-style `[label]{#id .class key=value}` convention, `parseDirectiveAttributes(info)` reads it into `{ label, id, classes, properties }`. It is opt-in and pure: a directive whose "info" is just a title (`:::note My Title`) never calls it.
-
-```ts
-parseDirectiveAttributes('[Heads up]{#intro .warning level=3}');
-// { label: 'Heads up', id: 'intro', classes: ['warning'], properties: { level: '3' } }
-
-parseDirectiveAttributes(' Heads up');
-// { classes: [], properties: {} }
-```
-
-One limitation though: the helper goes one way, info to structure, not the inverse. A directive that edits its attributes rewrites its own opener line with `replaceRaw`, the same way a rename does. If a real plugin needs the inverse, it is an additive addition; raise an issue and present your case.
+Want the remark-style `[label]{#id .class key=value}` convention? Read it from that text yourself. The editor ships no attribute reader, and a box whose text is just a title (`:::note My Title`) never needs one.
 
 ## Switching it on
 
-Directives ship inert. An editor reads them (the generic boxes, the block opener for `:::` and `::`, and the inline `:` recognizer) when its `plugins` list holds `directives`, or a `:::` type made with `colonLines`, which brings `directives` along. An editor listing neither, and `parse()`, read `:::note` as a paragraph.
+Directives ship inert. An editor reads them (the generic boxes, the `:::` and `::` lines, and the inline `:`) when its `plugins` list holds `directives`, or a `:::` type made with `colonLines`, which brings `directives` along. An editor listing neither, and `parse()`, read `:::note` as a paragraph.
 
 The generic readings go last: a type your editor lists that claims a `::name` line or a `:name[` run gets it first, no ordering needed.
 
@@ -138,19 +127,9 @@ The generic readings go last: a type your editor lists that claims a `::name` li
 
 Everything here is marked pre-freeze, meaning it may still change shape until 1.0.
 
-The ones you will actually use:
-
 | Entry | When you reach for it |
 | --- | --- |
+| `colonLines` | a `container()` type's `lines`, claiming its names; the editor writes the opener line back as it stands, then the body and a closing line long enough for it |
 | `directives` | in an editor's `plugins`, to read directives with no colon type listed |
-| `COLON_LINES` | your container kind's `container.lines`, so the editor writes its bytes (the thing you were told not to hand-write): the opener line back as it stands, then the body and the closing line |
 
-The ones you probably won't:
-
-| Entry | When you reach for it |
-| --- | --- |
-| `parseDirectiveAttributes` | if your info strings use the `[label]{#id .class key=value}` convention and you want them read into an object |
-| `serializeDirective` | writes a fence back out from its parts, if you build `:::name` text yourself |
-| `DIRECTIVE_BODY_WRAP` | how a `:::` body is wrapped in blank lines, for a parser of your own; `COLON_LINES` already says it |
-
-Plus the types: `DirectiveTier`, `DirectiveFence` and `DirectiveAttributes`.
+Plus the types: `ColonSpec`, what `colonLines` takes, and `ColonLines`, what it returns.

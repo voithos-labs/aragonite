@@ -174,13 +174,13 @@ Pass the plugin to the editor's `plugins` prop. The editor reads its document wi
 </div>
 ```
 
-The chords are live (a **chord** is a key combination, written `Mod+7` where `Mod` is Ctrl, or Cmd on a Mac). Click into the evidence, press `Mod+8` to debunk the theory (the string comes down and the stamp lands) and `Mod+7` to allege it again, then read `editor.getSource()` back and watch the opening line flip between the two names:
+The chords are live (a **chord** is a key combination, written `Mod+7` where `Mod` is Ctrl, or Cmd on a Mac). Click into the evidence, press `Mod+8` to debunk the theory (the string comes down and the stamp lands) and `Mod+7` to allege it again, then read `editor.doc.text` back and watch the opening line flip between the two names:
 
 ```ts
-editor.getSource();
+editor.doc.text;
 // ':::conspiracy Birds are government drones\nThe quickstart parrot has danced since section one and never once eaten.\n:::\n'
 // ...press Mod+8...
-editor.getSource();
+editor.doc.text;
 // ':::debunked Birds are government drones\nThe quickstart parrot has danced since section one and never once eaten.\n:::\n'
 ```
 

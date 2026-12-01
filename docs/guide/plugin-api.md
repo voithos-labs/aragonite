@@ -6,14 +6,12 @@ Every export of `@voithos-labs/aragonite/plugin`, `/plugin/grammar` and `/svelte
 
 `/svelte` is where everything with Svelte's types in it lives, so a plugin written in Svelte imports from both and one written without it never touches `/svelte`. Its rows and entries below are tagged _(from `/svelte`)_. It also holds `Editor` and `EditorProps`, the component a Svelte app mounts, which the [consumer guide](consumer-guide.md) covers.
 
-Four words recur in every table, so here they are once:
+Two words recur in every table, so here they are once:
 
-- A **kind** is aragonite's word for a block type. Paragraph is a kind, fenced code is a kind, your plugin's block is about to be one.
-- A block's **raw** is its exact source bytes, and saving a document is just concatenating them (with the blank lines kept between blocks).
-- An **opener** is the piece of the parser that recognizes the line a block starts with.
+- A **block type** (a **kind**, in the editor's own names) is what a block is. Paragraph is one, fenced code is one, your plugin's block is about to be one.
 - A **leaf** is a block with no child blocks; a **container** holds other blocks.
 
-A group tagged _(pre-freeze / unstable)_ may still change shape until the freeze at the public release, and so may a single row or entry tagged the same way inside an untagged group. In an untagged group the model is settled (which calls exist, that each registers once, what a kind is), but the exact call shapes still freeze with everything else at the public release.
+A group tagged _(pre-freeze / unstable)_ may still change shape until the freeze at the public release, and so may a single row or entry tagged the same way inside an untagged group. In an untagged group the model is settled (a plugin is a value, each editor reads its own list, every position is a document byte), but the exact call shapes still freeze with everything else at the public release.
 
 Each group is a table with a row per export. An export that takes more than a sentence or two to explain also gets an entry under its group's table (its signature, what it's for, its fields, the common case, usually a snippet), and its row links down to it.
 
@@ -21,35 +19,24 @@ The groups, in page order:
 
 | Group | What it covers |
 | --- | --- |
-| [The plugin unit](#the-plugin-unit) | Packaging your extension, installing it, and what each mounted editor hands it back |
-| [Block views](#block-views) | Binding a block type to what draws it |
-| [The parser opener](#the-parser-opener) | Teaching the parser to recognize your block's syntax |
-| [Enter completion](#enter-completion) | Letting one typed line become a construct whose lines must sit together |
-| [Directive authoring](#directive-authoring) | Owning a `:::name` block without writing your own parsing |
-| [Container authoring](#container-authoring) | Blocks that hold other blocks, plus their title line |
-| [Editable-leaf authoring](#editable-leaf-authoring) | What the editor's own text leaf publishes |
-| [Code-block languages](#code-block-languages) | What highlights fenced code, and drawing a fenced source of your own |
-| [Plugin views](#plugin-views) | What an inline widget, a decoration's widget and an inline menu row are drawn with |
+| [The plugin unit](#the-plugin-unit) | Packaging your extension, its block types and inline constructs, and the `Editor` each mounted editor hands it |
+| [Drawing with a component](#drawing-with-a-component) | A block type's `draw` from a Svelte, React or Vue component |
+| [Container lines](#container-lines) | How a container's lines look, so the editor reads and writes them, `:::name` boxes included |
+| [Code-block languages](#code-block-languages) | What highlights fenced code |
+| [Plugin views](#plugin-views) | What an inline widget, a painted widget and a menu row are drawn with |
 | [Commands and keybindings](#commands-and-keybindings) | Keyboard shortcuts and commands, per block type or editor-wide |
-| [Paste transforms](#paste-transforms) | Rewriting pasted text before the editor parses it |
-| [Decorations](#decorations) | View-only annotations over content your plugin does not own |
-| [Inline menus](#inline-menus) | A list under the caret that a typed trigger opens |
+| [Paste rewrites](#paste-rewrites) | Rewriting a paste before it lands |
+| [Paint](#paint) | View-only marks, widgets and classes over content your plugin doesn't own |
+| [Caret menus](#caret-menus) | A list under the caret that a typed trigger opens |
+| [Selection actions](#selection-actions) | Rows over the selection, or over a range you capture around the caret |
 | [Insert catalogue](#insert-catalogue) | The blocks the insert menus offer, and adding your own |
 | [Events](#events) | What the editor tells your plugin has happened, and the shapes it says it in |
-| [Rects](#rects) | Where things are on screen: block boxes, ranges, the caret, scrolling to a block |
-| [Caret geometry](#caret-geometry) | Answering where a press inside your block puts the caret |
-| [Pointer gestures](#pointer-gestures) | Keeping a drag that belongs to your block (a pan, a brush) from starting a selection |
-| [Selection geometry](#selection-geometry) | The shapes that describe what the user has selected |
-| [Parse and serialize](#parse-and-serialize) | Markdown in, tree out, and back again |
-| [Grammar scanners](#grammar-scanners) | The editor's own code-fence, HTML-tag, and blockquote rules, reusable so you never fork them |
 | [Grammar helpers](#grammar-helpers) | The text rules your own grammar reads with, from `/plugin/grammar` |
-| [Node access and metadata](#node-access-and-metadata) | Reading the document tree, and storing your own data on a block |
-| [Injected renderers](#injected-renderers) | A library the host hands you to draw your block (KaTeX, mermaid), cached per theme |
-| [Performance helpers](#performance-helpers) | A small cache and a scan index for render and recognition work |
+| [Small helpers](#small-helpers) | A fallback for a drawing that failed, and a scan index |
 
 ### The plugin unit
 
-_(pre-freeze / unstable)_ The installable package, and the per-editor context it gets back. Wiring and the traps: [The plugin unit](plugin-guide.md#the-plugin-unit) and [One process, many editors](plugin-guide/per-editor.md#one-process-many-editors).
+_(pre-freeze / unstable)_ The installable package, what it brings, and the `Editor` each editor hands it back. Wiring and the traps: [The plugin unit](plugin-guide.md#the-plugin-unit) and [One process, many editors](plugin-guide/per-editor.md#one-process-many-editors).
 
 | Export | Role |
 | --- | --- |
@@ -58,8 +45,8 @@ _(pre-freeze / unstable)_ The installable package, and the per-editor context it
 | `Plugin` | The plugin value that comes back. Call it with options (`math({ render })`) to give one editor different ones |
 | `PluginList` | A list of plugin values, whatever their options, as `needs` takes it |
 | `Contribution` | What `contributes` hands back for one editor: its `blocks`, its `inlines`, a `setup(editor)` that runs once that editor mounts (a function it returns runs when the plugin's turned off or the editor goes), the `commands` it runs, its `inserts` rows, its caret `menus`, its `selectionActions`, its `pasteRewrites` of a whole paste and `blockRewrites` of pasted blocks, a `paint(block, ctx)` that says what to lay over a block of text, a `paintContainer(block, ctx)` for the classes and badge of a block holding other blocks (a list, a quote, a table row), a `paintDepends(block)` when your paint reads other blocks, answered from each block's own content (footnote numbers: [the document recipe](plugin-guide/reading-the-document.md)), a `code` highlighter for fenced code ([Code-block languages](#code-block-languages)), and `checksSpelling: true` if your plugin underlines misspelled words itself (the editor turns the browser's checker off on its prose while your plugin runs) |
-| `Editor` | What `setup` and your commands get: the plugins on, the `mode` (a `Mode`), the theme, the `inserts` rows, `doc` (the document as it stands), `selection` (a `Selection`, or null), `view` (a `View`), `on` (the `Events` map), `run` and `can` (a command by value or id, with its argument; a block type's command with none runs on the nearest block at the caret whose type places it, or on each one a selection across blocks covers), `claims`, `openMenu` (types a caret menu's trigger at the caret and opens it), `openRows` (opens a selection action's rows over a range), `edit`, `blockAt(at)` (the deepest block holding a document byte: a list item's paragraph, a table cell), `select(input)` (a caret's byte, a range, a block whole or table cells, scrolled into view first) and `repaint(blocks?)`, which asks your `paint` again for those blocks, or every one on screen. It's one object per plugin per editor, and a listener you add there goes away with your plugin |
-| `PluginError` | An error your plugin caused: its name, what the editor was doing with it (`install`, `validate`, `contributes`, `setup`, `dispose`, `run shout/hello` for a command, `on('edit')` for a listener that threw, or `version check` in a dev build when this editor is outside your `editor` range, which still runs the plugin), and the cause |
+| `Editor` | What `setup` and your commands get: the editor's `id` (the same for its life, unique on the page), its root `element`, the plugins on, the `mode` (a `Mode`), the theme, the `inserts` rows, `doc` (the document as it stands), `selection` (a `Selection`, or null), `view` (a `View`), `on` (the `Events` map), `run` and `can` (a command by value or id, with its argument; a block type's command with none runs on the nearest block at the caret whose type places it, or on each one a selection across blocks covers), `claims`, `openMenu` (types a caret menu's trigger at the caret and opens it), `openRows` (opens a selection action's rows over a range), `edit()` (a [`Draft`](#draft-draftresult)), `blockAt(at)` (the deepest block holding a document byte: a list item's paragraph, a table cell), `select(input)` (a caret's byte, a range, a block whole or table cells, scrolled into view first) and `repaint(blocks?)`, which asks your `paint` again for those blocks, or every one on screen. It's one object per plugin per editor, and a listener you add there goes away with your plugin |
+| `PluginError` | An error your plugin caused: its name, what the editor was doing with it (`install`, `validate`, `contributes`, `setup`, `dispose`, `paint`, `run shout/hello` for a command, `on('edit')` for a listener that threw, or `version check` in a dev build when this editor is outside your `editor` range, which still runs the plugin), and the cause |
 | `BlockType` | A block type: its `name` (yours read `plugin/local` once an editor runs your plugin) and its `label` |
 | `builtin` | The built-in block types by kind (`builtin.blocks.paragraph`), to place yours relative to one or tell what a block is, and the built-in inline types (`builtin.inlines.inlineCode`) for `piece.is`. A block narrowed to one reads that kind's data, read-only: `block.is(builtin.blocks.heading)` gives a `HeadingData`, and a kind with none (a paragraph, a quote) reads undefined |
 | `HeadingData`, `SetextHeadingData`, `FencedCodeData`, `ThematicBreakData`, `LinkReferenceDefinitionData`, `ListData`, `ListItemData`, `TableData`, `TableRowData` | _(also from the main entry)_ The `data` of a built-in block of that kind, read-only. A heading's `level` (1 to 6; an underlined one's 1 or 2). A code fence's `info`, whether a closing fence ends it (`closed`), `fenceMarker` (the opening fence's character, a backtick or a tilde) and `fenceLength` (how many of it the opening fence has). A thematic break's `marker` (`*`, `-` or `_`). A link reference definition's `label` as written (fold case and spaces to match a reference), its `url` and its `title`. A list's `ordered`. A list item's `marker` as written, the gap after it included (`'- '`, `'10. '`: the only place an ordered item's number and delimiter are), `taskItem`, `taskChecked`, and `taskMarker`, the checkbox as written with its gap (`'[x] '`), or null. A table's `columnCount` and `alignments`. A row's `isHeader`, and `surplusCells`, a body row's cells past the header's count as written, which GFM shows none of (absent when there are none) |
@@ -98,25 +85,19 @@ _(pre-freeze / unstable)_ The installable package, and the per-editor context it
 | `DrawContext` | What every drawing gets: `editor`, `mode` (a `Mode`), `theme`, `focused`, `depends` (what your block type's `depends` answered for each top-level block, in `editor.doc.blocks`' order, never changed after it's handed to you), `render(el, produce)` (a renderer's output cached per bytes, as typed while the source is open, and theme; the source and the error when it throws), `keepScroll()` and `follows(event)` (whether a click or a key on a link your drawing holds follows it: the click the host picked for links, or Enter or Space on the focused link) |
 | `ViewportPoint` | The viewport point a click names, as `Drawn.caret`'s function and `Widget.caret` get it: its `x` and `y`, and `offsetIn(el)`, the character offset in your element's own text nearest the point, clamped into the box its text paints in (null where it holds no text). Scale that offset to your text when your picture isn't it |
 | `TextDrawContext` | Adds `source`, the editor's element for the block's text, for you to place, and `typed`, the text inside the markers as typed, before an `edit: 'source'` block writes it |
-| `ContainerDrawContext` | Adds `children`, the editor's element holding the block's children, for you to place; `title`, the title row's own element (the first of `children`), to point an `aria-labelledby` at or place a control beside, and never to move (null with no title row, or while the row is out of the window); and, for a `closable` type, `closed` and `setClosed(closed)`. `setClosed` writes the fold as one undo step and puts a caret in the body on the title row; in reading mode it changes only what shows, and the bytes show again once reading mode ends. Called after your drawing is destroyed, it does nothing. A search match, `navigateTo` and `view.reveal` open a closed body the same way |
+| `ContainerDrawContext` | Adds `children`, the editor's element holding the block's children, for you to place; `title`, the title row's own element (the first of `children`), to point an `aria-labelledby` at or place a control beside, and never to move (null with no title row, or while the row is out of the window); and, for a `closable` type, `closed` and `setClosed(closed)`. `setClosed` writes the fold as one undo step and puts a caret in the body on the title row; in reading mode it changes only what shows, and the bytes show again once reading mode ends. Called after your drawing is destroyed, it does nothing. A search match and `view.reveal` open a closed body the same way |
 | `BoxDrawContext` | Adds `leave(edge, x?)`, which hands the caret to the neighbour past `edge` from an editing surface of your own, and `focusWhole()`, which gives the box whole-block focus back from a surface of your own. An Escape in a field of yours does that too, unless your handler calls `preventDefault` |
 | `BoxFocus` | `Drawn.focus` for a box with an editing surface of its own: `enter` takes the caret at an edge (with the column an up or down arrow keeps) or back at an offset, and `offset()` says where its caret is |
 | `svelteBlock`, `SvelteBlockProps`, `SvelteBlockOptions`, `reactBlock`, `vueBlock`, `BlockProps`, `ReactBlockOptions`, `VueBlockOptions`, `useDrawn` | _(`svelteBlock` from `/svelte`, the others from `@voithos-labs/aragonite-react` and `-vue`, and each has its own `useDrawn`)_ A `draw` from your component. It gets `{ block, ctx, Slot }`, and `<Slot of="source" />` (or `"children"`) is where the editor's element goes. `className` lands on the block's element; React's `wrap` adds your providers, Vue's `app` renders in your app's context, and Svelte's `context` is the map `getContext` reads (state your `contributes` made for one editor, say). Your component adds a `focus`, `keep`, `caret`, `save` or `controls` with `useDrawn(() => ({ focus }))`, and the editor calls that function each time it needs one, so a ref's element is there by then |
 | `Doc` | The document at one version: its `text`, its `eol`, its top-level `blocks`, `blockAt(at)` and `walk()` (every block, depth first). Each block is built only when you reach it. `current` turns false once a write replaces it; its `text` stays that version's, but its blocks read the document as it stands, so read `editor.doc` again after an `await` |
 | `grammar`, `Grammar` | `grammar(plugins).parse(text)` reads text into a `Doc` the way an editor running those plugins would, with no editor mounted: a build step, a test, a server |
-| `Block` | A block as your code reads it: its `type`, `data`, `text`, `body` (its markers left out, a fenced block's fence lines with their line breaks; a container's is what its children hold, and a table keeps its bytes), `textContent` (its text as a reader reads it: an entity as its character, an image as its alt, a widget as its type's `textContent`, a container's children a line each and a table row's cells joined by a tab) and `children` (a title row is its `title`, not a child), its `parent` and `index`, whether its text is `prose`, `from` and `to` (its bytes in the document, read when you ask, so a box writes its body with `edit().body(block, text)` and all of itself with `edit().replace({ from: block.from, to: block.to }, text)`; both -1 where it isn't placed, which a key typed in it can make it, so ask the document again or take the block `update` hands you), `walk()` over it and every block inside it (a title row right after its container), and `is(type)` to narrow its data. A node reads as one `Block` while the document holds it. On a title row the pair spans what the row itself holds: the whole `:::note Title` line, or just the title inside `<summary>` tags, which are the container's. That title's pair and its `text` hold no line ending (nor do a table cell's), so write none over it. `rowContentRange` says where the title sits on either. Its `pieces` are its inline content in document bytes, and `byteAt(i)` and `offsetAt(byte)` turn an offset into `text` into a document byte and back (in a quote, its lines' markers sit between; past a line ending, as at `to`, `offsetAt` answers null) |
+| `Block` | A block as your code reads it: its `type`, `data`, `text`, `body` (its markers left out, a fenced block's fence lines with their line breaks; a container's is what its children hold, and a table keeps its bytes), `textContent` (its text as a reader reads it: an entity as its character, an image as its alt, a widget as its type's `textContent`, a container's children a line each and a table row's cells joined by a tab) and `children` (a title row is its `title`, not a child), its `parent` and `index`, whether its text is `prose`, `from` and `to` (its bytes in the document, read when you ask, so a box writes its body with `edit().body(block, text)` and all of itself with `edit().replace({ from: block.from, to: block.to }, text)`; both -1 where it isn't placed, which a key typed in it can make it, so ask the document again or take the block `update` hands you), `walk()` over it and every block inside it (a title row right after its container), and `is(type)` to narrow its data. A node reads as one `Block` while the document holds it. On a title row the pair spans what the row itself holds: the whole `:::note Title` line, or just the title inside `<summary>` tags, which are the container's. That title's pair and its `text` hold no line ending (nor do a table cell's), so write none over it. The container's `title` says where the title text sits on either, past a `:::name`. Its `pieces` are its inline content in document bytes, and `byteAt(i)` and `offsetAt(byte)` turn an offset into `text` into a document byte and back (in a quote, its lines' markers sit between; past a line ending, as at `to`, `offsetAt` answers null) |
 | `Piece` | One piece of a block's inline content: its `kind` (core's names: `text`, `emphasis`, `strong`, `strikethrough`, `inlineCode`, `link`, ... or a plugin's), `from` and `to` in document bytes, its `text`, its `data` (what a plugin construct's `read` returned; undefined on a built-in or a mark), its `children`, and `is(type)` to narrow its data. A `text` piece holds one line at most, so its character `i` is at byte `from + i` |
 | `InlineType` | An inline construct's type, as `piece.is` takes it: one of `builtin.inlines`, or a plugin's |
 | `Mode` | A presentation mode as a plugin reads it: its `name`, whether it's `editable`, and where its `markers` show (`shown`, `hidden`, in the caret's block or the construct under the caret) |
 | `View` | Where the document sits on screen, in document bytes and viewport rects: `boxOf(block)`, `boxesOf({ from, to })` (one box per line of text, one per cell), `caretBox()`, `posAt({ x, y })` (the byte a click there would put the caret at, placing nothing), `reveal(block or byte, { align })` (true once it's on screen) and `overlay(el, block or byte, gone?)`, which pins your element at the block's top-left corner through scrolls and edits and returns the call that takes it off; `gone` hears it come off, by that call or by itself. A block that isn't placed (its `from` is -1) reveals false and drops its overlay, as a key typed inside it can make it, so pin again on the block you read next. A block from another editor or a parsed document isn't placed here either: `boxOf` gives null, `reveal` false, an overlay on it never pins, and a dev build warns once. Keys and right-clicks inside an overlay are yours, as in the host's header |
-| `PaintContext` | What `paint` and `paintContainer` get beside the block: `depends`, what `paintDepends` answered for each top-level block (empty without it), never changed after it's handed over, so it can key a cache |
-| `Paint` | What `paint(block, ctx)` hands back, every position in document bytes: a `mark` (a class over `from`..`to`, with `hover`, `activate` and `click` if you want them), a `widget` view at byte `at`, a `replace` view (or an empty span with a `class`) standing in for `from`..`to`, or `block` classes, attributes and a `badge` view on the block itself. A view gets `{ paint }`, the paint it came from. The editor asks only about blocks on screen and keeps an answer while the block's bytes stay the same, so call `editor.repaint` when something else your paint reads changes, or declare what it reads of the document with `paintDepends` |
-| `BlockPaint` | The `block` kind of `Paint`, and all `paintContainer` hands back: `class`, `attrs` and a `badge` view on the block's own element |
-| `MarkAt` | What a mark's handlers get: `range`, its bytes in the document as the handler runs, `anchor`, the rect the pointer or the caret is on (put your popup there), and `rects`, every rect it paints. `click` runs before the caret lands where the press was, and `event.preventDefault()` keeps the caret where it was |
-| The `plugins` prop | Each editor reads the plugin values it lists, on its own: their kinds, commands, paint and paste rewrites, and nothing from a plugin it leaves out. The host's `use` changes the list later |
+| The `plugins` prop | Each editor reads the plugin values it lists, on its own: their block types, commands, paint and paste rewrites, and nothing from a plugin it leaves out. The host's `use` changes the list later |
 | [`Draft`, `DraftResult`](#draft-draftresult) | A write in the document's bytes from `edit()`, and what its commit came to |
-| `PresentationMode` | The union of the editor's view modes (source, reading, the two previews, live). Switch on it with a default branch, since a new mode would join the union. [Presentation modes](plugin-guide/presentation-modes.md#presentation-modes) |
-| `ClickInput` | What `isActivationClick` reads off a click: its Ctrl and Cmd keys, its click count and its target. A `MouseEvent` is one, so pass the event |
 
 #### `definePlugin`
 
@@ -159,7 +140,7 @@ if (!result.ok) console.warn(result.reason, result.message); // 'moved': they ty
 ```
 
 - `replace(range, text)` swaps bytes `from` to `to` for `text`. Chain as many as you like; two far-apart ranges are still one undo step. These are the document's bytes, markers and all, so a new line you write inside a container carries the container's marker (`> `, a list item's indent) in `text`. Write an opener on a line of its own (a `$$`, a fence, a `:::note`) above a block that would close it, and the editor adds its closing line under it, same as it does for one the author types.
-- `insert(markdown)` puts Markdown in at the caret once the replacements land. It lands where `insertMarkdown` would and goes in as written: no paste rewrite reads it, yours included. `insertBelow(markdown)` makes it a block of its own instead, as `placement: 'below'` does, in the same undo step.
+- `insert(markdown)` puts Markdown in at the caret once the replacements land. It lands where the host's `insertMarkdown` would, the same bytes and caret, and goes in as written: no paste rewrite reads it, yours included. It's how a program inserts Markdown. `insertBelow(markdown)` makes it a block of its own instead, as `placement: 'below'` does, in the same undo step.
 - `data(block, data)` sets the data of a block your `draw` was handed, rewriting only the bytes that carry it: a line block's line through its `write`, a container's head or first line. Inside a quote the `> ` stays. It's refused as `moved` if the block changed since you read it (checked at commit, so `stale` doesn't watch it), and as `illegal` on a built-in block, whose markers are its data (write `## ` with `replace` instead). A block with no data, or one you haven't narrowed with `is`, won't compile here.
 - `body(block, text)` sets a block's `body` to `text`, as a box writes the text it edits. Each line gets the block's own line ending, a line added inside a quote or a list gets its markers, a fence grows when a line of `text` would close it, and a one-line `$$x$$` given lines takes them between fence lines of their own. `body(block, block.body)` writes nothing. It's refused as `moved` once the block changed since you read it, and as `illegal` for a block with no body, a line break in a `lineBlock`, or a line a fixed closer with no `escape` would end on.
 - `commit({ caret })` writes it all as one undo step, with the caret at byte `caret` of the text as you wrote it (a closing line the editor added above it pushes it down for you). Leave `caret` out and the author's caret stays where it is, since a write landing while they type shouldn't drag them anywhere.
@@ -176,24 +157,13 @@ What a commit can come back with (nothing throws in production, and a refused co
 | `reading` | The editor's in reading mode |
 | `overlap` | Two of your own ranges overlap |
 | `illegal` | A range runs past the document's end or splits a `\r\n`, or the insert had no caret to land at |
-| `busy` | You committed while another write was still running (from your `rebuildRaw`, say). A dev build also throws |
+| `busy` | You committed from inside a callback the editor is waiting on (`when`, `accepts`, `rows`, `capture`, a paste rewrite), or while another write was still running. `run`, `select`, `openMenu` and `openRows` refuse there too |
 | `empty` | Nothing to write: no ranges, only the bytes already there, or the draft was ended |
 | `closed` | The menu the row was picked from closed before the write (a selection action's row) |
 
-### Block views
+### Drawing with a component
 
-| Export | Role |
-| --- | --- |
-| `AmbientPrefix`, `AmbientInteractiveRange` | What a container's `getAmbientPrefix` returns: the marker's text, or `{ text, interactive }` with ranges of it clickable, each with its class, click handler, role and an optional tab stop |
-| `textBlockView` | The editor's own plain text block as a view, with an optional `blockClass` on its element: for a kind that's just editable text |
-| `BlockView` | What draws a kind, the registration's `view`. You can't look inside one: `textBlockView` makes it, and `registerBlockKind` throws on anything else, a hand-built object included |
-| `BlockComponent`, `BlockComponentExports` | The surface a block component publishes: a factory leaf's single `blockApi` export, a container's single `containerApi` export, or a hand-built leaf's own members |
-| [`BlockComponentProps`](#blockcomponentprops) | The props every block component receives |
-| `PreparedPaste` | What a block's `preparePaste` answers: the raw range of its own bytes a paste replaces, or `draft` to take the text into a source it shows and hasn't written yet |
-
-#### `reactBlock`, `vueBlock`, `svelteBlock`, `useDrawn`
-
-_(`svelteBlock` and its `useDrawn` from `/svelte`; the others from `@voithos-labs/aragonite-react` and `-vue`)_
+_(`svelteBlock` and its `useDrawn` from `/svelte`; the others from `@voithos-labs/aragonite-react` and `-vue`)_ Their row is in [The plugin unit](#the-plugin-unit).
 
 ```ts
 function reactBlock(Component, options?: { className?; wrap? }): (block, ctx) => Drawn;
@@ -223,183 +193,48 @@ function Dice({ ctx }: BlockProps<never, BoxDrawContext>) {
 
 A block for each shape, the die whole: [React and Vue blocks](plugin-guide/react-and-vue.md).
 
-#### `BlockComponentProps`
+### Container lines
 
-```ts
-interface BlockComponentProps {
-	node: NodeView;
-	index: number;
-	myPath: number[];
-	ambientPrefix: AmbientPrefix;
-	document?: DocumentView;
-	rects?: EditorRects;
-}
-```
-
-The props every block component receives:
-
-- `node`, and its `index` and path (`myPath`).
-- `ambientPrefix`, the marker prefix a container hands its first child (a footnote definition's `[^label]: `). A leaf that drops it loses its markers on screen.
-- `document`, the read-only whole document.
-- `rects`, the editor's geometry surface ([Rects](#rects)).
-
-### The parser opener
-
-The `opener` a kind registers with teaches the parser its Markdown syntax. Where your opener sits in the priority order, and the two placement rules: [Opener priority](plugin-guide/parser.md#opener-priority).
+_(pre-freeze / unstable)_ A `container` says how its lines look in `lines`, and the editor reads and writes them, so there's no opener or writer to write. Its own furniture (the border, the title line, an icon) comes from its `draw` ([the walkthrough](plugin-guide/container-walkthrough.md#walkthrough-a-conspiracy-container-end-to-end)). The `:::name` grammar itself is the [directives guide](directives.md)'s subject.
 
 | Export | Role |
 | --- | --- |
-| [`BlockOpener`, `OpenContext`, `UnfinishedReading`](#blockopener-opencontext-unfinishedreading) | The opener contract, the line cursor it inspects, and the declaration for a reading a later line can change |
-| `BlockOpenerResult` | A claim: the node built, plus `consumed`, the count of lines it took |
-| `OPENER_PRIORITIES` | The built-in priorities your opener picks its own number relative to; lower dispatches first _(pre-freeze / unstable)_ |
-| [`lineStartsOuterBlock`, `OuterBlockScan`](#linestartsouterblock-outerblockscan) | "Does this line start a block at the outer level?" _(pre-freeze / unstable)_ |
-
-#### `BlockOpener`, `OpenContext`, `UnfinishedReading`
-
-```ts
-interface BlockOpener {
-	priority: number;
-	tryOpen(ctx: OpenContext): BlockOpenerResult | null;
-	interruptsParagraph: ((lineText: string) => boolean) | false;
-	readingNotFinal?: UnfinishedReading;
-}
-```
-
-The opener contract, a registration's `opener` field. Its `tryOpen` inspects an `OpenContext`, the line cursor:
-
-- the lines and the position;
-- the blank lines above (`leadingTrivia`);
-- the parse's scope and depth;
-- the `grammar` to pass on to any nested parse.
-
-An opener whose reading a line further down can still change (an unclosed `$$` becomes a paragraph, an unclosed fence takes in everything below) declares `readingNotFinal`, an `UnfinishedReading`:
-
-- `notFinal(raw, grammar)` says whether lines further down could still change how a block reads. `grammar` is the editor's own (`OpenContext.grammar`), for a reading that turns on what else that editor reads. Once it says final for some lines, it has to stay final with more lines below them.
-- `mayClose(line)` says whether a line could be the one that does.
-- `closer(raw)` gives the line that closes it. An opener written on a line of its own above such a line gets it at once, whether it was typed, pasted, dropped, moved there or written by a `Draft`.
-- `readsOn` marks a reading that takes in every line below until its closer, like an open fence.
-
-A reading no line closes, like a link definition waiting on its title, is `{ notFinal, closer: null }` and needs nothing else: no `mayClose`, no `readsOn`. Its `notFinal` also gets a block's bytes together with the blocks under it, so the first line alone has to say it waits. Its wait always ends at a blank line. An optional `crosses(line, grammar)` ends it sooner: does the wait run on across a block that opens with this line? Leave it out and the editor reads to the blank line. Both answer from the bytes and the grammar they're given alone, because the editor keeps what they said.
-
-The parrot's opener is a whole one ([The first fifteen minutes](plugin-guide.md#the-first-fifteen-minutes)), and [A reading that isn't final](plugin-guide/parser.md#a-reading-that-isnt-final) has the rest of `readingNotFinal`.
-
-#### `lineStartsOuterBlock`, `OuterBlockScan`
-
-_(pre-freeze / unstable)_
-
-```ts
-function lineStartsOuterBlock(line: ParsedLine, scan: OuterBlockScan): boolean;
-```
-
-"Does this line start a block at the outer level?" It's the shared end-of-extent test for a container opener scanning its own lines. Its inputs, the `OuterBlockScan`:
-
-- `paragraphOpen`, whether a paragraph is open above;
-- `grammar`, required: pass the one your opener was given, so a syntax the editor left out starts nothing;
-- `window` (optional), the lines around it, for an opener that needs a later line to open.
-
-```ts
-const [heading, lazy] = splitLines('# heading\nlazy\n');
-lineStartsOuterBlock(heading, { paragraphOpen: true, grammar: ctx.grammar }); // true
-lineStartsOuterBlock(lazy, { paragraphOpen: true, grammar: ctx.grammar }); // false
-```
-
-### Enter completion
-
-_(pre-freeze / unstable)_ The recipe: [Typing a multi-line construct into existence](plugin-guide/parser.md#typing-a-multi-line-construct-into-existence).
-
-| Export | Role |
-| ------ | ---- |
-
-### Directive authoring
-
-_(pre-freeze / unstable)_ The `:::name` grammar itself is the [directives guide](directives.md)'s subject; the worked container is [the walkthrough](plugin-guide/container-walkthrough.md#walkthrough-a-conspiracy-container-end-to-end).
-
-| Export | Role |
-| --- | --- |
-| `directives` | The generic `:::name` box, `::name` leaf and inline `:name[]` directive, as a plugin for an editor to list. Any colon type brings it, so list it only to read directives without one. A type your editor lists takes a `::name` line or a `:name[` run first. `definePlugin` refuses the name |
-| `parseDirectiveAttributes` | Opt-in reader pulling a `[label]` and a `{#id .class key=val}` block out of a directive's info string; one-way, it reads and never writes back |
-| `serializeDirective` | Re-emit a directive's exact bytes from its parts (colon count, name, verbatim info string, body, closer shape), growing the fences itself so no body line reads as the closer |
-| [`COLON_LINES`](#colon_lines) | A `:::` container's lines, for your kind's `container.lines`: the editor writes its bytes from them |
-| `withDirectiveName` | Rename a `:::` container by rewriting its opener line, for a command that switches variants through `replaceRaw` |
-| `DIRECTIVE_BODY_WRAP` | The wrap every `:::` body parses with, for a parser of your own (a kind with `lines: COLON_LINES` gets it without asking) |
-| `DIRECTIVE_OPENER_LINE` | The kind of every `:::` container's first row, its opener line; a `:::` kind that folds names it as `reservedChrome.kind` |
-| `DirectiveTier`, `DirectiveFence`, `DirectiveAttributes` | The three tiers (container, leaf, text), one parsed opener line, and what the attribute reader returns |
-
-#### `COLON_LINES`
-
-The lines of a `:::` container, as your kind's `container.lines`. The editor writes the opener line (child 0) back as typed, then the body, then a closing line as long as the one it replaces, widening every colon run past a body line that would close it. The grammar builds that child 0 for every `:::` container (kind `directiveOpenerLine`), so your factory returns only the body.
-
-```ts
-container: { lines: COLON_LINES }
-```
-
-### Container authoring
-
-_(pre-freeze / unstable)_ A container's **chrome** is its own furniture: the border, the title line, an icon if you like. A plugin value's container draws it from its `draw` ([the walkthrough](plugin-guide/container-walkthrough.md#walkthrough-a-conspiracy-container-end-to-end)).
-
-| Export | Role |
-| --- | --- |
-| `chromeChild` | Build the reserved child-0 node for a container's title line: the title text plus its newline (an empty title keeps the bare newline). Not for a `:::` container, whose title row is its opener line |
-| `isCollapsedContainer` | Read a container's collapse state through its descriptor, so your component and the editor's own walks agree |
-| `rowContentRange` | Where the title sits on a container's title line, past a `:::name` and the spaces after it, so a view reading the title skips the name |
-| [`DraftSpec`, `DraftCloseCause`](#draftspec-draftclosecause) | An edit your block holds outside the document (a textarea's text), as a draft of its bytes |
-| `RefSlots` | The per-child reference accessors the child-list props carry |
-| `ChildList` | A container's children as the editor walks down to one: their references, their render window, and whether the body is collapsed. `containerApi.childList()` returns it |
-| [`LineShape`, `MarkedLines`, `IndentedLines`](#lineshape-markedlines-indentedlines) | How your container's lines look, as data on `container.lines`. The editor writes the bytes from it, so there's no `rebuildRaw` to write |
+| [`LineShape`, `MarkedLines`, `IndentedLines`](#lineshape-markedlines-indentedlines) | How your container's lines look, as data on `container.lines`: a marker on every line, or a marker and an indent |
 | `fencedLines`, `FencedLines` | Lines of your own around the body, like `<details>` and `</details>`: `fencedLines({ open, data, write, title, close, escape })`. Only the lines `write` and `close.write` spell open and close the block, and in a body a line that spells both, as a bare fence can, closes. With a `title`, the line under the opening one must be one `title.match` reads: it's the title row (child 0), its `text` group the title. `title.label` is what a screen reader and the block menu call the row (default "Title") and `title.className` the class on its text element (default `title-row`); the row's kind is the container's with `.title` after it. A nested pair spelled that way stays inside, and a code fence's lines are code. `open` and `close.match` read every spelling a browser takes for those lines: a body line goes through `escape` where it pairs with nothing, read with the written spellings alone or with every spelling, and a dev build warns when what `escape` returns still reads. The editor writes every line from the data and the title |
-| `colonLines`, `ColonSpec`, `ColonLines` | A `:::name` box: `colonLines({ names, title })`. Its opening line is its title row, shared by every `:::` box (kind `directiveOpenerLine`); `title.label` is what a screen reader calls it there (default "Title") and `title.className` a class on its text. The data is `{ name }`, the name after the colons; anything else on the line (`{.wide}`, a title) is the row's text, which `parseDirectiveAttributes` reads and an edit of the row writes, and `edit().data` writes the name alone, refusing one the type doesn't hold. Listing a colon type brings `directives` into that editor, so a name your editor doesn't list reads as a generic box, and `::leaf` and `:text[]` read too. Two types in one editor can't share a name: the later one is left out. `ColonLines` is also the type of `COLON_LINES` |
+| `colonLines`, `ColonSpec`, `ColonLines` | A `:::name` box: `colonLines({ names, title })`. Its opening line is its title row, shared by every `:::` box (kind `directiveOpenerLine`); `title.label` is what a screen reader calls it there (default "Title") and `title.className` a class on its text. The data is `{ name }`, the name after the colons; anything else on the line (`{.wide}`, a title) is the row's text, which an edit of the row writes, and `edit().data` writes the name alone, refusing one the type doesn't hold. Listing a colon type brings `directives` into that editor, so a name your editor doesn't list reads as a generic box, and `::leaf` and `:text[]` read too. Two types in one editor can't share a name: the later one is left out. |
 | `QUOTE_LINES` | The built-in quote's lines, to build yours on (an alert is a quote with a head line) |
 | `headedLines`, `HeadedLines` | Marked lines under a head line that holds no child, like an alert's `> [!NOTE]`. `headedLines({ ...QUOTE_LINES, head })` makes one |
-| `stripShapedLines` | Your opener's lines read the way the editor writes them, so the two can't disagree. A `container` doesn't need it, since the editor reads its lines itself |
-| `StripRebuild` | What a `rebuildRaw` may return: `rereads` says a kept line stopped continuing a paragraph, so the bytes have to be read whole |
-
-#### `DraftSpec`, `DraftCloseCause`
-
-```ts
-interface DraftSpec {
-	close(cause: DraftCloseCause): void;
-}
-
-type DraftCloseCause = 'mode-change' | 'undo' | 'document-swap';
-```
-
-A block holding an edit outside the document (a textarea's text) opens a [`Draft`](#draft-draftresult) of its own bytes with the container factory's `openDraft(spec)`. It goes `stale` once a write elsewhere touches the block, and the editor calls `close(cause)` on one you haven't ended: `'mode-change'` and `'undo'` (an undo or redo about to replace the document) may still save, `'document-swap'` (another document, or the host switching plugins) writes nothing. `end()` it once your box closes or your block unmounts. [What your own editing surface has to do](plugin-guide/render-primary.md#what-your-own-editing-surface-has-to-do) walks through it.
+| `directives` | The generic `:::name` box, `::name` leaf and inline `:name[]` directive, as a plugin for an editor to list. Any colon type brings it, so list it only to read directives without one. A type your editor lists takes a `::name` line or a `:name[` run first. `definePlugin` refuses the name |
 
 #### `LineShape`, `MarkedLines`, `IndentedLines`
 
 ```ts
-container: { lines: LineShape<YourMetadata> }
+container({ ..., lines: LineShape<YourData> })
 ```
 
-Say how your container's lines look and the editor writes them for you. It keeps every line an edit didn't touch the way the author spelled it, and writes new lines your way. A container with `lines` declares no `contract`, `rebuildRaw` or `bodyWrap`, since the shape already says them.
+Say how your container's lines look and the editor writes them for you. It keeps every line an edit didn't touch the way the author spelled it, and writes new lines your way.
 
-- `marked`: a marker on every line, like a quote's `>`. `first` and `rest` are what it writes; `reads` is how a marker reads back, and it has to read `first` and `rest` whole (a dev build throws where the kind registers if it doesn't). `lazy` says a line without the marker can still continue a paragraph. A `head` is a first line that holds no child (an alert's `> [!NOTE]`), and you give the shape one with `headedLines({ ...lines, head })`: `match` reads it after the marker, `data` turns the match into your metadata, and `write` spells it, for a new head or one whose data changed (an untouched one keeps the author's spelling). A blank line gets `first` or `rest` without its last space, except in a body emptied of all its text, whose lines keep their markers as spelled.
-- `indented`: a marker on the first line and an indent after, like a footnote. `open` reads the marker, `data` turns the match into your metadata, `first(data)` writes the marker back, and `rest(data)` is the indent. It's spaces only, and its width is the column the body starts at (a tab counts to the next multiple of four, same as the parser). A `link` makes the marker's first `length(data)` characters a link named `label(data)`, like a footnote's `[^1]` back to its reference: `follow(data, editor)` runs on the click the host picked for links, and on Enter in reading mode, where the link is a tab stop. Any other click on it puts the caret in the body.
+- `marked`: a marker on every line, like a quote's `>`. `first` and `rest` are what it writes; `reads` is how a marker reads back, and it has to read `first` and `rest` whole (a dev build throws where your plugin installs if it doesn't). `lazy` says a line without the marker can still continue a paragraph. A `head` is a first line that holds no child (an alert's `> [!NOTE]`), and you give the shape one with `headedLines({ ...lines, head })`: `match` reads it after the marker, `data` turns the match into your data, and `write` spells it, for a new head or one whose data changed (an untouched one keeps the author's spelling). A blank line gets `first` or `rest` without its last space, except in a body emptied of all its text, whose lines keep their markers as spelled.
+- `indented`: a marker on the first line and an indent after, like a footnote. `open` reads the marker, `data` turns the match into your data, `first(data)` writes the marker back, and `rest(data)` is the indent. It's spaces only, and its width is the column the body starts at (a tab counts to the next multiple of four, same as the parser). A `link` makes the marker's first `length(data)` characters a link named `label(data)`, like a footnote's `[^1]` back to its reference: `follow(data, editor)` runs on the click the host picked for links, and on Enter in reading mode, where the link is a tab stop. Any other click on it puts the caret in the body.
 
-The editor writes with your kind's metadata, so store what `data` returns as the metadata. That data is an object and not an array, since the editor lays your metadata over what the old first line read: `IndentedLines<string>` doesn't compile, a plugin whose container's sample reads anything else is left out at install, and a dev build warns where it writes anything else. The bundled footnote definition, whole:
+The block's `data` is what your `data` returns. It's an object and not an array, since the editor lays it over what the old first line read: `IndentedLines<string>` doesn't compile, a plugin whose container's sample reads anything else is left out at install, and a dev build warns where it writes anything else. The bundled footnote definition, trimmed:
 
 ```ts
-const DEFINITION_LINES: IndentedLines<{ label: string }> = {
-	shape: 'indented',
-	open: /^ {0,3}\[\^([^\]]+)\]: ?/,
-	data: (match) => ({ label: match[1] }),
-	first: (data) => `[^${data.label}]: `,
-	rest: () => '    ',
-	lazy: true
-};
-// in the opener: setPluginMetadata(node, { label }), and the body read with
-// stripShapedLines(DEFINITION_LINES, { label }, lines)
-registerBlockKind(kind, { ..., container: { lines: DEFINITION_LINES } });
+const definition = container<{ label: string }>({
+	name: 'definition',
+	label: 'Footnote',
+	lines: {
+		shape: 'indented',
+		open: /^ {0,3}\[\^([^\] \t\n\v\f\r]+)\]: ?/,
+		data: (match) => ({ label: match[1] }),
+		first: (data) => `[^${data.label}]: `,
+		rest: () => '    ',
+		lazy: true
+	},
+	sample: '[^1]: A footnote definition.\n    with an indented continuation.\n',
+	insert: { none: 'a definition is typed below the text that cites it' }
+});
 ```
-
-### Editable-leaf authoring
-
-_(pre-freeze / unstable)_ What the editor's own text leaf publishes, for a block that calls into one.
-
-| Export | Role |
-| --- | --- |
-| `EditableLeafBlockApi` | What the leaf publishes: a `BlockComponent` whose caret, selection, insert and source-commit methods are all there, so you call them without a `?.` |
-| `StickyColumnDirection` | Which vertical direction the caret is entering your block from, handed to `focusAtColumn` so the column carries across lines |
 
 ### Code-block languages
 
@@ -454,11 +289,10 @@ export const recipe = definePlugin({
 - **The theme colors these classes:** `code-tok-keyword`, `-string`, `-number`, `-literal`, `-comment`, `-type`, `-function`, `-variable`, `-operator`, `-punctuation`, `-meta`, `-attr`, `-regexp`, `-symbol`, `-subst`, `-added`, `-removed`, `-heading` and `-link`, in light and dark. Any other class is yours to style.
 - **Hand back the same `languages()` array** while the list holds; the editor rebuilds its language table when it gets a new one.
 - **Answer at once when you can.** A promise leaves the fence plain until it settles, on every edit, so an engine that always answers later (a worker, say) unpaints the fence at each key.
-- **Only a plugin value contributes one.** A `setup` plugin ships its highlighter as a second plugin, a value, for hosts to list beside it.
 
 ### Plugin views
 
-_(pre-freeze / unstable)_ What an inline widget, a decoration's widget or badge, and an inline menu row are drawn with. The editor makes an element, hands it to your view with that slot's props, calls `update` when the props change and `destroy` when the slot drops it. A view that throws anywhere in there costs only itself: its slot draws the fallback (the source, no widget, the default row) and the `error` event gets one report. The recipe: [Rendering it as a widget](plugin-guide/inline-kinds.md#rendering-it-as-a-widget).
+_(pre-freeze / unstable)_ What an inline widget, a painted widget or badge, and a caret menu's row are drawn with. The editor makes an element, hands it to your view with that slot's props, calls `update` when the props change and `destroy` when the slot drops it. A view that throws anywhere in there costs only itself: its slot draws the fallback (the source, no widget, the default row) and the `error` event gets one report. The recipe: [Rendering it as a widget](plugin-guide/inline-kinds.md#rendering-it-as-a-widget).
 
 | Export | Role |
 | --- | --- |
@@ -476,12 +310,10 @@ _(pre-freeze / unstable)_ Which tier dispatches what: [Block commands](plugin-gu
 | --- | --- |
 | [`command`](#command) | Make a command your plugin lists in `contributes`. An editor runs it by value, as `yourplugin/id`, or by its chord |
 | `Command` | What `command` hands back. Its `id` reads `yourplugin/id` once an editor installs your plugin |
-| `CommandSpec` | What `command` takes: `id`, `title`, an optional `chord`, `when(editor, arg)` and `run(editor, arg, controls, how)`, both handed your plugin's own `Editor`. A block type's own command gets the block's `Drawn.controls` as `controls` while the block is drawn, and undefined while it isn't |
+| `CommandSpec` | What `command` takes: `id`, `title`, an optional `chord`, `overRange`, `when(editor, arg)` and `run(editor, arg, controls, how)`, both handed your plugin's own `Editor`. A block type's own command gets the block's `Drawn.controls` as `controls` while the block is drawn, and undefined while it isn't |
 | `Chord` | A chord as a type: `Mod`, `Alt` and `Shift` in any combination, then the key. Only a command that can run without its argument takes one, since a key can't hand it anything; a block type's `chords` hand theirs the block |
-| `CommandId` | A built-in command's id; a vocabulary your keymaps may bind too. `decorations.activateAtCaret` ships with no chord at all: it runs the `onActivate` of the mark under the caret ([Interactive marks](plugin-guide/decorations.md#interactive-marks-click-hover-and-the-keyboard)) |
-| `KeyBinding` | One keymap entry: a chord (`Mod` / `Alt` / `Shift` plus the key, normalized to that order), a command id, an optional baked argument. A chord with an unknown modifier or no key throws when the kind registers or is augmented |
-| [`CommandRun`](#commandrun) | The fourth argument a command's `run` gets, and the third a block's `runCommand` gets: `afterRemoval` |
-| `PluginCommandId`, `AnyCommandId` | A plugin command's installed id, `plugin/id`, and the union of that and a built-in `CommandId` |
+| `CommandId` | A built-in command's id, which `run` and a host's `keybindings` take too. `decorations.activateAtCaret` ships with no chord at all: it runs the `activate` of the painted mark under the caret ([Interactive marks](plugin-guide/decorations.md#interactive-marks-click-hover-and-the-keyboard)) |
+| [`CommandRun`](#commandrun) | The fourth argument a command's `run` gets: `afterRemoval` |
 | [`neverACommand`](#neveracommand) | Whether a keydown can never be a command: the IME's, or a key event naming no key |
 
 #### `command`
@@ -508,7 +340,7 @@ handle.run('shout/hello'); // true, and "hello" in the console
 handle.can('shout/hello'); // true; false in reading mode, or where `when` says no
 ```
 
-`overRange` says what a block type's key for the command does over a selection: `'eachBlock'` (the default) runs it on each selected block of the type and keeps the selection; `'afterRemoval'` removes the selection as typing would, then runs it on the block where the text would land. Its `when` is asked of that block before anything is removed. A refusal runs nothing, and the key does what it would with no binding: Enter over the selection still removes it and breaks the line. `run` over a selection across blocks goes the same way. The fourth argument `run` gets, a `CommandRun`, says whether a removal came first:
+`overRange` says what a block type's key for the command does over a selection, and what `run` with no block does over one: `'eachBlock'` (the default) runs it on each selected block of the type and keeps the selection; `'afterRemoval'` removes the selection as typing would, then runs it on the block where the text would land. Its `when` is asked of that block, as it stood, before anything is removed. A refusal removes nothing and runs nothing, and the key does what it would with no binding: Enter over the selection still removes it and breaks the line. A `when` that refuses at a caret hands the key on the same way, and `claims` answers false for a key nothing else binds there. `run` over a selection across blocks goes the same way. The fourth argument `run` gets, a `CommandRun`, says whether a removal came first:
 
 ```ts
 run(editor, block, controls, how) {
@@ -540,9 +372,9 @@ interface CommandRun {
 }
 ```
 
-The fourth argument a command's `run` gets, and the third a block's `runCommand` gets. `afterRemoval` is true when the editor removed a selection before running the command.
+The fourth argument a command's `run` gets. `afterRemoval` is true when the editor removed a selection before running the command, text left on the line or not.
 
-A command reads it to skip an "Enter on an empty line" branch of its own, and a hand-built block does the same in its `runCommand`.
+A command reads it to skip an "Enter on an empty line" branch of its own: that empty line is the removal's, not the author's.
 
 #### `neverACommand`
 
@@ -559,9 +391,9 @@ textarea.addEventListener('keydown', (e) => {
 });
 ```
 
-### Paste transforms
+### Paste rewrites
 
-_(pre-freeze / unstable)_ The recipe: [Paste transforms](plugin-guide/paste-transforms.md#paste-transforms).
+_(pre-freeze / unstable)_ The recipe: [Paste rewrites](plugin-guide/paste-transforms.md#paste-transforms).
 
 | Export | Role |
 | --- | --- |
@@ -570,27 +402,22 @@ _(pre-freeze / unstable)_ The recipe: [Paste transforms](plugin-guide/paste-tran
 | `blockRewrite` | Makes a plugin value's `BlockRewrite`, so `into` reads `from`'s data |
 | `BlockRewrite` | A rewrite of pasted blocks of one type, listed in `Contribution.blockRewrites`: `from`, the block type, and `into(block, { editor, pasted })`, the Markdown for its place (`''` leaves it out, null keeps it); `pasted` is the paste as the whole-paste rewrites left it, which `block`'s positions count in. It runs wherever a paste lands as blocks, after the whole-paste rewrites, never on plain text, one line pasted into text, the editor's own copy, a drop, or Markdown a draft, a menu pick or an insert row puts in |
 
-### Decorations
+### Paint
 
-_(pre-freeze / unstable)_ View-only annotations drawn over the rendered document. They live outside the tree, so they reach neither the saved bytes nor the undo stack. A `setup` plugin registers a source per editor through `editor.decorations` (your `onEditor` context); a plugin value paints with `Contribution.paint` instead (`Paint` and `MarkAt`, in [The plugin unit](#the-plugin-unit)). The recipe and both authoring contracts: [Decorations](plugin-guide/decorations.md#decorations).
+_(pre-freeze / unstable)_ View-only annotations over the rendered document. They live outside the bytes, so they reach neither the saved text nor the undo stack. A plugin value paints with `Contribution.paint`, and `paintContainer` for a block holding others; a host lists such a plugin for its own highlights. The recipe and the caching rules: [Decorations](plugin-guide/decorations.md#decorations).
 
 | Export | Role |
 | --- | --- |
-| `DecorationRegistry` | The `editor.decorations` surface; `addSource` registers a source and returns its handle |
-| `DecorationSource` | A named, pure source: `provide(document, ctx)` returns the decorations to render, and is re-run after every edit |
-| `DecorationSourceHandle` | The handle back: `invalidate()` re-runs just your source, synchronously, except from an `edit` handler, where it waits for the commit to publish; `dispose()` removes it |
-| `ProvideContext` | `provide`'s second argument, carrying `editEpoch`: a counter that bumps once per document change and never on `invalidate()`. Key a cached scan on it |
-| `Decoration` | The union of the four decoration types a source may return |
-| `MarkDecoration`, `WidgetDecoration`, `ReplaceDecoration`, `BlockDecoration` | The four: a styled span over an inline range, a zero-width widget at an offset, a widget covering a range whose bytes stay in the document, and a whole-block treatment with an optional badge |
-| `MarkInteractions` | What a mark's `interactive` field takes: `onClick`, `onHover` and `onActivate`, at least one of them. A mark with `onClick` takes the click; a hover-only mark lets it through to the text. `onActivate` is the keyboard's way in, run by the `decorations.activateAtCaret` command |
-| `MarkHover` | What `onHover` gets when the pointer enters a mark: `anchor`, the rect it entered (put your popup here), and `rects`, every rect the mark paints, all in viewport coordinates. It gets `null` once the hover's over |
-| `DecorationWidgetSpec` | How a decoration's widget or badge renders: `{ view }`, a `PluginView` given `{ decoration }`. A widget that stays put across a re-run keeps its view, which gets `update` with the new decoration |
+| `Paint` | What `paint(block, ctx)` hands back, every position in document bytes: a `mark` (a class over `from`..`to`, with `hover`, `activate` and `click` if you want them), a `widget` view at byte `at`, a `replace` view (or an empty span with a `class`) standing in for `from`..`to`, or `block` classes, attributes and a `badge` view on the block itself. A view gets `{ paint }`, the paint it came from. The editor asks only about blocks on screen and keeps an answer while the block's bytes stay the same, so call `editor.repaint` when something else your paint reads changes, or declare what it reads of the document with `paintDepends` |
+| `BlockPaint` | The `block` kind of `Paint`, and all `paintContainer` hands back: `class`, `attrs` and a `badge` view on the block's own element |
+| `MarkAt` | What a mark's handlers get: `range`, its bytes in the document as the handler runs, `anchor`, the rect the pointer or the caret is on (put your popup there), and `rects`, every rect it paints. `click` runs before the caret lands where the press was, and `event.preventDefault()` keeps the caret where it was |
+| `PaintContext` | What `paint` and `paintContainer` get beside the block: `depends`, what `paintDepends` answered for each top-level block (empty without it), never changed after it's handed over, so it can key a cache |
 
-### Inline menus
+### Caret menus
 
 _(pre-freeze / unstable)_ A list the editor opens under the caret while the author types after a trigger: `#` for a tag, `[[` for a link to another document. A plugin value lists one in `contributes` as `menus` (`menu`, below). The editor owns the session: it notices the typed trigger, holds the arrow keys, Enter, Tab and Escape while a list is up, anchors the list to the typed range, and writes the pick over the trigger and the query as one undo entry. The caret never leaves the document. The recipe: [Recipe: a typed-trigger menu](consumer-guide/recipes.md#recipe-a-typed-trigger-menu).
 
-A menu whose rows read the document (every tag in the note, say) reads `editor.doc` in `rows`, and `editor.selection` says where the query is. The `InlineMenu*` rows below are the older door, a source on a `setup` plugin's `editor.inlineMenus`.
+A menu whose rows read the document (every tag in the note, say) reads `editor.doc` in `rows`, and `editor.selection` says where the query is.
 
 | Export | Role |
 | --- | --- |
@@ -599,13 +426,6 @@ A menu whose rows read the document (every tag in the note, say) reads `editor.d
 | `MenuRow` | The row the editor draws when your menu has no `view`: a `label`, maybe a `detail` and an `icon`, and an `id` that keeps a screen reader on the same row as the query narrows the list (the label does that job without one) |
 | `MenuRowProps` | What a menu's `view` gets, at mount and on each `update`: your `row`, whether it's `active`, and the `query` (for highlighting the match) |
 | `MenuPick` | A `Draft` over the trigger and the query, with the `trigger`, the `query` and their `range`, plus `write(inline)`, `insertBlock(markdown)` and `run(command, arg?)` |
-| [`InlineMenuRegistry`](#inlinemenuregistry) | The `editor.inlineMenus` surface |
-| [`InlineMenuSource`](#inlinemenusource) | A named source: its trigger, its list, and what happens around a pick |
-| `InlineMenuOpenOptions` | `open`'s second argument: a `query` typed after the trigger, so the list opens already narrowed |
-| `InlineMenuSourceHandle` | The handle back: `dispose()` removes the source and closes its list |
-| [`InlineMenuItem`](#inlinemenuitem) | One row of the list |
-| `InlineMenuQuery` | What `items` is asked: the `query` typed so far, the leaf's `path`, the raw range `[start, end)` a pick would replace, and a `signal` aborted once a later keystroke supersedes the read |
-| `InlineMenuRowProps` | What a `row` view receives, at mount and on each `update`: the `item`, whether it is `active`, and the `query` (for highlighting the match) |
 
 #### `menu`
 
@@ -635,80 +455,6 @@ const mentions = definePlugin({
 ```
 
 A pick can wait (a fetch, a dialog). Whatever you write then lands as its own undo step, after the typing that came before it, or comes back refused: `moved` when the author changed the trigger or the query meanwhile, `unloaded` when the host loaded another document. It lands where the query was, wherever the author's caret has wandered off to.
-
-#### `InlineMenuRegistry`
-
-```ts
-interface InlineMenuRegistry {
-	addSource(source: InlineMenuSource): InlineMenuSourceHandle;
-	open(name: string, options?: InlineMenuOpenOptions): boolean;
-	close(): void;
-	readonly isOpen: boolean;
-}
-```
-
-The `editor.inlineMenus` surface.
-
-- `addSource` registers a source and returns its handle.
-- `open(name, { query })` types a source's trigger, then the query if given, at the caret as one undo entry, and opens its list over it. It's what a shortcut or a toolbar button calls. It returns `false`, writing nothing, for an unknown name, in reading mode, with no caret in prose, or for a query holding a line break.
-- `close()` dismisses.
-- `isOpen` is true while a list is on screen.
-
-#### `InlineMenuSource`
-
-```ts
-interface InlineMenuSource {
-	name: string;
-	trigger: string;
-	items(query: InlineMenuQuery): InlineMenuItem[] | Promise<InlineMenuItem[]>;
-	opensAt?(raw: string, pos: number): boolean;
-	accepts?(query: string): boolean;
-	row?: PluginView<InlineMenuRowProps>;
-}
-```
-
-A named source. The required half:
-
-- its `trigger`, one line, never empty;
-- `items(query)`, which returns the list or a promise of it.
-
-And optionally:
-
-- `opensAt`, to decline a trigger by position;
-- `accepts`, to end the session on a query that is no longer yours;
-- `row`, a `PluginView` that paints a row's content and takes `update` as the row turns active or the query changes. A row whose view throws shows the default label, and the throw is reported on the `error` event.
-
-```ts
-editor.inlineMenus.addSource({
-	name: 'tags',
-	trigger: '#',
-	items: ({ query }) =>
-		['urgent', 'someday', 'never']
-			.filter((tag) => tag.startsWith(query))
-			.map((tag) => ({ id: tag, label: tag, insert: `#${tag} ` }))
-});
-// typing `#so` lists "someday"; Enter writes `#someday ` over `#so`, as one undo entry
-```
-
-#### `InlineMenuItem`
-
-```ts
-interface InlineMenuItem {
-	id: string;
-	label: string;
-	detail?: string;
-	icon?: MenuIconName;
-	insert: string;
-}
-```
-
-One row:
-
-- an `id` unique within the list. Where two rows share an id the first is kept and the rest are dropped and reported on the `error` event;
-- a `label`;
-- an optional dim `detail`;
-- an optional `icon`, a menu glyph name the default row draws;
-- `insert`, the bytes that replace the trigger and the query. It's one line of inline bytes, empty allowed. A line break is refused and reported; a pick that writes a block, or writes later, is a caret menu's (`menu`).
 
 ### Selection actions
 
@@ -740,7 +486,7 @@ Without `capture`, an action acts on the selection and offers nothing at a bare 
 
 ### Insert catalogue
 
-_(pre-freeze / unstable)_ The blocks the insert menus offer: the built-in lists, quote, divider, code block and table, then the rows plugins add. Read it as `editor.inserts`; a `setup` plugin's `onEditor` context and the host's handle read the same list (`insertCatalogue` and `inserts`).
+_(pre-freeze / unstable)_ The blocks the insert menus offer: the built-in lists, quote, divider, code block and table, then the rows plugins add. Read it as `editor.inserts`, which a host's handle reads too.
 
 | Export | Role |
 | --- | --- |
@@ -753,194 +499,16 @@ _(pre-freeze / unstable)_ What `editor.on(name, listen)` hears. The channel itse
 
 | Export | Role |
 | --- | --- |
-| `Events` | Event name to what `editor.on` hands its listener: `edit`, `selection`, `mode`, `theme`, `menu`, `load` (a whole document replaced the last; no `edit` fires for it), `search` and `error` |
+| `Events` | Event name to what `editor.on` hands its listener: `edit`, `selection`, `focus` (true as focus comes in, false once it has left), `mode`, `theme`, `menu`, `load` (a whole document replaced the last; no `edit` fires for it), `search` and `error` |
 | `EditInfo` | The `edit` payload: `op` and its `detail`, the `doc` after the write, its `changes` and a `timestamp`. `changes` is worked out only when you read it, so read it in the listener |
 | `Change` | One change in the document before the write: bytes `from` to `to` gave way to `insert`. Apply a write's changes last first and you have the text after it |
 | `Selection`, `SelectionInput` | The selection in document bytes (`anchor`, `head`, `from`, `to`, `empty`, the `block` holding the head, and `cells` with table cells selected), and what `editor.select` takes. `editor.selection` stays one object until the next write or selection change. Handed a block or table this editor doesn't place (gone, or read from another editor), `select` selects nothing and resolves false |
 | `OperationKind` | The operation vocabulary `EditInfo.op` draws from. `op` and `detail` are correlated, so narrowing `op` narrows `detail` with it |
 | `EditorError` | The `error` payload: a contained failure with its `origin` and context |
 
-### Rects
-
-_(pre-freeze / unstable)_ Where things are on screen, through the `rects` prop every block component receives. `editor.view` (a `View`) answers the same in document bytes; new code reads that.
-
-#### `EditorRects`
-
-```ts
-interface EditorRects {
-	blockRect(path: number[]): DOMRect | null;
-	rangeRects(path: number[], start: number, end: number): DOMRect[];
-	caretRect(): DOMRect | null;
-	reveal(path: number[]): Promise<boolean>;
-	scrollTo(path: readonly number[], opts?: { block?: 'nearest' | 'center'; hold?: boolean }): Promise<boolean>;
-	navigateTo(path: readonly number[], offset?: number): Promise<boolean>;
-}
-```
-
-The geometry surface:
-
-- `blockRect`, a block's box;
-- `rangeRects`, an inline range's rects, one per visual line, or one per cell in a table;
-- `caretRect`, the native caret;
-- `reveal`, which mounts a block the editor had skipped (it only mounts blocks in view);
-- `scrollTo`, which mounts then brings a block into view;
-- `navigateTo`, which also lands the caret there, at the block's start or at an offset you name.
-
-```ts
-await editor.rects.navigateTo([4], 12); // true once block 4 is on screen with the caret 12 bytes in
-```
-
-### Caret geometry
-
-_(pre-freeze / unstable)_ What a kind fills its descriptor's `caretTargetAtPoint` with. The rendered view and the source are different strings, so only your kind knows how a press on one lines up with the other; these two are the pieces that don't depend on your grammar. A block type's `draw` gets a point that turns itself into an offset instead (`ViewportPoint.offsetIn`). The worked example is the quickstart's parrot: [The first fifteen minutes](plugin-guide.md#the-first-fifteen-minutes).
-
-| Export | Role |
-| --- | --- |
-| `CaretTarget` | What the hook answers: the child path to the leaf (empty when your block is the leaf) and the offset inside it |
-| `CURSOR_END`, `CursorEnd` | The offset meaning "wherever that leaf ends", and its type; a plain `0` is the other end, since that one is a real offset |
-
-### Pointer gestures
-
-_(pre-freeze / unstable)_ One attribute, for a block whose drags are its own (a diagram you pan, a canvas you draw on). Without it the editor reads the press as the start of a selection, and your pan runs under a painted block range. Calling `stopPropagation()` in your own handler doesn't help: a component the editor renders gets its events from the app root, after the editor's listener has run. A block type's drawing is mounted inside the editor instead, so a press it stops never reaches the editor at all.
-
-#### `POINTER_GESTURE_ATTR`
-
-```ts
-const POINTER_GESTURE_ATTR: string;
-```
-
-Put it on the element whose drags are yours. A press inside it is left alone by drag-to-select, and by the double and triple click too, as long as the element sits outside any `contenteditable` (inside editable text, the inline widget's own click rules apply instead). The editor reads it at press time, so declare it always or only while your gesture is armed.
-
-```svelte
-<div class="viewport" {...{ [POINTER_GESTURE_ATTR]: focused ? '' : undefined }} onpointerdown={beginPan}>
-```
-
-A drawing says the same with `Drawn.keep(event)`, which is how the bundled mermaid claims its pan, its toolbar and its edit box.
-
-### Selection geometry
-
-_(pre-freeze / unstable)_ The selection shapes a decoration source or geometry consumer reads.
-
-| Export | Role |
-| --- | --- |
-| [`EditorSelection`, `SelectionPoint`](#editorselection-selectionpoint) | The `selectionChange` payload, and one endpoint of it |
-| `SELECTION_END`, `SelectionEnd` | The importable "through the end of this block's measurable content" value `rangeRects` accepts as `end`, and its type |
-
-#### `EditorSelection`, `SelectionPoint`
-
-```ts
-interface EditorSelection {
-	anchor: SelectionPoint;
-	focus: SelectionPoint;
-}
-```
-
-The `selectionChange` payload, an anchor/focus pair. A `SelectionPoint` is one endpoint of it: a `{ path, offset }`. Inside a table `offset` counts cells rather than characters, and `cellCoordinate: true` says so on every such point.
-
-```ts
-const firstFive: EditorSelection = {
-	anchor: { path: [2], offset: 0 },
-	focus: { path: [2], offset: 5 }
-}; // the first five characters of block 2
-```
-
-The consumer side of the same shape: [the consumer guide](consumer-guide.md#reading-the-document-and-the-selection).
-
-### Parse and serialize
-
-_(pre-freeze / unstable)_ The editor's own parse and serialize entries, re-exported here so an opener or a transform never digs into the package's internals.
-
-| Export | Role |
-| --- | --- |
-| `parse` | Parse a body of Markdown into a document you can lift children from |
-| `ParseScope` | What a parse entry is told about its input: a whole document, or one block's bytes (`'fragment'`) |
-| [`parseContainerBody`, `ContainerBodyWrap`](#parsecontainerbody-containerbodywrap) | Parse a body that sits between your container's own fence lines |
-| `serialize` | A whole document back to its exact source bytes |
-| `serializeChildren` | Child nodes joined back into their exact source bytes |
-| `Document` | The parsed-document shape both parse entries return |
-| `splitLines` | Split source into the parsed lines every line-scoped helper here consumes |
-| `ParsedLine` | One source line: its text, its bytes with the ending, the ending itself, its offsets |
-| `isBlankLine` | The GFM blank-line test, spaces and tabs only. `trim()` isn't a stand-in: it would let a pasted non-breaking space split a block |
-| `isBlankText` | The same test over a whole block's text, line breaks allowed: the "is this block empty?" check, where a non-breaking space someone typed still counts as content |
-| `isWhitespaceChar` | Whether one character is Markdown whitespace: a space, a tab, a line-break character, a vertical tab or a form feed, never a non-breaking space. Ask this where your grammar would've reached for `/\s/` |
-| `trimWhitespace` | `trim()`, but Markdown's: the characters `isWhitespaceChar` accepts come off both ends, and a non-breaking space stays. Use it on an info string or a caption before you show it |
-| `isUnicodeWhitespace` | Whether one character is the Unicode whitespace emphasis reads beside a `*`: a space, a tab, a line break, a form feed or any space separator, the non-breaking space included. Ask this beside a delimiter of your own, like latex's `$` |
-| `trimTrailingLineEnding` | Cut the one trailing line ending (LF or CRLF) off a block's bytes, giving the text you display |
-| `ownTrailingLineEnding` | The ending a block's bytes close with (`''` when they have none): what you put back after editing the display |
-| `trailingLineEnding` | The ending a line rebuilt from a block's bytes takes: the block's own, else the fallback you pass (a write rule's, or `documentLineEnding` of a document you hold) |
-| `firstLineEnding` | The first line break in some bytes, or `null`. In a document with one ending (nearly all of them), any break in your block's bytes is the document's |
-| `documentLineEnding` | The ending every line written into a document takes: its first line break, else LF |
-| `LineEnding` | `'\n'` or `'\r\n'` |
-| `displayLines` | A block's display as lines, each line's text apart from its ending, so a `\r` never reaches a line match |
-| `joinDisplayLines` | Lines from `displayLines` back into their exact bytes |
-| `normalizeLineEndings` | CRLF to LF, for text arriving from outside the document (a plugin-owned input surface) |
-| `withLineEnding` | Every line break in some LF text rewritten as the ending you pass, for text coming back from a plugin-owned input into the document |
-
-#### `parseContainerBody`, `ContainerBodyWrap`
-
-```ts
-function parseContainerBody(
-	bodyText: string,
-	wrap: ContainerBodyWrap,
-	opts: { scope: ParseScope; grammar: GrammarView; depth?: number }
-): Document;
-```
-
-Parses a body that sits between your container's own fence lines, keeping the separating blank lines out of the children.
-
-- `wrap` says which fence lines exist (`afterOpenerLine`, `beforeCloserLine`), and matches your kind's `bodyWrap`.
-- `opts` takes a `scope` and the grammar, both required. Pass the grammar your opener was given, so the body reads with the syntaxes the editor has on. `depth` is optional.
-
-```ts
-const body = parseContainerBody(
-	'\nhello\n\n',
-	{ afterOpenerLine: true, beforeCloserLine: true },
-	{ scope: 'fragment', grammar: ctx.grammar }
-);
-// body.prefix '\n', body.suffix '\n', body.children: one paragraph, raw 'hello\n'
-```
-
-### Grammar scanners
-
-_(pre-freeze / unstable)_ The built-in rules for three grammars a plugin commonly claims, exported so you reuse them instead of forking the spec (the spec is longer than it looks, every time, trust me).
-
-| Export | Role |
-| --- | --- |
-| `matchFenceOpen` | Recognize a CommonMark code-fence opener line, keeping the verbatim indent and info bytes a byte-exact rebuild needs |
-| `matchFenceClose` | Is this line the closer for a matched opener (same marker, at least its run length)? |
-| `escalatedFenceLength` | The fence run a body forces so none of its lines reads as the closer; a floor, never a shortening. A kind that rebuilds its own raw around a body has to apply it, and grow the closer to match |
-| `FenceOpen` | A matched opener: marker, run length, trimmed `info`, verbatim `indent` and `infoRaw` |
-| `matchFenceInfo` | Build an opener matcher that claims only fences whose info string's first word is your token: `matchFenceInfo('mermaid')` takes ` ```mermaid ` from the code block. A `fencedBlock`'s `fence: { info }` does it for you |
-| `findFenceCloser`, `FenceRun` | The index of the first line in a range that closes a fence of that marker and run length (the closer the parser would pick), or -1 |
-| `scanFence`, `FenceScan` | A fence's extent from its opener line, as an opener's `tryOpen` needs it: the closer's index (-1 when nothing closes it), the lines consumed, the exact bytes, and the body between the fence lines |
-| [`fenceRawWrite`, `fenceShapeOfRaw`, `FenceShape`](#fencerawwrite-fenceshapeofraw-fenceshape) | The code block's write rule, for any kind that holds its own fence |
-| `fenceReading` | The fence's `readingNotFinal`: declare it on an opener that claims a fence, and an edit that moves where your fence closes re-pairs every fence below it the way a reload does |
-| `htmlBlockTagLineMatcher` | Build a recognizer answering `'open'`, `'close'`, or null for one tag name's HTML block line, in every spelling the spec passes through (indented, upper-cased, trailing space), not just the canonical one |
-
-#### `fenceRawWrite`, `fenceShapeOfRaw`, `FenceShape`
-
-```ts
-function fenceRawWrite(shapeOf: (node: NodeView) => FenceShape): WriteRule;
-function fenceShapeOfRaw(node: NodeView): FenceShape;
-```
-
-The code block's write rule, for any kind that holds its own fence. Declare `rawWrite: fenceRawWrite(fenceShapeOfRaw)` and every write to your block's bytes goes through it, typing included.
-
-- A find/replace, a range delete or a paste that cuts your closer gets it back.
-- Both runs grow past a body line that would close the block early.
-- It never deletes a byte the write didn't touch, so a closer whose opener went stays and reads on, the way a reload reads it.
-- A fence you're still typing, with no closer yet, is left alone.
-
-`````ts
-const rule = fenceRawWrite(fenceShapeOfRaw);
-// a paste (ctx.mode 'literal') into a block whose bytes were '```\ncode\n```\n':
-rule.normalize('```\ncode\n', ctx); // '```\ncode\n```\n', the closer back
-rule.normalize('```\na\n```\nb\n```\n', ctx); // '````\na\n```\nb\n````\n', both runs grown
-`````
-
 ### Grammar helpers
 
-_(pre-freeze / unstable)_ From `@voithos-labs/aragonite/plugin/grammar`: the line and whitespace rules GFM reads with, so your grammar agrees with the editor's about where a line ends and what counts as blank. Each one is also on `/plugin` under the same name until that list is cut down.
+_(pre-freeze / unstable)_ From `@voithos-labs/aragonite/plugin/grammar`: the line and whitespace rules GFM reads with, so your grammar agrees with the editor's about where a line ends and what counts as blank.
 
 | Export | Role |
 | --- | --- |
@@ -951,97 +519,14 @@ _(pre-freeze / unstable)_ From `@voithos-labs/aragonite/plugin/grammar`: the lin
 | `htmlBlockTagLineMatcher` | Answers `'open'`, `'close'` or null for one tag name's HTML block line, in every spelling CommonMark passes |
 | `escalatedRun` | `escalatedRun(body, marker, minimum)`: how many `` ` ``, `~` or `:` a fence or `:::` block around `body` needs so no line of it closes the block early |
 
-### Node access and metadata
+### Small helpers
 
-_(pre-freeze / unstable, beyond the stable metadata pair `setPluginMetadata` / `getPluginMetadata`)_ The document tree from a plugin's side of the glass: what you read arrives read-only, and what you build yourself stays writable ([Views](plugin-guide.md#views-what-you-read-what-you-own)).
-
-| Export | Role |
-| --- | --- |
-| `CstNode` | The writable tree-node shape you construct: what a factory builds and a `rebuildRaw` mutates |
-| `NodeView`, `DocumentView` | The read-only views every read surface hands you. Writing bytes through one is a compile error |
-| `setPluginMetadata`, `getPluginMetadata` | Store and read your kind's own typed per-node data, no casting; keep the stored shape primitive-valued |
-| `getContentRange`, `ContentRange` | The content span inside a block's raw, syntax markers excluded (a heading's `#`s at either end, a setext underline) |
-| `headingLevel` | A heading's level, ATX or setext, null for anything else: the outline read a table-of-contents plugin wants |
-| [`computeInlineContent`](#computeinlinecontent) | Inline-parse a prose leaf with the editor's own syntax, for a pipeline with no editor mounted |
-| `isProseKind` | Does this kind host inline content? The gate that keeps a code block's bytes out of an inline walk |
-| [`walkBlocks`, `WalkControl`](#walkblocks-walkcontrol) | Visit every block under a document or a block, parents first |
-| `blockNodeAt` | The block at a path, or null when there's none. The empty path is the document itself, which isn't a block, so that's null too |
-
-#### `computeInlineContent`
-
-```ts
-function computeInlineContent(node: NodeView): InlineNode[];
-```
-
-Inline-parses a prose leaf with the editor's own syntax, for a pipeline with no editor mounted. Inside an editor read a block's `pieces`, which follow what that editor lists.
-
-It's uncached. With no document to define them, reference-style links come back as plain text.
-
-#### `walkBlocks`, `WalkControl`
-
-```ts
-function walkBlocks(root, visit: (node, path: number[]) => WalkControl, basePath?: readonly number[]): boolean;
-type WalkControl = void | 'skip' | 'stop';
-```
-
-Visits every block under a document or a block, parents first, each with its path (yours to keep).
-
-- Return `'skip'` to leave a block's children out.
-- Return `'stop'` to quit; `walkBlocks` then returns true.
-- `WalkControl` is that return type, for a visitor you write as its own function.
-- Walking a subtree? Pass its path third to get document paths.
-
-```ts
-walkBlocks(parse('# Plans\n\n> ## Secret plans\n> nap\n'), (node, path) => {
-	console.log(path.join('.'), node.kind);
-});
-// 0 heading
-// 1 blockquote
-// 1.0 heading
-// 1.1 paragraph
-```
-
-### Injected renderers
-
-_(pre-freeze / unstable)_ For a block or widget drawn by a library the host hands your plugin (KaTeX, mermaid). A **renderer slot** is the one place that library plugs in: your plugin's setup calls `set`, your component calls `render`, and the slot handles the caching and the fallbacks. A plugin value keeps its renderings in what its `contributes` builds instead, so each editor has its own, as the bundled mermaid does.
+_(pre-freeze / unstable)_
 
 | Export | Role |
 | --- | --- |
-| [`createRendererSlot`](#createrendererslot) | A slot for a renderer that answers right away |
-| `createAsyncRendererSlot` | The same for a renderer that returns a promise. The promise is what's cached, so two blocks asking for one diagram share a single call, and a rejection resolves through `failed` |
-| `RendererSlot`, `AsyncRendererSlot` | What the two hand back: `set(renderer)` (`null` removes it, and either way the cache empties), `configured`, and `render(input, ctx)`. `resetPluginPlatformForTests` removes the renderer too |
-| `RendererSlotSpec` | What you pass either one: `key`, `missing`, `failed`, and an optional `cap` (256 renders by default) |
-| `SyncRendererSlotSpec` | `createRendererSlot`'s spec: a `RendererSlotSpec` plus an optional `cloneOnRead(value)`, which hands each caller its own copy of a cached value. The async slot caches a promise, so it has no use for one |
-| `RenderContext` | `{ theme }`, the second argument to every `render` and to your renderer. It's required, so nothing gets drawn or cached without a theme. Read the theme with `getTheme()` inside your render effect, since that read is what redraws the block on a switch |
-| [`renderSourceFallback`](#rendersourcefallback) | The typed source in the code font, with a message on hover: a decent fallback output |
-
-#### `createRendererSlot`
-
-```ts
-function createRendererSlot<Input, Output>(spec: SyncRendererSlotSpec<Input, Output>): RendererSlot<Input, Output>;
-```
-
-A slot for a renderer that answers right away.
-
-- Each render is cached under the editor's theme plus your `key(input)`, so a theme switch misses the cache and switching back is a hit.
-- With no renderer set you get `missing(input)`.
-- When the renderer throws you get `failed(input, error)`, cached like a success.
-- Pass `cloneOnRead` when the output holds a live DOM node.
-
-The bundled math plugin's slot:
-
-```ts
-export const mathSlot = createRendererSlot<{ source: string; display: boolean }, MathRender>({
-	key: ({ source, display }) => `${display}\0${source}`,
-	cloneOnRead: ({ dom, error }) => ({ dom: dom.cloneNode(true) as HTMLElement, error }),
-	missing: ({ source }) => ({ dom: renderSourceFallback(source, 'Math renderer not configured') }),
-	failed: ({ source }, error) => {
-		const message = error instanceof Error ? error.message : String(error);
-		return { dom: mathErrorNode(source, message), error: message };
-	}
-});
-// setup: mathSlot.set(renderer); a block: mathSlot.render({ source, display: true }, { theme })
-```
+| [`renderSourceFallback`](#rendersourcefallback) | The typed source in the code font, with a message on hover: a decent output for a drawing whose renderer is missing or threw |
+| `createScanIndex` | Turn a per-block position collector into a "first candidate at or after this offset" lookup (-1 when none), so a recognizer's decline costs one block scan instead of one per trigger |
 
 #### `renderSourceFallback`
 
@@ -1055,17 +540,3 @@ Builds the typed source in the code font, with `message` on hover: a decent `mis
 const el = renderSourceFallback('$x^$', 'Expected group after ^');
 el.style.color = 'var(--color-error)'; // a span reading `$x^$`, the message in its tooltip
 ```
-
-### Performance helpers
-
-_(pre-freeze / unstable)_ Two small tools: the cache under the renderer slot, and a scan index the inline recognizers lean on.
-
-| Export | Role |
-| --- | --- |
-| `createBoundedMemo` | A bounded, least-recently-used memo for per-source work. Async work stores the promise (in-flight renders shared, failures cached like successes); `cloneOnRead` covers a cached value holding a live DOM node |
-| `BoundedMemoOptions` | The memo's options: the entry `cap`, the optional `cloneOnRead` |
-| `createScanIndex` | Turn a per-block position collector into a "first candidate at or after this offset" lookup (-1 when none), so a recognizer's decline costs one block scan instead of one per trigger |
-
----
-
-Working on aragonite itself and adding an export? Give it a row in its group, tagged the way its entry-module section is tagged; one that takes more than a sentence or two also gets an entry under the table, and its row links down to it. A test (`src/lib/test/plugins/plugin-guide-coverage.test.ts`) diffs this page against the entry module and fails naming any export without a row or entry. It finds the catalog by the exact `## API reference` heading, so if you rename the heading, rename it there too.

@@ -2,7 +2,7 @@
 
 Part of the [plugin guide](../plugin-guide.md).
 
-Some kinds shouldn't be typeable: a chart card, a survey embed, a citation block whose author picks it from a menu rather than remembering syntax. The move is **not** to register a kind with no grammar. The saved file is just bytes, and on reload the parser is the only way back in, so a kind whose bytes no opener recognizes survives exactly until the document is saved and reloaded, then comes back as prose.
+Some kinds shouldn't be typeable: a chart card, a survey embed, a citation block whose author picks it from a menu rather than remembering syntax. The move is **not** a block type with no grammar. The saved file is just bytes, and on reload the parser is the only way back in, so a block whose bytes no type reads survives exactly until the document is saved and reloaded, then comes back as prose.
 
 Own a `:::name` directive instead. The grammar is real, so the bytes reload as your kind, and the syntax is implausible to arrive at by typing: it needs three colons, a name, a body and a `:::` terminator, and nothing along the way paints a half-formed block. That's as close to "not typeable" as an editor that reloads from bytes can honestly get, and it costs you nothing, since the [directive walkthrough](container-walkthrough.md#walkthrough-a-conspiracy-container-end-to-end)'s block type is the one you'd have written anyway.
 
@@ -12,7 +12,7 @@ Creation then comes from the host's own UI. The consumer's `editor.insertMarkdow
 editor.insertMarkdown(':::chart\ntype: bar\n:::\n');
 ```
 
-That snippet is the whole integration: a new kind adds no method for the host to adopt. The call answers `true` when the caret took the paste and `false` with no caret (reading mode included). Do document your canonical snippet beside the kind: give the host the exact bytes your `rebuildRaw` would produce, so the first insertion is already canonical.
+That snippet is the whole integration: a new kind adds no method for the host to adopt. The call answers `true` when the caret took the paste and `false` with no caret (reading mode included). Do document your canonical snippet beside the type: give the host the exact bytes your type writes for a fresh block, so the first insertion is already canonical.
 
 Or skip the host's UI and put your kind in the editor's own menus: list a row in your plugin's `inserts`, and the kind shows up in the right-click "Insert block" rows, and in the `/` list where the slash commands plugin is on, in every editor that lists your plugin.
 

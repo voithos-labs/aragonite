@@ -32,31 +32,6 @@ function namesOutsideRetired(text: string): string[] {
 	return deletedNamesIn(lines.join('\n'));
 }
 
-/** Docs the plugin guides' rewrite owns, by the names each still holds on this branch; the rewrite
- *  takes them out, and an entry it leaves with nothing to name fails the dead-entry row. */
-const DOCS_REWRITE_PENDING: Record<string, string[]> = {
-	'docs/guide/plugin-api.md': [
-		'createAsyncRendererSlot',
-		'createRendererSlot',
-		'registerBlockKind',
-		'resetPluginPlatformForTests'
-	],
-	'docs/guide/plugin-guide/parser.md': ['registerBlockKind'],
-	'docs/guide/plugin-guide/presentation-modes.md': ['EditorContext'],
-	'docs/guide/plugin-guide.md': ['installPlugins', 'registerBlockKind'],
-	'docs/design/editor.md': ['registerBlockKind'],
-	'docs/design/inline-parsing.md': ['registerInlineSyntax'],
-	'docs/design/plugin-contract.md': [
-		'declarePluginInlineKind',
-		'declarePluginKind',
-		'EditorContext',
-		'PluginSetupContext',
-		'registerInlineSyntax',
-		'registerInlineWidgetKind'
-	],
-	'docs/design/syntax-tree.md': ['registerBlockKind']
-};
-
 const hitsIn = (files: string[]) =>
 	files
 		.map((file) => ({ file, names: namesOutsideRetired(readFileSync(file, 'utf8')) }))
@@ -67,22 +42,8 @@ describe('G4.414 no deleted public name is left', () => {
 		expect(hitsIn(codeFiles())).toEqual([]);
 	});
 
-	it('names none in the docs but those the guides rewrite still holds', () => {
-		const unexpected = hitsIn(docFiles())
-			.map(({ file, names }) => ({
-				file,
-				names: names.filter((name) => !DOCS_REWRITE_PENDING[file]?.includes(name))
-			}))
-			.filter(({ names }) => names.length > 0);
-		expect(unexpected).toEqual([]);
-	});
-
-	it('holds no pending entry the docs no longer name', () => {
-		const held = Object.fromEntries(hitsIn(docFiles()).map(({ file, names }) => [file, names]));
-		const dead = Object.entries(DOCS_REWRITE_PENDING).flatMap(([file, names]) =>
-			names.filter((name) => !held[file]?.includes(name)).map((name) => `${file}: ${name}`)
-		);
-		expect(dead).toEqual([]);
+	it('names none in the docs', () => {
+		expect(hitsIn(docFiles())).toEqual([]);
 	});
 
 	it('finds a name as a word and skips a retired entry', () => {
