@@ -455,11 +455,13 @@ While a successful `select` runs, the `selection` event only ever reports the se
 
 `view.posAt(point: { x: number; y: number }): number | null`
 
-The byte a click at a viewport point would put the caret at, placing nothing. Hand it to `select` and the caret lands there, the way a click would. It's for a shell that owns UI beside the document (a margin, a gutter): you decide whether a click on your territory should go to the editor, the editor decides where the caret goes. `null` means the point is outside the editor or a click there would place nothing, so the click is still yours to handle. The dead-margin note in [Host scroll mode](#host-scroll-mode) ends in exactly this pair.
+The byte a click at a viewport point would put the caret at, placing nothing. Hand it to `select` and the caret lands there, the way a click would. It's for a shell that owns UI beside the document (a margin, a gutter): you decide whether a click on your territory should go to the editor, the editor decides where the caret goes. `null` means the point is outside the editor's box or a click there would place nothing, so the click is still yours to handle. Your gutter sits outside that box, so bring the point's `x` inside it first. The dead-margin note in [Host scroll mode](#host-scroll-mode) ends in exactly this pair.
 
 ```ts
 gutter.addEventListener('click', (e) => {
-	const at = editor.view.posAt({ x: e.clientX, y: e.clientY }); // 131
+	const box = editor.element.getBoundingClientRect();
+	const x = Math.min(Math.max(e.clientX, box.left + 1), box.right - 1);
+	const at = editor.view.posAt({ x, y: e.clientY }); // 131
 	if (at === null) openGutterMenu(e);
 	else editor.select(at);
 });
@@ -593,7 +595,7 @@ A keystroke fires its `edit` as it's written, one per key. Undo still groups a b
 ```ts
 editor.on('error', (err) => err);
 // { origin: 'link', error: Error('aragonite: blocked link with disallowed scheme: file:///notes.md'), context: { url: 'file:///notes.md' } }
-// { origin: 'command', error: TypeError(...), context: { kind: 'admonitions/admonition', command: 'admonitions/next-kind', plugin: 'admonitions' } }
+// { origin: 'subscriber', error: TypeError(...), context: { plugin: 'admonitions' } }
 ```
 
 `origin` is one of `subscriber`, `render`, `commit`, `command`, `decoration`, `clipboard`, or `link`, and `context` carries what's known for it:
@@ -602,7 +604,7 @@ editor.on('error', (err) => err);
 | --- | --- |
 | `render` | `path` of the block |
 | `commit` | `op` and `path`; `op: 'input'` for a keystroke the editor rolled back, whose typed character it took off the screen too |
-| `command` | `kind`, `command`, and `plugin` when a plugin owns the command |
+| `command` | `kind` and `command`, when a built-in step a key runs threw; a plugin's command reports as `subscriber` |
 | `decoration` | `source` or `path`, from the editor's own highlight layer; a plugin's paint reports as `subscriber` instead |
 | `clipboard` | `path` the paste was aimed at, when it was aimed at a range |
 | `link` | `url` the editor refused |
