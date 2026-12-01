@@ -13,6 +13,7 @@ import {
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
+import { tagsMenu } from '#lib/test/harness/tags-menu.js';
 import { cellAt } from '../blocks/table/mount-table';
 import {
 	describeKeyless,
@@ -57,7 +58,7 @@ const fieldBox = definePlugin({
 	})
 });
 
-const TAG = { id: 'a', label: 'a', insert: '#a' };
+const tags = tagsMenu(['a', 'b']);
 
 const focusIn = (el: Element | null | undefined): HTMLElement => {
 	if (!(el instanceof HTMLElement)) throw new Error('no element to focus');
@@ -164,16 +165,15 @@ const CONTEXTS: ClaimContext[] = [
 		name: 'paragraph under an open inline menu, Tab and Enter freed there',
 		source: PROSE,
 		mode: 'live',
+		plugins: [tags.plugin],
 		keybindings: [
 			{ kind: 'paragraph', chord: 'Tab', command: null },
 			{ kind: 'paragraph', chord: 'Enter', command: null }
 		],
 		enter: async (editor) => {
-			const menus = editor.instance.__test.getInlineMenus();
-			menus.addSource({ name: 'tags', trigger: '#', items: () => [TAG, { ...TAG, id: 'b' }] });
 			const para = surfaceAt(editor, [0]);
 			placeCaret(para, 4);
-			menus.open('tags');
+			editor.instance.openMenu(tags.menu);
 			await editor.settle();
 			expect(document.querySelector('[role="option"]')).not.toBeNull();
 			return para;

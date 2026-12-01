@@ -5,6 +5,7 @@ import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { menu, type MenuPick, type MenuRow } from '#lib/schema/caret-menu.js';
 import type { DraftResult } from '#lib/schema/drafts.js';
+import type { PluginError } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -381,4 +382,38 @@ describe("a plugin value's caret menu", () => {
 			expect(m.source()).toBe('note /q\n');
 		}
 	);
+
+	// Miss-analysis: no row on a plugin value's menu tried a bad trigger or a two-line write.
+	it.each([
+		['empty', ''],
+		['holding a line break', '/\n']
+	])('leaves out a plugin whose trigger is %s, and reports it', async (_, trigger) => {
+		const errors: PluginError[] = [];
+		const odd = definePlugin({
+			name: 'odd',
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({ menus: [{ ...slashMenu(() => {}), trigger }] })
+		});
+		const m = mountEditor({ source: 'x\n', plugins: [odd], onError: (e) => errors.push(e) });
+		await m.settle();
+
+		expect(m.instance.plugins).toEqual([]);
+		expect(errors.map((e) => (e.cause as Error).message)).toEqual([
+			`plugin 'odd' has a caret menu whose trigger isn't one line of text: "${trigger}"`
+		]);
+	});
+
+	it('refuses a write holding a line break, leaving the trigger and the query', async () => {
+		const results: Promise<DraftResult>[] = [];
+		const m = mountEditor({
+			source: 'note\n',
+			plugins: [slashPlugin((pick) => void results.push(pick.write('a\n\nb')))]
+		});
+		await m.settle();
+		await pickAfterNote(m, [0], 'q');
+
+		expect(await results[0]).toMatchObject({ ok: false, reason: 'illegal' });
+		expect(m.source()).toBe('note /q\n');
+	});
 });

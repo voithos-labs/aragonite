@@ -17,6 +17,7 @@ import {
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressInCell } from '../blocks/table/mount-table';
+import { tagsMenu } from '#lib/test/harness/tags-menu.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -76,14 +77,11 @@ const KINDS: MenuKind[] = [
 		name: 'the inline menu',
 		selector: '[data-inline-menu]',
 		async open(mounted) {
-			const menus = mounted.instance.__test.getInlineMenus();
-			menus.addSource({
-				name: 'tags',
-				trigger: '#',
-				items: () => [{ id: 'a', label: 'a', insert: '#a' }]
-			});
+			const tags = tagsMenu(['a']);
+			mounted.instance.use([tags.plugin]);
+			await mounted.settle();
 			placeCaret(surfaceAt(mounted, [0]), 3);
-			menus.open('tags');
+			mounted.instance.openMenu(tags.menu);
 			await mounted.settle();
 		}
 	},

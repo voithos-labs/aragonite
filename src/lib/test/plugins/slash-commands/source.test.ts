@@ -225,7 +225,7 @@ describe('leaving the list', () => {
 	it('an empty list holds no key, so Enter is the document’s', async () => {
 		const h = slashHarness('');
 		await h.type('/zzz');
-		expect(h.menu.registry.isOpen).toBe(false);
+		expect(h.menu.isOpen).toBe(false);
 		expect(await h.pick()).toBe(false);
 		expect(h.inserted).toEqual([]);
 	});

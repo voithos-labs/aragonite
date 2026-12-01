@@ -189,7 +189,6 @@
 	import LinkCardHost from './link-card/LinkCardHost.svelte';
 	import InlineMenuHost from './menu/InlineMenuHost.svelte';
 	import { createInlineMenuState } from '../inline-menu/inline-menu-state.svelte';
-	import type { InlineMenuRegistry } from '../inline-menu/types';
 	import { createInlineRangeCommit } from '../editor-actions/inline-range-commit';
 	import { createLinkCardState, linkCardGates } from './link-card/link-card-state.svelte';
 	import { runStartupInvariantChecks } from '../invariants/install';
@@ -926,7 +925,6 @@
 		endBurst: () => controller.flushDebouncedCheckpoint()
 	});
 	inlineMenu.setMenus(contributions.menus);
-	const inlineMenus: InlineMenuRegistry = inlineMenu.registry;
 	$effect(() => () => inlineMenu.dispose());
 
 	const pluginContexts = createEditorPluginContexts({
@@ -2043,7 +2041,6 @@
 		getKeyFocus: (e) => keyClaims.readKeyFocus(e),
 		getDecorationEngine: () => decorationEngine,
 		getDecorations: () => decorations,
-		getInlineMenus: () => inlineMenus,
 		getHeightOracle: () => heightOracle,
 		getBlockIds: () => blockIds,
 		getMeasuredIds: () => heightOracle.measuredIds(),

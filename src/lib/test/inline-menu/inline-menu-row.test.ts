@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A source's own row paints each item, as a component or as plain DOM, and a row that fails to
+// A caret menu's own row paints each item, as a component or as plain DOM, and a row that fails to
 // mount or re-render leaves the default label in its place and reports the failure.
 // Miss-analysis: the plugin view mounts were tested route by route, and the inline menu's row was
 // the one route no test ever handed a throwing component.
@@ -7,11 +7,8 @@ import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import type { EditorError } from '#lib/editor-events.js';
 import type { PluginView } from '#lib/plugin-view.js';
 import { svelteView } from '#lib/svelte-view.svelte.js';
-import type {
-	InlineMenuItem,
-	InlineMenuRowProps,
-	InlineMenuSource
-} from '#lib/inline-menu/types.js';
+import type { InlineMenuRowProps } from '#lib/inline-menu/types.js';
+import { tagsMenu } from '#lib/test/harness/tags-menu.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -27,17 +24,18 @@ import ThrowWhenActiveRow from './fixtures/ThrowWhenActiveRow.svelte';
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
 
-const item = (id: string): InlineMenuItem => ({ id, label: id, insert: `#${id}` });
-
-async function openMenu(row: InlineMenuSource['row'], ids = ['good', 'bad']) {
-	const mounted = mountEditor({ source: 'see\n', presentationMode: 'live' });
+async function openMenu(row: PluginView<InlineMenuRowProps>, ids = ['good', 'bad']) {
+	const tags = tagsMenu(ids, row);
+	const mounted = mountEditor({
+		source: 'see\n',
+		presentationMode: 'live',
+		plugins: [tags.plugin]
+	});
 	await mounted.settle();
 	const errors: EditorError[] = [];
 	mounted.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
-	const menus = mounted.instance.__test.getInlineMenus();
-	menus.addSource({ name: 'tags', trigger: '#', items: () => ids.map(item), row });
 	placeCaret(surfaceAt(mounted, [0]), 3);
-	menus.open('tags');
+	mounted.instance.openMenu(tags.menu);
 	await mounted.settle();
 	return { mounted, errors };
 }

@@ -7,6 +7,7 @@ import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import { percentWidget } from '#lib/test/harness/percent-widget.js';
 import type { Decoration, DecorationSourceHandle } from '#lib/decorations/types.js';
 import type { InlineMenuRowProps } from '#lib/inline-menu/types.js';
+import { tagsMenu } from '#lib/test/harness/tags-menu.js';
 import {
 	blockHostAt,
 	mountEditor,
@@ -141,11 +142,10 @@ export const menuRowSlot: Slot<InlineMenuRowProps> = {
 	name: 'an inline menu row',
 	mountFailureWarns: [],
 	async run(view) {
-		const { m, errors } = await editorWith('see\n');
-		const items = () => ['a', 'b'].map((id) => ({ id, label: id, insert: `#${id}` }));
-		m.instance.__test.getInlineMenus().addSource({ name: 'tags', trigger: '#', items, row: view });
+		const tags = tagsMenu(['a', 'b'], view);
+		const { m, errors } = await editorWith('see\n', [tags.plugin]);
 		placeCaret(surfaceAt(m, [0]), 3);
-		m.instance.__test.getInlineMenus().open('tags');
+		m.instance.openMenu(tags.menu);
 		await m.settle();
 		const firstRow = () => m.target.ownerDocument.querySelector<HTMLElement>('[role="option"]');
 		return {

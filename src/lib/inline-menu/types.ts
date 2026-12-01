@@ -1,8 +1,7 @@
 /**
- * Inline menus: a list the editor opens under the caret while the author types after a trigger,
- * `#` for a tag or `[[` for a link. The editor owns what a host cannot do from outside without
- * racing it: spotting the trigger as it is typed, holding the navigation keys while the list is
- * up, and replacing the typed range with the pick as one undo entry. A source supplies the rest.
+ * The shapes the inline menu runs on: a list the editor opens under the caret while the author
+ * types after a trigger, `#` for a tag or `[[` for a link. Each source is a plugin's caret menu
+ * (`schema/caret-menu.ts`), read into these shapes by the menu's state.
  */
 
 import type { PluginView } from '../plugin-view';
@@ -17,9 +16,6 @@ export interface InlineMenuItem {
 	detail?: string;
 	/** A menu glyph drawn before the label by the default row. */
 	icon?: MenuIconName;
-	/** The bytes that replace the trigger and the query, the caret after them. One line: a line break
-	 *  is refused and reported. Empty is legal. */
-	insert: string;
 }
 
 export interface InlineMenuQuery {
@@ -41,17 +37,15 @@ export interface InlineMenuRowProps {
 }
 
 export interface InlineMenuSource {
-	/** Unique per editor; the name `open()` addresses. */
+	/** Unique per editor: the plugin's name, then `name:1` for its second menu. */
 	name: string;
 	/** What a screen reader calls the list; without it, "Suggestions". */
 	label?: string;
-	/**
-	 * The typed opener, one line and never empty; `addSource` throws otherwise. Where two sources'
-	 * triggers both end at the caret, the longer wins.
-	 */
+	/** The typed opener, one line and never empty. Where two sources' triggers both end at the
+	 *  caret, the longer wins. */
 	trigger: string;
 	/** Whether a trigger whose first byte is `raw[pos]` opens (absent: anywhere), so a tag can
-	 *  decline mid-word and `C#` stays text. `open()` never asks. */
+	 *  decline mid-word and `C#` stays text. Opening by value never asks. */
 	opensAt?(raw: string, pos: number): boolean;
 	/** Whether the session outlives this query. Absent means any query without a line break. */
 	accepts?(query: string): boolean;
@@ -61,26 +55,4 @@ export interface InlineMenuSource {
 	/** Paints a row in place of the default label and detail, updated as it turns active or the
 	 *  query changes. A row whose view throws shows the default, and the throw goes to `error`. */
 	row?: PluginView<InlineMenuRowProps>;
-}
-
-export interface InlineMenuSourceHandle {
-	dispose(): void;
-}
-
-export interface InlineMenuOpenOptions {
-	/** Typed after the trigger, so the list opens already narrowed. */
-	query?: string;
-}
-
-export interface InlineMenuRegistry {
-	/** Add while the editor is mounted; one added after it unmounts throws. */
-	addSource(source: InlineMenuSource): InlineMenuSourceHandle;
-	/** Types the source's trigger and `options.query` at the caret as one undo entry and opens the
-	 *  menu. False, writing nothing, for an unknown name, reading mode, no prose caret, or a newline. */
-	open(name: string, options?: InlineMenuOpenOptions): boolean;
-	/** Close the open menu, leaving what was typed. */
-	close(): void;
-	/** True while a list is on screen, which is also while the editor holds the arrow keys, Enter,
-	 *  Tab and Escape for it. Getter-backed, live. Change signal: the `menuChange` event. */
-	readonly isOpen: boolean;
 }

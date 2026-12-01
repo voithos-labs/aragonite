@@ -145,7 +145,7 @@ export function slashHarness(
 		},
 		/** Enter on the open list; false where the list holds no key and Enter would split. */
 		async pick(): Promise<boolean> {
-			const taken = menu.registry.isOpen && menu.commit();
+			const taken = menu.isOpen && menu.commit();
 			for (let i = 0; i < 4; i++) await tick();
 			return taken;
 		}
