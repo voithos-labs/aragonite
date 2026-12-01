@@ -130,11 +130,10 @@ jobs:
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "editor-version=$version" >> "$GITHUB_OUTPUT"
           # npm leaves an optional peer out, and a package's own suite may run it (a renderer's library).
-          optional=$(node -e 'const m = JSON.parse(process.argv[1]); const peers = m.peerDependencies ?? {}; console.log(Object.entries(m.peerDependenciesMeta ?? {}).filter(([n, o]) => o?.optional && peers[n] && n !== "@voithos-labs/aragonite").map(([n]) => `${n}@${peers[n]}`).join(" "))' "$manifest")
+          mapfile -t optional < <(node -e 'const m = JSON.parse(process.argv[1]); const peers = m.peerDependencies ?? {}; for (const [n, o] of Object.entries(m.peerDependenciesMeta ?? {})) if (o?.optional && peers[n] && n !== "@voithos-labs/aragonite") console.log(`${n}@${peers[n]}`)' "$manifest")
           mkdir -p "$CHECK" && cd "$CHECK" && npm init -y > /dev/null
           # A peer range that excludes the editor fails the install; that's a result, not an error.
-          # shellcheck disable=SC2086
-          if ! npm install --no-save --ignore-scripts "$plugin" "$editor" $optional 2> install.log; then
+          if ! npm install --no-save --ignore-scripts "$plugin" "$editor" "${optional[@]}" 2> install.log; then
             cat install.log
             if grep -q ERESOLVE install.log; then echo "outcome=out-of-range" >> "$GITHUB_OUTPUT"; else exit 1; fi
           fi
