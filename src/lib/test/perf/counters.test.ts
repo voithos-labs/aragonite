@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { CstNode } from '../../core/nodes';
 import { splitLines } from '../../core/lines';
 import { parse } from '../../core/parser';
-import { cloneDocument } from '../../tree-operations/clone';
+import { cloneNode } from '../../tree-operations/clone';
 import { rebuildUnsharedChain } from '../../tree-operations/chain-rebuild';
 import { createSharingState } from '../../tree-operations/sharing';
 import { defaultGrammarView } from '../../schema/editor-grammar';
@@ -25,7 +25,9 @@ import { generateDeepNested, generateFixture } from './fixtures/generate';
 describe('perf counter ceilings', () => {
 	it('clone preserves serialized byte length exactly', () => {
 		const doc = parse(generateFixture('nested-containers', 100_000));
-		expect(docByteLength(cloneDocument(doc))).toBe(docByteLength(doc));
+		expect(docByteLength({ ...doc, children: doc.children.map(cloneNode) })).toBe(
+			docByteLength(doc)
+		);
 	});
 
 	// Miss-analysis: the ceilings bounded only from above, so a traversal counting no nested

@@ -7,7 +7,7 @@ import { fenceReading, matchFenceInfo } from '#lib/core/parsers/fence-syntax.js'
 import { scanFence } from '#lib/core/parsers/fenced-code.js';
 import { fenceRawWrite, fenceShapeOfRaw } from '#lib/schema/fenced-code-raw.js';
 import { defaultCheckContext } from '#lib/testing/check-context.js';
-import { runKindCells } from '#lib/testing/kind-conformance.js';
+import { runKindCells } from './run-kind-cells';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 
 const statusOf = (report: Awaited<ReturnType<typeof runKindCells>>, cell: string) =>

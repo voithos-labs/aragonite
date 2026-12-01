@@ -101,10 +101,6 @@ const LINE_BREAKS: CommandId[] = [
 	'chrome.descendToBody'
 ];
 
-/** The built-in commands Enter and Shift+Enter run. Over a range they run where text over it would
- *  go, read in the keymap of the block there. */
-export const LINE_BREAK_COMMAND_IDS: ReadonlySet<AnyCommandId> = new Set<CommandId>(LINE_BREAKS);
-
 /** Built-in commands a key over a range runs after removing it, where text over it would go; a
  *  plugin command opts in at registration. */
 export const AFTER_RANGE_REMOVAL_COMMAND_IDS: ReadonlySet<AnyCommandId> = new Set<CommandId>(

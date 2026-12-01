@@ -7,10 +7,10 @@ import {
 } from '#lib/schema/block-kind-descriptor.js';
 import { assertReasonDocumented, runCell } from '#lib/testing/conformance-core.js';
 import {
-	assertProfileCoverageFloor,
 	CONTAINER_CONFORMANCE_CELLS,
 	reversedAncestryLeavesRootStale
 } from '#lib/testing/container-conformance.js';
+import { assertProfileCoverageFloor } from './assert-profile-coverage-floor';
 import { CONTAINER_PROFILES } from './builtin-container-profiles';
 import {
 	checkListIndentOneUndo,
