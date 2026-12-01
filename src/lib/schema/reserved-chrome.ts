@@ -73,19 +73,6 @@ export function rowMarker(
 	return row ? row.raw.slice(0, rowContentRange(container, row).start) : '';
 }
 
-/** The title row's text, line ending aside, keeping only the title from offset `from` on: the
- *  marker always stays, and a row left with no title drops the spaces after the name. */
-export function rowKeepingTitleFrom(container: NodeView, row: NodeView, from: number): string {
-	const marker = rowMarker(container, row);
-	const title = trimTrailingLineEnding(row.raw).slice(Math.max(from, marker.length));
-	return title ? marker + title : withoutTrailingSpaces(marker);
-}
-
-/** The title row's text, line ending aside, up to offset `to`; a cut inside the marker keeps it. */
-export function rowKeepingTitleTo(container: NodeView, row: NodeView, to: number): string {
-	return trimTrailingLineEnding(row.raw).slice(0, Math.max(to, rowMarker(container, row).length));
-}
-
 /** The space to put before text typed at the end of an untitled row's held name, so it starts the
  *  title instead of a longer name no held one starts with; empty everywhere else. */
 export function typedTitleGap(
@@ -122,10 +109,6 @@ export function titleDeleteFloor(
 	if (!fence || !/^[ \t]/.test(fence.info)) return null;
 	const start = rowContentRange(container, row).start;
 	return caret >= start ? start : null;
-}
-
-function withoutTrailingSpaces(text: string): string {
-	return text.replace(/[ \t]+$/, '');
 }
 
 /** The write rule every title row takes by its position, after its kind's own: the row's text on

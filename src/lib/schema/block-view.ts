@@ -19,10 +19,6 @@ export function asBlockView<T extends object>(body: T, form: BlockViewForm): T &
 	return Object.assign(body, { [blockViewBrand]: true as const, [viewForm]: form });
 }
 
-export function isBlockView(value: unknown): value is BlockView {
-	return (value as Partial<BlockView> | undefined)?.[blockViewBrand] === true;
-}
-
 export function blockViewForm(view: BlockView): BlockViewForm {
 	return (view as unknown as Record<typeof viewForm, BlockViewForm>)[viewForm];
 }

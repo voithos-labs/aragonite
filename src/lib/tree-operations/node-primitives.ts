@@ -129,10 +129,6 @@ export function normalizeBodyWrite(
 	return rule ? rule.normalize(raw, { node: owner, mode: 'literal', lineEnding }) : raw;
 }
 
-/** {@link normalizeBodyWrite} for a caller holding the parent rather than the owner. */
-export const forBody = (parent: BodyParentArg, raw: string): string =>
-	normalizeBodyWrite('owner' in parent ? parent.owner : undefined, raw, parentLineEnding(parent));
-
 /**
  * The write rule `node`'s kind declares, the one way to run it: a rule never deletes bytes outside
  * the written span (G1.143), which a dev build checks on every write it makes legal.

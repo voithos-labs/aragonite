@@ -6,13 +6,6 @@
 
 import type { NodeView } from '../../core/node-views';
 import { splitLines } from '../../core/lines';
-import { unwrapRoleOf } from '../../schema/reserved-chrome';
-
-/** Whether `list`'s items merge by their marker line, so an item that loses its first block loses
- *  the line its marker sits on. */
-export function mergesByMarkerLine(list: NodeView | undefined): boolean {
-	return !!list && unwrapRoleOf(list.kind)?.middleChildBackspace === 'list-item-cascade';
-}
 
 /** The list's bytes with item `index`'s marker line and its first block gone, the lines under it as
  *  they stood; its blank line above goes with the marker line. Every item's raw must be current. */
