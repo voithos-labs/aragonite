@@ -102,6 +102,7 @@ export function slashHarness(
 		pickDraft: recordingDraft,
 		endBurst: () => {},
 		events,
+		report: (error) => void events.emit('error', { origin: 'subscriber', error: error.cause }),
 		editorId: 'editor-slash',
 		reading: fixtureReading(),
 		commitRange: async (path, start, end, bytes, caretAfter) => {

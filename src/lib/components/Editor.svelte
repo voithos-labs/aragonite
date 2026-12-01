@@ -905,6 +905,7 @@
 		getSelection,
 		getMode: reading.mode,
 		events,
+		report: reportPluginError,
 		editorId,
 		reading,
 		commitRange: (path, start, end, bytes, caretAfter) =>
