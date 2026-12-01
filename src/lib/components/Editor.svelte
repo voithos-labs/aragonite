@@ -812,7 +812,8 @@
 		typeOf: blockTypeOf,
 		reading,
 		version: () => untrack(contentVersion.read),
-		source: starts.source,
+		// The tree's text, vouched, never the kept record: `doc.text` is what a host saves.
+		source: currentSource.read,
 		follow: starts.follow
 	});
 
