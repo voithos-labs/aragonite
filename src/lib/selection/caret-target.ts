@@ -7,13 +7,12 @@
 import type { DocumentView } from '../core/node-views';
 import { CURSOR_END, entryEdge } from '../block-component';
 import { docPathFrom } from '../core/coordinate-spaces';
-import { blockNodeAt, isBlockNode, nodeAt } from '../tree-operations/node-primitives';
-import { displayLength } from '../core/lines';
+import { isBlockNode, nodeAt } from '../tree-operations/node-primitives';
 import { splitsLineEndingPair } from '../core/line-ending-pairs';
 import { leafAtRawOffset } from '../tree-operations/container-offsets';
 import { caretChildCount } from '../schema/reserved-chrome';
 import type { DocPath } from '../core/coordinate-spaces';
-import type { CaretPosition, SelectionPoint } from './primitives';
+import type { CaretPosition } from './primitives';
 import { collapsedContainerHiding } from './path-lookup';
 
 /** A leaf a caret can sit in, and the offset it takes there. */
@@ -57,18 +56,6 @@ export function caretTargetFor(
 		path = [...path, edge.child === 'first' ? 0 : reachable - 1];
 		offset = edge.offset;
 	}
-}
-
-/** {@link caretTargetFor} as a byte a range edit can splice at: a start edge is the leaf's first
- *  byte and an end edge its last, for the range edits that still type or paste at the caret. */
-export function caretPointFor(doc: DocumentView, pos: CaretPosition): SelectionPoint | null {
-	const target = caretTargetFor(doc, pos);
-	if (!target) return null;
-	const leaf = blockNodeAt(doc, target.leafPath);
-	// The start sentinels are the negative ones.
-	const offset =
-		target.offset === CURSOR_END ? displayLength(leaf?.raw ?? '') : Math.max(0, target.offset);
-	return { path: [...target.leafPath], offset };
 }
 
 /** What removed a block: the key pressed (by its `KeyboardEvent.key`), a cut, or a delete no key

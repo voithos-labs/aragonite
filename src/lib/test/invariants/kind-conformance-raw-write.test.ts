@@ -9,11 +9,8 @@ import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { fencedCodeWrite } from '#lib/schema/fenced-code-raw.js';
 import type { WriteRule } from '#lib/schema/block-kind-descriptor.js';
-import {
-	checkLeafRawWrite,
-	runKindCells,
-	type KindConformanceReport
-} from '#lib/testing/kind-conformance.js';
+import { checkLeafRawWrite } from '#lib/testing/kind-conformance.js';
+import { runKindCells, type KindConformanceReport } from './run-kind-cells';
 import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';

@@ -159,7 +159,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 	let items = $state.raw<InlineMenuItem[]>([]);
 	let activeIndex = $state(0);
 
-	let pendingRead: AbortController | null = null;
+	let pendingRead: object | null = null;
 	/**
 	 * The caret's leaf as the last read saw it. A trigger is the difference from these bytes, so a
 	 * caret that merely arrives beside an existing `#` has typed nothing and opens nothing.
@@ -201,7 +201,6 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 	}
 
 	function close(): void {
-		pendingRead?.abort();
 		pendingRead = null;
 		if (session === null) return;
 		session = null;
@@ -236,10 +235,9 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 	}
 
 	function read(source: InlineMenuSource, live: InlineMenuSession): void {
-		pendingRead?.abort();
-		const controller = new AbortController();
-		pendingRead = controller;
-		const isCurrent = () => session === live && !controller.signal.aborted;
+		const thisRead = {};
+		pendingRead = thisRead;
+		const isCurrent = () => session === live && pendingRead === thisRead;
 		const land = (next: InlineMenuItem[]) => {
 			if (!isCurrent()) return;
 			items = uniqueRows(next, source.name);
@@ -251,13 +249,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 			land([]);
 		};
 		try {
-			const result = source.items({
-				query,
-				path: live.path,
-				start: live.start,
-				end,
-				signal: controller.signal
-			});
+			const result = source.items({ query });
 			// A synchronous list lands in this same turn, so a fast source never paints a frame
 			// of the previous query's rows.
 			if (Array.isArray(result)) land(result);

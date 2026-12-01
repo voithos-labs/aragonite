@@ -1,16 +1,10 @@
 import type { AmbientPrefix } from '../../../block-component';
-import { metadataOf, type ListItemMetadata } from '../../../core/nodes';
-import type { NodeView } from '../../../core/node-views';
+import type { ListItemMetadata } from '../../../core/nodes';
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 
 function isTaskMarkerChecked(taskMarker: string): boolean {
 	const c = taskMarker[1];
 	return c === 'x' || c === 'X';
-}
-
-/** Whether the block at `index` inside `parent` is a to-do's own text, the line its box labels. */
-export function isTaskItemText(parent: NodeView | null, index: number): boolean {
-	return index === 0 && parent?.kind === 'listItem' && !!metadataOf(parent, 'listItem').taskItem;
 }
 
 export function buildTaskItemAmbient(

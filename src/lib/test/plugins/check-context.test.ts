@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { definePlugin, inline, lineBlock } from '#lib/plugin.js';
 import type { AnyBlockKind, AnyInlineKind } from '#lib/core/nodes.js';
 import { defaultCheckContext, pluginCheckContext } from '#lib/testing/check-context.js';
-import { runKindCells } from '#lib/testing/kind-conformance.js';
+import { runKindCells } from '../invariants/run-kind-cells';
 import { inlineOutcomes, inlineSubjects } from '#lib/testing/inline-check.js';
 import type { PluginCheckRun } from '#lib/testing/check-context.js';
 
