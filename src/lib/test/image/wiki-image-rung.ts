@@ -1,12 +1,12 @@
 /**
- * A minimal `![[target|width]]` inline syntax handler that creates built-in `image` nodes: the
- * shape a consumer's Obsidian-style embed plugin registers, and the fixture these suites drive.
- * Registered per test with or without its rewrite hook, since "owned and rewritable" and "owned
- * and not" are the two halves of the contract.
+ * A minimal `![[target|width]]` claim that creates built-in `image` nodes: the shape a consumer's
+ * Obsidian-style embed takes, and the fixture these suites drive. Listed per test with or without
+ * its rewrite hook, since "owned and rewritable" and "owned and not" are the two halves of the
+ * contract.
  */
 
 import type { ImageFields, InlineNode } from '../../core/nodes';
-import { registerInlineSyntax, INLINE_PRIORITIES } from '#lib/core/inline/scan/plugin-syntax.js';
+import { useFixtureHandlers } from '#lib/test/harness/inline-handlers.js';
 
 const WIKI_EMBED = /^!\[\[([^\]|]+?)(?:\|(\d+))?\]\]/;
 // The two grammars overlap (`![[a]](u)` is a built-in image whose alt is `[a]`), and
@@ -36,10 +36,18 @@ export function rewriteWikiImage(source: string, fields: ImageFields): string | 
 	return `![[${fields.url}${fields.width !== undefined ? `|${fields.width}` : ''}]]`;
 }
 
-export function registerWikiRung(rewriteImage?: typeof rewriteWikiImage): void {
-	registerInlineSyntax('!', recognizeWikiImage, {
-		prefix: '![[',
-		priority: INLINE_PRIORITIES.prefixOverride,
-		...(rewriteImage !== undefined ? { rewriteImage } : {})
-	});
+/** Lists the claim in the fixture editor, its images carrying `rewriteImage` when given. */
+export function useWikiRung(rewriteImage?: typeof rewriteWikiImage): void {
+	useFixtureHandlers([
+		{
+			kind: 'wikiEmbed',
+			prefix: '![[',
+			recognizer: (raw, pos, end) => {
+				const image = recognizeWikiImage(raw, pos, end);
+				return image && rewriteImage
+					? { ...image, syntaxClaim: { prefix: '![[', rewriteImage } }
+					: image;
+			}
+		}
+	]);
 }

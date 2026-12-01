@@ -2,10 +2,9 @@
 // then the gesture that hands the view new props and the one that drops it.
 import type { PluginView } from '#lib/plugin-view.js';
 import type { EditorError } from '#lib/editor-events.js';
-import type { InlineWidgetComponentProps } from '#lib/core/inline/inline-widgets.js';
-import { registerInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
-import { registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
-import { declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
+import type { WidgetProps } from '#lib/schema/inline-type.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
+import { percentWidget } from '#lib/test/harness/percent-widget.js';
 import type { Decoration, DecorationSourceHandle } from '#lib/decorations/types.js';
 import type { InlineMenuRowProps } from '#lib/inline-menu/types.js';
 import {
@@ -38,9 +37,12 @@ export interface Slot<P> {
 	run(view: PluginView<P>): Promise<SlotRun>;
 }
 
-async function editorWith(source: string): Promise<{ m: MountedEditor; errors: EditorError[] }> {
+async function editorWith(
+	source: string,
+	plugins?: PluginsProp
+): Promise<{ m: MountedEditor; errors: EditorError[] }> {
 	// Listening before the document loads, since a widget mounts with the first render.
-	const m = mountEditor({ source: '', presentationMode: 'live' });
+	const m = mountEditor({ source: '', presentationMode: 'live', plugins });
 	const errors: EditorError[] = [];
 	m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 	m.props.source = source;
@@ -50,19 +52,11 @@ async function editorWith(source: string): Promise<{ m: MountedEditor; errors: E
 
 const probeIn = (root: Element) => root.querySelector(`.${PROBE_CLASS}`);
 
-export const inlineWidgetSlot: Slot<InlineWidgetComponentProps> = {
+export const inlineWidgetSlot: Slot<WidgetProps<string>> = {
 	name: 'an inline widget',
 	mountFailureWarns: [],
 	async run(view) {
-		const kind = declarePluginInlineKind('viewSlotWidget');
-		registerInlineSyntax('%', (raw, pos, end) => {
-			if (!raw.startsWith('%%', pos)) return null;
-			const close = raw.indexOf('%%', pos + 2);
-			if (close < 0 || close + 2 > end) return null;
-			return { kind, start: pos, end: close + 2, children: [] };
-		});
-		registerInlineWidgetKind(kind, { isWidget: () => true, view });
-		const { m, errors } = await editorWith('a %%w%% b\n');
+		const { m, errors } = await editorWith('a %%w%% b\n', [percentWidget({ draw: view })]);
 		const surface = () => surfaceAt(m, [0]);
 		let typed = '';
 		return {

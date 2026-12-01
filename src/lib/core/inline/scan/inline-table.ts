@@ -1,20 +1,15 @@
 /**
  * One editor's inline syntax, as its parse reads it: the handlers it asks at each character, in
  * order, the characters the parse stops at, and the triggers that pair as they're typed. Built
- * from the editor's own grammar (its plugins' `inline()` constructs first, the generic `:text[]`
- * directive behind them, then a test's registered handlers) once per change.
+ * from the editor's own grammar (its plugins' `inline()` constructs, the generic `:text[]` directive
+ * behind them) once per change.
  */
 import type { GrammarView } from '../../../schema/block-openers';
 import type { InstalledInline } from '../../../schema/inline-type';
 import type { AnyInlineKind } from '../../nodes';
 import { noPlugins } from '../../../schema/plugin-activation';
 import { recordEveryPluginTable, recordInlineTableBuild } from '../../../perf/instruments';
-import {
-	byHandlerOrder,
-	registeredHandlers,
-	registryVersion,
-	type InlineHandler
-} from './plugin-syntax';
+import type { InlineHandler } from './plugin-syntax';
 
 export interface InlineTable {
 	/** The handlers on `char`, in the order the parse asks them. */
@@ -27,26 +22,15 @@ export interface InlineTable {
 	mark(char: string): { readonly kind: AnyInlineKind; readonly length: number } | undefined;
 }
 
-/** The table `grammar` reads; the same object until a handler, a plugin or its list changes. */
+/** The table `grammar` reads; the same object until a plugin or its list changes. */
 export function inlineTable(grammar: GrammarView): InlineTable {
 	const { activation } = grammar;
 	if (activation === noPlugins) recordEveryPluginTable();
 	const held = tables.get(grammar);
 	const own = grammar.inlines?.() ?? NO_INLINES;
-	if (
-		held &&
-		held.registry === registryVersion() &&
-		held.list === activation.generation &&
-		held.own === own
-	)
-		return held.table;
-	const table = buildTable(grammar, own);
-	tables.set(grammar, {
-		registry: registryVersion(),
-		list: activation.generation,
-		own,
-		table
-	});
+	if (held && held.list === activation.generation && held.own === own) return held.table;
+	const table = buildTable(own);
+	tables.set(grammar, { list: activation.generation, own, table });
 	return table;
 }
 
@@ -55,7 +39,6 @@ export function inlineTable(grammar: GrammarView): InlineTable {
 const BUILT_IN_SPECIALS = /[\\`&\n*_~[\]!<@]|[wW]{3}\.|[hH][tT]{2}[pP][sS]?:\/\//g;
 
 interface Held {
-	registry: number;
 	list: number | undefined;
 	own: ReadonlyMap<AnyInlineKind, InstalledInline>;
 	table: InlineTable;
@@ -66,25 +49,19 @@ const NO_INLINES: ReadonlyMap<AnyInlineKind, InstalledInline> = new Map();
 const tables = new WeakMap<GrammarView, Held>();
 const NONE: readonly InlineHandler[] = [];
 
-function buildTable(
-	grammar: GrammarView,
-	own: ReadonlyMap<AnyInlineKind, InstalledInline>
-): InlineTable {
+function buildTable(own: ReadonlyMap<AnyInlineKind, InstalledInline>): InlineTable {
 	recordInlineTableBuild();
 	const byChar = new Map<string, InlineHandler[]>();
 	const pairing = new Set<string>();
-	for (const { trigger, autoPair, handler } of registeredHandlers()) {
-		byChar.set(trigger, [...(byChar.get(trigger) ?? []), handler]);
-		if (autoPair) pairing.add(trigger);
-	}
-	for (const list of byChar.values()) list.sort(byHandlerOrder);
 	const marks = new Map<string, { kind: AnyInlineKind; length: number }>();
 	for (const { kind, trigger, mark } of own.values()) {
 		if (mark) marks.set(trigger, { kind, length: mark.marker.length });
 	}
 	for (const [trigger, constructs] of ownByChar(own)) {
-		const handlers = constructs.flatMap((c) => c.handler ?? []);
-		byChar.set(trigger, [...handlers, ...(byChar.get(trigger) ?? [])]);
+		byChar.set(
+			trigger,
+			constructs.flatMap((c) => c.handler ?? [])
+		);
 		if (constructs.some((c) => c.pair)) pairing.add(trigger);
 	}
 	const triggers = [...new Set([...byChar.keys(), ...marks.keys()])]

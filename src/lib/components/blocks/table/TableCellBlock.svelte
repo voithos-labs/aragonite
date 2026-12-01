@@ -117,7 +117,6 @@
 	const {
 		autoPairs,
 		linkCard,
-		rects,
 		decorations: decorationEngine,
 		shownSource,
 		presses,
@@ -126,7 +125,7 @@
 	} = wiring.services;
 	const ownPairs = autoPairs.forBlock();
 	const { theme: getTheme, resolveLinkUrl, activationClick, browserSpellcheck } = wiring.policies;
-	const { contentVersion: getContentVersion, lifetime: editorLifetime } = wiring.doc;
+	const { lifetime: editorLifetime } = wiring.doc;
 	const readOnly = $derived(reading.mode() === 'reading');
 
 	// A shared constant keeps an empty decoration list out of the render key.
@@ -460,9 +459,6 @@
 		},
 		resolveLinkUrl,
 		getTheme,
-		getDocument: () => getDoc(),
-		getContentVersion,
-		navigateTo: (path) => rects.navigateTo(path),
 		activationClick,
 		ownWidgets: wiring.ownWidgets(
 			() => node,

@@ -7,7 +7,7 @@
 
 import type { ActivationClick } from '../../../activation-click';
 import type { InlineNode } from '../../../core/nodes';
-import type { DocumentView, NodeView } from '../../../core/node-views';
+import type { NodeView } from '../../../core/node-views';
 import type { ResolveLinkUrl } from '../../../host-hooks';
 import { computeInlineContent, contentLengthOf } from '../../../core/inline';
 import { renderInlineNodes } from '../../../core/inline-render';
@@ -41,13 +41,6 @@ export interface CellRenderDeps {
 	/** The editor's theme name, passed on to widgets. Not part of the render key: this DOM
 	 *  is themed by CSS, so only a widget that draws its own colors reads it. */
 	getTheme: () => string;
-	/** Live root document for widgets that derive from it. A getter, so a pooled widget
-	 *  re-reads the current document across edits rather than a mount-time snapshot. */
-	getDocument: () => DocumentView | undefined;
-	/** The editor's content version, so a widget can memoize a document-wide derivation on it. */
-	getContentVersion: () => number;
-	/** The editor's navigation call, passed on to widgets whose gesture jumps elsewhere. */
-	navigateTo: (path: number[]) => Promise<boolean>;
 	/** Whether a click follows what it lands on, passed on to widgets that go somewhere. */
 	activationClick: ActivationClick;
 	/** What an `inline()` widget's props read beyond the block. */
@@ -84,9 +77,6 @@ export function createCellRender(deps: CellRenderDeps): CellRender {
 	const widgetPool = createViewWidgetPool({
 		reportError: deps.reportRenderError,
 		getTheme: deps.getTheme,
-		getDocument: deps.getDocument,
-		getContentVersion: deps.getContentVersion,
-		navigateTo: deps.navigateTo,
 		reading: deps.reading,
 		activationClick: deps.activationClick,
 		own: deps.ownWidgets

@@ -292,7 +292,6 @@ export function installInlines(
 					? null
 					: {
 							prefix: making.prefix,
-							priority: 0,
 							recognizer: (raw, pos, end) => making.claim(raw, pos, end, kind)
 						},
 				pair: making.pair,

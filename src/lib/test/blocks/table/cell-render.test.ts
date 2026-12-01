@@ -2,7 +2,7 @@
 import { appendView } from '#lib/test/harness/views.js';
 import { describe, it, expect } from 'vitest';
 import { createCellRender } from '../../../components/blocks/table/cell-render';
-import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
+import { handlerGrammar } from '#lib/test/harness/inline-handlers.js';
 import type { CstNode } from '../../../core/nodes';
 import type { ResolveLinkUrl } from '../../../host-hooks';
 import type { IndexedDecoration } from '../../../decorations/buckets';
@@ -29,18 +29,29 @@ const replaceIsland = (start: number, end: number, buildDom?: () => HTMLElement)
 	}
 });
 
-function registerEmbedRung(): void {
-	registerInlineSyntax(
-		'!',
-		(raw, pos, end) => {
-			if (!raw.startsWith('![[', pos)) return null;
-			const close = raw.indexOf(']]', pos + 3);
-			if (close < 0 || close + 2 > end) return null;
-			const target = raw.slice(pos + 3, close);
-			return { kind: 'image', start: pos, end: close + 2, children: [], alt: target, url: target };
-		},
-		{ prefix: '![[', priority: INLINE_PRIORITIES.prefixOverride }
-	);
+/** A reading whose editor claims `![[target]]` as a built-in image. */
+function embedRungReading(): Reading {
+	const grammar = handlerGrammar([
+		{
+			kind: 'embed',
+			prefix: '![[',
+			recognizer: (raw, pos, end) => {
+				if (!raw.startsWith('![[', pos)) return null;
+				const close = raw.indexOf(']]', pos + 3);
+				if (close < 0 || close + 2 > end) return null;
+				const target = raw.slice(pos + 3, close);
+				return {
+					kind: 'image',
+					start: pos,
+					end: close + 2,
+					children: [],
+					alt: target,
+					url: target
+				};
+			}
+		}
+	]);
+	return fixtureReading({ grammar });
 }
 
 function mount(raw: string, reading?: Reading, resolveLinkUrl: ResolveLinkUrl = (u) => u) {
@@ -59,9 +70,6 @@ function mount(raw: string, reading?: Reading, resolveLinkUrl: ResolveLinkUrl = 
 		reading: reading ?? fixtureReading(),
 		resolveLinkUrl,
 		getTheme: () => 'dark',
-		getDocument: () => undefined,
-		getContentVersion: () => 0,
-		navigateTo: async () => false,
 		activationClick: () => false,
 		ownWidgets: {
 			editorFor: () => {
@@ -149,8 +157,7 @@ describe('createCellRender', () => {
 	// A plugin's `![[…]]` handler makes a built-in image whose alt names the target, so the
 	// cell's alt-only path meets a node whose markers are not the two GFM ones.
 	it('renders a plugin-created image as its own source bytes', () => {
-		registerEmbedRung();
-		const { el, render } = mount('![[cat.png]]');
+		const { el, render } = mount('![[cat.png]]', embedRungReading());
 		render.render();
 		expect(el.textContent).toBe('![[cat.png]]');
 	});

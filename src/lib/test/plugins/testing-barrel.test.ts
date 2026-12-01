@@ -11,45 +11,18 @@ import {
 } from '#lib/testing.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { textBlockView } from '#lib/plugin.js';
-import { declarePluginKind, declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
 import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
-import { registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
-import { registerInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
-import type { PluginBlockKind, PluginInlineKind } from '#lib/core/nodes.js';
-import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
-import { isInlineWidget } from '#lib/core/inline/inline-widgets.js';
-import { handlersFor } from '#lib/core/inline/scan/plugin-syntax.js';
+import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { isBlockKindRegistered } from '#lib/schema/block-kind-descriptor.js';
-import { declaredPluginKind, isInlineKindDeclared } from '#lib/schema/plugin-kind.js';
 import { collectFiles, importSpecifiers, readSource } from '../invariants/lint/scan-source';
 
 // ── The test reset ───────────────────────────────────────────────────────────
 // Each probe registers through one of the process-wide registries and reports whether it survives
 // the reset every unit test starts from; a reset that misses one reds. No plugin reaches them.
 
-let block: PluginBlockKind;
-let inline: PluginInlineKind;
+const block = 'probe-block' as PluginBlockKind;
 
 const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
-	{
-		entry: 'declarePluginKind',
-		register: () => {
-			block = declarePluginKind('probe-block');
-		},
-		registered: () => {
-			try {
-				declaredPluginKind('probe-block');
-				return true;
-			} catch {
-				return false;
-			}
-		}
-	},
-	{
-		entry: 'declarePluginInlineKind',
-		register: () => void (inline = declarePluginInlineKind('probe-inline')),
-		registered: () => isInlineKindDeclared('probe-inline')
-	},
 	{
 		entry: 'registerKindWithView',
 		register: () =>
@@ -61,17 +34,6 @@ const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
 				view: textBlockView()
 			}),
 		registered: () => isBlockKindRegistered('probe-block')
-	},
-	{
-		entry: 'registerInlineSyntax',
-		register: () => registerInlineSyntax('⌘', () => null),
-		registered: () => handlersFor('⌘').length > 0
-	},
-	{
-		entry: 'registerInlineWidgetKind',
-		register: () => registerInlineWidgetKind(inline, { isWidget: () => true, view: () => ({}) }),
-		registered: () =>
-			isInlineWidget({ kind: inline, start: 0, end: 1 } as never, 'x', defaultGrammarView)
 	}
 ];
 

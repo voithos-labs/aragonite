@@ -93,7 +93,6 @@ export function directiveSyntax(views: DirectiveViews): FallbackSyntax {
 				trigger: ':',
 				handler: {
 					prefix: ':',
-					priority: 0,
 					recognizer: (raw, pos, end) => recognizeTextDirective(raw, pos, end, DIRECTIVE_TEXT)
 				},
 				pair: false,

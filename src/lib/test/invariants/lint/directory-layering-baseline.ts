@@ -117,7 +117,6 @@ export const RUNTIME_EDGES: readonly string[] = [
 	'invariants -> schema',
 	'perf -> dev-checks.ts',
 	'plugin -> core',
-	'plugin-view.ts -> core',
 	'plugin-view.ts -> foreign-runtime.ts',
 	'plugin.ts -> block-component.ts',
 	'plugin.ts -> bounded-memo.ts',

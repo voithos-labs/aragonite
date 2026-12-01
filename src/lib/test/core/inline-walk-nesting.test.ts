@@ -8,7 +8,7 @@ import { inlineDescendants, parseInline } from '../../core/inline';
 import { flattenInlineWidgets } from '../../core/inline/inline-widgets';
 import { definitionsOf } from '../../core/inline/scan/definitions';
 import { CONTENT_VISIBILITY, visibleRuns, renderedText } from '../../core/inline/visibility';
-import { registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
+import { handlerGrammar } from '#lib/test/harness/inline-handlers.js';
 import { renderOptions } from '../harness/fixture-grammar';
 
 // Assumes the default V8 stack; raising `--stack-size` turns these pins green against a
@@ -72,15 +72,16 @@ describe('inline tree walks at input-controlled nesting depth', () => {
 	// author chose.
 	it('marks an inline syntax handler-created chain past the recursion ceiling', () => {
 		const raw = 'Q' + 'x'.repeat(2 * MODEL_DEPTH + 2);
-		registerInlineSyntax('Q', (_source, pos, end) => {
+		const recognizer = (_source: string, pos: number, end: number): InlineNode => {
 			let node: InlineNode = { kind: 'text', start: pos + MODEL_DEPTH, end: end - MODEL_DEPTH };
 			for (let level = MODEL_DEPTH - 1; level >= 0; level--) {
 				node = { kind: 'strong', start: pos + level, end: end - level, children: [node] };
 			}
 			return node;
-		});
+		};
+		const grammar = handlerGrammar([{ kind: 'chain', prefix: 'Q', recognizer }]);
 
-		const claimed = parseInline(raw, 0, raw.length);
+		const claimed = parseInline(raw, 0, raw.length, undefined, grammar);
 		let deepest = claimed[0];
 		while (deepest.children?.[0]) deepest = deepest.children[0];
 

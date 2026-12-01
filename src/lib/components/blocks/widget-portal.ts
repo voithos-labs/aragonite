@@ -6,21 +6,12 @@
  */
 
 import type { AnyInlineKind, InlineNode } from '../../core/nodes';
-import type { DocumentView } from '../../core/node-views';
-import { inlineReaderFor } from '../../core/inline';
-import {
-	getInlineWidgetEditing,
-	widgetActivates,
-	widgetOf,
-	widgetTabStop,
-	type InlineWidgetComponentProps,
-	type WidgetEntry
-} from '../../core/inline/inline-widgets';
+import { widgetOf, widgetTabStop, type WidgetEntry } from '../../core/inline/inline-widgets';
 import type { WidgetProps } from '../../schema/inline-type';
 import type { Editor } from '../../schema/plugin-unit';
 import type { Block, KeyWatch } from '../../schema/doc-view';
 import { mintWidgetShell, widgetSourceRange } from '../../core/inline/widget-shell';
-import { PLAIN_CLICK, type ActivationClick, type ClickInput } from '../../activation-click';
+import { PLAIN_CLICK, type ActivationClick } from '../../activation-click';
 import { followsKey } from './marker-prefix';
 import { neverACommand } from '../../browser/composition';
 import type { Reading } from '../../schema/reading';
@@ -192,14 +183,10 @@ interface ViewHandle {
 /** The live channels a mounted widget reads beside its `{ inline, source }`. All required, so no
  *  widget falls back to a value the editor does not hold. */
 export interface ViewWidgetPoolDeps {
-	/** A widget view's throw goes here (the editor's `error` channel). */
+	/** A widget drawing's throw goes here (the editor's `error` channel). */
 	reportError: (error: unknown) => void;
 	/** The editor's theme name, for a widget that draws its own colors where CSS cannot reach. */
 	getTheme: () => string;
-	getDocument: () => DocumentView | undefined;
-	getContentVersion: () => number;
-	/** The editor's navigation call, for a widget whose gesture jumps elsewhere in the document. */
-	navigateTo: (path: number[], offset?: number) => Promise<boolean>;
 	/** How the editor reads its bytes: a widget kind whose plugin it left out mounts nothing, and a
 	 *  mounted widget reads the mode and parses inline content through it. */
 	reading: Reading;
@@ -225,48 +212,13 @@ export interface ViewWidgetPool extends WidgetPool {
 
 /** A view that throws is reported and its widget falls back to the raw span. */
 export function createViewWidgetPool(deps: ViewWidgetPoolDeps): ViewWidgetPool {
-	const { reportError, getTheme, getDocument, getContentVersion, navigateTo, reading } = deps;
+	const { reportError, getTheme, reading } = deps;
 	const { activationClick } = deps;
 	const { grammar } = reading;
 	const pool = createWidgetPool<ViewHandle>({
 		create(kind, inline, source) {
 			const entry = widgetOf(kind, grammar);
-			if (entry?.own) return ownHandle(entry.own, kind, inline, source);
-			const view = entry?.view;
-			if (!view) return null;
-			// Read per click: a pooled widget outlives a mode switch and a policy augment.
-			const isActivationClick = (click: ClickInput) =>
-				widgetActivates(getInlineWidgetEditing(kind, grammar), click, activationClick);
-			// Every prop but `inline` keeps its identity across a move, so a view re-renders only
-			// what reads the offsets.
-			const props = (at: InlineNode): InlineWidgetComponentProps => ({
-				inline: at,
-				source,
-				getPresentationMode: reading.mode,
-				getTheme,
-				getDocument,
-				getContentVersion,
-				navigateTo,
-				// A getter, so a pooled widget's reader changes with the document's definitions.
-				get computeInlineContent() {
-					return inlineReaderFor(reading);
-				},
-				isActivationClick
-			});
-			const shell = mintWidgetShell(inline);
-			// What the view draws there is the plugin's, so the editor's own reset leaves it alone.
-			shell.dataset.hostContent = '';
-			const mounted = mountPluginView(view, shell, props(inline), {
-				report: reportError,
-				subject: `inline widget ${kind}`
-			});
-			if (!mounted) return null;
-			return {
-				shell,
-				view: mounted as MountedPluginView<never>,
-				update: (at) => mounted.update(props(at)),
-				stale: () => false
-			};
+			return entry?.own ? ownHandle(entry.own, kind, inline, source) : null;
 		},
 		move: (handle, inline) => handle.update(inline),
 		stale: (handle) => handle.stale(),

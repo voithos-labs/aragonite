@@ -8,7 +8,6 @@
 	} from '../../../block-component';
 	import { defaultPrefixIndent } from '../marker-prefix';
 	import type { DocumentView, NodeView } from '../../../core/node-views';
-	import type { EditorRects } from '../../../editor-rects';
 	import { LIST_CONTEXT_KEY } from '../../../editor-keys';
 	import type { IndexedDecoration } from '../../../decorations/buckets';
 	import type { ReplaceDecoration, WidgetDecoration } from '../../../decorations/types';
@@ -82,8 +81,7 @@
 		blockClass = 'paragraph-block',
 		sourceAtCaret = false,
 		ambientPrefix = '',
-		titleRow = undefined,
-		rects
+		titleRow = undefined
 	}: {
 		node: NodeView;
 		index: number;
@@ -96,8 +94,6 @@
 		// Accepted so the props match `BlockComponentProps`: this block reads the document
 		// from its own context, and binding here would shadow the global `document`.
 		document?: DocumentView;
-		// Passed on to inline widgets whose own gesture jumps elsewhere in the document.
-		rects?: EditorRects;
 	} = $props();
 
 	const ambientPrefixText = $derived(
@@ -148,7 +144,6 @@
 		activationClick,
 		browserSpellcheck
 	} = wiring.policies;
-	const { contentVersion: getContentVersion } = wiring.doc;
 	const readOnly = $derived(reading.mode() === 'reading');
 	const combobox = $derived(inlineMenuCombobox(myPath));
 
@@ -425,9 +420,6 @@
 		},
 		reading,
 		getTheme,
-		getDocument: () => getDoc(),
-		getContentVersion,
-		navigateTo: (path) => rects?.navigateTo(path) ?? Promise.resolve(false),
 		activationClick,
 		ownWidgets: wiring.ownWidgets(
 			() => node,

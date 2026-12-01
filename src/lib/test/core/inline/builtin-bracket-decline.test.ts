@@ -1,11 +1,12 @@
 // The editor declines a plugin's claim at `[` or `![` wherever the built-in reading of that
 // bracket closes it as a link or image inside the claim, so no plugin decides the overlap itself.
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import type { InlineNode } from '#lib';
 import { parseInline } from '#lib';
-import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
-import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
+import type { GrammarView } from '#lib/schema/block-openers.js';
+import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { handlerGrammar } from '#lib/test/harness/inline-handlers.js';
 import { Scan } from '#lib/core/inline/scan/scan.js';
 import { arbInlineSource } from '../../invariants/arbitraries/inline';
 import { freshOrFixedSeed } from '../../invariants/arbitraries/property-seed';
@@ -13,26 +14,29 @@ import { expectBoundedGrowth, measureScanGrowth } from '../../harness/scan-growt
 
 /** Claims every `open … close` with no line break inside, as limestone's `[[` and `![[` do minus
  *  their own overlap checks. */
-function swallow(kind: string, trigger: string, open: string, close: string): void {
-	registerInlineSyntax(
-		trigger,
-		(raw, pos, end) => {
-			if (!raw.startsWith(open, pos)) return null;
-			const at = raw.indexOf(close, pos + open.length);
-			if (at < 0 || at + close.length > end || raw.slice(pos, at).includes('\n')) return null;
-			return { kind: kind as InlineNode['kind'], start: pos, end: at + close.length };
-		},
-		{ prefix: open, priority: INLINE_PRIORITIES.prefixOverride }
-	);
+function swallow(kind: string, open: string, close: string): void {
+	const recognizer = (raw: string, pos: number, end: number): InlineNode | null => {
+		if (!raw.startsWith(open, pos)) return null;
+		const at = raw.indexOf(close, pos + open.length);
+		if (at < 0 || at + close.length > end || raw.slice(pos, at).includes('\n')) return null;
+		return { kind: kind as InlineNode['kind'], start: pos, end: at + close.length };
+	};
+	grammar = handlerGrammar([{ kind, prefix: open, recognizer }], grammar);
 }
 
-const wiki = () => swallow('wiki', '[', '[[', ']]');
-const embed = () => swallow('embed', '!', '![[', ']]');
-const footnote = () => swallow('note', '[', '[^', ']');
-const caret = () => swallow('caret', '[', '[^', '');
+// The editor the claims below are listed in, from no claim at each test's start.
+let grammar: GrammarView = fixtureGrammar;
+beforeEach(() => {
+	grammar = fixtureGrammar;
+});
+
+const wiki = () => swallow('wiki', '[[', ']]');
+const embed = () => swallow('embed', '![[', ']]');
+const footnote = () => swallow('note', '[^', ']');
+const caret = () => swallow('caret', '[^', '');
 
 const kinds = (raw: string, resolver?: (label: string) => { url: string } | undefined) =>
-	parseInline(raw, 0, raw.length, resolver).map((n) => n.kind);
+	parseInline(raw, 0, raw.length, resolver, grammar).map((n) => n.kind);
 
 describe('a plugin claim at a bracket a built-in link or image completes from', () => {
 	it.each([
@@ -70,7 +74,7 @@ describe('a plugin claim at a bracket a built-in link or image completes from', 
 
 	it('keeps the plugin’s node inside the link its bracket sits in', () => {
 		wiki();
-		const [link] = parseInline('[see [[note]]](u)', 0, 17);
+		const [link] = parseInline('[see [[note]]](u)', 0, 17, undefined, grammar);
 		expect(link.children?.map((n) => n.kind)).toEqual(['text', 'wiki']);
 	});
 });
@@ -119,14 +123,14 @@ describe('a swallowing plugin never takes a built-in link or image', () => {
 	it('never claims a bracket that closes as a link or image inside the claim', () => {
 		fc.assert(
 			fc.property(source, (raw) => {
-				__resetSchemaRegistriesForTests();
-				const clean = walk(parseInline(raw, 0, raw.length)).filter(
+				grammar = fixtureGrammar;
+				const clean = walk(parseInline(raw, 0, raw.length, undefined, grammar)).filter(
 					(n) => n.kind === 'link' || n.kind === 'image'
 				);
 				wiki();
 				embed();
 				footnote();
-				const claims = walk(parseInline(raw, 0, raw.length)).filter((n) =>
+				const claims = walk(parseInline(raw, 0, raw.length, undefined, grammar)).filter((n) =>
 					['wiki', 'embed', 'note'].includes(n.kind)
 				);
 				for (const claim of claims) {
@@ -145,14 +149,14 @@ it('reads 4000-deep wiki brackets without throwing', () => {
 	wiki();
 	const raw = '['.repeat(4000) + 'a' + ']'.repeat(4000);
 	expect(
-		parseInline(raw, 0, raw.length)
+		parseInline(raw, 0, raw.length, undefined, grammar)
 			.map((n) => raw.slice(n.start, n.end))
 			.join('')
 	).toBe(raw);
 });
 
 describe('the decline’s cost grows with the text', () => {
-	const scan = (raw: string) => void parseInline(raw, 0, raw.length);
+	const scan = (raw: string) => void parseInline(raw, 0, raw.length, undefined, grammar);
 	it.each([
 		['wiki links', wiki, '[[note]] word '],
 		['embeds', embed, '![[a.png]] word '],

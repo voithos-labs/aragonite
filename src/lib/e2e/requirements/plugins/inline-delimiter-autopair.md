@@ -4,8 +4,7 @@ A lone `$` or backtick typed into prose used to pair with whatever matching deli
 on the line, so a formula or code span already there lent its closer to the new opener and the
 prose between them got wrapped. The keystroke now lands the matching delimiter after the caret,
 the way an editor closes a quote, so a new opener always has its own closer. The built-in
-backtick does this on its own; a plugin trigger opts in with `autoPair: true` on
-`registerInlineSyntax`.
+backtick does this on its own; a plugin's `inline()` opts in with `pair: true`.
 
 ## Happy paths
 

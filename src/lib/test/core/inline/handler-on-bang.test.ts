@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InlineNode } from '../../../core/nodes';
-import {
-	registerInlineSyntax,
-	type InlineSyntaxRecognizer
-} from '#lib/core/inline/scan/plugin-syntax.js';
+import { handlerGrammar, type TestHandler } from '#lib/test/harness/inline-handlers.js';
 import {
 	assertConstructCoverage,
 	assertTotalCoverage,
@@ -14,7 +11,7 @@ import {
 
 // A minimal Obsidian-style embed stand-in. The extension gate is the point: `![[a]](u)`
 // is a built-in image with alt `[a]`, so the recognizer, consulted first, must decline it.
-const recognizeEmbed: InlineSyntaxRecognizer = (raw, pos, end) => {
+const recognizeEmbed: TestHandler['recognizer'] = (raw, pos, end) => {
 	if (!raw.startsWith('![[', pos)) return null;
 	const close = raw.indexOf(']]', pos + 3);
 	if (close < 0 || close + 2 > end) return null;
@@ -23,12 +20,11 @@ const recognizeEmbed: InlineSyntaxRecognizer = (raw, pos, end) => {
 	return { kind: 'wikiEmbed' as InlineNode['kind'], start: pos, end: close + 2 };
 };
 
-function registerEmbed(): void {
-	registerInlineSyntax('!', recognizeEmbed, { prefix: '![[', priority: 40 });
-}
+const withEmbed = () =>
+	handlerGrammar([{ kind: 'embed', prefix: '![[', recognizer: recognizeEmbed }]);
 
 describe('inline priority order: a prefix inline syntax handler on the `!` trigger', () => {
-	it('is dormant until registered: `![[a.png]]` stays plain text', () => {
+	it('is dormant where no editor lists it: `![[a.png]]` stays plain text', () => {
 		const raw = '![[a.png]]';
 		expect(parsed(raw, 0, raw.length)).toEqual([textNode(0, 10, raw)]);
 	});
@@ -37,8 +33,7 @@ describe('inline priority order: a prefix inline syntax handler on the `!` trigg
 	// unit, so a handler asked only after it never sees the trigger.
 	it('claims `![[a.png]]` while a built-in image in the same document is untouched', () => {
 		const raw = 'see ![[a.png]] and ![alt](u)';
-		registerEmbed();
-		const nodes = parsed(raw, 0, raw.length);
+		const nodes = parsed(raw, 0, raw.length, undefined, withEmbed());
 		expect(nodes.map((n) => n.kind)).toEqual(['text', 'wikiEmbed', 'text', 'image']);
 		expect(nodes[1]).toEqual({ kind: 'wikiEmbed', start: 4, end: 14 });
 		expect(nodes[3]).toMatchObject({ kind: 'image', start: 19, end: 28, alt: 'alt', url: 'u' });
@@ -59,8 +54,7 @@ describe('inline priority order: a prefix inline syntax handler on the `!` trigg
 				url: 'u'
 			}
 		]);
-		registerEmbed();
-		expect(parsed(raw, 0, raw.length)).toEqual(clean);
+		expect(parsed(raw, 0, raw.length, undefined, withEmbed())).toEqual(clean);
 	});
 
 	// `end` short of `raw.length` puts the closing `]]` outside the range, so
@@ -70,10 +64,9 @@ describe('inline priority order: a prefix inline syntax handler on the `!` trigg
 		['an unclosed `![`', 'a ![b', 5],
 		['an unterminated `![[`', 'a ![[b.png', 10],
 		['a `![[` whose close falls outside the scan range', 'x ![[b.png]]', 11]
-	])('%s parses byte-identically with the handler registered', (_name, raw, end) => {
+	])('%s parses byte-identically with the claim listed', (_name, raw, end) => {
 		const clean = scanClean(raw, end);
-		registerEmbed();
-		expect(parsed(raw, 0, end)).toEqual(clean);
+		expect(parsed(raw, 0, end, undefined, withEmbed())).toEqual(clean);
 	});
 });
 
@@ -84,8 +77,7 @@ describe('inline priority order: a claiming `!` inline syntax handler inside an 
 		['a link label', '[see ![[b.png]] here](u)', 'link'],
 		['an image alt', '![see ![[b.png]] here](u)', 'image']
 	])('%s closes over the claimed node and tiles its range', (_name, raw, kind) => {
-		registerEmbed();
-		const nodes = parsed(raw, 0, raw.length);
+		const nodes = parsed(raw, 0, raw.length, undefined, withEmbed());
 		assertTotalCoverage(nodes, 0, raw.length);
 		assertConstructCoverage(nodes);
 		expect(nodes).toHaveLength(1);
@@ -97,8 +89,7 @@ describe('inline priority order: a claiming `!` inline syntax handler inside an 
 	// not rewrite what the built-in image reports.
 	it('leaves the image alt reading its raw bytes', () => {
 		const raw = '![see ![[b.png]] here](u)';
-		registerEmbed();
-		expect(parsed(raw, 0, raw.length)[0]).toMatchObject({
+		expect(parsed(raw, 0, raw.length, undefined, withEmbed())[0]).toMatchObject({
 			kind: 'image',
 			alt: 'see ![[b.png]] here',
 			url: 'u'

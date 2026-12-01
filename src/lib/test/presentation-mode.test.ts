@@ -6,7 +6,7 @@ import {
 	type Mode,
 	type PresentationMode
 } from '#lib/presentation-mode.js';
-import type { InlineWidgetComponentProps } from '#lib/core/inline/inline-widgets.js';
+import type { WidgetProps } from '#lib/schema/inline-type.js';
 import type { ViewWidgetPoolDeps } from '#lib/components/blocks/widget-portal.js';
 import type { TextRenderDeps } from '#lib/components/blocks/text/text-render.js';
 import type { CellRenderDeps } from '#lib/components/blocks/table/cell-render.js';
@@ -54,7 +54,7 @@ type OptionalKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? K : never
 type NoneOptional<T> = [OptionalKeys<T>] extends [never] ? true : false;
 type IsRequired<T, K extends keyof T> = object extends Pick<T, K> ? false : true;
 
-export const widgetPropsAllRequired: NoneOptional<InlineWidgetComponentProps> = true;
+export const widgetPropsAllRequired: NoneOptional<WidgetProps<unknown>> = true;
 export const widgetPoolAllRequired: NoneOptional<ViewWidgetPoolDeps> = true;
 export const textRenderAllRequired: NoneOptional<TextRenderDeps> = true;
 export const cellRenderAllRequired: NoneOptional<CellRenderDeps> = true;

@@ -109,7 +109,7 @@ function cssImportingBuilds(pkg: PluginPackage, files: SourceFile[]): string[] {
 }
 
 /** A priority spelled as a number, where the plugin contract wants an offset from a named table
- *  (`OPENER_PRIORITIES`, `INLINE_PRIORITIES`). */
+ *  (`OPENER_PRIORITIES`). */
 const BARE_PRIORITY = /\bpriority:\s*[-+]?\d/;
 
 /** Component styles or a stylesheet of its own, either of which the prebuilt build collects. */
@@ -279,7 +279,6 @@ describe('G4.277 classifier non-vacuity', () => {
 		expect(BARE_PRIORITY.test('opener: { priority: 25, tryOpen }')).toBe(true);
 		expect(BARE_PRIORITY.test('{ priority:-5 }')).toBe(true);
 		expect(BARE_PRIORITY.test('priority: OPENER_PRIORITIES.heading + 5,')).toBe(false);
-		expect(BARE_PRIORITY.test('priority: INLINE_PRIORITIES.plugin + 10')).toBe(false);
 	});
 
 	it('flags a peer with no optional entry at all, which npm installs as required', () => {

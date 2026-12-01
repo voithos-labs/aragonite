@@ -223,7 +223,7 @@ export class Scan {
 			// A probe reads a bracket claim as the brackets it spells, so probes never nest.
 			if (bracket && this.isProbe) continue;
 			if (pos + prefix.length > this.end || !this.raw.startsWith(prefix, pos)) continue;
-			const node = handler.recognizer(this.raw, pos, this.end, this.grammar);
+			const node = handler.recognizer(this.raw, pos, this.end);
 			if (!node) continue;
 			// The editor declines for the plugin where a built-in link or image closes in its claim.
 			if (bracket && this.builtinCompletes(pos, node.end)) return null;

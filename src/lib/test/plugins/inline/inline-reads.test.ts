@@ -12,7 +12,7 @@ import {
 	type LinkPiece,
 	type PluginError
 } from '#lib/plugin.js';
-import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/core/inline/scan/plugin-syntax.js';
+import { handlerGrammar } from '#lib/test/harness/inline-handlers.js';
 import { readInline } from '#lib/core/inline/scan/index.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { installOwnSyntax } from '#lib/schema/own-syntax.js';
@@ -132,12 +132,7 @@ describe('inline(): what the editor reads', () => {
 		expect(read('[[ab]] z', 4).map((n) => n.kind)).not.toContain('wiki/note');
 	});
 
-	it('an inline is tried before the registrar records on its character, then by `after`', () => {
-		registerInlineSyntax(
-			'[',
-			(_raw, pos) => ({ kind: 'old-wiki' as InlineNode['kind'], start: pos, end: pos + 8 }),
-			{ prefix: '[[', priority: INLINE_PRIORITIES.prefixOverride }
-		);
+	it('two inlines on one prefix are tried by `after`, ahead of their names', () => {
 		const first = wikiWidget();
 		const second = inline({
 			name: 'aaa',
@@ -270,25 +265,21 @@ describe('inline(): an `as` claim writes through `write`', () => {
 	});
 
 	it('a construct inside a claim that says no `split` still answers by its own row', () => {
-		registerInlineSyntax(
-			'[',
-			(raw, pos): InlineNode | null =>
-				raw.startsWith('[[\\*x]]', pos)
-					? {
-							kind: 'link',
-							start: pos,
-							end: pos + 7,
-							url: 'u',
-							children: [
-								{ kind: 'escape', start: pos + 2, end: pos + 4 },
-								{ kind: 'text', start: pos + 4, end: pos + 5, text: 'x' }
-							]
-						}
-					: null,
-			{ prefix: '[[', priority: INLINE_PRIORITIES.prefixOverride }
-		);
+		const recognizer = (raw: string, pos: number): InlineNode | null =>
+			raw.startsWith('[[\\*x]]', pos)
+				? {
+						kind: 'link',
+						start: pos,
+						end: pos + 7,
+						url: 'u',
+						children: [
+							{ kind: 'escape', start: pos + 2, end: pos + 4 },
+							{ kind: 'text', start: pos + 4, end: pos + 5, text: 'x' }
+						]
+					}
+				: null;
 		const raw = 'a [[\\*x]] z\n';
-		const { grammar } = editorReading([]);
+		const grammar = handlerGrammar([{ kind: 'wiki', prefix: '[[', recognizer }]);
 		const node = parse(raw, { scope: 'fragment', grammar }).children[0];
 		expect(cutOutsideWhole(node, 5, { grammar, resolver: undefined } as never)).toBe(4);
 	});

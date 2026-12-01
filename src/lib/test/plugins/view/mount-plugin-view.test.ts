@@ -4,7 +4,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { flushSync, type Component } from 'svelte';
 import { mountPluginView, type PluginView } from '#lib/plugin-view.js';
-import { registerInlineWidgetKind, UPGRADE_HINT } from '#lib/core/inline/inline-widgets.js';
 import { svelteView } from '#lib/svelte-view.svelte.js';
 import { domProbe, stages, svelteLog, viewExploded, type LogEntry } from './fixtures/probe-view';
 import SvelteProbe from './fixtures/SvelteProbe.svelte';
@@ -124,13 +123,6 @@ describe('a plugin still written for the replaced builder fields', () => {
 		const { mounted, report } = mountProbe(undefined as never);
 		expect(mounted).toBeNull();
 		expect(report).toHaveBeenCalledTimes(1);
-		expect(String(report.mock.calls[0][0])).toContain(UPGRADE_HINT);
-	});
-
-	it('is refused at registration when an inline widget kind has no view', () => {
-		const legacy = { isWidget: () => true, buildWidget: () => document.body };
-		expect(() => registerInlineWidgetKind('legacy-builder' as never, legacy as never)).toThrow(
-			UPGRADE_HINT
-		);
+		expect(String(report.mock.calls[0][0])).toContain('svelteView wraps a Svelte component');
 	});
 });
