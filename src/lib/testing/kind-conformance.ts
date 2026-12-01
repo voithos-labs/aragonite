@@ -35,7 +35,6 @@ import {
 	copyThroughFunnel,
 	fail,
 	nodeAtPath,
-	runCells,
 	settleCells,
 	show,
 	subjectNode,
@@ -53,7 +52,6 @@ import {
 	type ClosedReading,
 	type UnclosedReading
 } from '../schema/block-openers';
-import { KIND_CELL_CONTRACTS } from './cell-contracts';
 import type { CheckContext } from './check-context';
 import { checkWriteRuleKeepsBytes } from '../invariants/write-rule-keeps-bytes';
 import { fenceReading } from '../core/parsers/fence-syntax';
@@ -81,11 +79,6 @@ type SystemCell = (typeof SYSTEM_CELLS)[number];
 export type KindCell = SystemCell | 'rawWrite' | 'unfinishedReading';
 
 export type KindCellReport = CellReport<KindCell>;
-
-export interface KindConformanceReport {
-	kind: AnyBlockKind;
-	cells: KindCellReport[];
-}
 
 /** The parsed fixture context a cell executor reads; absent without a `sample`. */
 export interface KindCellContext {
@@ -117,23 +110,6 @@ interface KindRun {
 	parsed: KindCellContext | null;
 }
 
-/** Runs every headless cell for `kind` over `sample` (its first unless told), or throws naming each
- *  failed cell; a sample that parses to no node of the kind fails the run outright. */
-export async function runKindCells(
-	context: CheckContext,
-	kind: AnyBlockKind,
-	profile: KindConformanceProfile = {},
-	sample?: string
-): Promise<KindConformanceReport> {
-	const { cells, run } = kindKit(context, kind, profile, sample);
-	const cellReports = await runCells(cells, run, {
-		subject: kind,
-		heading: `kind conformance failed for "${kind}"`,
-		contracts: KIND_CELL_CONTRACTS
-	});
-	return { kind, cells: cellReports };
-}
-
 /** Every headless cell for `kind` over `sample`, each settled rather than thrown. */
 export function settleKindCells(
 	context: CheckContext,
@@ -144,7 +120,7 @@ export function settleKindCells(
 	return settleCells(cells, run, kind);
 }
 
-function kindKit(
+export function kindKit(
 	context: CheckContext,
 	kind: AnyBlockKind,
 	profile: KindConformanceProfile,

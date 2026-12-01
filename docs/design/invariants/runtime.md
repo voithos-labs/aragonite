@@ -63,6 +63,7 @@ These checks run in three kinds of place:
 | G1.55 | A top-level block an edit wrote reads back, on its own, as the tree it holds | A·N |
 | G1.58 | An indent key over a range keeps every word it holds, in order | A·N |
 | G1.61 | A list move keeps the order its text reads in | A·P·N |
+| G1.71 | _Retired_: every key over a range is claimed where typed text lands, so no check says where a command ran | none |
 | G1.75 | No selection endpoint the editor writes sits after the `<br>` closing a block | A·N |
 | G1.76 | The drawn caret sits on its caret until the caret moves | A |
 | G1.77 | The mark hiding the browser's caret is on exactly the editable the drawn caret draws for | A |
@@ -141,6 +142,7 @@ These checks run in three kinds of place:
 | G1.218 | A paste leaves the range-edit core's answer, whichever commit took it | A·N |
 | G1.219 | Bytes read off the kept record are compared with the tree before they leave it | A·N·P |
 | G1.220 | A fold of the chain rebuild spells the lines its list spelled before it | A·N |
+| G1.223 | _Retired_: a line break over a range runs where the core puts it, so no check says where it landed | none |
 | G1.229 | One plugin mark or marker side name reads the same row in every editor running it | A·N |
 | G1.230 | The answers a surface's `depends` keeps equal asking every top-level block again | A·N |
 | G1.233 | `check` runs every check over every sample of everything a plugin value lists; an excuse that doesn't stand, or a dev warning, fails it | harness·N |
@@ -249,6 +251,8 @@ These checks run in three kinds of place:
 **G1.58 · An indent key over a range keeps every word, in order** (`range-indent-keeps-text`). Tab, Shift+Tab or a rebound indent key over a range moves list items or shifts code lines, and nothing else. After each press dev compares the spanned blocks' leaf text (`leafTexts`, shared with G1.61), whitespace aside: a renumbered marker or an added tab passes, a lost or moved word fails. `checkIndentKeepsText` · `range-indent.ts` · `range-indent-keeps-text.test.ts`.
 
 **G1.61 · A list move keeps the order** (`list-move-keeps-order`). Every nest, lift, unwrap and merge that moves blocks between list levels (Tab, Shift+Tab, Backspace at a sublist's start or on a first item, Enter in an empty item) keeps the list's leaf text in order, read as G1.58 reads it. A merge reads only the two lines it joins, since a live join can drop markers. `checkListMoveKeepsOrder`, run by `keeping-order.ts` · `item-moves.ts`, `item-partition.ts` (G4.123), `unwrap-merge.ts` · `list-move-keeps-order.test.ts`, `indent-keeps-order.property.test.ts`.
+
+**G1.71 · Retired.** A key over a range is claimed where typed text lands, so the removal's landing block and the block the command ran in can't differ, and the predicate that compared their kinds went.
 
 **G1.75 · The caret goes before a block's closing `<br>`** (`caret-before-break`). An empty editable holds one `<br>`, and so does a block whose content ends on a picture (the anchor its line's text height comes from). A caret looks the same on either side, but after an empty block's, Chromium drops a composition after its first update, losing or doubling the text. Every caret and range the editor writes passes `browser/caret-writer.ts :: writeSelection`, which checks both ends in dev (G4.270 keeps every selection write there). `checkCaretBeforeBreak` · `caret-before-break.test.ts`.
 
@@ -401,6 +405,8 @@ These checks run in three kinds of place:
 **G1.219 · Kept bytes leave through a vouch** (`kept-starts-current`). A write that named too few blocks leaves the record wrong, and nothing at the write can tell. So a range gesture's read and a draft's commit compare the blocks they reach with the tree and read again, a byte splice and a paste's leaf write refuse the write, and `doc.text`, what a host saves, reads the tree. Each mismatch forgets the record and fires `error`. `KeptStarts.vouch`, `saved` · `kept-bytes-vouch.test.ts`, `save-reads-tree.svelte.test.ts`; the readers are G4.353.
 
 **G1.220 · A fold keeps its lines** (`fold-keeps-lines`). A fold re-reads blocks where they stand: a container's new bytes placed as the blocks they read as, a join merged, a wait read again. It writes and takes blank lines and nothing else, so its list spells the same lines in the same order afterwards, blank ones aside. No read-back holds that, because lines written twice can read as the tree does. When it fires, a fold wrote at an index that had moved. Skipped past 1 MB. `checkFoldKeepsLines` · `chain-rebuild.ts :: foldWrite` · `fold-keeps-lines.test.ts`, `container-slot-reading.test.ts`.
+
+**G1.223 · Retired.** A line break over a range runs at the place the range core picks, off any title row, so the check of where it landed went with the code that picked a block for it.
 
 **G1.229 · A plugin mark's row is page-wide** (`inline-type-facts`). The readers of a construct's row take its kind, so a mark, or a marker pair's side, lends its row to the page by its `plugin/name` while an editor runs it, and takes it back when the last one stops. A second editor holding the name with another row (its marker or nesting came from options) is warned of, and the first row stands. `holdInlineConstructPolicy` (`schema/inline-construct-policy.ts`) · `test/plugins/inline/mark.svelte.test.ts`.
 
