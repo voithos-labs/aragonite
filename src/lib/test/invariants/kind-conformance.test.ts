@@ -4,7 +4,8 @@ import {
 	getAllRegisteredKinds,
 	getBlockKindDescriptor
 } from '#lib/schema/block-kind-descriptor.js';
-import { checkCopyIsRawByteSlice, runKindCells } from '#lib/testing/kind-conformance.js';
+import { checkCopyIsRawByteSlice } from '#lib/testing/kind-conformance.js';
+import { runKindCells } from './run-kind-cells';
 import { defaultCheckContext } from '#lib/testing/check-context.js';
 import { KIND_CELL_CONTRACTS } from '#lib/testing/cell-contracts.js';
 import { BUILTIN_KIND_PROFILES } from './builtin-kind-profiles';
