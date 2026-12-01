@@ -22,6 +22,7 @@ import path from 'node:path';
 import { EditorPage } from '../editor-page';
 import { gotoReady } from '../goto-ready';
 import { dragSelection } from '../selection-drag';
+import { skipUnlessSupported } from '../browser-engine';
 import { percentileMs } from '../tests/perf/latency-harness';
 import { generateFixture, generateTriggerDense } from '../../test/perf/fixtures/generate';
 
@@ -1093,6 +1094,7 @@ async function fingerCutLineRow(page: Page, id: RowId): Promise<void> {
 
 test.describe("perf a/b: a finger's range, 1 MB of small blocks", () => {
 	test.use({ hasTouch: true });
+	test.beforeEach(({ page }) => skipUnlessSupported(page, 'touch'));
 
 	test('finger-backspace-word', async ({ page }) => {
 		await fingerBackspaceRow(page, 'finger-backspace-word');
