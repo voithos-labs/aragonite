@@ -4,12 +4,16 @@
 // Miss-analysis: the drop's suites called its write path directly, so the undo step the listener
 // opens and the drops it turns down before the core had no row.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { installPlugins } from '#lib';
+import { definePlugin, registerPasteTransform } from '#lib/plugin.js';
 import { parse } from '#lib/core/parser.js';
+import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import type { UndoEntry } from '#lib/undo/types.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
+	mountEditor,
 	selectRange,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -127,5 +131,27 @@ describe('a drop at a task item’s text start', () => {
 			expect(item(doc).children!.map((c) => c.kind)).toEqual(['paragraph']);
 			expect(item(doc).metadata).toMatchObject({ taskItem: true });
 		}
+	});
+});
+
+// Miss-analysis: the drop's suites registered no paste transform, so none asked whether a drag
+// inside the editor ran one.
+describe('a drag inside the editor', () => {
+	const shouter = definePlugin({
+		name: 'shouter',
+		setup: () => registerPasteTransform({ name: 'shout', transform: (text) => text.toUpperCase() })
+	});
+
+	it('runs no paste transform, even where a copy lands as blocks', async () => {
+		installPlugins([shouter]);
+		const editor = mountEditor<EditorTestSurface>({
+			source: 'first\n\n```\ncode\n```\n\nlast\n',
+			presentationMode: 'source',
+			plugins: [shouter]
+		});
+		await editor.settle();
+		await drag(editor, { path: [1], start: 0, end: 12 }, [2], 4, true);
+
+		expect(editor.source()).toBe('first\n\n```\ncode\n```\n\nlast\n\n```\ncode\n```\n');
 	});
 });

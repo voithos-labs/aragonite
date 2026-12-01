@@ -7,7 +7,7 @@ document that has lost bytes in between, and inside one block the source commit 
 editable element under the drop so the text lands at offset 0 instead of where it was dropped.
 The editor owns the gesture instead (`selection/selection-drop.ts`): one commit of the range-edit
 core's answer and one undo entry. A move is the cut, then a paste of what it took where the drop
-point's text now is, so a drop leaves what Ctrl+X, a click there and Ctrl+V leave.
+point's text now is, so a drop leaves what Ctrl+X, the caret there and Ctrl+V leave.
 
 The gesture is the same whichever way the selection was made, by multi-click or by Shift+Arrow,
 because the drag is the browser's and reads only the native range.
@@ -43,7 +43,7 @@ edits, and one undo then leaves the source's bytes gone.
     could break with every suite green
 
 - drag a paragraph's two lines, two quoted lines or two code lines past the end of the paragraph
-  below: they land there, line break and all, as Ctrl+X, a click at that point and Ctrl+V put
+  below: they land there, line break and all, as Ctrl+X, the caret at that point and Ctrl+V put
   them; one undo puts them back
   - Miss-analysis: every row dragged text without a line break, and the two that held one asserted
     the cancel, so the gesture had no row that moved lines
