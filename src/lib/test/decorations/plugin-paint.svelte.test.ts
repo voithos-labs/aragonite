@@ -286,6 +286,28 @@ describe('when paint fails', () => {
 		expect(marksAt(m, [1])).toBe(before);
 		expect(errors.map((e) => [e.plugin, e.doing])).toEqual([['painter', 'paint']]);
 	});
+
+	// Miss-analysis: the engine's own catch held every handler row; none threw through a plugin's.
+	it.each(['hover', 'activate', 'click'] as const)(
+		'reports a mark whose %s handler throws as the plugin’s, raising nothing',
+		async (handler) => {
+			const boom = () => {
+				throw new Error(`${handler} blew up`);
+			};
+			const paint = (block: Block): Paint[] =>
+				firstWord(block).map((mark) => ({ ...mark, hover: undefined, [handler]: boom }));
+			const { errors, m } = await painted('one\n', paint);
+			const dec = marksAt(m, [0])[0].dec;
+			const anchor = new DOMRect();
+			const call = {
+				hover: () => dec.interactive?.onHover?.(dec, { anchor, rects: [anchor] }),
+				activate: () => dec.interactive?.onActivate?.(dec, { anchor }),
+				click: () => dec.interactive?.onClick?.(dec, new MouseEvent('click'))
+			}[handler];
+			expect(call).not.toThrow();
+			expect(errors.map((e) => [e.plugin, e.doing])).toEqual([['painter', handler]]);
+		}
+	);
 });
 
 // Miss-analysis: the three guards below were rows of the whole-document sources only, never of the
