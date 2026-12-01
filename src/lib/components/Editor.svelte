@@ -1219,7 +1219,10 @@
 				paste: pasteContext,
 				events,
 				setDropCaret: (rect) => (dropCaret = rect),
-				isReadOnly: () => effectiveMode === 'reading'
+				isReadOnly: () => effectiveMode === 'reading',
+				caretTargetAt: (x, y) => rootGestures.caretTargetAtPoint(root, x, y),
+				planCaretAt: (x, y) => rootGestures.planCaretAtPoint(root, x, y),
+				pasteEntry: rootPaste
 			})
 		);
 	});

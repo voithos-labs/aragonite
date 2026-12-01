@@ -271,6 +271,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.414 | No public name the plugin API freeze deleted is named again | L, pack |
 | G4.415 | The plugin entry publishes a pinned list of names | L |
 | G4.417 | A host that lists no `directives` ships none of the directive grammar | harness |
+| G4.429 | The editor's drag and drop listeners live in one file | L |
 
 ### The entries
 
@@ -792,3 +793,5 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.415 · The plugin entry is pinned by name.** `src/lib/plugin.ts` publishes exactly the pinned list, so a name added or dropped is a contract change made on purpose, with its upgrade note. `lint/plugin-entry-names.test.ts`.
 
 **G4.417 · Only a host listing `directives` pays for it.** The minimal page and the two highlight pages list no `directives` and no colon type, so `scripts/pack/verify-dev-strip.mjs` fails when a production page of theirs, through either build, spells a class only the directive grammar's views carry. A prebuilt chunk keeps every module-level call a bundler can't prove pure, so the `directives` value is made by a call marked pure.
+
+**G4.429 · One home for the drop.** Only `selection/selection-drop.ts` listens for `drop`, `dragover` or `dragenter`, so a drop from outside the editor stays the paste of its data where a click there puts the caret, and the drag of the editor's own selection stays one core commit. A second listener would land one of them some other way. `lint/file-rules.test.ts`.

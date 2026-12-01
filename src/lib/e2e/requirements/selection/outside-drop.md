@@ -1,0 +1,49 @@
+# Feature: text dropped from outside the editor
+
+Drag text into the editor from somewhere else (a page, another app, a chip) and release it: it
+lands as a paste of the drag's data would, where a click at the release point puts the caret. The
+browser would write it natively instead, and every engine writes it differently: Chromium adds a
+space nobody typed, paragraphs run together, a link loses its URL, a drop on a table cell flattens
+lines into the cell. The editor takes the drop (`selection/selection-drop.ts`), places the caret
+as a click there does, then pastes, so one gesture gives one result on every engine.
+
+A drag that carries a file is left to the browser and the host, and so is a drop something else
+already handled.
+
+## Happy paths
+
+- drop a word between two letters: it lands there with no space added, one undo step
+  - Miss-analysis: no spec dragged anything in from outside the editor, so Chromium's own drop,
+    which adds a space on each side, was the behaviour every engine shipped with untested
+- drop a word past a line's end: it joins the line's last word, no space before it
+- drop two paragraphs (text and HTML) at a paragraph's end: they land as the paste's two
+  paragraphs, not run together
+- drop two paragraphs at a quoted line's end: the second keeps the quote's markers
+- drop `- a\n- b` into the middle of a paragraph: it lands as the paste's list, the paragraph
+  split around it
+- drop a link from a page: its URL lands, not its label
+- drop a word at a table cell's end: it lands in that cell
+- drop two lines on a table cell: they land as paragraphs after the table, the cell untouched
+- drop a word on the editor's top padding above a code block: it lands as a paragraph in the gap
+- with a registered paste rewrite, drop text it rewrites: the rewrite runs, as on a paste
+
+## Edge cases
+
+- live mode, drop a letter at a bold run's end, a link's end and a code span's end: it lands on
+  the side a typed letter takes (inside the bold, after the link, inside the code)
+- with a range across blocks held, drop a word at another line's end: it lands there and the
+  range ends, as a click there ends it
+- live mode, the caret in a code block (its fences showing), drop a word at a line's end below:
+  the word lands at that line even though focus leaving the code hides its fences and moves the
+  line up
+- copy a heading, then drop the same text from outside: it lands as text, not as the copy's
+  heading
+- hold an outside drag over a paragraph: the editor's drop caret stands at the point; carry it
+  out of the editor and it goes
+
+## Error cases
+
+- drop a picture whose address is a `data:` URL: nothing lands and no undo step is added
+- drop a drag that carries a file: the editor leaves the drop to the browser and writes nothing
+- drop on a page whose own listener already handled the drop: the editor writes nothing
+- drop in reading mode: nothing lands
