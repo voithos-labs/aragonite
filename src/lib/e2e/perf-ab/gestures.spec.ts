@@ -81,6 +81,9 @@ const ROWS = {
 	'toc-heading-letter': {
 		label: 'a letter typed into a heading under a table of contents of 2,000 headings'
 	},
+	'quote-range-removal': { label: 'Backspace over a range across three lines of a giant quote' },
+	'quote-paste-text': { label: 'a paste of "one" mid-line in a giant quote' },
+	'quote-paste-blocks': { label: 'a paste of "a\\n\\nb" mid-line in a giant quote' },
 	calibrate: { label: "main-thread ms: the probe's own script and layout, the runner's speed" },
 	'plain-letter': { label: 'main-thread ms: a letter typed in a paragraph (the control)' },
 	'box-letter': { label: 'main-thread ms: a letter typed in a :::note body' },
@@ -1240,6 +1243,128 @@ test.describe('perf a/b: at an item end in a 1 MB list', () => {
 
 	test('ordered-paste-ending', async ({ page }) => {
 		await listRow(page, 'ordered-paste-ending', orderedList(), { key: 'v', clip: 'x\n' });
+	});
+});
+
+/* ---- One giant quote ---- */
+
+// Child `c` of the fixture is the paragraph on line `2c`, after a `> ` marker, with a bare `>`
+// line between children. Children 3 to 6 sit in the first screen, so each is mounted at load.
+const QUOTE_LINE = (child: number) => 2 * child;
+const QUOTE_MARKER = '> ';
+
+/** The edit a row makes to the loaded bytes: `remove` bytes from `at` become `insert`. */
+interface Splice {
+	at: number;
+	remove: number;
+	insert: string;
+}
+
+/** What is wrong with the source if it isn't the loaded bytes with `splice` applied. */
+function splicedOnly(page: Page, splice: Splice): Promise<string | null> {
+	return page.evaluate(({ at, remove, insert }) => {
+		const w = window as any;
+		const before: string = w.__abBefore;
+		const wanted = before.slice(0, at) + insert + before.slice(at + remove);
+		const after: string = w.__test.getSource().replace(/\s+$/, '');
+		if (after === wanted) return null;
+		let first = 0;
+		while (first < after.length && after[first] === wanted[first]) first++;
+		const near = (s: string) => JSON.stringify(s.slice(Math.max(0, first - 20), first + 40));
+		return `${near(after)} at byte ${first}, wanted ${near(wanted)}`;
+	}, splice);
+}
+
+/** Loads the quote and returns the editor, and for a child its text and the middle of it as an
+ *  offset in the child and a byte in the document. */
+async function loadQuote(page: Page, id: RowId) {
+	const source = generateFixture('giant-single-blockquote', FIXTURE_BYTES);
+	const editor = await load(page, id, source);
+	const lines = source.split('\n');
+	const starts: number[] = [];
+	let at = 0;
+	for (const line of lines) {
+		starts.push(at);
+		at += line.length + 1;
+	}
+	const textOf = (child: number) => lines[QUOTE_LINE(child)].slice(QUOTE_MARKER.length);
+	const middleOf = (child: number): [offset: number, byte: number] => {
+		const offset = textOf(child).length >> 1;
+		return [offset, starts[QUOTE_LINE(child)] + QUOTE_MARKER.length + offset];
+	};
+	const children = [3, 4, 5, 6];
+	const wrong = await page.evaluate(
+		({ children, texts }) => {
+			const t = (window as any).__test;
+			const quote = t.getDocument().children[0];
+			return children.flatMap((child, i) => {
+				if (!t.isBlockMounted([0, child])) return [`child ${child} is not mounted`];
+				const raw: string = quote.children[child].raw.replace(/\r?\n$/, '');
+				return raw === texts[i] ? [] : [`child ${child} reads ${JSON.stringify(raw.slice(0, 20))}`];
+			});
+		},
+		{ children, texts: children.map(textOf) }
+	);
+	if (wrong.length > 0) throw new Error(wrong.join('; '));
+	return { editor, middleOf };
+}
+
+/** Backspace over a range from the middle of child 3 to the middle of child 5. */
+async function quoteRemovalRow(page: Page, id: RowId): Promise<void> {
+	const { editor, middleOf } = await loadQuote(page, id);
+	const [fromOffset, at] = middleOf(3);
+	const [toOffset, end] = middleOf(5);
+	await editRow(editor, id, {
+		place: async () => {
+			const range = {
+				anchor: { path: [0, 3], offset: fromOffset },
+				focus: { path: [0, 5], offset: toOffset }
+			};
+			await editor.focusBlockAtPath(range.anchor.path, fromOffset);
+			const held = await page.evaluate(async (range) => {
+				const t = (window as any).__test;
+				if (!(await t.setSelection(range))) return false;
+				const focus = t.getSelection()?.focus;
+				return (
+					focus?.path.join() === range.focus.path.join() && focus.offset === range.focus.offset
+				);
+			}, range);
+			if (!held) throw new Error('no range held across children 3 to 5 of the quote');
+		},
+		key: 'backspace',
+		press: () => page.keyboard.press('Backspace'),
+		watch: { path: [0, 3], span: 3 },
+		check: () => splicedOnly(page, { at, remove: end - at, insert: '' }),
+		samples: RANGE_SAMPLES
+	});
+}
+
+/** `clip` pasted mid-line in child 6 of the quote; `insert` is the bytes it becomes there. */
+async function quotePasteRow(page: Page, id: RowId, clip: string, insert: string): Promise<void> {
+	const { editor, middleOf } = await loadQuote(page, id);
+	const [offset, at] = middleOf(6);
+	await editor.seedClipboard(clip);
+	await editRow(editor, id, {
+		place: () => editor.focusBlockAtPath([0, 6], offset),
+		key: 'v',
+		press: () => editor.paste(),
+		watch: { path: [0, 6] },
+		check: () => splicedOnly(page, { at, remove: 0, insert }),
+		samples: LEAF_SAMPLES
+	});
+}
+
+test.describe('perf a/b: in a 1 MB quote', () => {
+	test('quote-range-removal', async ({ page }) => {
+		await quoteRemovalRow(page, 'quote-range-removal');
+	});
+
+	test('quote-paste-text', async ({ page }) => {
+		await quotePasteRow(page, 'quote-paste-text', 'one', 'one');
+	});
+
+	test('quote-paste-blocks', async ({ page }) => {
+		await quotePasteRow(page, 'quote-paste-blocks', 'a\n\nb', 'a\n>\n> b');
 	});
 });
 
