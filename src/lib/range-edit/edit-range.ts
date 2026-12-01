@@ -316,10 +316,12 @@ function intoOf(doc: Doc, place: Place): { path: number[]; kind: AnyBlockKind } 
 	return { path: [...parent, childAt(doc, { at: place.at, parent })], kind: 'paragraph' };
 }
 
+/** A caret between blocks, where text opens a line of its own. */
+type Gap = Exclude<Place, { holds: 'text' }>;
+
 /** A line of its own at the byte the caret between blocks stands at there: the first byte of the
  *  block after it, past the blank lines above that block. */
-function atGap(doc: Doc, own: Place): Place {
-	if (own.holds === 'text') return own;
+function atGap(doc: Doc, own: Gap): Place {
 	const next = doc.layout.block([...own.parent, childAt(doc, own)]);
 	return next ? { ...own, at: next.from } : own;
 }
@@ -346,7 +348,7 @@ function ownLine(
 	caret: Place,
 	to: number,
 	started: () => LaidBlock[]
-): Place | null {
+): Gap | null {
 	if (caret.holds === 'boundary' && heldAsGap(after, caret)) return caret;
 	const took = removed.took;
 	if (took === undefined) return null;
