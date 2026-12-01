@@ -2194,6 +2194,14 @@ export const NAMED_ROWS: NamedRow[] = [
 		gesture: 'cut',
 		expect: { source: '> - one\n>   \n> - three\n' }
 	},
+	// Miss-analysis: every emptied row left nothing after the range on its line, so none asked
+	// whether spaces a code line keeps after it count as its text.
+	{
+		name: 'I2 a code line in a quote keeps the spaces after the range, its marker’s too',
+		source: '> ```\n> ⟦x⟧  \n> ```\n',
+		gesture: 'cut',
+		expect: { source: '> ```\n>   \n> ```\n' }
+	},
 	{
 		name: 'I2 text before the range on its line keeps the space after it',
 		source: '> 3 > ⟦2⟧\n',

@@ -98,8 +98,9 @@ function inLeafRemoval(doc: Doc, leaf: LaidBlock, from: number, to: number): Rem
 	);
 	const head = source.lastIndexOf('\n', caret - 1) + 1;
 	const space = />([ \t]+)$/.exec(source.slice(head, caret))?.[1].length ?? 0;
-	// Only a line the range emptied from its text start holds nothing but its markers.
-	const emptied = start === lineTextStart(doc, leaf, from) && isBlankText(lineRest(source, caret));
+	// Only a line the range emptied from its text start holds nothing but its markers; spaces left
+	// after the range are a code line's text.
+	const emptied = start === lineTextStart(doc, leaf, from) && lineRest(source, caret) === '';
 	if (!space || !emptied || !holder || factsOf(doc, holder).lines !== 'every-line')
 		return { source, caret };
 	return { source: source.slice(0, caret - space) + source.slice(caret), caret: caret - space };
