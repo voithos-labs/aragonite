@@ -25,6 +25,7 @@ import {
 	nodeAt,
 	pointedBlock,
 	readDoc,
+	readLike,
 	readsAsText,
 	titleOwner,
 	type Doc,
@@ -140,7 +141,7 @@ function edited(
 	const doc = carried ? { ...asRead, ending: carried } : asRead;
 	const { from, to } = range;
 	// What the gesture leaves is read with the line ending its source started with.
-	const read = (edit: Edit) => ({ ...readDoc(edit.source, host, mode), ending: doc.ending });
+	const read = (edit: Edit) => readLike(doc, edit.source);
 	const inside = typeof gesture === 'object' && 'parent' in gesture ? gesture.parent : from;
 	const started = () => startedIn(doc, inside);
 	const answer = (edit: Removal, result = read(edit)): RangeEditResult => ({
@@ -161,8 +162,6 @@ function edited(
 		if (!opensLastLine(doc, from, to, at, text)) return null;
 		const closed = edited(source + doc.ending, range, gesture, mode, host, typed);
 		const last = (body: string) => lastLineOf(readDoc(body, host, mode));
-		// Literal text recloses where the line left last is the code's or blank: never over one with text.
-		if (literalAt(doc, from, to, at) && last(closed.source) === 'text') return null;
 		return reopened(closed, doc.ending, last);
 	};
 	if ('paste' in gesture) {
@@ -287,7 +286,7 @@ function textPlace(doc: Doc, range: Range, text: string | null) {
 	// A place nothing is written at yet removes as a key that writes nothing does.
 	const removed: Removal & PlaceKept =
 		text === null ? removalEdit(doc, from, to, 'compose') : pasteRemoval(doc, from, to, text);
-	const after = { ...readDoc(removed.source, doc.host, doc.mode), ending: doc.ending };
+	const after = readLike(doc, removed.source);
 	const started = () => startedIn(doc, from);
 	const caret = caretOf(removed, after, besideOf('type', doc, range), started, from);
 	// A block held whole gives its own line to the text: the caret is that line's.
@@ -303,7 +302,7 @@ function intoOpened(doc: Doc, after: Doc, place: Place, text: string): Edit | nu
 	if (place.holds !== 'boundary') return null;
 	const line = doc.host.openedAt(after.tree, place.parent, childAt(after, place));
 	if (!line) return null;
-	const opened = { ...readDoc(line.source, doc.host, doc.mode), ending: doc.ending };
+	const opened = readLike(doc, line.source);
 	const held = leafHolding(opened, line.caret, line.caret);
 	return held && writeText(opened, held.leaf, held.from, held.to, text);
 }
@@ -409,7 +408,7 @@ function placeAnswer(doc: Doc, range: Range): RangeEditResult {
  *  Backspace takes it, or kept emptied where the lines either side would join up without it. */
 function goneAlone(doc: Doc, range: Range, alone: LaidBlock) {
 	const read = (removed: Removal) => {
-		const after = { ...readDoc(removed.source, doc.host, doc.mode), ending: doc.ending };
+		const after = readLike(doc, removed.source);
 		const took = removed.took ?? removed.caret;
 		const parent = parentAt(after, took, () => startedIn(doc, range.from));
 		const place: Place = { at: took, holds: 'boundary', parent };
@@ -452,16 +451,6 @@ function opensLastLine(doc: Doc, from: number, to: number, at: number, text: str
 	// (a setext underline): the last line is the block's, literal text's too.
 	const leaf = leafHolding(doc, at, at)?.leaf;
 	return !source.includes('\n', leaf ? contentEnd(doc, leaf) : at);
-}
-
-/** Whether `at` is in literal text the paste writes in, not a literal block held whole. */
-function literalAt(doc: Doc, from: number, to: number, at: number): boolean {
-	const held = leafHolding(doc, at, at);
-	if (!held || factsOf(doc, held.leaf).body !== 'literal') return false;
-	// A fence's closer is no text of it.
-	const fence = doc.host.fence(nodeAt(doc, held.leaf.path));
-	if (fence?.inCloser(held.to)) return false;
-	return !(at === to && heldAlone(doc, from, to));
 }
 
 /** `closed`, a paste into the document given the last line ending it lacked: the ending goes

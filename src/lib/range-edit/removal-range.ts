@@ -21,7 +21,7 @@ import {
 	type Doc
 } from './document';
 import { byteAt } from './leaf-splice';
-import { lineHead } from './lines';
+import { lineStart } from './lines';
 
 /** The range narrowed to what a removal takes: hidden or one-line fences and the last line ending
  *  stay, a title row loses only its text, an emptied container keeps its markers. */
@@ -73,7 +73,7 @@ function pastOpening(doc: Doc, from: number, to: number): number {
 	const owner = row && titleOwner(doc, row);
 	if (!owner) return from;
 	// The opening is the container's first line, an item's or a quote's markers before it included.
-	return from < owner.from - lineHead(doc.source, owner.from).length ? from : row.text!.from;
+	return from < lineStart(doc.source, owner.from) ? from : row.text!.from;
 }
 
 /** The first block, outermost first, that the range starting at its first byte holds whole. */

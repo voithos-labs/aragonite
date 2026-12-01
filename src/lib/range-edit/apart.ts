@@ -10,7 +10,7 @@ import { contentEnd, nodeAt, parentOf, type Doc } from './document';
 import type { JoinSide } from './host';
 import type { LaidBlock } from './layout';
 import type { Edit } from './leaf-splice';
-import { lineHead, lineRest } from './lines';
+import { lineRest, lineStart } from './lines';
 import { continuation } from './markers';
 
 /** A block the edit rewrote, with its bytes after the write; a kind it may have lost is read. */
@@ -86,7 +86,7 @@ export function openedApart(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
 	let top = leaf;
 	for (let up = parentOf(doc, top); up && top.path.at(-1) === 0; up = parentOf(doc, up)) top = up;
 	const index = top.path.at(-1)!;
-	const at = leaf.from - lineHead(doc.source, leaf.from).length;
+	const at = lineStart(doc.source, leaf.from);
 	// The leaf's line still stands, its head as it was, and the block it opens starts on it.
 	const stands = top.from >= at && source.slice(at, leaf.from) === doc.source.slice(at, leaf.from);
 	if (index === 0 || !stands || !isBlankText(lineRest(source, leaf.from))) return edit;

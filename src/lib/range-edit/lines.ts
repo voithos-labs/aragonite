@@ -7,6 +7,9 @@
 export const lineHead = (source: string, at: number) =>
 	source.slice(source.lastIndexOf('\n', at - 1) + 1, at);
 
+/** Where the line holding `at` starts. */
+export const lineStart = (source: string, at: number) => at - lineHead(source, at).length;
+
 /** The text from `at` to the end of its line, the line ending left out. */
 export const lineRest = (source: string, at: number) =>
 	source.slice(at, lineEnd(source, at)).replace(/\r$/, '');

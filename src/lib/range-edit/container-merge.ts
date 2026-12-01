@@ -14,7 +14,7 @@ import {
 	type Doc
 } from './document';
 import { continuation } from './markers';
-import { lineHead, lineRest } from './lines';
+import { lineHead, lineRest, lineStart } from './lines';
 
 /** What a container's type says two of it must share to merge, as `block` holds it. */
 const sharedOf = (doc: Doc, block: LaidBlock, key: string | undefined) =>
@@ -40,9 +40,7 @@ export function takerOf(doc: Doc, at: number, pasted: Doc, first: LaidBlock): La
 		factsOf(doc, c).lines !== 'first-line' ||
 		c !== around.at(-1) ||
 		c.lineAt!(at).from === c.lineAt!(c.from).from ||
-		!isBlankText(
-			lineRest(doc.source, doc.host.pastMarkers(doc.source, at - lineHead(doc.source, at).length))
-		);
+		!isBlankText(lineRest(doc.source, doc.host.pastMarkers(doc.source, lineStart(doc.source, at))));
 	// Each level merges by its own type's rule; an item is its list's, so it goes where the list went.
 	const merges = (c: LaidBlock, i: number) =>
 		i > 0 && factsOf(pasted, opening[i - 1]).lines === 'items'

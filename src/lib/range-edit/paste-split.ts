@@ -36,7 +36,7 @@ import {
 } from './list-numbers';
 import { continuation, markersOnly } from './markers';
 import { cutLeaf, spliced, type Cut, type Edit } from './leaf-splice';
-import { lineEnd, lineHead, lineRest } from './lines';
+import { lineEnd, lineHead, lineRest, lineStart } from './lines';
 
 /** The list item whose own block holds `[from, to)` in its text, with that block and its list;
  *  null elsewhere, and in literal text, where Enter adds a line. */
@@ -252,7 +252,7 @@ export function splitOut(
 	const above = block ? nodeAt(doc, block.path).raw : whole && nth > 0 ? half.join('') : null;
 	const apartAbove = (edit: Edit): Edit => {
 		if (above === null) return edit;
-		const line = first.from - lineHead(source, first.from).length;
+		const line = lineStart(source, first.from);
 		const upper = {
 			path,
 			index: block ? index - 1 : index,
@@ -522,8 +522,7 @@ function setApart(
 		if (!findWithin(read, under, doc.host.pastMarkers(out, under), starts))
 			out = parted(doc, out, under, edit.under, null);
 	}
-	const lineStart = place - lineHead(source, place).length;
-	const reach = above && edit.leads ? [...doc.layout.within(lineStart, place)] : [];
+	const reach = above && edit.leads ? [...doc.layout.within(lineStart(source, place), place)] : [];
 	// A title row is its container's own line, never a block to stay apart from.
 	const upper = reach.findLast((b) => child(b) && b.to <= place && !titleOwner(doc, b));
 	if (!upper) return { source: out, caret: edit.caret };
