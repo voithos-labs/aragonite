@@ -24,7 +24,7 @@ test.describe('decoration overlay: childless opaque container', () => {
 
 	test('a mark on the mermaid block paints one overlay inside its host', async ({ page }) => {
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-mermaid-mark',
 				provide: () => [{ type: 'mark', path: [1], start: 0, end: 5, class: 'e2e-mermaid' }]
 			});
@@ -39,16 +39,14 @@ test.describe('decoration overlay: childless opaque container', () => {
 
 	test('disposing the source unpaints the block-level mark', async ({ page }) => {
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-mermaid-dispose',
 				provide: () => [{ type: 'mark', path: [1], start: 0, end: 5, class: 'e2e-mermaid' }]
 			});
 		});
 		await expect(page.locator('.decoration-overlay.e2e-mermaid')).toHaveCount(1);
 
-		await page.evaluate(() =>
-			(window as any).__test.decorations.disposeSource('e2e-mermaid-dispose')
-		);
+		await page.evaluate(() => (window as any).__test.docPaint.drop('e2e-mermaid-dispose'));
 		await expect(page.locator('.decoration-overlay.e2e-mermaid')).toHaveCount(0);
 	});
 });

@@ -80,7 +80,6 @@
 	import { createDecorationEngine } from '../decorations/decoration-state.svelte';
 	import { createMarkActivation } from '../decorations/mark-activation';
 	import { paintedMarkRects, passPointerThrough } from '../decorations/mark-interactions';
-	import type { DecorationRegistry } from '../decorations/types';
 	import { createEditorRects } from '../editor-rects';
 	import { createEditorView } from '../editor-view';
 	import { observeResize } from '../windowing/observe-resize';
@@ -367,8 +366,7 @@
 	const placeholderPolicy = $derived(
 		placeholder === undefined ? null : { hint: placeholder, singleBlock }
 	);
-	// Bumped by every path that writes bytes. Inline widgets derive on it directly, and the
-	// decoration engine's `editEpoch` follows it a tick later.
+	// Bumped by every path that writes bytes; inline widgets derive on it directly.
 	const contentVersion = createContentVersion();
 	const starts = createKeptStarts(
 		() => doc,
@@ -519,15 +517,14 @@
 		return () => dispose();
 	});
 
-	// The one place `editEpoch` is bumped: off the content version, since a swap changes bytes with
-	// no `edit`; the tick keeps decoration sources off a half-applied tree.
+	// Off the content version, since a swap changes bytes with no `edit`; the tick keeps the find
+	// bar's rescan off a half-applied tree.
 	let notifiedVersion = contentVersion.read();
 	$effect(() => {
 		const version = contentVersion.read();
 		if (version === notifiedVersion) return; // the mount run announces nothing
 		notifiedVersion = version;
 		void tick().then(() => {
-			if (decorationEngine.sourceCount > 0) decorationEngine.notifyEdit();
 			searchState.documentChanged();
 		});
 	});
@@ -805,15 +802,12 @@
 
 	const decorationEngine = createDecorationEngine({
 		getDoc,
-		onSourceError: (source, error) =>
-			events.emit('error', { origin: 'decoration', error, context: { source } }),
 		onMarkError: (path, error) =>
 			events.emit('error', { origin: 'decoration', error, context: { path } }),
 		blockSources: () => blockSources,
 		landClick: (event) =>
 			passPointerThrough(event, () => placeCaretAtPoint(event.clientX, event.clientY))
 	});
-	const decorations: DecorationRegistry = { addSource: decorationEngine.addSource };
 	const documentRead = createDocumentRead({
 		getDoc,
 		measured: starts.read,
@@ -2040,7 +2034,6 @@
 		getGapCaret: () => selectionState.gapCaret,
 		getKeyFocus: (e) => keyClaims.readKeyFocus(e),
 		getDecorationEngine: () => decorationEngine,
-		getDecorations: () => decorations,
 		getHeightOracle: () => heightOracle,
 		getBlockIds: () => blockIds,
 		getMeasuredIds: () => heightOracle.measuredIds(),

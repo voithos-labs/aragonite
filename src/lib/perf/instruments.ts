@@ -104,7 +104,6 @@ export interface PerfSnapshot {
 	caretLookParses: number;
 	blockRenderPaths: string[];
 	mountedBlockCount: number;
-	decorationRuns: number;
 	/** One path per call of a paint source for a block: a keystroke should add the edited block's. */
 	paintCallPaths: string[];
 	/** One path per mark overlay measure that held a mark: what a keystroke re-measures. */
@@ -184,7 +183,6 @@ function emptySnapshot(): PerfSnapshot {
 		caretLookParses: 0,
 		blockRenderPaths: [],
 		mountedBlockCount: 0,
-		decorationRuns: 0,
 		paintCallPaths: [],
 		markMeasurePaths: [],
 		islandRebuilds: 0,
@@ -405,13 +403,6 @@ export function recordBlockRender(ms: number, path?: number[]): void {
 	counters.blockRenderCount++;
 	counters.blockRenderMsTotal += ms;
 	if (path) counters.blockRenderPaths.push(path.join(','));
-}
-
-// `notifyEdit` runs every source, so a typing pass records keystrokes × sources, the ceiling
-// that catches one block's change cascading into the rest.
-export function recordDecorationRun(): void {
-	if (!enabled) return;
-	counters.decorationRuns++;
 }
 
 export function recordPaintCall(path: readonly number[]): void {

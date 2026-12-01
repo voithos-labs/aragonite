@@ -35,9 +35,9 @@ async function addHoverSource(page: Page, name: string, marks: MarkSpec[]): Prom
 			w.__marks[name] = marks;
 			w.__setMarks = (source: string, next: MarkSpec[]) => {
 				w.__marks[source] = next;
-				w.__test.decorations.invalidateSource(source);
+				w.__test.docPaint.repaint(source);
 			};
-			w.__test.decorations.addSource({
+			w.__test.docPaint.add({
 				name,
 				provide: () =>
 					w.__marks[name].map((m: MarkSpec) => ({
@@ -331,7 +331,7 @@ test.describe('mark hover', () => {
 	}) => {
 		await editor.loadContent('hello world and more words\n');
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'mixed',
 				provide: () => [
 					...Array.from({ length: 200 }, (_, i) => ({
@@ -471,7 +471,7 @@ test.describe('mark hover', () => {
 		await page.evaluate(() => {
 			const w = window as any;
 			w.__test.startErrorCapture();
-			w.__test.decorations.addSource({
+			w.__test.docPaint.add({
 				name: 'boom',
 				provide: () => [
 					{
@@ -492,7 +492,7 @@ test.describe('mark hover', () => {
 		await moveTo(page, center(await textRunRect(page, 'hello', { path: [0] })));
 		await expect
 			.poll(() => page.evaluate(() => (window as any).__test.getCapturedErrors()))
-			.toContain('decoration');
+			.toContain('subscriber');
 
 		await editor.focusBlockEnd(0);
 		await editor.typeText('!');
@@ -532,7 +532,7 @@ test.describe('mark hover under host scrolling', () => {
 		`(() => {
 			const w = window;
 			w.__hovers = [];
-			${registry}.addSource({
+			${registry}.add({
 				name: 'host-scroll',
 				provide: () => [{
 					type: 'mark', path: ${JSON.stringify(path)}, start: 0, end: 9, class: 'hv-host',
@@ -553,7 +553,7 @@ test.describe('mark hover under host scrolling', () => {
 		page
 	}) => {
 		await gotoReady(page, '/test/page-scroll?blocks=40');
-		await page.evaluate(recordHovers('w.__test.decorations', [2]));
+		await page.evaluate(recordHovers('w.__test.docPaint', [2]));
 		await expect(page.locator('.decoration-overlay.hv-host')).toHaveCount(1);
 		const [word] = await page.evaluate(() =>
 			(window as any).__test.rects
@@ -575,7 +575,7 @@ test.describe('mark hover under host scrolling', () => {
 		await gotoReady(page, '/test/flow');
 		const scroller = page.getByTestId('scroller');
 		await scroller.evaluate((el) => (el.scrollTop = 1000));
-		await page.evaluate(recordHovers("w.__flow.decorations('a')", [3]));
+		await page.evaluate(recordHovers("w.__flow.docPaint('a')", [3]));
 		await expect(page.locator('.decoration-overlay.hv-host')).toHaveCount(1);
 		const [word] = await page.evaluate(() => (window as any).__flow.rangeRects('a', [3], 0, 9));
 		await hoverRect(page, word);

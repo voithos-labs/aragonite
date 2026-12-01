@@ -8,7 +8,7 @@ import SelectionOverlay from '#lib/components/overlays/SelectionOverlay.svelte';
 import type { BlockComponent } from '#lib/block-component.js';
 import { parse } from '#lib/core/parser.js';
 import { createDecorationEngine } from '#lib/decorations/decoration-state.svelte.js';
-import type { Decoration } from '#lib/decorations/types.js';
+import { fixturePaints } from '#lib/test/harness/fixture-paint.svelte.js';
 import { coverRange, rangeCoverage, type RangeCoverage } from '#lib/selection/range-coverage.js';
 import { editorMountContext } from '../harness/mount-context';
 import { settleEditor } from '../harness/settle';
@@ -51,21 +51,20 @@ async function painted(selector: string, left: string): Promise<string | undefin
 }
 
 describe('with animation frames held, a block overlay still paints a change', () => {
-	it('repaints a re-provided mark', async () => {
-		const engine = createDecorationEngine({ getDoc: () => doc });
+	it('repaints a mark its source moves', async () => {
+		const sources = fixturePaints();
+		const engine = createDecorationEngine({ getDoc: () => doc, blockSources: sources.read });
 		const { target, blockEl } = blockElement();
 		instance = mount(DecorationOverlay, {
 			target,
 			props: { node: doc.children[0], path: [0], blockRef: leaf, blockEl, isContainer: false },
 			context: editorMountContext({ services: { decorations: engine } })
 		});
-		let answer: Decoration[] = [{ type: 'mark', path: [0], start: 0, end: 5, class: 'm' }];
-		const handle = engine.addSource({ name: 'probe', provide: () => answer });
+		const probe = sources.add('probe', [{ type: 'mark', path: [0], start: 0, end: 5, class: 'm' }]);
 		flushSync();
 		expect(await painted('.decoration-overlay', '0px')).toBe('0px');
 
-		answer = [{ type: 'mark', path: [0], start: 6, end: 11, class: 'm' }];
-		handle.invalidate();
+		probe.set([{ type: 'mark', path: [0], start: 6, end: 11, class: 'm' }]);
 
 		expect(await painted('.decoration-overlay', '48px')).toBe('48px');
 	});

@@ -1,7 +1,7 @@
 /**
- * The commit scope in `commit-scope.ts` runs in production too, since it defers the
- * decorations' invalidation (G4.61): a DEV guard on its depth counter would run `invalidate()`
- * inside the commit in production. Only a source scan can see that, because `esm-env` resolves
+ * The commit scope in `commit-scope.ts` runs in every build (G4.61): the paint check reads it
+ * wherever dev checks run, a production build that turned them on included, so a DEV guard on its
+ * depth counter would read zero there. Only a source scan can see that, because `esm-env` resolves
  * DEV to true under vitest.
  */
 

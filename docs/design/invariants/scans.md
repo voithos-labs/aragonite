@@ -70,7 +70,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.58 | One commit-message rule, enforced at the hook and in CI | L |
 | G4.59 | The VR tag catalog and the tags cited in source are one set | L |
 | G4.60 | Every spread into a call's argument list declares what bounds its count | L |
-| G4.61 | The commit scope is set in production, not behind a build flag | L |
+| G4.61 | The commit scope is set in every build, not behind a build flag | L |
 | G4.62 | Code, grey, marker and faded-block text clear AA on the backgrounds under it | L |
 | G4.63 | The bundled plugins' own suites import only the published entry points | L |
 | G4.64 | The tree-ops layers import only downward | L |
@@ -239,7 +239,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.320 | A marked line shape's marker is read in the container reader | L |
 | G4.329 | Bytes are read into the tree by the byte splice, which closes the openers they write, or by an undo | L |
 | G4.330 | A key, clipboard or input handler that removes prevents the browser's default before it waits | L |
-| G4.335 | A plugin's paint and a decoration source are asked only by the engine that keeps their answers | L |
+| G4.335 | A plugin's paint and a block source are asked only by the engine that keeps their answers | L |
 | G4.338 | `edit` is emitted in one function, which first hands the link definitions what the write replaced | L |
 | G4.339 | A typed letter and the caret move after it read no whole list of blocks through the byte map | harness |
 | G4.340 | A position read after a write, or a byte splice, measures the blocks the write changed, not the document | harness |
@@ -390,7 +390,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.60 · Spread-into-call declarations.** Every spread into a call's arguments in shipped source is declared, by file and function, with what bounds its count, since a list past the engine's limit throws "Maximum call stack size exceeded". A `bounded` row names its ceiling (`MAX_UNDO`, the parser's nesting cap, the `spliceMany` chunk); a `gap` row, where the count follows the document, names a defect. A splice a paste can scale goes through `spliceMany`. Array-literal spread and rest parameters are out of scope. `lint/spread-call-census.test.ts`.
 
-**G4.61 · The production commit scope.** `src/lib/commit-scope.ts` imports no build flag and writes its depth counter at plain statement position. The scope defers the decoration engine's in-commit `invalidate()`, so a `DEV` guard on it would break production alone, and `esm-env` reads DEV as true under vitest, where no behavior test could see it. `lint/commit-scope-production.test.ts`.
+**G4.61 · The production commit scope.** `src/lib/commit-scope.ts` imports no build flag and writes its depth counter at plain statement position. The paint check (G1.23) reads it wherever dev checks run, a production build whose host turned them on included, so a `DEV` guard on it would read zero there, and `esm-env` reads DEV as true under vitest, where no behavior test could see it. `lint/commit-scope-production.test.ts`.
 
 **G4.62 · Text contrast.** Every `--code-tok-*` color, the grey text and done-or-inert tokens, each marker colour at `--syntax-marker-dim` and faded raw-block text clear WCAG AA (4.5:1) in both themes against `--color-surface`, the fence background and, for UI greys, `--color-bg`. It's computed from `editor-theme.css`, since the editor paints no background and axe would measure the host's. Code tokens are found by prefix and an unparseable value fails; the other families are named lists, so a new text token in one needs its own row in `lint/code-token-contrast.test.ts`.
 
@@ -727,7 +727,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.330 · A key or a cut removes before the browser edits the page.** The byte splice keeps the nodes of blocks its bytes leave alone, down to the leaf, and a kept block doesn't redraw, so it mustn't show text the browser typed. So every function taking a `KeyboardEvent`, `ClipboardEvent` or `InputEvent` that removes (the range replace, a block's delete, a cut's arm) calls `preventDefault()` before it waits, and one handing the event on doesn't wait first. A composition can't be prevented, so it isn't covered. `lint/removal-prevents-default.test.ts`.
 
-**G4.335 · The engine asks every paint.** A plugin's `paint` and `paintContainer` are called only in `decorations/plugin-paint.svelte.ts`, which keeps a block's answer while its bytes hold and calls it outside the reactive read, and a block source's `decorationsOf` and a whole-document source's `provide` only in `decorations/decoration-state.svelte.ts`. A route that asked one itself would paint every read and run plugin code inside a derived; it reads `paintOf`. `lint/file-rules.test.ts`.
+**G4.335 · The engine asks every paint.** A plugin's `paint` and `paintContainer` are called only in `decorations/plugin-paint.svelte.ts`, which keeps a block's answer while its bytes hold and calls it outside the reactive read, and a block source's `decorationsOf` only in `decorations/decoration-state.svelte.ts`. A route that asked one itself would paint every read and run plugin code inside a derived; it reads `paintOf`. `lint/file-rules.test.ts`.
 
 **G4.338 · One emit for `edit`.** `editor-actions/commit/emit-edit.ts :: emitEdit` takes the blocks the write replaced as a required argument and hands them to `refreshDefinitions` before it emits, so a route that emitted `edit` itself would leave the editor serving stale reference links. The writes G4.107 lists call it. `lint/edit-emitters.test.ts`.
 

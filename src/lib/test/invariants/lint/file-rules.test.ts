@@ -3385,13 +3385,12 @@ const PAINT_ENGINE = `${SOURCE_DIR.decorations}decoration-state.svelte.ts`;
 const PLUGIN_PAINT = `${SOURCE_DIR.decorations}plugin-paint.svelte.ts`;
 
 const PAINT_CALLERS: FileRule = {
-	id: 'G4.335 a paint or a decoration source is asked only by the engine that keeps its answer',
+	id: 'G4.335 a paint or a block source is asked only by the engine that keeps its answer',
 	population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
 	// The hover tracker's own `paint` records what an overlay drew; it asks no source.
-	matches: /(?<!markHover)\.(?:paint|paintContainer|provide|decorationsOf)\s*(?:\?\.\s*)?\(/,
+	matches: /(?<!markHover)\.(?:paint|paintContainer|decorationsOf)\s*(?:\?\.\s*)?\(/,
 	allowed: {
-		[PAINT_ENGINE]:
-			'runs a whole-document source after an edit, and asks each block source as a block reads its paint',
+		[PAINT_ENGINE]: 'asks each block source as a block reads its paint',
 		[PLUGIN_PAINT]:
 			"asks a plugin's `paint` or `paintContainer` for a block whose kept answer no longer holds",
 		'src/lib/testing/paint-check.ts':
@@ -3403,7 +3402,6 @@ const PAINT_CALLERS: FileRule = {
 	hits: [
 		at(`${SOURCE_DIR.overlays}x.ts`, 'const marks = contribution.paint?.(block) ?? [];'),
 		at(`${SOURCE_DIR.blocks}x.ts`, 'const classes = contribution.paintContainer(block);'),
-		at(`${SOURCE_DIR.search}x.ts`, 'const decs = source.provide(doc, { editEpoch });'),
 		at(`${SOURCE_DIR.blocks}x.ts`, 'const own = highlights.decorationsOf(node, path);')
 	],
 	misses: [

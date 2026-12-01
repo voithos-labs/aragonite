@@ -126,7 +126,7 @@ export interface EditorError {
 	origin: 'subscriber' | 'render' | 'commit' | 'command' | 'decoration' | 'clipboard' | 'link';
 	error: unknown;
 	/** Origin-specific: `path` for render, `op`+`path` for commit, `kind`+`command` (+`plugin`) for a
-	 *  command, `source` for decoration, `url` for link, the aimed-at start path for clipboard. */
+	 *  command, `path` for decoration, `url` for link, the aimed-at start path for clipboard. */
 	context?: {
 		path?: number[];
 		op?: OperationKind;

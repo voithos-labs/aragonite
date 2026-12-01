@@ -12,7 +12,6 @@ import {
 	markKeystrokeStart,
 	perfSnapshot,
 	recordBlockRender,
-	recordDecorationRun,
 	recordFormatCoverageRead,
 	recordInlineCompute,
 	recordHeightTableBuild,
@@ -90,7 +89,6 @@ const EMPTY: PerfSnapshot = {
 	caretLookParses: 0,
 	blockRenderPaths: [],
 	mountedBlockCount: 0,
-	decorationRuns: 0,
 	paintCallPaths: [],
 	markMeasurePaths: [],
 	islandRebuilds: 0,
@@ -110,7 +108,6 @@ function recordOneOfEach(): void {
 	recordScreenRead();
 	setUndoGauge(1000, 2);
 	recordBlockRender(2);
-	recordDecorationRun();
 	recordIslandRebuild();
 	recordIslandKeyScan();
 	recordDeleteWindow(8);
@@ -206,16 +203,13 @@ describe('perf instruments', () => {
 		expect(s.blockRenderMsTotal).toBeCloseTo(4);
 	});
 
-	it('accumulates decoration and widget counters while enabled', () => {
+	it('accumulates widget counters while enabled', () => {
 		enablePerfInstruments();
-		recordDecorationRun();
-		recordDecorationRun();
 		recordIslandRebuild();
 		recordIslandKeyScan();
 		recordIslandKeyScan();
 		recordIslandKeyScan();
 		const s = perfSnapshot();
-		expect(s.decorationRuns).toBe(2);
 		expect(s.islandRebuilds).toBe(1);
 		expect(s.islandKeyScans).toBe(3);
 	});

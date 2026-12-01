@@ -1,11 +1,10 @@
 import { test, expect } from '../../fixtures';
 import { type Page } from '@playwright/test';
 import { PluginsPage } from '../plugins/helpers';
-import { freezeInPageClock, PAST_OCCURRENCE_PAUSE_MS, watchEditEpochs } from '../../page-probes';
+import { freezeInPageClock, PAST_OCCURRENCE_PAUSE_MS } from '../../page-probes';
 
 /**
- * The edit epoch bumps once per keystroke (requirements/decorations/epoch-per-keystroke.md), read
- * off a probe source the bridge registers. The clock is frozen after setup, so the occurrence
+ * Marks follow the keystroke (requirements/decorations/epoch-per-keystroke.md). The clock is frozen after setup, so the occurrence
  * plugin's typing pause elapses only when the spec advances it: the marks step aside on the
  * keystroke and the advance is what brings them back.
  */
@@ -83,15 +82,5 @@ test.describe('decoration refresh per keystroke, not per typing batch', () => {
 
 		await page.clock.runFor(PAST_OCCURRENCE_PAUSE_MS);
 		await expect.poll(() => coverage(page)).toEqual({ aligned: 2, painted: 2, words: 2 });
-	});
-
-	test('a typed space bumps the edit epoch once, without the batch flushing', async ({ page }) => {
-		const epochs = await watchEditEpochs(page);
-		const before = await epochs();
-
-		await freezeInPageClock(page);
-		await page.keyboard.type(' ');
-
-		await expect.poll(epochs).toBe(before + 1);
 	});
 });

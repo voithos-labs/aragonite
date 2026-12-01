@@ -428,8 +428,6 @@ Three rules govern how tree state crosses into Svelte's reactivity. The types wo
    }
    ```
 
-   Don't confuse it with the decoration engine's `editEpoch`, which follows it one `tick()` later. The version is the reactive read a `$derived` subscribes to; the epoch is the plain number a decoration source's `provide` receives.
-
 3. **The render path computes inline content locally and reads no cache.** There's no `inlineContent` node field: prose blocks compute the inline tree from `node.raw` on each render, so a render effect's reactive read set is `node.raw` plus its closure inputs, nothing more. Non-render consumers (event handlers, exported methods, click-snap) read inline content through an accessor backed by an external, non-reactive WeakMap.
 
 ## Serialization

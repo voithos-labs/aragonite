@@ -1,6 +1,6 @@
 /**
- * Per-run indexes of a merged decoration set, built once when the set changes so each
- * overlay reads only its own bucket instead of scanning every decoration per render.
+ * Keys by block path, and the indexed decoration a block's readers render against. The find bar
+ * buckets its matches by path once a scan, so each block reads only its own.
  */
 
 import type { Decoration } from './types';
@@ -17,8 +17,7 @@ export function pathKey(path: readonly number[]): string {
 	return path.join(',');
 }
 
-/** Bucket `{ path }`-bearing items by block path, preserving flat order. Shared by
- *  decorations and search. */
+/** Bucket `{ path }`-bearing items by block path, preserving flat order. */
 export function groupByPathKey<T extends { path: readonly number[] }, E>(
 	items: readonly T[],
 	wrap: (item: T, index: number) => E
@@ -31,11 +30,4 @@ export function groupByPathKey<T extends { path: readonly number[] }, E>(
 		else buckets.set(key, [wrap(item, index)]);
 	});
 	return buckets;
-}
-
-/** Group decorations by owning leaf path, preserving each one's flat index. */
-export function groupDecorationsByPath(
-	decs: readonly Decoration[]
-): Map<string, IndexedDecoration[]> {
-	return groupByPathKey(decs, (dec, index) => ({ dec, index }));
 }

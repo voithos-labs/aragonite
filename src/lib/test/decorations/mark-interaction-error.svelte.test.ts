@@ -8,6 +8,7 @@ import DecorationOverlay from '#lib/components/overlays/DecorationOverlay.svelte
 import type { BlockComponent } from '#lib/block-component.js';
 import { parse } from '#lib/core/parser.js';
 import { createDecorationEngine } from '#lib/decorations/decoration-state.svelte.js';
+import { fixturePaints } from '#lib/test/harness/fixture-paint.svelte.js';
 import type { MarkDecoration, MarkInteractions } from '#lib/decorations/types.js';
 import { editorMountContext } from '../harness/mount-context';
 
@@ -48,11 +49,13 @@ async function mountOverlay(
 	};
 	const errors: { path: number[]; error: unknown }[] = [];
 	const doc = parse('one\n');
+	const sources = fixturePaints();
+	sources.add('probe', [mark]);
 	const engine = createDecorationEngine({
 		getDoc: () => doc,
-		onMarkError: (path, error) => errors.push({ path, error })
+		onMarkError: (path, error) => errors.push({ path, error }),
+		blockSources: sources.read
 	});
-	engine.addSource({ name: 'probe', provide: () => [mark] });
 
 	instance = mount(DecorationOverlay, {
 		target,

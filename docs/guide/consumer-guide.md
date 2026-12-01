@@ -605,7 +605,7 @@ editor.on('error', (err) => err);
 | `render` | `path` of the block |
 | `commit` | `op` and `path`; `op: 'input'` for a keystroke the editor rolled back, whose typed character it took off the screen too |
 | `command` | `kind` and `command`, when a built-in step a key runs threw; a plugin's command reports as `subscriber` |
-| `decoration` | `source` or `path`, from the editor's own highlight layer; a plugin's paint reports as `subscriber` instead |
+| `decoration` | `path`, from a mark of the editor's own; a plugin's paint reports as `subscriber` instead |
 | `clipboard` | `path` the paste was aimed at, when it was aimed at a range |
 | `link` | `url` the editor refused |
 | `subscriber` | nothing when one of your own handlers threw; `plugin` when a plugin's `setup`, paint, command, menu or listener threw |

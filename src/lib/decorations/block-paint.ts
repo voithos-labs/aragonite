@@ -24,7 +24,7 @@ export interface PaintParts {
 
 export const NO_PAINT: PaintParts = Object.freeze({ marks: [], islands: [], blocks: [] });
 
-/** Paint asked for one block at a time, which the engine lays after the whole-document input. */
+/** Paint asked for one block at a time: the find bar's highlights, or a plugin's `paint`. */
 export interface BlockSource {
 	/** Names the source in a hover's identity. */
 	readonly name: string;
@@ -44,12 +44,6 @@ export function splitBucket(decs: readonly Decoration[]): PaintParts {
 	});
 	islands.sort((a, b) => islandPosition(a.dec) - islandPosition(b.dec));
 	return { marks, islands, blocks };
-}
-
-/** `base` with `decs` laid after it, split as one list would be. */
-export function withDecorations(base: PaintParts, decs: readonly Decoration[]): PaintParts {
-	const islands = [...base.islands].sort((a, b) => a.index - b.index).map((i) => i.dec);
-	return splitBucket([...base.marks.map((m) => m.dec), ...islands, ...base.blocks, ...decs]);
 }
 
 /** `next`, with each part equal to `held`'s replaced by `held`'s own array, and `held` itself when

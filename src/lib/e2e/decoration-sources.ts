@@ -1,12 +1,12 @@
-// Decoration sources an e2e spec installs through `window.__test.decorations`.
+// Paint an e2e spec lists through `window.__test.docPaint`, by block path and offset.
 import type { Page } from '@playwright/test';
 
 /** A replace decoration over `[start, end)` of the block at `path`, at a fixed offset whatever the
- *  block's marker shape, declined once the block lacks the bytes, since a source is a pure function. */
+ *  block's marker shape, declined once the block lacks the bytes. */
 export async function addReplaceIsland(page: Page, path: number[], start: number, end: number) {
 	await page.evaluate(
 		({ path, start, end }) => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-replace-island',
 				provide: (doc: any) => {
 					let node: any = doc;
@@ -25,7 +25,7 @@ export async function addReplaceIsland(page: Page, path: number[], start: number
 export async function addWidgetIsland(page: Page, path: number[], offset: number) {
 	await page.evaluate(
 		({ path, offset }) => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-widget-island',
 				provide: (doc: any) => {
 					let node: any = doc;

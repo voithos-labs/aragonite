@@ -95,7 +95,7 @@ const ROWS: ReflowRow[] = [
 		arrange: async (page, editor) => {
 			await editor.loadLargeFixture('many-small-blocks', FIXTURE_BYTES);
 			await page.evaluate(() => {
-				(window as any).__test.decorations.addSource({
+				(window as any).__test.docPaint.add({
 					name: 'every-block',
 					provide: (doc: { children: unknown[] }) =>
 						doc.children.map((_, i) => ({ type: 'mark', path: [i], start: 0, end: 3, class: 'm' }))

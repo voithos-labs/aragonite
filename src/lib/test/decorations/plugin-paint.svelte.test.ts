@@ -10,6 +10,7 @@ import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import type { DecorationEngine } from '#lib/decorations/decoration-state.svelte.js';
 import type { MarkDecoration, WidgetDecoration } from '#lib/decorations/types.js';
 import { appendView } from '#lib/test/harness/views.js';
+import { isCommitInProgress } from '#lib/commit-scope.js';
 import { takeDevWarns } from '../support/warn-gate';
 import {
 	destroyMountedEditors,
@@ -285,6 +286,52 @@ describe('when paint fails', () => {
 		await m.settle();
 		expect(marksAt(m, [1])).toBe(before);
 		expect(errors.map((e) => [e.plugin, e.doing])).toEqual([['painter', 'paint']]);
+	});
+});
+
+// Miss-analysis: the three guards below were rows of the whole-document sources only, never of the
+// paint route that replaced them.
+describe('what paint never sees', () => {
+	it('is asked after a commit an `edit` listener repaints from, never inside it', async () => {
+		const seen: { inCommit: boolean; text: string }[] = [];
+		const { editor, m } = await painted('one\n', (block) => {
+			seen.push({ inCommit: isCommitInProgress(), text: block.text });
+			return firstWord(block);
+		});
+		editor.on('edit', () => editor.repaint());
+		seen.length = 0;
+		await editor.edit().replace({ from: 0, to: 3 }, 'two').commit();
+		await m.settle();
+		expect(seen).toEqual([{ inCommit: false, text: 'two\n' }]);
+	});
+
+	it.each([
+		{
+			shape: 'a widget on a code block',
+			source: '```\ncode\n```\n',
+			paint: (block: Block): Paint[] => [{ type: 'widget', at: block.byteAt(4), view }],
+			warns: "plugin 'painter' paints a widget on a fencedCode, which draws no inline widgets"
+		},
+		{
+			shape: "a replace over a setext heading's underline",
+			source: 'head\n====\n',
+			paint: (): Paint[] => [{ type: 'replace', from: 0, to: 7, class: 'x' }],
+			warns: "plugin 'painter' paints a replace past its block's content"
+		},
+		{
+			shape: 'a replace in a table cell',
+			source: '| a | b |\n| - | - |\n| one | two |\n',
+			paint: (block: Block): Paint[] =>
+				block.text.startsWith('one')
+					? [{ type: 'replace', from: block.from, to: block.from + 3, class: 'x' }]
+					: [],
+			warns: null
+		}
+	])('warns once where $shape can never render', async ({ source, paint, warns }) => {
+		const { editor, m } = await painted(source, paint);
+		editor.repaint();
+		await m.settle();
+		expect(takeDevWarns().map((w) => w.message)).toEqual(warns ? [`${warns}; it's left out`] : []);
 	});
 });
 

@@ -10,7 +10,6 @@ import type { HeightOracle } from '../../windowing/height-estimator';
 import type { ListTree } from '../../windowing/list-tree';
 import type { OperationsLog } from '../../debug/operations-log';
 import type { DecorationEngine } from '../../decorations/decoration-state.svelte';
-import type { DecorationRegistry } from '../../decorations/types';
 import type { RefSlots } from '../../block-lists/child-refs';
 import type { GapCaretPosition } from '../../selection/gap-caret';
 import type { KeyFocus } from './key-claims';
@@ -43,11 +42,9 @@ export interface EditorTestSurface {
 	/** Where `claimsChord` reads a keystroke as landing, for the rows that hold it to where the
 	 *  handler that takes the key stands. */
 	getKeyFocus(e: KeyboardEvent): KeyFocus;
-	/** The decoration engine, not the `addSource`-only registry: its per-path buckets are the
-	 *  only place a stale bucket shows, since jsdom measures every range at zero width. */
+	/** The paint engine: its per-block paint is the only place a stale paint shows, since jsdom
+	 *  measures every range at zero width. */
 	getDecorationEngine(): DecorationEngine;
-	/** The decoration registry, which no host method reaches. */
-	getDecorations(): DecorationRegistry;
 	/** Root-constructed and handed down through context, so its lifetime against a document
 	 *  swap cannot be checked headlessly. */
 	getHeightOracle(): HeightOracle;

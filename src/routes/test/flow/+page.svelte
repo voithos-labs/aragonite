@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { EditorSelection } from '#lib/selection/primitives.js';
+	import { createDocPaints } from '../editor/doc-paints';
 	import { Editor } from '#lib/svelte.js';
 	import { nodeAt } from '#lib/tree-operations/node-primitives.js';
 	import { trackParityDocument } from '../../parity-documents.svelte';
@@ -51,6 +52,9 @@
 	// to one editor, which cannot describe a route holding several.
 	$effect(() => {
 		if (!ids.every((id) => editors[id])) return;
+		const docPaints = Object.fromEntries(
+			ids.map((id) => [id, createDocPaints(editors[id]!)] as const)
+		);
 		(window as unknown as { __flow?: unknown }).__flow = {
 			getSource: (id: string) => editors[id]?.doc.text ?? null,
 			blockCount: (id: string) => editors[id]?.__test.getDocument().children.length ?? null,
@@ -70,8 +74,8 @@
 				const r = editors[id]?.__test.getEditorRects().blockRect(path);
 				return r ? { top: r.top, bottom: r.bottom } : null;
 			},
-			// A spec registers decoration sources on one entry, the way a host does.
-			decorations: (id: string) => editors[id]?.__test.getDecorations(),
+			// A spec paints over one entry's document, each through its own plugin.
+			docPaint: (id: string) => docPaints[id],
 			rangeRects: (id: string, path: number[], start: number, end: number) =>
 				(editors[id]?.__test.getEditorRects().rangeRects(path, start, end) ?? []).map((r) => ({
 					left: r.left,

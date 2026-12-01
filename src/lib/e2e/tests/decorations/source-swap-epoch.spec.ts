@@ -1,12 +1,12 @@
 import { test, expect } from '../../fixtures';
 import { type Page } from '@playwright/test';
 import { PluginsPage } from '../plugins/helpers';
-import { watchEditEpochs } from '../../page-probes';
+import { watchPaintAsks } from '../../page-probes';
 
 /**
  * Decorations across a whole-document `source` swap (requirements/decorations/source-swap-epoch.md):
- * the swap bumps the edit epoch a probe source reads, and the occurrence marks paint in the new
- * document's blocks.
+ * the swap asks a probe paint about the new document, and the occurrence marks paint in its
+ * blocks.
  */
 
 const OCCURRENCE = '.decoration-overlay.hl-occurrence';
@@ -24,8 +24,9 @@ test.describe('highlight-occurrences across a source-prop swap', () => {
 	});
 
 	test('marks clear on the swap and re-paint in the new document’s blocks', async ({ page }) => {
-		const epochs = await watchEditEpochs(page);
-		const before = await epochs();
+		const asks = await watchPaintAsks(page);
+		await expect.poll(asks).toBeGreaterThan(0);
+		const before = await asks();
 		await editor.loadContent('nothing here at all\n\nalpha alpha alpha\n');
 		// The reset drops the selection, so the source has no word under the caret to paint.
 		await expect(page.locator(OCCURRENCE)).toHaveCount(0);
@@ -33,7 +34,7 @@ test.describe('highlight-occurrences across a source-prop swap', () => {
 		await editor.clickBlockAtPath([1], 0);
 		await expect(blockOccurrences(page, [1])).toHaveCount(3);
 		await expect(blockOccurrences(page, [0])).toHaveCount(0);
-		expect(await epochs()).toBeGreaterThan(before);
+		expect(await asks()).toBeGreaterThan(before);
 	});
 
 	// A word the previous document never held: an index that was not rebuilt has no

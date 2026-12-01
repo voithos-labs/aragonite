@@ -374,7 +374,7 @@ A plugin command's throw, or its rejected promise, is reported under the plugin'
 
 ### Decorations
 
-The view-only annotation layer, for everything that owns no syntax: spellcheck, ghost text, inline comments, badges, occurrence highlights. A decoration never enters the CST. A plugin value paints through its `paint`, below; the editor's own search highlights come from an internal source of the same engine, which re-runs each source once per document edit.
+The view-only annotation layer, for everything that owns no syntax: spellcheck, ghost text, inline comments, badges, occurrence highlights. A decoration never enters the CST. A plugin value paints through its `paint`, below; the find bar's highlights are the editor's own source, asked a block at a time like a plugin's.
 
 Four decoration types:
 
@@ -387,9 +387,9 @@ The union grows by addition: a new decoration type is a new member, a new capabi
 
 Widget and replace decorations are atomic inline widgets (spans the caret can't enter), with defined caret, arrow, and destructive-key behavior (see the closure matrix). **Widget identity is untracked by render keys**: two specs at the same position with the same class are treated as equal, so a plugin varies `class` to force a re-render. They render on prose leaves and inside table cells; code blocks and thematic breaks apply none.
 
-Cost contract: an idle source's per-edit re-run is O(sources), never per-block, and a block with no widget or replace decorations keeps its render key unchanged. The perf suite pins both.
+Cost contract: a block with no widget or replace decorations keeps its render key unchanged; the perf suite pins it.
 
-A plugin value paints a block at a time instead, through `Contribution.paint(block)` for a block of text and `paintContainer(block)`, which hands back block classes only, for a block holding blocks. The editor asks it only for a block it renders and keeps the answer while that block's bytes hold, so an edit asks the edited block again, the blocks around it only through `paintContainer`, and nothing else (G2.19). Its positions are document bytes, stored in the block's own offsets, so an edit above a block moves its paint without asking. When something other than the bytes changes the answer, the plugin calls `editor.repaint(blocks?)`, or declares `paintDepends` when that something is the rest of the document (Block views, above). Every overlay, widget slot and block class reads either kind through one per-block read, `src/lib/decorations/decoration-state.svelte.ts` :: `paintOf`, whole-document sources first.
+A plugin value paints a block at a time, through `Contribution.paint(block)` for a block of text and `paintContainer(block)`, which hands back block classes only, for a block holding blocks. The editor asks it only for a block it renders and keeps the answer while that block's bytes hold, so an edit asks the edited block again, the blocks around it only through `paintContainer`, and nothing else (G2.19). Its positions are document bytes, stored in the block's own offsets, so an edit above a block moves its paint without asking. When something other than the bytes changes the answer, the plugin calls `editor.repaint(blocks?)`, or declares `paintDepends` when that something is the rest of the document (Block views, above). Every overlay, widget slot and block class reads either kind through one per-block read, `src/lib/decorations/decoration-state.svelte.ts` :: `paintOf`, the find bar's highlights first.
 
 A mark's hover has one lifecycle the editor owns, `src/lib/decorations/mark-hover.ts` :: `createMarkHover`, and what it promises a plugin is the guide's to say ([Interactive marks](../guide/plugin-guide/decorations.md#interactive-marks-click-hover-and-the-keyboard)). Where marks overlap, one precedence rule, `src/lib/decorations/mark-interactions.ts` :: `comparePrecedence`, picks the mark for the pointer and the keyboard alike.
 

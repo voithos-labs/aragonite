@@ -1,23 +1,20 @@
-# Feature: the decoration edit epoch follows the keystroke, not the typing batch
+# Feature: paint follows the keystroke, not the typing batch
 
-A decoration source runs on every document change. The edit epoch (the counter bumped once
-per document change) follows the content version, which every keystroke moves, not the undo
-batch, which groups a burst of typing into one entry. An epoch that waited for the burst to
-end would leave every source serving the previous document's decorations, and the overlays
-would measure those stale offsets, so marks visibly drag behind the text the user just moved.
+A block asks for its paint again once its bytes change, and every keystroke changes them, not
+the undo batch, which groups a burst of typing into one entry. Paint that waited for the burst
+to end would serve the previous bytes' marks, and the overlays would measure those stale
+offsets, so marks visibly drag behind the text the user just moved.
 
 The occurrence highlight steps aside on purpose: its marks hide on the keystroke and come back
-once typing pauses, so the epoch is read off a probe source of its own instead.
+once typing pauses, on the words where they now sit.
 
-Scenarios run on `/test/plugins?seed=hloccur-memo`; the epoch row registers a decoration
-source through `window.__test.decorations` that records each epoch it's handed. Block [0] is the paragraph
+Scenarios run on `/test/plugins?seed=hloccur-memo`. Block [0] is the paragraph
 `alpha beta alpha`, so a caret on the first `alpha` paints two overlays in it.
 
 Playwright's fake clock is installed and paused once the caret is placed, so no timer in the
 page fires until the scenario advances it, while the runner's own retries keep their real
 clock. That is what makes both halves deterministic instead of a race against the typing
-pause: the per-keystroke epoch arrives within a microtask (an effect plus a `tick()`),
-while the marks coming back needs the wall-clock pause that a frozen page only gets when the
+pause: the marks coming back needs the wall-clock pause that a frozen page only gets when the
 spec hands it over.
 
 Miss-analysis: every decoration spec awaited its assertion through Playwright's default
@@ -34,9 +31,6 @@ overlay's own offset mapping, so an overlay drawn off its word matched its own r
 - advancing the frozen clock past the typing pause paints the overlays back onto the words they mark: every overlay's left and right edge
   sits within a pixel of the word's painted text, measured off the text node itself rather
   than through the offset mapping the overlay paints with, and no extra overlay is painted
-- the same keystroke hands a decoration source exactly one new epoch while the clock is
-  frozen, so the epoch reached the source without waiting for the typing pause or the undo
-  batch
 
 ## Edge cases
 

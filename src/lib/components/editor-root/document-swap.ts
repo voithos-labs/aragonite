@@ -85,7 +85,7 @@ export interface DocumentSwap {
 	load(source: string): void;
 	/** Reads the same bytes again under a changed grammar, keeping the undo history. */
 	reparse(): void;
-	/** Counts whole-document replacements, which `editEpoch` cannot tell from a keystroke. */
+	/** Counts whole-document replacements, which the content version can't tell from a keystroke. */
 	generation(): number;
 }
 

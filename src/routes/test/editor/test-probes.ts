@@ -19,7 +19,7 @@ import type { CstNode, Document, PluginBlockKind } from '#lib/core/nodes.js';
 import type { Block } from '#lib/schema/doc-view.js';
 import type { GapCaretPosition } from '#lib/selection/gap-caret.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
-import type { DecorationSource, DecorationSourceHandle } from '#lib/decorations/types.js';
+import { createDocPaints } from './doc-paints';
 import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
 import {
 	augmentBuiltin,
@@ -401,7 +401,6 @@ function byteAtPoint(
 }
 // Handles kept by source name so a spec can dispose or invalidate a source it registered:
 // the handle holds functions and cannot cross page.evaluate.
-const decorationHandles = new Map<string, DecorationSourceHandle>();
 
 // Installs the e2e probes on `window.__test`. What they do must stay exactly as it is:
 // the e2e suite drives the editor through them.
@@ -677,19 +676,8 @@ export function installTestProbes({
 				probeEditor().repaint(at?.flatMap((byte) => probeEditor().blockAt(byte) ?? [])),
 			blockAt: (at: number) => probeEditor().blockAt(at)
 		},
-		// ── Decoration source probe (register sources without a plugin) ────
-		decorations: {
-			addSource: (source: DecorationSource): void => {
-				decorationHandles.set(source.name, editor.__test.getDecorations().addSource(source));
-			},
-			disposeSource: (name: string): void => {
-				decorationHandles.get(name)?.dispose();
-				decorationHandles.delete(name);
-			},
-			invalidateSource: (name: string): void => {
-				decorationHandles.get(name)?.invalidate();
-			}
-		},
+		// ── Paint over the whole document, by block path, listed after the route's plugins ────
+		docPaint: createDocPaints(editor, () => plugins),
 		// ── Rect probe: geometry by block path, for specs that scroll or measure ──
 		// DOMRects don't survive page.evaluate as class instances, so each spec extracts
 		// the numeric fields it needs inside its own evaluate.

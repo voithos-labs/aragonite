@@ -32,7 +32,7 @@ These checks run in three kinds of place:
 | G1.20 | An unshared chain is as deep as the path it was asked for | A |
 | G1.21 | A column edit's row scopes are the owned table's own children | A |
 | G1.22 | Every index on an unshare path addresses a live child | A |
-| G1.23 | Decoration sources never run mid-commit | A |
+| G1.23 | No block reads its paint mid-commit | A |
 | G1.24 | _Retired_: kinds declare no per-system answers; the kind kit runs every cell their facts make apply | none |
 | G1.25 | Widget-pool acquires happen only inside an open render pass | A·N |
 | G1.26 | A fold implies an active reveal, and an open reveal blocks command mutation | A·N |
@@ -196,7 +196,7 @@ These checks run in three kinds of place:
 
 **G1.22 · Unshare path in range.** Every index on an unshare path addresses a live child; an out-of-range index silently truncates the chain. Inline closure, watcher-netted. In `tree-operations/unshare.ts :: ensureUnsharedPath`.
 
-**G1.23 · No decoration sources mid-commit.** A decoration source running mid-commit would read a half-written tree, so `notifyEdit` and `runAll` assert no commit is open, and a source handle's `invalidate()` waits until the last one ends. The commit helper opens and closes the scope in `src/lib/commit-scope.ts`. Inline closure, watcher-netted. In `decorations/decoration-state.svelte.ts`.
+**G1.23 · No paint read mid-commit** (`paint-in-commit`). Paint read mid-commit would see a half-written tree, so `paintOf` asserts no commit is open; a plugin's `editor.repaint()` from an `edit` listener only marks its blocks, and they ask once the commit is done. The commit helper opens and closes the scope in `src/lib/commit-scope.ts`. Inline closure, watcher-netted. In `decorations/decoration-state.svelte.ts` · `decoration-state.svelte.test.ts`, `plugin-paint.svelte.test.ts`.
 
 **G1.24 · Retired.** The per-system answers it checked are gone from the descriptor. The kind kit (`testing/kind-conformance.ts`) runs every cell a kind's descriptor and fixture make apply, and fails a sample that doesn't open with its kind.
 
@@ -374,7 +374,7 @@ These checks run in three kinds of place:
 
 **G1.201 · A container's window reads back first** (`container-window-reads-back`). Before a byte splice reads a run of a list's, quote's or table's children again with the change made, it reads their old bytes the same way, and those must come out as the children the container held. When they don't, the child spans were stale or the container's own reading disagrees with the document's, so dev warns and the splice takes the top-level window. Inline in `tree-operations/container-window.ts :: containerWindow` · `container-window.property.test.ts`.
 
-**G1.203 · Paint lands where it's addressed, or not at all** (a dev warning). A plugin's paint is stored in its block's own offsets, so a position outside the block's text (another block, a quote's marker), a mark, widget or replace on a block with children, and an inline widget outside prose or past the content are left out, one warning per plugin and problem. The whole-document input warns through the same predicate. `inlineWidgetMiss`, `paintsOnlyClasses` (`decorations/paint-lands.ts`) · `plugin-paint.svelte.ts :: placed` · `plugin-paint.svelte.test.ts`, `island-verdicts.svelte.test.ts`.
+**G1.203 · Paint lands where it's addressed, or not at all** (a dev warning). A plugin's paint is stored in its block's own offsets, so a position outside the block's text (another block, a quote's marker), a mark, widget or replace on a block with children, and an inline widget outside prose or past the content are left out, one warning per plugin and problem. `inlineWidgetMiss`, `paintsOnlyClasses` (`decorations/paint-lands.ts`) · `plugin-paint.svelte.ts :: placed` · `plugin-paint.svelte.test.ts`, `paint-lands.test.ts`.
 
 **G1.205 · A painted mark measures where its bytes are.** A paint's `from`..`to` is stored as offsets into its block's text, the last byte through `offsetAt(to - 1)` (in a quote the byte past a line's end is the next line's marker), and a handler's `MarkAt.range` maps back the same way. In a paragraph, a quote's second line and a cell the overlay covers the painted word and the handlers get its bytes; adding `block.from` reds the quote rows. `rangeIn`, `rangeOf` (`plugin-paint.svelte.ts`) · `paint.spec.ts`, `plugin-paint.svelte.test.ts`.
 

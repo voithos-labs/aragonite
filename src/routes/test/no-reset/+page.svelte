@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { type PluginView } from '#lib';
-	import type { Decoration, DecorationSource } from '#lib/decorations/types.js';
 	import { definePlugin, menu, type CaretMenu, type MenuRow } from '#lib/plugin.js';
 	import { Editor, svelteView } from '#lib/svelte.js';
 	import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
@@ -32,22 +30,27 @@
 		return button;
 	};
 	const hostView =
-		(label: string): PluginView<{ decoration: Decoration }> =>
+		(label: string): PluginView<unknown> =>
 		(target) => {
 			target.append(hostButton(label)());
 			return {};
 		};
 
-	const hostDecorations: DecorationSource = {
+	// A widget and a badge on the first block, each drawing a host button.
+	const hostWidgets = definePlugin({
 		name: 'host-widgets',
-		provide: (doc) =>
-			doc.children.length === 0
-				? []
-				: [
-						{ type: 'widget', path: [0], offset: 0, widget: { view: hostView('widget') } },
-						{ type: 'block', path: [0], badge: { view: hostView('badge') } }
-					]
-	};
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			paint: (block) =>
+				block.index === 0 && !block.parent
+					? [
+							{ type: 'widget', at: block.from, view: hostView('widget') },
+							{ type: 'block', badge: hostView('badge') }
+						]
+					: []
+		})
+	});
 
 	// Each menu is its plugin's first, so the list carries the plugin's name.
 	const hostMenu = (name: string, trigger: string, view: CaretMenu<MenuRow>['view']) =>
@@ -84,14 +87,6 @@
 			setPresentationMode: () => {}
 		});
 	});
-
-	$effect(() => {
-		const instance = editor;
-		if (!instance || !data.hostContent) return;
-		// Untracked: adding a source reads the state it then writes.
-		const handles = untrack(() => [instance.__test.getDecorations().addSource(hostDecorations)]);
-		return () => handles.forEach((handle) => handle.dispose());
-	});
 </script>
 
 {#snippet hostHeader()}
@@ -120,7 +115,7 @@
 			{keybindings}
 			blockDragHandles
 			header={data.hostContent ? hostHeader : undefined}
-			plugins={data.hostContent ? hostMenus : undefined}
+			plugins={data.hostContent ? [...hostMenus, hostWidgets] : undefined}
 			searchBarAnchor={findBarSlot}
 		/>
 	</div>

@@ -64,21 +64,18 @@ export async function freezeInPageClock(page: Page): Promise<void> {
 /** Advance a frozen clock by this to elapse the occurrence plugin's typing pause, with a margin. */
 export const PAST_OCCURRENCE_PAUSE_MS = TYPING_PAUSE_MS + 50;
 
-/** Registers a decoration source through the bridge that records each edit epoch it's handed,
- *  and returns how many it has seen so far. */
-export async function watchEditEpochs(page: Page): Promise<() => Promise<number>> {
+/** Lists a paint through the bridge that counts each time a block asks for it, and returns how
+ *  many asks it has seen so far. */
+export async function watchPaintAsks(page: Page): Promise<() => Promise<number>> {
 	await page.evaluate(() => {
-		const host = window as unknown as { __epochs: number[]; __test: any };
-		host.__epochs = [];
-		host.__test.decorations.addSource({
-			name: 'epoch-probe',
-			provide: (_doc: unknown, ctx: { editEpoch: number }) => {
-				if (host.__epochs.at(-1) !== ctx.editEpoch) host.__epochs.push(ctx.editEpoch);
-				return [];
-			}
+		const host = window as unknown as { __asks: number; __test: any };
+		host.__asks = 0;
+		host.__test.docPaint.add({
+			name: 'ask-probe',
+			provide: () => (host.__asks++, [])
 		});
 	});
-	return () => page.evaluate(() => (window as unknown as { __epochs: number[] }).__epochs.length);
+	return () => page.evaluate(() => (window as unknown as { __asks: number }).__asks);
 }
 
 // Whether the top-level block at `index` has a mounted host: false once windowing unmounts it.
