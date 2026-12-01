@@ -1040,6 +1040,8 @@ An override's `kind` scope takes a plugin kind too: hand it the plugin's block t
 
 **`Backspace` and `Delete` speak for every delete at a block's edge.** A word or line delete (`Ctrl+Backspace`, `Option+Backspace`, `Cmd+Backspace` and their `Delete` twins) or a phone keyboard's delete that lands at a block's start runs whatever plain `Backspace` is bound to there, and at its end whatever `Delete` is. So disabling `Backspace` stops all of them merging, and rebinding it rebinds all of them. In a table cell the chords move to the next cell over, like the plain keys do.
 
+**`Mod+B`, `Mod+I` and `Mod+U` speak for the browser's own bold, italic and underline.** A script's `document.execCommand('bold')` over a selection runs whatever `Mod+B` is bound to, so disabling `Mod+B` stops that too. The browser's other formatting (a colour, a list, a link) leaves the text alone.
+
 Scoping by kind is what makes the shared structural chords reachable, since a chord like `Tab` is bound separately on every kind that wants it. The first entry above frees `Tab` inside list items (for focus traversal in a form-embedded editor, say) and leaves `Tab` alone in code blocks and prose.
 
 **Scope table chords to `tableCell`, not `table`.** Inside a table the cell holds the caret, so the cell's kind is what resolves a chord: `{ kind: 'tableCell', chord: 'Mod+Enter', command: null }` frees the insert-row chord, while the same entry scoped to `table` resolves against a block that never gets a keystroke and silently does nothing.

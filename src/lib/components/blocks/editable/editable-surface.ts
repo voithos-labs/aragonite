@@ -866,10 +866,10 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 			}
 		}
 		// A drop the tracker found at this input already committed what it shows.
-		if (!deps.composition.endedBy(e)) commitDomRead(false);
+		if (!deps.composition.endedBy(e)) commitDomRead(false, e);
 	}
 
-	function commitDomRead(fromComposition: boolean): void {
+	function commitDomRead(fromComposition: boolean, input?: Event): void {
 		// Held before `noteTyping` resets the caret's side, which places the insertion.
 		const held = fromComposition ? heldForComposition : holdInsertion();
 		if (fromComposition) heldForComposition = null;
@@ -881,11 +881,18 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		const el = deps.getEl();
 		if (composing() || !el) return unwritten();
 		const read = deps.readBack(deps.backend.getRaw() ?? 0);
-		const { text, caret: savedOffset } = keepLineEndingPairs(
-			trimTrailingLineEnding(deps.getNode().raw),
-			read.text,
-			read.caret
-		);
+		const display = trimTrailingLineEnding(deps.getNode().raw);
+		const { text, caret: savedOffset } = keepLineEndingPairs(display, read.text, read.caret);
+		// A script's formatting, colour or list changes no text: the tree repaints it away, the range
+		// stays, and a format no `beforeinput` announced runs its chord there.
+		const kept = !fromComposition && text === display ? deps.backend.getRawSelection() : null;
+		if (kept) {
+			unwritten();
+			repaintFromTree();
+			setSelection(kept.start, kept.end);
+			if (input instanceof InputEvent) runFormatChord(readInput(input));
+			return;
+		}
 		// A block that draws its delimiters keeps the reading verbatim, and so does a run composed
 		// where a record waits, which is that record's insertion.
 		const rewritten = fromComposition

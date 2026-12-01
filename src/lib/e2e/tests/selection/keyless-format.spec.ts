@@ -28,11 +28,7 @@ for (const mode of ['source', 'live'] as const) {
 	test.describe(`a format input no key sent: ${mode}`, () => {
 		let editor: EditorPage;
 
-		test.beforeEach(async ({ page, browserName }) => {
-			test.skip(
-				browserName !== 'webkit',
-				'only WebKit announces a script’s format as a beforeinput'
-			);
+		test.beforeEach(async ({ page }) => {
 			editor = new EditorPage(page);
 			await editor.goto(`?presentationMode=${mode}`);
 		});
@@ -138,6 +134,30 @@ for (const mode of ['source', 'live'] as const) {
 			await editor.bridge.waitForSourceEquals('hello world\n\nsecond linex\n', 3000);
 			await editor.undo();
 			await editor.bridge.waitForSourceEquals(DOC, 3000);
+		});
+
+		for (const [command, value] of [
+			['foreColor', '#ff0000'],
+			['insertUnorderedList', undefined],
+			['createLink', 'http://x.y'],
+			['removeFormat', undefined]
+		] as const) {
+			test(`a script's ${command} writes nothing and keeps the selection`, async ({ page }) => {
+				await selectHello();
+				await script(page, command, value);
+				await editor.waitForRenderFlush();
+				expect(await editor.bridge.getSource()).toBe(DOC);
+				expect(await selected(page)).toBe('hello');
+				expect(await browserElements(page)).toEqual([]);
+			});
+		}
+
+		test("Ctrl+U, then a script's bold, bolds the word", async ({ page }) => {
+			await selectHello();
+			await page.keyboard.press('ControlOrMeta+u');
+			await editor.waitForRenderFlush();
+			await script(page, 'bold');
+			await editor.bridge.waitForSourceContains('**hello** world');
 		});
 	});
 }
