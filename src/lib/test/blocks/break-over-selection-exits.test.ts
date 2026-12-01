@@ -32,7 +32,7 @@ const IN_BLOCK = [
 		'- [ ] \n- [ ] \n\nnext\n',
 		[0, 1, 0]
 	],
-	['a quote’s only line, whole', '> alpha\n\nnext\n', [0, 0], 0, 5, '> \n>\n\nnext\n', [0, 1]],
+	['a quote’s only line, whole', '> alpha\n\nnext\n', [0, 0], 0, 5, '>\n>\n\nnext\n', [0, 1]],
 	[
 		'a second item, whole',
 		'- one\n- alpha\n\nnext\n',

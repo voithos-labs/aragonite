@@ -102,10 +102,7 @@ function rebuildStripBody(
 	previous: LineCodec,
 	grammar: GrammarView
 ): StripRebuild {
-	const writing: Writing = {
-		grammar,
-		emptiedKeepsMarker: lines.blankKeepsMarker === true && bodyHoldsNoText(node)
-	};
+	const writing: Writing = { grammar };
 	// Written whole, since the region and line-by-line writes give an empty body no line at all.
 	if (bodyHasNoBytes(node)) return rebuildWholeStrip(node, lines, previous, writing);
 	if (changed && previous === lines) {
@@ -206,11 +203,9 @@ function runsIntoTail(old: OldLine[], fresh: BodyLineOut[], first: KeptLine): bo
 		: holds(old[shorter], first.fresh);
 }
 
-/** What a strip write reads beside the line syntax: the grammar that decides a lazy line, and
- *  whether the body's text is all gone, so an emptied line keeps a marker that keeps one. */
+/** What a strip write reads beside the line syntax: the grammar that decides a lazy line. */
 interface Writing {
 	grammar: GrammarView;
-	emptiedKeepsMarker: boolean;
 }
 
 /** The syntax a body is written in, the one it was read in, and whether its bytes close blank. */
@@ -219,15 +214,6 @@ interface StripSyntax {
 	previous: LineCodec;
 	writing: Writing;
 	closing: boolean;
-}
-
-/** Whether every child and the inner suffix hold only whitespace; stops at the first text. */
-function bodyHoldsNoText(node: CstNode): boolean {
-	if (!isBlankText(node.innerSuffix ?? '')) return false;
-	for (const child of node.children!) {
-		if (!isBlankText(child.leadingTrivia) || !isBlankText(child.raw)) return false;
-	}
-	return true;
 }
 
 /** Whether no child and no inner suffix holds a byte, as in a body emptied by a range delete. */
@@ -663,7 +649,7 @@ function writeLines(
 				old[i].text === lazyLine) ||
 				lines.continuesLazily(freshAbove.text, lazyLine, freshAbove.place.first, writing.grammar));
 		const bytes: string =
-			(paired !== null ? kept(paired, line, place, lines, writing, continues, reread) : null) ??
+			(paired !== null ? kept(paired, line, place, lines, continues, reread) : null) ??
 			lines.write(line.text, line.place) + line.ending;
 		written[j] = bytes;
 		const text: string = bytes.slice(0, bytes.length - line.ending.length);
@@ -686,7 +672,6 @@ function kept(
 	line: BodyLineOut,
 	place: LinePlace,
 	lines: LineCodec,
-	writing: Writing,
 	continues: (lazyLine: string) => boolean,
 	reread: () => void
 ): string | null {
@@ -702,10 +687,8 @@ function kept(
 		if (body.lazy && !continues(old.text)) reread();
 		return old.raw;
 	}
-	// A blank line is spelled the container's way, so a prefix passes only between text lines,
-	// and onto the lines of a body emptied of its text where the container keeps its marker.
-	const blank = isBlankLine(line.text) && !writing.emptiedKeepsMarker;
-	if (isBlankLine(body.text) || blank) return null;
+	// A blank line is spelled the container's way, so a prefix passes only between text lines.
+	if (isBlankLine(body.text) || isBlankLine(line.text)) return null;
 	const candidate =
 		body.prefix === null ? behindCutTab(old.text, body.text, line.text) : body.prefix + line.text;
 	return candidate !== null && readsAs(candidate, body.lazy) && (!body.lazy || continues(candidate))

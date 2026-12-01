@@ -47,30 +47,19 @@ describe('the container writer against today’s writers', () => {
 		expect(tally.throws).toEqual([]);
 		expect(tally.warns).toEqual({});
 		expect(tally.mismatches.filter((m) => !ruled(m)).slice(0, 3)).toEqual([]);
-		// Both ruled changes show up in the run, so the filter above can't hide a quiet writer.
-		expect(new Set(tally.mismatches.map((m) => m.kind))).toEqual(
-			new Set(['blockquote', 'admonitions/alert'])
-		);
+		// The ruled change shows up in the run, so the filter above can't hide a quiet writer.
+		expect(new Set(tally.mismatches.map((m) => m.kind))).toEqual(new Set(['admonitions/alert']));
 	}, 600_000);
 });
 
-/** The two ruled changes from the writers before: a quote emptied of all its text keeps its
- *  markers as spelled, and an alert's head line keeps its spelling while it writes the same type. */
+/** The ruled change from the writers before: an alert's head line keeps its spelling while it
+ *  writes the same type. */
 function ruled({ kind, before, today, shaped, rereads }: Mismatch): boolean {
-	if (rereads[0] !== rereads[1] || (kind !== 'blockquote' && kind !== 'admonitions/alert'))
-		return false;
+	if (rereads[0] !== rereads[1] || kind !== 'admonitions/alert') return false;
 	const [was, old, now] = [before, today, shaped].map((raw) => raw.split('\n'));
-	const markerOnly = (line: string) => /^[ \t>]*\r?$/.test(line);
-	const markers = (line: string) => line.replace(/[ \t\r]/g, '');
-	const emptied = (kind === 'admonitions/alert' ? now.slice(1) : now).every(markerOnly);
 	return (
 		old.length === now.length &&
-		old.every(
-			(line, i) =>
-				line === now[i] ||
-				(emptied && markerOnly(line) && markerOnly(now[i]) && markers(line) === markers(now[i])) ||
-				(kind === 'admonitions/alert' && i === 0 && now[0] === was[0])
-		)
+		old.every((line, i) => line === now[i] || (i === 0 && now[0] === was[0]))
 	);
 }
 
@@ -172,13 +161,7 @@ const NAMED_ROWS: [name: string, source: string, edit: string, kind: string, byt
 		'footnotes/definition',
 		'[^1]: b\n'
 	],
-	[
-		'a quote emptied of all its text keeps its marker as spelled',
-		'> quoted',
-		'text deleted',
-		'blockquote',
-		'> '
-	],
+	['an emptied quote is a bare `>`', '> quoted', 'text deleted', 'blockquote', '>'],
 	['an emptied quote keeps an unspaced marker', '>quoted', 'text deleted', 'blockquote', '>'],
 	['an emptied item keeps its marker', '- item', 'body emptied', 'listItem', '- '],
 	[
@@ -189,11 +172,11 @@ const NAMED_ROWS: [name: string, source: string, edit: string, kind: string, byt
 		'[^1]: \n'
 	],
 	[
-		'an alert emptied of all its text keeps its head line and its body line’s marker',
+		'an emptied alert keeps its head line',
 		'> [!NOTE]\n> a\n',
 		'text deleted',
 		'admonitions/alert',
-		'> [!NOTE]\n> \n'
+		'> [!NOTE]\n>\n'
 	],
 	[
 		'an emptied callout keeps its fences',
