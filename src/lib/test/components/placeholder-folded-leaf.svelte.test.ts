@@ -2,7 +2,7 @@
 // A render-primary leaf's hint judges its shown source only while that source is open: once it
 // folds, an undo that empties the block brings the hint back without reopening it.
 import { describe, it, expect, afterEach } from 'vitest';
-import { OPENER_PRIORITIES } from '#lib/plugin.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
 import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import { displayLength } from '#lib/core/lines.js';
 import {

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { parse as parseDoc } from '#lib';
 import { convertGithubAlerts } from '#packages/admonitions/src/index.js';
 import { convertAlertBlockquoteRaw } from '#packages/admonitions/src/gh-alert.js';
-import { documentLineEnding } from '#lib/plugin.js';
+import { documentLineEnding } from '#lib/core/lines.js';
 import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
 
 let grammar: ReturnType<typeof admonitionsGrammar>;

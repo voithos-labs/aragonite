@@ -4,7 +4,8 @@
 // own last line, so no row put a backed-out `$$` or `:::` above a block that later closes it.
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { OPENER_PRIORITIES, type BlockOpener, type BlockOpenerResult } from '#lib/plugin.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
+import { type BlockOpener, type BlockOpenerResult } from '#lib/schema/block-openers.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { legalizeWrite, updateNodeContent } from '#lib/tree-operations/content-write.js';

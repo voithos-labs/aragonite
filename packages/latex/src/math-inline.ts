@@ -3,12 +3,8 @@
  * bytes shown for editing on an arrow or a click. A click on the glyphs lands in the formula how
  * far along the painted run it fell, since KaTeX paints glyphs and not the source.
  */
-import {
-	inline,
-	isUnicodeWhitespace,
-	type ViewportPoint,
-	type WidgetProps
-} from '@voithos-labs/aragonite/plugin';
+import { inline, type ViewportPoint, type WidgetProps } from '@voithos-labs/aragonite/plugin';
+import { isUnicodeWhitespace } from '@voithos-labs/aragonite/plugin/grammar';
 import type { MathRenders } from './math-renders';
 
 // A widget remounts when its bytes change, so its id is what an end-to-end test watches.

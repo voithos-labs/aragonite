@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { writeFileSync } from 'node:fs';
-import type { CstNode } from '#lib/plugin.js';
+import { type CstNode } from '#lib/core/nodes.js';
 import type { Document } from '#lib/core/nodes.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { details } from '#packages/details/src/index.js';

@@ -18,14 +18,12 @@ import { createUndoController } from '#lib/editor-actions/commit/undo-controller
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import {
-	chromeChild,
-	OPENER_PRIORITIES,
-	parseContainerBody,
-	serializeChildren as concatChildren,
-	setPluginMetadata,
-	trimTrailingLineEnding
-} from '#lib/plugin.js';
+import { chromeChild } from '#lib/editor-actions/plugin/chrome-leaf.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
+import { parseContainerBody } from '#lib/core/parser.js';
+import { concatChildren } from '#lib/core/serializer.js';
+import { setPluginMetadata } from '#lib/core/nodes.js';
+import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import { describeConvergence } from '#lib/testing/parse-convergence.js';
 import { testContainer, testTitleRow } from '#lib/test/harness/test-kinds.js';
 import {

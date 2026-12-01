@@ -3,7 +3,8 @@
   alert, which has no title, a static badge instead.
 -->
 <script lang="ts">
-	import { isBlankText, type ContainerDrawContext } from '@voithos-labs/aragonite/plugin';
+	import type { ContainerDrawContext } from '@voithos-labs/aragonite/plugin';
+	import { isBlankText } from '@voithos-labs/aragonite/plugin/grammar';
 	import type { SvelteBlockProps } from '@voithos-labs/aragonite/svelte';
 	import { capitalize, coerceAdmonitionName, type AdmonitionData, type AlertData } from './kinds';
 

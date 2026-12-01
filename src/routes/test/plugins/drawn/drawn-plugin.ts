@@ -11,7 +11,6 @@ import {
 	command,
 	container,
 	definePlugin,
-	displayLines,
 	fencedBlock,
 	lineBlock,
 	type Block,
@@ -20,6 +19,7 @@ import {
 	type Drawn,
 	type TextDrawContext
 } from '#lib/plugin.js';
+import { displayLines } from '#lib/core/lines.js';
 
 /** Where the field's caret is, as the e2e suite reads it: its offset and its viewport x. */
 export interface FieldCaret {

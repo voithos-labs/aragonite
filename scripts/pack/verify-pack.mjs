@@ -10,6 +10,7 @@ import { BLESS_COMMAND, verifyDevStrip } from './verify-dev-strip.mjs';
 import { checkBudgets, readBaseline } from './size-budget.mjs';
 import { verifyPrebuilt } from './verify-prebuilt.mjs';
 import { verifyTypes } from './verify-types.mjs';
+import { declarationHits } from './deleted-names.mjs';
 import { verifyPluginPackage } from './verify-plugin-package.mjs';
 import { PLUGIN_KEYWORD, workspacePackages } from '../workspace.mjs';
 
@@ -96,6 +97,14 @@ const typeFailures = verifyTypes();
 if (typeFailures.length) {
 	console.error(
 		'verify-pack: published types reach Svelte or a stylesheet:\n  ' + typeFailures.join('\n  ')
+	);
+	process.exit(1);
+}
+
+const deletedNames = declarationHits();
+if (deletedNames.length) {
+	console.error(
+		'verify-pack: published types name a deleted name:\n  ' + deletedNames.join('\n  ')
 	);
 	process.exit(1);
 }

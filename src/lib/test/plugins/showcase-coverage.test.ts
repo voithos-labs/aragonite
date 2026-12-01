@@ -9,7 +9,9 @@ import {
 	type Document,
 	type InlineNode
 } from '#lib/core/nodes.js';
-import { computeInlineContent, grammar, isProseKind, type Piece } from '#lib/plugin.js';
+import { grammar, type Piece } from '#lib/plugin.js';
+import { computeInlineContent, isProseKind } from '#lib/core/inline/index.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { ADMONITION, ALERT } from '#lib/test/support/admonitions-grammar.js';
 import { listGrammar } from '#lib/schema/own-syntax.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
@@ -83,7 +85,8 @@ function kindsIn(document: Document): Set<string> {
 	const walk = (nodes: readonly CstNode[]): void => {
 		for (const node of nodes) {
 			found.add(node.kind);
-			if (isProseKind(node.kind)) collectInline(computeInlineContent(node));
+			if (isProseKind(node.kind))
+				collectInline(computeInlineContent(node, undefined, defaultGrammarView));
 			if (node.children) walk(node.children);
 		}
 	};

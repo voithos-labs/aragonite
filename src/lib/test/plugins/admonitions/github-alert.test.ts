@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { parse as parseDoc } from '#lib';
-import { getPluginMetadata } from '#lib/plugin.js';
+import { getPluginMetadata } from '#lib/core/nodes.js';
 import type { AlertData } from '#packages/admonitions/src/kinds.js';
 import { roundTripCases } from '#lib/test/harness/round-trip.js';
 import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';

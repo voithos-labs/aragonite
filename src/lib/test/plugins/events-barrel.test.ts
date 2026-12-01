@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as pluginBarrel from '#lib/plugin.js';
-import type { EditInfo, EditorError, Events, OperationKind } from '#lib/plugin.js';
+import type { EditInfo, EditorError, Events } from '#lib/plugin.js';
+import { type OperationKind } from '#lib/schema/operations.js';
 
 // The event types a plugin's listeners name: a dropped re-export fails here rather than turning
 // `op` into a bare string in a downstream plugin.

@@ -10,7 +10,7 @@ import {
 	tabOrder
 } from '#lib/testing.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
-import { textBlockView } from '#lib/plugin.js';
+import { textBlockView } from '#lib/components/blocks/text/text-block-view.js';
 import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { isBlockKindRegistered } from '#lib/schema/block-kind-descriptor.js';

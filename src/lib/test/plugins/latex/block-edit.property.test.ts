@@ -7,12 +7,8 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { parse } from '#lib';
-import {
-	ownTrailingLineEnding,
-	trimTrailingLineEnding,
-	type CodePainter,
-	type LineEnding
-} from '#lib/plugin.js';
+import { type CodePainter } from '#lib/plugin.js';
+import { ownTrailingLineEnding, trimTrailingLineEnding, type LineEnding } from '#lib/core/lines.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { listGrammar } from '#lib/schema/own-syntax.js';
 import { makingOf } from '#lib/schema/block-type.js';

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { chromeChild } from '#lib/plugin.js';
+import { chromeChild } from '#lib/editor-actions/plugin/chrome-leaf.js';
 import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
 import {

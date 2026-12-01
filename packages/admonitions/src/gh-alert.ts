@@ -3,7 +3,11 @@
  * head line from the same five names. Where an alert starts and ends is the parser's answer, read
  * through `grammar([admonitions])` (`convert-document.ts`), so a fenced or nested one stays put.
  */
-import { splitLines, type LineEnding, type ParsedLine } from '@voithos-labs/aragonite/plugin';
+import {
+	splitLines,
+	type LineEnding,
+	type ParsedLine
+} from '@voithos-labs/aragonite/plugin/grammar';
 import { escalatedRun } from '@voithos-labs/aragonite/plugin/grammar';
 import { ADMONITION_KINDS } from './kinds';
 

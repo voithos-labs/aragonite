@@ -3,7 +3,6 @@
  * behind the `/renderer` subpath so it never lands in the main bundle. `MermaidBlock` reads it from
  * its component context, which the plugin's `contributes` fills once per editor.
  */
-import { createBoundedMemo } from '@voithos-labs/aragonite/plugin';
 
 /** What the editor knows at render time that the diagram text does not carry. */
 export interface MermaidRenderContext {
@@ -36,7 +35,8 @@ export const DIAGRAMS = Symbol('mermaid.renders');
 let renderSeq = 0;
 
 export function mermaidRenders(renderer: MermaidRenderer | undefined): MermaidRenders {
-	const drawn = createBoundedMemo<string, Promise<MermaidRenderResult>>({ cap: 256 });
+	// The newest 256 drawings, oldest out first; a hit moves to the newest end.
+	const drawn = new Map<string, Promise<MermaidRenderResult>>();
 	const draw = async (code: string, theme: string): Promise<MermaidRenderResult> => {
 		try {
 			// Mermaid needs a fresh element id per render.
@@ -49,7 +49,12 @@ export function mermaidRenders(renderer: MermaidRenderer | undefined): MermaidRe
 		configured: renderer !== undefined,
 		render(code, theme) {
 			if (!renderer) return Promise.resolve({ error: 'renderer not configured' });
-			return drawn(`${theme}\0${code}`, () => draw(code, theme));
+			const key = `${theme}\0${code}`;
+			const held = drawn.get(key) ?? draw(code, theme);
+			drawn.delete(key);
+			drawn.set(key, held);
+			if (drawn.size > 256) drawn.delete(drawn.keys().next().value!);
+			return held;
 		}
 	};
 }

@@ -8,7 +8,8 @@
 	// How a display formula lays out: the picture alone until the caret comes in, then its source
 	// card and, in two of the three layouts, the live preview beside or below it.
 	import { getContext } from 'svelte';
-	import { trimWhitespace, type TextDrawContext } from '@voithos-labs/aragonite/plugin';
+	import type { TextDrawContext } from '@voithos-labs/aragonite/plugin';
+	import { trimWhitespace } from '@voithos-labs/aragonite/plugin/grammar';
 	import { useDrawn, type SvelteBlockProps } from '@voithos-labs/aragonite/svelte';
 	import { MATH_EDITOR, type MathEditor } from './math-renders';
 	import { glyphOffset } from './math-inline';

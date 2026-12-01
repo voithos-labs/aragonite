@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { parse, serialize } from '#lib';
-import { getPluginMetadata } from '#lib/plugin.js';
+import { getPluginMetadata } from '#lib/core/nodes.js';
 import {
 	DETAILS,
 	SUMMARY,

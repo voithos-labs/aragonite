@@ -3,7 +3,8 @@
  * `depends` (its headings, as a reader reads them), and the list those answers make together.
  */
 
-import { builtin, trimWhitespace, type Block, type Doc } from '@voithos-labs/aragonite/plugin';
+import { builtin, type Block, type Doc } from '@voithos-labs/aragonite/plugin';
+import { trimWhitespace } from '@voithos-labs/aragonite/plugin/grammar';
 
 /** Deepest heading level a document can list; `[[toc]]` has no meaning past GFM's six. */
 export const MAX_HEADING_DEPTH = 6;

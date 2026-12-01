@@ -4,7 +4,8 @@
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { defaultCheckContext } from '#lib/testing/check-context.js';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { matchFenceClose, matchFenceOpen, OPENER_PRIORITIES } from '#lib/plugin.js';
+import { matchFenceClose, matchFenceOpen } from '#lib/core/parsers/fence-syntax.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { fencedCodeWrite } from '#lib/schema/fenced-code-raw.js';
 import type { WriteRule } from '#lib/schema/block-kind-descriptor.js';

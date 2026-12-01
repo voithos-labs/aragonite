@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A plain-mode editable leaf that is one line, whose source stays mounted and focusable in
 	// reading mode, unlike a render-primary leaf's.
-	import { type NodeView } from '#lib/plugin.js';
+	import { type NodeView } from '#lib/core/node-views.js';
 	import { createEditableLeaf } from '#lib/components/blocks/editable/editable-leaf.js';
 
 	let { node, index, myPath = [] }: { node: NodeView; index: number; myPath?: number[] } = $props();

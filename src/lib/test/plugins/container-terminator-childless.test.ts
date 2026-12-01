@@ -1,11 +1,7 @@
 import { defaultCheckContext } from '#lib/testing/check-context.js';
 import { describe, it, expect } from 'vitest';
-import {
-	getPluginMetadata,
-	setPluginMetadata,
-	OPENER_PRIORITIES,
-	type CstNode
-} from '#lib/plugin.js';
+import { getPluginMetadata, setPluginMetadata, type CstNode } from '#lib/core/nodes.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
 import {
 	checkTerminatorCollision,

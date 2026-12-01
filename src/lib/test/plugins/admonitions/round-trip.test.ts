@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { parse as parseDoc, serialize } from '#lib';
-import { getPluginMetadata, rowContentRange, type CstNode } from '#lib/plugin.js';
+import { getPluginMetadata, type CstNode } from '#lib/core/nodes.js';
+import { rowContentRange } from '#lib/schema/reserved-chrome.js';
 import { convertGithubAlerts } from '#packages/admonitions/src/index.js';
 import type { AdmonitionData } from '#packages/admonitions/src/kinds.js';
 import { roundTripCases } from '#lib/test/harness/round-trip.js';

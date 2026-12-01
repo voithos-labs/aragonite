@@ -5,15 +5,9 @@
 // Miss-analysis: `container()` refused colon lines, so every `:::` row ran on a `setup` plugin that
 // turned directives on itself, and no row held a value that brings them.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import {
-	colonLines,
-	container,
-	definePlugin,
-	grammar,
-	parseDirectiveAttributes,
-	type Block,
-	type CstNode
-} from '#lib/plugin.js';
+import { colonLines, container, definePlugin, grammar, type Block } from '#lib/plugin.js';
+import { parseDirectiveAttributes } from '#lib/core/directive/grammar.js';
+import { type CstNode } from '#lib/core/nodes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,

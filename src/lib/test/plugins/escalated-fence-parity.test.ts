@@ -2,16 +2,11 @@
 // block again, so no test compared a live session with a reload of the escalated bytes.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { serialize } from '#lib';
-import {
-	documentLineEnding,
-	escalatedFenceLength,
-	getPluginMetadata,
-	matchFenceInfo,
-	OPENER_PRIORITIES,
-	scanFence,
-	setPluginMetadata,
-	type CstNode
-} from '#lib/plugin.js';
+import { documentLineEnding } from '#lib/core/lines.js';
+import { escalatedFenceLength, matchFenceInfo } from '#lib/core/parsers/fence-syntax.js';
+import { getPluginMetadata, setPluginMetadata, type CstNode } from '#lib/core/nodes.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
+import { scanFence } from '#lib/core/parsers/fenced-code.js';
 import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createSearchReplace } from '#lib/editor-actions/search-replace.js';

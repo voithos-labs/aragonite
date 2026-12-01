@@ -8,7 +8,7 @@ import { parse } from '#lib/core/parser.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { createEditorEvents } from '#lib/editor-events.js';
 import { svelteBlockView } from '#lib/components/svelte-block-view.js';
-import type { BlockView } from '#lib/plugin.js';
+import { type BlockView } from '#lib/schema/block-view.js';
 import { headless } from '#lib/testing.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';

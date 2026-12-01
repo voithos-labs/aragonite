@@ -5,7 +5,9 @@
 // through a raw rewrite of its own, so nothing held what a value listed alone reads, or the cycle
 // through `edit().data`.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getPluginMetadata, type Block, type CstNode, type PluginCommandId } from '#lib/plugin.js';
+import { type Block } from '#lib/plugin.js';
+import { getPluginMetadata, type CstNode } from '#lib/core/nodes.js';
+import { type PluginCommandId } from '#lib/schema/command-id.js';
 import type { AnyBlockKind } from '#lib/index.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { ADMONITION } from '#lib/test/support/admonitions-grammar.js';

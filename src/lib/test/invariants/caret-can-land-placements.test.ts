@@ -3,8 +3,12 @@
 // Miss-analysis: the check ran inside one function, so no test drove a caret call it didn't make.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { Component } from 'svelte';
-import type { BlockComponent, BlockComponentExports, BlockComponentProps } from '#lib/plugin.js';
-import { OPENER_PRIORITIES } from '#lib/plugin.js';
+import {
+	type BlockComponent,
+	type BlockComponentExports,
+	type BlockComponentProps
+} from '#lib/block-component.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
 import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import { headless } from '#lib/testing.js';
 import { mountEditor, type MountedEditor } from '#lib/test/harness/mount-editor.svelte.js';

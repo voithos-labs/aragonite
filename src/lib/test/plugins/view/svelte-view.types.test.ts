@@ -4,12 +4,8 @@
  */
 import { it, expect } from 'vitest';
 import type { Component } from 'svelte';
-import type {
-	DecorationWidgetSpec,
-	InlineMenuSource,
-	InlineMenuRowProps,
-	Decoration
-} from '#lib/plugin.js';
+import { type DecorationWidgetSpec, type Decoration } from '#lib/decorations/types.js';
+import { type InlineMenuSource, type InlineMenuRowProps } from '#lib/inline-menu/types.js';
 import type { PluginView } from '#lib/plugin.js';
 import type { WidgetProps } from '#lib/schema/inline-type.js';
 import { svelteView } from '#lib/svelte.js';

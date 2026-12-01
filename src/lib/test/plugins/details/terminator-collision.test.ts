@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { serialize } from '#lib';
-import { htmlBlockTagLineMatcher } from '#lib/plugin.js';
+import { htmlBlockTagLineMatcher } from '#lib/core/parsers/html-block.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createContainerEditActions } from '#lib/editor-actions/container-edit.js';
 import { createStandardNestedActions } from '#lib/editor-actions/nested/nested-actions.js';

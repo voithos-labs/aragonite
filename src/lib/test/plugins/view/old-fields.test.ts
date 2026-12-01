@@ -4,12 +4,9 @@
  */
 import { it, expect } from 'vitest';
 import type { Component } from 'svelte';
-import type {
-	DecorationWidgetSpec,
-	InlineMenuSource,
-	InlineMenuRowProps,
-	PluginView
-} from '#lib/plugin.js';
+import type { PluginView } from '#lib/plugin.js';
+import { type DecorationWidgetSpec } from '#lib/decorations/types.js';
+import { type InlineMenuSource, type InlineMenuRowProps } from '#lib/inline-menu/types.js';
 
 const widgetComponent = null as unknown as Component<{ source: string }>;
 const rowComponent = null as unknown as Component<InlineMenuRowProps>;

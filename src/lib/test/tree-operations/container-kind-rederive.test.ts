@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { setPluginMetadata } from '#lib/plugin.js';
+import { setPluginMetadata } from '#lib/core/nodes.js';
 import { reclassifyContainer } from '#lib/tree-operations/index.js';
 import { rebuildContainerRaw } from '#lib/schema/container-raw.js';
 import { checkStaleRaw } from '#lib/invariants/node-shape.js';

@@ -1,7 +1,7 @@
 // Miss-analysis: the opaque stale-raw check compared kind and children with the reparse, never
 // metadata, so a rebuild that left a fence count behind its bytes passed every dev build.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { getPluginMetadata, setPluginMetadata } from '#lib/plugin.js';
+import { getPluginMetadata, setPluginMetadata } from '#lib/core/nodes.js';
 import { checkOpaqueStaleRaw } from '#lib/invariants/node-shape.js';
 import { registerMermaidKind, type MermaidMetadata } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';

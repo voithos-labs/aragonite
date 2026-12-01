@@ -1,14 +1,9 @@
 // The plugin-authoring API, published at the `@voithos-labs/aragonite/plugin` subpath: no embedding
-// API (index.ts), no test helpers, and no type that names Svelte's (those are on `/svelte`).
-// Nothing is frozen before 1.0: a (pre-freeze) section may change shape, and an untagged one keeps
-// its model while its call shapes can still change.
+// API (index.ts), no test helpers, and no type that names Svelte's (those are on `/svelte`). The
+// grammar helpers a plugin's own syntax reads are on `/plugin/grammar`. The names are pinned
+// by a test: adding or dropping one is a change to the plugin contract.
 
-import { computeInlineContent as parseLeafInline } from './core/inline';
-import { defaultGrammarView } from './schema/editor-grammar';
-import type { InlineNode } from './core/nodes';
-import type { NodeView } from './core/node-views';
-
-// ── Plugin unit (pre-freeze) ─────────────────────────────────────────────────
+// ── Plugin unit ──────────────────────────────────────────────────────────────
 // A spec with `contributes` makes a plugin value each editor reads for itself.
 export { definePluginUnit as definePlugin } from './schema/plugin-unit';
 export type {
@@ -24,14 +19,18 @@ export { builtin } from './components/block-makers/builtin';
 // A command a plugin lists, run by value, by `plugin/id` or by its chord.
 export { command } from './schema/plugin-command';
 export type { Chord, Command, CommandRun, CommandSpec } from './schema/plugin-command';
+// The built-in command ids, which `editor.run` takes beside a plugin's own.
+export type { CommandId } from './schema/commands';
 // A list under the caret, opened by its trigger; a pick writes through a `MenuPick`.
 export { menu } from './schema/caret-menu';
 export type { CaretMenu, MenuPick, MenuRow, MenuRowProps } from './schema/caret-menu';
 // Rows over the selection, or a range captured around the caret, in the editor's menus.
 export type { ActionRow, Captured, SelectionAction } from './schema/selection-action';
-export type { Icon } from './menu-icons';
+export type { Icon, MenuIconName } from './menu-icons';
+// The rows the insert menus offer, read through `editor.inserts`.
+export type { InsertRow } from './schema/insert-catalogue';
 
-// ── Block types (pre-freeze) ─────────────────────────────────────────────────
+// ── Block types ──────────────────────────────────────────────────────────────
 // A plugin lists its block types in `contributes(...).blocks`; the editor derives how each behaves
 // from its shape and writes its bytes.
 export { lineBlock } from './components/block-makers/line-block';
@@ -50,9 +49,49 @@ export type {
 	LeafDraw,
 	LineBlockSpec
 } from './schema/block-shapes';
+// How a container's lines look; the editor writes its bytes from that.
+export { QUOTE_LINES } from './core/parsers/blockquote';
+export { fencedLines } from './schema/fenced-lines';
+// A colon type's lines bring `directives`, the generic directive grammar, into the editors that
+// list it; a host lists `directives` itself to read directives with no colon type.
+export { colonLines } from './components/block-makers/colon-lines';
+export { directives } from './components/blocks/directive/directives';
+export type { ColonSpec } from './components/block-makers/colon-lines';
+export { headedLines } from './schema/headed-lines';
+export type {
+	LineShape,
+	MarkedLines,
+	HeadedLines,
+	IndentedLines,
+	FencedLines,
+	ColonLines
+} from './core/strip-lines';
+
+// ── Reading the document ─────────────────────────────────────────────────────
 export type { Block, Doc, InlineType, Piece } from './schema/doc-view';
+export type {
+	FencedCodeData,
+	HeadingData,
+	LinkReferenceDefinitionData,
+	ListData,
+	ListItemData,
+	SetextHeadingData,
+	TableData,
+	TableRowData,
+	ThematicBreakData
+} from './schema/builtin-data';
 // What a block type's `height` reads besides the block: the editor's width and type metrics.
 export type { HeightMetrics } from './schema/height-estimates';
+export type { Mode } from './presentation-mode';
+export type { View } from './schema/view';
+export type { Selection, SelectionInput } from './schema/selection-read';
+// What `editor.on` hears; `EditInfo` pairs each operation name with its detail.
+export type { Change, EditInfo, EditorError, Events } from './editor-events';
+// Text read as an editor running these plugins reads it, with no editor mounted.
+export { grammar } from './components/editor-root/headless-grammar';
+export type { Grammar } from './components/editor-root/headless-grammar';
+
+// ── Inline constructs ────────────────────────────────────────────────────────
 // A plugin lists its inline constructs in `contributes(...).inlines`: claimed at a prefix, drawn as
 // a widget, a built-in image or link in its own syntax, or its bytes with a class.
 export { inline } from './schema/inline-maker';
@@ -76,24 +115,8 @@ export type {
 	Widget,
 	WidgetProps
 } from './schema/inline-type';
-export type {
-	FencedCodeData,
-	HeadingData,
-	LinkReferenceDefinitionData,
-	ListData,
-	ListItemData,
-	SetextHeadingData,
-	TableData,
-	TableRowData,
-	ThematicBreakData
-} from './schema/builtin-data';
-export type { Mode } from './presentation-mode';
-export type { View } from './schema/view';
-// Text read as an editor running these plugins reads it, with no editor mounted.
-export { grammar } from './components/editor-root/headless-grammar';
-export type { Grammar } from './components/editor-root/headless-grammar';
-// What `contributes(...).paint` lays over a block, in document bytes; `editor.repaint` asks again.
-export type { BlockPaint, MarkAt, Paint, PaintContext } from './decorations/paint';
+
+// ── Drawing, paint and writes ────────────────────────────────────────────────
 // What a block type's `draw` gets and hands back; the editor makes every editable element.
 export type {
 	BoxDrawContext,
@@ -104,51 +127,19 @@ export type {
 	TextDrawContext,
 	ViewportPoint
 } from './schema/drawing';
+// What `contributes(...).paint` lays over a block, in document bytes; `editor.repaint` asks again.
+export type { BlockPaint, MarkAt, Paint, PaintContext } from './decorations/paint';
+// The one shape a widget and a menu row take: fill the element the editor hands over, take new
+// props through `update`. `/svelte` makes one from a Svelte component.
+export type { PluginView, PluginViewHandle } from './plugin-view';
 // `Editor.edit()`'s write, in the document's bytes, and what its commit came to.
 export type { Draft, DraftResult } from './schema/drafts';
-// The names every presentation-mode read reports, the `data-presentation` attribute included.
-export type { PresentationMode } from './presentation-mode';
-export type { ClickInput } from './activation-click';
+// A drawing whose renderer failed shows its source with the editor's own look.
+export { renderSourceFallback } from './render-fallback';
 
-// ── Plugin views ─────────────────────────────────────────────────────────────
-// The one shape an inline widget, a decoration widget and a menu row take: fill the element the
-// editor hands over, take new props through `update`. `/svelte` makes one from a Svelte component.
-export type { PluginView, PluginViewHandle } from './plugin-view';
-
-// ── Block views ──────────────────────────────────────────────────────────────
-// What draws a built-in kind.
-export type { BlockView } from './schema/block-view';
-// The editor's plain editable text block, for a kind drawn as plain text; `blockClass` lands on
-// its element.
-export { textBlockView } from './components/blocks/text/text-block-view';
-export type {
-	AmbientInteractiveRange,
-	AmbientPrefix,
-	BlockComponent,
-	BlockComponentExports,
-	BlockComponentProps,
-	PreparedPaste
-} from './block-component';
-
-// ── Parser openers ───────────────────────────────────────────────────────────
-// A registration's `opener`: how the block parser recognizes the kind from a line.
-export type {
-	BlockOpener,
-	BlockOpenerResult,
-	OpenContext,
-	UnfinishedReading
-} from './schema/block-openers';
-// The shared "does this line start a block at the outer level" gate, so a container opener
-// scanning its own extent ends it where cmark-gfm does instead of forking the rule.
-export { lineStartsOuterBlock } from './schema/block-openers';
-export type { OuterBlockScan } from './schema/block-openers';
-// The built-in priority order a plugin opener places itself in (pre-freeze); see the
-// plugin guide's opener-priority section for the two placement rules.
-export { OPENER_PRIORITIES } from './schema/opener-priorities';
-
-// ── Code-block languages (pre-freeze) ────────────────────────────────────────
+// ── Code-block languages ─────────────────────────────────────────────────────
 // What `contributes(...).code` answers, the editor drawing the tokens; a fence no plugin highlights
-// paints plain. A source view's `renderSource` paints its code through the `CodePainter` it gets.
+// paints plain.
 export type {
 	CodeHighlighter,
 	CodeLanguage,
@@ -156,239 +147,16 @@ export type {
 	CodeToken
 } from './schema/code-highlighter';
 
-// ── Command vocabulary + keybindings (pre-freeze) ────────────────────────────
-// The built-in half; a plugin's own commands are created in the section below.
-export type { CommandId } from './schema/commands';
-export type { KeyBinding } from './schema/keybindings';
-
-// A plugin command's id once installed, `plugin/id`; `AnyCommandId` covers it and the built-ins.
-export type { PluginCommandId, AnyCommandId } from './schema/command-id';
-
-// ── Parse / serialize helpers (pre-freeze) ───────────────────────────────────
-// Re-exported so an opener needn't reach into core/ deep paths the packaged artifact
-// doesn't expose.
-export { parse, type ParseScope } from './core/parser';
-export type { Document } from './core/nodes';
-export { serialize, concatChildren as serializeChildren } from './core/serializer';
-export { trimTrailingLineEnding, normalizeLineEndings, withLineEnding } from './core/lines';
-// The `ParsedLine[]` every line-based helper here takes.
-export { splitLines } from './core/lines';
-export type { ParsedLine } from './core/lines';
-// A line a plugin writes takes the document's ending, and per-line work reads a line's text
-// without its ending, so a CRLF document stays CRLF through a plugin's write rule.
-export {
-	documentLineEnding,
-	firstLineEnding,
-	ownTrailingLineEnding,
-	trailingLineEnding,
-	displayLines,
-	joinDisplayLines
-} from './core/lines';
-export type { LineEnding } from './core/lines';
-// GFM §2.1's blank line (spaces and tabs only) and its whitespace, for a plugin's grammar.
-// `String.trim()` and JS `\s` would also take a non-breaking space, which is content.
-export { isBlankLine } from './core/parser';
-export { isBlankText, isWhitespaceChar, trimWhitespace } from './core/lines';
-// The Unicode whitespace emphasis reads beside a delimiter, for a plugin's own delimiter run.
-export { isUnicodeWhitespace } from './core/inline/scan/chars';
-// A body between marker lines of its own (`:::note` … `:::`) parses here, not with `parse`: the
-// blank line against a marker line is a separator (`docs/design/syntax-tree.md` § Blank lines).
-export { parseContainerBody } from './core/parser';
-export type { ContainerBodyWrap } from './core/parser';
-
-// ── Fence grammar (pre-freeze) ───────────────────────────────────────────────
-// The CommonMark fence grammar, so a plugin taking over a fence (```mermaid) never reimplements
-// it: `fenceRawWrite` is its `rawWrite`, `fenceReading` its opener's `readingNotFinal`.
-export {
-	matchFenceOpen,
-	matchFenceClose,
-	escalatedFenceLength,
-	findFenceCloser,
-	fenceReading,
-	matchFenceInfo
-} from './core/parsers/fence-syntax';
-export type { FenceOpen, FenceRun } from './core/parsers/fence-syntax';
-export { scanFence } from './core/parsers/fenced-code';
-export type { FenceScan } from './core/parsers/fenced-code';
-export { fenceRawWrite, fenceShapeOfRaw } from './schema/fenced-code-raw';
-export type { FenceShape } from './schema/fenced-code-raw';
-
-// ── HTML tag-line grammar (pre-freeze) ───────────────────────────────────────
-// CommonMark's type-6 tag-line shape for one tag name. What closes such a container is anything
-// the spec passes through raw, looser than the canonical form a rebuild emits.
-export { htmlBlockTagLineMatcher } from './core/parsers/html-block';
-
-// ── Container line shapes (pre-freeze) ───────────────────────────────────────
-// A container states how its lines look as `container.lines`, and the editor writes its bytes from
-// that. `stripShapedLines` reads an opener's lines the same way, until the editor parses them itself.
-export { QUOTE_LINES } from './core/parsers/blockquote';
-export { stripShapedLines } from './core/strip-shaped-lines';
-export { fencedLines } from './schema/fenced-lines';
-// A colon type's lines bring `directives`, the generic directive grammar, into the editors that
-// list it; a host lists `directives` itself to read directives with no colon type.
-export { colonLines } from './components/block-makers/colon-lines';
-export { directives } from './components/blocks/directive/directives';
-export type { ColonSpec } from './components/block-makers/colon-lines';
-export { headedLines } from './schema/headed-lines';
-export type {
-	LineShape,
-	MarkedLines,
-	HeadedLines,
-	IndentedLines,
-	FencedLines,
-	ColonLines
-} from './core/strip-lines';
-export type { StripRebuild } from './schema/strip-rebuild';
-
-// ── CST node access (pre-freeze; the metadata pair below is stable) ──────────
-export type { CstNode } from './core/nodes';
-// Reads get views whose bytes are readonly; `CstNode` and `Document` stay the types a plugin
-// builds (openers, factories, `rebuildRaw`), and those stay mutable.
-export type { NodeView, DocumentView } from './core/node-views';
-// Store/read a plugin kind's own metadata shape without casting through `BlockMetadata`.
-export { setPluginMetadata, getPluginMetadata } from './core/nodes';
-// The content span within a block's raw, syntax markers excluded (a heading's `#` prefix).
-export { getContentRange } from './core/inline';
-export type { ContentRange } from './core/inline';
-// A heading's level (ATX or setext), null otherwise: the typed way to ask, since the
-// built-in node narrowing stays internal to this barrel.
-export { headingLevel } from './core/nodes';
-// Pure and uncached, so a widget's `$derived` can read it safely. `isProseKind` guards the
-// traversal so a code block's bytes are never inline-scanned.
-export { isProseKind } from './core/inline';
-// Pre-order over a document or subtree, with 'skip' and 'stop', so a plugin writes no recursion.
-export { walkBlocks, type WalkControl } from './core/paths';
-export { blockNodeAt } from './tree-operations/node-primitives';
-
-/**
- * Inline-parse a prose leaf with the editor's own syntax, for a pipeline with no editor mounted.
- * With no document here, a reference link reads as its bracketed text.
- */
-export function computeInlineContent(node: NodeView): InlineNode[] {
-	return parseLeafInline(node, undefined, defaultGrammarView);
-}
-
-// ── Container-authoring API (pre-freeze) ─────────────────────────────────────
-// The pieces a container plugin shares with the editor.
-export type { DraftCloseCause, DraftSpec } from './schema/drafts';
-export type { RefSlots } from './block-lists/child-refs';
-export type { ChildList } from './block-lists/child-list';
-// Create the reserved child-0 node for a container's title leaf: the text plus its newline.
-export { chromeChild } from './editor-actions/plugin/chrome-leaf';
-// One definition of collapsed, shared by a component's getter and the traversals over the CST.
-// `rowContentRange` is the title part of a title row, past a `:::name` marker.
-export { isCollapsedContainer, rowContentRange } from './schema/reserved-chrome';
-
-// ── Editable-leaf surface (pre-freeze) ───────────────────────────────────────
-// What the editor's editable leaf publishes as a block's surface.
-export type { EditableLeafBlockApi, StickyColumnDirection } from './block-component';
-
-// ── Directive authoring (pre-freeze) ─────────────────────────────────────────
-// `withDirectiveName` renames a container on its opener line, for a `replaceRaw`.
-export {
-	parseDirectiveAttributes,
-	serializeDirective,
-	withDirectiveName
-} from './core/directive/grammar';
-export type { DirectiveTier, DirectiveFence, DirectiveAttributes } from './core/directive/grammar';
-// The lines of a `:::` container (`container.lines`): child 0 is its opener line, which the grammar
-// puts there, and the editor widens every colon run past a body line that would close it.
-export { COLON_LINES } from './schema/colon-lines';
-// The wrap every `:::` body parses with (`COLON_LINES` gives it a kind), and the kind of each
-// `:::` container's opener-line row (what a folding `:::` kind names as its `reservedChrome.kind`).
-export { DIRECTIVE_BODY_WRAP, DIRECTIVE_OPENER_LINE } from './core/directive/container-shape';
-
-// ── Renderer utilities (pre-freeze) ──────────────────────────────────────────
-// Where an injected renderer is set and cached per theme, with the plugin's own fallback when it's
-// missing or throws; and the bounded LRU memo under it. See the plugin guide's renderer recipe.
-export { createBoundedMemo } from './bounded-memo';
-export type { BoundedMemoOptions } from './bounded-memo';
-export { createRendererSlot, createAsyncRendererSlot, renderSourceFallback } from './renderer-slot';
-export type {
-	RenderContext,
-	RendererSlot,
-	AsyncRendererSlot,
-	RendererSlotSpec,
-	SyncRendererSlotSpec
-} from './renderer-slot';
-
-// ── Recognizer scan index (pre-freeze) ───────────────────────────────────────
-// For a grammar with no early-stop byte: collect candidate positions once per block, then answer
-// the first at or after `from` (-1 when none) behind a two-entry memo.
-export { createScanIndex } from './scan-index';
-
-// ── Paste rewrites (pre-freeze) ──────────────────────────────────────────────
+// ── Paste rewrites ───────────────────────────────────────────────────────────
 // A plugin value's rewrites of a paste: of the whole paste before it lands, and of pasted blocks by
 // type where it lands as blocks.
 export { blockRewrite, pasteRewrite } from './schema/paste-rewrite';
 export type { BlockRewrite, PasteRewrite } from './schema/paste-rewrite';
 
-// ── Decorations (pre-freeze) ─────────────────────────────────────────────────
-// View-only annotations layered over the rendered document, never part of the CST.
-export type {
-	Decoration,
-	MarkDecoration,
-	MarkInteractions,
-	MarkHover,
-	WidgetDecoration,
-	ReplaceDecoration,
-	BlockDecoration,
-	DecorationWidgetSpec,
-	ProvideContext,
-	DecorationSource,
-	DecorationSourceHandle,
-	DecorationRegistry
-} from './decorations/types';
-
-// ── Events (pre-freeze) ──────────────────────────────────────────────────────
-// What `editor.on` hears (`Events`). `EditInfo` pairs each operation name with its detail, so a
-// listener narrows `op` against them.
-export type { Change, EditInfo, EditorError, Events } from './editor-events';
-export type { Selection, SelectionInput } from './schema/selection-read';
-export type { OperationKind } from './schema/operations';
-
-// ── Inline menus (pre-freeze) ────────────────────────────────────────────────
-// Lists opened under the caret by a typed trigger.
-export type {
-	InlineMenuRegistry,
-	InlineMenuOpenOptions,
-	InlineMenuSource,
-	InlineMenuSourceHandle,
-	InlineMenuItem,
-	InlineMenuQuery,
-	InlineMenuRowProps
-} from './inline-menu/types';
-
-// ── Insert catalogue (pre-freeze) ────────────────────────────────────────────
-// The rows the insert menus offer, read through `editor.inserts`. A plugin lists its own in
-// `contributes`; the icon is a menu glyph name.
-export type { InsertRow } from './schema/insert-catalogue';
-export type { MenuIconName } from './menu-icons';
-
-// ── Rects (pre-freeze) ───────────────────────────────────────────────────────
-// Viewport-space geometry over the rendered document.
-export type { EditorRects } from './editor-rects';
-
-// ── Caret geometry (pre-freeze) ──────────────────────────────────────────────
-// What a kind answers `caretTargetAtPoint` with, and the value for wherever the leaf ends. A
-// drawing turns a point into an offset with the point's own `offsetIn`.
-export type { CaretTarget } from './schema/block-kind-descriptor';
-export { CURSOR_END } from './block-component';
-export type { CursorEnd } from './block-component';
-
-// ── Keys that are never commands (pre-freeze) ────────────────────────────────
+// ── Helpers ──────────────────────────────────────────────────────────────────
+// For a grammar with no early-stop byte: collect candidate positions once per block, then answer
+// the first at or after `from` (-1 when none) behind a two-entry memo.
+export { createScanIndex } from './scan-index';
 // A keydown handler of your own that acts on a key starts with `if (neverACommand(e)) return;`,
 // the question every editor keydown handler asks first.
 export { neverACommand } from './browser/composition';
-
-// ── Pointer gestures (pre-freeze) ────────────────────────────────────────────
-// Put this attribute on an element whose drags belong to your widget (a pan, a brush) and the
-// editor's pointer handlers leave a click inside it alone: no block range, no click handling.
-export { POINTER_GESTURE_ATTR } from './selection/pointer-gesture';
-
-// ── Selection geometry (pre-freeze) ──────────────────────────────────────────
-// The selection shapes a decoration source or a rect caller reads. `SELECTION_END` is
-// the special value `rangeRects` accepts as `end`.
-export type { EditorSelection, SelectionPoint } from './selection/primitives';
-export { SELECTION_END } from './block-component';
-export type { SelectionEnd } from './block-component';
