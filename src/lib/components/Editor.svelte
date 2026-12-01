@@ -1024,11 +1024,6 @@
 			rootGestures.install(root),
 			installSelectionDrop({
 				editorRoot: root,
-				getDoc,
-				controller,
-				coordinator: pasteCoordinator,
-				reading,
-				activePlugins,
 				paste: pasteContext,
 				events,
 				setDropCaret: (rect) => (dropCaret = rect),

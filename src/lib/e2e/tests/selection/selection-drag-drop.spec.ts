@@ -1,7 +1,13 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { blockCenter, pastLineEnd } from './multi-click-helpers';
-import { pointAtRaw, textOutsideMarkers, textRunCenter, textRunStart } from '../../text-runs';
+import {
+	pointAtRaw,
+	textOutsideMarkers,
+	textRunCenter,
+	textRunEnd,
+	textRunStart
+} from '../../text-runs';
 import { multiClick } from '../../multi-click';
 import { dragSelection } from '../../selection-drag';
 import { COPY_DRAG_MODIFIERS, edgeKey } from '../../platform-keys';
@@ -198,6 +204,118 @@ test.describe('dragging a selection', () => {
 		expect(await page.evaluate(() => (window as any).__test.undoDepth())).toBe(0);
 	});
 
+	// ── Text holding a line break: the cut, then a paste where the drop point's text now is ──
+
+	interface LineBreakRow {
+		name: string;
+		doc: string;
+		/** The text block the selection is made in, from `from` over `length` characters. */
+		path: number[];
+		from: number;
+		length: number;
+		/** The last paragraph, whose end the drop aims at, and the bytes a move leaves. */
+		aim: string;
+		moved: string;
+	}
+
+	const LINE_BREAK_ROWS: LineBreakRow[] = [
+		{
+			name: "a paragraph's two lines",
+			doc: 'alpha bravo\ncharlie delta\n\necho\n',
+			path: [0],
+			from: 6,
+			length: 13,
+			aim: 'echo',
+			moved: 'alpha  delta\n\nechobravo\ncharlie\n'
+		},
+		{
+			name: 'two quoted lines',
+			doc: '> one two\n> three four\n\npara\n',
+			path: [0, 0],
+			from: 4,
+			length: 9,
+			aim: 'para',
+			moved: '> one  four\n\nparatwo\nthree\n'
+		},
+		{
+			name: 'two code lines',
+			doc: '```\none\ntwo\n```\n\npara\n',
+			path: [0],
+			from: 4,
+			length: 7,
+			aim: 'para',
+			moved: '```\n\n```\n\nparaone\ntwo\n'
+		}
+	];
+
+	/** The row's selection, made by Shift+Arrow from a caret; returns a point inside it to grab. */
+	async function selectLines(row: LineBreakRow): Promise<Point> {
+		await editor.loadContent(row.doc);
+		await editor.focusBlockAtPath(row.path, row.from);
+		for (let i = 0; i < row.length; i++) await editor.page.keyboard.press('Shift+ArrowRight');
+		return pointAtRaw(editor.page, row.path, row.from + 1);
+	}
+
+	for (const row of LINE_BREAK_ROWS) {
+		test(`${row.name} move as a cut and a paste at the drop point move them`, async ({ page }) => {
+			const grab = await selectLines(row);
+			await dragSelection(page, grab, await textRunEnd(page, row.aim));
+			await editor.bridge.waitForSourceEquals(row.moved);
+			expect(await converged(page)).toBe(true);
+			await page.keyboard.press('ControlOrMeta+z');
+			await editor.bridge.waitForSourceEquals(row.doc);
+
+			await selectLines(row);
+			await page.keyboard.press('ControlOrMeta+x');
+			const last = (await editor.bridge.getBlockCount()) - 1;
+			await editor.focusBlockAtPath([last], row.aim.length);
+			await editor.paste();
+			await editor.bridge.waitForSourceEquals(row.moved);
+		});
+	}
+
+	test("a paragraph's two lines released with the copy key are copied", async ({ page }) => {
+		skipUnlessSupported(page, 'modifierDrop');
+		const [row] = LINE_BREAK_ROWS;
+		const grab = await selectLines(row);
+		const aim = await textRunEnd(page, row.aim);
+		await dragSelection(page, grab, aim, { copyWith: COPY_DRAG_MODIFIERS[0] });
+		await editor.bridge.waitForSourceEquals('alpha bravo\ncharlie delta\n\nechobravo\ncharlie\n');
+		await page.keyboard.press('ControlOrMeta+z');
+		await editor.bridge.waitForSourceEquals(row.doc);
+	});
+
+	test('a paragraph of two lines, triple-clicked, moves and leaves its line empty', async ({
+		page
+	}) => {
+		await editor.loadContent('first line\nsecond line\n\nsecond para here\n');
+		const at = await textRunCenter(page, 'first line');
+		await multiClick(page, at, 3);
+		await dragSelection(page, at, await textRunStart(page, 'second para'));
+		await editor.bridge.waitForSourceEquals('\nfirst line\nsecond linesecond para here\n');
+		expect(await converged(page)).toBe(true);
+	});
+
+	const CODE_DOC = 'first\n\n```\ncode\n```\n\nlast\n';
+
+	// A triple-click holds the whole block, hidden fence lines and all, so no fence byte is left
+	// behind or carried apart from it (the block's own Ctrl+X leaves its line or its bare fences).
+	for (const mode of ['source', 'live'] as const) {
+		test(`a code block triple-clicked in ${mode} mode moves whole, fences and all`, async ({
+			page
+		}) => {
+			await editor.setPresentationMode(mode);
+			await editor.loadContent(CODE_DOC);
+			const at = await pointAtRaw(page, [1], 6);
+			await multiClick(page, at, 3);
+			await dragSelection(page, at, await textRunEnd(page, 'last'));
+			await editor.bridge.waitForSourceEquals('first\n\nlast\n\n```\ncode\n```\n');
+			expect(await converged(page)).toBe(true);
+			await page.keyboard.press('ControlOrMeta+z');
+			await editor.bridge.waitForSourceEquals(CODE_DOC);
+		});
+	}
+
 	// ── Drops the editor declines: cancelled outright, never half applied ──
 
 	test('a drop onto a table cell cancels', async ({ page }) => {
@@ -211,40 +329,6 @@ test.describe('dragging a selection', () => {
 		await editor.waitForNoSourceMutation();
 		expect(await page.evaluate(() => (window as any).__test.getSource())).toBe(CELL_DOC);
 		await undoLeavesDocument(editor, CELL_DOC);
-	});
-
-	const SOFT_BREAK_DOC = 'first line\nsecond line\n\nsecond para here\n';
-
-	test('a payload carrying a line break cancels the drop', async ({ page }) => {
-		await editor.loadContent(SOFT_BREAK_DOC);
-		const at = await textRunCenter(page, 'first line');
-		await multiClick(page, at, 3);
-		await dragSelection(page, at, await textRunStart(page, 'second para'));
-		await editor.waitForNoSourceMutation();
-		// The payload itself, beside the whole-document read: dropping the line-break guard moves
-		// both lines into the target, which this read names and a byte diff only implies.
-		expect(await blockRaw(page, 0)).toBe('first line\nsecond line\n');
-		expect(await page.evaluate(() => (window as any).__test.getSource())).toBe(SOFT_BREAK_DOC);
-		await undoLeavesDocument(editor, SOFT_BREAK_DOC);
-	});
-
-	const LIVE_CODE_DOC = '```js\nconst x = 1\n```\n\nsecond para here\n';
-
-	test('a code block dragged whole in live mode cancels, its hidden fence lines kept', async ({
-		page
-	}) => {
-		await editor.setPresentationMode('live');
-		await editor.loadContent(LIVE_CODE_DOC);
-		const at = await pointAtRaw(page, [0], 14);
-		await multiClick(page, at, 3);
-		// The triple-click's range takes both hidden fence lines, the shape the drop must not cut.
-		const dragged = await page.evaluate(() => window.getSelection()?.getRangeAt(0).toString());
-		expect(dragged).toBe('```js\nconst x = 1\n```');
-		await dragSelection(page, at, await textRunStart(page, 'second para'));
-		await editor.waitForNoSourceMutation();
-		expect(await blockRaw(page, 0)).toBe('```js\nconst x = 1\n```\n');
-		expect(await page.evaluate(() => (window as any).__test.getSource())).toBe(LIVE_CODE_DOC);
-		await undoLeavesDocument(editor, LIVE_CODE_DOC);
 	});
 
 	test('a range cut out of a bold run in live mode keeps its bold, with no marker on screen', async ({

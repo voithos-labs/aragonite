@@ -95,8 +95,7 @@ const ROUTES: Record<string, Shape[]> = {
 	'components/blocks/text/TextEditableBlock.svelte': ['a selection deleted'],
 	'components/blocks/text/widget-interaction.ts': ['a selection typed over'],
 	'editor-actions/inline-range-commit.ts': ['a link rewritten whole'],
-	'range-edit/host.ts': ['typed at a caret', 'a selection deleted'],
-	'selection/selection-drop.ts': ['typed at a caret', 'a selection deleted']
+	'range-edit/host.ts': ['typed at a caret', 'a selection deleted']
 };
 
 const DRAWN_RANGE_EDIT = /\b(?:replaceDrawnRange|drawnRangeWrite|selectionRemoval)\s*\(/;

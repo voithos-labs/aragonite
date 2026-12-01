@@ -90,6 +90,17 @@ describe('a dragged selection, dropped', () => {
 		expect(undoStack(editor)).toHaveLength(0);
 	});
 
+	it.each([
+		['moves', false, 'alpha  delta\n\nechobravo\ncharlie\n'],
+		['copies', true, 'alpha bravo\ncharlie delta\n\nechobravo\ncharlie\n']
+	])('%s a range holding a line break, in one entry', async (_, copy, written) => {
+		const editor = mountCase('alpha bravo\ncharlie delta\n\necho\n', 'source');
+		await drag(editor, { path: [0], start: 6, end: 19 }, [1], 4, copy);
+
+		expect(editor.source()).toBe(written);
+		expect(undoStack(editor)).toHaveLength(1);
+	});
+
 	it('lands a copy released inside the range, in one entry', async () => {
 		const editor = mountCase(SOURCE, 'source');
 		await drag(editor, BETA, [0], 8, true);
