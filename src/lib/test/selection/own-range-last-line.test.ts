@@ -50,7 +50,11 @@ const ROWS: [string, string][] = [
 	['see[^1]\n\n[^1]: a\n    b\n\npara\n', 'b'],
 	['> [!NOTE]\n> a\n> b\n>\n> c\n', 'b'],
 	['- [ ] a\n  b\n- [ ] c\n', 'b'],
-	['1. a\n   b\n\n2. c\n', 'b']
+	['1. a\n   b\n\n2. c\n', 'b'],
+	// Miss-analysis: every container row spelled its markers on the last line, so none had the core
+	// answer a lazy line left with no marker, where the block's write spells one.
+	['> a\nb\n\nnext\n', 'b'],
+	['- one\ntwo\n\nnext\n', 'two']
 ];
 
 type Key = 'cut' | 'Backspace' | 'Delete' | 'Enter' | 'Shift+Enter';

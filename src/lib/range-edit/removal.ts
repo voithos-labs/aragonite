@@ -36,7 +36,7 @@ import {
 	type Doc
 } from './document';
 import { apartAt, deepestAt, openedApart, type Join } from './apart';
-import { markersOnly } from './markers';
+import { continuation, markersOnly } from './markers';
 import { numberedOn } from './list-numbers';
 import { heldAt, heldWhole, inOneText, removalRange } from './removal-range';
 import {
@@ -105,9 +105,11 @@ export function removeRange(doc: Doc, start: number, end: number): Removal {
  *  emptied line ends at its `>`, and an emptied last line takes the blank line under the block. */
 function inLeafRemoval(doc: Doc, leaf: LaidBlock, from: number, to: number): Removal {
 	const written = writeText(doc, leaf, from, to, '');
-	const ownLine = emptiesLastLine(written.leaf) ? { ownLine: written.leaf } : {};
-	const { source, caret } = ownLine.ownLine ? blankUnderTaken(doc, leaf, written) : written;
 	const start = byteAt(doc, leaf, from);
+	const ownLine = emptiesLastLine(written.leaf) ? { ownLine: written.leaf } : {};
+	const { source, caret } = ownLine.ownLine
+		? markedLine(doc, start, blankUnderTaken(doc, leaf, written))
+		: written;
 	const holder = containersHolding(doc, start).findLast((c) =>
 		['every-line', 'first-line'].includes(factsOf(doc, c).lines)
 	);
@@ -122,6 +124,20 @@ function inLeafRemoval(doc: Doc, leaf: LaidBlock, from: number, to: number): Rem
 		source: source.slice(0, caret - space) + source.slice(caret),
 		caret: caret - space,
 		...ownLine
+	};
+}
+
+/** `edit`'s emptied last line spelling its containers' markers whole, as their rebuild writes a
+ *  lazy line once it holds no text. */
+function markedLine(doc: Doc, start: number, edit: Edit): Edit {
+	const { source, caret } = edit;
+	const prefix = continuation(doc, start);
+	const head = caret - (source.lastIndexOf('\n', caret - 1) + 1);
+	if (head >= prefix.length) return edit;
+	return {
+		...edit,
+		source: source.slice(0, caret - head) + prefix + source.slice(caret),
+		caret: caret - head + prefix.length
 	};
 }
 
