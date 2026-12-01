@@ -1,5 +1,6 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
+import { PluginsPage } from '../plugins/helpers';
 import type { KeybindingOverride } from '../../../schema/keybinding-overrides';
 import type { Page } from '@playwright/test';
 
@@ -19,7 +20,7 @@ const browserElements = (page: Page) =>
 	page.evaluate(() =>
 		[
 			...document.querySelectorAll(
-				'.text-editable-block :is(b, i, u, strike, font, ul, a[href="http://x.y"], [style*="color"])'
+				'.editor [contenteditable] :is(b, i, u, strike, font, ul, a[href="http://x.y"], [style*="color"])'
 			)
 		].map((n) => n.outerHTML.slice(0, 80))
 	);
@@ -160,4 +161,84 @@ for (const mode of ['source', 'live'] as const) {
 			await editor.bridge.waitForSourceContains('**hello** world');
 		});
 	});
+}
+
+interface Place {
+	name: string;
+	source: string;
+	/** Draws the selection by key from a caret the focus helper places. */
+	select: (editor: EditorPage) => Promise<void>;
+	word: string;
+	/** The callout's title row is a plugin's block, on the plugins harness. */
+	plugins?: true;
+}
+
+const shiftSteps = async (editor: EditorPage, key: string, count: number) => {
+	for (let i = 0; i < count; i++) await editor.page.keyboard.press(key);
+};
+
+const PLACES: Place[] = [
+	{
+		name: 'a table cell',
+		source: '| hello | b |\n| --- | --- |\n| c | d |\n',
+		select: async (editor) => {
+			await editor.focusBlock(0, 0);
+			await shiftSteps(editor, 'Shift+ArrowRight', 5);
+		},
+		word: 'hello'
+	},
+	{
+		name: 'a paragraph in a quote',
+		source: '> hello world\n',
+		select: async (editor) => {
+			await editor.focusBlockAtPath([0, 0], 0);
+			await shiftSteps(editor, 'Shift+ArrowRight', 5);
+		},
+		word: 'hello'
+	},
+	{
+		name: 'a code block',
+		source: '```\nhello world\n```\n',
+		select: async (editor) => {
+			await editor.focusBlock(0, '```\n'.length);
+			await shiftSteps(editor, 'Shift+ArrowRight', 5);
+		},
+		word: 'hello'
+	},
+	{
+		name: "a callout's title row",
+		source: ':::tip hello world\nbody\n:::\n',
+		select: async (editor) => {
+			await editor.focusBlock(0, ':::tip hello world'.length);
+			await shiftSteps(editor, 'Shift+ArrowLeft', 5);
+		},
+		word: 'world',
+		plugins: true
+	}
+];
+
+// Every block shares one surface, and each reads a script's format the way its own Ctrl+B goes.
+for (const mode of ['source', 'live'] as const) {
+	for (const place of PLACES) {
+		test(`a script's bold in ${place.name} writes what Ctrl+B writes: ${mode}`, async ({
+			page
+		}) => {
+			const editor = place.plugins ? new PluginsPage(page) : new EditorPage(page);
+			if (editor instanceof PluginsPage) {
+				await editor.gotoPlugins();
+				await editor.setPresentationMode(mode);
+			} else await editor.goto(`?presentationMode=${mode}`);
+			const after = async (gesture: () => Promise<unknown>) => {
+				await editor.loadContent(place.source);
+				await place.select(editor);
+				expect(await selected(page)).toBe(place.word);
+				await gesture();
+				await editor.waitForRenderFlush();
+				return { bytes: await editor.bridge.getSource(), selection: await selected(page) };
+			};
+			const keyed = await after(() => page.keyboard.press('ControlOrMeta+b'));
+			expect(await after(() => script(page, 'bold'))).toEqual(keyed);
+			expect(await browserElements(page)).toEqual([]);
+		});
+	}
 }

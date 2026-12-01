@@ -17,6 +17,8 @@ unchanged text with one caret, collapsing the selection.
 - the same for italic and Ctrl+I
 - a script's bold over a range across blocks: the bytes Ctrl+B leaves over the same range
   - WebKit only: Chromium and Firefox send no event for a script's format across blocks
+- a script's bold in a table cell, a paragraph in a quote, a code block and a callout's title
+  row: the bytes and the selection Ctrl+B leaves there (in a code block and a title row, none)
 
 ## Edge cases
 
