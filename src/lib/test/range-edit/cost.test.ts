@@ -105,7 +105,7 @@ function cost(source: string, named: (typeof GESTURES)[number], atLineEnd = fals
 			: named === 'ended paste'
 				? { paste: 'one\n\n', plain: false, holds: 'text' }
 				: named === 'moving drop'
-					? { drop: source.lastIndexOf('with', from - 1), copy: false }
+					? { drop: source.lastIndexOf('with', from - 1), copy: false, holds: 'text' }
 					: named;
 	const reading = testReading();
 	const tree = readAsOpened(source, { grammar: reading.grammar, scope: 'document' });

@@ -26,8 +26,6 @@ const MARKER_WRAPPED: Record<string, string> = {
 /** In-place writers whose bytes no list item's first slot can hold, each with why. */
 const MARKER_EXEMPT: Record<string, string> = {
 	'src/lib/editor-actions/table-context.ts': 'a pasted grid’s cells, and a cell holds no list item',
-	'src/lib/selection/selection-drop.ts':
-		'a table cell cut by a drag, and a cell holds no list item',
 	'src/lib/editor-actions/search-replace.ts':
 		'writes into a private copy of a whole top-level block and reparses it whole; the replace reconciles',
 	'src/lib/testing/kind-conformance.ts':
@@ -65,7 +63,6 @@ const RULES: FileRule[] = [
 				'find and replace writes bytes `legalizeWrite` returned into a private copy it reparses whole',
 			'src/lib/editor-actions/table-context.ts':
 				'a pasted grid’s cells: a cell has no reparse and no separators, so the content write would do the same',
-			'src/lib/selection/selection-drop.ts': 'a cell cut by a drag, for the same reason',
 			'src/lib/testing/kind-conformance.ts':
 				'the raw-write cell lands bytes that already crossed the kind’s rule, in a throwaway parse'
 		},

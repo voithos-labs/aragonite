@@ -15,12 +15,9 @@ import { storedAsAt } from '#lib/tree-operations/stored-as.js';
 import { copiedText } from '#lib/test/harness/copied-text.js';
 import type { Reading } from '#lib/schema/reading.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
-import { movedText, runDrop } from '#lib/selection/selection-drop.js';
 import { createInlineRangeCommit } from '#lib/editor-actions/inline-range-commit.js';
 import { tableCellPasteSurface } from '#lib/components/blocks/table/table-cell-paste.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
-import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
-import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { registerBlockListState } from '#lib/block-lists/state-registry.js';
 import { allowDevWarns } from '../support/warn-gate';
 import {
@@ -382,55 +379,13 @@ function backspaceRange(source: string, from: [number[], number], to: [number[],
 	return serialize(doc);
 }
 
-/** Drags `x` out of the leaf at `place` to the start of a paragraph after it. */
-async function dragXAway(place: Place, inCell: boolean): Promise<string> {
-	const harness = makeEditorActionsDeps(`${place.source}\nz\n`, { reading: LIVE });
-	const controller = createUndoController(harness.deps);
-	const deps = {
-		editorRoot: document.createElement('div'),
-		getDoc: () => harness.deps.doc,
-		controller,
-		coordinator: createPasteCoordinator(harness.deps, controller),
-		reading: LIVE,
-		activePlugins: noPlugins,
-		events: harness.events,
-		setDropCaret: () => {},
-		isReadOnly: () => false
-	};
-	await runDrop(
-		deps,
-		{ path: place.leaf, ...X, inCell, text: 'x' },
-		{ path: [1], offset: 0 },
-		false
-	);
-	return serialize(deps.getDoc());
-}
-
-/** Drops a copy of `text` at `offset` of the leaf at `place`, as a drag with the copy key held. */
-async function dropCopy(place: Place, offset: number, text: string): Promise<string> {
-	const harness = makeEditorActionsDeps(`${place.source}\nsrc\n`, { reading: LIVE });
-	const controller = createUndoController(harness.deps);
-	const deps = {
-		editorRoot: document.createElement('div'),
-		getDoc: () => harness.deps.doc,
-		controller,
-		coordinator: createPasteCoordinator(harness.deps, controller),
-		reading: LIVE,
-		activePlugins: noPlugins,
-		events: harness.events,
-		setDropCaret: () => {},
-		isReadOnly: () => false
-	};
-	const from = { path: [1], start: 0, end: 3, inCell: false, text };
-	await runDrop(deps, from, { path: place.leaf, offset }, true);
-	return serialize(deps.getDoc());
-}
-
-/** The bytes a drag of `range` carries out of the leaf at `place`. */
-function dragText(place: Place, range: typeof X): string | null {
-	const { deps } = makeEditorActionsDeps(place.source, { reading: LIVE });
-	const drop = { getDoc: () => deps.doc, reading: LIVE };
-	return movedText(drop, { path: place.leaf, ...range, inCell: false });
+/** `x` dragged out of the leaf at `place`, which starts at byte `leafStart`, to a paragraph after it. */
+function dragXAway(place: Place, leafStart: number): string {
+	const source = `${place.source}\nz\n`;
+	const range = { from: leafStart + X.start, to: leafStart + X.end };
+	const gesture = { drop: source.length - 2, copy: false, holds: 'text' as const };
+	const host = { ...rangeHost(LIVE), transformPaste: (text: string) => text };
+	return editRange(source, range, gesture, 'live', host).source;
 }
 
 /** Takes `range` out of the leaf at `place` through the write the popovers and menus share. */
@@ -789,67 +744,48 @@ const FAMILIES: Family[] = [
 						{ ...rangeHost(LIVE), transformPaste: (text) => text }
 					).source,
 				want: '- [ ] # **boldone**\n\n  **two**\n- [ ]  z\n'
-			}
-		]
-	},
-	{
-		name: 'a drag that moves a selection',
-		stores: { 'selection/selection-drop.ts': 2 },
-		rows: [
-			{ shape: 'a to-do', run: () => dragXAway(TODO, false), want: '- [ ] # y\n\nxz\n' },
-			{ shape: 'a plain item', run: () => dragXAway(ITEM, false), want: '- ****[ ] y\n\nxz\n' },
+			},
+			// A drag's cut is the core's removal, and the text it carries the core's copy.
 			{
-				shape: 'a table cell',
-				run: () => dragXAway(CELL, true),
-				want: '| h |\n| - |\n| # y |\n\nxz\n'
-			}
-		]
-	},
-	{
-		// The range starts at the bold's hidden closer, which empties it, so the closer goes. In a
-		// to-do or a cell `# y` then reads as text; at the top level it is a heading, so it stays.
-		name: 'the bytes a drag carries',
-		stores: { 'selection/selection-drop.ts': 1 },
-		rows: [
-			{
-				shape: 'a to-do',
-				run: () =>
-					dragText({ source: '- [ ] **x**# y z\n', leaf: [0, 0, 0] }, { start: 3, end: 8 }),
-				want: '# y'
+				shape: 'a drag out of a to-do',
+				run: () => dragXAway(TODO, 6),
+				want: '- [ ] # y\n\n**x**z\n'
 			},
 			{
-				shape: 'a plain item',
-				run: () => dragText({ source: '- **x**[ ] y z\n', leaf: [0, 0, 0] }, { start: 3, end: 10 }),
+				shape: 'a drag out of a plain item',
+				run: () => dragXAway(ITEM, 2),
+				want: '- ****[ ] y\n\n**x**z\n'
+			},
+			{
+				shape: 'a drag out of a table cell',
+				run: () => dragXAway(CELL, 14),
+				want: '| h |\n| - |\n| # y |\n\n**x**z\n'
+			},
+			{
+				shape: 'the bytes a drag carries out of a plain item',
+				run: () =>
+					copyRange('- **x**[ ] y z\n', { from: 5, to: 12 }, 'live', rangeHost(LIVE)).clipboard,
 				want: '**[ ] y'
 			},
 			{
-				shape: 'a table cell',
+				shape: 'the bytes a drag carries out of a table cell',
 				run: () =>
-					dragText(
-						{ source: '| h |\n| - |\n| **x**# y z |\n', leaf: [0, 1, 0] },
-						{ start: 3, end: 8 }
-					),
+					copyRange('| h |\n| - |\n| **x**# y z |\n', { from: 17, to: 22 }, 'live', rangeHost(LIVE))
+						.clipboard,
 				want: '# y'
 			},
 			{
-				// A live range over a title row's whole text carries the title, as its cut takes.
-				shape: 'a title row held whole',
+				// A to-do's `# ` is text, so the dropped bold joins the bold it lands in.
+				shape: 'the text a drop lands in a to-do',
 				run: () =>
-					dragText({ source: ':::tip Title\nbody\n:::\n', leaf: [0, 0] }, { start: 0, end: 12 }),
-				want: 'Title'
-			}
-		]
-	},
-	{
-		// A to-do's `# ` is text, so the dropped bold joins the bold it lands in; at the top level the
-		// joined text would read as a heading, so the plain splice stands.
-		name: 'the text a drop lands',
-		stores: { 'selection/selection-drop.ts': 1 },
-		rows: [
-			{
-				shape: 'a to-do',
-				run: () => dropCopy({ source: '- [ ] # **bo**d z\n', leaf: [0, 0, 0] }, 6, '**ld** an'),
-				want: '- [ ] # **bold** and z\n\nsrc\n'
+					editRange(
+						'- [ ] # **bo**d z\n\n**ld** an\n',
+						{ from: 19, to: 28 },
+						{ drop: 12, copy: true, holds: 'text' },
+						'live',
+						{ ...rangeHost(LIVE), transformPaste: (text) => text }
+					).source,
+				want: '- [ ] # **bold** and z\n\n**ld** an\n'
 			}
 		]
 	},

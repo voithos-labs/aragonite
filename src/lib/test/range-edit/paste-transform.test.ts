@@ -100,7 +100,13 @@ describe('the paste transforms, called by the core', () => {
 		const over = editRange('ab\n\ncd\n', { from: 1, to: 5 }, paste(), 'source', host);
 		expect(over.source).toContain(':::note\nbody\n:::');
 		expect(seen).toHaveLength(1);
-		editRange(ALERT + '\nab\n', { from: 0, to: 17 }, { drop: 21, copy: true }, 'source', host);
+		editRange(
+			ALERT + '\nab\n',
+			{ from: 0, to: 17 },
+			{ drop: 21, copy: true, holds: 'text' },
+			'source',
+			host
+		);
 		expect(seen).toHaveLength(1);
 	});
 });

@@ -239,7 +239,7 @@ const EDGE_INTERCEPTORS: Record<string, string> = {
 /** Readers of bytes into block nodes without the empty paragraphs; `readAsOpened` and
  *  `parseContainerRaw` fill in, and `parseContainerBody` runs inside an opener's own parse. */
 const PLAIN_READ =
-	/(?<![\w.])(?:readBlocks|parse|parseTaskItemBody|fragmentReaderAt|slotReaderAt|readThroughItemMarker)\s*\(/;
+	/(?<![\w.])(?:readBlocks|parse|parseTaskItemBody|fragmentReaderAt|readThroughItemMarker)\s*\(/;
 
 /** Why a plain read is safe, one of a closed list: a read whose nodes reach the live tree gets the
  *  editor's empty paragraphs (`readAsOpened`), or names who gives them. */
@@ -266,7 +266,7 @@ const PLAIN_READS: Record<string, string> = {
 	'src/lib/schema/container-raw.ts':
 		'probe: reads one line alone to name the kind it opens; a container’s own bytes go through `parseContainerRaw`, which fills in',
 	'src/lib/tree-operations/list/task-paragraph.ts':
-		'hands on: defines the slot readers every write of bytes into a child slot reads through (`fragmentReaderAt`, `readThroughItemMarker`, `slotReaderAt`); each caller that installs what they read fills in at the splice, and `content-write` must see the read before the fill-in to know whether to rebuild the container',
+		'hands on: defines the slot readers every write of bytes into a child slot reads through (`fragmentReaderAt`, `readThroughItemMarker`); each caller that installs what they read fills in at the splice, and `content-write` must see the read before the fill-in to know whether to rebuild the container',
 	'src/lib/tree-operations/content-write.ts':
 		'installs after backfill: a write read at its slot gives its first block a paragraph, reading the plain result first to know whether to rebuild the container; `reclassifyContainer` reads through `parseContainerRaw`',
 	'src/lib/tree-operations/node-ops.ts':
@@ -287,8 +287,6 @@ const PLAIN_READS: Record<string, string> = {
 		'hands on: the blocks read behind a bare bullet land through `replaceBlock`, which fills in',
 	'src/lib/components/blocks/table/table-cell-paste.ts':
 		'hands on: reads the clipboard’s own blocks to pick the cell’s slice, which lands them through `replaceBlock`, which fills in',
-	'src/lib/selection/selection-drop.ts':
-		'hands on: the dragged-out block’s rest is read at its slot and lands through `replaceBlock`, which fills in',
 	'src/lib/invariants/node-shape.ts':
 		'probe: G1.1 and G1.12 compare a container’s bytes with its children’s bytes, which the empty paragraph would hide; G1.42 compares block kinds and reads through `readAsOpened`',
 	'src/lib/invariants/settled-window-reads-back.ts':

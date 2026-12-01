@@ -116,7 +116,8 @@ const ROUTES: Route[] = [
 			if (!line) throw new Error('the empty line has no box');
 			await dragSelection(page, from, { x: line.x + 2, y: line.y + line.height / 2 });
 		},
-		after: (o) => writtenInto(o, o.written, 'from ')
+		// A drop is a paste at the drop point, so it takes the empty line as a paste there does.
+		after: (o) => `from \n\n${o.written}\n\n${tail(o)}`
 	},
 	{
 		name: 'pasted over a range of two blocks',

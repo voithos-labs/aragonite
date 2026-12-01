@@ -542,7 +542,7 @@ const TWIN_ROWS: [name: string, marked: string, gesture: Gesture, depths?: numbe
 	[
 		'a copy dropped at an item’s end, a blank line over its list',
 		'> one⟦\n>\n> - ⟧two\n> - three\n>\n> four\n',
-		{ drop: 15, copy: true }
+		{ drop: 15, copy: true, holds: 'text' }
 	]
 ];
 

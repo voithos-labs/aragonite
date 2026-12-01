@@ -12,6 +12,7 @@ import {
 	findWithin,
 	isCell,
 	leafAt,
+	leafHolding,
 	nodeAt,
 	parentOf,
 	rowSpan,
@@ -139,4 +140,25 @@ function lastPlaceIn(doc: Doc, block: LaidBlock): number | null {
 	const count = nodeAt(doc, block.path).children?.length ?? 0;
 	const last = count > 0 ? doc.layout.block([...block.path, count - 1]) : undefined;
 	return last ? lastPlaceIn(doc, last) : null;
+}
+
+/** Whether the range sits in one block's text, between its fence lines where it has them: a paste
+ *  over it is that block's one write. A block held whole gives way to the text instead. */
+export function inOneText(doc: Doc, from: number, to: number): boolean {
+	const held = leafHolding(doc, from, to);
+	if (!held || heldAlone(doc, from, to)) return false;
+	const { leaf } = held;
+	const fence = titleOwner(doc, leaf) ? null : doc.host.fence(nodeAt(doc, leaf.path));
+	return !fence || (held.from >= fence.body && !fence.inCloser(held.to));
+}
+
+/** The block the range is exactly, one other than a paragraph, from its first byte to the end of
+ *  its last line. A cell's whole text is text of its table, never a block held alone. */
+export function heldAlone(doc: Doc, from: number, to: number): LaidBlock | undefined {
+	const alone = (b: LaidBlock) =>
+		b.from === from &&
+		contentEnd(doc, b) === to &&
+		factsOf(doc, b).joins !== 'text' &&
+		!isCell(doc, b);
+	return from < to ? findWithin(doc, from, from, alone) : undefined;
 }

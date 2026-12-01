@@ -154,6 +154,43 @@ export async function pasteThroughCore(
 	return landAnswer(ctx, read.source, answer, undo);
 }
 
+/** Drops `dragged` at offset `at.offset` of the block at `at.path`, moved or copied, in one commit
+ *  inside the caller's undo step, which takes any write its landing sets off. False for no change. */
+export async function dropThroughCore(
+	ctx: PasteContext,
+	dragged: BlockSpan,
+	at: { path: readonly number[]; offset: number },
+	copy: boolean
+): Promise<boolean> {
+	const live = modeOf(ctx) === 'live';
+	const found: { drop?: PastePlace | null } = {};
+	const aim: PasteAim = {
+		named: [dragged.path, at.path],
+		place: () => {
+			found.drop = placeInBlock(ctx.bytes, at.path, at.offset, at.offset, live);
+			return found.drop && placeInBlock(ctx.bytes, dragged.path, dragged.start, dragged.end, live);
+		}
+	};
+	const read = placeRead(ctx.bytes, aim);
+	if (!read || !found.drop) return false;
+	const { range } = read.place;
+	const { range: point, back: _back, ending: _ending, ...held } = found.drop;
+	// A move has nowhere to put bytes inside the range it takes them from.
+	if (!copy && point.from > range.from && point.from < range.to) return false;
+	// The dragged text is the editor's own bytes, and the drop point no caret's: nothing to spend.
+	const host = textHost(ctx.reading, read, null, (text) => text);
+	const answer = editRange(
+		read.source,
+		range,
+		{ drop: point.from, copy, ...held },
+		live ? 'live' : 'source',
+		host
+	);
+	if (answer.source === read.source) return false;
+	const seed = { path: docPathFrom([...dragged.path]), offset: dragged.start };
+	return landAnswer(ctx, read.source, answer, seed, copy ? 'copy' : 'move');
+}
+
 /** The core's answer for `clip` pasted at `place` in `doc`; null where its rewrites leave none of
  *  the clipboard. */
 function pasteAnswer(
@@ -248,7 +285,8 @@ async function landAnswer(
 	ctx: PasteContext,
 	base: string,
 	answer: RangeEditResult,
-	undo: CommitSnapshotArg
+	undo: CommitSnapshotArg,
+	drop?: 'move' | 'copy'
 ): Promise<boolean> {
 	const landed = answer.source;
 	const was = ctx.bytes.measured();
@@ -256,7 +294,7 @@ async function landAnswer(
 	const splice = (history?: UndoGrouping) =>
 		commitBytes(ctx, landed, {
 			caret: answer.caret,
-			op: { kind: 'paste', detail: { count: answer.blocks ?? 0 } },
+			op: { kind: 'paste', detail: { count: answer.blocks ?? 0, ...(drop && { drop }) } },
 			snapshot: undo,
 			history
 		});

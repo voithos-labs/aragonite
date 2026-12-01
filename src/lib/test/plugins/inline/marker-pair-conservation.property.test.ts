@@ -16,12 +16,12 @@ import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { editRange } from '#lib/range-edit/edit-range.js';
 import { rangeHost } from '#lib/range-edit/host.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
-import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
-import { movedText, runDrop, type SelectionDropDeps } from '#lib/selection/selection-drop.js';
+import { dropThroughCore } from '#lib/selection/cross-block/range-paste.js';
 import { replaceDrawnRange } from '#lib/tree-operations/leaf-range.js';
 import { storedAsAt } from '#lib/tree-operations/stored-as.js';
 import type { Reading } from '#lib/schema/reading.js';
 import { makeEditorActionsDeps } from '../../harness/editor-actions';
+import { rangeContext } from '../../selection/cross-block/range-context';
 import { fixtureReading } from '../../harness/fixture-grammar';
 import { freshOrFixedSeed } from '../../invariants/arbitraries/property-seed';
 
@@ -348,21 +348,8 @@ async function dragRun(
 	if (start === end || (target === block && at >= start && at <= end)) return null;
 	const source = sourceOf(d);
 	const reading = readings.get(d.keyed)!;
-	const harness = makeEditorActionsDeps(source);
+	const harness = makeEditorActionsDeps(source, { reading });
 	const controller = createUndoController(harness.deps);
-	const deps: SelectionDropDeps = {
-		editorRoot: document.createElement('div'),
-		getDoc: () => harness.deps.doc,
-		controller,
-		coordinator: createPasteCoordinator(harness.deps, controller),
-		reading,
-		events: harness.events,
-		setDropCaret: () => {},
-		isReadOnly: () => false
-	};
-	const from = { path: [block], start, end, inCell: false };
-	const text = movedText(deps, from);
-	if (text === null) return null;
 	const node = blockNodeAt(harness.deps.doc, [block])!;
 	const own = replaceDrawnRange(
 		node,
@@ -371,7 +358,8 @@ async function dragRun(
 		storedAsAt(harness.deps.doc, [block], reading)
 	);
 	const literal = own.raw === node.raw.slice(0, start) + node.raw.slice(end);
-	await runDrop(deps, { ...from, text }, { path: [target], offset: at }, false);
+	const ctx = rangeContext(harness.deps, controller, reading);
+	await dropThroughCore(ctx, { path: [block], start, end }, { path: [target], offset: at }, false);
 	const after = serialize(harness.deps.doc);
 	return {
 		gesture: 'drag',

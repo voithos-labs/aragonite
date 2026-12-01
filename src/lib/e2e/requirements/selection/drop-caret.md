@@ -16,6 +16,11 @@ then carries out.
     the page while the button was still down and the whole hold had no coverage
 - release: the caret goes, and the text lands where the caret stood
 
+- hold a payload carrying a line break over another paragraph's first glyph: a caret stands
+  there, and the release lands the lines where it stood
+  - Miss-analysis: the line-break row asserted the caret the old decline withheld, so nothing
+    asked the caret to follow a payload the drop now moves
+
 ## Edge cases
 
 - move the hold along the target line: one caret, which follows to the newer offset
@@ -33,9 +38,5 @@ then carries out.
 
 - hold over a thematic break, which holds no character position: no caret, and the release leaves
   the document byte-identical
-- hold a payload carrying a line break over a landing past it: no caret, and the release leaves
-  the document byte-identical
-  - Miss-analysis: each decline was covered by reading the bytes after the release, so the three
-    the caret mirrored read as coverage for all of them and the two it missed were never asked
 - hold over a landing inside the dragged range itself: no caret, and the release leaves the
   document byte-identical

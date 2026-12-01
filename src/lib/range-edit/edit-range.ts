@@ -33,6 +33,7 @@ import {
 } from './document';
 import type { LaidBlock } from './layout';
 import { blankedApart, byteAt, writeText, type Edit, type LeafEdit } from './leaf-splice';
+import { dropEdit, type DropGesture } from './drop';
 import { ownEntry, restored } from './own-entry';
 import { numberedOn } from './list-numbers';
 import { asPasted, filledApart, pasteAt, type Pasted } from './paste';
@@ -43,7 +44,14 @@ import {
 	unwrapping,
 	type Removal
 } from './removal';
-import { fenceBody, holdsText, lastPlaceAt, literalBody } from './removal-range';
+import {
+	fenceBody,
+	heldAlone,
+	holdsText,
+	inOneText,
+	lastPlaceAt,
+	literalBody
+} from './removal-range';
 
 /** Two byte offsets, `from <= to`, after the editor widened the range to every block it takes
  *  whole; a caret is a range with `from === to`. */
@@ -74,8 +82,8 @@ export type Gesture =
 	/** Clipboard text with LF line endings, the editor's own entry, what the caret holds (anywhere
 	 *  but in text the clipboard lands as blocks), and the line ending a removal before it took. */
 	| ({ paste: string; plain: boolean; own?: string; ending?: LineEnding } & Held)
-	/** The range dragged and dropped at byte `drop`: moved, or copied. */
-	| { drop: number; copy: boolean };
+	/** The range dragged and dropped at byte `drop`, which holds what `Held` names: moved or copied. */
+	| DropGesture;
 
 export type { Held, Place };
 
@@ -234,18 +242,9 @@ function edited(
 		const over = filled || pastedOver;
 		return keepLastEnding({ ...landed(over), blocks: over.blocks ?? 0, ...into });
 	}
-	const { removed, clipboard, own } = taken(doc, from, to);
-	const { drop } = gesture;
-	const dropped: Pasted = { text: clipboard, plain: false, held: TEXT, transform: null };
-	const onClosed = reclosed(drop, clipboard);
-	if (onClosed) return onClosed;
-	if (gesture.copy) return answer(pasteAt(doc, drop, drop, dropped));
-	// A moving drop is a cut, then a paste of its text and own entry at the drop point.
-	const after = read(removed);
-	// A drop point past the cut's caret lay in what the cut took, so the caret is where it stands.
-	const before = Math.min(drop, removed.caret);
-	const at = drop <= from ? before : drop - (source.length - removed.source.length);
-	return answer(restored(removed.source, at, at, own) ?? pasteAt(after, at, at, dropped));
+	const cut = taken(doc, from, to);
+	const onClosed = reclosed(gesture.drop, cut.clipboard);
+	return onClosed ?? answer(dropEdit(doc, from, to, gesture, cut, read));
 }
 
 const TEXT: Held = { holds: 'text' };
@@ -510,16 +509,6 @@ function lastLineOf(doc: Doc): LastLine {
 /** A last line with text, a blank one, or a code block's empty last line. */
 type LastLine = 'text' | 'blank' | 'literal';
 
-/** Whether the range sits in one block's text, between its fence lines where it has them: a paste
- *  over it is that block's one write. A block held whole gives way to the text instead. */
-function inOneText(doc: Doc, from: number, to: number): boolean {
-	const held = leafHolding(doc, from, to);
-	if (!held || heldAlone(doc, from, to)) return false;
-	const { leaf } = held;
-	const fence = titleOwner(doc, leaf) ? null : doc.host.fence(nodeAt(doc, leaf.path));
-	return !fence || (held.from >= fence.body && !fence.inCloser(held.to));
-}
-
 /** A removal's answer alone, for a caller that never pastes, so the paste stays unloaded. */
 export function removalOf(
 	source: string,
@@ -717,17 +706,6 @@ function taken(doc: Doc, from: number, to: number) {
 	const copy = copyOf(doc, from, to);
 	const copies = removed.source !== doc.source || isBlankText(copy) || holdsText(doc, from, to);
 	return { removed, clipboard: copies ? copy : '', own: ownEntry(doc.source, from, to, removed) };
-}
-
-/** The block the range is exactly, one other than a paragraph, from its first byte to the end of
- *  its last line. A cell's whole text is text of its table, never a block held alone. */
-function heldAlone(doc: Doc, from: number, to: number): LaidBlock | undefined {
-	const alone = (b: LaidBlock) =>
-		b.from === from &&
-		contentEnd(doc, b) === to &&
-		factsOf(doc, b).joins !== 'text' &&
-		!isCell(doc, b);
-	return from < to ? findWithin(doc, from, from, alone) : undefined;
 }
 
 /** The caret of a range from byte `from`, named by what the new bytes hold there: text, a block
