@@ -90,9 +90,9 @@ writeFileSync(
 	path.join(check, 'host.ts'),
 	[
 		"import { createEditor } from '@voithos-labs/aragonite';",
-		`import { parrotPlugin } from '${NAME}';`,
+		`import { parrot } from '${NAME}';`,
 		`import suite from '${NAME}/conformance';`,
-		'createEditor(document.body, { plugins: [parrotPlugin(), suite.plugin] });'
+		'createEditor(document.body, { plugins: [parrot, suite.plugin] });'
 	].join('\n')
 );
 run('npx --no-install tsc -p .', { cwd: check });
