@@ -2,7 +2,7 @@
 // built-ins in the shape the descriptor store accepts, so a suite spells out only the fields it is
 // about. The test reset clears every one before the next test.
 
-import type { PluginBlockKind } from '#lib/core/nodes.js';
+import type { PluginBlockKind, PluginInlineKind } from '#lib/core/nodes.js';
 import {
 	registerKindWithView,
 	type BlockKindRegistration,
@@ -13,6 +13,12 @@ import { titleRowRegistration } from '#lib/schema/title-row-leaf.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import type { BlockOpener } from '#lib/schema/block-openers.js';
 
+/** A block kind's name, typed as one, for a suite that stores the kind itself. */
+export const kindNamed = (name: string): PluginBlockKind => name as PluginBlockKind;
+
+/** An inline kind's name, typed as one. */
+export const inlineKindNamed = (name: string): PluginInlineKind => name as PluginInlineKind;
+
 /** Fields that override the leaf's defaults, or a function building them from the kind, for an
  *  opener whose nodes name it. */
 export type TestKindFields =
@@ -20,7 +26,7 @@ export type TestKindFields =
 
 /** An editable, not-mergeable leaf with no inline content and no gap stops. */
 export function testLeaf(name: string, over: TestKindFields = {}): PluginBlockKind {
-	const kind = name as PluginBlockKind;
+	const kind = kindNamed(name);
 	registerKindWithView(kind, {
 		gapEdges: 'none',
 		mergeRole: 'not-mergeable',
@@ -56,7 +62,7 @@ type ContainerFields = Partial<Extract<CaretBlockRegistration, { container: obje
 
 /** A container's title row kind, declared as a container type's `title` declares its row. */
 export function testTitleRow(name: string): PluginBlockKind {
-	const kind = name as PluginBlockKind;
+	const kind = kindNamed(name);
 	registerKindWithView(kind, { view: testView(), ...titleRowRegistration() });
 	return kind;
 }

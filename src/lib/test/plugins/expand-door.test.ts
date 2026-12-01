@@ -1,15 +1,19 @@
 import { describe, it, expect, vi } from 'vitest';
 import { composeExpandDoor } from '#lib/editor-actions/plugin/container.js';
-import { getPluginMetadata, setPluginMetadata, type CstNode } from '#lib/core/nodes.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import { testContainer } from '#lib/test/harness/test-kinds.js';
+import {
+	getPluginMetadata,
+	setPluginMetadata,
+	type CstNode,
+	type PluginBlockKind
+} from '#lib/core/nodes.js';
+import { kindNamed, testContainer } from '#lib/test/harness/test-kinds.js';
 
 // What opening a collapsed body commits, and when it declines. `expandPatch` is declared
 // beside `isCollapsed` on `reservedChrome`, so the rule that hides a body and the one that
 // opens it read the same place.
 
 function registerCollapsible(name: string, withDoor: boolean) {
-	const chrome = declarePluginKind(`${name}-chrome`);
+	const chrome = kindNamed(`${name}-chrome`);
 	const kind = testContainer(name, {
 		contract: 'strip',
 		rebuildRaw: () => {},
@@ -22,16 +26,13 @@ function registerCollapsible(name: string, withDoor: boolean) {
 	return kind;
 }
 
-function containerNode(kind: ReturnType<typeof declarePluginKind>, open: boolean): CstNode {
+function containerNode(kind: PluginBlockKind, open: boolean): CstNode {
 	const node: CstNode = { kind, leadingTrivia: '', raw: '' };
 	setPluginMetadata(node, { open });
 	return node;
 }
 
-function door(
-	kind: ReturnType<typeof declarePluginKind>,
-	over: { open?: boolean; mode?: 'source' | 'reading' }
-) {
+function door(kind: PluginBlockKind, over: { open?: boolean; mode?: 'source' | 'reading' }) {
 	const node = containerNode(kind, over.open ?? false);
 	const commit = vi.fn<(patch: Record<string, unknown>) => void>();
 	return {

@@ -12,7 +12,6 @@ import {
 	setPluginMetadata,
 	type CstNode
 } from '#lib/plugin.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createSearchReplace } from '#lib/editor-actions/search-replace.js';
@@ -27,6 +26,7 @@ import {
 	parseFixture
 } from '#lib/test/harness/fixture-grammar.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 // ── A third-party kind following the guide's "Code in metadata" recipe ──────
 
@@ -50,7 +50,7 @@ function rebuildSketchRaw(node: CstNode): void {
 
 // Declines an indented, unterminated or decorated fence, which the code block keeps.
 function registerSketchKind(): void {
-	const sketch = declarePluginKind('sketch');
+	const sketch = kindNamed('sketch');
 	const matchSketch = matchFenceInfo('sketch');
 	registerKindWithView(sketch, {
 		opener: {

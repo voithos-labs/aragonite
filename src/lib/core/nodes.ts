@@ -47,8 +47,8 @@ export const ALL_BLOCK_KINDS = Object.keys(BLOCK_KIND_TABLE) as BlockKind[];
 
 declare const PluginKindBrand: unique symbol;
 /**
- * A plugin-declared block kind, a plain string at runtime. The brand keeps `BlockKind` switches
- * exhaustive over built-ins while the registries key plugin kinds. Create via `declarePluginKind`.
+ * A plugin's block kind (`plugin/name`), a plain string at runtime. The brand keeps `BlockKind`
+ * switches exhaustive over built-ins while the registries key plugin kinds.
  */
 export type PluginBlockKind = string & { readonly [PluginKindBrand]: true };
 
@@ -398,7 +398,7 @@ export type InlineNodeKind =
 	| 'rawHtml';
 
 declare const InlineKindBrand: unique symbol;
-/** The inline sibling of `PluginBlockKind`; create via `declarePluginInlineKind`. */
+/** The inline sibling of `PluginBlockKind`. */
 export type PluginInlineKind = string & { readonly [InlineKindBrand]: true };
 
 export type AnyInlineKind = InlineNodeKind | PluginInlineKind;

@@ -5,14 +5,13 @@ import {
 	flushPendingRegistrationChecks,
 	hasPendingRegistrationChecks
 } from '#lib/schema/registration-checks.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
 	registerKindWithView,
 	type BlockKindRegistration
 } from '#lib/schema/block-kind-descriptor.js';
 import type { AnyCommandId } from '#lib/schema/command-id.js';
 import type { BlockOpener } from '#lib/schema/block-openers.js';
-import { testTitleRow } from '#lib/test/harness/test-kinds.js';
+import { kindNamed, testTitleRow } from '#lib/test/harness/test-kinds.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { collector } from '#lib/test/harness/violation-collector.js';
@@ -65,7 +64,7 @@ describe('flushPendingRegistrationChecks', () => {
 	it('reports a late opener exactly once, only at the flush', () => {
 		flushPendingRegistrationChecks();
 		defaultGrammarView.orderedOpeners();
-		const kind = declarePluginKind('late-kind');
+		const kind = kindNamed('late-kind');
 		registerKindWithView(kind, { ...leaf, opener: opener(101) });
 
 		const { report, byTag } = collector();
@@ -81,7 +80,7 @@ describe('flushPendingRegistrationChecks', () => {
 		// A `parse()` with no editor marks the grammar used without running the checks, so
 		// `didFirstFlush` stays false and a late opener must still warn (G1.17).
 		defaultGrammarView.orderedOpeners();
-		const kind = declarePluginKind('pre-flush-late');
+		const kind = kindNamed('pre-flush-late');
 		registerKindWithView(kind, { ...leaf, opener: opener(9108) });
 
 		const { report, byTag } = collector();
@@ -92,8 +91,8 @@ describe('flushPendingRegistrationChecks', () => {
 
 	it('tolerates forward references in a coherent callout-shaped batch', () => {
 		flushPendingRegistrationChecks();
-		const calloutKind = declarePluginKind('fwd-container');
-		const title = declarePluginKind('fwd-title');
+		const calloutKind = kindNamed('fwd-container');
+		const title = kindNamed('fwd-title');
 		// Every reference here resolves only once the batch completes, so a check that
 		// fires mid-batch reports a gap that never existed.
 		registerKindWithView(calloutKind, withChrome(title, opener(9102)));
@@ -106,11 +105,11 @@ describe('flushPendingRegistrationChecks', () => {
 
 	it('re-checks opener coherence across batches (duplicate priority)', () => {
 		flushPendingRegistrationChecks();
-		const first = declarePluginKind('pri-a');
+		const first = kindNamed('pri-a');
 		registerKindWithView(first, { ...leaf, opener: opener(103) });
 		flushPendingRegistrationChecks();
 
-		const second = declarePluginKind('pri-b');
+		const second = kindNamed('pri-b');
 		registerKindWithView(second, { ...leaf, opener: opener(103) });
 
 		const { report, byTag } = collector();
@@ -121,7 +120,7 @@ describe('flushPendingRegistrationChecks', () => {
 	it('drains pending checks on the next grammar read', () => {
 		flushPendingRegistrationChecks();
 		defaultGrammarView.orderedOpeners();
-		const kind = declarePluginKind('parse-flushed');
+		const kind = kindNamed('parse-flushed');
 		registerKindWithView(kind, { ...leaf, opener: opener(104) });
 
 		defaultGrammarView.orderedOpeners();
@@ -135,14 +134,14 @@ describe('flushPendingRegistrationChecks', () => {
 	it('resets both latches and the pending set via the schema reset', () => {
 		flushPendingRegistrationChecks();
 		defaultGrammarView.orderedOpeners();
-		const stale = declarePluginKind('stale-kind');
+		const stale = kindNamed('stale-kind');
 		registerKindWithView(stale, { ...leaf, opener: opener(9105) });
 
 		__resetSchemaRegistriesForTests();
 
 		// Registrations after a reset count as startup again: both flags are cleared, so they queue
 		// nothing and the opener must not warn about being late.
-		const fresh = declarePluginKind('post-reset');
+		const fresh = kindNamed('post-reset');
 		registerKindWithView(fresh, { ...leaf, opener: opener(9106) });
 		expect(hasPendingRegistrationChecks()).toBe(false);
 
@@ -156,7 +155,7 @@ describe('flushPendingRegistrationChecks', () => {
 // plugin registered before the first mount is validated like any other.
 describe('registry-derived first-flush sweep', () => {
 	it('flags a pre-mount plugin keymap binding an unknown command', () => {
-		const kind = declarePluginKind('pre-mount-keymap');
+		const kind = kindNamed('pre-mount-keymap');
 		registerKindWithView(kind, {
 			...leaf,
 			keymap: [{ chord: 'Mod+B', command: 'no.such.command' as never }]
@@ -169,7 +168,7 @@ describe('registry-derived first-flush sweep', () => {
 	});
 
 	it('accepts a pre-mount plugin keymap binding its own plugin command', () => {
-		const kind = declarePluginKind('pre-mount-command');
+		const kind = kindNamed('pre-mount-command');
 		const command = 'pre-mount/toggle-thing' as AnyCommandId;
 		registerKindWithView(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
 
@@ -179,9 +178,9 @@ describe('registry-derived first-flush sweep', () => {
 	});
 
 	it('accepts a coherent pre-mount callout-shaped batch', () => {
-		const title = declarePluginKind('boot-title');
+		const title = kindNamed('boot-title');
 		testTitleRow(title);
-		const calloutKind = declarePluginKind('boot-container');
+		const calloutKind = kindNamed('boot-container');
 		registerKindWithView(calloutKind, withChrome(title, opener(9107)));
 
 		const { violations, report } = collector();
@@ -195,7 +194,7 @@ describe('registry-derived first-flush sweep', () => {
 describe('keymap coherence at the incremental flush', () => {
 	it('accepts a plugin keymap binding its own plugin command', () => {
 		flushPendingRegistrationChecks();
-		const kind = declarePluginKind('inc-minted');
+		const kind = kindNamed('inc-minted');
 		const command = 'inc-minted/toggle' as AnyCommandId;
 		registerKindWithView(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
 
@@ -206,7 +205,7 @@ describe('keymap coherence at the incremental flush', () => {
 
 	it('flags a keymap naming an unminted plugin-shaped id', () => {
 		flushPendingRegistrationChecks();
-		const kind = declarePluginKind('inc-unminted');
+		const kind = kindNamed('inc-unminted');
 		registerKindWithView(kind, {
 			...leaf,
 			keymap: [{ chord: 'Mod+K', command: 'plugin.never-minted' as never }]
@@ -225,8 +224,8 @@ describe('keymap coherence at the incremental flush', () => {
 // checks that the flush actually runs it (G1.18).
 describe('reservedChrome coherence at the flush', () => {
 	it('flags a chrome kind that was declared but never registered (first-flush sweep)', () => {
-		const title = declarePluginKind('rc-declared-only');
-		const calloutKind = declarePluginKind('rc-container');
+		const title = kindNamed('rc-declared-only');
+		const calloutKind = kindNamed('rc-container');
 		registerKindWithView(calloutKind, withChrome(title));
 
 		const { report, byTag } = collector();

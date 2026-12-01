@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
 	augmentBuiltin,
 	getBlockKindDescriptor,
@@ -9,6 +8,7 @@ import {
 	type BlockKindRegistration
 } from '#lib/schema/block-kind-descriptor.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 const leaf = {
 	gapEdges: 'none',
@@ -27,7 +27,7 @@ const UNWRAP = {
 // Never called: `npm run check` is the gate. An "unused '@ts-expect-error'"
 // error on any of these means an illegal registration shape compiled again.
 const typePins = (): void => {
-	const kind = declarePluginKind('shape-pin');
+	const kind = kindNamed('shape-pin');
 	// @ts-expect-error rebuildRaw lives in the container group, not at top level
 	registerKindWithView(kind, { ...leaf, rebuildRaw: () => {} });
 	// @ts-expect-error a container group without rebuildRaw is incomplete
@@ -41,7 +41,7 @@ void typePins;
 
 describe('registerKindWithView normalizes the container group', () => {
 	it('spreads group fields flat and derives isContainer for a container registration', () => {
-		const kind = declarePluginKind('norm-container');
+		const kind = kindNamed('norm-container');
 		const rebuildRaw = (): void => {};
 		registerKindWithView(kind, {
 			...leaf,
@@ -57,7 +57,7 @@ describe('registerKindWithView normalizes the container group', () => {
 	});
 
 	it('derives isContainer: false for a leaf registration', () => {
-		const kind = declarePluginKind('norm-leaf');
+		const kind = kindNamed('norm-leaf');
 		registerKindWithView(kind, leaf);
 
 		const d = tryGetBlockKindDescriptor(kind)!;
@@ -66,7 +66,7 @@ describe('registerKindWithView normalizes the container group', () => {
 	});
 
 	it('a stale isContainer property on a non-fresh registration object cannot leak', () => {
-		const kind = declarePluginKind('norm-stale');
+		const kind = kindNamed('norm-stale');
 		registerKindWithView(kind, { ...leaf, isContainer: true } as BlockKindRegistration);
 		expect(tryGetBlockKindDescriptor(kind)?.isContainer).toBe(false);
 	});
@@ -74,7 +74,7 @@ describe('registerKindWithView normalizes the container group', () => {
 	// A widened value escapes excess-property checks, so what the code strips at runtime is the
 	// only protection to test; the casts here stand in for a JS caller.
 	it('a widened flat descriptor cannot smuggle container-only fields past the group', () => {
-		const kind = declarePluginKind('norm-widened');
+		const kind = kindNamed('norm-widened');
 		registerKindWithView(kind, {
 			...getBlockKindDescriptor('blockquote'),
 			view: testView()
@@ -90,7 +90,7 @@ describe('registerKindWithView normalizes the container group', () => {
 	});
 
 	it('a widened flat descriptor cannot smuggle container-only fields through augment', () => {
-		const kind = declarePluginKind('aug-widened');
+		const kind = kindNamed('aug-widened');
 		registerKindWithView(kind, leaf);
 		// A fixed field would throw before the strip, so the widened value drops blockquote's one.
 		const { supportsInline: _fixed, ...widened } = getBlockKindDescriptor('blockquote');
@@ -107,7 +107,7 @@ describe('registerKindWithView normalizes the container group', () => {
 
 describe('augment merges a partial container group', () => {
 	function registerContainer(name: string) {
-		const kind = declarePluginKind(name);
+		const kind = kindNamed(name);
 		const rebuildRaw = (): void => {};
 		registerKindWithView(kind, {
 			...leaf,

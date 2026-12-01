@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { declarePluginKind } from '../../schema/plugin-kind';
 import { registerKindWithView, getBlockKindDescriptor } from '../../schema/block-kind-descriptor';
 import { isBuiltinBlockKind, type CstNode, type Document } from '../../core/nodes';
 import { serialize } from '../../core/serializer';
 import { testView } from '#lib/test/harness/test-view.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 describe('plugin-kind node is a first-class CST citizen', () => {
 	it('declares a non-builtin kind, registers a descriptor, and round-trips through serialize', () => {
-		const kind = declarePluginKind('nodeCitizenCallout');
+		const kind = kindNamed('nodeCitizenCallout');
 		expect(isBuiltinBlockKind(kind)).toBe(false);
 		registerKindWithView(kind, {
 			view: testView(),

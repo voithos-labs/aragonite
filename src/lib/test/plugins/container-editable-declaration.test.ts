@@ -4,10 +4,10 @@
 // Miss-analysis: no fixture declared `editable: false`, so no test told it from a hardcoded value.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { flushSync } from 'svelte';
-import { declaredPluginKind } from '#lib/schema/plugin-kind.js';
 import { headless } from '#lib/testing.js';
 import { isBlockEditable } from '#lib/schema/merge-rules.js';
 import { OPAQUE_KIND as KIND, mountOpaque, registerOpaqueKind } from './fixtures/opaque-container';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 beforeEach(() => {
 	headless();
@@ -28,7 +28,7 @@ describe('a container kind declaring editable: false', () => {
 	// The declaration reaches the flag the editor actually checks, so the two agree rather
 	// than the block saying one thing and merge or search reading another.
 	it('agrees with the descriptor flag the gates read', () => {
-		expect(isBlockEditable(declaredPluginKind(KIND))).toBe(false);
+		expect(isBlockEditable(kindNamed(KIND))).toBe(false);
 	});
 
 	it('keeps its caret surface: focusable, and focus lands inside its own box', async () => {

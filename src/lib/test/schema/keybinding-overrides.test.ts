@@ -12,8 +12,8 @@ import {
 } from '#lib/schema/commands.js';
 import type { PluginCommandId } from '#lib/schema/command-id.js';
 import { noPlugins } from '#lib/schema/plugin-activation.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 describe('normalizeKeybindingOverrides', () => {
 	it('compiles a global rebind', () => {
@@ -39,7 +39,7 @@ describe('normalizeKeybindingOverrides', () => {
 	});
 
 	it('scopes a plugin command chord to a declared plugin kind (widened kind)', () => {
-		const kind = declarePluginKind('kb-override-demo');
+		const kind = kindNamed('kb-override-demo');
 		const command = 'demo/run' as PluginCommandId;
 		const map = normalizeKeybindingOverrides([{ chord: 'Mod+Shift+M', command, kind }]);
 		expect(lookupOverride(map, 'global', 'Mod+Shift+M')).toBeUndefined();

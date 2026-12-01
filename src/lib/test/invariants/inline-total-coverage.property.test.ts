@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 
 import fc from 'fast-check';
 import type { InlineNode, InlineNodeKind } from '#lib';
-import { isInlineKindDeclared } from '../../schema/plugin-kind';
 import { parseInline } from '#lib';
 import type { AnyInlineKind } from '#lib/core/nodes.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
@@ -49,12 +48,12 @@ const KIND_VOCABULARY = {
 
 const KNOWN_KINDS: ReadonlySet<string> = new Set(Object.keys(KIND_VOCABULARY));
 
-/** The kind-name half, split from tiling because a registered inline handler emits its own
- *  declared kind, which the built-in union alone would reject before tiling is tested. */
+/** The kind-name half, split from tiling because an editor's own inline emits its own kind,
+ *  which the built-in union alone would reject before tiling is tested. */
 function assertKindVocabulary(nodes: InlineNode[], grammar?: GrammarView): void {
 	for (const node of nodes) {
 		const own = grammar?.inlines?.().has(node.kind) ?? false;
-		if (!KNOWN_KINDS.has(node.kind) && !isInlineKindDeclared(node.kind) && !own) {
+		if (!KNOWN_KINDS.has(node.kind) && !own) {
 			throw new Error(`unknown inline kind '${node.kind}' at [${node.start},${node.end})`);
 		}
 		if (node.children) assertKindVocabulary(node.children, grammar);

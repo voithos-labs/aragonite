@@ -122,7 +122,7 @@ function platformResetHooks(code: string): string[] {
 
 // Built-in registrations survive the reset, so they are not plugin registrations.
 const PLUGIN_REGISTRATION = new RegExp(
-	`(?<!function\\s+)\\b(?:${['install', 'Plugins'].join('')}|activateDirective\\w*|declarePlugin\\w*|register(?!Built[Ii]n)[A-Z]\\w*)\\s*\\(`
+	`(?<!function\\s+)\\b(?:${['install', 'Plugins'].join('')}|activateDirective\\w*|test(?:Leaf|Container|TitleRow|ChromeContainer)|register(?!Built[Ii]n)[A-Z]\\w*)\\s*\\(`
 );
 // A body opens after a parameter list and its return type, which may be one flat object type.
 const FUNCTION_BODY = /\)\s*(?::\s*(?:\{[^{}]*\}|[^{=;]*))?\s*\{/g;
@@ -545,18 +545,18 @@ const RULES: FileRule[] = [
 		hits: [
 			at('src/lib/test/a.test.ts', hookCall('beforeAll', 'registerMathBlock()')),
 			at('src/lib/test/b.test.ts', `${['install', 'Plugins'].join('')}([footnotesPlugin()]);`),
-			at('src/lib/test/c.test.ts', "const note = declarePluginKind('note');"),
+			at('src/lib/test/c.test.ts', "const note = testLeaf('note');"),
 			at(
 				'src/lib/test/d.test.ts',
 				"describe('x', () => {\n\tregisterMathBlock();\n\tit('y', () => {});\n});"
 			),
 			at(
 				'src/lib/test/e.test.ts',
-				"describe('x', () => {\n\tconst K = declarePluginKind('k');\n\tit('y', () => {});\n});"
+				"describe('x', () => {\n\tconst K = testLeaf('k');\n\tit('y', () => {});\n});"
 			),
 			at(
 				'src/lib/test/k.test.ts',
-				"describe.each([1, 2])('x %i', (n) => {\n\tconst K = declarePluginKind(`k${n}`);\n\tit('y', () => {});\n});"
+				"describe.each([1, 2])('x %i', (n) => {\n\tconst K = testLeaf(`k${n}`);\n\tit('y', () => {});\n});"
 			)
 		],
 		misses: [

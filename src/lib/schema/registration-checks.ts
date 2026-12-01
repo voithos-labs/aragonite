@@ -28,7 +28,6 @@ import {
 	type PresentationFactEntry
 } from '../invariants/registry';
 import { isHeldInlineKind, listInlineConstructPolicies } from './inline-construct-policy';
-import { isInlineKindDeclared } from './plugin-kind';
 import {
 	tryGetBlockKindDescriptor,
 	getAllRegisteredKinds,
@@ -118,7 +117,7 @@ export function flushPendingRegistrationChecks(
 }
 
 const isKnownInlineKind = (kind: AnyInlineKind): boolean =>
-	isBuiltinInlineKind(kind) || isInlineKindDeclared(kind) || isHeldInlineKind(kind);
+	isBuiltinInlineKind(kind) || isHeldInlineKind(kind);
 
 /**
  * Mount-only, since the policy's functions come from the component layer, which a parse-only test

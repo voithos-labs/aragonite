@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
 	registerKindWithView,
 	augmentBuiltin,
@@ -9,6 +8,7 @@ import {
 	type BlockKindAugmentation
 } from '#lib/schema/block-kind-descriptor.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 const minimal = {
 	gapEdges: 'none',
@@ -20,12 +20,12 @@ const minimal = {
 
 describe('augmentBuiltin on a kind', () => {
 	it('throws for an unregistered kind (no accidental creation)', () => {
-		const kind = declarePluginKind('neverRegistered');
+		const kind = kindNamed('neverRegistered');
 		expect(() => augmentBuiltin(kind, { editable: false })).toThrow(/no base descriptor/i);
 	});
 
 	it('merges into a registered kind', () => {
-		const kind = declarePluginKind('augmentablePlugin');
+		const kind = kindNamed('augmentablePlugin');
 		registerKindWithView(kind, minimal);
 		augmentBuiltin(kind, { renderImagesAsWidgets: true });
 		expect(tryGetBlockKindDescriptor(kind)?.renderImagesAsWidgets).toBe(true);
@@ -34,7 +34,7 @@ describe('augmentBuiltin on a kind', () => {
 
 describe('container-group augments are gated on the registered category', () => {
 	it('throws for a plugin kind registered as a leaf', () => {
-		const kind = declarePluginKind('leafNoContainerAugment');
+		const kind = kindNamed('leafNoContainerAugment');
 		registerKindWithView(kind, minimal);
 		expect(() => augmentBuiltin(kind, { container: { rebuildRaw: () => {} } })).toThrow(
 			/registered as a leaf/
@@ -53,7 +53,7 @@ describe('container-group augments are gated on the registered category', () => 
 describe('fields fixed at registration refuse every augment', () => {
 	let title: PluginBlockKind;
 	beforeEach(() => {
-		title = declarePluginKind('fixedTitle');
+		title = kindNamed('fixedTitle');
 	});
 	const lift = {
 		firstChildBackspace: 'lift-first-child-keep-container',
@@ -85,7 +85,7 @@ describe('fields fixed at registration refuse every augment', () => {
 	});
 
 	function registerContainer(name: string) {
-		const kind = declarePluginKind(name);
+		const kind = kindNamed(name);
 		registerKindWithView(kind, {
 			...minimal,
 			mergeRole: 'container',
@@ -115,7 +115,7 @@ describe('fields fixed at registration refuse every augment', () => {
 
 	// An explicit undefined would spread over the registered value, so presence alone refuses.
 	it('refuses a fixed field set to undefined', () => {
-		const kind = declarePluginKind('fixedUndefined');
+		const kind = kindNamed('fixedUndefined');
 		registerKindWithView(kind, { ...minimal, supportsInline: true });
 		expect(() =>
 			augmentBuiltin(kind, { supportsInline: undefined } as unknown as BlockKindAugmentation)

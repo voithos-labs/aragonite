@@ -3,7 +3,6 @@ import {
 	flushPendingRegistrationChecks,
 	hasPendingRegistrationChecks
 } from '#lib/schema/registration-checks.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
 	registerKindWithView,
 	type BlockKindRegistration
@@ -12,6 +11,7 @@ import type { BlockOpener } from '#lib/schema/block-openers.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { collector } from '#lib/test/harness/violation-collector.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 // The interrupt scan reads the same records as the opener list, so it has the same duties
 // around pending registrations: the two sibling paths must behave alike.
@@ -33,7 +33,7 @@ const opener = (priority: number): BlockOpener => ({
 describe('the interrupt scan as a read of the grammar', () => {
 	it('drains pending registration checks like the opener read', () => {
 		flushPendingRegistrationChecks();
-		const kind = declarePluginKind('interrupt-flushed');
+		const kind = kindNamed('interrupt-flushed');
 		registerKindWithView(kind, { ...leaf, opener: opener(9201) });
 		expect(hasPendingRegistrationChecks()).toBe(true);
 
@@ -46,7 +46,7 @@ describe('the interrupt scan as a read of the grammar', () => {
 		flushPendingRegistrationChecks();
 		defaultGrammarView.interruptsParagraph('# h');
 
-		const kind = declarePluginKind('interrupt-late');
+		const kind = kindNamed('interrupt-late');
 		registerKindWithView(kind, { ...leaf, opener: opener(9202) });
 
 		const { report, byTag } = collector();

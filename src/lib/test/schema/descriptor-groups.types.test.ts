@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
 	attachBuiltinViews,
 	augmentBuiltin,
@@ -10,6 +9,7 @@ import {
 } from '#lib/schema/block-kind-descriptor.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import type { BlockOpener } from '#lib/schema/block-openers.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 const leaf = {
 	gapEdges: 'none',
@@ -26,8 +26,8 @@ const range = () => ({ start: 0, end: 0 });
 // Never called: `npm run check` is the gate, and an unused `@ts-expect-error` means a meaningless
 // field pairing compiles again. A bracketed id names its row in `schema/registration-pairs.ts`.
 const typePins = (): void => {
-	const kind = declarePluginKind('groups-pin');
-	const title = declarePluginKind('groups-pin-title');
+	const kind = kindNamed('groups-pin');
+	const title = kindNamed('groups-pin-title');
 
 	// @ts-expect-error [content-start-without-range] a content-start Backspace with no range never fires
 	registerKindWithView(kind, { ...leaf, contentStart: { backspace: 'demote-first' } });
@@ -147,7 +147,7 @@ void typePins;
 // ── Compile-time pins (G3.15) ───────────────────────────────────────────────
 // A kind and the view that draws it are one registration, so a kind with no view can't be written.
 const viewPins = (): void => {
-	const kind = declarePluginKind('view-pin');
+	const kind = kindNamed('view-pin');
 	const { view, ...viewless } = leaf;
 
 	// @ts-expect-error a plugin kind registers with its view
@@ -166,7 +166,7 @@ void viewPins;
 
 describe('registerKindWithView flattens the descriptor groups', () => {
 	it('writes a content start into the range and Backspace fields the editor reads', () => {
-		const kind = declarePluginKind('groups-content-start');
+		const kind = kindNamed('groups-content-start');
 		registerKindWithView(kind, {
 			...leaf,
 			supportsInline: true,
@@ -180,12 +180,12 @@ describe('registerKindWithView flattens the descriptor groups', () => {
 	});
 
 	it('gives a title-row container the strategy that keeps child 0', () => {
-		const kind = declarePluginKind('groups-chrome');
+		const kind = kindNamed('groups-chrome');
 		registerKindWithView(kind, {
 			...leaf,
 			container: {
 				...group,
-				reservedChrome: { kind: declarePluginKind('groups-chrome-title') },
+				reservedChrome: { kind: kindNamed('groups-chrome-title') },
 				unwrapRole: { middleChildBackspace: 'default-merge' }
 			}
 		});
@@ -197,10 +197,10 @@ describe('registerKindWithView flattens the descriptor groups', () => {
 	});
 
 	it('gives a title-row container with no unwrap role the strategy that keeps child 0', () => {
-		const kind = declarePluginKind('groups-chrome-bare');
+		const kind = kindNamed('groups-chrome-bare');
 		registerKindWithView(kind, {
 			...leaf,
-			container: { ...group, reservedChrome: { kind: declarePluginKind('groups-bare-title') } }
+			container: { ...group, reservedChrome: { kind: kindNamed('groups-bare-title') } }
 		});
 
 		expect(getBlockKindDescriptor(kind).unwrapRole).toEqual({
@@ -212,7 +212,7 @@ describe('registerKindWithView flattens the descriptor groups', () => {
 	// A widened flat descriptor escapes the types, so the runtime strip is what keeps the group
 	// the only source; the cast stands in for a JS caller.
 	it('drops a flat content range that arrives outside the group', () => {
-		const kind = declarePluginKind('groups-widened');
+		const kind = kindNamed('groups-widened');
 		registerKindWithView(kind, {
 			...getBlockKindDescriptor('heading'),
 			view: testView()

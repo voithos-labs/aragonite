@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
 	blockViewFor,
 	registerKindWithView,
@@ -12,6 +11,7 @@ import { getCommand } from '#lib/schema/commands.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 const minimal = {
 	gapEdges: 'none',
@@ -29,7 +29,7 @@ describe('schema registries are register-once', () => {
 	});
 
 	it('registerKindWithView throws on a duplicate plugin kind', () => {
-		const kind = declarePluginKind('conflict-kind');
+		const kind = kindNamed('conflict-kind');
 		registerKindWithView(kind, minimal);
 		expect(() => registerKindWithView(kind, minimal)).toThrow(/already registered/i);
 	});
@@ -37,7 +37,7 @@ describe('schema registries are register-once', () => {
 
 describe('__resetSchemaRegistriesForTests', () => {
 	it('removes plugin registrations across every registry but keeps built-ins', () => {
-		const kind = declarePluginKind('ephemeral-kind');
+		const kind = kindNamed('ephemeral-kind');
 		registerKindWithView(kind, { ...minimal, opener: stubOpener });
 
 		__resetSchemaRegistriesForTests();
@@ -50,6 +50,6 @@ describe('__resetSchemaRegistriesForTests', () => {
 		expect(getCommand('history.undo', noPlugins)).toBeDefined();
 
 		// Declared-kind set cleared, so the name is re-declarable.
-		expect(() => declarePluginKind('ephemeral-kind')).not.toThrow();
+		expect(() => kindNamed('ephemeral-kind')).not.toThrow();
 	});
 });

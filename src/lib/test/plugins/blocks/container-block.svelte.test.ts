@@ -6,7 +6,6 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { container } from '#lib/components/block-makers/container.js';
 import { builtin } from '#lib/components/block-makers/builtin.js';
 import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import { textBlockView } from '#lib/components/blocks/text/text-block-view.js';
 import type { ContainerSpec } from '#lib/schema/container-block.js';
 import type { ContainerDrawContext } from '#lib/schema/drawing.js';
@@ -21,6 +20,7 @@ import {
 	surfaceAt,
 	typeInto
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);
@@ -201,7 +201,7 @@ describe('an indented container', () => {
 
 describe("a marked line shape's `reads`", () => {
 	it('that stops short of a marker it writes throws where the type registers (G1.191)', () => {
-		const kind = declarePluginKind('shortreads');
+		const kind = kindNamed('shortreads');
 		expect(() =>
 			registerKindWithView(kind, {
 				view: textBlockView(),
