@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // A moving drop lands its text between the same two characters as the drop point: over drawn
-// documents of unique words (quotes, items, numbered lists, fences, callouts, alerts), a range from
-// one text position to another and a drop point inside a word the range leaves, the drop gives what
-// the cut, then a paste of its text and own entry inside that same word, gives. The word is found in
-// the cut's bytes by its letters, never by a mapped offset.
+// documents of unique words (setext titles, quotes, items, numbered lists, fences, callouts, alerts),
+// a range from one text position to another and a drop point inside or at an edge of a word the
+// range leaves, the drop gives what the cut, then a paste of its text and own entry at that same
+// place in the word, gives. The word is found in the cut's bytes by its letters, never by a mapped
+// offset.
 // Miss-analysis: the L6 law mapped a drop point only through bytes the cut left unchanged and
 // skipped every other, so a drop into lines whose markers or numbers the cut rewrote was never read.
 

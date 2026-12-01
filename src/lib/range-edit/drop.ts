@@ -61,11 +61,11 @@ function droppedAt(
 	const now = after.source;
 	const shorter = Math.min(before.length, now.length);
 	const head = sharedPrefixLength(before, now, shorter);
-	// A point on the edge of the rewritten bytes may have only rewritten text beside it (a document's
-	// end, a line ending), so only a point inside the unchanged bytes keeps its place by arithmetic.
-	if (drop < head) return drop;
+	if (drop <= head) return drop;
 	const tail = sharedSuffixLength(before, now, shorter - head);
 	const grown = now.length - before.length;
+	// Where the unchanged tail starts, the point's text may lie wholly before it (the tail a line
+	// ending or nothing), so the point maps with the rewritten bytes.
 	if (drop > before.length - tail) return drop + grown;
 	const region = { head, end: before.length - tail, nowEnd: now.length - tail };
 	const ahead = drop < from;
