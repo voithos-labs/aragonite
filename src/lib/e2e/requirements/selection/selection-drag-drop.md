@@ -5,9 +5,9 @@ this itself as two unrelated native edits, a `deleteByDrag` on the source and an
 `insertFromDrop` on the target, each committed on its own. That is two undo steps with a
 document that has lost bytes in between, and inside one block the source commit rebuilds the
 editable element under the drop so the text lands at offset 0 instead of where it was dropped.
-The editor owns the gesture instead (`selection/selection-drop.ts`): one commit, one undo entry,
-and the moved text taken from the source block's own bytes, cut by the rule the cut itself follows,
-so the bytes that leave and the bytes that stay agree on every live-mode marker.
+The editor owns the gesture instead (`selection/selection-drop.ts`): one commit of the range-edit
+core's answer and one undo entry. A move is the cut, then a paste of what it took where the drop
+point's text now is, so a drop leaves what Ctrl+X, the caret there and Ctrl+V leave.
 
 The gesture is the same whichever way the selection was made, by multi-click or by Shift+Arrow,
 because the drag is the browser's and reads only the native range.
@@ -24,7 +24,7 @@ edits, and one undo then leaves the source's bytes gone.
 ## Happy paths
 
 - drag a double-clicked word to the end of its own paragraph: the word lands there and is gone
-  from where it was
+  from where it was, as one `paste` edit event; one Ctrl+Z puts it back with the word selected
   - Miss-analysis: no spec ever pressed on an existing selection and dragged it, so both native
     drag mutations and the pair of undo entries they push were outside the suite entirely
 - drag a double-clicked word onto the first glyph of another paragraph: the word lands at that
@@ -42,9 +42,26 @@ edits, and one undo then leaves the source's bytes gone.
   - Miss-analysis: every drag case released with no key held, so the copy branch had no case and
     could break with every suite green
 
+- drag a paragraph's two lines, two quoted lines or two code lines past the end of the paragraph
+  below: they land there, line break and all, as Ctrl+X, the caret at that point and Ctrl+V put
+  them; one undo puts them back
+  - Miss-analysis: every row dragged text without a line break, and the two that held one asserted
+    the cancel, so the gesture had no row that moved lines
+- drag a paragraph's two lines with Ctrl or Alt held: a copy of both lands, the source kept
+- triple-click a paragraph holding a soft break and drag it to another paragraph's first glyph:
+  both lines land there and the source line stays as an empty one
+- triple-click a code block, in source or live mode, and drag it past the end of the last
+  paragraph: the block moves whole, fences and all, and leaves no empty line where it stood; one
+  undo puts it back. Live mode hides the fence lines, and the triple-click's range holds the whole
+  block, so no fence byte is left behind or carried apart from its block. The block's own Ctrl+X
+  differs here: it leaves an empty line in source mode and the bare fences in live mode
+
 ## Edge cases
 
 - drop a selection inside itself: the document is untouched
+- drop a double-clicked word past its own end: the document is untouched and no undo step is added
+  - Miss-analysis: the drop at an edge read only the bytes, so the empty step it pushed showed
+    nowhere a test looked
 - undo after a drop: one press restores the whole document byte for byte, and redo re-lands it
 - after a drop the live tree still serializes to what it parses back from, and each touched
   block's rendered text still equals its raw, so no native edit leaked past the handler
@@ -65,16 +82,9 @@ edits, and one undo then leaves the source's bytes gone.
 
 Every case the handler declines takes the same exit: the document is byte-identical and a
 following undo changes nothing, since a fresh document has nothing to undo and an entry on the
-stack would show up as a document that moved. The six declines the code carries, each named:
+stack would show up as a document that moved. The declines the code carries, each named:
 
-- **text carrying a line break**: cancelled, covered (triple-click a paragraph holding a soft
-  break and drag it). Moving it needs the structural paste route, which this handler does not
-  take, so the spec asserts the source paragraph still holds both its lines, not just that the
-  bytes match
-  - a code block taken whole in live mode is cancelled by the same decline. Live mode hides the
-    fence lines, and any range reaching one from the body carries the line ending between them,
-    so the drop never cuts a fence byte you can't see. Covered by triple-clicking the block, whose
-    range takes both hidden fence lines
+- **a move dropped inside its own range**: nothing written, covered (Edge cases above)
 - **a drop on a block that holds no character position**: cancelled, covered twice: a drop onto a
   thematic break, and a drop onto a table cell, whose offsets are cell indices rather than
   character positions. There is no offset to insert at
@@ -84,9 +94,8 @@ stack would show up as a document that moved. The six declines the code carries,
 - **an editable element the DOM resolves no path for**: cancelled, not drivable: every mounted
   editable area sits under a block host, so neither a cell path nor a block path answering means
   the range is in DOM the editor does not own
-- **an empty range once the container's marker prefix is clamped away**: cancelled, not drivable:
-  a drag needs a non-collapsed native selection to start, and one covering only a marker is not
-  reachable by gesture
+- **an empty range**: cancelled, not drivable: a drag needs a non-collapsed native selection to
+  start
 - **reading mode**: cancelled, not drivable: reading mode mounts no editable area, so there is no
   selection to drag
 

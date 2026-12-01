@@ -32,7 +32,7 @@ splice, the one write that never reached the closing step.
   block's end, above `foo`, the pair takes the empty line, and `foo` keeps the blank line under
   it that the empty paragraph had, as text pasted there does
 - dropped: the opener's text, selected with Shift+ArrowLeft at the end of `from <opener>` and
-  dragged onto the empty line below
+  dragged onto the empty line below: it lands as a paste there does, taking the empty line
 - pasted over a selection from the start of one paragraph to the end of the next
 - joined by a range delete: Shift+click from the middle of one half to just past the `z` in front of
   the other, then Backspace

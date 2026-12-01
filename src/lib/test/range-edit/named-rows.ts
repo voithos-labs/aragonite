@@ -720,8 +720,8 @@ export const NAMED_ROWS: NamedRow[] = [
 		name: 'L3 text cut from a quote’s last line leaves its caret among the quote’s children',
 		source: '> a\n> ⟦b⟧',
 		gesture: 'cut',
-		expect: { source: '> a\n> ', caret: boundary(6, [0]) },
-		then: { gesture: 'paste back', expect: { source: '> a\n>\n> b' } }
+		expect: { source: '> a\n>', caret: boundary(5, [0]) },
+		then: { gesture: 'paste back', expect: { source: '> a\n>\n>b' } }
 	},
 	// ── Blocks pasted between blocks stand a blank line apart from each (ruled 2026-11-10) ──
 	// Miss-analysis: the rows asked for a blank line only where two blocks would read as one, which
@@ -1023,9 +1023,51 @@ export const NAMED_ROWS: NamedRow[] = [
 	{
 		name: 'L6 a word dragged to the end of the line',
 		source: 'alpha ⟦bravo ⟧charlie\n',
-		gesture: { drop: 19, copy: false },
+		gesture: { drop: 19, copy: false, holds: 'text' },
 		expect: { source: 'alpha charliebravo \n' }
 	},
+	// Miss-analysis: the law mapped a drop point only through unchanged bytes and skipped the rest,
+	// so no row dropped into lines whose markers the cut rewrote.
+	{
+		name: 'L6 a drop into lines the cut takes out of a quote lands after the same word',
+		source: '⟦para\n\n> one\n> more\n>\n> ⟧two\n> end\n\ntail\n',
+		gesture: { drop: 26, copy: false, holds: 'text' },
+		expect: { source: 'twopara\n\n> one\n> more\n>\n> \nend\n\ntail\n' }
+	},
+	{
+		name: 'L6 a drop inside the word the cut leaves its quote lands inside it',
+		source: '⟦para\n\n> o⟧ne\n> more\n\ntail\n',
+		gesture: { drop: 10, copy: false, holds: 'text' },
+		expect: { source: 'npara\n\n> oe\nmore\n\ntail\n' }
+	},
+	{
+		name: 'L6 a drop after the items the cut renumbers lands in the same item',
+		source: 'p⟦p\n\n8. aa\n9. b⟧b\n10. cc\n',
+		gesture: { drop: 21, copy: false, holds: 'text' },
+		expect: { source: 'pb\n\n8. cp\n\n   8. aa\n   9. bc\n' }
+	},
+	{
+		name: 'L6 a word dropped at the boundary above a paragraph lands as a block of its own there',
+		source: 'alpha ⟦bravo⟧\n\n---\n\nend\n',
+		mode: 'live',
+		gesture: { drop: 18, copy: false, holds: 'boundary', parent: [] },
+		expect: { source: 'alpha \n\n---\n\nbravo\n\nend\n' }
+	},
+	{
+		name: 'L6 live, a drop past the runs the cut closes lands between the same letters',
+		source: 'a **b⟦old** and **mo⟧re** text\n',
+		mode: 'live',
+		gesture: { drop: 26, copy: false, holds: 'text' },
+		expect: { source: 'a **bre** te**old** and **mo**xt\n' }
+	},
+	// Miss-analysis: the property dropped only inside a word, never where the text the cut joined
+	// above a setext underline ends, so a drop beside the rewritten bytes took the far side.
+	...['', '\n'].map((end): NamedRow => ({
+		name: `L6 a drop at the end of text the cut joins above an underline lands after it${end ? ', its line ending kept' : ''}`,
+		source: `a ⟦b\n===\n\nc ⟧d${end}`,
+		gesture: { drop: 12, copy: false, holds: 'text' },
+		expect: { source: `a d\n===\n\nb\n===\n\nc ${end}` }
+	})),
 	// ── A first-line marker whose line goes moves to the container's new first line ──
 	{
 		name: 'C5 a footnote keeps its label when the range takes its first line',
@@ -1058,13 +1100,13 @@ export const NAMED_ROWS: NamedRow[] = [
 		name: 'Q1 a quoted paragraph selected whole: Backspace leaves the quote, emptied',
 		source: '> ⟦alpha⟧\n\nnext\n',
 		gesture: 'backspace',
-		expect: { source: '> \n\nnext\n', caret: text(2) }
+		expect: { source: '>\n\nnext\n', caret: text(1) }
 	},
 	{
 		name: 'Q1 the same range copies the text alone, and its cut pastes back',
 		source: '> ⟦alpha⟧\n\nnext\n',
 		gesture: 'cut',
-		expect: { source: '> \n\nnext\n', clipboard: 'alpha', caret: text(2) },
+		expect: { source: '>\n\nnext\n', clipboard: 'alpha', caret: text(1) },
 		then: { gesture: 'paste back', expect: backToStart('> alpha\n\nnext\n') }
 	},
 	{
@@ -2093,6 +2135,92 @@ export const NAMED_ROWS: NamedRow[] = [
 		source: '⟦Title⟧\n===\n\nAfter\n',
 		gesture: paste('\n\n'),
 		expect: { source: '\n\nAfter\n', caret: { ...text(1), line: true } }
+	},
+	// ── A range inside one block goes as that block's own write (ruling 47) ──
+	// Miss-analysis: no row compared the core's in-block removal with the browser's write over the
+	// same range, and a setext title taken from its first byte read as the heading held whole.
+	...(['source', 'live'] as const).map((mode): NamedRow => ({
+		name: `I1 a setext title's whole text leaves an empty paragraph, its underline gone, ${mode}`,
+		source: '⟦heading⟧\n====\n\nnext\n',
+		mode,
+		gesture: 'cut',
+		expect: { source: '\nnext\n', clipboard: 'heading', caret: text(0) }
+	})),
+	{
+		name: 'I1 a dash underline goes with its title too, so no divider is left',
+		source: '⟦heading⟧\n---\n\nnext\n',
+		gesture: 'backspace',
+		expect: { source: '\nnext\n', caret: text(0) }
+	},
+	{
+		name: 'I1 a setext title in a quote, CRLF',
+		source: '> ⟦head⟧\r\n> ===\r\n\r\nnext\r\n',
+		gesture: 'delete',
+		expect: { source: '>\r\n\r\nnext\r\n', caret: text(1) }
+	},
+	{
+		name: 'I1 a title cut short of its first byte keeps the underline',
+		source: 'head⟦ing⟧\n====\n\nnext\n',
+		gesture: 'cut',
+		expect: { source: 'head\n====\n\nnext\n', caret: text(4) }
+	},
+	{
+		name: 'I2 a quote line emptied from its text start ends at its marker, a tab’s too',
+		source: '>\t⟦a⟧\n\nnext\n',
+		gesture: 'cut',
+		expect: { source: '>\n\nnext\n', caret: text(1) }
+	},
+	{
+		name: 'I2 a nested quote line emptied',
+		source: '> > ⟦a⟧\n\nnext\n',
+		gesture: 'backspace',
+		expect: { source: '> >\n\nnext\n', caret: text(3) }
+	},
+	{
+		name: 'I2 a code line inside a quote',
+		source: '> ```\n> ⟦code⟧\n> more\n> ```\n',
+		gesture: 'cut',
+		expect: { source: '> ```\n>\n> more\n> ```\n' }
+	},
+	{
+		name: 'I2 a quote inside an item',
+		source: '- > ⟦a⟧\n\nnext\n',
+		gesture: 'cut',
+		expect: { source: '- >\n\nnext\n' }
+	},
+	{
+		name: 'I2 an item’s line inside a quote keeps the item’s indent',
+		source: '> - one\n>   ⟦two⟧\n> - three\n',
+		gesture: 'cut',
+		expect: { source: '> - one\n>   \n> - three\n' }
+	},
+	// Miss-analysis: no emptied row stood under an alert's head with a blank line under it, so the
+	// block's own write moving that blank line above (ruling 48) read as a change outside the range.
+	{
+		name: 'I2 an alert’s first body line emptied puts the blank line under it above it',
+		source: '> [!NOTE]\n> ⟦c⟧\n> \n> a\n',
+		gesture: 'cut',
+		expect: { source: '> [!NOTE]\n> \n>\n> a\n' }
+	},
+	// Miss-analysis: every emptied row left nothing after the range on its line, so none asked
+	// whether spaces a code line keeps after it count as its text.
+	{
+		name: 'I2 a code line in a quote keeps the spaces after the range, its marker’s too',
+		source: '> ```\n> ⟦x⟧  \n> ```\n',
+		gesture: 'cut',
+		expect: { source: '> ```\n>   \n> ```\n' }
+	},
+	{
+		name: 'I2 text before the range on its line keeps the space after it',
+		source: '> 3 > ⟦2⟧\n',
+		gesture: 'cut',
+		expect: { source: '> 3 > \n' }
+	},
+	{
+		name: 'I2 a heading’s marker in a quote is the heading’s, kept',
+		source: '> # ⟦Title⟧\n\nnext\n',
+		gesture: 'cut',
+		expect: { source: '> # \n\nnext\n' }
 	},
 	...SPLIT_ROWS,
 	...CLOSER_ROWS

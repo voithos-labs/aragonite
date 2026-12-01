@@ -119,23 +119,24 @@ test.describe('the caret a held drag shows', () => {
 		expect(await page.evaluate(() => (window as any).__test.getSource())).toBe(TWO);
 	});
 
-	test('a payload carrying a line break shows none', async ({ page }) => {
+	test('a payload carrying a line break shows one, where the release lands it', async ({
+		page
+	}) => {
 		await editor.loadContent(SOFT_BREAK_DOC);
 		await editor.clickBlockAtPath([0], 0);
-		// "alpha\nbet": the break makes it a payload this handler does not move. A count that
-		// stopped short of the break would move the bytes and change the document below.
+		// "alpha\nbet", a payload holding a line break, which moves like any other.
 		for (let i = 0; i < 9; i++) await page.keyboard.press('Shift+ArrowRight');
 		const drag = await holdSelectionDrag(
 			page,
 			await textRunCenter(page, 'bet'),
-			await textRunCenter(page, 'gamma')
+			await textRunStart(page, 'second para here')
 		);
 
-		await expect(page.locator('.drop-caret')).toHaveCount(0);
+		await expect(page.locator('.drop-caret')).toHaveCount(1);
 
 		await drag.release();
-		await editor.waitForNoSourceMutation();
-		expect(await page.evaluate(() => (window as any).__test.getSource())).toBe(SOFT_BREAK_DOC);
+		await editor.bridge.waitForSourceEquals('a gamma\n\nalpha\nbetsecond para here\n');
+		await expect(page.locator('.drop-caret')).toHaveCount(0);
 	});
 
 	test('a landing inside the dragged range shows none', async ({ page }) => {

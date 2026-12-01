@@ -33,6 +33,7 @@
 	import { createScrollOwner } from '../windowing/scroll-owner';
 	import { createScrollHostResolution } from './editor-root/scroll-host';
 	import { installSelectionDrop, type DropCaretRect } from '../selection/selection-drop';
+	import type { PasteContext } from '../selection/cross-block/range-paste';
 	import { createContentVersion } from '../editor-actions/commit/content-version.svelte';
 	import { createCurrentSource } from '../editor-actions/commit/current-source';
 	import { useRootWindowing } from '../windowing/use-container-windowing.svelte';
@@ -1007,16 +1008,23 @@
 		reading,
 		readingFocus
 	});
+	// What a paste and a drop read and commit through.
+	const pasteContext: PasteContext = {
+		bytes,
+		reading,
+		controller,
+		selection: selectionState,
+		getDoc,
+		activePlugins,
+		pasteCoordinator,
+		caretLanding
+	};
 	rootEffect((root) => {
 		return removeAll(
 			rootGestures.install(root),
 			installSelectionDrop({
 				editorRoot: root,
-				getDoc,
-				controller,
-				coordinator: pasteCoordinator,
-				reading,
-				activePlugins,
+				paste: pasteContext,
 				events,
 				setDropCaret: (rect) => (dropCaret = rect),
 				isReadOnly: () => effectiveMode === 'reading'
@@ -1186,16 +1194,7 @@
 			return editorEl;
 		},
 		selection: selectionState,
-		context: {
-			bytes,
-			reading,
-			controller,
-			selection: selectionState,
-			getDoc,
-			activePlugins,
-			pasteCoordinator,
-			caretLanding
-		},
+		context: pasteContext,
 		pasteOverRange: editorCrossBlock.pasteOverRange,
 		insertParagraph: (boundary, text) => blockEdit.insertParagraph(boundary, text),
 		getBlockComponent,

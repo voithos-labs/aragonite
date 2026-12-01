@@ -3,7 +3,7 @@
 // shape is one the rows hold) says nothing.
 
 import { isBlankText, ownTrailingLineEnding } from '#lib/core/lines.js';
-import { sharedPrefixLength, sharedSuffixLength } from '#lib/core/written-span.js';
+import { sharedPrefixLength } from '#lib/core/written-span.js';
 import type {
 	Gesture,
 	Held,
@@ -285,21 +285,52 @@ export function keepsOutside(call: Call, host: CheckHost, input: RangeInput): st
 			: '';
 	const out: string[] = [];
 	for (const key of ['cut', 'backspace', 'delete'] as const) {
-		const got = call(source, input.range, key, input.mode);
-		if (!got) continue;
+		const answer = call(source, input.range, key, input.mode);
+		if (!answer) continue;
+		const got = withQuoteSpace(source, from, blankLineBack(source, from, answer.source));
 		const runless = (text: string) => (input.mode === 'live' ? text.replace(/[*_~`]/g, '') : text);
-		const parted = withoutLineAbove(source, from, got.source);
+		const parted = withoutLineAbove(source, from, got);
 		const kept = [from, lineGoes].some((at) =>
 			runless(parted).startsWith(runless(source.slice(0, at)))
 		);
-		if (!kept || (tail !== '' && got.source.indexOf(tail, from) < 0))
-			out.push(`L4 ${key} changed bytes outside the range: ${q(got.source)}`);
-		const glued = input.mode === 'source' && gluedStart(host, read, from, to, got.source);
-		const moved =
-			glued || movedLine(host, read, from, to, got.source) || loneReturn(source, got.source);
-		if (moved) out.push(`L4 ${key} ${moved}: ${q(got.source)}`);
+		if (!kept || (tail !== '' && got.indexOf(tail, from) < 0))
+			out.push(`L4 ${key} changed bytes outside the range: ${q(answer.source)}`);
+		const glued = input.mode === 'source' && gluedStart(host, read, from, to, got);
+		const moved = glued || movedLine(host, read, from, to, got) || loneReturn(source, got);
+		if (moved) out.push(`L4 ${key} ${moved}: ${q(answer.source)}`);
 	}
 	return out;
+}
+
+/** `got` with the space after the last `>` put back where the removal emptied a start line holding
+ *  only container markers and ended it at its `>` (§ 5.2), so the law reads that line as kept. */
+function withQuoteSpace(source: string, from: number, got: string): string {
+	const head = source.slice(source.lastIndexOf('\n', from - 1) + 1, from);
+	const space = /^(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*>([ \t]+)$/.exec(head)?.[1];
+	if (!space) return got;
+	const kept = source.slice(0, from - space.length);
+	const ended = got.startsWith(kept) && /^(\r?\n|$)/.test(got.slice(kept.length));
+	return ended ? kept + space + got.slice(kept.length) : got;
+}
+
+/** `got` with the blank line under the first block below an opening line of its own put back under
+ *  it, where the removal emptied that block and the block's own write stood it above (§ 5.2). */
+function blankLineBack(source: string, from: number, got: string): string {
+	const start = source.lastIndexOf('\n', from - 1) + 1;
+	const lineAt = (text: string, at: number) =>
+		text.slice(at, text.indexOf('\n', at) + 1 || text.length);
+	const markersOnly = (line: string) => /^[ \t>]*\r?\n?$/.test(line);
+	const opener = lineAt(source, source.lastIndexOf('\n', start - 2) + 1).replace(/^[ \t>]*/, '');
+	const emptied = lineAt(source, start);
+	const blank = lineAt(source, start + emptied.length);
+	if (start === 0 || !/^(\[!\w+\]|:{3,})/.test(opener)) return got;
+	if (!blank || !markersOnly(blank)) return got;
+	if (!got.startsWith(source.slice(0, start))) return got;
+	const above = lineAt(got, start);
+	const under = lineAt(got, start + above.length);
+	// The line that stands above is the source's blank line byte for byte, else nothing moved.
+	if (above !== blank || !under || !markersOnly(under)) return got;
+	return got.slice(0, start) + under + above + got.slice(start + above.length + under.length);
 }
 
 /** `got` less a blank line a removal put right above `from`'s line, where it left that line blank:
@@ -427,12 +458,12 @@ function oneWrite(
 	const { from, to } = input.range;
 	const { source } = input;
 	const read = readOf(host, source);
-	// The cut of a setext title's whole text leaves its underline a line of its own, so the cut
-	// then the paste is no guide there: the rows hold the bytes.
 	const allText = block.text!.from === from && block.text!.to === to;
+	// Lines pasted over a setext title's whole text split it, the underline kept under the first,
+	// where its cut leaves an empty paragraph: the cut then the paste is no guide, the rows hold it.
 	const end = block.to - endingLength(source, block.to);
 	const underlined = block.from === from && source.slice(to, end).trim() !== '';
-	if (allText && underlined) return [];
+	if (allText && underlined && /\n/.test(text.trimEnd())) return [];
 	// Blocks pasted over a heading's whole text answer as the cut then the paste. A live cut leaves
 	// a paragraph and a place between blocks, no guide: there the answer is the source mode's.
 	const blocks = readOf(host, lf(text)).blocks[0]?.type !== 'paragraph';
@@ -625,14 +656,24 @@ export function dropLaws(call: Call, input: RangeInput, at: number): string[] {
 	const out: string[] = [];
 	const copy = call(input.source, input.range, 'copy', input.mode);
 	if (!copy?.clipboard) return out;
-	const copied = call(input.source, input.range, { drop: at, copy: true }, input.mode);
+	const copied = call(
+		input.source,
+		input.range,
+		{ drop: at, copy: true, holds: 'text' },
+		input.mode
+	);
 	const pasted = call(input.source, caretRange(at), paste(copy.clipboard), input.mode);
 	if (copied && pasted && copied.source !== pasted.source)
 		out.push(`L6 copying drop gave ${q(copied.source)}, a paste there ${q(pasted.source)}`);
 	const cut = call(input.source, input.range, 'cut', input.mode);
-	const moved = call(input.source, input.range, { drop: at, copy: false }, input.mode);
+	const moved = call(
+		input.source,
+		input.range,
+		{ drop: at, copy: false, holds: 'text' },
+		input.mode
+	);
 	if (!cut || !moved) return out;
-	const mapped = mapThrough(input.source, cut.source, at);
+	const mapped = betweenSame(input.source, input.range, cut.source, at);
 	if (mapped === null) return out;
 	const carried: Gesture = { ...paste(cut.clipboard ?? ''), own: cut.own };
 	const then = call(cut.source, caretRange(mapped), carried, input.mode);
@@ -641,12 +682,36 @@ export function dropLaws(call: Call, input: RangeInput, at: number): string[] {
 	return out;
 }
 
-/** Where byte `at` of `before` sits in `after`, outside the bytes that changed; null inside them. */
-export function mapThrough(before: string, after: string, at: number): number | null {
-	const head = sharedPrefixLength(before, after, Math.min(before.length, after.length));
-	const tail = sharedSuffixLength(before, after, Math.min(before.length, after.length) - head);
-	if (at <= head) return at;
-	if (at >= before.length - tail) return at - before.length + after.length;
+/** The byte of `after` between the same two characters as byte `at` of `before`, found by the text
+ *  around `at` on its line and outside `range`; null where that text is gone or twice in either. */
+export function betweenSame(
+	before: string,
+	range: Range,
+	after: string,
+	at: number
+): number | null {
+	const lineStart = before.lastIndexOf('\n', at - 1) + 1;
+	const ends = before.indexOf('\n', at);
+	const lineEnd = ends < 0 ? before.length : ends;
+	// A line's markers and indent are bytes a cut may rewrite, so the text starts past them.
+	const markers = /^(?:[ \t]*(?:>|[-*+]|\d+[.)])[ \t]?)*[ \t]*/.exec(
+		before.slice(lineStart, at)
+	)![0];
+	const left = Math.max(lineStart + markers.length, at >= range.to ? range.to : 0, at - 12);
+	const right = Math.min(lineEnd, at <= range.from ? range.from : before.length, at + 12);
+	for (let total = at - left + (right - at); total > 0; total--) {
+		let twice = false;
+		for (let l = Math.min(total, at - left); l >= 0 && total - l <= right - at; l--) {
+			const needle = before.slice(at - l, at + total - l);
+			const found = after.indexOf(needle);
+			if (found < 0) continue;
+			// Text written twice in the source may be the other copy wherever it is found.
+			const once = before.indexOf(needle) === before.lastIndexOf(needle);
+			if (once && after.indexOf(needle, found + 1) < 0) return found + l;
+			twice = true;
+		}
+		if (twice) return null;
+	}
 	return null;
 }
 

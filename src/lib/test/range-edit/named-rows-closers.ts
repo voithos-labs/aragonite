@@ -232,7 +232,7 @@ const LEFT_LINE_DROP_ROWS: NamedRow[] = (['source', 'live'] as const).map((mode)
 	name: `L6 a range whose start line goes, dropped at its own start, changes nothing, ${mode}`,
 	source: '> above\n> ⟦# text\n> below⟧\n\nlast\n',
 	mode,
-	gesture: { drop: 10, copy: false },
+	gesture: { drop: 10, copy: false, holds: 'text' },
 	expect: { source: '> above\n> # text\n> below\n\nlast\n' }
 }));
 

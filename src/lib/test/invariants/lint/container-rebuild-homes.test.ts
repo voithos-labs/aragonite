@@ -61,10 +61,6 @@ const PINNED: Record<string, Pin> = {
 		calls: { rebuildAncestryRaw: 1 },
 		why: 'rebuilds a clone of the container a byte splice writes into, to find the bytes its closing line takes'
 	},
-	'src/lib/selection/selection-drop.ts': {
-		calls: { rebuildAncestryRaw: 1 },
-		why: 'rebuilds a clone of the dragged cell’s table to measure the cut'
-	},
 	'src/lib/testing/container-conformance.ts': {
 		calls: {
 			rebuildContainerRawIfContainer: 1,

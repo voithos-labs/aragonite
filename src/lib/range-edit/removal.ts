@@ -25,6 +25,7 @@ import {
 	isCell,
 	lastLine,
 	leafAt,
+	leafHolding,
 	lineOf,
 	nodeAt,
 	parentOf,
@@ -36,8 +37,8 @@ import {
 } from './document';
 import { apartAt, deepestAt, openedApart, pastMarkers, type Join } from './apart';
 import { numberedOn } from './list-numbers';
-import { heldAt, heldWhole, removalRange } from './removal-range';
-import { byteAt, lineTextStart, spliced, writeLeaf, type Edit } from './leaf-splice';
+import { heldAt, heldWhole, inOneText, removalRange } from './removal-range';
+import { byteAt, lineTextStart, spliced, writeLeaf, writeText, type Edit } from './leaf-splice';
 import { lineEnd, lineEndBefore, lineHead, lineRest } from './lines';
 import { breaksOpener, cutOf, unwrappedContainer } from '../tree-operations/broken-openers';
 
@@ -62,6 +63,8 @@ export function removeRange(doc: Doc, start: number, end: number): Removal {
 	if (from === to) return { source: doc.source, caret: from };
 	const unwrapped = unwrappedAt(doc, from, to);
 	if (unwrapped) return unwrapped;
+	const inLeaf = !doc.wholeBlocks && inOneText(doc, from, to) && leafHolding(doc, from, to);
+	if (inLeaf) return inLeafRemoval(doc, inLeaf.leaf, inLeaf.from, inLeaf.to);
 	const head = leafAt(doc, from);
 	const tail = leafAt(doc, to);
 	const held = heldAt(doc, from, to);
@@ -83,6 +86,24 @@ export function removeRange(doc: Doc, start: number, end: number): Removal {
 	} else removed = across(doc, from, to, head?.leaf, false, { lineFrom: from, lines: null });
 	const line = from - lineHead(doc.source, from).length;
 	return { ...removed, source: oneEmptyLine(removed.source, line) };
+}
+
+/** `[from, to)` of one text block's bytes removed as that block's own write over it; a quote's line
+ *  it leaves blank ends at its `>`, as the block's write stores it. */
+function inLeafRemoval(doc: Doc, leaf: LaidBlock, from: number, to: number): Removal {
+	const { source, caret } = writeText(doc, leaf, from, to, '');
+	const start = byteAt(doc, leaf, from);
+	const holder = containersHolding(doc, start).findLast((c) =>
+		['every-line', 'first-line'].includes(factsOf(doc, c).lines)
+	);
+	const head = source.lastIndexOf('\n', caret - 1) + 1;
+	const space = />([ \t]+)$/.exec(source.slice(head, caret))?.[1].length ?? 0;
+	// Only a line the range emptied from its text start holds nothing but its markers; spaces left
+	// after the range are a code line's text.
+	const emptied = start === lineTextStart(doc, leaf, from) && lineRest(source, caret) === '';
+	if (!space || !emptied || !holder || factsOf(doc, holder).lines !== 'every-line')
+		return { source, caret };
+	return { source: source.slice(0, caret - space) + source.slice(caret), caret: caret - space };
 }
 
 /** `[start, end)` replaced by one line of `text`, where the range lies inside a `:::` opening row

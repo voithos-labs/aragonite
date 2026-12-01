@@ -22,8 +22,8 @@ import { insertEmptyRow } from '../../tree-operations/table-mutations';
 import type { SelectionPoint } from '../../selection/primitives';
 import { ensureEditableContainers } from '#lib/schema/opened-reading.js';
 import { buildExitReplacement } from '../../tree-operations/list/exit-replacement';
-import { parseReplacement } from '../../tree-operations/paste/replacement-parse';
-import { slotReaderAt } from '../../tree-operations/list/task-paragraph';
+import { editRange } from '../../range-edit/edit-range';
+import { rangeHost } from '../../range-edit/host';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { makeListContextAt, makeTopHarness } from '../harness/editor-actions';
 import {
@@ -349,17 +349,15 @@ function pasteRoutes(): EditGesture[] {
 		// Miss-analysis: the rows below build their bytes outside the paste, and every row here
 		// went through it, so neither route met a document whose ending differed from LF.
 		{
-			name: 'blocks replacing a block the selection covers whole',
-			source: 'abc\n\nAfter\n',
-			apply: (doc) =>
-				serializeNodes(
-					parseReplacement(
-						doc.children[0],
-						'x\ny\n\nz',
-						documentLineEnding(doc),
-						slotReaderAt(doc, [0], fixtureReading().grammar)
-					)!.replacement
-				)
+			name: 'lines dragged out of a paragraph and dropped into the next',
+			source: 'abc\nxyz\n\nAfter\n',
+			apply: (doc) => {
+				const source = serialize(doc);
+				const range = { from: source.indexOf('c'), to: source.indexOf('x') + 1 };
+				const gesture = { drop: source.indexOf('ter'), copy: false, holds: 'text' as const };
+				const host = { ...rangeHost(fixtureReading()), transformPaste: (text: string) => text };
+				return editRange(source, range, gesture, 'source', host).source;
+			}
 		},
 		{
 			name: 'the block menu replacing a code block with the clipboard',
