@@ -287,7 +287,7 @@ export function keepsOutside(call: Call, host: CheckHost, input: RangeInput): st
 	for (const key of ['cut', 'backspace', 'delete'] as const) {
 		const answer = call(source, input.range, key, input.mode);
 		if (!answer) continue;
-		const got = withQuoteSpace(source, from, answer.source);
+		const got = withQuoteSpace(source, from, blankLineBack(source, from, answer.source));
 		const runless = (text: string) => (input.mode === 'live' ? text.replace(/[*_~`]/g, '') : text);
 		const parted = withoutLineAbove(source, from, got);
 		const kept = [from, lineGoes].some((at) =>
@@ -311,6 +311,25 @@ function withQuoteSpace(source: string, from: number, got: string): string {
 	const kept = source.slice(0, from - space.length);
 	const ended = got.startsWith(kept) && /^(\r?\n|$)/.test(got.slice(kept.length));
 	return ended ? kept + space + got.slice(kept.length) : got;
+}
+
+/** `got` with the blank line under the first block below an opening line of its own put back under
+ *  it, where the removal emptied that block and the block's own write stood it above (§ 5.2). */
+function blankLineBack(source: string, from: number, got: string): string {
+	const start = source.lastIndexOf('\n', from - 1) + 1;
+	const lineAt = (text: string, at: number) =>
+		text.slice(at, text.indexOf('\n', at) + 1 || text.length);
+	const markersOnly = (line: string) => /^[ \t>]*\r?\n?$/.test(line);
+	const opener = lineAt(source, source.lastIndexOf('\n', start - 2) + 1).replace(/^[ \t>]*/, '');
+	const emptied = lineAt(source, start);
+	const blank = lineAt(source, start + emptied.length);
+	if (start === 0 || !/^(\[!\w+\]|:{3,})/.test(opener)) return got;
+	if (!blank || !markersOnly(blank)) return got;
+	if (!got.startsWith(source.slice(0, start))) return got;
+	const above = lineAt(got, start);
+	const under = lineAt(got, start + above.length);
+	if (!markersOnly(above) || !under || !markersOnly(under)) return got;
+	return got.slice(0, start) + under + above + got.slice(start + above.length + under.length);
 }
 
 /** `got` less a blank line a removal put right above `from`'s line, where it left that line blank:

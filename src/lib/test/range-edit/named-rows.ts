@@ -2194,6 +2194,14 @@ export const NAMED_ROWS: NamedRow[] = [
 		gesture: 'cut',
 		expect: { source: '> - one\n>   \n> - three\n' }
 	},
+	// Miss-analysis: no emptied row stood under an alert's head with a blank line under it, so the
+	// block's own write moving that blank line above (ruling 48) read as a change outside the range.
+	{
+		name: 'I2 an alert’s first body line emptied puts the blank line under it above it',
+		source: '> [!NOTE]\n> ⟦c⟧\n> \n> a\n',
+		gesture: 'cut',
+		expect: { source: '> [!NOTE]\n> \n>\n> a\n' }
+	},
 	// Miss-analysis: every emptied row left nothing after the range on its line, so none asked
 	// whether spaces a code line keeps after it count as its text.
 	{
