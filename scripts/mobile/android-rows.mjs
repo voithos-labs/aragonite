@@ -138,15 +138,12 @@ export const rows = {
 
 	"the toolbar's paste puts a copied word in place of another": async (ctx) => {
 		await ctx.fresh(LONG);
-		await longPress(ctx, 0, 'toolbar-copy');
-		if (!(await tapToolbar(ctx, 'copy', 0))) return { reasons: ['the toolbar showed no Copy'] };
+		const copied = await longPress(ctx, 0, 'toolbar-copy');
+		if (!(await tapToolbar(ctx, 'copy', 0)))
+			return { reasons: ['the toolbar showed no Copy'], evidence: copied };
 		await sleep(800);
-		// A copy brings up Android's clipboard chip at the bottom left, which takes the first touch
-		// near it, so the word pasted over sits well above it and a press the page never heard is
-		// made again.
-		let pressed = await longPress(ctx, PASTE_INTO, 'toolbar-paste');
-		const missed = !pressed.pointerLog.counts.pointerdown;
-		if (missed) pressed = await longPress(ctx, PASTE_INTO, 'toolbar-paste-again');
+		const pressed = await longPress(ctx, PASTE_INTO, 'toolbar-paste');
+		const { missed } = pressed;
 		if (!(await tapToolbar(ctx, 'paste', PASTE_INTO)))
 			return { reasons: ['the toolbar showed no Paste'], evidence: { missed, ...pressed } };
 		const want = lineText(LONG, PASTE_INTO).replace('epsilon', 'alpha');
@@ -672,11 +669,16 @@ async function longPress(ctx, index, name) {
 	return pressOn(ctx, lineText(await source(ctx), index), name);
 }
 
-// The same on the paragraph reading `text`, for a block no blank line sets apart.
+// The same on the paragraph reading `text`, for a block no blank line sets apart. Android's
+// clipboard chip, up after any copy or cut, takes the next touch anywhere on screen, so a press
+// the page never heard is made once more; `missed` says it happened.
 async function pressOn(ctx, text, name) {
 	const box = await ctx.device.paragraphBox(text, `${name}-target`);
 	const [x, y] = [box.x1 + 50, centre(box).y].map(Math.round);
-	return pressReport(ctx, name, () => ctx.device.swipe(x, y, x, y, 1500));
+	const press = () => ctx.device.swipe(x, y, x, y, 1500);
+	const first = await pressReport(ctx, name, press);
+	if (first.pointerLog.counts.pointerdown) return { ...first, missed: false };
+	return { ...(await pressReport(ctx, `${name}-again`, press)), missed: true };
 }
 
 // What a gesture leaves: the page's selection and the editor's, and what the overlay paints.
