@@ -6,17 +6,25 @@ import { container, fencedBlock, inline, lineBlock, mark, markerPair } from '#li
 
 const common = { label: 'Demo', insert: { none: 'a test block type' } } as const;
 const MARKED = { shape: 'marked', first: '%> ', rest: '%> ', reads: /^%> ?/, lazy: true } as const;
-const side = (prefix: string) => ({ prefix, match: new RegExp(`\\${prefix[0]}x`) });
+const read = () => ({});
 
 const makers: Record<string, (name: string) => unknown> = {
 	lineBlock: (name) => lineBlock({ ...common, name, match: /^%%(?<text>.*)$/, sample: '%%x' }),
 	fencedBlock: (name) =>
 		fencedBlock({ ...common, name, fence: { info: 'demo' }, sample: '```demo\nx\n```' }),
 	container: (name) => container({ ...common, name, lines: MARKED, sample: '%> x' }),
-	inline: (name) => inline({ name, label: 'Demo', prefix: '%%', match: /%%x/, sample: 'a %%x' }),
-	mark: (name) => mark({ name, label: 'Demo', marker: '==', sample: 'a ==b== c' }),
+	inline: (name) =>
+		inline({ name, label: 'Demo', prefix: '%%', match: /%%x/, read, class: 'x', sample: 'a %%x' }),
+	mark: (name) =>
+		mark({ name, label: 'Demo', marker: '==', chord: 'Mod+Shift+H', sample: 'a ==b== c' }),
 	markerPair: (name) =>
-		markerPair({ name, label: 'Demo', open: side('{>'), close: side('{<'), sample: 'a {>x}b{<x}' })
+		markerPair({
+			name,
+			label: 'Demo',
+			open: { prefix: '{>', match: /\{>x/, read },
+			close: { prefix: '{<', match: /\{<x/, read },
+			sample: 'a {>x}b{<x}'
+		})
 };
 
 describe('a maker checks the name it is given', () => {
