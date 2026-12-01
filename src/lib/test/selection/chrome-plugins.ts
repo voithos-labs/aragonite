@@ -1,14 +1,13 @@
-// Registers the title-line plugin kinds (callout, details) for the selection suites.
+// Lists the title-line plugin values (callout, details) on the fixture editor for the selection suites.
 
-import { registerCalloutKind } from '../../../routes/test/plugins/callout/callout-kind';
-import { registerDetailsKind } from '#packages/details/src/details-kind.js';
-import { testView } from '#lib/test/harness/test-view.js';
+import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 export function registerCalloutForTests(): void {
-	registerCalloutKind(testView());
+	useFixturePlugins([calloutPlugin]);
 }
 
 export function registerChromePluginsForTests(): void {
-	registerCalloutForTests();
-	registerDetailsKind(testView());
+	useFixturePlugins([calloutPlugin, details]);
 }

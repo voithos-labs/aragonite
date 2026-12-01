@@ -2,7 +2,6 @@
 // A paste over a range across blocks is one answer of the range-edit core: one commit, one `paste`
 // edit, one undo step back to the range; a fault in that answer commits nothing.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import type { Gesture } from '#lib/range-edit/edit-range.js';
 import {
 	destroyMountedEditors,
@@ -34,7 +33,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	fault.paste = false;
@@ -52,11 +50,11 @@ async function heldOverBlocks(): Promise<{ editor: Editor; ops: string[] }> {
 		focus: { path: [2], offset: 3 }
 	});
 	const ops: string[] = [];
-	editor.instance.getEvents().on('edit', (event) => ops.push(event.op));
+	editor.instance.__test.getEventChannel().on('edit', (event) => ops.push(event.op));
 	return { editor, ops };
 }
 
-const sourceOf = (editor: Editor) => editor.instance.getSource();
+const sourceOf = (editor: Editor) => editor.instance.__test.readSource();
 
 describe('a paste over a range across blocks', () => {
 	it('reaches a listener as one paste, and one undo takes it back', async () => {

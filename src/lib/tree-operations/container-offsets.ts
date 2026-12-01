@@ -2,7 +2,7 @@
  * Maps between a byte offset in a block's `raw` (or a whole document's bytes) and a caret position
  * in one of its leaves, and finds where a container's marker takes its space. A container's raw
  * re-prefixes its children's lines (`> `, an item's indent) or holds them between lines of its own
- * (a fence, a title tag), so the map pairs the container's lines with its children's: one child's
+ * (a fence, a title line), so the map pairs the container's lines with its children's: one child's
  * alone where its span says where it sits (a quote, a table), every line where none does.
  */
 
@@ -14,11 +14,12 @@ import {
 	splitLines,
 	type ParsedLine
 } from '../core/lines';
+import { READS_LINES } from '../core/strip-lines';
+import { recordByteMapRead, recordLinesLaid, recordLinesPaired } from '../perf/instruments';
 import { blockFacts } from '../schema/block-facts';
 import { isGridKind, tryGetBlockKindDescriptor } from '../schema/block-kind-descriptor';
 import { reservedChromeKindOf, rowIsOpenerLine } from '../schema/reserved-chrome';
 import { spanHolding } from '../schema/child-spans';
-import { recordLinesLaid, recordLinesPaired } from '../perf/instruments';
 import type { Measured } from './top-level-starts';
 
 export interface LeafPosition {
@@ -69,6 +70,9 @@ export interface DocumentByteMap {
 	/** Where the bytes of the block at `path` before `offset` end. Bytes ending on a line ending end
 	 *  past it, behind a title's closing tag too, and never past the next line's marker. */
 	endOf(path: readonly number[], offset: number): number | null;
+	/** Where the block at `path` ends with no byte of its container behind it: past its line ending,
+	 *  or at its text's end where its container closes the line, as a summary's tag does. */
+	ownEnd(path: readonly number[]): number | null;
 	/** The offset into the raw of the block at `path` that byte `at` reads as: a byte before or past
 	 *  the block clamps to its nearer end, a byte on a marker around it goes to that line's text. */
 	offsetIn(path: readonly number[], at: number): number;
@@ -103,7 +107,10 @@ export function documentByteMap({ doc, starts }: Measured): DocumentByteMap {
 	const maps = new Map<NodeView, ContainerMap>();
 	const mapOf = (node: NodeView): ContainerMap => {
 		let map = maps.get(node);
-		if (!map) maps.set(node, (map = bodyMap(node)));
+		if (!map) {
+			recordByteMapRead();
+			maps.set(node, (map = bodyMap(node)));
+		}
 		return map;
 	};
 	const tops = doc.children;
@@ -113,9 +120,13 @@ export function documentByteMap({ doc, starts }: Measured): DocumentByteMap {
 		const inBlock = byteIn(top, path.slice(1), offset, false, mapOf);
 		return inBlock === null ? null : starts.rawStart(path[0]) + inBlock;
 	};
-	const endOf = (path: readonly number[], offset: number): number | null => {
+	const nodeAt = (path: readonly number[]): NodeView | undefined => {
 		let node: NodeView | undefined = tops[path[0]];
 		for (let depth = 1; depth < path.length; depth++) node = node?.children?.[path[depth]];
+		return node;
+	};
+	const endOf = (path: readonly number[], offset: number): number | null => {
+		const node = nodeAt(path);
 		if (!node || !node.raw.endsWith('\n', offset)) return node ? byteOf(path, offset) : null;
 		// A title row's line ending maps where its text ends, before the closing tag; the next `\n`
 		// is past both.
@@ -133,6 +144,14 @@ export function documentByteMap({ doc, starts }: Measured): DocumentByteMap {
 		},
 		byteOf,
 		endOf,
+		ownEnd(path) {
+			const node = nodeAt(path);
+			const end = node ? endOf(path, node.raw.length) : null;
+			const text = node ? byteOf(path, displayLength(node.raw)) : null;
+			if (end === null || text === null) return end;
+			const base = starts.rawStart(path[0]);
+			return /^\r?\n?$/.test(tops[path[0]].raw.slice(text - base, end - base)) ? end : text;
+		},
 		offsetIn(path, at) {
 			let node = tops[path[0]];
 			let offset = Math.min(Math.max(at - starts.rawStart(path[0]), 0), node.raw.length);
@@ -335,7 +354,7 @@ function lineMap(node: NodeView, titled: boolean): ContainerMap {
 	append(node.innerPrefix ?? '');
 	for (let i = titled ? 1 : 0; i < children.length; i++) add(i);
 	append(node.innerSuffix ?? '');
-	const pairing = pairLines(node.raw, body, (index) => childStarts[index]);
+	const pairing = pairLines(node.raw, body, (index) => childStarts[index], lineReaderOf(node));
 	return {
 		...throughBody(children, pairing),
 		lineAt: (rawOffset) => pairedLineAt(pairing, rawOffset)
@@ -377,7 +396,10 @@ function spannedMap(node: NodeView): ContainerMap {
 			const to = k === children.length ? node.raw.length : spans[k * 2];
 			const body =
 				k === 0 ? (node.innerPrefix ?? '') : k === children.length ? (node.innerSuffix ?? '') : '';
-			gaps.set(k, (pairing = pairLines(node.raw.slice(from, to), body, () => 0)));
+			gaps.set(
+				k,
+				(pairing = pairLines(node.raw.slice(from, to), body, () => 0, lineReaderOf(node)))
+			);
 		}
 		return pairing;
 	};
@@ -434,7 +456,12 @@ function regionMap(node: NodeView, index: number): Pairing | null {
 	const spans = node.childSpans!;
 	const region = node.raw.slice(spans[index * 2], spans[index * 2 + 1]);
 	const trivia = child.leadingTrivia.length;
-	const pairing = pairLines(region, child.leadingTrivia + child.raw, () => trivia);
+	const pairing = pairLines(
+		region,
+		child.leadingTrivia + child.raw,
+		() => trivia,
+		lineReaderOf(node)
+	);
 	return pairing.oneForOne ? pairing : null;
 }
 
@@ -447,15 +474,20 @@ interface Pairing extends BodyMap {
 	oneForOne: boolean;
 }
 
-/** `rawText`'s lines paired in order with `body`'s. */
-function pairLines(rawText: string, body: string, childStart: (index: number) => number): Pairing {
+/** `rawText`'s lines paired in order with `body`'s, a line's marker read by `isMarker`. */
+function pairLines(
+	rawText: string,
+	body: string,
+	childStart: (index: number) => number,
+	reader: LineReader
+): Pairing {
 	const raw = splitLines(rawText);
 	const bodyLines = splitLines(body);
 	const paired: ({ line: number; at: number } | null)[] = [];
 	const carrier: number[] = [];
 	let next = 0;
 	for (let r = 0; r < raw.length; r++) {
-		const at = next < bodyLines.length ? textColumn(raw[r], bodyLines[next]) : null;
+		const at = next < bodyLines.length ? textColumn(raw[r], bodyLines[next], reader) : null;
 		paired.push(at === null ? null : { line: next, at });
 		if (at !== null) carrier[next++] = r;
 	}
@@ -567,33 +599,61 @@ function cellStarts(node: NodeView): BodyMap {
 	return { childStart: (index) => childStarts[index], toBody: same, toRaw: same };
 }
 
-/** A marker run alone on a line: quote markers, a list marker and its task box, a footnote label. */
-const MARKER_ONLY =
-	/^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?[ \t]*|\[\^[^\]\s]+\]:[ \t]*)?$/;
-
-/** Where `body`'s text starts in raw line `raw`, or null when the line carries none of it: its
- *  tail behind a marker, its text behind a marker a tab was cut in, or a title inside tags. */
-function textColumn(raw: ParsedLine, body: ParsedLine): number | null {
-	const { text } = body;
-	if (isBlankText(text)) {
-		// A blank body line's spaces sit at the end of its marker; a title with no text, in its tags.
-		if (!MARKER_ONLY.test(raw.text)) return inTags(raw.text, text);
-		return raw.text.endsWith(text) ? raw.text.length - text.length : raw.text.length;
-	}
-	const behind = raw.text.length - text.length;
-	if (raw.text.endsWith(text) && MARKER_ONLY.test(raw.text.slice(0, behind))) return behind;
-	const content = text.trimStart();
-	const marker = raw.text.slice(0, raw.text.length - content.length);
-	if (raw.text.endsWith(content) && MARKER_ONLY.test(marker)) {
-		// Negative where the cut tab stands for more spaces than the marker left behind.
-		return marker.length - (text.length - content.length);
-	}
-	return inTags(raw.text, text);
+/** How a container's lines carry its children: whether the first `width` characters of `line`
+ *  are a marker of the container's and no more, and where a title line's title starts. */
+interface LineReader {
+	isMarker(line: string, width: number): boolean;
+	titleColumn(line: string): number | null;
 }
 
-function inTags(line: string, text: string): number | null {
-	const at = line.indexOf('>' + text + '<');
-	return at < 0 ? null : at + 1;
+/** A marker run alone on a line, for a kind that states no line shape: quote markers, a list
+ *  marker and its task box. */
+const MARKER_ONLY = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?[ \t]*)?$/;
+
+/** How `node`'s lines carry their marker and title, as its kind's line shape reads them. */
+function lineReaderOf(node: NodeView): LineReader {
+	const shape = tryGetBlockKindDescriptor(node.kind)?.lines;
+	const own =
+		shape?.shape === 'marked' ? shape.reads : shape?.shape === 'indented' ? shape.open : null;
+	const titleColumn =
+		shape?.shape === 'fenced' ? (line: string) => shape[READS_LINES].titleColumn(line) : () => null;
+	if (!own)
+		return { isMarker: (line, width) => MARKER_ONLY.test(line.slice(0, width)), titleColumn };
+	return {
+		isMarker(line, width) {
+			// A lazy line carries no marker, and an indented line only its indent.
+			if (isBlankText(line.slice(0, width))) return true;
+			const read = own.exec(line);
+			return read?.index === 0 && read[0].length === width;
+		},
+		titleColumn
+	};
+}
+
+/** Where `body`'s text starts in raw line `raw`, or null when the line carries none of it: its
+ *  tail behind a marker, its text behind a marker a tab was cut in, or a title line's title. */
+function textColumn(raw: ParsedLine, body: ParsedLine, reader: LineReader): number | null {
+	const { text } = body;
+	const { isMarker } = reader;
+	const behind = raw.text.length - text.length;
+	if (isBlankText(text)) {
+		// A blank body line's spaces sit at the end of its marker; a title with no text, in its tags.
+		const width = raw.text.endsWith(text) ? behind : raw.text.length;
+		return isMarker(raw.text, width) ? width : titleIn(raw.text, text, reader);
+	}
+	if (raw.text.endsWith(text) && isMarker(raw.text, behind)) return behind;
+	const content = text.trimStart();
+	const width = raw.text.length - content.length;
+	if (raw.text.endsWith(content) && isMarker(raw.text, width)) {
+		// Negative where the cut tab stands for more spaces than the marker left behind.
+		return width - (text.length - content.length);
+	}
+	return titleIn(raw.text, text, reader);
+}
+
+function titleIn(line: string, text: string, reader: LineReader): number | null {
+	const at = reader.titleColumn(line);
+	return at !== null && line.startsWith(text, at) && at + text.length <= line.length ? at : null;
 }
 
 /** The index of the line `offset` falls on; an offset on a line's ending counts as that line. */

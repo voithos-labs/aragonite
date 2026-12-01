@@ -64,7 +64,7 @@ it.each<[string, Point, Point, string]>([
 	const doc = await run(SOURCE, start, end);
 
 	expect(serialize(doc)).toBe(expected);
-	expect(doc.children.map((c) => c.kind)).toContain('callout');
+	expect(doc.children.map((c) => c.kind)).toContain('callout/callout');
 });
 
 it('typing over a range from mid-name puts the text in the title, not the name', async () => {

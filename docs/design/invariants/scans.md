@@ -20,7 +20,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.8 | Every documented chord resolves in the surface that dispatches it | L |
 | G4.9 | Every published theme token is declared, with light and dark values | L |
 | G4.10 | _Retired upward_: each plugin is its own package, held to that package's shape (G4.277) | L |
-| G4.11 | Exactly the allowed paste routes apply paste transforms | L |
+| G4.11 | Exactly the allowed paste routes run the paste rewrites | L |
 | G4.12 | Caret-edge destructive keys route through the one edge-policy dispatch | L |
 | G4.13 | No view-stripping cast outside `tree-operations/` and the undo controller | T·L |
 | G4.14 | Every component prop reading the CST is typed as a readonly view | L |
@@ -70,14 +70,14 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.58 | One commit-message rule, enforced at the hook and in CI | L |
 | G4.59 | The VR tag catalog and the tags cited in source are one set | L |
 | G4.60 | Every spread into a call's argument list declares what bounds its count | L |
-| G4.61 | The commit scope is set in production, not behind a build flag | L |
+| G4.61 | _Retired_: nothing reads whether a commit is running, so the flag went | none |
 | G4.62 | Code, grey, marker and faded-block text clear AA on the backgrounds under it | L |
 | G4.63 | The bundled plugins' own suites import only the published entry points | L |
 | G4.64 | The tree-ops layers import only downward | L |
 | G4.65 | Every prose surface hands typed delimiters to the one auto-pair arm | L |
 | G4.66 | A relative scroll is written through `scrollBy`, never read-plus-delta | L |
 | G4.67 | Every editor menu counts itself on `menuChange` and hands the registry its close | T·L |
-| G4.68 | Every plugin registry read outside its module passes the editor's grammar | L |
+| G4.68 | Every read outside its module passes the editor's grammar | L |
 | G4.69 | Only entry points, kits and editor-free code read with the default grammar | L |
 | G4.70 | A decoration can't set a data attribute the editor uses on a block's own element | L |
 | G4.71 | An emptiness test on text reads GFM's blank, not `String.trim()` | L |
@@ -86,7 +86,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.74 | _Retired upward_: the last-line walk is the commit’s own step (G4.258) | L |
 | G4.75 | A leaf's new text goes through one commit or one in-place write, at every depth | L |
 | G4.76 | Every join into a leaf, and every other text built from two sources, is declared | L |
-| G4.77 | Only three routes register on behalf of no plugin | L |
+| G4.77 | _Retired_: no registration answers to a plugin, so none needs a route to belong to none | none |
 | G4.78 | The editor's built-in bootstraps run only through `registerEditorBuiltIns` | L |
 | G4.79 | Whether a kind is a grid is asked through `isGridKind`, nowhere else | L |
 | G4.80 | In `selection/`, only the range coverage and the caret walks ask if a container is closed | L |
@@ -140,7 +140,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.151 | One click-side check, called from the click entry both prose blocks share | L |
 | G4.152 | Every rendered link has an Edit link target, and only the root click follows one | T·L |
 | G4.155 | A composition event goes to one of the two composition hosts, which keep it in the one tracker | L |
-| G4.157 | Every block kind a bundled plugin installs has an insert entry, or says why it has none | harness |
+| G4.157 | Every block type a bundled plugin lists inserts from its row, which parses back to it | harness |
 | G4.159 | An emptied quote, list item or bundled strip container keeps bytes that reload as it | harness |
 | G4.163 | A mark's own handlers are called only by the hover lifecycle, activation and the click | L |
 | G4.165 | A write that moves text without resizing its block reports it, so its overlays measure | L |
@@ -229,16 +229,21 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.295 | The range-edit law harness imports only the routes and reads it names | L |
 | G4.296 | Whether a selection is held is asked of the editor's selection before the browser's, in one module | L |
 | G4.303 | Every block kind's cut, copy and paste facts agree with its registration and its own parse | harness |
+| G4.305 | Every container is written through `writeContainerRaw` | L |
 | G4.311 | The range-edit core keeps its laws and its named rows, save the known law 3 residue | harness |
 | G4.312 | One range edit's work doesn't grow with the document | harness |
 | G4.313 | The range-edit layout reads every block and container line back from the document's bytes | harness |
 | G4.314 | A copy or cut event's clipboard is written in one function, the editor's own entry included | L |
 | G4.315 | Under `selection/`, a range is read as bytes in one file | L |
 | G4.317 | A plugin or a host writes bytes through a `Draft`; another caller of the byte splice is on a list | L |
+| G4.320 | A marked line shape's marker is read in the container reader | L |
 | G4.329 | Bytes are read into the tree by the byte splice, which closes the openers they write, or by an undo | L |
 | G4.330 | A key, clipboard or input handler that removes prevents the browser's default before it waits | L |
+| G4.335 | A plugin's paint and a block source are asked only by the engine that keeps their answers | L |
 | G4.338 | `edit` is emitted in one function, which first hands the link definitions what the write replaced | L |
+| G4.339 | A typed letter and the caret move after it read no whole list of blocks through the byte map | harness |
 | G4.340 | A position read after a write, or a byte splice, measures the blocks the write changed, not the document | harness |
+| G4.341 | No library regex reads a quote's markers by hand | L |
 | G4.342 | A range edit parses and measures the blocks its range reaches, not the document | harness |
 | G4.344 | A paste makes one clipboard read, in one module | L |
 | G4.346 | The look for a wait asks each pair of blocks once while both keep their bytes, so a second key at the foot of a long run asks a few | harness |
@@ -249,7 +254,23 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.353 | Every reader of the text a write is worked out from names the vouch its bytes pass | L |
 | G4.355 | The chain rebuild reports a fold in one place, which checks it | L |
 | G4.357 | A test takes one guard's warnings and leaves the rest to the gate | L |
+| G4.365 | Inside the library, every parse names the grammar it reads | L |
+| G4.366 | Which marker sides pair is read in the live join alone | L |
+| G4.367 | A plugin's read of the document walks no block it wasn't asked for | L |
+| G4.368 | Reading a block, held or at the caret, walks nothing and costs as much at 2,000 blocks as at 400 | harness |
+| G4.369 | _Retired_: `registerPasteTransform` went, and the command id types leave `/plugin` with the barrel's pin | none |
+| G4.372 | A core-only editor's production page carries no highlight.js | harness |
+| G4.373 | The core imports no highlight.js | L |
+| G4.374 | A conformance cell reads through its context | L |
+| G4.375 | A host importing from `/testing` ships none of its checks | harness |
 | G4.389 | Every caret the editor writes says whether it arrives, steps or puts back a byte | L |
+| G4.396 | A `:::` container name is read in one file | L |
+| G4.397 | A fenced shape's lines are paired in one file | L |
+| G4.407 | _Retired_: `setup` plugins are gone, so no page or example can define one | none |
+| G4.413 | Every parse in the testing folder names its grammar | L |
+| G4.414 | No public name the plugin API freeze deleted is named again | L, pack |
+| G4.415 | The plugin entry publishes a pinned list of names | L |
+| G4.417 | A host that lists no `directives` ships none of the directive grammar | harness |
 
 ### The entries
 
@@ -257,9 +278,9 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.2 · Render path skips the inline cache.** The render path computes inline content via `computeInlineContent`, never the caching `getInlineContent` accessor. Perf hygiene, since the cache is a non-reactive WeakMap. Held by G4.32's row in `lint/file-rules.test.ts`, which bans the raw accessor everywhere but its own module.
 
-**G4.3 · Container conformance kit.** The kit plus declaration sanity: `unwrapRole` strategies resolve, `rebuildRaw` runs. Built-ins are swept registry-derived; a plugin container opts in with its own profile through `runContainerConformance` (`@voithos-labs/aragonite/testing`). Kit: `src/lib/testing/container-conformance.ts` · tests `container-conformance.test.ts` (built-ins), `test/plugins/container-conformance.test.ts` (plugin containers).
+**G4.3 · Container conformance kit.** The kit plus declaration sanity: `unwrapRole` strategies resolve, `rebuildRaw` runs. Built-ins are swept registry-derived, and `check` derives a `container()` type's fixtures from its sample (`testing/container-shape.ts`). Cells: `src/lib/testing/container-conformance.ts` · `container-conformance.test.ts` (built-ins), `check/container-shape.test.ts`, `container-cell-guards.test.ts` (two cells shown failing).
 
-**G4.4 · No timing hacks.** No timing primitive is used for sequencing; `await tick()` is the one wait. `lint/file-rules.test.ts` holds a short, closed allowlist, each entry with its reason: the rAF throttles and placements (autoscroll, the pointer session, the drag handle, a size watch's start, the drawn caret's paint, G4.143), the undo debounce, the occurrence plugin's typing pause and the regex scan deadline. Unit tests follow the same rule (`lint/suite-file-rules.test.ts`): wait with `settleEditor`, fake timers or `vi.waitFor`, never by flushing a macrotask.
+**G4.4 · No timing hacks.** No timing primitive is used for sequencing; `await tick()` is the one wait. `lint/file-rules.test.ts` holds a closed allowlist, each with its reason: the rAF throttles and placements (autoscroll, the pointer session, the drag handle, a size watch's start, the drawn caret's paint, G4.143), the undo debounce, the occurrence plugin's typing pause, the regex scan deadline, `check`'s wait bound and one-macrotask turn. Unit tests follow the same rule (`lint/suite-file-rules.test.ts`): wait with `settleEditor`, fake timers or `vi.waitFor`, never by flushing a macrotask.
 
 **G4.5 · No synthetic keyboard events.** No synthetic `KeyboardEvent` in editor runtime source. `lint/file-rules.test.ts`.
 
@@ -273,7 +294,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.10 · Retired upward.** Each bundled plugin is a package of its own now, whose manifest and pack G4.277 and `scripts/pack/verify-plugin-package.mjs` check.
 
-**G4.11 · Paste-transform site parity.** Exactly the allowed clipboard-to-parse routes call `applyPasteTransforms`, since a new route without it drops plugin transforms. A route that never names the symbol is caught too: every clipboard or drop read must reach an allowed route. `lint/manifest-rules.test.ts`.
+**G4.11 · Paste-rewrite site parity.** One file calls `rewrittenPaste`, `selection/cross-block/range-paste.ts`: the core's host, and `rewrittenClip` for every other route that lands a paste as blocks, so each hands in the core's join question. A new route without it drops plugin rewrites. A route that never names the symbol is caught too: every clipboard or drop read must reach an allowed route. `lint/manifest-rules.test.ts`.
 
 **G4.12 · Caret-edge destructive keys.** Every plain Backspace or Delete intercepted at a caret edge in a prose block routes through the one edge-policy dispatch, which resolves what sits at the edge against declarative policies and commits through `surface-write.ts :: writeText` or `updateBlockContent`. The only other interceptors are the selected-widget second-press delete and the pending break's Backspace (`pending-break-keys.ts`). `lint/manifest-rules.test.ts`.
 
@@ -329,7 +350,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.38 · Editable surface parity.** Every component mounting the text surface (`createEditableSurface`) publishes each member of `src/lib/block-component.ts` :: `EDITABLE_SURFACE_MEMBERS`, as an instance export or in the surface literal it hands `publishRefSlot`. `BlockComponent` declares them optional, so a missing one compiles and silently declines (every paste into the block, say). A `createEditableLeaf` leaf is G4.73's. Add a member to the tuple and both rules take it. `lint/insert-door-surface-parity.test.ts`.
 
-**G4.39 · Command surface parity.** Every component mounting the text surface (`createEditableSurface`) publishes `runCommand` as an instance export, since that's where the built-in text commands live; it's optional on `BlockComponent`, so a missing one compiles and declines every built-in `editor.runCommand()`. The two reorder ids resolve in the dispatch and don't count. `lint/file-rules.test.ts`.
+**G4.39 · Command surface parity.** Every component mounting the text surface (`createEditableSurface`) publishes `runCommand` as an instance export, since that's where the built-in text commands live; it's optional on `BlockComponent`, so a missing one compiles and declines every built-in `editor.run()`. The two reorder ids resolve in the dispatch and don't count. `lint/file-rules.test.ts`.
 
 **G4.40 · Rewrite-claim set parity.** Three lists name one set of rewrites: the ids built-in keymaps bind to a rewrite over one block's selection, the ids the dispatch answers specially over a cross-block range (`RANGE_DECLINED_COMMAND_IDS` declines, `CROSS_BLOCK_RANGE_COMMAND_IDS` routes), and the chords `selection/cross-block/keydown.ts` claims; each rewrite id sits on exactly one of the two dispatch lists. Membership is listed by hand, not by prefix (`link.openCard` isn't `format.`). `test/selection/cross-block/rewrite-claim-parity.test.ts`.
 
@@ -369,7 +390,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.60 · Spread-into-call declarations.** Every spread into a call's arguments in shipped source is declared, by file and function, with what bounds its count, since a list past the engine's limit throws "Maximum call stack size exceeded". A `bounded` row names its ceiling (`MAX_UNDO`, the parser's nesting cap, the `spliceMany` chunk); a `gap` row, where the count follows the document, names a defect. A splice a paste can scale goes through `spliceMany`. Array-literal spread and rest parameters are out of scope. `lint/spread-call-census.test.ts`.
 
-**G4.61 · The production commit scope.** `src/lib/commit-scope.ts` imports no build flag and writes its depth counter at plain statement position. The scope defers the decoration engine's in-commit `invalidate()`, so a `DEV` guard on it would break production alone, and `esm-env` reads DEV as true under vitest, where no behavior test could see it. `lint/commit-scope-production.test.ts`.
+**G4.61 · Retired.** The commit scope lost its last library reader, the decorations' in-commit check, and went with its tests.
 
 **G4.62 · Text contrast.** Every `--code-tok-*` color, the grey text and done-or-inert tokens, each marker colour at `--syntax-marker-dim` and faded raw-block text clear WCAG AA (4.5:1) in both themes against `--color-surface`, the fence background and, for UI greys, `--color-bg`. It's computed from `editor-theme.css`, since the editor paints no background and axe would measure the host's. Code tokens are found by prefix and an unparseable value fails; the other families are named lists, so a new text token in one needs its own row in `lint/code-token-contrast.test.ts`.
 
@@ -383,9 +404,9 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.67 · Menu presence census.** Every open menu attaches `menuPresence.track(close)` to its root, so `menuChange` reads it open, and a press outside it, Escape (newest menu first), a document swap or a mode change closes it. Every menu element (the shared menu class, a menu, listbox or dialog role) carries that attach or a listed reason. A menu whose rows write passes `{ edits: true }`, and one mounting in reading mode closes and warns `menu-opened-in-reading`. `lint/menu-presence-census.test.ts`, `menu-presence.test.ts`.
 
-**G4.68 · Registry reads take the editor's grammar.** The inline syntax, widget kind, directive and completer registries are process-wide, and the editor's grammar leaves out a plugin its `plugins` prop didn't list. Every internal reader takes the grammar, or the whole `Reading` (`src/lib/schema/reading.ts`: grammar, link resolver, mode), as a required parameter. A fallback to every installed plugin is spelled only in the listed places, and a write that reparses a block the editor drew reads with the link resolver it was drawn with. `lint/registry-view-reads.test.ts`.
+**G4.68 · Reads take the editor's grammar.** An editor's own block types, inlines, colon names and syntax switches live on its grammar, so a reader that skips it reads another editor's document. Every internal reader takes the grammar, or the whole `Reading` (`src/lib/schema/reading.ts`: grammar, link resolver, mode), as a required parameter. A fallback to the built-ins' grammar is spelled only in the listed places, and a write that reparses a block the editor drew reads with the link resolver it was drawn with. `lint/registry-view-reads.test.ts`.
 
-**G4.69 · The defaulted readers stay at the edge.** The published `parse` and `parseInline`, and the plugin barrel's `computeInlineContent`, read every installed plugin when no grammar is given. Code inside the library calls `readBlocks` and `readInline`, which require one; only the public entry points, the test kits and listed editor-free code may import the defaulted readers. `lint/registry-view-reads.test.ts`.
+**G4.69 · The defaulted readers stay at the edge.** The published `parse` and `parseInline` read the built-ins alone when no grammar is given. Code inside the library calls `readBlocks` and `readInline`, which require one; only the public entry points, the test kits and listed editor-free code may import the defaulted readers. `lint/registry-view-reads.test.ts`.
 
 **G4.70 · Decorations keep off the editor's attributes.** A block decoration can set attributes on a block's own element (a block host, a list item's box, a table row or cell), and a `data-` name the editor uses there would answer its lookups or paint a state it never set. `RESERVED_BLOCK_ATTRS` (`reserved-attrs.ts`) must match exactly the names the scan finds on those tags, in `closest()` lookups and in stylesheets (`attr()` included), so a name used only inside a block stays free. `lint/reserved-block-attrs.test.ts`.
 
@@ -408,9 +429,9 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.76 · Joins into a leaf.** Two texts joined into one leaf go through `joinIntoLeaf` (the join cleanup, the kind's and container's rules, a reparse). The scan declares each file calling it or naming `cleanJoinedRaw`, and follows the text a file hands a leaf (a `.raw =`, a leaf write's argument) to its value: text from more than one source is a join, so its file names the cleanup or says why not (a paste between one leaf's own halves). `lint/cross-node-join-doors.test.ts`.
 
-**G4.77 · One way to belong to no plugin.** `registerAsCore` (`schema/plugin-install.ts`) runs registrations as if no plugin were installing. Its callers are the editor's bootstrap (`registerEditorBuiltIns`) and a registry's `registerCore` for a key it can't recognize itself, both kept by the test reset; `activateDirectives`, which the reset drops; and `registerBuiltInDescriptors` with the modules that register at load. The scan matches the bare name, so an aliased import is caught at its import line. `lint/file-rules.test.ts`.
+**G4.77 · Retired.** No registration answers to a plugin any more; `registerAsCore` (`schema/plugin-registry.ts`) now only marks the editor's own entries, which the test reset keeps and a dev server replaces.
 
-**G4.78 · The editor's built-ins come in one way.** `registerBuiltInBlocks`, `bootstrapCodeLanguages` and `registerDefaultContextActions` are called only from `src/lib/components/editor-built-ins.ts` :: `registerEditorBuiltIns`, which runs them as no plugin (G4.77). Called anywhere else, whichever plugin's setup gets there first owns the paragraph component or the code languages. Shipped source only; unit tests may call the bootstraps directly. `lint/file-rules.test.ts`.
+**G4.78 · The editor's built-ins come in one way.** `registerBuiltInBlocks` is called only from `src/lib/components/editor-built-ins.ts` :: `registerEditorBuiltIns`, so the built-in views attach once, from one place. Shipped source only; unit tests may call the bootstrap directly. `lint/file-rules.test.ts`.
 
 **G4.79 · One way to ask whether it's a grid.** Ask through `src/lib/schema/block-kind-descriptor.ts` :: `isGridKind` (or `isGridDescriptor` with a descriptor in hand). Any other file with a `'grid'` string in its code fails, a list check like `['strip', 'grid'].includes(contract)` included; declaring the contract, naming it in the type, `role="grid"`, and the insert menu's search keyword are left alone. `lint/file-rules.test.ts`.
 
@@ -460,7 +481,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.111 · One write for a block's own text.** A block's editable element changes its own text through `components/blocks/editable/surface-write.ts :: writeText`, which gives undo the caret from before the key, keeps the line ending, and puts the caret back. `lint/call-site-rules.test.ts` fails an `updateBlockContent` call under `components/`, `selection/` or a plugin's code (`packages/`, `src/routes/test/plugins/`) elsewhere, except the few listed by function that are still to move, and the block's own edit actions in `editable-surface.ts`, which `writeText` writes through.
 
-**G4.112 · An indent key over a range has one route.** Over a range, Tab, Shift+Tab and any key bound to an indent command nest or lift every list item it reaches once, through `range-indent.ts :: indentRange`. Three rows: the item moves (`nestListItem`, `liftNestedItem`) are called only from a caret's Tab in `list-context.ts` and the range indent; the container step (`editor-actions/container-chords.ts`) leaves a key a live range owns to the range; and a range replace's command insertion is never built for Tab (`cross-block/keydown.ts`). `lint/file-rules.test.ts`.
+**G4.112 · An indent key over a range has one route.** Over a range, Tab, Shift+Tab and any key bound to an indent command nest or lift every list item it reaches once, through `range-indent.ts :: indentRange`. Three rows: the item moves (`nestListItem`, `liftNestedItem`) are called only from a caret's Tab in `list-context.ts` and the range indent; the container step (`editor-actions/container-chords.ts`) leaves a key a live range owns to the range; and a range replace's command insertion is never built for Tab (`cross-block/keydown.ts`, `dispatch.ts`). `lint/file-rules.test.ts`.
 
 **G4.114 · One paint decision under a range.** Whether a block under a cross-block range paints one box, its selected text, or nothing is `selection/primitives.ts :: classifyBlockForSelection` (and `blockPaintsWholeBox`), and whether the range spans blocks is `rangeSpansBlocks` beside it. `lint/file-rules.test.ts` fails a read of the coverage's roots, edges or an end table's cell run, or of the paint's box lookup, outside `selection/` (its fields, dotted or destructured), and a `pathsEqual` of a range's two paths. A bracket read gets past it.
 
@@ -482,7 +503,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.131 · A block syntax's bytes are read and written in its own module.** Two routes that each read a block's syntax drift apart, so each syntax gets one module, and `lint/file-rules.test.ts` keeps a row per syntax (`SYNTAX_MODULES`) that fails a copy elsewhere:
 
-- **`$$` math.** `packages/latex/src/math-shape.ts` (`readMathSource`, `mathCloserLine`, `mathBlockLines`); `math-source.ts` :: `sliceMathSource` picks between it and the ` ```math ` fence form. The row fails `$$` spellings (strings, regexes, the fence constant, line splits) under `packages/latex/src/` outside that module. `test/plugins/latex/math-shape-parity.test.ts`, `math-block-writers.test.ts`.
+- **`$$` math.** `packages/latex/src/math-shape.ts` spells the fence once (`DOLLAR_FENCE`, `LONE_FENCE`, `mathBlockLines`); the editor reads and writes it from the block type. The row fails `$$` spellings (strings, regexes, the fence constant, line splits) under `packages/latex/src/` outside that module. `test/plugins/latex/read-table.test.ts`, `math-block-writers.test.ts`.
 - **Table rows.** `src/lib/core/parsers/table-line.ts` reads rows (`rowCellSpans`, `opensOnPipe`, `wrappedInPipes`, `boundaryPipeAt`) and writes them (`tableRowLine`, `tableDelimiterLine`, `newTableLines`, `spliceCells`). The row fails a row's edge pipe or a delimiter cell spelled by hand anywhere else in `src/lib/`. `test/core/parsers/table-row-writers.test.ts` pins the bytes, LF and CRLF.
 - **Table opening.** `src/lib/core/parsers/table.ts` :: `matchTableOpening`, asked by the parser and the grid paste; a header's cell count compared with a delimiter's `columnCount` elsewhere fails.
 
@@ -496,7 +517,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.144 · No caret blinks but the drawn caret.** Nothing under `src/lib`, tests and styles included, declares a caret or blink `@keyframes` other than the drawn caret's `md-caret-blink-a`/`-b`. A cue that blinks beside a widget, at a gap or on a construct at its edge is a second caret; draw it as a state or a look of the drawn caret. `lint/drawn-caret-guards.test.ts`.
 
-**G4.145 · One rule for whether a click follows.** A file that handles a click doesn't test `ctrlKey || metaKey` (or `!ctrlKey && !metaKey`) itself; it asks `src/lib/activation-click.ts` (through `EditorPolicies.activationClick`, `EditorContext.isActivationClick` or a widget's `isActivationClick` prop), which reads the mode and the host's `linkClick` at the click. The allowlist holds the reads that decline a modified key or press, and the diagram's zoom and commit shortcuts. `lint/file-rules.test.ts`.
+**G4.145 · One rule for whether a click follows.** A file that handles a click doesn't test `ctrlKey || metaKey` (or `!ctrlKey && !metaKey`) itself; it asks `src/lib/activation-click.ts` (through `EditorPolicies.activationClick`), which reads the mode and the host's `linkClick` at the click. The allowlist holds the reads that decline a modified key or press, and the diagram's zoom and commit shortcuts. `lint/file-rules.test.ts`.
 
 **G4.146 · One answer to "did this press travel".** Nothing measures a release against its own press record by hand: the editor root's press tracker (`createPressTracker` in `src/lib/activation-click.ts`, fed in the capture phase) answers for the follow rule, the margin drag, a widget's press and a rendered block's click. A second record would let one route call a release a click while another calls it a drag. `lint/file-rules.test.ts`.
 
@@ -514,11 +535,11 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.155 · One composition tracker.** `browser/composition.ts :: createCompositionTracker` holds the composition in progress and ends one the browser dropped at any key or input in the editor. A file wiring `compositionstart` or `compositionend` hands it to a host (the editable surface, the caret host), both open, adopt and end through the tracker (a range claims a start, so the block its removal leaves the caret in adopts the runs), and no file keeps a composing flag of its own. `lint/composition-holders.test.ts`.
 
-**G4.157 · Every bundled block kind can be inserted.** `test/plugins/insertable-kinds.test.ts` installs every plugin package under `packages/` from its zero-argument factory and reads the kinds they register: each one is in the tree some insert entry's Markdown parses to (a title row comes with its container), or is listed with why no entry makes it. A listed kind that's gone or has gained an entry fails too.
+**G4.157 · Every bundled block type can be inserted.** A block type's `insert` is a row or a reason, so the type itself holds the "or says why" half. `test/plugins/insertable-kinds.test.ts` reads every plugin package under `packages/`: each type's row parses, in an editor listing its plugin, to a tree holding the type.
 
 **G4.159 · An emptied container keeps its opening line.** Each container kind (bullet, ordered and task item, quote, nested pairs of them, footnote definition, alert, admonition) has its last text deleted at the very end of the document, through the text write and through the ancestry rebuild, and the bytes must reload as the empty container the editor still shows: `- `, `>`, `[^1]: `. `test/schema/emptied-body-bytes.test.ts`.
 
-**G4.163 · One caller per mark gesture.** A call into a mark's `interactive.onClick`, `onHover` or `onActivate` sits only in `decorations/mark-hover.ts` (the hover lifecycle, keyed by the decoration), `decorations/mark-activation.ts` (the activate command) and `components/overlays/DecorationOverlay.svelte` (the click), each inside the engine's `runMarkHandler`. A new route that called a handler itself would skip the one-end rule or the `error` event. `test/invariants/lint/file-rules.test.ts`.
+**G4.163 · One caller per mark gesture.** A call into a mark's `interactive.onClick`, `onHover` or `onActivate` sits only in `decorations/mark-hover.ts` (the hover lifecycle, keyed by the decoration), `decorations/mark-activation.ts` (the activate command) and `decorations/decoration-state.svelte.ts :: clickMark` (the click, before the caret lands). A new route that called a handler itself would skip the one-end rule. A plugin's handler reports its own throw (`decorations/plugin-paint.svelte.ts`). `test/invariants/lint/file-rules.test.ts`.
 
 **G4.165 · Text that moves inside an unresized block is reported.** An overlay is measured against the text under it, and a resize observer misses text sliding in a box that keeps its size, as when markers show or hide. Every marker-hook write (`data-focused`, the reveal class, the root's mode, theme and held press) reports to `createTextMoves`, as do a widget swapping to its source, focus crossing a markers-only block, and image and font loads. `lint/file-rules.test.ts` lists the hook writers; `mark-overlay-follows-text.spec.ts` holds the swap and the focus.
 
@@ -552,7 +573,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.194 · A block's clipboard comes from its surface.** A block gets its copy and cut handlers, and its answer to a paste (`preparePaste`), from `editable-surface.ts :: clipboard`, which adds the editor's half (the reading-mode check, caret memory, a cross-block copy and cut). A block's own copies would drift. `lint/file-rules.test.ts` fails a `createClipboardHandlers` call outside the surface.
 
-**G4.197 · Built-ins register on the first grammar read.** The block parser's modules import each other in a loop, so a built-in registered at a module's top level runs before that module finishes loading, and a host importing it first crashes or gets none. `schema/block-openers.ts` instead registers them on the first grammar read, through `registerBuiltInDescriptors` under `registerAsCore`: they belong to no plugin whoever arrives first, and survive the test reset. `built-in-load-order.test.ts` imports each loop module first and parses every built-in kind.
+**G4.197 · Built-ins register on the first grammar read.** The block parser's modules import each other in a loop, so a built-in registered at a module's top level runs before that module finishes loading, and a host importing it first crashes or gets none. `schema/block-openers.ts` instead registers them on the first grammar read, inside `registerAsCore`, so they survive the test reset. `built-in-load-order.test.ts` imports each loop module first, then parses every built-in kind and builds an editor's grammar from a plugin list.
 
 **G4.200 · One read of a block's hidden screen.** The rules for a construct's hidden edge only apply where the block hides markers at the caret, and they need the screen it hides them on. `browser/painted.ts :: hidingScreenOf` answers both at once. `lint/edge-rule-guards.test.ts` fails any other file that calls `screenVisibilityOf`, except the dev check that compares it with the stylesheet.
 
@@ -564,7 +585,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.209 · The list item's marker stays in its cell.** A prefix handed to a child block paints only on text, so an item that opened with a code block, a table or another list once drew no marker and hid its bytes. `ambientPrefixForFirst` is named only where a plugin container offers its prefix and where `BlockList` hands it on. `lint/file-rules.test.ts`.
 
-**G4.211 · Every source-showing kind gets the caret rows.** `widget-reveal-caret.spec.ts` types each kind's opening byte before a body that completes it, in source and live mode, and expects the caret one past the byte with the source shown (G1.115 is the runtime half). The scan fails a file registering `revealSource: true` with no row there, or, for a kind with a content span (inline math), a row whose spec is gone. `e2e/lint/reveal-kinds-covered.test.ts`.
+**G4.211 · Every source-showing kind gets the caret rows.** `widget-reveal-caret.spec.ts` types each kind's opening byte before a body that completes it, in source and live mode, and expects the caret one past the byte with the source shown (G1.115 is the runtime half). The scan fails a file whose widget shows its source (`revealSource: true`, or an `inline()` widget's `arrows: 'into'` or `click: 'source'`) with no row there, or, for a kind with a content span (inline math), a row whose spec is gone. `e2e/lint/reveal-kinds-covered.test.ts`.
 
 **G4.212 · The shared clipboard helper.** A spec that calls `navigator.clipboard` or presses the paste chord itself only works where the real clipboard answers the page, which WebKit's doesn't, so both fail the scan outside `e2e/clipboard-arm.ts`. The helper is where each engine's clipboard lives: the system clipboard in Chromium, an in-page store the `page` fixture installs in WebKit. `e2e/lint/e2e-drivers.test.ts`.
 
@@ -624,7 +645,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.249 · One way into the height table.** A block's measured height is written to the list's height table and the estimator only by `windowing/list-windowing.svelte.ts :: applyMeasured`, which holds a height within a pixel of its record as that record, so a block remounting a fraction of a pixel off moves no scroll. `lint/file-rules.test.ts`.
 
-**G4.251 · No bundled block builds its rendered view in Svelte.** A bundled plugin's block that shows a rendered view until clicked builds it with `defineBlockView({ surface: 'render-primary' })`, the way a plugin author would, never with a Svelte component's own `mode: 'render-primary'`. Block math and the outline are allowed until they move to `defineBlockView` with the plugin interface redesign, before 0.12.0. `lint/file-rules.test.ts`.
+**G4.251 · No bundled block builds its rendered view in Svelte.** A bundled plugin's block that shows a rendered view until clicked draws it with a block type's `draw` and `edit: 'source'`, the way a plugin author would, never with a Svelte component's own `mode: 'render-primary'`. `lint/file-rules.test.ts`.
 
 **G4.252 · A press is read at the press.** The prose blocks' point readers (the widget hit, the source offset it names, the click side, the nearest widget edge, the shown-source test) are called only in `widget-interaction.ts` :: `readPress` and `islandDragAnchor`, which a press runs at pointer-down (`readPress` also serves `placeCaretAtPoint` and the keyboard menu, where no press moves anything). By the click, the press may have closed a shown source and moved the line under the point. `lint/call-site-rules.test.ts`.
 
@@ -638,7 +659,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.262 · The fix-up package is pure.** Every file in `tree-operations/fix-up/` but its writer (`apply.ts`) and the host over the editor's grammar (`editor-host.ts`) loads at runtime only its own files, `core/lines.ts` and `tree-operations/splice-many.ts`. The package reads Markdown only through the host it's handed and returns a patch, so it can't parse on its own or write a list it was handed; the writer is the one place a patch lands. `lint/fix-up-package-pure.test.ts`.
 
-**G4.265 · A production build carries no dev-only module.** `scripts/pack/verify-dev-strip.mjs` builds the Svelte page for production with source maps and fails on any byte owned by a file under `invariants/` or by `debug/dump-tree.ts`. A predicate is reached only inside `assertInvariant` or behind `devChecksOn`; code production runs (the commit scope, a list move's wrapper) lives elsewhere. The prebuilt page's maps name its chunks, not the modules, so only the Svelte page is read.
+**G4.265 · A production build carries no dev-only module.** `scripts/pack/verify-dev-strip.mjs` builds the Svelte page for production with source maps and fails on any byte owned by a file under `invariants/` or by `debug/dump-tree.ts`. A predicate is reached only inside `assertInvariant` or behind `devChecksOn`; code production runs (a list move's wrapper) lives elsewhere. The prebuilt page's maps name its chunks, not the modules, so only the Svelte page is read.
 
 **G4.268 · Every script has a caller.** A file under `scripts/` is run by an npm script, a workflow step, a git hook, or another script (an import, or a spawned path), or it is imported by a root config or by `src/`. A doc mention, a test that only reads the file and an error message naming it don't count: a script reached only that way is hand-run, and is listed with its reason in the test. A listed script that gains a caller, or goes away, fails too, so the list can't rot. `lint/script-callers.test.ts`.
 
@@ -650,7 +671,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.272 · A spawned child process has a timeout.** Every `spawn`, `exec`, `execFile`, `fork` and their sync forms under `src/lib`, tests included, passes a `timeout` in its options, so a hung child fails its own test instead of holding the whole run. `lint/spawn-timeouts.test.ts`.
 
-**G4.273 · An IME key, or a key event naming no key, is never a command.** A keydown handler that runs a command starts with `neverACommand(e)`, which catches the key opening a composition (code 229, `isComposing: false` in Chromium and WebKit) and the keyless keydown Chrome's autofill sends. The scan counts each file's wirings against its `neverACommand` calls, lists a forward or a listener that runs no command with why, and fails an editor file asking `imeOwnsKey` alone. Bundled plugins ask the exported `imeOwnsKey`. `lint/ime-key-fence.test.ts`.
+**G4.273 · An IME key, or a key event naming no key, is never a command.** A keydown handler that runs a command starts with `neverACommand(e)`, which catches the key opening a composition (code 229, `isComposing: false` in Chromium and WebKit) and the keyless keydown Chrome's autofill sends. The scan counts each file's wirings against its `neverACommand` calls, lists a forward or a listener that runs no command with why, and fails a file asking `imeOwnsKey` alone. Bundled plugins ask the same `neverACommand`, from the plugin entry point. `lint/ime-key-fence.test.ts`.
 
 **G4.274 · One home for where a typed letter lands.** The `insert` intent (off `readInput`) and `typesCharacter` (`schema/keybindings.ts`, the one answer to which keys type) are read only in `components/blocks/editable/typed-insert.ts` and a short list, each with its reason: the delimiter auto-pair, the range edit in live mode, a selection the editor holds (`held-input.ts`), the caret hosts, the composition tracker, a code body and a painted source, the selected widget's splice, the open line, a text field's own keys and the image dialog's own fields. `lint/typed-insert-home.test.ts`.
 
@@ -658,7 +679,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.276 · One reader for a widget's raw span.** A widget or a decoration says which raw bytes it stands for in `data-source-start` and `data-source-end`, and only `core/inline/widget-shell.ts :: widgetSourceRange` parses them back. It answers null unless both parse, so no reader trusts half a span. Writing them is fine anywhere. `lint/file-rules.test.ts`.
 
-**G4.277 · A bundled plugin is an outside author's package.** Each plugin under `packages/` imports only the core's `/plugin` and `/svelte`, `svelte`, its own files and its declared peers, an engine only from `renderer.ts`, and names every priority as an offset from `OPENER_PRIORITIES` or `INLINE_PRIORITIES`. Its manifest carries the core's version, peers on exactly it, keeps other peers optional, lists stylesheet importers in `sideEffects` and publishes `./conformance`, which names `/testing`'s types and loads none of it. `lint/plugin-packages.test.ts`.
+**G4.277 · A bundled plugin is an outside author's package.** Each plugin under `packages/` imports only the core's `/plugin` and `/svelte`, `svelte`, its own files and its declared peers, an engine only from `renderer.ts`, and names every priority as an offset from `OPENER_PRIORITIES`. Its manifest carries the core's version, peers on exactly it, keeps other peers optional, lists stylesheet importers in `sideEffects` and publishes `./conformance`, which names `/testing`'s types and loads none of it. `lint/plugin-packages.test.ts`.
 
 **G4.278 · The template is the parrot, at the editor's version.** `packages/create-aragonite-plugin/template/src` holds the bundled parrot's files byte for byte, so the guide, the package and the template can't disagree. Its exact devDependency, its caret peer, the peer its README quotes, and the workflow tag it and the testing guide call all name the core's version. The `npm create` package carries that version and peers nothing, since npm would install the editor with it. `plugins/parrot/guide-parity.test.ts` · `lint/lockstep-versions.test.ts`.
 
@@ -684,7 +705,9 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.296 · Whether a selection is held is asked in one place.** While the editor holds a range or a widget, the browser's selection is a caret, so a read of the browser's alone takes the user's selection for none, and a menu's Cut and Copy go dark over a range across blocks. `selection/held-selection.ts` asks the editor's selection first, and only it reads `holdsNativeRange` and `nativeRangeIn`, anywhere in the library. `file-rules.test.ts`.
 
-**G4.303 · Block facts agree with the registrations.** `schema/block-facts.ts :: blockFacts` gives a kind's cut, copy and paste facts as data. With every bundled plugin installed, each one must equal what the registration already says (`bodyWrap`, `mergeRole`, `mustHoldChild`, the title row, a DOM view's surface), and the test writes out only what nothing else states. Every container has a line shape, and a merge key names a field the kind's own parse sets, or every pair would merge. When it fires, fix the kind's declaration. `test/schema/block-facts.test.ts`.
+**G4.303 · Block facts agree with the registrations.** `schema/block-facts.ts :: blockFacts` gives a kind's cut, copy and paste facts as data. With every bundled plugin installed, each one must equal what the registration already says (`bodyWrap`, `mergeRole`, `mustHoldChild`, the title row), and the test writes out only what nothing else states. Every container has a line shape, and a merge key names a field the kind's own parse sets, or every pair would merge. When it fires, fix the kind's declaration. `test/schema/block-facts.test.ts`.
+
+**G4.305 · One way to write a container.** `schema/container-writer.ts :: writeContainerRaw` writes every container's bytes, from the kind's line shape (`container.lines`) or through a list's, a table's or an old-style registration's own `rebuildRaw`. No other file reads `.rebuildRaw`, and only the writer calls a shape's own writer under `WRITES_LINES` (a fenced or colon shape's, or the head line's from `schema/headed-lines.ts :: headedLines`). The conformance kits under `src/lib/testing/` may read `rebuildRaw` until they check plugin shapes. `lint/container-writer-home.test.ts`.
 
 **G4.311 · The range-edit laws hold.** `range-edit/edit-range.ts :: editRange` answers copy, cut, removal, paste and drop over a range in bytes. The laws run over seeded documents (120, or 600 with `RANGE_EDIT_FULL=1`) and, in a draw of their own, HTML blocks of all seven types (40, or 200); each named row pins one shape by bytes. A law 3 or law 9 miss passes only when `known-residue.ts` names its class with a repro that still fails; the editor's own clipboard entry gives each one back. `test/range-edit/laws.test.ts`, `html-laws.test.ts`, `named-rows.test.ts`, `known-residue.test.ts`.
 
@@ -698,17 +721,25 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.317 · One write for plugins and hosts.** `CommitController.commitSource` is handed its changes only by the draft (`editor-actions/commit/draft-registry.svelte.ts`), which maps a waiting write's ranges past the writes since it opened and refuses with a reason; any other caller is on the row's list with why (today the test bridge's splice). `lint/file-rules.test.ts`.
 
+**G4.320 · One reader for a marked container.** `core/parsers/strip-container.ts :: stripOpener` reads a marked or indented container's lines, through the same line syntax its writer writes, for a `container` block type and the built-in quote alike. So `.reads.exec(` appears only there, in the head writer (which keeps the marker a head line was spelled with), in the registration check (G1.191), and in the alert and footnote strippers until both are `container` block types. `lint/file-rules.test.ts`.
+
 **G4.329 · Bytes reach the tree through the byte splice.** `tree-operations/byte-splice.ts :: spliceReading` reads bytes as given, so a route that called it itself would skip the closer the byte splice (`editor-actions/commit/byte-splice.ts`) gives an opener its changes write. The other callers are an undo under a changed grammar (`commit/history.ts`), which puts back an entry's exact bytes, and the range edit's host (`range-edit/host.ts`), which reads an answer and installs nothing. `lint/file-rules.test.ts`.
 
 **G4.330 · A key or a cut removes before the browser edits the page.** The byte splice keeps the nodes of blocks its bytes leave alone, down to the leaf, and a kept block doesn't redraw, so it mustn't show text the browser typed. So every function taking a `KeyboardEvent`, `ClipboardEvent` or `InputEvent` that removes (the range replace, a block's delete, a cut's arm) calls `preventDefault()` before it waits, and one handing the event on doesn't wait first. A composition can't be prevented, so it isn't covered. `lint/removal-prevents-default.test.ts`.
 
+**G4.335 · The engine asks every paint.** A plugin's `paint` and `paintContainer` are called only in `decorations/plugin-paint.svelte.ts`, which keeps a block's answer while its bytes hold and calls it outside the reactive read, and a block source's `decorationsOf` only in `decorations/decoration-state.svelte.ts`. A route that asked one itself would paint every read and run plugin code inside a derived; it reads `paintOf`. `lint/file-rules.test.ts`.
+
 **G4.338 · One emit for `edit`.** `editor-actions/commit/emit-edit.ts :: emitEdit` takes the blocks the write replaced as a required argument and hands them to `refreshDefinitions` before it emits, so a route that emitted `edit` itself would leave the editor serving stale reference links. The writes G4.107 lists call it. `lint/edit-emitters.test.ts`.
+
+**G4.339 · A caret move reads no whole list.** Nothing the editor runs on a typed letter or the `selectionchange` after it places a byte: the selection toolbar measures only a range with an action listed (`components/editor-root/selection-actions.ts`). A plugin reading `editor.selection` on each caret move and edit asks the kept starts (G4.340), and in a quote, list or table pairs one child's lines, at 40 siblings as at 400. `test/perf/caret-move-byte-reads.test.ts` on `byteMapReads`, `topBlocksMeasured` and `linesPaired`; `test/editor-root/selection-actions.test.ts`.
 
 **G4.340 · A position costs its path.** Every write route (`test/harness/write-routes.ts`), with a listener asking a position on every edit, measures as many top-level blocks at 400 as at 40, unless it names no blocks; with no listener, none, unless the write reads positions to make itself. A byte splice measures as many at 400 as at 40. `measured(doc)` measures every block it's handed, so its callers are a declared list. `test/perf/top-level-starts-reads.test.ts`, `splice-top-level-cost.test.ts`, `lint/measured-callers.test.ts`.
 
+**G4.341 · No quote markers by hand.** A regex character class holding `>` beside a space, a tab or `\s` reads a quote's markers by hand, and a plugin container's own marker never matches it. Library code asks the range-edit host's `pastMarkers` or the line helpers in `range-edit/markers.ts` instead (G1.210). Three files keep one, each with its reason: a list glyph's lead in those helpers, the byte map's fallback for a kind with no line shape, and the splice window's fence check, which only widens. `lint/file-rules.test.ts`.
+
 **G4.342 · A range edit costs its range.** `range-edit/host.ts :: rangeHost` reads the core's answer through the byte splice's windowed read and the commit takes that reading (`tree-operations/byte-splice.ts :: spliceReading`), so a range route or a copy parses and measures as much at 400 blocks as at 40. Given a tree that is the parse of its bytes, each read is what a fresh parse gives (G4.347). A removal after a write walks the top-level list once, a copy never; neither reads the tree's text. `test/perf/range-edit-window-cost.test.ts`, `test/range-edit/answer-read.property.test.ts`.
 
-**G4.346 · A key asks a long run once.** The look for a wait (`schema/block-openers.ts :: waitingPast`) keeps each pair's first answer while both blocks, the readings and the paragraph interrupts stand. A second key at the foot of 2,000 or 8,000 flush definitions asks the same few and reads each block once: 0.4 and 1.6 ms in Chromium. G1.214 skips a run past 16 KB, so a differential guards it: the kept look equals one that keeps nothing, step by drawn step. `test/perf/keystroke-wait-cost.svelte.test.ts`, `test/schema/wait-look-memo.svelte.test.ts`, `test/range-laws/wait-look-session.test.ts`.
+**G4.346 · A key asks a long run once.** The look for a wait (`schema/block-openers.ts :: waitingPast`) keeps each pair's first answer while both blocks and the readings (interrupts and all) stand. A second key at the foot of 2,000 or 8,000 flush definitions asks the same few and reads each block once: 0.4 and 1.6 ms in Chromium. G1.214 skips a run past 16 KB, so a differential guards it: the kept look equals one that keeps nothing, step by drawn step. `test/perf/keystroke-wait-cost.svelte.test.ts`, `test/schema/wait-look-memo.svelte.test.ts`, `test/range-laws/wait-look-session.test.ts`.
 
 **G4.347 · A window covers a wait.** Given a tree that is the parse of its bytes, a byte splice reads from the highest block waiting at the change under a reading no line closes, until no block it read waits past it, and at the top level where the wait runs into a container (`schema/block-openers.ts :: waitingAboveThrough`). A tree wrong outside the window stays so. In a run with no blank line it parses the same bytes at N lines as at 4N, and its asks grow as the run does. `test/tree-operations/byte-splice.test.ts`, `splice-window-declared-reach.test.ts`, `test/perf/splice-look-cost.test.ts`.
 
@@ -726,4 +757,38 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.357 · One guard's warnings, taken alone.** A test about one guard reads its fires through `takeDevWarnsOf(tag)` (`test/support/warn-gate.ts`), which leaves every other tag for the gate. A `takeDevWarns()` narrowed to one tag (a `filter`, a `some`) drops the rest unseen: a property did, and hid a check that fired on its every run. `lint/suite-file-rules.test.ts`.
 
+**G4.365 · A parse names its grammar.** Inside `src/lib`, every call of `parse`, `parseInline` or `blockquoteExtent` passes a grammar. Without one they read every installed plugin's syntax and none of an editor's own `inline()` constructs, so a construct would read as text on that path. The published kits and the three entry points are excluded. `lint/call-site-rules.test.ts`; the runtime half is the `everyPluginTableReads` counter row in `test/plugins/inline/inline-widget.svelte.test.ts`.
+
+**G4.366 · Marker sides pair in one place.** Which side of a `markerPair()` opens or closes which pair, by its `key` or by nesting order, decides what a live removal puts back and what a range carries off. Only `core/inline/live-edit/live-join.ts` reads a side's `pair` from its policy row, so the removal and the clipboard can't disagree; `testing/inline-check.ts` asks a side's key of both sides' data and pairs nothing. `lint/marker-pair-home.test.ts`; the behaviour rows are `test/plugins/inline/marker-pair-removal.svelte.test.ts`.
+
+**G4.367 · A read walks nothing.** `schema/doc-view.ts` and `editor-actions/commit/document-read.ts` name no `walkBlocks` or `pathOfNode`: a held block finds its node through the runs each write reports (G4.371), and a lost one reads -1. `lint/file-rules.test.ts`.
+
+**G4.368 · A block read costs its block.** A plugin reading the block at the caret, a block by index and a block it holds, on every edit, walks no document and builds and measures as many blocks at 2,000 as at 400. A key no plugin reads logs no runs and builds no block. `test/plugins/read/held-block.svelte.test.ts` on `documentWalks`, `blocksBuilt`, `hintRunsLogged`.
+
+**G4.369 · Retired.** `registerPasteTransform`, which it froze, is gone; a paste rewrite goes in `pasteRewrites` or `blockRewrites`. The command id types stay internal and leave `/plugin`, which G4.415 pins by name.
+
+**G4.372 · A core-only page carries no highlight.js.** A core-only editor paints code plain, so `scripts/pack/verify-dev-strip.mjs` fails when its production page's source maps name a highlight.js module, through either build. The core's prebuilt inlines what it imports, which the maps can't see, so on that route G4.373 is the guard. Highlighting is the highlight package's, which an editor lists.
+
+**G4.373 · The core imports no highlight.js.** No module under `src/lib/` imports it, so the page G4.372 builds can't start carrying it again; the highlight package and the tests may. `lint/file-rules.test.ts`.
+
+**G4.374 · A conformance cell reads through its context.** No file under `src/lib/testing/` names a parse, a descriptor lookup or the default grammar of its own: each read goes through the `CheckContext` it was handed (`testing/check-context.ts`), so a plugin value is checked as its own editor reads it. A short list may, each with why: the context, the legacy runner, the helpers whose default it replaces. A round trip stays green under the wrong grammar, hence a scan. `lint/kit-cells-read-context.test.ts`; behaviour: `check-context.test.ts`.
+
+**G4.375 · A host importing from `/testing` ships none of its checks.** The minimal page imports `configureEditorEnv` from `/testing`, so `scripts/pack/verify-dev-strip.mjs` fails when its production page's source maps name any of that entry's own code, through either build. A check table built by a call at load time ships this way, since a bundler can't prove the call does nothing; work a module does when loaded goes inside a function, or its call is marked pure.
+
 **G4.389 · A caret write names its kind.** Every function that writes a caret at a raw offset (`placeCaretAtRaw`, a backend's `setRaw`, a landing's `restore`) is listed as an arrival, a step or an exact byte. An arrival has no byte in hand, so on a `:::` row in live mode it rests no earlier than the title's start, and its function must read `arrivalRawStart` or a reader of it. A collapse, a page step and `navigateTo` once landed before the colons, each a write nobody had to classify. `lint/caret-write-classes.test.ts`.
+
+**G4.396 · A `:::` name is read in one file.** The names a plugin value's colon types hold reach their editor's grammar. `core/directive/registry.ts` reads them (`resolveDirective`, `startsContainerName`), so the opener and a title-row rule read one set; no other file asks the grammar for a name. `lint/colon-names-one-read.test.ts`.
+
+**G4.397 · A fenced shape is paired in one file.** A fixed fence and a fenced container find their closing line in `schema/fence-shape.ts`, which counts depth and skips a code fence in a body there, so the reader and the escape a write runs can't disagree. No other file but the code fence's own parser looks for a code fence's closer to pair lines past it. `lint/fenced-pairing-home.test.ts`.
+
+**G4.407 · Retired.** The last `setup` plugins, the harness probes, became plain registrations when `definePlugin({ setup })` and `installPlugins` went; the public `definePlugin` takes a value's spec alone.
+
+**G4.416 · A block type's key over a range has one claim.** Over a range across blocks, a key a covered block's plugin type binds per block runs from the range's own handler (`selection/cross-block/keydown.ts :: readRangeKeyRole`), which claims it before any await, wherever it landed. The scan holds `runEach` to that file, so the cover can't move back behind a container's chords. `lint/file-rules.test.ts`.
+
+**G4.413 · The testing folder names its grammar.** Every `parse(...)` under `src/lib/testing/` passes the grammar it reads with, so a kit or a headless harness reads a plugin value's syntax as that value's editor does; a bare parse reads only the page-wide registrations, which a value never joins. `createHeadlessActions` reads a string with its reading's grammar, and the convergence helpers require one. `lint/testing-reads-name-grammar.test.ts`.
+
+**G4.414 · A deleted name stays deleted.** The names the plugin API freeze deleted with nothing behind them (`scripts/pack/deleted-names.mjs`) appear in no library code, bundled package, example or doc; a retired catalog entry's line names the deleted name on purpose and is skipped. `lint/deleted-public-names.test.ts` holds the sources, and `verify-pack.mjs` the published declarations.
+
+**G4.415 · The plugin entry is pinned by name.** `src/lib/plugin.ts` publishes exactly the pinned list, so a name added or dropped is a contract change made on purpose, with its upgrade note. `lint/plugin-entry-names.test.ts`.
+
+**G4.417 · Only a host listing `directives` pays for it.** The minimal page and the two highlight pages list no `directives` and no colon type, so `scripts/pack/verify-dev-strip.mjs` fails when a production page of theirs, through either build, spells a class only the directive grammar's views carry. A prebuilt chunk keeps every module-level call a bundler can't prove pure, so the `directives` value is made by a call marked pure.

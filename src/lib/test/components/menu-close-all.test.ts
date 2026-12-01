@@ -3,10 +3,9 @@
 // mode and the document it opened over.
 // Miss-analysis: the one mode-change test opened only the block menu, which the editor closed by
 // name; the table menu stayed open, and the code gutter's menu closed only if focus sat in it.
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { flushSync } from 'svelte';
 import { CODE_MENU_LABEL } from '#lib/a11y-strings.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import {
 	destroyMountedEditors,
@@ -18,9 +17,9 @@ import {
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressInCell } from '../blocks/table/mount-table';
+import { tagsMenu } from '#lib/test/harness/tags-menu.js';
 
 beforeAll(installLayoutStubs);
-beforeEach(registerDefaultContextActions);
 afterEach(destroyMountedEditors);
 
 const DOC = 'see [x](https://e.c) now\n\n```js\ncode\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n';
@@ -78,14 +77,11 @@ const KINDS: MenuKind[] = [
 		name: 'the inline menu',
 		selector: '[data-inline-menu]',
 		async open(mounted) {
-			const menus = mounted.instance.getInlineMenus();
-			menus.addSource({
-				name: 'tags',
-				trigger: '#',
-				items: () => [{ id: 'a', label: 'a', insert: '#a' }]
-			});
+			const tags = tagsMenu(['a']);
+			mounted.instance.use([tags.plugin]);
+			await mounted.settle();
 			placeCaret(surfaceAt(mounted, [0]), 3);
-			menus.open('tags');
+			mounted.instance.openMenu(tags.menu);
 			await mounted.settle();
 		}
 	},
@@ -106,7 +102,7 @@ async function openInLive(kind: MenuKind) {
 	});
 	await mounted.settle();
 	const reports: boolean[] = [];
-	mounted.instance.getEvents().on('menuChange', (open) => reports.push(open));
+	mounted.instance.__test.getEventChannel().on('menuChange', (open) => reports.push(open));
 	await kind.open(mounted);
 	expect(document.querySelector(kind.selector), `${kind.name} opened`).not.toBeNull();
 	expect(reports).toEqual([true]);

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse, type CstNode } from '#lib';
+import { type CstNode } from '#lib';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
 import { registerBlockListState } from '#lib/block-lists/state-registry.js';
-import { registerDetailsKind } from '#packages/details/src/details-kind.js';
 import { makeBlockListState, makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
-import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 // Miss-analysis: no test pasted into a bodyWrite container, only typed, split or deleted (GH #40).
 // The paste itself is `e2e/tests/plugins/details-terminator-paste.spec.ts`.
@@ -14,7 +14,7 @@ import { testView } from '#lib/test/harness/test-view.js';
 const OPEN_DETAILS = '<details>\n<summary>T</summary>\n\nbody\n\n</details>\n';
 
 beforeEach(() => {
-	registerDetailsKind(testView());
+	useFixturePlugins([details]);
 });
 
 function mountDoc(source: string) {

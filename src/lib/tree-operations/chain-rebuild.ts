@@ -123,7 +123,7 @@ export function rebuildUnsharedChain(
 			child && childPreviousRaw !== undefined
 				? childRawChange(node, child, childPreviousRaw, hint?.path[i + 1])
 				: undefined;
-		const rereads = rebuildOwnedContainer(node, changed)?.rereads ?? false;
+		const rereads = rebuildOwnedContainer(node, grammar, changed)?.rereads ?? false;
 		const unwrapped =
 			folds && hint?.selection && i === chain.length - 2
 				? brokenOpener(root, chain, i, rawBefore, hint, grammar)

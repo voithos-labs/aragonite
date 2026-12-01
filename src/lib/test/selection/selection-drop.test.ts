@@ -4,8 +4,7 @@
 // Miss-analysis: the drop's suites called its write path directly, so the undo step the listener
 // opens and the drops it turns down before the core had no row.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installPlugins } from '#lib';
-import { definePlugin, registerPasteTransform } from '#lib/plugin.js';
+import { blockRewrite, builtin, definePlugin, pasteRewrite, type PluginList } from '#lib/plugin.js';
 import { parse } from '#lib/core/parser.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import type { CstNode } from '#lib/core/nodes.js';
@@ -77,7 +76,7 @@ describe('a dragged selection, dropped', () => {
 			anchor: { path: [0], offset: 6 },
 			focus: { path: [0], offset: 10 }
 		});
-		editor.instance.runCommand('history.undo');
+		editor.instance.run('history.undo');
 		await editor.settle();
 		expect(editor.source()).toBe(SOURCE);
 	});
@@ -114,23 +113,30 @@ describe('a dragged selection, dropped', () => {
 
 		expect(editor.source()).toBe('\nparaTitle\n');
 		expect(undoStack(editor)).toHaveLength(1);
-		editor.instance.runCommand('history.undo');
+		editor.instance.run('history.undo');
 		await editor.settle();
 		expect(editor.source()).toBe(source);
 	});
 
 	// Miss-analysis: the browser rows read the op's name only, so the detail a host reads to tell
-	// a drop from a paste had no row.
+	// a drop from a paste, and the document and changes it carries, had no row.
 	it.each([
 		['move', false],
 		['copy', true]
 	] as const)('reports one paste edit event naming the %s', async (drop, copy) => {
 		const editor = mountCase(SOURCE, 'source');
 		const edits: unknown[] = [];
-		editor.instance.getEvents().on('edit', (e) => edits.push([e.op, e.detail]));
+		let followed = SOURCE;
+		editor.instance.on('edit', (e) => {
+			edits.push([e.op, e.detail, e.doc.text]);
+			followed = [...e.changes]
+				.reverse()
+				.reduce((out, c) => out.slice(0, c.from) + c.insert + out.slice(c.to), followed);
+		});
 		await drag(editor, BETA, [1], 0, copy);
 
-		expect(edits).toEqual([['paste', { count: 0, drop }]]);
+		expect(edits).toEqual([['paste', { count: 0, drop }, editor.source()]]);
+		expect(followed).toBe(editor.source());
 	});
 
 	it('lands a copy released inside the range, in one entry', async () => {
@@ -162,16 +168,22 @@ describe('a drop at a task item’s text start', () => {
 	});
 });
 
-// Miss-analysis: the drop's suites registered no paste transform, so none asked whether a drag
-// inside the editor ran one.
+// Miss-analysis: the drop's suites listed no paste rewrite, so none asked whether a drag inside the
+// editor ran one.
 describe('a drag inside the editor', () => {
 	const shouter = definePlugin({
 		name: 'shouter',
-		setup: () => registerPasteTransform({ name: 'shout', transform: (text) => text.toUpperCase() })
-	});
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			pasteRewrites: [
+				pasteRewrite({ name: 'shout', sample: 'x', into: (pasted) => pasted.text.toUpperCase() })
+			],
+			blockRewrites: [blockRewrite({ from: builtin.blocks.fencedCode, into: () => 'SHOUTED' })]
+		})
+	}) as unknown as PluginList[number];
 
-	it('runs no paste transform, even where a copy lands as blocks', async () => {
-		installPlugins([shouter]);
+	it('runs no paste rewrite, even where a copy lands as blocks', async () => {
 		const editor = mountEditor<EditorTestSurface>({
 			source: 'first\n\n```\ncode\n```\n\nlast\n',
 			presentationMode: 'source',

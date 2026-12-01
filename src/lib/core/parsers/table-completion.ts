@@ -1,11 +1,9 @@
 /**
  * The table's Enter completer: a lone header-shaped row completes into that header, the
- * canonical delimiter row and one empty body row, caret in the first body cell. Registered from
- * `core/parser.ts`, the guaranteed load path the built-in openers already ride.
+ * canonical delimiter row and one empty body row, caret in the first body cell.
  */
 
-import { registerBlockCompleter, type CompletionResult } from '../../schema/block-completions';
-import { registerAsCore } from '../../schema/plugin-install';
+import type { CompletionResult } from '../../schema/block-completions';
 import { tableHeaderCells } from './table';
 import { newTableLines, opensOnPipe } from './table-line';
 
@@ -23,8 +21,4 @@ export function tryCompleteTableRow(line: string): CompletionResult | null {
 		lines: newTableLines(cells, 1),
 		caret: { path: FIRST_BODY_CELL, line: 0, column: 0 }
 	};
-}
-
-export function registerTableCompleter(): void {
-	registerAsCore(() => registerBlockCompleter('table', { tryComplete: tryCompleteTableRow }));
 }

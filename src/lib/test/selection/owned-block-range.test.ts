@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // A finger's range inside one block is the editor's: painted, typed over, deleted, copied and
 // formatted through the routes a range across blocks takes, while any other route leaves it alone.
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect } from 'vitest';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { fingerPress, type FingerPress } from '#lib/selection/pointer-gesture.js';
@@ -16,7 +17,7 @@ import { documentLayout } from '#lib/range-edit/layout.js';
 import type { CrossBlockHandlers } from '#lib/selection/cross-block/dispatch.js';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { writtenBelow } from '#lib/test/harness/settle-funnel.js';
@@ -107,7 +108,7 @@ describe('what acts on a finger range inside one block', () => {
 		const took =
 			typeof text === 'string'
 				? await handlers.handleBeforeInput(makeBeforeInputEvent(text))
-				: await handlers.pasteOverRange({ text: text.paste, plain: false });
+				: await pasteHeld(handlers, { text: text.paste, plain: false, asksRewrites: 'blocks' });
 		expect(took).toBe(true);
 		expect(serialize(env.h.deps.doc)).toBe(`${row}\n| --- | --- |\n`);
 	});

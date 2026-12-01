@@ -1,17 +1,18 @@
 // Every short string over the Markdown alphabet parses without throwing and serializes back to
 // itself byte for byte, with the built-in syntax alone and with the bundled plugins' syntax.
-import { it } from 'vitest';
-import { parse } from '#lib/core/parser.js';
+import { expect, it } from 'vitest';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { serialize } from '#lib/core/serializer.js';
-import { installPlugins } from '#lib/schema/plugin-install.js';
 import { enumerateStrings } from '../gfm-conformance/corpus';
 import {
-	ALPHABET_PLUGINS,
+	useAlphabetPlugins,
 	BUILT_IN_ROUND_TRIP_LENGTH,
 	EXHAUSTIVE_ALPHABET,
 	ROUND_TRIP_LENGTH
 } from './alphabet';
 import { holdToKnownFailures } from './known-failures';
+import { DEFINITION } from '#lib/test/support/footnotes-grammar.js';
+import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
 
 function roundTripFailures(maxLength: number): string[] {
 	const failures: string[] = [];
@@ -35,7 +36,14 @@ it(`round-trips every string up to length ${BUILT_IN_ROUND_TRIP_LENGTH}, built-i
 }, 900_000);
 
 it(`round-trips every string up to length ${ROUND_TRIP_LENGTH}, with the bundled plugins`, () => {
-	installPlugins(ALPHABET_PLUGINS());
+	useAlphabetPlugins();
 	const failures = roundTripFailures(ROUND_TRIP_LENGTH);
 	holdToKnownFailures('round-trip plugins', failures, ROUND_TRIP_LENGTH);
 }, 900_000);
+
+// The plugin rows read the plugins the alphabet lists; a list lost on the way would leave them green.
+it('reads with the plugins the alphabet lists', () => {
+	useAlphabetPlugins();
+	const kinds = parse(':::note\nx\n:::\n\n[^a]: b\n\n$$\nx\n$$\n').children.map((b) => b.kind);
+	expect(kinds).toEqual(['admonitions/admonition', DEFINITION, MATH_BLOCK]);
+});

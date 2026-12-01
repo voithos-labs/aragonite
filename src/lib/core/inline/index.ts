@@ -8,7 +8,8 @@ import { getBlockKindDescriptor } from '../../schema/block-kind-descriptor';
 // is explicit because a bare side-effect import is tree-shaken from the production build.
 import { registerBuiltInDescriptors } from '../../schema/built-in-descriptors';
 import type { Reading } from '../../schema/reading';
-import { defaultGrammarView, type GrammarView } from '../../schema/block-openers';
+import { type GrammarView } from '../../schema/block-openers';
+import { defaultGrammarView } from '../../schema/editor-grammar';
 import { readInline } from './scan';
 import { codeFenceWidth } from './scan/code-span';
 import type { LinkReferenceResolver } from './scan/definitions';
@@ -165,7 +166,7 @@ export function inlineReaderFor(reading: Reading): InlineReader {
 // ── Inline Parser ──────────────────────────────────────────────────────────
 
 /** Node offsets are absolute into raw, and each byte of raw[start, end) lands in exactly one node.
- *  With no grammar it reads every installed plugin's syntax; the editor uses {@link readInline}. */
+ *  With no grammar it reads the built-ins alone; the editor uses {@link readInline}. */
 export function parseInline(
 	raw: string,
 	start: number,

@@ -27,10 +27,10 @@ describe('a selection the editor puts down ends a selected image', () => {
 	it('setSelection of a caret reads back as set, and the overlay goes', async () => {
 		const h = await mountImageSelected(SOURCE);
 
-		await h.editor.instance.setSelection(RESTORED);
+		await h.editor.instance.__test.setPathSelection(RESTORED);
 		await h.editor.settle();
 
-		expect(h.editor.instance.getSelection()).toEqual(RESTORED);
+		expect(h.editor.instance.__test.getPathSelection()).toEqual(RESTORED);
 		expect(h.overlayMounted()).toBe(false);
 		expect(h.seen).toEqual([RESTORED]);
 	});
@@ -39,24 +39,24 @@ describe('a selection the editor puts down ends a selected image', () => {
 	it('setSelection of a range in one block lands in that block, and the overlay goes', async () => {
 		const h = await mountImageSelected(SOURCE);
 
-		await h.editor.instance.setSelection(RANGE);
+		await h.editor.instance.__test.setPathSelection(RANGE);
 		await h.editor.settle();
 
-		expect(h.editor.instance.getSelection()?.focus.path).toEqual([1]);
+		expect(h.editor.instance.__test.getPathSelection()?.focus.path).toEqual([1]);
 		expect(h.overlayMounted()).toBe(false);
 	});
 
 	it('undo puts the caret back where the undone typing went', async () => {
 		const h = await mountImageSelected(SOURCE, {}, { select: false });
-		await h.editor.instance.setSelection(RESTORED);
+		await h.editor.instance.__test.setPathSelection(RESTORED);
 		expect(await h.editor.instance.insertMarkdown('Z')).toBe(true);
 		await h.selectImage();
 
-		expect(h.editor.instance.runCommand('history.undo')).toBe(true);
+		expect(h.editor.instance.run('history.undo')).toBe(true);
 		await h.editor.settle();
 
 		expect(h.editor.source()).toBe(SOURCE);
-		expect(h.editor.instance.getSelection()).toEqual(RESTORED);
+		expect(h.editor.instance.__test.getPathSelection()).toEqual(RESTORED);
 		expect(h.overlayMounted()).toBe(false);
 	});
 
@@ -91,7 +91,7 @@ describe('a first Mod+A over a selected image', () => {
 		await h.editor.settle();
 
 		const whole = { anchor: { path: [0], offset: 0 }, focus: { path: [0], offset: 15 } };
-		expect(h.editor.instance.getSelection()).toEqual(whole);
+		expect(h.editor.instance.__test.getPathSelection()).toEqual(whole);
 		expect(h.overlayMounted()).toBe(false);
 		expect(h.seen).toEqual([whole]);
 	});
@@ -111,10 +111,10 @@ describe('with no image selected, the same calls', () => {
 	it('setSelection of a caret reads back as set', async () => {
 		const h = await mountImageSelected(SOURCE, {}, { select: false });
 
-		await h.editor.instance.setSelection(RESTORED);
+		await h.editor.instance.__test.setPathSelection(RESTORED);
 		await h.editor.settle();
 
-		expect(h.editor.instance.getSelection()).toEqual(RESTORED);
+		expect(h.editor.instance.__test.getPathSelection()).toEqual(RESTORED);
 		expect(h.seen).toEqual([RESTORED]);
 	});
 

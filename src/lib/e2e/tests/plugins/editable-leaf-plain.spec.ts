@@ -7,10 +7,9 @@ import { edgeKey, extendKey } from '../../platform-keys';
 import { attachIme } from '../../simulation/ime';
 
 /**
- * A plain-mode editable leaf (requirements/plugins/editable-leaf-plain.md): the `%%` memo harness
- * kind proves `createEditableLeaf({ mode: 'plain' })` gives a plugin block everything a built-in
- * text block has, through the public factory alone: typing, moving the caret, undo batching,
- * cross-block selection and the clipboard.
+ * A plugin text leaf (requirements/plugins/editable-leaf-plain.md): the `%%` memo harness type, a
+ * plugin value's one-line block drawn as text, proves a plugin block gets everything a built-in
+ * text block has: typing, moving the caret, undo batching, cross-block selection and the clipboard.
  */
 
 const FAMILY = String.fromCodePoint(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
@@ -125,7 +124,7 @@ test.describe('plain-mode editable leaf: the %% memo kind', () => {
 		await page.keyboard.type('tail');
 
 		const doc = await waitForDoc(page, (s) => s.rootCount === 4);
-		expect(doc.kinds).toEqual(['paragraph', 'memo', 'paragraph', 'paragraph']);
+		expect(doc.kinds).toEqual(['paragraph', 'memo/memo', 'paragraph', 'paragraph']);
 		expect(doc.texts[1]).toBe('%% memo text');
 		expect(doc.texts[2]).toBe('tail');
 		// The caret followed the edit into the split-off paragraph.

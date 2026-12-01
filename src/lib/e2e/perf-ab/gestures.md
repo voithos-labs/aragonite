@@ -11,6 +11,7 @@
 - At a caret in the same document: a letter typed mid-paragraph (the control), Enter at a paragraph end, a paste of two paragraphs mid-paragraph and a paste of two lines at a paragraph end.
 - A word dragged in the same document, timed from the `drop` event: the middle paragraph's second word dropped at that paragraph's end (key: the paste at a paragraph end) and onto the next paragraph's first glyph (key: the paste of one line over the range). Beside them the same word cut by Ctrl+X, then pasted by Ctrl+V at its paragraph's end, the two keys' times summed.
 - A letter typed at the end of the first block among small blocks and in flat prose, in the first item of a giant list, at the end of a 60-line code fence in live mode, and at the end of a paragraph dense with footnote references and `[[wiki]]` links on `/test/plugins?seed=footnotes`.
+- A letter typed at the end of a heading in the middle of 2,000 headings under a table of contents on `/test/plugins?seed=toc`, where the outline asks only the heading typed in.
 - At an item end in a 1 MB bullet list: Enter, a second Enter on the item the first opened, a paste of `x\n` (key: Enter) and a paste of `x\n\n` (key: the two Enters). In a numbered list: Enter, and a paste of `x\n` (key: Enter).
 - A row labelled "main-thread ms" reads Chromium's main-thread time (`Performance.getMetrics`) from just before each key to the frame after it, and keeps the frame timer's reading beside it.
 - In a 200 KB document of plugin blocks on `/test/plugins`: a letter typed mid-paragraph in a plain paragraph (the control), a `:::note` body, a `> [!NOTE]` body and an open `<details>` body. On `?seed=footnotes`: in a plain paragraph and in a paragraph citing a footnote.
@@ -19,7 +20,7 @@
 
 ## Edge cases
 
-- A build whose bridge lacks a call a row makes, whose route draws no footnote reference, whose whole-block range reads back as another range, or whose first sample changes nothing or makes another edit reports the row as not on this ref, with the reason, instead of failing.
+- A build whose bridge lacks a call a row makes, whose route draws no footnote reference or outline, whose whole-block range reads back as another range, or whose first sample changes nothing or makes another edit reports the row as not on this ref, with the reason, instead of failing.
 - A plugin row whose paragraph sits at the top level or in a quote (no plugin took the construct), or a move row with no occurrence marked, reports not on this ref.
 
 ## Error cases

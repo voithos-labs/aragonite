@@ -1,6 +1,6 @@
-# Feature: Plain-mode editable leaf, the `%%` memo harness kind
+# Feature: a plugin text leaf, the `%%` memo harness type
 
-A `memo` leaf built on `createEditableLeaf({ mode: 'plain' })` is an always-editable text area
+A `memo/memo` block, a plugin value's one-line block drawn as text, is an always-editable text area
 that behaves like a built-in one: it commits to the tree per keystroke, batches undo the way
 prose does, lets the arrow keys cross its block boundaries, and takes part in a selection swept
 across blocks. Driven through real keyboard and mouse only, because the whole point is that a

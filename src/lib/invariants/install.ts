@@ -45,15 +45,17 @@ import { checkDefinitionsKept } from './definitions-kept';
 import { checkPasteLanded } from './paste-landed';
 import type { SharingState } from '../tree-operations/sharing';
 
-/** Checks only the nodes a commit touched. Call it after the commit's `rebuildRaw`, so a strip
- *  container's raw is that rebuild's output. */
+/** Checks only the nodes a commit touched. Call it after the commit writes its containers, so a
+ *  strip container's raw is that write's output. */
 export function assertCommittedNodes(nodes: CstNode[], grammar: GrammarView): void {
 	// Off under the perf instruments, as G1.55 is: the stale-raw check re-reads each container.
 	if (perfEnabled()) return;
 	for (const node of nodes) {
 		assertInvariant('stale-raw', () => checkStaleRaw(node, grammar));
 		assertInvariant('opaque-stale-raw', () => checkOpaqueStaleRaw(node, grammar));
-		assertInvariant('opaque-rebuild-determinism', () => checkOpaqueRebuildDeterminism(node));
+		assertInvariant('opaque-rebuild-determinism', () =>
+			checkOpaqueRebuildDeterminism(node, grammar)
+		);
 		assertInvariant('reserved-chrome-slot', () => checkReservedChromeSlot(node));
 		assertInvariant('category-fields', () => checkCategoryFields(node));
 		assertInvariant('content-range', () => checkContentRange(node));
@@ -164,10 +166,15 @@ export function assertRestoredUnderGrammar(
 ): void {
 	if (!devChecksOn || perfEnabled()) return;
 	// The entry's grammar stamp: the opener list its grammar returned, untyped on the undo side.
+	const openers = entry.openers as readonly BlockOpener[];
 	const was: GrammarView = {
-		orderedOpeners: () => entry.openers as readonly BlockOpener[],
+		orderedOpeners: () => openers,
+		interruptsParagraph: (line) =>
+			openers.some((o) => o.interruptsParagraph && o.interruptsParagraph(line)),
 		setextHeading: entry.setextHeading,
-		activation: grammar.activation
+		activation: grammar.activation,
+		markedLines: () => grammar.markedLines(),
+		colonTypes: () => grammar.colonTypes()
 	};
 	assertInvariant('restore-grammar', () => checkRestoredUnderGrammar(tops, grammar, was));
 }

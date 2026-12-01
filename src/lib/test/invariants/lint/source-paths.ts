@@ -22,6 +22,8 @@ export const SOURCE = {
 	// ── Parsing and the inline pipeline ─────────────────────────────────────
 	cstNodes: 'src/lib/core/nodes.ts',
 	parser: 'src/lib/core/parser.ts',
+	inlineEntry: 'src/lib/core/inline/index.ts',
+	quoteExtent: 'src/lib/core/parsers/blockquote.ts',
 	lineSplitter: 'src/lib/core/lines.ts',
 	inlineRender: 'src/lib/core/inline-render.ts',
 	directiveGrammar: 'src/lib/core/directive/grammar.ts',
@@ -37,10 +39,11 @@ export const SOURCE = {
 	linkSourceBytes: 'src/lib/core/inline/link-source-bytes.ts',
 	tableLine: 'src/lib/core/parsers/table-line.ts',
 	tableParser: 'src/lib/core/parsers/table.ts',
+	builtinData: 'src/lib/schema/builtin-data.ts',
 
 	// ── Block-kind registries, commands and raw rules ───────────────────────
 	blockOpeners: 'src/lib/schema/block-openers.ts',
-	registryView: 'src/lib/schema/registry-view.ts',
+	editorGrammar: 'src/lib/schema/editor-grammar.ts',
 	pluginActivation: 'src/lib/schema/plugin-activation.ts',
 	inlineConstructPolicy: 'src/lib/schema/inline-construct-policy.ts',
 	commands: 'src/lib/schema/commands.ts',
@@ -71,7 +74,6 @@ export const SOURCE = {
 	draftRegistry: 'src/lib/editor-actions/commit/draft-registry.svelte.ts',
 	byteSplice: 'src/lib/editor-actions/commit/byte-splice.ts',
 	historyActions: 'src/lib/editor-actions/commit/history.ts',
-	commitScope: 'src/lib/commit-scope.ts',
 	containerBlockComponent: 'src/lib/editor-actions/container-block-component.ts',
 	pluginContainer: 'src/lib/editor-actions/plugin/container.ts',
 
@@ -107,7 +109,7 @@ export const SOURCE = {
 	editorRootGestures: 'src/lib/components/editor-root/gestures.ts',
 	blockList: 'src/lib/components/BlockList.svelte',
 	blockHost: 'src/lib/components/BlockHost.svelte',
-	domBlockView: 'src/lib/components/dom-block-view/DomBlockView.svelte',
+	drawnBody: 'src/lib/components/drawn-block/DrawnBody.svelte',
 	searchBar: 'src/lib/components/SearchBar.svelte',
 	selectionOverlay: 'src/lib/components/overlays/SelectionOverlay.svelte',
 	markerPrefix: 'src/lib/components/blocks/marker-prefix.ts',
@@ -150,7 +152,7 @@ export const SOURCE = {
 	latexBlockMath: 'packages/latex/src/BlockMath.svelte',
 	mathShape: 'packages/latex/src/math-shape.ts',
 	mermaidBlock: 'packages/mermaid/src/MermaidBlock.svelte',
-	footnoteReference: 'packages/footnotes/src/FootnoteReference.svelte',
+	noteRefsHarness: 'src/routes/test/plugins/note-refs/note-refs-plugin.ts',
 	editorCss: 'src/lib/styles/editor.css',
 	themeTokens: 'src/lib/styles/editor-theme.css',
 
@@ -166,8 +168,7 @@ export const SOURCE = {
 	// ── Demo routes and the consumer example ────────────────────────────────
 	appCss: 'src/app.css',
 	showcaseRoute: 'src/routes/+page.svelte',
-	calloutReferenceKind: 'src/routes/test/plugins/callout/callout-kind.ts',
-	memoReferenceBlock: 'src/routes/test/plugins/memo/MemoBlock.svelte',
+	calloutReferenceKind: 'src/routes/test/plugins/callout/callout-plugin.ts',
 	consumerPluginProbe: 'examples/consumer/src/plugin-probe.ts',
 	consumerQuickstartRoute: 'examples/consumer/src/routes/quickstart/+page.svelte',
 
@@ -182,9 +183,9 @@ export const SOURCE = {
 export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	// ── Published entry points and root modules ─────────────────────────────
 	publicBarrel: 'export { createEditor',
-	pluginBarrel: 'export function highlightCode',
+	pluginBarrel: 'export { definePluginUnit as definePlugin }',
 	svelteBarrel: 'export { default as Editor }',
-	testingBarrel: 'export function applyPasteTransforms',
+	testingBarrel: 'export function rewritePaste',
 	editorProps: 'export interface EditorOptions',
 	blockComponentApi: 'export interface BlockComponent ',
 	actionContracts: 'export type CommitSnapshotArg',
@@ -195,6 +196,8 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	// ── Parsing and the inline pipeline ─────────────────────────────────────
 	cstNodes: 'export type LeafBlockKind',
 	parser: 'export function parse(',
+	inlineEntry: 'export function parseInline(',
+	quoteExtent: 'export function blockquoteExtent(',
 	lineSplitter: 'export function displayLines',
 	inlineRender: 'function renderNode(',
 	directiveGrammar: 'export type DirectiveTier',
@@ -210,10 +213,11 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	linkSourceBytes: 'export interface LinkFields',
 	tableLine: 'export function tableRowLine(',
 	tableParser: 'export function matchTableOpening(',
+	builtinData: 'export interface HeadingData',
 
 	// ── Block-kind registries, commands and raw rules ───────────────────────
 	blockOpeners: 'export interface OpenContext',
-	registryView: 'export type KindEnablement',
+	editorGrammar: 'export interface EditorGrammar',
 	pluginActivation: 'export interface PluginActivation',
 	inlineConstructPolicy: 'export type InlineMarkKind',
 	commands: 'export const GLOBAL_COMMAND_IDS',
@@ -244,7 +248,6 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	draftRegistry: 'export function createDraftRegistry',
 	byteSplice: 'export function createByteSplice',
 	historyActions: 'export function createHistoryActions',
-	commitScope: 'export function isCommitInProgress',
 	containerBlockComponent: 'export function dispatchWholeBlockGlobalChord',
 	pluginContainer: 'export interface ContainerBlockDeps',
 
@@ -259,7 +262,7 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	rangeHost: 'export function rangeHost',
 	pointerPreamble: 'export interface CrossBlockPointer',
 	blockHitTest: 'export function blockAtPoint(',
-	editorDomStubs: 'export function installEditorDomStubsForTests(',
+	editorDomStubs: 'export function headless(',
 	rangeReplace: 'export type RangeInsertion',
 
 	// ── Caret geometry and windowing ────────────────────────────────────────
@@ -280,7 +283,7 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	editorRootGestures: 'export function createRootGestures(',
 	blockList: 'function ambientFor(',
 	blockHost: 'function onRenderError(',
-	domBlockView: 'export function viewRef(',
+	drawnBody: 'createContainerBlock({',
 	searchBar: 'function onFindKeydown(',
 	selectionOverlay: 'function textLineHeight(',
 	markerPrefix: 'export const MARKER_BOX_CLASS',
@@ -321,9 +324,9 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 
 	// ── Bundled plugins and styles ──────────────────────────────────────────
 	latexBlockMath: 'function keepSourceFocus(',
-	mathShape: 'export function readMathSource(',
+	mathShape: 'export const DOLLAR_FENCE',
 	mermaidBlock: 'function focusSurfaceEl(',
-	footnoteReference: 'function jumpToDefinition(',
+	noteRefsHarness: 'export const seeAlso',
 	editorCss: '.code-tok-keyword {',
 	themeTokens: ':where(.aragonite-editor-theme) {',
 
@@ -340,7 +343,6 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	appCss: 'Page-chrome tokens for the demo routes',
 	showcaseRoute: 'function mountBar(',
 	calloutReferenceKind: 'export const CALLOUT',
-	memoReferenceBlock: 'class="memo-block"',
 	consumerPluginProbe: 'export const _probe',
 	consumerQuickstartRoute: "'> That is not dead which can eternal lie,\\n",
 
@@ -435,7 +437,7 @@ export const SOURCE_DIR_ANCHORS: Record<keyof typeof SOURCE_DIR, string> = {
 	invariantTests: 'builtin-container-drivers.ts',
 	testHarness: 'settle.ts',
 	testSupport: 'plugin-platform.ts',
-	pluginTests: 'kind-conformance.test.ts',
+	pluginTests: 'check-context.test.ts',
 	e2e: 'browser-engine.ts',
 	e2eTests: 'perf',
 	e2ePerfTests: 'attribution.perf.spec.ts',

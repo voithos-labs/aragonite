@@ -6,26 +6,22 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
-import {
-	defaultGrammarView,
-	unfinishedReadings,
-	type UnfinishedReading
-} from '#lib/schema/block-openers.js';
+import { unfinishedReadings, type GrammarReading } from '#lib/schema/block-openers.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import type { EditorActionsDeps } from '#lib/editor-actions/deps.js';
 import { readBack } from '#lib/core/inline/live-edit/read-back.js';
 import { storedAsAt } from '#lib/tree-operations/stored-as.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
-import { installPlugins } from '#lib';
-import { latexPlugin } from '#packages/latex/src/index.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { detailsPlugin } from '#packages/details/src/index.js';
 import {
 	disablePerfInstruments,
 	enablePerfInstruments,
 	perfSnapshot,
 	resetPerfInstruments
 } from '#lib/perf/instruments.js';
+import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 
 const BLOCKS = 5000;
 const BODY = Array.from({ length: BLOCKS }, (_, i) => `paragraph ${i}\n`).join('\n');
@@ -36,7 +32,7 @@ function walkOf(text: string, index = BLOCKS - 1, body = BODY) {
 	return asking(body, (deps) => {
 		const typing = createUndoController(deps);
 		// Made legal inside the count, since the closer it may add reads the body below.
-		const write = legalizeWrite(deps.doc, index, text, 'authored', defaultGrammarView);
+		const write = legalizeWrite(deps.doc, index, text, 'authored', fixtureGrammar);
 		expect(typing.typeLeaf(docPathFrom([index]), write, 0).wrote).toBe(true);
 	});
 }
@@ -44,7 +40,7 @@ function walkOf(text: string, index = BLOCKS - 1, body = BODY) {
 /** What the openers' declarations were asked while `run` ran over `body`. */
 function asking(body: string, run: (deps: EditorActionsDeps) => void) {
 	const { deps } = makeEditorActionsDeps(body);
-	const readings = unfinishedReadings(deps.reading.grammar) as UnfinishedReading[];
+	const readings = unfinishedReadings(deps.reading.grammar) as GrammarReading[];
 	const saved = readings.map((reading) => ({ ...reading }));
 	const blocks = new Set<string>();
 	let asked = 0;
@@ -70,7 +66,7 @@ const askedNear = (blocks: string[], index: number, written = '') =>
 	);
 
 beforeEach(() => {
-	installPlugins([latexPlugin(), admonitionsPlugin(), detailsPlugin()]);
+	useFixturePlugins([latex, admonitions, details]);
 	resetPerfInstruments();
 });
 afterEach(() => disablePerfInstruments());
@@ -121,7 +117,7 @@ describe('the walk for a construct a keystroke could finish, over a 5,000-block 
 		const source = `\`\`\`js\ncode\n\`\`\`\n\n${BODY}`;
 		const { deps } = makeEditorActionsDeps(source);
 		const typing = createUndoController(deps);
-		const write = legalizeWrite(deps.doc, 0, '``js\ncode\n```\n', 'authored', defaultGrammarView);
+		const write = legalizeWrite(deps.doc, 0, '``js\ncode\n```\n', 'authored', fixtureGrammar);
 		enablePerfInstruments();
 		resetPerfInstruments();
 		typing.typeLeaf(docPathFrom([0]), write, 0);

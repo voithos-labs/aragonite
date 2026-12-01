@@ -3,18 +3,16 @@
  * spy controller. Shared by every committer suite; registering a syntax handler stays per test.
  */
 
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { vi } from 'vitest';
 import { createImageEditCommitter } from '../../components/image/image-edit-commit';
 import { imageFieldsFromInline } from '../../core/inline/image-source-bytes';
 import { getInlineContent } from '../../core/inline/inline-cache';
-import { parse } from '../../core/parser';
 import { makeInlineRange, makeStubController } from '../harness/editor-actions';
 import type { CstNode, Document, ImageFields } from '../../core/nodes';
 import type { UndoController } from '../../editor-actions/deps';
 import type { EditorEvents } from '../../editor-events';
 import { createSelectionState } from '../../selection/selection-state.svelte';
-import { fixtureReading } from '../harness/fixture-grammar';
+import { fixtureGrammar, fixtureReading, parseFixture as parse } from '../harness/fixture-grammar';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 
 export interface CommitterHarness {
@@ -43,7 +41,7 @@ export function committerFor(raw: string): CommitterHarness {
 		doc.children[0] as CstNode,
 		undefined,
 		undefined,
-		defaultGrammarView
+		fixtureGrammar
 	).find((node) => node.kind === 'image' && node.start === 0);
 	return {
 		committer,

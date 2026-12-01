@@ -19,7 +19,7 @@ import {
 	installLayoutStubs,
 	mountEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { WRITE_ROUTES, type Mounted } from '#lib/test/harness/write-routes.js';
+import { WRITE_ROUTES, written, type Mounted } from '#lib/test/harness/write-routes.js';
 import { makeTopHarness } from '#lib/test/harness/editor-actions.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { takeDevWarns } from '../support/warn-gate';
@@ -37,6 +37,7 @@ const EVERY_EVENT: Record<keyof EditorEventMap, true> = {
 	presentationModeChange: true,
 	themeChange: true,
 	menuChange: true,
+	focusChange: true,
 	sourceSwap: true,
 	searchChange: true
 };
@@ -54,7 +55,7 @@ function textPaths(node: { children?: readonly NodeView[] }, path: number[] = []
 function placed(m: Mounted) {
 	const doc = m.instance.__test.getDocument();
 	const source = m.source();
-	const parsed = measured(parse(source));
+	const parsed = measured(parse(source, { grammar: m.instance.__test.getGrammar() }));
 	const fresh = documentLayout(parsed);
 	const kept: (number | null)[] = [];
 	const again: (number | null)[] = [];
@@ -75,20 +76,20 @@ function placed(m: Mounted) {
 
 describe('G1.209 the kept starts are the document’s after every write route', () => {
 	it.each(WRITE_ROUTES)('$name', async (route) => {
-		const m = mountEditor<EditorTestSurface>({ source: route.source(N) });
+		const m = mountEditor<EditorTestSurface>({ source: route.source(N), plugins: route.plugins });
 		await m.settle();
 		await route.setUp?.(m, N);
 		const { path, offset } = route.asks(N);
 		const ask = () => void m.instance.__test.byteOf(path, offset);
 		// Read first, so the record is measured and the write has blocks to name.
 		ask();
-		const events = m.instance.getEvents();
+		const events = m.instance.__test.getEventChannel();
 		const offs = EVENT_NAMES.map((name) => events.on(name, ask));
-		const before = m.source();
+		const before = written(m);
 
 		await route.write(m, N);
 
-		expect(m.source(), 'the route wrote nothing').not.toBe(before);
+		expect(written(m), 'the route wrote nothing').not.toEqual(before);
 		const { kept, fresh, leaves, freshLeaves } = placed(m);
 		expect(kept).toEqual(fresh);
 		expect(leaves).toEqual(freshLeaves);
@@ -230,7 +231,7 @@ describe('G1.219 on the mounted editor', () => {
 		const m = mountEditor<EditorTestSurface>({ source });
 		await m.settle();
 		const errors: unknown[] = [];
-		m.instance.getEvents().on('error', (error) => errors.push(error));
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 		// A block past the first, whose start is a sum the record is measured for.
 		void m.instance.__test.byteOf([N - 1], 0);
 		const grown = 'LINE 2 grown past the blocks below it\n';

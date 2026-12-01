@@ -1,34 +1,67 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment node
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import path from 'node:path';
+import { command, definePlugin } from '#lib/plugin.js';
+import { parrot } from '#packages/parrot/src/index.js';
 import {
 	manifestAbove,
-	reportLines,
 	resolveTarget,
+	rowLines,
+	runSuite,
 	suiteProblem
 } from '../../../../bin/aragonite-plugin-check.mjs';
 
 // The bin's own logic; `verify-plugin-package.mjs` runs it whole over every packed plugin.
 describe('aragonite-plugin-check', () => {
-	it('accepts a suite listing named plugins and refuses anything else', () => {
-		expect(suiteProblem({ plugins: [{ name: 'parrot' }] })).toBeNull();
+	it('accepts a plugin value, and refuses anything else', () => {
+		expect(suiteProblem({ plugin: parrot })).toBeNull();
 		expect(suiteProblem(undefined)).toMatch(/not an object/);
-		expect(suiteProblem({ plugins: [] })).toMatch(/lists no plugins/);
-		expect(suiteProblem({ plugins: [{}] })).toMatch(/has no name/);
+		expect(suiteProblem({ plugin: { name: 'parrot' } })).toMatch(/holds no plugin value/);
+		expect(suiteProblem({ plugins: [{ name: 'parrot' }] })).toMatch(/holds no plugin value/);
 	});
 
-	it('prints one tally per kit run', () => {
-		const asserted = { status: 'asserted' };
-		expect(
-			reportLines({
-				kinds: [{ kind: 'parrot', cells: [asserted, asserted, { status: 'boundary' }] }],
-				containers: [{ kind: 'box', cells: [asserted] }],
-				inline: [{ prefix: '[^', cells: [{ status: 'exempt' }] }]
-			})
-		).toEqual([
-			'kind checkup, parrot: 2 asserted, 1 boundary',
-			'container checkup, box: 1 asserted',
-			'inline checkup, [^: 1 exempt'
+	it('prints a line per row, its detail where it did not pass, then a count of each status', () => {
+		const row = (status: string, check: string) => ({
+			of: 'block',
+			subject: 'parrot/parrot',
+			check,
+			status,
+			detail: 'why'
+		});
+		expect(rowLines([row('passed', 'roundTrip'), row('unchecked', 'focus')])).toEqual([
+			'passed parrot/parrot roundTrip',
+			'unchecked parrot/parrot focus: why',
+			'2 rows: 1 passed, 1 unchecked'
 		]);
+	});
+
+	it('runs a plugin value through check', async () => {
+		const value = await runSuite({ plugin: parrot });
+		expect(value.result).toBe('pass');
+		expect(value.rows.map((r) => `${r.subject} ${r.check}`)).toContain('parrot/parrot roundTrip');
+	});
+
+	afterEach(() => void vi.useRealTimers());
+
+	// Miss: every suite the bin ran settled; one whose command never did ended Node with no row.
+	it('answers a failed row, not a hang, for a suite whose command never settles', async () => {
+		vi.useFakeTimers();
+		const stuck = definePlugin({
+			name: 'bin-stuck',
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({
+				commands: [command({ id: 'go', title: 'Go', run: () => new Promise<never>(() => {}) })]
+			})
+		});
+		const run = runSuite({ plugin: stuck });
+		await vi.advanceTimersByTimeAsync(2000);
+		const outcome = await run;
+		expect(outcome.result).toBe('fail');
+		expect(outcome.rows.find((row) => row.check === 'waitingWrite')).toMatchObject({
+			subject: 'bin-stuck/go',
+			status: 'failed'
+		});
 	});
 
 	it('checks the package a directory holds, or a name resolved from the working directory', () => {

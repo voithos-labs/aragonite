@@ -26,15 +26,15 @@ export async function throughSplice<T>(
 ): Promise<T> {
 	if (!ON) return gesture();
 	const before = editor.source();
-	const began = editor.instance.getSelection();
+	const began = editor.instance.__test.getPathSelection();
 	const result = await gesture();
 	const after = editor.source();
 	if (after === before) return result;
-	const selection = JSON.stringify(editor.instance.getSelection());
+	const selection = JSON.stringify(editor.instance.__test.getPathSelection());
 	const gap = JSON.stringify(editor.instance.__test.getGapCaret());
 	const caret = caretOf(editor);
 	if (!caret) throw new Undetermined(`no byte names the caret the gesture left: ${selection}`);
-	editor.instance.runCommand('history.undo');
+	editor.instance.run('history.undo');
 	await editor.settle();
 	if (editor.source() !== before) throw new Undetermined('undo did not give the bytes back');
 	// jsdom's undo restores no selection, and the splice's undo entry reads the live one.
@@ -43,12 +43,12 @@ export async function throughSplice<T>(
 	await editor.settle();
 	const landed = editor.source();
 	if (landed !== after) throw new Error(`the splice wrote ${q(landed)}, the gesture ${q(after)}`);
-	const now = JSON.stringify(editor.instance.getSelection());
+	const now = JSON.stringify(editor.instance.__test.getPathSelection());
 	const nowGap = JSON.stringify(editor.instance.__test.getGapCaret());
 	if (now !== selection || nowGap !== gap) {
 		const shape = sameSpot(
 			editor,
-			editor.instance.getSelection()?.focus,
+			editor.instance.__test.getPathSelection()?.focus,
 			JSON.parse(selection)?.focus
 		);
 		if (shape) {
@@ -94,7 +94,7 @@ export function caretOf(editor: Editor): SpliceCaret | null {
 		const at = byteOfGap(measured(doc), gap);
 		return at === null ? null : { at, holds: 'boundary', parent: gap.parentPath };
 	}
-	const selection = editor.instance.getSelection();
+	const selection = editor.instance.__test.getPathSelection();
 	if (!selection) return null;
 	const { anchor, focus } = selection;
 	if (anchor.cellCoordinate || focus.cellCoordinate) return null;

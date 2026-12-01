@@ -30,14 +30,14 @@ sits on the body's own line where a range through the body reaches it.
   then the `Y`, read off the source on screen (the tree sees it only on blur); the blur commits
   `X` before the body, and one undo puts the block back
 - Delete at the body's end deletes nothing, and the blur commits nothing
-- Tab leaves the block, as it leaves a paragraph, since no built-in binds it and it is the
-  browser's own focus step, and the blur it causes commits the whole draft
+- Tab leaves the block: a drawn block's text runs no tab command, so it is the browser's own
+  focus step, and the blur it causes commits the whole draft
 - Ctrl+A inside the source, then Ctrl+C, copies the same bytes Ctrl+X cuts: the whole block,
   hidden fence lines included, since the cut removes those too
 
-- Home then six Shift+ArrowRight out of a one-line block's body, then Backspace: the range is
-  deleted, the text it reached is absorbed into the body, and the block is still math
-  (`$$After$$`), never a paragraph opening with a stray `$$`
+- Home then six Shift+ArrowRight out of a one-line block's body, then Backspace: the body is
+  emptied, both fences stay on its line (`$$$$`), the block is still math, and the paragraph
+  below stays its own block, one blank line under it
 - one undo after that range delete puts the block and the paragraph below it back
 
 ## Miss-analysis
@@ -50,6 +50,9 @@ sits on the body's own line where a range through the body reaches it.
   the fence out of reach. A range is the one gesture that leaves the block, and no scenario made
   one, so nothing asked what the block's own bytes look like after a tree operation truncated
   them.
+- The range out of a one-line body held the block's kind but not its bytes, since the range core
+  read a fence only from a closer on its own line. The core's named rows and law documents held
+  no one-line `$$` block, so no row asked what a range keeps of one.
 - Copy and cut in the source wrote two different strings (what the browser showed, and the
   bytes), and no scenario compared them. They only differ in live mode, where the fence lines
   are hidden.

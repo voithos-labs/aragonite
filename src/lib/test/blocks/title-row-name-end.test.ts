@@ -82,7 +82,7 @@ describe('text typed at an untitled row’s name end', () => {
 		it(`${mode}: the caret follows the letter, and the next one joins the title`, async () => {
 			const editor = await mountAt(':::tip\nin\n:::\n', mode, 6);
 			expect(await typed(editor, 'xy')).toBe(':::tip xy\nin\n:::\n');
-			expect(editor.instance.getSelection()?.focus).toEqual({ path: [0, 0], offset: 9 });
+			expect(editor.instance.__test.getPathSelection()?.focus).toEqual({ path: [0, 0], offset: 9 });
 		});
 
 		it(`${mode}: the gap and the letter are one undo entry`, async () => {

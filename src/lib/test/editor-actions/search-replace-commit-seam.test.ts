@@ -1,8 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
-import type { CstNode } from '#lib/core/nodes.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
+import type { CstNode, PluginBlockKind } from '#lib/core/nodes.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createSearchReplace } from '#lib/editor-actions/search-replace.js';
 import type { EditEvent, EditorError } from '#lib/editor-events.js';
@@ -51,7 +50,7 @@ describe('replaceOne reports the subtree it operated on', () => {
 });
 
 describe('a plugin rebuildRaw throw during the subtree rebuild is contained', () => {
-	let hostileKind: ReturnType<typeof declarePluginKind>;
+	let hostileKind: PluginBlockKind;
 	beforeEach(() => {
 		hostileKind = testLeaf('replace-hostile', {
 			container: {

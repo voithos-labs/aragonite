@@ -3,18 +3,18 @@
 // Miss-analysis: the write returned its caret before asking the check, and every caller parked it;
 // only each route's own reading-mode check kept a refused write from parking a caret.
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { GITHUB_ALERT } from '#packages/admonitions/src/kinds.js';
 import type { ContentWrite } from '#lib/action-contracts.js';
 import { serialize } from '#lib/core/serializer.js';
 import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { makeNestedHarness, makeTopHarness } from '../harness/editor-actions';
 import { takeDevWarnsOf } from '../support/warn-gate';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { ALERT as GITHUB_ALERT } from '#lib/test/support/admonitions-grammar.js';
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin()]);
+	useFixturePlugins([admonitions]);
 });
 
 function readingWrites(): number {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { convertGithubAlerts, hasGithubAlert } from '#packages/admonitions/src/gh-alert.js';
+import { convertGithubAlerts, hasGithubAlert } from '#packages/admonitions/src/index.js';
 
 describe('convertGithubAlerts', () => {
 	it('converts a single-line-body alert', () => {
@@ -67,6 +67,13 @@ describe('convertGithubAlerts', () => {
 			converted: once.converted,
 			changed: false
 		});
+	});
+
+	// Miss-analysis: the text converter scanned lines, and every fixture held its alert at the top.
+	it('leaves an alert in a code fence or a box, where GitHub draws none', () => {
+		for (const src of ['```\n> [!NOTE]\n> x\n```\n', ':::aside\n> [!NOTE]\n> x\n:::\n']) {
+			expect(convertGithubAlerts(src)).toEqual({ converted: src, changed: false });
+		}
 	});
 
 	it('strips exactly one space after the quote marker', () => {

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { makeBlockNode } from '#lib/core/nodes.js';
 import type { NodeView } from '#lib/core/node-views.js';
-import { activateDirectives } from '#lib/plugin.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import { parseFixture as parse, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { replaceDrawnRange, replaceRangeInLeaf } from '#lib/tree-operations/leaf-range.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { fixtureReading, topLevelStore } from '../harness/fixture-grammar';
@@ -179,7 +179,7 @@ describe('a drawn range over the block’s whole text', () => {
 				topLevelStore(node, fixtureReading({}, 'live'))
 			).raw;
 		const titleRow = () => {
-			activateDirectives();
+			useFixturePlugins([directives]);
 			return parse(':::tip Title\nin\n:::\n').children[0].children![0];
 		};
 

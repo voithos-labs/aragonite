@@ -10,6 +10,7 @@ import { sharedPrefixLength, sharedSuffixLength, writtenSpan } from '../../core/
 import { documentByteMap } from '../../tree-operations/container-offsets';
 import { measured, type Measured } from '../../tree-operations/top-level-starts';
 import { splitLines } from '../../core/lines';
+import { walkBlocks } from '../../core/paths';
 import { unfinishedReadings, type GrammarView } from '../../schema/block-openers';
 
 /** Each part as two pieces (blank lines, then bytes), so an unchanged part compares by reference. */
@@ -172,6 +173,14 @@ export function blockRange(doc: DocumentView, path: readonly number[]): PartRang
 	return { from: { part, offset: start }, to };
 }
 
+/** Where `node` sits in the document now, found by identity; null once it has left it. */
+export function pathOfNode(doc: DocumentView, node: NodeView): number[] | null {
+	// Cast, so the type checker doesn't read it as still null past the walk that sets it.
+	let path = null as number[] | null;
+	walkBlocks(doc, (each, at) => (each === node ? ((path = at), 'stop') : undefined));
+	return path;
+}
+
 /** `range` after `change`, or null when the change wrote inside it. Text written at either edge
  *  lands outside it; an empty range moves past text written where it stands. */
 export function rangeThrough(range: PartRange, change: RecordedChange): PartRange | null {
@@ -266,7 +275,10 @@ function runOf(change: RecordedChange): Run {
 	const inserted = end - head;
 	const removed = removedEnd - head;
 	const typedFrom = change.typedEnd === null ? -1 : change.typedEnd - inserted;
-	if (
+	if (inserted === 0 && removed === 0) {
+		// The same bytes split into other blocks (a re-read under another grammar): nothing moved.
+		run = { from: head, to: head, inserted: 0 };
+	} else if (
 		typedFrom >= 0 &&
 		typedFrom <= head &&
 		a.slice(typedFrom + removed) === b.slice(typedFrom + inserted)

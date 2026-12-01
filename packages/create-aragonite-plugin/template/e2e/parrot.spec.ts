@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const SEED = '%%parrot party responsibly\n\nAfter\n';
 
-const source = (page: Page) => page.evaluate(() => window.editor.getSource());
+const source = (page: Page) => page.evaluate(() => window.editor.doc.text);
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/');
@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 test('renders the bird and its caption, the source folded', async ({ page }) => {
 	await expect(page.locator('.parrot')).toContainText('kkkk');
 	await expect(page.locator('.parrot-caption')).toHaveText('party responsibly');
-	await expect(page.locator('.parrot-source')).toHaveCount(0);
+	await expect(page.locator('.parrot-source')).toBeHidden();
 	expect(await source(page)).toBe(SEED);
 });
 
@@ -31,7 +31,7 @@ test('typing then leaving folds the block, and the caption shows the new text', 
 	await page.keyboard.press('End');
 	await page.keyboard.type(' hard');
 	await page.keyboard.press('ArrowDown');
-	await expect(page.locator('.parrot-source')).toHaveCount(0);
+	await expect(page.locator('.parrot-source')).toBeHidden();
 	await expect(page.locator('.parrot-caption')).toHaveText('party responsibly hard');
 	expect(await source(page)).toBe('%%parrot party responsibly hard\n\nAfter\n');
 });

@@ -7,11 +7,8 @@
 // title that starts under every definition, so each was asked of the whole run below it.
 import { describe, it, expect, afterEach } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
-import {
-	defaultGrammarView,
-	unfinishedReadings,
-	type UnfinishedReading
-} from '#lib/schema/block-openers.js';
+import { unfinishedReadings, type GrammarReading } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { initDocument } from '#lib/components/editor-root/document-swap.js';
 import { assignChildIdsDeep } from '#lib/block-id.js';
 import { spliceReading } from '#lib/tree-operations/byte-splice.js';
@@ -78,7 +75,7 @@ function cost(shape: keyof typeof SHAPES, n: number, quoted: boolean, under = 't
 	const before = serialize(doc);
 	const at = before.indexOf(under) + under.length;
 	const changes = [{ from: at, to: at, insert: 'x' }];
-	const readings = unfinishedReadings(defaultGrammarView) as UnfinishedReading[];
+	const readings = unfinishedReadings(defaultGrammarView) as GrammarReading[];
 	const saved = readings.map((reading) => reading.notFinal);
 	let asks = 0;
 	let asked = 0;

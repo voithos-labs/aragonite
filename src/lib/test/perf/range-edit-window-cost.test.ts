@@ -64,7 +64,7 @@ const COPY: RangeGesture = {
 	name: 'a copy of a range the editor holds across blocks',
 	source: RANGE_EDITS[0].source,
 	async setUp(m) {
-		await m.instance.setSelection({
+		await m.instance.__test.setPathSelection({
 			anchor: { path: [3], offset: 2 },
 			focus: { path: [5], offset: 2 }
 		});
@@ -158,7 +158,7 @@ describe('G4.349 a keystroke and a held range in a giant quote lay out no contai
 		const leaf = surfaceAt(m, [0, 3]);
 		typeInto(leaf, leaf.textContent + 'x');
 		await m.settle();
-		await m.instance.setSelection({
+		await m.instance.__test.setPathSelection({
 			anchor: { path: [0, 3], offset: 2 },
 			focus: { path: [0, 4], offset: 2 }
 		});

@@ -10,10 +10,6 @@ import {
 	type TypedInsertReads
 } from '#lib/components/blocks/editable/typed-insert.js';
 import { rangeOwnsKey } from '#lib/selection/cross-block/keydown.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { ADMONITION } from '#packages/admonitions/src/kinds.js';
-import type { PluginBlockKind } from '#lib/plugin.js';
-import type { PluginCommandId } from '#lib/schema/command-id.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -22,6 +18,10 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
 import { makeKeydownEnv } from './keydown-env';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { ADMONITION } from '#lib/test/support/admonitions-grammar.js';
+import type { PluginBlockKind } from '#lib/core/nodes.js';
+import type { PluginCommandId } from '#lib/schema/command-id.js';
 
 beforeAll(installLayoutStubs);
 afterEach(async () => {
@@ -117,17 +117,17 @@ describe('a chord the keymap binds over a range', () => {
 		vi.stubGlobal('navigator', { platform: 'Win32' });
 		const editor = mountEditor({
 			source: ':::note\na1\n\nb2\n:::\n',
-			plugins: [admonitionsPlugin()],
+			plugins: [admonitions],
 			keybindings: [
 				{
 					kind: ADMONITION as PluginBlockKind,
 					chord: 'Mod+Alt+7',
-					command: 'admonition.cycleKind' as PluginCommandId
+					command: 'admonitions/next-kind' as PluginCommandId
 				}
 			]
 		});
 		await editor.settle();
-		await editor.instance.setSelection({
+		await editor.instance.__test.setPathSelection({
 			anchor: { path: [0, 1], offset: 1 },
 			focus: { path: [0, 2], offset: 1 }
 		});

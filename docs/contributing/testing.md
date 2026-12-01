@@ -10,7 +10,7 @@ Unit tests run under Vitest and live in `src/lib/test/`, apart from the e2e suit
 
 ## Where a unit test goes
 
-A test's path mirrors its source's, with a leading `components/` dropped: `src/lib/components/blocks/code/` is tested in `src/lib/test/blocks/code/`. A few holdouts keep theirs in `src/lib/test/components/`, mainly the files directly in `src/lib/components/`, its `menu/` folder and its `dom-block-view/` folder. Mirror the depth too, so a test that imports a nested module directly sits at that nested path. When a module moves, its test moves with it. The exceptions:
+A test's path mirrors its source's, with a leading `components/` dropped: `src/lib/components/blocks/code/` is tested in `src/lib/test/blocks/code/`. A few holdouts keep theirs in `src/lib/test/components/`, mainly the files directly in `src/lib/components/` and its `menu/` folder. Mirror the depth too, so a test that imports a nested module directly sits at that nested path. When a module moves, its test moves with it. The exceptions:
 
 - Tests that cut across the editor root's services sit at the root of `src/lib/test/`.
 - `src/lib/test/invariants/` holds the invariant catalog's tests, the shared generators (`arbitraries/`) and the source scans (`lint/`).
@@ -34,6 +34,7 @@ Two folders hold no test files. `src/lib/test/support/` is only what Vitest load
 - **Several gestures.** Mount the whole editor with `mountEditor`. A block mounted alone never receives the re-rendered node, so its second gesture acts on a stale one.
 - **Waiting.** Use `settleEditor`, or the mounted editor's `settle()`. No timers.
 - **A new required context.** When blocks start requiring a context, add its stub to `src/lib/test/harness/mount-context.ts`, not to each test.
+- **A plugin's paint.** jsdom measures nothing onto the page, so a plugin's marks never show up as overlays. Read what it painted with `src/lib/test/harness/painted-marks.ts` :: `paintedMarks`, which gives the text under each mark of a class on one block.
 
 ```ts
 // @vitest-environment jsdom
@@ -81,7 +82,7 @@ Four ways, narrowest first. Use the first that fits. The helpers are in `src/lib
 
 A fire deferred by a tick still belongs to its test: claim it there (`await tick()`, then take it), not with a file-level allowance. Two more things are red: a file-level allowance whose tag never fires, and a fire that arrives after the file's last test has its verdict.
 
-In e2e, declare a fire you intend with `test.use`, as in `test.use({ expectInvariants: ['late-opener-registration'] })`. There's one option per kind (`expectInvariants`, `expectWarns`, `expectSvelteWarns`, `expectPageErrors`), all in `src/lib/e2e/fixtures.ts`. A declared fire that never comes is red too.
+In e2e, declare a fire you intend with `test.use`, as in `test.use({ expectInvariants: ['host-colors-resolve'] })`. There's one option per kind (`expectInvariants`, `expectWarns`, `expectSvelteWarns`, `expectPageErrors`), all in `src/lib/e2e/fixtures.ts`. A declared fire that never comes is red too.
 
 ## Writing an e2e spec
 
@@ -145,6 +146,7 @@ Every row here is a past flake, or a test that couldn't fail. Nobody reads this 
 | Clipboard | `seedClipboard`, `readClipboard` and `paste`. A scan rejects a spec that presses paste itself. |
 | IME | For handler behavior during composition, the unit harness in `src/lib/test/harness/editable-surface.ts`. For real event order, the e2e driver in `src/lib/e2e/simulation/ime.ts`. A key pressed mid-composition, and the key that starts one, go through the driver's `press` and `openingKey`, or the composition ends early. |
 | Scroll-sensitive specs | Click with `clickInPlace`. Firefox's driver centers a target before every action. |
+| A plugin on the editor route | `/test/editor` lists a plugin only when a flag asks for it: `?slash=on` (the slash list), `?actions=on` (a selection action that counts), `?paint=on` (a plugin whose paint a spec sets), and `?spell=on` or `?spell=bare` (the spellcheck package, keeping added words in localStorage or keeping none, so "Add to dictionary" shows only with the first). |
 
 ## Browser engines
 

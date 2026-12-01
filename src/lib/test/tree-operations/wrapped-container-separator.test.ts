@@ -1,17 +1,18 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { firstLineEnding, trailingLineEnding } from '#lib/core/lines.js';
 import { rebuildAncestryRaw } from '#lib/schema/container-raw.js';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
-import { registerCalloutKind } from '../../../routes/test/plugins/callout/callout-kind';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
 import { expectParseConverged } from '../harness/parse-converged';
 import type { CstNode } from '#lib/core/nodes.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
-import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import {
+	fixtureGrammar,
+	useFixturePlugins,
+	parseFixture as parse
+} from '#lib/test/harness/fixture-grammar.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
-import { testDirectiveViews, testView } from '#lib/test/harness/test-view.js';
 import { deleteSettled } from '#lib/test/harness/settle-funnel.js';
 
 // Inside a container whose parse strips the blank line after its opener into `innerPrefix`, the
@@ -33,14 +34,14 @@ function deleteBodyChild(
 	at: number
 ): { doc: ReturnType<typeof parse>; raw: string } {
 	const doc = parse(source);
-	deleteSettled(bodyParentOf(doc.children[0]), at, defaultGrammarView, createSharingState());
+	deleteSettled(bodyParentOf(doc.children[0]), at, fixtureGrammar, createSharingState());
 	rebuildAncestryRaw(doc.children[0], [], fixtureGrammar);
 	return { doc, raw: serialize(doc) };
 }
 
 describe('separator settle inside a chrome-wrapped container', () => {
 	beforeEach(() => {
-		registerCalloutKind(testView());
+		useFixturePlugins([calloutPlugin]);
 	});
 
 	it('hands the freed separator to the wrap when the body head has none', () => {
@@ -65,7 +66,7 @@ describe('separator settle inside a chrome-wrapped container', () => {
 		const doc = parse(':::callout Title\n\nA\n\nB\n:::\n');
 		expect(doc.children[0].children?.[0].kind).toBe('directiveOpenerLine');
 
-		deleteSettled(bodyParentOf(doc.children[0]), 1, defaultGrammarView, createSharingState());
+		deleteSettled(bodyParentOf(doc.children[0]), 1, fixtureGrammar, createSharingState());
 		rebuildAncestryRaw(doc.children[0], [], fixtureGrammar);
 
 		expect(doc.children[0].children?.[1].leadingTrivia).toBe('');
@@ -82,7 +83,7 @@ describe('separator settle inside a chrome-wrapped container', () => {
 		]);
 
 		// Drop B, leaving the blank head and C, whose separator is then the only spare line.
-		deleteSettled(bodyParentOf(doc.children[0]), 2, defaultGrammarView, createSharingState());
+		deleteSettled(bodyParentOf(doc.children[0]), 2, fixtureGrammar, createSharingState());
 		rebuildAncestryRaw(doc.children[0], [], fixtureGrammar);
 
 		expect(doc.children[0].children?.map((c) => c.raw)).toEqual([':::callout\n', '\n', 'C\n']);
@@ -94,7 +95,7 @@ describe('separator settle inside a chrome-wrapped container', () => {
 // Miss-analysis: GH #101, every emptied-block case ran where no fence line bounds the run.
 describe('emptying a body block against the wrap’s chrome lines', () => {
 	beforeEach(() => {
-		registerCalloutKind(testView());
+		useFixturePlugins([calloutPlugin]);
 	});
 
 	/** The emptied-block gesture through the container write: typing sends the ending alone. */
@@ -107,7 +108,7 @@ describe('emptying a body block against the wrap’s chrome lines', () => {
 			},
 			at,
 			trailingLineEnding(container.children![at].raw, '\n'),
-			defaultGrammarView,
+			fixtureGrammar,
 			createSharingState()
 		);
 		rebuildAncestryRaw(container, [], fixtureGrammar);
@@ -179,14 +180,14 @@ describe('emptying a body block against the wrap’s chrome lines', () => {
 });
 
 describe('separator settle inside a strip container', () => {
-	beforeEach(() => activateDirectiveGrammar(testDirectiveViews()));
+	beforeEach(() => useFixturePlugins([directives]));
 
 	// A blockquote body opens at the container's own first line, so nothing is stripped and the
 	// fix-up drops the separator it frees.
 	it('drops the freed separator: a blockquote strips nothing', () => {
 		const doc = parse('> a\n>\n>\n> b\n');
 
-		deleteSettled(bodyParentOf(doc.children[0]), 2, defaultGrammarView, createSharingState());
+		deleteSettled(bodyParentOf(doc.children[0]), 2, fixtureGrammar, createSharingState());
 		rebuildAncestryRaw(doc.children[0], [], fixtureGrammar);
 
 		expect(doc.children[0].innerPrefix).toBe('');

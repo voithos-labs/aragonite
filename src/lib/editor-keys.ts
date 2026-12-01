@@ -15,8 +15,7 @@ import type { ImageLoadPolicy } from './core/inline-render';
 import type { UserScrollport } from './windowing/scroll-ancestors';
 import type { ScrollportReader } from './windowing/scrollport';
 import type { ActivationClick, PressTracker } from './activation-click';
-import type { EditorContext } from './schema/plugin-install';
-import type { RegistryView } from './schema/registry-view';
+import type { EditorGrammar } from './schema/editor-grammar';
 import type { Reading } from './schema/reading';
 import type { PluginActivation } from './schema/plugin-activation';
 import type { CommandDispatchContext } from './schema/block-commands';
@@ -31,6 +30,7 @@ import type { RangeCoverage } from './selection/range-coverage';
 import type { DocumentBytes, RangePaint } from './selection/range-bytes';
 import type { SearchState } from './search/search-state.svelte';
 import type { DecorationEngine } from './decorations/decoration-state.svelte';
+import type { DocumentRead } from './editor-actions/commit/document-read';
 import type { CaretMemory } from './caret/caret-memory';
 import type { CaretWriter } from './browser/caret-writer';
 import type { CompositionTracker } from './browser/composition';
@@ -45,6 +45,7 @@ import type { KindCue } from './components/kind-cue.svelte';
 import type { TextMoves } from './components/overlays/text-moves';
 import type { ContainerChords } from './editor-actions/container-chords';
 import type { ReadingFocus } from './components/editor-root/reading-focus.svelte';
+import type { Editor } from './schema/plugin-unit';
 import type { PlaceholderPolicy } from './components/blocks/placeholder-hint.svelte';
 import type { BlockElLookup } from './caret/block-el-lookup';
 import type {
@@ -60,8 +61,6 @@ import type {
 /** The editor's theme name, as reflected to `data-editor-theme`. An open string:
  *  built-ins are `'dark'`/`'light'`, and a consumer may name its own. */
 export type ThemeGetter = () => string;
-/** `undefined` for a plugin installed in the process that this instance did not activate. */
-export type PluginEditorLookup = (pluginName: string) => EditorContext | undefined;
 export type DocumentGetter = () => Document;
 export type FocusedPathGetter = () => number[] | null;
 export type VersionGetter = () => number;
@@ -100,6 +99,8 @@ export const EDITOR_SERVICES_KEY = Symbol('editor-services');
 export interface EditorServices {
 	events: EditorEvents;
 	decorations: DecorationEngine;
+	/** How a plugin reads a block: its bytes, its pieces and positions in document bytes. */
+	read: DocumentRead;
 	/** The selection the editor owns (a range, a gap caret or a widget selected whole), which
 	 *  every reader of a selected widget asks. */
 	selection: SelectionState;
@@ -138,16 +139,15 @@ export interface EditorServices {
 	caretLanding: CaretLanding;
 	pasteCoordinator: PasteCommitCoordinator;
 	reorder: ReorderAction;
-	/** This instance's view of the global block definitions, so a per-instance list of
-	 *  enabled kinds reaches the render path. */
-	registryView: RegistryView;
+	/** This editor's grammar and block views, built from its own plugin list. */
+	grammar: EditorGrammar;
 	/** The plugins this instance activated, so a paste narrows the transform pipeline the
-	 *  way `registryView` narrows the kinds. */
+	 *  way `grammar` narrows the kinds. */
 	activePlugins: PluginActivation;
 	/** The instance's `EditorRects`, handed to every block component as a prop so a block can
 	 *  measure, scroll into view, or scroll to a path through one entry point. */
 	rects: EditorRects;
-	/** What every chord and `runCommand` in this editor dispatches against: one history, one set
+	/** What every chord and `run` in this editor dispatches against: one history, one set
 	 *  of overrides, one error channel. */
 	commands: CommandDispatchContext;
 	/** How many editor menus are showing; a block's own menu attaches `track` to its root. */
@@ -196,6 +196,8 @@ export interface EditorPolicies {
 	onPasteImage: () => PasteImageHook | undefined;
 	onRunCode: () => RunCodeHook | undefined;
 	codeMenuItems: () => CodeMenuItemsHook | undefined;
+	/** Whether a prose surface lets the browser's own spell checker run, read live. */
+	browserSpellcheck: () => boolean;
 	/** Resolved image URLs that failed to load this session, one Set per instance so a failure never
 	 *  suppresses another editor's broken-state recompute. */
 	brokenImageUrls: Set<string>;
@@ -208,13 +210,15 @@ export interface EditorDoc {
 	/** Changes whenever the document's bytes change: the only sound memo key over a
 	 *  document whose `$state` proxy is mutated in place and never changes identity. */
 	contentVersion: () => number;
+	/** Changes with the bytes or the link definitions, which a block's pieces read: the key a
+	 *  `depends` answer redraws on, since a write can refresh the definitions after its version. */
+	piecesVersion: () => unknown;
 	/** How this editor reads its bytes: grammar, link definitions, mode. */
 	reading: Reading;
 	/** The document's bytes and their layout, each made once per content version. */
 	bytes: DocumentBytes;
-	/** Resolves a plugin's per-instance `EditorContext`: the one object `onEditor` callbacks,
-	 *  global-command handlers and `BlockCommandContext.editor` all share. */
-	pluginEditor: PluginEditorLookup;
+	/** The editor a plugin value sees, scoped to that plugin: what its block drawings get. */
+	scopedEditor: (pluginName: string) => Editor;
 	/** AbortSignal tied to the editor's mount lifetime; document-level listeners
 	 *  observe it to tear down if the editor unmounts mid-operation. */
 	lifetime: AbortSignal;

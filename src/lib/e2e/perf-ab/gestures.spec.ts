@@ -67,8 +67,19 @@ const ROWS = {
 	'ordered-enter': { label: 'Enter at an item end, giant ordered list' },
 	'ordered-paste-ending': { label: 'a paste of "x\\n" at an item end', key: ['ordered-enter'] },
 	'fence-letter': { label: 'a letter typed at the end of a 60-line code fence, live mode' },
+	'code-letter-500': { label: 'a letter typed at the end of a 500-line code fence, live mode' },
+	'fixed-fence-letter': {
+		label: 'a letter typed at the end of a 500-line `%%%` block a plugin draws, live mode'
+	},
 	'footnote-letter': {
 		label: 'a letter typed in prose dense with footnote references and [[wiki]] links'
+	},
+	'emoji-letter': { label: 'a letter typed at the end of a paragraph of fifty :shortcode: emoji' },
+	'occurrence-letter': {
+		label: 'a letter typed into a marked word in the middle of 2,000 paragraphs'
+	},
+	'toc-heading-letter': {
+		label: 'a letter typed into a heading under a table of contents of 2,000 headings'
 	},
 	calibrate: { label: "main-thread ms: the probe's own script and layout, the runner's speed" },
 	'plain-letter': { label: 'main-thread ms: a letter typed in a paragraph (the control)' },
@@ -1007,7 +1018,7 @@ test.describe('perf a/b: a word dragged, 1 MB of small blocks', () => {
 
 /* ---- Letters typed into other documents ---- */
 
-/** Sixty lines of JavaScript in a fence, the shape the highlighting rows type into. */
+/** Lines of JavaScript in a fence, the shape the highlighting rows type into. */
 function codeFence(lines: number): string {
 	const body = Array.from({ length: lines }, (_, i) => `const value${i} = compute(${i}, "row");`);
 	return '```js\n' + body.join('\n') + '\n```\n\nafter\n';
@@ -1057,6 +1068,37 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		await letterRow(editor, 'fence-letter', { path: [0] }, TYPED_KEYS);
 	});
 
+	test('code-letter-500', async ({ page }) => {
+		const fence = codeFence(500);
+		const live = (editor: EditorPage) => editor.goto('?presentationMode=live');
+		const needs = [...BRIDGE, 'parkCaretInBlockComponent'];
+		const editor = await load(page, 'code-letter-500', fence, live, needs);
+		await page.evaluate(
+			(offset) => (window as any).__test.parkCaretInBlockComponent([0], offset),
+			fence.indexOf('\n```\n')
+		);
+		await letterRow(editor, 'code-letter-500', { path: [0] }, TYPED_KEYS);
+	});
+
+	// The fence lines the editor draws around a plugin's body, against the code block's own.
+	test('fixed-fence-letter', async ({ page }) => {
+		const fence = codeFence(500).replace('```js\n', '%%%\n').replace('\n```\n', '\n%%%\n');
+		const open = async (editor: EditorPage) => {
+			await gotoReady(page, '/test/plugins?seed=fence-lines');
+			await editor.setPresentationMode('live');
+		};
+		const needs = [...BRIDGE, 'parkCaretInBlockComponent', 'setPresentationMode'];
+		const editor = await load(page, 'fixed-fence-letter', fence, open, needs);
+		const kind = await page.evaluate(() => (window as any).__test.getDocument().children[0].kind);
+		if (kind !== 'fence-lines/fixed')
+			absent('fixed-fence-letter', 'no `%%%` block type on /test/plugins?seed=fence-lines');
+		await page.evaluate(
+			(offset) => (window as any).__test.parkCaretInBlockComponent([0], offset),
+			fence.indexOf('\n%%%\n')
+		);
+		await letterRow(editor, 'fixed-fence-letter', { path: [0] }, TYPED_KEYS);
+	});
+
 	test('footnote-letter', async ({ page }) => {
 		const editor = await load(page, 'footnote-letter', footnoteDense(FIXTURE_BYTES), () =>
 			gotoReady(page, '/test/plugins?seed=footnotes')
@@ -1070,6 +1112,58 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		const [length] = await bringIntoView(page, middle, middle);
 		await editor.focusBlockAtPath([middle], length);
 		await letterRow(editor, 'footnote-letter', { path: [middle] }, TYPED_KEYS);
+	});
+
+	test('emoji-letter', async ({ page }) => {
+		const shortcodes = Array.from({ length: 50 }, () => ':smile:').join(' ');
+		const source = `lead\n\n${shortcodes} end\n\ntail\n`;
+		const editor = await load(page, 'emoji-letter', source, () =>
+			gotoReady(page, '/test/plugins?seed=emoji')
+		);
+		// The emoji plugin draws each shortcode; none drawn means it isn't on this route.
+		if ((await page.locator('.md-emoji-widget').count()) === 0)
+			absent('emoji-letter', 'no emoji was drawn on /test/plugins?seed=emoji');
+		await editor.focusBlockAtPath([1], Number.MAX_SAFE_INTEGER);
+		await letterRow(editor, 'emoji-letter', { path: [1] }, TYPED_KEYS);
+	});
+
+	test('occurrence-letter', async ({ page }) => {
+		const paragraphs = Array.from({ length: 2000 }, (_, i) => `alpha beta gamma ${i}`);
+		const source = `${paragraphs.join('\n\n')}\n`;
+		const editor = await load(page, 'occurrence-letter', source, () =>
+			gotoReady(page, '/test/plugins?seed=hloccur')
+		);
+		const middle = 1000;
+		await bringIntoView(page, middle, middle);
+		// After `alpha`, so each key types into the word whose occurrences are marked.
+		await editor.focusBlockAtPath([middle], 'alpha'.length);
+		const marked = await page
+			.locator('.hl-occurrence')
+			.first()
+			.waitFor({ timeout: 2000 })
+			.then(
+				() => true,
+				() => false
+			);
+		if (!marked)
+			absent('occurrence-letter', 'no occurrence was marked on /test/plugins?seed=hloccur');
+		await letterRow(editor, 'occurrence-letter', { path: [middle] }, TYPED_KEYS);
+	});
+
+	// The outline reads each heading through `depends`, so a key asks the heading it typed in.
+	test('toc-heading-letter', async ({ page }) => {
+		const headings = Array.from({ length: 2000 }, (_, i) => `## Heading ${i}`);
+		const source = `[[toc]]\n\n${headings.join('\n\n')}\n`;
+		const editor = await load(page, 'toc-heading-letter', source, () =>
+			gotoReady(page, '/test/plugins?seed=toc')
+		);
+		// The outline lists each heading; none listed means it isn't on this route.
+		if ((await page.locator('.toc-block-item').count()) === 0)
+			absent('toc-heading-letter', 'no outline was drawn on /test/plugins?seed=toc');
+		const middle = 1000;
+		const [length] = await bringIntoView(page, middle, middle);
+		await editor.focusBlockAtPath([middle], length);
+		await letterRow(editor, 'toc-heading-letter', { path: [middle] }, TYPED_KEYS);
 	});
 });
 

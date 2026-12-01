@@ -45,18 +45,18 @@ The published pack: the docs people outside the repo read, on GitHub. Its links 
 | [`guide/consumer-guide/shipping.md`](guide/consumer-guide/shipping.md) | Running inside a desktop shell (Tauri, Electron), and getting a bug report out of a user's session |
 | [`guide/plugin-guide.md`](guide/plugin-guide.md) | Teaching the editor your own blocks and inline syntax: a first working plugin, the model behind it, and a map of the recipe pages below |
 | [`guide/plugin-guide/per-editor.md`](guide/plugin-guide/per-editor.md) | Per-editor state, events and options, for a page with more than one editor on it |
-| [`guide/plugin-guide/container-walkthrough.md`](guide/plugin-guide/container-walkthrough.md) | The biggest worked example, a `:::conspiracy` box end to end, then the `closure` checklist every block kind fills in |
+| [`guide/plugin-guide/container-walkthrough.md`](guide/plugin-guide/container-walkthrough.md) | The biggest worked example, a `:::conspiracy` box end to end |
 | [`guide/plugin-guide/parser.md`](guide/plugin-guide/parser.md) | Openers in full: what one returns, where it sits in the order, multi-line constructs, document position |
 | [`guide/plugin-guide/editable-content.md`](guide/plugin-guide/editable-content.md) | The four ways a block hosts editable content, and the text-leaf factory in depth |
 | [`guide/plugin-guide/render-primary.md`](guide/plugin-guide/render-primary.md) | A diagram-shaped block: a rendered picture, edited through the plugin's own UI |
 | [`guide/plugin-guide/presentation-modes.md`](guide/plugin-guide/presentation-modes.md) | Rendering right in reading, preview and live modes |
-| [`guide/plugin-guide/reading-the-document.md`](guide/plugin-guide/reading-the-document.md) | A block built from the rest of the document, like a table of contents |
+| [`guide/plugin-guide/reading-the-document.md`](guide/plugin-guide/reading-the-document.md) | A block or a paint built from the rest of the document, like a table of contents |
 | [`guide/plugin-guide/inline-kinds.md`](guide/plugin-guide/inline-kinds.md) | Your own syntax inside a paragraph, rendered as a widget |
 | [`guide/plugin-guide/decorations.md`](guide/plugin-guide/decorations.md) | View-only highlights, ghost text and badges over content a plugin doesn't own |
 | [`guide/plugin-guide/commands.md`](guide/plugin-guide/commands.md) | Keyboard shortcuts, commands and right-click rows, for one block kind or the whole editor |
 | [`guide/plugin-guide/paste-transforms.md`](guide/plugin-guide/paste-transforms.md) | Rewriting pasted text before it parses |
 | [`guide/plugin-guide/menu-only-kinds.md`](guide/plugin-guide/menu-only-kinds.md) | A block that comes from a menu instead of typing, and still survives a reload |
-| [`guide/plugin-testing.md`](guide/plugin-testing.md) | Proving a plugin never eats bytes: the checks to write, and the ready-made suites the built-in blocks pass, run against yours |
+| [`guide/plugin-testing.md`](guide/plugin-testing.md) | Proving a plugin never eats bytes: `check`, the one call that holds it to the checks every built-in block passes, the command a listing runs, and the tests still yours to write |
 | [`guide/plugin-api.md`](guide/plugin-api.md) | Every `/plugin` and `/svelte` export, grouped by job; a page for Ctrl+F, not for reading |
 | [`guide/directives.md`](guide/directives.md) | The `:::name` fence: a named box in Markdown, and how a plugin claims a name |
 | [`guide/plugin-guide/parrot-frames.md`](guide/plugin-guide/parrot-frames.md) | All ten party-parrot frames, ready to paste over the quickstart's two |

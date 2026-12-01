@@ -3,9 +3,6 @@
 // container's metadata may have (any outer line but a title row's). That keeps a keystroke off
 // the container-size axis: typing into a list's first item or a directive's title parses nothing.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { parse } from '#lib/core/parser.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { ensureUnsharedPath } from '#lib/tree-operations/unshare.js';
 import { rebuildUnsharedChain } from '#lib/tree-operations/chain-rebuild.js';
@@ -15,25 +12,26 @@ import {
 	perfSnapshot,
 	resetPerfInstruments
 } from '#lib/perf/instruments.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { documentLineEnding } from '#lib/core/lines.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import {
-	chromeChild,
-	declarePluginKind,
-	OPENER_PRIORITIES,
-	parseContainerBody,
-	registerChromeLeaf,
-	serializeChildren as concatChildren,
-	setPluginMetadata,
-	trimTrailingLineEnding
-} from '#lib/plugin.js';
+import { chromeChild } from '#lib/editor-actions/plugin/chrome-leaf.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
+import { parseContainerBody } from '#lib/core/parser.js';
+import { concatChildren } from '#lib/core/serializer.js';
+import { setPluginMetadata } from '#lib/core/nodes.js';
+import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import { describeConvergence } from '#lib/testing/parse-convergence.js';
-import { testContainer } from '#lib/test/harness/test-kinds.js';
+import { testContainer, testTitleRow } from '#lib/test/harness/test-kinds.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 // ── A fence that prints its body's size on the opener line ──────────────────
 // `==[5] Title` … `==[end Title]`: a body keystroke moves only the opener, and the size in
@@ -50,8 +48,7 @@ function registerTally(name: string, titled: boolean): void {
 		const body = concatChildren(titled ? children.slice(1) : children);
 		node.raw = `==[${body.length}]${title}\n${body}==[end${title}]\n`;
 	};
-	const chrome = titled ? declarePluginKind(`${name}-title`) : undefined;
-	if (chrome) registerChromeLeaf(chrome);
+	const chrome = titled ? testTitleRow(`${name}-title`) : undefined;
 	const group = chrome
 		? { rebuildRaw: rebuild, reservedChrome: { kind: chrome } }
 		: { rebuildRaw: rebuild };
@@ -98,7 +95,7 @@ function typeInto(source: string, leafPath: number[], count: number): void {
 		text += 'x';
 		const chain = ensureUnsharedPath(doc, leafPath, sharing);
 		chain[chain.length - 1].raw = `${text}\n`;
-		rebuildUnsharedChain(doc, chain, sharing, null, defaultGrammarView);
+		rebuildUnsharedChain(doc, chain, sharing, null, fixtureGrammar);
 	}
 }
 
@@ -110,7 +107,7 @@ function typeInPlace(source: string, index: number, raws: string[]): Document {
 	for (const raw of raws) {
 		const owner = deps.doc.children[0];
 		const body = { children: owner.children!, owner, lineEnding: documentLineEnding(deps.doc) };
-		const write = legalizeWrite(body, index, raw, 'authored', defaultGrammarView);
+		const write = legalizeWrite(body, index, raw, 'authored', fixtureGrammar);
 		expect(typing.typeLeaf(docPathFrom([0, index]), write, 0).wrote).toBe(true);
 	}
 	return deps.doc;
@@ -123,7 +120,7 @@ const growing = (base: string, count: number): string[] =>
 const reparses = () => perfSnapshot().containerKindReparses;
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin()]);
+	useFixturePlugins([admonitions]);
 	registerTally('tally', false);
 	registerTally('titled-tally', true);
 });
@@ -202,7 +199,7 @@ describe('container kind re-derivation gate', () => {
 		const doc = typeInPlace(source, index, [raw]);
 
 		expect(reparses()).toBe(1);
-		expect(describeConvergence(doc)).toBeNull();
+		expect(describeConvergence(doc, fixtureGrammar)).toBeNull();
 	});
 
 	// Only the keystroke that closes the marker changes the answer. The trailing `x` keeps one
@@ -215,10 +212,10 @@ describe('container kind re-derivation gate', () => {
 			text += char;
 			const chain = ensureUnsharedPath(doc, [0, 0], sharing);
 			chain[chain.length - 1].raw = `${text}\n`;
-			rebuildUnsharedChain(doc, chain, sharing, null, defaultGrammarView);
+			rebuildUnsharedChain(doc, chain, sharing, null, fixtureGrammar);
 		}
 
-		expect(doc.children[0].kind).toBe('githubAlert');
+		expect(doc.children[0].kind).toBe('admonitions/alert');
 		expect(reparses()).toBe(1);
 	});
 });

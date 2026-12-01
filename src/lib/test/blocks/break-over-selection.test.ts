@@ -127,7 +127,7 @@ describe('EditorInstance.runCommand over a selection in one block', () => {
 		const editor = mountEditor({ source });
 		selectRange(surfaceAt(editor, [0]), start, start + 2);
 
-		editor.instance.runCommand(id);
+		editor.instance.run(id);
 		await settleEditor();
 
 		expect(editor.source()).toBe(written);

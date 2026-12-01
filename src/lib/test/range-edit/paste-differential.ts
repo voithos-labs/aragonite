@@ -259,7 +259,7 @@ export async function diffCase(input: PasteCase): Promise<PasteRow> {
 }
 
 const heldOf = (editor: Editor) =>
-	JSON.stringify([editor.instance.getSelection(), editor.instance.__test.getGapCaret()]);
+	JSON.stringify([editor.instance.__test.getPathSelection(), editor.instance.__test.getGapCaret()]);
 
 /** Whether the core's caret, put down by the byte splice's landing in a fresh editor over today's
  *  bytes, is where today's paste left its caret. */
@@ -274,7 +274,8 @@ async function landsSame(row: PasteRow): Promise<boolean> {
 		if (!landing) return false;
 		// A gap caret is held, not put down by any call a test has: compare what would be held.
 		if ('gapCaret' in landing) return JSON.stringify([null, landing.gapCaret]) === today.held;
-		if ('anchor' in landing) await fresh.instance.setSelection(landing).catch(() => false);
+		if ('anchor' in landing)
+			await fresh.instance.__test.setPathSelection(landing).catch(() => false);
 		else if (!('gapCaret' in landing)) {
 			const target = caretTargetFor(fresh.instance.__test.getDocument(), landing);
 			if (target)
@@ -323,10 +324,10 @@ async function placeByBlock(editor: Editor, via: EditorSelection): Promise<boole
 	editor.instance.__test.getBlockComponent(via.anchor.path)?.focus(via.anchor.offset);
 	await editor.settle();
 	if (via.anchor.offset !== via.focus.offset || !pathsEqual(via.anchor.path, via.focus.path)) {
-		await editor.instance.setSelection(via).catch(() => false);
+		await editor.instance.__test.setPathSelection(via).catch(() => false);
 		await editor.settle();
 	}
-	return JSON.stringify(editor.instance.getSelection()) === JSON.stringify(via);
+	return JSON.stringify(editor.instance.__test.getPathSelection()) === JSON.stringify(via);
 }
 
 async function todayAnswer(editor: Editor, input: PasteCase, row: PasteRow): Promise<Answer> {

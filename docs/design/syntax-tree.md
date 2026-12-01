@@ -106,12 +106,12 @@ The fields, by category:
 | `markerWidths` | lists | How many items open with a marker of each width, which sizes the list's marker column without reading every item. Derived; the parse fills it and the list's rebuild keeps it. |
 | `ownerEpoch` | every node | Whether an undo snapshot still shares this node, so a write copies it first. See `commit-and-undo.md` § Undo / redo. |
 
-`innerPrefix` is the one field you won't see on a built-in. With the bundled admonitions plugin installed:
+`innerPrefix` is the one field you won't see on a built-in. A `:::note` box, read with the grammar of an editor listing the bundled admonitions plugin:
 
 ```ts
-parse(':::note My title\n\nbody\n:::\n').children[0];
+parse(':::note My title\n\nbody\n:::\n', { grammar }).children[0];
 // {
-//   kind: 'admonition', raw: ':::note My title\n\nbody\n:::\n', innerPrefix: '\n',
+//   kind: 'admonitions/admonition', raw: ':::note My title\n\nbody\n:::\n', innerPrefix: '\n',
 //   children: [
 //     { kind: 'directiveOpenerLine', leadingTrivia: '', raw: ':::note My title\n' },
 //     { kind: 'paragraph', leadingTrivia: '', raw: 'body\n' }
@@ -396,7 +396,7 @@ The last one falls out of the design rather than being a preference: the blank-l
 
 ## 6. Extending the tree
 
-The tree itself doesn't care about kind strings: the parser, the serializer, and the node model treat a kind registered this morning like a built-in. A new block kind is one registration, `registerBlockKind`: its descriptor, its view and, when a line opens it, its opener. The built-ins register on the first read of the grammar, so a `parse` finds them whichever module a host imported first. `docs/design/plugin-contract.md` specifies the API, and `docs/contributing/adding-a-block.md` walks the steps. That's the whole section; the detail lives there.
+The tree itself doesn't care about kind strings: the parser, the serializer, and the node model treat a kind registered this morning like a built-in. A new block kind brings its descriptor, its view and, when a line opens it, its opener, in one place: a built-in's registration (`registerBuiltinBlockKind`), or a plugin's maker call, which derives all three from the type's spec. The built-ins register on the first read of the grammar, so a `parse` finds them whichever module a host imported first. `docs/design/plugin-contract.md` specifies the API, and `docs/contributing/adding-a-block.md` walks the steps. That's the whole section; the detail lives there.
 
 ## Appendix: the architecture that was rejected
 

@@ -5,7 +5,6 @@
 // so a range read wrong for all of them passed.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { EditorSelection } from '#lib/selection/primitives.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -30,7 +29,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -74,7 +72,7 @@ const SHAPES: Record<string, Shape> = {
 		range: { anchor: at([0, 1, 0], 1), focus: at([0, 2], 0) },
 		left: [
 			[
-				'admonition',
+				'admonitions/admonition',
 				[
 					['directiveOpenerLine', ':::note'],
 					['paragraph', 'para']
@@ -101,9 +99,9 @@ const SHAPES: Record<string, Shape> = {
 		left: [
 			['paragraph', 'a'],
 			[
-				'details',
+				'details/details',
 				[
-					['details-summary', ''],
+					['details/details.title', ''],
 					['thematicBreak', '---'],
 					['paragraph', 'body']
 				]

@@ -4,7 +4,8 @@
 		resolveBlockSurface,
 		type AmbientPrefix,
 		type BlockComponent,
-		type HostedBlockExports
+		type HostedBlockExports,
+		type TitleRowLook
 	} from '../block-component';
 	import type { NodeView } from '../core/node-views';
 	import { useBlockDecorations } from '../decorations/use-block-decorations.svelte';
@@ -12,7 +13,7 @@
 	import DecorationOverlay from './overlays/DecorationOverlay.svelte';
 	import BlockDragHandle from './BlockDragHandle.svelte';
 	import { showsDragHandle } from './drag-handle';
-	import { defaultRegistryView } from '../schema/registry-view';
+	import { defaultGrammarView } from '../schema/editor-grammar';
 	import { blockViewEntry } from './block-view-entry';
 	import { RAW_TEXT_VIEW } from './blocks/text/text-block-view';
 	import { isGridDescriptor } from '../schema/block-kind-descriptor';
@@ -38,6 +39,7 @@
 		id,
 		parentPath = [],
 		ambientPrefix = '',
+		titleRow = undefined,
 		slots,
 		reorderable = false
 	}: {
@@ -46,6 +48,7 @@
 		id: string;
 		parentPath?: number[];
 		ambientPrefix?: AmbientPrefix;
+		titleRow?: TitleRowLook;
 		slots?: RefSlots<BlockComponent>;
 		reorderable?: boolean;
 	} = $props();
@@ -56,8 +59,8 @@
 	if (services?.stamps) stampBlockContexts(services);
 	const editorEvents = services?.events;
 	const engine = services?.decorations;
-	// A bare mount reads the global registry view.
-	const registryView = services?.registryView ?? defaultRegistryView;
+	// A bare mount reads every installed plugin's grammar.
+	const grammar = services?.grammar ?? defaultGrammarView;
 	const editorDoc = getContext<EditorDoc | undefined>(EDITOR_DOC_KEY);
 	const getDoc = editorDoc?.doc;
 	// Stable object, so a plain read rather than a getter.
@@ -69,7 +72,7 @@
 	const isReading = $derived(editorDoc?.reading.mode() === 'reading');
 	// A bare mount has no editor reading: every installed plugin's syntax, no link definitions.
 	const inlineReading = editorDoc?.reading ?? {
-		grammar: registryView.grammar,
+		grammar,
 		resolver: undefined,
 		resolverSignature: ''
 	};
@@ -80,7 +83,7 @@
 
 	let myPath = $derived([...parentPath, index]);
 
-	let descriptor = $derived(registryView.descriptor(node.kind));
+	let descriptor = $derived(grammar.descriptor(node.kind));
 	let isContainer = $derived(descriptor.isContainer);
 	// Decided once for both overlays: a container with children (not a grid) leaves painting its
 	// rectangles to the children's own hosts.
@@ -99,7 +102,7 @@
 		isContainer && !delegatesPainting && !!ref?.measurePartialRects
 	);
 
-	let view = $derived(registryView.blockView(node.kind));
+	let view = $derived(grammar.blockView(node.kind));
 	let entry = $derived(blockViewEntry(view ?? RAW_TEXT_VIEW));
 
 	$effect(() => {
@@ -156,6 +159,7 @@
 	}
 
 	const blockDecorations = useBlockDecorations({
+		getNode: () => node,
 		getPath: () => myPath,
 		getEl: () => hostEl,
 		engine,
@@ -182,6 +186,7 @@
 			{index}
 			{myPath}
 			{ambientPrefix}
+			{titleRow}
 			document={getDoc?.()}
 			{rects}
 			bind:this={instance}
@@ -199,6 +204,7 @@
 	<!-- hostEl is null until mount; the overlay checks for a missing blockEl. -->
 	<SelectionOverlay path={myPath} blockRef={ref} blockEl={hostEl} {delegatesPainting} />
 	<DecorationOverlay
+		{node}
 		path={myPath}
 		blockRef={ref}
 		blockEl={hostEl}

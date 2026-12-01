@@ -2,7 +2,8 @@
 // Miss-analysis: the splice asks which block waits past a block's end. A keystroke needs the one
 // that waits where its own block starts, the block right above included, and nothing asked that.
 import { describe, it, expect } from 'vitest';
-import { defaultGrammarView, unfinishedReadings, waitingInto } from '#lib/schema/block-openers.js';
+import { unfinishedReadings, waitingInto } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 
 /** Each line as a block flush under the one before; a line led by `~` has a blank line above. */
 const blocks = (...lines: string[]) =>

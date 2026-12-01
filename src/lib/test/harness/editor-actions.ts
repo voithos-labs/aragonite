@@ -45,8 +45,7 @@ import type { Reading } from '#lib/schema/reading.js';
 import type { WriteMode } from '#lib/schema/block-kind-descriptor.js';
 import { withStoredCaret } from '#lib/editor-actions/stored-caret.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
-import { fixtureReading } from './fixture-grammar';
-import { parse } from '#lib/core/parser.js';
+import { fixtureReading, parseFixture as parse } from './fixture-grammar';
 import type { EditEvent, EditorEvents } from '#lib/editor-events.js';
 import { mountBlockListState } from '#lib/testing/headless-block-list.svelte.js';
 import type { BlockListState } from '#lib/block-lists/block-list-state.svelte.js';
@@ -406,6 +405,15 @@ export function writeBytes(
 	});
 }
 
+/** `input` as the harness's document: a string read with the grammar of the reading the harness
+ *  is handed, as that editor would read it. */
+function harnessDocument(
+	input: string | CstNode[] | Document,
+	reading?: Reading
+): CstNode[] | Document {
+	return typeof input === 'string' ? parse(input, { grammar: reading?.grammar }) : input;
+}
+
 /** The published headless deps with spied collaborators and a content-version counter. */
 export function makeEditorActionsDeps(
 	source: string | CstNode[] | Document,
@@ -413,8 +421,10 @@ export function makeEditorActionsDeps(
 ): EditorActionsHarness {
 	let contentVersion = 0;
 	const replaced: ReplacedBlocks[] = [];
-	const headless = createHeadlessActions(source, {
+	const reading = options.reading ?? fixtureReading();
+	const headless = createHeadlessActions(harnessDocument(source, reading), {
 		...options,
+		reading,
 		spy: spyEvery,
 		bumpContentVersion: () => {
 			contentVersion++;
@@ -461,8 +471,7 @@ export function makeTopHarness(
 	input: string | CstNode[] | Document,
 	options: Parameters<typeof makeEditorActionsDeps>[1] = {}
 ): TopHarness {
-	const source = typeof input === 'string' ? parse(input) : input;
-	const harness = makeEditorActionsDeps(source, options);
+	const harness = makeEditorActionsDeps(input, options);
 	const controller = createUndoController(harness.deps);
 	const actions = createBlockEditActions(harness.deps, controller);
 	const edits: EditEvent[] = [];
@@ -581,14 +590,14 @@ export function makeNestedHarness(
 	input: string | CstNode[] | Document,
 	opts: NestedHarnessOptions = {}
 ): NestedHarness {
-	const source = typeof input === 'string' ? parse(input) : input;
-	const nodes = Array.isArray(source) ? source : source.children;
-	const index = opts.index ?? nodes.length - 1;
 	// One reading for the root and the container, as the editor hands both the same one.
 	const reading =
 		opts.grammar || opts.presentationMode
 			? fixtureReading(opts.grammar ? { grammar: opts.grammar } : {}, opts.presentationMode)
 			: undefined;
+	const source = harnessDocument(input, reading);
+	const nodes = Array.isArray(source) ? source : source.children;
+	const index = opts.index ?? nodes.length - 1;
 	const { deps, events, contentVersion, landings, replaced } = makeEditorActionsDeps(
 		source,
 		reading ? { reading } : {}
@@ -651,7 +660,7 @@ export function makeContainerHarness(
 	containerPath: number[],
 	options: { reading?: Reading } = {}
 ) {
-	const harness = makeEditorActionsDeps(parse(source), options);
+	const harness = makeEditorActionsDeps(source, options);
 	const controller = createUndoController(harness.deps);
 	const focus = makeStubFocus();
 	const { bundle, state, getNode } = containerBundleOver(

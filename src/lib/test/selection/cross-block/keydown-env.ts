@@ -18,11 +18,13 @@ import {
 	type KeybindingOverride
 } from '#lib/schema/keybinding-overrides.js';
 import type { Document } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { makeEditorActionsDeps } from '../../harness/editor-actions';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
-import { fixtureReading } from '../../harness/fixture-grammar';
+import {
+	fixtureReading,
+	fixtureActivation,
+	parseFixture as parse
+} from '../../harness/fixture-grammar';
 import { commandContextWith } from '../../harness/command-context';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { rangeHolder } from '#lib/selection/held-selection.js';
@@ -83,7 +85,9 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 		getDoc: () => harness.deps.doc,
 		controller,
 		reading,
-		getContentVersion: harness.contentVersion
+		getContentVersion: harness.contentVersion,
+		// The environment drives keys; `run` over a range is the mounted editor's.
+		afterRemoval: { canRun: () => false, run: () => false }
 	});
 
 	const onCommandError = vi.fn();
@@ -115,7 +119,7 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 			crossBlockCommands,
 			onCommandError
 		}),
-		activePlugins: everyInstalledPlugin,
+		activePlugins: fixtureActivation,
 		bytes: freshBytes(() => harness.deps.doc),
 		kindCue: { afterTypedWrite: async () => {} }
 	} as unknown as CrossBlockDispatchContext;

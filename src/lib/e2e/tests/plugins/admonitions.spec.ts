@@ -80,9 +80,9 @@ test.describe('plugin admonitions', () => {
 
 		await editor.bridge.waitForSourceContains(':::important Pro tip');
 		await editor.bridge.waitForSourceNotContains(':::tip');
-		// Exactly one write of the opener line per keypress: no split, no metadata op.
+		// Exactly one write per keypress, the box's data written as one block: no split, no second op.
 		const ops = await page.evaluate(() => (window as any).__test.stopEditOpCapture());
-		expect(ops).toEqual(['updateContent']);
+		expect(ops).toEqual(['replaceBlock']);
 		expect(await roundTripStable(page)).toBe(true);
 
 		await editor.undo();
@@ -94,14 +94,14 @@ test.describe('plugin admonitions', () => {
 		page
 	}) => {
 		const convert = page.getByTestId('convert-alerts');
-		// Precondition: a native alert exists (a `githubAlert`, not a plain blockquote) → enabled.
+		// Precondition: a native alert exists (an `admonitions/alert`, not a plain blockquote) → enabled.
 		await expect(convert).toBeEnabled();
-		expect((await readDoc(page)).kinds[5]).toBe('githubAlert');
+		expect((await readDoc(page)).kinds[5]).toBe('admonitions/alert');
 
 		await convert.click();
 
 		await editor.bridge.waitForSourceContains(':::caution\nStill a blockquote alert.\n:::');
-		expect((await readDoc(page)).kinds[5]).toBe('admonition');
+		expect((await readDoc(page)).kinds[5]).toBe('admonitions/admonition');
 		await expect(page.locator(".admonition[data-alert-source='directive']")).toHaveCount(4);
 		await expect(page.locator(".admonition[data-alert-source='github']")).toHaveCount(0);
 

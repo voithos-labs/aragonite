@@ -78,11 +78,11 @@ describe('text typed over a range ending at a picture’s edge', () => {
 		for (const route of ROUTES) {
 			it(`by ${route}, ${name}, replaces the range`, async () => {
 				const editor = mountEditor({ source });
-				await editor.instance.setSelection({ anchor: from, focus: to });
+				await editor.instance.__test.setPathSelection({ anchor: from, focus: to });
 				await editor.settle();
 				await insertBy(route, surfaceAt(editor, to.path), 'Z');
 				expect(editor.source()).toBe(left);
-				const after = editor.instance.getSelection();
+				const after = editor.instance.__test.getPathSelection();
 				expect(after?.anchor).toEqual(after?.focus);
 			});
 		}

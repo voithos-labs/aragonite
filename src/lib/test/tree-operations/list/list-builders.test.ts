@@ -6,6 +6,7 @@ import {
 } from '#lib/tree-operations/list/list-builders.js';
 import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 import type { CstNode } from '#lib/core/nodes.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 
 describe('list-builders', () => {
 	it('buildListItemWithContent inherits template metadata + sets marker raw via rebuild', () => {
@@ -31,7 +32,7 @@ describe('list-builders', () => {
 				fixtureGrammar
 			)
 		];
-		const half = assembleListHalf(tplList, items, { start: 5, step: 1 });
+		const half = assembleListHalf(tplList, items, { start: 5, step: 1 }, defaultGrammarView);
 		expect(half.children![0].metadata).toMatchObject({ marker: '5. ' });
 		expect(half.children![1].metadata).toMatchObject({ marker: '6. ' });
 	});
@@ -50,7 +51,7 @@ describe('list-builders', () => {
 				fixtureGrammar
 			)
 		];
-		const half = assembleListHalf(tplList, items, { start: 7, step: 1 });
+		const half = assembleListHalf(tplList, items, { start: 7, step: 1 }, defaultGrammarView);
 		expect(half.children![0].metadata).toMatchObject({ marker: '- ' });
 		expect(half.children![1].metadata).toMatchObject({ marker: '- ' });
 	});

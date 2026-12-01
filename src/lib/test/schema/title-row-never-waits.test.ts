@@ -3,11 +3,8 @@
 // Miss-analysis: no reader of a wait was asked about a container's own children, so a `:::` opener
 // row answered "waiting" above every block in its body and hid the opener typed under it.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
 import {
 	closedWaitsOf,
-	defaultGrammarView,
 	unfinishedReadings,
 	waitingAboveClosedBy,
 	waitingAboveThrough,
@@ -25,13 +22,16 @@ import {
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 const ROW = DIRECTIVE_OPENER_LINE as AnyBlockKind;
 const block = (raw: string, kind: AnyBlockKind = 'paragraph') => ({ raw, leadingTrivia: '', kind });
-const readings = () => unfinishedReadings(defaultGrammarView);
-const admonitions = admonitionsPlugin();
+const readings = () => unfinishedReadings(fixtureGrammar);
 
-beforeEach(() => installPlugins([admonitions]));
+beforeEach(() => {
+	useFixturePlugins([admonitions]);
+});
 
 describe('the readers of a wait pass over a title row', () => {
 	it('a typed closer finishes the opener under the row, not the row', () => {
@@ -73,12 +73,14 @@ async function typeIn(source: string, path: number[], offset: number, keys: stri
 		await editor.settle();
 	}
 	const instance = editor.instance as unknown as {
-		getSelection(): { focus: unknown } | null;
-		__test: { getDocument(): Parameters<typeof describeConvergence>[0] };
+		__test: {
+			getPathSelection(): { focus: unknown } | null;
+			getDocument(): Parameters<typeof describeConvergence>[0];
+		};
 	};
 	return {
 		source: editor.source(),
-		focus: instance.getSelection()?.focus,
+		focus: instance.__test.getPathSelection()?.focus,
 		diverged: describeConvergence(instance.__test.getDocument()),
 		warns: takeDevWarns().map((warn) => warn.tag)
 	};

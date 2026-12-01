@@ -7,12 +7,15 @@ import {
 	mountEditor,
 	destroyMountedEditors
 } from '#lib/test/harness/mount-editor.svelte.js';
-import type { DecorationSource, MarkDecoration } from '#lib/decorations/types.js';
+import { definePlugin } from '#lib/plugin.js';
 import type { DecorationEngine } from '#lib/decorations/decoration-state.svelte.js';
 import { settleEditor } from '#lib/test/harness/settle.js';
+import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
+import type { DocumentView } from '#lib/core/node-views.js';
 
 interface SwapSeam {
 	getDecorationEngine(): DecorationEngine;
+	getDocument(): DocumentView;
 	getContentVersion(): number;
 }
 
@@ -21,56 +24,43 @@ afterEach(destroyMountedEditors);
 
 const mountSource = (source: string) => mountEditor<SwapSeam>({ source });
 
-/** Marks the document's last block, a path only the document it ran against has. */
-function tailSource(seen: { blocks: number; epoch: number }[]): DecorationSource {
-	return {
-		name: 'tail',
-		provide: (doc, ctx): MarkDecoration[] => {
-			seen.push({ blocks: doc.children.length, epoch: ctx.editEpoch });
-			return [{ type: 'mark', path: [doc.children.length - 1], start: 0, end: 1, class: 'x' }];
-		}
-	};
+/** Marks each block's first byte, and keeps the text of each block it was asked about. */
+function firstBytes(asked: string[]) {
+	return definePlugin({
+		name: 'first-byte',
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			paint: (block) => (
+				asked.push(block.text),
+				[{ type: 'mark', from: block.from, to: block.from + 1, class: 'x' }]
+			)
+		})
+	});
 }
 
-describe('a `source` prop swap signals the decorations subsystem', () => {
-	it('re-provides every registered source against the new document', async () => {
-		const { instance: editor, props } = mountSource('one\n\ntwo\n\nthree\n');
-		const seen: { blocks: number; epoch: number }[] = [];
-		editor.getDecorations().addSource(tailSource(seen));
-		expect(seen).toEqual([{ blocks: 3, epoch: 0 }]);
+describe("a `source` prop swap repaints a plugin's paint", () => {
+	// The paint, not the call count: a block held under its path could keep a stale mark.
+	it('asks for the new blocks, leaving nothing at a path the new document lacks', async () => {
+		const asked: string[] = [];
+		const { instance: editor, props } = mountEditor<SwapSeam>({
+			source: 'one\n\ntwo\n\nthree\n',
+			plugins: [firstBytes(asked)]
+		});
+		await settleEditor();
+		const marksAt = (path: number[]) => {
+			const node = blockNodeAt(editor.__test.getDocument(), path);
+			return node ? editor.__test.getDecorationEngine().paintOf(node, path).marks : [];
+		};
+		expect(marksAt([2])).toHaveLength(1);
 
+		asked.length = 0;
 		props.source = 'only\n';
 		await settleEditor();
 
-		expect(seen.at(-1)).toEqual({ blocks: 1, epoch: 1 });
-	});
-
-	// The buckets, not the counter: `runSource` skips the reassignment when a source was empty
-	// and stays empty, so asserting on the counter alone would pass over a stale bucket.
-	it('replaces the published buckets, leaving nothing at a path the new document lacks', async () => {
-		const { instance: editor, props } = mountSource('one\n\ntwo\n\nthree\n');
-		editor.getDecorations().addSource(tailSource([]));
-		const engine = editor.__test.getDecorationEngine();
-		expect(engine.marksForPath([2])).toHaveLength(1);
-
-		props.source = 'only\n';
-		await settleEditor();
-
-		expect(engine.marksForPath([0])).toHaveLength(1);
-		expect(engine.marksForPath([2])).toHaveLength(0);
-	});
-
-	// The perf contract: a document swap with nothing registered does no decoration work.
-	it('skips the run entirely when no source is registered', async () => {
-		const { instance: editor, props } = mountSource('one\n\ntwo\n');
-		props.source = 'only\n';
-		await settleEditor();
-		expect(editor.__test.getDecorationEngine().sourceCount).toBe(0);
-
-		// A source registered after the swap still runs against the new document.
-		const seen: { blocks: number; epoch: number }[] = [];
-		editor.getDecorations().addSource(tailSource(seen));
-		expect(seen).toEqual([{ blocks: 1, epoch: 0 }]);
+		expect(asked).toEqual(['only\n']);
+		expect(marksAt([0])).toHaveLength(1);
+		expect(marksAt([2])).toHaveLength(0);
 	});
 });
 

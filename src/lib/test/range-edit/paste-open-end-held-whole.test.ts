@@ -8,7 +8,6 @@
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { pointAtByte } from '#lib/selection/range-bytes.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -26,7 +25,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -44,7 +42,9 @@ async function pasted(marked: string, clip: string) {
 	await pasteGesture(editor, { 'text/plain': clip }, 'key');
 	await editor.settle();
 	const after = editor.source();
-	expect(describeConvergence(editor.instance.__test.getDocument())).toBeNull();
+	expect(
+		describeConvergence(editor.instance.__test.getDocument(), editor.instance.__test.getGrammar())
+	).toBeNull();
 	await pressHardwareKey(document.activeElement as HTMLElement, { key: 'Z' });
 	await editor.settle();
 	expect(takeDevWarns().map((w) => w.tag)).toEqual([]);

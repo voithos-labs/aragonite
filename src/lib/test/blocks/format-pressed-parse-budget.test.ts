@@ -62,7 +62,7 @@ describe('the pressed read over one prose block', () => {
 		expect(plain.pressed).toEqual([]);
 		expect(plain.parses).toBe(1);
 
-		expect(mounted.instance.runCommand(TOOLBAR_COMMANDS.toggleStrong)).toBe(true);
+		expect(mounted.instance.run(TOOLBAR_COMMANDS.toggleStrong)).toBe(true);
 		await mounted.settle();
 		expect(mounted.source()).toBe('**alpha** beta gamma\n');
 

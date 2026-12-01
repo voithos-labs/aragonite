@@ -9,7 +9,6 @@ import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { pointAtByte } from '#lib/selection/range-bytes.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -27,7 +26,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -46,7 +44,9 @@ async function typedAfter(marked: string, mode: PresentationMode, clip: string, 
 		await editor.settle();
 	}
 	expect(takeDevWarns().map((w) => w.tag)).toEqual([]);
-	expect(describeConvergence(editor.instance.__test.getDocument())).toBeNull();
+	expect(
+		describeConvergence(editor.instance.__test.getDocument(), editor.instance.__test.getGrammar())
+	).toBeNull();
 	return editor.source();
 }
 

@@ -157,15 +157,15 @@ Outside prose, Shift+Enter is a code block's newline with no indent (`code.softB
 
 Over a selection inside one block, Enter and Shift+Enter take the selection out first, the way Backspace would, then break the line where it started, as one undo entry. It never leaves the block: the "Enter on an empty line" exits and the Enter completions (`structural-edits.md` § Structural operations) answer to the block as it was when you pressed the key, so a line the removal just emptied doesn't count.
 
-The command dispatch asks the block's `afterSelectionRemoved` to take the selection out before it runs any command in `src/lib/schema/commands.ts` :: `AFTER_SELECTION_REMOVAL_COMMAND_IDS`, then tells the command a removal came first, so the exits stand down. A block can decline the removal (a code block does, for a range that only covers fence lines the mode hides), and then the command doesn't run at all. Same goes for a removal whose bytes don't land. A plugin command opts in with `overSelection` and reads `ctx.afterRemoval`. A line break that comes in as input rather than as a command (a soft keyboard's `insertLineBreak`, an editable leaf's own Enter) asks for the same removal itself.
+The command dispatch asks the block's `afterSelectionRemoved` to take the selection out before it runs any command in `src/lib/schema/commands.ts` :: `AFTER_SELECTION_REMOVAL_COMMAND_IDS`, then tells the command a removal came first, so the exits stand down. A block can decline the removal (a code block does, for a range that only covers fence lines the mode hides), and then the command doesn't run at all. Same goes for a removal whose bytes don't land. A plugin command opts in with `overRange: 'afterRemoval'`, and reads `afterRemoval` in its fourth argument. A line break that comes in as input rather than as a command (a soft keyboard's `insertLineBreak`, an editable leaf's own Enter) asks for the same removal itself.
 
 ### Three block surfaces
 
 A block picks its own editing surface, and three exist:
 
 - **`TextEditableBlock`.** The built-in contenteditable prose surface: paragraphs, headings, setext headings, and the raw-editable fallback. Parameterized by CSS class.
-- **`createEditableLeaf`.** The plugin-facing text-leaf factory, with the same native caret, IME, undo, clipboard and cross-block-selection behavior as the built-in. Two modes: `plain` (always editable, commits per keystroke) and `render-primary` (a rendered view that reveals its source on entry and commits once on blur). A `singleLine` leaf spends Enter on a block split rather than a literal newline.
-- **`createContainerBlock`.** The plugin-facing container factory: a nested `BlockList` with its own scoped contexts, wired exactly as `BlockquoteBlock` wires it. The built-in list, list item, table and table row share its children's actions directly (`src/lib/editor-actions/nested/container-actions.ts` :: `createContainerActions`).
+- **`createEditableLeaf`.** The internal text-leaf factory a block type's text is drawn with, with the same native caret, IME, undo, clipboard and cross-block-selection behavior as the built-in. Two modes: `plain` (always editable, commits per keystroke) and `render-primary` (a rendered view that reveals its source on entry and commits once on blur). A `singleLine` leaf spends Enter on a block split rather than a literal newline.
+- **`createContainerBlock`.** The internal container factory: a nested `BlockList` with its own scoped contexts, wired exactly as `BlockquoteBlock` wires it. The built-in list, list item, table and table row share its children's actions directly (`src/lib/editor-actions/nested/container-actions.ts` :: `createContainerActions`).
 
 Beyond those, a block may render anything (a grid of cells, a static focusable element, an opaque diagram). It only has to conform to the block interface below, and not every block needs contenteditable. Images aren't a block kind at all: they render inline, as atomic widgets inside prose blocks (§ Atomic inline widgets).
 
@@ -192,7 +192,7 @@ The caret surface reads as three layers, and a new gesture composes them rather 
 
 [`caret-placement.md`](caret-placement.md) walks one click through all three layers, and then through what the caret does on the next keystroke, one file per stage.
 
-A block publishes the shape one of four ways, and `BlockHost` resolves them all at the single point it stores a ref (`resolveBlockSurface`): a hand-built leaf as its own instance exports, a plugin leaf built on `createEditableLeaf` under one `blockApi` export, a container under one `containerApi` export, and a block drawn by `defineBlockView` through its host's `viewRef`. The two factories hand their surface over as one object because Svelte 5 instance exports can't be spread. `svelteBlockView` types the first three shapes as a union, so a block publishing none of them doesn't compile. A DOM view reaches BlockHost as one more component, `DomBlockHost`, which `blockViewEntry` picks from the view's form, so BlockHost holds no branch for it. The host builds the leaf or container surface the view asked for and publishes that. A view drawn whole publishes the members it hands `ctx.block.publish`, out of the ones `MEMBER_SOURCES` lets a view supply.
+A block publishes the shape one of four ways, and `BlockHost` resolves them all at the single point it stores a ref (`resolveBlockSurface`): a hand-built leaf as its own instance exports, a leaf built on `createEditableLeaf` under one `blockApi` export, a container under one `containerApi` export, and a block drawn by a block type's `draw` through its host's `viewRef`. The two factories hand their surface over as one object because Svelte 5 instance exports can't be spread. The internal `svelteBlockView` types the first three shapes as a union, so a built-in publishing none of them doesn't compile. A drawing reaches BlockHost as one more component (`DrawnBlock`), which the view carries and `blockViewEntry` hands over, so BlockHost holds no branch for it and a page with no drawn block never loads the host. The draw host builds the text leaf, box or container a block type's `edit` names, and publishes that.
 
 ## Schema
 
@@ -205,7 +205,7 @@ How it sits in the import graph:
 
 ### The block-kind descriptor
 
-Each kind registers once. A plugin kind goes through `registerBlockKind`, which takes its `view` in the same call. A built-in goes through `registerBuiltinBlockKind` in `src/lib/schema/built-in-descriptors.ts` and gets its view later. Here's a built-in leaf, trimmed to the fields this doc talks about:
+Each built-in kind registers once, through `registerBuiltinBlockKind` in `src/lib/schema/built-in-descriptors.ts`, and gets its view later; the generic directive kinds register with their view through `registerKindWithView`. A plugin's block type registers nothing: its maker derives the descriptor, the openers and the view and hangs them on the type, and each editor reads them while it runs the plugin (`plugin-contract.md` § Block types). Here's a built-in leaf, trimmed to the fields this doc talks about:
 
 ```ts
 registerBuiltinBlockKind('thematicBreak', {
@@ -216,7 +216,7 @@ registerBuiltinBlockKind('thematicBreak', {
 	supportsInline: false,
 	blockFocus: 'whole-block',
 	gapEdges: 'before'
-	// closure, conformanceFixture, ...: plugin-contract.md § The descriptor field reference
+	// samples, label, ...: plugin-contract.md § The descriptor field reference
 });
 ```
 
@@ -233,9 +233,7 @@ registerBuiltinBlockKind('blockquote', {
 	supportsInline: false,
 	gapEdges: 'none',
 	container: {
-		contract: 'strip',
-		rebuildRaw: rebuildBlockquoteRaw,
-		lines: { marker: 'every-line', lazy: true },
+		lines: QUOTE_LINES,
 		merges: {},
 		unwrapRole: { firstChildBackspace: 'lift-first-child-drop-opener', middleChildBackspace: 'default-merge' },
 		contentStartSpace: 'complete-marker',
@@ -246,7 +244,7 @@ registerBuiltinBlockKind('blockquote', {
 
 Every field, and what leaving it out means, is in `plugin-contract.md` § The descriptor field reference. One pair is worth knowing here. `rawWrite` is a kind's rule for its own bytes, and `bodyWrite` is a container's rule for a child's. Every content write runs the block's rule, then its container's (`tree-operations/content-write.ts :: legalizeWrite`), and hands the caller a caret that's already been moved to match, so no block has to map a caret by hand.
 
-The group is why an illegal leaf/container mix is a compile error rather than a runtime surprise: `contract` and `rebuildRaw` are required together inside it, and `isContainer` is derived from the group's presence, never declared.
+The group is why an illegal leaf/container mix is a compile error rather than a runtime surprise: it holds either the container's `lines`, which the editor writes its bytes from, or a `contract` and the `rebuildRaw` that goes with it, and `isContainer` is derived from the group's presence, never declared.
 
 ### Commands and keybindings
 
@@ -257,15 +255,15 @@ A focused leaf resolves a chord through the consumer's overrides first, then thr
 1. an override on the kind (the `keybindings` prop, scoped by `kind`), then an override on the global table,
 2. the kind's own keymap,
 3. the editor-global keymap,
-4. the plugin-global tier, where a plugin's `registerGlobalCommand` binds its chord.
+4. the plugin-global tier, where a plugin value's `command` binds its chord.
 
 Override source beats specificity, so a consumer disabling a chord globally suppresses one a kind defines; and a plugin's global chord never beats a built-in one, on any kind. Tiers 2 to 4 skip a caret key of the platform (an arrow, a word key, Home, End and their Mac spellings, `schema/keybindings.ts` :: `isMotionChord`), so only a consumer's override can take one from the caret.
 
-The resolved id is then spent on three tiers in order: the global table; a registered `(kind, id)` block command (created by the one authorized registration, where a duplicate throws), which runs its own registered handler; and the built-in vocabulary on the focused component's `runCommand`. The two reorder ids skip that last step: `block.moveUp` and `block.moveDown` move whichever block reports its path, through the editor's reorder action (once the block has written any source it's showing), so every block (a plugin container too) moves on whatever chord the keymap binds to the two ids. A container's chords resolve kind-only, from the block they're pressed in (`editor-actions/container-chords.ts`), so they never double-fire a leaf's global command, and `runCommand` reads the caret live rather than an offset captured at keydown.
+The resolved id is then spent on three tiers in order: a command the target block's type places (`schema/block-commands.ts` :: `placedAt`), which runs its plugin's handler on that block; the global table; and the built-in vocabulary on the focused component's `runCommand`. The two reorder ids skip that last step: `block.moveUp` and `block.moveDown` move whichever block reports its path, through the editor's reorder action (once the block has written any source it's showing), so every block (a plugin container too) moves on whatever chord the keymap binds to the two ids. A container's chords resolve kind-only, from the block they're pressed in (`editor-actions/container-chords.ts`), so they never double-fire a leaf's global command, and `runCommand` reads the caret live rather than an offset captured at keydown.
 
 ### The dispatch point
 
-Chord resolution and the public `EditorInstance.runCommand` entry meet at one id-keyed dispatch point (`schema/block-commands.ts`), where the rules that hold _whatever_ invoked a command live. Reading mode dead-keys the vocabulary there. A painted cross-block range gets one of three answers:
+Chord resolution and the public `run` entry meet at one id-keyed dispatch point (`schema/block-commands.ts`), where the rules that hold _whatever_ invoked a command live. Reading mode dead-keys the vocabulary there. A painted cross-block range gets one of three answers:
 
 - a command whose handler spends one block's own offsets and has no cross-block reading **declines** outright (the link editor, which writes a link into one block);
 - a format toggle routes to the **cross-block executor**, injected into the dispatch point's checks because a schema leaf may not import selection machinery;
@@ -283,42 +281,26 @@ The editor builds one command context (`schema/block-commands.ts` :: `CommandDis
 
 </details>
 
-The same dispatch point answers `EditorInstance.canRunCommand`, the read a host greys a button from, so what a button shows and what a press does can't drift apart. Its sibling `isCommandActive` answers a command's pressed paint from whoever would spend the press: the focused surface at a caret, the range's own coverage across blocks. Paint and press decide by the same guards, so the two can't drift on the three range answers either.
+The same dispatch point answers `can`, the read a host greys a button from, so what a button shows and what a press does can't drift apart. Its sibling `isCommandActive` answers a command's pressed paint from whoever would spend the press: the focused surface at a caret, the range's own coverage across blocks. Paint and press decide by the same guards, so the two can't drift on the three range answers either.
 
 ### The other registries
 
-- **Block openers.** Not a registry of their own: an opener is the part of the parser that recognizes the syntax a block starts with, and a kind the block parser dispatches carries one on its `registerBlockKind` call:
-
-  ```ts
-  registerBlockKind(kind, {
-  	// ...the descriptor fields and the view
-  	opener: {
-  		priority: OPENER_PRIORITIES.heading + 5, // lower dispatches first; ties break by kind name
-  		tryOpen(ctx) {
-  			/* claim the lines from ctx.index: return { node, consumed }, or null to decline */
-  		},
-  		interruptsParagraph: (lineText) => lineText.startsWith(':::') // or false
-  	}
-  });
-  ```
-
-  Both the parser's dispatch order and its paragraph-interrupt scan derive from the registrations (`schema/block-openers.ts`). Built-in openers live in `core/parsers/built-in-openers.ts`, ride on the built-in registrations, and register on the first read of the grammar, so a parse finds them whichever module loaded first (G4.197), and their priorities are published as one constant, `OPENER_PRIORITIES` (`schema/opener-priorities.ts`), so a plugin opener whose matcher is a superset of a built-in's prices below that built-in's entry, and one that only slots between built-ins prices into the gap.
-
-- **Enter completion.** The opener's sibling, for kinds whose grammar spans adjacent lines and so can't be typed into existence. A registered completer reads one typed line and answers the lines completing it plus where the caret lands; `structural-edits.md` § Structural operations shows the call.
-- **Views.** Not a registry of their own: what draws a kind rides on its `registerBlockKind` call, and `BlockHost` reads it through the editor's activation (`schema/block-kind-descriptor.ts` :: `blockViewFor`). Built-ins register without one, since `schema/` can't import a component, and get theirs from `components/built-in-blocks.ts`, which every editor calls when it's created; only the first call does anything.
+- **Block openers.** Not a registry of their own: an opener is the part of the parser that recognizes the syntax a block starts with, and it rides on a built-in's registration or on a maker's block type. Both the parser's dispatch order and its paragraph-interrupt scan derive from them (`schema/block-openers.ts`), and each editor keeps only the ones its own plugin list turns on (`schema/editor-grammar.ts`). Built-in openers live in `core/parsers/built-in-openers.ts`, ride on the built-in registrations, and register on the first read of the grammar, so a parse finds them whichever module loaded first (G4.197). Their priorities are one constant, `OPENER_PRIORITIES` (`schema/opener-priorities.ts`); a maker turns a type's `before` into a priority below the built-ins it names, so a plugin never picks a number.
+- **Enter completion.** For kinds whose grammar spans adjacent lines and so can't be typed into existence: a block type's `complete`, then the table's own completer, reads one typed line and answers the lines completing it plus where the caret lands (`schema/block-completions.ts`); `structural-edits.md` § Structural operations shows the call.
+- **Views.** Not a registry of their own: what draws a built-in or a directive kind rides on its registration, and a plugin's on its block type; `BlockHost` reads either through the editor's activation (`schema/block-kind-descriptor.ts` :: `blockViewFor`). Built-ins register without one, since `schema/` can't import a component, and get theirs from `components/built-in-blocks.ts`, which every editor calls when it's created; only the first call does anything.
 
 Two more things live in `schema/` that read like registries but aren't: the merge rules (eligibility predicates for Backspace-merge, plus the walker that finds the deepest mergeable leaf, `structural-edits.md` § Merge eligibility) and the container raw rebuild (per-kind rebuild plus ancestry dispatch, so an edit deep in a nesting chain re-emits every enclosing container's `raw`, `structural-edits.md` § The container `raw` contract). Both are functions over descriptor fields (`mergeRole`, `container.rebuildRaw`).
 
 Registries are code, not state: register once, throw on duplicate, no unregister (the `customElements` model), in production and under test.
 
 ```ts
-registerBlockKind('paragraph', {
+registerBuiltinBlockKind('paragraph', {
 	/* again */
 });
-// throws: registerBlockKind: "paragraph" is already registered. Kinds are register-once ...
+// throws: "paragraph" is already registered
 ```
 
-Strict on purpose, because a registry you can quietly overwrite is a registry two plugins can fight over. Under a dev server the editor re-registering one of its own entries replaces it with a note instead (`schema/register-once.ts`), so a re-evaluated editor module survives hot reload rather than 500-ing every route. A plugin never gets that: it registers only inside its setup, which runs once per process (G1.104), and a duplicate from it throws, a built-in's key included.
+Strict on purpose, because a registry you can quietly overwrite is a registry two plugins can fight over. Under a dev server the editor re-registering one of its own entries replaces it with a note instead (`schema/register-once.ts`), so a re-evaluated editor module survives hot reload rather than 500-ing every route. A plugin never reaches a registry at all: each editor reads its block types from the plugin list.
 
 ## CST ↔ DOM synchronization
 
@@ -332,7 +314,7 @@ The common case (no kind change) needs no DOM patching, since the browser's upda
 
 Not every typed letter gets read back, though. The browser types it when the caret sits in a text node, which is nearly always. Anywhere else (beside a widget with no text node to type into, or when the engine aims the letter somewhere other than the caret) the block takes it at `beforeinput` and writes it at its own caret, by key or soft keyboard alike (`components/blocks/editable/typed-insert.ts`).
 
-When the edited text re-parses to **several** blocks (a hard-break line followed by an interrupter, an early fence close), the block structurally replaces itself with all of them: the first keeps the slot's identity, the rest splice in as siblings, and the caret follows the edit position into whichever block it lands in. Every input crosses this one point, and it's what keeps the live tree from cramming multi-block text into one node's `raw`. Before that split, a construct the write itself left **open** is closed, so the blocks below stand instead of being absorbed. A typed unterminated fence is one. A lone `$$` is the other kind: it reads as a paragraph until a line further down closes it, so it only gets a closer when there is such a line below (usually the next math block's own first line). The closing line comes from the opener's `readingNotFinal.closer`. A container's opener closes the same way: `:::n` above a `:::tip` writes `:::n` and `:::` under it at the first letter, and the rest of the name lands on the opener line, which is the container's first row and holds the caret. Typing isn't the only way an opener gets onto a line, so the rule lives below every write route (`tree-operations/written-openers.ts`): a paste, a drop, Enter, a merge, a range delete, find and replace, a move and a draft's commit all close one the same way. An opener you type on a line of its own gets its own closer, except a line an on-type completer takes (a typed `$$` with the caret at its end), which is written as the completion instead, since that also puts the caret in the body. An opener you type back onto its body (you put back the backtick you just deleted) doesn't: it takes the closer still sitting flush under it, and the two read as one fence again. A gesture that merely _exposes_ an already-open fence still absorbs what follows, because that's the reload's honest reading, and the settling in `structural-edits.md` § Structural operations converges to it. Breaking a code block's opener is one: its closer stays and reads on, pairing with whichever fence below a reload pairs it with.
+When the edited text re-parses to **several** blocks (a hard-break line followed by an interrupter, an early fence close), the block structurally replaces itself with all of them: the first keeps the slot's identity, the rest splice in as siblings, and the caret follows the edit position into whichever block it lands in. Every input crosses this one point, and it's what keeps the live tree from cramming multi-block text into one node's `raw`. Before that split, a construct the write itself left **open** is closed, so the blocks below stand instead of being absorbed. A typed unterminated fence is one. A lone `$$` is the other kind: it reads as a paragraph until a line further down closes it, so it only gets a closer when there is such a line below (usually the next math block's own first line). The closing line comes from the opener's `readingNotFinal.closer`. A container's opener closes the same way: `:::n` above a `:::tip` writes `:::n` and `:::` under it at the first letter, and the rest of the name lands on the opener line, which is the container's first row and holds the caret. Typing isn't the only way an opener gets onto a line, so the rule lives below every write route (`tree-operations/written-openers.ts`): a paste, a drop, Enter, a merge, a range delete, find and replace, a move and a draft's commit all close one the same way. An opener you type on a line of its own gets its own closer, except a line an on-type completer takes (a typed `$$` with the caret at its end), which is written as the completion instead, since that also puts the caret in the body. An opener you type back onto its body (you put back the backtick you just deleted) doesn't: it takes the closer still sitting flush under it, and the two read as one fence again. An opener you put back by its marker alone (a colon retyped, a stray letter taken out of the colons, a fence shortened) takes the closing line it lost wherever it stands below, as long as that line reads as paragraph text there, a lazy line of a quote or an item included; a block's own closing line is never taken. A gesture that merely _exposes_ an already-open fence still absorbs what follows, because that's the reload's honest reading, and the settling in `structural-edits.md` § Structural operations converges to it. Breaking a code block's opener is one: its closer stays and reads on, pairing with whichever fence below a reload pairs it with.
 
 ### Intercepted operations
 
@@ -350,7 +332,7 @@ One thing the editor deliberately doesn't own: between `compositionstart` and `c
 
 ### Atomic inline widgets
 
-Some inline nodes render as opaque widgets: `contenteditable="false"` spans with no interior the caret can enter. Images, `<br>`, inline directives, decoded HTML entities, and the bundled plugins' inline math, footnote references and emoji are the shipped set, and the inline-widget registry (`core/inline/inline-widgets.ts`) is the one place that says which inline kinds are widgets. A widget's shell carries its raw byte range on the root element rather than in `textContent`:
+Some inline nodes render as opaque widgets: `contenteditable="false"` spans with no interior the caret can enter. Images, `<br>`, inline directives, decoded HTML entities, and the bundled plugins' inline math, footnote references and emoji are the shipped set, and the inline-widget registry (`core/inline/inline-widgets.ts`) is the one place that says which of the editor's own inline kinds are widgets; a plugin's widget is an `inline()` construct with a `widget` arm, read from that editor's inline table. A widget's shell carries its raw byte range on the root element rather than in `textContent`:
 
 ```html
 <span data-inline-widget="" data-source-start="4" data-source-end="20" contenteditable="false">…</span>
@@ -380,7 +362,7 @@ The editor moves the caret for every horizontal caret key itself, since the engi
 - A clipboard splice and every branch of the block's command dispatch close the reveal first, so they act on the rendered block. That's what keeps Enter meaning "split" inside a revealed source (the command dispatch closes the reveal, then splits at the caret) rather than the reveal claiming the key and costing the user the press.
 - The reveal claims exactly one key of its own, Escape, which closes it and keeps what was typed (Ctrl+Z is the undo). A table cell carries one carve-out at its own keydown: a cell's Enter is a row hop rather than a split, so inside a revealed source it only closes the source and the caret stays in the cell.
 
-To add a widget kind, register it in the inline-widget registry so recognition stays in one place, then give it a `view` that draws into the span the editor makes for it (`inline-parsing.md` § Widget render paths).
+To add a widget kind to the editor itself, register it in the inline-widget registry (`registerCoreInlineWidget`) so recognition stays in one place, then give it a `view` that draws into the span the editor makes for it (`inline-parsing.md` § Widget render paths).
 
 ### Browser engines
 
@@ -446,8 +428,6 @@ Three rules govern how tree state crosses into Svelte's reactivity. The types wo
    }
    ```
 
-   Don't confuse it with the decoration engine's `editEpoch`, which follows it one `tick()` later. The version is the reactive read a `$derived` subscribes to; the epoch is the plain number a decoration source's `provide` receives.
-
 3. **The render path computes inline content locally and reads no cache.** There's no `inlineContent` node field: prose blocks compute the inline tree from `node.raw` on each render, so a render effect's reactive read set is `node.raw` plus its closure inputs, nothing more. Non-render consumers (event handlers, exported methods, click-snap) read inline content through an accessor backed by an external, non-reactive WeakMap.
 
 ## Serialization
@@ -464,7 +444,7 @@ export function serialize(document) {
 
 It never descends into a container, and it doesn't have to, because a container's `raw` already holds its entire subtree's source (`structural-edits.md` § The container `raw` contract). Parsing a strip container is strip-and-recurse (strip the prefix, parse the inner content into children, keep the original un-stripped lines as `raw`; a table parses its rows and cells instead), and editing inside one writes the child's `raw` and then rebuilds every enclosing container's `raw` on the way out.
 
-**`getSource()` serializes once per edit.** The text is cached on the content version (§ Reactive state plumbing), so two reads with no edit between them get the same string back. A dev build serializes again the first time `getSource()` reuses a version's text and complains if the two differ, since a writer that forgot to bump the version would otherwise have the editor report text it no longer holds. The cache is one more copy of the text per editor (a 10 MB note keeps about 20 MB more, JS strings being UTF-16). A copy, cut or delete over a range makes a second copy, kept only until the next write.
+**The document's text serializes once per edit.** The text is cached on the content version (§ Reactive state plumbing), so two reads with no edit between them get the same string back. A dev build serializes again the first time a read reuses a version's text and complains if the two differ, since a writer that forgot to bump the version would otherwise have the editor report text it no longer holds. The cache is one more copy of the text per editor (a 10 MB note keeps about 20 MB more, JS strings being UTF-16). A copy, cut or delete over a range makes a second copy, kept only until the next write.
 
 That cached text is also what a `source` prop write gets compared with. The write replaces the document only when it differs from what the editor holds right now, never from the prop's previous value. So a host that keeps `source` in step from `edit` hands the editor its own text and nothing happens (undo survives), and a write back to the text the editor mounted with, after the user typed, still loads. Every prop the editor re-applies follows the same rule: it's a change only against the editor's own state.
 
@@ -488,7 +468,7 @@ The built-in kinds and what the editor does with each. A kind with no dedicated 
 | `paragraph` | The primary text block. Contenteditable, inline-parsed. |
 | `heading` | Styled ATX heading. Contenteditable, inline-parsed. A closing `#` run is drawn as a marker after the text. Where the markers hide, an edit that takes the hidden `# ` takes the run too; where they show, the run stays unless the selection covered it. |
 | `setextHeading` | Identical to `heading` for editing purposes. Not normalized to ATX: that would rewrite bytes the user typed. A title any edit leaves blank loses its underline, which would otherwise read as a block of its own. |
-| `fencedCode` | Live syntax-highlighted code surface. Dimmed fence and info-string markers, editable wherever the mode paints them and out of reach where it hides them. Participates in sticky-column traversal. |
+| `fencedCode` | Code surface, highlighted where a listed plugin highlights its language. Dimmed fence and info-string markers, editable wherever the mode paints them and out of reach where it hides them. Participates in sticky-column traversal. |
 | `thematicBreak` | Non-editable, focusable, reorderable. The one built-in on the whole-block focus model (`structural-edits.md` § Whole-block focus). |
 | `indentedCode` | Raw-editable. Not mergeable. |
 | `htmlBlock` | Raw-editable. Not mergeable. |
@@ -499,7 +479,7 @@ The built-in kinds and what the editor does with each. A kind with no dedicated 
 | `list` / `listItem` | Containers (strip). The list renders items; each item renders its own `BlockList`. |
 | `unrecognized` | Raw-editable, self-merging. **Reserved: no parser path emits it today**; `paragraph` is the total fallback. [`syntax-tree.md`](syntax-tree.md) says why the kind is kept anyway. |
 
-Plugin kinds sit alongside these in the same registries, keyed by their own strings.
+A plugin's block types sit alongside these, in the page table each editor reads while it runs the plugin, keyed by their qualified names.
 
 ## Extension points
 

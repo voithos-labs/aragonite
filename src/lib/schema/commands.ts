@@ -8,25 +8,24 @@ import type { AnyBlockKind } from '../core/nodes';
 import type { AnyCommandId } from './command-id';
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 import { enrollTestReset } from './registry-reset';
-import { createPluginRegistry } from './plugin-registry';
 import {
 	getAllRegisteredKinds,
 	onBlockKindChange,
 	tryGetBlockKindDescriptor
 } from './block-kind-descriptor';
-import { eventToChord, isMotionChord, registeredChord, type KeyBinding } from './keybindings';
+import { eventToChord, isMotionChord, type ChordKeys, type KeyBinding } from './keybindings';
 import {
 	lookupOverride,
 	overrideDecision,
 	type KeybindingOverrideMap
 } from './keybinding-overrides';
-// Type-only imports, so this file has no runtime dependency on plugin-install or block-commands.
-import { registerAsCore, type EditorContext } from './plugin-install';
+// Type-only imports, so this file has no runtime dependency on block-commands.
 import type { PluginActivation } from './plugin-activation';
 import type { CommandDispatchContext, CommandErrorSink, CommandGates } from './block-commands';
 import type { MarkActivation } from '../decorations/mark-activation';
 import { isReadingMode, type PresentationMode } from '../presentation-mode';
 
+// Built-in ids keep their dots: hosts already bind them, and a plugin's id always has a slash.
 export const GLOBAL_COMMAND_IDS = [
 	'history.undo',
 	'history.redo',
@@ -162,11 +161,8 @@ export const TOOLBAR_COMMANDS = {
 /** Minimal context a global command needs; HistoryActions is structurally compatible. */
 export interface GlobalCommandContext {
 	history: { requestUndo(): void | Promise<void>; requestRedo(): void | Promise<void> };
-	/** Per-instance context lookup, threaded from the dispatching editor; it resolves nothing
-	 *  for a plugin installed in the process that this editor did not activate. */
-	pluginEditor?: (pluginName: string) => EditorContext | undefined;
 	/** The plugins the dispatching editor activated, so a plugin's global chord (registered
-	 *  process-wide) fires only where its plugin is active; `everyInstalledPlugin` with no editor. */
+	 *  process-wide) fires only where its plugin is active; `noPlugins` with no editor. */
 	activation: PluginActivation;
 	/** The effective presentation mode, read live; the reading-mode check reads this, not the
 	 *  plugin lookup. */
@@ -183,7 +179,7 @@ export type GlobalCommandRun = (ctx: GlobalCommandContext) => boolean;
 /** A global command's handler, and what `canRunCommand` asks it; without `canRun` it can always run. */
 interface RegisteredGlobalCommand {
 	run: GlobalCommandRun;
-	canRun?: (gates: CommandGates) => boolean;
+	canRun?: (gates: CommandGates, arg: unknown) => boolean;
 }
 
 const BUILTIN_COMMAND_IDS = new Set<string>([...GLOBAL_COMMAND_IDS, ...BLOCK_COMMAND_IDS]);
@@ -193,64 +189,39 @@ export function isBuiltinCommandId(id: string): boolean {
 	return BUILTIN_COMMAND_IDS.has(id);
 }
 
-const globalCommands = createPluginRegistry<AnyCommandId, RegisteredGlobalCommand>({
-	label: 'registerCommand',
-	isBuiltin: isBuiltinCommandId
-});
-
-export function registerCommand(
-	id: AnyCommandId,
-	run: GlobalCommandRun,
-	canRun?: RegisteredGlobalCommand['canRun']
-): void {
-	globalCommands.register(
-		id,
-		{ run, canRun },
-		`registerCommand: "${id}" is already registered. Commands are register-once.`
-	);
-}
-
-/** The command's handler where `activation` resolves the plugin that registered it. */
+/** The command's handler: a built-in, or a plugin's where `activation` runs that plugin. */
 export function getCommand(
 	id: AnyCommandId,
 	activation: PluginActivation
 ): GlobalCommandRun | undefined {
-	return globalCommands.get(id, activation)?.run;
+	return globalCommandFor(id, activation)?.run;
 }
 
-/** Whether the command `activation` resolves can run now, by its own check. */
+/** Whether the command `activation` resolves can run now, with this argument, by its own check. */
 export function canRunGlobalCommand(
 	id: AnyCommandId,
 	activation: PluginActivation,
-	gates: CommandGates
+	gates: CommandGates,
+	arg?: unknown
 ): boolean {
-	return globalCommands.get(id, activation)?.canRun?.(gates) ?? true;
+	return globalCommandFor(id, activation)?.canRun?.(gates, arg) ?? true;
 }
 
-/** Whether any plugin or built-in registered the id, whatever the activation. */
-export function isCommandRegistered(id: AnyCommandId): boolean {
-	return globalCommands.has(id);
-}
-
-/** The plugin whose setup registered a global command, read at dispatch like a block command's. */
-export function globalCommandOwner(id: AnyCommandId): string | null {
-	return globalCommands.ownerOf(id);
-}
-
-/** Runs a plugin's command handler, global or block, and reports a throw as the plugin's that
- *  registered it; a contained throw still counts as handled, so the key goes no further. */
-export function runPluginCommand(
-	owner: string | null,
-	failure: { command: AnyCommandId; kind?: AnyBlockKind },
-	onCommandError: CommandErrorSink,
-	run: () => boolean
-): boolean {
-	try {
-		return run();
-	} catch (error) {
-		onCommandError({ ...failure, plugin: owner ?? undefined, error });
-		return true;
-	}
+// The one lookup behind both: the built-ins, then the commands the editor's plugin values contribute.
+function globalCommandFor(
+	id: AnyCommandId,
+	activation: PluginActivation
+): RegisteredGlobalCommand | undefined {
+	const found = BUILTIN_GLOBAL_COMMANDS.get(id);
+	if (found) return found;
+	const contributions = activation.contributions;
+	const entry = contributions?.command(id);
+	return (
+		entry && {
+			run: (ctx) => contributions!.run(entry, ctx.arg),
+			canRun: (_gates, arg) => contributions!.can(entry, arg)
+		}
+	);
 }
 
 /** Which dispatch path found the command dead. Half the memo key below: a no-op on one path must
@@ -296,31 +267,30 @@ function __resetCommandWarningsForTests(): void {
 }
 enrollTestReset(__resetCommandWarningsForTests);
 
-// The editor's own, so they belong to no plugin and a dev server's re-evaluation replaces them.
-registerAsCore(() => {
+const BUILTIN_GLOBAL_COMMANDS = new Map<string, RegisteredGlobalCommand>([
 	// Taken even with nothing to undo, so the chord never falls through to the browser's own undo.
-	registerCommand(
+	[
 		'history.undo',
-		(ctx) => {
-			void ctx.history.requestUndo();
-			return true;
-		},
-		(gates) => gates.undoStack.canUndo
-	);
-	registerCommand(
+		{
+			run: (ctx) => (void ctx.history.requestUndo(), true),
+			canRun: (gates) => gates.undoStack.canUndo
+		}
+	],
+	[
 		'history.redo',
-		(ctx) => {
-			void ctx.history.requestRedo();
-			return true;
-		},
-		(gates) => gates.undoStack.canRedo
-	);
-	registerCommand(
+		{
+			run: (ctx) => (void ctx.history.requestRedo(), true),
+			canRun: (gates) => gates.undoStack.canRedo
+		}
+	],
+	[
 		'decorations.activateAtCaret',
-		(ctx) => ctx.markActivation.activate(),
-		(gates) => gates.markActivation.canActivate()
-	);
-});
+		{
+			run: (ctx) => ctx.markActivation.activate(),
+			canRun: (gates) => gates.markActivation.canActivate()
+		}
+	]
+]);
 
 export const GLOBAL_KEYMAP: KeyBinding[] = [
 	{ chord: 'Mod+Z', command: 'history.undo' },
@@ -328,15 +298,9 @@ export const GLOBAL_KEYMAP: KeyBinding[] = [
 	{ chord: 'Mod+Shift+Z', command: 'history.redo' }
 ];
 
-// ── Plugin-global chords ─────────────────────────────────────────────────
-// A plugin's global command may bind a chord here. It resolves last, after every override and
-// built-in table, and built-in chords cannot be taken (register-once, throw on collision).
-
-// Keyed by the normalized chord, so a chord binds at most one command.
-const pluginGlobalKeymap = createPluginRegistry<string, KeyBinding>({
-	label: 'registerPluginGlobalBinding',
-	isBuiltin: () => false
-});
+// ── Plugin chords ─────────────────────────────────────────────────────────
+// A plugin value's command may bind a chord. It resolves last, after every override and built-in
+// table; a chord the editor takes leaves the plugin out at install.
 
 // Chords the editor UI intercepts outside the command resolvers (the search bar's
 // document-level listener): a plugin binding one would fire twice on a single keypress.
@@ -355,58 +319,26 @@ export function reservedUiChords(): readonly string[] {
 	return [...RESERVED_UI_CHORDS];
 }
 
-/** The chord's normal form, or a throw when it can't be bound. */
-export function assertPluginGlobalChordAvailable(rawChord: string): string {
-	// Thrown before the id is created (`global-commands.ts`), so a rejected registration leaves
-	// no orphaned command.
-	const chord = registeredChord(rawChord, 'registerGlobalCommand');
-	if (isReservedUiChord(chord)) {
-		throw new Error(
-			`plugin global chord "${rawChord}" is reserved by the editor UI (search): pick another chord`
-		);
-	}
-	// Activation-blind: registration is process-global register-once, so a chord no editor
-	// has activated yet, or a failed plugin's, still collides.
-	const collision =
-		findByChord(GLOBAL_KEYMAP, chord) ?? pluginGlobalKeymap.getIgnoringActivation(chord);
-	if (collision) {
-		throw new Error(
-			`plugin global chord "${rawChord}" is already bound to "${collision.command}": global chords are register-once`
-		);
-	}
-	return chord;
-}
-
-export function registerPluginGlobalBinding(binding: KeyBinding): void {
-	const chord = assertPluginGlobalChordAvailable(binding.chord);
-	if (isMotionChord(chord)) {
-		devWarn(
-			'keybindings',
-			`plugin global chord "${binding.chord}" moves the caret on this platform, so it never fires`
-		);
-	}
-	pluginGlobalKeymap.register(chord, { ...binding, chord });
-}
-
 export function pluginGlobalBinding(
 	chord: string,
 	activation: PluginActivation
 ): KeyBinding | null {
-	return pluginGlobalKeymap.get(chord, activation) ?? null;
+	const entry = activation.contributions?.atChord(chord);
+	return entry ? { chord, command: entry.id as AnyCommandId } : null;
 }
 
-/** Every plugin-global binding `activation` resolves, each with the plugin that installed it. */
+/** Every plugin chord `activation` resolves, each with the plugin whose command binds it. */
 export function pluginGlobalBindings(
 	activation: PluginActivation
 ): readonly (KeyBinding & { plugin: string | null })[] {
-	return pluginGlobalKeymap
-		.entries(activation)
-		.map(([chord, binding]) => ({ ...binding, plugin: pluginGlobalKeymap.ownerOf(chord) }));
+	return (activation.contributions?.commands ?? []).flatMap(({ chord, id, plugin }) =>
+		chord ? [{ chord, command: id as AnyCommandId, plugin }] : []
+	);
 }
 
 /** The chords of {@link pluginGlobalBindings}, normalized. */
 export function pluginGlobalChords(activation: PluginActivation): readonly string[] {
-	return pluginGlobalKeymap.entries(activation).map(([chord]) => chord);
+	return pluginGlobalBindings(activation).map((binding) => binding.chord);
 }
 
 /** First binding in `bindings` for `chord`; every stored chord is normalized already. */
@@ -423,8 +355,14 @@ const WHOLE_BLOCK_KEYMAP: readonly KeyBinding[] = [
 
 /** The bindings a kind resolves: its declared keymap, plus the whole-block defaults above. */
 export function kindKeymap(kind: AnyBlockKind): readonly KeyBinding[] {
+	return keymapKeeping(kind, () => true);
+}
+
+/** A kind's keymap built from the declared bindings `keeps` admits, so a whole-block default a
+ *  left-out binding shadowed comes back. */
+function keymapKeeping(kind: AnyBlockKind, keeps: (binding: KeyBinding) => boolean) {
 	const descriptor = tryGetBlockKindDescriptor(kind);
-	const declared = descriptor?.keymap ?? [];
+	const declared = (descriptor?.keymap ?? []).filter(keeps);
 	if (descriptor?.blockFocus !== 'whole-block') return declared;
 	const bound = new Set(declared.map((binding) => binding.chord));
 	return [...declared, ...WHOLE_BLOCK_KEYMAP.filter((binding) => !bound.has(binding.chord))];
@@ -504,12 +442,27 @@ export function resolveBinding(
 	return builtinKindBinding(chord, kind) ?? builtinGlobalBinding(chord, activation);
 }
 
+/** What `chord` binds at `kind` with `command` left out: what the key does once that command
+ *  refused it, as if no keymap bound the key to it. */
+export function bindingBeneath(
+	chord: string,
+	kind: AnyBlockKind,
+	command: AnyCommandId,
+	activation: PluginActivation
+): KeyBinding | null {
+	if (isMotionChord(chord)) return null;
+	const left = keymapKeeping(kind, (binding) => binding.command !== command);
+	const own = left.find((binding) => binding.chord === chord);
+	const beneath = own ?? builtinGlobalBinding(chord, activation);
+	return beneath?.command === command ? null : beneath;
+}
+
 /**
  * The command a keypress names at `kind`, overrides included, without running it; a keypress
  * with no block under it (a null kind) resolves at global scope.
  */
 export function commandForKey(
-	e: KeyboardEvent,
+	e: ChordKeys,
 	kind: AnyBlockKind | null,
 	ctx: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>
 ): AnyCommandId | null {
@@ -586,9 +539,7 @@ export function runGlobalChordOnKind(
 	kind: AnyBlockKind,
 	context: CommandDispatchContext
 ): boolean {
-	const overrides = context.keybindingOverrides();
-	const binding = resolveBinding(chord, kind, overrides, context.activation);
-	return runClaimedGlobalChord(binding, chord, context, true);
+	return runClaimedGlobalChord(kindGlobalBinding(chord, kind, context), chord, context, true);
 }
 
 /** Whether `runGlobalChord` takes `chord` here, without running it. */
@@ -606,8 +557,19 @@ export function takesGlobalChordOnKind(
 	kind: AnyBlockKind,
 	context: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>
 ): boolean {
+	return consumesGlobalChord(kindGlobalBinding(chord, kind, context), chord, context.activation);
+}
+
+/** What `chord` binds at `kind` for the global run, less a command the kind's type places: the
+ *  block's own key dispatch runs that one, where a refusal hands the key on. */
+function kindGlobalBinding(
+	chord: string,
+	kind: AnyBlockKind,
+	context: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>
+): KeyBinding | null {
 	const binding = resolveBinding(chord, kind, context.keybindingOverrides(), context.activation);
-	return consumesGlobalChord(binding, chord, context.activation);
+	const placed = binding && context.activation.contributions?.placedAt(binding.command, kind);
+	return placed ? null : binding;
 }
 
 /** A chord the built-in tables bind is consumed whatever an override resolves it to, since the

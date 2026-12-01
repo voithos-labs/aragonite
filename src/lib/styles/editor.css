@@ -62,7 +62,7 @@
 	--color-error: var(--md-color-error);
 }
 
-/* Classes applied by code-renderer.ts; an unknown one falls through to --code-tok-unknown
+/* Classes a code highlighter's tokens carry; an unknown one falls through to --code-tok-unknown
  * (inherit), so highlighting never changes the text and never forces a color. */
 :where(.editor) .code-tok-keyword {
 	color: var(--code-tok-keyword);
@@ -767,6 +767,16 @@
 	color: var(--color-ui-muted);
 }
 
+/* A plugin's own SVG markup, sized to the glyph box whatever its width and height say. */
+:where(.editor) .md-menu-svg {
+	display: inline-flex;
+}
+
+:where(.editor) .md-menu-svg > svg {
+	width: 100%;
+	height: 100%;
+}
+
 :where(.editor) .md-menu-divider {
 	height: 1px;
 	margin: 4px 6px;
@@ -789,6 +799,16 @@
 	)
 	:is(.md-marker:not([contenteditable='false']), .md-fence-line, .md-ref-label) {
 	display: none;
+}
+
+/* A drawn block's text element dims the markers the editor draws in it as a code block does. */
+:where(.editor) [data-view-text] .md-marker {
+	opacity: var(--syntax-marker-dim, 0.65);
+}
+
+:where(.editor) [data-view-text] .md-marker.md-lang {
+	color: var(--color-accent);
+	opacity: 0.7;
 }
 
 /* A focused construct of bare markers shows them, having nothing else to show, and so does a

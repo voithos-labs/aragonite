@@ -6,15 +6,14 @@ synchronously before the editor parses its seed, so the seed resolves to plugin 
 checks pin the prop's own path: they assert the tree read by path through `window.__test`, not
 visuals and not editing behavior, which belong to the per-plugin specs.
 
-Installing the same plugin twice in one process, where the second install does nothing, is
-pinned at the unit layer (`schema/plugin-install.test.ts`, plus the latex reset and reinstall
-case in `plugins/latex/block.test.ts`). A browser reload is a fresh process, so the e2e covers
+A plugin listed twice in one editor, where the first is kept, is pinned at the unit layer
+(`plugins/unit/install-plugin-list.test.ts`). A browser reload is a fresh process, so the e2e covers
 only the reload path here.
 
 ## Happy paths
 
 - the prop installs the first listed plugin before the parse: the default callout seed's first block is a `callout` container whose child 0 is its `directiveOpenerLine` row, never a `paragraph`, which is what a missing grammar gives, and never a `directiveContainer`, which is what the grammar gives when callout is not registered
-- the prop installs every listed plugin, not only the first: the admonitions seed parses an `admonition` kind into the document, which proves a plugin at the end of the array installed before the seed parsed
+- the prop installs every listed plugin, not only the first: the admonitions seed parses an `admonitions/admonition` kind into the document, which proves a plugin at the end of the array installed before the seed parsed
 
 ## Edge cases
 

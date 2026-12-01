@@ -23,13 +23,13 @@ That's six sites, five when the parser needs no opener. Apart from the component
 
 ## The descriptor's must-haves
 
-`docs/design/plugin-contract.md` § The descriptor field reference lists every field, and `docs/design/plugin-contract.md` § The matrix covers the closure cells. The plugin guide teaches the ideas behind both. What a built-in has to get right on top of that:
+`docs/design/plugin-contract.md` § The descriptor field reference lists every field, and `docs/design/plugin-contract.md` § The matrix covers the editor systems every kind is run against. The plugin guide teaches the ideas behind both. What a built-in has to get right on top of that:
 
 - **`pageRole` and `estimateHeight`.** Plugins get defaults, built-ins don't. Leave either out and a dev check trips at mount. `pageRole` is `'prose'` for text the user writes in, or `'object'` for a block picked up whole, with a handle and its own menu.
 - **`gapEdges`.** Declare only the edges your own gestures leave uncovered.
 - **Reading `BUILT_IN_OPENERS`.** Only inside the registration function. Module top level is unsafe, because the parser's modules import one another in a cycle.
 - **Opener priority.** Give the kind its own row in `src/lib/schema/opener-priorities.ts` and read it by name. Never copy a number, and never share one with another kind.
-- **An opaque container's `rebuildRaw`.** It has to be deterministic. A dev check runs it twice and compares.
+- **A container's bytes.** Give `lines`, a line shape the editor writes the bytes from (`src/lib/core/strip-lines.ts`). Only the list and the table, whose lines aren't a marker and an indent, give a `contract` and a `rebuildRaw` of their own. An opaque container's writer has to be deterministic: a dev check runs it twice and compares.
 
 ## Commands
 
@@ -39,7 +39,7 @@ That's six sites, five when the parser needs no opener. Apart from the component
 
 ## Containers
 
-Use `createContainerBlock` from `src/lib/editor-actions/plugin/container.ts`, the factory plugins use. The blockquote component is the whole example, and it's shorter than this section.
+Use `createContainerBlock` from `src/lib/editor-actions/plugin/container.ts`, the factory the built-in blockquote uses. The blockquote component is the whole example, and it's shorter than this section.
 
 Only the list and the table are wired by hand. If yours truly can't use the factory, copy one of those two and keep these rules:
 
@@ -54,9 +54,9 @@ Only the list and the table are wired by hand. If yours truly can't use the fact
 
 The order is requirements, then tests, then code. `docs/contributing/testing.md` has the mechanics.
 
-- **A conformance fixture.** Set `conformanceFixture` on the descriptor: a source snippet that parses to the kind. Without one the conformance kit skips the kind and says nothing. Leave it out only when no document produces the kind by itself (a table cell, say), and say so in review.
+- **A sample.** Set `samples` on the descriptor: source snippets that each open with the kind. Without one the conformance kit skips the kind and says nothing. With one, every cell the descriptor makes apply runs, and no field opts a kind out. Leave it out only when no document produces the kind by itself (a table cell, say), and say so in review.
 - **A conformance profile, for a container.** Add it to `src/lib/test/invariants/builtin-container-profiles.ts`. A cell that doesn't apply is declared as such, with a reason. It's never just left out.
 
 ## A code-block language
 
-Not a kind, but people look here. It's one import and one `registerBuiltinLanguage` call in `src/lib/components/blocks/code/code-bootstrap.ts`. Use that built-in form, since it survives the test reset. A host's own languages go through the public `registerLanguage`.
+Not a kind, but people look here. The core has no languages: highlighting comes from a plugin's `code` highlighter, and the first-party one is `packages/highlight`. Its default languages and their spellings are one list (`packages/highlight/src/renderer/default-languages.ts`), a spelling highlight.js doesn't know carrying its reason beside it; every other highlight.js grammar is the opt-in's (`packages/highlight/src/renderer/all-languages.ts`).

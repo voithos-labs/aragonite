@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '../../core/parser';
 import type { CstNode } from '../../core/nodes';
 import { trimTrailingLineEnding } from '../../core/lines';
 import { rowContentRange } from '../../schema/reserved-chrome';
 import { registerChromePluginsForTests } from './chrome-plugins';
 import type { SelectionPoint } from '../../selection/primitives';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { fixtureReading, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { copiedText } from '#lib/test/harness/copied-text.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 // Source mode, where a copied range carries its bytes as they stand.
 const SOURCE_READING = fixtureReading({}, 'source');
@@ -30,7 +30,7 @@ describe('cross-block copy starting in reserved chrome', () => {
 		const text = copiedText(doc, point([0, 0], 13), point([0, 2], 3), SOURCE_READING);
 
 		const reparsed = parse(text);
-		expect(reparsed.children.map((c) => c.kind)).toEqual(['callout']);
+		expect(reparsed.children.map((c) => c.kind)).toEqual(['callout/callout']);
 		expect(bodies(reparsed.children[0])).toEqual(['Body1', 'Bod']);
 	});
 
@@ -54,9 +54,17 @@ describe('cross-block copy starting in reserved chrome', () => {
 		expect(outer.children!.map((c) => c.kind)).toEqual([
 			'directiveOpenerLine',
 			'paragraph',
-			'callout'
+			'callout/callout'
 		]);
 		expect(title(outer.children![2])).toBe('Inn');
 		expect(bodies(outer.children![2])).toEqual([]);
 	});
+});
+
+// The suite's rows read the plugins it lists; a list lost on the way would leave them green.
+it('reads with the plugins it lists', () => {
+	registerChromePluginsForTests();
+	expect(
+		parseFixture('<details>\n<summary>S</summary>\n\nx\n\n</details>\n').children[0].kind
+	).toBe('details/details');
 });

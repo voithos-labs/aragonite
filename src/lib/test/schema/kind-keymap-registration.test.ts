@@ -2,25 +2,25 @@
 // `Ctrl+B` never collapses to a bare `B` that fires on each plain keypress.
 // Miss-analysis: no test registered a malformed chord and read the stored keymap.
 import { describe, it, expect } from 'vitest';
-import { augmentBlockKind } from '#lib/plugin.js';
+import { augmentBuiltin } from '#lib/schema/block-kind-descriptor.js';
 import { resolveBinding } from '#lib/schema/commands.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { testLeaf } from '../harness/test-kinds';
 
 const MALFORMED = ['Ctrl+B', 'Mod+', 'Cmd+Shift+K'];
 
 describe('a malformed kind keymap chord', () => {
-	it.each(MALFORMED)('%s throws at registerBlockKind', (chord) => {
+	it.each(MALFORMED)('%s throws at registerKindWithView', (chord) => {
 		expect(() =>
 			testLeaf('spec-malformed-chord', { keymap: [{ chord, command: 'format.toggleStrong' }] })
 		).toThrow(/malformed/);
 	});
 
-	it.each(MALFORMED)('%s throws at augmentBlockKind', (chord) => {
+	it.each(MALFORMED)('%s throws at augmentBuiltin', (chord) => {
 		const kind = testLeaf('spec-augmented-chord');
 
 		expect(() =>
-			augmentBlockKind(kind, { keymap: [{ chord, command: 'format.toggleStrong' }] })
+			augmentBuiltin(kind, { keymap: [{ chord, command: 'format.toggleStrong' }] })
 		).toThrow(/malformed/);
 	});
 
@@ -36,9 +36,9 @@ describe('a malformed kind keymap chord', () => {
 		const keymap = [{ chord: 'Shift+Mod+b', command: 'format.toggleStrong' as const }];
 		const kind =
 			entry === 'register' ? testLeaf('spec-order', { keymap }) : testLeaf('spec-order-aug');
-		if (entry === 'augment') augmentBlockKind(kind, { keymap });
+		if (entry === 'augment') augmentBuiltin(kind, { keymap });
 
-		expect(resolveBinding('Mod+Shift+B', kind, undefined, everyInstalledPlugin)?.command).toBe(
+		expect(resolveBinding('Mod+Shift+B', kind, undefined, noPlugins)?.command).toBe(
 			'format.toggleStrong'
 		);
 	});

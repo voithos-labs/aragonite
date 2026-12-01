@@ -10,10 +10,10 @@ import {
 	selectWholeDocument
 } from '../../selection/keyboard-extend';
 import { createSelectionState } from '../../selection/selection-state.svelte';
-import { parse } from '../../core/parser';
 import { registerChromePluginsForTests } from './chrome-plugins';
 import { el, extendCtx, stateAt } from './extend-walk-env';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 const CLOSED = '<details>\n<summary>Sum</summary>\n\nHidden\n\n</details>\n';
 const OPEN_AROUND_CLOSED =
@@ -57,7 +57,7 @@ describe('extension past a closed details', () => {
 
 	it('a closed details nested last in an open one stops on the inner title row', () => {
 		const doc = parse(OPEN_AROUND_CLOSED + '\nBelow\n');
-		expect(doc.children[0].children?.[2]?.kind).toBe('details');
+		expect(doc.children[0].children?.[2]?.kind).toBe('details/details');
 		const s = stateAt(doc, [1]);
 		expect(extendFocusToPreviousBlock(extendCtx(s, doc), el(), [1], 'start')).toBe(true);
 		expect(s.focus).toEqual({ path: [0, 2, 0], offset: 0 });

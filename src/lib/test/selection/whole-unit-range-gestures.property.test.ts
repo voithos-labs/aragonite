@@ -3,23 +3,29 @@
 // put the gesture's bytes in the block's position and leave both neighbours alone, for every kind a
 // drag can take whole (tables are addressed in cells instead) and both line endings.
 // Miss-analysis: `cross-block-typed-char.test.ts` drove text ranges only, never a block that goes.
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import fc from 'fast-check';
-import { isBlankParagraph, parse } from '#lib/core/parser.js';
+import { isBlankParagraph } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { describeConvergence } from '#lib/testing/parse-convergence.js';
-import { MATH_BLOCK, registerMathBlock } from '#packages/latex/src/latex-kind.js';
 import { crossBlockClipboardArm } from '#lib/selection/cross-block/clipboard.js';
 import { runClipboardCut } from '#lib/components/blocks/editable/clipboard-step.js';
 import { makeEnv, makeHandlers, makeBeforeInputEvent } from './cross-block/typed-char-env';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
-import { testView } from '#lib/test/harness/test-view.js';
+import {
+	useFixturePlugins,
+	fixtureGrammar,
+	parseFixture as parse
+} from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
+import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
 
 const PARAMS = { numRuns: 60, seed: freshOrFixedSeed(515151) } as const;
 
 beforeEach(() => {
-	registerMathBlock(testView());
+	useFixturePlugins([latex]);
 });
 
 // One block of each kind, between two paragraphs whose survival is half the property.
@@ -74,7 +80,7 @@ async function applyGesture(
 	if (gesture === 'printable') {
 		await handlers.handleBeforeInput(makeBeforeInputEvent(TYPED));
 	} else if (gesture === 'paste') {
-		await handlers.pasteOverRange({ text: PASTED, plain: false });
+		await pasteHeld(handlers, { text: PASTED, plain: false, asksRewrites: 'blocks' });
 	} else {
 		const event = {
 			preventDefault: () => {},
@@ -116,7 +122,10 @@ describe('a whole-unit range takes typing, paste and cut', () => {
 					expect(contentOf(doc.children ?? []), `${label}: wrong blocks`).toEqual(
 						expectedContent(gesture)
 					);
-					expect(describeConvergence(doc as never), `${label}: reload diverges`).toBeNull();
+					expect(
+						describeConvergence(doc as never, fixtureGrammar),
+						`${label}: reload diverges`
+					).toBeNull();
 
 					const out = serialize(doc as never);
 					const bare = shape.eol === '\r\n' ? /(^|[^\r])\n/.test(out) : /\r/.test(out);

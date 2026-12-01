@@ -5,6 +5,7 @@
 // as a refused write does. The outer write lands whole. A text read in there still serializes.
 // Miss-analysis: the only rows that nested a write asserted the inner one landed, and none ran an
 // outer write alone beside it, so nobody saw the outer write's publish erase the inner one's bytes.
+import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { configureEditorEnv, resetEditorEnv } from '@voithos-labs/aragonite/dev-checks';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
@@ -17,7 +18,7 @@ import type { KeptStarts } from '#lib/editor-actions/commit/kept-starts.js';
 import type { HistoryActions } from '#lib/action-contracts.js';
 import type { Draft } from '#lib/schema/drafts.js';
 import type { EditorError } from '#lib/editor-events.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { serialize } from '#lib/core/serializer.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
@@ -108,8 +109,9 @@ async function doors(onSelectionChange?: () => void): Promise<Doors> {
 	const swap = createDocumentSwap({
 		grammar: defaultGrammarView,
 		currentSource: () => serialize(h.deps.doc),
+		doc: () => h.deps.doc,
 		stamps: h.deps.stamps,
-		drafts: { closeAll() {} },
+		drafts: { closeAll() {}, watching: () => false, record() {} },
 		markHover: { end() {} },
 		flushDebouncedCheckpoint: () => h.controller.flushDebouncedCheckpoint(),
 		noteTreeSwap() {},
@@ -175,7 +177,8 @@ const OUTERS: { name: string; run(d: Doors): Promise<unknown> }[] = [
 			})
 	},
 	{ name: 'an undo', run: async (d) => d.history.requestUndo() },
-	{ name: 'a `source` swap', run: async (d) => d.swap.swapTo('swapped\n\nin\n') }
+	{ name: 'a `source` swap', run: async (d) => d.swap.swapTo('swapped\n\nin\n') },
+	{ name: 'a re-read under a changed plugin list', run: async (d) => d.swap.reparse() }
 ];
 
 /** Each write entry, aimed at the second block, and what production answers when it is refused.
@@ -224,12 +227,17 @@ const INNERS: { name: string; start(d: Doors): unknown; refused: unknown; undoGa
 		{
 			name: "a draft's commit",
 			start: (d) => d.draft().replace({ from: 6, to: 9 }, 'ONE').commit(),
-			refused: { ok: false, reason: 'illegal', message: 'it was committed inside another write' }
+			refused: { ok: false, reason: 'busy', message: 'it was committed inside another write' }
 		},
 		{ name: 'a range gesture', start: (d) => d.h.controller.admitsGesture(null), refused: false },
 		{ name: 'an undo', start: (d) => d.history.requestUndo(), refused: undefined },
 		{ name: 'a redo', start: (d) => d.history.requestRedo(), refused: undefined },
-		{ name: 'a `source` swap', start: (d) => d.swap.swapTo('other\n'), refused: undefined }
+		{ name: 'a `source` swap', start: (d) => d.swap.swapTo('other\n'), refused: undefined },
+		{
+			name: 'a re-read under a changed plugin list',
+			start: (d) => d.swap.reparse(),
+			refused: undefined
+		}
 	];
 
 describe.each(BUILDS)('a write started inside another, in $build', ({ isDev }) => {
@@ -317,7 +325,7 @@ async function mountedHoldingRange(): Promise<Mounted> {
 	await m.settle();
 	m.instance.__test.byteOf([3], 0);
 	m.source();
-	await m.instance.setSelection({
+	await m.instance.__test.setPathSelection({
 		anchor: { path: [3], offset: 2 },
 		focus: { path: [5], offset: 2 }
 	});
@@ -342,14 +350,26 @@ const backspace = async (m: Mounted) => {
 	await m.settle();
 };
 
+/** How many times the plugin a refused `use` lists was asked for its definitions. */
+let contributed = 0;
+const listed = () =>
+	definePlugin({
+		name: 'listed-inside-a-write',
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => (contributed++, {})
+	});
+
 const PUBLIC: { name: string; start(m: Mounted): unknown; refused: unknown }[] = [
 	{
 		name: '`edit().commit()`',
 		start: (m) => m.instance.edit().replace({ from: 0, to: 0 }, 'Z').commit(),
-		refused: { ok: false, reason: 'illegal', message: 'it was committed inside another write' }
+		refused: { ok: false, reason: 'busy', message: 'it was committed inside another write' }
 	},
 	{ name: '`insertMarkdown`', start: (m) => m.instance.insertMarkdown('Z'), refused: false },
-	{ name: '`runCommand`', start: (m) => m.instance.runCommand('history.undo'), refused: false }
+	{ name: '`runCommand`', start: (m) => m.instance.run('history.undo'), refused: false },
+	// Refused before it installs anything, so the editor still runs the list it ran.
+	{ name: '`use`', start: (m) => m.instance.use([listed()]), refused: undefined }
 ];
 
 describe.each(BUILDS)('a public write started inside another, in $build', ({ isDev }) => {
@@ -359,8 +379,9 @@ describe.each(BUILDS)('a public write started inside another, in $build', ({ isD
 		const removed = alone.source();
 
 		const m = await mountedHoldingRange();
+		contributed = 0;
 		const errors: EditorError[] = [];
-		m.instance.getEvents().on('error', (error) => errors.push(error));
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 		const write = started(() => entry.start(m));
 		insideRemoval(m, write.run);
 		configureEditorEnv({ isDev });
@@ -372,6 +393,7 @@ describe.each(BUILDS)('a public write started inside another, in $build', ({ isD
 		expect(errors.map((e) => [e.origin, (e.error as Error).message])).toEqual([['commit', NESTED]]);
 		if (isDev) expect((write.kept.thrown as Error).message).toBe(NESTED);
 		else expect([write.kept.thrown, write.kept.answer]).toEqual([undefined, entry.refused]);
+		expect(contributed).toBe(0);
 		positionReadsOnly();
 	});
 
@@ -383,11 +405,49 @@ describe.each(BUILDS)('a public write started inside another, in $build', ({ isD
 
 		const m = await mountedHoldingRange();
 		let read = '';
-		insideRemoval(m, () => (read = m.instance.getSource()));
+		insideRemoval(m, () => (read = m.instance.__test.readSource()));
 		configureEditorEnv({ isDev });
 		await backspace(m);
 
 		expect(read).toBe(removed);
 		expect(takeDevWarns()).toEqual([]);
+	});
+});
+
+// Miss-analysis: the rows after the announcement wrote through the commit's own entry points, so
+// no row held a host's `use` or `edit` from an `edit` handler to the answer the guide gives it.
+describe('a public write started from an `edit` handler', () => {
+	/** The source and what `start` answered, run once from the `edit` a removal announces. */
+	async function fromEdit<T>(start: (m: Mounted) => T) {
+		const alone = await mountedHoldingRange();
+		await backspace(alone);
+		const m = await mountedHoldingRange();
+		const errors: EditorError[] = [];
+		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
+		let answer: T | undefined;
+		const off = m.instance.__test.getEventChannel().on('edit', () => {
+			off();
+			answer = start(m);
+		});
+		await backspace(m);
+		expect(errors).toEqual([]);
+		return { m, removed: alone.source(), answer: await answer };
+	}
+
+	it('`use` changes the plugin list and reads the same bytes again', async () => {
+		contributed = 0;
+		const { m, removed } = await fromEdit((m) => m.instance.use([listed()]));
+		expect(contributed).toBe(1);
+		expect(m.instance.plugins).toEqual(['listed-inside-a-write']);
+		expect(m.source()).toBe(removed);
+	});
+
+	it('`edit().commit()` lands', async () => {
+		const { m, removed, answer } = await fromEdit((m) =>
+			m.instance.edit().replace({ from: 0, to: 0 }, 'Z').commit()
+		);
+		await m.settle();
+		expect(answer).toEqual({ ok: true });
+		expect(m.source()).toBe('Z' + removed);
 	});
 });

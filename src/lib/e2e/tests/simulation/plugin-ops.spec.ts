@@ -116,16 +116,16 @@ test.describe('plugin-container ops simulation', () => {
 		// ── A move inside an opaque container is refused and changes no bytes ──────
 		// The note sits mid-document, so a move that escaped the container would change the source,
 		// which the gesture checks.
-		const declineNoteIdx = await topLevelIndexOf(page, 'callout');
+		const declineNoteIdx = await topLevelIndexOf(page, 'callout/callout');
 		await g.reorderInContainer([declineNoteIdx, 1]);
 		await assertCheckpoint(ctx, 'note-body-reorder-declined');
 
 		// ── Typing in the callout's title and body ───────────────────────────────
-		let noteIdx = await topLevelIndexOf(page, 'callout');
+		let noteIdx = await topLevelIndexOf(page, 'callout/callout');
 		await typeAtPath(ctx, [noteIdx, 0], '!');
 		// The container's raw text must have been rebuilt from its children: raw text left
 		// stale would still read `:::callout Title`.
-		expect(await containerRaw(page, 'callout')).toContain(':::callout Title!');
+		expect(await containerRaw(page, 'callout/callout')).toContain(':::callout Title!');
 		await assertCheckpoint(ctx, 'callout-title-edit');
 
 		// A decoration source that stopped would leave this suite green with no decoration coverage.
@@ -141,19 +141,19 @@ test.describe('plugin-container ops simulation', () => {
 		// to the container's handler and commits a metadata update.
 		await g.pause();
 		await g.setCalloutKind();
-		expect(await containerRaw(page, 'callout')).toContain(':::aside');
+		expect(await containerRaw(page, 'callout/callout')).toContain(':::aside');
 		await assertCheckpoint(ctx, 'note-set-kind');
 
-		// ── A global command that only reads changes nothing ──────────────────────
-		// The source and the undo stack must be identical across a global plugin shortcut that commits
-		// nothing.
+		// ── A plugin command that writes nothing changes nothing ──────────────────
+		// The source and the undo stack must be identical across a plugin command's chord that
+		// commits nothing.
 		await g.pause();
-		const beforeDocStats = await editor.bridge.getSource();
+		const beforeChord = await editor.bridge.getSource();
 		const undoBefore = await page.evaluate(() => (window as any).__test.dumpUndoStack());
-		await g.publishDocStats();
-		expect(await editor.bridge.getSource()).toBe(beforeDocStats);
+		await g.countChord();
+		expect(await editor.bridge.getSource()).toBe(beforeChord);
 		expect(await page.evaluate(() => (window as any).__test.dumpUndoStack())).toBe(undoBefore);
-		await assertCheckpoint(ctx, 'global-command-docstats');
+		await assertCheckpoint(ctx, 'plugin-command-chord');
 
 		// ── Split the callout body, then undo/redo the split's typing ───────────
 		await g.pause();
@@ -172,7 +172,7 @@ test.describe('plugin-container ops simulation', () => {
 		await assertCheckpoint(ctx, 'note-split-redo');
 
 		// ── Edit the details summary, Enter into the body, type there ────────────
-		let detailsIdx = await topLevelIndexOf(page, 'details');
+		let detailsIdx = await topLevelIndexOf(page, 'details/details');
 		await typeAtPath(ctx, [detailsIdx, 0], 'Z');
 		await assertCheckpoint(ctx, 'summary-edit');
 
@@ -189,7 +189,7 @@ test.describe('plugin-container ops simulation', () => {
 		await expect(page.locator('.details-toggle')).toHaveAttribute('aria-expanded', 'false');
 		await assertCheckpoint(ctx, 'collapsed');
 
-		detailsIdx = await topLevelIndexOf(page, 'details');
+		detailsIdx = await topLevelIndexOf(page, 'details/details');
 		let tailIdx = (await rootCount(page)) - 1;
 		await mergeFromBelow(ctx, tailIdx, false);
 		// The hidden body was refused: the caret stopped at the summary and the block below
@@ -214,8 +214,8 @@ test.describe('plugin-container ops simulation', () => {
 		// ── Select across containers, copy, paste, undo ──────────────────────────
 		// Drags from the callout body across the list to the details summary: a clipboard commit
 		// spanning two opaque containers is where shared nodes cause trouble.
-		noteIdx = await topLevelIndexOf(page, 'callout');
-		detailsIdx = await topLevelIndexOf(page, 'details');
+		noteIdx = await topLevelIndexOf(page, 'callout/callout');
+		detailsIdx = await topLevelIndexOf(page, 'details/details');
 		await editor.dragFromTo([noteIdx, 1], 0, [detailsIdx, 0], 3);
 		await g.copySelection();
 
@@ -229,8 +229,8 @@ test.describe('plugin-container ops simulation', () => {
 		await g.undo();
 		await assertCheckpoint(ctx, 'cross-container-undo');
 
-		// ── Paste a GitHub alert, which parses as a githubAlert ──────────────────
-		// Converting is opt-in, so the pasted `> [!TIP]` keeps its bytes and parses as a githubAlert
+		// ── Paste a GitHub alert, which parses as an alert ───────────────────────
+		// Converting is opt-in, so the pasted `> [!TIP]` keeps its bytes and parses as an alert
 		// container under the round-trip, nested-state and no-errors checks.
 		tailIdx = (await rootCount(page)) - 1;
 		await g.clickToReposition([tailIdx]);

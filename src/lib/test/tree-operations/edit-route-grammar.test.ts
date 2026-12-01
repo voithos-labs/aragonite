@@ -1,11 +1,9 @@
 // Every edit route that reparses reads the editor's grammar, so none makes a kind it switched off.
 // Miss-analysis: GH #429, only the split was ever tested against the editor's grammar.
 
-import { beforeEach, describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { parse } from '#lib/core/parser.js';
-import { createRegistryView } from '#lib/schema/registry-view.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import { registerBlockCompleter } from '#lib/schema/block-completions.js';
+import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { mergeWithNext } from '#lib/tree-operations/index.js';
 import { documentBody } from '#lib/tree-operations/node-primitives.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
@@ -16,16 +14,18 @@ import { fixtureReading } from '../harness/fixture-grammar';
 import { deleteRange } from '../harness/range-delete';
 import { reorderSettled } from '#lib/test/harness/settle-funnel.js';
 
-const noIndentedCode = createRegistryView({ syntax: { indentedCode: false } }).grammar;
+// A completer writing an indented line, as a block type's could, in a grammar that reads none.
+const noIndentedCode = {
+	...createEditorGrammar({ syntax: { indentedCode: false } }),
+	completers: () => [
+		{
+			tryComplete: (line: string) =>
+				line === '%box' ? { lines: ['    boxed'], caret: { path: [], line: 0, column: 4 } } : null
+		}
+	]
+};
 const read = (source: string) => parse(source, { grammar: noIndentedCode });
 const kindsOf = (nodes: readonly CstNode[]) => nodes.map((n) => n.kind);
-
-beforeEach(() => {
-	registerBlockCompleter(declarePluginKind('indent-box'), {
-		tryComplete: (line) =>
-			line === '%box' ? { lines: ['    boxed'], caret: { path: [], line: 0, column: 4 } } : null
-	});
-});
 
 describe('an edit route reparses in the editor grammar', () => {
 	it('a merge that leads with four spaces leaves a paragraph', () => {

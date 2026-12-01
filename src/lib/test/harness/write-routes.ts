@@ -1,8 +1,10 @@
-// Every way the document's bytes get written, one row each, made on a mounted editor the way an
-// author or a host makes it. The cost rows and the kept-starts rows both run this list, so a route
-// added here is counted and checked in the same change.
+// Every way the document's bytes get written or read again, one row each, made on a mounted
+// editor the way an author or a host makes it. The cost rows and the kept-starts rows both run this
+// list, so a route added here is counted and checked in the same change.
 
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
+import { container, definePlugin, lineBlock, type Block } from '#lib/plugin.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import { pressKey } from '#lib/test/harness/settle.js';
 import { dispatchPaste, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { dispatchClipboardEvent, StubDataTransfer } from '#lib/test/harness/clipboard-events.js';
@@ -20,6 +22,8 @@ export interface WriteRoute {
 	name: string;
 	/** A document of `n` top-level blocks. */
 	source(n: number): string;
+	/** The plugins the document is read with from the mount. */
+	plugins?: PluginsProp;
 	/** Writes that come first and aren't the route's own. */
 	setUp?(m: Mounted, n: number): Promise<void>;
 	write(m: Mounted, n: number): Promise<void>;
@@ -35,6 +39,13 @@ export interface WriteRoute {
 	/** A range edit through the range-edit core, which reads the blocks its range reaches. */
 	rangeEdit?: true;
 }
+
+/** What a route's write leaves different: the document's bytes, or the blocks a re-read finds in
+ *  the same bytes. */
+export const written = (m: Mounted) => ({
+	source: m.source(),
+	blocks: m.instance.__test.getDocument().children.length
+});
 
 /** The block every route writes at, far enough down that blocks stand on both sides. */
 const AT = 3;
@@ -60,15 +71,67 @@ async function typeOver(m: Mounted, path: number[]): Promise<void> {
 
 /** A range the editor holds, from inside the text at `from` to inside the text at `to`. */
 async function holdRange(m: Mounted, from: number[], to: number[]): Promise<void> {
-	await m.instance.setSelection({
+	await m.instance.__test.setPathSelection({
 		anchor: { path: from, offset: 2 },
 		focus: { path: to, offset: 2 }
 	});
 	await m.settle();
 }
 
+const insert = { none: 'a test block type' };
+
+/** A plugin value's block types: a `%%rule` line that ends the paragraph above it, a `%%<n> text`
+ *  line whose number is its data, and a container under `%>`. */
+const blockTypes = () =>
+	definePlugin({
+		name: 'route-blocks',
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			blocks: [
+				lineBlock({
+					name: 'rule',
+					label: 'Rule',
+					match: /^%%rule$/,
+					interrupts: true,
+					sample: '%%rule',
+					insert
+				}),
+				lineBlock({
+					name: 'level',
+					label: 'Level',
+					match: /^%%(?<n>\d+) (?<text>.*)$/,
+					data: (m) => Number(m.groups!.n),
+					write: (n, text) => `%%${n} ${text}`,
+					sample: '%%1 hi',
+					insert
+				}),
+				container({
+					name: 'box',
+					label: 'Box',
+					lines: {
+						shape: 'marked',
+						first: '%> ',
+						rest: '%> ',
+						reads: /^ {0,3}%>[ \t]?/,
+						lazy: true
+					},
+					interrupts: true,
+					sample: '%> x',
+					insert
+				})
+			]
+		})
+	});
+
+/** Turns the plugin's block types on, so the document is read again with them. */
+async function withBlockTypes(m: Mounted): Promise<void> {
+	m.instance.use([blockTypes()]);
+	await m.settle();
+}
+
 async function history(m: Mounted, command: 'history.undo' | 'history.redo'): Promise<void> {
-	m.instance.runCommand(command);
+	m.instance.run(command);
 	await m.settle();
 }
 
@@ -217,7 +280,7 @@ export const WRITE_ROUTES: WriteRoute[] = [
 		source: paragraphs,
 		setUp: (m) => holdRange(m, [AT], [AT + 2]),
 		async write(m) {
-			m.instance.runCommand('format.toggleStrong');
+			m.instance.run('format.toggleStrong');
 			await m.settle();
 		},
 		asks: () => ({ path: [AT], offset: 0 }),
@@ -230,7 +293,7 @@ export const WRITE_ROUTES: WriteRoute[] = [
 		source: withList,
 		setUp: (m) => holdRange(m, [AT - 1], [AT, 0, 0]),
 		async write(m) {
-			m.instance.runCommand('format.toggleStrong');
+			m.instance.run('format.toggleStrong');
 			await m.settle();
 		},
 		asks: () => ({ path: [AT + 1], offset: 0 }),
@@ -406,6 +469,16 @@ export const WRITE_ROUTES: WriteRoute[] = [
 		rangeEdit: true
 	},
 	{
+		name: 'a block moved up by its chord',
+		source: paragraphs,
+		async write(m) {
+			await pressKeyAt(m, [AT], 2, { key: 'ArrowUp', altKey: true });
+			await m.settle();
+		},
+		asks: () => ({ path: [AT - 1], offset: 0 }),
+		announces: 'exact'
+	},
+	{
 		name: 'undo',
 		source: paragraphs,
 		setUp: (m) => typeLetter(m, [AT]),
@@ -460,5 +533,42 @@ export const WRITE_ROUTES: WriteRoute[] = [
 		},
 		asks: () => ({ path: [AT], offset: 0 }),
 		announces: 'whole'
+	},
+	// The same bytes read again under the new list: the paragraph's second line becomes a block of
+	// its own, and the write names no block.
+	{
+		name: 'the plugin list changed by `use`, the document read again',
+		source: withBlock(`line ${AT}\n%%rule\n`),
+		write: withBlockTypes,
+		asks: () => ({ path: [AT + 2], offset: 0 }),
+		announces: 'whole'
+	},
+	// The data is written into the one line that carries it, a byte splice like any draft's; a
+	// digit longer, so a run that names another block leaves the starts wrong.
+	{
+		name: 'a draft setting the data of a plugin block type',
+		source: withBlock('%%1 hello\n'),
+		plugins: [blockTypes()],
+		async write(m) {
+			const block = m.instance.blockAt(m.source().indexOf('%%1'))!;
+			await m.instance
+				.edit()
+				.data(block as Block<number>, 10)
+				.commit();
+			await m.settle();
+		},
+		asks: () => ({ path: [AT], offset: 0 }),
+		announces: 'exact',
+		readsItself: true
+	},
+	// The container's bytes are written from its line shape, in place on the burst's second letter.
+	{
+		name: 'a second letter in a paragraph inside a plugin block type’s container',
+		source: withBlock('%> alpha\n%> beta\n'),
+		plugins: [blockTypes()],
+		setUp: (m) => typeLetter(m, QUOTED),
+		write: (m) => typeLetter(m, QUOTED),
+		asks: () => ({ path: QUOTED, offset: 0 }),
+		announces: 'exact'
 	}
 ];

@@ -1,27 +1,51 @@
 /**
- * Which plugins one editor activates, and the one check every plugin registration is read
- * through. Definitions are process-wide; an editor activates exactly the plugins its `plugins`
- * prop lists, and one mounted without that prop activates everything installed in the process
+ * Which plugins one editor turned on, and what their values contribute. An editor turns on exactly
+ * the plugins its `plugins` prop lists, and one mounted without that prop turns on none
  * (`docs/design/plugin-contract.md` § Per-instance enablement).
  */
-import { isPluginInstalled } from './plugin-install';
+import type { EditorContributions } from './editor-contributions';
 
 export interface PluginActivation {
 	isActive(pluginName: string): boolean;
+	/** Counts the changes to an activation that changes in place, so a list built from it rebuilds. */
+	readonly generation?: number;
+	/** What the editor's plugin values contribute; absent outside an editor, where none run. */
+	readonly contributions?: EditorContributions;
 }
 
-/** The default when no `plugins` prop is given; `resolvesIn` still drops a plugin whose setup threw. */
-export const everyInstalledPlugin: PluginActivation = { isActive: () => true };
+/** One editor's plugins, by name, which `use` changes in place. */
+export interface EditorActivation extends PluginActivation {
+	readonly generation: number;
+	readonly names: readonly string[];
+	set(names: readonly string[]): void;
+}
+
+/** The activation with no plugin on: a read outside any editor, which sees the built-ins alone. */
+export const noPlugins: PluginActivation = { isActive: () => false };
 
 export function activationFor(pluginNames: readonly string[]): PluginActivation {
 	const active = new Set(pluginNames);
 	return { isActive: (name) => active.has(name) };
 }
 
-/**
- * An entry no plugin owns always resolves; a plugin's only once its setup finished without
- * throwing and the editor activated it, so a half-installed plugin resolves nowhere.
- */
-export function resolvesIn(activation: PluginActivation, owner: string | null): boolean {
-	return owner === null || (isPluginInstalled(owner) && activation.isActive(owner));
+export function createEditorActivation(
+	names: readonly string[],
+	contributions?: EditorContributions
+): EditorActivation {
+	let active = new Set(names);
+	let generation = 0;
+	return {
+		contributions,
+		isActive: (name) => active.has(name),
+		get generation() {
+			return generation;
+		},
+		get names() {
+			return [...active];
+		},
+		set(next) {
+			active = new Set(next);
+			generation++;
+		}
+	};
 }

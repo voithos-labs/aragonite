@@ -8,8 +8,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { serialize } from '#lib/core/serializer.js';
-import { OPENER_PRIORITIES, type BlockOpener } from '#lib/plugin.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
+import { type BlockOpener } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { initDocument } from '#lib/components/editor-root/document-swap.js';
 import { assignChildIdsDeep } from '#lib/block-id.js';
 import { spliceReading } from '#lib/tree-operations/byte-splice.js';
@@ -73,7 +74,7 @@ function divergence(before: string, after: string): string | null {
 	if (reading) doc.suffix = reading.suffix;
 	const bytes = serialize(doc);
 	if (bytes !== after) return `bytes ${JSON.stringify(bytes)}`;
-	return after === '' ? null : reloadDivergence(doc, after);
+	return after === '' ? null : reloadDivergence(doc, after, defaultGrammarView);
 }
 
 const quoted = (text: string) =>

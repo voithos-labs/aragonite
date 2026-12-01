@@ -9,7 +9,6 @@ import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { pointAtByte } from '#lib/selection/range-bytes.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -35,7 +34,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -78,7 +76,7 @@ async function mounted(marked: string, mode: PresentationMode): Promise<Editor> 
 
 const leftBy = (editor: Editor): Left => ({
 	source: editor.source(),
-	caret: JSON.stringify(editor.instance.getSelection()?.focus)
+	caret: JSON.stringify(editor.instance.__test.getPathSelection()?.focus)
 });
 
 async function key(editor: Editor, key: string): Promise<void> {
@@ -329,7 +327,7 @@ function readsSameLists(editor: Editor): void {
 		nodes.some(
 			(n) => (n.kind === 'list' && /\n[ \t]*\n/.test(n.raw.trimEnd())) || loose(n.children ?? [])
 		);
-	const reload = parse(source).children;
+	const reload = parse(source, { grammar: editor.instance.__test.getGrammar() }).children;
 	expect(blocksOf(reload)).toEqual(blocksIn(editor));
 	expect(loose(reload)).toBe(false);
 }

@@ -34,21 +34,21 @@ Btw, the plugin's version should match the editor's version.
 ## Use it
 
 ```ts
-import { footnotesPlugin } from '@voithos-labs/aragonite-footnotes';
+import { footnotes } from '@voithos-labs/aragonite-footnotes';
 
-const plugins = [footnotesPlugin()];
+const plugins = [footnotes];
 ```
 
-Hand `plugins` to the editor, and build the array once for the whole app, not once per editor. No options. A few things worth knowing:
+Hand `plugins` to the editor. No options. A few things worth knowing:
 
 - On React, Vue or plain JS, the footnotes bring a stylesheet of their own: import `@voithos-labs/aragonite-footnotes/style.css` beside the editor's.
 - A reference jumps to its definition on the click your editor uses to follow a link: Ctrl+click (Cmd+click on a Mac) while you edit, a plain click in reading mode, and a plain click in live mode too if you set the editor's `linkClick` to `'plain'`. Any other click on a reference opens its `[^label]` for editing.
 - The `[^label]` in front of a definition takes you back to the first citation, on the same click.
-- In reading mode both are links a keyboard can reach: Tab to one, Enter to follow it.
+- In reading mode both are links a keyboard can reach: Tab to one, Enter or Space to follow it.
 
 ## More
 
-The [consumer guide](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/consumer-guide.md#bundled-plugins) lists the first party plugins, and the plugin guide's [inline kinds](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/plugin-guide/inline-kinds.md) page uses this plugin as its worked example, if you're writing syntax of your own that sits mid-paragraph.
+The [consumer guide](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/consumer-guide.md#bundled-plugins) lists the first party plugins, and the plugin guide's [reading the rest of the document](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/plugin-guide/reading-the-document.md#footnote-numbers) recipe numbers footnotes, if you're writing something that reads other blocks.
 
 ## License
 

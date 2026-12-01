@@ -7,7 +7,6 @@
  */
 
 import fc from 'fast-check';
-import { parse } from '../../core/parser';
 import type { CstNode } from '../../core/nodes';
 import { metadataOf } from '../../core/nodes';
 import {
@@ -38,7 +37,7 @@ import {
 	makeStubBlockEdit,
 	makeStubFocus
 } from '../harness/editor-actions';
-import { fixtureReading } from '../harness/fixture-grammar';
+import { fixtureReading, parseFixture as parse } from '../harness/fixture-grammar';
 
 // ── Arbitraries ──────────────────────────────────────────────────────────────
 

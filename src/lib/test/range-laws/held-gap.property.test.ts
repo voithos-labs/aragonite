@@ -31,7 +31,6 @@ import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { removalOf, type RemovalGesture } from '#lib/range-edit/edit-range.js';
 import { rangeHost } from '#lib/range-edit/host.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -58,7 +57,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(destroyMountedEditors);
 
@@ -198,14 +196,20 @@ function sideOf(editor: Editor): Side {
 	return {
 		source,
 		blocks: JSON.stringify(blocksIn(editor)),
-		tree: source && reloadDivergence(editor.instance.__test.getDocument(), source),
+		tree:
+			source &&
+			reloadDivergence(
+				editor.instance.__test.getDocument(),
+				source,
+				editor.instance.__test.getGrammar()
+			),
 		warns: [...new Set(takeDevWarns().map((w) => w.tag))]
 	};
 }
 
 function landingOf(editor: Editor): Landing {
 	if (editor.instance.__test.getGapCaret()) return 'gap';
-	const caret = editor.instance.getSelection()?.focus;
+	const caret = editor.instance.__test.getPathSelection()?.focus;
 	const leaf = caret && blockNodeAt(editor.instance.__test.getDocument(), caret.path);
 	if (!caret || !leaf) return 'none';
 	return readsAsText(leaf, caret.offset) ? 'prose' : 'syntax';

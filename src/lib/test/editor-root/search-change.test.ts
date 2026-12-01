@@ -24,7 +24,7 @@ function create(source: string) {
 	flushSync();
 	const search = editor.getSearch();
 	let fires = 0;
-	editor.getEvents().on('searchChange', () => fires++);
+	editor.on('search', () => fires++);
 	/** Fires since the last call, once Svelte has flushed. */
 	const take = () => {
 		flushSync();

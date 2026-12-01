@@ -3,7 +3,7 @@ import { parse } from '../../core/parser';
 import { assignIds } from '../../block-id';
 import { isGapSelection } from '../../selection/gap-caret';
 import type { UndoEntry } from '../../undo/types';
-import { defaultGrammarView } from '../../schema/block-openers';
+import { defaultGrammarView } from '../../schema/editor-grammar';
 import { grammarStamp } from '../../editor-actions/commit/grammar-stamp';
 
 function entryWith(selection: UndoEntry['selection']): UndoEntry {

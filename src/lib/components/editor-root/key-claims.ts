@@ -13,11 +13,14 @@ import type { GapCaretPosition } from '../../selection/gap-caret';
 import { isEditableEventTarget } from '../../editor-actions/whole-block-focus-surface.svelte';
 import { isReadingMode } from '../../presentation-mode';
 import { tryGetBlockKindDescriptor } from '../../schema/block-kind-descriptor';
-import { leafKeyCommandRuns, type CommandDispatchContext } from '../../schema/block-commands';
+import {
+	leafKeyBinding,
+	leafKeyCommandRuns,
+	type CommandDispatchContext
+} from '../../schema/block-commands';
 import {
 	isDefaultGlobalChord,
 	isReservedUiChord,
-	resolveBinding,
 	takesGlobalChord,
 	takesGlobalChordOnKind
 } from '../../schema/commands';
@@ -54,7 +57,7 @@ export interface KeyClaimsDeps extends KeyFocusDeps, Pick<RangeKeyReads, 'bytes'
 	opensLinkCard(e: KeyboardEvent): boolean;
 	selection: Pick<
 		SelectionState,
-		'gapCaret' | 'ownsRange' | 'rangeInOneBlock' | 'anchor' | 'focus' | 'widgetIn'
+		'gapCaret' | 'ownsRange' | 'rangeInOneBlock' | 'anchor' | 'focus' | 'start' | 'end' | 'widgetIn'
 	>;
 	containerChords: Pick<ContainerChords, 'takes'>;
 	getDoc(): Document;
@@ -92,11 +95,15 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 		path: readonly number[],
 		leaf: boolean
 	): boolean {
+		return (leaf && leafRuns(chord, kind, path)) || deps.containerChords.takes(e, path);
+	}
+
+	function leafRuns(chord: string, kind: AnyBlockKind, path: readonly number[]): boolean {
 		const { commands } = deps;
-		const overrides = commands.keybindingOverrides();
-		const bound = leaf ? resolveBinding(chord, kind, overrides, commands.activation) : null;
-		if (bound && leafKeyCommandRuns(bound.command, kind, commands)) return true;
-		return deps.containerChords.takes(e, path);
+		const node = blockNodeAt(deps.getDoc(), path);
+		const getBlockPlace = node ? () => ({ node, path }) : undefined;
+		const bound = leafKeyBinding(chord, { kind, getBlockPlace }, commands);
+		return !!bound && leafKeyCommandRuns(bound.command, kind, commands);
 	}
 
 	/** The editor root's own keys, which reach it from wherever focus is in the editor. */
@@ -251,7 +258,8 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 	return { readKeyFocus, claimsAt, claims: (e) => claimsAt(e, readKeyFocus(e)) };
 }
 
-// A plugin's own editor reads these itself, modified or not.
+// A plugin's own editor reads these itself, modified or not; a drawn box takes an Escape its field
+// leaves unhandled, focusing itself whole.
 const PLUGIN_EDITOR_KEYS = new Set(['Enter', 'Tab', 'Escape']);
 
 // An open card's field takes its focus trap and its Enter, modified or not.

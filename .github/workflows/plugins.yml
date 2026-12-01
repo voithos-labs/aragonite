@@ -53,11 +53,13 @@ jobs:
             details,
             emoji,
             footnotes,
+            highlight,
             highlight-occurrences,
             latex,
             mermaid,
             parrot,
             slash-commands,
+            spellcheck,
             toc,
             template
           ]

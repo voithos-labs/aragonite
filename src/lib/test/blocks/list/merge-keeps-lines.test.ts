@@ -53,7 +53,10 @@ describe('a merge whose lines would read outside the list', () => {
 		await pressKeyAt(mounted, [0, 1, 0], 0, { key: 'Backspace' });
 
 		expect(mounted.source()).toBe(source);
-		expect(mounted.instance.getSelection()?.focus).toEqual({ path: [0, 0, 0], offset: 1 });
+		expect(mounted.instance.__test.getPathSelection()?.focus).toEqual({
+			path: [0, 0, 0],
+			offset: 1
+		});
 	});
 });
 

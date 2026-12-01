@@ -458,9 +458,9 @@ function opensLastLine(doc: Doc, from: number, to: number, at: number, text: str
 function literalAt(doc: Doc, from: number, to: number, at: number): boolean {
 	const held = leafHolding(doc, at, at);
 	if (!held || factsOf(doc, held.leaf).body !== 'literal') return false;
-	// A fence's closing line is no text of it.
-	const fence = doc.host.fence(nodeAt(doc, held.leaf.path).raw);
-	if (fence && fence.closer !== null && held.to >= fence.closer) return false;
+	// A fence's closer is no text of it.
+	const fence = doc.host.fence(nodeAt(doc, held.leaf.path));
+	if (fence?.inCloser(held.to)) return false;
 	return !(at === to && heldAlone(doc, from, to));
 }
 

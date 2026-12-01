@@ -14,19 +14,20 @@ import {
 	STILL_OPEN,
 	titleValue
 } from '../inline/scan/link-grammar';
-import { lineInterruptsParagraph, type BlockOpenerResult } from '../../schema/block-openers';
+import type { BlockOpenerResult, GrammarView } from '../../schema/block-openers';
 import { matchSetextUnderline } from './paragraph';
 
 export function parseLinkReferenceDefinition(
 	lines: ParsedLine[],
 	startIndex: number,
 	endIndex: number,
-	leadingTrivia: string
+	leadingTrivia: string,
+	grammar: GrammarView
 ): BlockOpenerResult | null {
 	const labelStart = labelOpenerOffset(lines[startIndex].text);
 	if (labelStart < 0) return null;
 	return readDefinition(
-		new DefinitionWindow(lines, startIndex, endIndex),
+		new DefinitionWindow(lines, startIndex, endIndex, grammar),
 		labelStart,
 		leadingTrivia
 	);
@@ -84,8 +85,8 @@ function readDefinition(
 
 /** Whether a definition still being read runs on across a line that isn't blank: any line a
  *  paragraph would run on to. */
-export function definitionCrosses(line: string): boolean {
-	return !lineInterruptsParagraph(line) && matchSetextUnderline(line) === null;
+export function definitionCrosses(line: string, grammar: GrammarView): boolean {
+	return !grammar.interruptsParagraph(line) && matchSetextUnderline(line) === null;
 }
 
 /** The definition's first line plus each later line a paragraph would continue onto, joined by
@@ -104,7 +105,8 @@ class DefinitionWindow {
 	constructor(
 		readonly lines: ParsedLine[],
 		readonly startIndex: number,
-		private readonly endIndex: number
+		private readonly endIndex: number,
+		private readonly grammar: GrammarView
 	) {
 		this.text = lines[startIndex].text;
 		this.lineEnds = [this.text.length];
@@ -120,7 +122,7 @@ class DefinitionWindow {
 		let joined = '';
 		for (const stop = Math.min(this.endIndex, this.next + this.batch); this.next < stop;) {
 			const line = this.lines[this.next].text;
-			if (isBlankLine(line) || !definitionCrosses(line)) break;
+			if (isBlankLine(line) || !definitionCrosses(line, this.grammar)) break;
 			joined += '\n' + line.replace(/^[ \t]+/, '');
 			this.lineEnds.push(this.text.length + joined.length);
 			this.next++;
@@ -172,12 +174,12 @@ function skipSpaces(text: string, pos: number): number {
 
 /** Whether lines below these bytes, a block's own or with the blocks under it, could still change
  *  how the first block reads: its label, destination or title was still being read at their end. */
-export function definitionReadingNotFinal(raw: string): boolean {
+export function definitionReadingNotFinal(raw: string, grammar: GrammarView): boolean {
 	// The first line decides before any line is split, since a walk asks this of every block.
 	const labelStart = labelOpenerOffset(raw);
 	if (labelStart < 0) return false;
 	const lines = splitLines(raw);
-	const window = new DefinitionWindow(lines, 0, lines.length);
+	const window = new DefinitionWindow(lines, 0, lines.length, grammar);
 	readDefinition(window, labelStart, '');
 	return window.ranOut;
 }

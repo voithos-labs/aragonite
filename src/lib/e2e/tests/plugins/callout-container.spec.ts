@@ -19,7 +19,7 @@ test.describe('plugin container: :::callout editability', () => {
 		// Seed parsed as a real container, not a fallback paragraph. Child 0 is the reserved
 		// editable title; the body paragraph follows it.
 		let state = await readContainer(page);
-		expect(state.kind).toBe('callout');
+		expect(state.kind).toBe('callout/callout');
 		expect(state.rootCount).toBe(1);
 		expect(state.childCount).toBe(2);
 		expect(state.childTexts).toEqual([':::callout Title', 'First']);
@@ -102,7 +102,7 @@ test.describe('plugin container: :::callout editability', () => {
 			() =>
 				(window as any).__test
 					.getDocument()
-					.children.filter((c: { kind: string }) => c.kind === 'callout').length
+					.children.filter((c: { kind: string }) => c.kind === 'callout/callout').length
 		);
 		expect(noteCount).toBe(2);
 	});

@@ -12,7 +12,7 @@ The demo app has a panel that shows all of it live (`src/routes/debug-panel/`). 
   --- LIVE ---
   [0] paragraph "Hello"
 
-  --- REPARSE OF getSource() ---
+  --- REPARSE OF doc.text ---
   [0] paragraph "Hello"
   ```
 

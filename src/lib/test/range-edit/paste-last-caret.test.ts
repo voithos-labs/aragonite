@@ -8,7 +8,6 @@ import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { pointAtByte } from '#lib/selection/range-bytes.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -25,7 +24,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -82,7 +80,7 @@ async function pastedThenTyped(marked: string, mode: PresentationMode, clip: str
 	expect(await placeRange(editor, range)).toBe(true);
 	await pasteGesture(editor, { 'text/plain': clip }, 'key');
 	await editor.settle();
-	const caret = editor.instance.getSelection()?.focus;
+	const caret = editor.instance.__test.getPathSelection()?.focus;
 	await pressHardwareKey(document.activeElement as HTMLElement, { key: 'Z' });
 	await editor.settle();
 	return { typed: editor.source(), caret };

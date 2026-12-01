@@ -1,16 +1,14 @@
 // @vitest-environment jsdom
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
-import { beforeEach, describe, it, expect } from 'vitest';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { describe, it, expect } from 'vitest';
 import type { InlineNode, PluginInlineKind } from '../../../core/nodes';
 import {
 	isInlineWidget,
 	buildCoreInlineWidget,
 	flattenInlineWidgets,
-	registerInlineWidgetKind,
 	augmentInlineWidgetKind,
 	getInlineWidgetEditing
 } from '../../../core/inline/inline-widgets';
-import { declarePluginInlineKind } from '../../../schema/plugin-kind';
 
 describe('isInlineWidget: registry-driven recognition', () => {
 	it('treats image as a widget unconditionally', () => {
@@ -174,33 +172,6 @@ describe('flattenInlineWidgets: recursion + document order', () => {
 });
 
 describe('getInlineWidgetEditing: per-kind editing policy', () => {
-	let mathKind: PluginInlineKind;
-	let spoilerKind: PluginInlineKind;
-	beforeEach(() => {
-		mathKind = declarePluginInlineKind('math');
-		spoilerKind = declarePluginInlineKind('spoiler');
-	});
-
-	it('returns the editing policy registered for a plugin widget kind', () => {
-		const onSelectedKey = () => true;
-		registerInlineWidgetKind(mathKind, {
-			isWidget: () => true,
-			view: () => ({}),
-			editing: {
-				revealSource: true,
-				onSelectedKey
-			}
-		});
-		const policy = getInlineWidgetEditing(mathKind, defaultGrammarView);
-		expect(policy?.revealSource).toBe(true);
-		expect(policy?.onSelectedKey).toBe(onSelectedKey);
-	});
-
-	it('returns undefined for a widget kind registered without an editing policy', () => {
-		registerInlineWidgetKind(spoilerKind, { isWidget: () => true, view: () => ({}) });
-		expect(getInlineWidgetEditing(spoilerKind, defaultGrammarView)).toBeUndefined();
-	});
-
 	it('exposes the built-in editing policies: image carries a base, rawHtml carries none', () => {
 		expect(getInlineWidgetEditing('image', defaultGrammarView)).toEqual({});
 		expect(getInlineWidgetEditing('rawHtml', defaultGrammarView)).toBeUndefined();
@@ -214,35 +185,9 @@ describe('getInlineWidgetEditing: per-kind editing policy', () => {
 	});
 });
 
-describe('augmentInlineWidgetKind, attaching editor behavior to a registration', () => {
-	let captionKind: PluginInlineKind;
-	beforeEach(() => {
-		captionKind = declarePluginInlineKind('caption');
-	});
-
-	it('layers onSelectedKey onto a registered kind without dropping its existing fields', () => {
-		registerInlineWidgetKind(captionKind, {
-			isWidget: () => true,
-			view: () => ({}),
-			editing: { revealSource: true }
-		});
-		const onSelectedKey = () => true;
-		augmentInlineWidgetKind(captionKind, { onSelectedKey });
-		expect(getInlineWidgetEditing(captionKind, defaultGrammarView)).toEqual({
-			revealSource: true,
-			onSelectedKey
-		});
-	});
-
-	it('initializes an editing policy when augmenting a kind that had none', () => {
-		registerInlineWidgetKind(captionKind, { isWidget: () => true, view: () => ({}) });
-		const onSelectedKey = () => true;
-		augmentInlineWidgetKind(captionKind, { onSelectedKey });
-		expect(getInlineWidgetEditing(captionKind, defaultGrammarView)).toEqual({ onSelectedKey });
-	});
-
+describe('augmentInlineWidgetKind', () => {
 	it('throws when the kind was never registered', () => {
-		const ghostKind = declarePluginInlineKind('ghost');
+		const ghostKind = 'ghost' as PluginInlineKind;
 		expect(() => augmentInlineWidgetKind(ghostKind, { onSelectedKey: () => true })).toThrow(
 			/not registered/
 		);

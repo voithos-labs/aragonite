@@ -11,7 +11,7 @@ Plugins other people wrote for aragonite, plus the bundled ones. Every one is an
 
 ## What "passed" means
 
-"Passed on 0.12.3" means one thing: on editor release 0.12.3, `aragonite-plugin-check` installed the plugin beside the editor, ran the conformance kits over the suite the package publishes, and every cell passed. Those are the checks every built-in block is held to: the bytes round-trip, one edit is one undo step, a copy invents nothing, and the rest of [the kits](plugin-testing.md#the-conformance-kits).
+"Passed on 0.12.3" means one thing: on editor release 0.12.3, the plugin was installed beside the editor, `aragonite-plugin-check` ran the editor's checks over the suite its package publishes, and nothing failed. Those are the checks every built-in block is held to: the bytes round-trip, one edit is one undo step, a copy invents nothing, and the rest of [the list](plugin-testing.md#the-checks). The ones that need a browser or a DOM don't run there.
 
 It isn't a code review, and it isn't a security check. The plugin's own code runs during the check, so a plugin out to fool it could. A plugin runs inside your app with everything your app can do, the way any npm package does, so read what you install. A plugin that fails at the next release, or whose peer range leaves that release out, says so in the table instead of "passed".
 
@@ -25,7 +25,7 @@ Start from the [plugin guide](plugin-guide.md#the-first-fifteen-minutes)'s templ
 
 - **A package on npm** with the `aragonite-plugin` keyword. An `aragonite-<name>` name helps people spot it too.
 - **Two fields in its `package.json`**, which the gallery reads straight off npm: `repository`, pointing at its source on GitHub, GitLab or Codeberg, and a peer dependency on `@voithos-labs/aragonite`, whose range is what the table says your plugin supports.
-- **A `./conformance` export** whose default export is your [conformance suite](plugin-testing.md#the-whole-plugin-at-once-runpluginconformance): your plugins, plus a profile for each container or inline kind they declare.
+- **A `./conformance` export** whose default export is your plugin value as a [`Conformance`](plugin-testing.md#checking-a-plugin-value-check).
 - **A passing check.** `npx aragonite-plugin-check your-package` in a project with both installed runs exactly what the listing runs.
 
 Then open a pull request on the editor's repository that adds your package's name to [`listing.json`](plugin-gallery/listing.json), in alphabetical order (an `@` scope sorts before any letter). That one line is the whole pull request, plus a comma on the line above if yours lands last:

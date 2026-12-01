@@ -30,9 +30,8 @@ const ESCALATION_SITES: Record<string, string> = {
 	[FENCE_HOME]: 'the fencedCode write rule',
 	'src/lib/debug/diagnostics-report.ts':
 		'sizes the section fences of a field report whose bodies routinely carry fences of their own',
-	'packages/mermaid/src/mermaid-kind.ts':
-		'sizes the fence its metadata body is rebuilt inside — the body is never re-parsed here',
-	'src/lib/plugin.ts': 'the author barrel: a plugin rebuilding its own raw needs the same rule'
+	'src/lib/core/escalated-run.ts':
+		'one helper over the fence and `:::` runs, for a plugin writing either around text'
 };
 
 // ── The bare write: a byte write that names neither function ─────────────────
@@ -57,6 +56,10 @@ const BARE_RAW_WRITE_ALLOWLIST: Record<string, { count: number; why: string }> =
 		count: 5,
 		why: 'the reparse path every write takes: each one is re-read from a parse, restores bytes the slot already held, or re-attaches the blank line that parse stripped (GH #97)'
 	},
+	'src/lib/tree-operations/paste/paste-rewrites.ts': {
+		count: 1,
+		why: 'a rewrite’s answer written into a copy of the clipboard’s blocks, which the paste reads again from its text; no commit holds the copy'
+	},
 	'src/lib/tree-operations/node-ops.ts': {
 		count: 3,
 		why: 'the split re-attaches the blank line that parse stripped (GH #97); both branches of `joinIntoLeaf` land bytes that already crossed `legalizeWrite` and a fragment reparse (GH #54)'
@@ -73,22 +76,21 @@ const BARE_RAW_WRITE_ALLOWLIST: Record<string, { count: number; why: string }> =
 		count: 4,
 		why: 'the strip container shape re-emitting its own bytes from its children: its span-seeding rebuild, the whole-body fallback, and the opener line set aside and put back around them'
 	},
-	'src/lib/core/directive/kinds.ts': { count: 1, why: 'the rebuildRaw every `:::` container uses' },
 	'src/lib/tree-operations/chain-rebuild.ts': {
 		count: 1,
 		why: 'a `:::` container whose opening row a selection broke takes its unwrapped bytes, which its slot then reads as blocks; no leaf is written'
 	},
-	'packages/admonitions/src/github-alert-kind.ts': {
+	'src/lib/schema/headed-lines.ts': {
 		count: 1,
-		why: "the alert's own rebuildRaw for an empty body; a filled one rebuilds through `rebuildStripRaw`"
+		why: "an emptied head-line container's own bytes, written from its line shape"
 	},
-	'packages/details/src/details-kind.ts': {
-		count: 1,
-		why: "the details container's rebuildRaw"
+	'src/lib/schema/colon-lines.ts': {
+		count: 2,
+		why: "a `:::` container's own bytes, written from its children around its fence lines"
 	},
-	'packages/mermaid/src/mermaid-kind.ts': {
+	'src/lib/schema/fenced-lines.ts': {
 		count: 1,
-		why: 'the mermaid leaf re-emits its fence from its own metadata: for its bytes, the kind is itself the rule'
+		why: "a container's own bytes, written from its children inside the lines its shape writes"
 	},
 	'src/lib/editor-actions/search-replace.ts': {
 		count: 1,

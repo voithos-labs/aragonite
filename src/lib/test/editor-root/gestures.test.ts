@@ -4,18 +4,19 @@ import { createRootGestures } from '#lib/components/editor-root/gestures.js';
 import { installPressTracker } from '#lib/components/editor-root/listeners.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { definitionsOf } from '#lib/core/inline/scan/definitions.js';
-import { parse } from '#lib/core/parser.js';
 import type { BlockComponent } from '#lib/block-component.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { fixtureReading } from '../harness/fixture-grammar';
+import {
+	fixtureReading,
+	parseFixture as parse,
+	useFixturePlugins
+} from '../harness/fixture-grammar';
+import { percentWidget } from '#lib/test/harness/percent-widget.js';
 import { createCaretMemory } from '#lib/caret/caret-memory.js';
 import { asEditorX } from '#lib/core/coordinate-spaces.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { bindActivationClick, createPressTracker, type LinkClick } from '#lib/activation-click.js';
 import { ACTIVATION_CLICK_CASES } from '#lib/test/harness/activation-click-cases.js';
-import { registerInlineSyntax } from '#lib/plugin.js';
-import { registerInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
-import { declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
 import { marksPending, pendMark } from '#lib/test/harness/pending-marks.js';
 
 // Miss-analysis: the click and margin drag were driven only through Playwright, never a refusal.
@@ -30,18 +31,8 @@ const NEAREST_TEXT = 'nearest block text';
 
 // A plugin widget, `%%w%%`, that goes somewhere on a click and draws its own anchor to do it.
 function registerAnchorWidget(): void {
-	const kind = declarePluginInlineKind('gestureAnchorWidget');
-	registerInlineSyntax('%', (raw, pos, end) => {
-		if (!raw.startsWith('%%', pos)) return null;
-		const close = raw.indexOf('%%', pos + 2);
-		if (close < 0 || close + 2 > end) return null;
-		return { kind, start: pos, end: close + 2, children: [] };
-	});
-	registerInlineWidgetKind(kind, {
-		isWidget: () => true,
-		view: () => ({}),
-		editing: { revealSource: true, claimsActivationClick: true }
-	});
+	const widget = { delete: 'whole', arrows: 'into', click: 'follow' } as const;
+	useFixturePlugins([percentWidget({ widget, follow: () => {} })]);
 }
 
 const teardowns: (() => void)[] = [];

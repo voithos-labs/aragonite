@@ -28,7 +28,7 @@ const N = 12;
 
 describe('an undo entry is pushed from the list the tree holds', () => {
 	it.each(WRITE_ROUTES)('$name', async (route) => {
-		const m = mountEditor<EditorTestSurface>({ source: route.source(N) });
+		const m = mountEditor<EditorTestSurface>({ source: route.source(N), plugins: route.plugins });
 		await m.settle();
 		// A letter elsewhere first: its push reads the list, and its write copies the block.
 		const first = surfaceAt(m, [0]);

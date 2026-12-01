@@ -63,19 +63,20 @@ export function enteredOut(
 			nestedIdxInParent: path[listAt],
 			nestedItemIdx: path[listAt + 1]
 		};
-		const lifted = liftItemOut(at, {
+		const writes = {
 			outer,
 			nested,
 			parent,
 			sharing,
-			rebuild: rebuildOwnedContainer,
+			rebuild: (node: CstNode) => void rebuildOwnedContainer(node, grammar),
 			splice: spliceBelow(outer)
-		});
+		};
+		const lifted = liftItemOut(at, writes, grammar);
 		caret = [...path.slice(0, listAt - 1), lifted];
 	} else {
 		const body = chain[listAt - 1] ?? doc;
 		const list = chain[listAt];
-		const exit = buildExitReplacement(list, path[listAt + 1], lineEnding);
+		const exit = buildExitReplacement(list, path[listAt + 1], lineEnding, grammar);
 		const blocks = normalizeReplacementTrivia(list, exit.blocks);
 		spliceFixedUp(body, path[listAt], 1, blocks, grammar, sharing, lineEnding);
 		caret = [...path.slice(0, listAt), path[listAt] + exit.paragraphIndex];

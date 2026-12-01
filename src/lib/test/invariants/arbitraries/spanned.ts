@@ -28,3 +28,31 @@ export const arbTableDoc: fc.Arbitrary<string> = fc
 		([rows, ending, closed]) =>
 			['| h | i |', '| --- | :-: |', ...rows].join(ending) + (closed ? ending : '')
 	);
+
+/** A quote's lines under a `> [!NOTE]` head line, the way an alert's are. */
+export const arbHeadedDoc: fc.Arbitrary<string> = fc
+	.tuple(fc.array(quoteLine, { minLength: 1, maxLength: 14 }), fc.constantFrom('\n', '\r\n'))
+	.chain(([lines, ending]) =>
+		fc.boolean().map((closed) => '> [!NOTE]' + ending + lines.join(ending) + (closed ? ending : ''))
+	);
+
+const indentedLine = fc.constantFrom(
+	'    text',
+	'    two words',
+	'',
+	'    ',
+	'    - item',
+	'        code',
+	'    ```',
+	'lazy line',
+	'      wörld ☃'
+);
+
+/** A marker on the first line and four columns on the rest, the way a footnote's lines are. */
+export const arbIndentedDoc: fc.Arbitrary<string> = fc
+	.tuple(fc.array(indentedLine, { minLength: 1, maxLength: 14 }), fc.constantFrom('\n', '\r\n'))
+	.chain(([lines, ending]) =>
+		fc
+			.boolean()
+			.map((closed) => '[^n]: first' + ending + lines.join(ending) + (closed ? ending : ''))
+	);

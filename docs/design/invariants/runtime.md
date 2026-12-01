@@ -5,7 +5,7 @@ The words this catalog leans on, and what the enforcement levels mean, are in [t
 These checks run in three kinds of place:
 
 - **The commit primitive**: `invariants/install.ts :: assertCommittedNodes`, invoked from `editor-actions/commit/undo-controller.ts` after each commit's raw rebuild. Anything shaped like "a committed node is coherent" runs here.
-- **Bootstrap**: the registration-check flush (`schema/registration-checks.ts`), first at Editor mount via `runStartupInvariantChecks`, then at the next mount or grammar read (`getOrderedOpeners`), never mid-batch, so forward references inside one registration batch stay quiet. Registry completeness (G1.2) checks built-ins only, the one closed set of kinds.
+- **Bootstrap**: the registration-check flush (`schema/registration-checks.ts`), first at Editor mount via `runStartupInvariantChecks`, then at the next mount or grammar read (`grammarRecords`), never mid-batch, so forward references inside one registration batch stay quiet. Registry completeness (G1.2) checks built-ins only, the one closed set of kinds.
 - **Its own machinery**: the guard fires inside the code it protects. One exception: G1.33 fires in the editor root's focus handler (`components/editor-root/focus.ts`), above every caret entry, so a consumer's own caret component inherits it.
 
 | ID | What stays true | Codes |
@@ -26,14 +26,14 @@ These checks run in three kinds of place:
 | G1.14 | A container with a title row holds it at child 0; a `:::` row is the container's first line | A·N |
 | G1.15 | A plugin opener claims at least one line, and its raw matches the lines it consumed | A·N |
 | G1.16 | Every coordinate a commit declares is document-absolute | A·N |
-| G1.17 | An opener registered after the grammar was read warns | A·N |
+| G1.17 | _Retired_: an editor builds its grammar from its own list, so no opener can arrive late | none |
 | G1.18 | A container's `reservedChrome` names a registered chrome kind, the one child 0 holds | A·N |
 | G1.19 | A commit scope's declared path still resolves to its captured node | A |
 | G1.20 | An unshared chain is as deep as the path it was asked for | A |
 | G1.21 | A column edit's row scopes are the owned table's own children | A |
 | G1.22 | Every index on an unshare path addresses a live child | A |
-| G1.23 | Decoration sources never run mid-commit | A |
-| G1.24 | A kind's closure block agrees with the rest of its descriptor | A·N |
+| G1.23 | `repaint` runs no plugin paint itself; a block asks when it next reads | D |
+| G1.24 | _Retired_: kinds declare no per-system answers; the kind kit runs every cell their facts make apply | none |
 | G1.25 | Widget-pool acquires happen only inside an open render pass | A·N |
 | G1.26 | A fold implies an active reveal, and an open reveal blocks command mutation | A·N |
 | G1.27 | `compositionend` lands only inside a composition the surface opened | A·N |
@@ -57,7 +57,7 @@ These checks run in three kinds of place:
 | G1.45 | A caret landing's focus scrolls nothing | A·N |
 | G1.46 | A caret or range the editor puts down leaves no widget selected whole | A·N |
 | G1.47 | A windowed child measures into its own block list | A·N |
-| G1.52 | The text `getSource()` serves for an unchanged content version is the document | A·N |
+| G1.52 | The text the editor serves for an unchanged content version is the document | A·N |
 | G1.53 | _Retired_: a stale write is refused quietly at the write gate, with nothing left to assert | none |
 | G1.54 | A commit's mutation leaves the tree's own top-level array as it found it | A·N |
 | G1.55 | A top-level block an edit wrote reads back, on its own, as the tree it holds | A·N |
@@ -73,9 +73,9 @@ These checks run in three kinds of place:
 | G1.96 | A plugin's widget, decoration or row view mounts once, updates in place, is destroyed once | N |
 | G1.97 | A value a Vue app holds in reactive state reaches the editor unwrapped | harness |
 | G1.99 | A styled editor resolves the host colors, from the theme stylesheet or the page | A |
-| G1.104 | A plugin registers only from its `definePlugin` setup | N |
+| G1.104 | _Retired_: no plugin registers into the process registries; a plugin is a value the `plugins` prop lists | none |
 | G1.106 | A range delete takes whole rows from a table it keeps an edge of | A·N |
-| G1.110 | A metadata write to a leaf is refused, since a leaf's metadata comes from its bytes | A·N |
+| G1.110 | A metadata write lands in bytes or is refused: a leaf's, or data its type can't spell | A·N |
 | G1.112 | A content write inside a commit leaves its fix-up to the commit | A·N |
 | G1.113 | A list item's drawn marker is its own opening bytes | A·P |
 | G1.115 | A caret restored inside a widget that can show its source opens the source at that byte | A·N |
@@ -89,13 +89,13 @@ These checks run in three kinds of place:
 | G1.131 | A landing in reading mode leaves no browser selection in the block it landed in | A·N |
 | G1.132 | A Backspace or Delete at a caret the editor decides never reaches `input` undecided | A·N |
 | G1.133 | Reading mode leaves one block in the tab order; anything else there is a control | A·N |
-| G1.136 | A DOM block view that moves or hides the element it was given, or fills its text element | A·N |
+| G1.136 | A drawn block that moves or hides the element it was given, or fills its text element | A·N |
 | G1.138 | A commit never addresses a container state whose component has unmounted | A·N |
 | G1.139 | _Retired upward_: a fix-up's blank lines read back through G1.145 | A·P·N |
 | G1.141 | Asking which line a caret at a soft wrap is on leaves the selection's focus where it was | A·N |
 | G1.143 | A kind's write rule never deletes bytes outside the written span, but an emptied marker | A·N |
 | G1.145 | The blocks a fix-up wrote read back as themselves, blank lines included | A·N |
-| G1.147 | A render-primary DOM view's rendered half sits in its element; its text comes in time | A·N |
+| G1.147 | _Retired upward_: a drawing gets its text element before `draw` runs, so it can't arrive late | none |
 | G1.149 | The editor fills a host with a height on every mount route, and grows in one without | harness |
 | G1.150 | A block repaints from its bytes after an input the tree took back | A·N |
 | G1.151 | A keystroke written in place leaves no node it wrote shared with an undo entry | A·N |
@@ -110,7 +110,7 @@ These checks run in three kinds of place:
 | G1.163 | A caret key the editor decided leaves the selection it wrote | A·N |
 | G1.165 | _Retired upward_: a container's chords run from the block they're pressed in, so no element needs marking | A·N |
 | G1.166 | A plugin installs into the copy of the editor that defined it | A·N |
-| G1.167 | A whole-plugin conformance run checks every kind the plugin declares, and a dev warning fails it | harness·N |
+| G1.167 | _Retired_: the `setup` plugin kits left `/testing`; `check` holds a plugin value | none |
 | G1.168 | A key or a composition over a selection in live mode is written by the editor, never left to the browser | A·N |
 | G1.169 | While a finger's range is the editor's, the DOM holds only a caret | A·N |
 | G1.170 | The editor owns a range inside one block only when a finger's press made it | A·N |
@@ -122,12 +122,18 @@ These checks run in three kinds of place:
 | G1.188 | _Retired upward_: the removal is the range-edit core's, so a cut writes what it takes (G1.199) | harness |
 | G1.189 | An undo or redo puts back no block read under a grammar the editor no longer reads | A·N |
 | G1.190 | While a draft is open, every write tells it everything the write changed | A·N |
+| G1.191 | A marked line shape's `reads` takes the markers it writes whole | A·N |
+| G1.192 | One block type name reads the same facts in every editor running it | A·N |
 | G1.199 | Every route that removes a range, or a block whole, leaves the range-edit core's bytes, in one undo step | harness |
 | G1.200 | Every removal route leaves the caret where the range-edit core puts it | harness |
 | G1.201 | A byte splice inside a container reads only children whose old bytes read back as themselves | A·N |
+| G1.203 | Paint a block can't hold is left out with a dev warning, never drawn somewhere else | A·N |
+| G1.205 | A painted mark covers the document bytes it was painted at, and its handlers read those bytes back | N |
 | G1.206 | A write that replaced no link definition leaves the definitions as they were | A·N |
+| G1.207 | A container's text has its bytes under whatever marker its line shape states | harness |
 | G1.208 | A widget selected whole in the focused block leaves the browser a collapsed caret there | A·N |
 | G1.209 | The bytes the editor keeps for its top-level blocks are the document's | A·N |
+| G1.210 | A range edit reads a container line's markers through the line shapes the parser reads | harness |
 | G1.211 | A write started while another is open writes nothing | A·L·N |
 | G1.212 | A range read as bytes spans every block its coverage holds whole | A·N·P |
 | G1.213 | Every paste route leaves the range-edit core's bytes and caret, by the commit its answer calls for | harness |
@@ -135,7 +141,16 @@ These checks run in three kinds of place:
 | G1.218 | A paste leaves the range-edit core's answer, whichever commit took it | A·N |
 | G1.219 | Bytes read off the kept record are compared with the tree before they leave it | A·N·P |
 | G1.220 | A fold of the chain rebuild spells the lines its list spelled before it | A·N |
+| G1.229 | One plugin mark or marker side name reads the same row in every editor running it | A·N |
+| G1.230 | The answers a surface's `depends` keeps equal asking every top-level block again | A·N |
+| G1.233 | `check` runs every check over every sample of everything a plugin value lists; an excuse that doesn't stand, or a dev warning, fails it | harness·N |
 | G1.237 | A keystroke that made an ancestor read again finds the leaf's byte in it | A·N |
+| G1.245 | A closed container's body holds no collapsed caret | A·N |
+| G1.246 | A drawing's save lands before the undo reads its step, and nothing lands once it has | A·N |
+| G1.252 | A press that starts inside a block type's drawing reaches the editor's own handlers | A·N |
+| G1.262 | A call that writes answers busy while the editor asks a plugin for an answer | A·N |
+| G1.265 | A `spellcheck` option that isn't a boolean warns | A |
+| G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
 ### The entries
 
@@ -149,7 +164,7 @@ These checks run in three kinds of place:
 
 **G1.6 · Clone-safe metadata.** A kind's `cloneMetadata` returns a copy that's safe to mutate independently, checked at both places a node is copied: `tree-operations/clone.ts :: cloneNode` and `tree-operations/unshare.ts :: copyNode`. Predicate `checkCloneSafeMetadata` (`node-shape.ts`) · `clone-safe-metadata.test.ts`.
 
-**G1.7 · Metadata writes route through `updateBlockMetadata`.** No predicate of its own; the rule is enforced by routing. `editor-actions/block-edit-core.ts :: updateBlockMetadata` rebuilds raw after the merge, and both factories delegate to the shared core, so metadata and bytes can't drift apart. A leaf has no rebuild, so the core refuses it (G1.110). G1.1 is the runtime backstop for a bypass. Test `test/editor-actions/update-block-metadata.test.ts`.
+**G1.7 · Metadata writes route through `updateBlockMetadata`.** No predicate of its own; the rule is enforced by routing. `editor-actions/block-edit-core.ts :: updateBlockMetadata` rebuilds raw after the merge, and both factories delegate to the shared core, so metadata and bytes can't drift apart. A leaf has no rebuild, so the core refuses it, and a `:::` type's name is written into its opening line (G1.110). G1.1 is the runtime backstop for a bypass. Test `test/editor-actions/update-block-metadata.test.ts`.
 
 **G1.8 · Well-formed content ranges.** `getContentRange` is well-formed for every kind that has one: the prose kinds, plus any non-prose kind declaring its own (the directive leaf does), because the range is consumed without asking `supportsInline` first. Predicate `checkContentRange` (`descriptor.ts`) · commit primitive · `descriptor.test.ts`.
 
@@ -157,21 +172,21 @@ These checks run in three kinds of place:
 
 **G1.10 · Unique opener priorities.** No two openers share a priority: a tie still dispatches by kind name, but it's almost always a mistake. Predicate `checkOpenerRegistry` (`registry.ts`) · bootstrap · `opener-registry.test.ts`.
 
-**G1.11 · Keymap coherence.** Every keymap chord names a known command id, and chords are unique per kind. A malformed chord throws earlier, at `registerBlockKind` or `augmentBlockKind`, in every build; the command check waits for bootstrap because a plugin can register its kind before the command its keymap binds. Predicate `checkKeymapCoherence` (`registry.ts`) · bootstrap · `keymap-coherence.test.ts`.
+**G1.11 · Keymap coherence.** Every keymap chord names a known command id, and chords are unique per kind. A malformed chord throws earlier, where the kind is stored, in every build; the command check waits for bootstrap because a kind can be stored before the command its keymap binds. Predicate `checkKeymapCoherence` (`registry.ts`) · bootstrap · `keymap-coherence.test.ts`.
 
 **G1.12 · Opaque container raw not stale.** An opaque container's raw reparses to children that byte-match the live ones (chrome compared by position for `reservedChrome` declarers), every metadata key equal (`metadata-parity.ts`), so a rebuild that skips the re-read fires at the next commit. Raw no longer reading as one block of its kind fires for a kind with an opener or directive, and is skipped otherwise. `checkOpaqueStaleRaw` (`node-shape.ts`) · commit primitive · `opaque-contract.test.ts`, `opaque-stale-raw-directive.test.ts`, `opaque-stale-metadata.test.ts`.
 
-**G1.13 · Opaque rebuild determinism.** `rebuildRaw` is deterministic over committed state, checked probe-vs-probe: run it twice, require the same bytes. Predicate `checkOpaqueRebuildDeterminism` (`node-shape.ts`) · commit primitive · `opaque-rebuild-determinism.test.ts`.
+**G1.13 · Opaque rebuild determinism.** An opaque container's writer (its line shape's, or its own `rebuildRaw`) is deterministic over committed state, checked probe-vs-probe: run it twice, require the same bytes. Predicate `checkOpaqueRebuildDeterminism` (`node-shape.ts`) · commit primitive · `opaque-rebuild-determinism.test.ts`.
 
 **G1.14 · Reserved-chrome slot.** A container with a title row holds a leaf of the row's kind at child 0: the kind its `reservedChrome` declares, or `directiveOpenerLine` for a `:::` container, whose row must also hold the container's first line byte for byte. Other kinds are exempt. Predicate `checkReservedChromeSlot` (`node-shape.ts`) · commit primitive · `reserved-chrome-slot.test.ts`.
 
-**G1.15 · Opener return trust.** A plugin opener claims at least one line (`consumed >= 1`). A return claiming none is **declined in every build** (the line falls through to the next opener) and warns `opener-advance`. The returned `node.raw` must byte-match the consumed lines, else `opener-raw` warns, since serialize reads `raw` only and the drift breaks round-trip. Inline guards, module-private to `core/parser.ts`, driven through `parse()` in `test/core/parser-opener-guards.test.ts`.
+**G1.15 · Opener return trust.** An opener claims at least one line (`consumed >= 1`). A return claiming none is **declined in every build** (the line falls through to the next opener) and warns `opener-advance`. The returned `node.raw` must byte-match the consumed lines, else `opener-raw` warns, since serialize reads `raw` only and the drift breaks round-trip. Inline guards, module-private to `core/parser.ts`, driven through `parse()` in `test/core/parser-opener-guards.test.ts`.
 
 **G1.16 · Commit paths are document-absolute** (`commit-path-dialect`). Every coordinate a commit declares (`op.eventPath`, `snapshot.path`) resolves from the document root, prefix by prefix; the final index may name the one-past-end insert slot (append-shaped ops). Predicate `checkCommitPathAddressable` (`commit-paths.ts`) · commit primitive, before the mutation, via `invariants/install.ts :: assertCommitPaths` · `commit-paths.test.ts`.
 
-**G1.17 · No late opener.** A kind registered with an opener after the grammar was read warns: parsed documents never re-parse, so the kind would miss every open document. Register before the first editor mounts. Predicate `checkLateOpenerRegistration` (`registry.ts`) · bootstrap · `test/schema/registration-checks.test.ts`.
+**G1.17 · Retired.** A plugin's block types join the grammar of the editor that lists it when that editor builds it, so a document never meets an opener registered after it was parsed. Only a suite's own kind could still register late.
 
-**G1.18 · Reserved-chrome coherence.** The chrome kind a container's `reservedChrome` names is registered (`registerChromeLeaf` does that, view included, G3.15) and is the row child 0 holds, so a `:::` container, whose row is its opener line, can only name `directiveOpenerLine`. The bootstrap counterpart to G1.14's per-commit slot check. Predicate `checkReservedChromeCoherence` (`registry.ts`) · bootstrap · `reserved-chrome-coherence.test.ts`, `test/schema/registration-checks.test.ts`, `opener-line-registration.test.ts`.
+**G1.18 · Reserved-chrome coherence.** The chrome kind a container's `reservedChrome` names is registered (a container type's `title` does that, view included, G3.15) and is the row child 0 holds, so a `:::` container, whose row is its opener line, can only name `directiveOpenerLine`. The bootstrap counterpart to G1.14's per-commit slot check. Predicate `checkReservedChromeCoherence` (`registry.ts`) · bootstrap · `reserved-chrome-coherence.test.ts`, `test/schema/registration-checks.test.ts`.
 
 **G1.19 · Multi-scope commit path.** A scope's declared path still resolves to its captured node, checked over all scopes _before_ any spine is copied, since a stale-but-in-range path would copy and rebuild the wrong spine. Inline closure, watcher-netted. In `editor-actions/commit/structural-commit.ts`.
 
@@ -181,9 +196,9 @@ These checks run in three kinds of place:
 
 **G1.22 · Unshare path in range.** Every index on an unshare path addresses a live child; an out-of-range index silently truncates the chain. Inline closure, watcher-netted. In `tree-operations/unshare.ts :: ensureUnsharedPath`.
 
-**G1.23 · No decoration sources mid-commit.** A decoration source running mid-commit would read a half-written tree, so `notifyEdit` and `runAll` assert no commit is open, and a source handle's `invalidate()` waits until the last one ends. The commit helper opens and closes the scope in `src/lib/commit-scope.ts`. Inline closure, watcher-netted. In `decorations/decoration-state.svelte.ts`.
+**G1.23 · Repaint runs no plugin code.** `editor.repaint()` only marks the blocks to ask again; each asks its paint when it next reads it. So a repaint from an `edit` listener, which runs inside the commit that announced it, runs no plugin code there, and a paint never reads a write still in progress. `decorations/plugin-paint.svelte.ts :: repaint` · `plugin-paint.svelte.test.ts`.
 
-**G1.24 · Closure-block coherence.** A kind's closure block (its answer to each editor system) agrees with its descriptor: no `inherit-default` for a container's `roundTrip` (its `rebuildRaw` is the round trip), a `not-mergeable` kind's `mergeBackspace` or a title-row kind's `clipboard`, and a cell claiming focus-then-delete needs `blockFocus: 'whole-block'`. A `conformanceFixture` must parse to its kind, checked in the unit sweep since a `parse` import in the flush is a cycle. `checkClosureCoherence` · bootstrap · `closure-coherence.test.ts`, `closure-fixtures.test.ts`.
+**G1.24 · Retired.** The per-system answers it checked are gone from the descriptor. The kind kit (`testing/kind-conformance.ts`) runs every cell a kind's descriptor and fixture make apply, and fails a sample that doesn't open with its kind.
 
 **G1.25 · Widget-pool pass bracket.** Inline widgets (the rendered stand-ins for inline constructs) are recycled through a pool, one bracket per render pass: every `acquire` sits inside an open `beginPass`/`sweep` bracket, `beginPass` never opens over an unswept pass, and `sweep` never closes one that isn't open. Outside a bracket, byte-identical duplicate widgets can't be told apart. Predicate `checkPoolBracket` (`inline-transitions.ts`) · run in `components/blocks/widget-portal.ts` · `inline-transitions.test.ts`, `test/blocks/widget-portal-bracket.test.ts`.
 
@@ -225,13 +240,13 @@ These checks run in three kinds of place:
 
 **G1.47 · A child measures into its own list** (`measures-in-own-list`). Each block list gives its direct children one measure channel, which they join through `useMeasuredChild` with their own path. The channel refuses any other path: a list item calling the hook after providing its own inner list would put its height in a table that doesn't index it. Predicate `isOwnChild` · `use-container-windowing.svelte.ts` · `measured-child-routes.svelte.test.ts`; G4.97 is the source half.
 
-**G1.52 · The cached text is the document** (`current-source`). `getSource()` serializes once per content version, and a `source` prop write is compared with that string, so a write that skips the version bump (G4.52) reports text the editor no longer holds. A read inside a write serializes afresh. In dev the first reuse of a version's text re-serializes and compares, except with the perf instruments armed and in the `source` swap compare, which an echoing host hits every keystroke. `invariants/current-source.ts` · `commit/current-source.ts :: createCurrentSource` · `current-source.test.ts`.
+**G1.52 · The cached text is the document** (`current-source`). The text is serialized once per content version, and a `source` prop write is compared with that string, so a write that skips the version bump (G4.52) reports text the editor no longer holds. A read inside a write serializes afresh. In dev the first reuse of a version's text re-serializes and compares, except with the perf instruments armed and in the `source` swap compare, which an echoing host hits every keystroke. `invariants/current-source.ts` · `commit/current-source.ts :: createCurrentSource` · `current-source.test.ts`.
 
 **G1.54 · The tree's top-level array comes back untouched** (`top-level-untouched`). A commit with the document among its scopes hands its mutation a copy of the top-level array and installs it at publish, so a write to the tree's own array is thrown away; the commit fails when that array was replaced or written (not with the perf instruments armed). Predicate `checkTopLevelUntouched` · `structural-commit.ts` · `top-level-untouched.test.ts`, `top-level-splice-writes.test.ts`.
 
 **G1.55 · A written block reads back as itself** (`reads-back`). After a keystroke's rebuild and every commit, dev reads each top-level block the edit names alone, as a file opens (`readAsOpened`, so a bare `- ` keeps its empty paragraph), and compares kinds, child counts and metadata: a dropped space that re-nests a list fails. A splice's window reads with its neighbours, out to the blank lines around it, or to the far end around an unclosed opener. Skipped: a top-level keystroke, anything over 16K characters, perf runs. `checkRunReadsBack` · `commit-frame.ts` · `reads-back.test.ts`.
 
-**G1.58 · An indent key over a range keeps every word, in order** (`range-indent-keeps-text`). Tab, Shift+Tab or a rebound indent key over a range moves list items, shifts code lines, or does what a kind's `registerRangeIndent` says, and nothing else. After each press dev compares the spanned blocks' leaf text (`leafTexts`, shared with G1.61), whitespace aside: a renumbered marker or an added tab passes, a lost or moved word fails. `checkIndentKeepsText` · `range-indent.ts` · `range-indent-keeps-text.test.ts`.
+**G1.58 · An indent key over a range keeps every word, in order** (`range-indent-keeps-text`). Tab, Shift+Tab or a rebound indent key over a range moves list items or shifts code lines, and nothing else. After each press dev compares the spanned blocks' leaf text (`leafTexts`, shared with G1.61), whitespace aside: a renumbered marker or an added tab passes, a lost or moved word fails. `checkIndentKeepsText` · `range-indent.ts` · `range-indent-keeps-text.test.ts`.
 
 **G1.61 · A list move keeps the order** (`list-move-keeps-order`). Every nest, lift, unwrap and merge that moves blocks between list levels (Tab, Shift+Tab, Backspace at a sublist's start or on a first item, Enter in an empty item) keeps the list's leaf text in order, read as G1.58 reads it. A merge reads only the two lines it joins, since a live join can drop markers. `checkListMoveKeepsOrder`, run by `keeping-order.ts` · `item-moves.ts`, `item-partition.ts` (G4.123), `unwrap-merge.ts` · `list-move-keeps-order.test.ts`, `indent-keeps-order.property.test.ts`.
 
@@ -255,11 +270,11 @@ These checks run in three kinds of place:
 
 **G1.99 · The host colors resolve.** A host color read inside the editor carries no fallback (G4.189), since `editor.css` resolves each to the page's value or the `editor-theme.css` palette, so an app that forgets the theme stylesheet on a colorless page gets menus painted with none. A mounting editor with its stylesheet applied checks that `--md-color-bg` resolves on its root, and warns `invariant:host-colors-resolve`, naming the import, when it doesn't. `invariants/theme-stylesheet.ts`; `e2e/tests/theme-stylesheet.spec.ts`.
 
-**G1.104 · Registered from a setup.** A register or declare call outside a plugin's setup and the editor's own `registerAsCore` bootstraps throws in a dev build, naming `definePlugin` and, for a test on another runner, `configureEditorEnv({ isTest: true })`; test runs are exempt, production unchecked. Every registry's store checks it (`rejectRegistrationOutsideSetup`). No key is exempt, so the editor's load-time registrations run under `registerAsCore` too, and only those replace a duplicate on a dev server. `register-in-setup.test.ts`, `dev-server-load.test.ts`.
+**G1.104 · Retired.** A plugin is a value an editor's `plugins` prop lists, so nothing outside the editor's own code registers into the process registries; the dev-server duplicate rule it carried stays in `schema/register-once.ts` (`register-once-dev-server.test.ts`).
 
 **G1.106 · A kept table edge loses whole rows.** A selection that starts or ends inside a table and runs past it deletes whole rows of that table, never part of one. `coverRange` in `selection/range-coverage.ts` snaps both ends to a row's edge first. If a run that splits a row still shows up (only an end that skipped the snap could hand one over), `rangeCoverage` warns `invariant:kept-table-edge`. `test/selection/range-coverage.test.ts`.
 
-**G1.110 · A leaf takes no metadata write.** A leaf's metadata is what its opener reads from its bytes (a heading's level, a code block's language), so a metadata-only write is gone on reload. `updateBlockMetadata` refuses any non-container before writing (no bytes, no undo entry, no edit event); dev warns `invariant:metadata-without-rebuild` naming the kind, and every build reports an `error` event (`origin: 'commit'`) pointing at `replaceRaw`, the bytes write to use instead. `update-block-metadata.test.ts`.
+**G1.110 · A metadata write lands in bytes or not at all.** A leaf's metadata is what its opener reads (a heading's level), and a `:::` type's data is the name its opening line spells. `updateBlockMetadata` writes that name into the line through the type's `writeData`, and refuses a leaf, or data the writer can't spell, before writing (no bytes, no undo entry, no edit event); dev warns `invariant:metadata-without-rebuild`, and every build reports an `error` event (`origin: 'commit'`). `update-block-metadata.test.ts`, `closable.svelte.test.ts`.
 
 **G1.112 · One fix-up per list.** A commit fixes up (`fixUpEdit`) each list it wrote once, so a mutation writes with `writeNodeContent`, reports through its scope's `describeEdit`, and leaves the fix-up to the commit; one using `updateNodeContent` and reporting there gets it twice, and dev warns `invariant:settle-once`. Unseen: two edits calling a separator helper by hand (codebase-map § Blank lines and separators). A scope's `writeLeaf` fixes up its slot as it lands and the commit the rest, so the check skips its lists. `settle-once.test.ts`, `settle-passes.test.ts`.
 
@@ -285,9 +300,9 @@ These checks run in three kinds of place:
 
 **G1.132 · The editor's delete runs, not the browser's** (`collapsed-delete-decided`). A collapsed Backspace or Delete in any editable block is written by the editor at `beforeinput` (`components/blocks/editable/collapsed-delete.ts`), so every engine takes the same bytes. Dev fails the `input` after one unless its `beforeinput` was declined for a named reason (a composition, a range, a soft keyboard's wider delete, a shown widget source). `checkDeleteDecided` · `collapsed-delete.test.ts`.
 
-**G1.133 · Reading mode has one block stop** (`reading-tab-stops`). In reading mode Tab is the page's focus walk, so the editor keeps one block in it, the one whose own element last took focus (`components/editor-root/reading-focus.svelte.ts`), and every other block's focus element sits at -1. Dev fails a second element in the tab order that isn't a control (one left editable counts, the host's header doesn't). The same check ships as `readingTabOrderProblem` for a plugin's tests. `checkReadingTabStops` · `reading-focus.test.ts`, `reading-keyboard.spec.ts`.
+**G1.133 · Reading mode has one block stop** (`reading-tab-stops`). In reading mode Tab is the page's focus walk, so the editor keeps one block in it, the one whose own element last took focus (`components/editor-root/reading-focus.svelte.ts`), and every other block's focus element sits at -1. Dev fails a second element in the tab order that isn't a control (one left editable counts, the host's header doesn't). The same check ships as `tabOrder` for a plugin's tests. `checkReadingTabStops` · `reading-focus.test.ts`, `reading-keyboard.spec.ts`.
 
-**G1.136 · A DOM view fills the element it was given** (`dom-view-content`). A `defineBlockView` view draws into a `div` under the block's host, which rects and the drag handle measure as the block, so it stays the host's first content child and never turns `display: contents`. A leaf view's text element sits inside it holding no element of its own. `blockContentElAt` hands every caret route that text element and `blockBoxElAt` hands rects and scrolling the `div`, so chrome beside the text moves no offset and no rect. `checkDomViewContent` · `block-view-leaf.test.ts`.
+**G1.136 · A drawn block fills the element it was given** (`dom-view-content`). A `draw` fills a `div` under the block's host, which rects and the drag handle measure as the block, so it stays the host's first content child and never turns `display: contents`. A text block's `ctx.source` sits inside it holding no element but the editor's own painting. `blockContentElAt` hands caret routes that text element and `blockBoxElAt` hands rects the `div`, so chrome beside the text moves no offset and no rect. `checkDomViewContent` · `draw-host-text.svelte.test.ts`.
 
 **G1.138 · A commit addresses live container states** (`block-list-state-mounted`). A container's state leaves the registry when it unmounts, and a commit reaching an unmounted one uses its node's ids (`scopeStateFor`). The check is for what the registry can't see: a state looked up before an `await` and committed after its container unmounted, whose getters read the dead component's props. `isUnmountedBlockListState` · `state-registry-lifetime.svelte.test.ts`, `range-edit-unmounted-container.spec.ts`.
 
@@ -297,7 +312,7 @@ These checks run in three kinds of place:
 
 **G1.145 · A fixed-up window reads back as itself** (`settled-window-reads-back`). A window a fix-up reports, with one block either side and every block no blank line parts from them (up to 16 KB), reparsed as one stretch gives the same blocks and the same hidden lines above each block of each blank run (a leaf's own trailing blank line counts as one), so no fence keeps an old pairing and no separator sits on the wrong block. A list item, which reads otherwise alone, is skipped. `checkSettledWindowReadsBack` · `fix-up/apply.ts` · `settled-window-reads-back.test.ts`, `blank-run-layout.test.ts`.
 
-**G1.147 · A render-primary view hands over both halves in time** (`render-primary-attach`). A `defineBlockView({ surface: 'render-primary' })` view's rendered element sits inside the element it was given, since that's where a click opens the text and a chord runs at the block. Its text element arrives inside the `update` that reveals it. One that arrives later still gets the caret, but only when it attaches, so dev warns. `checkRenderedInTarget`, `checkRevealAttached` · `DomBlockView.svelte` · `block-view-render-primary.test.ts`.
+**G1.147 · Retired upward.** The draw host makes a text block's `ctx.source` before it calls `draw`, so the text element can't arrive after the reveal looks for it, and a drawing has no rendered half to hand over: the whole folded drawing is the click target.
 
 **G1.149 · The editor fills its host.** Every mount route (the Svelte component, `createEditor`, the React and Vue wrappers) puts the editor root straight into an element the consumer owns, so the root's own rule is the one place a host's height can reach it: `height: 100%` beside `flex: 1`, and `height: auto` in host scroll mode. A sized host keeps the scroll and windowing inside it. `Editor.svelte` · `e2e/tests/host-fill.spec.ts` (Svelte, `createEditor`), `examples/adapter-suite/tests/host-fill.spec.ts` (every framework app).
 
@@ -323,9 +338,9 @@ These checks run in three kinds of place:
 
 **G1.165 · Retired upward.** A container's kind chords run from the block a key is pressed in, the last step of its keydown (`editor-actions/container-chords.ts`), so no container element carries a mark for `claimsChord` to find, and both read one walk.
 
-**G1.166 · One copy of the editor** (`plugin-one-core-copy`). `definePlugin` marks each plugin with the copy of the core it ran in, so a plugin package that resolved a second copy (a version that doesn't match, or a bundler that didn't dedupe) warns at `installPlugins` instead of registering where the editor never reads. The mark is written in every build, so a copy running without checks is still caught; a hand-built plugin object carries none. `checkDefinedByThisCopy` · `schema/plugin-install.ts` · `plugin-one-core-copy.test.ts`.
+**G1.166 · One copy of the editor** (`plugin-one-core-copy`). `definePlugin` marks each plugin with the copy of the core it ran in, so a plugin package that resolved a second copy (a version that doesn't match, or a bundler that didn't dedupe) warns at install, `grammar(plugins)` or an editor's own list, instead of running where the editor never reads. The mark is written in every build, so a copy running without checks is still caught; a hand-built plugin object carries none. `checkDefinedByThisCopy` · `schema/plugin-unit.ts` · `plugin-one-core-copy.test.ts`.
 
-**G1.167 · A plugin's conformance covers all of it** (`runPluginConformance`). The run installs a plugin's units on a blank platform and runs the kind checkup on every block kind they declared, the container checkup on each container and the inline checkup on each inline profile. A container or inline kind with no profile fails, and so does a profile naming no declared kind. A dev warning fails the run, and with dev checks off it won't start. `testing/plugin-conformance.ts` · `plugin-conformance.test.ts`.
+**G1.167 · Retired.** The whole-plugin run for `setup` plugins left `/testing` with the kits. `check` holds a plugin value: it refuses anything else, won't start with dev checks off, and fails on a dev warning (`check/check.test.ts`, `check/check-refusals.test.ts`).
 
 **G1.168 · The editor writes a live edit over a selection** (`live-range-written`). The browser edits the selection as the DOM holds it, and an end of that can sit on either side of a hidden bracket, so in live mode every key and every composition over a selection in one block goes through `replaceDrawnRange`. Dev fails the shared range-edit wrapper declining a key over one; the composition commit takes the block's node and store, so it has no way to skip the write. `checkLiveRangeWritten` · `live-range-written.test.ts`, `live-ranged-edit.test.ts`.
 
@@ -349,15 +364,29 @@ These checks run in three kinds of place:
 
 **G1.190 · A draft hears every write** (`change-record`). While a draft is open, each write records the top-level blocks it changed, read over the blocks it names plus one either side (every block, for a keystroke that moves a fence), and a draft maps its ranges through the records. Checked after each write (nothing changed past what it named) and at a draft's commit (a range no record touched still holds the bytes it opened on). `checkChangeInReach`, `checkDraftBytesKept` (`change-record.ts`) · `commit-frame.ts`, `draft-registry.svelte.ts` · `change-record.test.ts`, `draft-registry.test.ts`.
 
+**G1.191 · A marked shape reads what it writes** (a dev throw at registration). A `marked` line shape's `reads` has to take `first` and `rest` whole and stop there, and each one's trimmed blank-line form too, or a line the writer wrote reads back with marker left in its text. `normalizeRegistration` checks it for a stored kind and a `container` block type alike, before any line is read. `checkMarkedReads` (`schema/block-kind-descriptor.ts`) · `container-block.svelte.test.ts`.
+
+**G1.192 · A block type's facts are page-wide** (`block-type-facts`). Every descriptor read is by kind, so a block type lends its derived facts to the page by its `plugin/name` while an editor runs it, and a second editor holding the same name doesn't replace them. When it derives other facts (they came from its options), dev warns and the first editor's stand: a fact can't depend on options, only a `draw` can. `holdBlockKind` (`schema/block-kind-descriptor.ts`) · `line-block.svelte.test.ts`.
+
 **G1.199 · Every removal route leaves the core's bytes.** Backspace, Delete, Ctrl+Backspace, Ctrl+Delete and a cut by each of its routes over one range, and the keys and the block menu's Remove on a block focused whole, leave the bytes the range-edit core answers for it; a cut writes the core's copy, and one undo gives the source back. The ranges are the shapes a removal once parted on. `range-laws/removal-routes.test.ts`.
 
 **G1.200 · Every removal route leaves the core's caret.** The same routes over the same shapes leave the caret where a byte splice puts the core's down: text at its exact byte, a block held whole or drawn as a picture through its own landing, a boundary as the gap caret held there (`selection/range-bytes.ts :: heldGapOf`), or as the text beside it where a paragraph takes the letter. A letter after the key leaves the blocks the letter typed over the range leaves. `range-laws/removal-routes.test.ts`, `range-laws/held-gap.test.ts`, `range-edit/whole-block-removal.test.ts`.
 
+**G1.201 · A container's window reads back first** (`container-window-reads-back`). Before a byte splice reads a run of a list's, quote's or table's children again with the change made, it reads their old bytes the same way, and those must come out as the children the container held. When they don't, the child spans were stale or the container's own reading disagrees with the document's, so dev warns and the splice takes the top-level window. Inline in `tree-operations/container-window.ts :: containerWindow` · `container-window.property.test.ts`.
+
+**G1.203 · Paint lands where it's addressed, or not at all** (a dev warning). A plugin's paint is stored in its block's own offsets, so a position outside the block's text (another block, a quote's marker), a mark, widget or replace on a block with children, and an inline widget outside prose or past the content are left out, one warning per plugin and problem. `inlineWidgetMiss`, `paintsOnlyClasses` (`decorations/paint-lands.ts`) · `plugin-paint.svelte.ts :: placed` · `plugin-paint.svelte.test.ts`, `paint-lands.test.ts`.
+
+**G1.205 · A painted mark measures where its bytes are.** A paint's `from`..`to` is stored as offsets into its block's text, the last byte through `offsetAt(to - 1)` (in a quote the byte past a line's end is the next line's marker), and a handler's `MarkAt.range` maps back the same way. In a paragraph, a quote's second line and a cell the overlay covers the painted word and the handlers get its bytes; adding `block.from` reds the quote rows. `rangeIn`, `rangeOf` (`plugin-paint.svelte.ts`) · `paint.spec.ts`, `plugin-paint.svelte.test.ts`.
+
 **G1.206 · Kept definitions are still the definitions** (`definitions-kept`). Each write says which blocks it took out and put in, or that it can't tell, and the editor reads the link definitions again only when one of those blocks holds one. When it skips, dev reads them anyway and warns if they changed: some route named less than it wrote. Skipped past 64 KB and under the perf instruments. `checkDefinitionsKept` (`definitions-kept.ts`) · `components/link-reference-map.ts :: definitionsAfter` · `link-reference-map.test.ts`, `definitions-refresh.test.ts`.
+
+**G1.207 · A container's marker is read from its line shape.** The byte map finds where a line's text starts with the kind's own `reads` or `open`, so a `container` block type under a marker no built-in writes has a byte for every text position, and a range in it is cut and removed as the same range in a quote is. A kind that states no line shape is read by the built-in markers. `markerOf` (`tree-operations/container-offsets.ts`) · `plugins/blocks/container-bytes.svelte.test.ts`.
 
 **G1.208 · A selected widget keeps a caret** (`widget-keeps-caret`). Text that arrives with no key (a soft keyboard, an emoji picker, an IME) goes only to a selection, so a widget selected whole in the focused block keeps a collapsed caret in that block, hidden, and the selection bridge puts it back when the browser moves or drops it. Nothing shows it, so G1.159 doesn't judge it (`placeUnshownCaret`). Dev fails the bridge's check with none there. Reading mode holds no caret and is exempt. `checkWidgetKeepsCaret` · `widget-keeps-caret.test.ts`, `typed-insert-class.spec.ts`.
 
 **G1.209 · The kept bytes are the document's** (`kept-starts-current`). The record holds each top-level block's two strings. A byte writer changes the tree inside its `duringWrite` and hands back the runs it changed, or null, which forgets the record; a throw forgets it too. Dev fails a kept string unlike the tree's, a block count changed unannounced, and a read inside a write (answered from a fresh measure in every build). `invariants/kept-starts.ts` · `commit/kept-starts.ts` · `top-level-starts.test.ts`, `kept-starts-routes.test.ts`, `write-window-closes.test.ts`.
+
+**G1.210 · A range edit reads markers through the line shapes.** A removal or a paste asks the host where a line's text starts and whether a line parts two blocks, and the host reads the grammar's `markedLines()` through each shape's own line syntax. So a `container` block type under its own marker keeps its lines as a quote does. Markers alone part two blocks only where they interrupt a paragraph. Over the built-ins every read ends where a run of spaces, tabs and `>` does. `range-edit/host.ts` · `range-edit/line-markers.test.ts`, `plugins/blocks/container-bytes.svelte.test.ts`.
 
 **G1.211 · One write at a time.** A write started between another's first change and its announcement (from a write rule or a `rebuildRaw`, say) would vanish under the outer publish, so it writes nothing, pushes no entry, emits no `edit`, reports on `error` and throws in dev. Each entry point asks `startsAlone` first; `duringWrite` refuses a second window in every build. An `edit` or `selectionChange` handler may write. `commit/reading-write-gate.ts` · `write-inside-write.test.ts`, `lint/content-version-doors.test.ts`.
 
@@ -369,10 +398,26 @@ These checks run in three kinds of place:
 
 **G1.218 · A paste lands the core's answer** (`paste-lands-core-answer`). A paste's commit leaves the core's answer as the byte splice writes it, closing lines in, on both commits. It is read before the caret lands, which can set off a block's own write. A block's own write is taken only at the top level, where no container rebuilds around it, and only where its rule keeps the bytes and the block reads back unchanged. Off under the perf instruments. `checkPasteLanded` · `selection/cross-block/range-paste.ts :: landAnswer` · `invariants/paste-landed.test.ts`, `range-edit/paste-routes.test.ts`.
 
-**G1.219 · Kept bytes leave through a vouch** (`kept-starts-current`). A write that named too few blocks leaves the record wrong, and nothing at the write can tell in production. So a range gesture's read (`rangeRead`) and a draft's commit compare the blocks they name or reach with the tree and read again, a byte splice and a paste's leaf write compare the blocks they take and refuse the write, and `getSource()` reads the tree, never the record. Each mismatch forgets the record and fires `error`. `KeptStarts.vouch`, `saved` · `kept-bytes-vouch.test.ts`; the readers are G4.353.
+**G1.219 · Kept bytes leave through a vouch** (`kept-starts-current`). A write that named too few blocks leaves the record wrong, and nothing at the write can tell. So a range gesture's read and a draft's commit compare the blocks they reach with the tree and read again, a byte splice and a paste's leaf write refuse the write, and `doc.text`, what a host saves, reads the tree. Each mismatch forgets the record and fires `error`. `KeptStarts.vouch`, `saved` · `kept-bytes-vouch.test.ts`, `save-reads-tree.svelte.test.ts`; the readers are G4.353.
 
 **G1.220 · A fold keeps its lines** (`fold-keeps-lines`). A fold re-reads blocks where they stand: a container's new bytes placed as the blocks they read as, a join merged, a wait read again. It writes and takes blank lines and nothing else, so its list spells the same lines in the same order afterwards, blank ones aside. No read-back holds that, because lines written twice can read as the tree does. When it fires, a fold wrote at an index that had moved. Skipped past 1 MB. `checkFoldKeepsLines` · `chain-rebuild.ts :: foldWrite` · `fold-keeps-lines.test.ts`, `container-slot-reading.test.ts`.
 
+**G1.229 · A plugin mark's row is page-wide** (`inline-type-facts`). The readers of a construct's row take its kind, so a mark, or a marker pair's side, lends its row to the page by its `plugin/name` while an editor runs it, and takes it back when the last one stops. A second editor holding the name with another row (its marker or nesting came from options) is warned of, and the first row stands. `holdInlineConstructPolicy` (`schema/inline-construct-policy.ts`) · `test/plugins/inline/mark.svelte.test.ts`.
+
+**G1.230 · The kept answers are the document's** (`kept-keys`). A block type's or an inline widget's `depends`, or a paint's `paintDepends`, is asked once per top-level block when its watch starts, then only for the blocks each write's runs replaced. Dev asks every block again after each settle (documents up to 2,000 blocks) and compares the answers: a difference means a write under-reported its runs, or a `depends` read more than its block (its place, another block). `checkKeptKeys` · `commit/block-keys.ts` · `depends.svelte.test.ts`, `paint-depends.svelte.test.ts`.
+
+**G1.233 · `check` runs everything over every sample** (`check`). It installs a plugin value as an editor does, defaults and `options` at once, and runs each check over every sample of what it lists: block types (`sample` gates the rest), containers, inlines, commands and menus on a stand-in editor, rewrites, paint, a highlighter. An excuse that doesn't stand fails the run, as a dev warning does. A wait past `timeout` fails its row, unexcused; what a call leaves running is heard on its row for one macrotask, then on a later row. `testing/check.ts` and its cell files · `test/plugins/check/`.
+
 **G1.237 · A relanding finds its byte** (`relanding-byte`). A keystroke that makes an ancestor read its bytes again (a `:::` fence grown by a colon) puts the caret back by the leaf's byte in that ancestor, found through the same byte map as the document's, an opaque body included. A null byte means the settled path is not in the ancestor, and the caret falls to the ancestor's first byte. Inline in `editor-actions/commit/leaf-commit.ts :: relandingAfter` · `keystroke-relanding.test.ts`, `opener-fence-growth.spec.ts`.
 
-**G1.201 · A container's window reads back first** (`container-window-reads-back`). Before a byte splice reads a run of a list's, quote's or table's children again with the change made, it reads their old bytes the same way, and those must come out as the children the container held. When they don't, the child spans were stale or the container's own reading disagrees with the document's, so dev warns and the splice takes the top-level window. Inline in `tree-operations/container-window.ts :: containerWindow` · `container-window.property.test.ts`.
+**G1.245 · A closed body holds no caret** (`closed-body-caret`). A caret landing (an edit's, a fold's, an undo's) resolves its leaf on the tree first, and one aimed into the body a closed container hides lands on its title row; a fold also moves a caret in the body there itself. Dev fails a collapsed caret a restore places there (a landing can't, as a hidden body isn't mounted). A range's end may stay in a body a fold closed over it. `checkNoCaretInClosedBody` · run by `selection/caret-landing.ts :: restore` · `closed-body-caret.test.ts`, `closable.svelte.test.ts`.
+
+**G1.246 · A save lands before the undo reads its step** (`save-before-swap`). An undo, a redo or a mode change runs every mounted drawing's `save` inside `closeAll`, before the undo reads its step, so a box's unwritten text lands as the newest step and that undo takes it into redo, as 0.11.5's diagram box did. Dev names a draft a save left uncommitted; once the step installs, G1.156's gate refuses any write. A new document saves nothing. `checkSavesCommitted` · `draft-registry.svelte.ts :: saveAll` · `box-save.svelte.test.ts`, `drawn-blocks.spec.ts`.
+
+**G1.252 · A press in a drawing reaches the editor** (`press-reaches-editor`). A drawing is mounted inside the editor, so a press its component stops never reaches the editor's drag-select or click handling; `Drawn.keep` claims a press and leaves it bubbling. Dev notes each press entering the drawing's element and names one that never came back up through it by the time the press ends. `checkPressReachedEditor` · `drawn-block/stopped-press.ts` · `press-reaches-editor.svelte.test.ts`, `mermaid-pan-gesture.spec.ts`.
+
+**G1.262 · No write while a plugin answers** (`write-while-asked`). While the editor asks a plugin mid-gesture (a paste rewrite, a command's `when`, a caret menu's `accepts` or `rows`, a selection action's `capture` or `rows`), and while a paste that asked one lands, `commit` answers `busy` and `run`, `select`, `openMenu` and `openRows` answer false, each writing nothing; a write from inside one landed in the middle of the gesture that asked. Dev names the call. `schema/plugin-asking.ts` · `write-while-asked.svelte.test.ts`.
+
+**G1.265 · The `spellcheck` option is a boolean** (`spellcheck-option`). `{ spellcheck }` shorthand in a plain-JS host hands the option the spellcheck plugin, which reads as on and leaves the plugin unlisted. Dev warns once per editor where the option is read. `components/Editor.svelte :: warnSpellcheckOption` · `spellcheck-option.svelte.test.ts`.
+
+**G4.371 · A held block reads only its node's place** (`held-block-place`). A held block moves where it was last seen through the runs each write reports and answers only where its own node stands, so a block a write replaced reads -1, never a neighbour. Dev compares each moved read with a fresh walk once per version: a read the walk disagrees with, or a block lost from a slot no run named, means a write under-reported. `checkHeldBlockPlace` · `commit/document-read.ts` · `held-block.svelte.test.ts`, `held-block-routes.svelte.test.ts`.

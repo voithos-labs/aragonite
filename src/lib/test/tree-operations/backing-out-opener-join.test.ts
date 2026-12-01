@@ -4,9 +4,8 @@
 // own last line, so no row put a backed-out `$$` or `:::` above a block that later closes it.
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { installPlugins } from '#lib';
-import { OPENER_PRIORITIES, type BlockOpener, type BlockOpenerResult } from '#lib/plugin.js';
-import { parse } from '#lib/core/parser.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
+import { type BlockOpener, type BlockOpenerResult } from '#lib/schema/block-openers.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { legalizeWrite, updateNodeContent } from '#lib/tree-operations/content-write.js';
@@ -22,17 +21,21 @@ import { serialize } from '#lib/core/serializer.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { judge, type Edit } from '#lib/test/exhaustive/edit-driver.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
-import { latexPlugin } from '#packages/latex/src/index.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { detailsPlugin } from '#packages/details/src/index.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 
 /** The top-level kinds after `text` is written over block `index` through the keystroke route. */
 function typedOverSecond(source: string, text: string, index = 1): string[] {
 	const { deps } = makeEditorActionsDeps(source);
 	const typing = createUndoController(deps);
-	const write = legalizeWrite(deps.doc, index, text, 'authored', defaultGrammarView);
+	const write = legalizeWrite(deps.doc, index, text, 'authored', fixtureGrammar);
 	expect(typing.typeLeaf(docPathFrom([index]), write, 0).wrote).toBe(true);
 	expectParseConverged(deps.doc);
 	return deps.doc.children.map((c) => c.kind);
@@ -40,7 +43,7 @@ function typedOverSecond(source: string, text: string, index = 1): string[] {
 
 describe('a construct backed out above a join completes once a write below closes it', () => {
 	beforeEach(() => {
-		installPlugins([latexPlugin(), admonitionsPlugin(), detailsPlugin()]);
+		useFixturePlugins([latex, admonitions, details]);
 	});
 
 	it.each([
@@ -68,7 +71,7 @@ describe('a construct backed out above a join completes once a write below close
 	it('a `$$` typed under paragraph text starts its own block and takes in the closer below', () => {
 		expect(typedOverSecond('p\n$$\n<div>\nx\n', '<div>\n$$\n', 2)).toEqual([
 			'paragraph',
-			'mathBlock'
+			'latex/block'
 		]);
 	});
 });
@@ -116,7 +119,7 @@ describe('a backing-out opener that leaves its declaration out', () => {
 
 	it('leaves its own shape two blocks where a reload reads one, which the read-back names', () => {
 		const doc = parse('%%%\n<div>\nx\n');
-		updateNodeContent(doc, 1, '<div>\n%%%\n', defaultGrammarView, createSharingState());
+		updateNodeContent(doc, 1, '<div>\n%%%\n', fixtureGrammar, createSharingState());
 
 		expect(describeConvergence(doc)).toBe('[] live has 2 children, reparsed has 1');
 		expect(takeDevWarns().map((warn) => warn.tag)).toEqual(['invariant:settled-window-reads-back']);
@@ -198,7 +201,7 @@ const ROUTES: [string, Route][] = [
 					commitLeafText(
 						scope,
 						index,
-						legalizeWrite(scope.target(), index, text, 'authored', defaultGrammarView),
+						legalizeWrite(scope.target(), index, text, 'authored', fixtureGrammar),
 						{
 							snapshotOffset: 0,
 							caret: 0
@@ -218,7 +221,7 @@ const ROUTES: [string, Route][] = [
 				write: async (index, text) =>
 					typing.typeLeaf(
 						docPathFrom([index]),
-						legalizeWrite(h.deps.doc, index, text, 'authored', defaultGrammarView),
+						legalizeWrite(h.deps.doc, index, text, 'authored', fixtureGrammar),
 						0
 					),
 				split: (index, offset) => h.actions.splitBlock(index, offset)
@@ -229,13 +232,18 @@ const ROUTES: [string, Route][] = [
 
 describe.each(ROUTES)('a closer written blocks below the construct it finishes, %s', (_, route) => {
 	beforeEach(() => {
-		installPlugins([latexPlugin(), admonitionsPlugin(), detailsPlugin()]);
+		useFixturePlugins([latex, admonitions, details]);
 	});
 
 	it.each([
-		['a `:::note`', ':::note\n<div>\n\nx\n', ':::\n', 'admonition'],
-		['a `$$`', '$$\n<div>\n\nx\n', '$$\n', 'mathBlock'],
-		['a `:::note` past two blocks', ':::note\n\none\n\n<div>\n\nx\n', ':::\n', 'admonition']
+		['a `:::note`', ':::note\n<div>\n\nx\n', ':::\n', 'admonitions/admonition'],
+		['a `$$`', '$$\n<div>\n\nx\n', '$$\n', 'latex/block'],
+		[
+			'a `:::note` past two blocks',
+			':::note\n\none\n\n<div>\n\nx\n',
+			':::\n',
+			'admonitions/admonition'
+		]
 	])('%s takes in every block down to the closer', async (_l, source, text, kind) => {
 		const { doc, write } = route(source);
 		await write(doc.children.length - 1, text);
@@ -246,6 +254,7 @@ describe.each(ROUTES)('a closer written blocks below the construct it finishes, 
 	// An opener a write puts on a line of its own gets its own closer, as a typed fence does, so a
 	// closer already below stays the block it was.
 	it.each([
+		// A bare marker names nothing it could be putting back.
 		['a `$$$` shortened to `$$`', '$$$\n\nx\n\n$$\n', 0, '$$\n', '$$\n$$\n\nx\n\n$$\n'],
 		[
 			'a `$$` written under paragraph text',
@@ -262,27 +271,37 @@ describe.each(ROUTES)('a closer written blocks below the construct it finishes, 
 			'$$\n$$\n\na\n\n$$\nm\n$$\n\nb\n\n$$\nn\n$$\n'
 		],
 		[
-			'a `::::note` shortened to `:::note`',
-			'::::note\n\nx\n\n:::\n',
-			0,
-			':::note\n',
-			':::note\n:::\n\nx\n\n:::\n'
-		],
-		[
 			'a `:::note` written under paragraph text',
 			'a\n\nx\n\n:::\n',
 			0,
 			'a\n:::note\n',
 			'a\n:::note\n:::\n\nx\n\n:::\n'
+		]
+	])('%s gets its own closer', async (_l, source, index, text, expected) => {
+		const { doc, write } = route(source);
+		await write(index, text);
+		expect(serialize(doc)).toBe(expected);
+		expectParseConverged(doc);
+	});
+
+	// An opener put back by its marker (a fence shortened, a stray letter taken out), its name kept,
+	// takes the closing line it lost, standing below as paragraph text, as a reload reads the bytes.
+	it.each([
+		[
+			'a `::::note` shortened to `:::note`',
+			'::::note\n\nx\n\n:::\n',
+			0,
+			':::note\n',
+			':::note\n\nx\n\n:::\n'
 		],
 		[
-			'a `::::note` above a `:::` it refuses',
+			'a `::::note` past a `:::` it refuses',
 			'x::::note\n\na\n\n:::\n\nb\n\n::::\n',
 			0,
 			'::::note\n',
-			'::::note\n::::\n\na\n\n:::\n\nb\n\n::::\n'
+			'::::note\n\na\n\n:::\n\nb\n\n::::\n'
 		]
-	])('%s gets its own closer', async (_l, source, index, text, expected) => {
+	])('%s takes the closing line below', async (_l, source, index, text, expected) => {
 		const { doc, write } = route(source);
 		await write(index, text);
 		expect(serialize(doc)).toBe(expected);
@@ -292,7 +311,7 @@ describe.each(ROUTES)('a closer written blocks below the construct it finishes, 
 	it('Enter that puts a `$$` on a line of its own closes the `$$` above', async () => {
 		const { doc, split } = route('$$\n\nfoo\n\nx $$\n');
 		await split(2, 2);
-		expect(doc.children[0].kind).toBe('mathBlock');
+		expect(doc.children[0].kind).toBe('latex/block');
 		expectParseConverged(doc);
 	});
 
@@ -307,21 +326,21 @@ describe.each(ROUTES)('a closer written blocks below the construct it finishes, 
 // A body below the document closes a written opener the same way, through the keystroke's own route.
 describe('an opener made by a write inside a quote', () => {
 	beforeEach(() => {
-		installPlugins([latexPlugin(), admonitionsPlugin()]);
+		useFixturePlugins([latex, admonitions]);
 	});
 
 	it.each([
 		[
-			'above two `$$` blocks',
+			'above two `$$` blocks gets its own closer',
 			'> x$$\n>\n> a\n>\n> $$\n> m\n> $$\n>\n> b\n>\n> $$\n> n\n> $$\n',
 			'> $$\n> $$\n>\n> a\n>\n> $$\n> m\n> $$\n>\n> b\n>\n> $$\n> n\n> $$\n'
 		],
 		[
-			'above a `:::` it refuses',
+			'put back past a `:::` it refuses, takes the closing line below',
 			'> x::::note\n>\n> a\n>\n> :::\n>\n> b\n>\n> ::::\n',
-			'> ::::note\n> ::::\n>\n> a\n>\n> :::\n>\n> b\n>\n> ::::\n'
+			'> ::::note\n>\n> a\n>\n> :::\n>\n> b\n>\n> ::::\n'
 		]
-	])('gets its own closer %s', async (_l, source, expected) => {
+	])('an opener %s', async (_l, source, expected) => {
 		const h = makeNestedHarness(source, { index: 0 });
 		const raw = h.deps.doc.children[0].children![0].raw;
 		await h.bundle.blockEdit.updateBlockContent(0, raw.slice(1), 'authored', 'join-typing', 1, 0);

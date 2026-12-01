@@ -4,7 +4,9 @@ import {
 	getAllRegisteredKinds,
 	getBlockKindDescriptor
 } from '#lib/schema/block-kind-descriptor.js';
-import { checkCopyIsRawByteSlice, runKindConformance } from '#lib/testing.js';
+import { checkCopyIsRawByteSlice, runKindCells } from '#lib/testing/kind-conformance.js';
+import { defaultCheckContext } from '#lib/testing/check-context.js';
+import { KIND_CELL_CONTRACTS } from '#lib/testing/cell-contracts.js';
 import { BUILTIN_KIND_PROFILES } from './builtin-kind-profiles';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
@@ -13,19 +15,15 @@ import { testLeaf } from '#lib/test/harness/test-kinds.js';
 // Swept over the descriptor registry, so registering a built-in kind enrolls it here:
 // a new kind is auto-covered the moment it registers.
 const builtinKinds = getAllRegisteredKinds().filter(isBuiltinBlockKind);
-const fixturedKinds = builtinKinds.filter((k) => getBlockKindDescriptor(k).conformanceFixture);
+const fixturedKinds = builtinKinds.filter((k) => getBlockKindDescriptor(k).samples?.[0]);
 
 // ── Enrollment sweep ─────────────────────────────────────────────────────────
 
 describe.each(builtinKinds)('kind conformance — %s', (kind) => {
-	it('every headless closure cell holds or is recorded', async () => {
-		const report = await runKindConformance(kind, BUILTIN_KIND_PROFILES[kind]);
+	it('every headless cell holds or is recorded', async () => {
+		const report = await runKindCells(defaultCheckContext, kind, BUILTIN_KIND_PROFILES[kind]);
 		expect(new Set(report.cells.map((c) => c.cell))).toEqual(
-			new Set([
-				...Object.keys(getBlockKindDescriptor(kind).closure),
-				'rawWrite',
-				'unfinishedReading'
-			])
+			new Set(Object.keys(KIND_CELL_CONTRACTS))
 		);
 		for (const cell of report.cells) expect(cell.detail?.length).toBeGreaterThan(0);
 	});
@@ -54,7 +52,7 @@ describe('kind conformance: a fixtured kind produces green generic cells', () =>
 	// Pinning `asserted`, not merely "the run resolved": a mechanism that quietly becomes
 	// `boundary` is an unexercised cell, and stays green under a resolve-only check.
 	it.each(fixturedKinds)('%s executes round-trip, merge, and undo (not boundary)', async (kind) => {
-		const report = await runKindConformance(kind, BUILTIN_KIND_PROFILES[kind]);
+		const report = await runKindCells(defaultCheckContext, kind, BUILTIN_KIND_PROFILES[kind]);
 		const asserted = (cell: string) =>
 			expect(report.cells.find((c) => c.cell === cell)?.status).toBe('asserted');
 		asserted('roundTrip');
@@ -62,18 +60,15 @@ describe('kind conformance: a fixtured kind produces green generic cells', () =>
 		asserted('undo');
 	});
 
-	// Reverting the declared mode to `inherit-default` with the profile intact makes this
-	// throw rather than silently downgrade: the mode-contradiction guard below.
 	it('table clipboard executes its rectangular-copy mechanism', async () => {
-		const report = await runKindConformance('table', BUILTIN_KIND_PROFILES.table);
+		const report = await runKindCells(defaultCheckContext, 'table', BUILTIN_KIND_PROFILES.table);
 		expect(report.cells.find((c) => c.cell === 'clipboard')?.status).toBe('asserted');
 	});
 
-	it('thematicBreak searchPaint executes the not-supported degradation', async () => {
-		const report = await runKindConformance('thematicBreak');
-		const cell = report.cells.find((c) => c.cell === 'searchPaint');
-		expect(cell?.mode).toBe('not-supported');
-		expect(cell?.status).toBe('asserted');
+	// The one built-in that isn't editable, so the scan has to skip it.
+	it('thematicBreak searchPaint asserts the scan finds nothing in it', async () => {
+		const report = await runKindCells(defaultCheckContext, 'thematicBreak');
+		expect(report.cells.find((c) => c.cell === 'searchPaint')?.status).toBe('asserted');
 	});
 });
 
@@ -117,24 +112,13 @@ function percentFence(): PluginBlockKind {
 
 describe('kind conformance: byte-slice clipboard executor is the false-cell guard', () => {
 	it('throws for a kind whose copy adds its closing line, declared inherit-default', () => {
-		expect(() => checkCopyIsRawByteSlice(percentFence(), '%\nx\n%\n')).toThrow(/raw byte slice/);
+		expect(() => checkCopyIsRawByteSlice(defaultCheckContext, percentFence(), '%\nx\n%\n')).toThrow(
+			/raw byte slice/
+		);
 	});
 
 	it('passes for a prose leaf whose copy is a true byte slice', () => {
-		const fixture = getBlockKindDescriptor('paragraph').conformanceFixture!;
-		expect(() => checkCopyIsRawByteSlice('paragraph', fixture)).not.toThrow();
-	});
-});
-
-// ── Regression: a profile check may only cover an `implemented` cell ──────────
-// Miss-analysis: a profiled path bypassing the declared mode reported `asserted` whatever the cell said.
-
-describe('kind conformance: a profile check is refused on a non-implemented cell', () => {
-	it('rejects a custom check declared over an inherit-default cell', async () => {
-		// paragraph.clipboard is inherit-default, so a profile clipboard check contradicts
-		// it: the same shape a reverted table.clipboard raises against its own profile.
-		await expect(
-			runKindConformance('paragraph', { cells: { clipboard: { check: () => {} } } })
-		).rejects.toThrow(/custom check is only valid on an 'implemented' cell/);
+		const fixture = getBlockKindDescriptor('paragraph').samples![0];
+		expect(() => checkCopyIsRawByteSlice(defaultCheckContext, 'paragraph', fixture)).not.toThrow();
 	});
 });

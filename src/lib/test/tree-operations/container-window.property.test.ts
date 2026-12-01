@@ -2,14 +2,15 @@
 // top-level window would: the same bytes, the same tree, the same nodes and ids kept, and what a
 // reload reads. The shapes at the run's edges are drawn by name, so each fallback has a row, and
 // the pastes the range-edit core writes are drawn as it answers them.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import fc from 'fast-check';
 import type { Document } from '#lib/core/nodes.js';
 import type { NodeView } from '#lib/core/node-views.js';
 import { serialize } from '#lib/core/serializer.js';
 import { describeShapeDivergence } from '#lib/core/shape-divergence.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
-import { installPlugins } from '#lib/schema/plugin-install.js';
+import type { GrammarView } from '#lib/schema/block-openers.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
+import { stripOpener } from '#lib/core/parsers/strip-container.js';
 import { initDocument } from '#lib/components/editor-root/document-swap.js';
 import { assignChildIdsDeep } from '#lib/block-id.js';
 import {
@@ -31,15 +32,42 @@ import {
 	resetPerfInstruments
 } from '#lib/perf/instruments.js';
 import { reloadDivergence } from '#lib/test/exhaustive/edit-driver.js';
-import { SYNTAX_PLUGINS } from '../behavior/corpus';
+import { testLeaf } from '#lib/test/harness/test-kinds.js';
+import { syntaxGrammar } from '../support/syntax-grammar';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
 
 afterEach(() => disablePerfInstruments());
 
+/** A quote's lines under `%>`, a marker only a plugin's line shape states. */
+const BOX_LINES = {
+	shape: 'marked',
+	first: '%> ',
+	rest: '%> ',
+	reads: /^ {0,3}%>[ \t]?/,
+	lazy: true
+} as const;
+
+/** Registers the box as a test kind, which every grammar reads as it reads a built-in. */
+const registerBoxes = () =>
+	testLeaf('box', (kind) => ({
+		mergeRole: 'container',
+		container: { lines: BOX_LINES },
+		opener: stripOpener(kind, BOX_LINES, OPENER_PRIORITIES.blockquote - 3, true)
+	}));
+
+let grammar: GrammarView;
+beforeEach(() => {
+	registerBoxes();
+	grammar = syntaxGrammar();
+});
+
+/** `text` with each line's opening run of quote markers written as the box's. */
+const boxed = (text: string) =>
+	text.replace(/^(?: {0,3}>[ \t]?)+/gm, (run) => run.replace(/>/g, '%>'));
+
 /** `source` opened as the editor opens it, every container carrying its children's ids. */
 function open(source: string): Document {
-	installPlugins(SYNTAX_PLUGINS);
-	const doc = initDocument(source, defaultGrammarView).doc;
+	const doc = initDocument(source, grammar).doc;
 	for (const block of doc.children) assignChildIdsDeep(block);
 	return doc;
 }
@@ -72,12 +100,12 @@ function divergence(source: string, changes: (before: string) => ByteChange[]) {
 	}));
 	enablePerfInstruments();
 	resetPerfInstruments();
-	const reading = spliceReading(measured(inside), before, made, defaultGrammarView);
+	const reading = spliceReading(measured(inside), before, made, grammar);
 	const parsed = perfSnapshot().parseBytes;
 	disablePerfInstruments();
 	const oldsOut = outside.children.map((b) => ({ kids: b.children ?? [], ids: b.childIds }));
 	install(inside, reading);
-	install(outside, topLevelReading(measured(outside), before, made, defaultGrammarView));
+	install(outside, topLevelReading(measured(outside), before, made, grammar));
 	const bytes = serialize(inside);
 	const failure = (() => {
 		if (bytes !== serialize(outside)) return `bytes ${JSON.stringify(bytes)}`;
@@ -106,8 +134,8 @@ function divergence(source: string, changes: (before: string) => ByteChange[]) {
 		if (bytes === '') return null;
 		// One the top-level window shares (a table read anew keeps rows another column count spelt)
 		// is that window's own, booked apart; only the window inside a container is judged here.
-		const reload = reloadDivergence(inside, bytes);
-		return reload && !reloadDivergence(outside, bytes) ? reload : null;
+		const reload = reloadDivergence(inside, bytes, grammar);
+		return reload && !reloadDivergence(outside, bytes, grammar) ? reload : null;
 	})();
 	return { failure, parsed, size: before.length };
 }
@@ -137,9 +165,10 @@ const QUOTE_LINE = [
 const TABLE_ROW = ['| a | b |', '| one |', '| x | y | z |', '| $$ | x |', 'a | b'];
 
 const KINDS = ['list', 'ordered', 'quote', 'table'] as const;
+type Kind = (typeof KINDS)[number] | 'box';
 
 /** One container of one of `kinds`, its lines drawn from its kind's, with blocks above and below. */
-const arbContainerDoc = (kinds: readonly (typeof KINDS)[number][]) =>
+const arbContainerDoc = (kinds: readonly Kind[]) =>
 	fc
 		.record({
 			kind: fc.constantFrom(...kinds),
@@ -158,13 +187,18 @@ const arbContainerDoc = (kinds: readonly (typeof KINDS)[number][]) =>
 			ending: fc.constantFrom('\n', '\r\n')
 		})
 		.map(({ kind, lines, above, below, ending }) => {
-			const pool = { list: LIST_ITEM, ordered: ORDERED_ITEM, quote: QUOTE_LINE, table: TABLE_ROW }[
-				kind
-			];
+			const pool = {
+				list: LIST_ITEM,
+				ordered: ORDERED_ITEM,
+				quote: QUOTE_LINE,
+				table: TABLE_ROW,
+				box: QUOTE_LINE.map(boxed)
+			}[kind];
 			const first = {
 				list: '- first',
 				ordered: '1. first',
 				quote: '> first',
+				box: '%> first',
 				table: '| h | i |\n| - | - |'
 			}[kind];
 			const body = [first, ...lines.map((n) => pool[n % pool.length])].join('\n') + '\n';
@@ -202,7 +236,7 @@ const PLACES = ['byte', 'line', 'text', 'edge'] as const;
 type Place = (typeof PLACES)[number];
 
 /** One or two changes landing at `places`, drawn mostly inside the container's lines. */
-const arbEdit = (kinds: readonly (typeof KINDS)[number][], places: readonly Place[]) =>
+const arbEdit = (kinds: readonly Kind[], places: readonly Place[]) =>
 	fc.record({
 		source: arbContainerDoc(kinds),
 		spots: fc.array(
@@ -234,7 +268,7 @@ function spotRange(before: string, spot: Spot): { from: number; end: number; ins
 	const line = before.lastIndexOf('\n', at - 1) + 1;
 	const span = Math.floor(spot.span * before.length);
 	if (spot.place === 'edge') {
-		const edge = /\r?\n(?=[ \t>]*\r?\n)/g;
+		const edge = /\r?\n(?=[ \t>%]*\r?\n)/g;
 		edge.lastIndex = line;
 		const found = edge.exec(before);
 		if (!found) return { from: at, end: at + span, insert: spot.insert };
@@ -246,7 +280,7 @@ function spotRange(before: string, spot: Spot): { from: number; end: number; ins
 		spot.place === 'line'
 			? line
 			: spot.place === 'text'
-				? line + /^[ \t>]*/.exec(before.slice(line))![0].length
+				? line + /^[ \t>%]*/.exec(before.slice(line))![0].length
 				: at;
 	return { from, end: from + span, insert: spot.insert };
 }
@@ -276,6 +310,17 @@ describe('a splice inside a container comes out as the top-level window does', (
 				expect(divergence(source, (before) => changesAt(before, spots)).failure).toBeNull();
 			}),
 			{ numRuns: 400, seed: freshOrFixedSeed(20261108) }
+		);
+	});
+
+	// Miss-analysis: every draw and row held a built-in's marker, which the window strips by a
+	// pattern of its own before asking whether a line opens or closes a block past its run.
+	it('over a plugin’s container under its own marker', () => {
+		fc.assert(
+			fc.property(arbEdit(['box'], PLACES), ({ source, spots }) => {
+				expect(divergence(source, (before) => changesAt(before, spots)).failure).toBeNull();
+			}),
+			{ numRuns: 300, seed: freshOrFixedSeed(20261109) }
 		);
 	});
 
@@ -313,15 +358,13 @@ function pasteChanges(before: string, at: number, clip: string): ByteChange[] {
 	const layout = documentLayout(measured(doc));
 	let from = at;
 	while (from < before.length && !layout.pointAt(from)) from++;
-	const host = rangeHost(fixtureReading({ grammar: defaultGrammarView }, 'source'));
+	const host = rangeHost(fixtureReading({ grammar }, 'source'));
 	const paste = { paste: clip, plain: false, holds: 'text' as const };
 	const pasting = { ...host, transformPaste: (text: string) => text };
 	const after = editRange(before, { from, to: from }, paste, 'source', pasting).source;
 	const changes = changesBetween(before, after);
-	const read = spliceReading(measured(doc), before, changes, defaultGrammarView);
-	const closers = read
-		? splicedOpenerClosers(measured(doc), before, changes, read, defaultGrammarView)
-		: [];
+	const read = spliceReading(measured(doc), before, changes, grammar);
+	const closers = read ? splicedOpenerClosers(measured(doc), before, changes, read, grammar) : [];
 	return withSplicedClosers(before, changes, closers);
 }
 
@@ -354,6 +397,18 @@ const ROWS = (n: number) =>
 
 /** `before` with `find` replaced by `put`, at its first match. */
 const edit = (before: string, find: string, put: string) => before.replace(find, put);
+
+type Row = [name: string, source: string, after: (source: string) => string];
+
+/** Each row over a quote again with `%>` for the quote's `>`. */
+const underBox = (rows: Row[]): Row[] =>
+	rows
+		.filter(([, source]) => /^>/m.test(source))
+		.map(([name, source, after]) => [
+			`${name}, under a plugin’s marker`,
+			boxed(source),
+			() => boxed(after(source))
+		]);
 
 describe('the window inside a container, by its edges', () => {
 	// Miss-analysis: every row and draw made a change exactly as wide as its bytes, and every
@@ -411,7 +466,7 @@ describe('the window inside a container, by its edges', () => {
 	});
 
 	// Rows that read a few children: far less than the container.
-	it.each([
+	const FEW: Row[] = [
 		[
 			'a paste inside a list',
 			ITEMS(40),
@@ -459,14 +514,15 @@ describe('the window inside a container, by its edges', () => {
 			edit(QUOTED(40), '> line 20\n', '> line 20\nlazy\n'),
 			(s: string) => edit(s, 'line 21', 'line 21!')
 		]
-	])('%s reads a few children', (_name, source, after) => {
+	];
+	it.each([...FEW, ...underBox(FEW)])('%s reads a few children', (_name, source, after) => {
 		const { failure, parsed, size } = divergence(source, to(after(source)));
 		expect(failure).toBeNull();
 		expect(parsed).toBeLessThan(size / 4);
 	});
 
 	// Rows that fall back to the top-level window: the change may reach past its run.
-	it.each([
+	const WHOLE: Row[] = [
 		[
 			'a `$$` opened in an item, closed in the next',
 			ITEMS(40),
@@ -528,8 +584,12 @@ describe('the window inside a container, by its edges', () => {
 			':::note\r\n' + QUOTED(10).replace(/\n/g, '\r\n') + '::\r\n',
 			(s: string) => edit(s, '::\r\n', ':::\r\n')
 		]
-	])('%s takes the top-level window', (_name, source, after) => {
-		const { failure } = divergence(source, to(after(source)));
-		expect(failure).toBeNull();
-	});
+	];
+	it.each([...WHOLE, ...underBox(WHOLE)])(
+		'%s takes the top-level window',
+		(_name, source, after) => {
+			const { failure } = divergence(source, to(after(source)));
+			expect(failure).toBeNull();
+		}
+	);
 });

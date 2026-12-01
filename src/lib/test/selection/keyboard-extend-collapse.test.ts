@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
-import { parse } from '../../core/parser';
 import { createSelectionState } from '../../selection/selection-state.svelte';
 import { collapseCrossBlock } from '../../selection/keyboard-extend';
 import { restoreLandingOver } from '../harness/restore-landing';
-import { registerDetailsKind } from '#packages/details/src/details-kind.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
-import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 // [0] 2-column table (header + 2 body rows = 6 cells), [1] paragraph.
 const doc = parse('| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n\ntail\n');
@@ -78,7 +77,7 @@ describe('collapseCrossBlock over an intra-table rectangle', () => {
 // closed details to reach a hidden endpoint never ran.
 describe('collapseCrossBlock past a closed details', () => {
 	it('lands on the title row and mounts nothing inside the hidden body', async () => {
-		registerDetailsKind(testView());
+		useFixturePlugins([details]);
 		const closed = parse('Above\n\n<details>\n<summary>Sum</summary>\n\nHidden\n\n</details>\n');
 		const selection = createSelectionState({ getDoc: () => closed });
 		const { landing, revealed } = restoreLandingOver(closed, selection);

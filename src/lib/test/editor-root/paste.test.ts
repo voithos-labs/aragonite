@@ -13,13 +13,14 @@ import { createEditorEvents, type EditorError } from '#lib/editor-events.js';
 import type { BlockComponent } from '#lib/block-component.js';
 import type { SourceSplice } from '#lib/action-contracts.js';
 import type { PasteImageHook } from '#lib/host-hooks.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { changedBytes } from '#lib/tree-operations/byte-changes.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { freshBytes } from '#lib/test/harness/copied-text.js';
 import { WHOLE_BLOCK_INPUT_ATTR } from '#lib/selection/whole-block-input.js';
 import { leafWriteLands } from '#lib/editor-actions/paste-coordinator.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 // The fake commits record their bytes and write none, so no document here holds a paste to check.
 vi.mock('#lib/invariants/install.js', async (original) => ({
@@ -99,7 +100,7 @@ function harness(options: HarnessOptions = {}) {
 			},
 			selection,
 			getDoc: () => doc,
-			activePlugins: everyInstalledPlugin,
+			activePlugins: noPlugins,
 			pasteCoordinator: {
 				writeLeaf: (path: readonly number[], raw: string, _before: number, caret: number) => {
 					leafWrites.push({ path: [...path], raw });
@@ -116,6 +117,8 @@ function harness(options: HarnessOptions = {}) {
 				}
 			}
 		} as never,
+		asking: createPluginAsking(),
+		holdRange: () => (selection.ownsRange ? ({} as never) : null),
 		pasteOverRange: async (clip) => (ranged.push(clip.text), true),
 		insertParagraph: async (boundary) => {
 			opened.push(boundary);
@@ -331,7 +334,7 @@ describe('where a paste is aimed', () => {
 
 		const aimed = h.paste.aim();
 		expect(preparePaste).not.toHaveBeenCalled();
-		await aimed?.({ text: '!', plain: false });
+		await aimed?.({ text: '!', plain: false, asksRewrites: true });
 		// Text in one block is that block's own write, never the splice.
 		expect(h.leafWrites).toEqual([{ path: [0], raw: 'hello!\n' }]);
 		expect(h.commits).toEqual([]);
@@ -344,7 +347,9 @@ describe('where a paste is aimed', () => {
 		el.focus();
 
 		// The harness opens none, so nothing is pasted: the paste goes nowhere else.
-		expect(await h.paste.paste({ text: '- item', plain: false }, { below: true })).toBe(false);
+		expect(
+			await h.paste.paste({ text: '- item', plain: false, asksRewrites: true }, { below: true })
+		).toBe(false);
 		expect(h.opened).toEqual([3]);
 		expect(h.steps).toEqual([[2]]);
 		expect(h.commits).toEqual([]);
@@ -360,7 +365,7 @@ describe('where a paste is aimed', () => {
 		el.tabIndex = 0;
 		el.focus();
 
-		expect(await h.paste.paste({ text: 'x', plain: false })).toBe(true);
+		expect(await h.paste.paste({ text: 'x', plain: false, asksRewrites: true })).toBe(true);
 		expect(drafted).toEqual(['x']);
 		expect(h.commits).toEqual([]);
 		expect(h.leafWrites).toEqual([]);
@@ -372,7 +377,7 @@ describe('where a paste is aimed', () => {
 		el.tabIndex = 0;
 		el.focus();
 
-		expect(await h.paste.paste({ text: 'x', plain: false })).toBe(false);
+		expect(await h.paste.paste({ text: 'x', plain: false, asksRewrites: true })).toBe(false);
 		expect(h.commits).toEqual([]);
 	});
 });
@@ -395,15 +400,20 @@ describe('a paste whose document a swap replaced on the way', () => {
 		const { h, swap } = swappable();
 		const aimed = h.paste.aim()!;
 		swap();
-		expect(await aimed({ text: 'x', plain: false })).toBe(false);
+		expect(await aimed({ text: 'x', plain: false, asksRewrites: true })).toBe(false);
 		expect([h.commits, h.leafWrites]).toEqual([[], []]);
 	});
 
 	it.each([
-		['a menu', (h: ReturnType<typeof harness>) => h.paste.aim()!({ text: 'x', plain: false })],
+		[
+			'a menu',
+			(h: ReturnType<typeof harness>) =>
+				h.paste.aim()!({ text: 'x', plain: false, asksRewrites: true })
+		],
 		[
 			'insertMarkdown',
-			(h: ReturnType<typeof harness>) => h.paste.paste({ text: 'x', plain: false })
+			(h: ReturnType<typeof harness>) =>
+				h.paste.paste({ text: 'x', plain: false, asksRewrites: true })
 		]
 	])('from %s, answers false once the swap came while it landed', async (_, paste) => {
 		const { h } = swappable((swap) => ({ during: swap }));
@@ -413,7 +423,9 @@ describe('a paste whose document a swap replaced on the way', () => {
 
 	it('below a block, pastes nothing once the swap came while the paragraph opened', async () => {
 		const { h } = swappable((swap) => ({ opens: true, during: swap }), [1]);
-		expect(await h.paste.paste({ text: 'x', plain: false }, { below: true })).toBe(false);
+		expect(
+			await h.paste.paste({ text: 'x', plain: false, asksRewrites: true }, { below: true })
+		).toBe(false);
 		expect(h.opened).toEqual([2]);
 		expect([h.commits, h.leafWrites]).toEqual([[], []]);
 	});
@@ -424,7 +436,9 @@ describe('a paste whose document a swap replaced on the way', () => {
 			(swap) => ({ opens: true, during: () => (opened ? swap() : (opened = true)) }),
 			[1]
 		);
-		expect(await h.paste.paste({ text: 'x', plain: false }, { below: true })).toBe(false);
+		expect(
+			await h.paste.paste({ text: 'x', plain: false, asksRewrites: true }, { below: true })
+		).toBe(false);
 		expect(h.commits.length + h.leafWrites.length).toBe(1);
 	});
 
@@ -468,7 +482,8 @@ describe('a paste carrying images', () => {
 		expect(imported).toEqual(['shot.png']);
 	});
 
-	it('replaces a range the editor came to hold while the import ran', async () => {
+	// The host answers the paste it was asked about, so a range made while it imported keeps its text.
+	it('lands where the paste was, not over a range the editor came to hold while the import ran', async () => {
 		let answer: (markdown: string) => void = () => {};
 		const h = harness({ onPasteImage: () => new Promise((resolve) => (answer = resolve)) });
 		const finish = vi.fn();
@@ -478,9 +493,9 @@ describe('a paste carrying images', () => {
 		h.selection.enterCrossBlock({ path: [0], offset: 0 }, { path: [2], offset: 5 });
 		answer('![[shot.png]]');
 
-		await vi.waitFor(() => expect(h.ranged).toEqual(['![[shot.png]]']));
-		expect(finish).toHaveBeenCalledWith(true);
-		expect(h.leafWrites).toEqual([]);
+		await vi.waitFor(() => expect(finish).toHaveBeenCalledWith(true));
+		expect(h.ranged).toEqual([]);
+		expect(h.leafWrites).toHaveLength(1);
 	});
 
 	it('asks the block where before the import waits', () => {

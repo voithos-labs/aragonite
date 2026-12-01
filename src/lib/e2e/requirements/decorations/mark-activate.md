@@ -23,4 +23,4 @@ caret, the one with the shortest range wins, then the one from the earlier-regis
 
 ## Error cases
 
-- An `onActivate` that throws reaches the `error` event as origin `decoration`
+- An `onActivate` that throws reaches the `error` event as its plugin's (origin `subscriber`)

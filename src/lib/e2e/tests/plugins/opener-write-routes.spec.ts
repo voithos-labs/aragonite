@@ -22,17 +22,20 @@ interface Opener {
 }
 
 const OPENERS: Opener[] = [
-	{ opener: '$$', below: { raw: '$$\nx\n$$\n', kind: 'mathBlock' }, written: '$$\n$$', cut: 1 },
+	{ opener: '$$', below: { raw: '$$\nx\n$$\n', kind: 'latex/block' }, written: '$$\n$$', cut: 1 },
 	{
 		opener: ':::note',
-		below: { raw: ':::tip\nbody\n:::\n', kind: 'admonition' },
+		below: { raw: ':::tip\nbody\n:::\n', kind: 'admonitions/admonition' },
 		written: ':::note\n:::',
 		cut: 3
 	},
 	// An HTML block ends at a blank line, so `<details>` alone never waits on the block below.
 	{
 		opener: '<details>',
-		below: { raw: '<details>\n<summary>S</summary>\n\nbody\n\n</details>\n', kind: 'details' },
+		below: {
+			raw: '<details>\n<summary>S</summary>\n\nbody\n\n</details>\n',
+			kind: 'details/details'
+		},
 		written: '<details>',
 		cut: 4
 	}

@@ -12,7 +12,6 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	RANGE_LAW_CASES,
@@ -40,7 +39,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -76,7 +74,7 @@ async function observe(row: RangeLawCase): Promise<CaseObserved> {
 	const seen: CaseObserved = { source: editor.source() };
 	if ('clipboard' in row.expected) seen.clipboard = written['text/plain'] ?? '';
 	if ('selection' in row.expected)
-		seen.selection = editor.instance.getSelection() as CaseObserved['selection'];
+		seen.selection = editor.instance.__test.getPathSelection() as CaseObserved['selection'];
 	return seen;
 }
 

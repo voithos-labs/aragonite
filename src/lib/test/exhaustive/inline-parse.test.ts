@@ -2,11 +2,10 @@
 // inline nodes cover its content exactly, one after another, with the bundled plugins' syntax.
 import { it } from 'vitest';
 import type { CstNode } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { getContentRange, parseInline } from '#lib/core/inline/index.js';
-import { installPlugins } from '#lib/schema/plugin-install.js';
 import { enumerateStrings } from '../gfm-conformance/corpus';
-import { ALPHABET_PLUGINS, EXHAUSTIVE_ALPHABET, INLINE_LENGTH } from './alphabet';
+import { useAlphabetPlugins, EXHAUSTIVE_ALPHABET, INLINE_LENGTH } from './alphabet';
 import { holdToKnownFailures } from './known-failures';
 
 function* leavesOf(nodes: readonly CstNode[]): Generator<CstNode> {
@@ -28,7 +27,7 @@ function coverageGap(leaf: CstNode): string | null {
 }
 
 it(`reads every string up to length ${INLINE_LENGTH} inline, covering each leaf`, () => {
-	installPlugins(ALPHABET_PLUGINS());
+	useAlphabetPlugins();
 	const failures: string[] = [];
 	for (const source of enumerateStrings(EXHAUSTIVE_ALPHABET, 1, INLINE_LENGTH)) {
 		try {

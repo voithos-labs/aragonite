@@ -5,7 +5,6 @@
 // Miss-analysis: the record's rows ran over copies, removals and drafts, and the paste branch read
 // its place and the document apart from them, so no row pasted beside a block the record held wrong.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -26,7 +25,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -38,7 +36,7 @@ async function measured(source: string): Promise<{ editor: Editor; errors: unkno
 	const editor = mountCase(source, 'source');
 	await editor.settle();
 	const errors: unknown[] = [];
-	editor.instance.getEvents().on('error', (error) => errors.push(error));
+	editor.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 	// A block past the first, whose start is a sum the record is measured for.
 	void editor.instance.__test.byteOf([editor.instance.__test.getDocument().children.length - 1], 0);
 	return { editor, errors };

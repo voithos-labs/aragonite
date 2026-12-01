@@ -9,7 +9,6 @@ import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { pointAtByte } from '#lib/selection/range-bytes.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -28,7 +27,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -57,7 +55,9 @@ async function landed(marked: string, mode: PresentationMode, block: string, rou
 		);
 	await editor.settle();
 	const left = editor.source();
-	expect(blocksOf(parse(left).children)).toEqual(blocksIn(editor));
+	expect(blocksOf(parse(left, { grammar: editor.instance.__test.getGrammar() }).children)).toEqual(
+		blocksIn(editor)
+	);
 	await pressHardwareKey(document.activeElement as HTMLElement, { key: 'Z' });
 	await editor.settle();
 	const typed = editor.source();

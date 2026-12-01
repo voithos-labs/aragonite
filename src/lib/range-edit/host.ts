@@ -8,8 +8,14 @@ import type { DocumentView, NodeView } from '../core/node-views';
 import { getContentRange } from '../core/inline';
 import { serialize } from '../core/serializer';
 import { cutOutsideWhole } from '../core/inline/live-edit/live-split';
-import { documentLineEnding, ownTrailingLineEnding, trimTrailingLineEnding } from '../core/lines';
-import { makeBlockNode, metadataIfKind } from '../core/nodes';
+import {
+	documentLineEnding,
+	isBlankText,
+	ownTrailingLineEnding,
+	trimTrailingLineEnding
+} from '../core/lines';
+import { makeBlockNode, metadataIfKind, type AnyBlockKind } from '../core/nodes';
+import { codecFromShape, INNER_LINE, type MarkedLines } from '../core/strip-lines';
 import { hidesDelimitersAtCaret } from '../presentation-mode';
 import { blockFacts, type BlockFacts } from '../schema/block-facts';
 import { tryGetBlockKindDescriptor, type WriteMode } from '../schema/block-kind-descriptor';
@@ -40,6 +46,7 @@ import { cutKeepingStructure } from '../tree-operations/structural-suffix';
 import { escapeMarkdownLiteral } from '../tree-operations/paste/markdown-literal';
 import { storedAsAt, storedAsIn, writeTargetAt } from '../tree-operations/stored-as';
 import { cellText } from '../core/parsers/table-line';
+import { isContentlessItemLine, matchListItem } from '../core/parsers/list';
 import { editorHost } from '../tree-operations/fix-up/editor-host';
 import { blankLineBelongs } from '../tree-operations/fix-up/joins';
 import { waitTakesPair } from '../tree-operations/fix-up/unfinished';
@@ -139,13 +146,15 @@ export interface RangeHost {
 		/** The block holding `raw`, its caret at `caret`, as its write rule stores text typed there,
 		 *  as a shown source's draft lands: a one-line `$$` given a line break takes fence lines. */
 		typed(doc: DocumentView, path: readonly number[], raw: string, caret: number): LeafWrite;
-		/** The bytes `[from, to)` of the block carry out of it, a format run they cut closed. */
+		/** The bytes `[from, to)` of the block carry out of it, a format run they cut closed; `alone`
+		 *  where they are the whole range, not one end of a range across blocks. */
 		carried(
 			doc: DocumentView,
 			path: readonly number[],
 			from: number,
 			to: number,
-			mode: Mode
+			mode: Mode,
+			alone: boolean
 		): string;
 		/** The part of `[from, to)` a gesture over it takes, as the block's own write reads a drawn
 		 *  range: a live range over a title row's whole text leaves its name out. */
@@ -176,10 +185,15 @@ export interface RangeHost {
 	/** `text` as the body of each container from the block at `path` up takes it: a line that would
 	 *  close one of them comes in escaped. */
 	inBodies(doc: DocumentView, path: readonly number[], text: string): string;
-	/** The fence a block's bytes open, by the openers of the editor's grammar; null for none. */
-	fence(raw: string): Fence | null;
-	/** The body the block's kind declares between its own fences (`bodyRange`), on one line too. */
-	body(node: NodeView): { start: number; end: number } | null;
+	/** The fence a block's bytes open: lines the editor's grammar opens and closes, or the body its
+	 *  kind declares (`bodyRange`) between syntax on its one line, as `$$x^2$$`; null for none. */
+	fence(node: NodeView): Fence | null;
+	/** Where the text of the line holding `at` starts from `at`, past the markers of the grammar's
+	 *  marked containers, in any order, spaces and tabs free between them. */
+	pastMarkers(text: string, at: number): number;
+	/** Whether `line` already keeps two blocks inside containers of `kinds` (outermost first) apart:
+	 *  blank past one marker of each, or holding only markers no paragraph runs into (a quote's). */
+	blankIn(kinds: readonly string[], line: string): boolean;
 	/** `raw`, the bytes of the container at `path` once an edit in its body landed, with its own lines
 	 *  as its kind writes them around that body: a `:::` fence one colon past a closing line in it. */
 	rewritten(doc: DocumentView, path: readonly number[], raw: string): string;
@@ -195,8 +209,15 @@ export interface PasteHost extends RangeHost {
 export interface Fence {
 	/** Where the body starts in the block's bytes. */
 	body: number;
-	/** Where the closing line starts; null while nothing closes the fence. */
+	/** Where the body ends: before the closing line's line ending, or the closer on its line. */
+	end: number;
+	/** Where the closing syntax starts; null while nothing closes the fence. */
 	closer: number | null;
+	/** The block is one line, its closer on the body's line rather than a line of its own. */
+	oneLine: boolean;
+	/** Whether offset `at` of the block's bytes is in its closer: from the closing line's start, even
+	 *  where no body line comes before it, or past the body on a one-line block. */
+	inCloser(at: number): boolean;
 	/** Whether a line written into the body could close the fence. */
 	mayClose(line: string): boolean;
 }
@@ -353,9 +374,9 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 			},
 			typed: (doc, path, raw, caret) =>
 				stored(doc, path, { raw, caret, afterRange: caret }, 'authored'),
-			carried(doc, path, from, to, mode) {
+			carried(doc, path, from, to, mode, alone) {
 				const store = storedAsAt(doc, path, readingIn(mode));
-				return bytesLeavingLeaf(leafAt(doc, path), { start: from, end: to }, store);
+				return bytesLeavingLeaf(leafAt(doc, path), { start: from, end: to }, store, alone);
 			},
 			drawn(doc, path, from, to, mode) {
 				const store = storedAsAt(doc, path, readingIn(mode));
@@ -388,7 +409,6 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 			return { source, caret: block.text.from };
 		},
 		escaped: escapeMarkdownLiteral,
-		body: (node) => tryGetBlockKindDescriptor(node.kind)?.bodyRange?.(node) ?? null,
 		inBodies(doc, path, text) {
 			const ending = documentLineEnding(doc);
 			return path.reduceRight(
@@ -397,19 +417,51 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 				text
 			);
 		},
-		fence(raw) {
+		fence(node) {
+			const { raw } = node;
 			const body = raw.indexOf('\n') + 1;
-			if (body === 0) return null;
 			// A fence's opening line alone waits on the line that closes it.
-			const fence = lineClosed(unfinishedReadings(reading.grammar)).find((r) =>
-				r.notFinal(raw.slice(0, body))
-			);
-			if (!fence) return null;
+			const fence =
+				body > 0 &&
+				lineClosed(unfinishedReadings(reading.grammar)).find((r) => r.notFinal(raw.slice(0, body)));
+			if (!fence) return oneLineFence(node);
 			const last = raw.lastIndexOf('\n', raw.length - 2) + 1;
-			const closed = last >= body && !fence.notFinal(raw);
-			return { body, closer: closed ? last : null, mayClose: fence.mayClose };
+			const closer = last >= body && !fence.notFinal(raw) ? last : null;
+			const end =
+				closer === null
+					? trimTrailingLineEnding(raw).length
+					: closer - (raw[closer - 2] === '\r' ? 2 : 1);
+			return {
+				body,
+				end: Math.max(body, end),
+				closer,
+				oneLine: false,
+				inCloser: (at) => closer !== null && at >= closer,
+				mayClose: fence.mayClose
+			};
 		},
-		rewritten: (doc, path, raw) => ownLinesRewritten(blockNodeAt(doc, path)!, raw)
+		pastMarkers(text, at) {
+			const shapes = reading.grammar.markedLines();
+			const interrupts = (rest: string) => reading.grammar.interruptsParagraph(rest);
+			// G1.264: a marker that can't interrupt a paragraph, under one that runs on, is its lazy text.
+			const lazy = (n: number, rest: string) =>
+				paragraphRunsOn(text, at, n, shapes, interrupts) && !interrupts(rest);
+			return at + pastMarkerRun(lineFrom(text, at), () => shapes, lazy).at;
+		},
+		blankIn(kinds, line) {
+			const own = kinds.flatMap((kind) => {
+				const lines = tryGetBlockKindDescriptor(kind as AnyBlockKind)?.lines;
+				return lines?.shape === 'marked' ? [lines] : [];
+			});
+			const rest = line.slice(pastMarkerRun(line, (n) => own.slice(n, n + 1)).at);
+			if (rest === '') return true;
+			const shapes = reading.grammar.markedLines();
+			return (
+				pastMarkerRun(rest, () => shapes).at === rest.length &&
+				reading.grammar.interruptsParagraph(rest)
+			);
+		},
+		rewritten: (doc, path, raw) => ownLinesRewritten(blockNodeAt(doc, path)!, raw, reading.grammar)
 	};
 
 	/** `node`, read at `path`'s slot through `store`, broken at `at`: a split's cut where the split
@@ -469,8 +521,14 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 			text !== '' &&
 			reading.hidesDelimitersAtCaret() &&
 			cutOutsideWhole({ ...node, raw: edit.raw }, edit.caret - last, reading) !== edit.caret - last;
-		// A construct that splits whole takes the paste at its nearer edge, never torn around it.
-		const moved = torn();
+		// A construct that splits whole takes the paste at its nearer edge, never torn around it,
+		// even where the pasted text would unmake it (an emoji's name, a space in a URL).
+		const atCaretInWhole =
+			text !== '' &&
+			from === to &&
+			reading.hidesDelimitersAtCaret() &&
+			cutOutsideWhole(node, from, reading) !== from;
+		const moved = atCaretInWhole || torn();
 		if (moved) {
 			const gone = replaceRangeInLeaf(node, { start: from, end: to }, '', store);
 			const kept = { ...node, raw: gone.raw };
@@ -531,3 +589,102 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 		return inBody({ head, tail, at: joined.caret, empty: false });
 	}
 }
+
+/** The fence of a block on one line whose kind declares its body between syntax on that line, as a
+ *  one-line `$$x^2$$`: its closer shares the body's line, and no line written in can close it. */
+function oneLineFence(node: NodeView): Fence | null {
+	const text = trimTrailingLineEnding(node.raw);
+	if (/[\r\n]/.test(text) || blockFacts(node.kind).body !== 'literal') return null;
+	const declared = tryGetBlockKindDescriptor(node.kind)?.bodyRange?.(node);
+	if (!declared || declared.start === 0 || declared.end >= text.length) return null;
+	const { start, end } = declared;
+	return {
+		body: start,
+		end,
+		closer: end,
+		oneLine: true,
+		inCloser: (at) => at > end,
+		mayClose: () => false
+	};
+}
+
+/** The line of `text` starting at `at`, its ending left off. */
+function lineFrom(text: string, at: number): string {
+	const end = text.indexOf('\n', at);
+	return text.slice(at, end < 0 ? text.length : end).replace(/\r$/, '');
+}
+
+/** Where `line`'s text starts past its markers (the `n`th read by `shapes(n)`), how many, and where
+ *  the last one ends; a marker `lazy` calls lazy text ends the run. */
+function pastMarkerRun(
+	line: string,
+	shapes: (n: number) => readonly MarkedLines[],
+	lazy?: (n: number, rest: string) => boolean
+): { at: number; markers: number; marked: number } {
+	let at = 0;
+	let marked = 0;
+	for (let n = 0; ; n++) {
+		while (line[at] === ' ' || line[at] === '\t') at++;
+		const rest = line.slice(at);
+		let width = 0;
+		for (const shape of shapes(n)) {
+			const read = codecFromShape(shape).read(rest, INNER_LINE);
+			if (read?.prefix && !read.lazy) {
+				width = read.prefix.length;
+				break;
+			}
+		}
+		if (width === 0 || lazy?.(n, rest)) return { at, markers: n, marked };
+		at += width;
+		marked = at;
+	}
+}
+
+// Past this many lines up, a paragraph is taken not to run on: the marker reads as it always did.
+const PARAGRAPH_LOOKBACK = 64;
+const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+const DEFINITION_START = /^ {0,3}\[[^\]]+\]:/;
+const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+
+/** Whether the lines above `at`, back to a blank line, are one paragraph at most `n` markers deep:
+ *  no heading underline, indented code, definition, table row, list item, or line at another depth. */
+function paragraphRunsOn(
+	text: string,
+	at: number,
+	n: number,
+	shapes: readonly MarkedLines[],
+	interrupts: (rest: string) => boolean
+): boolean {
+	let end = at - 1;
+	let depth = -1;
+	let first = { rest: '', indent: '' };
+	for (let i = 0; i < PARAGRAPH_LOOKBACK && end >= 0 && text[end] === '\n'; i++) {
+		const start = text.lastIndexOf('\n', end - 1) + 1;
+		const line = text.slice(start, end).replace(/\r$/, '');
+		const run = pastMarkerRun(line, () => shapes);
+		const rest = line.slice(run.at);
+		// Under a blank line, a line indented two or more may be a loose list item's paragraph.
+		if (isBlankText(rest)) return depth >= 0 && opensParagraph(first, 2);
+		if (depth < 0) {
+			if (run.markers > n || interrupts(rest)) return false;
+			depth = run.markers;
+		} else if (run.markers !== depth || interrupts(rest))
+			return interrupts(rest) && !opensItem(rest) && opensParagraph(first, 4);
+		if (SETEXT_UNDERLINE.test(rest) || rest.includes('|')) return false;
+		first = { rest, indent: line.slice(run.marked, run.at) };
+		end = start - 1;
+	}
+	return end < 0 && depth >= 0 && opensParagraph(first, 4);
+}
+
+/** Whether a first line, indented under `deepest` past its markers, opens its container's own
+ *  paragraph, which a lazy marker line can join: not code, a definition or a list item's. */
+const opensParagraph = (first: { rest: string; indent: string }, deepest: number): boolean =>
+	first.indent.length < deepest &&
+	!first.indent.includes('\t') &&
+	!opensItem(first.rest) &&
+	!DEFINITION_START.test(first.rest);
+
+/** Whether `rest` opens a list item with text, so the paragraph it starts is the item's. */
+const opensItem = (rest: string): boolean =>
+	matchListItem(rest) !== null && !isContentlessItemLine(rest) && !THEMATIC_BREAK.test(rest);

@@ -12,19 +12,20 @@ import { prebuiltExternals } from './pack-manifest.mjs';
 const PREBUILT_DIR = 'dist/prebuilt';
 
 // Gzipped bytes per entry, each about 4 KB above what it measured (a small entry a few hundred
-// bytes): a tripwire, not a target. 19,336 of CSS. A group owns the files its entry loads that no
-// earlier group does. Measured: index 563,424, plugin 8,062, svelte 545, runtime/svelte 153,
-// runtime/svelte/internal/client 333, testing 21,811. The plugin packages' budgets are in
+// bytes): a tripwire, not a target. 19,556 of CSS. A group owns the files its entry loads that no
+// earlier group does. Measured: index 598,217, plugin 28,532, plugin/grammar 322, svelte 1,331,
+// runtime/svelte 172, runtime/svelte/internal/client 324, testing 35,902. The plugin packages' budgets are in
 // verify-plugin-package.mjs.
 /** @type {{ js: Record<string, number>, css: number }} */
 const BUDGET = {
 	js: {
-		index: 567_500,
-		plugin: 9_600,
-		svelte: 750,
+		index: 602_200,
+		plugin: 32_500,
+		'plugin/grammar': 700,
+		svelte: 1_550,
 		'runtime/svelte': 250,
 		'runtime/svelte/internal/client': 450,
-		testing: 22_400
+		testing: 39_900
 	},
 	css: 23_800
 };
@@ -81,8 +82,8 @@ async function loadsWithoutDom(entries, imports) {
 }
 
 /**
- * A kind registered through the prebuilt `/plugin` entry must parse through the prebuilt root, or
- * the entries hold separate copies of the registries.
+ * A block type made through the prebuilt `/plugin` entry must read through its `grammar`, beside
+ * the built-ins the prebuilt root reads, or the entries hold separate copies of the editor.
  * @param {import('../lib-alias.mjs').EntryPoint[]} entries
  */
 async function sharesOneRegistry(entries) {
@@ -92,45 +93,27 @@ async function sharesOneRegistry(entries) {
 	};
 	const root = await load('.');
 	const plugin = await load('./plugin');
-	root.installPlugins([
-		plugin.definePlugin({
-			name: 'prebuilt-probe',
-			setup() {
-				const kind = plugin.declarePluginKind('prebuiltProbe');
-				plugin.registerBlockKind(kind, {
-					gapEdges: 'none',
-					mergeRole: 'not-mergeable',
-					editable: true,
-					supportsInline: false,
-					conformanceFixture: '%%probe\n',
-					// The prebuilt can't compile a component, so its one view is the text block.
-					view: plugin.textBlockView(),
-					opener: {
-						priority: 25,
-						interruptsParagraph: false,
-						tryOpen(/** @type {any} */ ctx) {
-							if (!ctx.line.text.startsWith('%%probe')) return null;
-							return {
-								node: { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw },
-								consumed: 1
-							};
-						}
-					},
-					closure: plugin.simpleLeafClosure({
-						focus: { mode: 'implemented', via: 'probe' },
-						searchPaint: { mode: 'implemented', via: 'probe' },
-						undo: { mode: 'implemented', via: 'probe' },
-						simOracle: { mode: 'inherit-default' }
-					})
-				});
-			}
-		})
-	]);
-	const kind = root.parse('%%probe\n').children[0]?.kind;
-	return kind === 'prebuiltProbe'
+	const probe = plugin.lineBlock({
+		name: 'probe',
+		label: 'Probe',
+		match: /^%%probe (?<text>.*)$/,
+		sample: '%%probe x',
+		insert: { none: 'a prebuilt probe' },
+		role: 'object'
+	});
+	const value = plugin.definePlugin({
+		name: 'prebuilt-probe',
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({ blocks: [probe] })
+	});
+	const read = plugin.grammar([value]).parse('%%probe x\n\n# h\n');
+	const names = read.blocks.map((/** @type {any} */ block) => block.type.name);
+	const rootKind = root.parse('# h\n').children[0]?.kind;
+	return names[0] === 'prebuilt-probe/probe' && names[1] === 'heading' && rootKind === 'heading'
 		? []
 		: [
-				`a kind registered through the prebuilt /plugin parsed as "${kind}" through the prebuilt root`
+				`a block type made through the prebuilt /plugin read as ${JSON.stringify(names)}, the root's heading as "${rootKind}"`
 			];
 }
 
@@ -163,7 +146,7 @@ function overBudget(files) {
 }
 
 /**
- * Budget name to the JS files it owns: the root closure, then /plugin, /svelte, the two runtime
+ * Budget name to the JS files it owns: the root closure, then /plugin, /plugin/grammar, /svelte, the two runtime
  * subpaths and /testing, each owning what no earlier group loads.
  * @param {string[]} files
  * @returns {Map<string, string[]>}
@@ -175,6 +158,7 @@ function budgetGroups(files) {
 	const order = [
 		['index', [at('index.js')]],
 		['plugin', [at('plugin.js')]],
+		['plugin/grammar', [at('plugin/grammar.js')]],
 		['svelte', [at('svelte.js')]],
 		['runtime/svelte', [at('runtime/svelte.js')]],
 		['runtime/svelte/internal/client', [at('runtime/svelte/internal/client.js')]],

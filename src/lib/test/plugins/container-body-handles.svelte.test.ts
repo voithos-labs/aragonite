@@ -3,13 +3,13 @@
 // does, so a body block the keyboard can move can be dragged too; text inside still shows none.
 // Miss-analysis: the handle tests mounted built-in containers only, never a plugin container.
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { footnotesPlugin } from '#packages/footnotes/src/index.js';
 import {
 	installLayoutStubs,
 	mountEditor,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 beforeAll(installLayoutStubs);
 
@@ -34,12 +34,12 @@ const CASES = [
 	{
 		name: 'an alert',
 		source: '> [!NOTE]\n> a\n>\n> ```\n> code\n> ```\n',
-		plugins: () => [admonitionsPlugin()]
+		plugins: () => [admonitions]
 	},
 	{
 		name: 'a footnote definition',
 		source: '[^1]: a\n\n    ```\n    code\n    ```\n',
-		plugins: () => [footnotesPlugin()]
+		plugins: () => [footnotes]
 	}
 ];
 

@@ -6,7 +6,6 @@
 // a fence), so none stood the line under a block holding prose, where the caret fell into it.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { pointAtByte } from '#lib/selection/range-bytes.js';
 import {
@@ -25,7 +24,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();

@@ -2,8 +2,8 @@
 // a boundary with its parent for a gap, a block focused whole, and a live caret on hidden syntax.
 // Miss-analysis: the differential told the core `text` for every caret that was no gap, so a caret
 // on a block's syntax could not show.
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import {
 	documentBytes,
 	placeAfterBlock,

@@ -35,10 +35,10 @@ const IMAGE_POPOVER = SOURCE.imageProperties;
 
 const namesToken = (token: string): RegExp => new RegExp(`(?<![\\w'"])${token}\\b`);
 
-// ── G4.11 paste transforms ───────────────────────────────────────────────────
+// ── G4.11 paste rewrites ─────────────────────────────────────────────────────
 
 /** A call, excluding the declaration in the module that defines it. */
-const TRANSFORMS_CALL = /(?<!function\s)\bapplyPasteTransforms\s*\(/;
+const REWRITES_CALL = /(?<!function\s)\brewrittenPaste\s*\(/;
 
 /** Pulling a payload off a clipboard or a drop, keyed on the read and the carrier type rather
  *  than a receiver's name; `!.` tolerated, since that is how a new route is most often written. */
@@ -57,7 +57,7 @@ const READ_SITE_ROUTES: Record<string, { handoff: string; why: string }> = {
 	},
 	'src/lib/components/menu/default-context-actions.ts': {
 		handoff: 'transformPaste',
-		why: 'the block menu’s "Replace with clipboard" reads the system clipboard and runs the editor’s transforms (`BlockActionContext.transformPaste`) before writing the block’s bytes'
+		why: 'the block menu’s "Replace with clipboard" reads the system clipboard and runs the paste rewrites on the read (`BlockActionContext.transformPaste`) before writing the block’s bytes'
 	},
 	'src/lib/components/menu/clipboard-actions.ts': {
 		handoff: 'paste(clip)',
@@ -172,6 +172,7 @@ const MARKER_CLASS_FILES: Record<string, string> = {
 	'src/lib/components/blocks/text/text-render.ts': 'creates the block-own prefix span',
 	'src/lib/components/blocks/code/code-renderer.ts':
 		'creates fence marker and fence-line spans, for every kind that holds its own fence',
+	'src/lib/components/block-makers/line-block.ts': "creates a drawn line block's marker spans",
 	'src/lib/invariants/marker-css-parity.ts':
 		'the DEV probe comparing the classification home against the stylesheet, one span per family'
 };
@@ -212,6 +213,7 @@ const MARKER_FAMILY_NAMERS: Record<string, string> = {
 	'src/lib/components/blocks/text/text-render.ts': "creates the block's own prefix span",
 	'src/lib/components/blocks/code/code-renderer.ts':
 		'creates the fence marker spans, for every kind that holds its own fence',
+	'src/lib/components/block-makers/line-block.ts': "creates a drawn line block's marker spans",
 	'src/lib/invariants/marker-css-parity.ts': 'mounts one probe span per family for the DEV probe'
 };
 
@@ -253,8 +255,14 @@ const BACKFILLS_HERE = /^(?:installs after backfill|opened reading): /;
 const BACKFILL_CALL = /\b(?:ensureEditableContainers|readAsOpened)\s*\(/;
 
 const PLAIN_READS: Record<string, string> = {
+	'src/lib/tree-operations/paste/paste-rewrites.ts':
+		'probe: reads a rewrite’s answer to name its first and last blocks for the join question; the answer lands as bytes',
+	'src/lib/components/editor-root/menus.ts':
+		'probe: reads the clipboard Replace with clipboard holds, so the paste rewrites see its blocks; the row writes the rewritten bytes through `replaceRaw`',
 	'src/lib/schema/opened-reading.ts':
 		'opened reading: defines `readAsOpened`, the parse every reader of nodes the editor holds goes through',
+	'src/lib/components/editor-root/headless-grammar.ts':
+		'hands on: `grammar(plugins).parse` reads through `initDocument`, which reads with `readAsOpened`; the name is the published method, not a plain read',
 	'src/lib/schema/container-raw.ts':
 		'probe: reads one line alone to name the kind it opens; a container’s own bytes go through `parseContainerRaw`, which fills in',
 	'src/lib/tree-operations/list/task-paragraph.ts':
@@ -282,9 +290,7 @@ const PLAIN_READS: Record<string, string> = {
 	'src/lib/invariants/node-shape.ts':
 		'probe: G1.1 and G1.12 compare a container’s bytes with its children’s bytes, which the empty paragraph would hide; G1.42 compares block kinds and reads through `readAsOpened`',
 	'src/lib/invariants/settled-window-reads-back.ts':
-		'probe: G1.145 compares a settled window’s blocks with how their joined bytes read, as the neighbour merge reads them, and installs nothing',
-	'packages/admonitions/src/convert-document.ts':
-		'probe: converts a document’s alerts to admonitions as text, headless; no editor holds the nodes'
+		'probe: G1.145 compares a settled window’s blocks with how their joined bytes read, as the neighbour merge reads them, and installs nothing'
 };
 
 // ── The manifests ────────────────────────────────────────────────────────────
@@ -379,6 +385,7 @@ const MANIFESTS: ManifestRule[] = [
 			'src/lib/components/blocks/editable/editable-surface.ts': 'the shared editable factory',
 			'src/lib/components/blocks/table/TableBlock.svelte': 'the cell-addressed grid surface',
 			'src/lib/components/blocks/ThematicBreakBlock.svelte': 'the whole-block-focus leaf',
+			'src/lib/components/drawn-block/drawn-box.svelte.ts': 'a drawn block focused whole',
 			'src/lib/editor-actions/container-block-component.ts': 'the container walk-in shim'
 		},
 		reason: 'a new surface building its focus is a new caret writer',
@@ -430,26 +437,22 @@ const MANIFESTS: ManifestRule[] = [
 		]
 	},
 	{
-		id: 'G4.11 exactly the declared sites call applyPasteTransforms',
-		matches: TRANSFORMS_CALL,
+		id: 'G4.11 exactly the declared sites call rewrittenPaste',
+		matches: REWRITES_CALL,
 		declared: {
-			'src/lib/components/editor-root/menus.ts':
-				'the block menu hands its actions the editor’s transforms, which "Replace with clipboard" runs before it replaces the block’s bytes',
 			'src/lib/selection/cross-block/range-paste.ts':
-				'the paste through the range-edit core hands the core the transforms, which it runs where the clipboard lands as blocks',
-			'src/lib/components/blocks/table/table-cell-paste.ts':
-				'a clipboard of blocks pasted in a table cell slices the table, ahead of the core, and takes the same rewrite'
+				'the paste through the range-edit core hands the core the rewrites, and `rewrittenClip` is the call of every other route that lands blocks (a table cell, Replace with clipboard, the published checks); both hand in the core’s join question'
 		},
 		reason:
-			'every clipboard-to-parse route runs applyPasteTransforms; a new site routes through a declared one or joins the list with a call',
-		hits: ['const out = applyPasteTransforms(text);', 'parse(applyPasteTransforms(pasted))'],
+			'every route that lands a paste as blocks runs rewrittenPaste with the core’s join question; a new site calls `rewrittenClip`',
+		hits: ['const out = rewrittenPaste(clip, read, activation, grammar);'],
 		misses: [
-			'export function applyPasteTransforms(text: string): string {',
-			"import { applyPasteTransforms } from './paste-transforms';"
+			'export function rewrittenPaste(',
+			"import { rewrittenPaste } from './paste-rewrites';"
 		]
 	},
 	{
-		id: 'G4.11 every clipboard or drop read site is a declared route to the transforms',
+		id: 'G4.11 every clipboard or drop read site is a declared route to the rewrites',
 		matches: CLIPBOARD_READ_RE,
 		declared: { ...readSiteRoles, ...REPORT_ONLY_READS },
 		reason:

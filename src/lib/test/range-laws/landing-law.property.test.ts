@@ -16,7 +16,6 @@ import type { PresentationMode } from '#lib/presentation-mode.js';
 import { cellPoint, type EditorSelection, type SelectionPoint } from '#lib/selection/primitives.js';
 import { documentLayout } from '#lib/range-edit/layout.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -43,7 +42,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -271,7 +269,7 @@ async function run(editor: Editor, gesture: Gesture): Promise<void> {
 function caretOf(editor: Editor): string {
 	const gap = editor.instance.__test.getGapCaret();
 	if (gap) return `gap ${gap.parentPath.join('.')}#${gap.index}`;
-	const focus = editor.instance.getSelection()?.focus;
+	const focus = editor.instance.__test.getPathSelection()?.focus;
 	if (!focus) return 'none';
 	const layout = documentLayout(measured(editor.instance.__test.getDocument()));
 	return String(
@@ -297,7 +295,7 @@ async function undoneOnce(text: string, mode: PresentationMode, gesture: Gesture
 	await run(editor, gesture);
 	await press(editor, { key: 'z', ctrlKey: true });
 	takeDevWarns();
-	const got = { bytes: editor.source(), selection: editor.instance.getSelection() };
+	const got = { bytes: editor.source(), selection: editor.instance.__test.getPathSelection() };
 	return { got, want: { bytes: source, selection: select } };
 }
 
@@ -710,7 +708,7 @@ describe('inside one block, text over the editor’s own range undoes as over th
 		await run(editor, g);
 		await press(editor, { key: 'z', ctrlKey: true });
 		takeDevWarns();
-		return { bytes: editor.source(), selection: editor.instance.getSelection() };
+		return { bytes: editor.source(), selection: editor.instance.__test.getPathSelection() };
 	}
 	for (const mode of ['source', 'live'] as const)
 		for (const [name, text] of ROWS)

@@ -49,19 +49,17 @@ import { checkRenderedTextFidelity } from '../../../invariants/render-fidelity';
 import { resetForPointerDown } from '../../../selection/cross-block/pointer';
 import { placeCaret } from '../../../selection/place-caret';
 import { createSourceReveal } from '../../../caret/reveal-source';
+import { blockBoxElAt } from '../../../caret/block-el-lookup';
+import { claimsPointerGesture } from '../../../selection/pointer-gesture';
 import { traceRevealOpen, traceRevealFold } from '../../../debug/interaction-trace';
 import { isBlankText, trimTrailingLineEnding, type LineEnding } from '../../../core/lines';
 import type { PresentationMode } from '../../../presentation-mode';
 import { tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
-import {
-	blockCommandTarget,
-	type CommandRun,
-	type KindCommandTarget
-} from '../../../schema/block-commands';
-import type { EditorContext } from '../../../schema/plugin-install';
-import { componentPluginEditor, componentPluginOptions } from '../../../schema/block-kind-plugin';
+import type { CommandRun, KindCommandTarget } from '../../../schema/block-commands';
 import { createTextBatch } from '../../../editor-actions/commit/text-batch';
 import type { Draft } from '../../../schema/drafts';
+import type { CodePainter } from '../../../schema/code-highlighter';
+import { createCodePainter } from '../code/code-painter';
 
 export type EditableLeafMode = 'plain' | 'render-primary';
 
@@ -94,12 +92,9 @@ interface LeafDepsBase {
 	getEl(): HTMLElement | null;
 	/** A kind whose bytes are one line: Enter splits the block rather than typing a newline. */
 	singleLine?: boolean;
-	/** The component's view-state hooks, handed to a block command as `ctx.hooks` and read at
-	 *  dispatch, so return live values. Typed `unknown`; the plugin casts it. */
-	commandHooks?: () => unknown;
-	/** Draws the source as DOM (hidden fence lines, highlight tokens) instead of one text node.
-	 *  Must keep `fragment.textContent === text`, or caret offsets drift (G1.28). */
-	renderSource?(text: string): DocumentFragment;
+	/** Draws the source as DOM (hidden fence lines, highlight tokens through `paint`) instead of one
+	 *  text node. Must keep `fragment.textContent === text`, or caret offsets drift (G1.28). */
+	renderSource?(text: string, paint: CodePainter): DocumentFragment;
 	/** The shown source's text once after each change, the browser's included, never mid-composition:
 	 *  a live preview reads it, since the CST sees a render-primary edit only on blur. */
 	onSourceEdit?(text: string): void;
@@ -173,13 +168,6 @@ export interface EditableLeaf {
 	 *  that emits its own colours rather than by CSS. */
 	getTheme(): string;
 
-	/** This editor's options for the plugin owning this kind, so two editors can configure one
-	 *  kind differently; the plugin's `defaults` when no editor is mounted. */
-	getOptions<Options>(): Options;
-	/** This editor's context for the plugin that owns this block's kind; undefined in a bare
-	 *  harness. Its `computeInlineContent` reads the inline syntax this editor draws. */
-	getEditor(): EditorContext | undefined;
-
 	/** Mount/focus the source with the caret at `offset` (plain mode: focus only). */
 	reveal(offset?: number): Promise<void>;
 	/** Commit edited source as one undo entry, fire and forget; the parse decides update / kind
@@ -188,6 +176,12 @@ export interface EditableLeaf {
 }
 
 export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
+	return createSourceLeaf(deps, deps.renderSource !== undefined);
+}
+
+/** {@link createEditableLeaf} for a source the editor paints: `kindPaints` says whether the block
+ *  type paints its text too, which a shown source's own undo and markers-only Backspace follow. */
+export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): EditableLeaf {
 	const mode: EditableLeafMode = deps.mode ?? 'plain';
 	const singleLine = deps.singleLine ?? false;
 	if (
@@ -197,6 +191,8 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 		throw new Error('createEditableLeaf: render-primary mode requires isRevealed and setRevealed');
 	}
 	const isRevealed = deps.mode === 'render-primary' ? deps.isRevealed : () => true;
+	// A text that writes every key leaves its undo to the document's history.
+	const ownsHistory = kindPaints && mode === 'render-primary';
 
 	const wiring = wireSurfaceContexts();
 	const {
@@ -207,16 +203,11 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 		getBlockElByPath,
 		getEditorRoot,
 		reading,
-		commands
+		activePlugins
 	} = wiring.deps;
-	const { pluginEditor } = commands;
 	const { inlineMenuCombobox, drafts, presses } = wiring.services;
 	const { theme: getTheme } = wiring.policies;
 	const getPresentationMode = reading.mode;
-	const getEditor = (): EditorContext | undefined =>
-		componentPluginEditor(pluginEditor, deps.getNode().kind);
-	const getOptions = <Options>(): Options =>
-		componentPluginOptions(pluginEditor, deps.getNode().kind) as Options;
 	const isReading = () => getPresentationMode() === 'reading';
 
 	let pendingCursor: number | null = null;
@@ -325,11 +316,17 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 			pendingReveal = atSourceOffset;
 			return;
 		}
-		const reshaped = reshapeSource(el.textContent ?? '', atSourceOffset);
+		const shown = el.textContent ?? '';
+		// An offset in the bytes lands where the reshape put that byte, on a second open too (a
+		// click's own landing after the one that opened it).
+		const reopened = openedAs !== null && shown === openedAs;
+		const reshaped = reshapeSource(reopened ? sourceText() : shown, atSourceOffset);
 		if (!reshaped) return;
-		paintSource(el, reshaped.text);
-		openedAs = reshaped.text;
-		reportSourceEdit(reshaped.text);
+		if (reshaped.text !== shown) {
+			paintSource(el, reshaped.text);
+			openedAs = reshaped.text;
+			reportSourceEdit(reshaped.text);
+		}
 		setCaret(reshaped.caret);
 	}
 
@@ -432,8 +429,6 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 		})();
 	}
 
-	const getCommandContext = () => blockCommandTarget(deps, blockEdit, backend.getRaw);
-
 	// ── View sync ──────────────────────────────────────────────────────────────
 
 	// The text the view knows the source shows: the node's, which a fresh element is filled with, or
@@ -448,7 +443,7 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 	// source takes the code block's empty-content attribute, so its markers show while focused.
 	function paintSource(el: HTMLElement, text: string): void {
 		if (deps.renderSource) {
-			const painted = deps.renderSource(text);
+			const painted = deps.renderSource(text, painter);
 			assertInvariant('rendered-text-fidelity', () =>
 				checkRenderedTextFidelity(painted.textContent ?? '', text)
 			);
@@ -461,6 +456,16 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 		reported = text;
 		noteShownSource();
 	}
+
+	// Tokens that arrive after the source painted plain repaint the same text, the selection kept.
+	const painter = createCodePainter(
+		() => activePlugins,
+		() => {
+			const el = deps.getEl();
+			if (!el?.isConnected || !deps.renderSource || editableSurface.composing()) return;
+			backend.repaintKeepingSelection(() => paintSource(el, el.textContent ?? ''));
+		}
+	);
 
 	// The browser's own edits (an IME commit, a drop) skip the leaf's splice, so they repaint and
 	// report here.
@@ -553,7 +558,7 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 	 *  the document's history. */
 	function stepSourceHistory(e: Event, undo: boolean): boolean {
 		const el = deps.getEl();
-		if (!el || !deps.renderSource || !isRevealed()) return false;
+		if (!el || !ownsHistory || !isRevealed()) return false;
 		const [from, to] = undo ? [sourceUndo, sourceRedo] : [sourceRedo, sourceUndo];
 		if (from.length === 0) return false;
 		e.preventDefault();
@@ -593,7 +598,7 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 			isAtMostOneCharacter(text.slice(start, end)) &&
 			isAtMostOneCharacter(insert) &&
 			!/[\r\n]/.test(insert);
-		if (deps.renderSource) recordSourceEdit(text, backend.getRaw() ?? start, keystroke);
+		if (ownsHistory) recordSourceEdit(text, backend.getRaw() ?? start, keystroke);
 		const spliced = text.slice(0, start) + insert + text.slice(end);
 		// Every edit gets the reshape showing the source does: an emptied body is the same bare
 		// source a new block arrives as.
@@ -603,7 +608,7 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 		reportSourceEdit(next);
 		setCaret(reshaped?.caret ?? start + insert.length);
 		// Started after the edit, so the pause measured is the one the user leaves.
-		if (deps.renderSource && keystroke) sourceBatch.armPause();
+		if (ownsHistory && keystroke) sourceBatch.armPause();
 		if (mode === 'plain') editableSurface.commitInput();
 	}
 
@@ -635,7 +640,7 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 		get kind() {
 			return deps.getNode().kind;
 		},
-		getCommandContext,
+		getBlockPlace: () => ({ node: deps.getNode(), path: deps.getPath() }),
 		getPath: deps.getPath,
 		afterSourceCommit,
 		afterSelectionRemoved: editableSurface.afterSelectionRemoved
@@ -648,7 +653,7 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 
 		// Undo inside a shown painted source steps through its own edits; the document sees them as
 		// one entry written on blur.
-		if (deps.renderSource && isRevealed()) {
+		if (ownsHistory && isRevealed()) {
 			const command = wiring.resolveChord(e, deps.getNode().kind);
 			if (command === 'history.undo' || command === 'history.redo') {
 				if (stepSourceHistory(e, command === 'history.undo')) return;
@@ -658,7 +663,7 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 		// Backspace in a markers-only painted source deletes the block, but only with whitespace or
 		// nothing before the caret, so a Backspace right after a visible marker still edits it.
 		if (e.key === 'Backspace' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-			const offset = deps.renderSource ? backend.getRaw() : null;
+			const offset = kindPaints ? backend.getRaw() : null;
 			const text = el.textContent ?? '';
 			if (
 				offset !== null &&
@@ -775,8 +780,9 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 	// Pointer-down only records where it landed, so a drag starting on the rendered view stays a
 	// selection drag; the click, a release that did not move, shows the source.
 	let renderPressed = false;
+	// A press a drawing keeps is its own, so it opens nothing.
 	function onRenderPointerDown(e: PointerEvent): void {
-		renderPressed = !e.shiftKey && !isReading();
+		renderPressed = !e.shiftKey && !isReading() && !claimsPointerGesture(e.target);
 	}
 
 	function onRenderClick(e: MouseEvent): void {
@@ -867,17 +873,18 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 		caretBounds: surface.caretBounds,
 		measurePartialRects: (startOffset, endOffset) => {
 			if (isRevealed()) return surface.measurePartialRects(startOffset, endOffset);
-			// A hidden source has no text to measure, so any non-empty range covers the rendered box.
+			// A hidden source has no text to measure, so any non-empty range covers the block's box,
+			// never its text element, which a drawing hides while its picture shows.
 			if (endOffset <= startOffset) return [];
-			const box = getBlockElByPath(deps.getPath());
+			const root = getEditorRoot();
+			const box = root && blockBoxElAt(root, deps.getPath());
 			return box ? [box.getBoundingClientRect()] : [];
 		},
 		preparePaste: clipboard.preparePaste,
 		typeText: surface.typeText,
 		holdInsertion: editableSurface.caret.holdInsertion,
 		afterSourceCommit,
-		afterSelectionRemoved: editableSurface.afterSelectionRemoved,
-		getCommandContext
+		afterSelectionRemoved: editableSurface.afterSelectionRemoved
 	} satisfies EditableLeafBlockApi;
 
 	return {
@@ -892,8 +899,6 @@ export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
 
 		getPresentationMode,
 		getTheme,
-		getOptions,
-		getEditor,
 
 		reveal: (offset = 0) => {
 			if (mode !== 'render-primary') return Promise.resolve(surface.focus(offset));

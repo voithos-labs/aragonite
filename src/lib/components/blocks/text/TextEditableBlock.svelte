@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { imeOwnsInput } from '../../../browser/composition';
 	import { getContext, onDestroy, untrack } from 'svelte';
-	import { type AmbientPrefix, type BlockComponent } from '../../../block-component';
+	import {
+		type AmbientPrefix,
+		type BlockComponent,
+		type TitleRowLook
+	} from '../../../block-component';
 	import { defaultPrefixIndent } from '../marker-prefix';
 	import type { DocumentView, NodeView } from '../../../core/node-views';
-	import type { EditorRects } from '../../../editor-rects';
 	import { LIST_CONTEXT_KEY } from '../../../editor-keys';
 	import type { IndexedDecoration } from '../../../decorations/buckets';
 	import type { ReplaceDecoration, WidgetDecoration } from '../../../decorations/types';
@@ -78,7 +81,7 @@
 		blockClass = 'paragraph-block',
 		sourceAtCaret = false,
 		ambientPrefix = '',
-		rects
+		titleRow = undefined
 	}: {
 		node: NodeView;
 		index: number;
@@ -87,11 +90,10 @@
 		// Shows the block's markers while the caret is in it, in a mode that hides them.
 		sourceAtCaret?: boolean;
 		ambientPrefix?: AmbientPrefix;
+		titleRow?: TitleRowLook;
 		// Accepted so the props match `BlockComponentProps`: this block reads the document
 		// from its own context, and binding here would shadow the global `document`.
 		document?: DocumentView;
-		// Passed on to inline widgets whose own gesture jumps elsewhere in the document.
-		rects?: EditorRects;
 	} = $props();
 
 	const ambientPrefixText = $derived(
@@ -139,14 +141,14 @@
 		imageLoadPolicy,
 		brokenImageUrls: brokenUrlCache,
 		theme: getTheme,
-		activationClick
+		activationClick,
+		browserSpellcheck
 	} = wiring.policies;
-	const { contentVersion: getContentVersion } = wiring.doc;
 	const readOnly = $derived(reading.mode() === 'reading');
 	const combobox = $derived(inlineMenuCombobox(myPath));
 
 	// A shared constant keeps an empty decoration list out of the render key.
-	const NO_ISLANDS: IndexedDecoration<WidgetDecoration | ReplaceDecoration>[] = [];
+	const NO_ISLANDS: readonly IndexedDecoration<WidgetDecoration | ReplaceDecoration>[] = [];
 	let el: HTMLDivElement | undefined = $state();
 	/** Cursor offset to restore after the next $effect render. Null = don't touch cursor. */
 	let pendingCursorOffset = $state<number | null>(null);
@@ -205,6 +207,7 @@
 		backend: cursor,
 		landCaret: (offset, clamp) => widgetInteraction.restoreCaret(offset, clamp),
 		getNode: () => node,
+		getLabel: () => titleRow?.label,
 		getMyPath: () => myPath,
 		getIndex: () => index,
 		requestCaret: (at, { source }) => setPendingCursorOffset(at, source),
@@ -382,7 +385,7 @@
 		getEl: () => el ?? null,
 		storedAs,
 		hasIslands: () =>
-			decorationEngine ? decorationEngine.islandsForPath(myPath).length > 0 : false,
+			decorationEngine ? decorationEngine.paintOf(node, myPath).islands.length > 0 : false,
 		getRawSelection: () => cursor.getRawSelection(),
 		writeText,
 		completeMarker: () => void blockEdit.completeMarker(index),
@@ -417,12 +420,13 @@
 		},
 		reading,
 		getTheme,
-		getDocument: () => getDoc(),
-		getContentVersion,
-		navigateTo: (path) => rects?.navigateTo(path) ?? Promise.resolve(false),
 		activationClick,
+		ownWidgets: wiring.ownWidgets(
+			() => node,
+			() => myPath
+		),
 		get islands() {
-			return decorationEngine ? decorationEngine.islandsForPath(myPath) : NO_ISLANDS;
+			return decorationEngine ? decorationEngine.paintOf(node, myPath).islands : NO_ISLANDS;
 		},
 		brokenUrlCache,
 		reportRenderError: (error) =>
@@ -866,9 +870,10 @@
 	keeps the block focusable for arrow traversal. -->
 <div
 	bind:this={el}
-	class="text-editable-block {blockClass}"
+	class={['text-editable-block', blockClass, titleRow?.className]}
 	contenteditable={readOnly ? 'false' : 'true'}
 	data-source-at-caret={sourceAtCaret ? '' : undefined}
+	spellcheck={browserSpellcheck() ? undefined : 'false'}
 	{...editableSurface.attributes(combobox)}
 	style:--md-prefix-indent={ambientPrefixText ? ambientIndent : null}
 	style:text-indent={ambientPrefixText ? 'calc(-1 * var(--md-prefix-indent))' : null}

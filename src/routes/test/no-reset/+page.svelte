@@ -1,11 +1,6 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import {
-		type Decoration,
-		type DecorationSource,
-		type InlineMenuSource,
-		type PluginView
-	} from '#lib';
+	import { type PluginView } from '#lib';
+	import { definePlugin, menu, type CaretMenu, type MenuRow } from '#lib/plugin.js';
 	import { Editor, svelteView } from '#lib/svelte.js';
 	import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
 	import { installTestProbes } from '../editor/test-probes';
@@ -35,29 +30,53 @@
 		return button;
 	};
 	const hostView =
-		(label: string): PluginView<{ decoration: Decoration }> =>
+		(label: string): PluginView<unknown> =>
 		(target) => {
 			target.append(hostButton(label)());
 			return {};
 		};
 
-	const hostDecorations: DecorationSource = {
+	// A widget and a badge on the first block, each drawing a host button.
+	const hostWidgets = definePlugin({
 		name: 'host-widgets',
-		provide: (doc) =>
-			doc.children.length === 0
-				? []
-				: [
-						{ type: 'widget', path: [0], offset: 0, widget: { view: hostView('widget') } },
-						{ type: 'block', path: [0], badge: { view: hostView('badge') } }
-					]
-	};
-
-	const hostMenu = (name: string, trigger: string, row: InlineMenuSource['row']) => ({
-		name,
-		trigger,
-		row,
-		items: () => [{ id: name, label: name, insert: name }]
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			paint: (block) =>
+				block.index === 0 && !block.parent
+					? [
+							{ type: 'widget', at: block.from, view: hostView('widget') },
+							{ type: 'block', badge: hostView('badge') }
+						]
+					: []
+		})
 	});
+
+	// Each menu is its plugin's first, so the list carries the plugin's name.
+	const hostMenu = (name: string, trigger: string, view: CaretMenu<MenuRow>['view']) =>
+		definePlugin({
+			name,
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({
+				menus: [
+					menu<MenuRow>({
+						label: name,
+						trigger,
+						view,
+						rows: () => [{ label: name }],
+						pick: (row, pick) => void pick.write(row.label)
+					})
+				]
+			})
+		});
+	const hostMenus = [
+		hostMenu('component-row', '@@', svelteView(HostRow)),
+		hostMenu('dom-row', '%%', (target, { row }) => {
+			target.append(hostButton(row.label)());
+			return {};
+		})
+	];
 
 	$effect(() => {
 		if (!editor) return;
@@ -67,23 +86,6 @@
 			setKeybindings: (overrides) => (keybindings = overrides),
 			setPresentationMode: () => {}
 		});
-	});
-
-	$effect(() => {
-		const instance = editor;
-		if (!instance || !data.hostContent) return;
-		// Untracked: adding a source reads the state it then writes.
-		const handles = untrack(() => [
-			instance.getDecorations().addSource(hostDecorations),
-			instance.getInlineMenus().addSource(hostMenu('component-row', '@@', svelteView(HostRow))),
-			instance.getInlineMenus().addSource(
-				hostMenu('dom-row', '%%', (target, { item }) => {
-					target.append(hostButton(item.label)());
-					return {};
-				})
-			)
-		]);
-		return () => handles.forEach((handle) => handle.dispose());
 	});
 </script>
 
@@ -113,6 +115,7 @@
 			{keybindings}
 			blockDragHandles
 			header={data.hostContent ? hostHeader : undefined}
+			plugins={data.hostContent ? [...hostMenus, hostWidgets] : undefined}
 			searchBarAnchor={findBarSlot}
 		/>
 	</div>

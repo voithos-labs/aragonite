@@ -4,14 +4,12 @@
 // Miss-analysis: the in-place keystroke ran no read-back check at all, and the commit compares
 // bytes, which a list whose second item a reload nests under the first still passes.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import type { NodeView } from '#lib/core/node-views.js';
 import { documentLineEnding } from '#lib/core/lines.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import {
 	checkReadsBack,
 	checkRunReadsBack,
@@ -19,10 +17,14 @@ import {
 	READ_BACK_LIMIT,
 	takeReadBackBytes
 } from '#lib/invariants/reads-back.js';
-import { installPlugins } from '#lib/schema/plugin-install.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
 import { initDocument } from '#lib/components/editor-root/document-swap.js';
 import { makeContainerHarness, makeTopHarness } from '../harness/editor-actions';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 function typeAtEnd(source: string, leaf: number[], text: string) {
 	const h = makeTopHarness(source);
@@ -41,7 +43,7 @@ function typeInto(h: ReturnType<typeof makeTopHarness>, leaf: number[], text: st
 		leaf[leaf.length - 1],
 		raw.slice(0, at) + text + raw.slice(at),
 		'authored',
-		defaultGrammarView
+		fixtureGrammar
 	);
 	h.controller.typeLeaf(docPathFrom(leaf), write, at + 1);
 }
@@ -79,7 +81,7 @@ describe('G1.55 checkReadsBack', () => {
 		item.raw = '- aQ\n';
 		list.raw = '- aQ\n  - b\n';
 
-		expect(checkReadsBack(list, defaultGrammarView)?.message).toMatch(
+		expect(checkReadsBack(list, fixtureGrammar)?.message).toMatch(
 			/live has 2 children, reparsed has 1/
 		);
 	});
@@ -91,7 +93,7 @@ describe('G1.55 checkReadsBack', () => {
 		item.raw = '';
 		list.raw = '';
 
-		expect(checkReadsBack(list, defaultGrammarView)?.message).toMatch(
+		expect(checkReadsBack(list, fixtureGrammar)?.message).toMatch(
 			/live has 1 children, reparsed has 0/
 		);
 	});
@@ -100,7 +102,7 @@ describe('G1.55 checkReadsBack', () => {
 		const paragraph = parse('a\n').children[0];
 		paragraph.raw = '# a\n';
 
-		expect(checkReadsBack(paragraph, defaultGrammarView)?.message).toMatch(
+		expect(checkReadsBack(paragraph, fixtureGrammar)?.message).toMatch(
 			/live kind "paragraph" != reparsed "heading"/
 		);
 	});
@@ -108,16 +110,16 @@ describe('G1.55 checkReadsBack', () => {
 	it.each(['- ', '- [ ] ', '>', '> - '])(
 		'passes %j, which the editor reads with an empty paragraph to type in',
 		(source) => {
-			const top = initDocument(source, defaultGrammarView).doc.children[0];
+			const top = initDocument(source, fixtureGrammar).doc.children[0];
 
-			expect(checkReadsBack(top, defaultGrammarView)).toBeNull();
+			expect(checkReadsBack(top, fixtureGrammar)).toBeNull();
 		}
 	);
 
 	it('passes the list a keystroke in the same item leaves', () => {
 		const doc = typeAtEnd('  - a\n  - b\n', [0, 0, 0], 'Q');
 
-		expect(checkReadsBack(doc.children[0], defaultGrammarView)).toBeNull();
+		expect(checkReadsBack(doc.children[0], fixtureGrammar)).toBeNull();
 	});
 });
 
@@ -146,7 +148,7 @@ describe('G1.55 runs on the keystroke and the commit, bounded by size', () => {
 	});
 
 	it('reads the new container when a commit changes the kind of the one it wrote in', async () => {
-		installPlugins([admonitionsPlugin()]);
+		useFixturePlugins([admonitions]);
 		const h = makeContainerHarness('> x\n', [0]);
 
 		await h.bundle.blockEdit.updateBlockContent(
@@ -158,7 +160,7 @@ describe('G1.55 runs on the keystroke and the commit, bounded by size', () => {
 			13
 		);
 
-		expect(h.deps.doc.children[0].kind).toBe('githubAlert');
+		expect(h.deps.doc.children[0].kind).toBe('admonitions/alert');
 		expect(takeReadBackBytes()).toBe(h.deps.doc.children[0].raw.length);
 	});
 
@@ -202,15 +204,15 @@ describe('G1.55 over a run of blocks', () => {
 			{ ...apart[0], raw: '```\nx\n' },
 			{ kind: 'paragraph', leadingTrivia: '\n', raw: 'y\n' }
 		];
-		expect(checkRunReadsBack(cut, defaultGrammarView)?.code).toBe('reads-back');
-		expect(checkRunReadsBack(parse('a\n\n# b\n').children, defaultGrammarView)).toBeNull();
+		expect(checkRunReadsBack(cut, fixtureGrammar)?.code).toBe('reads-back');
+		expect(checkRunReadsBack(parse('a\n\n# b\n').children, fixtureGrammar)).toBeNull();
 	});
 
 	// Miss-analysis: a window holding an opener far from its closer was read with its neighbours alone.
 	it('reads a window holding a waiting opener, or a line that may close one, to the far end', () => {
-		installPlugins([admonitionsPlugin()]);
+		useFixturePlugins([admonitions]);
 		const spans = (top: readonly NodeView[], at: number) =>
-			spliceRuns(top, [{ at, count: 1 }], defaultGrammarView).map((run) => [
+			spliceRuns(top, [{ at, count: 1 }], fixtureGrammar).map((run) => [
 				top.indexOf(run[0]),
 				run.length
 			]);
@@ -226,20 +228,20 @@ describe('G1.55 over a run of blocks', () => {
 		// What a window starting at `end` leaves: the definition four blocks up took no title.
 		const started = [...parse('[a]: /u\n    "code\n[b]: /v\n[b]: /v\nend\n\nlast\n').children];
 		started[4] = { ...started[4], raw: 'end"\n' };
-		const [late] = spliceRuns(started, [{ at: 4, count: 1 }], defaultGrammarView);
+		const [late] = spliceRuns(started, [{ at: 4, count: 1 }], fixtureGrammar);
 		expect(late[0]).toBe(started[0]);
-		expect(checkRunReadsBack(late, defaultGrammarView)?.code).toBe('reads-back');
+		expect(checkRunReadsBack(late, fixtureGrammar)?.code).toBe('reads-back');
 		// What a window stopping at `text` leaves once the heading is gone: the title closes below it.
 		const stopped = parse("[a]: /u\n    'code\n# h\ntext\nend'\n\nlast\n").children.filter(
 			(block) => block.kind !== 'heading'
 		);
-		const [short] = spliceRuns(stopped, [{ at: 2, count: 0 }], defaultGrammarView);
-		expect(checkRunReadsBack(short, defaultGrammarView)?.code).toBe('reads-back');
+		const [short] = spliceRuns(stopped, [{ at: 2, count: 0 }], fixtureGrammar);
+		expect(checkRunReadsBack(short, fixtureGrammar)?.code).toBe('reads-back');
 	});
 
 	it('stops a run at the blank lines, and keeps to the neighbours where it would pass the limit', () => {
 		const spans = (top: readonly NodeView[], at: number) =>
-			spliceRuns(top, [{ at, count: 1 }], defaultGrammarView).map((run) => [
+			spliceRuns(top, [{ at, count: 1 }], fixtureGrammar).map((run) => [
 				top.indexOf(run[0]),
 				run.length
 			]);

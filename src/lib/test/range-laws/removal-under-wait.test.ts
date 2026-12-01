@@ -7,7 +7,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -31,7 +30,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -118,7 +116,7 @@ async function reloaded(editor: Editor, mode: PresentationMode): Promise<unknown
 
 const reads = (editor: Editor) => ({
 	source: editor.source(),
-	caret: editor.instance.getSelection(),
+	caret: editor.instance.__test.getPathSelection(),
 	gap: editor.instance.__test.getGapCaret()
 });
 

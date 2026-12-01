@@ -59,6 +59,10 @@ const CARET_GESTURE_DOORS: Record<string, Door> = {
 /** Click handlers that place no caret. A new click-handling file joins this map or the one
  *  above; there is no third answer. */
 const NON_CARET_PRESS_FILES: Record<string, string> = {
+	'src/lib/components/drawn-block/stopped-press.ts':
+		'notes a press entering a drawing and names one the drawing stopped, in dev; places no caret',
+	'src/lib/components/overlays/DecorationOverlay.svelte':
+		'a press on a mark with a click handler keeps the caret, so the click decides where it lands',
 	'src/lib/debug/input-recorder.ts': 'records the press into an input recording; places no caret',
 	'src/lib/debug/input-recording.ts': 'names the press a recorded step opened on; places no caret',
 	'src/lib/selection/pointer-gesture.ts':
@@ -99,18 +103,20 @@ const NON_CARET_PRESS_FILES: Record<string, string> = {
 		'closes an open menu on a press outside it; the press places its own caret through the ordinary door',
 	'src/lib/components/image/ImageResizeHandles.svelte': 'starts a resize drag',
 	'src/lib/editor-actions/reorder-drag.ts': 'starts a block reorder drag off the handle',
-	'src/lib/components/dom-block-view/DomBlockView.svelte':
-		'binds the shared editable-leaf reveal handler on a render-primary view’s rendered half; the reset lives there',
+	'src/lib/components/drawn-block/DrawnBody.svelte':
+		'marks a press the drawing keeps as its own gesture; the reveal handler it binds places the caret',
 	'packages/details/src/DetailsBlock.svelte':
 		'preventDefault on the summary so the disclosure toggle takes no focus',
 	'packages/latex/src/BlockMath.svelte':
 		'binds the shared editable-leaf reveal handler; the reset lives there',
-	'packages/toc/src/TocBlock.svelte':
-		'binds the shared editable-leaf reveal handler, plus entry navigation',
 	'packages/mermaid/src/MermaidBlock.svelte':
 		'stopPropagation on its toolbar and a diagram-surface press that selects the block',
 	'src/routes/test/plugins/+page.svelte':
-		'harness chrome — preventDefault on a mode toggle so the press takes no focus'
+		'harness chrome — preventDefault on a mode toggle so the press takes no focus',
+	'src/routes/test/plugins/folds/folds-plugin.ts':
+		'preventDefault on the fold toggle so the press keeps the caret where it was',
+	'src/routes/test/plugins/shrink/shrink-plugin.ts':
+		'preventDefault on the fold toggle so the press keeps the caret where it was'
 };
 
 /** The only files allowed to call `parkCaret`. A new entry asserts the caller runs while an
@@ -211,7 +217,7 @@ describeManifests(
 				...Object.fromEntries(
 					CONTAINER_SEAM_MODULES.map((relPath) => [relPath, 'builds the editable element itself'])
 				),
-				[SOURCE.domBlockView]: 'publishes the factory’s containerApi whole, through viewRef'
+				[SOURCE.drawnBody]: 'publishes the factory’s containerApi whole, through viewRef'
 			},
 			reason:
 				'a container calls the shared caret factory but publishes no `containerApi` instance export. ' +

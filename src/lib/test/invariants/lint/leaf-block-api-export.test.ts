@@ -9,7 +9,7 @@ import { balancedBlock, collectEditorSources, readSource } from './scan-source';
 import { describeFileRules, svelteOnly, type FileRule, type Probe } from './file-rule';
 import { SOURCE } from './source-paths';
 
-const LEAF_FACTORY_RE = /\bcreateEditableLeaf\s*\(/;
+const LEAF_FACTORY_RE = /\bcreate(?:EditableLeaf|SourceLeaf)\s*\(/;
 
 /** `BlockComponent`'s members, read off its declaration so a member added there joins the scan. */
 function blockComponentMembers(): Set<string> {
@@ -50,12 +50,13 @@ const LEAF_EXPORT: FileRule = {
 	population: (file) => svelteOnly(file) && LEAF_FACTORY_RE.test(file.code),
 	matches: (file) => !publishesOnlyBlockApi(file.code),
 	allowed: {
-		[SOURCE.domBlockView]: 'publishes the leaf’s blockApi whole, through viewRef'
+		'src/lib/components/drawn-block/DrawnBody.svelte':
+			'publishes the leaf’s blockApi whole, through viewRef'
 	},
 	reason:
 		'export the leaf as `export const blockApi = leaf.blockApi;` and nothing else from its block surface: a flat copy compiles while dropping whatever it skipped (afterSourceCommit loses an open edit on editor.runCommand, insertMarkdown declines)',
-	reaches: [SOURCE.latexBlockMath, SOURCE.revealLeafFixture, SOURCE.memoReferenceBlock],
-	atLeast: 9,
+	reaches: [SOURCE.revealLeafFixture],
+	atLeast: 7,
 	hits: [
 		at('const leaf = createEditableLeaf({});'),
 		at(

@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { tick } from 'svelte';
 import {
-	installEditorBlurAnnouncer,
+	installEditorFocusAnnouncer,
 	installModActiveTracker,
 	installPressTracker,
 	installRevealAnchorRelease,
@@ -35,7 +35,9 @@ describe('editor-root listeners: blur announcer', () => {
 		const outside = document.createElement('button');
 		document.body.append(root, outside);
 		let emitted = 0;
-		teardowns.push(installEditorBlurAnnouncer({ root, announce: () => emitted++ }));
+		teardowns.push(
+			installEditorFocusAnnouncer({ root, announce: () => emitted++, focus: () => {} })
+		);
 		return { root, inside, outside, count: () => emitted };
 	}
 
@@ -155,6 +157,7 @@ describe('editor-root listeners: selectionchange bridge', () => {
 			root,
 			isHostChrome: (node) => !!node && header.contains(node),
 			announceIfMoved: () => emits++,
+			keyArrived: () => {},
 			selection: {
 				widget: widgetSelected ? { paragraphPath: [0], sourceStart: 0, preSelectOffset: 4 } : null,
 				widgetCaret: () => (widgetSelected ? { path: [0], offset: 4 } : null)
@@ -304,6 +307,7 @@ describe('editor-root listeners: selectionchange bridge', () => {
 					root,
 					isHostChrome: () => false,
 					announceIfMoved: () => emits++,
+					keyArrived: () => {},
 					selection: { widget: null, widgetCaret: () => null },
 					isReading: () => false
 				})
@@ -370,6 +374,7 @@ describe('editor-root listeners: selectionchange bridge', () => {
 				root,
 				isHostChrome: () => false,
 				announceIfMoved: () => {},
+				keyArrived: () => {},
 				selection: { widget: null, widgetCaret: () => null },
 				isReading: () => false
 			})

@@ -20,7 +20,7 @@ import {
 	mountEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
-import { WRITE_ROUTES, type WriteRoute } from '#lib/test/harness/write-routes.js';
+import { WRITE_ROUTES, written, type WriteRoute } from '#lib/test/harness/write-routes.js';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -38,18 +38,18 @@ const LONG = 400;
 /** Top-level blocks measured over `route`'s write in a document of `n`, with a listener asking a
  *  position's byte on every edit and once more when the write has settled. */
 async function blocksMeasured(route: WriteRoute, n: number): Promise<number> {
-	const m = mountEditor<EditorTestSurface>({ source: route.source(n) });
+	const m = mountEditor<EditorTestSurface>({ source: route.source(n), plugins: route.plugins });
 	await m.settle();
 	await route.setUp?.(m, n);
 	const { path, offset } = route.asks(n);
 	const ask = () => m.instance.__test.byteOf(path, offset);
 	// Asked ahead of the write, so the count below is the write's and not the document's first read.
 	ask();
-	const off = m.instance.getEvents().on('edit', ask);
+	const off = m.instance.__test.getEventChannel().on('edit', ask);
 	const before = perfSnapshot().topBlocksMeasured;
-	const source = m.source();
+	const stood = written(m);
 	await route.write(m, n);
-	expect(m.source(), 'the route wrote nothing').not.toBe(source);
+	expect(written(m), 'the route wrote nothing').not.toEqual(stood);
 	expect(ask(), 'the listener asked a position the write left no text at').not.toBeNull();
 	const measured = perfSnapshot().topBlocksMeasured - before;
 	off();
@@ -59,7 +59,7 @@ async function blocksMeasured(route: WriteRoute, n: number): Promise<number> {
 
 /** Top-level blocks measured over `route`'s set-up and write when nothing asks for a position. */
 async function measuredUnasked(route: WriteRoute): Promise<number> {
-	const m = mountEditor<EditorTestSurface>({ source: route.source(N) });
+	const m = mountEditor<EditorTestSurface>({ source: route.source(N), plugins: route.plugins });
 	await m.settle();
 	const before = perfSnapshot().topBlocksMeasured;
 	await route.setUp?.(m, N);

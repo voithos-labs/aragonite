@@ -1,28 +1,26 @@
 /**
- * The `(kind, id) → handler` registry of block commands and every dispatch path over it. A chord
- * on a leaf or a container, `EditorInstance.runCommand`, and the "can this run" read all resolve
- * through the same lookup, so a rule that holds however a command was invoked is enforced once.
- * Register-once, throw on duplicate. Not in `./commands`: `commands → block-commands → command-id`
- * would be an import cycle.
+ * Every dispatch path of a block's commands. A chord on a leaf or a container,
+ * `EditorInstance.runCommand`, and the "can this run" read all resolve through the same lookup, so
+ * a rule that holds however a command was invoked is enforced once. Not in `./commands`:
+ * `commands → block-commands` would be an import cycle.
  */
 import type { AnyBlockKind } from '../core/nodes';
 import type { NodeView } from '../core/node-views';
-import { mintCommandId, type AnyCommandId, type PluginCommandId } from './command-id';
+import type { AnyCommandId } from './command-id';
 import type { PluginActivation } from './plugin-activation';
-import { createPluginRegistry } from './plugin-registry';
 import {
+	bindingBeneath,
 	resolveBinding,
 	resolveKindBinding,
 	getCommand,
 	canRunGlobalCommand,
-	isCommandRegistered,
 	warnDeadKeyCommand,
 	isBuiltinCommandId,
-	runPluginCommand,
 	warnSelectionKept,
 	AFTER_RANGE_REMOVAL_COMMAND_IDS,
 	AFTER_SELECTION_REMOVAL_COMMAND_IDS,
 	CROSS_BLOCK_RANGE_COMMAND_IDS,
+	kindKeymap,
 	ONE_BLOCK_COMMAND_IDS,
 	RANGE_DECLINED_COMMAND_IDS,
 	type CommandDispatchPath,
@@ -30,149 +28,81 @@ import {
 	type GlobalCommandRun
 } from './commands';
 import type { KeybindingOverrideMap } from './keybinding-overrides';
-import { pluginEditorFor, type EditorContext } from './plugin-install';
+import type { KeyBinding } from './keybindings';
+import { inlineMarkForCommand } from './inline-construct-policy';
 import { isReadingMode, type PresentationMode } from '../presentation-mode';
 import type { MarkActivation } from '../decorations/mark-activation';
+import type { ContributedCommand } from './editor-contributions';
+import { AT_CARET, type CommandRun } from './plugin-command';
+import { recordPlacedLookup } from '../perf/instruments';
 
-export interface BlockCommandContext extends CommandRun {
-	/** A read-only view of the node; a command changes it through one of the writes below. */
-	node: NodeView;
-	arg: unknown;
-	/** A container's metadata patch, which its `rebuildRaw` writes into the bytes. A leaf's
-	 *  metadata comes from its bytes, so on a leaf this writes nothing and reports an error. */
-	updateMetadata(patch: Record<string, unknown>): void;
-	/** Rewrite the block's bytes as one undo entry; the parse derives its kind and metadata. Being
-	 *  replaced by `Draft`, once a draft can write a block inside a container without its markers. */
-	replaceRaw(raw: string): void;
-	/**
-	 * The mounted component's view-state hooks, cast by the plugin to its own type. `undefined`
-	 * when no component is mounted, and a handler must then decline cleanly.
-	 */
-	hooks?: unknown;
-	/** The dispatching editor's `EditorContext` for the plugin that registered the command.
-	 *  Undefined when the dispatch is not wired to an editor instance. */
-	editor?: EditorContext;
-}
-
-/** How a command came to run. `afterRemoval`: the dispatch removed a selection first, in the
- *  block or across blocks, so neither an "Enter on an empty line" exit nor a line completion may
- *  read the line the removal left. A break over a selection only splits. */
-export interface CommandRun {
-	afterRemoval: boolean;
-}
-
-const AT_CARET: CommandRun = { afterRemoval: false };
-
-export type BlockCommandHandler = (ctx: BlockCommandContext) => boolean;
-
-/** How a block command behaves over a selection. `'afterRemoval'` removes the selection first:
- *  `overRange`, over a selection spanning blocks by a key bound to the command, then runs it where
- *  text typed over the selection would land; `overSelection`, over one inside the command's own
- *  block however it runs, at the caret the removal leaves. A line-break command wants both. */
-export interface BlockCommandOptions {
-	overRange?: 'afterRemoval';
-	overSelection?: 'afterRemoval';
-}
-
-/** What the focused block supplies; the dispatch adds the argument and the editor context. */
-export type BlockCommandTarget = Omit<BlockCommandContext, 'arg' | 'editor' | 'afterRemoval'>;
-
-/** The writes of the list holding a block, which its command context reaches at its index. */
-export interface BlockCommandWrites {
-	updateBlockMetadata(index: number, patch: Record<string, unknown>): Promise<boolean>;
-	replaceRaw(index: number, raw: string, caret?: number): Promise<boolean>;
-}
-
-/** The command target a leaf and a container both hand the dispatch, read live so a node swap is
- *  seen; `getCaret` is a leaf's caret in its bytes, which `replaceRaw` keeps on its text. */
-export function blockCommandTarget(
-	block: { getNode(): NodeView; getIndex(): number; commandHooks?: () => unknown },
-	writes: BlockCommandWrites,
-	getCaret?: () => number | null
-): BlockCommandTarget {
-	return {
-		node: block.getNode(),
-		updateMetadata: (patch) => void writes.updateBlockMetadata(block.getIndex(), patch),
-		replaceRaw: (raw) => void writes.replaceRaw(block.getIndex(), raw, getCaret?.() ?? undefined),
-		hooks: block.commandHooks?.()
-	};
-}
-
-interface RegisteredBlockCommand {
-	id: PluginCommandId;
-	handler: BlockCommandHandler;
-	options: BlockCommandOptions;
-}
-
-const blockCommands = createPluginRegistry<string, RegisteredBlockCommand>({
-	label: 'registerBlockCommand',
-	isBuiltin: () => false
-});
-
-const compositeKey = (kind: AnyBlockKind, id: string): string => `${kind} ${id}`;
+export type { CommandRun };
 
 // The two ids every block answers the same way, so they resolve here rather than per component.
 const MOVE_STEP: Partial<Record<string, -1 | 1>> = { 'block.moveUp': -1, 'block.moveDown': 1 };
 
-/**
- * A duplicate `(kind, name)` reports as a register-once conflict, not an id collision, and the
- * name is validated before the handler is stored, so an invalid name leaves no orphaned handler.
- */
-export function registerBlockCommand(
-	kind: AnyBlockKind,
-	name: string,
-	handler: BlockCommandHandler,
-	options: BlockCommandOptions = {}
-): PluginCommandId {
-	const key = compositeKey(kind, name);
-	// A taken key throws here, or on a dev server replaces the handler under the id it already has.
-	const id = blockCommands.has(key) ? (name as PluginCommandId) : mintCommandId(name);
-	blockCommands.register(
-		key,
-		{ id, handler, options },
-		`registerBlockCommand: (${kind}, ${name}) is already registered — block commands are register-once`
-	);
-	return id;
-}
-
-/** The handler where `activation` resolves the plugin that registered it. */
-export function getBlockCommand(
-	kind: AnyBlockKind,
-	id: AnyCommandId,
-	activation: PluginActivation
-): BlockCommandHandler | undefined {
-	return blockCommands.get(compositeKey(kind, id), activation)?.handler;
-}
-
-/** Every command a key over a range runs after removing it: the built-ins, and each plugin
- *  command registered with `overRange`. */
+/** Every command a key over a range runs after removing it: the built-ins, and each placed value
+ *  command whose `overRange` asks for it. */
 export function afterRangeRemovalCommands(activation: PluginActivation): Set<AnyCommandId> {
 	const ids = new Set<AnyCommandId>(AFTER_RANGE_REMOVAL_COMMAND_IDS);
-	for (const [, entry] of blockCommands.entries(activation))
-		if (entry.options.overRange) ids.add(entry.id);
+	for (const entry of activation.contributions?.commands ?? [])
+		if (entry.placedBy.size > 0 && removesFirst(entry)) ids.add(entry.id as AnyCommandId);
 	return ids;
 }
 
 /** What a command at `kind` does over a selection spanning blocks: a built-in in
- *  `AFTER_RANGE_REMOVAL_COMMAND_IDS`, or a plugin command registered with `overRange`. */
+ *  `AFTER_RANGE_REMOVAL_COMMAND_IDS`, else what its placed value asks. */
 export function commandOverRange(
 	kind: AnyBlockKind,
 	id: AnyCommandId,
 	activation: PluginActivation
-): BlockCommandOptions['overRange'] {
+): 'afterRemoval' | undefined {
 	if (AFTER_RANGE_REMOVAL_COMMAND_IDS.has(id)) return 'afterRemoval';
-	return blockCommands.get(compositeKey(kind, id), activation)?.options.overRange;
+	return placedOverRange(kind, id, activation);
 }
 
 /** What a command at `kind` does over a selection inside its block: a built-in in
- *  `AFTER_SELECTION_REMOVAL_COMMAND_IDS`, or a plugin command registered with `overSelection`. */
+ *  `AFTER_SELECTION_REMOVAL_COMMAND_IDS`, else a placed value's `overRange`. */
 function commandOverSelection(
 	kind: AnyBlockKind,
 	id: AnyCommandId,
 	activation: PluginActivation
-): BlockCommandOptions['overSelection'] {
+): 'afterRemoval' | undefined {
 	if (AFTER_SELECTION_REMOVAL_COMMAND_IDS.has(id)) return 'afterRemoval';
-	return blockCommands.get(compositeKey(kind, id), activation)?.options.overSelection;
+	return placedOverRange(kind, id, activation);
+}
+
+function placedOverRange(kind: AnyBlockKind, id: AnyCommandId, activation: PluginActivation) {
+	const entry = activation.contributions?.placedAt(id, kind);
+	return entry && removesFirst(entry) ? ('afterRemoval' as const) : undefined;
+}
+
+/** Whether a value command asks a key over a selection to remove it first; else the key runs it on
+ *  each covered block its block types place it in. */
+export function removesFirst(entry: ContributedCommand): boolean {
+	return entry.spec.overRange === 'afterRemoval';
+}
+
+/** Whether `id`, run over a selection across blocks, removes it first wherever a block runs it. */
+function removesRangeFirst(id: AnyCommandId, activation: PluginActivation): boolean {
+	if (AFTER_RANGE_REMOVAL_COMMAND_IDS.has(id)) return true;
+	const entry = activation.contributions?.command(id);
+	return !!entry && entry.placedBy.size > 0 && removesFirst(entry);
+}
+
+/** Whether a block of `kind` runs `id` after a range's removal: its type places `id` as a command
+ *  asking for that, or its keymap binds a built-in that does. */
+export function runsAfterRangeRemoval(
+	kind: AnyBlockKind,
+	id: AnyCommandId,
+	activation: PluginActivation
+): boolean {
+	const placed = activation.contributions?.placedAt(id, kind);
+	if (placed) return removesFirst(placed);
+	return (
+		AFTER_RANGE_REMOVAL_COMMAND_IDS.has(id) &&
+		kindKeymap(kind).some((binding) => binding.command === id)
+	);
 }
 
 // ── Dispatch ─────────────────────────────────────────────────────────────
@@ -180,7 +110,8 @@ function commandOverSelection(
 /**
  * The cross-block handler a range command routes to, injected because this schema module may not
  * import the selection code. `canRun` asks whether the handler is reachable, not whether it will
- * act: a keypress whose range reaches no block still consumes the chord and writes nothing.
+ * act: a keypress whose range reaches no block still consumes the chord and writes nothing. An
+ * after-removal command is reachable only where the block text would land in runs it.
  */
 export interface CrossBlockCommandRouter {
 	canRun(id: AnyCommandId): boolean;
@@ -221,7 +152,6 @@ export interface BlockMover {
  *  every dispatch site shares one history, one set of overrides and one error channel. */
 export interface CommandDispatchContext extends CommandGates {
 	history: GlobalCommandContext['history'];
-	pluginEditor: GlobalCommandContext['pluginEditor'];
 	keybindingOverrides(): KeybindingOverrideMap | undefined;
 	onCommandError: CommandErrorSink;
 	/** Runs `block.moveUp` and `block.moveDown` for every block, against the target's path. */
@@ -233,9 +163,9 @@ export interface KindCommandTarget {
 	/** The block's own built-in commands. Absent on a block that owns none (a plugin container),
 	 *  where a built-in id declines. */
 	runCommand?(id: AnyCommandId, arg?: unknown, run?: CommandRun): boolean;
-	// What a plugin block command runs against, supplied by the focused block; without it no
-	// plugin command resolves, and both dispatch and the "can this run" read fall to `runCommand`.
-	getCommandContext?(): BlockCommandTarget;
+	/** The block's node and path, the block a command its block type places runs on. Absent, such a
+	 *  command runs on the nearest block at the caret whose type places it. */
+	getBlockPlace?(): { node: NodeView; path: readonly number[] };
 	/** Whether the id is toggled on at this block's caret or selection, which a toolbar shows as
 	 *  pressed. Absent means the block has no toggle state to report, which reads as inactive. */
 	isCommandActive?(id: AnyCommandId): boolean;
@@ -265,27 +195,20 @@ export interface CommandErrorReport {
 export type CommandErrorSink = (report: CommandErrorReport) => void;
 
 /** Which level answers an id: `'dead'` is bound but unanswered (and warns), `'no-surface'` has no
- *  block or `runCommand` to reach, `'unlisted'` is a plugin command this editor left inactive. */
+ *  block or `runCommand` to reach. */
 type BlockLocalResolution =
-	| {
-			tier: 'minted';
-			target: KindCommandTarget;
-			handler: BlockCommandHandler;
-			context: BlockCommandTarget;
-			/** The plugin whose setup registered the handler, whose editor context it runs with. */
-			owner: string | null;
-	  }
 	| { tier: 'builtin'; target: KindCommandTarget }
+	// `asked`: the key's dispatch already had the command's `when` admit the target's block.
+	| { tier: 'placed'; target: KindCommandTarget; entry: ContributedCommand; asked?: true }
 	| { tier: 'move'; target: KindCommandTarget; path: () => number[]; dir: -1 | 1 }
 	| { tier: 'dead' }
-	| { tier: 'no-surface' }
-	| { tier: 'unlisted' };
+	| { tier: 'no-surface' };
 
 type CommandResolution = { tier: 'global'; run: GlobalCommandRun } | BlockLocalResolution;
 
 /**
- * The block-level lookups, in dispatch order. A global id resolves as dead here, since the leaf
- * already ran it and a container must never re-fire the focused leaf's undo.
+ * The block-level lookups in dispatch order, the target's block type's command first. A global id
+ * resolves as dead here: the leaf already ran it, and a container must never re-fire its undo.
  */
 function resolveBlockLocalCommand(
 	id: AnyCommandId,
@@ -293,35 +216,64 @@ function resolveBlockLocalCommand(
 	activation: PluginActivation
 ): BlockLocalResolution {
 	if (!target) return { tier: 'no-surface' };
-	if (getCommand(id, activation)) return { tier: 'dead' };
-	const handler = getBlockCommand(target.kind, id, activation);
-	// A context is built only where a handler matched, so a built-in id costs nothing extra on the
-	// read a host may run per selection change.
-	const context = handler ? target.getCommandContext?.() : undefined;
-	if (handler && context) {
-		const owner = blockCommands.ownerOf(compositeKey(target.kind, id));
-		return { tier: 'minted', target, handler, context, owner };
-	}
-	const dir = MOVE_STEP[id];
-	if (dir && target.getPath) return { tier: 'move', target, path: target.getPath, dir };
-	if (isBuiltinCommandId(id)) {
-		return target.runCommand ? { tier: 'builtin', target } : { tier: 'no-surface' };
-	}
-	const installedElsewhere =
-		isCommandRegistered(id) || blockCommands.has(compositeKey(target.kind, id));
-	return installedElsewhere && !handler ? { tier: 'unlisted' } : { tier: 'dead' };
+	return placedAt(id, target, activation) ?? resolveUnplaced(id, target, activation);
 }
 
-/** The full lookup: global commands first, then the block-level ones. Both the dispatch and the
- *  "can this run" read use it, so a greyed-out button cannot disagree with the click under it. */
+/** A command the target's block type places in its keys or menu rows, which runs on that block. */
+function placedAt(
+	id: AnyCommandId,
+	target: KindCommandTarget,
+	activation: PluginActivation
+): BlockLocalResolution | null {
+	const entry = placedEntry(id, target.kind, activation);
+	return entry ? { tier: 'placed', target, entry } : null;
+}
+
+function placedEntry(id: AnyCommandId, kind: AnyBlockKind, activation: PluginActivation) {
+	recordPlacedLookup();
+	return activation.contributions?.placedAt(id, kind);
+}
+
+function resolveUnplaced(
+	id: AnyCommandId,
+	target: KindCommandTarget,
+	activation: PluginActivation
+): BlockLocalResolution {
+	const marks = marksHere(id, activation);
+	if (!marks && getCommand(id, activation)) return { tier: 'dead' };
+	const dir = MOVE_STEP[id];
+	if (dir && target.getPath) return { tier: 'move', target, path: target.getPath, dir };
+	if (marks || isBuiltinCommandId(id)) {
+		return target.runCommand ? { tier: 'builtin', target } : { tier: 'no-surface' };
+	}
+	return { tier: 'dead' };
+}
+
+/** Whether `id` is a plugin mark's toggle in this editor: its own plugins list it and a row names
+ *  it. The list is asked first, since every key that runs a command ends here at that one lookup. */
+function marksHere(id: AnyCommandId, activation: PluginActivation): boolean {
+	return activation.contributions?.command(id) !== undefined && inlineMarkForCommand(id) !== null;
+}
+
+/** The full lookup, a command the target's block type places first, then global commands. The
+ *  dispatch and the "can this run" read both use it, so a greyed button agrees with its click. */
 function resolveCommand(
 	id: AnyCommandId,
 	target: KindCommandTarget | null,
-	activation: PluginActivation
+	activation: PluginActivation,
+	// The placed lookup a key's dispatch already made, its entry admitted by `when`.
+	read?: ContributedCommand | null
 ): CommandResolution {
-	const globalRun = getCommand(id, activation);
+	const placed =
+		target &&
+		(read === undefined
+			? placedAt(id, target, activation)
+			: read && { tier: 'placed' as const, target, entry: read, asked: true as const });
+	if (placed) return placed;
+	// A plugin mark's toggle runs at the block, as Mod+B does, though its plugin lists it.
+	const globalRun = !marksHere(id, activation) && getCommand(id, activation);
 	if (globalRun) return { tier: 'global', run: globalRun };
-	return resolveBlockLocalCommand(id, target, activation);
+	return target ? resolveUnplaced(id, target, activation) : { tier: 'no-surface' };
 }
 
 /** Run a resolved block-level command, after removing the block's own selection where the command
@@ -343,6 +295,13 @@ function runBlockLocalCommand(
 		warnSelectionKept(target.kind, id, ctx.holdsRange);
 		return runAtCaret(resolved, id, arg, path, ctx, run);
 	}
+	// Asked of the block before its selection goes, as over a range across blocks.
+	if (
+		resolved.tier === 'placed' &&
+		!resolved.asked &&
+		!canRunPlaced(resolved.entry, target, arg, ctx.activation)
+	)
+		return false;
 	// Resolved again after the removal, so a plugin's handler reads the block it left.
 	return target.afterSelectionRemoved((removed) =>
 		runAtCaret(resolveBlockLocalCommand(id, target, ctx.activation), id, arg, path, ctx, {
@@ -362,20 +321,20 @@ function runAtCaret(
 	run: CommandRun
 ): boolean {
 	switch (resolved.tier) {
-		case 'minted': {
-			const { target } = resolved;
-			if (!target.afterSourceCommit) return runMinted(resolved, id, arg, ctx, run);
-			// Resolved again once a shown source is written, so the handler reads those bytes. A
-			// handler that runs later has already had the key, whatever it answers.
-			let answer = true;
-			target.afterSourceCommit(() => {
-				const written = resolveBlockLocalCommand(id, target, ctx.activation);
-				answer = written.tier === 'minted' && runMinted(written, id, arg, ctx, run);
-			});
-			return answer;
-		}
 		case 'builtin':
 			return resolved.target.runCommand?.(id, arg, run) ?? false;
+		case 'placed': {
+			const { target, entry } = resolved;
+			const runIt = (asked: boolean) => runPlaced(entry, target, arg, ctx.activation, run, asked);
+			if (!target.afterSourceCommit) return runIt(!!resolved.asked);
+			// Run once a shown source is written, so the command reads those bytes; a run put off
+			// until then asks `when` again, since the dispatch's answer read the bytes before them.
+			let answer = true;
+			let now = true;
+			target.afterSourceCommit(() => void (answer = runIt(now && !!resolved.asked)));
+			now = false;
+			return answer;
+		}
 		case 'move': {
 			const { target, path, dir } = resolved;
 			const move = () => void ctx.reorder.nudgeReorderUnit(path(), dir);
@@ -387,24 +346,36 @@ function runAtCaret(
 			warnDeadKeyCommand(id, path);
 			return false;
 		case 'no-surface':
-		case 'unlisted':
 			return false;
 	}
 }
 
-/** A plugin's handler under its own editor context, a throw caught and reported. */
-function runMinted(
-	resolved: Extract<BlockLocalResolution, { tier: 'minted' }>,
-	id: AnyCommandId,
+/** A placed command on the block `arg` names, else the target's block, or the nearest placing one
+ *  where the target names no node; the table runs it under its plugin, a throw reported. */
+function runPlaced(
+	entry: ContributedCommand,
+	target: KindCommandTarget,
 	arg: unknown,
-	ctx: CommandDispatchContext,
-	run: CommandRun
+	activation: PluginActivation,
+	run: CommandRun,
+	asked: boolean
 ): boolean {
-	const { owner, handler, context, target } = resolved;
-	const editor = pluginEditorFor(ctx.pluginEditor, owner);
-	return runPluginCommand(owner, { kind: target.kind, command: id }, ctx.onCommandError, () =>
-		handler({ ...context, editor, arg, afterRemoval: run.afterRemoval })
-	);
+	const contributions = activation.contributions!;
+	const place = target.getBlockPlace?.();
+	const block = place && contributions.blockOf(place.node, place.path);
+	return contributions.runAtKey(entry, block, arg, run, asked);
+}
+
+/** {@link runPlaced}'s "can this run" read. */
+function canRunPlaced(
+	entry: ContributedCommand,
+	target: Pick<KindCommandTarget, 'getBlockPlace'>,
+	arg: unknown,
+	activation: PluginActivation
+): boolean {
+	const contributions = activation.contributions!;
+	const place = target.getBlockPlace?.();
+	return contributions.canAtKey(entry, place && contributions.blockOf(place.node, place.path), arg);
 }
 
 /** `ranged` travels with the block-level answer because a selection no handler reads is not the
@@ -422,7 +393,13 @@ function rangeRouteFor(id: AnyCommandId, gates: CommandGates): RangeRoute {
 	// Called directly, not optionally: a caller without the getter throws rather than skipping.
 	if (!gates.ownsRange() || runsOnItsBlock(id, gates.rangeInOneBlock()))
 		return { kind: 'block-local', ranged: false };
-	if (CROSS_BLOCK_RANGE_COMMAND_IDS.has(id)) {
+	// An after-removal command run by id over a range across blocks goes the way its key does: the
+	// range's handler removes the range, then runs it where typed text would land.
+	const rangeForm =
+		CROSS_BLOCK_RANGE_COMMAND_IDS.has(id) ||
+		marksHere(id, gates.activation) ||
+		(!gates.rangeInOneBlock() && removesRangeFirst(id, gates.activation));
+	if (rangeForm) {
 		const router = gates.crossBlockCommands;
 		return router.canRun(id) ? { kind: 'cross-block', router } : { kind: 'decline' };
 	}
@@ -439,13 +416,14 @@ function runResolvedCommand(
 	target: KindCommandTarget | null,
 	ctx: CommandDispatchContext,
 	path: CommandDispatchPath,
-	run: CommandRun
+	run: CommandRun,
+	read?: ContributedCommand | null
 ): boolean {
 	if (isReadingMode(ctx.getPresentationMode)) return false;
 	const route = rangeRouteFor(id, ctx);
 	if (route.kind === 'decline') return false;
 	if (route.kind === 'cross-block') return route.router.run(id, arg);
-	const resolved = resolveCommand(id, target, ctx.activation);
+	const resolved = resolveCommand(id, target, ctx.activation, read);
 	if (resolved.tier === 'global') return resolved.run({ ...ctx, arg });
 	return runBlockLocalCommand(resolved, id, arg, path, ctx, run);
 }
@@ -457,19 +435,23 @@ function runResolvedCommand(
 export function canRunCommandById(
 	id: AnyCommandId,
 	target: KindCommandTarget | null,
-	gates: CommandGates
+	gates: CommandGates,
+	arg?: unknown
 ): boolean {
 	if (isReadingMode(gates.getPresentationMode)) return false;
 	const route = rangeRouteFor(id, gates);
 	if (route.kind !== 'block-local') return route.kind === 'cross-block';
 	const resolved = resolveCommand(id, target, gates.activation);
-	if (resolved.tier === 'global') return canRunGlobalCommand(id, gates.activation, gates);
+	if (resolved.tier === 'global') return canRunGlobalCommand(id, gates.activation, gates, arg);
+	if (resolved.tier === 'placed')
+		return canRunPlaced(resolved.entry, resolved.target, arg, gates.activation);
 	return reachesHandler(resolved);
 }
 
 /** A block-level resolution with a handler to run, rather than one that declines. */
 function reachesHandler(resolved: BlockLocalResolution): boolean {
-	return resolved.tier === 'minted' || resolved.tier === 'builtin' || resolved.tier === 'move';
+	const { tier } = resolved;
+	return tier === 'builtin' || tier === 'placed' || tier === 'move';
 }
 
 /** The read behind `EditorInstance.isCommandActive`: state, not permission, so a disabled button
@@ -487,14 +469,16 @@ export function isCommandActiveById(
 	return target?.isCommandActive?.(id) ?? false;
 }
 
-/** The `EditorInstance.runCommand` entry point: an id with no keystroke behind it. */
+/** The `EditorInstance.runCommand` entry point: an id with no keystroke behind it. A command run
+ *  once a range's removal landed says so in `run`. */
 export function runCommandById(
 	id: AnyCommandId,
 	arg: unknown,
 	target: KindCommandTarget | null,
-	ctx: CommandDispatchContext
+	ctx: CommandDispatchContext,
+	run: CommandRun = AT_CARET
 ): boolean {
-	return runResolvedCommand(id, arg, target, ctx, 'door', AT_CARET);
+	return runResolvedCommand(id, arg, target, ctx, 'door', run);
 }
 
 /** Chord dispatch on the focused leaf: an editable block, or a container's title row. A key that
@@ -505,9 +489,48 @@ export function dispatchKeyCommand(
 	ctx: CommandDispatchContext,
 	run: CommandRun = AT_CARET
 ): boolean {
-	const binding = resolveBinding(chord, target.kind, ctx.keybindingOverrides(), ctx.activation);
-	if (!binding || leftUnderLiveRange(binding.command, target.kind, ctx)) return false;
-	return runResolvedCommand(binding.command, binding.arg, target, ctx, 'chord', run);
+	const key = leafKey(chord, target, ctx, run);
+	if (!key || leftUnderLiveRange(key.binding.command, target.kind, ctx)) return false;
+	const { command, arg } = key.binding;
+	return runResolvedCommand(command, arg, target, ctx, 'chord', run, key.placed);
+}
+
+/** What `chord` names at the focused leaf, read by its dispatch and its claim alike: the block
+ *  type's own command, or what the key does unbound where that command's `when` refuses. */
+export function leafKeyBinding(
+	chord: string,
+	target: Pick<KindCommandTarget, 'kind' | 'getBlockPlace'>,
+	ctx: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>,
+	run: CommandRun = AT_CARET
+): KeyBinding | null {
+	return leafKey(chord, target, ctx, run)?.binding ?? null;
+}
+
+/** {@link leafKeyBinding}'s read, keeping the placed lookup it made for the binding's command (an
+ *  entry `when` admitted, or null for none) so the dispatch makes neither again. */
+function leafKey(
+	chord: string,
+	target: Pick<KindCommandTarget, 'kind' | 'getBlockPlace'>,
+	ctx: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>,
+	run: CommandRun
+): { binding: KeyBinding; placed?: ContributedCommand | null } | null {
+	const bound = resolveBinding(chord, target.kind, ctx.keybindingOverrides(), ctx.activation);
+	// After a removal the landing already asked `when`, before it, and that answer stands.
+	if (!bound || run.afterRemoval) return bound && { binding: bound };
+	const entry = placedEntry(bound.command, target.kind, ctx.activation);
+	if (!entry || canRunPlaced(entry, target, bound.arg, ctx.activation))
+		return { binding: bound, placed: entry ?? null };
+	const beneath = bindingBeneath(chord, target.kind, bound.command, ctx.activation);
+	return beneath && { binding: beneath };
+}
+
+function refusedAt(
+	binding: KeyBinding,
+	target: Pick<KindCommandTarget, 'kind' | 'getBlockPlace'>,
+	activation: PluginActivation
+): boolean {
+	const entry = placedEntry(binding.command, target.kind, activation);
+	return !!entry && !canRunPlaced(entry, target, binding.arg, activation);
 }
 
 /** Whether the focused leaf's chord dispatch would run `id` at `kind` now, short of running it. */
@@ -536,10 +559,12 @@ function resolveKindChord(chord: string, target: KindCommandTarget, ctx: Command
 	if (!binding || isReadingMode(ctx.getPresentationMode)) return null;
 	if (leftUnderLiveRange(binding.command, target.kind, ctx)) return null;
 	if (rangeRouteFor(binding.command, ctx).kind !== 'block-local') return null;
+	// A type's own command its `when` refuses passes the key on, to the next container out or the page.
+	if (refusedAt(binding, target, ctx.activation)) return null;
 	return { binding, resolved: resolveBlockLocalCommand(binding.command, target, ctx.activation) };
 }
 
-/** Whether `dispatchKindCommand` would reach a handler for `chord` at `target`, short of running it. */
+/** Whether `dispatchKindCommand` would run a command for `chord` at `target`, short of running it. */
 export function kindChordRuns(
 	chord: string,
 	target: KindCommandTarget,

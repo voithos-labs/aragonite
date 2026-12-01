@@ -118,43 +118,33 @@ A construct's syntax is read in one place, and the code that writes it back sits
 
 ### The plugin tier
 
-A plugin owns a **single trigger character** and supplies a recognizer: given `raw` and a position, claim a range and return a node, or decline and leave the character as literal text. Registrations form a priority order, the inline mirror of the block layer's `OPENER_PRIORITIES`. Handlers on one trigger are consulted lowest-priority-first, so two plugins on the same character dispatch deterministically regardless of registration order.
+A plugin value lists its inline constructs, and its editor builds them into that editor's inline table (`core/inline/scan/inline-table.ts`), named `plugin/local`, so another editor on the page reads the same bytes without them. An `inline()` construct (`src/lib/schema/inline-maker.ts`) is a prefix, a matcher (a sticky regex, or a function for a match a regex would make slow) and a drawing. At a character the table holds, the scan asks the editor's own constructs first, longer prefix first, then by name, then behind whatever their `after` names; then the core's own handlers; then its own reading of the character. A construct that declines (no match, or `read` returning null) leaves the character to the next, and in the end to literal text.
 
 ```ts
-INLINE_PRIORITIES; // { prefixOverride: 40, builtin: 50, plugin: 100 }
-
-registerInlineSyntax('%', (raw, pos, end) => {
-	const close = raw.indexOf('%', pos + 1);
-	if (close === -1 || close >= end) return null; // decline: the `%` stays literal text
-	return { kind: 'percent', start: pos, end: close + 1 };
+const percent = inline({
+	name: 'percent',
+	label: 'Percent',
+	prefix: '%',
+	match: /%[^%\n]+%/,
+	read: () => ({}),
+	sample: 'a %x% b',
+	class: 'percent'
 });
-parseInline('a %x% b', 0, 7);
-// [
+// read in an editor whose `calc` plugin lists `percent`:
+// 'a %x% b' → [
 //   { kind: 'text', start: 0, end: 2, text: 'a ' },
-//   { kind: 'percent', start: 2, end: 5 },
+//   { kind: 'calc/percent', start: 2, end: 5, data: {} },
 //   { kind: 'text', start: 5, end: 7, text: ' b' }
 // ]
 ```
 
-Whether a trigger can outrank a built-in depends on whether the parse reads that character itself (`BUILT_IN_TRIGGERS`, above):
+A `mark()` reads as a delimiter run instead: the scan takes its character as it takes `~`, pairs it at its own length and names the node by the mark (`emphasis.ts`). A `markerPair()` is two `inline()` constructs, its sides, which the scan claims one at a time and never pairs.
 
-- Any other character is free. A bare handler on it is asked wherever it appears, and the search above starts stopping on it the moment it's registered. That's the `%` above, and inline math, emoji shortcodes, and the inline `:name:` directive all ship this way.
-- A **built-in** trigger (``\ ` & * _ ~ [ ] ! <`` and the newline) is reachable only through a multi-character **prefix handler** registered at a priority below the built-in boundary, which the parse asks _ahead_ of its own reading and only when the prefix matches at that position. Footnotes' `[^` beats `[` this way while a plain `[` still opens a link, and `![[…]]` outranks the image case the same way.
-- A bare registration on a built-in trigger throws, rather than accepting a recognizer that could never fire. So does a prefix handler at a priority at or above the boundary, and any handler on `]`, which the parse only ever meets closing a `[`.
+Whether a prefix can outrank a built-in depends on whether the parse reads its first character itself (`BUILT_IN_TRIGGERS`, above):
 
-What those throws look like, so you recognize them when you meet one:
-
-```ts
-const recognizer = () => null;
-registerInlineSyntax('[', recognizer);
-// Error: registerInlineSyntax: trigger "[" is built in and needs a prefix
-registerInlineSyntax('[', recognizer, { prefix: '[^', priority: 100 });
-// Error: registerInlineSyntax: priority 100 on built-in trigger "[" is not below the built-in reading
-registerInlineSyntax('%%', recognizer);
-// Error: registerInlineSyntax: trigger "%%" is not one UTF-16 unit
-```
-
-The contract is deliberately narrow: a recognizer that returns a node not starting at the trigger, or that fails to advance, throws right there (`inline-syntax "^" returned a node starting at 3, not at its trigger 2`) rather than producing a tree with a gap or an overlap in its coverage.
+- Any other character is free. A construct on it is asked wherever it appears, and the search above starts stopping on it the moment an editor lists it. That's the `%` above, and inline math, emoji shortcodes, and the inline `:name:` directive all ship this way.
+- A **built-in** character (``\ ` & * _ ~ [ ] ! <`` and the newline) is reachable only through a prefix of two or more characters, which the parse asks _ahead_ of its own reading and only where the prefix matches at that position. Footnotes' `[^` beats `[` this way while a plain `[` still opens a link, and `![[…]]` outranks the image case the same way. On `[` and `![` a claim gives way where the built-in reading of that bracket closes it as a link or image before the claim ends: `scan.ts :: handlerClaim` asks a probe, a second scan from the bracket that stops at the claim's end, so `[^1](x)` stays a link.
+- `inline()` refuses a one-character prefix on a built-in character, and any prefix on `]`, which the parse only ever meets closing a `[`.
 
 ### Separation from the block parser
 
@@ -222,10 +212,10 @@ where `ambientPrefix` is the read-only string a parent container lends its first
 
 ## 6. Widget render paths
 
-A plugin's widget kind draws through the `view` on its registration, a `PluginView`: a plain function the editor hands an element and some props, which fills the element and hands back an optional `update` and `destroy` (`src/lib/plugin-view.ts`). The render layer builds the span itself, stamped with `[data-inline-widget]`, the `data-source-*` offsets and `contenteditable="false"`, so no view can get those wrong. The view gets `{ inline, source }` plus live getters for the presentation mode, the theme, the root document and the content version, read per render since a view outlives a mode flip or an edit elsewhere. `svelteView` makes a view out of a Svelte component, and since a view is just a function, `core/` never learns what drew it.
+A plugin's widget, an `inline()` construct with a `widget` arm, draws through its `draw`, a `PluginView`: a plain function the editor hands an element and some props, which fills the element and hands back an optional `update` and `destroy` (`src/lib/plugin-view.ts`). The render layer builds the span itself, stamped with `[data-inline-widget]`, the `data-source-*` offsets and `contenteditable="false"`, so no view can get those wrong. The props are `WidgetProps`: the claim's `data` and `source`, its document bytes, the mode, the theme, the plugin's `editor` and its `depends` answers, and `update` hands over new ones since a view outlives a mode flip or an edit elsewhere. `svelteView` makes a view out of a Svelte component, and since a view is just a function, `core/` never learns what drew it.
 
 The editor's own widgets (raw HTML, decoded entities, directive text) skip the view: an internal table maps each to a `draw` function that builds its span directly (`core/inline/inline-widgets.ts`), and plugins never see that table.
 
 The editor rebuilds a block's whole inline DOM on every keystroke, so a plugin's views sit in a reuse pool keyed by kind and source text (`src/lib/components/blocks/widget-portal.ts`). Typing next to a rendered formula keeps its view and hands it the moved `inline` through `update`; editing the formula itself mounts a new one. A view that throws is reported on the editor's `error` channel, and its widget falls back to the raw source span.
 
-The editing behavior of a widget (reveal-to-edit, select-then-delete, or atomic step-over, what its keys do while selected, and what a press on the rendered widget does) is a per-kind **editing policy** on the same registry. `editor.md` § Atomic inline widgets covers the caret model those policies drive.
+The editing behavior of a widget (reveal-to-edit, select-then-delete, or atomic step-over, what its keys do while selected, and what a press on the rendered widget does) is a per-kind **editing policy**: the editor's own widgets carry one in the inline-widget registry, and an `inline()` construct maps its `widget` field to one when it's made. `editor.md` § Atomic inline widgets covers the caret model those policies drive.

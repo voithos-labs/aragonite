@@ -52,6 +52,8 @@ const CLASSED: Record<string, string> = {
 	[`${SEL}cross-block/range-paste.ts :: writeLeaf`]: 'exact: a paste’s caret',
 	[`${SEL}cross-block/range-replace.ts :: place`]: 'exact: a replacement’s caret',
 	['src/lib/components/Editor.svelte :: setSelection']: 'exact: the host’s bytes',
+	['src/lib/components/Editor.svelte :: step']:
+		'exact: the selection a block type’s command ran over, back once its writes land',
 	['src/lib/components/editor-root/mode-flip.ts :: restoreAfterFlush']:
 		'exact: a mode switch’s caret',
 	['src/lib/editor-actions/commit/history.ts :: install']: 'exact: undo and redo',
@@ -60,7 +62,7 @@ const CLASSED: Record<string, string> = {
 	[`${BLOCKS}editable/surface-backend.ts :: setRaw`]: 'exact: the offset its caller resolved',
 	[`${BLOCKS}editable/surface-backend.ts :: clampOutOfMarkerPrefix`]:
 		'exact: a caret inside the marker prefix, put at the raw 0 it means',
-	[`${BLOCKS}editable/editable-leaf.ts :: createEditableLeaf`]:
+	[`${BLOCKS}editable/editable-leaf.ts :: createSourceLeaf`]:
 		'exact: an edit’s caret, and the landing `parkCaret` resolved',
 	[`${BLOCKS}code/CodeBlock.svelte :: <module>`]:
 		'exact: an edit’s caret, and the landing `parkCaret` resolved',

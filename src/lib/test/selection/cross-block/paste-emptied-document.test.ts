@@ -4,7 +4,6 @@
 // Miss-analysis: every pair row kept a block outside its range, so no paste was answered on the
 // document with no blocks a removal of everything leaves, and the core's read off it threw.
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -20,7 +19,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -42,7 +40,7 @@ it.each([
 			focus: { path: [1], offset: last }
 		});
 		const ops: string[] = [];
-		editor.instance.getEvents().on('edit', (event) => ops.push(event.op));
+		editor.instance.__test.getEventChannel().on('edit', (event) => ops.push(event.op));
 
 		await pasteGesture(editor, { 'text/plain': clip }, 'key');
 

@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '../../core/parser';
 import { registerChromePluginsForTests } from './chrome-plugins';
 import {
 	blockPaintsWholeBox,
@@ -12,6 +11,7 @@ import { coverRange, rangeCoverage } from '../../selection/range-coverage';
 import { rangePaint, type RangePaint } from '../../selection/range-bytes';
 import { documentLayout } from '../../range-edit/layout';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 const FIVE = 'p0\n\np1\n\np2\n\np3\n\np4\n';
 /** [0] and [2] quotes of two paragraphs each, [1] a paragraph between them. */

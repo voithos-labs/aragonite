@@ -1,24 +1,26 @@
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { GITHUB_ALERT } from '#packages/admonitions/src/kinds.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { documentLineEnding, trailingLineEnding } from '#lib/core/lines.js';
-import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { deleteSettled } from '#lib/test/harness/settle-funnel.js';
+import { writeContainerRaw } from '#lib/schema/container-writer.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { ALERT as GITHUB_ALERT } from '#lib/test/support/admonitions-grammar.js';
 
 // A blockquote keeps its body's one trailing blank line in `innerSuffix` only while its last block
 // is non-blank, so once that block turns blank the fix-up drops the line, as under any blank block.
 // Miss-analysis: no case blanked the paragraph above a quote's trailing bare `>` line.
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin()]);
+	useFixturePlugins([admonitions]);
 });
 
 /** The chain from the document down to the container holding `path`'s block. */
@@ -34,7 +36,7 @@ function containersAlong(doc: Document, path: number[]): CstNode[] {
 
 function rebuild(chain: CstNode[]): void {
 	for (let i = chain.length - 1; i >= 0; i--) {
-		getBlockKindDescriptor(chain[i].kind).rebuildRaw?.(chain[i]);
+		writeContainerRaw(chain[i], fixtureGrammar);
 	}
 }
 
@@ -52,7 +54,7 @@ function empty(doc: Document, path: number[]): void {
 		},
 		index,
 		text,
-		defaultGrammarView,
+		fixtureGrammar,
 		createSharingState()
 	);
 	rebuild(chain);
@@ -106,7 +108,7 @@ describe("blanking a blockquote's last block drops its trailing line", () => {
 		const body = { children: quote.children!, owner: quote, lineEnding: documentLineEnding(doc) };
 		const sharing = createSharingState();
 
-		deleteSettled(body, 2, defaultGrammarView, sharing);
+		deleteSettled(body, 2, fixtureGrammar, sharing);
 		rebuild([quote]);
 
 		expect(describeConvergence(doc)).toBeNull();

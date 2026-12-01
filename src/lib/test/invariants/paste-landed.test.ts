@@ -4,14 +4,12 @@
 // a running editor did, so a text block's own write that re-decided its bytes showed only there.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readAsOpened } from '#lib/schema/opened-reading.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
-import { installPlugins } from '#lib/schema/plugin-install.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { splicedBytes } from '#lib/tree-operations/spliced-openers.js';
 import { checkPasteLanded } from '#lib/invariants/paste-landed.js';
 import { leafWriteLands } from '#lib/editor-actions/paste-coordinator.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -24,7 +22,6 @@ import {
 } from '#lib/test/harness/clipboard-events.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { SYNTAX_PLUGINS } from '../behavior/corpus';
 import { mountCase, pasteGesture } from '../range-laws/gestures';
 
 /** Whether the paste's arm question is answered as built, or forced to the block's own write. */
@@ -90,8 +87,6 @@ describe('in a running editor', () => {
 	beforeEach(() => {
 		installClipboardEvents();
 		installSystemClipboard();
-		registerDefaultContextActions();
-		installPlugins(SYNTAX_PLUGINS);
 	});
 	afterEach(async () => {
 		arm.forced = false;
@@ -171,7 +166,7 @@ describe('in a running editor', () => {
 			placeCaret(surfaceAt(editor, [block]), offset);
 			await editor.settle();
 			const ops: string[] = [];
-			editor.instance.getEvents().on('edit', (event) => ops.push(event.op));
+			editor.instance.__test.getEventChannel().on('edit', (event) => ops.push(event.op));
 			await pasteGesture(editor, { 'text/plain': clip }, 'key');
 			await editor.settle();
 			expect(takeDevWarns().map((warn) => warn.tag)).toEqual([]);

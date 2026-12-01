@@ -30,7 +30,6 @@ const JOIN_INTO_LEAF_CALLERS: Record<string, string> = {
 /** Files whose byte expressions concatenate several sources without a destructive join, each with
  *  the reason; a kind re-emitting its own bytes from its own children joins nothing. */
 const NON_JOIN_CONCATENATIONS: Record<string, string> = {
-	'packages/mermaid/src/mermaid-kind.ts': "the mermaid leaf's own rebuildRaw, fence and code",
 	'src/lib/testing/container-conformance.ts':
 		'the conformance kit adds a marked line to a fixture leaf to find it after a rebuild: no join',
 	'src/lib/tree-operations/list/reconcile-task.ts':
@@ -41,6 +40,10 @@ const NON_JOIN_CONCATENATIONS: Record<string, string> = {
 		'the first-slot reader gives back the spaces a marker line takes from the bytes it was handed: one write’s bytes, re-split',
 	'src/lib/schema/child-spans.ts':
 		"a container splicing ONE child's region back into its own raw: both surrounding operands are bytes that container already emitted",
+	'src/lib/schema/colon-lines.ts':
+		"a `:::` container writing its fence lines around its children's bytes: no two leaves' bytes meet",
+	'src/lib/schema/fenced-lines.ts':
+		"a container writing its own lines around its children's bytes: no two leaves' bytes meet",
 	'src/lib/schema/strip-rebuild.ts':
 		'a quote or list item writing its rewritten lines between the head and tail lines it kept: both kept operands are bytes that container already emitted',
 	'src/lib/selection/cross-block/range-replace.ts':

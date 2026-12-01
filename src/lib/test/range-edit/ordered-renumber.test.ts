@@ -190,6 +190,11 @@ describe('an item the removal ends inside numbers on wherever it sits', () => {
 			name: 'as the last item of its list',
 			source: '```\ncode\n```\n\n9. a\n10. bbb\n',
 			rest: '```\n9. bb\n'
+		},
+		{
+			name: 'in a quote, its marker read past the quote’s',
+			source: '> ```\n> code\n> ```\n>\n> 9. a\n> 10. bbb\n',
+			rest: '> ```\n> 9. bb\n'
 		}
 	])('$name', ({ source, rest }) => {
 		const range = { from: after(source, 'co'), to: source.search(/b{3}|c{3}/) + 1 };

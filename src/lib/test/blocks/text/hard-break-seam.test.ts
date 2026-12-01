@@ -75,7 +75,7 @@ describe('a hard break cuts where a paragraph break cuts', () => {
 		expect(await placeRange(editor, caret([0], 3))).toBe(true);
 		await pressHardwareKey(focused(), { key: 'Enter', shiftKey: true });
 		await editor.settle();
-		expect(editor.instance.getSelection()).toEqual(caret([0], 5));
+		expect(editor.instance.__test.getPathSelection()).toEqual(caret([0], 5));
 	});
 
 	// Miss-analysis: the caret row broke at a line's end only, never past a closer with text after.
@@ -86,7 +86,7 @@ describe('a hard break cuts where a paragraph break cuts', () => {
 		await pressHardwareKey(focused(), { key: 'Enter', shiftKey: true });
 		await editor.settle();
 		expect(editor.source()).toBe(`a **bold**${BR} c\n`);
-		expect(editor.instance.getSelection()).toEqual(caret([0], 12));
+		expect(editor.instance.__test.getPathSelection()).toEqual(caret([0], 12));
 	});
 
 	// Live puts the caret past the hidden break; source can hold it between `\` and the line ending.
@@ -98,7 +98,7 @@ describe('a hard break cuts where a paragraph break cuts', () => {
 			await pressHardwareKey(focused(), { key: 'Enter', shiftKey: true });
 			await editor.settle();
 			expect(editor.source()).toBe(`one${BR}${BR}two\n`);
-			expect(editor.instance.getSelection()).toEqual(caret([0], 5));
+			expect(editor.instance.__test.getPathSelection()).toEqual(caret([0], 5));
 		});
 
 	// Miss-analysis: the kept-break rows ended the line in a backslash only, never in the two
@@ -119,6 +119,8 @@ describe('a hard break cuts where a paragraph break cuts', () => {
 				await editor.settle();
 				expect(editor.source()).toBe(broken);
 				// On the line the break opened.
-				expect(editor.instance.getSelection()).toEqual(caret([0], broken.indexOf('\n') + 1));
+				expect(editor.instance.__test.getPathSelection()).toEqual(
+					caret([0], broken.indexOf('\n') + 1)
+				);
 			});
 });

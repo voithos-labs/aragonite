@@ -118,9 +118,9 @@ describe('claimsChord at a gap and on a block focused whole', () => {
 	it('takes the paste chord at both', async () => {
 		const press = new KeyboardEvent('keydown', { key: 'v', ctrlKey: true });
 		const gap = await atGapAboveCode('```\ncode\n```\n\npara\n');
-		expect(gap.instance.claimsChord(press)).toBe(true);
+		expect(gap.instance.claims(press)).toBe(true);
 		await gap.destroy();
 		const rule = await onRuleFocusedWhole('a\n\n---\n\nb\n');
-		expect(rule.instance.claimsChord(press)).toBe(true);
+		expect(rule.instance.claims(press)).toBe(true);
 	});
 });

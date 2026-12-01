@@ -6,7 +6,7 @@
 
 import type { SourceSplice, SpliceCaret } from '../../action-contracts';
 import type { DocumentView } from '../../core/node-views';
-import type { AnyBlockKind } from '../../core/nodes';
+import type { AnyBlockKind, Document } from '../../core/nodes';
 import { isBlankText } from '../../core/lines';
 import { hidesDelimitersAtCaret } from '../../presentation-mode';
 import {
@@ -22,9 +22,11 @@ import { rangeHost } from '../../range-edit/host';
 import {
 	afterRangeRemovalCommands,
 	commandOverRange,
+	runsAfterRangeRemoval,
 	type CommandDispatchContext
 } from '../../schema/block-commands';
-import { chordsBoundTo, resolveBinding } from '../../schema/commands';
+import type { AnyCommandId } from '../../schema/command-id';
+import { bindingBeneath, chordsBoundTo, resolveBinding } from '../../schema/commands';
 import { changesBetween } from '../../tree-operations/byte-changes';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import type { Measured } from '../../tree-operations/top-level-starts';
@@ -86,25 +88,82 @@ export function bindsAfterRemoval(chord: string, commands: Keymap): boolean {
 	return chordsBoundTo(afterRangeRemovalCommands(commands.activation), commands).has(chord);
 }
 
-/** Whether a key, or a break that came as input, runs at the core's place in a block of `kind`: its
- *  chord there runs after a removal, and a break input bound to nothing still counts as one. */
+/** What runs where a range's removal leaves the caret: what a key binds there (a break that came as
+ *  input counts though bound to nothing), or a command a host or plugin runs by id. A null chord is
+ *  a key whose command refused and that binds nothing beneath it. */
+export type LandingCommand =
+	{ chord: string | null; isBreak?: boolean } | { id: AnyCommandId; arg: unknown };
+
+/** Whether `landing` runs at the core's place in a block of `kind`, after the removal. */
 export function runsAtPlace(
 	kind: AnyBlockKind,
-	insertion: { kind: 'command' | 'break'; chord: string },
+	landing: LandingCommand,
 	commands: Keymap
 ): boolean {
-	const command = boundIn(kind, insertion.chord, commands);
-	if (command === undefined) return insertion.kind === 'break';
+	if ('id' in landing) return runsAfterRangeRemoval(kind, landing.id, commands.activation);
+	const command = boundIn(kind, landing.chord, commands);
+	if (command === undefined) return landing.isBreak === true;
 	return commandOverRange(kind, command, commands.activation) !== undefined;
 }
 
-/** Whether `chord` runs Enter's split in a paragraph, which an empty paragraph opened for it is. */
-export function splitsParagraph(chord: string, commands: Keymap): boolean {
-	return boundIn('paragraph', chord, commands) === 'block.split';
+/** Whether `landing` runs Enter's split in a paragraph, which an empty paragraph opened for it is. */
+export function splitsParagraph(landing: LandingCommand, commands: Keymap): boolean {
+	const id = 'id' in landing ? landing.id : boundIn('paragraph', landing.chord, commands);
+	return id === 'block.split';
 }
 
-const boundIn = (kind: AnyBlockKind, chord: string, commands: Keymap) =>
-	resolveBinding(chord, kind, commands.keybindingOverrides(), commands.activation)?.command;
+/** What asking a landing command's `when` reads: the range's ends, its document and the keymap. */
+export interface LandingReads {
+	selection: { readonly start: SelectionPoint | null; readonly end: SelectionPoint | null };
+	getDoc: () => Document;
+	commands: Keymap;
+}
+
+/** Whether `when` refuses `landing` where the removal leaves text in a block of `kind`, asked first
+ *  of that block as it stands: the range's first end in a block of the kind, else its last. */
+export function refusedAtLanding(
+	kind: AnyBlockKind,
+	landing: LandingCommand,
+	reads: LandingReads
+): boolean {
+	const contributions = reads.commands.activation.contributions;
+	const id = 'id' in landing ? landing.id : boundIn(kind, landing.chord, reads.commands);
+	const entry = id && contributions?.placedAt(id, kind);
+	if (!contributions || !entry) return false;
+	const doc = reads.getDoc();
+	const { start, end } = reads.selection;
+	const at = [start, end].find((point) => point && blockNodeAt(doc, point.path)?.kind === kind);
+	const node = at && blockNodeAt(doc, at.path);
+	return !contributions.can(entry, node ? contributions.blockOf(node, at.path) : undefined);
+}
+
+/** What `landing` runs where text lands in a block of `kind`: itself, or where `when` refuses its
+ *  command there, what its key binds beneath it. Null for a command run by id that `when` refuses. */
+export function landingAt(
+	kind: AnyBlockKind,
+	landing: LandingCommand,
+	reads: LandingReads
+): LandingCommand | null {
+	if (!refusedAtLanding(kind, landing, reads)) return landing;
+	return 'id' in landing ? null : landingBeneath(kind, landing, reads.commands);
+}
+
+/** What a key does in a block of `kind` once the command it binds there refused: what it binds with
+ *  that command left out, by id so no later read finds the refused one. */
+export function landingBeneath(
+	kind: AnyBlockKind,
+	{ chord, isBreak }: { chord: string | null; isBreak?: boolean },
+	commands: Keymap
+): LandingCommand {
+	const refused = boundIn(kind, chord, commands);
+	const beneath = chord && refused && bindingBeneath(chord, kind, refused, commands.activation);
+	return beneath ? { id: beneath.command, arg: beneath.arg } : { chord: null, isBreak };
+}
+
+const boundIn = (kind: AnyBlockKind, chord: string | null, commands: Keymap) =>
+	chord === null
+		? undefined
+		: resolveBinding(chord, kind, commands.keybindingOverrides(), commands.activation)?.command;
 
 /** Removes what `coverage` holds as `gesture` does, in one commit. */
 export async function removeThroughCore(

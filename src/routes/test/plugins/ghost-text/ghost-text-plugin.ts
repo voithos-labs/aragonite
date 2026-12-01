@@ -1,60 +1,35 @@
-// An example of rendering a widget decoration through the public API only: one component widget
-// at the end of the focused paragraph, moved by invalidating on selectionChange. Its e2e suite
-// is the proof that no bytes leak: typing next to the widget never picks up the ghost text.
-import {
-	definePlugin,
-	trimTrailingLineEnding,
-	type DocumentView,
-	type NodeView
-} from '#lib/plugin.js';
+// A widget paint drawn by a Svelte component: one ghost at the end of the paragraph the caret is in,
+// moved by `editor.repaint` on each selection change. Its e2e suite is the proof that no bytes leak:
+// typing next to the widget never picks up the ghost text.
+import { builtin, definePlugin, type Block, type Editor } from '#lib/plugin.js';
 import { svelteView } from '#lib/svelte.js';
 import GhostText from './GhostText.svelte';
 
-function nodeAt(doc: DocumentView, path: number[]): NodeView | null {
-	let children: readonly NodeView[] | undefined = doc.children;
-	let node: NodeView | null = null;
-	for (const index of path) {
-		node = children?.[index] ?? null;
-		if (!node) return null;
-		children = node.children;
-	}
-	return node;
-}
-
 const ghostText = svelteView(GhostText);
+
+/** Whether a caret at `head` sits in `block`. */
+const holds = (block: Block, head: number) => head >= block.from && head <= block.to;
 
 export const ghostTextPlugin = definePlugin({
 	name: 'ghost-text',
-	setup(ctx) {
-		ctx.onEditor((editor) => {
-			let focusPath: number[] | null = null;
-			const handle = editor.decorations.addSource({
-				name: 'ghost-text',
-				provide(doc) {
-					if (!focusPath) return [];
-					const node = nodeAt(doc, focusPath);
-					if (!node || node.kind !== 'paragraph') return [];
-					return [
-						{
-							type: 'widget',
-							path: focusPath,
-							// A widget's offset is measured in the block's raw content, which
-							// leaves out the trailing line ending.
-							offset: trimTrailingLineEnding(node.raw).length,
-							widget: { view: ghostText }
-						}
-					];
-				}
-			});
-			const off = editor.events.on('selectionChange', (sel) => {
-				// A table endpoint's offset is a cell index rather than a raw offset, so no ghost.
-				focusPath = sel && !sel.focus.cellCoordinate ? sel.focus.path : null;
-				handle.invalidate();
-			});
-			return () => {
-				off();
-				handle.dispose();
-			};
-		});
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => {
+		let editor: Editor | null = null;
+		return {
+			setup(e) {
+				editor = e;
+				return e.on('selection', () => e.repaint());
+			},
+			paint(block) {
+				const head = editor?.selection?.head;
+				if (head === undefined || !block.is(builtin.blocks.paragraph) || !holds(block, head))
+					return [];
+				// The widget sits after the text, before the line ending.
+				const end = block.text.replace(/\r?\n$/, '').length;
+				const at = end === 0 ? block.from : block.byteAt(end - 1) + 1;
+				return [{ type: 'widget', at, view: ghostText }];
+			}
+		};
 	}
 });

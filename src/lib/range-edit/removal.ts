@@ -35,7 +35,8 @@ import {
 	titleRowOf,
 	type Doc
 } from './document';
-import { apartAt, deepestAt, openedApart, pastMarkers, type Join } from './apart';
+import { apartAt, deepestAt, openedApart, type Join } from './apart';
+import { markersOnly } from './markers';
 import { numberedOn } from './list-numbers';
 import { heldAt, heldWhole, inOneText, removalRange } from './removal-range';
 import { byteAt, lineTextStart, spliced, writeLeaf, writeText, type Edit } from './leaf-splice';
@@ -85,7 +86,7 @@ export function removeRange(doc: Doc, start: number, end: number): Removal {
 		removed = writeLeaf(doc, leaf, write, head.offset, tail.offset);
 	} else removed = across(doc, from, to, head?.leaf, false, { lineFrom: from, lines: null });
 	const line = from - lineHead(doc.source, from).length;
-	return { ...removed, source: oneEmptyLine(removed.source, line) };
+	return { ...removed, source: oneEmptyLine(doc, removed.source, line) };
 }
 
 /** `[from, to)` of one text block's bytes removed as that block's own write over it; a quote's line
@@ -179,7 +180,8 @@ function endingItsParent(doc: Doc, block: LaidBlock, to: number): Removal | null
 	const end = blankAbove ? block.to : contentEnd(doc, block);
 	// The parent now ends on the block above's line, against whatever follows the parent.
 	const ending = /^\r?\n/.exec(doc.source.slice(end, end + 2))?.[0].length ?? 0;
-	const below = ending > 0 ? deepestAt(doc, pastMarkers(doc.source, end + ending)) : undefined;
+	const below =
+		ending > 0 ? deepestAt(doc, doc.host.pastMarkers(doc.source, end + ending)) : undefined;
 	const join = { from: at, to: end, upper: prev, lower: below, rewritten: {} };
 	const source = numberedApart(
 		doc,
@@ -213,7 +215,7 @@ function heldAcross(doc: Doc, from: number, to: number, first: LaidBlock): Remov
 function keptLine(doc: Doc, from: number, left: Removal): Removal | null {
 	// The emptied line is the start's, or past an opening the removal kept, where what followed begins.
 	for (const emptied of new Set([from, left.after ?? from])) {
-		const source = oneEmptyLine(left.source, emptied - lineHead(left.source, emptied).length);
+		const source = oneEmptyLine(doc, left.source, emptied - lineHead(left.source, emptied).length);
 		const under = source.indexOf('\n', emptied) + 1;
 		// The line a range emptied at the document's end, its last line ending there or not, is a
 		// place of its own, whatever stands above.
@@ -308,7 +310,7 @@ function across(
 		} else {
 			// An end on no block's text keeps its line's bytes, only the markers of a whole end block's.
 			const textStart = goes
-				? Math.min(to, pastMarkers(source, lineStart))
+				? Math.min(to, doc.host.pastMarkers(source, lineStart))
 				: end
 					? lineTextStart(doc, end.leaf, end.offset)
 					: to;
@@ -325,8 +327,7 @@ function across(
 					: markers;
 			const rest = lead + tail;
 			// A kept opening ends the line itself, so the line a whole end block leaves goes too.
-			const gone = kept ? /^[ \t>]*\r?\n/ : /^[ \t>]*(?=\r?\n|$)/;
-			const left = lineGoes ? rest.replace(gone, '') : rest;
+			const left = lineGoes ? markerLineGone(doc, rest, kept !== '') : rest;
 			tail = kept + left;
 			follows = Math.min(follows, left.length);
 		}
@@ -341,7 +342,7 @@ function across(
 		held &&
 		(!!lines || !joins) &&
 		before.length > marks.length &&
-		/^[ \t>]*$/.test(marks) &&
+		markersOnly(doc, marks, 0) &&
 		(marks === '' || !opens);
 	const lead = /^\r?\n/.exec(closing)?.[0] ?? '';
 	const closerAt = lineGone ? before.length - marks.length : lineEndBefore(joined, before.length);
@@ -407,11 +408,11 @@ function leftLine(doc: Doc, from: number, to: number, first: LaidBlock): number 
 	const fenced = factsOf(doc, parent).lines === 'fenced';
 	if (!fenced && (marks === '' || first.path.at(-1) === 0)) return null;
 	// Under a blank line the emptied line joins nothing above, so it stays a place of its own.
-	if (/^[ \t>]*$/.test(lineHead(source, from - marks.length - 1).replace(/\r$/, ''))) return null;
+	if (markersOnly(doc, lineHead(source, from - marks.length - 1), 0)) return null;
 	const eol = source.startsWith('\r\n', to) ? 2 : source.startsWith('\n', to) ? 1 : 0;
 	// A blank line of the containers around keeps the caret off the block below, which would take it.
 	const below = lineRest(source, to + eol).trimEnd();
-	const parted = /^[ \t>]*$/.test(below) && marks.trimEnd().startsWith(below);
+	const parted = markersOnly(doc, below, 0) && marks.trimEnd().startsWith(below);
 	if (eol > 0 && parted && to >= contentEnd(doc, parent)) return from - marks.length;
 	const closing = fenced ? lastLine(parent) : null;
 	return closing?.own && to + eol >= closing.from ? from : null;
@@ -450,11 +451,12 @@ function pulledIn(doc: Doc, from: number, to: number, block: LaidBlock): boolean
 }
 
 /** A text block cut through its own write, the text `after` the offset or `before` it on its line,
- *  so a run the cut leaves open closes. Null for a fenced block, whose closer `closers` keeps. */
+ *  so a run it leaves open closes; a one-line fence's body alone. Null for a fence on lines. */
 function cutLeaf(doc: Doc, leaf: LaidBlock, at: number, side: 'after' | 'before') {
 	const node = nodeAt(doc, leaf.path);
-	if (doc.host.fence(node.raw)) return null;
-	const text = getContentRange(node);
+	const fence = doc.host.fence(node);
+	if (fence && !fence.oneLine) return null;
+	const text = fence ? { start: fence.body, end: fence.end } : getContentRange(node);
 	const lineStart = Math.max(node.raw.lastIndexOf('\n', at - 1) + 1, text.start);
 	const [cutFrom, cutTo] = side === 'after' ? [at, text.end] : [lineStart, at];
 	// Nothing cut, or the whole text: the bytes alone, since a live write of a block's whole text
@@ -491,26 +493,38 @@ function wholeLines(doc: Doc, from: number, to: number, closed: boolean) {
 	if (ending === undefined || (above === '' && tail === '')) return null;
 	// A blank line the end's block still holds (a code block's) is its text, so it stays.
 	const holds = end !== undefined && to + ending.length < contentEnd(doc, end);
-	tail = tail.slice(closed || holds ? 0 : blankBelowGoes(above, tail));
+	tail = tail.slice(closed || holds ? 0 : blankBelowGoes(doc, above, tail));
 	if (marks !== '' && !tail.startsWith(marks)) return null;
 	return { before: source.slice(0, from), tail: tail.slice(marks.length), marks, caret: from };
 }
 
 /** The blank line opening `below` where `above` ends in one too or is the document's start, which
  *  goes where a block went or a line emptied between them; 0 for none. */
-function blankBelowGoes(above: string, below: string): number {
-	const blank = /^[ \t>]*\r?\n/.exec(below)?.[0];
-	return blank && (above === '' || /(^|\n)[ \t>]*\r?\n$/.test(above)) ? blank.length : 0;
+function blankBelowGoes(doc: Doc, above: string, below: string): number {
+	const markers = doc.host.pastMarkers(below, 0);
+	const ending = /^\r?\n/.exec(below.slice(markers))?.[0];
+	const last = above.lastIndexOf('\n', above.length - 2) + 1;
+	const blankAbove = above === '' || (above.endsWith('\n') && markersOnly(doc, above, last));
+	return ending && blankAbove ? markers + ending.length : 0;
+}
+
+/** `rest` with its first line's markers gone where no text follows them on it, with the line's
+ *  ending where `ending`; as it was where text follows. */
+function markerLineGone(doc: Doc, rest: string, ending: boolean): string {
+	const bare = rest.slice(doc.host.pastMarkers(rest, 0));
+	const eol = /^\r?\n/.exec(bare)?.[0];
+	if (eol === undefined) return bare === '' && !ending ? bare : rest;
+	return ending ? bare.slice(eol.length) : bare;
 }
 
 /** `out` keeping one empty line where the removal emptied a line, at `line`, between blank lines:
  *  the blank line under it goes, unless it is an outer container's. */
-function oneEmptyLine(out: string, line: number): string {
+function oneEmptyLine(doc: Doc, out: string, line: number): string {
 	const eol = out.indexOf('\n', line);
 	const emptied = eol < 0 ? '' : out.slice(line, eol);
-	if (eol < 0 || !/^[ \t>]*\r?$/.test(emptied)) return out;
+	if (eol < 0 || !markersOnly(doc, out, line)) return out;
 	const below = out.slice(eol + 1);
-	const gone = blankBelowGoes(out.slice(0, line), below);
+	const gone = blankBelowGoes(doc, out.slice(0, line), below);
 	if (gone === 0 || below.slice(0, gone).trimEnd() !== emptied.trimEnd()) return out;
 	// The line under that blank line is still in the emptied line's containers where it carries
 	// their markers; otherwise they ended there and the blank line is an outer one's.
@@ -553,7 +567,7 @@ function joinedLeaves(doc: Doc, from: number, to: number, head: LeafPoint, end: 
 			from,
 			to,
 			upper: head.leaf,
-			lower: deepestAt(doc, pastMarkers(source, end.leaf.to)),
+			lower: deepestAt(doc, doc.host.pastMarkers(source, end.leaf.to)),
 			rewritten: { upper: { block: head.leaf, raw: upper, kind: head.leaf.type } }
 		},
 		stoodApart(doc, from, to, head.leaf, undefined)
@@ -576,7 +590,7 @@ function stoodApart(
 	const taken = (line: number) =>
 		line >= from &&
 		lineEnd(source, line) < to &&
-		lineRest(source, pastMarkers(source, line)) === '';
+		lineRest(source, doc.host.pastMarkers(source, line)) === '';
 	if (upper && taken(lineEnd(source, contentEnd(doc, upper)) + 1)) return true;
 	if (lower === undefined) return false;
 	const lineStart = source.lastIndexOf('\n', lower - 1) + 1;
@@ -635,7 +649,7 @@ export const entersOpening = (doc: Doc, from: number, to: number): boolean =>
 function enteredBlocks(doc: Doc, from: number, to: number): LaidBlock[] {
 	const fence = findWithin(doc, from, to, (b) => {
 		if (!b.text || b.from <= from || to <= b.from) return false;
-		const closer = doc.host.fence(nodeAt(doc, b.path).raw)?.closer;
+		const closer = doc.host.fence(nodeAt(doc, b.path))?.closer;
 		return closer !== null && closer !== undefined && to <= byteAt(doc, b, closer);
 	});
 	return [
@@ -657,7 +671,7 @@ function opensFenced(doc: Doc, c: LaidBlock, to: number): boolean {
  *  container's past its opening lines and its title row. */
 function openingEnd(doc: Doc, block: LaidBlock): number {
 	if (!block.container) {
-		const body = doc.host.fence(nodeAt(doc, block.path).raw)?.body;
+		const body = doc.host.fence(nodeAt(doc, block.path))?.body;
 		return body === undefined ? block.from : byteAt(doc, block, body);
 	}
 	if (factsOf(doc, block).lines === 'rows') return firstLine(block, (l) => l.own)?.to ?? block.from;
@@ -669,13 +683,13 @@ function openingEnd(doc: Doc, block: LaidBlock): number {
 	return Math.max(at, titleRowOf(doc, block)?.to ?? at);
 }
 
-/** The closing lines the range starts inside and leaves, innermost first: a fenced block's, the
- *  way its own write rule closes it, then each fenced container's. They stay after the joined text. */
+/** The closing lines the range starts inside and leaves, innermost first: a fence's on lines (a
+ *  one-line closer stays in `cutLeaf`), then each fenced container's, after the joined text. */
 function closers(doc: Doc, from: number, to: number): string {
 	let out = '';
 	const start = leafAt(doc, from)?.leaf;
-	const fence = start && !titleOwner(doc, start) && doc.host.fence(nodeAt(doc, start.path).raw);
-	if (start && fence && fence.closer !== null && to > contentEnd(doc, start)) {
+	const fence = start && !titleOwner(doc, start) && doc.host.fence(nodeAt(doc, start.path));
+	if (start && fence && !fence.oneLine && fence.closer !== null && to > contentEnd(doc, start)) {
 		const closer = byteAt(doc, start, fence.closer);
 		// From the line ending before the closing line, so that line keeps its own ending.
 		const before = doc.source.lastIndexOf('\n', closer - 1);

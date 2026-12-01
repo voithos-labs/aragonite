@@ -21,11 +21,11 @@ import { mountCase, type Editor } from '#lib/test/range-laws/gestures.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { makeContainerHarness } from '#lib/test/harness/editor-actions.js';
 import { makeSearchReplace, scanCompiled } from '#lib/test/harness/search-replace.js';
-import { installPlugins } from '#lib/schema/plugin-install.js';
 import { serialize } from '#lib/core/serializer.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { detailsPlugin } from '#packages/details/src/index.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
 
 beforeAll(installLayoutStubs);
 afterEach(async () => {
@@ -55,7 +55,7 @@ const ROWS = [
 const focused = () => document.activeElement as HTMLElement;
 const undoDepth = (editor: Editor) => editor.instance.__test.getUndoStack().undo.length;
 const caret = (editor: Editor) => {
-	const s = editor.instance.getSelection();
+	const s = editor.instance.__test.getPathSelection();
 	return (
 		s && {
 			path: s.focus.path,
@@ -159,7 +159,7 @@ describe.each(ROWS)('text holding a backslash and a line break put in $name', ({
 });
 
 describe('a block write to a title row', () => {
-	beforeEach(() => installPlugins([admonitionsPlugin(), detailsPlugin()]));
+	beforeEach(() => useFixturePlugins([admonitions, details]));
 
 	it('replaceRaw holding a newline writes one line', async () => {
 		const h = makeContainerHarness(':::tip Title\nin\n:::\n', [0]);

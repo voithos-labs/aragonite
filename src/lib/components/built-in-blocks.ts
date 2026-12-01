@@ -17,9 +17,8 @@ import {
 import { registerBuiltInDescriptors } from '../schema/built-in-descriptors';
 import { augmentInlineWidgetKind } from '../core/inline/inline-widgets';
 import { registerPasteSurface } from '../tree-operations/paste-surfaces';
-import { registerBuiltInRangeIndent } from '../schema/range-indent-forms';
+import { setBuiltInRangeIndent } from '../schema/range-indent-forms';
 import { shiftBodyLines } from './blocks/code/code-indent';
-import { codeBodyRange } from './blocks/code/code-renderer';
 import { imageWidgetOnSelectedKey } from './image/image-widget-editing';
 import TextEditableBlock from './blocks/text/TextEditableBlock.svelte';
 import { RAW_TEXT_VIEW, textBlockView } from './blocks/text/text-block-view';
@@ -71,9 +70,6 @@ export function registerBuiltInBlocks(): void {
 
 	registerPasteSurface(tableCellPasteSurface);
 
-	// A code block's emptiness is its body's, which the code renderer slices.
-	augmentBuiltin('fencedCode', { bodyRange: codeBodyRange });
-
 	// Table owns cell addressing: a drag needs the exact hit or a refusal, a caret the nearest
 	// cell, and the selection code reaches both through the descriptor.
 	augmentBuiltin('table', {
@@ -82,10 +78,10 @@ export function registerBuiltInBlocks(): void {
 	});
 
 	// Over a range, a code block shifts the body lines the range covers, as its own Tab does.
-	registerBuiltInRangeIndent('fencedCode', 'code.indent', {
+	setBuiltInRangeIndent('fencedCode', 'code.indent', {
 		lines: (node, range) => shiftBodyLines(node, range, 'indent')
 	});
-	registerBuiltInRangeIndent('fencedCode', 'code.dedent', {
+	setBuiltInRangeIndent('fencedCode', 'code.dedent', {
 		lines: (node, range) => shiftBodyLines(node, range, 'dedent')
 	});
 

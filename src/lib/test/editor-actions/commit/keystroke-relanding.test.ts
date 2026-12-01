@@ -4,10 +4,7 @@
 // kept its index but moved the leaf's bytes (a space a widened marker took).
 // Miss-analysis: every relanding row was a strip container, which the interim byte helper answered;
 // for an opaque `:::` container it answered null, and the fallback was byte 0.
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
 import { takeDevWarnsOf } from '#lib/test/support/warn-gate.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { documentLineEnding } from '#lib/core/lines.js';
@@ -16,13 +13,19 @@ import { createUndoController } from '#lib/editor-actions/commit/undo-controller
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
+import {
+	useFixturePlugins,
+	fixtureGrammar,
+	parseFixture
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 /** A keystroke writing `raw` into the leaf at `leaf`, the caret at `caret`, and where it relanded. */
 function typeInto(source: string, leaf: number[], raw: string, caret: number) {
 	const { deps } = makeEditorActionsDeps(source);
 	const owner = blockNodeAt(deps.doc, leaf.slice(0, -1)) as CstNode;
 	const body = { children: owner.children!, owner, lineEnding: documentLineEnding(deps.doc) };
-	const write = legalizeWrite(body, leaf[leaf.length - 1], raw, 'authored', defaultGrammarView);
+	const write = legalizeWrite(body, leaf[leaf.length - 1], raw, 'authored', fixtureGrammar);
 	const typed = createUndoController(deps).typeLeaf(docPathFrom(leaf), write, caret);
 	if (!typed.wrote) throw new Error('the keystroke wrote nothing');
 	return { deps, caret: typed.relanding?.caret ?? { path: leaf, offset: caret } };
@@ -44,7 +47,12 @@ describe('a keystroke relands in front of the text once a container re-reads it'
 // A `:::` fence grows when a line in it needs a longer one; the caret stays where the key typed,
 // never at the outer container's first byte (G1.237).
 describe('a keystroke relands where it typed once a `:::` fence grows around it', () => {
-	beforeEach(() => installPlugins([admonitionsPlugin()]));
+	beforeEach(() => useFixturePlugins([admonitions]));
+
+	// The rows read the plugins listed above; a list lost on the way would leave them green.
+	it('reads with the plugins it lists', () => {
+		expect(parseFixture(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
+	});
 
 	const NESTED = '::::note Outer\n:::tip Inner\nin\n:::\n::::\n';
 	it.each([

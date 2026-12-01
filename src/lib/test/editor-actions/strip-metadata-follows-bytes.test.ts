@@ -1,10 +1,7 @@
 // Miss-analysis: every write into a list item's first line kept its marker's width, so no test
 // wrote a leading space there, where a reload reads the space as part of a wider marker.
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { beforeEach, describe, it, expect } from 'vitest';
-import { installPlugins, parse, serialize } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { footnotesPlugin } from '#packages/footnotes/src/index.js';
+import { serialize } from '#lib';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { documentLineEnding } from '#lib/core/lines.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
@@ -15,6 +12,13 @@ import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { assignChildIdsDeep } from '#lib/block-id.js';
 import { makeTopHarness, type TopHarness } from '#lib/test/harness/editor-actions.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 interface Row {
 	name: string;
@@ -107,13 +111,7 @@ const ROUTES: [string, Route][] = [
 			const owner = blockNodeAt(h.deps.doc, leaf.slice(0, -1)) as CstNode;
 			const lineEnding = documentLineEnding(h.deps.doc);
 			const body = { children: owner.children!, owner, lineEnding };
-			const write = legalizeWrite(
-				body,
-				leaf[leaf.length - 1],
-				text,
-				'authored',
-				defaultGrammarView
-			);
+			const write = legalizeWrite(body, leaf[leaf.length - 1], text, 'authored', fixtureGrammar);
 			const typing = h.controller;
 			expect(typing.typeLeaf(docPathFrom(leaf), write, 0).wrote).toBe(true);
 		}
@@ -162,7 +160,7 @@ describe('a strip container reads its rewritten first line as a reload does', ()
 
 	// A plugin strip container's opener line is its own, not a child's, or strips one space only.
 	describe('where the first line carries nothing a keystroke can widen', () => {
-		beforeEach(() => installPlugins([footnotesPlugin(), admonitionsPlugin()]));
+		beforeEach(() => useFixturePlugins([footnotes, admonitions]));
 
 		it.each([
 			['a footnote definition', '[^x]: a b\n', [0, 0], ' b\n', '[^x]:  b\n'],

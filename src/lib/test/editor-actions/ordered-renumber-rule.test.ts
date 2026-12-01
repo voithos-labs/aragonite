@@ -14,7 +14,7 @@ import {
 	makeNestedHarness
 } from '#lib/test/harness/editor-actions.js';
 import { mergeListItemIntoPrevious } from '#lib/test/harness/list-merge.js';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { fixtureGrammar, fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { dissolveItem } from '#lib/tree-operations/list/item-partition.js';
 import { makeReorderContainer } from './reorder-harness';
@@ -135,7 +135,7 @@ const ROUTES: { gesture: string; from: number; items: number; run: Route }[] = [
 		gesture: 'dissolving a (unwrap)',
 		from: 0,
 		items: 3,
-		run: async (source) => serializeBlocks(dissolveItem(listOf(source), 0).blocks)
+		run: async (source) => serializeBlocks(dissolveItem(listOf(source), 0, fixtureGrammar).blocks)
 	},
 	{
 		gesture: 'dissolving an emptied c (Enter out)',
@@ -143,7 +143,7 @@ const ROUTES: { gesture: string; from: number; items: number; run: Route }[] = [
 		items: 3,
 		run: async (source) => {
 			const list = listOf(source.replace(/ cc\n/, ' \n'));
-			return serializeBlocks(dissolveItem(list, 2).blocks);
+			return serializeBlocks(dissolveItem(list, 2, fixtureGrammar).blocks);
 		}
 	}
 ];

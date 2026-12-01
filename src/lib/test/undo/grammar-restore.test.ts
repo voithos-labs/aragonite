@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import { makeTopHarness, writeBytes } from '#lib/test/harness/editor-actions.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
-import { createGrammarView } from '#lib/schema/block-openers.js';
+import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { assignIds } from '#lib/block-id.js';
@@ -21,7 +21,7 @@ import { checkRestoredUnderGrammar } from '#lib/invariants/reads-back.js';
 import type { Document } from '#lib/core/nodes.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 
-const withoutIndentedCode = createGrammarView((key) => key !== 'indentedCode');
+const withoutIndentedCode = createEditorGrammar({ syntax: { indentedCode: false } });
 
 /** Under the default grammar the indented lines are one code block; without it, paragraphs. */
 const SOURCE = 'Keep\n\n    one\n\n    two\n';
@@ -187,7 +187,7 @@ describe('an undo across a grammar change', () => {
 
 describe('the grammar an entry was read under', () => {
 	it('matches a grammar built again over the same syntax, and no other', () => {
-		const again = grammarStamp(createGrammarView((key) => key !== 'indentedCode'));
+		const again = grammarStamp(createEditorGrammar({ syntax: { indentedCode: false } }));
 		expect(sameGrammar(grammarStamp(withoutIndentedCode), again)).toBe(true);
 		expect(sameGrammar(grammarStamp(fixtureReading().grammar), again)).toBe(false);
 	});

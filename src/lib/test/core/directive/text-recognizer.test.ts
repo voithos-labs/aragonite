@@ -1,24 +1,25 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { parseInline } from '#lib/core/inline/index.js';
 import type { InlineNode, PluginInlineKind } from '#lib/core/nodes.js';
 import { recognizeTextDirective } from '#lib/core/directive/text-recognizer.js';
 import { buildCoreInlineWidget, getInlineWidgetEditing } from '#lib/core/inline/inline-widgets.js';
-import { declaredPluginInlineKind } from '#lib/schema/plugin-kind.js';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import {
+	fixtureGrammar,
+	parseFixture as parse,
+	useFixturePlugins
+} from '#lib/test/harness/fixture-grammar.js';
 import { DIRECTIVE_TEXT } from '#lib/core/directive/kinds.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
-import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 
 let kind: PluginInlineKind;
 beforeEach(() => {
-	activateDirectiveGrammar(testDirectiveViews());
-	kind = declaredPluginInlineKind(DIRECTIVE_TEXT);
+	useFixturePlugins([directives]);
+	kind = DIRECTIVE_TEXT;
 });
 const recognize = (raw: string, pos: number, end: number) =>
-	recognizeTextDirective(raw, pos, end, kind, defaultGrammarView);
+	recognizeTextDirective(raw, pos, end, kind);
 
 // The recognizer owns `:name[label]{attrs}` atomically, so the scanner's bracket stack
 // never sees the inner `[label]`; everywhere else it stays conservative and declines.
@@ -57,12 +58,14 @@ describe('text directive through the parse pipeline', () => {
 	});
 
 	it('parses the span to a directiveText node spanning the full :name[...]{...}', () => {
-		const directive = parseInline(src, 0, src.length).find((n) => n.kind === DIRECTIVE_TEXT);
+		const directive = parseInline(src, 0, src.length, undefined, fixtureGrammar).find(
+			(n) => n.kind === DIRECTIVE_TEXT
+		);
 		expect(directive).toMatchObject({ start: 4, end: 26 });
 	});
 
 	it('does not recognize a directive inside a code span', () => {
-		const nodes = parseInline('`:x[a]`', 0, 7);
+		const nodes = parseInline('`:x[a]`', 0, 7, undefined, fixtureGrammar);
 		expect(nodes.some((n) => n.kind === DIRECTIVE_TEXT)).toBe(false);
 		expect(nodes.some((n) => n.kind === 'inlineCode')).toBe(true);
 	});
@@ -73,7 +76,7 @@ describe('directiveText atomic widget', () => {
 		const raw = 'see :abbr[HTML]{title="x"} here';
 		const node = { kind, start: 4, end: 26 } as InlineNode;
 
-		const el = buildCoreInlineWidget(node, raw, { grammar: defaultGrammarView });
+		const el = buildCoreInlineWidget(node, raw, { grammar: fixtureGrammar });
 
 		expect(el).not.toBeNull();
 		const shell = el as HTMLElement;
@@ -87,6 +90,6 @@ describe('directiveText atomic widget', () => {
 	// `revealSource` is what widget-interaction.ts reads to swap the rendered widget for its
 	// editable source, so a text directive stays editable rather than a read-only block.
 	it('registers the reveal-source editing policy', () => {
-		expect(getInlineWidgetEditing(kind, defaultGrammarView)).toEqual({ revealSource: true });
+		expect(getInlineWidgetEditing(kind, fixtureGrammar)).toEqual({ revealSource: true });
 	});
 });

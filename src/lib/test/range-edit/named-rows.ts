@@ -6,6 +6,7 @@ import type { Gesture, RangeEditResult } from '#lib/range-edit/edit-range.js';
 import type { Mode } from '#lib/range-edit/host.js';
 import { SPLIT_ROWS } from './named-rows-split';
 import { CLOSER_ROWS } from './named-rows-closers';
+import { ONE_LINE_FENCE_ROWS } from './named-rows-one-line-fence';
 
 export interface NamedRow {
 	name: string;
@@ -347,6 +348,14 @@ export const NAMED_ROWS: NamedRow[] = [
 		source: 'Before\n\n$$x⟦⟧^2$$\n\nAfter\n',
 		gesture: paste('| a |\n| - |'),
 		expect: { source: 'Before\n\n$$\nx| a |\n| - |^2\n$$\n\nAfter\n' }
+	},
+	// Miss-analysis: every fence row held a body line, so none pasted at a closing line right under
+	// its opener, where the body's end and the closer's start are one offset.
+	{
+		name: 'L9 a paste into an empty code fence lands on a line of its own, the closer kept',
+		source: 'Before\n\n```\n⟦⟧```\n\nAfter\n',
+		gesture: paste('pq'),
+		expect: { source: 'Before\n\n```\npq\n```\n\nAfter\n' }
 	},
 	{
 		name: 'L9 a fence pasted on indented code’s last line stays code, and opens nothing',
@@ -2223,5 +2232,6 @@ export const NAMED_ROWS: NamedRow[] = [
 		expect: { source: '> # \n\nnext\n' }
 	},
 	...SPLIT_ROWS,
-	...CLOSER_ROWS
+	...CLOSER_ROWS,
+	...ONE_LINE_FENCE_ROWS
 ];

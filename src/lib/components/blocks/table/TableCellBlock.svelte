@@ -62,7 +62,11 @@
 	import { createEdgeStep } from '../text/edge-step';
 	import { createTypedPlacement } from '../text/edge-seat';
 	import { resolvedInlineContent } from '../../../core/inline/inline-cache';
-	import { getInlineWidgetEditing, widgetElByStart } from '../../../core/inline/inline-widgets';
+	import {
+		getInlineWidgetEditing,
+		revealsOnArrow,
+		widgetElByStart
+	} from '../../../core/inline/inline-widgets';
 	import { readClipboard } from '../../../browser/clipboard';
 
 	type ExitDirection = 'up' | 'down';
@@ -113,7 +117,6 @@
 	const {
 		autoPairs,
 		linkCard,
-		rects,
 		decorations: decorationEngine,
 		shownSource,
 		presses,
@@ -121,17 +124,18 @@
 		menuClipboard
 	} = wiring.services;
 	const ownPairs = autoPairs.forBlock();
-	const { theme: getTheme, resolveLinkUrl, activationClick } = wiring.policies;
-	const { contentVersion: getContentVersion, lifetime: editorLifetime } = wiring.doc;
+	const { theme: getTheme, resolveLinkUrl, activationClick, browserSpellcheck } = wiring.policies;
+	const { lifetime: editorLifetime } = wiring.doc;
 	const readOnly = $derived(reading.mode() === 'reading');
 
 	// A shared constant keeps an empty decoration list out of the render key.
-	const NO_ISLANDS: IndexedDecoration<WidgetDecoration | ReplaceDecoration>[] = [];
+	const NO_ISLANDS: readonly IndexedDecoration<WidgetDecoration | ReplaceDecoration>[] = [];
 
 	let el: HTMLDivElement | undefined = $state();
 
 	// The cell renders no block host, so its own element carries the decorations addressed to it.
 	const blockDecorations = useBlockDecorations({
+		getNode: () => node,
 		getPath: () => myPath,
 		getEl: () => el ?? null,
 		engine: decorationEngine,
@@ -274,7 +278,7 @@
 		getEl: () => el ?? null,
 		storedAs,
 		hasIslands: () =>
-			decorationEngine ? decorationEngine.islandsForPath(myPath).length > 0 : false,
+			decorationEngine ? decorationEngine.paintOf(node, myPath).islands.length > 0 : false,
 		getRawSelection: () => cursor.getRawSelection(),
 		writeText,
 		// A cell's row has no marker, so a space at the cell's start finishes nothing.
@@ -284,7 +288,7 @@
 		// An arrow steps over a widget that cannot show its source, since in a cell that is the `<br>`
 		// line break or a construct the cell draws as plain source (an image).
 		enterWidget: (widget, fromTrailingEdge) => {
-			if (widgetEditing(widget.kind)?.revealSource) {
+			if (revealsOnArrow(widgetEditing(widget.kind))) {
 				widgetInteraction.enterWidget(widget, fromTrailingEdge);
 			} else {
 				cursor.setRaw(asRawOffset(fromTrailingEdge ? widget.start : widget.end), {
@@ -455,12 +459,13 @@
 		},
 		resolveLinkUrl,
 		getTheme,
-		getDocument: () => getDoc(),
-		getContentVersion,
-		navigateTo: (path) => rects.navigateTo(path),
 		activationClick,
+		ownWidgets: wiring.ownWidgets(
+			() => node,
+			() => myPath
+		),
 		get islands() {
-			return decorationEngine ? decorationEngine.islandsForPath(myPath) : NO_ISLANDS;
+			return decorationEngine ? decorationEngine.paintOf(node, myPath).islands : NO_ISLANDS;
 		},
 		reportRenderError: (error) =>
 			editorEvents?.emit('error', { origin: 'render', error, context: { path: myPath } }),
@@ -810,6 +815,7 @@
 	bind:this={el}
 	class={['table-cell', ...blockDecorations.classes]}
 	contenteditable={readOnly ? 'false' : 'true'}
+	spellcheck={browserSpellcheck() ? undefined : 'false'}
 	role={isHeaderRow ? 'columnheader' : 'cell'}
 	style:text-align={alignment === 'none' ? undefined : alignment}
 	oninput={onInput}

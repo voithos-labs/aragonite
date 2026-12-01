@@ -3,6 +3,7 @@
 // commit names a block of the document the removal left.
 // Miss-analysis: the paste suites ranged over blocks the removal kept, so no commit named a path
 // the removal had taken, and only the e2e console gate saw the path that didn't resolve.
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import { takeDevWarns } from '../../support/warn-gate';
@@ -27,7 +28,11 @@ describe('the commits of a paste over a range across blocks', () => {
 					{ path: focus, offset: end }
 				);
 
-				await makeHandlers(env, anchor).pasteOverRange({ text: clip, plain: false });
+				await pasteHeld(makeHandlers(env, anchor), {
+					text: clip,
+					plain: false,
+					asksRewrites: 'blocks'
+				});
 
 				expect(serialize(env.doc)).not.toBe(source);
 				expect(takeDevWarns().map((warn) => warn.message)).toEqual([]);

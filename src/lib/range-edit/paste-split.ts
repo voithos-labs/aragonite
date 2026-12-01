@@ -10,7 +10,7 @@ import { metadataIfKind } from '../core/nodes';
 import type { DocumentView, NodeView } from '../core/node-views';
 import { itemsShareList } from '../tree-operations/list/ordered-markers';
 import type { LaidBlock } from './layout';
-import { openedApart, pastMarkers } from './apart';
+import { openedApart } from './apart';
 import {
 	closedByOwnLine,
 	containersHolding,
@@ -34,7 +34,7 @@ import {
 	numberedFromHead,
 	numberedOn
 } from './list-numbers';
-import { continuation } from './markers';
+import { continuation, markersOnly } from './markers';
 import { cutLeaf, spliced, type Cut, type Edit } from './leaf-splice';
 import { lineEnd, lineHead, lineRest } from './lines';
 
@@ -104,7 +104,9 @@ export function enteredAt(
 	const head = cut.head + doc.ending + outer + indent + marker;
 	// Text of the block on a later line comes up behind the new marker, as Enter's split brings it.
 	const later = !!held && caret < held.leaf.text!.to && /^\r?\n/.test(cut.rest);
-	const rest = later ? cut.rest.slice(pastMarkers(cut.rest, cut.rest.indexOf('\n') + 1)) : cut.rest;
+	const rest = later
+		? cut.rest.slice(doc.host.pastMarkers(cut.rest, cut.rest.indexOf('\n') + 1))
+		: cut.rest;
 	const opened = { source: head + rest, caret: head.length + cut.caret };
 	// Enter at an item's text start leaves it a blank first line, which keeps the line above apart.
 	const apart = held ? openedApart(doc, held.leaf, opened) : opened;
@@ -183,7 +185,7 @@ function openedUnder(doc: Doc, block: LaidBlock, host: HostItem): Edit {
  *  holding `at`, where one stands there or the document ends. */
 export function intoBlankUnder(doc: Doc, at: number, clip: string): string {
 	const under = Math.min(lineEnd(doc.source, at) + 1, doc.source.length);
-	const blank = isBlankText(lineRest(doc.source, pastMarkers(doc.source, under)));
+	const blank = isBlankText(lineRest(doc.source, doc.host.pastMarkers(doc.source, under)));
 	return blank ? clip.replace(/\n[ \t]*\n$/, '\n') : clip;
 }
 
@@ -308,8 +310,8 @@ function parted(doc: Doc, out: string, line: number, marks: string, pair: Touchi
 	// the line under it as its own.
 	const touching =
 		line > 0 &&
-		!isBlankText(lineRest(out, pastMarkers(out, line))) &&
-		(!!pair?.bare || !isBlankText(out.slice(pastMarkers(out, above), line)));
+		!isBlankText(lineRest(out, doc.host.pastMarkers(out, line))) &&
+		(!!pair?.bare || !isBlankText(out.slice(doc.host.pastMarkers(out, above), line)));
 	const apart =
 		touching &&
 		(!pair ||
@@ -342,7 +344,7 @@ export function restApart(
 	const from = edit.source.length - cut.rest.length;
 	const [path, index] = [leaf.path.slice(0, -1), leaf.path.at(-1)!];
 	const next = isBlankText(cut.tail) ? doc.layout.block([...path, index + 1]) : undefined;
-	const flush = next && next.from <= pastMarkers(doc.source, leaf.to);
+	const flush = next && next.from <= doc.host.pastMarkers(doc.source, leaf.to);
 	const line = flush
 		? leaf.to + shift
 		: cut.follows
@@ -369,7 +371,7 @@ export function restUnder(
 	const from = edit.source.length - cut.rest.length;
 	const line = edit.source.lastIndexOf('\n', from - 1) + 1;
 	// A half joined to the last block, or still on its line, has no line of its own to keep.
-	if (!cut.follows || cut.joined || pastMarkers(edit.source, line) < from) return edit;
+	if (!cut.follows || cut.joined || doc.host.pastMarkers(edit.source, line) < from) return edit;
 	const [path, index] = [leaf.path.slice(0, -1), leaf.path.at(-1)!];
 	const pair = { path, index, upper: last, lower: cut.tail, placed: true };
 	const source = parted(doc, edit.source, line, continuation(doc, to), pair);
@@ -416,7 +418,7 @@ function setIn(doc: Doc, at: number, holder: LaidBlock | undefined, clip: string
 	const from = past ? Math.max(place - 1, 0) : place;
 	const prefix = continuation(doc, from, inside);
 	const head = lineHead(source, place);
-	const marked = pastMarkers(source, place - head.length) >= place;
+	const marked = doc.host.pastMarkers(source, place - head.length) >= place;
 	const reached = prefix.startsWith(head) ? prefix.slice(head.length) : '';
 	// After a last line with no ending the clipboard opens a line of its own.
 	const lead = marked ? reached : past ? eol + prefix : '';
@@ -496,7 +498,7 @@ function setApart(
 		(always || !joinsList(doc, beside, block));
 	const child = (b: LaidBlock) =>
 		b.path.length === path.length + 1 && path.every((p, i) => p === b.path[i]);
-	const next = pastMarkers(source, Math.min(lineEnd(source, place) + 1, source.length));
+	const next = doc.host.pastMarkers(source, Math.min(lineEnd(source, place) + 1, source.length));
 	const lower = findWithin(doc, place, next, (b) => child(b) && b.from >= place);
 	const lowerRaw = lower ? nodeAt(doc, lower.path).raw : '';
 	let out = edit.source;
@@ -509,14 +511,15 @@ function setApart(
 			lower: lowerRaw,
 			placed: placed(blocks.at(-1)!, lower)
 		};
-		const bare = blocks.length === 1 && /^[ \t>]*>[ \t>]*\r?\n?$/.test(pair.upper);
+		const oneLine = !/\n./.test(pair.upper);
+		const bare = blocks.length === 1 && oneLine && markersOnly(doc, pair.upper, 0);
 		out = parted(doc, out, under, edit.under, { ...pair, always: always && pair.placed, bare });
 	} else if (always && under > 0 && !closes(doc, edit.follows ? place : next)) {
 		// What follows the holder's last child is no child of it, yet a last pasted paragraph would
 		// read it as its own next line: a blank line keeps it out, unless that line reads as a block.
 		const read = readDoc(out, doc.host, doc.mode);
-		const starts = (b: LaidBlock) => b.from >= under && b.from <= pastMarkers(out, under);
-		if (!findWithin(read, under, pastMarkers(out, under), starts))
+		const starts = (b: LaidBlock) => b.from >= under && b.from <= doc.host.pastMarkers(out, under);
+		if (!findWithin(read, under, doc.host.pastMarkers(out, under), starts))
 			out = parted(doc, out, under, edit.under, null);
 	}
 	const lineStart = place - lineHead(source, place).length;
@@ -616,7 +619,7 @@ export function splitAt(
 	// An empty line that text follows right after stays, keeping the pasted blocks apart from it;
 	// a line the paste took the text of was never empty, nor is an empty item's, its marker's.
 	const under = Math.min(lineEnd(source, to) + 1, source.length);
-	const next = lineRest(source, pastMarkers(source, under));
+	const next = lineRest(source, doc.host.pastMarkers(source, under));
 	const emptied = at === to && !cut.follows && !body.endsWith('\n') && !isBlankText(next);
 	const item = emptied ? itemHolding(doc, at, to)?.item : undefined;
 	const kept = emptied && !item ? eol + blank : '';

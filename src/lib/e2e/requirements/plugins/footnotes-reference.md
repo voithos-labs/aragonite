@@ -18,6 +18,7 @@ reference typed into block 0 renumbers block 1 without editing it.
   becomes "2", "2" becomes "3") even though block 1 is never edited, because the widget derives
   its number from the live document rather than from a copy taken at mount.
 - The renumbered widget keeps its identity, so block 1 is not remounted on every keystroke.
+- Replace All (Ctrl+H, All) that changes only a link definition elsewhere renumbers a paragraph whose bytes never changed, as a fresh mount of the same bytes does. Miss-analysis: every renumber row typed its change; Replace All refreshes the definitions after its commits are read, and no row ran it.
 
 ## Reveal to edit
 

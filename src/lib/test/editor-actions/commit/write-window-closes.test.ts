@@ -6,10 +6,14 @@
 import { describe, expect, it } from 'vitest';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import { createKeptStarts, type KeptStarts } from '#lib/editor-actions/commit/kept-starts.js';
-import { createDocumentSwap, initDocument } from '#lib/components/editor-root/document-swap.js';
+import {
+	createDocumentSwap,
+	initDocument,
+	type DocumentSwap
+} from '#lib/components/editor-root/document-swap.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import type { SelectionState } from '#lib/selection/selection-state.svelte.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import type { Document } from '#lib/core/nodes.js';
 import { serialize } from '#lib/core/serializer.js';
@@ -56,6 +60,61 @@ function editor() {
 		}
 	};
 	return { h, removeLast, door, writeAgain: removeLast };
+}
+
+/** A document swap over a document of its own, whose adopt throws on the first `write`; with
+ *  `draftThrows`, an open draft's record throws there instead. */
+function swapDoor(write: (swap: DocumentSwap, source: string) => void, draftThrows = false): Door {
+	let heard = 0;
+	let doc: Document = initDocument(SOURCE, defaultGrammarView).doc;
+	let throws = false;
+	const blowUp = () => {
+		if (throws) throw new Error('blew up');
+	};
+	const starts = createKeptStarts(
+		() => doc,
+		() => {},
+		(error) => {
+			throw error;
+		}
+	);
+	const selection = createSelectionState({ onChange: () => heard++, getDoc: () => doc });
+	const swap = createDocumentSwap({
+		grammar: defaultGrammarView,
+		currentSource: () => serialize(doc),
+		doc: () => doc,
+		stamps: { retire() {} },
+		drafts: { closeAll() {}, watching: () => draftThrows, record: blowUp },
+		markHover: { end() {} },
+		flushDebouncedCheckpoint() {},
+		noteTreeSwap() {},
+		adoptDocument(next) {
+			if (!draftThrows) blowUp();
+			doc = next;
+		},
+		starts,
+		clearBlockRefs() {},
+		layout: { forgetMeasuredHeights() {} },
+		undoManager: { clear() {} },
+		caretMemory: { forget() {} },
+		menus: { closeAll() {} },
+		selection,
+		adoptLinkReferences() {},
+		events: { emit() {} }
+	});
+	const through = (source: string, failing: boolean) => async () => {
+		throws = failing;
+		write(swap, source);
+	};
+	return {
+		starts,
+		selection,
+		heard: () => heard,
+		// Nothing rolls an adopted tree back, so what is kept of the document steps aside.
+		afterThrow: () => expect(starts.unannounced()).toBe(true),
+		throwInside: through('never adopted\n', true),
+		writeAgain: through('adopted\n\nblock\n', false)
+	};
 }
 
 const DOORS: { name: string; open(): Door | Promise<Door> }[] = [
@@ -112,52 +171,15 @@ const DOORS: { name: string; open(): Door | Promise<Door> }[] = [
 	},
 	{
 		name: 'a `source` swap, thrown as it adopts the document',
-		open() {
-			let heard = 0;
-			let doc: Document = initDocument(SOURCE, defaultGrammarView).doc;
-			let throws = false;
-			const starts = createKeptStarts(
-				() => doc,
-				() => {},
-				(error) => {
-					throw error;
-				}
-			);
-			const selection = createSelectionState({ onChange: () => heard++, getDoc: () => doc });
-			const swap = createDocumentSwap({
-				grammar: defaultGrammarView,
-				currentSource: () => '',
-				stamps: { retire() {} },
-				drafts: { closeAll() {} },
-				markHover: { end() {} },
-				flushDebouncedCheckpoint() {},
-				noteTreeSwap() {},
-				adoptDocument(next) {
-					if (throws) throw new Error('blew up');
-					doc = next;
-				},
-				starts,
-				clearBlockRefs() {},
-				layout: { forgetMeasuredHeights() {} },
-				undoManager: { clear() {} },
-				caretMemory: { forget() {} },
-				menus: { closeAll() {} },
-				selection,
-				adoptLinkReferences() {},
-				events: { emit() {} }
-			});
-			const swapTo = (source: string, failing: boolean) => async () => {
-				throws = failing;
-				swap.swapTo(source);
-			};
-			return {
-				starts,
-				selection,
-				heard: () => heard,
-				throwInside: swapTo('never adopted\n', true),
-				writeAgain: swapTo('adopted\n\nblock\n', false)
-			};
-		}
+		open: () => swapDoor((swap, source) => swap.swapTo(source))
+	},
+	{
+		name: 'a re-read under a changed plugin list, thrown as it adopts the document',
+		open: () => swapDoor((swap) => swap.reparse())
+	},
+	{
+		name: 'a re-read under a changed plugin list, thrown as an open draft hears of it',
+		open: () => swapDoor((swap) => swap.reparse(), true)
 	}
 ];
 

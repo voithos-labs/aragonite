@@ -122,7 +122,7 @@ function platformResetHooks(code: string): string[] {
 
 // Built-in registrations survive the reset, so they are not plugin registrations.
 const PLUGIN_REGISTRATION = new RegExp(
-	`(?<!function\\s+)\\b(?:${['install', 'Plugins'].join('')}|activateDirective\\w*|declarePlugin\\w*|register(?!Built[Ii]n)[A-Z]\\w*)\\s*\\(`
+	`(?<!function\\s+)\\b(?:${['install', 'Plugins'].join('')}|activateDirective\\w*|test(?:Leaf|Container|TitleRow|ChromeContainer)|register(?!Built[Ii]n)[A-Z]\\w*)\\s*\\(`
 );
 // A body opens after a parameter list and its return type, which may be one flat object type.
 const FUNCTION_BODY = /\)\s*(?::\s*(?:\{[^{}]*\}|[^{=;]*))?\s*\{/g;
@@ -306,6 +306,8 @@ const RULES: FileRule[] = [
 				'walks the classes fileClasses returns, so every character it tests is code',
 			'src/lib/test/core/inline/adversarial-scan-bounds.test.ts':
 				'floods the inline parse with unclosed `<!--` openers; it reads no source',
+			'src/lib/test/plugins/inline/inline-reads.test.ts':
+				'its function matchers read document text; it reads no source',
 			'src/lib/test/range-laws/shapes.ts':
 				'draws HTML comment blocks (`<!--`) as document text; it reads no source',
 			'src/lib/test/invariants/lint/consumer-guide-reserved-set.test.ts':
@@ -474,9 +476,7 @@ const RULES: FileRule[] = [
 		population: under(SOURCE_DIR.unitTests),
 		matches: (file) => platformResetHooks(file.code).length > 0,
 		allowed: {
-			'src/lib/test/support/plugin-platform.ts': 'the unit setup’s own reset, before every test',
-			'src/lib/test/plugins/plugin-reset-isolation.test.ts':
-				'a plugin author’s suite on the published testing API, whose `beforeEach` reset is the recipe under test'
+			'src/lib/test/support/plugin-platform.ts': 'the unit setup’s own reset, before every test'
 		},
 		reason:
 			'test/support/plugin-platform.ts resets the plugin platform before every test, so a hook of a file’s own, whole or partial, is a second copy that drifts; a test asserting what a reset does calls it inside the test',
@@ -538,27 +538,25 @@ const RULES: FileRule[] = [
 		matches: (file) => loadTimeRegistration(file.code),
 		allowed: {
 			'src/lib/test/plugin-platform-reset.test.ts':
-				'registers at load and in `beforeAll` on purpose, to pin that the unit setup wipes both',
-			'src/lib/test/invariants/lint/consumer-guide-chords.test.ts':
-				'installs at load too, so its row tables can name the bundled kinds; each test installs again'
+				'registers at load and in `beforeAll` on purpose, to pin that the unit setup wipes both'
 		},
 		reason:
 			'the unit setup resets the plugin platform before every test, so a registration made at load (a file’s or a describe’s own statements) or in `beforeAll` is gone before the first test runs, and a suite built on it passes on the bare grammar: register in `beforeEach` or in the test',
 		hits: [
 			at('src/lib/test/a.test.ts', hookCall('beforeAll', 'registerMathBlock()')),
 			at('src/lib/test/b.test.ts', `${['install', 'Plugins'].join('')}([footnotesPlugin()]);`),
-			at('src/lib/test/c.test.ts', "const note = declarePluginKind('note');"),
+			at('src/lib/test/c.test.ts', "const note = testLeaf('note');"),
 			at(
 				'src/lib/test/d.test.ts',
 				"describe('x', () => {\n\tregisterMathBlock();\n\tit('y', () => {});\n});"
 			),
 			at(
 				'src/lib/test/e.test.ts',
-				"describe('x', () => {\n\tconst K = declarePluginKind('k');\n\tit('y', () => {});\n});"
+				"describe('x', () => {\n\tconst K = testLeaf('k');\n\tit('y', () => {});\n});"
 			),
 			at(
 				'src/lib/test/k.test.ts',
-				"describe.each([1, 2])('x %i', (n) => {\n\tconst K = declarePluginKind(`k${n}`);\n\tit('y', () => {});\n});"
+				"describe.each([1, 2])('x %i', (n) => {\n\tconst K = testLeaf(`k${n}`);\n\tit('y', () => {});\n});"
 			)
 		],
 		misses: [
@@ -570,7 +568,7 @@ const RULES: FileRule[] = [
 			),
 			at(
 				'src/lib/test/i.test.ts',
-				"const p = definePlugin({\n\tsetup() {\n\t\tregisterLanguage('x', g);\n\t}\n});"
+				'const p = definePlugin({\n\tsetup() {\n\t\tregisterPasteTransform(t);\n\t}\n});'
 			),
 			at(
 				'src/lib/test/j.test.ts',
@@ -613,7 +611,6 @@ describe('the reset names the platform scans read off the source', () => {
 		expect(enrolledResets([probe])).toEqual(['__resetProbeForTests']);
 		expect(enrolledResets(SOURCES).sort()).toEqual([
 			['__reset', 'CommandWarningsForTests'].join(''),
-			['__reset', 'InstalledPluginsForTests'].join(''),
 			['__reset', 'RegistrationChecksForTests'].join('')
 		]);
 	});

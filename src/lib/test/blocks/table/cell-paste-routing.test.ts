@@ -252,7 +252,9 @@ describe('what a cell makes of a clipboard, and the op an `edit` listener hears'
 	async function pasted(clip: string): Promise<{ source: string; ops: unknown[] }> {
 		mounted = mountEditor({ source: GRID });
 		const ops: unknown[] = [];
-		mounted.instance.getEvents().on('edit', (event) => ops.push([event.op, event.detail]));
+		mounted.instance.__test
+			.getEventChannel()
+			.on('edit', (event) => ops.push([event.op, event.detail]));
 		const el = cellAt(mounted!, 1, 0);
 		caretAtCellEnd(el);
 		await pasteInto(el, clip);

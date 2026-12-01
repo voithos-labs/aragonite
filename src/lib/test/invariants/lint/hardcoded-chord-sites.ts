@@ -206,6 +206,12 @@ export const HARDCODED_CHORD_SITES: readonly HardcodedChordSite[] = [
 		note: 'Whole-block copy/cut reads its chord off `eventToChord`, a keydown carrying no ClipboardEvent, and `claimsChord` asks the same predicate. The unchorded printable creates a paragraph below, so the same modifier reads gate that branch too. The arrow exit for a plugin editor or a hand-built view declines every modified key rather than claiming one.'
 	},
 	{
+		file: 'components/drawn-block/drawn-box.svelte.ts',
+		takes: [],
+		keys: ['Escape'],
+		note: 'Asks whether a key in a drawing’s own editing surface is modified: a plain key stays the surface’s, a chord goes on to the editor’s keymap. A plain Escape a field leaves unhandled focuses the box whole, which `claimsChord` claims for a plugin’s own editor. Takes no chord.'
+	},
+	{
 		file: 'packages/mermaid/src/MermaidBlock.svelte',
 		takes: ['Mod+Enter'],
 		keys: ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'Enter', 'Escape', 'Tab'],
@@ -232,13 +238,14 @@ export const HARDCODED_CHORD_SITES: readonly HardcodedChordSite[] = [
 			'Backspace',
 			'Delete',
 			'End',
+			'Enter',
 			'Home',
 			'Insert',
 			'PageDown',
 			'PageUp',
 			'V'
 		],
-		note: "The normalizer every other site reads, the select-all predicate every block asks, the caret-edge reader every edge site asks, and the page-key reader, which leaves Ctrl, Cmd and Alt with a page key to the browser. Its sites take Shift+Home and Mod+Home behind a marker or a leading widget, Mod+End before a trailing widget, Cmd+Right past a code chip and Cmd+Left from a selected widget; Mod+Shift+Home and Mod+Shift+End always extend to the document's edge. Its Cmd+Arrow chords (macOS's Home and End) are `schema/reserved-chords.ts :: CMD_EDGE_CHORDS`, since the chord form cannot tell Cmd from Ctrl."
+		note: "The normalizer every other site reads, the select-all predicate every block asks, the caret-edge reader every edge site asks, and the page-key reader, which leaves Ctrl, Cmd and Alt with a page key to the browser. Its Enter is a chord the install pass refuses on a container, never a key it takes. Its sites take Shift+Home and Mod+Home behind a marker or a leading widget, Mod+End before a trailing widget, Cmd+Right past a code chip and Cmd+Left from a selected widget; Mod+Shift+Home and Mod+Shift+End always extend to the document's edge. Its Cmd+Arrow chords (macOS's Home and End) are `schema/reserved-chords.ts :: CMD_EDGE_CHORDS`, since the chord form cannot tell Cmd from Ctrl."
 	},
 	{
 		file: 'selection/cross-block/keydown.ts',

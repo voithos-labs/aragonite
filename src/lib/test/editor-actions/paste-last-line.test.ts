@@ -2,7 +2,6 @@
 // G1.41 mounted: blocks pasted after the last block's text keep the document's last line as it
 // was, open or ended, through the editor's own paste route.
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -18,7 +17,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();

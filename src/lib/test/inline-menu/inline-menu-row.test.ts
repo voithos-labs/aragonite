@@ -1,17 +1,15 @@
 // @vitest-environment jsdom
-// A source's own row paints each item, as a component or as plain DOM, and a row that fails to
+// A caret menu's own row paints each item, as a component or as plain DOM, and a row that fails to
 // mount or re-render leaves the default label in its place and reports the failure.
 // Miss-analysis: the plugin view mounts were tested route by route, and the inline menu's row was
-// the one route no test ever handed a throwing component.
+// the one route no test ever handed a throwing component; no row asked who heard a menu's report.
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import type { EditorError } from '#lib/editor-events.js';
+import type { PluginError } from '#lib/schema/plugin-unit.js';
 import type { PluginView } from '#lib/plugin-view.js';
 import { svelteView } from '#lib/svelte-view.svelte.js';
-import type {
-	InlineMenuItem,
-	InlineMenuRowProps,
-	InlineMenuSource
-} from '#lib/inline-menu/types.js';
+import type { InlineMenuRowProps } from '#lib/inline-menu/types.js';
+import { tagsMenu } from '#lib/test/harness/tags-menu.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -27,19 +25,22 @@ import ThrowWhenActiveRow from './fixtures/ThrowWhenActiveRow.svelte';
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
 
-const item = (id: string): InlineMenuItem => ({ id, label: id, insert: `#${id}` });
-
-async function openMenu(row: InlineMenuSource['row'], ids = ['good', 'bad']) {
-	const mounted = mountEditor({ source: 'see\n', presentationMode: 'live' });
+async function openMenu(row: PluginView<InlineMenuRowProps>, ids = ['good', 'bad']) {
+	const tags = tagsMenu(ids, row);
+	const heard: PluginError[] = [];
+	const mounted = mountEditor({
+		source: 'see\n',
+		presentationMode: 'live',
+		plugins: [tags.plugin],
+		onError: (error) => heard.push(error)
+	});
 	await mounted.settle();
 	const errors: EditorError[] = [];
-	mounted.instance.getEvents().on('error', (error) => errors.push(error));
-	const menus = mounted.instance.getInlineMenus();
-	menus.addSource({ name: 'tags', trigger: '#', items: () => ids.map(item), row });
+	mounted.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 	placeCaret(surfaceAt(mounted, [0]), 3);
-	menus.open('tags');
+	mounted.instance.openMenu(tags.menu);
 	await mounted.settle();
-	return { mounted, errors };
+	return { mounted, errors, heard };
 }
 
 function option(mounted: MountedEditor, label: string): HTMLElement {
@@ -108,8 +109,11 @@ describe('a component row', () => {
 	});
 
 	// Svelte re-renders a row after its update returns, so only the row's error boundary sees that.
-	it('that throws on a later re-render shows the default row and reports the source', async () => {
-		const { mounted, errors } = await openMenu(svelteView(ThrowWhenActiveRow), ['a', 'late']);
+	it('that throws on a later re-render shows the default row and reports its plugin', async () => {
+		const { mounted, errors, heard } = await openMenu(svelteView(ThrowWhenActiveRow), [
+			'a',
+			'late'
+		]);
 
 		await pressKey(surfaceAt(mounted, [0]), { key: 'ArrowDown' });
 		await mounted.settle();
@@ -119,8 +123,9 @@ describe('a component row', () => {
 		expect(failed.querySelector('.inline-menu-label')?.textContent).toBe('late');
 		expect(option(mounted, 'a').querySelector('.custom-row')).not.toBeNull();
 		expect(errors).toEqual([
-			{ origin: 'subscriber', error: new Error('row exploded late'), context: { source: 'tags' } }
+			{ origin: 'subscriber', error: new Error('row exploded late'), context: { plugin: 'tags' } }
 		]);
+		expect(heard.map((error) => error.plugin)).toEqual(['tags']);
 	});
 });
 
@@ -137,15 +142,16 @@ describe('an inline menu row that fails to mount', () => {
 	it.each([
 		['a component', svelteView(ThrowingRow)],
 		['a DOM row', throwingDomRow]
-	])('as %s, shows the default row and reports the source', async (_name, row) => {
-		const { mounted, errors } = await openMenu(row);
+	])('as %s, shows the default row and reports its plugin', async (_name, row) => {
+		const { mounted, errors, heard } = await openMenu(row);
 
 		expect(option(mounted, 'good').querySelector('.custom-row')).not.toBeNull();
 		const failed = option(mounted, 'bad');
 		expect(failed.querySelector('.custom-row')).toBeNull();
 		expect(failed.querySelector('.inline-menu-label')?.textContent).toBe('bad');
 		expect(errors).toEqual([
-			{ origin: 'subscriber', error: new Error('row exploded'), context: { source: 'tags' } }
+			{ origin: 'subscriber', error: new Error('row exploded'), context: { plugin: 'tags' } }
 		]);
+		expect(heard.map((error) => error.plugin)).toEqual(['tags']);
 	});
 });

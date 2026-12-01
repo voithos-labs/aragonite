@@ -7,12 +7,12 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { CstNode } from '#lib/core/nodes.js';
 import {
-	defaultGrammarView,
 	unfinishedReadings,
 	waitingAboveThrough,
 	waitingInto,
-	type UnfinishedReading
+	type GrammarReading
 } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { opened } from '#lib/test/exhaustive/edit-driver.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
@@ -21,7 +21,7 @@ type Held = Pick<CstNode, 'raw' | 'leadingTrivia' | 'kind'>;
 
 /** A reading no line closes, as a plugin declares one: a block opening with `mark` waits until a
  *  line ends in it. */
-const waitsFor = (mark: string): UnfinishedReading => ({
+const waitsFor = (mark: string): GrammarReading => ({
 	notFinal: (raw) => raw.startsWith(mark) && !raw.slice(1).trimEnd().endsWith(mark),
 	closer: null,
 	crosses: (line) => !line.startsWith('#')
@@ -98,7 +98,7 @@ function apply(list: Held[], step: Step): void {
 }
 
 /** Every join where the kept look and a look over fresh copies differ. */
-function differences(list: readonly Held[], readings: readonly UnfinishedReading[]): string[] {
+function differences(list: readonly Held[], readings: readonly GrammarReading[]): string[] {
 	const kept = (i: number) => list[i];
 	const fresh = (i: number) => ({
 		raw: list[i].raw,
@@ -129,7 +129,7 @@ describe('the look for a wait answers as a look that keeps nothing', () => {
 				fc.array(arbStep, { minLength: 1, maxLength: 12 }),
 				(source, steps) => {
 					const list: Held[] = $state(opened(source).children.map((n) => ({ ...n })));
-					let readings: readonly UnfinishedReading[] = base;
+					let readings: readonly GrammarReading[] = base;
 					expect(differences(list, readings)).toEqual([]);
 					for (const step of steps) {
 						if ('readings' in step) readings = [...base, ...READINGS[step.readings]];
@@ -153,7 +153,10 @@ describe('the look for a wait answers as a look that keeps nothing', () => {
 		testLeaf('at-line', {
 			opener: { priority: 0, tryOpen: () => null, interruptsParagraph: (line) => line === '@@' }
 		});
-		expect(waitingInto((i) => list[i], 2, 0, readings)).toBe(-1);
-		expect(differences(list, readings)).toEqual([]);
+		// A reading is one opener list's, so the grammar hands out new ones with the interrupt.
+		const after = unfinishedReadings(defaultGrammarView);
+		expect(after).not.toBe(readings);
+		expect(waitingInto((i) => list[i], 2, 0, after)).toBe(-1);
+		expect(differences(list, after)).toEqual([]);
 	});
 });

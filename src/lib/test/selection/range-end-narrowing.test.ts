@@ -2,7 +2,6 @@
 // before that block, so the blank lines between stay and the block keeps its own line.
 // Miss-analysis: removals were only driven into blocks that join, so no row met a rule's edge.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
@@ -13,6 +12,7 @@ import { documentLayout } from '#lib/range-edit/layout.js';
 import { deleteRange } from '../harness/range-delete';
 import { registerChromePluginsForTests } from './chrome-plugins';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 beforeEach(registerChromePluginsForTests);
 

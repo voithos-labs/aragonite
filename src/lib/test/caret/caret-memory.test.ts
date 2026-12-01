@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { registerBlockCommand } from '../../schema/block-commands';
 import { createCaretMemory, type CaretMemory } from '../../caret/caret-memory';
 import { asEditorX } from '../../core/coordinate-spaces';
 import type { AnyCommandId } from '../../schema/command-id';
@@ -182,7 +181,7 @@ describe('noteKey reads the chord as the command it resolves to', () => {
 
 describe('noteKey reads a plugin command by its key', () => {
 	it('a plugin command is classified by its key', () => {
-		const other = registerBlockCommand('paragraph', 'caretTest.other', () => true);
+		const other = 'caret-test/other' as AnyCommandId;
 		const m = arrived();
 		m.noteKey({ key: 'ArrowUp' }, other);
 		expect(snapshot(m)).toEqual({ column: 240, side: null, byKey: true, marks: false });

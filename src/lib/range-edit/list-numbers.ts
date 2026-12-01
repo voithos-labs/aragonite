@@ -21,7 +21,7 @@ export function numberedOn(doc: Doc, from: number, to: number, out: string): str
 		const items = node.children.map((_, i) => layout.block([...list.path, i])!);
 		const kept = items.filter((item) => item.from >= to);
 		// An item the range ends inside that keeps its marker is the first item numbered on.
-		const held = heldLead(source, out, items, from, to);
+		const held = heldLead(doc, out, items, from, to);
 		if ((kept.length === 0 && !held) || kept.length === items.length) continue;
 		const { start, step } = numberingIn(source, items);
 		const above = items.filter((item) => item.from < from).at(-1);
@@ -130,7 +130,7 @@ function numberingIn(source: string, items: (LaidBlock | undefined)[]): OrderedN
 /** The item the range ends inside on its first line, with its marker where it still opens a line
  *  of `out` past the range's start; null where the tail joined a line above. */
 function heldLead(
-	source: string,
+	doc: Doc,
 	out: string,
 	items: LaidBlock[],
 	from: number,
@@ -138,12 +138,14 @@ function heldLead(
 ): { item: LaidBlock; marker: Marker } | null {
 	const item = items.find((laid) => laid.from < to && to < laid.lineAt!(laid.from).to);
 	if (!item) return null;
-	const shift = out.length - source.length;
+	const shift = out.length - doc.source.length;
 	const line = out.lastIndexOf('\n', to + shift - 1) + 1;
-	const digits = line < from ? null : /^[ \t>]*(\d+)[.)]/.exec(out.slice(line, to + shift));
-	if (!digits || Number(digits[1]) !== markerOf(source, item)?.number) return null;
+	if (line < from) return null;
+	const past = doc.host.pastMarkers(out, line);
+	const digits = /^[ \t]*(\d+)[.)]/.exec(out.slice(past, to + shift));
+	if (!digits || Number(digits[1]) !== markerOf(doc.source, item)?.number) return null;
 	// The digits sit in bytes the removal wrote, placed as the source byte `shift` before them.
-	const at = line + digits[0].length - 1 - digits[1].length - shift;
+	const at = past + digits[0].length - 1 - digits[1].length - shift;
 	return { item, marker: { number: Number(digits[1]), from: at, to: at + digits[1].length } };
 }
 

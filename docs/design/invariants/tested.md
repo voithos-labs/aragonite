@@ -6,26 +6,31 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 `test/invariants/`, and the arbitraries they draw random documents from live in
 `test/invariants/arbitraries/`.
 
-| ID    | What stays true                                                              | Codes |
-| ----- | ---------------------------------------------------------------------------- | ----- |
-| G2.1  | Any string parses without throwing and serializes back to itself             | P·N   |
-| G2.2  | The end-of-file edge states round-trip                                       | P·N   |
-| G2.3  | The inline parser holds against its conformance corpus                       | P     |
-| G2.4  | A rendered block's DOM text equals its ambient prefix plus its raw           | P     |
-| G2.5  | The inline tree's offsets partition the block's raw                          | P·N   |
-| G2.6  | Serialization ignores metadata and editor-level fields                       | P     |
-| G2.7  | The range coverage partitions a selection cleanly, and the overlay reads it  | P     |
-| G2.8  | Split and merge round-trip; ids, refs and children stay aligned              | P·N   |
-| G2.9  | A paste emits one `paste` op, over a range across blocks too                 | P     |
-| G2.10 | Every keydown path hands its key to the caret memory's classifier            | P·A   |
-| G2.11 | The inline scan covers every byte with known construct kinds, tiled          | P     |
-| G2.12 | A caret placement ends every editor-owned selection, unless it's an extend   | L     |
-| G2.13 | An edit leaves a tree whose serialization reparses to the same block shape   | P·N   |
-| G2.14 | A format toggle applies exactly where the active-read says it isn't applied  | N     |
-| G2.15 | A container rebuilt right after a parse writes back the bytes it read        | P·N   |
-| G2.16 | A leaf written its own bytes changes nothing, and a keystroke moves one line | P·N   |
-| G2.17 | A commit that throws leaves the document and the undo stacks as they were    | N     |
-| G2.18 | Copy, cut, paste, typing and deleting over a range keep the range-edit laws  | P·N   |
+| ID     | What stays true                                                              | Codes |
+| ------ | ---------------------------------------------------------------------------- | ----- |
+| G2.1   | Any string parses without throwing and serializes back to itself             | P·N   |
+| G2.2   | The end-of-file edge states round-trip                                       | P·N   |
+| G2.3   | The inline parser holds against its conformance corpus                       | P     |
+| G2.4   | A rendered block's DOM text equals its ambient prefix plus its raw           | P     |
+| G2.5   | The inline tree's offsets partition the block's raw                          | P·N   |
+| G2.6   | Serialization ignores metadata and editor-level fields                       | P     |
+| G2.7   | The range coverage partitions a selection cleanly, and the overlay reads it  | P     |
+| G2.8   | Split and merge round-trip; ids, refs and children stay aligned              | P·N   |
+| G2.9   | A paste emits one `paste` op, over a range across blocks too                 | P     |
+| G2.10  | Every keydown path hands its key to the caret memory's classifier            | P·A   |
+| G2.11  | The inline scan covers every byte with known construct kinds, tiled          | P     |
+| G2.12  | A caret placement ends every editor-owned selection, unless it's an extend   | L     |
+| G2.13  | An edit leaves a tree whose serialization reparses to the same block shape   | P·N   |
+| G2.14  | A format toggle applies exactly where the active-read says it isn't applied  | N     |
+| G2.15  | A container rebuilt right after a parse writes back the bytes it read        | P·N   |
+| G2.16  | A leaf written its own bytes changes nothing, and a keystroke moves one line | P·N   |
+| G2.17  | A commit that throws leaves the document and the undo stacks as they were    | N     |
+| G2.18  | Copy, cut, paste, typing and deleting over a range keep the range-edit laws  | P·N   |
+| G2.19  | A keystroke asks the edited block's paint and measures only its marks        | N     |
+| G2.20  | A `use` that fails part way leaves the editor running the list it ran        | N     |
+| G1.250 | Every block of a CRLF document reads at its LF twin's bytes                  | P·N   |
+| G1.264 | A box marker on a paragraph's lazy line is text to the range core            | N     |
+| G1.268 | An after-removal command's `when` is asked before the removal                | N     |
 
 ### The entries
 
@@ -119,3 +124,36 @@ a copy and a cut write the same clipboard, a cut pasted back gives the bytes bac
 what a cut leaves, and so on, ten laws as properties through the editor's event routes, a drop in
 the browser rows. A class that breaks one today is a row of `range-laws/known-failures.ts`
 (its repro must still fail). `range-edit-laws.property.test.ts`, `range-law-cases.test.ts`.
+
+**G2.19 · A keystroke paints one block.** Typing or a byte splice changes only the edited block's
+node and its containers' bytes (rows for a paragraph, a list item and a quote). Each mounted block
+reads its paint through `DecorationEngine.paintOf`, kept while its bytes hold and equal answers as
+the same arrays, so a keystroke asks only the edited block's `paint` (a container goes to
+`paintContainer`) and measures only its marks; a block is first asked once it mounts.
+`e2e/tests/decorations/paint.spec.ts`, `paint-reactivity.svelte.test.ts`, `plugin-paint.svelte.test.ts`.
+
+**G2.20 · A failed `use` changes nothing.** A `use` that fails part way (its list can't install,
+the re-read throws, a plugin throws as it starts) leaves the editor running the list it ran: names,
+definitions, block types, grammar, the undo stacks, each plugin attached once. Every `setup` and
+cleanup finds the names and the document of one list, and `error` hears each throw once the list
+is back, the failure last. A cleanup that throws fails nothing: it is reported and its plugin goes.
+`failed-use-restores.test.ts`.
+
+**G1.250 · A CRLF block reads at its LF twin's bytes.** Every block of a CRLF or mixed-ending
+document reads its bounds, each character's `byteAt`, `offsetAt` back, its pieces and its title
+where its LF twin does, carried past the endings before it (a `\r\n` takes two bytes where a `\n`
+took one). A miss is the byte map clamping a line ending (`container-offsets.ts :: pairLines`).
+`crlf-twin-positions.property.test.ts`, `block-at.svelte.test.ts`.
+
+**G1.264 · A box marker on a lazy line is text.** A marker that can't interrupt a paragraph, on a line
+under that paragraph's text, is the paragraph's lazy text, as the parser reads it, so a removal or
+a paste beside it leaves what it leaves beside plain text. A list item's paragraph takes no such
+line: there the marker opens its box. The rule lives in the range host's marker read
+(`range-edit/host.ts :: pastMarkers`). `lazy-marker-text.svelte.test.ts`.
+
+**G1.268 · A command's `when` is asked before the removal.** An `overRange: 'afterRemoval'`
+command's `when` is asked of the block where text would land, as it stands, before the selection
+goes: by the key's claim, `run`, `can` and a break that came as input (`refusedAtLanding`), and
+inside one block by the dispatch (`runBlockLocalCommand`). An answer given stands after. A refused
+command writes nothing; over a selection across blocks its key then does what it does with no plugin
+binding (`landingAt`, `landingBeneath`). `run-after-removal.svelte.test.ts`.

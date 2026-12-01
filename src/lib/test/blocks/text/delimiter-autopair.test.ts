@@ -1,20 +1,22 @@
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
 	resolveDelimiterAutoPair,
 	resolveEmptyPairBackspace
 } from '#lib/components/blocks/text/delimiter-autopair.js';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
-import { registerMathInline } from '#packages/latex/src/latex-kind.js';
 import type { ContentRange } from '#lib/core/inline/index.js';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import {
+	fixtureGrammar,
+	fixtureReading,
+	useFixturePlugins
+} from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 const whole = (text: string) => ({ start: 0, end: text.length });
 /** `own` is the empty pair the auto-pair wrote at this caret, as its record reports it. */
 const type = (text: string, caret: number, typed: string, own: ContentRange | null = null) =>
 	resolveDelimiterAutoPair(text, whole(text), caret, typed, fixtureReading(), { ownPair: own });
 const backspace = (text: string, caret: number, own: ContentRange | null) =>
-	resolveEmptyPairBackspace(text, caret, own, defaultGrammarView);
+	resolveEmptyPairBackspace(text, caret, own, fixtureGrammar);
 const pairAt = (start: number, end: number): ContentRange => ({ start, end });
 const written = (text: string, caret: number, pair?: ContentRange) =>
 	pair ? { kind: 'write', text, caret, pair } : { kind: 'write', text, caret };
@@ -24,9 +26,15 @@ const stepped = (caret: number, overConstruct: boolean, pair?: ContentRange) =>
 		? { kind: 'step-over', caret, overConstruct, pair }
 		: { kind: 'step-over', caret, overConstruct };
 
+// An editor that doesn't list latex reads `$` as text.
+it('without the math plugin $ is plain text', () => {
+	expect(type('cost ', 5, '$')).toBeNull();
+	expect(type('cost ', 5, '`')).toEqual(written('cost ``', 6, pairAt(5, 7)));
+});
+
 describe('delimiter auto-pair', () => {
 	beforeEach(() => {
-		registerMathInline();
+		useFixturePlugins([latex]);
 	});
 
 	it('a typed backtick lands its paired closer after the caret', () => {
@@ -84,12 +92,6 @@ describe('delimiter auto-pair', () => {
 			})
 		).toBeNull();
 		expect(type('ab', 1, '``')).toBeNull();
-	});
-
-	it('without the math plugin $ is plain text', () => {
-		resetPluginPlatformForTests();
-		expect(type('cost ', 5, '$')).toBeNull();
-		expect(type('cost ', 5, '`')).toEqual(written('cost ``', 6, pairAt(5, 7)));
 	});
 
 	// ── The emphasis family ──────────────────────────────────────────────────

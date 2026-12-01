@@ -12,19 +12,13 @@ import { SOURCE, SOURCE_DIR } from './source-paths';
 /** The rebuilds that name no kind: one node, one node's ancestry, a copied chain. */
 const KIND_FREE = [
 	'rebuildContainerRaw',
-	'rebuildContainerRawIfContainer',
+	'writeContainerRaw',
 	'rebuildAncestryRaw',
 	'rebuildOwnedContainer'
 ];
 
 /** The built-in rebuilders the registration read below must find. */
-const BUILT_IN_REBUILDERS = [
-	'rebuildTableRaw',
-	'rebuildTableRowRaw',
-	'rebuildListRaw',
-	'rebuildListItemRaw',
-	'rebuildBlockquoteRaw'
-];
+const BUILT_IN_REBUILDERS = ['rebuildTableRaw', 'rebuildTableRowRaw', 'rebuildListRaw'];
 
 /** Where the rebuilds themselves live. */
 const HOMES = [SOURCE_DIR.schema, SOURCE.chainRebuild, SOURCE.unshare];
@@ -45,8 +39,16 @@ const PINNED: Record<string, Pin> = {
 		calls: { '.rebuild': 1 },
 		why: 'a Tab’s new sublist and a lifted item that took the blocks after it sit below the commit’s chain, which never rebuilds them, and the blank-line rule reads their bytes before the commit returns'
 	},
+	'src/lib/components/block-makers/container.ts': {
+		calls: { writeContainerRaw: 1 },
+		why: 'writes new data into a scratch clone to read its bytes back, which a draft then writes'
+	},
+	'src/lib/tree-operations/node-primitives.ts': {
+		calls: { writeContainerRaw: 1 },
+		why: 'writes a copy of a container no tree holds, to read the lines its kind writes around an edited body'
+	},
 	'src/lib/tree-operations/list/enter-out.ts': {
-		calls: { rebuildContainerRaw: 1 },
+		calls: { rebuildContainerRaw: 1, rebuildOwnedContainer: 1 },
 		why: 'rebuilds the copy Enter’s exit or lift wrote off to the side for a paste, which no commit holds'
 	},
 	'src/lib/tree-operations/opened-paragraph.ts': {
@@ -62,19 +64,20 @@ const PINNED: Record<string, Pin> = {
 		why: 'rebuilds a clone of the container a byte splice writes into, to find the bytes its closing line takes'
 	},
 	'src/lib/testing/container-conformance.ts': {
-		calls: {
-			rebuildContainerRawIfContainer: 1,
-			'.rebuildRaw': 9
-		},
+		calls: { writeContainerRaw: 10 },
 		why: 'the conformance kit drives rebuilds directly, outside any commit'
 	},
 	'src/lib/testing/kind-conformance.ts': {
-		calls: { '.rebuildRaw': 1 },
+		calls: { writeContainerRaw: 1 },
 		why: 'the kind kit rebuilds a parsed fixture, outside any commit'
 	},
 	'src/lib/testing/conformance-core.ts': {
-		calls: { '.rebuildRaw': 1 },
+		calls: { writeContainerRaw: 1 },
 		why: 'the shared kit check rebuilds a parsed fixture, outside any commit'
+	},
+	'src/lib/testing/container-shape.ts': {
+		calls: { writeContainerRaw: 1 },
+		why: 'writes a sample grown by two children to read the fixture its lines give, outside any commit'
 	},
 	'src/lib/tree-operations/blockquote.ts': {
 		calls: { rebuildContainerRaw: 2 },
@@ -89,15 +92,15 @@ const PINNED: Record<string, Pin> = {
 		why: 'a reparse that backfilled an empty container, a new node below the scope'
 	},
 	'src/lib/tree-operations/list/list-builders.ts': {
-		calls: { rebuildListItemRaw: 3, rebuildListRaw: 1 },
+		calls: { writeContainerRaw: 3, rebuildListRaw: 1 },
 		why: 'builds new items and list halves, nodes no commit has seen, and rewrites a new item whose first line widens its marker or opens below an empty one'
 	},
 	'src/lib/tree-operations/list/ordered-markers.ts': {
-		calls: { rebuildListItemRaw: 2 },
-		why: 'a renumber rewrites items below the scope, keeping each line its new number still reads'
+		calls: { writeContainerRaw: 3 },
+		why: 'a renumber, or the restyle of items a move appended, rewrites items below the scope, keeping each line its new marker still reads'
 	},
 	'src/lib/tree-operations/list/task-paragraph.ts': {
-		calls: { rebuildListItemRaw: 1 },
+		calls: { writeContainerRaw: 1 },
 		why: 'a trial item, read back once and dropped'
 	},
 	'src/lib/tree-operations/list/unwrap-merge.ts': {
@@ -108,6 +111,10 @@ const PINNED: Record<string, Pin> = {
 		calls: { rebuildAncestryRaw: 1 },
 		why: 'the deep Backspace join reads its caret offset off the rebuilt ancestors inside its mutation, before the commit could rebuild them; it goes once the commit places a tracked caret after rebuilding what the mutation owned'
 	},
+	'src/lib/tree-operations/paste/paste-rewrites.ts': {
+		calls: { rebuildAncestryRaw: 1 },
+		why: 'writes the containers around a rewritten block in a copy of the clipboard’s blocks, which the paste reads again from its text'
+	},
 	'src/lib/tree-operations/paste/table-slice.ts': {
 		calls: { rebuildTableRaw: 2 },
 		why: 'builds the two halves of a split table'
@@ -116,9 +123,9 @@ const PINNED: Record<string, Pin> = {
 		calls: { rebuildTableRaw: 1 },
 		why: 'builds the table a rectangular copy writes'
 	},
-	'packages/mermaid/src/mermaid-kind.ts': {
-		calls: { rebuildMermaidRaw: 1 },
-		why: 'the opener builds a new node’s bytes with its own rebuild'
+	'src/lib/invariants/node-shape.ts': {
+		calls: { writeContainerRaw: 1 },
+		why: 'G1.13 writes a trial copy twice to compare the bytes, a node no commit has seen'
 	}
 };
 
@@ -131,7 +138,7 @@ const REASON =
 function rebuildNames(sources: SourceFile[]): string[] {
 	const names = new Set(KIND_FREE);
 	for (const file of sources) {
-		// A factory called in place (`rebuildRaw: createDirectiveRebuild()`) builds a rebuilder; it isn't one.
+		// A factory called in place (`rebuildRaw: makeRebuild()`) builds a rebuilder; it isn't one.
 		for (const m of file.code.matchAll(/\brebuildRaw\s*:\s*([A-Za-z_$][\w$]*)(?![\w$]|\s*[(<])/g))
 			names.add(m[1]);
 	}

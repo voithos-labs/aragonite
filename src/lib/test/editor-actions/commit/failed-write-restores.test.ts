@@ -14,6 +14,15 @@ import type { CstNode } from '#lib/core/nodes.js';
 import type { ContainerScope, MultiScopeTarget } from '#lib/action-contracts.js';
 import type { EditorActionsDeps, UndoController } from '#lib/editor-actions/deps.js';
 import { augmentBuiltin, tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
+import { QUOTE_LINES } from '#lib/core/parsers/blockquote.js';
+import {
+	codecFromShape,
+	WRITES_LINES,
+	type MarkedLines,
+	type ShapeWriter
+} from '#lib/core/strip-lines.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { rebuildStripRaw } from '#lib/schema/strip-rebuild.js';
 import { assignChildIdsDeep } from '#lib/block-id.js';
 import { checkChildSpansLockstep } from '#lib/invariants/structural-descriptor.js';
 import { renumberOrderedList } from '#lib/tree-operations/list/ordered-markers.js';
@@ -32,11 +41,22 @@ const LIST = 1;
 const snapshot = { path: asDocPath([0]), offset: 0 };
 
 const originalListRebuild = tryGetBlockKindDescriptor('list')!.rebuildRaw!;
-const originalQuoteRebuild = tryGetBlockKindDescriptor('blockquote')!.rebuildRaw!;
 afterEach(() => {
 	augmentBuiltin('list', { container: { rebuildRaw: originalListRebuild } });
-	augmentBuiltin('blockquote', { container: { rebuildRaw: originalQuoteRebuild } });
+	augmentBuiltin('blockquote', { container: { lines: QUOTE_LINES } });
 });
+
+/** Makes the quote's writer throw: for every quote, or for the one `only` names alone. */
+function throwOnQuoteRebuild(only?: () => CstNode): void {
+	const lines = codecFromShape(QUOTE_LINES);
+	const write: ShapeWriter = (node, grammar, changed) => {
+		if (!only || node === only()) throw new Error('rebuild blew up');
+		return rebuildStripRaw(node, lines, { grammar, changed });
+	};
+	augmentBuiltin('blockquote', {
+		container: { lines: { ...QUOTE_LINES, [WRITES_LINES]: write } as MarkedLines }
+	});
+}
 
 interface Harness {
 	deps: EditorActionsDeps;
@@ -293,13 +313,7 @@ describe('a keystroke that writes in place and fails', () => {
 		const h = makeContainerHarness(source, container);
 		await ownEveryBlock(h);
 		const expectStanding = standing(h);
-		augmentBuiltin('blockquote', {
-			container: {
-				rebuildRaw: () => {
-					throw new Error('rebuild blew up');
-				}
-			}
-		});
+		throwOnQuoteRebuild();
 
 		await expect(
 			h.bundle.blockEdit.updateBlockContent(index, text, 'authored', 'join-typing', 0)
@@ -317,14 +331,21 @@ describe('a write that changes more than bytes where it stands and fails', () =>
 			name: 'an ordered list renumbered through its own scope',
 			source: ORDERED,
 			commit: overList,
-			write: ([list]) => renumberOrderedList(list.node, 0, { start: 7, step: 1 }, list.sharing)
+			write: ([list]) =>
+				renumberOrderedList(list.node, 0, { start: 7, step: 1 }, list.sharing, defaultGrammarView)
 		},
 		{
 			name: 'an ordered list renumbered through the document scope',
 			source: ORDERED,
 			commit: overDocument,
 			write: ([doc]) =>
-				renumberOrderedList(doc.own([LIST])[0], 0, { start: 7, step: 1 }, doc.sharing)
+				renumberOrderedList(
+					doc.own([LIST])[0],
+					0,
+					{ start: 7, step: 1 },
+					doc.sharing,
+					defaultGrammarView
+				)
 		},
 		{
 			name: 'a table given a column',
@@ -381,15 +402,7 @@ describe('a write that collapses its container into the block below and fails', 
 		deps.doc.children.forEach(assignChildIdsDeep);
 	}
 
-	const throwOnOuterQuote = ({ deps }: Harness) =>
-		augmentBuiltin('blockquote', {
-			container: {
-				rebuildRaw: (node: CstNode) => {
-					if (node === deps.doc.children[0]) throw new Error('rebuild blew up');
-					originalQuoteRebuild(node);
-				}
-			}
-		});
+	const throwOnOuterQuote = ({ deps }: Harness) => throwOnQuoteRebuild(() => deps.doc.children[0]);
 
 	it('a commit that removes the heading, thrown once the collapse is published', async () => {
 		const h = makeContainerHarness(NESTED, [0, 0]);

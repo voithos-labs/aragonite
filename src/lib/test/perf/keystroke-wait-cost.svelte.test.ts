@@ -10,11 +10,8 @@ import type { Document } from '#lib/core/nodes.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
-import {
-	defaultGrammarView,
-	unfinishedReadings,
-	type UnfinishedReading
-} from '#lib/schema/block-openers.js';
+import { unfinishedReadings, type GrammarReading } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { opened } from '#lib/test/exhaustive/edit-driver.js';
 
@@ -40,7 +37,7 @@ function secondKey(doc: Document, index: (doc: Document) => number) {
 	};
 	// The first key owns the list and fills the look; the second is the one a person feels.
 	key();
-	const readings = unfinishedReadings(defaultGrammarView) as UnfinishedReading[];
+	const readings = unfinishedReadings(defaultGrammarView) as GrammarReading[];
 	const saved = readings.map((reading) => reading.notFinal);
 	let asks = 0;
 	readings.forEach((reading, k) => (reading.notFinal = (raw) => (asks++, saved[k](raw))));

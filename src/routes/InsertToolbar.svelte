@@ -34,7 +34,7 @@
 	let hasCaret = $state(false);
 	$effect(() => {
 		if (!editor) return;
-		return editor.getEvents().on('selectionChange', (selection) => (hasCaret = selection !== null));
+		return editor.on('selection', ({ selection }) => (hasCaret = selection !== null));
 	});
 </script>
 

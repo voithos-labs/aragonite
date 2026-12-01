@@ -1,7 +1,7 @@
 /**
  * The descriptor field reference (`docs/design/plugin-contract.md`) and `BlockKindDescriptor` are
- * one set, both directions, since the registration shape freezes at 1.0 (G4.53). Keyed on the
- * field-name column alone, so the prose columns stay free to be rewritten.
+ * one set, both directions (G4.53). Keyed on the field-name column alone, so the prose columns stay
+ * free to be rewritten.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

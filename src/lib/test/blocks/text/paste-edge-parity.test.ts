@@ -5,7 +5,6 @@
 // Miss-analysis: every edge row pasted plain letters, which show their own bytes, so no row pasted
 // a clipboard that shows less on screen than it holds.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -30,7 +29,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(destroyMountedEditors);
 

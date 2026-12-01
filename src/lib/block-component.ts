@@ -9,7 +9,7 @@ import type { DocumentView, NodeView } from './core/node-views';
 import type { EditorRects } from './editor-rects';
 import type { ChildList } from './block-lists/child-list';
 import type { AnyCommandId } from './schema/command-id';
-import type { BlockCommandTarget, CommandRun, KindCommandTarget } from './schema/block-commands';
+import type { CommandRun, KindCommandTarget } from './schema/block-commands';
 
 // ── Sentinels ──────────────────────────────────────────────────────────────
 
@@ -118,8 +118,15 @@ interface AmbientRangeBase {
 	/** The block's drag handle centres on this span's box rather than on its text line. */
 	dragAnchor?: boolean;
 	/** The click lands on the range's own span, before the leaf's caret handling; a handler
-	 *  that follows on `EditorContext.isActivationClick(e)` stops propagation to keep the gesture. */
+	 *  that follows the link stops propagation to keep the gesture. */
 	onClick: (e: MouseEvent) => void;
+}
+
+/** What a container calls its title row (child 0) and a class for its text, for a row kind several
+ *  container types share. */
+export interface TitleRowLook {
+	readonly label: string;
+	readonly className?: string;
 }
 
 export type AmbientPrefix =
@@ -149,6 +156,8 @@ export interface BlockComponentProps {
 	myPath: number[];
 	/** Container-contributed read-only prefix rendered before the block's own raw (a footnote's `[^label]: `). */
 	ambientPrefix: AmbientPrefix;
+	/** The look its container gives it as its title row. */
+	titleRow?: TitleRowLook;
 	/** The root document, readonly by type; changing it is the commit path's business. */
 	document?: DocumentView;
 	/** The owning instance's `EditorRects`: measure, scroll into view, or scroll to a path.
@@ -160,8 +169,8 @@ export interface BlockComponentProps {
 
 /** What a block answers a paste with: the raw range of its own bytes the paste replaces, a caret
  *  where `start === end`. A block showing a source the document doesn't hold yet takes the text
- *  through `draft` instead, and the document changes when that source is written. `spend` and
- *  `finish` are the editor's own leaf's; a hand-built block leaves them out. */
+ *  through `draft` instead, and the document changes when that source is written. Only the
+ *  editor's own text blocks answer one. */
 export interface PreparedPaste {
 	start: number;
 	end: number;
@@ -291,10 +300,6 @@ export interface BlockComponent {
 	/** What a chord this container's kind binds runs against when it's pressed in the block at
 	 *  `from`, inside it or in this block's own controls; null or absent, it takes none from there. */
 	containerChordTarget?(from: readonly number[]): KindCommandTarget | null;
-	/** What a plugin's block command runs against at this block, for a command the editor runs
-	 *  here itself (a key over a selection, after the selection's removal). Its `replaceRaw`
-	 *  rewrites the block's bytes in the block's own list. */
-	getCommandContext?(): BlockCommandTarget;
 	/**
 	 * Whether the command's toggle reads on at this block's own caret or selection: the read
 	 * a toolbar paints a pressed state from. Absent, or an id with no toggle state, reads
@@ -409,7 +414,6 @@ export type EditableLeafBlockApi = BlockComponent &
 			| 'measurePartialRects'
 			| 'caretBounds'
 			| 'afterSourceCommit'
-			| 'getCommandContext'
 		>
 	>;
 
@@ -425,14 +429,14 @@ export type BlockComponentExports =
 	| { readonly blockApi: EditableLeafBlockApi }
 	| { readonly containerApi: ContainerBlockComponent };
 
-/** What a component BlockHost renders publishes: a block component's exports, or a DOM view
- *  host's `viewRef`, whose ref arrives once the view has mounted. */
+/** What a component BlockHost renders publishes: a block component's exports, or a draw host's
+ *  `viewRef`, whose ref arrives once the drawing has mounted. */
 export type HostedBlockExports =
 	BlockComponentExports | { readonly viewRef: () => BlockComponent | undefined };
 
 /**
  * The `BlockComponent` behind a published instance: the one place that knows a factory's object
- * sits under `blockApi` or `containerApi`, and a DOM view's behind `viewRef`. Returns the object it
+ * sits under `blockApi` or `containerApi`, and a drawing's behind `viewRef`. Returns the object it
  * was handed, never a wrapper, because `publishRefSlot` compares identity.
  */
 export function resolveBlockSurface(

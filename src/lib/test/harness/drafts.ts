@@ -5,17 +5,19 @@ import {
 	createDocumentStamps,
 	type DocumentStamps
 } from '#lib/editor-actions/commit/document-stamp.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { DocumentView } from '#lib/core/node-views.js';
+import { fixtureGrammar, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import type { TopHarness } from './editor-actions';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
+import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 export function idleDraftRegistry(
 	stamps: DocumentStamps = createDocumentStamps(),
 	doc: () => DocumentView = () => parse('\n')
 ) {
 	return createDraftRegistry({
+		asking: createPluginAsking(),
 		stamps,
 		starts: { writing: () => false, vouch: () => true },
 		events: { emit() {} },
@@ -23,6 +25,8 @@ export function idleDraftRegistry(
 		measured: () => measured(doc()),
 		source: () => serialize(doc()),
 		isReading: () => false,
+		isOn: () => true,
+		grammar: fixtureGrammar,
 		writes: () => ({
 			commitSource: async () => false,
 			undoStep: async (_seed, run) => void (await run()),
@@ -33,6 +37,7 @@ export function idleDraftRegistry(
 
 export function draftRegistryOver(h: TopHarness) {
 	return createDraftRegistry({
+		asking: createPluginAsking(),
 		stamps: createDocumentStamps(),
 		starts: h.deps.starts,
 		events: h.events,
@@ -40,6 +45,8 @@ export function draftRegistryOver(h: TopHarness) {
 		measured: () => h.deps.bytes.measured(),
 		source: () => h.deps.bytes.source(),
 		isReading: () => false,
+		isOn: () => true,
+		grammar: fixtureGrammar,
 		writes: () => ({
 			commitSource: h.controller.commitSource,
 			undoStep: (seed, run) => h.controller.undoStep(seed, run),

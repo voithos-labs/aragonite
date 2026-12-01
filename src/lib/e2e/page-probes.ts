@@ -64,6 +64,20 @@ export async function freezeInPageClock(page: Page): Promise<void> {
 /** Advance a frozen clock by this to elapse the occurrence plugin's typing pause, with a margin. */
 export const PAST_OCCURRENCE_PAUSE_MS = TYPING_PAUSE_MS + 50;
 
+/** Lists a paint through the bridge that counts each time a block asks for it, and returns how
+ *  many asks it has seen so far. */
+export async function watchPaintAsks(page: Page): Promise<() => Promise<number>> {
+	await page.evaluate(() => {
+		const host = window as unknown as { __asks: number; __test: any };
+		host.__asks = 0;
+		host.__test.docPaint.add({
+			name: 'ask-probe',
+			provide: () => (host.__asks++, [])
+		});
+	});
+	return () => page.evaluate(() => (window as unknown as { __asks: number }).__asks);
+}
+
 // Whether the top-level block at `index` has a mounted host: false once windowing unmounts it.
 export function topLevelHostPresent(page: Page, index: number): Promise<boolean> {
 	return page.evaluate(

@@ -9,7 +9,6 @@ import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { pointAtByte } from '#lib/selection/range-bytes.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -27,7 +26,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -43,11 +41,15 @@ async function pasted(marked: string, mode: PresentationMode, clip: string) {
 	expect(await placeRange(editor, { anchor: point, focus: point })).toBe(true);
 	await pasteGesture(editor, { 'text/plain': clip }, 'key');
 	const left = editor.source();
-	expect(blocksOf(parse(left).children)).toEqual(blocksIn(editor));
+	expect(blocksOf(parse(left, { grammar: editor.instance.__test.getGrammar() }).children)).toEqual(
+		blocksIn(editor)
+	);
 	await pressHardwareKey(document.activeElement as HTMLElement, { key: 'Z' });
 	await editor.settle();
 	const typed = editor.source();
-	expect(blocksOf(parse(typed).children)).toEqual(blocksIn(editor));
+	expect(blocksOf(parse(typed, { grammar: editor.instance.__test.getGrammar() }).children)).toEqual(
+		blocksIn(editor)
+	);
 	expect(takeDevWarns().map((w) => w.tag)).toEqual([]);
 	await destroyMountedEditors();
 	return [left, typed];

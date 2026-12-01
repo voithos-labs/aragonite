@@ -14,7 +14,7 @@ import type { CaretWriter } from '../../browser/caret-writer';
 import type { SelectionPoint } from '../primitives';
 import type { CaretLanding } from '../caret-landing';
 import type { CommitController } from '../../action-contracts';
-import type { CommandDispatchContext } from '../../schema/block-commands';
+import type { CommandDispatchContext, CrossBlockCommandRouter } from '../../schema/block-commands';
 import type { EditorEvents } from '../../editor-events';
 import type { Reading } from '../../schema/reading';
 import type { DocumentBytes } from '../range-bytes';
@@ -22,18 +22,19 @@ import type { PluginActivation } from '../../schema/plugin-activation';
 import type { PasteCommitCoordinator } from '../../tree-operations/paste/paste-deps';
 import type { KindCue } from '../../components/kind-cue.svelte';
 import { isReadingMode } from '../../presentation-mode';
-import { replaceRange, type RangeInsertion } from './range-replace';
-import type { Clip } from './range-paste';
+import {
+	holdRange,
+	pasteOverHeld,
+	replaceRange,
+	type HeldRange,
+	type RangeInsertion
+} from './range-replace';
+import type { RewrittenClip } from '../../tree-operations/paste/paste-rewrites';
 import { aimsAtSpan, heldInputOf, type HeldInput } from '../held-input';
 import type { DeleteDirection } from '../../browser/input';
 import { readDomPoint } from '../native-bridge';
 import { comparePaths } from '../path-math';
-import {
-	bindsHeading,
-	createCrossBlockKeydown,
-	headingOver,
-	type CompositionClaim
-} from './keydown';
+import { breakAsKey, createCrossBlockKeydown, runPlace, type CompositionClaim } from './keydown';
 import { createCrossBlockPointer, type PaddingPress } from './pointer';
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -98,8 +99,13 @@ export interface CrossBlockHandlers {
 	/** Returns true if the event was fully handled (caller should return). */
 	handleKeyDown(e: KeyboardEvent): Promise<boolean>;
 	handlePointerDown(e: PointerEvent, press?: PointerPressOptions): boolean;
-	/** Pastes `clip` over the range the editor holds; false where it holds none or nothing landed. */
-	pasteOverRange(clip: Clip): Promise<boolean>;
+	/** The range the editor holds now, for a paste that lands over it later; null with none. */
+	holdRange(): HeldRange | null;
+	/** Pastes `clip` over `held`; false once the text under it changed, or where nothing landed. */
+	pasteOverRange(clip: RewrittenClip, held: HeldRange): Promise<boolean>;
+	/** `run(id)` of an after-removal command over the range: removed first, then `id` runs where text
+	 *  would land, as its key does; false, nothing written, where the block there doesn't run it. */
+	afterRemoval: Pick<CrossBlockCommandRouter, 'canRun' | 'run'>;
 	/** Whether `handleBeforeInput` takes `e`, known before it runs; an input aimed past the range
 	 *  ends the range here and is the block's. Not an IME's, undo, redo, a paste, drop or cut. */
 	claimsBeforeInput(e: InputEvent): boolean;
@@ -137,8 +143,17 @@ export function createCrossBlockHandlers(ctx: CrossBlockDispatchContext): CrossB
 		handleCompositionStart: keydown.handleCompositionStart,
 		handleCompositionEnd: keydown.handleCompositionEnd,
 		handlePointerDown: pointer.handlePointerDown,
-		pasteOverRange: async (clip) =>
-			(await replaceRange(ctx, { kind: 'paste', clip })) === 'written',
+		holdRange: () => holdRange(ctx),
+		pasteOverRange: async (clip, held) => (await pasteOverHeld(ctx, held, clip)) === 'written',
+		afterRemoval: {
+			canRun: (id) => runPlace(id, ctx) !== null,
+			run(id, arg) {
+				const at = runPlace(id, ctx);
+				if (!at) return false;
+				void replaceRange(ctx, { kind: 'command', run: { id, arg }, place: at.place });
+				return true;
+			}
+		},
 		claimsBeforeInput: (e) => rangeInput(e) !== null,
 		handleBeforeInput: async (e) => {
 			const input = rangeInput(e);
@@ -147,9 +162,8 @@ export function createCrossBlockHandlers(ctx: CrossBlockDispatchContext): CrossB
 			const insertion = insertionOf(input);
 			// Refused here, quietly: the range replace's own refusal warns, for a key let through.
 			if (!insertion || isReadingMode(ctx.reading.mode)) return true;
-			// A break input stands for its key, which a host may bind to a heading level.
-			if (insertion.kind === 'break' && bindsHeading(insertion.chord, ctx))
-				await headingOver(ctx, insertion.chord);
+			// A break input stands for its key, and goes the way that key goes.
+			if (input.kind === 'break') await breakAsKey(ctx, input.paragraph);
 			else await replaceRange(ctx, insertion);
 			return true;
 		},

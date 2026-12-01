@@ -9,7 +9,6 @@ import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { pointAtByte } from '#lib/selection/range-bytes.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -26,7 +25,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -52,7 +50,7 @@ async function pasted(marked: string, mode: PresentationMode, clip: string, ente
 	for (let i = 0; i < enters; i++) await key('Enter');
 	const after = {
 		source: editor.source(),
-		caret: JSON.stringify(editor.instance.getSelection()?.focus)
+		caret: JSON.stringify(editor.instance.__test.getPathSelection()?.focus)
 	};
 	await key('Z');
 	const typed = editor.source();

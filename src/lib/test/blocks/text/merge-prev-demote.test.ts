@@ -11,7 +11,6 @@ import { definitionsOf } from '#lib/core/inline/scan/definitions.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { DIRECTIVE_LEAF, registerDirectiveKinds } from '#lib/core/directive/kinds.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
-import { declaredPluginKind } from '#lib/schema/plugin-kind.js';
 import { makeStubBlockEdit } from '../../harness/editor-actions';
 import { editorMountContext } from '../../harness/mount-context';
 import { fixtureReading } from '../../harness/fixture-grammar';
@@ -151,7 +150,7 @@ describe('Backspace at content start in live mode', () => {
 	// declarations, since the leaf's opener needs the plugin grammar a bare mount does not set up.
 	it('leaves a declared-content kind with no demote to the cascade', () => {
 		registerDirectiveKinds(testDirectiveViews());
-		const leaf = getBlockKindDescriptor(declaredPluginKind(DIRECTIVE_LEAF));
+		const leaf = getBlockKindDescriptor(DIRECTIVE_LEAF);
 		expect(leaf.getContentRange).toBeDefined();
 		expect(leaf.contentStartBackspace).toBeUndefined();
 		expect(leaf.mergeRole).toBe('not-mergeable');

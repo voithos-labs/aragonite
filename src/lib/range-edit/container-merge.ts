@@ -4,7 +4,6 @@
  */
 
 import { isBlankText } from '../core/lines';
-import { pastMarkers } from './apart';
 import type { LaidBlock } from './layout';
 import {
 	containersHolding,
@@ -42,7 +41,7 @@ export function takerOf(doc: Doc, at: number, pasted: Doc, first: LaidBlock): La
 		c !== around.at(-1) ||
 		c.lineAt!(at).from === c.lineAt!(c.from).from ||
 		!isBlankText(
-			lineRest(doc.source, pastMarkers(doc.source, at - lineHead(doc.source, at).length))
+			lineRest(doc.source, doc.host.pastMarkers(doc.source, at - lineHead(doc.source, at).length))
 		);
 	// Each level merges by its own type's rule; an item is its list's, so it goes where the list went.
 	const merges = (c: LaidBlock, i: number) =>

@@ -11,7 +11,7 @@
 import type { CommitSnapshotArg, UndoGrouping } from '../../action-contracts';
 import type { TextEdit } from '../../caret/next-insertion';
 import { docPathFrom } from '../../core/coordinate-spaces';
-import { ownTrailingLineEnding, trimTrailingLineEnding } from '../../core/lines';
+import { isBlankText, ownTrailingLineEnding, trimTrailingLineEnding } from '../../core/lines';
 import type { DocumentView } from '../../core/node-views';
 import type { AnyBlockKind } from '../../core/nodes';
 import type { DocumentGetter } from '../../editor-keys';
@@ -32,7 +32,11 @@ import type { Reading } from '../../schema/reading';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import { getPasteSurface, type ClipPasteInput } from '../../tree-operations/paste-surfaces';
 import { splicedBytes } from '../../tree-operations/spliced-openers';
-import { applyPasteTransforms } from '../../tree-operations/paste/paste-transforms';
+import {
+	rewrittenPaste,
+	type PastedClip,
+	type RewrittenClip
+} from '../../tree-operations/paste/paste-rewrites';
 import type { PasteCommitCoordinator } from '../../tree-operations/paste/paste-deps';
 import type { CaretLanding } from '../caret-landing';
 import {
@@ -53,19 +57,11 @@ import { commitBytes, modeOf, type CommitContext } from './range-removal';
 export type PasteContext = CommitContext & {
 	getDoc: DocumentGetter;
 	selection: Pick<SelectionState, 'collapse'>;
-	/** The plugins this editor activated, whose paste transforms run where a paste lands as blocks. */
+	/** The plugins this editor activated, whose paste rewrites run where a paste lands as blocks. */
 	activePlugins: PluginActivation;
 	pasteCoordinator: PasteCommitCoordinator;
 	caretLanding: Pick<CaretLanding, 'restore'>;
 };
-
-/** What a paste brings: LF text, whether it goes in as plain text, and the editor's own entry
- *  where the clipboard carried one. */
-export interface Clip {
-	text: string;
-	plain: boolean;
-	own?: string;
-}
 
 /** The step of the block text lands in (`BlockComponent.holdInsertion`): its hidden edge and what
  *  the caret memory holds for it, spent on the block's text as a typed letter's write spends them. */
@@ -83,7 +79,7 @@ export interface BlockSpan {
 export async function pasteInBlock(
 	ctx: PasteContext,
 	span: BlockSpan,
-	clip: Clip,
+	clip: RewrittenClip,
 	undo: CommitSnapshotArg,
 	spend: SpendInsertion | null
 ): Promise<boolean> {
@@ -95,9 +91,9 @@ export async function pasteInBlock(
 }
 
 /** `clip` as the kind of the text block at `path` takes text in. */
-function takenBy(ctx: PasteContext, path: readonly number[], clip: Clip): Clip {
+function takenBy(ctx: PasteContext, path: readonly number[], clip: RewrittenClip): RewrittenClip {
 	const node = blockNodeAt(ctx.getDoc(), path);
-	const text = node && getPasteSurface(node.kind, ctx.activePlugins)?.pastedText?.(clip.text);
+	const text = node && getPasteSurface(node.kind)?.pastedText?.(clip.text);
 	return text === undefined || text === null ? clip : { ...clip, text };
 }
 
@@ -106,12 +102,12 @@ function takenBy(ctx: PasteContext, path: readonly number[], clip: Clip): Clip {
 export async function answeredAhead(
 	ctx: PasteContext,
 	path: readonly number[],
-	clip: Clip,
+	clip: RewrittenClip,
 	cells: ClipPasteInput['cells']
 ): Promise<boolean> {
 	const doc = ctx.getDoc();
 	const node = clip.text ? blockNodeAt(doc, path) : null;
-	const answer = node && getPasteSurface(node.kind, ctx.activePlugins)?.onClipPaste;
+	const answer = node && getPasteSurface(node.kind)?.onClipPaste;
 	if (!answer) return false;
 	return answer({
 		doc,
@@ -124,12 +120,23 @@ export async function answeredAhead(
 	});
 }
 
+/** `clip`'s text as the plugins' paste rewrites leave it, `read` the clipboard read as blocks:
+ *  the one call of every route that lands a paste as blocks outside the core's own answer. */
+export function rewrittenClip(
+	reading: Reading,
+	plugins: PluginActivation,
+	clip: PastedClip,
+	read: () => DocumentView
+): string {
+	return rewrittenPaste(clip, read, plugins, reading.grammar, rangeHost(reading).parts);
+}
+
 /** Pastes `clip` at the place `aim` finds in one commit, whose undo puts the caret back at `undo`;
  *  `spend` is the step of the block it lands in. False where it changed nothing or was refused. */
 export async function pasteThroughCore(
 	ctx: PasteContext,
 	aim: PasteAim,
-	clip: Clip,
+	clip: RewrittenClip,
 	undo: CommitSnapshotArg,
 	spend: SpendInsertion | null
 ): Promise<boolean> {
@@ -137,6 +144,8 @@ export async function pasteThroughCore(
 	if (!read) return false;
 	const { place } = read;
 	const answer = pasteAnswer(ctx, read, place, clip, spend);
+	// A paste its rewrites empty is a paste of nothing, which removes nothing, as in a cell.
+	if (!answer) return false;
 	if (answer.source === read.source) {
 		// A range pasted over with its own bytes is written nowhere, and still ends where they end.
 		if (place.range.from !== place.range.to) await endRangeAt(ctx, answer.caret.at);
@@ -182,20 +191,31 @@ export async function dropThroughCore(
 	return landAnswer(ctx, read.source, answer, seed, copy ? 'copy' : 'move');
 }
 
-/** The core's answer for `clip` pasted at `place` in `doc`. */
+/** The core's answer for `clip` pasted at `place` in `doc`; null where its rewrites leave none of
+ *  the clipboard. */
 function pasteAnswer(
 	ctx: PasteContext,
 	doc: CurrentDocument,
 	place: PastePlace,
-	clip: Clip,
+	clip: RewrittenClip,
 	spend: SpendInsertion | null
-): RangeEditResult {
-	const host = textHost(ctx.reading, doc, spend, (text) =>
-		applyPasteTransforms(text, ctx.activePlugins)
-	);
+): RangeEditResult | null {
+	let emptied = false;
+	const host: PasteHost = textHost(ctx.reading, doc, spend, (text, blocks) => {
+		const out = rewrittenPaste(
+			{ ...clip, text },
+			() => blocks,
+			ctx.activePlugins,
+			ctx.reading.grammar,
+			host.parts
+		);
+		emptied = isBlankText(out) && !isBlankText(text);
+		return out;
+	});
 	const { range, ...held } = puttingBack(place, clip, doc.source);
 	const gesture = { paste: clip.text, plain: clip.plain, own: clip.own, ...held };
-	return editRange(doc.source, range, gesture, modeOf(ctx), host);
+	const answer = editRange(doc.source, range, gesture, modeOf(ctx), host);
+	return emptied ? null : answer;
 }
 
 /** The core's answer over a range, the read it was answered on and the host that read it. */
@@ -304,7 +324,7 @@ async function landAnswer(
 
 /** `place`, or the last cut's own caret where the clipboard carries the entry that cut wrote, which
  *  fits only there; a plain paste declines the entry, so it goes where the caret is. */
-function puttingBack(place: PastePlace, clip: Clip, source: string): PastePlace {
+function puttingBack(place: PastePlace, clip: PastedClip, source: string): PastePlace {
 	const { back, ...rest } = place;
 	if (!back || clip.plain || clip.own === undefined) return rest;
 	if (!restored(source, back.at, back.at, clip.own)) return rest;

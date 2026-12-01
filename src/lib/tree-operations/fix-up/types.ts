@@ -4,7 +4,7 @@ import type { CstNode, Document } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import type { LineEnding } from '../../core/lines';
 import type { ContainerBodyWrap } from '../../core/parser';
-import type { ClosedReading, UnfinishedReading } from '../../schema/block-openers';
+import type { ClosedInGrammar, GrammarReading } from '../../schema/block-openers';
 
 /** One list of sibling blocks: the document's top level, or a container's body. */
 export interface SiblingList {
@@ -91,12 +91,12 @@ export interface Host {
 	readInSlot(owner: NodeView | undefined, index: number, text: string): Document;
 	/** Whether a table right above a block with these bytes takes its first line as a row. */
 	continuesTableAbove(raw: string): boolean;
-	readingsThatMayChange(): readonly UnfinishedReading[];
+	readingsThatMayChange(): readonly GrammarReading[];
 	/** The readings a line below closes under which `block` waits (`schema/block-openers.ts`). */
 	closedWaitsOf(
 		block: Pick<CstNode, 'raw' | 'kind'>,
-		readings: readonly UnfinishedReading[]
-	): readonly ClosedReading[];
+		readings: readonly GrammarReading[]
+	): readonly ClosedInGrammar[];
 	/** The topmost of the `count` blocks above that a line of `written` closes, or -1
 	 *  (`schema/block-openers.ts :: waitingAboveClosedBy`). */
 	waitingAboveClosedBy(

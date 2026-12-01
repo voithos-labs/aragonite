@@ -9,15 +9,14 @@ import fc from 'fast-check';
 import { makeRng, type Rng } from '#lib/e2e/simulation/rng.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import type { EdgeAffinity } from '#lib/caret/edge-affinity.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { getContentRange } from '#lib/core/inline/index.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import { describeShapeDivergence } from '#lib/core/shape-divergence.js';
 import { initDocument } from '#lib/components/editor-root/document-swap.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { resolveDelimiterAutoPair } from '#lib/components/blocks/text/delimiter-autopair.js';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { fixtureReading, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import {
 	isSubsequence,
 	keepsEveryByte,

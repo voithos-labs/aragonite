@@ -8,13 +8,19 @@
 import type { CstNode, Document } from '../../core/nodes';
 import { ownTrailingLineEnding } from '../../core/lines';
 import type { CrossBlockDispatchContext } from './dispatch';
-import { charOffsetOf, deleteSnapshot, type SelectionPoint } from '../primitives';
+import { deleteSnapshot, type SelectionPoint } from '../primitives';
 import { comparePaths } from '../path-math';
-import { coverRange, rangeCoverage, type RangeCoverage } from '../range-coverage';
+import {
+	coverRange,
+	forEachCoveredLeaf,
+	rangeCoverage,
+	type RangeCoverage
+} from '../range-coverage';
 import { blockNodeAt, isBlockNode, nodeAt } from '../../tree-operations/node-primitives';
 import { containerScopeState } from '../../tree-operations/paste/parent-scope';
 import { nestListItem, liftNestedItem } from '../../tree-operations/list/item-moves';
 import { commandForKey } from '../../schema/commands';
+import type { ChordKeys } from '../../schema/keybindings';
 import type { CommandDispatchContext } from '../../schema/block-commands';
 import {
 	rangeIndentForm,
@@ -38,7 +44,7 @@ export type RangeIndentContext = Pick<
 
 // ── Public API ─────────────────────────────────────────────────────────────
 
-export async function indentRange(ctx: RangeIndentContext, e: KeyboardEvent): Promise<void> {
+export async function indentRange(ctx: RangeIndentContext, e: ChordKeys): Promise<void> {
 	const { anchor, focus, start } = ctx.selection;
 	if (!ctx.selection.ownsRange || !anchor || !focus || !start) return;
 	if (!ctx.controller.admitsGesture('rangeIndent')) return;
@@ -78,14 +84,14 @@ export type IndentFormOf = (node: CstNode) => RangeIndentForm | null;
 
 /** {@link IndentFormOf} for one keypress, read once per kind. */
 export function indentFormsFor(
-	e: KeyboardEvent,
+	e: ChordKeys,
 	commands: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>
 ): IndentFormOf {
 	const byKind = new Map<string, RangeIndentForm | null>();
 	return (node) => {
 		if (!byKind.has(node.kind)) {
 			const command = commandForKey(e, node.kind, commands);
-			byKind.set(node.kind, rangeIndentForm(node.kind, command, commands.activation));
+			byKind.set(node.kind, rangeIndentForm(node.kind, command));
 		}
 		return byKind.get(node.kind) ?? null;
 	};
@@ -160,39 +166,6 @@ export function coversIndentBinding(
 /** Whether the key indents the leaf at `path` or the item holding it. */
 export function bindsIndentAt(doc: Document, path: number[], formOf: IndentFormOf): boolean {
 	return indentTargetAt(doc, path, formOf) !== null;
-}
-
-/** Each leaf the range covers with the text offsets it covers, until `visit` answers true. A grid
- *  holds nothing to indent, so it visits none. */
-function forEachCoveredLeaf(
-	doc: Document,
-	coverage: RangeCoverage,
-	visit: (path: number[], from: number, to: number) => boolean
-): void {
-	if (coverage.grid) return;
-	const { start, end } = coverage.range;
-	if (coverage.startEdge && visit(start.path, textOffset(start), Infinity)) return;
-	for (const root of coverage.wholeRoots) {
-		for (const leaf of leavesUnder(doc, root)) if (visit(leaf, 0, Infinity)) return;
-	}
-	// An end at its block's first byte holds none of that block.
-	const endAt = textOffset(end);
-	if (coverage.endEdge && endAt !== 0) visit(end.path, 0, endAt);
-}
-
-/** A cell endpoint names no text offset, and no cell holds a line to shift. */
-const textOffset = (point: SelectionPoint): number =>
-	point.cellCoordinate ? Infinity : charOffsetOf(point, 'range-indent');
-
-function leavesUnder(doc: Document, root: readonly number[]): number[][] {
-	const leaves: number[][] = [];
-	const walk = (node: CstNode, path: number[]) => {
-		if (!node.children?.length) return void leaves.push(path);
-		node.children.forEach((child, i) => walk(child, [...path, i]));
-	};
-	const node = blockNodeAt(doc, [...root]);
-	if (node) walk(node, [...root]);
-	return leaves;
 }
 
 // ── The writes ─────────────────────────────────────────────────────────────
@@ -296,7 +269,12 @@ function nestItem(ctx: RangeIndentContext, itemPath: number[]): Promise<boolean>
 		state: containerScopeState(ctx.pasteCoordinator, list),
 		path: listPath
 	};
-	return nestListItem(ctx.pasteCoordinator, target, itemPath[itemPath.length - 1]);
+	return nestListItem(
+		ctx.pasteCoordinator,
+		ctx.reading.grammar,
+		target,
+		itemPath[itemPath.length - 1]
+	);
 }
 
 /** Lifts the item out of the sublist its parent item holds; a list with no item above it, or one
@@ -315,6 +293,7 @@ function liftItem(ctx: RangeIndentContext, itemPath: number[]): Promise<boolean>
 	};
 	return liftNestedItem(
 		ctx.pasteCoordinator,
+		ctx.reading.grammar,
 		target,
 		nestedPath[nestedPath.length - 2],
 		nested,

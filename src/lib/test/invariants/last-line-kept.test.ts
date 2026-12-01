@@ -2,12 +2,14 @@
 // documents they leave.
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { Document } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { checkLastLineKept, lastLineOf, type LastLine } from '#lib/invariants/open-tail.js';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import {
+	fixtureGrammar,
+	parseFixture as parse,
+	useFixturePlugins
+} from '#lib/test/harness/fixture-grammar.js';
 import { rebuildContainerRaw } from '#lib/schema/container-raw.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
-import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 
 /** `bytes` parsed, then the block at `path` stripped of its line ending, as a glue bug leaves it. */
 function glued(bytes: string, path: number[]): Document {
@@ -83,7 +85,7 @@ describe('G1.41 checkLastLineKept', () => {
 // Miss-analysis: the walk read line children only in strips and grids, so the body line above an
 // opaque container's own closing line went unchecked, and the rebuild glued the closer onto it.
 describe('G1.41 over a container with its own closing line', () => {
-	beforeEach(() => activateDirectiveGrammar(testDirectiveViews()));
+	beforeEach(() => useFixturePlugins([directives]));
 
 	it('fails a body line glued onto a directive’s closing `:::`', () => {
 		const doc = glued('intro\n\n:::note\nbody\n:::\n', [1, 1]);
@@ -92,7 +94,7 @@ describe('G1.41 over a container with its own closing line', () => {
 
 	it('fails the directive the rebuild then writes, whose closer lost its line', () => {
 		const doc = glued('intro\n\n:::note\nbody\n:::\n', [1, 1]);
-		rebuildContainerRaw(doc.children[1], defaultGrammarView);
+		rebuildContainerRaw(doc.children[1], fixtureGrammar);
 		expect(doc.children[1].raw).toBe(':::note\nbody:::\n');
 		expect(checkLastLineKept(doc, 'closed')?.message).toMatch(/directiveContainer > paragraph/);
 	});

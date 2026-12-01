@@ -4,8 +4,7 @@
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Document } from '#lib/core/nodes.js';
-import type { EditorContext } from '#lib/schema/plugin-install.js';
-import { definePlugin } from '#lib/schema/plugin-install.js';
+import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -42,7 +41,7 @@ async function typeAt(editor: MountedEditor<Surface>, path: number[], text: stri
 }
 
 async function undo(editor: MountedEditor<Surface>) {
-	editor.instance.runCommand('history.undo');
+	editor.instance.run('history.undo');
 	await editor.settle();
 	return editor.source();
 }
@@ -51,10 +50,12 @@ const CARD = '[card]';
 
 describe('a draft', () => {
 	it('writes two far-apart ranges as one undo step, the block between left alone', async () => {
-		let context: EditorContext | null = null;
-		const writer = definePlugin({
+		let context: Editor | null = null;
+		const writer = definePluginUnit({
 			name: 'unit-draft-writer',
-			setup: (ctx) => ctx.onEditor((editor) => void (context = editor))
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({ setup: (given) => void (context = given) })
 		});
 		const editor = mountEditor<Surface>({ source: 'one\n\ntwo\n\nthree\n', plugins: [writer] });
 		await editor.settle();
@@ -69,6 +70,29 @@ describe('a draft', () => {
 		expect(editor.instance.__test.getDocument().children[1]).toBe(between);
 		expect(editor.instance.__test.getUndoStack().undo).toHaveLength(1);
 		expect(await undo(editor)).toBe('one\n\ntwo\n\nthree\n');
+	});
+
+	// Miss-analysis: the one plugin row wrote through an old `setup` plugin, at one nesting level, and
+	// the published checks drive no operation over two levels, so a plugin value's one step was unheld.
+	it("writes a plugin value's draft inside a quote and below it as one undo step", async () => {
+		let editor: Editor | null = null;
+		const writer = definePluginUnit({
+			name: 'unit-value-writer',
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({ setup: (given) => void (editor = given) })
+		});
+		const mounted = mountEditor<Surface>({ source: '> one\n\ntwo\n', plugins: [writer] });
+		await mounted.settle();
+
+		const draft = editor!.edit().replace({ from: 2, to: 5 }, 'ONE');
+		const result = await draft.replace({ from: 7, to: 10 }, 'TWO').commit();
+		await mounted.settle();
+
+		expect(result).toEqual({ ok: true });
+		expect(mounted.source()).toBe('> ONE\n\nTWO\n');
+		expect(mounted.instance.__test.getUndoStack().undo).toHaveLength(1);
+		expect(await undo(mounted)).toBe('> one\n\ntwo\n');
 	});
 
 	it('lands past typing elsewhere in its paragraph, before its range and after it', async () => {
@@ -151,14 +175,14 @@ describe('a draft', () => {
 	it('leaves the author caret where it was when it writes elsewhere', async () => {
 		const editor = await mounted('one\n\ntwo\n');
 		placeCaret(surfaceAt(editor, [1]), 2);
-		const before = editor.instance.getSelection();
+		const before = editor.instance.__test.getPathSelection();
 
 		expect(await editor.instance.edit().replace({ from: 0, to: 3 }, 'ONE!').commit()).toEqual({
 			ok: true
 		});
 		await editor.settle();
 
-		expect(editor.instance.getSelection()).toEqual(before);
+		expect(editor.instance.__test.getPathSelection()).toEqual(before);
 	});
 });
 
@@ -188,7 +212,7 @@ describe('a draft writing an opener above a block of its family', () => {
 
 		expect(editor.source()).toBe(after);
 		const caret = { path: endPath, offset: 3 };
-		expect(editor.instance.getSelection()).toEqual({ anchor: caret, focus: caret });
+		expect(editor.instance.__test.getPathSelection()).toEqual({ anchor: caret, focus: caret });
 		expect(await undo(editor)).toBe(source);
 	});
 
@@ -218,7 +242,7 @@ describe('a draft writing an opener above a block of its family', () => {
 				await editor.settle();
 
 				expect(editor.source()).toBe(after);
-				const { focus } = editor.instance.getSelection()!;
+				const { focus } = editor.instance.__test.getPathSelection()!;
 				expect(focus.path).toEqual(path);
 				// The landing moves a caret off the `$$` line into the empty body, still above the closer.
 				expect(focus.offset).toBeLessThanOrEqual('$$\n'.length);

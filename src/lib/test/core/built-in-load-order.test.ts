@@ -41,9 +41,12 @@ const OPENED_KINDS = [
 	'table'
 ];
 
-// The modules on the parser's import cycle, plus the two entries that always worked.
+// The modules on the parser's import cycle, the modules whose built-ins the first read registers,
+// and the two entries that always worked.
 const ENTRIES = [
 	'#lib/core/parser.js',
+	'#lib/core/parsers/table-completion.js',
+	'#lib/schema/editor-grammar.js',
 	'#lib/core/inline/index.js',
 	'#lib/schema/built-in-descriptors.js',
 	'#lib/schema/container-rebuilders.js',
@@ -74,8 +77,25 @@ describe('built-ins register on the first grammar read', () => {
 		}
 	);
 
-	// Built-ins first registered inside a plugin's setup, by either route, still belong to no plugin,
-	// so they outlive the test reset and a setup that throws.
+	it.each(ENTRIES)(
+		'importing %s first, an editor grammar built from a plugin list reads every built-in',
+		{ timeout: 60_000 },
+		async (entry) => {
+			vi.resetModules();
+			await import(/* @vite-ignore */ entry);
+			const { createEditorGrammar } = await import('#lib/schema/editor-grammar.js');
+			const { activationFor } = await import('#lib/schema/plugin-activation.js');
+			const { parse } = await import('#lib/core/parser.js');
+			const { completeTypedLine } = await import('#lib/schema/block-completions.js');
+			const grammar = createEditorGrammar({ plugins: activationFor([]) });
+			const kinds = parse(FIXTURE, { grammar }).children.map((child) => child.kind);
+			expect(kinds.filter((kind) => kind !== 'paragraph')).toEqual(OPENED_KINDS);
+			expect(grammar.interruptsParagraph('# h')).toBe(true);
+			expect(completeTypedLine('| a | b |', grammar)).not.toBeNull();
+		}
+	);
+
+	// Built-ins first registered by either route belong to no plugin, so they outlive the test reset.
 	it.each([
 		[
 			'a grammar read',
@@ -92,24 +112,16 @@ describe('built-ins register on the first grammar read', () => {
 			}
 		]
 	])(
-		'keeps the built-ins that %s registered inside a setup, through a reset and a failed setup',
+		'keeps the built-ins that %s registered through a reset',
 		{ timeout: 60_000 },
 		async (_route, load) => {
 			vi.resetModules();
-			const { definePlugin, installPlugins } = await import('#lib/schema/plugin-install.js');
 			const firstRegistration = await load();
-			const reader = definePlugin({
-				name: 'first-reader',
-				setup() {
-					firstRegistration();
-					throw new Error('setup fails after the first registration');
-				}
-			});
-			expect(() => installPlugins([reader])).toThrow(/setup fails/);
+			firstRegistration();
 			expect(await parsedKinds()).toEqual(OPENED_KINDS);
 
-			const { resetPluginPlatformForTests } = await import('#lib/testing.js');
-			resetPluginPlatformForTests();
+			const { __resetSchemaRegistriesForTests } = await import('#lib/schema/registry-reset.js');
+			__resetSchemaRegistriesForTests();
 			expect(await parsedKinds()).toEqual(OPENED_KINDS);
 		}
 	);

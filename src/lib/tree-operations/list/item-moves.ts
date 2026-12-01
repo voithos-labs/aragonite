@@ -8,6 +8,7 @@
 import type { CommitLanding, ContainerScope } from '../../action-contracts';
 import { metadataOf, type CstNode } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
+import type { GrammarView } from '../../schema/block-openers';
 import type { SharingState } from '../sharing';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import { ensureUnsharedChild } from '../unshare';
@@ -15,6 +16,7 @@ import { trackChildIds } from '../structural-change';
 import { spliceChildren } from '../children';
 import { cascadeCleanupEmptyAncestors } from '../cleanup';
 import {
+	joinItemsToList,
 	numberingOf,
 	numberingOfList,
 	renumberOrderedList,
@@ -37,6 +39,7 @@ type Landed = ReturnType<CommitLanding>;
  *  same-kind sublist; `landing` gets the moved item's path below `list`. */
 export function nestListItem(
 	commits: ItemMoveCommits,
+	grammar: GrammarView,
 	list: MultiScopeTarget,
 	itemIndex: number,
 	landing: (movedTo: number[]) => Landed = () => null
@@ -85,13 +88,11 @@ export function nestListItem(
 
 					// Each branch renumbers the moved item's marker through `sharing`, which copies it first.
 					if (existingNestedList) {
-						const destList = destScope.node;
-						const destNumbering = numberingOfList(destList);
+						const destNumbering = numberingOfList(destScope.node);
 						destScope.children.push(movedItem);
 						// The item takes the sublist's marker style, as a paste does; a fresh list has none.
-						const moved = ensureUnsharedChild(destList, destScope.children.length - 1, sharing);
-						normalizeItemMarkerToList(moved, destList);
-						renumberOrderedList(destList, destScope.children.length - 1, destNumbering, sharing);
+						const at = destScope.children.length - 1;
+						joinItemsToList(destScope.node, at, destNumbering, sharing, grammar);
 					} else {
 						const shell = buildListShell(ordered, [movedItem]);
 						sharing.stamp(shell);
@@ -99,13 +100,13 @@ export function nestListItem(
 						// Write, then read back (tree-operations/unshare.ts): the writes below go through the
 						// value in the tree, not the list the proxy has observed.
 						const destList = destScope.children[destScope.children.length - 1];
-						renumberOrderedList(destList, 0, FRESH_LIST, sharing);
+						renumberOrderedList(destList, 0, FRESH_LIST, sharing, grammar);
 						// A new sublist sits below the commit's chain, which never rebuilds it; the blank-line
 						// rule below reads its bytes too.
 						destScope.rebuild(destList);
 						settleSublistSeparator(destScope.children, destScope.children.length - 1);
 					}
-					renumberOrderedList(outerScope.node, itemIndex, outerNumbering, sharing);
+					renumberOrderedList(outerScope.node, itemIndex, outerNumbering, sharing, grammar);
 
 					return [
 						{ op: 'delete', at: itemIndex, count: 1 },
@@ -126,6 +127,7 @@ export function nestListItem(
  *  after that item, taking everything after it there as its own children; `landing` gets its index. */
 export function liftNestedItem(
 	commits: ItemMoveCommits,
+	grammar: GrammarView,
 	outer: MultiScopeTarget,
 	parentItemIdx: number,
 	nestedList: NodeView,
@@ -169,14 +171,15 @@ export function liftNestedItem(
 			const [outerScope, nestedScope, parentScope] = scopeViews;
 			// Opened before the move, since the cleanup in it can splice any of the three lists.
 			const ledgers = scopeViews.map((v) => trackChildIds(v.node));
-			promotedAt = liftItemOut(at, {
+			const writes = {
 				outer: outerScope.node,
 				nested: nestedScope.node,
 				parent: parentScope.node,
 				sharing: outerScope.sharing,
 				rebuild: outerScope.rebuild,
 				splice: outerScope.splice
-			});
+			};
+			promotedAt = liftItemOut(at, writes, grammar);
 			return ledgers.map((ledger) => {
 				const change = ledger.read();
 				ledger.release();
@@ -211,7 +214,7 @@ export interface LiftWrites extends Pick<ContainerScope, 'sharing' | 'rebuild' |
 
 /** The moves of `liftNestedItem`, made on `writes`: the item at `at` follows its parent item in
  *  `outer`, holding everything after it. Returns where it then stands in `outer`. */
-export function liftItemOut(at: NestedItemAt, writes: LiftWrites): number {
+export function liftItemOut(at: NestedItemAt, writes: LiftWrites, grammar: GrammarView): number {
 	const { parentItemIdx, nestedIdxInParent, nestedItemIdx } = at;
 	const { outer, nested, parent, sharing, rebuild } = writes;
 	return keepingListOrder(
@@ -227,10 +230,10 @@ export function liftItemOut(at: NestedItemAt, writes: LiftWrites): number {
 			const laterBlocks = parent.children!.slice(nestedIdxInParent + 1);
 			spliceChildren(parent, nestedIdxInParent + 1, laterBlocks.length, []);
 			const ordered = metadataOf(nested, 'list').ordered;
-			adoptAsLastChildren(item, laterItems, ordered, nestedNumbering, sharing, rebuild);
+			adoptAsLastChildren(item, laterItems, ordered, nestedNumbering, sharing, grammar, rebuild);
 			appendLaterBlocks(item, laterBlocks, sharing);
 			if (laterItems.length + laterBlocks.length > 0) rebuild(item);
-			normalizeItemMarkerToList(item, outer);
+			normalizeItemMarkerToList(item, outer, grammar);
 			let promotedAt = parentItemIdx + 1;
 			spliceChildren(outer, promotedAt, 0, [item]);
 
@@ -244,7 +247,7 @@ export function liftItemOut(at: NestedItemAt, writes: LiftWrites): number {
 			promotedAt -= outerCount - outer.children!.length;
 
 			// The items left in the nested list are the ones above the lifted item, so they keep theirs.
-			renumberOrderedList(outer, promotedAt, outerNumbering, sharing);
+			renumberOrderedList(outer, promotedAt, outerNumbering, sharing, grammar);
 			return promotedAt;
 		}
 	);
@@ -258,30 +261,28 @@ function adoptAsLastChildren(
 	ordered: boolean,
 	nestedNumbering: OrderedNumbering,
 	sharing: SharingState,
+	grammar: GrammarView,
 	rebuild: (node: CstNode) => void
 ): void {
 	if (later.length === 0 || !item.children) return;
 	const last = item.children.length - 1;
-	let first = 0;
-	// A fresh sublist starts at 1 and counts the way the list the items came from did.
-	let numbering = { ...FRESH_LIST, step: nestedNumbering.step };
 	if (isListOfKind(item.children[last], ordered)) {
 		const list = ensureUnsharedChild(item, last, sharing);
-		numbering = numberingOfList(list);
-		first = list.children!.length;
+		const numbering = numberingOfList(list);
+		const first = list.children!.length;
 		spliceChildren(list, first, 0, later);
-		for (let i = first; i < list.children!.length; i++) {
-			normalizeItemMarkerToList(ensureUnsharedChild(list, i, sharing), list);
-		}
+		joinItemsToList(list, first, numbering, sharing, grammar);
 	} else {
 		const shell = buildListShell(ordered, later);
 		sharing.stamp(shell);
 		spliceChildren(item, item.children.length, 0, [shell]);
+		// A fresh sublist starts at 1 and counts the way the list the items came from did.
+		const numbering = { ...FRESH_LIST, step: nestedNumbering.step };
+		// Write, then read back (tree-operations/unshare.ts) before the writes below.
+		renumberOrderedList(item.children[item.children.length - 1], 0, numbering, sharing, grammar);
 	}
-	// Write, then read back (tree-operations/unshare.ts) before the writes below.
 	const at = item.children.length - 1;
 	const list = item.children[at];
-	renumberOrderedList(list, first, numbering, sharing);
 	rebuild(list);
 	settleSublistSeparator(item.children, at);
 }

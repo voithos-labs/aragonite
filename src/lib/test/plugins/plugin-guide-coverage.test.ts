@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { readSource } from '../invariants/lint/scan-source';
 
-// Drift guard: every export of the three published author barrels must appear in the docs pack,
+// Drift guard: every export of the published author barrels must appear in the docs pack,
 // so a new export can't ship undocumented, and every name the consumer guide's export table lists
 // must be a real main-barrel export. Names match in backtick form, so incidental prose can't stand
 // in for an entry. Each section is found by its heading, so rename a heading in both places.
@@ -22,8 +22,7 @@ function barrelExports(relPath: string, valuesOnly = false): string[] {
 		for (const spec of body.split(',')) {
 			const trimmed = spec.trim();
 			if (valuesOnly && trimmed.startsWith('type ')) continue;
-			// `default as BlockList` / `concatChildren as serializeChildren`: the
-			// published name is the alias, never the local one.
+			// `definePluginUnit as definePlugin`: the published name is the alias, never the local one.
 			const name = trimmed
 				.replace(/^type\s+/, '')
 				.split(/\s+as\s+/)
@@ -57,8 +56,8 @@ describe('plugin-api § API reference catalogs the whole aragonite/plugin surfac
 	it('finds the catalog section, and a non-trivial export set with aliases resolved', () => {
 		expect(section, `${CATALOG_DOC} has no "${CATALOG_HEADING.trim()}" heading`).not.toBe('');
 		expect(exportNames.length).toBeGreaterThan(40);
-		expect(exportNames).toContain('serializeChildren');
-		expect(exportNames).not.toContain('concatChildren');
+		expect(exportNames).toContain('definePlugin');
+		expect(exportNames).not.toContain('definePluginUnit');
 	});
 
 	it('lists every export verbatim in the catalog tables', () => {
@@ -66,8 +65,8 @@ describe('plugin-api § API reference catalogs the whole aragonite/plugin surfac
 	});
 
 	it('is not vacuous: a dropped catalog entry is detected', () => {
-		const withoutOne = section.replaceAll('`registerChromeLeaf`', '`__dropped__`');
-		expect(undocumented(exportNames, withoutOne)).toEqual(['registerChromeLeaf']);
+		const withoutOne = section.replaceAll('`colonLines`', '`__dropped__`');
+		expect(undocumented(exportNames, withoutOne)).toEqual(['colonLines']);
 	});
 });
 
@@ -77,8 +76,7 @@ describe('plugin-api § API reference catalogs the whole aragonite/svelte surfac
 
 	it('finds the Svelte exports, the default-export aliases resolved', () => {
 		expect(exportNames).toContain('Editor');
-		expect(exportNames).toContain('BlockList');
-		expect(exportNames).toContain('svelteBlockView');
+		expect(exportNames).toContain('svelteView');
 	});
 
 	it('lists every export verbatim in the catalog', () => {
@@ -86,8 +84,22 @@ describe('plugin-api § API reference catalogs the whole aragonite/svelte surfac
 	});
 
 	it('is not vacuous: a dropped catalog entry is detected', () => {
-		const withoutOne = section.replaceAll('`createContainerBlock`', '`__dropped__`');
-		expect(undocumented(exportNames, withoutOne)).toEqual(['createContainerBlock']);
+		const withoutOne = section.replaceAll('`svelteView`', '`__dropped__`');
+		expect(undocumented(exportNames, withoutOne)).toEqual(['svelteView']);
+	});
+});
+
+describe('plugin-api § API reference catalogs the aragonite/plugin/grammar surface', () => {
+	const exportNames = barrelExports('src/lib/plugin/grammar.ts');
+	const section = guideSection(CATALOG_DOC, CATALOG_HEADING);
+
+	it('finds the helpers', () => {
+		expect(exportNames).toContain('escalatedRun');
+		expect(exportNames).toContain('splitLines');
+	});
+
+	it('lists every export verbatim in the catalog', () => {
+		expect(undocumented(exportNames, section)).toEqual([]);
 	});
 });
 
@@ -95,16 +107,16 @@ describe('plugin-api § API reference catalogs the whole aragonite/svelte surfac
 const WRAPPER_COMPONENT = ['Aragonite', 'AragoniteProps', 'AragoniteInstance', 'EditorHandle'];
 
 describe.each(['react', 'vue'])(
-	'plugin-api § API reference catalogs the %s wrapper’s block-view exports',
+	'plugin-api § API reference catalogs the %s wrapper’s plugin exports',
 	(framework) => {
 		const exportNames = barrelExports(`packages/${framework}/src/index.ts`).filter(
 			(name) => !WRAPPER_COMPONENT.includes(name)
 		);
 		const section = guideSection(CATALOG_DOC, CATALOG_HEADING);
 
-		it('finds the block-view exports', () => {
-			expect(exportNames).toContain('LeafContent');
-			expect(exportNames).toContain(`${framework}BlockView`);
+		it('finds the plugin exports', () => {
+			expect(exportNames).toContain('useDrawn');
+			expect(exportNames).toContain(`${framework}Block`);
 		});
 
 		it('lists every one verbatim in the catalog', () => {
@@ -112,8 +124,8 @@ describe.each(['react', 'vue'])(
 		});
 
 		it('is not vacuous: a dropped catalog entry is detected', () => {
-			const withoutOne = section.replaceAll('`BlockChildren`', '`__dropped__`');
-			expect(undocumented(exportNames, withoutOne)).toEqual(['BlockChildren']);
+			const withoutOne = section.replaceAll('`useDrawn`', '`__dropped__`');
+			expect(undocumented(exportNames, withoutOne)).toEqual(['useDrawn']);
 		});
 	}
 );
@@ -124,10 +136,10 @@ describe('plugin-testing § Verifying your plugin names every aragonite/testing 
 
 	it('finds the section, and the callables without their type exports', () => {
 		expect(section, `${TESTING_DOC} has no "${TESTING_HEADING.trim()}" heading`).not.toBe('');
-		expect(exportNames).toContain('resetPluginPlatformForTests');
-		expect(exportNames).toContain('runKindConformance');
+		expect(exportNames).toContain('rewritePaste');
+		expect(exportNames).toContain('check');
 		// A type export is not a callable and carries no documentation duty here.
-		expect(exportNames).not.toContain('KindConformanceReport');
+		expect(exportNames).not.toContain('CheckReport');
 	});
 
 	it('names every callable an author imports from the subpath', () => {
@@ -135,8 +147,8 @@ describe('plugin-testing § Verifying your plugin names every aragonite/testing 
 	});
 
 	it('is not vacuous: a dropped mention is detected', () => {
-		const withoutOne = section.replaceAll('applyPasteTransforms', '__dropped__');
-		expect(undocumented(exportNames, withoutOne, true)).toEqual(['applyPasteTransforms']);
+		const withoutOne = section.replaceAll('rewritePaste', '__dropped__');
+		expect(undocumented(exportNames, withoutOne, true)).toEqual(['rewritePaste']);
 	});
 });
 
@@ -155,9 +167,9 @@ describe('consumer-guide § The public surface names only real main-barrel expor
 	it('every listed name is exported, and a renamed one is caught', () => {
 		expect(listedNames(section).length).toBeGreaterThan(40);
 		expect(listedNames(section).filter((n) => !exportNames.includes(n))).toEqual([]);
-		const renamed = section.replace('`normalizeSelection`', '`normaliseSelection`');
+		const renamed = section.replace('`TOOLBAR_COMMANDS`', '`TOOLBAR_COMMAND`');
 		expect(listedNames(renamed).filter((n) => !exportNames.includes(n))).toEqual([
-			'normaliseSelection'
+			'TOOLBAR_COMMAND'
 		]);
 	});
 });

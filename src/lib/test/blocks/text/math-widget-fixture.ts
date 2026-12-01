@@ -2,16 +2,19 @@
 // stands in faithfully for the render's own widget element: the interaction code reads only those
 // attributes and the source text between the surrounding prose. Mounting the real MathInline
 // (Svelte plus KaTeX) is the e2e's job.
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { afterEach, beforeEach } from 'vitest';
-import { registerMathInline } from '#packages/latex/src/latex-kind.js';
-import { parse } from '#lib/core/parser.js';
+import { latex } from '#packages/latex/src/index.js';
 import { computeInlineContent } from '#lib/core/inline/index.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import type { WidgetInteractionDeps } from '#lib/components/blocks/text/widget-interaction.js';
 import type { CstNode, InlineNode } from '#lib/core/nodes.js';
-import { fixtureReading } from '../../harness/fixture-grammar';
+import {
+	fixtureGrammar,
+	fixtureReading,
+	parseFixture,
+	useFixturePlugins
+} from '../../harness/fixture-grammar';
 import {
 	createShownSourceState,
 	type ShownSourceState
@@ -30,12 +33,12 @@ export function stampMathWidget(node: InlineNode): HTMLElement {
 	return wrapper;
 }
 
-/** Registers the math inline kind before each test and clears the mounted DOM after. A press
+/** Lists the latex package on the fixture editor before each test and clears the mounted DOM after. A press
  *  measures text ranges, which jsdom can't, so a range measures as no boxes here. */
 export function installMathInline(): void {
 	const rangeRects = Range.prototype.getClientRects;
 	beforeEach(() => {
-		registerMathInline();
+		useFixturePlugins([latex]);
 		Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
 	});
 	afterEach(() => {
@@ -69,8 +72,8 @@ export interface MountedWidgetBlock {
 // Mounts `source` the way TextEditableBlock renders it: each atomic widget of `kind` placed
 // between the surrounding prose, with zero-length prose left out. `kind` is the raw string.
 export function mountWidgetBlock(source: string, kind: string): MountedWidgetBlock {
-	const node = parse(source).children[0];
-	const inlineWidgets = computeInlineContent(node, undefined, defaultGrammarView).filter(
+	const node = parseFixture(source).children[0];
+	const inlineWidgets = computeInlineContent(node, undefined, fixtureGrammar).filter(
 		(n) => n.kind === kind
 	);
 	const display = trimTrailingLineEnding(node.raw);
@@ -139,12 +142,12 @@ export function widgetInteractionDeps(
 		shownSource: renderedShownSource(base),
 		renderedWidgets: () =>
 			flattenInlineWidgets(
-				computeInlineContent(base.node, undefined, defaultGrammarView),
+				computeInlineContent(base.node, undefined, fixtureGrammar),
 				base.node.raw,
-				defaultGrammarView
+				fixtureGrammar
 			),
 		setSnapTarget: () => {},
-		grammar: defaultGrammarView,
+		grammar: fixtureGrammar,
 		get reading() {
 			return fixtureReading();
 		},

@@ -42,17 +42,19 @@ describe('a byte splice', () => {
 	it('lands its bytes as one undo entry and one edit event', async () => {
 		const editor = await mounted('one\n\ntwo\n\nthree\n');
 		const events: string[] = [];
-		editor.instance.getEvents().on('edit', (e) => events.push(`${e.op} ${e.path.join('.')}`));
+		editor.instance.__test
+			.getEventChannel()
+			.on('edit', (e) => events.push(`${e.op} ${e.path.join('.')}`));
 		const surface = editor.instance.__test;
 		expect(await surface.spliceSource('one\n\ntwX\n\nthree\n', text(8), OP)).toBe(true);
 		await editor.settle();
 		expect(editor.source()).toBe('one\n\ntwX\n\nthree\n');
 		expect(surface.getUndoStack().undo).toHaveLength(1);
 		expect(events).toEqual(['delete 1']);
-		editor.instance.runCommand('history.undo');
+		editor.instance.run('history.undo');
 		await editor.settle();
 		expect(editor.source()).toBe('one\n\ntwo\n\nthree\n');
-		editor.instance.runCommand('history.redo');
+		editor.instance.run('history.redo');
 		await editor.settle();
 		expect(editor.source()).toBe('one\n\ntwX\n\nthree\n');
 	});
@@ -73,7 +75,7 @@ describe('a byte splice', () => {
 		await editor.instance.__test.spliceSource('para\n\n> quoted LINE\n', text(16), OP);
 		await editor.settle();
 		const point = { path: [1, 0], offset: 8 };
-		expect(editor.instance.getSelection()).toEqual({ anchor: point, focus: point });
+		expect(editor.instance.__test.getPathSelection()).toEqual({ anchor: point, focus: point });
 	});
 
 	it('focuses a block held whole on its first byte', async () => {
@@ -84,7 +86,7 @@ describe('a byte splice', () => {
 			OP
 		);
 		await editor.settle();
-		expect(editor.instance.getSelection()?.focus.path).toEqual([1]);
+		expect(editor.instance.__test.getPathSelection()?.focus.path).toEqual([1]);
 	});
 
 	it('puts a boundary caret between two blocks no text holds', async () => {
@@ -109,7 +111,7 @@ describe('a byte splice', () => {
 		const editor = await mounted(':::note\na\n\nb\n\nc\n');
 		await editor.instance.__test.spliceSource(':::note\na\n\nb\n\nc\n:::\n', text(19), OP);
 		const kinds = editor.instance.__test.getDocument().children.map((n) => n.kind);
-		expect(kinds).toEqual(['admonition']);
+		expect(kinds).toEqual(['admonitions/admonition']);
 	});
 
 	// Miss-analysis: the commit's own tests landed carets only; the range replay found the stale range.
@@ -117,12 +119,12 @@ describe('a byte splice', () => {
 		const editor = await mounted('x\n# h\n| A | B |\n| - | - |\n');
 		const range = { anchor: { path: [0], offset: 1 }, focus: { path: [1], offset: 3 } };
 		// Resolves false in jsdom even once placed, since its scroll never arrives.
-		await editor.instance.setSelection(range);
+		await editor.instance.__test.setPathSelection(range);
 		await editor.settle();
 		await editor.instance.__test.spliceSource('x\n\n| A | B |\n| - | - |\n', text(1), OP);
 		await editor.settle();
 		const point = { path: [0], offset: 1 };
-		expect(editor.instance.getSelection()).toEqual({ anchor: point, focus: point });
+		expect(editor.instance.__test.getPathSelection()).toEqual({ anchor: point, focus: point });
 	});
 
 	// Miss-analysis: the read-back check had never met an emptied document's byteless paragraph.

@@ -7,7 +7,6 @@ import fc from 'fast-check';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CstNode } from '#lib/core/nodes.js';
 import { unfinishedReadings, waitingAboveThrough, waitingInto } from '#lib/schema/block-openers.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -28,7 +27,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -125,7 +123,7 @@ async function run(editor: Editor, step: Step): Promise<void> {
 	} else if ('press' in step) {
 		await pressHardwareKey(focused(), { key: step.press });
 	} else if ('move' in step) {
-		editor.instance.runCommand(step.move);
+		editor.instance.run(step.move);
 	} else if ('history' in step) {
 		await runHistory(editor, step.history);
 	} else if ('remove' in step) {

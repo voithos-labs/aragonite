@@ -20,7 +20,7 @@ test.describe('block decorations', () => {
 	test('class and attrs land on the block host div', async ({ page }) => {
 		await editor.loadContent('hello world\n');
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-block',
 				provide: () => [
 					{ type: 'block', path: [0], class: 'e2e-block-dec', attrs: { 'data-e2e-flag': 'on' } }
@@ -36,7 +36,7 @@ test.describe('block decorations', () => {
 	test('a DOM badge view mounts as the host first child, non-editable', async ({ page }) => {
 		await editor.loadContent('badged block\n');
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-badge',
 				provide: () => [
 					{
@@ -71,7 +71,7 @@ test.describe('block decorations', () => {
 		await editor.loadContent('swap me\n');
 		await page.evaluate(() => {
 			(window as any).__test._blockDecPhase = 0;
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-swap',
 				provide: () =>
 					(window as any).__test._blockDecPhase === 0
@@ -83,7 +83,7 @@ test.describe('block decorations', () => {
 
 		await page.evaluate(() => {
 			(window as any).__test._blockDecPhase = 1;
-			(window as any).__test.decorations.invalidateSource('e2e-swap');
+			(window as any).__test.docPaint.repaint('e2e-swap');
 		});
 		await expect(page.locator(`${HOST}.e2e-new[data-e2e-new='1']`)).toHaveCount(1);
 		await expect(page.locator(`${HOST}.e2e-old`)).toHaveCount(0);
@@ -93,7 +93,7 @@ test.describe('block decorations', () => {
 	test('disposing the source removes class, attrs, and badge', async ({ page }) => {
 		await editor.loadContent('bye\n');
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-gone',
 				provide: () => [
 					{
@@ -114,7 +114,7 @@ test.describe('block decorations', () => {
 		await expect(page.locator(`${HOST}.e2e-gone`)).toHaveCount(1);
 		await expect(page.locator(`${HOST} > .decoration-badge`)).toHaveCount(1);
 
-		await page.evaluate(() => (window as any).__test.decorations.disposeSource('e2e-gone'));
+		await page.evaluate(() => (window as any).__test.docPaint.drop('e2e-gone'));
 		await expect(page.locator(`${HOST}.e2e-gone`)).toHaveCount(0);
 		await expect(page.locator(`${HOST}[data-e2e-gone]`)).toHaveCount(0);
 		await expect(page.locator(`${HOST} > .decoration-badge`)).toHaveCount(0);
@@ -128,7 +128,7 @@ test.describe('block decorations', () => {
 		test('is refused, the rest still land', async ({ page }) => {
 			await editor.loadContent('reserved\n');
 			await page.evaluate(() => {
-				(window as any).__test.decorations.addSource({
+				(window as any).__test.docPaint.add({
 					name: 'e2e-reserved',
 					provide: () => [
 						{
@@ -149,7 +149,7 @@ test.describe('block decorations', () => {
 	test('a badged block still types and splits normally', async ({ page }) => {
 		await editor.loadContent('hello\n');
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-edit',
 				provide: () => [
 					{

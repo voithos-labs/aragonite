@@ -5,7 +5,7 @@
 import { ownTrailingLineEnding, splitLines } from '../../core/lines';
 import type { CstNode } from '../../core/nodes';
 import type { BytesView } from '../../core/node-views';
-import type { UnfinishedReading } from '../../schema/block-openers';
+import type { GrammarReading } from '../../schema/block-openers';
 import type { JoinBlock } from './joins';
 import type { Caret, Host, ListResult, SiblingList } from './types';
 import { bodyStart, bytesOf, isBlankBlock, readAt } from './reading';
@@ -30,7 +30,7 @@ function lookDown(
 	work: Work,
 	from: number,
 	to: number,
-	readings: readonly UnfinishedReading[],
+	readings: readonly GrammarReading[],
 	host: Host
 ): void {
 	for (let i = from; i < to && i < work.blocks.length; i++) {

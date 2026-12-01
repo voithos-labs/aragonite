@@ -1,6 +1,6 @@
 /**
  * The markers a container writes: what a new line inside it starts with, and what a copy that
- * enters it opens with.
+ * enters it opens with; and whether a line holds markers alone, read through the line shapes.
  */
 
 import { isBlankText } from '../core/lines';
@@ -137,3 +137,7 @@ export function openingOf(doc: Doc, container: LaidBlock, from: number): string 
 	}
 	return '';
 }
+
+/** Whether the line starting at `at` of `text` holds container markers alone, its ending aside. */
+export const markersOnly = (doc: Doc, text: string, at: number): boolean =>
+	/^\r?(\n|$)/.test(text.slice(doc.host.pastMarkers(text, at)));

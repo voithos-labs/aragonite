@@ -1,71 +1,59 @@
-// A fixture for ReplaceDecoration.widget through the public API only: a `[>…<]` range collapses
-// to a clickable `…` widget that reopens through invalidate(). The collapsed bytes stay in the
-// CST alone; the widget stands for them in the DOM.
-import { definePlugin, type Decoration, type DocumentView } from '#lib/plugin.js';
-import { forEachLeaf } from '../../../walk-views';
+// A fixture for a replace paint with a clickable view: a `[>…<]` range collapses to a `…` view that
+// reopens it through `editor.repaint`. The collapsed bytes stay in the document; the view stands for
+// them on screen.
+import { definePlugin, type Block, type Editor, type Paint } from '#lib/plugin.js';
 
 const OPEN = '[>';
 const CLOSE = '<]';
 
-interface FoldRange {
-	path: number[];
-	start: number;
-	end: number;
-}
-
 export const foldPlugin = definePlugin({
 	name: 'fold',
-	setup(ctx) {
-		ctx.onEditor((editor) => {
-			const opened = new Set<string>();
-			const handle = editor.decorations.addSource({
-				name: 'fold',
-				provide: (doc) =>
-					findFoldRanges(doc)
-						.filter((range) => !opened.has(keyOf(range)))
-						.map((range): Decoration => ({
-							type: 'replace',
-							path: range.path,
-							start: range.start,
-							end: range.end,
-							class: 'fold-island',
-							widget: {
-								view: (target) => {
-									const el = document.createElement('span');
-									el.className = 'fold-ellipsis';
-									el.textContent = '…';
-									el.style.cursor = 'pointer';
-									el.addEventListener('click', () => {
-										opened.add(keyOf(range));
-										handle.invalidate();
-									});
-									target.append(el);
-									return {};
-								}
-							}
-						}))
-			});
-			return () => handle.dispose();
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => {
+		let editor: Editor | null = null;
+		// A range's document byte, opened until the page reloads.
+		const opened = new Set<number>();
+		const fold = (block: Block, from: number, to: number): Paint => ({
+			type: 'replace',
+			from,
+			to,
+			class: 'fold-island',
+			view: (target) => {
+				const el = document.createElement('span');
+				el.className = 'fold-ellipsis';
+				el.textContent = '…';
+				el.style.cursor = 'pointer';
+				el.addEventListener('click', () => {
+					opened.add(from);
+					editor?.repaint([block]);
+				});
+				target.append(el);
+				return {};
+			}
 		});
+		return {
+			setup(e) {
+				editor = e;
+			},
+			paint: (block) =>
+				foldRanges(block)
+					.filter(({ from }) => !opened.has(from))
+					.map(({ from, to }) => fold(block, from, to))
+		};
 	}
 });
 
-function keyOf(range: FoldRange): string {
-	return `${range.path.join('.')}:${range.start}`;
-}
-
-function findFoldRanges(doc: DocumentView): FoldRange[] {
-	const ranges: FoldRange[] = [];
-	forEachLeaf(doc.children, (node, path) => {
-		let from = 0;
-		for (;;) {
-			const start = node.raw.indexOf(OPEN, from);
-			if (start < 0) break;
-			const close = node.raw.indexOf(CLOSE, start + OPEN.length);
-			if (close < 0) break;
-			ranges.push({ path, start, end: close + CLOSE.length });
-			from = close + CLOSE.length;
-		}
-	});
+function foldRanges(block: Block): { from: number; to: number }[] {
+	const ranges: { from: number; to: number }[] = [];
+	const text = block.text;
+	for (let from = 0; ;) {
+		const start = text.indexOf(OPEN, from);
+		if (start < 0) break;
+		const close = text.indexOf(CLOSE, start + OPEN.length);
+		if (close < 0) break;
+		from = close + CLOSE.length;
+		ranges.push({ from: block.byteAt(start), to: block.byteAt(from - 1) + 1 });
+	}
 	return ranges;
 }

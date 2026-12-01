@@ -114,6 +114,8 @@ export interface SelectionChangeBridgeDeps {
 	/** Announces this editor's current selection, and does nothing when it is the one
 	 *  subscribers were already told about. */
 	announceIfMoved(): void;
+	/** A key arrived, so a selection read now reads the caret again rather than the last report. */
+	keyArrived(): void;
 	/** Read for an inline widget selected whole, which owns the keys while it is. */
 	selection: Pick<SelectionState, 'widget' | 'widgetCaret'>;
 	/** Reading mode holds no caret, a selected widget's included. */
@@ -172,6 +174,8 @@ export function installSelectionChangeBridge(deps: SelectionChangeBridgeDeps): (
 		// The browser reports a click's caret on a later task, which a byte typed straight after
 		// beats. On `document` so the block's own click handling refines the caret first.
 		onRoot(document, 'click', handler),
+		// Ahead of any host's listener: a key outruns the browser's report of the last key's caret.
+		onRoot(document, 'keydown', () => deps.keyArrived(), { capture: true }),
 		// A press moves the caret itself, which no caret key's record is about.
 		onRoot(document, 'pointerdown', () => deps.caretWriter.forgetDecidedMotion())
 	);
@@ -182,14 +186,21 @@ function inBlockSurface(node: Node): boolean {
 	return findSurfacePathForElement(el) !== null;
 }
 
-/** Announces losing focus, a selection change no browser event reports; decided after the
- *  flush, since a structural commit refocuses its block a tick later. */
-export function installEditorBlurAnnouncer(deps: {
+/** Announces focus coming into the root and leaving it, a leave also as a selection change; decided
+ *  after the flush, since a structural commit refocuses its block a tick later. */
+export function installEditorFocusAnnouncer(deps: {
 	root: HTMLElement;
 	announce: () => void;
+	focus: (focused: boolean) => void;
 }): () => void {
 	let pending = false;
-	const handler = (event: FocusEvent) => {
+	let focused = false;
+	const arrived = () => {
+		if (focused) return;
+		focused = true;
+		deps.focus(true);
+	};
+	const departed = (event: FocusEvent) => {
 		const to = event.relatedTarget;
 		if ((to instanceof Node && deps.root.contains(to)) || pending) return;
 		pending = true;
@@ -198,7 +209,10 @@ export function installEditorBlurAnnouncer(deps: {
 			const active = document.activeElement;
 			if (active instanceof Node && deps.root.contains(active)) return;
 			deps.announce();
+			if (!focused) return;
+			focused = false;
+			deps.focus(false);
 		});
 	};
-	return onRoot(deps.root, 'focusout', handler);
+	return removeAll(onRoot(deps.root, 'focusin', arrived), onRoot(deps.root, 'focusout', departed));
 }

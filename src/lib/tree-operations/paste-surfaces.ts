@@ -5,9 +5,10 @@
 
 import { isBuiltinBlockKind, type AnyBlockKind, type Document } from '../core/nodes';
 import type { PasteCommitCoordinator } from './paste/paste-deps';
+import type { RewrittenClip } from './paste/paste-rewrites';
 import type { PluginActivation } from '../schema/plugin-activation';
 import type { Reading } from '../schema/reading';
-import { createBlockKindRegistry } from '../schema/plugin-kind';
+import { createPluginRegistry } from '../schema/plugin-registry';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -16,7 +17,7 @@ import { createBlockKindRegistry } from '../schema/plugin-kind';
 export interface ClipPasteInput {
 	doc: Document;
 	targetPath: number[];
-	clip: { text: string; plain: boolean; own?: string };
+	clip: RewrittenClip;
 	cells: { top: number; left: number; rows: number; cols: number } | null;
 	controller: PasteCommitCoordinator;
 	reading: Reading;
@@ -34,7 +35,7 @@ export interface PasteSurface {
 
 // ── Registry ───────────────────────────────────────────────────────────────
 
-const surfaces = createBlockKindRegistry<PasteSurface>({
+const surfaces = createPluginRegistry<AnyBlockKind, PasteSurface>({
 	label: 'registerPasteSurface',
 	isBuiltin: isBuiltinBlockKind
 });
@@ -47,11 +48,7 @@ export function registerPasteSurface(surface: PasteSurface): void {
 	);
 }
 
-/** The kind's surface in an editor with this activation; a plugin kind's surface is absent where
- *  the editor left out the kind's plugin, so the core answers the paste alone. */
-export function getPasteSurface(
-	kind: AnyBlockKind,
-	activation: PluginActivation
-): PasteSurface | undefined {
-	return surfaces.get(kind, activation);
+/** The kind's surface; a kind with none leaves the paste to the core alone. */
+export function getPasteSurface(kind: AnyBlockKind): PasteSurface | undefined {
+	return surfaces.get(kind);
 }

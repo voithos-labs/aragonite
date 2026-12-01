@@ -10,7 +10,7 @@ import { createSearchReplace } from '#lib/editor-actions/search-replace.js';
 import { makeNestedHarness, makeTopHarness } from '#lib/test/harness/editor-actions.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { changesBetween, type ByteChange } from '#lib/tree-operations/byte-changes.js';
-import { createGrammarView } from '#lib/schema/block-openers.js';
+import { grammarWithout } from '#lib/test/harness/grammar-without.js';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { assignIds } from '#lib/block-id.js';
@@ -262,7 +262,7 @@ describe('text over cells beside a definition', () => {
 	});
 });
 
-const withoutIndentedCode = createGrammarView((key) => key !== 'indentedCode');
+const withoutIndentedCode = grammarWithout('indentedCode');
 
 describe('an undo', () => {
 	it('of a definition edit reads them', async () => {

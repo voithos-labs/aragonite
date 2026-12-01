@@ -31,7 +31,6 @@ import type { SpliceCaret } from '#lib/action-contracts.js';
 import { landingAt } from '#lib/selection/range-bytes.js';
 import { CURSOR_END, CURSOR_START } from '#lib/block-component.js';
 import { caretOf } from './through-splice';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -62,7 +61,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -165,7 +163,7 @@ function coreAnswer(editor: Editor, mode: PresentationMode, gesture: RemovalGest
 	const grammar = editor.instance.__test.getGrammar();
 	const reading = fixtureReading({ grammar }, mode);
 	const doc = readAsOpened(editor.source(), { grammar, scope: 'document' }) as Document;
-	const held = editor.instance.getSelection()!;
+	const held = editor.instance.__test.getPathSelection()!;
 	const selection = createSelectionState({ getDoc: () => doc });
 	selection.enterCrossBlock(held.anchor, held.focus);
 	const { start, end } = selection;
@@ -183,7 +181,7 @@ function coreAnswer(editor: Editor, mode: PresentationMode, gesture: RemovalGest
 }
 
 const heldCaret = (e: Editor) =>
-	JSON.stringify([e.instance.getSelection(), e.instance.__test.getGapCaret()]);
+	JSON.stringify([e.instance.__test.getPathSelection(), e.instance.__test.getGapCaret()]);
 
 /** The caret a route left, read back right after it, over the bytes it left. */
 const leftBy = (editor: Editor) => ({
@@ -207,7 +205,7 @@ async function expectCoreCaret(
 	await fresh.settle();
 	const doc = fresh.instance.__test.getDocument();
 	const landing = landingAt(measured(doc), caret)!;
-	if ('anchor' in landing) await fresh.instance.setSelection(landing);
+	if ('anchor' in landing) await fresh.instance.__test.setPathSelection(landing);
 	else if (!('gapCaret' in landing)) {
 		const target = caretTargetFor(doc, landing)!;
 		fresh.instance.__test.getBlockComponent([...target.leafPath])!.focus(target.offset);
@@ -343,11 +341,11 @@ describe('a rule removed whole lands where the kind beside it takes a caret, off
 	const sides = {
 		'above the rule, by Backspace': { route: { key: 'Backspace' }, above: true, gap: [] },
 		'above the rule, by the block menu’s Remove': { route: { menu: true }, above: true, gap: [] },
-		'below the rule, by Delete': { route: { key: 'Delete' }, above: false, gap: ['toc'] },
+		'below the rule, by Delete': { route: { key: 'Delete' }, above: false, gap: ['toc/toc'] },
 		'below the rule, by Mod+X': {
 			route: { cut: true },
 			above: false,
-			gap: ['fencedCode', 'directiveContainer', 'toc', 'mathBlock', 'mathFence']
+			gap: ['fencedCode', 'directiveContainer', 'latex/block', 'toc/toc']
 		}
 	} satisfies Record<string, { route: WholeRoute; above: boolean; gap: string[] }>;
 	for (const mode of ['source', 'live'] as const) {
@@ -539,7 +537,7 @@ function corePlace(editor: Editor, mode: PresentationMode, take: Take, route: Pl
 			core,
 			host
 		);
-	const held = editor.instance.getSelection()!;
+	const held = editor.instance.__test.getPathSelection()!;
 	const selection = createSelectionState({ getDoc: () => doc });
 	selection.enterCrossBlock(held.anchor, held.focus);
 	const coverage = rangeCoverage(doc, coverRange(doc, selection.start!, selection.end!));

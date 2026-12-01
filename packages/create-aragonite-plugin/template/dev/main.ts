@@ -2,11 +2,11 @@
 import { createEditor, type EditorHandle } from '@voithos-labs/aragonite';
 import '@voithos-labs/aragonite/style.css';
 import '@voithos-labs/aragonite/styles/editor-theme.css';
-import { parrotPlugin } from '../src/index';
+import { parrot } from '../src/index';
 
 const editor = createEditor(document.querySelector<HTMLElement>('#editor')!, {
 	source: '%%parrot party responsibly\n\nAfter\n',
-	plugins: [parrotPlugin()]
+	plugins: [parrot]
 });
 
 // The browser tests read the document back through this.

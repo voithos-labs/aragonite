@@ -3,19 +3,16 @@
 // and never neither, for every host gesture, mode and Ctrl state, with or without a claim.
 // Miss-analysis: the editor's click check read the policy and the widget's check didn't, and no
 // test mounted a widget through the editor's own pool to ask it under a plain-click host.
-import { svelteView } from '#lib/svelte-view.svelte.js';
 import { describe, it, expect } from 'vitest';
 import { createViewWidgetPool } from '#lib/components/blocks/widget-portal.js';
 import { createWidgetInteraction } from '#lib/components/blocks/text/widget-interaction.js';
-import { registerInlineSyntax } from '#lib/plugin.js';
-import { registerInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
-import { declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
 import { bindActivationClick, createPressTracker, type LinkClick } from '#lib/activation-click.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { fixtureReading, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { PERCENT_WIDGET, percentWidget } from '#lib/test/harness/percent-widget.js';
+import type { Editor } from '#lib/schema/plugin-unit.js';
 import { settleEditor } from '#lib/test/harness/settle.js';
 import { ACTIVATION_CLICK_CASES } from '#lib/test/harness/activation-click-cases.js';
-import ActivationClickWidget from './fixtures/ActivationClickWidget.svelte';
 import {
 	installMathInline,
 	mountWidgetBlock,
@@ -26,24 +23,23 @@ installMathInline();
 
 const SOURCE = 'one %%w%% two';
 
-/** A `%%…%%` widget kind that shows its source on a click, and claims the activation click if asked. */
+// Set by the widget's `follow`, which the editor runs on a click it gives the widget.
+let followed = false;
+
+/** A `%%…%%` widget that shows its source on a click, or follows it when it claims the click. */
 function registerClickWidget(claimsActivationClick: boolean): string {
-	const kind = declarePluginInlineKind('activationClickWidget');
-	registerInlineSyntax('%', (raw, pos, end) => {
-		if (!raw.startsWith('%%', pos)) return null;
-		const close = raw.indexOf('%%', pos + 2);
-		if (close < 0 || close + 2 > end) return null;
-		return { kind, start: pos, end: close + 2, children: [] };
-	});
-	registerInlineWidgetKind(kind, {
-		isWidget: () => true,
-		view: svelteView(ActivationClickWidget),
-		editing: { revealSource: true, claimsActivationClick }
-	});
-	return kind;
+	useFixturePlugins([
+		claimsActivationClick
+			? percentWidget({
+					widget: { delete: 'whole', arrows: 'into', click: 'follow' },
+					follow: () => void (followed = true)
+				})
+			: percentWidget()
+	]);
+	return PERCENT_WIDGET;
 }
 
-/** Whether the widget, mounted through the editor's pool in `mountMode`, acts on a click made in
+/** Whether the widget, mounted through the editor's pool in `mountMode`, follows a click made in
  *  `mode`. */
 function widgetActs(
 	kind: string,
@@ -60,21 +56,26 @@ function widgetActs(
 			throw error;
 		},
 		getTheme: () => 'light',
-		getDocument: () => undefined,
-		getContentVersion: () => 0,
-		navigateTo: async () => false,
 		reading,
-		activationClick: bindActivationClick(reading.mode, () => linkClick, createPressTracker())
+		activationClick: bindActivationClick(reading.mode, () => linkClick, createPressTracker()),
+		own: {
+			editorFor: () => ({}) as Editor,
+			byteAt: () => -1,
+			keys: () => {
+				throw new Error('no document read in a fixture');
+			}
+		}
 	});
 	const start = SOURCE.indexOf('%%');
+	followed = false;
 	pool.beginPass();
-	const wrapper = pool.acquire(kind as never, { kind, start, end: start + 5 } as never, '%%w%%');
+	const node = { kind, start, end: start + 5, data: 'w' };
+	const shell = pool.acquire(kind as never, node as never, '%%w%%')!;
 	pool.sweep();
 	current = mode;
-	const widget = wrapper!.querySelector<HTMLElement>('.activation-click-widget')!;
-	widget.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: modified, detail }));
+	shell.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: modified, detail }));
 	pool.dispose();
-	return widget.dataset.acted !== undefined;
+	return followed;
 }
 
 function mountInteraction(kind: string, linkClick: LinkClick, mode: PresentationMode) {

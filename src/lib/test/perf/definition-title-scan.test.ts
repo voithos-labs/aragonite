@@ -15,8 +15,10 @@ async function scans(lines: number): Promise<number> {
 	vi.resetModules();
 	const { readTitle } = await import('#lib/core/inline/scan/link-grammar.js');
 	const { definitionReadingNotFinal } = await import('#lib/core/parsers/link-reference.js');
+	const { defaultGrammarView } = await import('#lib/schema/editor-grammar.js');
+	const raw = `[a]: /u\n"t\n${'x\n'.repeat(lines)}`;
 	vi.mocked(readTitle).mockClear();
-	expect(definitionReadingNotFinal(`[a]: /u\n"t\n${'x\n'.repeat(lines)}`)).toBe(true);
+	expect(definitionReadingNotFinal(raw, defaultGrammarView)).toBe(true);
 	return vi.mocked(readTitle).mock.calls.length;
 }
 

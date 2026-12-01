@@ -3,9 +3,8 @@
 // core. The core's own rows hold its byte rules; these hold the selection's side of them.
 import { beforeEach, describe, it, expect } from 'vitest';
 import type { SelectionPoint } from '../../selection/primitives';
-import { parse } from '../../core/parser';
 import { registerChromePluginsForTests } from './chrome-plugins';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { fixtureReading, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { copiedText, freshBytes } from '#lib/test/harness/copied-text.js';
 import { wholeBlockClipboard } from '#lib/selection/range-clipboard.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
@@ -132,7 +131,7 @@ describe('a copy across blocks', () => {
 			const details = '<details open>\n<summary>Sum</summary>\n\nShown\n\n</details>\n';
 			const text = copy(details, { path: [0, 0], offset: 0 }, { path: [0, 1], offset: 5 });
 			expect(text).toBe('<details open>\n<summary>Sum</summary>\n\nShown\n</details>');
-			expect(parse(text).children.map((c) => c.kind)).toEqual(['details']);
+			expect(parse(text).children.map((c) => c.kind)).toEqual(['details/details']);
 		});
 
 		it('over a list both of whose items it holds', () => {

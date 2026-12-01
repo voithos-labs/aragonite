@@ -100,7 +100,7 @@ export function createReorderAction(
 				settled = scope.describeEdit({ moved: { to: landedAt, uncovered: moved.uncovered } });
 				// Only an ordered list renumbers, from the first place the move touched.
 				const from = Math.min(unit.index, landedAt);
-				renumberOrderedList(scope.node, from, numbering, scope.sharing);
+				renumberOrderedList(scope.node, from, numbering, scope.sharing, deps.reading.grammar);
 				return moved.change;
 			},
 			landing: landing(unit.parentPath),

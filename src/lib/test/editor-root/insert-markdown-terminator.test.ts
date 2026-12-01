@@ -10,7 +10,6 @@ import type { InsertMarkdownOptions } from '#lib/editor-props.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { pointAtByte } from '#lib/selection/range-bytes.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -27,7 +26,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -100,7 +98,7 @@ describe('insertMarkdown: a snippet’s last line ending is its terminator', () 
 		const editor = await caretAt('‸\n');
 		expect(await editor.instance.insertMarkdown('$$\n\n$$\n')).toBe(true);
 		await editor.settle();
-		expect(editor.instance.getSelection()?.focus).toEqual({ path: [0], offset: 3 });
+		expect(editor.instance.__test.getPathSelection()?.focus).toEqual({ path: [0], offset: 3 });
 	});
 
 	it('a table at a paragraph’s end takes the next letter in its last cell', async () => {

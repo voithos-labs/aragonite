@@ -11,8 +11,8 @@ import {
 } from '#lib/tree-operations/table-mutations.js';
 import { copyRectangleAsSubTable } from '#lib/tree-operations/sub-table-copy.js';
 import { tryCompleteTableRow } from '#lib/core/parsers/table-completion.js';
-import { insertCatalogue } from '#lib/schema/insert-catalogue.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { insertRows, rowMarkdown } from '#lib/schema/insert-catalogue.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 
 const ENDINGS = [
 	['LF', '\n'],
@@ -184,11 +184,11 @@ describe('the lines the Enter completer answers a header with', () => {
 	});
 });
 
-const tableEntry = () => insertCatalogue(everyInstalledPlugin).find((e) => e.id === 'table')!;
+const tableEntry = () => insertRows(noPlugins).find((e) => e.id === 'table')!;
 
 describe('the insert menu’s table', () => {
 	it('with no size', () => {
-		expect(tableEntry().markdown).toBe('| Column | Column |\n| --- | --- |\n|  |  |\n');
+		expect(rowMarkdown(tableEntry())).toBe('| Column | Column |\n| --- | --- |\n|  |  |\n');
 	});
 
 	it.each([
@@ -199,6 +199,6 @@ describe('the insert menu’s table', () => {
 			'| Column | Column | Column |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n|  |  |  |\n'
 		]
 	])('%s', (size, markdown) => {
-		expect(tableEntry().withArgument!(size).markdown).toBe(markdown);
+		expect(rowMarkdown(tableEntry(), size)).toBe(markdown);
 	});
 });

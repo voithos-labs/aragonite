@@ -3,11 +3,11 @@
 // and the replace puts one caret down (a command's block lands its own too).
 // Miss-analysis: no suite counted the carets a gesture put down, or set a command key's removal
 // over a grid beside Backspace's, and the composition rows pinned no caret at all.
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import { CURSOR_START } from '#lib/block-component.js';
 import { cellPoint, type SelectionEndpoint } from '#lib/selection/primitives.js';
-import { registerPasteTransform } from '#lib/tree-operations/paste/paste-transforms.js';
 import { makeTableStateAt, stubBlockComponent } from '../../harness/editor-actions';
 import { settleEditor } from '../../harness/settle';
 import { makeEnv, makeHandlers, makeBeforeInputEvent } from './typed-char-env';
@@ -139,7 +139,8 @@ async function perform(gesture: Gesture, shape: Shape, pasted = 'P') {
 		await handlers.handleKeyDown(press(gesture));
 	} else if (gesture === 'cut') await handlers.performCrossBlockCut();
 	else if (gesture === 'type') await handlers.handleBeforeInput(makeBeforeInputEvent('x'));
-	else if (gesture === 'paste') await handlers.pasteOverRange({ text: pasted, plain: false });
+	else if (gesture === 'paste')
+		await pasteHeld(handlers, { text: pasted, plain: false, asksRewrites: 'blocks' });
 	else handlers.handleCompositionStart(true);
 	await settleEditor();
 	return env;
@@ -191,17 +192,6 @@ describe('Tab over a range with nothing to indent', () => {
 			expect(landedAt(env)).toEqual([]);
 		});
 	}
-});
-
-describe('a gesture whose insertion writes nothing lands at the removal’s caret', () => {
-	// Blocks, since one line after text goes in as text and no transform sees it.
-	it('a paste of blocks a transform empties, over prose', async () => {
-		registerPasteTransform({ name: 'drops-everything', transform: () => '' });
-		const env = await perform('paste', SHAPES['plain prose'], 'P\n\nQ');
-
-		expect(serialize(env.doc)).toBe('alma\n');
-		expect(landedAt(env)).toEqual([[[0], 2]]);
-	});
 });
 
 // Miss-analysis: every row over a block held whole held a rule or a table, so none set a heading's

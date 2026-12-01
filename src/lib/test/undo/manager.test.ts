@@ -6,7 +6,7 @@ import { createUndoManager as createManager } from '../../undo/manager';
 import { rangeSelectionOf } from '../harness/undo-entry';
 import type { UndoEntry } from '../../undo/types';
 import type { Document } from '../../core/nodes';
-import { defaultGrammarView } from '../../schema/block-openers';
+import { defaultGrammarView } from '../../schema/editor-grammar';
 import { grammarStamp } from '../../editor-actions/commit/grammar-stamp';
 
 function makeEntry(source: string, blockIndex = 0, offset = 0): UndoEntry {

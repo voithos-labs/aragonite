@@ -22,10 +22,13 @@ import type {
 	FocusActions
 } from '#lib/action-contracts.js';
 import type { Document } from '#lib/core/nodes.js';
+import type { Editor } from '#lib/schema/plugin-unit.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { CommandDispatchContext } from '#lib/schema/block-commands.js';
 import type { DocumentView } from '#lib/core/node-views.js';
 import { createDecorationEngine } from '#lib/decorations/decoration-state.svelte.js';
+import { createDocumentRead } from '#lib/editor-actions/commit/document-read.js';
+import { serialize } from '#lib/core/serializer.js';
 import {
 	createLinkCardState,
 	linkCardGates
@@ -35,8 +38,6 @@ import { createReadingFocus } from '#lib/components/editor-root/reading-focus.sv
 import { idleDraftRegistry } from './drafts';
 import { createShownSourceState } from '#lib/components/blocks/text/shown-source.svelte.js';
 import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
-import { defaultRegistryView } from '#lib/schema/registry-view.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
 import { createEditorEvents, emitCommandError } from '#lib/editor-events.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
@@ -53,7 +54,7 @@ import {
 	makeStubContainerEdit,
 	makeStubFocus
 } from './editor-actions';
-import { fixtureReading } from './fixture-grammar';
+import { fixtureGrammar, fixtureReading, fixtureActivation } from './fixture-grammar';
 import { freshBytes } from './copied-text';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { createWidgetEdgeHolder, type DrawnCaret } from '#lib/caret/drawn-caret.svelte.js';
@@ -104,6 +105,14 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 		// Real, not a cast: BlockHost and its overlays call four members of the decorations
 		// service during mount, and one with no sources answers all of them honestly.
 		decorations: createDecorationEngine({ getDoc }),
+		read: createDocumentRead({
+			getDoc,
+			measured: () => measured(getDoc()),
+			typeOf: (kind) => ({ name: kind, label: kind }),
+			reading: { grammar: fixtureGrammar, resolver: undefined, resolverSignature: '' },
+			version: () => 0,
+			source: () => serialize(getDoc())
+		}),
 		selection,
 		rangeCoverage: () => null,
 		rangePaint: () => null,
@@ -140,8 +149,8 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 		caretLanding: {} as EditorServices['caretLanding'],
 		pasteCoordinator: {} as EditorServices['pasteCoordinator'],
 		reorder: {} as EditorServices['reorder'],
-		registryView: defaultRegistryView,
-		activePlugins: everyInstalledPlugin,
+		grammar: fixtureGrammar,
+		activePlugins: fixtureActivation,
 		rects: {} as EditorServices['rects'],
 		// Filled in by `editorMountContext`, which reads the other groups' overrides.
 		commands: {} as EditorServices['commands'],
@@ -169,8 +178,20 @@ function stubbedPolicies(): EditorPolicies {
 		onPasteImage: () => undefined,
 		onRunCode: () => undefined,
 		codeMenuItems: () => undefined,
+		browserSpellcheck: () => true,
 		brokenImageUrls: new Set<string>()
 	};
+}
+
+// A block mounted alone draws a plugin's widget, which holds its editor; any use of it throws, so
+// a test that needs one mounts an editor instead.
+function aloneEditor(plugin: string): Editor {
+	return new Proxy({} as Editor, {
+		get(_target, member) {
+			if (typeof member === 'symbol' || member === 'then') return undefined;
+			throw new Error(`a block mounted alone has no editor: plugin '${plugin}' read ${member}`);
+		}
+	});
 }
 
 function stubbedDoc(emptyDoc: Document): EditorDoc {
@@ -180,10 +201,11 @@ function stubbedDoc(emptyDoc: Document): EditorDoc {
 	return {
 		doc: () => emptyDoc,
 		contentVersion: () => ++version,
+		piecesVersion: () => version,
 		reading: fixtureReading(),
 		// Replaced below by one over the document a test hands in.
 		bytes: freshBytes(() => emptyDoc),
-		pluginEditor: (() => undefined) as unknown as EditorDoc['pluginEditor'],
+		scopedEditor: aloneEditor,
 		lifetime: new AbortController().signal,
 		editorRoot: () => null,
 		blockElLookup: () => null,
@@ -217,7 +239,7 @@ export function editorMountContext(overrides: MountContextOverrides = {}): Map<s
 	// own. The grammar is a getter because the services are built from the document below.
 	docBase.reading = fixtureReading({
 		get grammar() {
-			return services.registryView.grammar;
+			return services.grammar;
 		},
 		mode: overrides.mode ?? (() => 'source')
 	});
@@ -275,7 +297,6 @@ export function editorMountContext(overrides: MountContextOverrides = {}): Map<s
 	// history, the policies or a service reaches every chord the block dispatches.
 	services.commands = overrides.services?.commands ?? {
 		history,
-		pluginEditor: doc.pluginEditor,
 		activation: services.activePlugins,
 		getPresentationMode: () => doc.reading.mode(),
 		ownsRange: () => services.selection.ownsRange,

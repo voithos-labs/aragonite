@@ -6,7 +6,8 @@
  */
 
 import type { NodeView } from '../core/node-views';
-import { makeBlockNode } from '../core/nodes';
+import { makeBlockNode, type AnyBlockKind } from '../core/nodes';
+import { tryGetBlockKindDescriptor } from '../schema/block-kind-descriptor';
 import {
 	constructContentRange,
 	getContentRange,
@@ -27,6 +28,7 @@ import {
 } from '../core/lines';
 import {
 	cleanLiveJoinSeam,
+	withoutKeptSides,
 	type CleanedJoin,
 	type JoinEndpoint,
 	type JoinSeam
@@ -103,7 +105,7 @@ export function replaceDrawnRange(
 }
 
 /** The block's text inside its own markers and any run around all of it, where `range` covers that
- *  whole text in a reading that hides them; null for any other range. */
+ *  whole text in a reading that hides them; null for any other range, and for a fenced block. */
 function wholeTextInside(
 	node: NodeView,
 	range: { start: number; end: number },
@@ -111,6 +113,8 @@ function wholeTextInside(
 ): { start: number; end: number } | null {
 	const { reading } = store;
 	if (range.start >= range.end || !reading.hidesDelimitersAtCaret()) return null;
+	// A fenced block's fences hold its body, so a range over that whole body leaves them standing.
+	if (tryGetBlockKindDescriptor(node.kind as AnyBlockKind)?.bodyRange) return null;
 	const content = getContentRange(node);
 	if (range.start > content.start || range.end < content.end || content.start >= content.end) {
 		return null;
@@ -199,13 +203,18 @@ function spliceInLeaf(
 	};
 }
 
-/** The bytes `[start, end)` of `node` carry out of it: the leaf cut down to the range by two in-leaf
- *  cuts, so a format run the range cuts through leaves closed at its edges, as the kept half does. */
+/** The bytes `[start, end)` of `node` carry out of it, cut down by two in-leaf cuts so a run they
+ *  cut through closes at their edges; `alone` unless they are one end of a range across blocks. */
 export function bytesLeavingLeaf(
-	node: NodeView,
-	range: { start: number; end: number },
-	store: StoredAs
+	whole: NodeView,
+	drawn: { start: number; end: number },
+	store: StoredAs,
+	alone: boolean
 ): string {
+	// A cut of the block's whole text takes every marker side in it, so the piece carries them all.
+	const { node, range } = wholeTextInside(whole, drawn, store)
+		? { node: whole, range: drawn }
+		: withoutKeptSides(whole, drawn, store.reading, alone);
 	// Cut inside the text: the cleanup reads no side that starts in a heading's marker.
 	const content = getContentRange(node);
 	const tail = replaceRangeInLeaf(
@@ -302,6 +311,7 @@ function landRuns(
 		start: { node: leaf, offset: at },
 		end: { node: textLeaf, offset: 0 },
 		typed: '',
+		removes: false,
 		store
 	});
 	const textEnd = first.map(at + text.length);
@@ -311,6 +321,7 @@ function landRuns(
 		start: { node: { ...leaf, raw: first.raw }, offset: textEnd },
 		end: { node: leaf, offset: at },
 		typed: '',
+		removes: false,
 		store
 	});
 	if (!readsInParts(second.raw, parts, store)) return null;
@@ -358,6 +369,7 @@ function cleanJoin(
 		start: { node: head.node, offset: merged.start },
 		end: { node: tail.node, offset: merged.end },
 		typed,
+		removes: true,
 		store
 	});
 	return { joined, cleaned: joined.raw !== merged.raw || joined.seam !== merged.start };

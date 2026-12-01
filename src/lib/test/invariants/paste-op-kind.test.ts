@@ -5,7 +5,6 @@
 // Miss-analysis: these rows drove the dispatcher the range-edit core replaced, so they held the
 // three op kinds it emitted and nothing read the op a paste in a running editor names.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { pointAtByte } from '#lib/selection/range-bytes.js';
 import {
@@ -23,7 +22,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -41,7 +39,9 @@ async function opsOf(marked: string, clip: string, route = PASTE_ROUTES[0]): Pro
 	const range = { anchor: pointAtByte(doc, from)!, focus: pointAtByte(doc, to)! };
 	expect(await placeRange(editor, range)).toBe(true);
 	const ops: unknown[] = [];
-	editor.instance.getEvents().on('edit', (event) => ops.push([event.op, event.detail]));
+	editor.instance.__test
+		.getEventChannel()
+		.on('edit', (event) => ops.push([event.op, event.detail]));
 	await pasteGesture(editor, { 'text/plain': clip }, route);
 	expect(editor.source()).not.toBe(source);
 	return ops;

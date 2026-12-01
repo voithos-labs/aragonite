@@ -22,7 +22,7 @@
 	$effect(() => {
 		const onKeydown = (e: KeyboardEvent) => {
 			const action = hostAction(e);
-			if (!action || editor?.claimsChord(e)) return;
+			if (!action || editor?.claims(e)) return;
 			e.preventDefault();
 			e.stopPropagation();
 			ran.push(action);
@@ -30,8 +30,8 @@
 		window.addEventListener('keydown', onKeydown, true);
 		(window as unknown as { __hostChords?: unknown }).__hostChords = {
 			ran: () => [...ran],
-			source: () => editor?.getSource() ?? '',
-			caret: () => editor?.getSelection()?.focus.offset ?? null
+			source: () => editor?.doc.text ?? '',
+			caret: () => editor?.__test.getPathSelection()?.focus.offset ?? null
 		};
 		return () => window.removeEventListener('keydown', onKeydown, true);
 	});

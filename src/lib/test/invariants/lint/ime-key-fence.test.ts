@@ -1,9 +1,9 @@
 /**
  * G4.273: every keydown handler that runs a command asks `neverACommand` first
  * (`browser/composition.ts`), since a key the IME owns and a key event naming no key are never a
- * command. A bundled plugin asks the `imeOwnsKey` the plugin entry point exports. A file wiring
- * more keydown listeners than it asks about either hands them to a handler that asks or is listed
- * below with why its listener runs no command.
+ * command. A bundled plugin asks the same `neverACommand`, from the plugin entry point. A file
+ * wiring more keydown listeners than it asks about either hands them to a handler that asks or is
+ * listed below with why its listener runs no command.
  */
 import { describe, expect, it } from 'vitest';
 import { collectEditorSources, type SourceFile } from './scan-source';
@@ -13,10 +13,8 @@ import { notUnder, under } from './file-rule';
 // A keydown wiring: an attribute or prop (a type member left out), a listener, or a list of types.
 const WIRING =
 	/\bonkeydown(?:capture)?\s*[=:](?!\s*\((?:\w+\s*:\s*KeyboardEvent)?\)\s*=>\s*(?:void|Promise)\b)|addEventListener\(\s*['"`]keydown['"`]|\bon(?:Root)?(?:<\w+>)?\(\s*[^,()]+,\s*['"`]keydown['"`]|\[\s*['"`]keydown['"`]/g;
-const EDITOR_FENCE = /\bneverACommand\(/g;
-const PLUGIN_FENCE = /\bimeOwnsKey\(/g;
-const fenceIn = (file: Pick<SourceFile, 'relPath'>) =>
-	file.relPath.startsWith(SOURCE_DIR.plugins) ? PLUGIN_FENCE : EDITOR_FENCE;
+const FENCE = /\bneverACommand\(/g;
+const IME_QUESTION = /\bimeOwnsKey\(/g;
 const count = (code: string, pattern: RegExp) => code.match(pattern)?.length ?? 0;
 
 /** Wirings each file hands to a handler that asks in another file, or runs no command at all. */
@@ -41,7 +39,7 @@ const UNFENCED: Record<string, { wirings: number; why: string }> = {
 		wirings: 1,
 		why: 'the container factory’s handleKeydown (`editor-actions/plugin/container.ts`)'
 	},
-	'src/lib/components/dom-block-view/DomBlockView.svelte': {
+	'src/lib/components/drawn-block/DrawnBody.svelte': {
 		wirings: 1,
 		why: 'the container factory’s handleKeydown'
 	},
@@ -58,20 +56,12 @@ const UNFENCED: Record<string, { wirings: number; why: string }> = {
 		why: 'forgets the right-click a key follows'
 	},
 	'src/lib/components/editor-root/listeners.ts': {
-		wirings: 3,
-		why: 'the modifier-held attribute, the undo step any input ends, and the held scroll a key releases'
+		wirings: 4,
+		why: 'the modifier-held attribute, the undo step any input ends, the held scroll a key releases, and the caret the last key moved, announced'
 	},
 	'src/lib/components/image/ImageProperties.svelte': {
 		wirings: 1,
 		why: 'the crop’s guard, which keeps every key that would write over the image off it, the IME’s too'
-	},
-	'packages/admonitions/src/AdmonitionBlock.svelte': {
-		wirings: 1,
-		why: 'the container factory’s handleKeydown'
-	},
-	'packages/mermaid/src/MermaidBlock.svelte': {
-		wirings: 1,
-		why: 'the container factory’s handleKeydown'
 	}
 };
 
@@ -92,7 +82,7 @@ function unfencedIn(files: Pick<SourceFile, 'relPath' | 'code'>[]): Fence[] {
 		.map((f) => ({
 			relPath: f.relPath,
 			wirings: count(f.code, WIRING),
-			fences: count(f.code, fenceIn(f))
+			fences: count(f.code, FENCE)
 		}))
 		.filter((f) => f.wirings > f.fences + (UNFENCED[f.relPath]?.wirings ?? 0));
 }
@@ -108,7 +98,7 @@ describe('G4.273 every keydown handler that runs a command asks neverACommand fi
 	it('no file wires more keydown handlers than it fences or lists', () => {
 		expect(
 			unfencedIn(sources),
-			'start the handler with `if (neverACommand(e)) return;` (browser/composition.ts; `imeOwnsKey` in a bundled plugin), or list a listener that runs no command in UNFENCED with why'
+			'start the handler with `if (neverACommand(e)) return;` (browser/composition.ts, or the plugin entry point in a bundled plugin), or list a listener that runs no command in UNFENCED with why'
 		).toEqual([]);
 	});
 
@@ -116,7 +106,7 @@ describe('G4.273 every keydown handler that runs a command asks neverACommand fi
 	// wherever it stands.
 	it('the editor asks imeOwnsKey alone only where it lists why', () => {
 		const alone = sources
-			.filter((f) => !f.relPath.startsWith(SOURCE_DIR.plugins) && count(f.code, PLUGIN_FENCE) > 0)
+			.filter((f) => count(f.code, IME_QUESTION) > 0)
 			.map((f) => f.relPath)
 			.sort();
 		expect(alone, 'ask `neverACommand`, which skips a key event naming no key too').toEqual(
@@ -128,7 +118,7 @@ describe('G4.273 every keydown handler that runs a command asks neverACommand fi
 		const stale = Object.entries(UNFENCED)
 			.filter(([relPath, entry]) => {
 				const file = sources.find((f) => f.relPath === relPath);
-				return !file || count(file.code, WIRING) - count(file.code, fenceIn(file)) < entry.wirings;
+				return !file || count(file.code, WIRING) - count(file.code, FENCE) < entry.wirings;
 			})
 			.map(([relPath]) => relPath);
 		expect(stale).toEqual([]);
@@ -152,9 +142,9 @@ describe('G4.273 every keydown handler that runs a command asks neverACommand fi
 		expect(probe(fenced('neverACommand'))).toEqual([]);
 		// The IME's question alone lets a keydown naming no key through to the editor's handlers.
 		expect(probe(fenced('imeOwnsKey'))).toHaveLength(1);
-		expect(
-			unfencedIn([{ relPath: `${SOURCE_DIR.plugins}probe.svelte`, code: fenced('imeOwnsKey') }])
-		).toEqual([]);
+		const plugin = { relPath: `${SOURCE_DIR.plugins}probe.svelte` };
+		expect(unfencedIn([{ ...plugin, code: fenced('imeOwnsKey') }])).toHaveLength(1);
+		expect(unfencedIn([{ ...plugin, code: fenced('neverACommand') }])).toEqual([]);
 		expect(probe("el.removeEventListener('keydown', onKey, true);")).toEqual([]);
 	});
 });

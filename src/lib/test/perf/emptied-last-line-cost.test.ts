@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import type { CstNode } from '#lib/core/nodes.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { editorHost } from '#lib/tree-operations/fix-up/editor-host.js';
 import { endEmptiedLastLine } from '#lib/tree-operations/fix-up/runs.js';
 import type { Host } from '#lib/tree-operations/fix-up/types.js';

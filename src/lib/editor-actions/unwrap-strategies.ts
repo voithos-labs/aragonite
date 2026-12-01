@@ -92,7 +92,7 @@ async function listItemCascadeFirst(strategy: UnwrapStrategyDeps): Promise<boole
 		return deleteEmptyItem(strategy, 0, 'Delete');
 	}
 	if (firstChildEmpty) return removeEmptiedContainer(deps, 'Backspace');
-	const replacement = unwrapFirstItemFromList(node);
+	const replacement = unwrapFirstItemFromList(node, deps.reading.grammar);
 	if (replacement.length === 0) return false;
 	// The caret sat in the first item, which an offset into the list can't name; the live read
 	// records it.

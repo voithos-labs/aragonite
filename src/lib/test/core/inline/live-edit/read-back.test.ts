@@ -2,16 +2,14 @@
 // A removing rewrite's candidate read back where it is stored, and the auto-pair's kind check
 // asked the same way.
 import { describe, expect, it } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { nodeAt } from '#lib/tree-operations/node-primitives.js';
 import { storedAsAt } from '#lib/tree-operations/stored-as.js';
 import { keepsKindAt, readBack, shownOf } from '#lib/core/inline/live-edit/read-back.js';
 import { fixtureReading } from '../../../harness/fixture-grammar';
-import { testView } from '../../../harness/test-view';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { registerMathBlock } from '#packages/latex/src/latex-kind.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 
 function at(source: string, path: number[]) {
 	const doc = parse(source);
@@ -74,8 +72,7 @@ describe('whether the auto-pair’s line keeps its kind where it is stored', () 
 	// Miss-analysis (#800): the kind rows read the line alone, so none asked of a lone `$$`, which
 	// reads as a paragraph only until a `$$` line below closes it.
 	it('a line that waits on a closer below does not keep its kind', () => {
-		installPlugins([admonitionsPlugin()]);
-		registerMathBlock(testView());
+		useFixturePlugins([admonitions, latex]);
 		const { node, store } = at('\n', [0]);
 		expect(keepsKindAt(node, '$$', store)).toBe(false);
 		expect(keepsKindAt(node, ':::note', store)).toBe(false);

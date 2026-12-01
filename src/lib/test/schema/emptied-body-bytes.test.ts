@@ -5,13 +5,12 @@ import { describe, it, expect } from 'vitest';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { serialize } from '#lib/core/serializer.js';
 import { describeShapeDivergence } from '#lib/core/shape-divergence.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { rebuildAncestryRaw } from '#lib/schema/container-raw.js';
-import { installPlugins } from '#lib/schema/plugin-install.js';
 import { initDocument } from '#lib/components/editor-root/document-swap.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { footnotesPlugin } from '#packages/footnotes/src/index.js';
 import { makeContainerHarness } from '../harness/editor-actions';
+import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 interface EmptiedCase {
 	kind: string;
@@ -33,7 +32,7 @@ const CASES: EmptiedCase[] = [
 	{ kind: 'footnote definition', source: '[^1]: a', container: [0], leaf: 0, emptied: '[^1]: ' },
 	{ kind: 'alert', source: '> [!NOTE]\n> a', container: [0], leaf: 0, emptied: '> [!NOTE]' },
 	{
-		kind: 'admonition',
+		kind: 'admonitions/admonition',
 		source: ':::note\na\n:::',
 		container: [0],
 		leaf: 1,
@@ -42,12 +41,12 @@ const CASES: EmptiedCase[] = [
 ];
 
 function installCasePlugins(): void {
-	installPlugins([admonitionsPlugin(), footnotesPlugin()]);
+	useFixturePlugins([admonitions, footnotes]);
 }
 
 /** The tree the editor would hold after saving `doc` and opening the file again. */
 function reloadDivergence(doc: Document): string | null {
-	return describeShapeDivergence(doc, initDocument(serialize(doc), defaultGrammarView).doc);
+	return describeShapeDivergence(doc, initDocument(serialize(doc), fixtureGrammar).doc);
 }
 
 function leafAt(doc: Document, container: number[], leaf: number): CstNode {
@@ -77,7 +76,7 @@ describe('G4.159 an emptied container keeps bytes that reload as it', () => {
 		rebuildAncestryRaw(
 			h.deps.doc.children[container[0]],
 			[...container.slice(1), leaf],
-			defaultGrammarView
+			fixtureGrammar
 		);
 
 		expect(serialize(h.deps.doc)).toBe(emptied);

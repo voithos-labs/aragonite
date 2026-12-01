@@ -25,7 +25,7 @@ const ROOT = JSON.parse(readFileSync('package.json', 'utf8'));
 const CORE: string = ROOT.name;
 
 /** The core entry points a plugin's source may import; a test may add the kits. */
-const AUTHORING_ENTRIES = [`${CORE}/plugin`, `${CORE}/svelte`];
+const AUTHORING_ENTRIES = [`${CORE}/plugin`, `${CORE}/plugin/grammar`, `${CORE}/svelte`];
 const TEST_ENTRIES = [`${CORE}/testing`, 'vitest'];
 
 interface PluginPackage {
@@ -64,8 +64,11 @@ function boundaryProblem(
 		(name) => specifier === name || specifier.startsWith(`${name}/`)
 	);
 	if (peer === undefined) return 'a package it does not declare as a peer';
-	// The rendering engine stays off the plugin's main entry, so a host that brings none loads none.
-	return path.posix.basename(relPath) === 'renderer.ts' ? null : 'its engine outside renderer.ts';
+	// The rendering engine stays off the plugin's main entry, so a host that brings none loads none;
+	// an engine too big for one file keeps the rest in `renderer/` beside it.
+	const engine =
+		path.posix.basename(relPath) === 'renderer.ts' || relPath.startsWith(`${source}/renderer/`);
+	return engine ? null : 'its engine outside renderer.ts';
 }
 
 /** Every way `pkg`'s manifest strays from the shape every plugin package shares. */
@@ -106,7 +109,7 @@ function cssImportingBuilds(pkg: PluginPackage, files: SourceFile[]): string[] {
 }
 
 /** A priority spelled as a number, where the plugin contract wants an offset from a named table
- *  (`OPENER_PRIORITIES`, `INLINE_PRIORITIES`). */
+ *  (`OPENER_PRIORITIES`). */
 const BARE_PRIORITY = /\bpriority:\s*[-+]?\d/;
 
 /** Component styles or a stylesheet of its own, either of which the prebuilt build collects. */
@@ -276,7 +279,6 @@ describe('G4.277 classifier non-vacuity', () => {
 		expect(BARE_PRIORITY.test('opener: { priority: 25, tryOpen }')).toBe(true);
 		expect(BARE_PRIORITY.test('{ priority:-5 }')).toBe(true);
 		expect(BARE_PRIORITY.test('priority: OPENER_PRIORITIES.heading + 5,')).toBe(false);
-		expect(BARE_PRIORITY.test('priority: INLINE_PRIORITIES.plugin + 10')).toBe(false);
 	});
 
 	it('flags a peer with no optional entry at all, which npm installs as required', () => {

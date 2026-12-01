@@ -2,6 +2,8 @@
  * The chords the containers holding a key take, run from the keydown of the block the key is in as
  * its last step rather than from each container's element, so no container's handler, or lack of
  * one, or a plugin's `stopPropagation` decides whether a container chord runs. One attempt per key.
+ * Over a selection across blocks, a key a selected block's type binds is the range's own
+ * (`selection/cross-block/keydown.ts`).
  */
 
 import type { BlockComponent } from '../block-component';
@@ -16,12 +18,11 @@ import {
 import { containerMayBind } from '../schema/commands';
 import { eventToChord } from '../schema/keybindings';
 import { rangeOwnsKey, type RangeKeyReads } from '../selection/cross-block/keydown';
-import type { SelectionState } from '../selection/selection-state.svelte';
 
 export interface ContainerChordDeps extends Pick<RangeKeyReads, 'bytes' | 'reading'> {
 	commands: CommandDispatchContext;
 	getBlockComponent(path: number[]): BlockComponent | null;
-	selection: Pick<SelectionState, 'ownsRange' | 'rangeInOneBlock' | 'anchor' | 'focus'>;
+	selection: RangeKeyReads['selection'];
 	getDoc(): Document;
 }
 

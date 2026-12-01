@@ -1,11 +1,13 @@
-/** List marker bookkeeping: reads, renumbering, and matching item style to a list. */
+/** List marker bookkeeping: reads, renumbering, and matching item style to a list. A pass over many
+ *  items writes each one before the tree holds it (`writeUnsharedChild`). */
 
 import type { CstNode } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import { metadataIfKind, metadataOf } from '../../core/nodes';
 import type { SharingState } from '../sharing';
-import { rebuildListItemRaw } from '../../schema/container-rebuilders';
-import { ensureUnsharedChild } from '../unshare';
+import { writeContainerRaw } from '../../schema/container-writer';
+import type { GrammarView } from '../../schema/block-openers';
+import { writeUnsharedChild } from '../unshare';
 
 // ── Marker reads ─────────────────────────────────────────────────────────────
 
@@ -66,7 +68,8 @@ export function renumberOrderedList(
 	list: CstNode,
 	from: number,
 	numbering: OrderedNumbering,
-	sharing: SharingState
+	sharing: SharingState,
+	grammar: GrammarView
 ): void {
 	if (!list.children || !metadataIfKind(list, 'list')?.ordered) return;
 	let number = numberAt(list, from, numbering);
@@ -74,28 +77,31 @@ export function renumberOrderedList(
 		const marker = metadataOf(list.children[j], 'listItem').marker;
 		const target = String(number) + (marker.replace(/^\d+/, '') || '. ');
 		if (marker === target) continue;
-		// The item's metadata and raw are written, so `ensureUnsharedChild` copies it out of the undo
-		// snapshot first.
-		const item = ensureUnsharedChild(list, j, sharing);
-		metadataOf(item, 'listItem').marker = target;
-		rebuildListItemRaw(item);
+		// Each item is copied out of the undo snapshot and written before the tree holds it, since a
+		// write through the tree's `$state` proxy is paid once per item below the edit.
+		writeUnsharedChild(list, j, sharing, (item) => {
+			metadataOf(item, 'listItem').marker = target;
+			writeContainerRaw(item, grammar);
+		});
 	}
 }
 
 /** Reads an ordered list's numbering before items are removed from it, and returns the renumber
  *  to run after: from the first item the removal shifted, a new first item taking the start. */
-export function holdOrderedNumbering(list: CstNode): (sharing: SharingState) => void {
+export function holdOrderedNumbering(
+	list: CstNode
+): (sharing: SharingState, grammar: GrammarView) => void {
 	if (!metadataIfKind(list, 'list')?.ordered || !list.children) {
 		return keepNumbering;
 	}
 	const before = list.children.slice();
 	const numbering = numberingOfList(list);
-	return (sharing) => {
+	return (sharing, grammar) => {
 		const after = list.children ?? [];
 		if (after.length >= before.length) return;
 		let shifted = 0;
 		while (shifted < after.length && after[shifted] === before[shifted]) shifted++;
-		if (shifted < after.length) renumberOrderedList(list, shifted, numbering, sharing);
+		if (shifted < after.length) renumberOrderedList(list, shifted, numbering, sharing, grammar);
 	};
 }
 
@@ -107,11 +113,45 @@ const keepNumbering = (): void => {};
  * Rewrite `item`'s marker glyph and suffix to match `parentList`'s first item; the number is left
  * to the caller's renumber pass.
  */
-export function normalizeItemMarkerToList(item: CstNode, parentList: CstNode): void {
-	const parentOrdered = metadataOf(parentList, 'list')?.ordered ?? false;
+export function normalizeItemMarkerToList(
+	item: CstNode,
+	parentList: CstNode,
+	grammar: GrammarView
+): void {
 	const meta = metadataOf(item, 'listItem');
-	const itemOrdered = /^\d/.test(meta.marker);
+	const target = styledAs(parentList, meta.marker);
+	if (meta.marker === target) return;
+	meta.marker = target;
+	writeContainerRaw(item, grammar);
+}
 
+/** Items `from` on, which a move appended to `list`: each takes the list's marker style and, in an
+ *  ordered list, its number by `numbering` (read before the move), written before the tree holds it. */
+export function joinItemsToList(
+	list: CstNode,
+	from: number,
+	numbering: OrderedNumbering,
+	sharing: SharingState,
+	grammar: GrammarView
+): void {
+	const ordered = metadataIfKind(list, 'list')?.ordered ?? false;
+	let number = numberAt(list, from, numbering);
+	for (let j = from; j < list.children!.length; j++, number += numbering.step) {
+		const marker = metadataOf(list.children![j], 'listItem').marker;
+		const styled = styledAs(list, marker);
+		const target = ordered ? String(number) + (styled.replace(/^\d+/, '') || '. ') : styled;
+		if (target === marker) continue;
+		writeUnsharedChild(list, j, sharing, (item) => {
+			metadataOf(item, 'listItem').marker = target;
+			writeContainerRaw(item, grammar);
+		});
+	}
+}
+
+/** `marker` in `parentList`'s style: its first item's glyph and suffix, an ordered number kept. */
+function styledAs(parentList: NodeView, marker: string): string {
+	const parentOrdered = metadataOf(parentList, 'list')?.ordered ?? false;
+	const itemOrdered = /^\d/.test(marker);
 	const siblings = parentList.children ?? [];
 	const templateMarker =
 		siblings.length > 0 ? metadataOf(siblings[0], 'listItem').marker : undefined;
@@ -119,16 +159,11 @@ export function normalizeItemMarkerToList(item: CstNode, parentList: CstNode): v
 	let target: string;
 	if (parentOrdered) {
 		const suffix = templateMarker?.replace(/^\d+/, '');
-		target = itemOrdered
-			? meta.marker.replace(/\D.*$/, '') + (suffix || '. ')
-			: '1' + (suffix ?? '. ');
+		target = itemOrdered ? marker.replace(/\D.*$/, '') + (suffix || '. ') : '1' + (suffix ?? '. ');
 	} else {
 		target = templateMarker ?? '- ';
 	}
-	target = keepingWidth(target, meta.marker);
-	if (meta.marker === target) return;
-	meta.marker = target;
-	rebuildListItemRaw(item);
+	return keepingWidth(target, marker);
 }
 
 /** `target`, keeping `current`'s run of spaces when it is the wider one: those spaces are the

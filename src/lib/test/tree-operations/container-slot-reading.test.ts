@@ -9,8 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import { displayLines, isBlankText } from '#lib/core/lines.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
-import { activateDirectives } from '#lib/components/blocks/directive/activate-directives.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -44,7 +43,6 @@ beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
-	registerDefaultContextActions();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -64,7 +62,7 @@ interface Row {
 	gesture: Gesture;
 	/** What source mode leaves where the plain splice is not the answer. */
 	bytes?: string;
-	/** Mounted with `:::` turned on and no plugin, so the row is the built-in directive's alone. */
+	/** Mounted listing `directives` alone, so the row is the generic box's alone. */
 	bare?: true;
 }
 
@@ -83,7 +81,7 @@ const OPENER_ROWS: Record<string, Row> = {
 	'an admonition under a paragraph': row(UNDER_PARAGRAPH, [1, 0]),
 	'a titled admonition under a paragraph': row(`x\n:::tip Title\nner\n:::${TAIL}`, [1, 0]),
 	'a directive under a paragraph': row(`x\n:::foo\nner\n:::${TAIL}`, [1, 0]),
-	'a directive holding two blocks, with no plugin': row(
+	'a directive holding two blocks, directives listed alone': row(
 		`x\n:::foo\nner\n\nmore\n:::${TAIL}`,
 		[1, 0],
 		{ bare: true }
@@ -212,11 +210,10 @@ function check(rows: Record<string, Row>): void {
 	for (const mode of MODES)
 		for (const [name, given] of Object.entries(rows))
 			it(`${mode}: ${name}`, async () => {
-				if (given.bare) activateDirectives();
 				const editor = mountEditor<EditorTestSurface>({
 					source: given.source,
 					presentationMode: mode,
-					plugins: given.bare ? [] : SYNTAX_PLUGINS
+					plugins: given.bare ? [directives] : SYNTAX_PLUGINS
 				});
 				await editor.settle();
 				takeDevWarns();

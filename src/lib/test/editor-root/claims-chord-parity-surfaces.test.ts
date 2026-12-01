@@ -4,8 +4,7 @@
 // and an open menu, which takes Escape at the document wherever the caret is.
 import { afterEach, beforeAll, expect, it } from 'vitest';
 import { IMAGE_ALT_FIELD, IMAGE_CROP, IMAGE_CROP_APPLY } from '#lib/a11y-strings.js';
-import { defineBlockView } from '#lib/plugin.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
+import { definePlugin, lineBlock } from '#lib/plugin.js';
 import { registerBuiltInDescriptors } from '#lib/schema/built-in-descriptors.js';
 import {
 	installLayoutStubs,
@@ -14,8 +13,8 @@ import {
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
+import { tagsMenu } from '#lib/test/harness/tags-menu.js';
 import { cellAt } from '../blocks/table/mount-table';
-import { markerLeafPlugin } from '../plugins/fixtures/dom-views';
 import {
 	describeKeyless,
 	describeParity,
@@ -23,6 +22,7 @@ import {
 	type ClaimContext,
 	type Probe
 } from './claims-parity';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 beforeAll(installLayoutStubs);
 // The host-field context leaves its input on the page.
@@ -31,21 +31,34 @@ registerBuiltInDescriptors();
 
 const PROSE = 'para text here\n\n# heading text\n\n| A | B |\n| --- | --- |\n| 1 | middle |\n';
 
-// A hand-built block holding a button and a text field, the shape a plugin's own editor takes.
-const badge = markerLeafPlugin(
-	defineBlockView({
-		surface: 'none',
-		mount(target) {
-			const button = document.createElement('button');
-			button.textContent = 'badge';
-			target.append(button, document.createElement('textarea'));
-			return { destroy: () => target.replaceChildren() };
-		}
-	}),
-	'claims-badge'
-);
+// A box with a button and a field of its own, the shape a plugin's own editor takes: it leaves
+// its keys to the field and its Escape to the editor.
+const fieldBox = definePlugin({
+	name: 'claims-box',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		blocks: [
+			lineBlock({
+				name: 'field',
+				label: 'Field',
+				match: /^%%field$/,
+				sample: '%%field',
+				insert: { none: 'a test block type' },
+				edit: 'box',
+				draw: () => {
+					const dom = document.createElement('div');
+					const button = document.createElement('button');
+					button.textContent = 'badge';
+					dom.append(button, document.createElement('textarea'));
+					return { dom };
+				}
+			})
+		]
+	})
+});
 
-const TAG = { id: 'a', label: 'a', insert: '#a' };
+const tags = tagsMenu(['a', 'b']);
 
 const focusIn = (el: Element | null | undefined): HTMLElement => {
 	if (!(el instanceof HTMLElement)) throw new Error('no element to focus');
@@ -126,7 +139,7 @@ const CONTEXTS: ClaimContext[] = [
 		source: PROSE,
 		enter: async (editor) => {
 			focusIn(surfaceAt(editor, [0]));
-			await editor.instance.setSelection({
+			await editor.instance.__test.setPathSelection({
 				anchor: { path: [0], offset: 2 },
 				focus: { path: [1], offset: 4 }
 			});
@@ -139,7 +152,7 @@ const CONTEXTS: ClaimContext[] = [
 		source: '- [ ] one item\n- [ ] two item\n- [ ] three item\n',
 		enter: async (editor) => {
 			focusIn(surfaceAt(editor, [0, 0, 0]));
-			await editor.instance.setSelection({
+			await editor.instance.__test.setPathSelection({
 				anchor: { path: [0, 0, 0], offset: 2 },
 				focus: { path: [0, 1, 0], offset: 4 }
 			});
@@ -152,16 +165,15 @@ const CONTEXTS: ClaimContext[] = [
 		name: 'paragraph under an open inline menu, Tab and Enter freed there',
 		source: PROSE,
 		mode: 'live',
+		plugins: [tags.plugin],
 		keybindings: [
 			{ kind: 'paragraph', chord: 'Tab', command: null },
 			{ kind: 'paragraph', chord: 'Enter', command: null }
 		],
 		enter: async (editor) => {
-			const menus = editor.instance.getInlineMenus();
-			menus.addSource({ name: 'tags', trigger: '#', items: () => [TAG, { ...TAG, id: 'b' }] });
 			const para = surfaceAt(editor, [0]);
 			placeCaret(para, 4);
-			menus.open('tags');
+			editor.instance.openMenu(tags.menu);
 			await editor.settle();
 			expect(document.querySelector('[role="option"]')).not.toBeNull();
 			return para;
@@ -189,7 +201,7 @@ const CONTEXTS: ClaimContext[] = [
 	{
 		name: 'paragraph in a plugin container',
 		source: ':::note\n\nTip text here\n\n:::\n',
-		plugins: [admonitionsPlugin()],
+		plugins: [admonitions],
 		pluginChords: ['Mod+7'],
 		enter: async (editor) => {
 			const leaves = editor.target.querySelectorAll<HTMLElement>('[contenteditable]');
@@ -200,16 +212,17 @@ const CONTEXTS: ClaimContext[] = [
 		}
 	},
 	{
-		name: 'hand-built block button',
-		source: 'intro\n\n@@ badge\n\noutro\n',
-		plugins: [badge],
+		name: 'drawn box button',
+		source: 'intro\n\n%%field\n\noutro\n',
+		plugins: [fieldBox],
 		enter: async (editor) => focusIn(editor.target.querySelector('[data-block-path="[1]"] button'))
 	},
 	{
-		name: 'hand-built block text field',
-		focus: { at: 'field', path: [1] },
-		source: 'intro\n\n@@ badge\n\noutro\n',
-		plugins: [badge],
+		name: 'drawn box text field',
+		focus: { at: 'plugin-editor', path: [1] },
+		source: 'intro\n\n%%field\n\noutro\n',
+		plugins: [fieldBox],
+		only: ['Escape'],
 		enter: async (editor) =>
 			focusIn(editor.target.querySelector('[data-block-path="[1]"] textarea'))
 	},

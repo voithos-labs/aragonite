@@ -17,14 +17,18 @@ const TEXT_READERS: Record<string, string> = {
 		'`rangeRead`, the one read a range gesture starts from, vouches the blocks it names and reaches',
 	'src/lib/selection/cross-block/range-removal.ts':
 		'the changes it makes from that read land through the byte splice',
+	'src/lib/selection/cross-block/range-replace.ts':
+		'a held range keeps the text it was held over only to find it unchanged, then lands through the paste',
 	'src/lib/selection/cross-block/range-paste.ts':
 		'a paste, or a place a key’s claim asked for, lands only on the text it was answered on, its leaf write once the leaf’s block is vouched',
 	'src/lib/editor-actions/commit/byte-splice.ts':
 		'the byte splice vouches the blocks its reading took before it installs them',
 	'src/lib/editor-actions/commit/history.ts':
 		'an undo read again under another grammar vouches its reading, and reads once more',
+	'src/lib/testing/check-context.ts':
+		'the editor a check hands a plugin, whose drafts vouch the blocks they name and land through the byte splice',
 	'src/lib/components/Editor.svelte':
-		'the wiring: a draft vouches the blocks it names, and it and the test door land through the byte splice'
+		'the wiring: a draft vouches the blocks it names, and it and the test door land through the byte splice; the selection toolbar hands its text to a plugin, which writes through a draft'
 };
 
 /** Each file that hands the range-edit core the editor's own document. */
@@ -42,7 +46,7 @@ const POSITION_READERS: Record<string, string> = {
 	'src/lib/selection/range-bytes.ts':
 		'`rangeRead` vouches the blocks its paths name; the layout it hands on paints and places',
 	'src/lib/editor-actions/commit/draft-registry.svelte.ts':
-		'a commit vouches the blocks its ranges name before it reads a start',
+		'a commit vouches the blocks its ranges and its data name before it reads a start',
 	'src/lib/editor-actions/commit/byte-splice.ts':
 		'the splice vouches what its reading took; its other reads place a caret',
 	'src/lib/editor-actions/commit/history.ts':
@@ -55,7 +59,15 @@ const POSITION_READERS: Record<string, string> = {
 		'names the place a removal emptied, for the caret',
 	'src/lib/selection/cross-block/range-paste.ts':
 		'the dev check after a landing, and the caret a paste that wrote nothing ends at',
-	'src/lib/components/Editor.svelte': 'the overlay’s paint and the test door, which write no byte'
+	'src/lib/components/Editor.svelte': 'the overlay’s paint and the test door, which write no byte',
+	'src/lib/editor-actions/commit/document-read.ts':
+		'a plugin’s reads, which write no byte; a draft made from one vouches its ranges as it commits',
+	'src/lib/components/editor-root/selection-actions.ts':
+		'the selection toolbar’s box, which writes no byte',
+	'src/lib/testing/check-context.ts':
+		'the document a check hands a plugin, which writes no byte; its drafts vouch their ranges as they commit',
+	'src/lib/inline-menu/inline-menu-state.svelte.ts':
+		'a pick’s draft vouches its range as it commits; a query taken out is written by its leaf’s path'
 };
 
 const sources = collectEditorSources();
@@ -93,14 +105,14 @@ describeManifests(
 	sources
 );
 
-// The saved text is read off the tree and never off the record, so it has the two readers a host
-// reaches, and nothing that works out a write may take it in place of the record's text.
-describe('exactly `getSource()` and the swap check read the saved text', () => {
-	it('each of the editor’s two reads is made once', () => {
+// The saved text is read off the tree and never off the record. Its readers are the checked text, the
+// swap check and `doc.text`; nothing that works out a write may take it in place of the record's text.
+describe('exactly the checked text, the swap check and `doc.text` read the saved text', () => {
+	it('each of the editor’s three reads is made once', () => {
 		const editor = sources.find((file) => file.relPath === SOURCE.editorShell);
 		const reads = [...(editor?.code ?? '').matchAll(/\bcurrentSource\.(read\w*)\b/g)].map(
 			(m) => m[1]
 		);
-		expect(reads.sort()).toEqual(['read', 'readUnchecked']);
+		expect(reads.sort()).toEqual(['read', 'readUnchecked', 'readUnchecked']);
 	});
 });
