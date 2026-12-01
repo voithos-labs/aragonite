@@ -14,7 +14,6 @@ import { splicedBytes } from '../../tree-operations/spliced-openers';
 import type { CaretLanding } from '../caret-landing';
 import type { DocumentView } from '../../core/node-views';
 import type { AnyBlockKind, Document } from '../../core/nodes';
-import { isBlankText } from '../../core/lines';
 import { hidesDelimitersAtCaret } from '../../presentation-mode';
 import {
 	besideEdge,
@@ -24,7 +23,6 @@ import {
 	type RemovalAnswer,
 	type RemovalGesture
 } from '../../range-edit/edit-range';
-import { readsAsText } from '../../range-edit/document';
 import { rangeHost } from '../../range-edit/host';
 import {
 	afterRangeRemovalCommands,
@@ -42,11 +40,9 @@ import type { RemovalGesture as BlockGesture } from '../caret-target';
 
 import {
 	endsOf,
-	heldGapOf,
 	pointAtByte,
 	rangeRead,
 	removalBytes,
-	takenGapOf,
 	wholeBlockBytes,
 	type DocumentBytes,
 	type RangeRead
@@ -76,9 +72,6 @@ export interface Removed {
 	caret: SelectionPoint | null;
 	/** The core's caret: its byte, and whether text, a block held whole or a boundary sits there. */
 	landed: SpliceCaret | null;
-	/** Where the block the range started in stood, read on the bytes after, when the removal took
-	 *  it; `own` where some of the leaf the range ended in follows it. */
-	taken: { at: number; parent: readonly number[]; own: boolean } | null;
 }
 
 /** How the core names the removal each block gesture makes: a delete no key asked for removes as
@@ -182,7 +175,7 @@ export async function removeThroughCore(
 	gesture: RemovalGesture
 ): Promise<Removed> {
 	const removal = removalAnswer(ctx, coverage, gesture);
-	if (!removal) return { wrote: false, caret: null, landed: null, taken: null };
+	if (!removal) return { wrote: false, caret: null, landed: null };
 	return commitRemoval(ctx, coverage, gesture, removal);
 }
 
@@ -223,7 +216,7 @@ export async function commitRemoval(
 		const own = await ownLineWritten(ctx, read.source, answer.ownLine, answer.source, start.offset);
 		if (own) {
 			if (gesture === 'cut') rememberCut(ctx, answer);
-			return { wrote: true, caret: own, landed: { at: landed.at, holds: 'text' }, taken: null };
+			return { wrote: true, caret: own, landed: { at: landed.at, holds: 'text' } };
 		}
 	}
 	const wrote = await commitBytes(ctx, answer.source, {
@@ -232,7 +225,7 @@ export async function commitRemoval(
 		snapshot: deleteSnapshot(start.path, start.offset),
 		removal: true
 	});
-	if (!wrote) return { wrote, caret: null, landed, taken: null };
+	if (!wrote) return { wrote, caret: null, landed };
 	if (gesture === 'cut') rememberCut(ctx, answer);
 	return removedIn(ctx.bytes, answer, true);
 }
@@ -285,7 +278,7 @@ export async function writeAsBlock(
 /** What `answer` left, read on `bytes`, the document holding its bytes. */
 function removedIn(bytes: DocumentBytes, answer: RemovalAnswer, wrote: boolean): Removed {
 	const caret = pointAtByte(bytes.measured(), answer.caret.at);
-	return { wrote, caret, landed: answer.caret, taken: wrote ? (answer.taken ?? null) : null };
+	return { wrote, caret, landed: answer.caret };
 }
 
 /** Removes the block at `path` whole, as the block menu's Delete does, in one commit whose edit
@@ -385,45 +378,6 @@ export const modeOf = (ctx: Pick<CommitContext, 'reading'>) =>
 export function cellLandingKind(doc: DocumentView, coverage: RangeCoverage): AnyBlockKind | null {
 	const grid = coverage.grid;
 	return grid && grid.kind !== 'table' ? kindAt(doc, [...grid.path, 0, 0]) : null;
-}
-
-/** Where text over the range opens a paragraph: the gap the core's place is held at, or where the
- *  taken block stood, unless the caret is on text the range left of its own. Null types in place. */
-export function emptiedPlace(
-	measured: Measured,
-	removed: Removed,
-	anyProse: boolean
-): number[] | null {
-	const { doc: committed } = measured;
-	const { landed, caret, taken } = removed;
-	if (!landed || !removed.wrote) return null;
-	if (landed.holds === 'boundary') {
-		const gap = heldGapOf(measured, landed);
-		if (gap) return [...gap.parentPath, gap.index];
-	}
-	// The core's caret on the rest of the leaf the range ended in, a code line's too, takes the text.
-	if (!taken || (taken.own && landed.holds === 'text')) return null;
-	// A boundary held as no gap leaves the caret on the text at its byte.
-	const prose = !!caret && landed.holds !== 'block' && inProse(committed, caret);
-	// The range's own: the rest of the leaf it ended in, or an empty line; for `anyProse`, any prose
-	// that starts where the taken block stood, not text past a block's own syntax (a heading's `# `).
-	const beside = anyProse && landed.at === taken.at;
-	const own = beside || taken.own || (!!caret && emptyLine(committed, caret));
-	if (prose && own) return null;
-	const gap = takenGapOf(measured, taken);
-	return gap && [...gap.parentPath, gap.index];
-}
-
-/** Whether text written at `point` reads as its block's text. */
-function inProse(doc: DocumentView, point: SelectionPoint): boolean {
-	const leaf = blockNodeAt(doc, point.path);
-	return !leaf || readsAsText(leaf, point.offset);
-}
-
-/** Whether `point` sits in a block with no text, a line the removal left empty. */
-function emptyLine(doc: DocumentView, point: SelectionPoint): boolean {
-	const leaf = blockNodeAt(doc, point.path);
-	return !!leaf && isBlankText(leaf.raw);
 }
 
 function kindAt(doc: DocumentView, path: readonly number[]): AnyBlockKind {

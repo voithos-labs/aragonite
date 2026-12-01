@@ -565,11 +565,8 @@ function atOpenEnd(doc: Doc, range: Range, remove: (doc: Doc) => Removal): Remov
 	};
 }
 
-/** A removal's answer, and where the block the range started in stood when it went whole, read on
- *  the bytes after. `own` where some of the leaf the range ended in follows it, the one text that
- *  text written over the range may join. */
+/** A removal's answer. */
 export interface RemovalAnswer extends RangeEditResult {
-	taken?: { at: number; parent: readonly number[]; own: boolean };
 	/** The byte the removal left its caret at before it landed: where a cut's own entry fits. */
 	unlanded: number;
 }
@@ -627,17 +624,7 @@ function answerOf(
 	const result = readDoc(removed.source, doc.host, doc.mode);
 	const started = () => startedIn(doc, from);
 	const caret = caretOf(removed, result, besideOf(gesture, doc, range), started, from);
-	const at = removed.took;
-	const unlanded = removed.caret;
-	if (at === undefined)
-		return { source: removed.source, caret, unlanded, ...ownLineOf(removed, caret) };
-	const own = restAfter(doc, range.to);
-	return {
-		source: removed.source,
-		caret,
-		unlanded,
-		taken: { at, parent: parentAt(result, at, started), own }
-	};
+	return { source: removed.source, caret, unlanded: removed.caret, ...ownLineOf(removed, caret) };
 }
 
 /** Whether byte `to` sits in a leaf's text with some of that text after it, in a leaf the range

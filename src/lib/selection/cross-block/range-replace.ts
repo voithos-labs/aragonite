@@ -26,7 +26,6 @@ import {
 	CORE_GESTURE,
 	commitBytes,
 	commitRemoval,
-	emptiedPlace,
 	landingAt,
 	removeThroughCore,
 	runsAtPlace,
@@ -51,7 +50,6 @@ import type { RangeHost } from '../../range-edit/host';
 import { dispatchKeyCommand, runCommandById } from '../../schema/block-commands';
 import { completeLineOnType } from '../../schema/block-completions';
 import { blockFacts } from '../../schema/block-facts';
-import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 import type { RewrittenClip } from '../../tree-operations/paste/paste-rewrites';
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -257,12 +255,6 @@ async function replaceInStep(
 	);
 	if (!removed.wrote && !removed.caret) return 'nothing';
 	const removalCaret = held ?? (removed.wrote ? null : caretAt(ctx, removed.caret!));
-	// Text over the editor's own range inside one leaf, or a table's cells: the paragraph a removal
-	// that emptied a line beside a block's syntax opens first.
-	const anyProse = family === 'composition' && reachOf(coverage) === 'unit';
-	const place =
-		family !== 'structural' ? emptiedPlace(ctx.bytes.measured(), removed, anyProse) : null;
-	if (place) return insertInEmptiedPlace(ctx, insertion, place, removalCaret);
 	const at = removed.caret;
 	if (keyed) {
 		// Before the command runs, since the block reads the caret to run it.
@@ -342,7 +334,7 @@ function caretAt(ctx: CrossBlockMutationContext, point: SelectionPoint): HeldLan
 	};
 }
 
-/** The insertion at `at`, where the removal, or the paragraph opened after it, left the caret. */
+/** The insertion at `at`, where the removal left the caret. */
 async function insertAtCaret(
 	ctx: CrossBlockMutationContext,
 	insertion: KeyedInsertion,
@@ -358,25 +350,6 @@ async function insertAtCaret(
 	const [, insertionLanding] = await ctx.controller.holdLandings(() => insertAt(ctx, at, text));
 	await (insertionLanding ?? caretLanding)?.place();
 	return 'written';
-}
-
-/** The insertion in an empty paragraph opened where the range was, at `place`. A paragraph that
- *  can't open drops the text, since the removal's caret sits on a block's syntax. */
-async function insertInEmptiedPlace(
-	ctx: CrossBlockMutationContext,
-	insertion: KeyedInsertion,
-	place: number[],
-	removalCaret: HeldLanding | null
-): Promise<RangeReplaceOutcome> {
-	const [opened, landing] = await ctx.controller.holdLandings(() =>
-		ctx.pasteCoordinator.insertParagraph(place, '')
-	);
-	if (opened) return insertAtCaret(ctx, insertion, { path: place, offset: 0 }, landing);
-	devWarn('range-replace', 'no paragraph opened where the range was, so the text was dropped', {
-		place
-	});
-	await removalCaret?.place();
-	return 'refused';
 }
 
 /** `write`, the core's text over the range, through the step of the block it lands in, held once: the
@@ -550,8 +523,7 @@ function removeRange(
 const inCell = (caret: SelectionPoint | null): Removed => ({
 	wrote: caret !== null,
 	caret,
-	landed: null,
-	taken: null
+	landed: null
 });
 
 /** How the core names the removal a gesture makes: a delete no key asked for removes as a command
