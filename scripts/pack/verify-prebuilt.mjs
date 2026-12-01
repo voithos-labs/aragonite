@@ -13,19 +13,19 @@ const PREBUILT_DIR = 'dist/prebuilt';
 
 // Gzipped bytes per entry, each about 4 KB above what it measured (a small entry a few hundred
 // bytes): a tripwire, not a target. 19,556 of CSS. A group owns the files its entry loads that no
-// earlier group does. Measured: index 601,989, plugin 30,833, plugin/grammar 322, svelte 1,395,
-// runtime/svelte 172, runtime/svelte/internal/client 324, testing 40,954. The plugin packages' budgets are in
+// earlier group does. Measured: index 598,217, plugin 28,532, plugin/grammar 322, svelte 1,331,
+// runtime/svelte 172, runtime/svelte/internal/client 324, testing 35,902. The plugin packages' budgets are in
 // verify-plugin-package.mjs.
 /** @type {{ js: Record<string, number>, css: number }} */
 const BUDGET = {
 	js: {
-		index: 606_000,
-		plugin: 34_800,
+		index: 602_200,
+		plugin: 32_500,
 		'plugin/grammar': 700,
 		svelte: 1_550,
 		'runtime/svelte': 250,
 		'runtime/svelte/internal/client': 450,
-		testing: 44_950
+		testing: 39_900
 	},
 	css: 23_800
 };
