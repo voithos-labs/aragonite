@@ -105,7 +105,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		if (from === DECLINED || deps.isReadOnly()) return;
 		const target = dropTarget(deps, e.clientX, e.clientY);
 		if (!target) return;
-		// One entry for the drop, seeded at the range so undo selects it again; none where nothing lands.
+		// One entry for the drop and a write its landing sets off (an emptied heading's `# ` dropped).
 		const seed = { path: docPathFrom(from.path), offset: from.start };
 		const drop = () => dropThroughCore(deps.paste, from, target, isCopyDrag(e));
 		void deps.paste.controller.undoStep(seed, drop).catch((error) => {

@@ -105,6 +105,34 @@ describe('a dragged selection, dropped', () => {
 		expect(undoStack(editor)).toHaveLength(1);
 	});
 
+	// Miss-analysis: every row's landing wrote nothing of its own, so a drop whose landing sets off
+	// a second write (the emptied heading's `# ` dropped) never showed the step that groups them.
+	it('takes the write its landing sets off into the same entry', async () => {
+		const source = '# Title\n\npara\n';
+		const editor = mountCase(source, 'source');
+		await drag(editor, { path: [0], start: 2, end: 7 }, [1], 4);
+
+		expect(editor.source()).toBe('\nparaTitle\n');
+		expect(undoStack(editor)).toHaveLength(1);
+		editor.instance.runCommand('history.undo');
+		await editor.settle();
+		expect(editor.source()).toBe(source);
+	});
+
+	// Miss-analysis: the browser rows read the op's name only, so the detail a host reads to tell
+	// a drop from a paste had no row.
+	it.each([
+		['move', false],
+		['copy', true]
+	] as const)('reports one paste edit event naming the %s', async (drop, copy) => {
+		const editor = mountCase(SOURCE, 'source');
+		const edits: unknown[] = [];
+		editor.instance.getEvents().on('edit', (e) => edits.push([e.op, e.detail]));
+		await drag(editor, BETA, [1], 0, copy);
+
+		expect(edits).toEqual([['paste', { count: 0, drop }]]);
+	});
+
 	it('lands a copy released inside the range, in one entry', async () => {
 		const editor = mountCase(SOURCE, 'source');
 		await drag(editor, BETA, [0], 8, true);

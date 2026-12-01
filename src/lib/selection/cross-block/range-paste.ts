@@ -145,8 +145,8 @@ export async function pasteThroughCore(
 	return landAnswer(ctx, read.source, answer, undo);
 }
 
-/** Drops `dragged` at offset `at.offset` of the block at `at.path`, moved or copied, in one commit,
- *  inside the caller's undo step seeded at the range so undo selects it again. False for no change. */
+/** Drops `dragged` at offset `at.offset` of the block at `at.path`, moved or copied, in one commit
+ *  inside the caller's undo step, which takes any write its landing sets off. False for no change. */
 export async function dropThroughCore(
 	ctx: PasteContext,
 	dragged: BlockSpan,
