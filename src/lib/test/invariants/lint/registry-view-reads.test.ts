@@ -3,7 +3,7 @@
  * plugin it left out, or a syntax it switched off, stays out (docs/design/plugin-contract.md
  * § Per-instance enablement). Internal readers take the grammar or the reading as a required
  * parameter; the scans below hold the parts a type cannot: who imports the published readers that
- * default it, and where the every-plugin fallback is spelled.
+ * default it, and where the built-ins' fallback grammar is spelled.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -35,7 +35,7 @@ import { SOURCE, SOURCE_DIR } from './source-paths';
 
 // ── G4.69 the defaulted readers stay at the edge ─────────────────────────────
 
-/** The files that may import a reader whose grammar defaults to every installed plugin: the
+/** The files that may import a reader whose grammar defaults to the built-ins alone: the
  *  barrels publishing them, and the published code that runs with no editor. */
 const DEFAULTED_READER_IMPORTERS: Record<string, string> = {
 	'src/lib/index.ts': 'the public barrel publishes parse and parseInline',
@@ -45,7 +45,7 @@ const mayImportDefaulted = (relPath: string): boolean =>
 	relPath in DEFAULTED_READER_IMPORTERS || relPath.startsWith(SOURCE_DIR.testing);
 
 /** Each defaulted reader a file imports from inside the library: `parse` and `parseInline` from
- *  anywhere in it, and the plugin barrel's `computeInlineContent`, which reads every plugin. */
+ *  anywhere in it, and the plugin barrel's `computeInlineContent`, which reads the built-ins. */
 function defaultedReaderImports(relPath: string, code: string): string[] {
 	const found: string[] = [];
 	const statement = /\b(?:import|export)\s*(?:type\s*)?\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g;
@@ -80,7 +80,7 @@ describe('G4.69 only the barrels, the kits and no-editor code import the default
 			.filter((file) => file.hits.length > 0);
 		expect(
 			offenders,
-			'inside the editor, parse with `readBlocks` and read inline content with `readInline`: both take the grammar, so none reads every installed plugin (#266, #429)'
+			'inside the editor, parse with `readBlocks` and read inline content with `readInline`: both take the grammar, so none reads another editor’s syntax'
 		).toEqual([]);
 	});
 
@@ -127,15 +127,15 @@ describe('G4.69 only the barrels, the kits and no-editor code import the default
 	});
 });
 
-// ── G4.68 the every-plugin fallback ──────────────────────────────────────────
+// ── G4.68 the built-ins' fallback ────────────────────────────────────────────
 
 /** The places outside the parser, the grammar's own modules, the plugin barrel and the published
- *  kits that fall back to every installed plugin, each where an optional grammar arrives. */
-const EVERY_PLUGIN_FALLBACKS: Record<string, string> = {
+ *  kits that fall back to the built-ins' grammar, each where an optional grammar arrives. */
+const BUILT_IN_FALLBACKS: Record<string, string> = {
 	'src/lib/core/inline/index.ts :: parseInline':
 		'the published parseInline takes an optional grammar',
 	'src/lib/components/BlockHost.svelte :: <module>':
-		'a block mounted with no editor around it reads every installed plugin'
+		'a block mounted with no editor around it reads the built-ins alone'
 };
 
 const FALLBACK_EXEMPT = notUnder(
@@ -161,9 +161,9 @@ function fallbackSites(files: SourceFile[]): string[] {
 }
 
 const unlistedFallbacks = (found: string[]): string[] =>
-	found.filter((key) => !(key in EVERY_PLUGIN_FALLBACKS));
+	found.filter((key) => !(key in BUILT_IN_FALLBACKS));
 
-describe('G4.68 the every-plugin fallback is spelled only in its listed places', () => {
+describe('G4.68 the built-ins’ fallback is spelled only in its listed places', () => {
 	const found = fallbackSites(collectEditorSources().filter(FALLBACK_EXEMPT));
 
 	it('names no fallback outside the list', () => {
@@ -171,7 +171,7 @@ describe('G4.68 the every-plugin fallback is spelled only in its listed places',
 	});
 
 	it('lists no place that no longer falls back', () => {
-		expect(Object.keys(EVERY_PLUGIN_FALLBACKS).filter((key) => !found.includes(key))).toEqual([]);
+		expect(Object.keys(BUILT_IN_FALLBACKS).filter((key) => !found.includes(key))).toEqual([]);
 	});
 });
 

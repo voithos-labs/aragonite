@@ -77,7 +77,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.65 | Every prose surface hands typed delimiters to the one auto-pair arm | L |
 | G4.66 | A relative scroll is written through `scrollBy`, never read-plus-delta | L |
 | G4.67 | Every editor menu counts itself on `menuChange` and hands the registry its close | T·L |
-| G4.68 | Every plugin registry read outside its module passes the editor's grammar | L |
+| G4.68 | Every read outside its module passes the editor's grammar | L |
 | G4.69 | Only entry points, kits and editor-free code read with the default grammar | L |
 | G4.70 | A decoration can't set a data attribute the editor uses on a block's own element | L |
 | G4.71 | An emptiness test on text reads GFM's blank, not `String.trim()` | L |
@@ -402,9 +402,9 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.67 · Menu presence census.** Every open menu attaches `menuPresence.track(close)` to its root, so `menuChange` reads it open, and a press outside it, Escape (newest menu first), a document swap or a mode change closes it. Every menu element (the shared menu class, a menu, listbox or dialog role) carries that attach or a listed reason. A menu whose rows write passes `{ edits: true }`, and one mounting in reading mode closes and warns `menu-opened-in-reading`. `lint/menu-presence-census.test.ts`, `menu-presence.test.ts`.
 
-**G4.68 · Registry reads take the editor's grammar.** The inline syntax, widget kind, directive and completer registries are process-wide, and the editor's grammar leaves out a plugin its `plugins` prop didn't list. Every internal reader takes the grammar, or the whole `Reading` (`src/lib/schema/reading.ts`: grammar, link resolver, mode), as a required parameter. A fallback to every installed plugin is spelled only in the listed places, and a write that reparses a block the editor drew reads with the link resolver it was drawn with. `lint/registry-view-reads.test.ts`.
+**G4.68 · Reads take the editor's grammar.** An editor's own block types, inlines, colon names and syntax switches live on its grammar, so a reader that skips it reads another editor's document. Every internal reader takes the grammar, or the whole `Reading` (`src/lib/schema/reading.ts`: grammar, link resolver, mode), as a required parameter. A fallback to the built-ins' grammar is spelled only in the listed places, and a write that reparses a block the editor drew reads with the link resolver it was drawn with. `lint/registry-view-reads.test.ts`.
 
-**G4.69 · The defaulted readers stay at the edge.** The published `parse` and `parseInline`, and the plugin barrel's `computeInlineContent`, read every installed plugin when no grammar is given. Code inside the library calls `readBlocks` and `readInline`, which require one; only the public entry points, the test kits and listed editor-free code may import the defaulted readers. `lint/registry-view-reads.test.ts`.
+**G4.69 · The defaulted readers stay at the edge.** The published `parse` and `parseInline`, and the plugin barrel's `computeInlineContent`, read the built-ins alone when no grammar is given. Code inside the library calls `readBlocks` and `readInline`, which require one; only the public entry points, the test kits and listed editor-free code may import the defaulted readers. `lint/registry-view-reads.test.ts`.
 
 **G4.70 · Decorations keep off the editor's attributes.** A block decoration can set attributes on a block's own element (a block host, a list item's box, a table row or cell), and a `data-` name the editor uses there would answer its lookups or paint a state it never set. `RESERVED_BLOCK_ATTRS` (`reserved-attrs.ts`) must match exactly the names the scan finds on those tags, in `closest()` lookups and in stylesheets (`attr()` included), so a name used only inside a block stays free. `lint/reserved-block-attrs.test.ts`.
 
