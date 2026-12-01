@@ -2231,6 +2231,51 @@ export const NAMED_ROWS: NamedRow[] = [
 		gesture: 'cut',
 		expect: { source: '> # \n\nnext\n' }
 	},
+	// ── A block's last line emptied under its text stands for the blank line under it (ruling 55) ──
+	// Miss-analysis: the in-block rows emptied a block's whole text or a word, never its last line
+	// alone, where the browser's write keeps that line the block's own in place of the blank line.
+	{
+		name: 'I3 a paragraph’s last line emptied takes the blank line under it',
+		source: 'a\n⟦b⟧\n\nnext\n',
+		gesture: 'cut',
+		expect: { source: 'a\n\nnext\n' }
+	},
+	{
+		name: 'I3 of two blank lines under it, one goes',
+		source: 'a\n⟦b⟧\n\n\nnext\n',
+		gesture: 'backspace',
+		expect: { source: 'a\n\n\nnext\n' }
+	},
+	{
+		name: 'I3 a setext title’s last line, CRLF',
+		source: 'one\r\n⟦two⟧\r\n====\r\n\r\nnext\r\n',
+		gesture: 'delete',
+		expect: { source: 'one\r\n\r\nnext\r\n' }
+	},
+	{
+		name: 'I3 a quote’s own blank line under it',
+		source: '> a\n> ⟦b⟧\n>\n> c\n',
+		gesture: 'cut',
+		expect: { source: '> a\n>\n> c\n' }
+	},
+	{
+		name: 'I3 under a title row the blank line goes, never moving above',
+		source: ':::note Title\na\n⟦b⟧\n\nc\n:::\n',
+		gesture: 'cut',
+		expect: { source: ':::note Title\na\n\nc\n:::\n' }
+	},
+	{
+		name: 'I3 under an alert’s opening line, the same',
+		source: '> [!NOTE]\n> a\n> ⟦b⟧\n>\n> c\n',
+		gesture: 'backspace',
+		expect: { source: '> [!NOTE]\n> a\n>\n> c\n' }
+	},
+	{
+		name: 'I3 a flush block under keeps its place, nothing to take',
+		source: 'a\n⟦b⟧\n# h\n',
+		gesture: 'cut',
+		expect: { source: 'a\n\n# h\n' }
+	},
 	...SPLIT_ROWS,
 	...CLOSER_ROWS,
 	...ONE_LINE_FENCE_ROWS

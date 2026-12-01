@@ -26,7 +26,6 @@ import {
 	type PasteHost,
 	type RangeHost
 } from '../../range-edit/host';
-import type { LeafEdit } from '../../range-edit/leaf-splice';
 import type { PluginActivation } from '../../schema/plugin-activation';
 import type { Reading } from '../../schema/reading';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
@@ -52,7 +51,7 @@ import {
 } from '../range-bytes';
 import type { RangeCoverage } from '../range-coverage';
 import type { SelectionState } from '../selection-state.svelte';
-import { commitBytes, modeOf, type CommitContext } from './range-removal';
+import { commitBytes, modeOf, writeAsBlock, type CommitContext } from './range-removal';
 
 export type PasteContext = CommitContext & {
 	getDoc: DocumentGetter;
@@ -306,7 +305,10 @@ async function landAnswer(
 	const commit = !leaf
 		? () => splice()
 		: ctx.pasteCoordinator.landsAsWritten(leaf.path, leaf.raw)
-			? () => writeLeaf(ctx, leaf, undo)
+			? async () => {
+					const before = undo.path.join() === leaf.path.join() ? undo.offset : leaf.caret;
+					return (await writeAsBlock(ctx, leaf, before, PASTED)) !== null;
+				}
 			: asTyped;
 	// The caret is held past the check: where it lands can set off a write of the block's own (a
 	// bare fence given its body line, an emptied heading's marker dropped), which is no paste's.
@@ -385,26 +387,4 @@ function spending(host: RangeHost, spend: SpendInsertion): RangeHost {
 	};
 }
 
-/** The paste as the block's own write of its finished bytes, an undo entry of its own. */
-async function writeLeaf(
-	ctx: PasteContext,
-	leaf: LeafEdit,
-	undo: CommitSnapshotArg
-): Promise<boolean> {
-	// The write takes bytes worked out off the kept record with no compare of its own, so the record
-	// must still hold the block's bytes, as a splice's reading must.
-	const [top] = leaf.path;
-	if (!ctx.bytes.vouch(top, top)) return false;
-	const path = docPathFrom([...leaf.path]);
-	const before = undo.path.join() === path.join() ? undo.offset : leaf.caret;
-	ctx.controller.flushDebouncedCheckpoint();
-	const write = ctx.pasteCoordinator.writeLeaf(leaf.path, leaf.raw, before, leaf.caret);
-	const wrote = await write;
-	ctx.controller.flushDebouncedCheckpoint();
-	// A write that kept the block in place leaves the caret to its caller.
-	if (wrote && write.admitted && write.keepsCaret) {
-		const point = { path, offset: write.caret };
-		await ctx.caretLanding.restore({ anchor: point, focus: point });
-	}
-	return wrote;
-}
+const PASTED = { kind: 'paste', detail: { count: 0 } } as const;

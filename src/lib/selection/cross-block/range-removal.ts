@@ -5,6 +5,13 @@
  */
 
 import type { SourceSplice, SpliceCaret } from '../../action-contracts';
+import { docPathFrom } from '../../core/coordinate-spaces';
+import { assertPasteLanded } from '../../invariants/install';
+import type { LeafEdit } from '../../range-edit/leaf-splice';
+import type { OpDescriptor } from '../../schema/operations';
+import type { PasteCommitCoordinator } from '../../tree-operations/paste/paste-deps';
+import { splicedBytes } from '../../tree-operations/spliced-openers';
+import type { CaretLanding } from '../caret-landing';
 import type { DocumentView } from '../../core/node-views';
 import type { AnyBlockKind, Document } from '../../core/nodes';
 import { isBlankText } from '../../core/lines';
@@ -47,13 +54,16 @@ import {
 import type { RangeCoverage } from '../range-coverage';
 import type { CrossBlockDispatchContext } from './dispatch';
 
-export type RemovalContext = Pick<
-	CrossBlockDispatchContext,
-	'bytes' | 'reading' | 'controller' | 'getDoc'
->;
-
 /** What a range edit reads and commits through, the caret read back aside. */
-export type CommitContext = Omit<RemovalContext, 'getDoc'>;
+export type CommitContext = Pick<CrossBlockDispatchContext, 'bytes' | 'reading' | 'controller'>;
+
+/** What a block's own write of the core's answer goes through. */
+export type BlockWriteContext = CommitContext & {
+	pasteCoordinator: Pick<PasteCommitCoordinator, 'writeLeaf'>;
+	caretLanding: Pick<CaretLanding, 'restore'>;
+};
+
+export type RemovalContext = BlockWriteContext & Pick<CrossBlockDispatchContext, 'getDoc'>;
 
 export type CoreCommit = Pick<SourceSplice, 'op' | 'snapshot' | 'history' | 'removal'> & {
 	caret: SpliceCaret;
@@ -209,15 +219,67 @@ export async function commitRemoval(
 	if (answer.source === read.source) return removedIn(ctx.bytes, answer, false);
 	const landed = answer.caret;
 	const { start } = coverage.range;
+	if (answer.ownLine) {
+		const own = await ownLineWritten(ctx, read.source, answer.ownLine, answer.source, start.offset);
+		if (own) {
+			if (gesture === 'cut') rememberCut(ctx, answer);
+			return { wrote: true, caret: own, landed: { at: landed.at, holds: 'text' }, taken: null };
+		}
+	}
 	const wrote = await commitBytes(ctx, answer.source, {
 		caret: landed,
-		op: { kind: 'delete', detail: { crossBlock: true } },
+		op: REMOVED,
 		snapshot: deleteSnapshot(start.path, start.offset),
 		removal: true
 	});
 	if (!wrote) return { wrote, caret: null, landed, taken: null };
 	if (gesture === 'cut') rememberCut(ctx, answer);
 	return removedIn(ctx.bytes, answer, true);
+}
+
+const REMOVED = { kind: 'delete', detail: { crossBlock: true } } as const;
+
+/** A removal's own line committed as its block's write, the one that keeps the line the block's, its
+ *  caret on it; null where the write was refused, which leaves the splice to land the answer. */
+async function ownLineWritten(
+	ctx: BlockWriteContext,
+	base: string,
+	line: LeafEdit,
+	answered: string,
+	before: number
+): Promise<SelectionPoint | null> {
+	const was = ctx.bytes.measured();
+	const caret = await writeAsBlock(ctx, line, before, REMOVED);
+	if (caret === null) return null;
+	const { grammar } = ctx.reading;
+	assertPasteLanded(
+		() => splicedBytes(was, base, answered, grammar),
+		() => ctx.bytes.source()
+	);
+	return { path: [...line.path], offset: caret };
+}
+
+/** `leaf`'s finished bytes as the block's own write, an undo entry of its own, the caret put down
+ *  where a write that keeps the block in place leaves it. The leaf's caret, or null where refused. */
+export async function writeAsBlock(
+	ctx: BlockWriteContext,
+	leaf: LeafEdit,
+	before: number,
+	op: OpDescriptor
+): Promise<number | null> {
+	// The write takes bytes worked out off the kept record with no compare of its own, so the record
+	// must still hold the block's bytes, as a splice's reading must.
+	const [top] = leaf.path;
+	if (!ctx.bytes.vouch(top, top)) return null;
+	ctx.controller.flushDebouncedCheckpoint();
+	const write = ctx.pasteCoordinator.writeLeaf(leaf.path, leaf.raw, before, leaf.caret, op);
+	const wrote = await write;
+	ctx.controller.flushDebouncedCheckpoint();
+	if (!wrote) return null;
+	if (!write.admitted) return leaf.caret;
+	const point = { path: docPathFrom([...leaf.path]), offset: write.caret };
+	if (write.keepsCaret) await ctx.caretLanding.restore({ anchor: point, focus: point });
+	return write.caret;
 }
 
 /** What `answer` left, read on `bytes`, the document holding its bytes. */

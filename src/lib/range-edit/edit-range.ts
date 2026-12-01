@@ -97,6 +97,9 @@ export interface RangeEditResult {
 	/** Set where a paste was one write of one text block of `source`: the editor may commit it as
 	 *  that block's write, which leaves these bytes. */
 	leaf?: LeafEdit;
+	/** Set where a removal emptied its block's last line below text: the editor commits it as that
+	 *  block's own write, the only one that keeps the line the block's with the caret on it. */
+	ownLine?: LeafEdit;
 	/** How many blocks a paste landed as; 0 where it went in as text. */
 	blocks?: number;
 	/** Set on a place that is an empty paragraph opened where the range was: Enter's whole answer. */
@@ -143,10 +146,10 @@ function edited(
 	const read = (edit: Edit) => ({ ...readDoc(edit.source, host, mode), ending: doc.ending });
 	const inside = typeof gesture === 'object' && 'parent' in gesture ? gesture.parent : from;
 	const started = () => startedIn(doc, inside);
-	const answer = (edit: Removal, result = read(edit)): RangeEditResult => ({
-		source: edit.source,
-		caret: caretOf(edit, result, besideOf(gesture, doc, range), started, from)
-	});
+	const answer = (edit: Removal, result = read(edit)): RangeEditResult => {
+		const caret = caretOf(edit, result, besideOf(gesture, doc, range), started, from);
+		return { source: edit.source, caret, ...ownLineOf(edit, caret) };
+	};
 	if (gesture === 'copy' || gesture === 'cut') {
 		const { removed, clipboard, own } = taken(doc, from, to);
 		if (gesture === 'cut') return { ...answer(removed), clipboard, own };
@@ -249,6 +252,16 @@ function edited(
 
 const TEXT: Held = { holds: 'text' };
 
+/** The block's own write a removal named, where its caret is the answer's. */
+const ownLineOf = (edit: Removal, caret: Place): Pick<RangeEditResult, 'ownLine'> =>
+	edit.ownLine && caret.at === edit.caret ? { ownLine: edit.ownLine } : {};
+
+/** `line`, written on the bytes given a final line break, as written on the open last line. */
+function openOwnLine(line: LeafEdit | undefined, ending: string): Pick<Removal, 'ownLine'> {
+	if (!line?.raw.endsWith(ending)) return {};
+	return { ownLine: { ...line, raw: line.raw.slice(0, -ending.length) } };
+}
+
 /** One line over a selection that breaks a `:::` opening row and leaves no title: it stands where
  *  the row was, as a key's write leaves it. Where title stays, removal then paste already agree. */
 function lineOverOpener(
@@ -286,7 +299,9 @@ function textPlace(doc: Doc, range: Range, text: string | null) {
 	const { from, to } = range;
 	// A place nothing is written at yet removes as a key that writes nothing does.
 	const removed: Removal & PlaceKept =
-		text === null ? removalEdit(doc, from, to, 'compose') : pasteRemoval(doc, from, to, text);
+		text === null
+			? atOpenEnd(doc, range, (read) => removalEdit(read, from, to, 'compose'))
+			: pasteRemoval(doc, from, to, text);
 	const after = { ...readDoc(removed.source, doc.host, doc.mode), ending: doc.ending };
 	const started = () => startedIn(doc, from);
 	const caret = caretOf(removed, after, besideOf('type', doc, range), started, from);
@@ -392,6 +407,8 @@ function placeAnswer(doc: Doc, range: Range): RangeEditResult {
 		? goneAlone(doc, range, alone)
 		: textPlace(doc, range, null);
 	const { source } = removed;
+	// A last line the removal emptied is the block's own, and the place is on it.
+	if (removed.ownLine) return { source, caret: place, ownLine: removed.ownLine };
 	const kept = onText(after, place);
 	// The line a block held whole left blank in its container is the paragraph that would open there.
 	const leaf = alone && kept.holds === 'text' ? after.layout.leafAt(kept.at) : null;
@@ -532,11 +549,13 @@ function atOpenEnd(doc: Doc, range: Range, remove: (doc: Doc) => Removal): Remov
 	// An emptied document has no last line to keep.
 	if (isBlankText(closed.source) || !closed.source.endsWith(ending)) return remove(doc);
 	const body = closed.source.slice(0, -ending.length);
-	// A line that holds a container's marker or indent gives the break back, as it always has.
-	if (body.endsWith('\n')) return closed;
+	// A line that holds a container's marker or indent gives the break back, as it always has; the
+	// block's own write gives an emptied last line its break itself.
+	const { ownLine, ...unnamed } = closed;
+	if (body.endsWith('\n')) return { ...unnamed, ...openOwnLine(ownLine, ending) };
 	const within = (at: number | undefined) => (at === undefined ? at : Math.min(at, body.length));
 	return {
-		...closed,
+		...unnamed,
 		source: body,
 		caret: Math.min(closed.caret, body.length),
 		after: within(closed.after),
@@ -610,7 +629,8 @@ function answerOf(
 	const caret = caretOf(removed, result, besideOf(gesture, doc, range), started, from);
 	const at = removed.took;
 	const unlanded = removed.caret;
-	if (at === undefined) return { source: removed.source, caret, unlanded };
+	if (at === undefined)
+		return { source: removed.source, caret, unlanded, ...ownLineOf(removed, caret) };
 	const own = restAfter(doc, range.to);
 	return {
 		source: removed.source,

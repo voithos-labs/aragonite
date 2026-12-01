@@ -14,6 +14,7 @@ import type {
 	ReplaceOptions
 } from '../../action-contracts';
 import type { CstNode } from '../../core/nodes';
+import type { OpDescriptor } from '../../schema/operations';
 import type { NodeView } from '../../core/node-views';
 
 export type { CommitMultiScopeArgs, MultiScopeTarget };
@@ -27,13 +28,14 @@ export interface PasteCommitCoordinator {
 	/** Write `text` into the leaf at `leafPath` as one commit at its parent list, through the write
 	 *  every keystroke takes. */
 	commitLeafText(leafPath: number[], text: string, opts: LeafTextOptions): Promise<LeafWriteResult>;
-	/** Write `text` as the bytes of the leaf at `leafPath` through the write a keystroke ends in: in
-	 *  place while the block keeps its kind, a commit at its list otherwise. Offsets are the leaf's. */
+	/** Write `text` as the leaf's bytes through the write a keystroke ends in, as edit `op`: in place
+	 *  while the block keeps its kind, else a commit at its list. Offsets are the leaf's. */
 	writeLeaf(
 		leafPath: readonly number[],
 		text: string,
 		preEditOffset: number,
-		caret: number
+		caret: number,
+		op: OpDescriptor
 	): ContentWrite;
 	/** Whether `writeLeaf` of `text` at `leafPath` leaves those bytes and no others. */
 	landsAsWritten(leafPath: readonly number[], text: string): boolean;

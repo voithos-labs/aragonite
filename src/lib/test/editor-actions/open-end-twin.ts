@@ -413,13 +413,6 @@ export const KNOWN: Known[] = [
 	},
 	{
 		defect:
-			'Enter or Shift+Enter over a range the editor holds takes its place from a removal the ' +
-			'twin rule never reads: a quote’s marker respelled, a code body’s line lost with the caret',
-		holds: (draw) => editorHeld(draw) && 'enter' in draw.gesture,
-		repro: over('zz\n\n```js\none\npq', 'editor', { enter: 'Enter' }, 'live')
-	},
-	{
-		defect:
 			'a quote’s line emptied through a range the editor holds stays open on its marker, and ' +
 			'the next letter opens a paragraph where the twin’s joins the line above; a file that ' +
 			'ends on a bare marker reads another block than its twin, and Enter in a quote respells ' +
