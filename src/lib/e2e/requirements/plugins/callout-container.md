@@ -28,6 +28,6 @@ round-trip fidelity. These checks read behavior: they assert the tree read by pa
 
 ## Error cases
 
-- another route rendered first: the seed still parses to a `callout` however many other routes the dev or SSR process served before this one. The unit test `route-grammar-order.test.ts` pins this, because whether the e2e battery ever reaches the bad order depends on file sort order and how work is spread across workers.
+- another route rendered first: the seed still parses to a `callout` however many other routes the dev or SSR process served before this one. A plugin's grammar lives in the editor that lists it, and the unit test `activation/value-left-out.test.ts` pins that no other editor reads it, because whether the e2e battery ever reaches the bad order depends on file sort order and how work is spread across workers.
 
 Miss-analysis: a test asserting that a route document's parse does not depend on which other route's plugin set was installed first would have caught it; none existed, because every plugin-grammar test installed one set into a clean process, which is the one arrangement a shared dev-server process never has.

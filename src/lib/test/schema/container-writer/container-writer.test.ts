@@ -346,14 +346,18 @@ describe('named rows', () => {
 });
 
 describe('the editor’s grammar', () => {
-	// A plugin another editor lists interrupts no paragraph here, so the line it would open stays
-	// the quote's lazy line when the line above it changes.
-	it('keeps a lazy line that only the editor’s grammar continues', () => {
-		useFixturePlugins([memoPlugin]);
-		const grammar = createEditorGrammar({ plugins: activationFor([]) });
-		const quote = parse('> a\n%% m\n', { grammar }).children[0];
+	// The writer asks the grammar it's handed, never the built-ins', whether a kept lazy line still
+	// continues: where that grammar opens a block on it, the quote's bytes are read again whole.
+	it.each([
+		['the built-ins’', false],
+		['a memo-listing', true]
+	])('reads a kept lazy line under %s grammar as it is handed', (_, rereads) => {
+		const quote = parse('> a\n%% m\n', {
+			grammar: createEditorGrammar({ plugins: activationFor([]) })
+		}).children[0];
 		quote.children![0].raw = 'ab\n%% m\n';
-		writeContainerRaw(quote, grammar);
+		useFixturePlugins(rereads ? [memoPlugin] : []);
+		expect(writeContainerRaw(quote, fixtureGrammar)).toEqual({ rereads });
 		expect(quote.raw).toBe('> ab\n%% m\n');
 	});
 });
