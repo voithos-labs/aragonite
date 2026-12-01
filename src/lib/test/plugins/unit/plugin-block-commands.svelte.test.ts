@@ -277,6 +277,36 @@ describe("a placed command's block", () => {
 		expect(marked).toEqual(['@@ note grown\n@9']);
 	});
 
+	// Miss-analysis: the opened-picture row's `when` answered yes whatever the text, so a run put
+	// off behind the write could reuse the answer its key read before that write.
+	it('asks `when` again of the text its opened picture writes first', async () => {
+		const ran: string[] = [];
+		const { plugin } = makeMemos(() => {
+			const unless = command<Block<never>>({
+				id: 'unless-grown',
+				title: 'Unless grown',
+				when: (_, block) => !block.text.includes('grown'),
+				run: (_, block) => void ran.push(block.text)
+			});
+			const draw = (_: unknown, ctx: TextDrawContext) => {
+				const dom = document.createElement('div');
+				dom.append(document.createElement('span'), ctx.source);
+				return { dom };
+			};
+			return { chords: { 'Mod+7': unless }, edit: 'source', draw } as Partial<BlockCommon<never>>;
+		});
+		const editor = mountEditor({ source: 'intro\n\n@@ note\n', plugins: [plugin] });
+		await editor.settle();
+		const picture = blockHostAt(editor, [1]).querySelector('span')!;
+		picture.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		picture.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		await editor.settle();
+		typeInto(surfaceAt(editor, [1]), '@@ note grown');
+		await pressKey(surfaceAt(editor, [1]), CTRL_7);
+		await editor.settle();
+		expect([editor.source(), ran]).toEqual(['intro\n\n@@ note grown\n', []]);
+	});
+
 	// Miss-analysis: no row ran a key on a block held whole, and each block found from the caret
 	// stood at the top level, where a path cut short still places it.
 	it('is placed when its key lands on a box held whole, inside a quote', async () => {
