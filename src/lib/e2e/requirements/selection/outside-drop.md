@@ -88,6 +88,8 @@ else already handled.
   the word lands there
   - Miss-analysis: the table mounted text targets and cells; no row dropped on a block whose
     text shows only while it is edited
+- drop beside a table, where a click places no caret: both events are prevented and nothing lands
+  (Firefox would write the word into the nearest cell)
 - drop on the host header's text field or its own editable: neither `dragover` nor `drop` is
   prevented, and nothing lands
 - drop on an editable a plugin keeps inside a block (not the block's text): the same

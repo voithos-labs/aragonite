@@ -113,25 +113,28 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		return carries && deps.pasteEntry.takesDropAt(e.target, deps.editorRoot);
 	}
 
-	/** Where a drop from outside lands, as a click at the point places the caret; null where no
-	 *  drop caret can stand there, which leaves the drop to the browser. */
-	function outsideLanding(e: DragEvent): { path: number[]; offset: number } | null {
-		const at = deps.caretTargetAt(e.clientX, e.clientY);
-		if (!at || drawnWithoutText(deps.editorRoot, at.path)) return null;
-		return { path: [...at.path], offset: at.offset };
+	/** Whether a click at the point puts the caret on a block drawn in place of its text (a `toc`),
+	 *  where no drop caret stands: the browser keeps that drop, and lands nothing there. */
+	function onDrawnBlock(at: CaretTarget | null): boolean {
+		return !!at && drawnWithoutText(deps.editorRoot, at.path);
 	}
 
+	/** The drop caret for a drag from outside, at the caret a click there places; a point that
+	 *  places none takes no drop, and no native one either. */
 	function overFromOutside(e: DragEvent): void {
-		const at = outsideLanding(e);
-		if (!at) return hideCaret();
+		const at = deps.caretTargetAt(e.clientX, e.clientY);
+		if (onDrawnBlock(at)) return hideCaret();
 		e.preventDefault();
-		showCaretAt(at);
+		if (at) return showCaretAt({ path: [...at.path], offset: at.offset });
+		if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+		hideCaret();
 	}
 
 	/** A drop from outside: the caret placed as a click at the point places it, then the paste. The
 	 *  point is read before anything moves focus, which can redraw the lines above it. */
 	function dropFromOutside(e: DragEvent): void {
-		if (e.defaultPrevented || !takesOutside(e) || !outsideLanding(e)) return;
+		if (e.defaultPrevented || !takesOutside(e)) return;
+		if (onDrawnBlock(deps.caretTargetAt(e.clientX, e.clientY))) return;
 		e.preventDefault();
 		const clip = readDropEvent(e);
 		const place = deps.planCaretAt(e.clientX, e.clientY);

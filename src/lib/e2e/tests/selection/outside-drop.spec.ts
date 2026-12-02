@@ -419,6 +419,23 @@ test.describe('a drop on a block drawn in place of its source', () => {
 		});
 	}
 
+	test('a word dropped beside a table, where a click places nothing, lands nothing', async ({
+		page
+	}) => {
+		const editor = new PluginsPage(page);
+		await editor.gotoPlugins('mathtable');
+		const before = await editor.bridge.getSource();
+		const at = await page.evaluate(() => {
+			const editorBox = document.querySelector('.editor')!.getBoundingClientRect();
+			const table = document.querySelector("[data-block-path='[0]'] [role=table]")!;
+			const box = table.getBoundingClientRect();
+			return { x: Math.min(editorBox.right - 6, box.right + 40), y: box.top + box.height / 4 };
+		});
+		// Taken and landed nowhere: Firefox would otherwise write it into the nearest cell itself.
+		expect(await firedPrevents(page, at)).toEqual({ dragover: true, drop: true });
+		expect(await editor.bridge.getSource()).toBe(before);
+	});
+
 	test('a drag carried over a toc and let go on the text beside it lands there', async ({
 		page
 	}) => {
