@@ -395,6 +395,137 @@ export const probes = {
 		})
 };
 
+// ── Blocks held whole ──────────────────────────
+
+const HELD_URL = HARNESS_URL.replace('/test/editor', '/test/plugins');
+const HELD = {
+	divider: { source: 'alpha\n\n---\n\nomega\n', url: HARNESS_URL },
+	picture: { source: 'alpha\n\n![pic](/test-fixtures/sample.png)\n\nomega\n', url: HARNESS_URL },
+	math: { source: 'alpha\n\n$$\nx^2\n$$\n\nomega\n', url: HELD_URL },
+	table: { source: 'alpha\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nomega\n', url: HARNESS_URL }
+};
+const WORD_KEYS = ['h', 'e', 'l', 'o', 'correction'];
+
+function heldWholeProbes() {
+	const probe = (name, doc, reach, presses = ['letter'], caret = 0) => [
+		name,
+		(ctx) => keyboardOver(ctx, name, { ...doc, select: reach, presses, word: 'helo', caret })
+	];
+	return Object.fromEntries([
+		probe('held-divider-tap', HELD.divider, tapBlock(1)),
+		probe('held-divider-tap-word', HELD.divider, tapBlock(1), WORD_KEYS),
+		probe('held-divider-tap-backspace', HELD.divider, tapBlock(1), ['backspace']),
+		probe('held-divider-tap-enter', HELD.divider, tapBlock(1), ['enter']),
+		probe('held-divider-press', HELD.divider, pressBlock(1)),
+		probe('held-divider-swipe', HELD.divider, swipeAcross(1)),
+		probe('held-picture-tap', HELD.picture, tapBlock(1, 'img')),
+		probe('held-picture-press', HELD.picture, pressBlock(1, 'img')),
+		probe('held-math-tap', HELD.math, tapBlock(1)),
+		probe('held-math-press', HELD.math, pressBlock(1)),
+		probe('held-table-top-edge', HELD.table, tapBlock(1, '.table-block', 'top')),
+		probe('held-table-right-edge', HELD.table, tapBlock(1, '.table-block', 'right')),
+		probe('held-table-edge-press', HELD.table, pressBlock(1, '.table-block', 'top')),
+		probe('held-handle-down', HELD.divider, handleOnto(0, 'alpha', 'end', 1)),
+		probe('held-handle-down-backspace', HELD.divider, handleOnto(0, 'alpha', 'end', 1), [
+			'backspace'
+		]),
+		probe('held-handle-up', HELD.divider, handleOnto(2, 'omega', 'start', 1)),
+		probe('held-select-all', HELD.divider, selectAll),
+		probe('held-select-all-last', { ...HELD.divider, source: 'alpha\n\n---\n' }, selectAll),
+		probe('held-select-all-only', { ...HELD.divider, source: '---\n' }, selectAll, ['letter'], null)
+	]);
+}
+
+// The element `selector` names inside block `index`, measured on the page: its centre, or a point
+// just inside its `edge`.
+const blockPoint = (index, selector, edge) => `(() => {
+	const block = document.querySelector('[data-block-path="[${index}]"]');
+	const el = ${selector ? `block?.querySelector(${json(selector)})` : 'block'};
+	const r = el?.getBoundingClientRect();
+	if (!r) return null;
+	const x = { right: r.right - 2 }[${json(edge)}] ?? (r.left + r.right) / 2;
+	const y = { top: r.top + 2 }[${json(edge)}] ?? (r.top + r.bottom) / 2;
+	return { x, y, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+})()`;
+
+// Where the page's focus is, by element and block, and the bytes, beside what a gesture leaves.
+const FOCUS_STATE = `(() => {
+	const el = document.activeElement;
+	return {
+		active: el ? el.tagName.toLowerCase() + '.' + String(el.className || '').split(' ')[0] : 'none',
+		activePath: el?.closest('[data-block-path]')?.dataset.blockPath ?? null,
+		editable: !!el?.isContentEditable,
+		ownsRange: window.__test.ownsRange(),
+		gap: window.__test.getGapCaret?.() ?? null,
+		source: window.__test.getSource()
+	};
+})()`;
+
+async function screenPoint(ctx, index, selector, edge) {
+	const at = await ctx.page.evaluate(blockPoint(index, selector, edge));
+	if (!at) throw new Error(`no ${selector ?? 'box'} in block ${index}`);
+	return { ...(await screenMap(ctx, 0))(at.x, at.y), page: at };
+}
+
+async function reachReport(ctx, name, gesture) {
+	const { after, pointerLog } = await pressReport(ctx, name, gesture);
+	await sleep(1000);
+	return {
+		editor: after.editor,
+		nativeCollapsed: after.nativeCollapsed,
+		painted: after.paintedIn,
+		handles: after.handles,
+		menus: after.menus,
+		...(await ctx.page.evaluate(FOCUS_STATE)),
+		imeAfterReach: ctx.device.imeShown(),
+		pointers: pointerLog.counts
+	};
+}
+
+const tapBlock = (index, selector, edge) => async (ctx, name) => {
+	const at = await screenPoint(ctx, index, selector, edge);
+	return { at, ...(await reachReport(ctx, `${name}-reach`, () => ctx.device.tap(at.x, at.y))) };
+};
+
+const pressBlock = (index, selector, edge) => async (ctx, name) => {
+	const at = await screenPoint(ctx, index, selector, edge);
+	const hold = () => ctx.device.swipe(at.x, at.y, at.x, at.y, 1500);
+	return { at, ...(await reachReport(ctx, `${name}-reach`, hold)) };
+};
+
+// A finger drawn across the block from one side to the other, as a mouse drag holds it whole.
+const swipeAcross = (index) => async (ctx, name) => {
+	const at = await screenPoint(ctx, index);
+	const map = await screenMap(ctx, 0);
+	const left = map(at.page.left + 12, at.page.top).x;
+	const right = map(at.page.right - 12, at.page.top).x;
+	const drag = () => ctx.device.swipe(left, at.y, right, at.y, 800);
+	return { at, ...(await reachReport(ctx, `${name}-reach`, drag)) };
+};
+
+// A long press on `word` in block `from`, then its `end` handle dragged onto block `onto`, a
+// few pixels inside the edge past the block's middle.
+const handleOnto = (from, word, end, onto) => async (ctx, name) => {
+	const pressed = await pressOn(ctx, word, `${name}-press`);
+	const handle = await handleOnScreen(ctx, 0, end);
+	if (!handle) return { pressed: pressed.after.editor, handle: null };
+	const target = await screenPoint(ctx, onto, null, null);
+	const box = target.page;
+	const y = (await screenMap(ctx, 0))(0, from < onto ? box.bottom - 4 : box.top + 4).y;
+	const drag = () =>
+		ctx.device.swipe(handle.x, handle.y, handle.x, handle.y + y - handle.pointY, 800);
+	return { handle, ...(await reachReport(ctx, `${name}-reach`, drag)) };
+};
+
+// Ctrl+A from a hardware keyboard: no Gboard key selects the whole document.
+const selectAll = async (ctx, name) =>
+	reachReport(ctx, `${name}-reach`, async () => {
+		ctx.device.adb('shell', 'input', 'keycombination', '113', '29');
+	});
+
+// How a finger comes to hold a block with no text, and what Gboard does there.
+Object.assign(probes, heldWholeProbes());
+
 // ── Keyboard probes ──────────────────────────
 
 // A misspelled first word, so Gboard's strip offers it as typed and corrected.
@@ -433,11 +564,15 @@ const SOFT_LETTER = 'q';
 // The time a key's events take to arrive and the editor's write to land.
 const SETTLE_MS = 2500;
 
-// One keyboard probe: a caret tapped into block 0 so Gboard is up, `select` makes the selection,
+// One keyboard probe: a caret tapped into block `caret` so Gboard is up, `select` makes the selection,
 // then each of `presses` on Gboard (`word` names the strip entry a press looks for). The page logs
 // every event from the tap on, marked at each phase; the device's view is read at each phase too.
 // Written to `<name>.probe.json` as it ends.
-async function keyboardOver(ctx, name, { source, url = HARNESS_URL, select, presses, word }) {
+async function keyboardOver(
+	ctx,
+	name,
+	{ source, url = HARNESS_URL, select, presses, word, caret = 0 }
+) {
 	const phases = [];
 	let error;
 	const phase = async (label, seen = {}) => {
@@ -446,7 +581,7 @@ async function keyboardOver(ctx, name, { source, url = HARNESS_URL, select, pres
 	};
 	try {
 		await ctx.fresh(source, url);
-		await tapCaret(ctx, 0, `${name}-caret`);
+		await tapCaret(ctx, caret, `${name}-caret`);
 		await ctx.page.evaluate(START_INPUT_LOG);
 		await phase('caret');
 		await phase('selected', await select(ctx, name));
@@ -563,7 +698,9 @@ async function pressGboard(ctx, name, press, word) {
 		screen = gboardScreen(ctx, `${name}-windows`);
 	}
 	ctx.device.screenshot(`${name}-keyboard`);
-	const target = whole(screen) ? GBOARD_PICK[press](screen, word) : null;
+	const pick =
+		GBOARD_PICK[press] ?? ((keys) => keys.keys.find((n) => n.desc.toLowerCase() === press));
+	const target = whole(screen) ? pick(screen, word) : null;
 	if (!target) {
 		const why = whole(screen) ? `Gboard showed no ${press}` : 'Gboard showed no whole keyboard';
 		return { press, tapped: null, why, strip: screen.strip };
