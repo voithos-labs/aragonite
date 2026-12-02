@@ -64,6 +64,9 @@ else already handled.
   out of the editor and it goes
 - hold it over an empty cell, and over the top padding above a code block: a caret stands there
   too
+- hold it over a paragraph and press Escape: the caret goes with the drag
+  - Miss-analysis: the caret rows ended every drag by carrying it out of the editor, and a
+    cancelled drag sends the editor no `dragleave`
 
 ## Error cases
 

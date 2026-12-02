@@ -32,11 +32,12 @@ export async function dropFromOutside(
 }
 
 /** Holds a page chip's drag over `to` and reports whether the editor drew its drop caret, then
- *  lets the drag go past the editor. Mouse engines only. */
+ *  ends the drag past the editor, or with Escape where it is. Mouse engines only. */
 export async function dropCaretOverDrag(
 	page: Page,
 	data: Record<string, string>,
-	to: Point
+	to: Point,
+	end: 'carried out' | 'escape' = 'carried out'
 ): Promise<{ during: number; after: number }> {
 	const from = await addChip(page, data);
 	await page.mouse.move(from.x, from.y);
@@ -44,7 +45,8 @@ export async function dropCaretOverDrag(
 	await page.mouse.move(from.x + 5, from.y, { steps: 2 });
 	await page.mouse.move(to.x, to.y, { steps: 12 });
 	const during = await page.locator('.drop-caret').count();
-	await page.mouse.move(from.x, from.y, { steps: 12 });
+	if (end === 'escape') await page.keyboard.press('Escape');
+	else await page.mouse.move(from.x, from.y, { steps: 12 });
 	await page.mouse.up();
 	const after = await page.locator('.drop-caret').count();
 	await page.evaluate((id) => document.getElementById(id)?.remove(), CHIP);

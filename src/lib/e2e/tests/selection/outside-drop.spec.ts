@@ -280,6 +280,12 @@ test.describe('a drop from outside the editor', () => {
 		expect(shown).toEqual({ during: 1, after: 0 });
 		expect(await editor.bridge.getSource()).toBe(DOC);
 	});
+	test('the drop caret goes when the drag is cancelled over the editor', async ({ page }) => {
+		test.skip(isFirefox(page) || (isMacOS && isWebKit(page)), 'the drag is fired by hand there');
+		const at = await pastLineEnd(page, 'bravo');
+		expect(await dropCaretOverDrag(page, WORD, at, 'escape')).toEqual({ during: 1, after: 0 });
+		expect(await editor.bridge.getSource()).toBe(DOC);
+	});
 	test('the drop caret stands over an empty cell and over the gap above a code block', async ({
 		page
 	}) => {
