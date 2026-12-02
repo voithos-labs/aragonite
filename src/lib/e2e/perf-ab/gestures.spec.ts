@@ -23,6 +23,7 @@ import { EditorPage } from '../editor-page';
 import { gotoReady } from '../goto-ready';
 import { dragSelection } from '../selection-drag';
 import { skipUnlessSupported } from '../browser-engine';
+import { findInput, openFind } from '../tests/search/helpers';
 import { percentileMs } from '../tests/perf/latency-harness';
 import { generateFixture, generateTriggerDense } from '../../test/perf/fixtures/generate';
 
@@ -87,6 +88,20 @@ const ROWS = {
 	'quote-range-removal': { label: 'Backspace over a range across three lines of a giant quote' },
 	'quote-paste-text': { label: 'a paste of "one" mid-line in a giant quote' },
 	'quote-paste-blocks': { label: 'a paste of "a\\n\\nb" mid-line in a giant quote' },
+	'search-query-1mb': {
+		label: 'a letter typed into the find bar, 336 matches of 1 MB of small blocks'
+	},
+	'search-query-10mb': {
+		label: 'a letter typed into the find bar, 89 matches of 10 MB of small blocks'
+	},
+	'search-open-letter-1mb': {
+		label: 'a letter typed at the end of the first block, find bar open, 336 matches',
+		key: ['blocks-letter']
+	},
+	'search-open-letter-10mb': {
+		label: 'a letter typed at the end of the first block, find bar open, 89 matches of 10 MB',
+		key: ['blocks-letter']
+	},
 	calibrate: { label: "main-thread ms: the probe's own script and layout, the runner's speed" },
 	'plain-letter': { label: 'main-thread ms: a letter typed in a paragraph (the control)' },
 	'box-letter': { label: 'main-thread ms: a letter typed in a :::note body' },
@@ -259,7 +274,31 @@ function installInPage(): void {
 			window.addEventListener('keydown', onKey, true);
 		});
 	};
-	w.__ab = { snapshot, same, arm, armMove };
+	// A find bar's timer ends on the frame after its tally reads `tally`.
+	const armSettled = (key: string, tally: string, deadline: number) => {
+		const text = () =>
+			document.querySelector('.search-count')?.textContent?.trim().replace(/\s+/g, ' ');
+		w.__ab.timed = new Promise<Timed>((done) => {
+			const unheard = setTimeout(() => done({ unheard: true }), deadline);
+			const onKey = (e: KeyboardEvent) => {
+				if (e.key.toLowerCase() !== key) return;
+				clearTimeout(unheard);
+				window.removeEventListener('keydown', onKey, true);
+				const start = performance.now();
+				const poll = () =>
+					requestAnimationFrame(() => {
+						if (text() === tally) {
+							const change = { blocks: 0, bytes: 0 };
+							requestAnimationFrame(() => done({ ms: performance.now() - start, change }));
+						} else if (performance.now() - start > deadline) done({ unchanged: true });
+						else poll();
+					});
+				poll();
+			};
+			window.addEventListener('keydown', onKey, true);
+		});
+	};
+	w.__ab = { snapshot, same, arm, armMove, armSettled };
 }
 
 const snapshot = (page: Page, watch: Watch): Promise<Snapshot> =>
@@ -349,6 +388,21 @@ async function timedMove(
 		deadline
 	});
 	return measured(page, press, meter);
+}
+
+/** `timedKey` for a find bar's letter: to the frame after the tally reads `tally`. */
+async function timedSettled(
+	page: Page,
+	key: string,
+	tally: string,
+	press: () => Promise<void>,
+	deadline: number
+): Promise<Timed & { work?: Work }> {
+	await page.evaluate(
+		({ key, tally, deadline }) => (window as any).__ab.armSettled(key, tally, deadline),
+		{ key, tally, deadline }
+	);
+	return measured(page, press);
 }
 
 /** Presses the armed key and waits for its timer, reading `meter` either side when given. */
@@ -1456,6 +1510,100 @@ test.describe('perf a/b: in a 1 MB quote', () => {
 
 	test('quote-paste-blocks', async ({ page }) => {
 		await quotePasteRow(page, 'quote-paste-blocks', 'a\n\nb', 'a\n>\n> b');
+	});
+});
+
+/* ---- Search ---- */
+
+const SEARCH_SAMPLES = 12;
+
+/** A find bar's query whose matches are a few hundred, and the letter typed next, which narrows
+ *  them: the tally changes, so the row can tell when it has settled. */
+interface SearchQuery {
+	query: string;
+	letter: string;
+}
+
+const searchQueries: Record<'1mb' | '10mb', SearchQuery> = {
+	'1mb': { query: 'alpha bravo ', letter: 'c' },
+	'10mb': { query: 'alpha bravo charlie ', letter: 'd' }
+};
+
+const SIZES = { '1mb': FIXTURE_BYTES, '10mb': 10 * FIXTURE_BYTES };
+
+function occurrences(source: string, query: string): number {
+	let count = 0;
+	for (let at = source.indexOf(query); at >= 0; at = source.indexOf(query, at + 1)) count++;
+	return count;
+}
+
+const tallyOf = (source: string, query: string) => `1 of ${occurrences(source, query)}`;
+
+/** Loads the small-blocks document of `size` and opens the find bar on it. */
+async function loadSearch(page: Page, id: RowId, size: keyof typeof SIZES) {
+	const source = generateFixture('many-small-blocks', SIZES[size]);
+	const editor = await load(page, id, source);
+	await openFind(editor);
+	return { editor, source };
+}
+
+/** Throws unless the find bar's tally reads `tally`. */
+async function expectTally(page: Page, tally: string): Promise<void> {
+	await expect(page.locator('.search-count')).toHaveText(tally, { timeout: DEADLINE_MS });
+}
+
+/** One letter typed after the query in the find bar, timed to the tally settling; each sample
+ *  starts from the query alone. */
+async function searchQueryRow(page: Page, id: RowId, size: keyof typeof SIZES): Promise<void> {
+	const { editor, source } = await loadSearch(page, id, size);
+	const { query, letter } = searchQueries[size];
+	const [before, after] = [tallyOf(source, query), tallyOf(source, query + letter)];
+	if (before === '1 of 0' || after === '1 of 0') throw new Error(`no match for ${query + letter}`);
+	const input = findInput(page);
+	const samples: number[] = [];
+	for (let i = -1; i < SEARCH_SAMPLES; i++) {
+		await input.fill(query);
+		await expectTally(page, before);
+		const press = () => page.keyboard.press(letter);
+		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
+		const timed = await timedSettled(page, letter, after, press, deadline);
+		if ('unheard' in timed) throw new Error(`no ${letter} keydown reached the page`);
+		if ('unchanged' in timed) throw new Error(`the tally never read ${after}`);
+		if ((await input.inputValue()) !== query + letter) throw new Error('the query is not typed');
+		if (i >= 0) samples.push(timed.ms);
+	}
+	await expectRestored(page);
+	await editor.waitForRenderFlush();
+	report(id, samples, { blocks: 0, bytes: 0 });
+}
+
+/** A letter typed at the end of the first block with the find bar open on a query. */
+async function searchOpenLetterRow(page: Page, id: RowId, size: keyof typeof SIZES): Promise<void> {
+	const { editor, source } = await loadSearch(page, id, size);
+	const { query } = searchQueries[size];
+	await findInput(page).fill(query);
+	await expectTally(page, tallyOf(source, query));
+	// The bar scrolled to the first match, which may have unmounted the first block.
+	await bringIntoView(page, 0, 0);
+	await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+	await letterRow(editor, id, { path: [0] }, TYPED_KEYS);
+}
+
+test.describe('perf a/b: the find bar open, small blocks', () => {
+	test('search-query-1mb', async ({ page }) => {
+		await searchQueryRow(page, 'search-query-1mb', '1mb');
+	});
+
+	test('search-query-10mb', async ({ page }) => {
+		await searchQueryRow(page, 'search-query-10mb', '10mb');
+	});
+
+	test('search-open-letter-1mb', async ({ page }) => {
+		await searchOpenLetterRow(page, 'search-open-letter-1mb', '1mb');
+	});
+
+	test('search-open-letter-10mb', async ({ page }) => {
+		await searchOpenLetterRow(page, 'search-open-letter-10mb', '10mb');
 	});
 });
 
