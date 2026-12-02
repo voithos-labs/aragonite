@@ -32,8 +32,8 @@ export type InputIntent =
 	| { readonly kind: 'history'; readonly redo: boolean }
 	| { readonly kind: 'transfer'; readonly via: 'paste' | 'drop' | 'yank' }
 	/** The browser's own character formatting: bold, italic, underline, strikethrough, super- and
-	 *  subscript. The editor writes its marks as bytes, so it takes none of these. */
-	| { readonly kind: 'format' }
+	 *  subscript. `chord` is the key browsers format with (Mod+B for bold), null where none does. */
+	| { readonly kind: 'format'; readonly chord: string | null }
 	/** Lists, links, a transpose, alignment, direction, and any type an engine invents. */
 	| { readonly kind: 'other' };
 
@@ -49,7 +49,7 @@ const declined = (source: Intent<'delete'>['source']): Intent<'delete'> =>
 
 const OTHER: InputIntent = intent({ kind: 'other' });
 const INSERT: InputIntent = intent({ kind: 'insert' });
-const FORMAT: InputIntent = intent({ kind: 'format' });
+const CHORDLESS_FORMAT: InputIntent = intent({ kind: 'format', chord: null });
 
 const INTENTS: ReadonlyMap<string, InputIntent> = new Map<string, InputIntent>([
 	['insertText', INSERT],
@@ -64,12 +64,12 @@ const INTENTS: ReadonlyMap<string, InputIntent> = new Map<string, InputIntent>([
 	['insertFromPasteAsQuotation', intent({ kind: 'transfer', via: 'paste' })],
 	['insertFromDrop', intent({ kind: 'transfer', via: 'drop' })],
 	['insertFromYank', intent({ kind: 'transfer', via: 'yank' })],
-	['formatBold', FORMAT],
-	['formatItalic', FORMAT],
-	['formatUnderline', FORMAT],
-	['formatStrikeThrough', FORMAT],
-	['formatSuperscript', FORMAT],
-	['formatSubscript', FORMAT],
+	['formatBold', intent({ kind: 'format', chord: 'Mod+B' })],
+	['formatItalic', intent({ kind: 'format', chord: 'Mod+I' })],
+	['formatUnderline', intent({ kind: 'format', chord: 'Mod+U' })],
+	['formatStrikeThrough', CHORDLESS_FORMAT],
+	['formatSuperscript', CHORDLESS_FORMAT],
+	['formatSubscript', CHORDLESS_FORMAT],
 	['deleteContentBackward', decided('character', 'backward')],
 	['deleteContentForward', decided('character', 'forward')],
 	['deleteWordBackward', decided('word', 'backward')],
