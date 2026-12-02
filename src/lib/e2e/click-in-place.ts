@@ -69,9 +69,9 @@ async function pointInView(target: Locator, position?: Point): Promise<Point> {
 					({ x, y } = shown ?? { x: box.left + box.width / 2, y: box.top + box.height / 2 });
 				}
 				// A held range's paint takes the click and puts the caret where the text under it would.
-				const under = document
-					.elementsFromPoint(x, y)
-					.find((hit) => !hit.hasAttribute('data-range-drag'));
+				const under =
+					document.elementsFromPoint(x, y).find((hit) => !hit.hasAttribute('data-range-drag')) ??
+					null;
 				return { x, y, hit: el.contains(under), under: under?.outerHTML.slice(0, 80) ?? 'nothing' };
 			};
 			let now = read();
