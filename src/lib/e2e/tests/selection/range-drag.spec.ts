@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
+import { PluginsPage } from '../plugins/helpers';
 import { gotoReady } from '../../goto-ready';
 import { multiClick } from '../../multi-click';
 import { COPY_DRAG_MODIFIERS } from '../../platform-keys';
@@ -343,6 +344,25 @@ test.describe('the drag handle of an item the range holds whole', () => {
 		await page.mouse.up();
 		await editor.bridge.waitForSourceMatches(/- one[\s\S]*- three[\s\S]*- two/);
 	});
+});
+
+// Ruling 60: the drop caret stands at the formula's edge, so the range lands there, beside it.
+test('a range dropped on an inline formula lands beside it, where its caret is drawn', async ({
+	page
+}) => {
+	const editor = new PluginsPage(page);
+	await editor.gotoPlugins('math');
+	await editor.loadContent('Before $x^2$ after\n\nNext one\n\nLast two\n');
+	await selectAcross(editor, { path: [1], offset: 5 }, { path: [2], offset: 4 });
+	const katex = await page.locator('.editor .katex').first().boundingBox();
+	if (!katex) throw new Error('no formula');
+	await dragSelection(page, await pointAtRaw(page, [1], 6), {
+		x: katex.x + katex.width / 2,
+		y: katex.y + katex.height / 2
+	});
+	await expect
+		.poll(() => editor.bridge.getSource())
+		.toMatch(/^Before (one\n\nLast\$x\^2\$|\$x\^2\$one\n\nLast) after\n/);
 });
 
 test.describe('a range dragged between editors', () => {

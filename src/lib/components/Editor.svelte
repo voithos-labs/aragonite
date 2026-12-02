@@ -1222,8 +1222,7 @@
 				setDropCaret: (rect) => (dropCaret = rect),
 				isReadOnly: () => effectiveMode === 'reading',
 				paintedRangeAt: (target) => paintedRangeAt(target, coverage),
-				caretTargetAt: (x, y) => rootGestures.caretTargetAtPoint(root, x, y),
-				planCaretAt: (x, y) => rootGestures.planCaretAtPoint(root, x, y),
+				dropPointAt: (x, y) => rootGestures.dropPointAt(root, x, y),
 				pasteEntry: rootPaste
 			}),
 			installRangeDrag({

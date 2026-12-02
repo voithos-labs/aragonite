@@ -38,6 +38,8 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 
 ## Edge cases
 
+- a range dropped on an inline formula: it lands beside the formula, where its drop caret stands
+
 - a drop inside the range itself: nothing is written and no undo step is added
 - a drop onto a table cell: nothing is written
 - Escape mid-drag: nothing is written, the range stays, and Backspace then removes it

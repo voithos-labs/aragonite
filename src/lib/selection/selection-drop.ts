@@ -17,7 +17,7 @@ import {
 } from '../browser/clipboard';
 import { blockRangeClipboard, rangeClipboard } from './range-clipboard';
 import type { RangeCoverage } from './range-coverage';
-import type { CaretTarget } from '../schema/block-kind-descriptor';
+import type { DropPoint } from './dead-space-caret';
 import { rawOffsetAt, rawRangeToDomRange } from '../browser/offsets';
 import { blockContentElAt, drawnWithoutText } from '../caret/block-el-lookup';
 import { caretRectAt } from '../browser/visual-lines';
@@ -50,9 +50,8 @@ export interface SelectionDropDeps {
 	/** The range a drag that starts on `target` carries when `target` is the editor's paint of a
 	 *  range it holds (`range-drag.ts`); null for any other drag. */
 	paintedRangeAt(target: EventTarget | null): RangeCoverage | null;
-	/** Where a click at a viewport point puts the caret, read now; `planCaretAt` places it later. */
-	caretTargetAt(x: number, y: number): CaretTarget | null;
-	planCaretAt(x: number, y: number): (() => void) | null;
+	/** Where a drop at a viewport point lands, read once for its drop caret and its landing. */
+	dropPointAt(x: number, y: number): DropPoint | null;
 	/** The paste entry, which lands a drop from outside once its caret is placed. */
 	pasteEntry: {
 		takesDropAt(target: EventTarget | null, root: HTMLElement): boolean;
@@ -118,17 +117,17 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 
 	/** Whether a click at the point puts the caret on a block drawn in place of its text (a `toc`),
 	 *  where no drop caret stands: the browser keeps that drop, and lands nothing there. */
-	function onDrawnBlock(at: CaretTarget | null): boolean {
-		return !!at && drawnWithoutText(deps.editorRoot, at.path);
+	function onDrawnBlock(at: DropPoint | null): boolean {
+		return !!at && drawnWithoutText(deps.editorRoot, at.target.path);
 	}
 
 	/** The drop caret for a drag from outside, at the caret a click there places; a point that
 	 *  places none takes no drop, and no native one either. */
 	function overFromOutside(e: DragEvent): void {
-		const at = deps.caretTargetAt(e.clientX, e.clientY);
+		const at = deps.dropPointAt(e.clientX, e.clientY);
 		if (onDrawnBlock(at)) return hideCaret();
 		e.preventDefault();
-		if (at) return showCaretAt({ path: [...at.path], offset: at.offset });
+		if (at) return showCaretAt({ path: [...at.target.path], offset: at.target.offset });
 		if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
 		hideCaret();
 	}
@@ -137,14 +136,14 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	 *  point is read before anything moves focus, which can redraw the lines above it. */
 	function dropFromOutside(e: DragEvent): void {
 		if (e.defaultPrevented || !takesOutside(e)) return;
-		if (onDrawnBlock(deps.caretTargetAt(e.clientX, e.clientY))) return;
+		const at = deps.dropPointAt(e.clientX, e.clientY);
+		if (onDrawnBlock(at)) return;
 		e.preventDefault();
 		const clip = readDropEvent(e);
-		const place = deps.planCaretAt(e.clientX, e.clientY);
-		if (!place) return;
+		if (!at) return;
 		// Another editor's selection moves unless a copy key is held: that editor takes it out.
 		const moved = isCopyDrag(e) ? undefined : editorDragInFlight()?.remove;
-		place();
+		at.place();
 		// A block that shows its source on arrival takes focus a tick after the caret lands.
 		void tick()
 			.then(() => deps.pasteEntry.dropAt(clip))

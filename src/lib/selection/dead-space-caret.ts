@@ -56,6 +56,9 @@ export interface DeadSpaceCaret {
 	/** Where {@link placeAtPoint} would put the caret, placing nothing: the start of the block
 	 *  below a gap; null where it places nothing, or only once an unmounted tail mounts. */
 	positionAt(root: HTMLElement, x: number, y: number): CaretTarget | null;
+	/** A drop at the point: the caret {@link positionAt} names, where its drop caret is drawn, and
+	 *  the call that puts it there, without a click's snap into a widget's source. */
+	dropAt(root: HTMLElement, x: number, y: number): DropPoint | null;
 	/** Whether a click target is the editor's dead space (the root, or a block list inside it). */
 	isDeadSpaceTarget(root: HTMLElement, target: EventTarget | null): boolean;
 	/** Where a click at the point would land, as a drag anchor: a text offset, or the whole block
@@ -64,6 +67,12 @@ export interface DeadSpaceCaret {
 	/** The block nearest a press, the point clamped into its box: what a click run on the margin
 	 *  or on a block's own box selects in. */
 	blockNearPress(root: HTMLElement, x: number, y: number): NearestBlock | null;
+}
+
+/** Where a drop lands, read once for its drop caret and its landing. */
+export interface DropPoint {
+	target: CaretTarget;
+	place(): void;
 }
 
 export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
@@ -119,6 +128,23 @@ export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
 	function planAtPoint(root: HTMLElement, x: number, y: number): (() => void) | null {
 		const target = targetAt(root, x, y);
 		if (!target) return null;
+		if ('tail' in target) return () => void landAtDocumentEnd(root, x);
+		const place = placing(target);
+		if ('gap' in target) return place;
+		const { path, landing, component, probeX, probeY } = target;
+		const leaf =
+			landing.path.length === 0 ? component : deps.getBlockComponent([...path, ...landing.path]);
+		// The block's own snap answers the clamped point as a click there, so a caret beside a
+		// non-editable widget is painted rather than showing nothing.
+		const snap = leaf?.readSnapAtPoint?.(probeX, probeY);
+		return () => {
+			place();
+			snap?.();
+		};
+	}
+
+	/** The caret at `target`, put down when the returned call runs. */
+	function placing(target: Exclude<PointTarget, { tail: true }>): () => void {
 		if ('gap' in target) {
 			return () => {
 				// The reset runs first, as for a block below: it clears the gap caret, so nothing may
@@ -130,14 +156,7 @@ export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
 				});
 			};
 		}
-		if ('tail' in target) return () => void landAtDocumentEnd(root, x);
-		const { path, landing, component, probeX, probeY } = target;
-		const leaf =
-			landing.path.length === 0 ? component : deps.getBlockComponent([...path, ...landing.path]);
-		// The block's own snap answers the clamped point as a click there, so a caret beside a
-		// non-editable widget is painted rather than showing nothing.
-		const snap = leaf?.readSnapAtPoint?.(probeX, probeY);
-
+		const { landing, component } = target;
 		return () => {
 			// The reset waits for a known caret target, so a declined point ends no range here; a
 			// click's press ends one wherever a block is near (`editor-root/gestures.ts`).
@@ -146,16 +165,21 @@ export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
 			// leaf's own `focus`.
 			if (landing.path.length === 0) component.focus(landing.offset);
 			else component.focusByPath!(landing.path, landing.offset);
-			snap?.();
 		};
 	}
 
-	function positionAt(root: HTMLElement, x: number, y: number): CaretTarget | null {
+	function dropAt(root: HTMLElement, x: number, y: number): DropPoint | null {
 		const target = targetAt(root, x, y);
 		if (!target || 'tail' in target) return null;
-		if ('gap' in target) return { path: [target.gap], offset: 0 };
-		return { path: [...target.path, ...target.landing.path], offset: target.landing.offset };
+		const at =
+			'gap' in target
+				? { path: [target.gap], offset: 0 }
+				: { path: [...target.path, ...target.landing.path], offset: target.landing.offset };
+		return { target: at, place: placing(target) };
 	}
+
+	const positionAt = (root: HTMLElement, x: number, y: number) =>
+		dropAt(root, x, y)?.target ?? null;
 
 	/** The nearest block's hit for a press; a point below an unmounted tail names none. */
 	function pressHit(root: HTMLElement, x: number, y: number): ProbedHit | null {
@@ -207,7 +231,8 @@ export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
 
 		placeAtPoint,
 		planAtPoint,
-		positionAt
+		positionAt,
+		dropAt
 	};
 }
 
