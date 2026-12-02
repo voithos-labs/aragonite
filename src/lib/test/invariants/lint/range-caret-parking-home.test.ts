@@ -18,7 +18,7 @@ const RULES: FileRule[] = [
 		allowed: {
 			[SOURCE.nativeBridge]: '`parkFocusOnEditorRoot`, for a focused block the window unmounts',
 			[SOURCE.caretRestore]:
-				'the find bar or link card hands focus back when no saved selection lands, so no range is held'
+				'the find bar, link card and image field give focus back when no saved selection lands'
 		},
 		reason:
 			'park a held range’s caret through `parkRangeCaret`, which focuses the hidden input for a range with no text',
