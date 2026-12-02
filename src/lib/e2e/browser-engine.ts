@@ -30,7 +30,8 @@ export type EngineCapability =
 	| 'syntheticTargetRanges'
 	| 'nativeWordSelect'
 	| 'modifierDrop'
-	| 'nativeDrop';
+	| 'nativeDrop'
+	| 'pointerAfterDrag';
 
 /** Firefox over BiDi and Playwright's WebKit each lack a few gestures; `SKIP_REASONS` says which
  *  and why. */
@@ -38,7 +39,11 @@ export function engineSupports(page: Page, capability: EngineCapability): boolea
 	if (capability === 'cdp' || capability === 'doubleTap') return isChromium(page);
 	if (capability === 'modifierDrop') return !(isWebKit(page) && isWindows);
 	if (capability === 'nativeDrop') return !isFirefox(page) && !(isWebKit(page) && isMacOS);
-	if (capability === 'inertBackspace' || capability === 'syntheticTargetRanges') {
+	if (
+		capability === 'inertBackspace' ||
+		capability === 'syntheticTargetRanges' ||
+		capability === 'pointerAfterDrag'
+	) {
 		return !isWebKit(page);
 	}
 	return !isFirefox(page);
@@ -60,6 +65,8 @@ const SKIP_REASONS: Record<EngineCapability, string> = {
 		'WebKit reports no target ranges for an InputEvent a script builds, whatever it was given',
 	nativeWordSelect:
 		"Firefox over BiDi fires no native double click, so the browser selects no word in text the editor doesn't select itself",
+	pointerAfterDrag:
+		"Playwright's WebKit sends no pointerup when a drag ends and no pointerdown for the next press, so whatever waits on the release waits on",
 	nativeDrop:
 		"Firefox over BiDi sends no drop and Playwright's WebKit on macOS starts no drag, so a drop the page leaves to the browser never lands",
 	modifierDrop:

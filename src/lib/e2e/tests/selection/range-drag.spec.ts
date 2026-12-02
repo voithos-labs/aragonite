@@ -88,6 +88,30 @@ test.describe('dragging a range across blocks', () => {
 		return twin;
 	}
 
+	// The bar hides while a drag is in flight; a drop that lands rewrites the node the drag began on.
+	for (const route of ['range', 'word'] as const) {
+		test(`the selection toolbar comes back after a ${route} dropped in the editor`, async ({
+			page
+		}) => {
+			skipUnlessSupported(page, 'pointerAfterDrag');
+			await editor.loadContent(PARAS);
+			const toolbar = page.locator('[data-testid="selection-toolbar"]');
+			if (route === 'range') {
+				await selectAcross(editor, ACROSS.anchor, ACROSS.focus);
+				await dragSelection(page, await pointAtRaw(page, [1], 9), await pastLineEnd(page, 'fifth'));
+			} else {
+				const bravo = await pointAtRaw(page, [1], 9);
+				await multiClick(page, bravo, 2);
+				await dragSelection(page, bravo, await pastLineEnd(page, 'fifth'));
+			}
+			await editor.bridge.waitForSource((s) => s !== PARAS);
+			await editor.focusBlockEnd(0);
+			await page.keyboard.press('Shift+ArrowDown');
+			await editor.waitForCrossBlock(true);
+			await expect(toolbar).toBeVisible();
+		});
+	}
+
 	test('a range across paragraphs dropped two paragraphs down equals cut, click, paste', async ({
 		page
 	}) => {

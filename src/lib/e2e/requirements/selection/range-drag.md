@@ -48,6 +48,10 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 - the selection toolbar hides while a drag is in flight, so a drop under it lands in the text
   - Miss-analysis: the bar sits just below a range, where the first paragraphs down are, and no
     spec dropped a drag there
+- after a range or a word is dropped in the editor, the next selection shows the toolbar again
+  - Miss-analysis: the bar heard the drag's end at the page, and a drop that lands takes away the
+    node the drag began on, which then sends its `dragend` nowhere the page hears
+  - Skipped on WebKit, whose driver sends no pointerup when a drag ends
 
 ## User interactions
 
