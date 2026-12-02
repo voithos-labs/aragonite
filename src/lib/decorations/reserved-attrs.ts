@@ -23,7 +23,6 @@ export const RESERVED_BLOCK_ATTRS: ReadonlySet<string> = new Set([
 	'data-list-marker',
 	'data-paint-hover',
 	'data-pointer-gesture',
-	'data-pointer-through',
 	'data-picture-line',
 	'data-placeholder',
 	'data-plain-click-follows',
