@@ -16,7 +16,7 @@ import {
 	RANGE_DRAG_ATTR
 } from '../browser/point';
 import { pathsEqual } from './path-math';
-import { pressIsControls } from './pointer-gesture';
+import { isTouchPointer, pressIsControls } from './pointer-gesture';
 import type { RangeCoverage } from './range-coverage';
 
 /** Whether a range drags as one: across blocks or over a block held whole, never a rectangle of
@@ -73,6 +73,16 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 		pressed = true;
 		sync();
 	};
+	// A finger on a screen whose mouse hovers still presses the text: its press goes on to the block
+	// under the paint, whose finger path (a tap, a long press) runs as it does with no paint.
+	const onPointerDown = (e: PointerEvent) => {
+		if (!isRangeDragRect(e.target)) return onPress(e);
+		if (!isTouchPointer(e)) return;
+		const under = elementAtPoint(page, e.clientX, e.clientY);
+		if (!under || isRangeDragRect(under)) return;
+		e.stopPropagation();
+		under.dispatchEvent(new PointerEvent('pointerdown', e));
+	};
 	// The block under the paint the mouse rests on, which shows its drag handle as a hovered one.
 	let hovered: Element | null = null;
 	const hover = (host: Element | null) => {
@@ -125,7 +135,7 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 	};
 
 	const listeners: [EventTarget, string, (e: never) => void, boolean][] = [
-		[root, 'pointerdown', onPress, true],
+		[root, 'pointerdown', onPointerDown, true],
 		[root, 'mousedown', onPress, true],
 		[root, 'pointermove', onPointerMove, false],
 		[root, 'click', onClick, true],

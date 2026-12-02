@@ -42,6 +42,8 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 
 - a drop inside the range itself: nothing is written and no undo step is added
 - a drop onto a table cell: nothing is written
+- a drop onto block math or a table of contents, drawn in place of its source: no drop caret, and
+  nothing is written
 - Escape mid-drag: nothing is written, the range stays, and Backspace then removes it
 - a press and a move shorter than the browser's drag threshold (3 px on WebKit, 4 on Chromium
   and Firefox, measured): a click
@@ -70,3 +72,7 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
     handle hidden under the paint went unseen
 - a finger's tap inside the range on a touch screen: the range ends and the caret lands there, as
   before
+- on a touch screen whose mouse hovers (a touch laptop), where the paint takes the pointer: a
+  finger's swipe from inside the range keeps it, and a tap ends it, as without the paint
+  - Miss-analysis: the finger rows ran a phone, where the paint never takes the pointer, so a
+    finger meeting the paint was never mounted

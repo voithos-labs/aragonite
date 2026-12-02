@@ -9,6 +9,7 @@ import { dragSelection, holdSelectionDrag } from '../../selection-drag';
 import { skipUnlessSupported } from '../../browser-engine';
 import { pointAtRaw, type Point } from '../../text-runs';
 import { pastLineEnd } from './multi-click-helpers';
+import { fingerDrag } from '../../touch';
 
 // Dragging a range the editor paints across blocks (`requirements/selection/range-drag.md`). Drops
 // aim past a line's end, the one point no font metric moves.
@@ -446,4 +447,69 @@ test.describe('a finger on a touch screen', () => {
 		await page.touchscreen.tap(at.x, at.y);
 		await expect.poll(() => editor.bridge.ownsRange()).toBe(false);
 	});
+});
+
+// A touch laptop: the primary pointer hovers, so the paint takes the mouse, and a finger meets it.
+test.describe('a finger on a screen whose mouse hovers', () => {
+	let editor: EditorPage;
+
+	test.beforeEach(async ({ page }) => {
+		skipUnlessSupported(page, 'cdp');
+		editor = new EditorPage(page);
+		await editor.goto();
+		const filler = Array.from({ length: 30 }, (_, i) => `filler line ${i + 1}`).join('\n\n');
+		await editor.loadContent(`${PARAS}\n${filler}\n`);
+		await selectAcross(editor, ACROSS.anchor, ACROSS.focus);
+		const at = await pointAtRaw(page, [1], 9);
+		const onPaint = await page.evaluate(
+			({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute('data-range-drag'),
+			at
+		);
+		expect(onPaint).toBe(true);
+	});
+
+	test('a swipe from inside the range keeps it', async ({ page }) => {
+		const at = await pointAtRaw(page, [1], 9);
+		await fingerDrag(page, at, { x: at.x, y: at.y - 300 }, { steps: 10 });
+		expect(await editor.bridge.getSelectionPaths()).toEqual(ACROSS);
+	});
+
+	test('a tap inside the range ends it', async ({ page }) => {
+		const at = await pointAtRaw(page, [1], 9);
+		await fingerDrag(page, at, at, { steps: 1 });
+		await expect.poll(() => editor.bridge.ownsRange()).toBe(false);
+	});
+});
+
+// Ruling 59: a block drawn in place of its source takes no drop, its drop caret declined too.
+test.describe('a range dropped on a block drawn in place of its source', () => {
+	const DRAWN = [
+		{
+			what: 'block math',
+			target: '.editor .katex',
+			doc: 'one line\n\ntwo line\n\n$$x^2$$\n\nAfter\n'
+		},
+		{
+			what: 'a toc',
+			target: '.editor .toc-block-item',
+			doc: '# Head\n\none line\n\ntwo line\n\n[[toc]]\n\nAfter\n'
+		}
+	];
+	for (const { what, target, doc } of DRAWN) {
+		test(`lands nothing on ${what}`, async ({ page }) => {
+			const editor = new PluginsPage(page);
+			await editor.gotoPlugins(what === 'a toc' ? 'toc' : 'mathblock');
+			await editor.loadContent(doc);
+			const first = what === 'a toc' ? 1 : 0;
+			await selectAcross(editor, { path: [first], offset: 2 }, { path: [first + 1], offset: 2 });
+			const box = await page.locator(target).first().boundingBox();
+			if (!box) throw new Error(`no ${what}`);
+			const drop = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+			const held = await holdSelectionDrag(page, await pointAtRaw(page, [first], 4), drop);
+			await expect(page.locator('.drop-caret')).toHaveCount(0);
+			await held.release();
+			await editor.waitForNoSourceMutation();
+			expect(await editor.bridge.getSource()).toBe(doc);
+		});
+	}
 });
