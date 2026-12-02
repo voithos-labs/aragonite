@@ -13,10 +13,12 @@ const PROBE = `${SOURCE_DIR.selection}probe.ts`;
 
 const RULES: FileRule[] = [
 	{
-		id: 'G4.431 only the native bridge focuses the editor root',
-		matches: /\b(?:editorRoot|root|editorEl|getEditorRoot\(\))\??\.focus\(/,
+		id: 'G4.431 a held range never parks focus on the editor root',
+		matches: /\b(?:editorRoot|root|editorEl|getEditorRoot\(\)|getEditorEl\(\))\??\.focus\(/,
 		allowed: {
-			[SOURCE.nativeBridge]: '`parkFocusOnEditorRoot`, for a focused block the window unmounts'
+			[SOURCE.nativeBridge]: '`parkFocusOnEditorRoot`, for a focused block the window unmounts',
+			[SOURCE.caretRestore]:
+				'the find bar or link card hands focus back when no saved selection lands, so no range is held'
 		},
 		reason:
 			'park a held range’s caret through `parkRangeCaret`, which focuses the hidden input for a range with no text',
@@ -24,7 +26,8 @@ const RULES: FileRule[] = [
 		hits: [
 			{ relPath: PROBE, code: 'ctx.editorRoot.focus({ preventScroll: true });' },
 			{ relPath: PROBE, code: 'root?.focus({ preventScroll: true });' },
-			{ relPath: PROBE, code: 'ctx.getEditorRoot()?.focus();' }
+			{ relPath: PROBE, code: 'ctx.getEditorRoot()?.focus();' },
+			{ relPath: PROBE, code: 'deps.getEditorEl()?.focus({ preventScroll: true });' }
 		],
 		misses: [
 			{ relPath: PROBE, code: 'host?.focus({ preventScroll: true });' },
