@@ -61,6 +61,8 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 	let pressed = false;
 	let shift = false;
 	let overControl = false;
+	// A press that became a drag places no caret: Firefox clicks at a cancelled drag's release.
+	let dragged = false;
 	const sync = () => {
 		const through = pressed || shift || overControl;
 		if (root.hasAttribute(POINTER_THROUGH_ATTR) !== through)
@@ -69,6 +71,7 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 
 	// The mouse events count too: WebKit sends no `pointerdown` for the first press after a drag.
 	const onPress = (e: MouseEvent) => {
+		dragged = false;
 		if (isRangeDragRect(e.target)) return;
 		pressed = true;
 		sync();
@@ -107,7 +110,7 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 		sync();
 	};
 	const onClick = (e: MouseEvent) => {
-		if (!isRangeDragRect(e.target)) return;
+		if (!isRangeDragRect(e.target) || dragged) return;
 		deps.planCaretAt(e.clientX, e.clientY)?.();
 	};
 	const release = () => {
@@ -122,7 +125,9 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 	// The browser draws a drag of the paint as the pressed rect, a tint with no text, so it draws the
 	// block under the press instead, the range's tint on it.
 	const onDragStart = (e: DragEvent) => {
-		const block = isRangeDragRect(e.target) && e.target.closest('[data-block-path]');
+		if (!isRangeDragRect(e.target)) return;
+		dragged = true;
+		const block = e.target.closest('[data-block-path]');
 		if (!block || !e.dataTransfer) return;
 		const box = block.getBoundingClientRect();
 		const at = (v: number, size: number) => Math.min(Math.max(v, 0), size);

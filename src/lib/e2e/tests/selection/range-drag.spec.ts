@@ -250,6 +250,21 @@ test.describe('dragging a range across blocks', () => {
 		await editor.bridge.waitForSource((s) => s.startsWith('first alarlie line\n'));
 	});
 
+	test('a click sent at a cancelled drag’s release over the range keeps it', async ({ page }) => {
+		await editor.loadContent(PARAS);
+		await selectAcross(editor, ACROSS.anchor, ACROSS.focus);
+		const release = await pointAtRaw(page, [2], 3);
+		const held = await holdSelectionDrag(page, await pointAtRaw(page, [1], 9), release);
+		await held.cancel();
+		// Firefox sends this click after Escape ends a drag; Chromium sends none.
+		await page.evaluate(({ x, y }) => {
+			const init = { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y };
+			document.elementFromPoint(x, y)!.dispatchEvent(new MouseEvent('click', init));
+		}, release);
+		await editor.waitForRenderFlush();
+		expect(await editor.bridge.getSelectionPaths()).toEqual(ACROSS);
+	});
+
 	test('a write from the host mid-drag: the drop writes nothing', async ({ page }) => {
 		await editor.loadContent(PARAS);
 		await selectAcross(editor, ACROSS.anchor, ACROSS.focus);

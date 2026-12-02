@@ -45,6 +45,10 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 - a drop onto block math or a table of contents, drawn in place of its source: no drop caret, and
   nothing is written
 - Escape mid-drag: nothing is written, the range stays, and Backspace then removes it
+- a click sent at a cancelled drag's release over the range (Firefox sends one after Escape): the
+  range stays
+  - Miss-analysis: the suite's Firefox fires its drags by hand and Chromium sends no such click,
+    so only a probe on Playwright's own Firefox met it
 - a write from the host mid-drag (`setSource`): the drop writes nothing
   - Miss-analysis: the drop's check that the document still holds the dragged bytes had no row,
     and removing it left every suite green
