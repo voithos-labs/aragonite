@@ -352,6 +352,30 @@ test.describe('dragging a range across blocks', () => {
 		expect(cursor).toBe('default');
 	});
 
+	test("the host page's root element sees no change while the range is painted", async ({
+		page
+	}) => {
+		await editor.loadContent(PARAS);
+		await page.evaluate(() => {
+			const w = window as unknown as { __htmlChanges: number };
+			w.__htmlChanges = 0;
+			new MutationObserver((records) => (w.__htmlChanges += records.length)).observe(
+				document.documentElement,
+				{ attributes: true }
+			);
+		});
+		await selectAcross(editor, ACROSS.anchor, ACROSS.focus);
+		const at = await pointAtRaw(page, [1], 9);
+		await page.mouse.move(at.x, at.y, { steps: 4 });
+		await page.keyboard.press('Shift+ArrowDown');
+		await page.mouse.click(at.x, at.y);
+		await editor.waitForCrossBlock(false);
+		const changes = await page.evaluate(
+			() => (window as unknown as { __htmlChanges: number }).__htmlChanges
+		);
+		expect(changes).toBe(0);
+	});
+
 	test("a click on a to-do's box inside the range toggles it", async ({ page }) => {
 		const doc = 'top alpha line\n\n- [ ] task one\n- [ ] task two\n\nlow bravo line\n';
 		await editor.loadContent(doc);

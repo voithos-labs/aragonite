@@ -487,7 +487,9 @@
 	// Per content version too: the layout is read again only after the bytes change.
 	const paint = $derived(coverage && rangePaint(doc, coverage, bytes.layout()));
 	// While it is painted, every point read looks through the paint (`browser/point.ts`).
-	$effect(() => (paint && dragsAsRange(paint.coverage) ? countDragPaint() : undefined));
+	$effect(() =>
+		editorEl && paint && dragsAsRange(paint.coverage) ? countDragPaint(editorEl) : undefined
+	);
 
 	let selectionDescription = $derived(
 		selectionState.ownsRange && selectionState.anchor && selectionState.focus

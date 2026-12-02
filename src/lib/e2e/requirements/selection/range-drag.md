@@ -65,6 +65,10 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 - Shift+click inside the range: the range's focus moves to the click
 - a right-click inside the range: the range stays, and the menu offers Cut and Copy
 - the mouse over the range shows the arrow cursor
+- while the range is painted, the host page's root element sees no change: the paint lets point
+  reads through by an attribute on the editor's own root
+  - Miss-analysis: every row watched the editor, none the page around it, and the first build
+    toggled the attribute on the page's `<html>`
 - a click on a to-do's box inside the range: the box toggles, as it does outside a range (an
   image, a widget and a drawn block's button keep their click the same way; the simulation's
   range interrupts click each)
