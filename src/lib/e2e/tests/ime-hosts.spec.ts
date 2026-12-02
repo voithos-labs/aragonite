@@ -8,6 +8,7 @@ import { TABLE_THEN_FENCE, arriveAtBoundary } from './selection/gap-caret-fixtur
 import { RULE_DOC, focusTheRule, rule } from './text-editing/whole-block-rule';
 import { waitForFirstImageLoaded } from './blocks/image/helpers';
 import { isChromium } from '../browser-engine';
+import { pointAtRaw } from '../text-runs';
 import type { EditorSelection } from '../../selection/primitives';
 import type { PresentationMode } from '../../presentation-mode';
 
@@ -321,6 +322,66 @@ test.describe('a composition over a block held whole', () => {
 		expect(await editor.bridge.getSource()).toBe(RULE_DOC);
 		await editor.waitForCrossBlock(true);
 	});
+});
+
+/** Ranges whose focus end has no text, so the browser's caret stays in the text they started in. */
+const ONTO_A_RULE: { name: string; source: string; hold(editor: EditorPage): Promise<void> }[] = [
+	{
+		name: 'a mouse drag from a paragraph onto a rule',
+		source: 'alpha\n\n---\n\nomega\n',
+		async hold(editor) {
+			const from = await pointAtRaw(editor.page, [0], 3);
+			const rule = await editor.page.locator('.thematic-break-block').boundingBox();
+			if (!rule) throw new Error('the rule has no box');
+			await editor.page.mouse.move(from.x, from.y);
+			await editor.page.mouse.down();
+			await editor.page.mouse.move(rule.x + rule.width / 2, rule.y + rule.height / 2, {
+				steps: 8
+			});
+			await editor.page.mouse.up();
+			await editor.waitForCrossBlock(true);
+		}
+	},
+	{
+		name: 'Ctrl+A twice with a rule last',
+		source: 'alpha\n\n---\n',
+		async hold(editor) {
+			await editor.focusBlock(0, 2);
+			await editor.selectAll();
+			await editor.selectAll();
+			await editor.waitForCrossBlock(true);
+		}
+	}
+];
+
+// Miss-analysis: no row wrote text over a range ending on a rule, so nothing held these bytes when
+// the browser's caret moved out of the rule and into the text the range began in.
+test.describe('text over a range ending on a block with no text', () => {
+	for (const row of ONTO_A_RULE) {
+		test(`${row.name}: a key, a letter with no key and a composition leave the same bytes`, async ({
+			page
+		}) => {
+			test.skip(!isChromium(page), 'only Chromium drives a real IME, over CDP');
+			const editor = new EditorPage(page);
+			await editor.goto();
+			const after = async (write: () => Promise<void>): Promise<string> => {
+				await editor.loadContent(row.source);
+				await row.hold(editor);
+				await write();
+				await editor.bridge.waitForSourceContains('q');
+				return editor.bridge.getSource();
+			};
+			const typed = await after(() => page.keyboard.type('q'));
+			expect(await after(() => insertText(page, 'q'))).toBe(typed);
+			const ime = await attachIme(page);
+			const composed = await after(async () => {
+				await ime.compose('q');
+				await ime.commit('q');
+			});
+			expect(composed).toBe(typed);
+			expect(typed).toBe(row.source.startsWith('alpha\n\n---\n\n') ? 'alpq\n\nomega\n' : 'q\n');
+		});
+	}
 });
 
 // Chromium and WebKit send the key that opens or feeds an IME with code 229 and no composition

@@ -59,6 +59,13 @@ plugin's text block has its own rows in `plugins/editable-leaf-plain.md`.
   - Miss-analysis: the composition rows over a range all held text, where the browser's caret
     sits; a block held whole parked focus on the root, which no IME types into, and wrote nothing.
 
+- Over a range ending on a rule (a mouse drag from `alpha` onto the rule, Ctrl+A twice with the
+  rule last), the browser's caret stays in the text the range began in, and a key, a letter with
+  no key and a composition all leave the same bytes: `alpq` above `omega`, and `q` alone. Chromium
+  only, for the composition.
+  - Miss-analysis: no row wrote text over a range ending on a rule, so nothing held these bytes
+    when the browser's caret moved out of the rule and into the text the range began in.
+
 ## Edge cases
 
 - The composed text appears exactly once in the document after the drop.
