@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // The browser's own character formatting never reaches a block's DOM: the editor writes its marks
-// as bytes, so the input is refused before the browser acts on it.
-// Miss-analysis: every format row pressed a chord the editor binds, so no row sent the input a
-// browser sends for one it doesn't (Ctrl+U), which wrote an element the read-back then dropped.
+// as bytes, so the input is refused and runs the command its chord binds, as the key would.
+// Miss-analysis: every format row pressed a chord the editor binds, so no row sent an input with
+// no key behind it (a script's `execCommand` in WebKit), which the surface refused as a key's own.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import TextEditableBlock from '#lib/components/blocks/text/TextEditableBlock.svelte';
@@ -33,21 +33,29 @@ afterEach(async () => {
 	document.body.innerHTML = '';
 });
 
+const written = () => mounted.blockEdit.updateBlockContent.mock.calls.map((call) => call[1]);
+
 describe('the browser’s own character formatting', () => {
 	it.each([
-		'formatBold',
-		'formatItalic',
-		'formatUnderline',
-		'formatStrikeThrough',
-		'formatSuperscript',
-		'formatSubscript'
-	])('%s is refused and writes nothing', (inputType) => {
+		['formatBold', '**hello** world\n'],
+		['formatItalic', '*hello* world\n']
+	])('%s is refused and runs its chord’s command', (inputType, bytes) => {
 		mounted = mountParagraph();
 		mounted.instance.setSelection(0, 5);
 		const e = dispatchBeforeInput(mounted.el, inputType);
 		expect(e.defaultPrevented).toBe(true);
-		expect(mounted.blockEdit.updateBlockContent).not.toHaveBeenCalled();
+		expect(written()).toEqual([bytes]);
 	});
+
+	it.each(['formatUnderline', 'formatStrikeThrough', 'formatSuperscript', 'formatSubscript'])(
+		'%s, which no chord of the keymap binds, is refused and writes nothing',
+		(inputType) => {
+			mounted = mountParagraph();
+			mounted.instance.setSelection(0, 5);
+			expect(dispatchBeforeInput(mounted.el, inputType).defaultPrevented).toBe(true);
+			expect(written()).toEqual([]);
+		}
+	);
 
 	it('an input that formats no characters is left to the browser', () => {
 		mounted = mountParagraph();

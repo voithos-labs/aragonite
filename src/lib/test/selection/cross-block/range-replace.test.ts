@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Every destructive gesture over a live range is one undo entry holding the document as it stood,
-// and the replace puts one caret down (a command's block lands its own too).
+// and the replace puts one caret down (a block's command or typed write lands its own too).
 // Miss-analysis: no suite counted the carets a gesture put down, or set a command key's removal
 // over a grid beside Backspace's, and the composition rows pinned no caret at all.
 import { pasteHeld } from '#lib/test/harness/held-paste.js';
@@ -8,7 +8,13 @@ import { describe, it, expect } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import { CURSOR_START } from '#lib/block-component.js';
 import { cellPoint, type SelectionEndpoint } from '#lib/selection/primitives.js';
-import { makeTableStateAt, stubBlockComponent } from '../../harness/editor-actions';
+import {
+	makeShimChildList,
+	makeTableStateAt,
+	stubBlockComponent
+} from '../../harness/editor-actions';
+import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
+import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
 import { settleEditor } from '../../harness/settle';
 import { makeEnv, makeHandlers, makeBeforeInputEvent } from './typed-char-env';
 import { press } from './keydown-env';
@@ -25,8 +31,8 @@ interface Shape {
 }
 
 type Landed = [leafPath: number[], offset: number];
-/** What a gesture leaves: the bytes, the replace's one landing, and a command's own landing when
- *  its block commits. */
+/** What a gesture leaves: the bytes, the replace's one landing, and the block's own landing when
+ *  it commits a command or a character typed over cells. */
 type Outcome = [bytes: string, lands: Landed, commandLands?: Landed];
 
 const PROSE = 'alpha\n\nbeta\n\ngamma\n';
@@ -95,7 +101,7 @@ const OUTCOMES: Record<string, Record<Removal, Outcome>> = {
 	'a whole row': {
 		Backspace: [ROW_GONE, [[0, 1, 0], 0]],
 		cut: [ROW_GONE, [[0, 1, 0], 0]],
-		type: [rowWith('x'), [[0, 1, 0], 1]],
+		type: [rowWith('x'), [[0, 1, 0], 0], [[0, 1, 0], 1]],
 		paste: [rowWith('P'), [[0, 1, 0], 1]],
 		compose: [ROW_CLEARED, [[0, 1, 0], 0]],
 		Enter: [ROW_GONE, [[0, 1, 0], 0]]
@@ -103,7 +109,7 @@ const OUTCOMES: Record<string, Record<Removal, Outcome>> = {
 	'a whole column': {
 		Backspace: [COLUMN_GONE, [[0, 0, 1], 0]],
 		cut: [COLUMN_GONE, [[0, 0, 1], 0]],
-		type: [columnWith('x'), [[0, 0, 1], 1]],
+		type: [columnWith('x'), [[0, 0, 1], 0], [[0, 0, 1], 1]],
 		paste: [columnWith('P'), [[0, 0, 1], 1]],
 		compose: [COLUMN_CLEARED, [[0, 0, 1], 0]],
 		Enter: [COLUMN_GONE, [[0, 0, 1], 0]]
@@ -111,12 +117,39 @@ const OUTCOMES: Record<string, Record<Removal, Outcome>> = {
 	'a cell rectangle': {
 		Backspace: [GRID_CLEARED, [[0, 0, 0], 0]],
 		cut: [GRID_CLEARED, [[0, 0, 0], 0]],
-		type: [gridWith('x'), [[0, 0, 0], 1]],
+		type: [gridWith('x'), [[0, 0, 0], 0], [[0, 0, 0], 1]],
 		paste: [gridWith('P'), [[0, 0, 0], 1]],
 		compose: [GRID_CLEARED, [[0, 0, 0], 0]],
 		Enter: [GRID_CLEARED, [[0, 0, 0], 0]]
 	}
 };
+
+type Env = ReturnType<typeof makeEnv>;
+
+/** The table opening the document mounted down to its cells, each taking a typed character as the
+ *  built-in cell's `typeText` does: one write of the cell, the caret after the character. */
+function mountTypingCells(env: Env): void {
+	const coordinator = createPasteCoordinator(env.deps, env.controller);
+	const typeText = (path: number[]) => async (text: string, offset: number) => {
+		const raw = blockNodeAt(env.doc, path)!.raw;
+		const written = raw.slice(0, offset) + text + raw.slice(offset);
+		const landed = await coordinator.commitLeafText(path, written, {
+			caret: offset + text.length,
+			snapshotOffset: offset,
+			landing: (at) => at.caret
+		});
+		return landed.wrote;
+	};
+	const rows = env.doc.children[0].children!.map((row, r) =>
+		stubBlockComponent({
+			childList: () =>
+				makeShimChildList(
+					row.children!.map((_, c) => stubBlockComponent({ typeText: typeText([0, r, c]) }))
+				)
+		})
+	);
+	env.deps.blockRefs[0] = stubBlockComponent({ childList: () => makeShimChildList(rows) });
+}
 
 async function perform(gesture: Gesture, shape: Shape, pasted = 'P') {
 	// The cell's paste rules, which the editor registers with its built-in blocks.
@@ -133,6 +166,7 @@ async function perform(gesture: Gesture, shape: Shape, pasted = 'P') {
 			runCommand: (id) => id === 'block.split' && (void env.blockEdit.splitBlock(0, 2), true)
 		});
 	}
+	if (gesture === 'type' && env.doc.children[0].kind === 'table') mountTypingCells(env);
 	env.selectionState.enterCrossBlock(shape.anchor, shape.focus);
 
 	if (gesture === 'Backspace' || gesture === 'Enter' || gesture === 'Tab') {

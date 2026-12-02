@@ -146,6 +146,16 @@ describe('a dragged selection, dropped', () => {
 		expect(editor.source()).toBe('alpha bebetata\n\ngamma\n');
 		expect(undoStack(editor)).toHaveLength(1);
 	});
+
+	// Miss-analysis: every moved range kept text on its line, so none emptied a paragraph's last
+	// line and left the blank line under it standing.
+	it('leaves no blank line where it moved a paragraph’s whole last line', async () => {
+		const editor = mountCase('a\nb\n\nnext\n', 'source');
+		await drag(editor, { path: [0], start: 2, end: 3 }, [1], 4);
+
+		expect(editor.source()).toBe('a\n\nnextb\n');
+		expect(undoStack(editor)).toHaveLength(1);
+	});
 });
 
 // Miss-analysis: GH #662; the drop's suites dropped into top-level blocks, never a task's slot.

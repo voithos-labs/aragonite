@@ -1923,9 +1923,7 @@ const LEAF_RANGE_RULES: FileRule[] = [
 				'the format toggle writes delimiters and checks its candidate against the screen',
 			'src/lib/core/inline/link-source-bytes.ts':
 				'the link writer rewrites one whole link and checks its candidate against the screen',
-			'src/lib/inline-menu/inline-menu-session.ts': 'compares two texts and writes nothing',
-			'src/lib/selection/cross-block/range-replace.ts':
-				'a key typed over a range into a block with no typing write lands after its removal, a known gap until the text rides into the join (T18 slice 5)'
+			'src/lib/inline-menu/inline-menu-session.ts': 'compares two texts and writes nothing'
 		},
 		reason:
 			'a splice of a leaf’s own bytes that cuts a range can strand the delimiter runs around it; call `replaceRangeInLeaf`, or declare why the splice cuts nothing',

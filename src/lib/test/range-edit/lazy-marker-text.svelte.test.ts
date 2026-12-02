@@ -4,6 +4,7 @@
 // the range rows read plugin markers only on lines inside their box; none put one on a paragraph's
 // lazy line, where the core read it as a marker and dropped the empty paragraph a removal kept. The
 // list rows: the shape table drew no list item above the marker, whose paragraph takes no lazy box line.
+// The parser-read rows: the table held only shapes the line rule had been patched for.
 import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { container } from '#lib/components/block-makers/container.js';
@@ -67,7 +68,8 @@ describe('a box marker on a paragraph lazy line reads as text', () => {
 			8,
 			14,
 			paste('y')
-		]
+		],
+		['the same under a paragraph holding a pipe', 'a | b\n&>\n&> x\n\n# h\n', 9, 15, paste('y')]
 	];
 	it.each(rows)('%s', async (_name, source, from, to, gesture) => {
 		const host = await hostWithBoxes();
@@ -95,6 +97,12 @@ describe('a box marker on a paragraph lazy line reads as text', () => {
 		expect(out.source).toBe('- item\nlazy\n&> y\n\n# h\n');
 	});
 
+	it("a box line indented in a list item's paragraph is its text", async () => {
+		const host = await hostWithBoxes();
+		const source = '- item\n  &> x\n';
+		expect(host.pastMarkers(source, 7)).toBe(9);
+	});
+
 	it('a quote line inside a fenced block in a quote reads as it did', async () => {
 		const host = await hostWithBoxes();
 		const source = '> ```\n> > code\n> ```\n\nend\n';
@@ -103,8 +111,8 @@ describe('a box marker on a paragraph lazy line reads as text', () => {
 	});
 });
 
-// The rule reads only the lines above, so each shape a paragraph doesn't take is a row against the
-// parser: under it a box line opens the box, as it did before the rule.
+// The marker read asks the parser, so each shape is a row against it: under a paragraph's lazy line
+// the box line is text, under any other block it opens the box.
 describe('the marker read agrees with the parser under each shape', () => {
 	const ABOVE = [
 		['a paragraph', 'para'],
@@ -126,7 +134,15 @@ describe('the marker read agrees with the parser under each shape', () => {
 		['a heading', '# head'],
 		['a fence left open', '```\ncode'],
 		['a box line', '&> box'],
-		["a box's lazy line", '&> box\nlazy']
+		["a box's lazy line", '&> box\nlazy'],
+		['a second box line under a paragraph', 'para\n&> a'],
+		['a paragraph holding a pipe', 'a | b'],
+		['a paragraph over 64 lines', Array.from({ length: 70 }, (_, i) => `line ${i}`).join('\n')],
+		['a lazy line after a nested list', '- a\n  - b\nlazy'],
+		['a bare list marker', '-'],
+		['a bare list marker over a line', '-\nlazy'],
+		['a paragraph indented two spaces after a blank line', 'x\n\n  para'],
+		['a paragraph indented three spaces after a blank line', 'x\n\n   para']
 	];
 	it.each(ABOVE)('under %s', async (_name, above) => {
 		const editor = mountEditor<EditorTestSurface>({ source: 'x\n', plugins: [boxes] });

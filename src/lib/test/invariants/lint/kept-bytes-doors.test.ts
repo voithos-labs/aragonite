@@ -56,7 +56,7 @@ const POSITION_READERS: Record<string, string> = {
 	'src/lib/selection/cross-block/range-removal.ts':
 		'places the caret a removal leaves, after its `rangeRead`',
 	'src/lib/selection/cross-block/range-replace.ts':
-		'names the place a removal emptied, for the caret',
+		'finds the line a typed key left, to complete it as typing there does',
 	'src/lib/selection/cross-block/range-paste.ts':
 		'the dev check after a landing, and the caret a paste that wrote nothing ends at',
 	'src/lib/components/Editor.svelte': 'the overlay’s paint and the test door, which write no byte',

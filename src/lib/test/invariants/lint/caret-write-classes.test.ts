@@ -49,7 +49,7 @@ const CLASSED: Record<string, string> = {
 	[`${SEL}widget-caret.ts :: writeWidgetCaret`]: 'exact: the hidden caret a selected widget keeps',
 	[`${SEL}cross-block/range-indent.ts :: restoreRange`]: 'exact: the range an indent kept',
 	[`${SEL}cross-block/range-paste.ts :: endRangeAt`]: 'exact: a paste’s caret',
-	[`${SEL}cross-block/range-paste.ts :: writeLeaf`]: 'exact: a paste’s caret',
+	[`${SEL}cross-block/range-removal.ts :: writeAsBlock`]: 'exact: a block’s own write’s caret',
 	[`${SEL}cross-block/range-replace.ts :: place`]: 'exact: a replacement’s caret',
 	['src/lib/components/Editor.svelte :: setSelection']: 'exact: the host’s bytes',
 	['src/lib/components/Editor.svelte :: step']:

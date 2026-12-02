@@ -92,20 +92,20 @@ export function blankedApart(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
 	return openedApart(doc, leaf, underGivenUp(doc, leaf, edit));
 }
 
+/** `edit` less the blank line under `leaf`, which the last line the edit emptied stands for. */
+export function blankUnderTaken(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
+	const under = blankUnder(doc, leaf, edit);
+	if (!under) return edit;
+	return { ...edit, source: edit.source.slice(0, under[0]) + edit.source.slice(under[1]) };
+}
+
 /** `edit` less the blank line under `leaf`; under an opening line of its own that line moves above. */
 function underGivenUp(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
-	const { source } = doc;
-	if (isBlankText(nodeAt(doc, leaf.path).raw) || isCell(doc, leaf) || titleOwner(doc, leaf))
-		return edit;
-	const next = textSibling(doc, leaf, 1);
-	const lineStart = (at: number) => source.lastIndexOf('\n', at - 1) + 1;
-	if (!next || lineStart(next.from) <= leaf.to) return edit;
-	const shift = edit.source.length - source.length;
-	const [under, below] = [leaf.to + shift, lineEnd(source, leaf.to) + 1 + shift];
+	const at = blankUnder(doc, leaf, edit);
+	if (!at || !underOpenerLine(doc, leaf)) return blankUnderTaken(doc, leaf, edit);
+	const [under, below] = at;
 	const out = edit.source;
-	if (!underOpenerLine(doc, leaf))
-		return { ...edit, source: out.slice(0, under) + out.slice(below) };
-	const head = lineStart(leaf.from);
+	const head = lineStartOf(doc.source, leaf.from);
 	const line = out.slice(under, below);
 	return {
 		...edit,
@@ -113,6 +113,20 @@ function underGivenUp(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
 		caret: edit.caret >= head ? edit.caret + line.length : edit.caret
 	};
 }
+
+/** `[start, end)` in `edit`'s bytes of the blank line between `leaf` and the next block with text in
+ *  its container; null where none stands there, or where the line is no separator of the leaf's. */
+function blankUnder(doc: Doc, leaf: LaidBlock, edit: Edit): [number, number] | null {
+	const { source } = doc;
+	if (isBlankText(nodeAt(doc, leaf.path).raw) || isCell(doc, leaf) || titleOwner(doc, leaf))
+		return null;
+	const next = textSibling(doc, leaf, 1);
+	if (!next || lineStartOf(source, next.from) <= leaf.to) return null;
+	const shift = edit.source.length - source.length;
+	return [leaf.to + shift, lineEnd(source, leaf.to) + 1 + shift];
+}
+
+const lineStartOf = (source: string, at: number) => source.lastIndexOf('\n', at - 1) + 1;
 
 /** The nearest sibling of `leaf` with text, `step` away and on in that direction. */
 function textSibling(doc: Doc, leaf: LaidBlock, step: 1 | -1): LaidBlock | undefined {

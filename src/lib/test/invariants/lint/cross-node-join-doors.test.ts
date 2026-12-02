@@ -45,9 +45,7 @@ const NON_JOIN_CONCATENATIONS: Record<string, string> = {
 	'src/lib/schema/fenced-lines.ts':
 		"a container writing its own lines around its children's bytes: no two leaves' bytes meet",
 	'src/lib/schema/strip-rebuild.ts':
-		'a quote or list item writing its rewritten lines between the head and tail lines it kept: both kept operands are bytes that container already emitted',
-	'src/lib/selection/cross-block/range-replace.ts':
-		'a key typed over a selection across blocks is a range removal, then the character at the caret it left: the removal cleans its join without the typed text in it, a known gap until the range replace carries the text into the join (T18 slice 5)'
+		'a quote or list item writing its rewritten lines between the head and tail lines it kept: both kept operands are bytes that container already emitted'
 };
 
 /** Operand names that terminate a line rather than contribute a source's bytes. */

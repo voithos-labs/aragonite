@@ -21,7 +21,8 @@ import type { PresentationMode } from '#lib/presentation-mode.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { cellPoint } from '#lib/selection/primitives.js';
 import { pointAtByte, removalBytes } from '#lib/selection/range-bytes.js';
-import { readsAsText } from '#lib/range-edit/document.js';
+import { readDoc, readsAsText } from '#lib/range-edit/document.js';
+import { removeRange } from '#lib/range-edit/removal.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
 import { documentLayout, type Layout } from '#lib/range-edit/layout.js';
 import { blockFacts } from '#lib/schema/block-facts.js';
@@ -264,13 +265,16 @@ async function placed(d: Draw, built: Built) {
 	const end = range && layout.pointAt(range.to);
 	const text = end && layout.block(end.path)?.text;
 	const rest = !!range && !!text && range.to >= text.from && range.to < text.to;
-	// Whether the gesture's removal took the block the range started in, read off the core's answer;
-	// a block held whole goes too, its line the text's.
+	// Whether the gesture's removal took the block the range started in, as the core's removal reads
+	// it; a block held whole goes too, its line the text's.
 	const mode = d.mode === 'live' ? 'live' : 'source';
 	const host = rangeHost(fixtureReading({ grammar: editor.instance.__test.getGrammar() }, mode));
 	const source = editor.source();
 	const removal = range && removalOf(source, range, REMOVAL[d.gesture], mode, host);
-	const taken = !!removal && removal.source !== source && removal.taken !== undefined;
+	const taken =
+		!!removal &&
+		removal.source !== source &&
+		removeRange(readDoc(source, host, mode), range.from, range.to).took !== undefined;
 	const took = taken || (!!range && heldWhole(layout, source, range));
 	takeDevWarns();
 	return { editor, start: range?.from ?? -1, rest, took };
