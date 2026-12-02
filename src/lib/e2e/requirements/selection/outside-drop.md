@@ -38,6 +38,14 @@ else already handled.
   - Miss-analysis: no spec dragged between two editors, so the move the browser made natively had
     no row to keep once the editor took the drop
 - the same with a copy key held through the release: the first editor keeps the word
+- after a word moved from one editor into another, drop a word from another app into the first:
+  it lands there as a paste, and nothing else in the first editor moves
+  - Miss-analysis: every drag row ended at a `dragend` that bubbled to the page; none unmounted
+    the dragged node, so the drag left noted after it was never ended
+- after a word dragged into a text field on the page, drop a word from another app into the editor:
+  it lands as a paste
+  - Miss-analysis: no row ended a drag with the browser's own drop, after which Chromium sends
+    `dragend` to the editor rather than to the rewritten node the drag started on
 - live mode, drag a double-clicked bold word: the drag carries its Markdown (`**bold**`) and the
   editor's own entry, as a copy writes them, so another editor lands it as written
 
@@ -56,9 +64,18 @@ else already handled.
   out of the editor and it goes
 - hold it over an empty cell, and over the top padding above a code block: a caret stands there
   too
+- hold it over a paragraph and press Escape: the caret goes with the drag
+  - Miss-analysis: the caret rows ended every drag by carrying it out of the editor, and a
+    cancelled drag sends the editor no `dragleave`
 
 ## Error cases
 
+- drag a word, scroll until its block unmounts, let go above the editor, then drop a word from
+  another app at a line: the word dropped lands, and the dragged word stays where it was
+- on a page that cancels every `dragstart`, start dragging a word in one editor, then drop a word
+  from another app into either editor: it lands as a paste, and neither editor loses or moves a word
+  - Miss-analysis: the editor notes a drag at its own `dragstart` listener, and no row let a page
+    listener after it cancel the drag
 - drop a picture whose address is a `data:` URL: nothing lands and no undo step is added
 - with no image import installed, drop an image file: the editor leaves the drop to the browser and
   writes nothing
@@ -66,6 +83,13 @@ else already handled.
   nothing
 - drop on a page whose own listener already handled the drop: the editor writes nothing
 - drop in reading mode: nothing lands
+- drop on a `toc` or on block math, drawn in place of their text: no caret shows, neither `dragover`
+  nor `drop` is prevented, and nothing lands; carried across one and let go on the text beside it,
+  the word lands there
+  - Miss-analysis: the table mounted text targets and cells; no row dropped on a block whose
+    text shows only while it is edited
+- drop beside a table, where a click places no caret: both events are prevented and nothing lands
+  (Firefox would write the word into the nearest cell)
 - drop on the host header's text field or its own editable: neither `dragover` nor `drop` is
   prevented, and nothing lands
 - drop on an editable a plugin keeps inside a block (not the block's text): the same

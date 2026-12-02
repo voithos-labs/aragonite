@@ -2,9 +2,9 @@
  * The editor's one paste entry: a paste event anywhere in the root, a menu's Paste, a drop from
  * outside the editor and `insertMarkdown` all end here. It makes the one clipboard read, asks where
  * the paste goes (the range the editor holds, the gap caret, the focused block's own answer, or
- * under a block focused whole) and hands both to the range-edit core. A block only says which of its bytes the paste
- * replaces. A text field inside the root, a block with no answer and an event something else
- * already handled keep the browser's paste.
+ * under a block focused whole) and hands both to the range-edit core. A block only says which of
+ * its bytes the paste replaces. A text field inside the root, a block with no answer and an event
+ * something else already handled keep the browser's paste.
  */
 
 import { claimsBodyChord } from '../../active-editor';

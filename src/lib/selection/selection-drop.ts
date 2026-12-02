@@ -19,7 +19,7 @@ import { blockRangeClipboard, rangeClipboard } from './range-clipboard';
 import type { RangeCoverage } from './range-coverage';
 import type { CaretTarget } from '../schema/block-kind-descriptor';
 import { rawOffsetAt, rawRangeToDomRange } from '../browser/offsets';
-import { blockContentElAt } from '../caret/block-el-lookup';
+import { blockContentElAt, drawnWithoutText } from '../caret/block-el-lookup';
 import { caretRectAt } from '../browser/visual-lines';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import { blockNearPoint } from './nearest-block';
@@ -89,9 +89,8 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 
 	/** The caret saying where a release would land: cancelling the browser's drop takes its own
 	 *  caret away, so the editor's stands where the drop would land and declines where it does. */
-	function drawCaretAt(clientX: number, clientY: number, copy: boolean): void {
-		const from = source;
-		if (!from || from === DECLINED || deps.isReadOnly()) return hideCaret();
+	function drawCaretAt(from: DragStash, clientX: number, clientY: number, copy: boolean): void {
+		if (from === DECLINED || deps.isReadOnly()) return hideCaret();
 		const target = dropTarget(deps, clientX, clientY);
 		if (!target) return hideCaret();
 		if (!copy && dropsInside(deps.paste, from, target)) return hideCaret();
@@ -112,16 +111,23 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	function takesOutside(e: DragEvent): boolean {
 		// A drag that started in this editor and is not its selection (a plugin's own handle) stays
 		// the browser's; another editor's lands here as a paste.
-		if (source || editorDragInFlight()?.root === deps.editorRoot || deps.isReadOnly()) return false;
+		if (editorDragInFlight()?.root === deps.editorRoot || deps.isReadOnly()) return false;
 		const carries = dropCarries(e.dataTransfer, deps.pasteEntry.importsImages());
 		return carries && deps.pasteEntry.takesDropAt(e.target, deps.editorRoot);
 	}
 
+	/** Whether a click at the point puts the caret on a block drawn in place of its text (a `toc`),
+	 *  where no drop caret stands: the browser keeps that drop, and lands nothing there. */
+	function onDrawnBlock(at: CaretTarget | null): boolean {
+		return !!at && drawnWithoutText(deps.editorRoot, at.path);
+	}
+
 	/** The drop caret for a drag from outside, at the caret a click there places; a point that
-	 *  places none takes no drop. */
+	 *  places none takes no drop, and no native one either. */
 	function overFromOutside(e: DragEvent): void {
-		e.preventDefault();
 		const at = deps.caretTargetAt(e.clientX, e.clientY);
+		if (onDrawnBlock(at)) return hideCaret();
+		e.preventDefault();
 		if (at) return showCaretAt({ path: [...at.path], offset: at.offset });
 		if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
 		hideCaret();
@@ -131,6 +137,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	 *  point is read before anything moves focus, which can redraw the lines above it. */
 	function dropFromOutside(e: DragEvent): void {
 		if (e.defaultPrevented || !takesOutside(e)) return;
+		if (onDrawnBlock(deps.caretTargetAt(e.clientX, e.clientY))) return;
 		e.preventDefault();
 		const clip = readDropEvent(e);
 		const place = deps.planCaretAt(e.clientX, e.clientY);
@@ -161,7 +168,11 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		if (painted && e.dataTransfer) e.dataTransfer.effectAllowed = 'copyMove';
 		// Reading mode writes nothing, so another editor's drop of its range is a copy.
 		const dragged = source === DECLINED || deps.isReadOnly() ? null : source;
-		noteEditorDrag({ root: deps.editorRoot, remove: dragged ? remover(dragged) : undefined });
+		const remove = dragged ? remover(dragged) : undefined;
+		noteEditorDrag({ root: deps.editorRoot, remove }, e);
+		// A `dragend` comes to the node the drag started on, even one unmounted mid-drag, which the
+		// page's own listener below never hears.
+		e.target?.addEventListener('dragend', onDragEnd, { once: true });
 	};
 
 	/** `dragged`'s removal once a drop into another editor moved it, one entry on this editor's
@@ -171,19 +182,21 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		const seed = { path: docPathFrom([...dragged.seed.path]), offset: dragged.seed.offset };
 		return () => deps.paste.controller.undoStep(seed, remove);
 	}
-	// Every drag on the page clears the note at its start and end; one from inside a root notes
-	// itself again as it bubbles there.
-	const forgetDrag = () => noteEditorDrag(null);
 	const onDragEnd = () => {
 		source = null;
 		hideCaret();
+		noteEditorDrag(null);
 	};
+	/** This editor's selection drag in flight: a stash whose start the page cancelled is none. */
+	const ownDrag = (): DragStash | null =>
+		editorDragInFlight()?.root === deps.editorRoot ? source : null;
 	// The editor is the drop target for every drag recognised here, declined ones included: the
 	// drop handler below must run to cancel the browser's pair of native edits.
 	const onDragOver = (e: DragEvent) => {
-		if (!source) return takesOutside(e) ? overFromOutside(e) : undefined;
+		const from = ownDrag();
+		if (!from) return takesOutside(e) ? overFromOutside(e) : undefined;
 		e.preventDefault();
-		drawCaretAt(e.clientX, e.clientY, isCopyDrag(e));
+		drawCaretAt(from, e.clientX, e.clientY, isCopyDrag(e));
 	};
 	// `dragleave` also fires for every child the pointer crosses, so the caret goes only once
 	// the point is outside the editor's own box.
@@ -191,13 +204,10 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		if (caretAt && !isInside(deps.editorRoot, e.clientX, e.clientY)) hideCaret();
 	};
 	const onDrop = (e: DragEvent) => {
-		const from = source;
+		const from = ownDrag();
 		source = null;
 		hideCaret();
-		if (!from) dropFromOutside(e);
-		// A dragged node a drop rewrites sends no `dragend` up to the root.
-		noteEditorDrag(null);
-		if (!from) return;
+		if (!from) return dropFromOutside(e);
 		// Before every decline below, not after: the browser's two edits land separately and its
 		// undo is not the editor's, so a declined shape changes nothing rather than half of it.
 		e.preventDefault();
@@ -212,11 +222,11 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 			emitClipboardError(deps.events, { error, path: [...from.seed.path] });
 		});
 	};
+	// Every drag's end on the page takes the drop caret down: a drag cancelled over the editor sends
+	// it no `dragleave`, and a native drop sends its node's `dragend` elsewhere (Chromium).
 	const page = deps.editorRoot.ownerDocument;
-	page.addEventListener('dragstart', forgetDrag, true);
-	page.addEventListener('dragend', forgetDrag, true);
+	page.addEventListener('dragend', onDragEnd, true);
 	deps.editorRoot.addEventListener('dragstart', onDragStart);
-	deps.editorRoot.addEventListener('dragend', onDragEnd);
 	// WebKit drops only on an element whose `dragenter` was cancelled too.
 	deps.editorRoot.addEventListener('dragenter', onDragOver);
 	deps.editorRoot.addEventListener('dragover', onDragOver);
@@ -225,10 +235,8 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	return () => {
 		// A reinstall mid-drag hands the new listeners no caret to clear, so it goes here.
 		hideCaret();
-		page.removeEventListener('dragstart', forgetDrag, true);
-		page.removeEventListener('dragend', forgetDrag, true);
+		page.removeEventListener('dragend', onDragEnd, true);
 		deps.editorRoot.removeEventListener('dragstart', onDragStart);
-		deps.editorRoot.removeEventListener('dragend', onDragEnd);
 		deps.editorRoot.removeEventListener('dragenter', onDragOver);
 		deps.editorRoot.removeEventListener('dragover', onDragOver);
 		deps.editorRoot.removeEventListener('dragleave', onDragLeave);

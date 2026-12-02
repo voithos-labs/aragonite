@@ -4,10 +4,20 @@ import { EditorPage } from '../../editor-page';
 import { PluginsPage } from '../plugins/helpers';
 import { pastLineEnd } from './multi-click-helpers';
 import { pointAtRaw, textRunCenter, textRunEnd, textRunStart } from '../../text-runs';
-import { dropCaretOverDrag, dropFromOutside, firedDropFromOutside } from '../../outside-drag';
+import {
+	dropCaretOverDrag,
+	dropFromOutside,
+	firedDropFromApp,
+	firedDropFromOutside
+} from '../../outside-drag';
 import { getCalls, gotoWithHook, setResponses } from '../clipboard/image-paste-harness';
 import { isFirefox, isWebKit, skipUnlessSupported } from '../../browser-engine';
-import { dragSelection, type DragOptions } from '../../selection-drag';
+import {
+	dragSelection,
+	holdSelectionDrag,
+	outsideEditor,
+	type DragOptions
+} from '../../selection-drag';
 import { gotoReady } from '../../goto-ready';
 import { multiClick } from '../../multi-click';
 import { COPY_DRAG_MODIFIERS, extendKey, isMacOS } from '../../platform-keys';
@@ -270,6 +280,12 @@ test.describe('a drop from outside the editor', () => {
 		expect(shown).toEqual({ during: 1, after: 0 });
 		expect(await editor.bridge.getSource()).toBe(DOC);
 	});
+	test('the drop caret goes when the drag is cancelled over the editor', async ({ page }) => {
+		test.skip(isFirefox(page) || (isMacOS && isWebKit(page)), 'the drag is fired by hand there');
+		const at = await pastLineEnd(page, 'bravo');
+		expect(await dropCaretOverDrag(page, WORD, at, 'escape')).toEqual({ during: 1, after: 0 });
+		expect(await editor.bridge.getSource()).toBe(DOC);
+	});
 	test('the drop caret stands over an empty cell and over the gap above a code block', async ({
 		page
 	}) => {
@@ -385,6 +401,52 @@ test.describe('a drop on the host’s header', () => {
 	});
 });
 
+test.describe('a drop on a block drawn in place of its source', () => {
+	const DRAWN = [
+		{ seed: 'mathblock', target: '.editor .katex', what: 'block math' },
+		{ seed: 'toc', target: '.editor .toc-block-item', what: 'a toc' }
+	];
+	for (const { seed, target, what } of DRAWN) {
+		test(`a word dropped on ${what} lands nothing and is left to the browser`, async ({ page }) => {
+			const editor = new PluginsPage(page);
+			await editor.gotoPlugins(seed);
+			const before = await editor.bridge.getSource();
+			const at = await centreOf(page, target);
+			expect(await firedPrevents(page, at)).toEqual({ dragover: false, drop: false });
+			await dropFromOutside(page, WORD, at);
+			expect(await editor.bridge.getSource()).toBe(before);
+			expect(await textShowsBytes(page)).toBe(true);
+		});
+	}
+
+	test('a word dropped beside a table, where a click places nothing, lands nothing', async ({
+		page
+	}) => {
+		const editor = new PluginsPage(page);
+		await editor.gotoPlugins('mathtable');
+		const before = await editor.bridge.getSource();
+		const at = await page.evaluate(() => {
+			const editorBox = document.querySelector('.editor')!.getBoundingClientRect();
+			const table = document.querySelector("[data-block-path='[0]'] [role=table]")!;
+			const box = table.getBoundingClientRect();
+			return { x: Math.min(editorBox.right - 6, box.right + 40), y: box.top + box.height / 4 };
+		});
+		// Taken and landed nowhere: Firefox would otherwise write it into the nearest cell itself.
+		expect(await firedPrevents(page, at)).toEqual({ dragover: true, drop: true });
+		expect(await editor.bridge.getSource()).toBe(before);
+	});
+
+	test('a drag carried over a toc and let go on the text beside it lands there', async ({
+		page
+	}) => {
+		const editor = new PluginsPage(page);
+		await editor.gotoPlugins('toc');
+		const toc = await centreOf(page, '.editor .toc-block-item');
+		await dropFromOutside(page, WORD, await textRunEnd(page, 'Footer'), toc);
+		await expect.poll(() => editor.bridge.getSource()).toMatch(/\n\nFooterchip\n$/);
+	});
+});
+
 test.describe('a drop from outside with a paste rewrite', () => {
 	test('the rewrite runs, as on a paste', async ({ page }) => {
 		const editor = new PluginsPage(page);
@@ -441,11 +503,91 @@ test.describe('a drop from another editor on the page', () => {
 		await expect.poll(() => paragraphs(page)).toEqual(['Alpha paragraph\n', 'Beta paragraph\n']);
 	});
 
+	for (const into of [0, 1]) {
+		test(`a drag the page cancels at its start moves nothing at a later drop into editor ${into}`, async ({
+			page
+		}) => {
+			await gotoReady(page, '/test/multi-editor');
+			const alpha = await lineBox(page, 0, 'Alpha paragraph');
+			const from = { x: alpha.x + 12, y: alpha.y + alpha.height / 2 };
+			await multiClick(page, from, 2);
+			// A host that turns dragging off: the editor hears the drag start, and no drag follows.
+			await page.evaluate(({ x, y }) => {
+				document.addEventListener('dragstart', (e) => e.preventDefault());
+				const init = { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() };
+				document.elementFromPoint(x, y)!.dispatchEvent(new DragEvent('dragstart', init));
+			}, from);
+			const line = await lineBox(page, into, 'paragraph');
+			const end = { x: line.x + line.width - 20, y: line.y + line.height / 2 };
+			await firedDropFromApp(page, WORD, end);
+			const landed = ['Alpha paragraph\n', 'Beta paragraph\n'];
+			landed[into] = landed[into].replace('\n', 'chip\n');
+			await expect.poll(() => paragraphs(page)).toEqual(landed);
+		});
+	}
+
+	test('a drop from an app into the first editor afterwards lands as its paste', async ({
+		page
+	}) => {
+		await dragAlphaAcross(page);
+		await expect.poll(() => paragraphs(page)).toEqual([' paragraph\n', 'Beta paragraphAlpha\n']);
+		const rest = await lineBox(page, 0, 'paragraph');
+		await firedDropFromApp(page, WORD, {
+			x: rest.x + rest.width - 20,
+			y: rest.y + rest.height / 2
+		});
+		await expect
+			.poll(() => paragraphs(page))
+			.toEqual([' paragraphchip\n', 'Beta paragraphAlpha\n']);
+	});
+
+	test('a drop from an app after a word was dragged to a text field lands as its paste', async ({
+		page
+	}) => {
+		await gotoReady(page, '/test/multi-editor');
+		const alpha = await lineBox(page, 0, 'Alpha paragraph');
+		const from = { x: alpha.x + 12, y: alpha.y + alpha.height / 2 };
+		await multiClick(page, from, 2);
+		const field = (await page.getByTestId('outside-input').boundingBox())!;
+		await dragSelection(page, from, { x: field.x + 20, y: field.y + field.height / 2 });
+		const [first] = await paragraphs(page);
+		const rest = await lineBox(page, 0, 'paragraph');
+		await firedDropFromApp(page, WORD, {
+			x: rest.x + rest.width - 20,
+			y: rest.y + rest.height / 2
+		});
+		await expect
+			.poll(() => paragraphs(page))
+			.toEqual([first.replace('\n', 'chip\n'), 'Beta paragraph\n']);
+	});
+
 	test('with a copy key held the first editor keeps the word', async ({ page }) => {
 		skipUnlessSupported(page, 'modifierDrop');
 		await dragAlphaAcross(page, { copyWith: COPY_DRAG_MODIFIERS[0] });
 		await expect
 			.poll(() => paragraphs(page))
 			.toEqual(['Alpha paragraph\n', 'Beta paragraphAlpha\n']);
+	});
+});
+
+test.describe('a drop after the editor’s own drag ended outside it', () => {
+	test('a word whose block scrolled away mid-drag stays, and a drop from an app lands', async ({
+		page
+	}) => {
+		const editor = new EditorPage(page);
+		await editor.goto();
+		const filler = Array.from({ length: 300 }, (_, i) => `para ${i} filler`);
+		await editor.loadContent(['firstword tail', ...filler].join('\n\n') + '\n');
+		const at = await textRunCenter(page, 'firstword');
+		await multiClick(page, at, 2);
+		const drag = await holdSelectionDrag(page, at, { x: at.x + 40, y: at.y + 80 });
+		await editor.scrollEditorTo(1_000_000);
+		// The dragged text's block is unmounted, so its `dragend` reaches no listener above it.
+		expect(await page.locator("[data-block-path='[0]']").count()).toBe(0);
+		await drag.moveTo(await outsideEditor(page), 6);
+		await drag.release();
+		await editor.scrollEditorTo(0);
+		await firedDropFromApp(page, WORD, await textRunEnd(page, 'tail'));
+		await expect.poll(() => editor.bridge.getSource()).toMatch(/^firstword tailchip\n/);
 	});
 });

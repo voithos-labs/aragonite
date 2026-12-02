@@ -11,17 +11,20 @@ import type { Point } from './text-runs';
 
 const CHIP = 'e2e-outside-chip';
 
-/** Drags a page chip whose `dragstart` writes `data` and drops it at `to`. */
+/** Drags a page chip whose `dragstart` writes `data` and drops it at `to`, by way of `via` where
+ *  given (a fired drag goes straight to `to`). */
 export async function dropFromOutside(
 	page: Page,
 	data: Record<string, string>,
-	to: Point
+	to: Point,
+	via?: Point
 ): Promise<void> {
 	if (isFirefox(page) || (isMacOS && isWebKit(page))) return firedDropFromOutside(page, data, to);
 	const from = await addChip(page, data);
 	await page.mouse.move(from.x, from.y);
 	await page.mouse.down();
 	await page.mouse.move(from.x + 5, from.y, { steps: 2 });
+	if (via) await page.mouse.move(via.x, via.y, { steps: 12 });
 	await page.mouse.move(to.x, to.y, { steps: 12 });
 	await page.mouse.move(to.x + 1, to.y, { steps: 2 });
 	await page.mouse.up();
@@ -29,11 +32,12 @@ export async function dropFromOutside(
 }
 
 /** Holds a page chip's drag over `to` and reports whether the editor drew its drop caret, then
- *  lets the drag go past the editor. Mouse engines only. */
+ *  ends the drag past the editor, or with Escape where it is. Mouse engines only. */
 export async function dropCaretOverDrag(
 	page: Page,
 	data: Record<string, string>,
-	to: Point
+	to: Point,
+	end: 'carried out' | 'escape' = 'carried out'
 ): Promise<{ during: number; after: number }> {
 	const from = await addChip(page, data);
 	await page.mouse.move(from.x, from.y);
@@ -41,7 +45,8 @@ export async function dropCaretOverDrag(
 	await page.mouse.move(from.x + 5, from.y, { steps: 2 });
 	await page.mouse.move(to.x, to.y, { steps: 12 });
 	const during = await page.locator('.drop-caret').count();
-	await page.mouse.move(from.x, from.y, { steps: 12 });
+	if (end === 'escape') await page.keyboard.press('Escape');
+	else await page.mouse.move(from.x, from.y, { steps: 12 });
 	await page.mouse.up();
 	const after = await page.locator('.drop-caret').count();
 	await page.evaluate((id) => document.getElementById(id)?.remove(), CHIP);
@@ -104,4 +109,26 @@ export async function firedDropFromOutside(
 		{ id: CHIP, data, to, files }
 	);
 	await page.evaluate((id) => document.getElementById(id)?.remove(), CHIP);
+}
+
+/** A drag from another app fired over `to`: the page sees no `dragstart` and no `dragend`, only
+ *  the drag arriving and its drop where `dragover` was accepted. */
+export async function firedDropFromApp(
+	page: Page,
+	data: Record<string, string>,
+	to: Point
+): Promise<void> {
+	await page.evaluate(
+		({ data, to }) => {
+			const dataTransfer = new DataTransfer();
+			for (const [type, value] of Object.entries(data)) dataTransfer.setData(type, value);
+			const init = { bubbles: true, cancelable: true, composed: true, dataTransfer };
+			const at = { ...init, clientX: to.x, clientY: to.y };
+			const over = document.elementFromPoint(to.x, to.y);
+			over?.dispatchEvent(new DragEvent('dragenter', at));
+			const accepted = over ? !over.dispatchEvent(new DragEvent('dragover', at)) : false;
+			if (over && accepted) over.dispatchEvent(new DragEvent('drop', at));
+		},
+		{ data, to }
+	);
 }

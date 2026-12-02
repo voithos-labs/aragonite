@@ -57,6 +57,17 @@ export async function dragSelection(
 	await (await holdSelectionDrag(page, from, to, options)).release();
 }
 
+/** A point above the editor's own box, the one side of it the page has room on: where a
+ *  `dragleave` means the drag has left the editor rather than crossed a block inside it. */
+export async function outsideEditor(page: Page): Promise<Point> {
+	const at = await page.evaluate(() => {
+		const box = document.querySelector('.editor')!.getBoundingClientRect();
+		return box.top > 24 ? { x: box.left + box.width / 2, y: box.top - 16 } : null;
+	});
+	if (!at) throw new Error('the editor reaches the top of the viewport: no point above its box');
+	return at;
+}
+
 async function mouseDrag(page: Page, from: Point): Promise<HeldDrag> {
 	await page.mouse.move(from.x, from.y);
 	await page.mouse.down();
