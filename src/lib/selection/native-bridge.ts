@@ -85,16 +85,24 @@ export function applySingleBlockRange(
 	writer.selectRawRange(blockEl, anchorOffset, focusOffset);
 }
 
+/** The editor's one hidden input, outside every block, which takes focus and typed text for a
+ *  held range neither of whose ends holds text. */
+export interface HeldRangeInput {
+	/** The mounted input, or null before the root mounts. */
+	el(): HTMLElement | null;
+	/** Moves focus into the input, over the range's end block; null while it isn't mounted. */
+	park(): HTMLElement | null;
+}
+
 /** What parks the page's caret for a range the editor holds. */
 export interface RangeCaretDeps {
 	getBlockElByPath: BlockElLookup;
 	caretWriter: CaretWriter;
-	/** Takes focus where neither end of the range holds text, so keys still reach the editor. */
-	withoutCaret: () => HTMLElement | null;
+	heldRangeInput: HeldRangeInput;
 }
 
 /** Parks the page's caret for a held range in its focus end if that holds text, else its anchor end,
- *  else nowhere: a phone's keyboard closes on a caret outside every editable. */
+ *  else in the hidden input: a phone's keyboard closes on a caret outside every editable. */
 export function parkRangeCaret(
 	selection: Pick<SelectionState, 'anchor' | 'focus'>,
 	caretAt: (point: SelectionPoint) => SelectionPoint,
@@ -109,21 +117,19 @@ export function parkRangeCaret(
 		return true;
 	}
 	deps.caretWriter.clear();
-	const host = deps.withoutCaret();
-	host?.focus({ preventScroll: true });
-	return host !== null;
+	return deps.heldRangeInput.park() !== null;
 }
 
-/** Keeps focus in the editor when a focused block is windowed out, or it would fall to <body>.
- *  The root is non-editable, so focusing it creates no native range to sync. */
+/** Keeps focus in the editor when its holder goes (a block windowed out, the hidden input left
+ *  with no range), or it falls to <body>; the non-editable root syncs no native range. */
 export function parkFocusOnEditorRoot(
-	blockEl: HTMLElement | null,
+	holder: HTMLElement | null,
 	editorRoot: HTMLElement | null
 ): void {
-	if (!blockEl || !editorRoot?.isConnected) return;
+	if (!holder || !editorRoot?.isConnected) return;
 	// `preventScroll`: the focus call's own scroll would fight the scroll-into-view that mounts
 	// the block.
-	if (document.activeElement === blockEl) editorRoot.focus({ preventScroll: true });
+	if (document.activeElement === holder) editorRoot.focus({ preventScroll: true });
 }
 
 // ── Selection read/restore ───────────────────────────────────────────────────
@@ -194,8 +200,7 @@ export interface RestoreTarget {
 	getBlockElByPath: (path: number[]) => HTMLElement | null;
 	/** Where the caret goes for an endpoint: the leaf a caret can sit in, never a hidden one. */
 	caretAt: (point: SelectionPoint) => SelectionPoint;
-	/** Takes focus for a range neither of whose ends holds text, as a drag leaves it. */
-	withoutCaret: () => HTMLElement | null;
+	heldRangeInput: HeldRangeInput;
 	caretWriter: CaretWriter;
 	/** Puts a caret down through its block's own landing, which opens the source of a widget the
 	 *  offset falls inside; false where the block has none, leaving it to the caret write. */

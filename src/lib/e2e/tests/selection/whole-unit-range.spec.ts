@@ -3,13 +3,20 @@ import { EditorPage } from '../../editor-page';
 import { PluginsPage } from '../plugins/helpers';
 import { nextRow } from '../presentation/helpers';
 import { pointAtRaw } from '../../text-runs';
+import { insertText } from '../../insert-text';
 
 /**
  * A drag inside a block with no character position selects it whole, and every destructive
- * gesture over that range goes through the range command. Focus stays on the editor root, so
- * the root's own handlers are the only ones a keystroke or a clipboard event can reach.
+ * gesture over that range goes through the range command. Focus rests on the editor's hidden
+ * input, outside every block, so keys and clipboard events reach the root's own handlers and text
+ * that comes with no key reaches the range.
  * Miss-analysis: nothing typed a character over such a range or checked where a paste landed.
  */
+
+/** The editor's hidden input, a child of the root and of no block, holds focus. */
+async function inputHoldsFocus(editor: EditorPage): Promise<void> {
+	await expect(editor.page.locator('.editor > [data-whole-block-input]')).toBeFocused();
+}
 
 const DOC = 'above\n\n---\n\nbelow\n';
 
@@ -51,6 +58,21 @@ test.describe('a whole-unit range: thematic break', () => {
 
 		await editor.typeSlowly('y');
 		await editor.bridge.waitForSourceEquals('above\n\ny\n\nbelow\n');
+	});
+
+	// Miss-analysis: every row here typed a key, which the root takes; a soft keyboard's letter
+	// comes with no key, and with focus on the root it went nowhere.
+	test('a letter with no key replaces the rule, one undo step', async () => {
+		await editor.holdBlockWhole('.thematic-break-block');
+		await inputHoldsFocus(editor);
+
+		await insertText(editor.page, 'Q');
+		await editor.bridge.waitForSourceEquals('above\n\nQ\n\nbelow\n');
+
+		await editor.undo();
+		await editor.bridge.waitForSourceEquals(DOC);
+		await editor.waitForCrossBlock(true);
+		await inputHoldsFocus(editor);
 	});
 
 	test('a paste replaces the rule with the clipboard', async () => {
@@ -158,6 +180,17 @@ test.describe('a whole-unit range: block math', () => {
 		await editor.page.keyboard.press('ControlOrMeta+x');
 		await editor.bridge.waitForSourceEquals('above\n\nbelow\n');
 		expect(await editor.readClipboard()).toBe('$$x^2$$');
+	});
+
+	test('a letter with no key replaces the equation', async ({ page }) => {
+		const editor = new PluginsPage(page);
+		await editor.gotoPlugins('mathblock');
+		await editor.loadContent('above\n\n$$x^2$$\n\nbelow\n');
+		await editor.holdBlockWhole('.math-block-render');
+		await inputHoldsFocus(editor);
+
+		await insertText(page, 'Q');
+		await editor.bridge.waitForSourceEquals('above\n\nQ\n\nbelow\n');
 	});
 });
 

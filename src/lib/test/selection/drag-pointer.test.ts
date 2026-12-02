@@ -4,6 +4,7 @@ import { installDragListener } from '../../selection/drag-pointer';
 import { createSelectionState } from '../../selection/selection-state.svelte';
 import { parse } from '../../core/parser';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 describe('installDragListener: lifetime cleanup', () => {
 	let editorRoot: HTMLElement;
@@ -24,6 +25,7 @@ describe('installDragListener: lifetime cleanup', () => {
 			scrollContainer: editorRoot,
 			selection: createSelectionState(),
 			caretWriter: testCaretWriter,
+			heldRangeInput: unmountedRangeInput,
 			getBlockElByPath: () => null,
 			lifetimeSignal: signal
 		};
@@ -126,6 +128,7 @@ describe('installDragListener: where the drag puts the caret its dispatch caret'
 				scrollContainer: editorRoot,
 				selection,
 				caretWriter: testCaretWriter,
+				heldRangeInput: unmountedRangeInput,
 				getBlockElByPath: (path) => {
 					requested.push(path);
 					return editableCell();

@@ -40,7 +40,7 @@ export type RangeIndentContext = Pick<
 	| 'caretLanding'
 	| 'caretWriter'
 	| 'getBlockElByPath'
-	| 'getEditorRoot'
+	| 'heldRangeInput'
 	| 'caretMemory'
 	| 'commands'
 	| 'pasteCoordinator'
@@ -338,11 +338,7 @@ async function restoreRange(
 	if (unit && comparePaths(ends.anchor.path, ends.focus.path) === 0) {
 		const path = ends.anchor.path;
 		ctx.selection.enterCrossBlock({ path, wholeBlock: true }, { path, wholeBlock: true });
-		parkRangeCaret(ctx.selection, (point) => ctx.selection.cellLandingFor(point), {
-			caretWriter: ctx.caretWriter,
-			getBlockElByPath: ctx.getBlockElByPath,
-			withoutCaret: ctx.getEditorRoot
-		});
+		parkRangeCaret(ctx.selection, (point) => ctx.selection.cellLandingFor(point), ctx);
 		return;
 	}
 	await ctx.caretLanding.restore({ anchor: ends.anchor, focus: ends.focus });

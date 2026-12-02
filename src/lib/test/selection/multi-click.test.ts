@@ -7,6 +7,7 @@ import {
 } from '#lib/selection/multi-click.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 const span = (text: string, offset: number) => {
 	const s = wordSpanAt(text, offset);
@@ -92,6 +93,7 @@ describe('installMultiClickSelect: the press the block level declines', () => {
 			caretWriter: testCaretWriter,
 			editorRoot: root,
 			selection: createSelectionState(),
+			heldRangeInput: unmountedRangeInput,
 			getBlockElByPath: () => null,
 			getScrollContainer: () => root,
 			marginBlockAt: () => null,

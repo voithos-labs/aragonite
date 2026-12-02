@@ -1,9 +1,10 @@
 /**
- * The focus element of a block that is focused as a whole, and the hidden editing host beside
- * it. Such a block has no editable element of its own, so `beforeinput` and `compositionend`,
- * the only events AltGr characters and IME composition arrive through, fire nowhere. The
- * proxy is that host. It mounts in the block's box, never in the declared focus element,
- * which a render swap replaces.
+ * The focus element of a block that is focused as a whole, and the hidden editing hosts that
+ * stand in for text. Such a block has no editable element of its own, so `beforeinput` and
+ * `compositionend`, the only events AltGr characters and IME composition arrive through, fire
+ * nowhere. The proxy is that host for one block; it mounts in the block's box, never in the
+ * declared focus element, which a render swap replaces. The held-range input is the editor's
+ * one host for a range with no text at either end, mounted in the root outside every block.
  */
 
 import { untrack } from 'svelte';
@@ -11,6 +12,7 @@ import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 import { createCaretHostInput, type CaretHostInput } from './caret-host-input';
 import type { CompositionTracker } from '../browser/composition';
 import { WHOLE_BLOCK_INPUT_ATTR, isWholeBlockInputProxy } from '../selection/whole-block-input';
+import { parkFocusOnEditorRoot, type HeldRangeInput } from '../selection/native-bridge';
 
 // ── Editable-target guards ───────────────────────────────────────────────────
 
@@ -78,6 +80,29 @@ export function holdsWholeBlockFocus(
 
 // ── Hidden editing host ──────────────────────────────────────────────────────
 
+/** An empty editable that types into `hostInput`, appended to `parent`; out of the tab order
+ *  until its owner gives it a stop. */
+function mountHiddenHost(parent: HTMLElement, hostInput: CaretHostInput): HTMLElement {
+	const host = document.createElement('div');
+	host.setAttribute(WHOLE_BLOCK_INPUT_ATTR, '');
+	host.className = 'whole-block-input';
+	host.tabIndex = -1;
+	host.spellcheck = false;
+	host.addEventListener('beforeinput', hostInput.onBeforeInput as EventListener);
+	host.addEventListener('compositionstart', hostInput.onCompositionStart);
+	host.addEventListener('compositionend', hostInput.onCompositionEnd);
+	parent.appendChild(host);
+	return host;
+}
+
+// Read per focus, not per mount: reading mode makes the host inert, and a name can change while
+// the host stays mounted. Reading, it's a named block rather than a field.
+function syncHiddenHost(host: HTMLElement, reading: boolean, label: string): void {
+	host.setAttribute('contenteditable', reading ? 'false' : 'true');
+	host.setAttribute('role', reading ? 'group' : 'textbox');
+	host.setAttribute('aria-label', label);
+}
+
 export interface WholeBlockInputProxyDeps {
 	/** The block's box: stable across the render swaps that replace a declared focus element. */
 	getBoxEl: () => HTMLElement | null | undefined;
@@ -134,14 +159,8 @@ export function createWholeBlockInputProxy(deps: WholeBlockInputProxyDeps): Whol
 		proxy.focus({ preventScroll: true });
 	}
 
-	// Read per focus, not per mount: reading mode makes the host inert, and a kind's name can
-	// change while the block stays mounted. Reading, it's a named block rather than a field.
 	function syncProxyState(): void {
-		if (!proxy) return;
-		const reading = deps.isReading();
-		proxy.setAttribute('contenteditable', reading ? 'false' : 'true');
-		proxy.setAttribute('role', reading ? 'group' : 'textbox');
-		proxy.setAttribute('aria-label', deps.getLabel());
+		if (proxy) syncHiddenHost(proxy, deps.isReading(), deps.getLabel());
 	}
 
 	// Follows the box, which a DOM block view replaces when its view is mounted again.
@@ -151,20 +170,13 @@ export function createWholeBlockInputProxy(deps: WholeBlockInputProxyDeps): Whol
 	});
 
 	function mountIn(box: HTMLElement): () => void {
-		proxy = document.createElement('div');
-		proxy.setAttribute(WHOLE_BLOCK_INPUT_ATTR, '');
-		proxy.className = 'whole-block-input';
+		proxy = mountHiddenHost(box, hostInput);
 		syncProxyState();
-		proxy.spellcheck = false;
 		// The block's tab stop, because focus belongs here: a declared element left in the tab
 		// order is a second stop Shift+Tab lands on, where no input can arrive.
 		const releaseTabStop = deps.holdTabStop(proxy);
 		declaredSurface();
-		proxy.addEventListener('beforeinput', hostInput.onBeforeInput as EventListener);
-		proxy.addEventListener('compositionstart', hostInput.onCompositionStart);
-		proxy.addEventListener('compositionend', hostInput.onCompositionEnd);
 		box.addEventListener('focusin', onFocusIn);
-		box.appendChild(proxy);
 		return () => {
 			releaseTabStop();
 			box.removeEventListener('focusin', onFocusIn);
@@ -184,5 +196,69 @@ export function createWholeBlockInputProxy(deps: WholeBlockInputProxyDeps): Whol
 			focusProxy();
 		},
 		takesKey: hostInput.takesKey
+	};
+}
+
+// ── The held-range input ─────────────────────────────────────────────────────
+
+export interface HeldRangeInputDeps {
+	isReading: () => boolean;
+	/** Whether the editor holds a range: without one the input gives its focus back to the root. */
+	holdsRange: () => boolean;
+	/** The box of the block the range ends in, which the input stands over so an IME's window
+	 *  opens beside the range. */
+	heldBox: () => HTMLElement | null;
+	/** The held block's accessible name, which the input carries while it stands for it. */
+	getLabel: () => string;
+	/** Writes typed or composed text over the held range. */
+	insert: (text: string) => unknown;
+	composition: CompositionTracker;
+}
+
+export interface HeldRangeInputHost extends HeldRangeInput {
+	/** Mounts the input in the editor root; returns its removal. */
+	mountIn(root: HTMLElement): () => void;
+	/** Whether `event` ended a composition the browser dropped here (`CaretHostInput.takesKey`). */
+	takesKey(event: KeyboardEvent): boolean;
+}
+
+export function createHeldRangeInput(deps: HeldRangeInputDeps): HeldRangeInputHost {
+	let input: HTMLElement | null = null;
+	let root: HTMLElement | null = null;
+	const hostInput = createCaretHostInput(() => input, deps.insert, deps.composition);
+
+	$effect(() => {
+		if (!deps.holdsRange()) parkFocusOnEditorRoot(input, root);
+	});
+
+	function standOverHeldBlock(el: HTMLElement, origin: HTMLElement): void {
+		const box = deps.heldBox()?.getBoundingClientRect();
+		if (!box) return;
+		const from = origin.getBoundingClientRect();
+		el.style.top = `${box.top - from.top - origin.clientTop + origin.scrollTop}px`;
+		el.style.left = `${box.left - from.left - origin.clientLeft + origin.scrollLeft}px`;
+		el.style.width = `${box.width}px`;
+	}
+
+	return {
+		el: () => input,
+		park() {
+			if (!input || !root) return null;
+			syncHiddenHost(input, deps.isReading(), deps.getLabel());
+			standOverHeldBlock(input, root);
+			input.focus({ preventScroll: true });
+			return input;
+		},
+		mountIn(at) {
+			root = at;
+			input = mountHiddenHost(at, hostInput);
+			return () => {
+				input?.remove();
+				input = null;
+				root = null;
+			};
+		},
+		// Text over a range has no paragraph to open after it, so Enter is spent with the text.
+		takesKey: (event) => hostInput.takesKey(event, () => undefined)
 	};
 }

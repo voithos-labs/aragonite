@@ -28,7 +28,7 @@
 		commands,
 		readingFocus,
 		composition,
-		getEditorRoot
+		heldRangeInput
 	} = wiring.deps;
 	// Tabindex-focusable independent of contenteditable, so keydown stays live in
 	// reading mode; the edit branches below gate on this instead.
@@ -111,7 +111,7 @@
 				selectWholeDocument(selection, getDoc(), {
 					caretWriter,
 					getBlockElByPath,
-					withoutCaret: getEditorRoot
+					heldRangeInput
 				})
 		});
 	}

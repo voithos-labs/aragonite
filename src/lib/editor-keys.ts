@@ -33,6 +33,7 @@ import type { DecorationEngine } from './decorations/decoration-state.svelte';
 import type { DocumentRead } from './editor-actions/commit/document-read';
 import type { CaretMemory } from './caret/caret-memory';
 import type { CaretWriter } from './browser/caret-writer';
+import type { HeldRangeInput } from './selection/native-bridge';
 import type { CompositionTracker } from './browser/composition';
 import type { DrawnCaret } from './caret/drawn-caret.svelte';
 import type { AutoPairRecord } from './components/blocks/text/auto-pair-record';
@@ -115,6 +116,8 @@ export interface EditorServices {
 	caretMemory: CaretMemory;
 	/** The one writer of the native selection; each write asks the drawn caret to repaint. */
 	caretWriter: CaretWriter;
+	/** The one hidden input a held range with no text at either end parks focus in. */
+	heldRangeInput: HeldRangeInput;
 	/** Where each press in the editor went down: the one answer to whether a release ended a drag. */
 	presses: PressTracker;
 	/** Whether the last press was a finger's (`selection/pointer-gesture.ts`): what shows the touch

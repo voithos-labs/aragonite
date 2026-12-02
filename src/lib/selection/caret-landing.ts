@@ -19,7 +19,7 @@ import { widgetTabStopEndingAt } from '../core/inline/inline-widgets';
 import { componentAt, descendTo, type ChildList } from '../block-lists/child-list';
 import { landsRestoredCaret } from './restored-caret';
 import { caretTargetFor } from './caret-target';
-import { applySelectionToDom } from './native-bridge';
+import { applySelectionToDom, type HeldRangeInput } from './native-bridge';
 import { readNativeSelection } from '../browser/selection-read';
 import type { CaretWriter } from '../browser/caret-writer';
 import { caretRectAt, caretRectAtRaw, lineHeightOf } from '../browser/visual-lines';
@@ -103,8 +103,10 @@ export interface CaretLandingDeps {
 	getBlockElByPath: BlockElLookup;
 	/** The element a block shows whole by, chrome included. */
 	getBlockBoxByPath: BlockElLookup;
-	/** The editor's own element, which holds focus while a block with no text is selected whole. */
+	/** The editor's own element. */
 	getEditorRoot(): HTMLElement | null;
+	/** Where a restored range's parked caret goes when neither end holds text. */
+	heldRangeInput: HeldRangeInput;
 	/** Null where nothing renders (a headless harness), so a landing only mounts. */
 	scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'place' | 'port'> | null;
 	/** True in reading mode, where a landing moves focus and puts down no caret. */
@@ -354,7 +356,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 						selectionState: deps.selectionState,
 						getBlockElByPath: deps.getBlockElByPath,
 						caretAt,
-						withoutCaret: deps.getEditorRoot,
+						heldRangeInput: deps.heldRangeInput,
 						caretWriter: deps.caretWriter,
 						landCaret: (point) => {
 							const component = componentAt(deps.root, point.path);

@@ -30,6 +30,7 @@ const noCross: CrossBlockHandlers = {
 	afterRemoval: { canRun: () => false, run: () => false },
 	claimsBeforeInput: () => false,
 	handleBeforeInput: async () => false,
+	textOver: () => {},
 	handleCompositionStart: () => 'declined',
 	handleCompositionEnd: () => {},
 	performCrossBlockCut: async () => {},

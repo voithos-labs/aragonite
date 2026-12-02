@@ -156,9 +156,20 @@ async function besideTheImage(editor: EditorPage): Promise<void> {
 	await editor.page.mouse.click(box.x + box.width + 30, box.y + box.height / 2);
 }
 
+/** A rule held whole by a mouse drag across it: focus rests on the editor's hidden input. */
+const HELD_RULE: Host = {
+	name: 'a block held whole',
+	source: RULE_DOC,
+	async arrive(editor) {
+		await editor.holdBlockWhole('.thematic-break-block');
+		await expect(editor.page.locator('.editor > [data-whole-block-input]')).toBeFocused();
+	}
+};
+
 const OPENED: Host[] = [
 	{ name: 'a paragraph, beside an image', source: `${IMAGE}\n`, arrive: besideTheImage },
 	...HOSTS.filter((host) => host.name !== 'a paragraph'),
+	HELD_RULE,
 	{
 		name: 'a range across blocks',
 		source: 'alpha\n\nbeta\n',
@@ -276,6 +287,40 @@ test.describe('a composition over a range ending at a leaf’s end', () => {
 				expect(await editor.bridge.getSelection()).toEqual(row.select);
 			});
 		}
+});
+
+// Miss-analysis: the composition rows over a range all held text, where the browser's caret sits;
+// a block held whole parked focus on the root, which no IME types into, and wrote nothing.
+test.describe('a composition over a block held whole', () => {
+	/** The document once `write` puts `Q` over the held rule. */
+	async function overTheRule(
+		editor: EditorPage,
+		write: (editor: EditorPage) => Promise<void>
+	): Promise<string> {
+		await editor.loadContent(HELD_RULE.source);
+		await HELD_RULE.arrive(editor);
+		await write(editor);
+		await editor.bridge.waitForSourceContains('Q');
+		return editor.bridge.getSource();
+	}
+
+	test('the text replaces the block where a typed key does, one undo step', async ({ page }) => {
+		test.skip(!isChromium(page), 'only Chromium drives a real IME, over CDP');
+		const editor = new EditorPage(page);
+		await editor.goto();
+		const typed = await overTheRule(editor, (e) => e.page.keyboard.type('Q'));
+		const ime = await attachIme(page);
+		const composed = await overTheRule(editor, async () => {
+			await ime.compose('Q');
+			await ime.commit('Q');
+		});
+		expect(composed).toBe(typed);
+		expect(composed).toBe('Before\n\nQ\n\nAfter\n');
+		await editor.undo();
+		await editor.waitForNoSourceMutation();
+		expect(await editor.bridge.getSource()).toBe(RULE_DOC);
+		await editor.waitForCrossBlock(true);
+	});
 });
 
 // Chromium and WebKit send the key that opens or feeds an IME with code 229 and no composition

@@ -259,6 +259,7 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 	const {
 		caretMemory,
 		caretWriter,
+		heldRangeInput,
 		selection,
 		scrollOwner,
 		commands,
@@ -268,13 +269,7 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		containerChords
 	} = getContext<EditorServices>(EDITOR_SERVICES_KEY);
 	const { theme: getTheme } = getContext<EditorPolicies>(EDITOR_POLICIES_KEY);
-	const {
-		reading,
-		bytes,
-		doc: getDoc,
-		blockElLookup,
-		editorRoot
-	} = getContext<EditorDoc>(EDITOR_DOC_KEY);
+	const { reading, bytes, doc: getDoc, blockElLookup } = getContext<EditorDoc>(EDITOR_DOC_KEY);
 	const getPresentationMode = reading.mode;
 
 	const collapsed = composeCollapseProbe(deps.isCollapsed, deps.getNode, getPresentationMode);
@@ -483,7 +478,7 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 				selectWholeDocument(selection, getDoc(), {
 					caretWriter,
 					getBlockElByPath: blockElLookup,
-					withoutCaret: editorRoot
+					heldRangeInput
 				})
 		});
 	}

@@ -134,7 +134,7 @@ export function createDrawnBox(deps: DrawnBoxDeps) {
 				selectWholeDocument(selection, getDoc(), {
 					caretWriter,
 					getBlockElByPath,
-					withoutCaret: wiring.deps.getEditorRoot
+					heldRangeInput: wiring.deps.heldRangeInput
 				})
 		});
 	}

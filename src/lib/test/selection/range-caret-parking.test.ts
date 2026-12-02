@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // While the editor holds a range, the page's caret sits in the range's end if that end holds text,
-// else its start if that does, else nowhere, with focus on the element handed for that case.
+// else its start if that does, else in the editor's hidden input, which takes focus and text.
 // Miss-analysis: every parking test ended its range in text, so no route was seen writing the
 // caret into a rule, outside every editable, which takes a phone's keyboard down.
 import { describe, it, expect, afterEach } from 'vitest';
@@ -12,9 +12,10 @@ import type { EditorSelection, SelectionEndpoint } from '../../selection/primiti
 import { parse } from '../../core/parser';
 import type { Document } from '../../core/nodes';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { rangeInputIn } from '#lib/test/harness/held-range-input.js';
 
 /** The document drawn as the parking sites see it: each paragraph an editable holding its text, a
- *  rule an element with none, all inside a focusable root. */
+ *  rule an element with none, and the hidden input, all inside a root. */
 function mount(source: string) {
 	const doc = parse(source);
 	const root = document.createElement('div');
@@ -30,17 +31,17 @@ function mount(source: string) {
 	});
 	document.body.appendChild(root);
 	const getBlockElByPath = (path: number[]) => blocks[path[0]] ?? null;
-	return { doc, root, blocks, getBlockElByPath };
+	return { doc, root, blocks, getBlockElByPath, heldRangeInput: rangeInputIn(root) };
 }
 
 type Mounted = ReturnType<typeof mount>;
 
-/** Which block holds the page's caret, with focus on it, or `'root'` for focus on the root with
- *  the caret in no block. */
-function parkedAt({ root, blocks }: Mounted): number | 'root' | string {
+/** Which block holds the page's caret, with focus on it, or `'input'` for focus on the hidden
+ *  input with the caret in no block. */
+function parkedAt({ blocks, heldRangeInput }: Mounted): number | 'input' | string {
 	const live = document.getSelection();
 	const inBlock = blocks.findIndex((el) => live?.anchorNode && el.contains(live.anchorNode));
-	if (document.activeElement === root && inBlock < 0) return 'root';
+	if (document.activeElement === heldRangeInput.el() && inBlock < 0) return 'input';
 	const focused = blocks.findIndex((el) => el === document.activeElement);
 	return focused >= 0 && focused === inBlock ? focused : `focus on ${focused}, caret in ${inBlock}`;
 }
@@ -50,7 +51,7 @@ const RULE_WHOLE: EditorSelection = {
 	anchor: { path: [1], offset: 0 },
 	focus: { path: [1], offset: 3 }
 };
-const HOLDS: { name: string; selection: EditorSelection; parks: number | 'root' }[] = [
+const HOLDS: { name: string; selection: EditorSelection; parks: number | 'input' }[] = [
 	{
 		name: 'text, then the rule',
 		selection: { anchor: { path: [0], offset: 2 }, focus: { path: [1], offset: 3 } },
@@ -61,7 +62,7 @@ const HOLDS: { name: string; selection: EditorSelection; parks: number | 'root' 
 		selection: { anchor: { path: [1], offset: 0 }, focus: { path: [2], offset: 2 } },
 		parks: 2
 	},
-	{ name: 'the rule alone, held whole', selection: RULE_WHOLE, parks: 'root' }
+	{ name: 'the rule alone, held whole', selection: RULE_WHOLE, parks: 'input' }
 ];
 
 const whole = (path: number[]): SelectionEndpoint => ({ path, wholeBlock: true });
@@ -79,7 +80,8 @@ const SITES: Record<string, (m: Mounted, s: SelectionState, held: EditorSelectio
 				scrollContainer: m.root,
 				selection,
 				caretWriter: testCaretWriter,
-				getBlockElByPath: m.getBlockElByPath
+				getBlockElByPath: m.getBlockElByPath,
+				heldRangeInput: m.heldRangeInput
 			},
 			anchor,
 			new MouseEvent('pointerdown') as unknown as PointerEvent
@@ -91,7 +93,7 @@ const SITES: Record<string, (m: Mounted, s: SelectionState, held: EditorSelectio
 			selectionState,
 			getBlockElByPath: m.getBlockElByPath,
 			caretAt: (point) => selectionState.cellLandingFor(point),
-			withoutCaret: () => m.root,
+			heldRangeInput: m.heldRangeInput,
 			caretWriter: testCaretWriter,
 			landCaret: () => false
 		});
@@ -112,10 +114,10 @@ describe('where a held range parks the page caret', () => {
 		}
 	}
 
-	const SELECT_ALL: { source: string; parks: number | 'root' }[] = [
+	const SELECT_ALL: { source: string; parks: number | 'input' }[] = [
 		{ source: 'alpha\n\n---\n', parks: 0 },
 		{ source: '---\n\nomega\n', parks: 1 },
-		{ source: '---\n\n---\n', parks: 'root' }
+		{ source: '---\n\n---\n', parks: 'input' }
 	];
 	for (const { source, parks } of SELECT_ALL) {
 		it(`select all, over ${JSON.stringify(source)}`, () => {
@@ -124,7 +126,7 @@ describe('where a held range parks the page caret', () => {
 			selectWholeDocument(selection, m.doc, {
 				caretWriter: testCaretWriter,
 				getBlockElByPath: m.getBlockElByPath,
-				withoutCaret: () => m.root
+				heldRangeInput: m.heldRangeInput
 			});
 			expect(selection.ownsRange).toBe(true);
 			expect(parkedAt(m)).toBe(parks);

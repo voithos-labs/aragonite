@@ -46,7 +46,7 @@
 	import { createKeptStarts } from '../editor-actions/commit/kept-starts';
 	import { findSurfacePathForElement } from '../selection/path-lookup';
 	import { createSelectionDescription } from '../selection/selection-description';
-	import { EDITOR_LABEL } from '../a11y-strings';
+	import { EDITOR_LABEL, blockAccessibleName } from '../a11y-strings';
 	import TailInsert from './TailInsert.svelte';
 	import BlockMenu from './menu/BlockMenu.svelte';
 	import { createMenuPresence } from './menu/menu-presence.svelte';
@@ -85,6 +85,7 @@
 	import { createEditorView } from '../editor-view';
 	import { observeResize } from '../windowing/observe-resize';
 	import { createCaretLanding } from '../selection/caret-landing';
+	import { createHeldRangeInput } from '../editor-actions/whole-block-focus-surface.svelte';
 	import { installReorderDrag } from '../editor-actions/reorder-drag';
 	import { createPasteCoordinator } from '../editor-actions/paste-coordinator';
 	import { createOperationsLog } from '../debug/operations-log';
@@ -737,6 +738,20 @@
 		getClipBounds
 	});
 
+	// Text typed there goes over the range through the root's handlers, built further down.
+	const heldRangeInput = createHeldRangeInput({
+		isReading: () => reading.mode() === 'reading',
+		holdsRange: () => selectionState.ownsRange,
+		heldBox: () => (selectionState.focus ? getBlockBoxByPath(selectionState.focus.path) : null),
+		getLabel: () => {
+			const node = selectionState.focus && blockNodeAt(doc, selectionState.focus.path);
+			return node ? blockAccessibleName(node) : EDITOR_LABEL;
+		},
+		insert: (text) => editorCrossBlock.textOver(text),
+		composition
+	});
+	rootEffect((root) => heldRangeInput.mountIn(root));
+
 	const caretLanding = createCaretLanding({
 		getDoc: () => doc,
 		root: rootList,
@@ -746,6 +761,7 @@
 		getBlockElByPath,
 		getBlockBoxByPath,
 		getEditorRoot: () => editorEl ?? null,
+		heldRangeInput,
 		scroll: scrollOwner,
 		isReading: () => reading.mode() === 'reading'
 	});
@@ -1102,6 +1118,7 @@
 		search: searchState,
 		caretMemory,
 		caretWriter,
+		heldRangeInput,
 		presses,
 		finger: () => fingerPress,
 		drawnCaret,
@@ -1188,6 +1205,7 @@
 		caretWriter,
 		caretMemory,
 		getBlockElByPath,
+		heldRangeInput,
 		getBlockComponent,
 		land: caretLanding.land,
 		getScrollHost,
@@ -1342,7 +1360,8 @@
 			selection: selectionState,
 			isReading: () => reading.mode() === 'reading',
 			caretWriter,
-			composition
+			composition,
+			heldRangeInput
 		});
 	});
 
@@ -1367,6 +1386,7 @@
 		getBlockElByPath,
 		caretLanding,
 		getEditorRoot: () => editorEl ?? null,
+		heldRangeInput,
 		getScrollHost,
 		scroll: scrollOwner,
 		getEditorLifetime: () => lifetimeController.signal,
@@ -1399,6 +1419,7 @@
 		crossBlock: editorCrossBlock,
 		isHostChrome,
 		isFindBar,
+		heldRangeInput,
 		saveSearchCaret: searchCaret.saveCurrent,
 		setReplaceExpanded: (expanded) => (replaceExpanded = expanded),
 		takeContainerChord: (e) => {
@@ -1412,9 +1433,9 @@
 
 	rootEffect((root) => {
 		return removeAll(
-			onRoot(root.ownerDocument, 'keydown', (e: KeyboardEvent) =>
-				rootKeydown.handleKeyDown(e, root)
-			),
+			onRoot(root.ownerDocument, 'keydown', (e: KeyboardEvent) => {
+				if (!heldRangeInput.takesKey(e)) rootKeydown.handleKeyDown(e, root);
+			}),
 			onRoot(root.ownerDocument, 'keyup', rootKeydown.handleKeyUp)
 		);
 	});
@@ -1697,7 +1718,8 @@
 		reading,
 		commands,
 		isHostChrome,
-		isFindBar
+		isFindBar,
+		heldRangeInput
 	});
 
 	function claimsChord(event: KeyboardEvent): boolean {

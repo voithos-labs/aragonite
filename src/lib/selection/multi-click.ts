@@ -17,7 +17,11 @@ import {
 import { isWholeBlockInputProxy } from './whole-block-input';
 import type { BlockElLookup } from '../caret/block-el-lookup';
 import { installDragListener, type DragGranularity } from './drag-pointer';
-import { applySingleBlockRange, applySurfaceContentRange } from './native-bridge';
+import {
+	applySingleBlockRange,
+	applySurfaceContentRange,
+	type HeldRangeInput
+} from './native-bridge';
 import type { CaretWriter } from '../browser/caret-writer';
 import { blockNearPoint, type NearestBlock } from './nearest-block';
 import type { SelectionEndpoint, SelectionPoint } from './primitives';
@@ -81,6 +85,7 @@ export interface MultiClickDeps {
 	selection: SelectionState;
 	caretWriter: CaretWriter;
 	getBlockElByPath: BlockElLookup;
+	heldRangeInput: HeldRangeInput;
 	getScrollContainer(): UserScrollport;
 	lifetimeSignal?: AbortSignal;
 	/** A click outside every editable element (the margin, a container's own box) names the
@@ -146,6 +151,7 @@ export function installMultiClickSelect(deps: MultiClickDeps): () => void {
 				selection: deps.selection,
 				caretWriter: deps.caretWriter,
 				getBlockElByPath: deps.getBlockElByPath,
+				heldRangeInput: deps.heldRangeInput,
 				lifetimeSignal: deps.lifetimeSignal,
 				granularity: createGranularity(
 					deps.getBlockElByPath,

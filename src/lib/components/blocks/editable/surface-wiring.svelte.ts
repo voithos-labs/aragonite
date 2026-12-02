@@ -33,6 +33,7 @@ export type SharedSurfaceDeps = Pick<
 	EditableSurfaceDeps,
 	| 'selection'
 	| 'caretWriter'
+	| 'heldRangeInput'
 	| 'drawnCaret'
 	| 'composition'
 	| 'getDoc'
@@ -88,6 +89,7 @@ export function wireSurfaceContexts(): SurfaceWiring {
 		pasteCoordinator,
 		caretMemory,
 		caretWriter,
+		heldRangeInput,
 		drawnCaret,
 		composition,
 		selection,
@@ -113,6 +115,7 @@ export function wireSurfaceContexts(): SurfaceWiring {
 	const deps: SharedSurfaceDeps = {
 		selection,
 		caretWriter,
+		heldRangeInput,
 		drawnCaret,
 		composition,
 		getDoc,

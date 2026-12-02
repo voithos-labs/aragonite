@@ -32,7 +32,7 @@ import {
 import type { RewrittenClip } from '../../tree-operations/paste/paste-rewrites';
 import { aimsAtSpan, heldInputOf, type HeldInput } from '../held-input';
 import type { DeleteDirection } from '../../browser/input';
-import { readDomPoint } from '../native-bridge';
+import { readDomPoint, type HeldRangeInput } from '../native-bridge';
 import { comparePaths } from '../path-math';
 import { breakAsKey, createCrossBlockKeydown, runPlace, type CompositionClaim } from './keydown';
 import { createCrossBlockPointer, type PaddingPress } from './pointer';
@@ -56,6 +56,8 @@ export interface CrossBlockDispatchContext {
 	/** Where a collapse, an extended end and a command's target block are put down. */
 	caretLanding: Pick<CaretLanding, 'restore' | 'mount' | 'showSelectionEnd'>;
 	getEditorRoot: () => HTMLElement | null;
+	/** Where the parked caret goes for a range with no text at either end. */
+	heldRangeInput: HeldRangeInput;
 	/** What autoscrolls a drag-select that reaches an edge: the root, the host's scroller, or the
 	 *  window. See `windowing/scroll-ancestors`. */
 	getScrollHost: () => UserScrollport | null;
@@ -110,6 +112,8 @@ export interface CrossBlockHandlers {
 	 *  ends the range here and is the block's. Not an IME's, undo, redo, a paste, drop or cut. */
 	claimsBeforeInput(e: InputEvent): boolean;
 	handleBeforeInput(e: InputEvent): Promise<boolean>;
+	/** Text typed or composed into the held-range input, written over the range as a key's is. */
+	textOver(text: string): void;
 	handleCompositionStart(seated: boolean): CompositionClaim;
 	/** After the composed text's write, whether or not there was one. */
 	handleCompositionEnd(): void;
@@ -166,6 +170,9 @@ export function createCrossBlockHandlers(ctx: CrossBlockDispatchContext): CrossB
 			if (input.kind === 'break') await breakAsKey(ctx, input.paragraph);
 			else await replaceRange(ctx, insertion);
 			return true;
+		},
+		textOver(text) {
+			if (!isReadingMode(ctx.reading.mode)) void replaceRange(ctx, { kind: 'text', text });
 		},
 		performCrossBlockCut: async () => {
 			await replaceRange(ctx, { kind: 'none', gesture: 'cut' });

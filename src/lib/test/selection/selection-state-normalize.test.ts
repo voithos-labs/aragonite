@@ -8,6 +8,7 @@ import { expectParseConverged } from '../harness/parse-converged';
 import type { CstNode, Document } from '../../core/nodes';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { deleteRange } from '../harness/range-delete';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 const TABLE_FIRST = '| A | B |\n| --- | --- |\n| 1 | 2 |\n\npara\n';
 const TABLE_LAST = 'para\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n';
@@ -55,7 +56,7 @@ describe('table endpoints normalize at the selection-state choke point', () => {
 			selectWholeDocument(s, doc, {
 				caretWriter: testCaretWriter,
 				getBlockElByPath: () => null,
-				withoutCaret: () => null
+				heldRangeInput: unmountedRangeInput
 			})
 		).toBe(true);
 		expect(s.start).toEqual({ path: [0], offset: 0, cellCoordinate: true });
@@ -71,7 +72,7 @@ describe('table endpoints normalize at the selection-state choke point', () => {
 			selectWholeDocument(s, doc, {
 				caretWriter: testCaretWriter,
 				getBlockElByPath: () => null,
-				withoutCaret: () => null
+				heldRangeInput: unmountedRangeInput
 			})
 		).toBe(true);
 		expect(s.end).toEqual({ path: [1], offset: 3, cellCoordinate: true });

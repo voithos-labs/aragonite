@@ -11,6 +11,8 @@ import { writeWidgetCaret } from '../../selection/widget-caret';
 import { blockContentElAt } from '../../caret/block-el-lookup';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkWidgetKeepsCaret } from '../../invariants/widget-keeps-caret';
+import { checkRangeCaretInFocus } from '../../invariants/range-caret-in-focus';
+import type { HeldRangeInput } from '../../selection/native-bridge';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import type { CaretWriter } from '../../browser/caret-writer';
 import type { CompositionTracker } from '../../browser/composition';
@@ -116,8 +118,9 @@ export interface SelectionChangeBridgeDeps {
 	announceIfMoved(): void;
 	/** A key arrived, so a selection read now reads the caret again rather than the last report. */
 	keyArrived(): void;
-	/** Read for an inline widget selected whole, which owns the keys while it is. */
-	selection: Pick<SelectionState, 'widget' | 'widgetCaret'>;
+	/** Read for an inline widget selected whole, which owns the keys while it is, and for a range. */
+	selection: Pick<SelectionState, 'widget' | 'widgetCaret' | 'ownsRange'>;
+	heldRangeInput: Pick<HeldRangeInput, 'el'>;
 	/** Reading mode holds no caret, a selected widget's included. */
 	isReading(): boolean;
 	caretWriter: CaretWriter;
@@ -151,6 +154,14 @@ export function installSelectionChangeBridge(deps: SelectionChangeBridgeDeps): (
 		// A selection in the host's header is not a document selection: announcing there
 		// reports this editor's own unchanged selection on every header caret move.
 		if (deps.isHostChrome(anchorNode)) return;
+		assertInvariant('range-caret-in-focus', () =>
+			checkRangeCaretInFocus(
+				deps.root,
+				deps.heldRangeInput.el(),
+				deps.selection.ownsRange,
+				deps.isReading()
+			)
+		);
 		// The paragraph keeps focus while its widget is selected, and the browser puts a caret at
 		// its start on any mouse input. A drag's range and a caret in a popover field stay.
 		if (live.collapsed && held && inBlockSurface(anchorNode)) {

@@ -116,13 +116,13 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 		if (e.key === 'Backspace' && keepsPageOnBackspace(root, el, deps)) return true;
 		if (root.contains(el) && deps.inlineMenu.listKey(e) !== null) return true;
 		if (e.key === 'Escape' && deps.menuTakesEscape()) {
-			if (focusInEditor(root, el, deps) || ownsWindowedOutCaret(root, el)) return true;
+			if (focusInEditor(root, el, deps) || ownsWindowedOutCaret(root, el, deps)) return true;
 		}
 		if (searchChordsReach(root, el, deps)) {
 			if (deps.searchBarEnabled() && chord && isReservedUiChord(chord)) return true;
 			if (e.key === 'Escape' && deps.searchOpen()) return true;
 		}
-		const ownsCaret = ownsWindowedOutCaret(root, el);
+		const ownsCaret = ownsWindowedOutCaret(root, el, deps);
 		if (!ownsCaret && !chromeHoldsFocus(root, el, deps)) return false;
 		if (chord && takesGlobalChord(chord, deps.commands)) return true;
 		return ownsCaret && rangeTakes(e);
@@ -206,7 +206,7 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 		if (!root) return { at: 'outside' };
 		const el = keyTargetOf(e, root, deps);
 		if (deps.isHostChrome(el)) return { at: 'host-chrome' };
-		if (el === root || ownsWindowedOutCaret(root, el)) return { at: 'root' };
+		if (ownsWindowedOutCaret(root, el, deps)) return { at: 'root' };
 		if (!el || !focusInEditor(root, el, deps)) return { at: 'outside' };
 		if (deps.isFindBar(el)) return { at: 'find-bar' };
 		const gap = deps.selection.gapCaret;

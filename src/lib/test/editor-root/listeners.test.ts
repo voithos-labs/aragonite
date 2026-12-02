@@ -12,6 +12,7 @@ import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { createCaretWriter } from '#lib/browser/caret-writer.js';
 import { createPressTracker } from '#lib/activation-click.js';
 import { createCompositionTracker } from '#lib/browser/composition.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 // Teardowns collect here so no test leaks a document-level listener into the next.
 const teardowns: (() => void)[] = [];
@@ -160,9 +161,11 @@ describe('editor-root listeners: selectionchange bridge', () => {
 			keyArrived: () => {},
 			selection: {
 				widget: widgetSelected ? { paragraphPath: [0], sourceStart: 0, preSelectOffset: 4 } : null,
-				widgetCaret: () => (widgetSelected ? { path: [0], offset: 4 } : null)
+				widgetCaret: () => (widgetSelected ? { path: [0], offset: 4 } : null),
+				ownsRange: false
 			},
-			isReading: () => false
+			isReading: () => false,
+			heldRangeInput: unmountedRangeInput
 		});
 		teardowns.push(teardown);
 		return { headerField, content, popover, outside, teardown, emits: () => emits };
@@ -308,8 +311,9 @@ describe('editor-root listeners: selectionchange bridge', () => {
 					isHostChrome: () => false,
 					announceIfMoved: () => emits++,
 					keyArrived: () => {},
-					selection: { widget: null, widgetCaret: () => null },
-					isReading: () => false
+					selection: { widget: null, widgetCaret: () => null, ownsRange: false },
+					isReading: () => false,
+					heldRangeInput: unmountedRangeInput
 				})
 			);
 			window.getSelection()!.collapse(surface.querySelector('sup')!.firstChild, 1);
@@ -375,8 +379,9 @@ describe('editor-root listeners: selectionchange bridge', () => {
 				isHostChrome: () => false,
 				announceIfMoved: () => {},
 				keyArrived: () => {},
-				selection: { widget: null, widgetCaret: () => null },
-				isReading: () => false
+				selection: { widget: null, widgetCaret: () => null, ownsRange: false },
+				isReading: () => false,
+				heldRangeInput: unmountedRangeInput
 			})
 		);
 		const two = root.lastElementChild!.firstChild!;

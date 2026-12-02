@@ -13,6 +13,7 @@ import type { SelectionState } from '#lib/selection/selection-state.svelte.js';
 import { stubBlockComponent } from '#lib/testing/headless-actions.js';
 import { nodeAt } from '#lib/tree-operations/node-primitives.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 /** What `applySelectionToDom` writes into, with a caret at each endpoint's own cell. */
 export function restoreTarget(
@@ -24,7 +25,7 @@ export function restoreTarget(
 		selectionState,
 		getBlockElByPath,
 		caretAt: (point) => selectionState.cellLandingFor(point),
-		withoutCaret: () => null,
+		heldRangeInput: unmountedRangeInput,
 		landCaret: () => false
 	};
 }
@@ -67,6 +68,7 @@ export function restoreLandingOver(
 		getBlockElByPath,
 		getBlockBoxByPath: getBlockElByPath,
 		getEditorRoot: () => null,
+		heldRangeInput: unmountedRangeInput,
 		scroll: null,
 		isReading: () => false
 	});

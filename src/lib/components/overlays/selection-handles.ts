@@ -9,6 +9,7 @@ import type { UserScrollport } from '../../windowing/scroll-ancestors';
 import type { BlockElLookup } from '../../caret/block-el-lookup';
 import type { CaretWriter } from '../../browser/caret-writer';
 import type { SelectionState } from '../../selection/selection-state.svelte';
+import type { HeldRangeInput } from '../../selection/native-bridge';
 import { normalize, type SelectionEndpoint, type SelectionPoint } from '../../selection/primitives';
 import { installDragListener } from '../../selection/drag-pointer';
 import { pathsEqual } from '../../selection/path-math';
@@ -68,6 +69,7 @@ export interface HandleDragDeps {
 	selection: SelectionState;
 	caretWriter: CaretWriter;
 	getBlockElByPath: BlockElLookup;
+	heldRangeInput: HeldRangeInput;
 	/** A block's caret bounds (`BlockComponent.caretBounds`), where a rectangle's fixed corner is. */
 	caretBounds(path: number[]): { start: number; end: number } | null;
 	lifetimeSignal: AbortSignal;
