@@ -326,6 +326,25 @@ test.describe('dragging a range across blocks', () => {
 	});
 });
 
+test.describe('the drag handle of an item the range holds whole', () => {
+	test('reorders its item', async ({ page }) => {
+		const editor = new EditorPage(page);
+		await editor.goto();
+		await editor.loadContent('top line\n\n- one\n- two\n- three\n\nlow line\n');
+		await selectAcross(editor, { path: [0], offset: 2 }, { path: [2], offset: 2 });
+		const item = page.locator('.list-item-block', { hasText: 'two' }).last();
+		const grip = await item.locator('.block-drag-handle .grip').boundingBox();
+		const below = await page.locator('.list-item-block', { hasText: 'three' }).last().boundingBox();
+		if (!grip || !below) throw new Error('no handle');
+		const at = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
+		await page.mouse.move(at.x, at.y, { steps: 4 });
+		await page.mouse.down();
+		await page.mouse.move(below.x + below.width / 2, below.y + below.height - 2, { steps: 14 });
+		await page.mouse.up();
+		await editor.bridge.waitForSourceMatches(/- one[\s\S]*- three[\s\S]*- two/);
+	});
+});
+
 test.describe('a range dragged between editors', () => {
 	const documents = (page: Page) =>
 		page.evaluate(() =>

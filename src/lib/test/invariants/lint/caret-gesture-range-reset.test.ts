@@ -68,7 +68,7 @@ const NON_CARET_PRESS_FILES: Record<string, string> = {
 	'src/lib/selection/pointer-gesture.ts':
 		'notes whether a press is a finger, for the selection handles; places no caret',
 	'src/lib/selection/range-drag.ts':
-		'a press on a painted range is the drag’s or goes on to the text below; places no caret (its click does, through the dead-space caret)',
+		'a press on a painted range is its drag’s, and one elsewhere lets the pointer through the paint; places no caret (its click does, through the dead-space caret)',
 	'src/lib/selection/finger-takeover.ts':
 		'a press ends the window in which a finger’s range adopts what the browser writes; places no caret',
 	'src/lib/components/overlays/SelectionHandles.svelte':

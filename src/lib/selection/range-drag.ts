@@ -1,23 +1,18 @@
 /**
  * A range the editor paints across blocks, or over blocks it holds whole, is the browser's own drag
- * source: its paint takes the pointer and is `draggable`, so a press and drag starts a native drag
+ * source: its paint takes the mouse and is `draggable`, so a press and drag starts a native drag
  * that leaves the editor like any selection's (`selection-drop.ts` lands it). The paint takes the
- * press, so the editor answers the rest of a press itself: a click with no movement puts the caret
- * at its point, Shift+press reaches the text underneath, and a press that starts anywhere else lets
- * the pointer through the paint until its release, so a drag-select reads the text it crosses.
+ * press, so the editor answers the rest of one: a click with no movement puts the caret where a
+ * click there puts it. The paint lets the pointer through while a press that started elsewhere is
+ * held (a drag-select crosses it), while Shift is down (a Shift+click extends the range), and while
+ * the mouse rests over a control under it (a to-do's box, a drag handle), so those presses stay the
+ * browser's. Point reads look through it always (`browser/point.ts`).
  */
 
-import { elementAtPoint } from '../browser/point';
+import { elementAtPoint, POINTER_THROUGH_ATTR, RANGE_DRAG_ATTR } from '../browser/point';
 import { pathsEqual } from './path-math';
-import { isTouchPointer, pressIsControls } from './pointer-gesture';
+import { pressIsControls } from './pointer-gesture';
 import type { RangeCoverage } from './range-coverage';
-
-/** Set on each rect of a paint a drag can carry; the stylesheet gives those rects the pointer. */
-export const RANGE_DRAG_ATTR = 'data-range-drag';
-
-/** Set on the editor root while the paint lets the pointer through: a press that started elsewhere
- *  is held, a drag of the range is in flight, or a point under the paint is being read. */
-export const POINTER_THROUGH_ATTR = 'data-pointer-through';
 
 /** Whether a range drags as one: across blocks or over a block held whole, never a rectangle of
  *  cells, whose press starts the grid's own drag. */
@@ -50,99 +45,80 @@ export interface RangeDragDeps {
 export function installRangeDrag(deps: RangeDragDeps): () => void {
 	const root = deps.editorRoot;
 	const page = root.ownerDocument;
-	// Each a reason the paint lets the pointer through: a press that started elsewhere is held, a
-	// drag of the range is in flight, or the mouse rests over a control under the paint.
+	const view = page.defaultView ?? window;
 	let pressed = false;
-	let dragged: Element | null = null;
+	let shift = false;
 	let overControl = false;
 	const sync = () => {
-		const through = pressed || !!dragged || overControl;
+		const through = pressed || shift || overControl;
 		if (root.hasAttribute(POINTER_THROUGH_ATTR) !== through)
 			root.toggleAttribute(POINTER_THROUGH_ATTR, through);
 	};
-	// A drop that takes the dragged paint away leaves no node to send `dragend` from, so the next
-	// pointer event finds the drag over.
-	const settle = () => {
-		if (dragged && !dragged.isConnected) dragged = null;
-	};
-
-	/** The element under the paint at a point. */
-	function beneath(x: number, y: number): Element | null {
-		root.toggleAttribute(POINTER_THROUGH_ATTR, true);
-		const under = elementAtPoint(page, x, y);
-		sync();
-		return under;
-	}
 
 	// The mouse events count too: WebKit sends no `pointerdown` for the first press after a drag.
 	const onPress = (e: MouseEvent) => {
-		settle();
-		if (isRangeDragRect(e.target)) return sync();
+		if (isRangeDragRect(e.target)) return;
 		pressed = true;
 		sync();
 	};
-	const onPointerDown = (e: PointerEvent) => {
-		if (!isRangeDragRect(e.target)) return onPress(e);
-		// A finger, and Shift extending the range, belong to the text under the paint.
-		if (!isTouchPointer(e) && !e.shiftKey) return;
-		const under = beneath(e.clientX, e.clientY);
-		if (!under || isRangeDragRect(under)) return;
-		e.stopPropagation();
-		pressed = true;
-		sync();
-		under.dispatchEvent(new PointerEvent('pointerdown', e));
-	};
-	// A control under the paint keeps its press, decided while the mouse rests, before any press.
 	const onPointerMove = (e: PointerEvent) => {
-		if (e.buttons !== 0) return;
-		settle();
-		const over = isRangeDragRect(e.target)
-			? pressIsControls(beneath(e.clientX, e.clientY))
-			: overControl && pressIsControls(e.target);
-		overControl = over;
+		shift = e.shiftKey;
+		if (e.buttons === 0) {
+			overControl = isRangeDragRect(e.target)
+				? pressIsControls(elementAtPoint(page, e.clientX, e.clientY))
+				: overControl && pressIsControls(e.target);
+		}
+		sync();
+	};
+	const onShift = (e: KeyboardEvent) => {
+		if (e.key !== 'Shift') return;
+		shift = e.type === 'keydown';
 		sync();
 	};
 	const onClick = (e: MouseEvent) => {
-		if (!isRangeDragRect(e.target) || e.detail > 1 || e.shiftKey) return;
-		root.toggleAttribute(POINTER_THROUGH_ATTR, true);
-		const place = deps.planCaretAt(e.clientX, e.clientY);
-		sync();
-		place?.();
+		if (!isRangeDragRect(e.target) || e.detail > 1) return;
+		deps.planCaretAt(e.clientX, e.clientY)?.();
 	};
 	const release = () => {
 		pressed = false;
 		sync();
 	};
-	// Not at `dragstart`: WebKit ends a drag whose source stops taking the pointer as it starts.
-	const onDrag = (e: DragEvent) => {
-		if (dragged || !isRangeDragRect(e.target)) return;
-		dragged = e.target;
+	const reset = () => {
+		pressed = shift = overControl = false;
 		sync();
 	};
-	const onDragEnd = () => {
-		dragged = null;
-		sync();
+	// The browser draws a drag of the paint as the pressed rect, a tint with no text, so it draws the
+	// block under the press instead, the range's tint on it.
+	const onDragStart = (e: DragEvent) => {
+		const block = isRangeDragRect(e.target) && e.target.closest('[data-block-path]');
+		if (!block || !e.dataTransfer) return;
+		const box = block.getBoundingClientRect();
+		const at = (v: number, size: number) => Math.min(Math.max(v, 0), size);
+		e.dataTransfer.setDragImage(
+			block,
+			at(e.clientX - box.left, box.width),
+			at(e.clientY - box.top, box.height)
+		);
 	};
 
-	root.addEventListener('pointerdown', onPointerDown, true);
-	root.addEventListener('mousedown', onPress, true);
-	root.addEventListener('pointermove', onPointerMove);
-	root.addEventListener('click', onClick, true);
-	root.addEventListener('drag', onDrag, true);
-	page.addEventListener('pointerup', release, true);
-	page.addEventListener('pointercancel', release, true);
-	page.addEventListener('mouseup', release, true);
-	page.addEventListener('dragend', onDragEnd, true);
+	const listeners: [EventTarget, string, (e: never) => void, boolean][] = [
+		[root, 'pointerdown', onPress, true],
+		[root, 'mousedown', onPress, true],
+		[root, 'pointermove', onPointerMove, false],
+		[root, 'click', onClick, true],
+		[root, 'dragstart', onDragStart, false],
+		[page, 'keydown', onShift, true],
+		[page, 'keyup', onShift, true],
+		[page, 'pointerup', release, true],
+		[page, 'pointercancel', release, true],
+		[page, 'mouseup', release, true],
+		[view, 'blur', reset, false]
+	];
+	for (const [target, type, listener, capture] of listeners)
+		target.addEventListener(type, listener as EventListener, capture);
 	return () => {
 		root.removeAttribute(POINTER_THROUGH_ATTR);
-		root.removeEventListener('pointerdown', onPointerDown, true);
-		root.removeEventListener('mousedown', onPress, true);
-		root.removeEventListener('pointermove', onPointerMove);
-		root.removeEventListener('click', onClick, true);
-		root.removeEventListener('drag', onDrag, true);
-		page.removeEventListener('pointerup', release, true);
-		page.removeEventListener('pointercancel', release, true);
-		page.removeEventListener('mouseup', release, true);
-		page.removeEventListener('dragend', onDragEnd, true);
+		for (const [target, type, listener, capture] of listeners)
+			target.removeEventListener(type, listener as EventListener, capture);
 	};
 }

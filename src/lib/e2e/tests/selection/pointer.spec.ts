@@ -55,7 +55,7 @@ test.describe('selection: pointer: edge cases', () => {
 		await editor.focusBlockEnd(0);
 		await editor.page.keyboard.press('Shift+ArrowDown');
 		await editor.waitForCrossBlock(true);
-		await editor.clickBlock(0);
+		await editor.clickBlockAtPath([0], 1);
 		await editor.waitForCrossBlock(false);
 	});
 

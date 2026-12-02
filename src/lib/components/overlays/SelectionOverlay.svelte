@@ -18,7 +18,8 @@
 	import { WHOLE_BLOCK_INPUT_ATTR } from '../../selection/whole-block-input';
 	import { gridCellOf } from '../../core/coordinate-spaces';
 	import { componentAt } from '../../block-lists/child-list';
-	import { RANGE_DRAG_ATTR, dragsAsRange } from '../../selection/range-drag';
+	import { RANGE_DRAG_ATTR } from '../../browser/point';
+	import { dragsAsRange } from '../../selection/range-drag';
 
 	let {
 		path,
@@ -159,7 +160,8 @@
 	}
 	/* A mouse or a pen presses the paint itself; a finger's touch screen leaves it to the text. */
 	@media (hover: hover) {
-		:global(.editor:not([data-pointer-through])) .selection-overlay[data-range-drag] {
+		:global(:root:not([data-pointer-through]) .editor:not([data-pointer-through]))
+			.selection-overlay[data-range-drag] {
 			pointer-events: auto;
 			cursor: default;
 		}

@@ -28,7 +28,7 @@ import { installDragListener } from '../../selection/drag-pointer';
 import { installMultiClickSelect } from '../../selection/multi-click';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
 import { claimsPointerGesture, PRESS_CONTROLS } from '../../selection/pointer-gesture';
-import { RANGE_DRAG_ATTR } from '../../selection/range-drag';
+import { RANGE_DRAG_ATTR } from '../../browser/point';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import { isBlockNode, nodeAt } from '../../tree-operations/node-primitives';
 import { pressesSelectedWidget } from '../../selection/widget-press';

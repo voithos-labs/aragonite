@@ -29,9 +29,12 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
   click and paste give (the core's mapping across the lines the cut joins upward)
 - drag a range into a textarea on the page: the textarea gets the range's Markdown, the editor
   keeps its bytes and its range
+  - Skipped on Firefox over BiDi and on macOS WebKit, where the drag is fired by hand and a fired
+    drop lands nothing in a textarea
 - drag a range from one editor into another on `/test/multi-editor`: it leaves the first and lands
   in the second
 - with the copy key held, drop a range in this editor: the range stays and a copy lands
+  - Skipped on Windows WebKit, which drops a held Ctrl or Alt from the drop
 
 ## Edge cases
 
@@ -53,5 +56,7 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 - the mouse over the range shows the arrow cursor
 - a click on a to-do's box inside the range: the box toggles, as it does outside a range
 - the block drag handle beside a range still reorders its block
+- the handle of a list item the range holds whole, pressed under the range's paint, reorders the
+  item
 - a finger's tap inside the range on a touch screen: the range ends and the caret lands there, as
   before

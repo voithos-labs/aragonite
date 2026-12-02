@@ -49,8 +49,8 @@ export const HARDCODED_CHORD_SITES: readonly HardcodedChordSite[] = [
 	},
 	{
 		file: 'selection/range-drag.ts',
-		keys: [],
-		note: 'A Shift press on a painted range goes to the text below, to extend it: no keystroke is consumed.'
+		keys: ['Shift'],
+		note: 'Shift held lets a press through the range’s paint to the text, to extend it: no keystroke is consumed.'
 	},
 	{
 		file: 'selection/held-selection.ts',

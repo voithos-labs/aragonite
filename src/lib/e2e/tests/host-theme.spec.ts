@@ -29,7 +29,8 @@ function colorOf(page: Page, selector: string): Promise<string> {
  * than an endpoint sliver whose rect can be empty at a boundary.
  */
 async function selectWholeDocument(page: Page): Promise<void> {
-	await page.locator('.editor [contenteditable="true"]').first().click();
+	// A held range's paint takes the click, which puts the caret where it lands, as the text would.
+	await page.locator('.editor [contenteditable="true"]').first().click({ force: true });
 	await page.keyboard.press('ControlOrMeta+a');
 	await page.keyboard.press('ControlOrMeta+a');
 	await expect(page.locator('.selection-overlay-middle').first()).toBeVisible();
@@ -159,7 +160,8 @@ const background = (page: Page, selector: string) =>
 		.evaluate((el: Element) => getComputedStyle(el).backgroundColor);
 
 async function openFindBar(page: Page): Promise<void> {
-	await page.locator('.editor [contenteditable="true"]').first().click();
+	// A held range's paint takes the click, which puts the caret where it lands, as the text would.
+	await page.locator('.editor [contenteditable="true"]').first().click({ force: true });
 	await page.keyboard.press('ControlOrMeta+f');
 	await expect(page.getByRole('textbox', { name: 'Find' })).toBeVisible();
 }
