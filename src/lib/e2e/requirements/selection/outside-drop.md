@@ -42,6 +42,10 @@ else already handled.
   it lands there as a paste, and nothing else in the first editor moves
   - Miss-analysis: every drag row ended at a `dragend` that bubbled to the page; none unmounted
     the dragged node, so the drag left noted after it was never ended
+- after a word dragged into a text field on the page, drop a word from another app into the editor:
+  it lands as a paste
+  - Miss-analysis: no row ended a drag with the browser's own drop, after which Chromium sends
+    `dragend` to the editor rather than to the rewritten node the drag started on
 - live mode, drag a double-clicked bold word: the drag carries its Markdown (`**bold**`) and the
   editor's own entry, as a copy writes them, so another editor lands it as written
 

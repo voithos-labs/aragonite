@@ -155,7 +155,8 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		if (write && e.dataTransfer) writeTransfer(e.dataTransfer, write);
 		const remove = dragged ? remover(dragged) : undefined;
 		noteEditorDrag({ root: deps.editorRoot, remove }, e);
-		// The node a drag started on hears its `dragend` even once unmounted mid-drag.
+		// A `dragend` comes to the node the drag started on, even one unmounted mid-drag, or, where
+		// a native drop rewrote that node, to the editor (Chromium).
 		e.target?.addEventListener('dragend', onDragEnd, { once: true });
 	};
 
@@ -207,6 +208,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		});
 	};
 	deps.editorRoot.addEventListener('dragstart', onDragStart);
+	deps.editorRoot.addEventListener('dragend', onDragEnd);
 	// WebKit drops only on an element whose `dragenter` was cancelled too.
 	deps.editorRoot.addEventListener('dragenter', onDragOver);
 	deps.editorRoot.addEventListener('dragover', onDragOver);
@@ -216,6 +218,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		// A reinstall mid-drag hands the new listeners no caret to clear, so it goes here.
 		hideCaret();
 		deps.editorRoot.removeEventListener('dragstart', onDragStart);
+		deps.editorRoot.removeEventListener('dragend', onDragEnd);
 		deps.editorRoot.removeEventListener('dragenter', onDragOver);
 		deps.editorRoot.removeEventListener('dragover', onDragOver);
 		deps.editorRoot.removeEventListener('dragleave', onDragLeave);

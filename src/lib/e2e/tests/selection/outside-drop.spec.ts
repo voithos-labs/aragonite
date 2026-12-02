@@ -518,6 +518,26 @@ test.describe('a drop from another editor on the page', () => {
 			.toEqual([' paragraphchip\n', 'Beta paragraphAlpha\n']);
 	});
 
+	test('a drop from an app after a word was dragged to a text field lands as its paste', async ({
+		page
+	}) => {
+		await gotoReady(page, '/test/multi-editor');
+		const alpha = await lineBox(page, 0, 'Alpha paragraph');
+		const from = { x: alpha.x + 12, y: alpha.y + alpha.height / 2 };
+		await multiClick(page, from, 2);
+		const field = (await page.getByTestId('outside-input').boundingBox())!;
+		await dragSelection(page, from, { x: field.x + 20, y: field.y + field.height / 2 });
+		const [first] = await paragraphs(page);
+		const rest = await lineBox(page, 0, 'paragraph');
+		await firedDropFromApp(page, WORD, {
+			x: rest.x + rest.width - 20,
+			y: rest.y + rest.height / 2
+		});
+		await expect
+			.poll(() => paragraphs(page))
+			.toEqual([first.replace('\n', 'chip\n'), 'Beta paragraph\n']);
+	});
+
 	test('with a copy key held the first editor keeps the word', async ({ page }) => {
 		skipUnlessSupported(page, 'modifierDrop');
 		await dragAlphaAcross(page, { copyWith: COPY_DRAG_MODIFIERS[0] });
