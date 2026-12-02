@@ -23,6 +23,7 @@ import { headless } from '#lib/testing.js';
 import { stubScrollport } from '../harness/stub-scrollport';
 import { takeDevWarns } from '../support/warn-gate';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 interface Placement {
 	path: number[];
@@ -101,6 +102,7 @@ function landingOver(source: string, over: Partial<CaretLandingDeps> = {}) {
 		getBlockElByPath: () => STAND_IN,
 		getBlockBoxByPath: () => STAND_IN,
 		getEditorRoot: () => null,
+		heldRangeInput: unmountedRangeInput,
 		scroll: null,
 		isReading: () => false,
 		...over
@@ -150,6 +152,7 @@ describe('landing a caret', () => {
 			getBlockElByPath: () => null,
 			getBlockBoxByPath: () => null,
 			getEditorRoot: () => null,
+			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => false
 		});
@@ -231,6 +234,7 @@ describe('bringing a landing into view', () => {
 			getBlockElByPath: () => STAND_IN,
 			getBlockBoxByPath: () => STAND_IN,
 			getEditorRoot: () => null,
+			heldRangeInput: unmountedRangeInput,
 			scroll: { ...scroll, port: () => port },
 			isReading: () => false
 		});
@@ -272,6 +276,7 @@ describe('the other entry points', () => {
 			getBlockElByPath: () => null,
 			getBlockBoxByPath: () => null,
 			getEditorRoot: () => null,
+			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => false
 		});
@@ -366,6 +371,7 @@ describe('a landing in reading mode', () => {
 			getBlockElByPath: () => el,
 			getBlockBoxByPath: () => el,
 			getEditorRoot: () => document.body,
+			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => true
 		});

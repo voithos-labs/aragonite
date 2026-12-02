@@ -62,6 +62,7 @@ import { bindActivationClick, createPressTracker } from '#lib/activation-click.j
 import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import { rangeHolder } from '#lib/selection/held-selection.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 interface HistoryStub {
 	requestUndo: () => void;
@@ -101,6 +102,7 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 	const stamps = createDocumentStamps();
 	return {
 		caretWriter: testCaretWriter,
+		heldRangeInput: unmountedRangeInput,
 		events: createEditorEvents(),
 		// Real, not a cast: BlockHost and its overlays call four members of the decorations
 		// service during mount, and one with no sources answers all of them honestly.

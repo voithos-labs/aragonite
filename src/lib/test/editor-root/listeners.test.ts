@@ -12,6 +12,8 @@ import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { createCaretWriter } from '#lib/browser/caret-writer.js';
 import { createPressTracker } from '#lib/activation-click.js';
 import { createCompositionTracker } from '#lib/browser/composition.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
+import { takeDevWarnsOf } from '../support/warn-gate';
 
 // Teardowns collect here so no test leaks a document-level listener into the next.
 const teardowns: (() => void)[] = [];
@@ -160,9 +162,11 @@ describe('editor-root listeners: selectionchange bridge', () => {
 			keyArrived: () => {},
 			selection: {
 				widget: widgetSelected ? { paragraphPath: [0], sourceStart: 0, preSelectOffset: 4 } : null,
-				widgetCaret: () => (widgetSelected ? { path: [0], offset: 4 } : null)
+				widgetCaret: () => (widgetSelected ? { path: [0], offset: 4 } : null),
+				ownsRange: false
 			},
-			isReading: () => false
+			isReading: () => false,
+			heldRangeInput: unmountedRangeInput
 		});
 		teardowns.push(teardown);
 		return { headerField, content, popover, outside, teardown, emits: () => emits };
@@ -308,8 +312,9 @@ describe('editor-root listeners: selectionchange bridge', () => {
 					isHostChrome: () => false,
 					announceIfMoved: () => emits++,
 					keyArrived: () => {},
-					selection: { widget: null, widgetCaret: () => null },
-					isReading: () => false
+					selection: { widget: null, widgetCaret: () => null, ownsRange: false },
+					isReading: () => false,
+					heldRangeInput: unmountedRangeInput
 				})
 			);
 			window.getSelection()!.collapse(surface.querySelector('sup')!.firstChild, 1);
@@ -375,8 +380,9 @@ describe('editor-root listeners: selectionchange bridge', () => {
 				isHostChrome: () => false,
 				announceIfMoved: () => {},
 				keyArrived: () => {},
-				selection: { widget: null, widgetCaret: () => null },
-				isReading: () => false
+				selection: { widget: null, widgetCaret: () => null, ownsRange: false },
+				isReading: () => false,
+				heldRangeInput: unmountedRangeInput
 			})
 		);
 		const two = root.lastElementChild!.firstChild!;
@@ -384,6 +390,32 @@ describe('editor-root listeners: selectionchange bridge', () => {
 		fire();
 		const sel = window.getSelection()!;
 		expect([sel.focusNode?.textContent, sel.focusOffset]).toEqual(['two', 0]);
+	});
+
+	// Miss-analysis: the G1.279 predicate had its own tests and nothing showed the selection
+	// bridge asks it, so removing the call left every suite green.
+	it('fails G1.279 when a held range leaves the caret outside the focused text', () => {
+		const root = document.createElement('div');
+		root.innerHTML = '<div contenteditable="true">alpha</div><div><hr></div>';
+		document.body.append(root);
+		const [text, rule] = Array.from(root.children) as HTMLElement[];
+		text.focus();
+		teardowns.push(
+			installSelectionChangeBridge({
+				caretWriter: testCaretWriter,
+				composition: { live: () => false },
+				root,
+				isHostChrome: () => false,
+				announceIfMoved: () => {},
+				keyArrived: () => {},
+				selection: { widget: null, widgetCaret: () => null, ownsRange: true },
+				isReading: () => false,
+				heldRangeInput: unmountedRangeInput
+			})
+		);
+		window.getSelection()!.collapse(rule, 0);
+		fire();
+		expect(takeDevWarnsOf('invariant:range-caret-in-focus')).toHaveLength(1);
 	});
 
 	it('teardown detaches both listeners', () => {

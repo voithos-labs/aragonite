@@ -104,7 +104,7 @@ export function createEditorRootKeydown(deps: EditorRootKeydownDeps): EditorRoot
 
 			if (handleSearchChords(event, root, chord, active)) return;
 			deps.takeContainerChord(event);
-			const ownsCaret = ownsWindowedOutCaret(root, active);
+			const ownsCaret = ownsWindowedOutCaret(root, active, deps);
 			// A block that took the key ran it; at chrome the editor's global chords answer.
 			const atChrome = !event.defaultPrevented && chromeHoldsFocus(root, active, deps);
 			if (!ownsCaret && !atChrome) return;

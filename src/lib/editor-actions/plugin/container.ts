@@ -259,6 +259,7 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 	const {
 		caretMemory,
 		caretWriter,
+		heldRangeInput,
 		selection,
 		scrollOwner,
 		commands,
@@ -473,7 +474,12 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 			takesKey: (press, openAfter) => inputProxy?.takesKey(press, openAfter) ?? false,
 			getPath: deps.getPath,
 			containerChords,
-			selectDocument: () => selectWholeDocument(selection, caretWriter, getDoc(), blockElLookup)
+			selectDocument: () =>
+				selectWholeDocument(selection, getDoc(), {
+					caretWriter,
+					getBlockElByPath: blockElLookup,
+					heldRangeInput
+				})
 		});
 	}
 

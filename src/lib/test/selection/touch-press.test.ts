@@ -12,6 +12,7 @@ import { parse } from '#lib/core/parser.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { blockContentElAt } from '#lib/caret/block-el-lookup.js';
 import { takeDevWarns } from '../support/warn-gate';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 const SOURCE = 'first\n\nsecond\n\nthird\n';
 const BOXES = [
@@ -64,6 +65,7 @@ describe('a press dragged into the next block', () => {
 				editorRoot,
 				scrollContainer: wideScrollport(),
 				selection,
+				heldRangeInput: unmountedRangeInput,
 				getBlockElByPath: () => null
 			},
 			{ path: [0], offset: 0 },
@@ -129,6 +131,7 @@ describe('a press on a block while a range spans blocks', () => {
 			getEditorRoot: () => editorRoot,
 			getEditorLifetime: () => lifetime,
 			getScrollHost: () => null,
+			heldRangeInput: unmountedRangeInput,
 			getBlockElByPath: (path: number[]) => blockContentElAt(editorRoot, path)
 		} as unknown as CrossBlockDispatchContext);
 		pointer.handlePointerDown(press('pointerdown', pointerType, init));

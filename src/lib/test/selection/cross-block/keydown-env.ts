@@ -52,11 +52,15 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 	const caretMemory = createCaretMemory();
 	const overrides = normalizeKeybindingOverrides(opts.keybindings);
 
-	// One element per path: the extend walk reads element identity, never geometry.
+	// One text surface per path: the extend walk reads element identity, never geometry.
 	const blockEls = new Map<string, HTMLElement>();
 	const getBlockElByPath = (path: number[]): HTMLElement | null => {
 		const key = JSON.stringify(path);
-		if (!blockEls.has(key)) blockEls.set(key, document.createElement('div'));
+		if (!blockEls.has(key)) {
+			const el = document.createElement('div');
+			el.setAttribute('contenteditable', 'true');
+			blockEls.set(key, el);
+		}
 		return blockEls.get(key)!;
 	};
 
@@ -103,6 +107,7 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 		caretWriter: testCaretWriter,
 		getDoc: () => harness.deps.doc,
 		getBlockElByPath,
+		getEditorRoot: () => null,
 		caretLanding,
 		caretMemory,
 		controller,

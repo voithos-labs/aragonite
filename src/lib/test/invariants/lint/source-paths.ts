@@ -80,6 +80,7 @@ export const SOURCE = {
 	// ── Selection and keys ──────────────────────────────────────────────────
 	sharedKeydown: 'src/lib/selection/shared-keydown.ts',
 	nativeBridge: 'src/lib/selection/native-bridge.ts',
+	caretRestore: 'src/lib/selection/caret-restore.ts',
 	rangeRemoval: 'src/lib/selection/cross-block/range-removal.ts',
 	gridRemoval: 'src/lib/selection/cross-block/grid-removal.ts',
 	crossBlockKeydown: 'src/lib/selection/cross-block/keydown.ts',
@@ -254,6 +255,7 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	// ── Selection and keys ──────────────────────────────────────────────────
 	sharedKeydown: 'export interface SharedKeydownContext',
 	nativeBridge: 'export function readNativeCaretInBlock',
+	caretRestore: 'export function createCaretRestore',
 	rangeRemoval: 'export async function removeThroughCore',
 	gridRemoval: 'export async function commitGridLineDelete',
 	crossBlockKeydown: 'export interface CrossBlockKeydown',

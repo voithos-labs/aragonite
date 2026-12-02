@@ -22,8 +22,8 @@
   pointer commits; the rule is symmetric for drags coming down onto it and up onto it.
 - A drag that starts on such a block (on the equation or beside it in its box) selects that block
   alone as soon as the pointer moves, painted as a whole unit; leaving the block grows the range
-  from it, and coming back takes it whole again. Focus rests on the editor root when the drag
-  ends, so copy yields the block's source and Backspace removes the block, leaving the document
+  from it, and coming back takes it whole again. Focus rests on the editor's hidden input when the
+  drag ends, so copy yields the block's source and Backspace removes the block, leaving the document
   the reload reads (no rule holding a bare line ending).
 
 ## User interactions

@@ -222,7 +222,7 @@ describe('applySelectionToDom: restore routing', () => {
 			{ anchor: { path: [0], offset: 0, cellCoordinate: true }, focus: { path: [0], offset: 3 } },
 			restoreTarget(s, (p) => {
 				requested.push(p);
-				return document.createElement('div');
+				return editableCell();
 			})
 		);
 
@@ -252,3 +252,10 @@ describe('applySelectionToDom: restore routing', () => {
 		expect(s.ownsRange).toBe(false);
 	});
 });
+
+/** A table cell's text surface, where a parked caret can sit. */
+function editableCell(): HTMLElement {
+	const el = document.createElement('div');
+	el.setAttribute('contenteditable', 'true');
+	return el;
+}

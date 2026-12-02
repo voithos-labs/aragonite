@@ -14,6 +14,7 @@ import { registerChromePluginsForTests } from './chrome-plugins';
 import { el, extendCtx, stateAt } from './extend-walk-env';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 const CLOSED = '<details>\n<summary>Sum</summary>\n\nHidden\n\n</details>\n';
 const OPEN_AROUND_CLOSED =
@@ -68,7 +69,13 @@ describe('select-all over a closed details', () => {
 	it('the second Ctrl+A still ends inside the hidden body, so a delete takes it', () => {
 		const doc = parse('Above\n\n' + CLOSED);
 		const s = createSelectionState({ getDoc: () => doc });
-		expect(selectWholeDocument(s, testCaretWriter, doc)).toBe(true);
+		expect(
+			selectWholeDocument(s, doc, {
+				caretWriter: testCaretWriter,
+				getBlockElByPath: () => null,
+				heldRangeInput: unmountedRangeInput
+			})
+		).toBe(true);
 		expect(s.focus).toEqual({ path: [1, 1], offset: 6 });
 	});
 });

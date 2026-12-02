@@ -95,6 +95,7 @@
 			selection: services.selection,
 			caretWriter: services.caretWriter,
 			getBlockElByPath: editorDoc.blockElLookup,
+			heldRangeInput: services.heldRangeInput,
 			caretBounds,
 			lifetimeSignal: editorDoc.lifetime
 		});
