@@ -2,9 +2,9 @@
 
 A drag inside a block that holds no character position (a rule, a rendered equation) selects
 that block whole: one cross-block range whose two endpoints are the same block. Focus rests on
-the editor root, where no editable area exists, so the root is the only way in left for the
-keystroke. Every destructive gesture must reach the range through it: typing, paste and cut,
-not only Backspace.
+the editor's one hidden input, outside every block, so keys and clipboard events reach the root's
+handlers and text that comes with no key reaches the range. Every destructive gesture must reach
+the range that way: typing, paste and cut, not only Backspace.
 
 ## Happy paths
 
@@ -14,6 +14,11 @@ not only Backspace.
   untouched.
 - Drag inside a rule, cut: the clipboard holds `---`, the rule leaves the document.
 - Drag inside a rendered equation, cut: the clipboard holds the `$$…$$` bytes and the block goes.
+- Drag inside a rule, then a letter with no key (a soft keyboard's `Q`): the hidden input holds
+  focus, the rule is replaced by `Q` in its slot, and one undo brings the rule back held whole.
+  The same letter over a rendered equation held whole replaces the equation.
+  - Miss-analysis: every row here typed a key, which the root takes; a soft keyboard's letter
+    comes with no key, and with focus on the root it went nowhere.
 
 ## User interactions
 

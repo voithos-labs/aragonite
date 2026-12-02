@@ -152,7 +152,7 @@ These checks run in three kinds of place:
 | G1.252 | A press that starts inside a block type's drawing reaches the editor's own handlers | A·N |
 | G1.262 | A call that writes answers busy while the editor asks a plugin for an answer | A·N |
 | G1.265 | A `spellcheck` option that isn't a boolean warns | A |
-| G1.279 | While the editor holds a range, the block text or hidden input that has focus holds the page's caret | AÂ·N |
+| G1.279 | While the editor holds a range, the block text or hidden input that has focus holds the page's caret | A·N |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
 ### The entries
