@@ -56,7 +56,7 @@ import {
 	selectWholeDocument
 } from '../keyboard-extend';
 import type { ArrowKey } from '../table-rect-extend';
-import { applySurfaceContentRange } from '../native-bridge';
+import { applySurfaceContentRange, type RangeCaretDeps } from '../native-bridge';
 import { rawSelectionIn, readNativeSelection } from '../../browser/selection-read';
 import type { RawRange } from '../../browser/offsets';
 import { selectInBlock } from '../place-caret';
@@ -234,7 +234,7 @@ async function runRangeKey(
 			return;
 		}
 		case 'selectAll':
-			selectWholeDocument(ctx.selection, ctx.caretWriter, doc, ctx.getBlockElByPath);
+			selectWholeDocument(ctx.selection, doc, rangeCaretDeps(ctx));
 			return;
 	}
 }
@@ -257,7 +257,7 @@ async function handleCrossBlockEntry(
 			if (inBlock) selectInBlock(selection, writer, () => applySurfaceContentRange(writer, el));
 			selection.incrementSelectAllCount();
 		});
-		if (!inBlock) selectWholeDocument(selection, writer, getDoc(), ctx.getBlockElByPath);
+		if (!inBlock) selectWholeDocument(selection, getDoc(), rangeCaretDeps(ctx));
 		return true;
 	}
 
@@ -284,6 +284,15 @@ function heldRangeIn(selection: SelectionState, el: HTMLElement): RawRange | nul
 }
 
 // ── Keydown Helpers ───────────────────────────────────────────────────────
+
+/** What parks the caret for the range a key leaves; the root takes focus where neither end has text. */
+function rangeCaretDeps(ctx: CrossBlockDispatchContext): RangeCaretDeps {
+	return {
+		caretWriter: ctx.caretWriter,
+		getBlockElByPath: ctx.getBlockElByPath,
+		withoutCaret: ctx.getEditorRoot
+	};
+}
 
 /** Tab over a selection inside one block, where neither the block nor one holding it binds the key
  *  to an indent: taken for nothing, as over a range. */

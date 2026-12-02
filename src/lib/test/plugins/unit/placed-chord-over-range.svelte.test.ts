@@ -18,7 +18,6 @@ import {
 import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import type { EditorSelection, SelectionPoint } from '#lib/selection/primitives.js';
 import {
-	blockHostAt,
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
@@ -93,9 +92,9 @@ async function select(editor: MountedEditor, selection: EditorSelection) {
 }
 
 /** Presses `key` where the selection's focus is, as a real key lands there. */
-async function pressAtFocus(editor: MountedEditor, key: KeyboardEventInit, held = false) {
+async function pressAtFocus(editor: MountedEditor, key: KeyboardEventInit) {
 	const focus = editor.instance.__test.getPathSelection()!.focus.path;
-	const el = held ? blockHostAt(editor, focus) : surfaceAt(editor, focus);
+	const el = surfaceAt(editor, focus);
 	const event = await pressKey(el, key);
 	await editor.settle();
 	return event;
@@ -148,7 +147,11 @@ describe('a per-block key over a selection across blocks', () => {
 		} as unknown as EditorSelection;
 		await select(editor, whole);
 
-		await pressAtFocus(editor, MOD_SHIFT_K, true);
+		// The divider holds no text, so the page's caret, and the key, are in the pin's text.
+		const event = await pressKey(document.activeElement as HTMLElement, MOD_SHIFT_K);
+		await editor.settle();
+		expect(document.activeElement).toBe(surfaceAt(editor, [1]));
+		expect(event.defaultPrevented).toBe(true);
 
 		expect(ran).toEqual([['pin', '@@ one\n']]);
 		expect(editor.source()).toBe('beta\n\n@! one\n\n---\n');

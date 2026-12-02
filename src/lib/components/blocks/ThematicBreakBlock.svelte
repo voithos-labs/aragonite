@@ -27,7 +27,8 @@
 		bytes,
 		commands,
 		readingFocus,
-		composition
+		composition,
+		getEditorRoot
 	} = wiring.deps;
 	// Tabindex-focusable independent of contenteditable, so keydown stays live in
 	// reading mode; the edit branches below gate on this instead.
@@ -106,7 +107,12 @@
 			takesKey: inputProxy.takesKey,
 			getPath: () => myPath,
 			containerChords: wiring.services.containerChords,
-			selectDocument: () => selectWholeDocument(selection, caretWriter, getDoc(), getBlockElByPath)
+			selectDocument: () =>
+				selectWholeDocument(selection, getDoc(), {
+					caretWriter,
+					getBlockElByPath,
+					withoutCaret: getEditorRoot
+				})
 		});
 	}
 </script>

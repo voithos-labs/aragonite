@@ -51,7 +51,13 @@ describe('table endpoints normalize at the selection-state choke point', () => {
 	it('selectWholeDocument on a table-first doc snaps the start to a cell coordinate', () => {
 		const doc = parse(TABLE_FIRST);
 		const s = makeState(doc);
-		expect(selectWholeDocument(s, testCaretWriter, doc)).toBe(true);
+		expect(
+			selectWholeDocument(s, doc, {
+				caretWriter: testCaretWriter,
+				getBlockElByPath: () => null,
+				withoutCaret: () => null
+			})
+		).toBe(true);
 		expect(s.start).toEqual({ path: [0], offset: 0, cellCoordinate: true });
 		const { newDoc } = deleteSelected(doc, s);
 		expect(gridForeigners(newDoc)).toEqual([]);
@@ -61,7 +67,13 @@ describe('table endpoints normalize at the selection-state choke point', () => {
 	it('selectWholeDocument on a table-last doc snaps the end to a cell coordinate', () => {
 		const doc = parse(TABLE_LAST);
 		const s = makeState(doc);
-		expect(selectWholeDocument(s, testCaretWriter, doc)).toBe(true);
+		expect(
+			selectWholeDocument(s, doc, {
+				caretWriter: testCaretWriter,
+				getBlockElByPath: () => null,
+				withoutCaret: () => null
+			})
+		).toBe(true);
 		expect(s.end).toEqual({ path: [1], offset: 3, cellCoordinate: true });
 		const { newDoc } = deleteSelected(doc, s);
 		expect(gridForeigners(newDoc)).toEqual([]);

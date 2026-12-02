@@ -12,7 +12,8 @@ import { checkPlacementEndsWidget } from '../invariants/placement-ends-widget';
 import { rawOffsetAt } from '../browser/offsets';
 import type { CaretWriter } from '../browser/caret-writer';
 import { readNativeSelection } from '../browser/selection-read';
-import { blockContentElAt } from '../caret/block-el-lookup';
+import { blockContentElAt, type BlockElLookup } from '../caret/block-el-lookup';
+import { BLOCK_TEXT_SELECTOR } from '../caret/block-content-selector';
 import { findBlockPathForElement, findCellPathForElement } from './path-lookup';
 
 // ── Read native → SelectionPoint ────────────────────────────────────────────
@@ -82,6 +83,35 @@ export function applySingleBlockRange(
 	focusOffset: number
 ): void {
 	writer.selectRawRange(blockEl, anchorOffset, focusOffset);
+}
+
+/** What parks the page's caret for a range the editor holds. */
+export interface RangeCaretDeps {
+	getBlockElByPath: BlockElLookup;
+	caretWriter: CaretWriter;
+	/** Takes focus where neither end of the range holds text, so keys still reach the editor. */
+	withoutCaret: () => HTMLElement | null;
+}
+
+/** Parks the page's caret for a held range in its focus end if that holds text, else its anchor end,
+ *  else nowhere: a phone's keyboard closes on a caret outside every editable. */
+export function parkRangeCaret(
+	selection: Pick<SelectionState, 'anchor' | 'focus'>,
+	caretAt: (point: SelectionPoint) => SelectionPoint,
+	deps: RangeCaretDeps
+): boolean {
+	for (const end of [selection.focus, selection.anchor]) {
+		const point = end && caretAt(end);
+		const el = point && deps.getBlockElByPath(point.path);
+		if (!point || !el?.matches(BLOCK_TEXT_SELECTOR)) continue;
+		applyCollapsedCaret(deps.caretWriter, el, point);
+		el.focus({ preventScroll: true });
+		return true;
+	}
+	deps.caretWriter.clear();
+	const host = deps.withoutCaret();
+	host?.focus({ preventScroll: true });
+	return host !== null;
 }
 
 /** Keeps focus in the editor when a focused block is windowed out, or it would fall to <body>.
@@ -164,8 +194,8 @@ export interface RestoreTarget {
 	getBlockElByPath: (path: number[]) => HTMLElement | null;
 	/** Where the caret goes for an endpoint: the leaf a caret can sit in, never a hidden one. */
 	caretAt: (point: SelectionPoint) => SelectionPoint;
-	/** Takes focus for a block held whole, which has no text for a caret, as a drag leaves it. */
-	getEditorRoot: () => HTMLElement | null;
+	/** Takes focus for a range neither of whose ends holds text, as a drag leaves it. */
+	withoutCaret: () => HTMLElement | null;
 	caretWriter: CaretWriter;
 	/** Puts a caret down through its block's own landing, which opens the source of a widget the
 	 *  offset falls inside; false where the block has none, leaving it to the caret write. */
@@ -205,10 +235,7 @@ function placeRestoredSelection(selection: EditorSelection, target: RestoreTarge
 	if (route === 'whole-block') {
 		const whole = { path: selection.anchor.path.slice(), wholeBlock: true as const };
 		selectionState.enterCrossBlock(whole, whole);
-		writer.clear();
-		const root = target.getEditorRoot();
-		root?.focus({ preventScroll: true });
-		return root !== null;
+		return parkRangeCaret(selectionState, target.caretAt, target);
 	}
 
 	// No cell translation here: a same-path pair inside a table routes to the overlay, so every
@@ -222,17 +249,8 @@ function placeRestoredSelection(selection: EditorSelection, target: RestoreTarge
 		return true;
 	}
 
-	// The overlay paints the range; a collapsed caret in the focus block (or its cell) gives paste
-	// and key events a target, since Chromium otherwise routes paste to <body>.
+	// The overlay paints the range; the parked caret gives paste and key events a target, since
+	// Chromium otherwise routes paste to <body>, and opens no source around it.
 	selectionState.enterCrossBlock(selection.anchor, selection.focus);
-	// The stored focus, which normalization may have turned into a cell index.
-	const focus = target.caretAt(selectionState.focus ?? selection.focus);
-	// That caret is an event target under the painted range, so no source opens around it.
-	if (
-		restoreCollapsedCaret(target, focus, (blockEl) => applyCollapsedCaret(writer, blockEl, focus))
-	) {
-		return true;
-	}
-	writer.clear();
-	return false;
+	return parkRangeCaret(selectionState, target.caretAt, target);
 }

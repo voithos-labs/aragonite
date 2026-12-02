@@ -354,7 +354,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 						selectionState: deps.selectionState,
 						getBlockElByPath: deps.getBlockElByPath,
 						caretAt,
-						getEditorRoot: deps.getEditorRoot,
+						withoutCaret: deps.getEditorRoot,
 						caretWriter: deps.caretWriter,
 						landCaret: (point) => {
 							const component = componentAt(deps.root, point.path);

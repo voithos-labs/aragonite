@@ -128,7 +128,7 @@ describe('installDragListener: where the drag puts the caret its dispatch caret'
 				caretWriter: testCaretWriter,
 				getBlockElByPath: (path) => {
 					requested.push(path);
-					return document.createElement('div');
+					return editableCell();
 				}
 			},
 			{ path: [0], offset: 0 },
@@ -172,4 +172,11 @@ document.removeEventListener = ((type: string, ...rest: unknown[]) => {
 
 function countDocListeners(): number {
 	return currentCount;
+}
+
+/** A table cell's text surface, where a parked caret can sit. */
+function editableCell(): HTMLElement {
+	const el = document.createElement('div');
+	el.setAttribute('contenteditable', 'true');
+	return el;
 }

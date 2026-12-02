@@ -24,7 +24,7 @@ export function restoreTarget(
 		selectionState,
 		getBlockElByPath,
 		caretAt: (point) => selectionState.cellLandingFor(point),
-		getEditorRoot: () => null,
+		withoutCaret: () => null,
 		landCaret: () => false
 	};
 }
@@ -35,7 +35,7 @@ export function restoreLandingOver(
 	{
 		mounted = true,
 		caretMemory = createCaretMemory() as CaretMemory,
-		getBlockElByPath = (): HTMLElement | null => (mounted ? document.createElement('div') : null)
+		getBlockElByPath = (): HTMLElement | null => (mounted ? textSurface() : null)
 	}: {
 		mounted?: boolean;
 		caretMemory?: CaretMemory;
@@ -71,4 +71,11 @@ export function restoreLandingOver(
 		isReading: () => false
 	});
 	return { landing, revealed, caretMemory };
+}
+
+/** A mounted block's text surface: an editable, where a restored caret can sit. */
+function textSurface(): HTMLElement {
+	const el = document.createElement('div');
+	el.setAttribute('contenteditable', 'true');
+	return el;
 }

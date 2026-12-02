@@ -68,7 +68,13 @@ describe('select-all over a closed details', () => {
 	it('the second Ctrl+A still ends inside the hidden body, so a delete takes it', () => {
 		const doc = parse('Above\n\n' + CLOSED);
 		const s = createSelectionState({ getDoc: () => doc });
-		expect(selectWholeDocument(s, testCaretWriter, doc)).toBe(true);
+		expect(
+			selectWholeDocument(s, doc, {
+				caretWriter: testCaretWriter,
+				getBlockElByPath: () => null,
+				withoutCaret: () => null
+			})
+		).toBe(true);
 		expect(s.focus).toEqual({ path: [1, 1], offset: 6 });
 	});
 });

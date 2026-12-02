@@ -427,15 +427,6 @@ const KNOWN: Record<string, Known> = {
 			d.gesture === 'Enter' &&
 			line.startsWith('over the range'),
 		example: { ...draw('tableHalves', 'fence', 'item', 'cell..middle', 'Enter'), lead: 0 }
-	},
-	'a gesture that reached nothing': {
-		cause: "jsdom aims the gesture at an element that isn't the range's (undetermined)",
-		matches: (d, r, line) =>
-			d.gesture === 'composition' &&
-			d.range === 'cell..middle' &&
-			r.over.source === r.built.source &&
-			/^over the range|dropped$/.test(line),
-		example: draw('tableHalves', 'rule', 'item', 'cell..middle', 'composition')
 	}
 };
 
@@ -511,12 +502,11 @@ const FIXED = DRAWS === 40 && SEED === 20261112;
 /** The fixed run's draws by what they met: a class here going to 0 or growing is a change to read. */
 const FIXED_TALLY = {
 	unplaced: 0,
-	'took the start block': 48,
+	'took the start block': 47,
 	"a lone block's emptied line": 4,
 	'a letter where two indented code blocks join': 1,
 	'a composition where two indented code blocks join': 1,
-	'Enter from a table in a container': 1,
-	'a gesture that reached nothing': 1
+	'Enter from a table in a container': 1
 };
 
 /** What each example leaves over the range. */
@@ -528,7 +518,6 @@ const LANDED: Record<string, string> = {
 		'intro\r\n\r\n    a\r\n    b\r\n\r\n汉\r\n\r\nlast\r\n',
 	'before a heading, live': 'intro\n\n汉\n\n# h\n| 2 |\n\nlast\n',
 	'Enter from a table in a container': '- \n- \n  ```\n  x\n  ```\n  | 2 |\n\nlast\n',
-	'a gesture that reached nothing': 'intro\n\n- | a |\n  | - |\n  | 1 |\n  ***\n  | 2 |\n\nlast\n',
 	'before an HTML block': 'intro\n\n<!-- a -->\n\n汉\n\n<div>\nx\n\nlast\n',
 	'before an HTML block in a quote': 'intro\n\n> text\n>\n> 汉\n>\n> <span class="x">\n\nlast\n',
 	'under a started title': "intro\n\n[a]: /u\n    'code\n\nжxt\nend'\n\nlast\n",
