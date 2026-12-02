@@ -425,14 +425,28 @@ function heldWholeProbes() {
 		probe('held-table-top-edge', HELD.table, tapBlock(1, '.table-block', 'top')),
 		probe('held-table-right-edge', HELD.table, tapBlock(1, '.table-block', 'right')),
 		probe('held-table-edge-press', HELD.table, pressBlock(1, '.table-block', 'top')),
-		probe('held-handle-down', HELD.divider, handleOnto(0, 'alpha', 'end', 1)),
-		probe('held-handle-down-backspace', HELD.divider, handleOnto(0, 'alpha', 'end', 1), [
-			'backspace'
-		]),
-		probe('held-handle-up', HELD.divider, handleOnto(2, 'omega', 'start', 1)),
-		probe('held-select-all', HELD.divider, selectAll),
+		probe('held-handle-down', HELD.divider, handleOnto('alpha', [['end', 1, 'down']])),
+		probe('held-handle-up', HELD.divider, handleOnto('omega', [['start', 1, 'up']])),
+		probe(
+			'held-handle-both',
+			HELD.divider,
+			handleOnto('alpha', [
+				['end', 1, 'down'],
+				['start', 1, 'down']
+			])
+		),
+		probe('held-handle-text-control', HELD.divider, handleOnto('alpha', [['end', 2, 'down']])),
+		probe('held-handle-math', HELD.math, handleOnto('alpha', [['end', 1, 'down']])),
+		probe('held-handle-table', HELD.table, handleOnto('alpha', [['end', 1, 'down']])),
+		probe('held-divider-double-tap', HELD.divider, doubleTapBlock(1)),
 		probe('held-select-all-last', { ...HELD.divider, source: 'alpha\n\n---\n' }, selectAll),
-		probe('held-select-all-only', { ...HELD.divider, source: '---\n' }, selectAll, ['letter'], null)
+		probe(
+			'held-select-all-first',
+			{ ...HELD.divider, source: '---\n\nomega\n' },
+			selectAll,
+			['letter'],
+			1
+		)
 	]);
 }
 
@@ -503,23 +517,35 @@ const swipeAcross = (index) => async (ctx, name) => {
 	return { at, ...(await reachReport(ctx, `${name}-reach`, drag)) };
 };
 
-// A long press on `word` in block `from`, then its `end` handle dragged onto block `onto`, a
-// few pixels inside the edge past the block's middle.
-const handleOnto = (from, word, end, onto) => async (ctx, name) => {
-	const pressed = await pressOn(ctx, word, `${name}-press`);
-	const handle = await handleOnScreen(ctx, 0, end);
-	if (!handle) return { pressed: pressed.after.editor, handle: null };
-	const target = await screenPoint(ctx, onto, null, null);
-	const box = target.page;
-	const y = (await screenMap(ctx, 0))(0, from < onto ? box.bottom - 4 : box.top + 4).y;
-	const drag = () =>
-		ctx.device.swipe(handle.x, handle.y, handle.x, handle.y + y - handle.pointY, 800);
-	return { handle, ...(await reachReport(ctx, `${name}-reach`, drag)) };
+const doubleTapBlock = (index) => async (ctx, name) => {
+	const at = await screenPoint(ctx, index);
+	const [x, y] = [at.x, at.y].map(Math.round);
+	const taps = () => ctx.device.adb('shell', `input tap ${x} ${y}; input tap ${x} ${y}`);
+	return { at, ...(await reachReport(ctx, `${name}-reach`, taps)) };
 };
 
-// Ctrl+A from a hardware keyboard: no Gboard key selects the whole document.
+// A long press on the paragraph reading `word`, then each `[end, onto, way]` in turn: that handle
+// dragged onto block `onto`, a few pixels short of the edge it travels `way` toward.
+const handleOnto = (word, drags) => async (ctx, name) => {
+	await pressOn(ctx, word, `${name}-press`);
+	let reached = null;
+	for (const [i, [end, onto, way]] of drags.entries()) {
+		const handle = await handleOnScreen(ctx, 0, end);
+		if (!handle) return { ...reached, missing: `${end} handle, drag ${i + 1}` };
+		const box = (await screenPoint(ctx, onto)).page;
+		const y = (await screenMap(ctx, 0))(0, way === 'down' ? box.bottom - 4 : box.top + 4).y;
+		const drag = () =>
+			ctx.device.swipe(handle.x, handle.y, handle.x, handle.y + y - handle.pointY, 800);
+		reached = { handle, ...(await reachReport(ctx, `${name}-reach-${i + 1}`, drag)) };
+	}
+	return reached;
+};
+
+// Ctrl+A twice from a hardware keyboard, the second taking the document: no Gboard key does it.
 const selectAll = async (ctx, name) =>
 	reachReport(ctx, `${name}-reach`, async () => {
+		ctx.device.adb('shell', 'input', 'keycombination', '113', '29');
+		await sleep(600);
 		ctx.device.adb('shell', 'input', 'keycombination', '113', '29');
 	});
 
