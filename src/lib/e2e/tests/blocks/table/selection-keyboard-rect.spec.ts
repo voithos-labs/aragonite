@@ -38,6 +38,18 @@ test.describe('table block: rectangular selection by keyboard', () => {
 		expect(sel!.focus.path).not.toEqual([1]);
 	});
 
+	test('a letter typed over the rectangle lands in its first cell and empties the rest', async ({
+		page
+	}) => {
+		await page.locator('.table-cell').nth(4).click();
+		await page.keyboard.press('Shift+ArrowDown');
+		await editor.waitForCrossBlock(true);
+		await page.keyboard.type('x');
+		await editor.bridge.waitForSourceEquals(
+			'before\n\n| A | B | C |\n| --- | --- | --- |\n| 1 | x | 3 |\n| 4 |  | 6 |\n| 7 | 8 | 9 |\n\nafter\n'
+		);
+	});
+
 	test('Shift+ArrowUp extends up one row per press, then exits upward', async ({ page }) => {
 		// cellIdx 10 = body row 2, col 1 ("8").
 		await page.locator('.table-cell').nth(10).click();

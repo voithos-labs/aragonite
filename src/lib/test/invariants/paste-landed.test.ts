@@ -22,10 +22,18 @@ import {
 } from '#lib/test/harness/clipboard-events.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { mountCase, pasteGesture } from '../range-laws/gestures';
+import { mountCase, pasteGesture, placeOwnedRange } from '../range-laws/gestures';
 
-/** Whether the paste's arm question is answered as built, or forced to the block's own write. */
-const arm = vi.hoisted(() => ({ forced: false }));
+/** Whether the paste's arm question is answered as built, or forced to the block's own write; and
+ *  whether a removal's own line keeps the blank line under its block, which its write takes. */
+const arm = vi.hoisted(() => ({ forced: false, blankKept: false }));
+
+vi.mock('#lib/range-edit/leaf-splice.js', async (original) => {
+	const actual = await original<typeof import('#lib/range-edit/leaf-splice.js')>();
+	const blankUnderTaken: typeof actual.blankUnderTaken = (doc, leaf, edit) =>
+		arm.blankKept ? edit : actual.blankUnderTaken(doc, leaf, edit);
+	return { ...actual, blankUnderTaken };
+});
 
 vi.mock('#lib/editor-actions/paste-coordinator.js', async (original) => {
 	const actual = await original<typeof import('#lib/editor-actions/paste-coordinator.js')>();
@@ -90,6 +98,7 @@ describe('in a running editor', () => {
 	});
 	afterEach(async () => {
 		arm.forced = false;
+		arm.blankKept = false;
 		await destroyMountedEditors();
 		takeDevWarns();
 	});
@@ -113,6 +122,25 @@ describe('in a running editor', () => {
 
 	// A callout's rebuild puts a blank line over a body a delete emptied.
 	it('a callout body', () => forcedOnlyWarns(':::note\n\n:::\n', [0, 1], 0));
+
+	// Miss-analysis: the check's rows were all pastes, so the removal's own-line write, which the
+	// guard also reads, could have dropped the check and no row would have seen it go.
+	it('a removal’s own line whose bytes the core answers otherwise', async () => {
+		for (const [blankKept, warns] of [
+			[true, ['invariant:paste-lands-core-answer']],
+			[false, []]
+		] as const) {
+			arm.blankKept = blankKept;
+			const editor = mountCase('a\nb\n\nnext\n', 'source');
+			await editor.settle();
+			const line = { path: [0], offset: 2 };
+			await placeOwnedRange(editor, { anchor: line, focus: { ...line, offset: 3 } });
+			await pressHardwareKey(document.activeElement as HTMLElement, { key: 'Backspace' });
+			await editor.settle();
+			expect(takeDevWarns().map((warn) => warn.tag)).toEqual(warns);
+			await destroyMountedEditors();
+		}
+	});
 	// A paste that makes the paragraph a table: the block's own write would put the caret past the
 	// cell's text, where the core's caret ends the pasted text.
 	it.each(['source', 'live'] as const)('a table the paste completes, %s', async (mode) => {

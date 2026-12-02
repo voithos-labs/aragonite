@@ -16,12 +16,13 @@
  * once per content version, and a read there would hand the key a serialization already made.
  */
 
-import { test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { EditorPage } from '../editor-page';
 import { gotoReady } from '../goto-ready';
 import { dragSelection } from '../selection-drag';
+import { skipUnlessSupported } from '../browser-engine';
 import { percentileMs } from '../tests/perf/latency-harness';
 import { generateFixture, generateTriggerDense } from '../../test/perf/fixtures/generate';
 
@@ -54,6 +55,8 @@ const ROWS = {
 	'drop-word': { label: 'a word dragged to its paragraph end', key: ['caret-paste-text'] },
 	'drop-across': { label: 'a word dragged to the next paragraph start', key: ['range-paste-line'] },
 	'cut-paste-word': { label: 'the same word cut, then pasted at its paragraph end, by keys' },
+	'finger-backspace-word': { label: "Backspace over a finger's word, mid-paragraph" },
+	'finger-cut-line': { label: "a cut of a finger's word, a paragraph's last line" },
 	'blocks-letter': { label: 'a letter typed at the end of the first block' },
 	'prose-letter': { label: 'a letter typed at the end of the first block, flat prose' },
 	'list-letter': { label: 'a letter typed in the first item of a giant bullet list' },
@@ -562,9 +565,10 @@ async function loadMiddle(
 	page: Page,
 	id: RowId,
 	source = smallBlocks(),
-	kinds: readonly string[] = PARAGRAPHS
+	kinds: readonly string[] = PARAGRAPHS,
+	needs: readonly string[] = BRIDGE
 ): Promise<{ editor: EditorPage; middle: number }> {
-	const editor = await load(page, id, source);
+	const editor = await load(page, id, source, undefined, needs);
 	const { middle, found } = await page.evaluate(() => {
 		const children = (window as any).__test.getDocument().children;
 		const middle = Math.floor(children.length / 2);
@@ -1016,6 +1020,93 @@ test.describe('perf a/b: a word dragged, 1 MB of small blocks', () => {
 
 	test('cut-paste-word', async ({ page }) => {
 		await cutPasteRow(page, 'cut-paste-word');
+	});
+});
+
+/* ---- A finger's range ---- */
+
+/** The bridge calls a finger's row makes: a build with no finger's range has no `ownsRange`. */
+const FINGER_BRIDGE = [...BRIDGE, 'pointAtRaw', 'ownsRange'];
+
+/** The small-blocks document with a second line under its middle paragraph, one word long. */
+function lastLineBlocks(): string {
+	const blocks = smallBlocks().split('\n\n');
+	blocks[Math.floor((blocks.length - 1) / 2)] += '\nlast';
+	return blocks.join('\n\n');
+}
+
+/** Two taps on raw offset `offset` of top-level block `block`: the word under them, held as the
+ *  editor's own range, as a long press leaves it. */
+async function fingerWord(editor: EditorPage, block: number, offset: number): Promise<void> {
+	const page = editor.page;
+	await bringIntoView(page, block, block + 1);
+	// A tap on a range already held answers it, so every sample starts from a caret.
+	await editor.focusBlockAtPath([block], 0);
+	const at = await pointOn(page, block, offset);
+	// The browser counts taps near each other as one run, so a tap far off starts a fresh one.
+	await page.touchscreen.tap(at.x + 400, at.y);
+	await page.touchscreen.tap(at.x, at.y);
+	await page.touchscreen.tap(at.x, at.y);
+	const owns = () => page.evaluate(() => (window as any).__test.ownsRange() as boolean);
+	await expect.poll(owns, { timeout: FIRST_DEADLINE_MS }).toBe(true);
+}
+
+/** Backspace over a finger's word: the middle paragraph's second word. */
+async function fingerBackspaceRow(page: Page, id: RowId): Promise<void> {
+	const { editor, middle } = await loadMiddle(page, id, smallBlocks(), PARAGRAPHS, FINGER_BRIDGE);
+	const texts = await textsOf(page, middle, middle);
+	const space = texts[0].indexOf(' ');
+	const end = texts[0].indexOf(' ', space + 1);
+	if (space < 0 || end < 0) throw new Error(`no second word in ${JSON.stringify(texts[0])}`);
+	await editRow(editor, id, {
+		place: () => fingerWord(editor, middle, space + 2),
+		key: 'backspace',
+		press: () => page.keyboard.press('Backspace'),
+		watch: { path: [middle], content: true },
+		check: () => textsWrong(page, middle, [texts[0].slice(0, space + 1) + texts[0].slice(end)]),
+		samples: LEAF_SAMPLES
+	});
+}
+
+/** A cut of a finger's word that is the middle paragraph's last line. */
+async function fingerCutLineRow(page: Page, id: RowId): Promise<void> {
+	const { editor, middle } = await loadMiddle(
+		page,
+		id,
+		lastLineBlocks(),
+		PARAGRAPHS,
+		FINGER_BRIDGE
+	);
+	const [own, next] = await textsOf(page, middle, middle + 1);
+	const first = own.slice(0, own.lastIndexOf('\n'));
+	await editRow(editor, id, {
+		place: () => fingerWord(editor, middle, first.length + 2),
+		key: 'x',
+		press: () => page.keyboard.press('ControlOrMeta+x'),
+		watch: { path: [middle], span: 2, content: true },
+		// The emptied line goes as the build answers it, an empty block included; the first line and
+		// the paragraph under stay.
+		check: async () => {
+			const texts = await textsOf(page, middle, middle + 2);
+			const kept = texts.map((text) => text.trimEnd()).filter((text) => text !== '');
+			return kept[0] === first && kept[1] === next
+				? null
+				: `${JSON.stringify(texts)}, wanted ${JSON.stringify([first, next])}`;
+		},
+		samples: LEAF_SAMPLES
+	});
+}
+
+test.describe("perf a/b: a finger's range, 1 MB of small blocks", () => {
+	test.use({ hasTouch: true });
+	test.beforeEach(({ page }) => skipUnlessSupported(page, 'touch'));
+
+	test('finger-backspace-word', async ({ page }) => {
+		await fingerBackspaceRow(page, 'finger-backspace-word');
+	});
+
+	test('finger-cut-line', async ({ page }) => {
+		await fingerCutLineRow(page, 'finger-cut-line');
 	});
 });
 

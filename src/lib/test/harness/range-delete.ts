@@ -38,8 +38,8 @@ export interface RangeDeleteOptions {
 export interface RangeDeleteResult {
 	newDoc: Document;
 	caret: (committed: DocumentView) => SelectionPoint | null;
-	/** What `removeThroughCore` reports beside its caret: the core's caret and the place it took. */
-	removed: Pick<Removed, 'wrote' | 'landed' | 'taken'>;
+	/** What `removeThroughCore` reports beside its caret: whether it wrote, and the core's caret. */
+	removed: Pick<Removed, 'wrote' | 'landed'>;
 }
 
 export function deleteRange(
@@ -67,10 +67,6 @@ export function deleteRange(
 	if (opened.children.length === 0) opened.children.push(emptyParagraph('', ''));
 	Object.assign(doc, { prefix: opened.prefix, children: opened.children, suffix: opened.suffix });
 	const at = offsetPastClosers(answer.caret.at, closers);
-	const removed = {
-		wrote: true,
-		landed: { ...answer.caret, at },
-		taken: answer.taken ?? null
-	};
+	const removed = { wrote: true, landed: { ...answer.caret, at } };
 	return { newDoc: doc, caret: (committed) => pointAtByte(measured(committed), at), removed };
 }

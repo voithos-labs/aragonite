@@ -139,7 +139,7 @@ These checks run in three kinds of place:
 | G1.212 | A range read as bytes spans every block its coverage holds whole | A·N·P |
 | G1.213 | Every paste route leaves the range-edit core's bytes and caret, by the commit its answer calls for | harness |
 | G1.214 | A block a keystroke wrote in place reads back with the blocks flush around it | A·N |
-| G1.218 | A paste leaves the range-edit core's answer, whichever commit took it | A·N |
+| G1.218 | A paste or a removal leaves the range-edit core's answer, whichever commit took it | A·N |
 | G1.219 | Bytes read off the kept record are compared with the tree before they leave it | A·N·P |
 | G1.220 | A fold of the chain rebuild spells the lines its list spelled before it | A·N |
 | G1.223 | _Retired_: a line break over a range runs where the core puts it, so no check says where it landed | none |
@@ -400,7 +400,7 @@ These checks run in three kinds of place:
 
 **G1.214 · A block written in place reads back with its run** (`settled-window-reads-back`). A keystroke that keeps its block's kind reports no window, yet its bytes can change a neighbour: a `"` that closes a title a definition above was waiting on. So where the written block stands flush against one, it is read with every block no blank line parts from it, and so is a list or quote it sits in. Skipped past 16 KB and in perf runs. `checkWrittenInPlaceReadsBack` · `fix-up/apply.ts`, `chain-rebuild.ts` · `settled-window-reads-back.test.ts`, `backing-out-opener-join.test.ts`.
 
-**G1.218 · A paste lands the core's answer** (`paste-lands-core-answer`). A paste's commit leaves the core's answer as the byte splice writes it, closing lines in, on both commits. It is read before the caret lands, which can set off a block's own write. A block's own write is taken only at the top level, where no container rebuilds around it, and only where its rule keeps the bytes and the block reads back unchanged. Off under the perf instruments. `checkPasteLanded` · `selection/cross-block/range-paste.ts :: landAnswer` · `invariants/paste-landed.test.ts`, `range-edit/paste-routes.test.ts`.
+**G1.218 · A core answer lands as answered** (`paste-lands-core-answer`). A paste, and a removal that names its block's own line, leave the core's answer as the splice writes it. A paste takes the block's write only at the top level, where the block reads back unchanged; a removal's own line always does, as only that write keeps it. Off under the perf instruments. `checkPasteLanded` · `selection/cross-block/range-paste.ts :: landAnswer`, `selection/cross-block/range-removal.ts :: commitRemoval` · `invariants/paste-landed.test.ts`.
 
 **G1.219 · Kept bytes leave through a vouch** (`kept-starts-current`). A write that named too few blocks leaves the record wrong, and nothing at the write can tell. So a range gesture's read and a draft's commit compare the blocks they reach with the tree and read again, a byte splice and a paste's leaf write refuse the write, and `doc.text`, what a host saves, reads the tree. Each mismatch forgets the record and fires `error`. `KeptStarts.vouch`, `saved` · `kept-bytes-vouch.test.ts`, `save-reads-tree.svelte.test.ts`; the readers are G4.353.
 

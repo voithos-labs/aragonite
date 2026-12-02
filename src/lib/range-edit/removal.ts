@@ -36,10 +36,19 @@ import {
 	type Doc
 } from './document';
 import { apartAt, deepestAt, openedApart, type Join } from './apart';
-import { markersOnly } from './markers';
+import { continuation, markersOnly } from './markers';
 import { numberedOn } from './list-numbers';
 import { heldAt, heldWhole, inOneText, removalRange } from './removal-range';
-import { byteAt, lineTextStart, spliced, writeLeaf, writeText, type Edit } from './leaf-splice';
+import {
+	blankUnderTaken,
+	byteAt,
+	lineTextStart,
+	spliced,
+	writeLeaf,
+	writeText,
+	type Edit,
+	type LeafEdit
+} from './leaf-splice';
 import { lineEnd, lineEndBefore, lineHead, lineRest, lineStart } from './lines';
 import { breaksOpener, cutOf, unwrappedContainer } from '../tree-operations/broken-openers';
 
@@ -57,6 +66,9 @@ export interface Removal extends Edit {
 	pastEnd?: true;
 	/** An unwrapped `:::` opening row left some of its title standing. */
 	titled?: true;
+	/** Set where the removal emptied its block's last line below text: the block's own write, the
+	 *  one that keeps that line the block's, standing for the blank line under it. */
+	ownLine?: LeafEdit;
 }
 
 export function removeRange(doc: Doc, start: number, end: number): Removal {
@@ -89,11 +101,15 @@ export function removeRange(doc: Doc, start: number, end: number): Removal {
 	return { ...removed, source: oneEmptyLine(doc, removed.source, line) };
 }
 
-/** `[from, to)` of one text block's bytes removed as that block's own write over it; a quote's line
- *  it leaves blank ends at its `>`, as the block's write stores it. */
+/** `[from, to)` of one text block's bytes removed as that block's own write stores them: a quote's
+ *  emptied line ends at its `>`, and an emptied last line takes the blank line under the block. */
 function inLeafRemoval(doc: Doc, leaf: LaidBlock, from: number, to: number): Removal {
-	const { source, caret } = writeText(doc, leaf, from, to, '');
+	const written = writeText(doc, leaf, from, to, '');
 	const start = byteAt(doc, leaf, from);
+	const ownLine = emptiesLastLine(written.leaf) ? { ownLine: written.leaf } : {};
+	const { source, caret } = ownLine.ownLine
+		? markedLine(doc, start, blankUnderTaken(doc, leaf, written))
+		: written;
 	const holder = containersHolding(doc, start).findLast((c) =>
 		['every-line', 'first-line'].includes(factsOf(doc, c).lines)
 	);
@@ -103,8 +119,35 @@ function inLeafRemoval(doc: Doc, leaf: LaidBlock, from: number, to: number): Rem
 	// after the range are a code line's text.
 	const emptied = start === lineTextStart(doc, leaf, from) && lineRest(source, caret) === '';
 	if (!space || !emptied || !holder || factsOf(doc, holder).lines !== 'every-line')
-		return { source, caret };
-	return { source: source.slice(0, caret - space) + source.slice(caret), caret: caret - space };
+		return { source, caret, ...ownLine };
+	return {
+		source: source.slice(0, caret - space) + source.slice(caret),
+		caret: caret - space,
+		...ownLine
+	};
+}
+
+/** `edit`'s emptied last line spelling its containers' markers whole, as their rebuild writes a
+ *  lazy line once it holds no text. */
+function markedLine(doc: Doc, start: number, edit: Edit): Edit {
+	const { source, caret } = edit;
+	const prefix = continuation(doc, start);
+	const head = caret - (source.lastIndexOf('\n', caret - 1) + 1);
+	if (head >= prefix.length) return edit;
+	return {
+		...edit,
+		source: source.slice(0, caret - head) + prefix + source.slice(caret),
+		caret: caret - head + prefix.length
+	};
+}
+
+/** Whether `write` leaves its caret alone on the block's last line, with text above it. */
+function emptiesLastLine(write: LeafEdit | undefined): write is LeafEdit {
+	if (!write) return false;
+	const { raw, caret } = write;
+	return (
+		raw[caret - 1] === '\n' && /^\r?\n$/.test(raw.slice(caret)) && !isBlankText(raw.slice(0, caret))
+	);
 }
 
 /** `[start, end)` replaced by one line of `text`, where the range lies inside a `:::` opening row
@@ -156,7 +199,11 @@ export function removeLeavingBlank(doc: Doc, start: number, end: number): Remova
 	// The blank line goes in above the start's line, so every byte the removal names moves past it.
 	const grown = kept.source.length - removed.source.length;
 	const moved = (at: number | undefined) => (at === undefined ? at : at + grown);
-	return grown === 0 ? kept : { ...kept, after: moved(removed.after), took: moved(removed.took) };
+	if (kept.source === removed.source) return removed;
+	// Bytes moved apart from the block above are no one write of the block's.
+	const { ownLine: _ownLine, ...named } = removed;
+	const apart = { ...named, source: kept.source, caret: kept.caret };
+	return grown === 0 ? apart : { ...apart, after: moved(removed.after), took: moved(removed.took) };
 }
 
 /** `out` with each ordered list the removal shortened numbered on, then a blank line at `at` where

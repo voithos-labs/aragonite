@@ -48,7 +48,8 @@ const ALLOWED: Record<string, string> = {
 		'law 3’s declared exceptions, which both law harnesses read from the same predicate',
 	'src/lib/schema/block-facts.ts': 'the block facts that exception reads (a read)',
 	'src/lib/range-edit/edit-range.ts':
-		'the core’s answer for a block removed whole, and whether a removal took a range’s start block (a read)',
+		'the core’s answer for a removal and for a block removed whole (a read)',
+	'src/lib/range-edit/removal.ts': 'whether a removal took a range’s start block (a read)',
 	'src/lib/range-edit/host.ts': 'the host that answer reads the document through',
 	'src/lib/selection/cross-block/range-removal.ts': 'the core’s name for each block gesture',
 	'src/lib/editor-actions/commit/byte-splice.ts':
