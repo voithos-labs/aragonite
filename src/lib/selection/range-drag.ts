@@ -107,7 +107,7 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 		sync();
 	};
 	const onClick = (e: MouseEvent) => {
-		if (!isRangeDragRect(e.target) || e.detail > 1) return;
+		if (!isRangeDragRect(e.target)) return;
 		deps.planCaretAt(e.clientX, e.clientY)?.();
 	};
 	const release = () => {
