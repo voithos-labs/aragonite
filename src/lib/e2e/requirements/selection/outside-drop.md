@@ -65,6 +65,10 @@ else already handled.
 
 - drag a word, scroll until its block unmounts, let go above the editor, then drop a word from
   another app at a line: the word dropped lands, and the dragged word stays where it was
+- on a page that cancels every `dragstart`, start dragging a word in one editor, then drop a word
+  from another app into either editor: it lands as a paste, and neither editor loses or moves a word
+  - Miss-analysis: the editor notes a drag at its own `dragstart` listener, and no row let a page
+    listener after it cancel the drag
 - drop a picture whose address is a `data:` URL: nothing lands and no undo step is added
 - with no image import installed, drop an image file: the editor leaves the drop to the browser and
   writes nothing

@@ -47,14 +47,18 @@ export interface EditorDrag {
 	remove?(): Promise<unknown>;
 }
 
-let editorDrag: EditorDrag | null = null;
+let editorDrag: { drag: EditorDrag; start: Event } | null = null;
 
-/** Notes the editor drag now in flight; null once it ended. */
-export function noteEditorDrag(drag: EditorDrag | null): void {
-	editorDrag = drag;
+/** Notes `drag`, begun by the `dragstart` event `start`, as the editor drag in flight; null once
+ *  it ended. */
+export function noteEditorDrag(drag: EditorDrag | null, start?: Event): void {
+	editorDrag = drag && start ? { drag, start } : null;
 }
 
-export const editorDragInFlight = (): EditorDrag | null => editorDrag;
+/** The editor drag in flight; none where the page cancelled its start, so no drag followed. */
+export function editorDragInFlight(): EditorDrag | null {
+	return editorDrag && !editorDrag.start.defaultPrevented ? editorDrag.drag : null;
+}
 
 /** A paste event's clipboard, read whole before the handler first waits; `plain` where the
  *  paste's own chord asked for plain text. */

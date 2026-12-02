@@ -451,6 +451,29 @@ test.describe('a drop from another editor on the page', () => {
 		await expect.poll(() => paragraphs(page)).toEqual(['Alpha paragraph\n', 'Beta paragraph\n']);
 	});
 
+	for (const into of [0, 1]) {
+		test(`a drag the page cancels at its start moves nothing at a later drop into editor ${into}`, async ({
+			page
+		}) => {
+			await gotoReady(page, '/test/multi-editor');
+			const alpha = await lineBox(page, 0, 'Alpha paragraph');
+			const from = { x: alpha.x + 12, y: alpha.y + alpha.height / 2 };
+			await multiClick(page, from, 2);
+			// A host that turns dragging off: the editor hears the drag start, and no drag follows.
+			await page.evaluate(({ x, y }) => {
+				document.addEventListener('dragstart', (e) => e.preventDefault());
+				const init = { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() };
+				document.elementFromPoint(x, y)!.dispatchEvent(new DragEvent('dragstart', init));
+			}, from);
+			const line = await lineBox(page, into, 'paragraph');
+			const end = { x: line.x + line.width - 20, y: line.y + line.height / 2 };
+			await firedDropFromApp(page, WORD, end);
+			const landed = ['Alpha paragraph\n', 'Beta paragraph\n'];
+			landed[into] = landed[into].replace('\n', 'chip\n');
+			await expect.poll(() => paragraphs(page)).toEqual(landed);
+		});
+	}
+
 	test('a drop from an app into the first editor afterwards lands as its paste', async ({
 		page
 	}) => {
