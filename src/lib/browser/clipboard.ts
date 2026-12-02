@@ -69,18 +69,25 @@ export function readPasteEvent(e: ClipboardEvent, plain = false): ClipboardRead 
 /** A drop's data as a paste reads it. The editor's own entry comes from its own type alone, since
  *  dropped text that matches the last copy is not that copy. */
 export function readDropEvent(e: DragEvent): ClipboardRead {
-	const types = typesOf(e.dataTransfer);
+	const data = e.dataTransfer;
+	const types = typesOf(data);
 	const text = normalizeLineEndings(types['text/plain'] ?? '');
 	// A picture dragged off a page carries its address as text, and a `data:` one is no text to show.
 	const shown = /^data:image\//i.test(text.trim()) ? '' : text;
-	return clipOf(shown, false, types[OWN_CLIPBOARD_TYPE], types);
+	return clipOf(shown, false, types[OWN_CLIPBOARD_TYPE], types, Array.from(data?.files ?? []));
 }
 
-/** Whether a drag carries text the editor takes as a paste: text or the editor's own entry, and
- *  no file, which stays the host's. */
-export function carriesText(types: readonly string[]): boolean {
-	if (types.includes('Files')) return false;
-	return ['text/plain', 'text/html', OWN_CLIPBOARD_TYPE].some((type) => types.includes(type));
+/** Whether a drag carries what the editor takes as a paste: text or the editor's own entry, or,
+ *  where the host imports images, an image file. Any other file stays the host's. */
+export function dropCarries(data: DataTransfer | null, importsImages: boolean): boolean {
+	const types = data?.types ?? [];
+	if (!types.includes('Files')) {
+		return ['text/plain', 'text/html', OWN_CLIPBOARD_TYPE].some((type) => types.includes(type));
+	}
+	const items = Array.from(data?.items ?? []);
+	return (
+		importsImages && items.some((item) => item.kind === 'file' && item.type.startsWith('image/'))
+	);
 }
 
 /** A menu's read, the text alone; null when refused. It waits for a menu that just closed to

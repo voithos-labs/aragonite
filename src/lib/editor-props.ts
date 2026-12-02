@@ -39,9 +39,9 @@ export interface EditorOptions {
 	resolveLinkUrl?: ResolveLinkUrl;
 	imageLoadPolicy?: ImageLoadPolicy;
 	onLinkActivate?: (url: string, event: MouseEvent) => void;
-	/** Import hook for image-bearing pastes. Each image file is offered in order and the
-	 *  markdown returned is inserted at the caret; `null` skips it. Installing it takes the
-	 *  whole paste: the clipboard's `text/plain` is not pasted. */
+	/** Import hook for image-bearing pastes and dropped image files. Each image is offered in
+	 *  order and the markdown returned is inserted at the caret (a drop's, for a drop); `null`
+	 *  skips it. Installing it takes the whole paste: the clipboard's `text/plain` is not pasted. */
 	onPasteImage?: PasteImageHook;
 	/** Execution hook for code blocks. The editor runs nothing itself: installing this is what
 	 *  puts the run button in a code block's side gutter, and the host owns the runtime, the

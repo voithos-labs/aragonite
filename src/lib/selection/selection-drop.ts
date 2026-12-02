@@ -8,7 +8,7 @@
 import { tick } from 'svelte';
 import { emitClipboardError, type EditorEvents } from '../editor-events';
 import {
-	carriesText,
+	dropCarries,
 	editorDragInFlight,
 	noteEditorDrag,
 	readDropEvent,
@@ -48,7 +48,8 @@ export interface SelectionDropDeps {
 	/** The paste entry, which lands a drop from outside once its caret is placed. */
 	pasteEntry: {
 		takesDropAt(target: EventTarget | null, root: HTMLElement): boolean;
-		paste(clip: ClipboardRead): Promise<boolean>;
+		importsImages(): boolean;
+		dropAt(clip: ClipboardRead): Promise<boolean>;
 	};
 }
 
@@ -109,8 +110,8 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		// A drag that started in this editor and is not its selection (a plugin's own handle) stays
 		// the browser's; another editor's lands here as a paste.
 		if (source || editorDragInFlight()?.root === deps.editorRoot || deps.isReadOnly()) return false;
-		const types = e.dataTransfer?.types ?? [];
-		return carriesText(types) && deps.pasteEntry.takesDropAt(e.target, deps.editorRoot);
+		const carries = dropCarries(e.dataTransfer, deps.pasteEntry.importsImages());
+		return carries && deps.pasteEntry.takesDropAt(e.target, deps.editorRoot);
 	}
 
 	/** The drop caret for a drag from outside, at the caret a click there places; a point that
@@ -136,7 +137,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		place();
 		// A block that shows its source on arrival takes focus a tick after the caret lands.
 		void tick()
-			.then(() => deps.pasteEntry.paste(clip))
+			.then(() => deps.pasteEntry.dropAt(clip))
 			.then((landed) => landed && moved?.())
 			.catch((error) => emitClipboardError(deps.events, { error }));
 	}

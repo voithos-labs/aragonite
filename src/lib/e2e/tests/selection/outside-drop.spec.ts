@@ -5,6 +5,7 @@ import { PluginsPage } from '../plugins/helpers';
 import { pastLineEnd } from './multi-click-helpers';
 import { pointAtRaw, textRunCenter, textRunEnd, textRunStart } from '../../text-runs';
 import { dropCaretOverDrag, dropFromOutside, firedDropFromOutside } from '../../outside-drag';
+import { getCalls, gotoWithHook, setResponses } from '../clipboard/image-paste-harness';
 import { isFirefox, isWebKit, skipUnlessSupported } from '../../browser-engine';
 import { dragSelection, type DragOptions } from '../../selection-drag';
 import { gotoReady } from '../../goto-ready';
@@ -163,7 +164,9 @@ test.describe('a drop from outside the editor', () => {
 		expect(await editor.bridge.getUndoDepth()).toBe(depth);
 	});
 
-	test('a drag carrying a file is left to the browser', async ({ page }) => {
+	test('without the host’s image import, a dropped image is left to the browser', async ({
+		page
+	}) => {
 		const to = await pastLineEnd(page, 'bravo');
 		const prevented = await page.evaluate((to) => {
 			const data = new DataTransfer();
@@ -265,6 +268,47 @@ test.describe('a selection dragged out of the editor', () => {
 		const dragged = await page.evaluate(() => (window as any).__dragged);
 		// In live mode the browser's own text would drop the bold's markers.
 		expect(dragged).toEqual({ text: '**bold**', own: true });
+	});
+});
+
+test.describe('an image file dropped from outside', () => {
+	const PNG = { name: 'shot.png', type: 'image/png' };
+	const PICTURE = '![pic](asset://pic.png)';
+	let editor: EditorPage;
+
+	test.beforeEach(async ({ page }) => {
+		editor = await gotoWithHook(page);
+		await editor.loadContent(DOC);
+		await setResponses(page, [{ markdown: PICTURE }]);
+	});
+
+	test('goes to the host’s import and lands its Markdown at the drop point', async ({ page }) => {
+		const depth = await editor.bridge.getUndoDepth();
+		await firedDropFromOutside(page, {}, await pastLineEnd(page, 'bravo'), [PNG]);
+		await expect
+			.poll(() => editor.bridge.getSource())
+			.toBe(DOC.replace('bravo', `bravo${PICTURE}`));
+		expect((await getCalls(page)).map((call) => call.mimeType)).toEqual(['image/png']);
+		expect(await editor.bridge.getUndoDepth()).toBe(depth + 1);
+		await editor.undo();
+		await expect.poll(() => editor.bridge.getSource()).toBe(DOC);
+	});
+
+	test('an image beside text lands the image alone, as its paste does', async ({ page }) => {
+		const to = await pastLineEnd(page, 'bravo');
+		await firedDropFromOutside(page, { 'text/plain': 'caption' }, to, [PNG]);
+		await expect
+			.poll(() => editor.bridge.getSource())
+			.toBe(DOC.replace('bravo', `bravo${PICTURE}`));
+	});
+
+	test('a file that is no image is left to the browser', async ({ page }) => {
+		const to = await pastLineEnd(page, 'bravo');
+		const note = { name: 'note.txt', type: 'text/plain' };
+		await firedDropFromOutside(page, { 'text/plain': 'chip' }, to, [note]);
+		await editor.waitForRenderFlush();
+		expect(await editor.bridge.getSource()).toBe(DOC);
+		expect(await getCalls(page)).toEqual([]);
 	});
 });
 

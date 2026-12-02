@@ -7,8 +7,9 @@ space nobody typed, paragraphs run together, a link loses its URL, a drop on a t
 lines into the cell. The editor takes the drop (`selection/selection-drop.ts`), places the caret
 as a click there does, then pastes, so one gesture gives one result on every engine.
 
-A drag that carries a file is left to the browser and the host, and so is a drop something else
-already handled.
+A dropped image file goes to the host's image import (`onPasteImage`) where one is installed, as a
+pasted one does. Any other file is left to the browser and the host, and so is a drop something
+else already handled.
 
 ## Happy paths
 
@@ -26,6 +27,10 @@ already handled.
 - drop two lines on a table cell: they land as paragraphs after the table, the cell untouched
 - drop a word on the editor's top padding above a code block: it lands as a paragraph in the gap
 - with a registered paste rewrite, drop text it rewrites: the rewrite runs, as on a paste
+- with the host's image import installed, drop an image file: the import is called once and its
+  Markdown lands at the drop point, one undo step
+- with the import installed, drop an image file beside text: the image lands alone, as the same
+  clipboard pasted lands
 - drag a double-clicked word from one editor into another on the page: it leaves the first and
   lands in the second, focus stays in the second, Ctrl+Z there takes the landing back, and Ctrl+Z
   in the first puts the word back
@@ -52,6 +57,9 @@ already handled.
 ## Error cases
 
 - drop a picture whose address is a `data:` URL: nothing lands and no undo step is added
-- drop a drag that carries a file: the editor leaves the drop to the browser and writes nothing
+- with no image import installed, drop an image file: the editor leaves the drop to the browser and
+  writes nothing
+- with the import installed, drop a file that is no image: the editor leaves it alone and calls
+  nothing
 - drop on a page whose own listener already handled the drop: the editor writes nothing
 - drop in reading mode: nothing lands

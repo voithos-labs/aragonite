@@ -70,18 +70,27 @@ async function addChip(page: Page, data: Record<string, string>): Promise<Point>
 	);
 }
 
-/** The chip's drag fired by hand where the browser fires it: `drop` only where the last
- *  `dragover` was accepted. No press moves focus, as with a drag from another app. */
+/** A file a fired drag carries, made in the page with a few bytes. */
+export interface DroppedFile {
+	name: string;
+	type: string;
+}
+
+/** The chip's drag fired where the browser fires it (`drop` only after an accepted `dragover`);
+ *  no press moves focus, as in a drag from another app or the desktop, where `files` come from. */
 export async function firedDropFromOutside(
 	page: Page,
 	data: Record<string, string>,
-	to: Point
+	to: Point,
+	files: DroppedFile[] = []
 ): Promise<void> {
 	await addChip(page, data);
 	await page.evaluate(
-		({ id, data, to }) => {
+		({ id, data, to, files }) => {
 			const chip = document.getElementById(id)!;
 			const dataTransfer = new DataTransfer();
+			for (const { name, type } of files)
+				dataTransfer.items.add(new File([new Uint8Array([137, 80, 78, 71])], name, { type }));
 			for (const [type, value] of Object.entries(data)) dataTransfer.setData(type, value);
 			const init = { bubbles: true, cancelable: true, composed: true, dataTransfer };
 			const at = { ...init, clientX: to.x, clientY: to.y };
@@ -92,7 +101,7 @@ export async function firedDropFromOutside(
 			if (over && accepted) over.dispatchEvent(new DragEvent('drop', at));
 			chip.dispatchEvent(new DragEvent('dragend', init));
 		},
-		{ id: CHIP, data, to }
+		{ id: CHIP, data, to, files }
 	);
 	await page.evaluate((id) => document.getElementById(id)?.remove(), CHIP);
 }

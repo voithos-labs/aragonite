@@ -266,7 +266,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | `resolveLinkUrl` | Rewrite a raw link destination at render time |
 | `imageLoadPolicy` | `'auto'` (load images) or `'placeholder'` (defer loading) |
 | `onLinkActivate` | Handle an activated link (the click `linkClick` picks, or any click in reading mode) instead of the default `window.open` |
-| `onPasteImage` | Import hook for a paste that carries image files: you store them, and return the Markdown that stands in (see [Image paste](#image-paste)) |
+| `onPasteImage` | Import hook for a paste or a drop that carries image files: you store them, and return the Markdown that stands in (see [Image paste](#image-paste)) |
 | `onRunCode` | Execution hook for code blocks: installing it adds a run button to each code block (see [Running a code block](#running-a-code-block)) |
 | `codeMenuItems` | Overflow-menu hook for code blocks, asked for its items each time a block's menu opens (see [Running a code block](#running-a-code-block)) |
 | `header` | Your own UI above the first block, rendered inside the editor's scroll container (see [The header slot](#the-header-slot)) |
@@ -680,7 +680,7 @@ Four props deal with URLs: `resolveImageUrl` and `resolveLinkUrl` rewrite a raw 
 
 ### Image paste
 
-`onPasteImage` is the import hook for a paste carrying image files. The editor hands you each image, you store it however your app stores assets, and you return the Markdown that stands in for it: a wiki-style embed, a URL, whatever your `resolveImageUrl` understands. Return `null` to skip that image.
+`onPasteImage` is the import hook for a paste carrying image files, and for image files dropped on the editor, which land where the drop puts the caret. The editor hands you each image, you store it however your app stores assets, and you return the Markdown that stands in for it: a wiki-style embed, a URL, whatever your `resolveImageUrl` understands. Return `null` to skip that image.
 
 ```svelte
 <Editor
@@ -693,7 +693,7 @@ Four props deal with URLs: `resolveImageUrl` and `resolveLinkUrl` rewrite a raw 
 />
 ```
 
-**Installing the hook takes the whole paste.** The clipboard's `text/plain` isn't pasted alongside, and with no hook installed an image-bearing paste behaves like it would in an editor with no image support at all.
+**Installing the hook takes the whole paste.** The clipboard's `text/plain` isn't pasted alongside, and with no hook installed an image-bearing paste behaves like it would in an editor with no image support at all. The same goes for a drop: with no hook, or with no image among the files, the editor leaves the drop to the page, so a dropzone of yours around the editor still gets it.
 
 - **Once per image, in clipboard order, one insertion.** The images are offered one after another and what they return is inserted as a single edit, so one paste is one undo entry and a single Ctrl+Z takes the whole thing back.
 - **Failure is skip-and-continue.** A hook that rejects on one image surfaces on the `error` channel with `origin: 'clipboard'`, and the remaining images still land. A hook that answers `null` for every image still consumes the paste; there's no `text/plain` waiting behind it.

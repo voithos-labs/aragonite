@@ -72,6 +72,11 @@ export interface RootPaste {
 	/** A paste aimed now, for a caller that waits on something first (a menu's clipboard read);
 	 *  null with nowhere to aim. */
 	aim(): AimedPaste | null;
+	/** Lands a drop's data at the caret a click at the drop point placed, its images through the
+	 *  host's import as a paste's; true once it was taken. */
+	dropAt(clip: ClipboardRead): Promise<boolean>;
+	/** Whether the host imports pasted and dropped images (`onPasteImage`). */
+	importsImages(): boolean;
 	/** Whether a drop on `target` is the editor's to land as a paste, as a paste event there is. */
 	takesDropAt(target: EventTarget | null, root: HTMLElement): boolean;
 }
@@ -271,17 +276,18 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 
 	/** Images go to the host's import first, and its Markdown lands as the host's own insert, which
 	 *  no paste rewrite reads, where the paste was aimed. */
-	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<void> {
+	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<boolean> {
 		const images = imageArm.filesOf(clip.files);
-		if (images.length === 0) return void (await aimed(clip));
+		if (images.length === 0) return aimed(clip);
 		// A snippet's last line ending ends it, as insertMarkdown reads one.
 		const answered = scriptedClip(trimTrailingLineEnding(await imageArm.run(images)), false);
 		const landed = await aimed(answered);
-		if (landed || !answered.text) return;
+		if (landed || !answered.text) return landed;
 		// The asset is imported and nothing shows it, which only the host can clean up.
 		emitClipboardError(deps.events, {
 			error: new Error('an imported image had nowhere to land; nothing inserted')
 		});
+		return false;
 	}
 
 	return {
@@ -313,6 +319,12 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			const holder = holderAt(document.activeElement);
 			return holder && aimAt(holder, false);
 		},
+		dropAt(clip) {
+			const holder = holderAt(document.activeElement);
+			const aimed = holder && aimAt(holder, true);
+			return aimed ? pasteRead(aimed, clip) : Promise.resolve(false);
+		},
+		importsImages: () => !!deps.onPasteImage(),
 		takesDropAt(target, root) {
 			if (!(target instanceof Element) || leftAlone(target, root)) return false;
 			const host = target.closest(EDITING_HOST);

@@ -64,7 +64,7 @@ const READ_SITE_ROUTES: Record<string, { handoff: string; why: string }> = {
 		why: 'a menu’s Paste reads the system clipboard and hands the read to the paste entry it aimed at its press'
 	},
 	'src/lib/selection/selection-drop.ts': {
-		handoff: 'pasteEntry.paste(clip)',
+		handoff: 'pasteEntry.dropAt(clip)',
 		why: 'a drop from outside the editor reads its data once, puts the caret where a click there puts it, and hands the read to the paste entry'
 	},
 	'src/lib/components/blocks/table/TableCellBlock.svelte': {
