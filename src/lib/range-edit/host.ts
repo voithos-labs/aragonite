@@ -8,12 +8,7 @@ import type { DocumentView, NodeView } from '../core/node-views';
 import { getContentRange } from '../core/inline';
 import { serialize } from '../core/serializer';
 import { cutOutsideWhole } from '../core/inline/live-edit/live-split';
-import {
-	documentLineEnding,
-	isBlankText,
-	ownTrailingLineEnding,
-	trimTrailingLineEnding
-} from '../core/lines';
+import { documentLineEnding, ownTrailingLineEnding, trimTrailingLineEnding } from '../core/lines';
 import { makeBlockNode, metadataIfKind, type AnyBlockKind } from '../core/nodes';
 import { codecFromShape, INNER_LINE, type MarkedLines } from '../core/strip-lines';
 import { hidesDelimitersAtCaret } from '../presentation-mode';
@@ -46,7 +41,6 @@ import { cutKeepingStructure } from '../tree-operations/structural-suffix';
 import { escapeMarkdownLiteral } from '../tree-operations/paste/markdown-literal';
 import { storedAsAt, storedAsIn, writeTargetAt } from '../tree-operations/stored-as';
 import { cellText } from '../core/parsers/table-line';
-import { isContentlessItemLine, matchListItem } from '../core/parsers/list';
 import { editorHost } from '../tree-operations/fix-up/editor-host';
 import { blankLineBelongs } from '../tree-operations/fix-up/joins';
 import { waitTakesPair } from '../tree-operations/fix-up/unfinished';
@@ -303,12 +297,21 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 		}
 		return tree;
 	};
+	const layout = (doc: DocumentView): Layout =>
+		doc === current?.measured.doc
+			? (currentLayout ??= current.layout ?? documentLayout(current.measured))
+			: documentLayout(reread.get(doc) ?? measured(doc));
+	// One layout per text a marker read parses, so a text's every box line reads one.
+	const markerLayouts = new WeakMap<DocumentView, Layout>();
+	const parsedAsText = (text: string, byte: number): boolean => {
+		const tree = read(text);
+		let laid = markerLayouts.get(tree);
+		if (!laid) markerLayouts.set(tree, (laid = layout(tree)));
+		return laid.pointAt(byte) !== null;
+	};
 	return {
 		read,
-		layout: (doc) =>
-			doc === current?.measured.doc
-				? (currentLayout ??= current.layout ?? documentLayout(current.measured))
-				: documentLayout(reread.get(doc) ?? measured(doc)),
+		layout,
 		facts: blockFacts,
 		parts(doc, parent, index, upper, lower, placed, stood) {
 			const fixUp = editorHost(reading.grammar);
@@ -442,10 +445,12 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 		},
 		pastMarkers(text, at) {
 			const shapes = reading.grammar.markedLines();
-			const interrupts = (rest: string) => reading.grammar.interruptsParagraph(rest);
-			// G1.264: a marker that can't interrupt a paragraph, under one that runs on, is its lazy text.
-			const lazy = (n: number, rest: string) =>
-				paragraphRunsOn(text, at, n, shapes, interrupts) && !interrupts(rest);
+			// G1.264: a marker that can't interrupt a paragraph, on a line under another, is text where
+			// the parser reads it as text (a paragraph's lazy line, code, HTML).
+			const lazy = (offset: number, rest: string) =>
+				text[at - 1] === '\n' &&
+				!reading.grammar.interruptsParagraph(rest) &&
+				parsedAsText(text, at + offset);
 			return at + pastMarkerRun(lineFrom(text, at), () => shapes, lazy).at;
 		},
 		blankIn(kinds, line) {
@@ -615,11 +620,11 @@ function lineFrom(text: string, at: number): string {
 }
 
 /** Where `line`'s text starts past its markers (the `n`th read by `shapes(n)`), how many, and where
- *  the last one ends; a marker `lazy` calls lazy text ends the run. */
+ *  the last one ends; a marker `lazy` calls text, at its offset in `line`, ends the run. */
 function pastMarkerRun(
 	line: string,
 	shapes: (n: number) => readonly MarkedLines[],
-	lazy?: (n: number, rest: string) => boolean
+	lazy?: (at: number, rest: string) => boolean
 ): { at: number; markers: number; marked: number } {
 	let at = 0;
 	let marked = 0;
@@ -634,57 +639,8 @@ function pastMarkerRun(
 				break;
 			}
 		}
-		if (width === 0 || lazy?.(n, rest)) return { at, markers: n, marked };
+		if (width === 0 || lazy?.(at, rest)) return { at, markers: n, marked };
 		at += width;
 		marked = at;
 	}
 }
-
-// Past this many lines up, a paragraph is taken not to run on: the marker reads as it always did.
-const PARAGRAPH_LOOKBACK = 64;
-const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
-const DEFINITION_START = /^ {0,3}\[[^\]]+\]:/;
-const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
-
-/** Whether the lines above `at`, back to a blank line, are one paragraph at most `n` markers deep:
- *  no heading underline, indented code, definition, table row, list item, or line at another depth. */
-function paragraphRunsOn(
-	text: string,
-	at: number,
-	n: number,
-	shapes: readonly MarkedLines[],
-	interrupts: (rest: string) => boolean
-): boolean {
-	let end = at - 1;
-	let depth = -1;
-	let first = { rest: '', indent: '' };
-	for (let i = 0; i < PARAGRAPH_LOOKBACK && end >= 0 && text[end] === '\n'; i++) {
-		const start = text.lastIndexOf('\n', end - 1) + 1;
-		const line = text.slice(start, end).replace(/\r$/, '');
-		const run = pastMarkerRun(line, () => shapes);
-		const rest = line.slice(run.at);
-		// Under a blank line, a line indented two or more may be a loose list item's paragraph.
-		if (isBlankText(rest)) return depth >= 0 && opensParagraph(first, 2);
-		if (depth < 0) {
-			if (run.markers > n || interrupts(rest)) return false;
-			depth = run.markers;
-		} else if (run.markers !== depth || interrupts(rest))
-			return interrupts(rest) && !opensItem(rest) && opensParagraph(first, 4);
-		if (SETEXT_UNDERLINE.test(rest) || rest.includes('|')) return false;
-		first = { rest, indent: line.slice(run.marked, run.at) };
-		end = start - 1;
-	}
-	return end < 0 && depth >= 0 && opensParagraph(first, 4);
-}
-
-/** Whether a first line, indented under `deepest` past its markers, opens its container's own
- *  paragraph, which a lazy marker line can join: not code, a definition or a list item's. */
-const opensParagraph = (first: { rest: string; indent: string }, deepest: number): boolean =>
-	first.indent.length < deepest &&
-	!first.indent.includes('\t') &&
-	!opensItem(first.rest) &&
-	!DEFINITION_START.test(first.rest);
-
-/** Whether `rest` opens a list item with text, so the paragraph it starts is the item's. */
-const opensItem = (rest: string): boolean =>
-	matchListItem(rest) !== null && !isContentlessItemLine(rest) && !THEMATIC_BREAK.test(rest);

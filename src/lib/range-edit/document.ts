@@ -45,6 +45,12 @@ export function readDoc(source: string, host: RangeHost, mode: Mode): Doc {
 	};
 }
 
+/** `source` read as `doc` reads its own bytes: by its host, in its mode, with its line ending. */
+export const readLike = (doc: Doc, source: string): Doc => ({
+	...readDoc(source, doc.host, doc.mode),
+	ending: doc.ending
+});
+
 export const factsOf = (doc: Doc, block: LaidBlock): BlockFacts => doc.host.facts(block.type);
 
 /** The first block reaching `[from, to]` that `matches`, parents before children. */
