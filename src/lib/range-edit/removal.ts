@@ -49,7 +49,7 @@ import {
 	type Edit,
 	type LeafEdit
 } from './leaf-splice';
-import { lineEnd, lineEndBefore, lineHead, lineRest } from './lines';
+import { lineEnd, lineEndBefore, lineHead, lineRest, lineStart } from './lines';
 import { breaksOpener, cutOf, unwrappedContainer } from '../tree-operations/broken-openers';
 
 /** A removal's new bytes. `after` is set when the blocks at its start went whole and no text stayed:
@@ -97,7 +97,7 @@ export function removeRange(doc: Doc, start: number, end: number): Removal {
 		);
 		removed = writeLeaf(doc, leaf, write, head.offset, tail.offset);
 	} else removed = across(doc, from, to, head?.leaf, false, { lineFrom: from, lines: null });
-	const line = from - lineHead(doc.source, from).length;
+	const line = lineStart(doc.source, from);
 	return { ...removed, source: oneEmptyLine(doc, removed.source, line) };
 }
 
@@ -262,7 +262,7 @@ function heldAcross(doc: Doc, from: number, to: number, first: LaidBlock): Remov
 function keptLine(doc: Doc, from: number, left: Removal): Removal | null {
 	// The emptied line is the start's, or past an opening the removal kept, where what followed begins.
 	for (const emptied of new Set([from, left.after ?? from])) {
-		const source = oneEmptyLine(doc, left.source, emptied - lineHead(left.source, emptied).length);
+		const source = oneEmptyLine(doc, left.source, lineStart(left.source, emptied));
 		const under = source.indexOf('\n', emptied) + 1;
 		// The line a range emptied at the document's end, its last line ending there or not, is a
 		// place of its own, whatever stands above.

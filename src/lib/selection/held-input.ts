@@ -12,8 +12,8 @@ export type HeldInput =
 	| { readonly kind: 'text'; readonly text: string }
 	| { readonly kind: 'delete'; readonly direction: DeleteDirection }
 	| { readonly kind: 'break'; readonly paragraph: boolean }
-	/** A spellcheck replacement, the browser's own formatting, any input an engine invents: no key
-	 *  matches one, so the selection's owner refuses it. */
+	/** A spellcheck replacement, any input an engine invents: no key matches one, so the
+	 *  selection's owner refuses it. The block runs the browser's formatting first, as its chord. */
 	| { readonly kind: 'other' }
 	/** The keyboard's own edit, aimed past the selection: the owner ends the selection first and
 	 *  leaves the edit to the block it lands in. */
