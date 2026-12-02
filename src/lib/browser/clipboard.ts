@@ -49,7 +49,7 @@ export interface EditorDrag {
 
 let editorDrag: EditorDrag | null = null;
 
-/** Notes the editor drag now in flight; null once it ended, or a drag started anywhere else. */
+/** Notes the editor drag now in flight; null once it ended. */
 export function noteEditorDrag(drag: EditorDrag | null): void {
 	editorDrag = drag;
 }

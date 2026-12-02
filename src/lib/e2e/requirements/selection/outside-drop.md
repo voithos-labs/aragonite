@@ -38,6 +38,10 @@ else already handled.
   - Miss-analysis: no spec dragged between two editors, so the move the browser made natively had
     no row to keep once the editor took the drop
 - the same with a copy key held through the release: the first editor keeps the word
+- after a word moved from one editor into another, drop a word from another app into the first:
+  it lands there as a paste, and nothing else in the first editor moves
+  - Miss-analysis: every drag row ended at a `dragend` that bubbled to the page; none unmounted
+    the dragged node, so the drag left noted after it was never ended
 - live mode, drag a double-clicked bold word: the drag carries its Markdown (`**bold**`) and the
   editor's own entry, as a copy writes them, so another editor lands it as written
 
@@ -59,6 +63,8 @@ else already handled.
 
 ## Error cases
 
+- drag a word, scroll until its block unmounts, let go above the editor, then drop a word from
+  another app at a line: the word dropped lands, and the dragged word stays where it was
 - drop a picture whose address is a `data:` URL: nothing lands and no undo step is added
 - with no image import installed, drop an image file: the editor leaves the drop to the browser and
   writes nothing

@@ -105,3 +105,25 @@ export async function firedDropFromOutside(
 	);
 	await page.evaluate((id) => document.getElementById(id)?.remove(), CHIP);
 }
+
+/** A drag from another app fired over `to`: the page sees no `dragstart` and no `dragend`, only
+ *  the drag arriving and its drop where `dragover` was accepted. */
+export async function firedDropFromApp(
+	page: Page,
+	data: Record<string, string>,
+	to: Point
+): Promise<void> {
+	await page.evaluate(
+		({ data, to }) => {
+			const dataTransfer = new DataTransfer();
+			for (const [type, value] of Object.entries(data)) dataTransfer.setData(type, value);
+			const init = { bubbles: true, cancelable: true, composed: true, dataTransfer };
+			const at = { ...init, clientX: to.x, clientY: to.y };
+			const over = document.elementFromPoint(to.x, to.y);
+			over?.dispatchEvent(new DragEvent('dragenter', at));
+			const accepted = over ? !over.dispatchEvent(new DragEvent('dragover', at)) : false;
+			if (over && accepted) over.dispatchEvent(new DragEvent('drop', at));
+		},
+		{ data, to }
+	);
+}

@@ -3,7 +3,7 @@ import { EditorPage } from '../../editor-page';
 import { blockCenter } from './multi-click-helpers';
 import { textRunCenter, textRunStart, pointAtRaw } from '../../text-runs';
 import { multiClick } from '../../multi-click';
-import { holdSelectionDrag } from '../../selection-drag';
+import { holdSelectionDrag, outsideEditor } from '../../selection-drag';
 import { COPY_DRAG_MODIFIERS } from '../../platform-keys';
 import { skipUnlessSupported } from '../../browser-engine';
 
@@ -16,17 +16,6 @@ const RULE_DOC = 'alpha beta gamma\n\n---\n\nsecond para here\n';
 const SOFT_BREAK_DOC = 'alpha\nbeta gamma\n\nsecond para here\n';
 
 type Point = { x: number; y: number };
-
-/** A point above the editor's own box, the one side of it the page has room on: where a
- *  `dragleave` means the drag has left the editor rather than crossed a block inside it. */
-async function outsideEditor(page: import('@playwright/test').Page): Promise<Point> {
-	const at = await page.evaluate(() => {
-		const box = document.querySelector('.editor')!.getBoundingClientRect();
-		return box.top > 24 ? { x: box.left + box.width / 2, y: box.top - 16 } : null;
-	});
-	if (!at) throw new Error('the editor reaches the top of the viewport: no point above its box');
-	return at;
-}
 
 function caretLeft(page: import('@playwright/test').Page): Promise<number> {
 	return page.evaluate(() => {
