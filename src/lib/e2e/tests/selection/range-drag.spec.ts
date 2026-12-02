@@ -218,6 +218,32 @@ test.describe('dragging a range across blocks', () => {
 		expect(await editor.bridge.getUndoDepth()).toBe(0);
 	});
 
+	test('a press inside a list taller than the window drags an image no taller than it', async ({
+		page
+	}) => {
+		const items = Array.from({ length: 300 }, (_, i) => `- list item number ${i}`).join('\n');
+		await editor.loadContent(`top line\n\n${items}\n\nlow line\n`);
+		await page.evaluate(() => {
+			const set = DataTransfer.prototype.setDragImage;
+			DataTransfer.prototype.setDragImage = function (image, x, y) {
+				const w = window as unknown as { __imageHeight: number };
+				w.__imageHeight = image.getBoundingClientRect().height;
+				set.call(this, image, x, y);
+			};
+		});
+		await editor.focusBlockAtPath([0], 2);
+		await page.keyboard.press(extendKey('docEnd'));
+		await editor.waitForCrossBlock(true);
+		const at = await pointAtRaw(page, [1, 290, 0], 3);
+		const held = await holdSelectionDrag(page, at, { x: at.x + 40, y: at.y - 80 });
+		await held.cancel();
+		const height = await page.evaluate(
+			() => (window as unknown as { __imageHeight: number }).__imageHeight
+		);
+		expect(height).toBeGreaterThan(0);
+		expect(height).toBeLessThanOrEqual(page.viewportSize()!.height);
+	});
+
 	test('a drop onto a table cell writes nothing', async ({ page }) => {
 		const doc = 'first alpha line\n\nsecond bravo line\n\n| a | b |\n| --- | --- |\n| c | d |\n';
 		await editor.loadContent(doc);

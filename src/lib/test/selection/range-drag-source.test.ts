@@ -44,9 +44,11 @@ describe('a drag from the paint of a range across blocks', () => {
 	});
 
 	// Miss-analysis: the stand-in transfer had no `setDragImage`, so the call threw outside any row.
-	it('draws the pressed block as its drag image', async () => {
+	it('draws a copy of the pressed block as its drag image, one no lookup by path finds', async () => {
 		const data = await dragPaint('source');
-		expect(data.dragImage?.image.getAttribute('data-block-path')).toBe('[1]');
+		const image = data.dragImage?.image;
+		expect(image?.textContent).toContain('second bravo');
+		expect(image?.querySelector('[data-block-path]')).toBeNull();
 	});
 
 	it('in reading mode is a copy into another editor', async () => {

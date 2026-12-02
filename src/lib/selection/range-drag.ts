@@ -122,19 +122,38 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 		hover(null);
 		sync();
 	};
-	// The browser draws a drag of the paint as the pressed rect, a tint with no text, so it draws the
-	// block under the press instead, the range's tint on it.
+	// The browser draws a drag of the paint as the pressed rect, a tint with no text, so it draws a
+	// copy of the block under the press instead, the range's tint on it, cut to the window.
+	let image: Element | null = null;
+	const dropImage = () => {
+		image?.remove();
+		image = null;
+	};
 	const onDragStart = (e: DragEvent) => {
 		if (!isRangeDragRect(e.target)) return;
 		dragged = true;
 		const block = e.target.closest('[data-block-path]');
 		if (!block || !e.dataTransfer) return;
 		const box = block.getBoundingClientRect();
+		const top = Math.max(box.top, 0);
+		const height = Math.max(Math.min(box.bottom, view.innerHeight) - top, 1);
+		const copy = block.cloneNode(true) as HTMLElement;
+		// The copy is no block: the editor's own lookups by path must never find it.
+		for (const el of [copy, ...copy.querySelectorAll('[data-block-path]')])
+			el.removeAttribute('data-block-path');
+		copy.style.marginTop = `${box.top - top}px`;
+		dropImage();
+		const frame = page.createElement('div');
+		frame.inert = true;
+		frame.style.cssText = `position:fixed;top:0;left:${-box.width - 99}px;width:${box.width}px;height:${height}px;overflow:hidden`;
+		frame.append(copy);
+		root.append((image = frame));
+		e.target.addEventListener('dragend', dropImage, { once: true });
 		const at = (v: number, size: number) => Math.min(Math.max(v, 0), size);
 		e.dataTransfer.setDragImage(
-			block,
+			frame,
 			at(e.clientX - box.left, box.width),
-			at(e.clientY - box.top, box.height)
+			at(e.clientY - top, height)
 		);
 	};
 
@@ -157,6 +176,7 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 	for (const [target, type, listener, capture] of listeners)
 		target.addEventListener(type, listener as EventListener, capture);
 	return () => {
+		dropImage();
 		root.removeAttribute(POINTER_THROUGH_ATTR);
 		hover(null);
 		for (const [target, type, listener, capture] of listeners)

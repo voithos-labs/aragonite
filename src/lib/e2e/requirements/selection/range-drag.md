@@ -40,6 +40,10 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 
 - a range dropped on an inline formula: it lands beside the formula, where its drop caret stands
 
+- a press inside a list held whole that is taller than the window: the drag's image is a copy of
+  the list cut to the part on screen, no taller than the window
+  - Miss-analysis: the drag image was read from the code, never measured, and the rows dragged
+    short paragraphs
 - a drop inside the range itself: nothing is written and no undo step is added
 - a drop onto a table cell: nothing is written
 - a drop onto block math or a table of contents, drawn in place of its source: no drop caret, and
