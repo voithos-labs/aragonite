@@ -26,7 +26,7 @@ import { blockNearPoint } from './nearest-block';
 import { findSurfacePathForElement } from './path-lookup';
 import { readNativeSelection } from '../browser/selection-read';
 import { charOffsetOf } from './primitives';
-import { docPathFrom } from '../core/coordinate-spaces';
+import { pathsEqual } from './path-math';
 import {
 	draggedRange,
 	draggedSpan,
@@ -178,8 +178,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	 *  own undo stack. */
 	function remover(dragged: DraggedRange): () => Promise<void> {
 		const remove = dragRemoval(deps.paste, dragged);
-		const seed = { path: docPathFrom([...dragged.seed.path]), offset: dragged.seed.offset };
-		return () => deps.paste.controller.undoStep(seed, remove);
+		return () => deps.paste.controller.undoStep(dragged.seed, remove);
 	}
 	const onDragEnd = () => {
 		source = null;
@@ -214,9 +213,8 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		const target = dropTarget(deps, e.clientX, e.clientY);
 		if (!target) return;
 		// One entry for the drop and a write its landing sets off (an emptied heading's `# ` dropped).
-		const seed = { path: docPathFrom([...from.seed.path]), offset: from.seed.offset };
 		const drop = () => dropThroughCore(deps.paste, from, target, isCopyDrag(e));
-		void deps.paste.controller.undoStep(seed, drop).catch((error) => {
+		void deps.paste.controller.undoStep(from.seed, drop).catch((error) => {
 			// The host hears of a drop that threw on the channel paste errors use.
 			emitClipboardError(deps.events, { error, path: [...from.seed.path] });
 		});
@@ -306,10 +304,6 @@ function isInside(el: HTMLElement, clientX: number, clientY: number): boolean {
 }
 
 // ── Small helpers ──────────────────────────────────────────────────────────
-
-function pathsEqual(a: readonly number[], b: readonly number[]): boolean {
-	return a.length === b.length && a.every((v, i) => v === b[i]);
-}
 
 function surfaceOf(node: Node): HTMLElement | null {
 	let el = node instanceof HTMLElement ? node : node.parentElement;

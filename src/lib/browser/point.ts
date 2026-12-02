@@ -19,11 +19,11 @@ export const POINTER_THROUGH_ATTR = 'data-pointer-through';
  *  as a hovered host does (`BlockHost.svelte`). */
 export const PAINT_HOVER_ATTR = 'data-paint-hover';
 
-// How many overlays paint a range that takes the mouse, so a read with none on the page costs
+// How many editors paint a range that takes the mouse, so a read with none on the page costs
 // nothing more.
 let dragPaints = 0;
 
-/** Counts one overlay's paint as taking the mouse; the returned call stops counting it. */
+/** Counts one editor's paint as taking the mouse; the returned call stops counting it. */
 export function countDragPaint(): () => void {
 	dragPaints++;
 	return () => void dragPaints--;

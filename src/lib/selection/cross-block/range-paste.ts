@@ -159,7 +159,7 @@ export async function pasteThroughCore(
 export interface DraggedRange {
 	named: readonly (readonly number[])[];
 	place(): PastePlace | null;
-	seed: { path: readonly number[]; offset: number };
+	seed: CommitSnapshotArg;
 	over: string;
 }
 
@@ -168,7 +168,7 @@ export function draggedSpan(ctx: Pick<CommitContext, 'bytes' | 'reading'>, span:
 	const { path, start, end } = span;
 	const live = modeOf(ctx) === 'live';
 	const place = () => placeInBlock(ctx.bytes, path, start, end, live);
-	const seed = { path: [...path], offset: start };
+	const seed = { path: docPathFrom([...path]), offset: start };
 	return { named: [path], place, seed, over: ctx.bytes.source() } satisfies DraggedRange;
 }
 
@@ -176,7 +176,7 @@ export function draggedSpan(ctx: Pick<CommitContext, 'bytes' | 'reading'>, span:
 export function draggedRange(ctx: Pick<CommitContext, 'bytes'>, coverage: RangeCoverage) {
 	const { path, offset } = coverage.range.start;
 	const place = () => placeOverRange(ctx.bytes, coverage);
-	const seed = { path: [...path], offset };
+	const seed = { path: docPathFrom([...path]), offset };
 	return { named: endsOf(coverage), place, seed, over: ctx.bytes.source() } satisfies DraggedRange;
 }
 
@@ -240,8 +240,7 @@ export async function dropThroughCore(
 		host
 	);
 	if (answer.source === read.source) return false;
-	const seed = { path: docPathFrom([...dragged.seed.path]), offset: dragged.seed.offset };
-	return landAnswer(ctx, read.source, answer, seed, copy ? 'copy' : 'move');
+	return landAnswer(ctx, read.source, answer, dragged.seed, copy ? 'copy' : 'move');
 }
 
 /** What takes `dragged` out once a drop moved it into another editor: the cut a move here makes,
@@ -254,12 +253,11 @@ export function dragRemoval(ctx: PasteContext, dragged: DraggedRange): () => Pro
 		const host = textHost(ctx.reading, read, null, (text) => text);
 		const answer = editRange(read.source, read.place.range, 'cut', modeOf(ctx), host);
 		if (answer.source === read.source) return false;
-		const { path, offset } = dragged.seed;
 		const commit = () =>
 			commitBytes(ctx, answer.source, {
 				caret: answer.caret,
 				op: { kind: 'delete' },
-				snapshot: { path: docPathFrom([...path]), offset },
+				snapshot: dragged.seed,
 				removal: true
 			});
 		const [wrote] = await ctx.controller.holdLandings(commit);
