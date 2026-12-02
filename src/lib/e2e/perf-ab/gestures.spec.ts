@@ -55,6 +55,9 @@ const ROWS = {
 	'drop-word': { label: 'a word dragged to its paragraph end', key: ['caret-paste-text'] },
 	'drop-across': { label: 'a word dragged to the next paragraph start', key: ['range-paste-line'] },
 	'range-drag': { label: 'a range across three paragraphs dragged two paragraphs down' },
+	'range-extend': {
+		label: 'main-thread ms: Shift+ArrowDown over a range across three paragraphs, painted'
+	},
 	'cut-paste-word': { label: 'the same word cut, then pasted at its paragraph end, by keys' },
 	'finger-backspace-word': { label: "Backspace over a finger's word, mid-paragraph" },
 	'finger-cut-line': { label: "a cut of a finger's word, a paragraph's last line" },
@@ -1010,6 +1013,36 @@ async function rangeDragRow(page: Page, id: RowId): Promise<void> {
 	});
 }
 
+/** Shift+ArrowDown from a range across three paragraphs, on screen, set again before each press:
+ *  what a key costs while a range's paint takes the mouse. */
+async function rangeExtendRow(page: Page, id: RowId): Promise<void> {
+	const { editor, middle } = await loadMiddle(page, id);
+	const texts = await textsOf(page, middle, middle + 2);
+	const range = {
+		anchor: { path: [middle], offset: texts[0].indexOf(' ') + 1 },
+		focus: { path: [middle + 2], offset: texts[2].indexOf(' ') + 1 }
+	};
+	await bringIntoView(page, middle, middle + 4);
+	const meter = await workMeter(page);
+	const press = () => page.keyboard.press('Shift+ArrowDown');
+	const samples: number[] = [];
+	const work: Work[] = [];
+	for (let i = -1; i < RANGE_SAMPLES; i++) {
+		await page.evaluate((range) => (window as any).__test.setSelection(range), range);
+		await editor.waitForRenderFlush();
+		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
+		const timed = await timedMove(page, 'arrowdown', press, deadline, meter);
+		if ('unheard' in timed) throw new Error('no ArrowDown keydown reached the page');
+		if ('unchanged' in timed) {
+			if (i < 0) absent(id, 'Shift+ArrowDown left the range where it was');
+			throw new Error('Shift+ArrowDown left the range where it was');
+		}
+		if (i >= 0) samples.push(timed.ms);
+		if (i >= 0 && timed.work) work.push(timed.work);
+	}
+	reportWork(id, work, samples, { blocks: 0, bytes: 0 });
+}
+
 /** The same word cut by keys, then pasted at its paragraph's end: the two keys' times summed. */
 async function cutPasteRow(page: Page, id: RowId): Promise<void> {
 	const { editor, middle, word, taken, moved } = await wordRow(page, id);
@@ -1058,6 +1091,10 @@ test.describe('perf a/b: a word dragged, 1 MB of small blocks', () => {
 
 	test('range-drag', async ({ page }) => {
 		await rangeDragRow(page, 'range-drag');
+	});
+
+	test('range-extend', async ({ page }) => {
+		await rangeExtendRow(page, 'range-extend');
 	});
 });
 
