@@ -11,6 +11,7 @@ import {
 	mountEditor,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { takeDevWarns } from '../support/warn-gate';
 
 beforeAll(() => {
 	installLayoutStubs();
@@ -108,11 +109,28 @@ describe('the held-range input', () => {
 		expect(editor.source()).toBe(SOURCE);
 	});
 
-	it('gives focus back to the root when the range goes without a landing', async () => {
+	it('gives focus back to the root when the range goes without a landing, and goes inert', async () => {
 		const editor = await holdRule();
-		focusedInput();
+		const input = focusedInput();
 		editor.props.source = 'other\n';
 		await editor.settle();
 		expect(document.activeElement?.classList.contains('editor')).toBe(true);
+		expect(input.getAttribute('contenteditable')).toBe('false');
+		expect(input.hasAttribute('role')).toBe(false);
+	});
+
+	// Miss-analysis: the dropped-composition rows ran on hosts that open a paragraph, so no row
+	// pressed a key after a drop over a range, where the root would write the key a second time.
+	it('writes a dropped composition and the key that showed the drop once', async () => {
+		const editor = await holdRule();
+		const input = focusedInput();
+		input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+		input.textContent = 'か';
+		const key = new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true });
+		input.dispatchEvent(key);
+		await editor.settle();
+		expect(key.defaultPrevented).toBe(true);
+		expect(editor.source()).toBe('alpha\n\nかx\n\nomega\n');
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['composition']);
 	});
 });

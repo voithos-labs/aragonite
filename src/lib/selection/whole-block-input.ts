@@ -1,6 +1,7 @@
 /**
- * Tells the hidden editing host behind a block focused as a whole from a real editable. A leaf
- * module, so the selection and editor-actions code that both ask can import it without a cycle.
+ * Tells a hidden editing host (behind a block focused as a whole, or the editor's one input for a
+ * held range with no text) from a real editable. A leaf module, so the selection and
+ * editor-actions code that both ask can import it without a cycle.
  */
 
 /** The hidden host looks exactly like a plugin's own editable; this is what tells them apart. */

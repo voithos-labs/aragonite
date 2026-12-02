@@ -227,8 +227,17 @@ export function createHeldRangeInput(deps: HeldRangeInputDeps): HeldRangeInputHo
 	let root: HTMLElement | null = null;
 	const hostInput = createCaretHostInput(() => input, deps.insert, deps.composition);
 
+	// With no range held the input is inert and unnamed, so a screen reader finds no stray textbox.
+	function idle(el: HTMLElement): void {
+		el.setAttribute('contenteditable', 'false');
+		el.removeAttribute('role');
+		el.removeAttribute('aria-label');
+	}
+
 	$effect(() => {
-		if (!deps.holdsRange()) parkFocusOnEditorRoot(input, root);
+		if (deps.holdsRange()) return;
+		parkFocusOnEditorRoot(input, root);
+		if (input) idle(input);
 	});
 
 	function standOverHeldBlock(el: HTMLElement, origin: HTMLElement): void {
@@ -252,6 +261,7 @@ export function createHeldRangeInput(deps: HeldRangeInputDeps): HeldRangeInputHo
 		mountIn(at) {
 			root = at;
 			input = mountHiddenHost(at, hostInput);
+			idle(input);
 			return () => {
 				input?.remove();
 				input = null;

@@ -168,7 +168,7 @@ export function installSelectionChangeBridge(deps: SelectionChangeBridgeDeps): (
 			keepWidgetCaret();
 			return;
 		}
-		// Focus can sit on the editor root or a whole-block proxy, which hold no text to move along.
+		// Focus can sit on the editor root or a hidden editing host, which hold no text to move along.
 		const surface = document.activeElement;
 		if (
 			!deps.composition.live() &&
