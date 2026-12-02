@@ -1,0 +1,57 @@
+# Feature: dragging a range across blocks
+
+Press inside a range the editor paints across blocks, or over blocks it holds whole, drag, and
+release: the range moves. Every editor we tried does this (ProseMirror, Tiptap, Lexical,
+BlockNote, Milkdown, CodeMirror, a plain `contenteditable`), and a click with no movement drops
+the range and puts the caret where it was pressed. The paint itself is the drag source
+(`selection/range-drag.ts`): while a range is painted, its rects take the mouse and are
+`draggable`, so the drag is the browser's own and can leave the editor. The drop is stage 6's
+(`selection/selection-drop.ts`): one core answer over the range, one commit, one undo step.
+
+Where the drop lands decides what happens to the source:
+
+- in this editor: a move, the same bytes as Ctrl+X, a click at the drop point, Ctrl+V
+- in another aragonite editor on the page: a move, each editor undoing its own half
+- anywhere else (a textarea, another app): a copy, since no browser tells the source a moved drop
+  from a cancelled one
+
+The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the touch path.
+
+## Happy paths
+
+- drag a range across three paragraphs two paragraphs down: the document equals the cut, a click
+  past that line's end and a paste; one undo puts the bytes and the range back, redo moves it again
+  - Miss-analysis: a press inside a painted range always started a new selection, so no spec
+    ever dragged one; the drop core's held-range input had no caller
+- drag a range across list items below the list: as the cut, click and paste give
+- drag a rule and a heading held whole past the last line: as the cut, click and paste give
+- drag a range from a heading's end into a quote's first word onto that word's end: as the cut,
+  click and paste give (the core's mapping across the lines the cut joins upward)
+- drag a range into a textarea on the page: the textarea gets the range's Markdown, the editor
+  keeps its bytes and its range
+- drag a range from one editor into another on `/test/multi-editor`: it leaves the first and lands
+  in the second
+- with the copy key held, drop a range in this editor: the range stays and a copy lands
+
+## Edge cases
+
+- a drop inside the range itself: nothing is written and no undo step is added
+- a drop onto a table cell: nothing is written
+- Escape mid-drag: nothing is written, the range stays, and Backspace then removes it
+- a press and a move shorter than the browser's drag threshold (3 px on WebKit, 4 on Chromium
+  and Firefox, measured): a click
+- the selection toolbar hides while a drag is in flight, so a drop under it lands in the text
+  - Miss-analysis: the bar sits just below a range, where the first paragraphs down are, and no
+    spec dropped a drag there
+
+## User interactions
+
+- a click with no movement inside the range: the range ends and the caret lands at the press
+- a double click inside the range: the word under it is selected
+- Shift+click inside the range: the range's focus moves to the click
+- a right-click inside the range: the range stays, and the menu offers Cut and Copy
+- the mouse over the range shows the arrow cursor
+- a click on a to-do's box inside the range: the box toggles, as it does outside a range
+- the block drag handle beside a range still reorders its block
+- a finger's tap inside the range on a touch screen: the range ends and the caret lands there, as
+  before

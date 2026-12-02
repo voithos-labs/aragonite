@@ -54,6 +54,7 @@ const ROWS = {
 	'caret-paste-text': { label: 'a paste of "one\\ntwo" at a paragraph end' },
 	'drop-word': { label: 'a word dragged to its paragraph end', key: ['caret-paste-text'] },
 	'drop-across': { label: 'a word dragged to the next paragraph start', key: ['range-paste-line'] },
+	'range-drag': { label: 'a range across three paragraphs dragged two paragraphs down' },
 	'cut-paste-word': { label: 'the same word cut, then pasted at its paragraph end, by keys' },
 	'finger-backspace-word': { label: "Backspace over a finger's word, mid-paragraph" },
 	'finger-cut-line': { label: "a cut of a finger's word, a paragraph's last line" },
@@ -976,6 +977,39 @@ async function dropRow(page: Page, id: RowId, across: boolean): Promise<void> {
 	});
 }
 
+/** A range from the middle paragraph's second word to the second word two paragraphs on, pressed
+ *  in its middle paragraph and dragged past the end of the paragraph two below the range. */
+async function rangeDragRow(page: Page, id: RowId): Promise<void> {
+	const { editor, middle } = await loadMiddle(page, id);
+	const texts = await textsOf(page, middle, middle + 4);
+	const [from, to] = [texts[0].indexOf(' ') + 1, texts[2].indexOf(' ') + 1];
+	const range = {
+		anchor: { path: [middle], offset: from },
+		focus: { path: [middle + 2], offset: to }
+	};
+	const wanted = [
+		texts[0].slice(0, from) + texts[2].slice(to),
+		texts[3],
+		texts[4] + texts[0].slice(from),
+		texts[1],
+		texts[2].slice(0, to)
+	];
+	await editRow(editor, id, {
+		place: async () => {
+			await bringIntoView(page, middle, middle + 4);
+			await page.evaluate((range) => (window as any).__test.setSelection(range), range);
+		},
+		key: 'drop',
+		press: async () => {
+			const at = await pointOn(page, middle + 1, 1);
+			await dragSelection(page, at, await pointOn(page, middle + 4, texts[4].length, 4));
+		},
+		watch: { path: [middle], span: 5, content: true },
+		check: () => textsWrong(page, middle, wanted),
+		samples: LEAF_SAMPLES
+	});
+}
+
 /** The same word cut by keys, then pasted at its paragraph's end: the two keys' times summed. */
 async function cutPasteRow(page: Page, id: RowId): Promise<void> {
 	const { editor, middle, word, taken, moved } = await wordRow(page, id);
@@ -1020,6 +1054,10 @@ test.describe('perf a/b: a word dragged, 1 MB of small blocks', () => {
 
 	test('cut-paste-word', async ({ page }) => {
 		await cutPasteRow(page, 'cut-paste-word');
+	});
+
+	test('range-drag', async ({ page }) => {
+		await rangeDragRow(page, 'range-drag');
 	});
 });
 

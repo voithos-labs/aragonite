@@ -41,6 +41,7 @@ import type { CaretLanding } from '../caret-landing';
 import {
 	endsOf,
 	placeInBlock,
+	placeOverRange,
 	placeRead,
 	pointAtByte,
 	rangeRead,
@@ -153,31 +154,89 @@ export async function pasteThroughCore(
 	return landAnswer(ctx, read.source, answer, undo);
 }
 
+/** A range a drag carries, read again at the drop: the paths it was asked by, its place, where its
+ *  undo puts the caret, and the bytes it was taken from, which a drop needs the document to hold. */
+export interface DraggedRange {
+	named: readonly (readonly number[])[];
+	place(): PastePlace | null;
+	seed: { path: readonly number[]; offset: number };
+	over: string;
+}
+
+/** Raw offsets `span` of one text block, as a drag carries them. */
+export function draggedSpan(ctx: Pick<CommitContext, 'bytes' | 'reading'>, span: BlockSpan) {
+	const { path, start, end } = span;
+	const place = () => placeInBlock(ctx.bytes, path, start, end, modeOf(ctx) === 'live');
+	return dragged([path], place, { path, offset: start }, ctx.bytes.source());
+}
+
+/** What `coverage` holds, a range across blocks or blocks held whole, as a drag carries it. */
+export function draggedRange(ctx: Pick<CommitContext, 'bytes'>, coverage: RangeCoverage) {
+	const place = () => placeOverRange(ctx.bytes, coverage);
+	return dragged(endsOf(coverage), place, coverage.range.start, ctx.bytes.source());
+}
+
+function dragged(
+	named: DraggedRange['named'],
+	place: DraggedRange['place'],
+	seed: DraggedRange['seed'],
+	over: string
+): DraggedRange {
+	return { named, place, seed: { path: [...seed.path], offset: seed.offset }, over };
+}
+
+/** `dragged`'s place and the drop point's, read together; null where either is gone, or the
+ *  document holds other bytes than the drag took. */
+function dropRead(
+	ctx: PasteContext,
+	dragged: DraggedRange,
+	at: { path: readonly number[]; offset: number }
+) {
+	if (ctx.bytes.source() !== dragged.over) return null;
+	const live = modeOf(ctx) === 'live';
+	const found: { drop?: PastePlace | null } = {};
+	const aim: PasteAim = {
+		named: [...dragged.named, at.path],
+		place: () => {
+			found.drop = placeInBlock(ctx.bytes, at.path, at.offset, at.offset, live);
+			return found.drop && dragged.place();
+		}
+	};
+	const read = placeRead(ctx.bytes, aim);
+	return read && found.drop ? { read, drop: found.drop } : null;
+}
+
+/** Whether a drop at `at` lands inside the range `dragged` takes, where a move has nowhere to put
+ *  it; what the drop caret declines and the drop refuses. */
+export function dropsInside(
+	ctx: PasteContext,
+	dragged: DraggedRange,
+	at: { path: readonly number[]; offset: number }
+): boolean {
+	const found = dropRead(ctx, dragged, at);
+	return found !== null && within(found.drop.range.from, found.read.place.range);
+}
+
+const within = (byte: number, range: { from: number; to: number }) =>
+	byte > range.from && byte < range.to;
+
 /** Drops `dragged` at offset `at.offset` of the block at `at.path`, moved or copied, in one commit
  *  inside the caller's undo step, which takes any write its landing sets off. False for no change. */
 export async function dropThroughCore(
 	ctx: PasteContext,
-	dragged: BlockSpan,
+	dragged: DraggedRange,
 	at: { path: readonly number[]; offset: number },
 	copy: boolean
 ): Promise<boolean> {
-	const live = modeOf(ctx) === 'live';
-	const found: { drop?: PastePlace | null } = {};
-	const aim: PasteAim = {
-		named: [dragged.path, at.path],
-		place: () => {
-			found.drop = placeInBlock(ctx.bytes, at.path, at.offset, at.offset, live);
-			return found.drop && placeInBlock(ctx.bytes, dragged.path, dragged.start, dragged.end, live);
-		}
-	};
-	const read = placeRead(ctx.bytes, aim);
-	if (!read || !found.drop) return false;
+	const found = dropRead(ctx, dragged, at);
+	if (!found) return false;
+	const { read, drop } = found;
 	const { range } = read.place;
-	const { range: point, back: _back, ending: _ending, ...held } = found.drop;
-	// A move has nowhere to put bytes inside the range it takes them from.
-	if (!copy && point.from > range.from && point.from < range.to) return false;
+	const { range: point, back: _back, ending: _ending, ...held } = drop;
+	if (!copy && within(point.from, range)) return false;
 	// The dragged text is the editor's own bytes, and the drop point no caret's: nothing to spend.
 	const host = textHost(ctx.reading, read, null, (text) => text);
+	const live = modeOf(ctx) === 'live';
 	const answer = editRange(
 		read.source,
 		range,
@@ -186,29 +245,26 @@ export async function dropThroughCore(
 		host
 	);
 	if (answer.source === read.source) return false;
-	const seed = { path: docPathFrom([...dragged.path]), offset: dragged.start };
+	const seed = { path: docPathFrom([...dragged.seed.path]), offset: dragged.seed.offset };
 	return landAnswer(ctx, read.source, answer, seed, copy ? 'copy' : 'move');
 }
 
 /** What takes `dragged` out once a drop moved it into another editor: the cut a move here makes,
  *  its caret never put down (focus stays there); a document changed since keeps the text. */
-export function dragRemoval(ctx: PasteContext, dragged: BlockSpan): () => Promise<boolean> {
-	const was = ctx.bytes.source();
+export function dragRemoval(ctx: PasteContext, dragged: DraggedRange): () => Promise<boolean> {
 	return async () => {
-		if (ctx.bytes.source() !== was) return false;
-		const live = modeOf(ctx) === 'live';
-		const { path, start, end } = dragged;
-		const aim = { named: [path], place: () => placeInBlock(ctx.bytes, path, start, end, live) };
-		const read = placeRead(ctx.bytes, aim);
+		if (ctx.bytes.source() !== dragged.over) return false;
+		const read = placeRead(ctx.bytes, { named: dragged.named, place: dragged.place });
 		if (!read) return false;
 		const host = textHost(ctx.reading, read, null, (text) => text);
 		const answer = editRange(read.source, read.place.range, 'cut', modeOf(ctx), host);
 		if (answer.source === read.source) return false;
+		const { path, offset } = dragged.seed;
 		const commit = () =>
 			commitBytes(ctx, answer.source, {
 				caret: answer.caret,
 				op: { kind: 'delete' },
-				snapshot: { path: docPathFrom([...path]), offset: start },
+				snapshot: { path: docPathFrom([...path]), offset },
 				removal: true
 			});
 		const [wrote] = await ctx.controller.holdLandings(commit);

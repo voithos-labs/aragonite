@@ -1,5 +1,5 @@
 import { test, type Page } from '@playwright/test';
-import { focusWalkKey, isWindows } from './platform-keys';
+import { focusWalkKey, isMacOS, isWindows } from './platform-keys';
 
 /** Which browser is running, for the harness helpers whose path differs by engine (the clipboard,
  *  the IME driver, dropping the native caret). */
@@ -29,13 +29,15 @@ export type EngineCapability =
 	| 'inertBackspace'
 	| 'syntheticTargetRanges'
 	| 'nativeWordSelect'
-	| 'modifierDrop';
+	| 'modifierDrop'
+	| 'nativeDrop';
 
 /** Firefox over BiDi and Playwright's WebKit each lack a few gestures; `SKIP_REASONS` says which
  *  and why. */
 export function engineSupports(page: Page, capability: EngineCapability): boolean {
 	if (capability === 'cdp' || capability === 'doubleTap') return isChromium(page);
 	if (capability === 'modifierDrop') return !(isWebKit(page) && isWindows);
+	if (capability === 'nativeDrop') return !isFirefox(page) && !(isWebKit(page) && isMacOS);
 	if (capability === 'inertBackspace' || capability === 'syntheticTargetRanges') {
 		return !isWebKit(page);
 	}
@@ -58,6 +60,8 @@ const SKIP_REASONS: Record<EngineCapability, string> = {
 		'WebKit reports no target ranges for an InputEvent a script builds, whatever it was given',
 	nativeWordSelect:
 		"Firefox over BiDi fires no native double click, so the browser selects no word in text the editor doesn't select itself",
+	nativeDrop:
+		"Firefox over BiDi sends no drop and Playwright's WebKit on macOS starts no drag, so a drop the page leaves to the browser never lands",
 	modifierDrop:
 		"Playwright's WebKit on Windows drops a held Ctrl or Alt from dragover and drop (dragstart keeps it); Linux and macOS WebKit carry it"
 };

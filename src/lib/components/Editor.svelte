@@ -32,6 +32,7 @@
 	import { createScrollOwner } from '../windowing/scroll-owner';
 	import { createScrollHostResolution } from './editor-root/scroll-host';
 	import { installSelectionDrop, type DropCaretRect } from '../selection/selection-drop';
+	import { installRangeDrag, paintedRangeAt } from '../selection/range-drag';
 	import type { PasteContext } from '../selection/cross-block/range-paste';
 	import { createContentVersion } from '../editor-actions/commit/content-version.svelte';
 	import { createCurrentSource } from '../editor-actions/commit/current-source';
@@ -1220,9 +1221,14 @@
 				events,
 				setDropCaret: (rect) => (dropCaret = rect),
 				isReadOnly: () => effectiveMode === 'reading',
+				paintedRangeAt: (target) => paintedRangeAt(target, coverage),
 				caretTargetAt: (x, y) => rootGestures.caretTargetAtPoint(root, x, y),
 				planCaretAt: (x, y) => rootGestures.planCaretAtPoint(root, x, y),
 				pasteEntry: rootPaste
+			}),
+			installRangeDrag({
+				editorRoot: root,
+				planCaretAt: (x, y) => rootGestures.planCaretAtPoint(root, x, y)
 			})
 		);
 	});

@@ -27,7 +27,8 @@ import { createDeadSpaceCaret } from '../../selection/dead-space-caret';
 import { installDragListener } from '../../selection/drag-pointer';
 import { installMultiClickSelect } from '../../selection/multi-click';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
-import { claimsPointerGesture } from '../../selection/pointer-gesture';
+import { claimsPointerGesture, PRESS_CONTROLS } from '../../selection/pointer-gesture';
+import { RANGE_DRAG_ATTR } from '../../selection/range-drag';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import { isBlockNode, nodeAt } from '../../tree-operations/node-primitives';
 import { pressesSelectedWidget } from '../../selection/widget-press';
@@ -101,10 +102,7 @@ export interface RootGestures {
 
 // Empty space and a block's non-editable parts (a rendered equation, a diagram, a whole-block
 // input proxy) grow no native selection, so the editor runs the drag from there.
-const NOT_A_DRAG_START =
-	`${BLOCK_TEXT_SELECTOR}, ` +
-	'button:not(.editor-tail-row), input, textarea, select, a, summary, [role="checkbox"], ' +
-	'.code-rail, .table-add-zone, .md-menu, .block-drag-handle';
+const NOT_A_DRAG_START = `${BLOCK_TEXT_SELECTOR}, ${PRESS_CONTROLS}, [${RANGE_DRAG_ATTR}]`;
 
 export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 	const deadSpaceCaret = createDeadSpaceCaret({

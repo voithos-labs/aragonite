@@ -15,7 +15,8 @@ import {
 	writeTransfer,
 	type ClipboardRead
 } from '../browser/clipboard';
-import { blockRangeClipboard } from './range-clipboard';
+import { blockRangeClipboard, rangeClipboard } from './range-clipboard';
+import type { RangeCoverage } from './range-coverage';
 import type { CaretTarget } from '../schema/block-kind-descriptor';
 import { rawOffsetAt, rawRangeToDomRange } from '../browser/offsets';
 import { blockContentElAt } from '../caret/block-el-lookup';
@@ -27,9 +28,13 @@ import { readNativeSelection } from '../browser/selection-read';
 import { charOffsetOf } from './primitives';
 import { docPathFrom } from '../core/coordinate-spaces';
 import {
+	draggedRange,
+	draggedSpan,
+	dropsInside,
 	dropThroughCore,
 	dragRemoval,
 	type BlockSpan,
+	type DraggedRange,
 	type PasteContext
 } from './cross-block/range-paste';
 
@@ -42,6 +47,9 @@ export interface SelectionDropDeps {
 	/** Draws the caret saying where a release lands; null takes it away again. */
 	setDropCaret(rect: DropCaretRect | null): void;
 	isReadOnly(): boolean;
+	/** The range a drag that starts on `target` carries when `target` is the editor's paint of a
+	 *  range it holds (`range-drag.ts`); null for any other drag. */
+	paintedRangeAt(target: EventTarget | null): RangeCoverage | null;
 	/** Where a click at a viewport point puts the caret, read now; `planCaretAt` places it later. */
 	caretTargetAt(x: number, y: number): CaretTarget | null;
 	planCaretAt(x: number, y: number): (() => void) | null;
@@ -63,7 +71,7 @@ export interface DropCaretRect {
 /** A drag of the editor's selection in a shape the drop can't move (leaving its element, empty);
  *  the drop cancels it rather than handing it back to the browser. */
 const DECLINED = 'declined';
-type DragStash = (BlockSpan & { path: number[] }) | typeof DECLINED;
+type DragStash = DraggedRange | typeof DECLINED;
 
 // ── Public entry ───────────────────────────────────────────────────────────
 
@@ -86,12 +94,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		if (!from || from === DECLINED || deps.isReadOnly()) return hideCaret();
 		const target = dropTarget(deps, clientX, clientY);
 		if (!target) return hideCaret();
-		// The refusal `dropThroughCore` makes: a move has nowhere to put bytes inside its own range.
-		const inside =
-			pathsEqual(target.path, from.path) && insideRange(target.offset, from.start, from.end);
-		if (inside && !copy) {
-			return hideCaret();
-		}
+		if (!copy && dropsInside(deps.paste, from, target)) return hideCaret();
 		showCaretAt(target);
 	}
 
@@ -143,20 +146,29 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	}
 
 	const onDragStart = (e: DragEvent) => {
-		source = readSelectionSource(deps, e.target);
-		const dragged = source === DECLINED ? null : source;
-		const write =
-			dragged && blockRangeClipboard(deps.paste.bytes, dragged.path, dragged, deps.paste.reading);
+		const { paste } = deps;
+		const painted = deps.paintedRangeAt(e.target);
+		const span = painted ? null : readSelectionSource(deps, e.target);
+		const taken = span === DECLINED ? null : span;
+		if (painted) source = draggedRange(paste, painted);
+		else source = taken ? draggedSpan(paste, taken) : span && DECLINED;
+		const write = painted
+			? rangeClipboard(paste.bytes, painted, paste.reading)
+			: taken && blockRangeClipboard(paste.bytes, taken.path, taken, paste.reading);
 		// The copy's text and own entry, so another editor lands the dragged Markdown as written.
 		if (write && e.dataTransfer) writeTransfer(e.dataTransfer, write);
+		// A drop outside the editors copies, since no engine tells the source a move from a cancel.
+		if (painted && e.dataTransfer) e.dataTransfer.effectAllowed = 'copyMove';
+		// Reading mode writes nothing, so another editor's drop of its range is a copy.
+		const dragged = source === DECLINED || deps.isReadOnly() ? null : source;
 		noteEditorDrag({ root: deps.editorRoot, remove: dragged ? remover(dragged) : undefined });
 	};
 
 	/** `dragged`'s removal once a drop into another editor moved it, one entry on this editor's
 	 *  own undo stack. */
-	function remover(dragged: BlockSpan & { path: number[] }): () => Promise<void> {
+	function remover(dragged: DraggedRange): () => Promise<void> {
 		const remove = dragRemoval(deps.paste, dragged);
-		const seed = { path: docPathFrom(dragged.path), offset: dragged.start };
+		const seed = { path: docPathFrom([...dragged.seed.path]), offset: dragged.seed.offset };
 		return () => deps.paste.controller.undoStep(seed, remove);
 	}
 	// Every drag on the page clears the note at its start and end; one from inside a root notes
@@ -193,11 +205,11 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		const target = dropTarget(deps, e.clientX, e.clientY);
 		if (!target) return;
 		// One entry for the drop and a write its landing sets off (an emptied heading's `# ` dropped).
-		const seed = { path: docPathFrom(from.path), offset: from.start };
+		const seed = { path: docPathFrom([...from.seed.path]), offset: from.seed.offset };
 		const drop = () => dropThroughCore(deps.paste, from, target, isCopyDrag(e));
 		void deps.paste.controller.undoStep(seed, drop).catch((error) => {
 			// The host hears of a drop that threw on the channel paste errors use.
-			emitClipboardError(deps.events, { error, path: from.path });
+			emitClipboardError(deps.events, { error, path: [...from.seed.path] });
 		});
 	};
 	const page = deps.editorRoot.ownerDocument;
@@ -236,7 +248,7 @@ function isCopyDrag(e: DragEvent): boolean {
 function readSelectionSource(
 	deps: SelectionDropDeps,
 	dragged: EventTarget | null
-): DragStash | null {
+): BlockSpan | typeof DECLINED | null {
 	const live = readNativeSelection();
 	if (!live || live.collapsed) return null;
 	const { range } = live;
@@ -287,11 +299,6 @@ function isInside(el: HTMLElement, clientX: number, clientY: number): boolean {
 }
 
 // ── Small helpers ──────────────────────────────────────────────────────────
-
-/** Strictly between `start` and `end`: a position the dragged range itself covers. */
-function insideRange(offset: number, start: number, end: number): boolean {
-	return offset > start && offset < end;
-}
 
 function pathsEqual(a: readonly number[], b: readonly number[]): boolean {
 	return a.length === b.length && a.every((v, i) => v === b[i]);

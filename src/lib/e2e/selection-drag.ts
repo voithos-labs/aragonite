@@ -1,5 +1,6 @@
 /**
- * Dragging the page's selection and dropping it, the one way an e2e spec makes that drag. Firefox
+ * Dragging the page's selection and dropping it, the one way an e2e spec makes that drag: the
+ * browser's own range, or a range the editor paints across blocks, pressed on its paint. Firefox
  * over WebDriver BiDi sends no `drop` or `dragend` and pins `dragover` to one point, and
  * Playwright's WebKit on macOS starts no drag at all, so on those two the drag events are fired by
  * hand, each where the browser would fire it.
@@ -13,6 +14,8 @@ import { isMacOS, type COPY_DRAG_MODIFIERS } from './platform-keys';
 export interface HeldDrag {
 	moveTo(to: Point, steps?: number): Promise<void>;
 	release(): Promise<void>;
+	/** Escape mid-drag: the drag ends with no drop. */
+	cancel(): Promise<void>;
 }
 
 export interface DragOptions {
@@ -33,12 +36,14 @@ export async function holdSelectionDrag(
 	await drag.moveTo({ x: from.x + 4, y: from.y }, 2);
 	await drag.moveTo(to, 12);
 	await drag.moveTo({ x: to.x + 1, y: to.y }, 2);
+	const done = async (end: () => Promise<void>) => {
+		await end();
+		if (options.copyWith) await page.keyboard.up(options.copyWith);
+	};
 	return {
 		moveTo: drag.moveTo,
-		async release() {
-			await drag.release();
-			if (options.copyWith) await page.keyboard.up(options.copyWith);
-		}
+		release: () => done(drag.release),
+		cancel: () => done(drag.cancel)
 	};
 }
 
@@ -57,7 +62,11 @@ async function mouseDrag(page: Page, from: Point): Promise<HeldDrag> {
 	await page.mouse.down();
 	return {
 		moveTo: (to, steps = 1) => page.mouse.move(to.x, to.y, { steps }),
-		release: () => page.mouse.up()
+		release: () => page.mouse.up(),
+		async cancel() {
+			await page.keyboard.press('Escape');
+			await page.mouse.up();
+		}
 	};
 }
 
@@ -77,17 +86,21 @@ interface FiredDrag {
 async function firedDrag(page: Page, from: Point, options: DragOptions): Promise<HeldDrag> {
 	await page.evaluate(
 		({ from, ctrlKey, altKey }) => {
-			const sel = window.getSelection();
-			const pressed = document.caretPositionFromPoint(from.x, from.y);
-			const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
-			if (!range || range.collapsed || !pressed) throw new Error('no selection to drag');
-			// A press off the selection starts a new selection in every browser, not a drag.
-			if (!range.isPointInRange(pressed.offsetNode, pressed.offset)) {
-				throw new Error('the press lands outside the selection, so it would not drag it');
-			}
 			const source = document.elementFromPoint(from.x, from.y)!;
 			const dataTransfer = new DataTransfer();
-			dataTransfer.setData('text/plain', range.toString());
+			// The editor's paint of a range across blocks is a drag source of its own, which writes
+			// the drag's data at `dragstart`.
+			if (!source.hasAttribute('data-range-drag')) {
+				const sel = window.getSelection();
+				const pressed = document.caretPositionFromPoint(from.x, from.y);
+				const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+				if (!range || range.collapsed || !pressed) throw new Error('no selection to drag');
+				// A press off the selection starts a new selection in every browser, not a drag.
+				if (!range.isPointInRange(pressed.offsetNode, pressed.offset)) {
+					throw new Error('the press lands outside the selection, so it would not drag it');
+				}
+				dataTransfer.setData('text/plain', range.toString());
+			}
 			dataTransfer.effectAllowed = 'copyMove';
 			const drag: FiredDrag = {
 				source,
@@ -149,6 +162,23 @@ async function firedDrag(page: Page, from: Point, options: DragOptions): Promise
 					drag.accepted = el ? !fire(el, 'dragover') : false;
 				}
 			}, path);
+		},
+		async cancel() {
+			await page.evaluate(() => {
+				const w = window as unknown as { __e2eDrag?: FiredDrag };
+				const drag = w.__e2eDrag!;
+				delete w.__e2eDrag;
+				drag.dataTransfer.dropEffect = 'none';
+				drag.source.dispatchEvent(
+					new DragEvent('dragend', {
+						bubbles: true,
+						composed: true,
+						dataTransfer: drag.dataTransfer,
+						clientX: drag.at.x,
+						clientY: drag.at.y
+					})
+				);
+			});
 		},
 		async release() {
 			await page.evaluate(() => {
