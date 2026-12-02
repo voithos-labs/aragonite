@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import type { Gestures } from '../gestures';
 import { clickInlineWidget, leaveRevealedSource } from './math';
 import { pointInGap } from '../../text-runs';
@@ -330,7 +331,7 @@ async function clickImageWidget(ctx: SimContext): Promise<number> {
 		.locator(`[data-block-path='${JSON.stringify([index])}']`)
 		.locator('[data-image-widget]')
 		.first();
-	await widget.click();
+	await clickUnderPaint(widget);
 	return index;
 }
 
@@ -381,13 +382,20 @@ async function clickInlineMathWidget(ctx: SimContext): Promise<undefined> {
 
 /** A whole block that renders, unlike the inline widget: a different path ends the range. */
 async function clickBlockMathRender(ctx: SimContext): Promise<undefined> {
-	await ctx.page.locator('.math-block-render').first().click();
+	await clickUnderPaint(ctx.page.locator('.math-block-render').first());
 	await ctx.page.locator('.math-block-source').first().waitFor({ state: 'visible' });
 	return undefined;
 }
 
+/** The paint of a held range lets a press through to what answers it once the mouse rests there,
+ *  as a user's mouse does before a click. */
+async function clickUnderPaint(target: Locator): Promise<void> {
+	await target.hover({ force: true });
+	await target.click();
+}
+
 async function clickTocEntry(ctx: SimContext): Promise<undefined> {
-	await ctx.page.locator('.toc-block-item').first().click();
+	await clickUnderPaint(ctx.page.locator('.toc-block-item').first());
 	await ctx.editor.waitForRenderFlush();
 	return undefined;
 }

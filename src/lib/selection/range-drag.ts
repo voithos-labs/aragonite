@@ -5,8 +5,8 @@
  * press, so the editor answers the rest of one: a click with no movement puts the caret where a
  * click there puts it. The paint lets the pointer through while a press that started elsewhere is
  * held (a drag-select crosses it), while Shift is down (a Shift+click extends the range), and while
- * the mouse rests over a control under it (a to-do's box, a drag handle), so those presses stay the
- * browser's. Point reads look through it always (`browser/point.ts`).
+ * the mouse rests over something under it that answers a press itself (a control, a widget, a
+ * drawn block's button), so those presses stay what they were. Point reads look through it always (`browser/point.ts`).
  */
 
 import { elementAtPoint, POINTER_THROUGH_ATTR, RANGE_DRAG_ATTR } from '../browser/point';
@@ -34,6 +34,13 @@ export function paintedRangeAt(
 	coverage: RangeCoverage | null
 ): RangeCoverage | null {
 	return isRangeDragRect(target) && coverage && dragsAsRange(coverage) ? coverage : null;
+}
+
+/** What under the paint answers a press itself: the editor's controls, a widget, a block's button. */
+const ANSWERS_ITS_PRESS = '[role="button"], [data-inline-widget], [data-image-widget]';
+
+function answersItsPress(under: Element | null): boolean {
+	return pressIsControls(under) || !!under?.closest(ANSWERS_ITS_PRESS);
 }
 
 export interface RangeDragDeps {
@@ -65,8 +72,8 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 		shift = e.shiftKey;
 		if (e.buttons === 0) {
 			overControl = isRangeDragRect(e.target)
-				? pressIsControls(elementAtPoint(page, e.clientX, e.clientY))
-				: overControl && pressIsControls(e.target);
+				? answersItsPress(elementAtPoint(page, e.clientX, e.clientY))
+				: overControl && answersItsPress(e.target as Element | null);
 		}
 		sync();
 	};

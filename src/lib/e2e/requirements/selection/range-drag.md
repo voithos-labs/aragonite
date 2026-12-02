@@ -54,7 +54,9 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 - Shift+click inside the range: the range's focus moves to the click
 - a right-click inside the range: the range stays, and the menu offers Cut and Copy
 - the mouse over the range shows the arrow cursor
-- a click on a to-do's box inside the range: the box toggles, as it does outside a range
+- a click on a to-do's box inside the range: the box toggles, as it does outside a range (an
+  image, a widget and a drawn block's button keep their click the same way; the simulation's
+  range interrupts click each)
 - the block drag handle beside a range still reorders its block
 - the handle of a list item the range holds whole, pressed under the range's paint, reorders the
   item

@@ -166,23 +166,18 @@ export interface DraggedRange {
 /** Raw offsets `span` of one text block, as a drag carries them. */
 export function draggedSpan(ctx: Pick<CommitContext, 'bytes' | 'reading'>, span: BlockSpan) {
 	const { path, start, end } = span;
-	const place = () => placeInBlock(ctx.bytes, path, start, end, modeOf(ctx) === 'live');
-	return dragged([path], place, { path, offset: start }, ctx.bytes.source());
+	const live = modeOf(ctx) === 'live';
+	const place = () => placeInBlock(ctx.bytes, path, start, end, live);
+	const seed = { path: [...path], offset: start };
+	return { named: [path], place, seed, over: ctx.bytes.source() } satisfies DraggedRange;
 }
 
 /** What `coverage` holds, a range across blocks or blocks held whole, as a drag carries it. */
 export function draggedRange(ctx: Pick<CommitContext, 'bytes'>, coverage: RangeCoverage) {
+	const { path, offset } = coverage.range.start;
 	const place = () => placeOverRange(ctx.bytes, coverage);
-	return dragged(endsOf(coverage), place, coverage.range.start, ctx.bytes.source());
-}
-
-function dragged(
-	named: DraggedRange['named'],
-	place: DraggedRange['place'],
-	seed: DraggedRange['seed'],
-	over: string
-): DraggedRange {
-	return { named, place, seed: { path: [...seed.path], offset: seed.offset }, over };
+	const seed = { path: [...path], offset };
+	return { named: endsOf(coverage), place, seed, over: ctx.bytes.source() } satisfies DraggedRange;
 }
 
 /** `dragged`'s place and the drop point's, read together; null where either is gone, or the
