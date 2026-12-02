@@ -64,7 +64,9 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
   image, a widget and a drawn block's button keep their click the same way; the simulation's
   range interrupts click each)
 - the block drag handle beside a range still reorders its block
-- the handle of a list item the range holds whole, pressed under the range's paint, reorders the
-  item
+- the mouse resting on a list item's text inside a range that holds the list whole shows that
+  item's drag handle, as without the range, and the handle reorders the item
+  - Miss-analysis: the first build pressed the grip by its box and never hovered the text, so the
+    handle hidden under the paint went unseen
 - a finger's tap inside the range on a touch screen: the range ends and the caret lands there, as
   before

@@ -352,12 +352,15 @@ test.describe('dragging a range across blocks', () => {
 });
 
 test.describe('the drag handle of an item the range holds whole', () => {
-	test('reorders its item', async ({ page }) => {
+	test('shows when the mouse rests on its text, and reorders its item', async ({ page }) => {
 		const editor = new EditorPage(page);
 		await editor.goto();
 		await editor.loadContent('top line\n\n- one\n- two\n- three\n\nlow line\n');
 		await selectAcross(editor, { path: [0], offset: 2 }, { path: [2], offset: 2 });
 		const item = page.locator('.list-item-block', { hasText: 'two' }).last();
+		const text = await pointAtRaw(page, [1, 1, 0], 1);
+		await page.mouse.move(text.x, text.y, { steps: 3 });
+		await expect(item.locator('.block-drag-handle').first()).toHaveCSS('opacity', '1');
 		const grip = await item.locator('.block-drag-handle .grip').boundingBox();
 		const below = await page.locator('.list-item-block', { hasText: 'three' }).last().boundingBox();
 		if (!grip || !below) throw new Error('no handle');

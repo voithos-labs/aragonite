@@ -9,7 +9,12 @@
  * drawn block's button), so those presses stay what they were. Point reads look through it always (`browser/point.ts`).
  */
 
-import { elementAtPoint, POINTER_THROUGH_ATTR, RANGE_DRAG_ATTR } from '../browser/point';
+import {
+	elementAtPoint,
+	PAINT_HOVER_ATTR,
+	POINTER_THROUGH_ATTR,
+	RANGE_DRAG_ATTR
+} from '../browser/point';
 import { pathsEqual } from './path-math';
 import { pressIsControls } from './pointer-gesture';
 import type { RangeCoverage } from './range-coverage';
@@ -68,12 +73,22 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 		pressed = true;
 		sync();
 	};
+	// The block under the paint the mouse rests on, which shows its drag handle as a hovered one.
+	let hovered: Element | null = null;
+	const hover = (host: Element | null) => {
+		if (host === hovered) return;
+		hovered?.removeAttribute(PAINT_HOVER_ATTR);
+		host?.setAttribute(PAINT_HOVER_ATTR, '');
+		hovered = host;
+	};
 	const onPointerMove = (e: PointerEvent) => {
 		shift = e.shiftKey;
 		if (e.buttons === 0) {
-			overControl = isRangeDragRect(e.target)
-				? answersItsPress(elementAtPoint(page, e.clientX, e.clientY))
+			const under = isRangeDragRect(e.target) ? elementAtPoint(page, e.clientX, e.clientY) : null;
+			overControl = under
+				? answersItsPress(under)
 				: overControl && answersItsPress(e.target as Element | null);
+			hover(under?.closest('.handle-host') ?? null);
 		}
 		sync();
 	};
@@ -92,6 +107,7 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 	};
 	const reset = () => {
 		pressed = shift = overControl = false;
+		hover(null);
 		sync();
 	};
 	// The browser draws a drag of the paint as the pressed rect, a tint with no text, so it draws the
@@ -119,12 +135,14 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 		[page, 'pointerup', release, true],
 		[page, 'pointercancel', release, true],
 		[page, 'mouseup', release, true],
+		[root, 'pointerleave', () => hover(null), false],
 		[view, 'blur', reset, false]
 	];
 	for (const [target, type, listener, capture] of listeners)
 		target.addEventListener(type, listener as EventListener, capture);
 	return () => {
 		root.removeAttribute(POINTER_THROUGH_ATTR);
+		hover(null);
 		for (const [target, type, listener, capture] of listeners)
 			target.removeEventListener(type, listener as EventListener, capture);
 	};

@@ -223,8 +223,11 @@
 	}
 
 	/* Hover by CSS alone, so no reactive state per block; the `:not(:has(...))` shows only the
-	   innermost hovered host's handle. */
-	:global(.handle-host:hover:not(:has(.handle-host:hover)) > .block-drag-handle),
+	   innermost hovered host's handle. Under a range's paint, the host the mouse rests on is it. */
+	:global(
+		.handle-host:hover:not(:has(.handle-host:hover, [data-paint-hover])) > .block-drag-handle
+	),
+	:global(.handle-host[data-paint-hover] > .block-drag-handle),
 	:global(.block-drag-handle:hover) {
 		opacity: 1;
 		pointer-events: auto;

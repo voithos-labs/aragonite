@@ -15,6 +15,10 @@ export const RANGE_DRAG_ATTR = 'data-range-drag';
  *  through; the overlay's stylesheet reads it. */
 export const POINTER_THROUGH_ATTR = 'data-pointer-through';
 
+/** Set on the block host under a range's paint that the mouse rests on: it shows its drag handle
+ *  as a hovered host does (`BlockHost.svelte`). */
+export const PAINT_HOVER_ATTR = 'data-paint-hover';
+
 /** `read`, asked with every range paint on the page letting the pointer through. */
 function underPaint<T>(doc: Document, read: () => T): T {
 	const page = doc.documentElement;
