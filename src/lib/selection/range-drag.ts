@@ -144,7 +144,7 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 		[page, 'pointerup', release, true],
 		[page, 'pointercancel', release, true],
 		[page, 'mouseup', release, true],
-		// WebKit sends no pointerup once a press became a drag.
+		// A press that became a drag ends with the drag, whatever pointer events follow it.
 		[page, 'dragend', release, true],
 		[root, 'pointerleave', () => hover(null), false],
 		[view, 'blur', reset, false]
