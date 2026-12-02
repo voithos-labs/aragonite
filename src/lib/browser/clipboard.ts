@@ -43,6 +43,8 @@ const wrote = (write: ClipboardWrite): void => {
 /** A drag that started inside an editor on this page, as every editor reads it at a drop. */
 export interface EditorDrag {
 	root: HTMLElement;
+	/** Takes the dragged text out of the editor it came from, once a drop elsewhere moved it. */
+	remove?(): Promise<unknown>;
 }
 
 let editorDrag: EditorDrag | null = null;
@@ -123,10 +125,16 @@ function typesOf(data: DataTransfer | null): Record<string, string> {
 
 /** Writes `write` into a copy or cut event's clipboard, the editor's own entry included. */
 export function writeClipboardEvent(e: ClipboardEvent, write: ClipboardWrite): void {
-	e.clipboardData?.setData('text/plain', write.text);
-	if (write.html) e.clipboardData?.setData('text/html', write.html);
-	if (write.own) e.clipboardData?.setData(OWN_CLIPBOARD_TYPE, write.own);
+	if (e.clipboardData) writeTransfer(e.clipboardData, write);
 	wrote(write);
+}
+
+/** Writes `write` into `data`, a copy event's clipboard or a drag's: its text, its HTML and the
+ *  editor's own entry. */
+export function writeTransfer(data: DataTransfer, write: ClipboardWrite): void {
+	data.setData('text/plain', write.text);
+	if (write.html) data.setData('text/html', write.html);
+	if (write.own) data.setData(OWN_CLIPBOARD_TYPE, write.own);
 }
 
 /** Whether `write` reached the clipboard outside a copy event, inside the press's click. The async

@@ -26,6 +26,14 @@ already handled.
 - drop two lines on a table cell: they land as paragraphs after the table, the cell untouched
 - drop a word on the editor's top padding above a code block: it lands as a paragraph in the gap
 - with a registered paste rewrite, drop text it rewrites: the rewrite runs, as on a paste
+- drag a double-clicked word from one editor into another on the page: it leaves the first and
+  lands in the second, focus stays in the second, Ctrl+Z there takes the landing back, and Ctrl+Z
+  in the first puts the word back
+  - Miss-analysis: no spec dragged between two editors, so the move the browser made natively had
+    no row to keep once the editor took the drop
+- the same with a copy key held through the release: the first editor keeps the word
+- live mode, drag a double-clicked bold word: the drag carries its Markdown (`**bold**`) and the
+  editor's own entry, as a copy writes them, so another editor lands it as written
 
 ## Edge cases
 
@@ -33,9 +41,9 @@ already handled.
   the side a typed letter takes (inside the bold, after the link, inside the code)
 - with a range across blocks held, drop a word at another line's end: it lands there and the
   range ends, as a click there ends it
-- live mode, the caret in a code block (its fences showing), drop a word at a line's end below:
-  the word lands at that line even though focus leaving the code hides its fences and moves the
-  line up
+- the caret in a heading emptied to `# `, drop a word (focus still in the editor, as from another
+  app) at a line's end below: the word lands at that line, though the heading gives way as focus
+  leaves it and the lines move up
 - copy a heading, then drop the same text from outside: it lands as text, not as the copy's
   heading
 - hold an outside drag over a paragraph: the editor's drop caret stands at the point; carry it

@@ -3,10 +3,13 @@ import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { PluginsPage } from '../plugins/helpers';
 import { pastLineEnd } from './multi-click-helpers';
-import { pointAtRaw, textRunEnd, textRunStart } from '../../text-runs';
+import { pointAtRaw, textRunCenter, textRunEnd, textRunStart } from '../../text-runs';
 import { dropCaretOverDrag, dropFromOutside, firedDropFromOutside } from '../../outside-drag';
-import { isFirefox, isWebKit } from '../../browser-engine';
-import { extendKey, isMacOS } from '../../platform-keys';
+import { isFirefox, isWebKit, skipUnlessSupported } from '../../browser-engine';
+import { dragSelection, type DragOptions } from '../../selection-drag';
+import { gotoReady } from '../../goto-ready';
+import { multiClick } from '../../multi-click';
+import { COPY_DRAG_MODIFIERS, extendKey, isMacOS } from '../../platform-keys';
 
 // Text dropped from outside the editor lands as its paste (`requirements/selection/outside-drop.md`).
 
@@ -242,6 +245,29 @@ test.describe('a drop from outside in live mode', () => {
 	}
 });
 
+test.describe('a selection dragged out of the editor', () => {
+	test('carries its Markdown and the editor’s own entry', async ({ page }) => {
+		const editor = new EditorPage(page);
+		await editor.goto('?presentationMode=live');
+		await editor.loadContent('some **bold** words\n\nnext\n');
+		await page.evaluate(() => {
+			window.addEventListener('dragstart', (e) => {
+				const data = e.dataTransfer!;
+				(window as any).__dragged = {
+					text: data.getData('text/plain'),
+					own: data.getData('application/x-aragonite-range') !== ''
+				};
+			});
+		});
+		const word = await textRunCenter(page, 'bold');
+		await multiClick(page, word, 2);
+		await dragSelection(page, word, await pastLineEnd(page, 'next'));
+		const dragged = await page.evaluate(() => (window as any).__dragged);
+		// In live mode the browser's own text would drop the bold's markers.
+		expect(dragged).toEqual({ text: '**bold**', own: true });
+	});
+});
+
 test.describe('a drop from outside with a paste rewrite', () => {
 	test('the rewrite runs, as on a paste', async ({ page }) => {
 		const editor = new PluginsPage(page);
@@ -249,5 +275,60 @@ test.describe('a drop from outside with a paste rewrite', () => {
 		const to = await pastLineEnd(page, 'intro');
 		await dropFromOutside(page, { 'text/plain': 'wow!! ok' }, to);
 		await expect.poll(() => editor.bridge.getSource()).toContain('introWOW!! OK\n');
+	});
+});
+
+test.describe('a drop from another editor on the page', () => {
+	/** Each editor's second line, the paragraph a word moves between, first editor first. */
+	const paragraphs = (page: Page) =>
+		page.evaluate(() =>
+			(window as any).__parityDocuments.map(
+				(read: () => { children: { raw: string }[] }) => read().children[1].raw
+			)
+		);
+
+	/** The box of the line holding `text` in editor `index`: the page has no test bridge to aim with. */
+	async function lineBox(page: Page, index: number, text: string) {
+		const box = await page.locator('.editor').nth(index).getByText(text).boundingBox();
+		if (!box) throw new Error(`no line ${text} in editor ${index}`);
+		return box;
+	}
+
+	/** Double-clicks `Alpha`, the first word of the first editor's paragraph, and drags it past the
+	 *  end of the second editor's paragraph line. */
+	async function dragAlphaAcross(page: Page, options: DragOptions = {}): Promise<void> {
+		await gotoReady(page, '/test/multi-editor');
+		const alpha = await lineBox(page, 0, 'Alpha paragraph');
+		const from = { x: alpha.x + 12, y: alpha.y + alpha.height / 2 };
+		await multiClick(page, from, 2);
+		const beta = await lineBox(page, 1, 'Beta paragraph');
+		const to = { x: beta.x + beta.width - 20, y: beta.y + beta.height / 2 };
+		await dragSelection(page, from, to, options);
+	}
+
+	test('a moved word leaves the first editor, and each undoes on its own', async ({ page }) => {
+		await dragAlphaAcross(page);
+		await expect.poll(() => paragraphs(page)).toEqual([' paragraph\n', 'Beta paragraphAlpha\n']);
+		// Focus stays where the word went.
+		expect(
+			await page
+				.locator('.editor')
+				.nth(1)
+				.evaluate((e) => e.contains(document.activeElement))
+		).toBe(true);
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect.poll(() => paragraphs(page)).toEqual([' paragraph\n', 'Beta paragraph\n']);
+		const rest = await lineBox(page, 0, 'paragraph');
+		await page.mouse.click(rest.x + rest.width - 20, rest.y + rest.height / 2);
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect.poll(() => paragraphs(page)).toEqual(['Alpha paragraph\n', 'Beta paragraph\n']);
+	});
+
+	test('with a copy key held the first editor keeps the word', async ({ page }) => {
+		skipUnlessSupported(page, 'modifierDrop');
+		await dragAlphaAcross(page, { copyWith: COPY_DRAG_MODIFIERS[0] });
+		await expect
+			.poll(() => paragraphs(page))
+			.toEqual(['Alpha paragraph\n', 'Beta paragraphAlpha\n']);
 	});
 });

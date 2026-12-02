@@ -12,8 +12,10 @@ import {
 	editorDragInFlight,
 	noteEditorDrag,
 	readDropEvent,
+	writeTransfer,
 	type ClipboardRead
 } from '../browser/clipboard';
+import { blockRangeClipboard } from './range-clipboard';
 import type { CaretTarget } from '../schema/block-kind-descriptor';
 import { rawOffsetAt, rawRangeToDomRange } from '../browser/offsets';
 import { blockContentElAt } from '../caret/block-el-lookup';
@@ -24,7 +26,12 @@ import { findSurfacePathForElement } from './path-lookup';
 import { readNativeSelection } from '../browser/selection-read';
 import { charOffsetOf } from './primitives';
 import { docPathFrom } from '../core/coordinate-spaces';
-import { dropThroughCore, type BlockSpan, type PasteContext } from './cross-block/range-paste';
+import {
+	dropThroughCore,
+	dragRemoval,
+	type BlockSpan,
+	type PasteContext
+} from './cross-block/range-paste';
 
 export interface SelectionDropDeps {
 	editorRoot: HTMLElement;
@@ -99,8 +106,9 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 
 	/** Whether `e` is a drag from outside the editor whose drop lands here as a paste. */
 	function takesOutside(e: DragEvent): boolean {
-		// A drag that started in an editor (a plugin's own handle in this one) stays the browser's.
-		if (source || editorDragInFlight() || deps.isReadOnly()) return false;
+		// A drag that started in this editor and is not its selection (a plugin's own handle) stays
+		// the browser's; another editor's lands here as a paste.
+		if (source || editorDragInFlight()?.root === deps.editorRoot || deps.isReadOnly()) return false;
 		const types = e.dataTransfer?.types ?? [];
 		return carriesText(types) && deps.pasteEntry.takesDropAt(e.target, deps.editorRoot);
 	}
@@ -123,17 +131,33 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		const clip = readDropEvent(e);
 		const place = deps.planCaretAt(e.clientX, e.clientY);
 		if (!place) return;
+		// Another editor's selection moves unless a copy key is held: that editor takes it out.
+		const moved = isCopyDrag(e) ? undefined : editorDragInFlight()?.remove;
 		place();
 		// A block that shows its source on arrival takes focus a tick after the caret lands.
 		void tick()
 			.then(() => deps.pasteEntry.paste(clip))
+			.then((landed) => landed && moved?.())
 			.catch((error) => emitClipboardError(deps.events, { error }));
 	}
 
 	const onDragStart = (e: DragEvent) => {
 		source = readSelectionSource(deps, e.target);
-		noteEditorDrag({ root: deps.editorRoot });
+		const dragged = source === DECLINED ? null : source;
+		const write =
+			dragged && blockRangeClipboard(deps.paste.bytes, dragged.path, dragged, deps.paste.reading);
+		// The copy's text and own entry, so another editor lands the dragged Markdown as written.
+		if (write && e.dataTransfer) writeTransfer(e.dataTransfer, write);
+		noteEditorDrag({ root: deps.editorRoot, remove: dragged ? remover(dragged) : undefined });
 	};
+
+	/** `dragged`'s removal once a drop into another editor moved it, one entry on this editor's
+	 *  own undo stack. */
+	function remover(dragged: BlockSpan & { path: number[] }): () => Promise<void> {
+		const remove = dragRemoval(deps.paste, dragged);
+		const seed = { path: docPathFrom(dragged.path), offset: dragged.start };
+		return () => deps.paste.controller.undoStep(seed, remove);
+	}
 	// Every drag on the page clears the note at its start and end; one from inside a root notes
 	// itself again as it bubbles there.
 	const forgetDrag = () => noteEditorDrag(null);

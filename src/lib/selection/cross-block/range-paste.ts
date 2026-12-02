@@ -191,6 +191,32 @@ export async function dropThroughCore(
 	return landAnswer(ctx, read.source, answer, seed, copy ? 'copy' : 'move');
 }
 
+/** What takes `dragged` out once a drop moved it into another editor: the cut a move here makes,
+ *  its caret never put down (focus stays there); a document changed since keeps the text. */
+export function dragRemoval(ctx: PasteContext, dragged: BlockSpan): () => Promise<boolean> {
+	const was = ctx.bytes.source();
+	return async () => {
+		if (ctx.bytes.source() !== was) return false;
+		const live = modeOf(ctx) === 'live';
+		const { path, start, end } = dragged;
+		const aim = { named: [path], place: () => placeInBlock(ctx.bytes, path, start, end, live) };
+		const read = placeRead(ctx.bytes, aim);
+		if (!read) return false;
+		const host = textHost(ctx.reading, read, null, (text) => text);
+		const answer = editRange(read.source, read.place.range, 'cut', modeOf(ctx), host);
+		if (answer.source === read.source) return false;
+		const commit = () =>
+			commitBytes(ctx, answer.source, {
+				caret: answer.caret,
+				op: { kind: 'delete' },
+				snapshot: { path: docPathFrom([...path]), offset: start },
+				removal: true
+			});
+		const [wrote] = await ctx.controller.holdLandings(commit);
+		return wrote;
+	};
+}
+
 /** The core's answer for `clip` pasted at `place` in `doc`; null where its rewrites leave none of
  *  the clipboard. */
 function pasteAnswer(
