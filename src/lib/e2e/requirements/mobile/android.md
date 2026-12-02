@@ -90,3 +90,18 @@ its own range, and taps one thing on Gboard. The range ends either way.
   `wrold beta` becomes `world beta`.
   - Miss-analysis: no row tapped Gboard's strip over a range the editor held, and the editor took
     Gboard's delete, aimed past the word, as Backspace over the word, so the word was lost.
+
+## Keyboard over a divider held
+
+A caret in the first paragraph brings Gboard up, a range comes to hold the divider below it, and
+Gboard's `q` is tapped. Gboard must stay up, and the letter lands where a typed key's would.
+
+- a letter over a divider a handle reached keeps the keyboard: a long press on `alpha`, then its
+  end handle dragged onto the divider, leaves a range ending on a block with no text. Gboard stays
+  up, and `q` replaces both, leaving `Q` above `omega`.
+  - Miss-analysis: no row held a range whose end has no text, and the editor wrote the page's
+    caret into the divider, outside every editable, which takes Gboard down.
+- a letter over a divider held whole keeps the keyboard: the divider held whole alone, as a mouse
+  drag or an undo leaves it, keeps Gboard up, and `q` takes its place between the two paragraphs.
+  - Miss-analysis: the divider probe found the keyboard closing and judged nothing, so no row was
+    red; focus on the editor root, which is no editable, takes Gboard down.

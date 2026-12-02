@@ -318,7 +318,13 @@ export const rows = {
 			press: 'correction',
 			word: 'wrold',
 			want: TYPO.replace('wrold', 'world')
-		})
+		}),
+
+	'a letter over a divider a handle reached keeps the keyboard': (ctx) =>
+		letterOverHeldDivider(ctx, 'held-divider-handle', dragEndHandleOntoDivider, 'Q\n\nomega\n'),
+
+	'a letter over a divider held whole keeps the keyboard': (ctx) =>
+		letterOverHeldDivider(ctx, 'held-divider-whole', holdDividerWhole, 'alpha\n\nQ\n\nomega\n')
 };
 
 // ── Probes ──────────────────────────
@@ -383,174 +389,54 @@ export const probes = {
 			source: SHORT,
 			select: bridgeSelection(RANGE),
 			presses: ['enter']
-		}),
-	'gboard letter over a divider held whole': (ctx) =>
-		keyboardOver(ctx, 'over-divider', {
-			source: 'alpha\n\n---\n\nomega',
-			select: bridgeSelection({
-				anchor: { path: [1], offset: 0 },
-				focus: { path: [1], offset: 3 }
-			}),
-			presses: ['letter']
 		})
 };
 
-// ── Blocks held whole ──────────────────────────
+// ── A divider held ──────────────────────────
 
-const HELD_URL = HARNESS_URL.replace('/test/editor', '/test/plugins');
-const HELD = {
-	divider: { source: 'alpha\n\n---\n\nomega\n', url: HARNESS_URL },
-	picture: { source: 'alpha\n\n![pic](/test-fixtures/sample.png)\n\nomega\n', url: HARNESS_URL },
-	math: { source: 'alpha\n\n$$\nx^2\n$$\n\nomega\n', url: HELD_URL },
-	table: { source: 'alpha\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nomega\n', url: HARNESS_URL }
-};
-const WORD_KEYS = ['h', 'e', 'l', 'o', 'correction'];
+const DIVIDER = 'alpha\n\n---\n\nomega\n';
 
-function heldWholeProbes() {
-	const probe = (name, doc, reach, presses = ['letter'], caret = 0) => [
-		name,
-		(ctx) => keyboardOver(ctx, name, { ...doc, select: reach, presses, word: 'helo', caret })
-	];
-	return Object.fromEntries([
-		probe('held-divider-tap', HELD.divider, tapBlock(1)),
-		probe('held-divider-tap-word', HELD.divider, tapBlock(1), WORD_KEYS),
-		probe('held-divider-tap-backspace', HELD.divider, tapBlock(1), ['backspace']),
-		probe('held-divider-tap-enter', HELD.divider, tapBlock(1), ['enter']),
-		probe('held-divider-press', HELD.divider, pressBlock(1)),
-		probe('held-divider-swipe', HELD.divider, swipeAcross(1)),
-		probe('held-picture-tap', HELD.picture, tapBlock(1, 'img')),
-		probe('held-picture-press', HELD.picture, pressBlock(1, 'img')),
-		probe('held-math-tap', HELD.math, tapBlock(1)),
-		probe('held-math-press', HELD.math, pressBlock(1)),
-		probe('held-table-top-edge', HELD.table, tapBlock(1, '.table-block', 'top')),
-		probe('held-table-right-edge', HELD.table, tapBlock(1, '.table-block', 'right')),
-		probe('held-table-edge-press', HELD.table, pressBlock(1, '.table-block', 'top')),
-		probe('held-handle-down', HELD.divider, handleOnto('alpha', [['end', 1, 'down']])),
-		probe('held-handle-up', HELD.divider, handleOnto('omega', [['start', 1, 'up']])),
-		probe(
-			'held-handle-both',
-			HELD.divider,
-			handleOnto('alpha', [
-				['end', 1, 'down'],
-				['start', 1, 'down']
-			])
-		),
-		probe('held-handle-text-control', HELD.divider, handleOnto('alpha', [['end', 2, 'down']])),
-		probe('held-handle-math', HELD.math, handleOnto('alpha', [['end', 1, 'down']])),
-		probe('held-handle-table', HELD.table, handleOnto('alpha', [['end', 1, 'down']])),
-		probe('held-divider-double-tap', HELD.divider, doubleTapBlock(1)),
-		probe('held-select-all-last', { ...HELD.divider, source: 'alpha\n\n---\n' }, selectAll),
-		probe(
-			'held-select-all-first',
-			{ ...HELD.divider, source: '---\n\nomega\n' },
-			selectAll,
-			['letter'],
-			1
-		)
-	]);
+// A caret in `alpha` so Gboard is up, `hold` makes a range over the divider, then Gboard's `q`,
+// which shifts to a capital at an empty host or a paragraph's start. Fails unless the keyboard
+// stayed up and the bytes read `want`.
+async function letterOverHeldDivider(ctx, name, hold, want) {
+	await ctx.fresh(DIVIDER);
+	await tapCaret(ctx, 0, `${name}-caret`);
+	const held = await hold(ctx, name);
+	ctx.device.screenshot(`${name}-held`);
+	if (!ctx.device.imeShown())
+		return {
+			reasons: ['the keyboard went down when the range reached the divider'],
+			evidence: held
+		};
+	const reasons = await tapGboardKey(ctx, `${name}-letter`, 'q', want);
+	return { reasons, evidence: { held, after: await source(ctx) } };
 }
 
-// The element `selector` names inside block `index`, measured on the page: its centre, or a point
-// just inside its `edge`.
-const blockPoint = (index, selector, edge) => `(() => {
-	const block = document.querySelector('[data-block-path="[${index}]"]');
-	const el = ${selector ? `block?.querySelector(${json(selector)})` : 'block'};
-	const r = el?.getBoundingClientRect();
-	if (!r) return null;
-	const x = { right: r.right - 2 }[${json(edge)}] ?? (r.left + r.right) / 2;
-	const y = { top: r.top + 2 }[${json(edge)}] ?? (r.top + r.bottom) / 2;
-	return { x, y, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-})()`;
-
-// Where the page's focus is, by element and block, and the bytes, beside what a gesture leaves.
-const FOCUS_STATE = `(() => {
-	const el = document.activeElement;
-	return {
-		active: el ? el.tagName.toLowerCase() + '.' + String(el.className || '').split(' ')[0] : 'none',
-		activePath: el?.closest('[data-block-path]')?.dataset.blockPath ?? null,
-		editable: !!el?.isContentEditable,
-		ownsRange: window.__test.ownsRange(),
-		gap: window.__test.getGapCaret?.() ?? null,
-		source: window.__test.getSource()
-	};
-})()`;
-
-async function screenPoint(ctx, index, selector, edge) {
-	const at = await ctx.page.evaluate(blockPoint(index, selector, edge));
-	if (!at) throw new Error(`no ${selector ?? 'box'} in block ${index}`);
-	return { ...(await screenMap(ctx, 0))(at.x, at.y), page: at };
+// A long press on `alpha`, then its end handle dragged a few pixels short of the divider's bottom:
+// the range ends on the divider, whose box holds no text.
+async function dragEndHandleOntoDivider(ctx, name) {
+	await pressOn(ctx, 'alpha', `${name}-press`);
+	const handle = await handleOnScreen(ctx, 0, 'end');
+	if (!handle) throw new Error('no end handle after the long press');
+	const bottom = await ctx.page.evaluate(
+		`document.querySelector('[data-block-path="[1]"]').getBoundingClientRect().bottom`
+	);
+	const y = (await screenMap(ctx, 0))(0, bottom - 4).y;
+	await logPointers(ctx, async () =>
+		ctx.device.swipe(handle.x, handle.y, handle.x, handle.y + y - handle.pointY, 800)
+	);
+	return ctx.page.evaluate(SNAPSHOT);
 }
 
-async function reachReport(ctx, name, gesture) {
-	const { after, pointerLog } = await pressReport(ctx, name, gesture);
+// No finger gesture found holds the divider alone (a tap focuses it, a swipe scrolls), so the
+// bridge sets the range, as a mouse drag or an undo leaves it.
+async function holdDividerWhole(ctx) {
+	const whole = { anchor: { path: [1], offset: 0 }, focus: { path: [1], offset: 3 } };
+	await ctx.page.evaluate(`window.__test.setSelection(${json(whole)})`);
 	await sleep(1000);
-	return {
-		editor: after.editor,
-		nativeCollapsed: after.nativeCollapsed,
-		painted: after.paintedIn,
-		handles: after.handles,
-		menus: after.menus,
-		...(await ctx.page.evaluate(FOCUS_STATE)),
-		imeAfterReach: ctx.device.imeShown(),
-		pointers: pointerLog.counts
-	};
+	return ctx.page.evaluate(SNAPSHOT);
 }
-
-const tapBlock = (index, selector, edge) => async (ctx, name) => {
-	const at = await screenPoint(ctx, index, selector, edge);
-	return { at, ...(await reachReport(ctx, `${name}-reach`, () => ctx.device.tap(at.x, at.y))) };
-};
-
-const pressBlock = (index, selector, edge) => async (ctx, name) => {
-	const at = await screenPoint(ctx, index, selector, edge);
-	const hold = () => ctx.device.swipe(at.x, at.y, at.x, at.y, 1500);
-	return { at, ...(await reachReport(ctx, `${name}-reach`, hold)) };
-};
-
-// A finger drawn across the block from one side to the other, as a mouse drag holds it whole.
-const swipeAcross = (index) => async (ctx, name) => {
-	const at = await screenPoint(ctx, index);
-	const map = await screenMap(ctx, 0);
-	const left = map(at.page.left + 12, at.page.top).x;
-	const right = map(at.page.right - 12, at.page.top).x;
-	const drag = () => ctx.device.swipe(left, at.y, right, at.y, 800);
-	return { at, ...(await reachReport(ctx, `${name}-reach`, drag)) };
-};
-
-const doubleTapBlock = (index) => async (ctx, name) => {
-	const at = await screenPoint(ctx, index);
-	const [x, y] = [at.x, at.y].map(Math.round);
-	const taps = () => ctx.device.adb('shell', `input tap ${x} ${y}; input tap ${x} ${y}`);
-	return { at, ...(await reachReport(ctx, `${name}-reach`, taps)) };
-};
-
-// A long press on the paragraph reading `word`, then each `[end, onto, way]` in turn: that handle
-// dragged onto block `onto`, a few pixels short of the edge it travels `way` toward.
-const handleOnto = (word, drags) => async (ctx, name) => {
-	await pressOn(ctx, word, `${name}-press`);
-	let reached = null;
-	for (const [i, [end, onto, way]] of drags.entries()) {
-		const handle = await handleOnScreen(ctx, 0, end);
-		if (!handle) return { ...reached, missing: `${end} handle, drag ${i + 1}` };
-		const box = (await screenPoint(ctx, onto)).page;
-		const y = (await screenMap(ctx, 0))(0, way === 'down' ? box.bottom - 4 : box.top + 4).y;
-		const drag = () =>
-			ctx.device.swipe(handle.x, handle.y, handle.x, handle.y + y - handle.pointY, 800);
-		reached = { handle, ...(await reachReport(ctx, `${name}-reach-${i + 1}`, drag)) };
-	}
-	return reached;
-};
-
-// Ctrl+A twice from a hardware keyboard, the second taking the document: no Gboard key does it.
-const selectAll = async (ctx, name) =>
-	reachReport(ctx, `${name}-reach`, async () => {
-		ctx.device.adb('shell', 'input', 'keycombination', '113', '29');
-		await sleep(600);
-		ctx.device.adb('shell', 'input', 'keycombination', '113', '29');
-	});
-
-// How a finger comes to hold a block with no text, and what Gboard does there.
-Object.assign(probes, heldWholeProbes());
 
 // ── Keyboard probes ──────────────────────────
 
@@ -590,15 +476,11 @@ const SOFT_LETTER = 'q';
 // The time a key's events take to arrive and the editor's write to land.
 const SETTLE_MS = 2500;
 
-// One keyboard probe: a caret tapped into block `caret` so Gboard is up, `select` makes the selection,
+// One keyboard probe: a caret tapped into block 0 so Gboard is up, `select` makes the selection,
 // then each of `presses` on Gboard (`word` names the strip entry a press looks for). The page logs
 // every event from the tap on, marked at each phase; the device's view is read at each phase too.
 // Written to `<name>.probe.json` as it ends.
-async function keyboardOver(
-	ctx,
-	name,
-	{ source, url = HARNESS_URL, select, presses, word, caret = 0 }
-) {
+async function keyboardOver(ctx, name, { source, url = HARNESS_URL, select, presses, word }) {
 	const phases = [];
 	let error;
 	const phase = async (label, seen = {}) => {
@@ -607,7 +489,7 @@ async function keyboardOver(
 	};
 	try {
 		await ctx.fresh(source, url);
-		await tapCaret(ctx, caret, `${name}-caret`);
+		await tapCaret(ctx, 0, `${name}-caret`);
 		await ctx.page.evaluate(START_INPUT_LOG);
 		await phase('caret');
 		await phase('selected', await select(ctx, name));
@@ -724,9 +606,7 @@ async function pressGboard(ctx, name, press, word) {
 		screen = gboardScreen(ctx, `${name}-windows`);
 	}
 	ctx.device.screenshot(`${name}-keyboard`);
-	const pick =
-		GBOARD_PICK[press] ?? ((keys) => keys.keys.find((n) => n.desc.toLowerCase() === press));
-	const target = whole(screen) ? pick(screen, word) : null;
+	const target = whole(screen) ? GBOARD_PICK[press](screen, word) : null;
 	if (!target) {
 		const why = whole(screen) ? `Gboard showed no ${press}` : 'Gboard showed no whole keyboard';
 		return { press, tapped: null, why, strip: screen.strip };
