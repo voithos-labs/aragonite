@@ -76,6 +76,11 @@ else already handled.
   nothing
 - drop on a page whose own listener already handled the drop: the editor writes nothing
 - drop in reading mode: nothing lands
+- drop on a `toc` or on block math, drawn in place of their text: no caret shows, neither `dragover`
+  nor `drop` is prevented, and nothing lands; carried across one and let go on the text beside it,
+  the word lands there
+  - Miss-analysis: the table mounted text targets and cells; no row dropped on a block whose
+    text shows only while it is edited
 - drop on the host header's text field or its own editable: neither `dragover` nor `drop` is
   prevented, and nothing lands
 - drop on an editable a plugin keeps inside a block (not the block's text): the same

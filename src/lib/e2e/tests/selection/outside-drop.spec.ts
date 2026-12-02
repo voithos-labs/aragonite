@@ -395,6 +395,35 @@ test.describe('a drop on the host’s header', () => {
 	});
 });
 
+test.describe('a drop on a block drawn in place of its source', () => {
+	const DRAWN = [
+		{ seed: 'mathblock', target: '.editor .katex', what: 'block math' },
+		{ seed: 'toc', target: '.editor .toc-block-item', what: 'a toc' }
+	];
+	for (const { seed, target, what } of DRAWN) {
+		test(`a word dropped on ${what} lands nothing and is left to the browser`, async ({ page }) => {
+			const editor = new PluginsPage(page);
+			await editor.gotoPlugins(seed);
+			const before = await editor.bridge.getSource();
+			const at = await centreOf(page, target);
+			expect(await firedPrevents(page, at)).toEqual({ dragover: false, drop: false });
+			await dropFromOutside(page, WORD, at);
+			expect(await editor.bridge.getSource()).toBe(before);
+			expect(await textShowsBytes(page)).toBe(true);
+		});
+	}
+
+	test('a drag carried over a toc and let go on the text beside it lands there', async ({
+		page
+	}) => {
+		const editor = new PluginsPage(page);
+		await editor.gotoPlugins('toc');
+		const toc = await centreOf(page, '.editor .toc-block-item');
+		await dropFromOutside(page, WORD, await textRunEnd(page, 'Footer'), toc);
+		await expect.poll(() => editor.bridge.getSource()).toMatch(/\n\nFooterchip\n$/);
+	});
+});
+
 test.describe('a drop from outside with a paste rewrite', () => {
 	test('the rewrite runs, as on a paste', async ({ page }) => {
 		const editor = new PluginsPage(page);

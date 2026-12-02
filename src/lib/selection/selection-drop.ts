@@ -18,7 +18,7 @@ import {
 import { blockRangeClipboard } from './range-clipboard';
 import type { CaretTarget } from '../schema/block-kind-descriptor';
 import { rawOffsetAt, rawRangeToDomRange } from '../browser/offsets';
-import { blockContentElAt } from '../caret/block-el-lookup';
+import { blockContentElAt, drawnWithoutText } from '../caret/block-el-lookup';
 import { caretRectAt } from '../browser/visual-lines';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import { blockNearPoint } from './nearest-block';
@@ -113,20 +113,25 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		return carries && deps.pasteEntry.takesDropAt(e.target, deps.editorRoot);
 	}
 
-	/** The drop caret for a drag from outside, at the caret a click there places; a point that
-	 *  places none takes no drop. */
-	function overFromOutside(e: DragEvent): void {
-		e.preventDefault();
+	/** Where a drop from outside lands, as a click at the point places the caret; null where no
+	 *  drop caret can stand there, which leaves the drop to the browser. */
+	function outsideLanding(e: DragEvent): { path: number[]; offset: number } | null {
 		const at = deps.caretTargetAt(e.clientX, e.clientY);
-		if (at) return showCaretAt({ path: [...at.path], offset: at.offset });
-		if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
-		hideCaret();
+		if (!at || drawnWithoutText(deps.editorRoot, at.path)) return null;
+		return { path: [...at.path], offset: at.offset };
+	}
+
+	function overFromOutside(e: DragEvent): void {
+		const at = outsideLanding(e);
+		if (!at) return hideCaret();
+		e.preventDefault();
+		showCaretAt(at);
 	}
 
 	/** A drop from outside: the caret placed as a click at the point places it, then the paste. The
 	 *  point is read before anything moves focus, which can redraw the lines above it. */
 	function dropFromOutside(e: DragEvent): void {
-		if (e.defaultPrevented || !takesOutside(e)) return;
+		if (e.defaultPrevented || !takesOutside(e) || !outsideLanding(e)) return;
 		e.preventDefault();
 		const clip = readDropEvent(e);
 		const place = deps.planCaretAt(e.clientX, e.clientY);

@@ -11,17 +11,20 @@ import type { Point } from './text-runs';
 
 const CHIP = 'e2e-outside-chip';
 
-/** Drags a page chip whose `dragstart` writes `data` and drops it at `to`. */
+/** Drags a page chip whose `dragstart` writes `data` and drops it at `to`, by way of `via` where
+ *  given (a fired drag goes straight to `to`). */
 export async function dropFromOutside(
 	page: Page,
 	data: Record<string, string>,
-	to: Point
+	to: Point,
+	via?: Point
 ): Promise<void> {
 	if (isFirefox(page) || (isMacOS && isWebKit(page))) return firedDropFromOutside(page, data, to);
 	const from = await addChip(page, data);
 	await page.mouse.move(from.x, from.y);
 	await page.mouse.down();
 	await page.mouse.move(from.x + 5, from.y, { steps: 2 });
+	if (via) await page.mouse.move(via.x, via.y, { steps: 12 });
 	await page.mouse.move(to.x, to.y, { steps: 12 });
 	await page.mouse.move(to.x + 1, to.y, { steps: 2 });
 	await page.mouse.up();
