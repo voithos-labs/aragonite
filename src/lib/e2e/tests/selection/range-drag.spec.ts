@@ -4,7 +4,7 @@ import { EditorPage } from '../../editor-page';
 import { PluginsPage } from '../plugins/helpers';
 import { gotoReady } from '../../goto-ready';
 import { multiClick } from '../../multi-click';
-import { COPY_DRAG_MODIFIERS } from '../../platform-keys';
+import { COPY_DRAG_MODIFIERS, extendKey } from '../../platform-keys';
 import { dragSelection, holdSelectionDrag } from '../../selection-drag';
 import { skipUnlessSupported } from '../../browser-engine';
 import { pointAtRaw, type Point } from '../../text-runs';
@@ -250,6 +250,22 @@ test.describe('dragging a range across blocks', () => {
 		await editor.bridge.waitForSource((s) => s.startsWith('first alarlie line\n'));
 	});
 
+	test('a write from the host mid-drag: the drop writes nothing', async ({ page }) => {
+		await editor.loadContent(PARAS);
+		await selectAcross(editor, ACROSS.anchor, ACROSS.focus);
+		const held = await holdSelectionDrag(
+			page,
+			await pointAtRaw(page, [1], 9),
+			await pastLineEnd(page, 'fourth delta')
+		);
+		const written = PARAS.replace('fifth echo', 'fifth ECHO');
+		await page.evaluate((md) => (window as any).__test.setSource(md), written);
+		await held.moveTo(await pastLineEnd(page, 'fourth delta'), 2);
+		await held.release();
+		await editor.waitForNoSourceMutation();
+		expect(await editor.bridge.getSource()).toBe(written);
+	});
+
 	test('dragged into a textarea, the range lands there as a copy and stays', async ({ page }) => {
 		skipUnlessSupported(page, 'nativeDrop');
 		await editor.loadContent(PARAS);
@@ -345,6 +361,40 @@ test.describe('dragging a range across blocks', () => {
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 		await editor.bridge.waitForSource((s) => s.includes('- [x] task two'));
+	});
+
+	test("a range made by keyboard under a mouse resting on a to-do's box: a click toggles it", async ({
+		page
+	}) => {
+		await editor.loadContent('top alpha line\n\n- [ ] task one\n\nlow bravo line\n');
+		await editor.focusBlockAtPath([0], 4);
+		const box = await page.locator('.task-checkbox').boundingBox();
+		if (!box) throw new Error('no box');
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.keyboard.press(extendKey('docEnd'));
+		await editor.waitForCrossBlock(true);
+		await page.mouse.down();
+		await page.mouse.up();
+		await editor.bridge.waitForSource((s) => s.includes('- [x] task one'));
+	});
+
+	test('after a word is dragged, a range made by keyboard drags from its paint', async ({
+		page
+	}) => {
+		await editor.loadContent(PARAS);
+		const bravo = await pointAtRaw(page, [1], 9);
+		await multiClick(page, bravo, 2);
+		await dragSelection(page, bravo, await pastLineEnd(page, 'fifth'));
+		await editor.bridge.waitForSource((s) => s !== PARAS);
+		await editor.focusBlockAtPath([0], 2);
+		await page.keyboard.press(extendKey('docEnd'));
+		await editor.waitForCrossBlock(true);
+		const at = await pointAtRaw(page, [2], 3);
+		const top = await page.evaluate(
+			({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute('data-range-drag'),
+			at
+		);
+		expect(top).toBe(true);
 	});
 
 	test('the drag handle of a block beside the range still reorders it', async ({ page }) => {

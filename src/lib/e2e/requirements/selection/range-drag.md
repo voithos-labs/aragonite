@@ -45,6 +45,9 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 - a drop onto block math or a table of contents, drawn in place of its source: no drop caret, and
   nothing is written
 - Escape mid-drag: nothing is written, the range stays, and Backspace then removes it
+- a write from the host mid-drag (`setSource`): the drop writes nothing
+  - Miss-analysis: the drop's check that the document still holds the dragged bytes had no row,
+    and removing it left every suite green
 - a press and a move shorter than the browser's drag threshold (3 px on WebKit, 4 on Chromium
   and Firefox, measured): a click
 - the selection toolbar hides while a drag is in flight, so a drop under it lands in the text
@@ -65,6 +68,13 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 - a click on a to-do's box inside the range: the box toggles, as it does outside a range (an
   image, a widget and a drawn block's button keep their click the same way; the simulation's
   range interrupts click each)
+- a range made by keyboard while the mouse rests on a to-do's box inside it, then a click there
+  with no move: the box toggles
+  - Miss-analysis: the to-do row moved the mouse onto the box after the range was painted, so a
+    paint arriving under a resting mouse was never mounted
+- a word dragged and dropped, then a range made by keyboard: it drags from its paint
+  - Miss-analysis: a press's end was read from pointerup and mouseup only, which Playwright's
+    WebKit doesn't send after a drag, and no row made a range after one
 - the block drag handle beside a range still reorders its block
 - the mouse resting on a list item's text inside a range that holds the list whole shows that
   item's drag handle, as without the range, and the handle reorders the item

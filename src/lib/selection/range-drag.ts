@@ -42,7 +42,7 @@ export function paintedRangeAt(
 }
 
 /** What under the paint answers a press itself: the editor's controls, a widget, a block's button. */
-const ANSWERS_ITS_PRESS = '[role="button"], [data-inline-widget], [data-image-widget]';
+const ANSWERS_ITS_PRESS = '[role="button"], [data-inline-widget]';
 
 function answersItsPress(under: Element | null): boolean {
 	return pressIsControls(under) || !!under?.closest(ANSWERS_ITS_PRESS);
@@ -95,9 +95,8 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 		shift = e.shiftKey;
 		if (e.buttons === 0) {
 			const under = isRangeDragRect(e.target) ? elementAtPoint(page, e.clientX, e.clientY) : null;
-			overControl = under
-				? answersItsPress(under)
-				: overControl && answersItsPress(e.target as Element | null);
+			// Read with no paint too, so a range painted under a resting mouse keeps a control's press.
+			overControl = answersItsPress(under ?? (e.target as Element | null));
 			hover(under?.closest('.handle-host') ?? null);
 		}
 		sync();
@@ -145,6 +144,8 @@ export function installRangeDrag(deps: RangeDragDeps): () => void {
 		[page, 'pointerup', release, true],
 		[page, 'pointercancel', release, true],
 		[page, 'mouseup', release, true],
+		// WebKit sends no pointerup once a press became a drag.
+		[page, 'dragend', release, true],
 		[root, 'pointerleave', () => hover(null), false],
 		[view, 'blur', reset, false]
 	];
