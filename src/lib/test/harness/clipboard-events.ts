@@ -21,6 +21,10 @@ export class StubDataTransfer {
 	getData(type: string): string {
 		return this.data.get(type) ?? '';
 	}
+	dragImage: { image: Element; x: number; y: number } | null = null;
+	setDragImage(image: Element, x: number, y: number): void {
+		this.dragImage = { image, x, y };
+	}
 }
 
 class StubClipboardEvent extends Event {

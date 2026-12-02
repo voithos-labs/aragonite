@@ -43,6 +43,12 @@ describe('a drag from the paint of a range across blocks', () => {
 		expect(editorDragInFlight()?.remove).toBeTypeOf('function');
 	});
 
+	// Miss-analysis: the stand-in transfer had no `setDragImage`, so the call threw outside any row.
+	it('draws the pressed block as its drag image', async () => {
+		const data = await dragPaint('source');
+		expect(data.dragImage?.image.getAttribute('data-block-path')).toBe('[1]');
+	});
+
 	it('in reading mode is a copy into another editor', async () => {
 		const data = await dragPaint('reading');
 		expect(data.getData('text/plain')).toBe('alpha\n\nsecond bravo\n\nthird');
