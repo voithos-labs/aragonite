@@ -9,6 +9,9 @@ The editor owns the gesture instead (`selection/selection-drop.ts`): one commit 
 core's answer and one undo entry. A move is the cut, then a paste of what it took where the drop
 point's text now is, so a drop leaves what Ctrl+X, the caret there and Ctrl+V leave.
 
+Text dragged in from outside the editor is a paste of its data, not this gesture
+(`requirements/selection/outside-drop.md`).
+
 The gesture is the same whichever way the selection was made, by multi-click or by Shift+Arrow,
 because the drag is the browser's and reads only the native range.
 

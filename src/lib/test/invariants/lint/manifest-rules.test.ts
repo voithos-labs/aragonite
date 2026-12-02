@@ -43,7 +43,7 @@ const REWRITES_CALL = /(?<!function\s)\brewrittenPaste\s*\(/;
 /** Pulling a payload off a clipboard or a drop, keyed on the read and the carrier type rather
  *  than a receiver's name; `!.` tolerated, since that is how a new route is most often written. */
 const CLIPBOARD_READ_RE =
-	/[!?]?\.\s*getData\s*\(|[!?]?\.\s*files\b|\bDataTransfer\b|clipboard\s*[!?]?\s*\.\s*read(?:Text)?\s*\(|\bread(?:Clipboard|PasteEvent)\s*\(/;
+	/[!?]?\.\s*getData\s*\(|[!?]?\.\s*files\b|\bDataTransfer\b|clipboard\s*[!?]?\s*\.\s*read(?:Text)?\s*\(|\bread(?:Clipboard|PasteEvent|DropEvent)\s*\(/;
 
 /** Each site reading external text, and the name that carries its text to a declared route. */
 const READ_SITE_ROUTES: Record<string, { handoff: string; why: string }> = {
@@ -62,6 +62,10 @@ const READ_SITE_ROUTES: Record<string, { handoff: string; why: string }> = {
 	'src/lib/components/menu/clipboard-actions.ts': {
 		handoff: 'paste(clip)',
 		why: 'a menu’s Paste reads the system clipboard and hands the read to the paste entry it aimed at its press'
+	},
+	'src/lib/selection/selection-drop.ts': {
+		handoff: 'pasteEntry.dropAt(clip)',
+		why: 'a drop from outside the editor reads its data once, puts the caret where a click there puts it, and hands the read to the paste entry'
 	},
 	'src/lib/components/blocks/table/TableCellBlock.svelte': {
 		handoff: 'pasteTarget()?.(clip)',
@@ -465,7 +469,8 @@ const MANIFESTS: ManifestRule[] = [
 			"e.clipboardData!.getData('text/plain')",
 			'await navigator.clipboard!.readText()',
 			'const items = await navigator.clipboard.read();',
-			'const clip = await readClipboard();'
+			'const clip = await readClipboard();',
+			'const clip = readDropEvent(e);'
 		],
 		// `deps.readText()` is `el.textContent`, not a clipboard read.
 		misses: ['const text = deps.readText();']

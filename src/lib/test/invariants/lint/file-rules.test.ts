@@ -2743,6 +2743,30 @@ const PER_BLOCK_KEY: ManifestRule[] = [
 	}
 ];
 
+// ── G4.429 A drop lands through one set of listeners ────────────────────────
+
+const ROGUE_DROP_ROUTE = `${SOURCE_DIR.library}rogue.ts`;
+
+const DROP_LISTENERS: ManifestRule[] = [
+	{
+		id: 'G4.429 the editor’s drag and drop listeners have one home',
+		population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
+		matches:
+			/addEventListener\(\s*['"](?:drop|dragover|dragenter)['"]|\bon(?:drop|dragover|dragenter)\s*=/,
+		declared: {
+			'src/lib/selection/selection-drop.ts':
+				'the drag of the editor’s selection and the drop from outside, which lands as a paste'
+		},
+		reason:
+			'a second drop listener splits the gesture: a drop from outside the editor is the paste of its data where a click there puts the caret, and the editor’s own drag is one core commit; add the case to `installSelectionDrop`',
+		hits: [
+			at(ROGUE_DROP_ROUTE, "root.addEventListener('drop', onDrop);"),
+			at(ROGUE_DROP_ROUTE, '<div ondragover={over}></div>')
+		],
+		misses: [at(ROGUE_DROP_ROUTE, "root.addEventListener('dragstart', onDragStart);")]
+	}
+];
+
 // ── A caret goes down through the caret landing ─────────────────────────────
 
 const REF_FOCUS: FileRule = {
@@ -3455,6 +3479,7 @@ describeManifests(ITEM_PIECES, SOURCES);
 describeManifests(RANGE_REPLACE, SOURCES);
 describeManifests(RANGE_INDENT, SOURCES);
 describeManifests(PER_BLOCK_KEY, SOURCES);
+describeManifests(DROP_LISTENERS, SOURCES);
 describeManifests(TYPED_WRITE_ASKS, SOURCES);
 describeManifests(SCROLL_WRITERS, SOURCES);
 describeManifests(BARE_FOCUSES, SOURCES);

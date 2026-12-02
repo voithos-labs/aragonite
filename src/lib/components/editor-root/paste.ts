@@ -1,10 +1,10 @@
 /**
- * The editor's one paste entry: a paste event anywhere in the root, a menu's Paste and
- * `insertMarkdown` all end here. It makes the one clipboard read, asks where the paste goes (the
- * range the editor holds, the gap caret, the focused block's own answer, or under a block focused
- * whole) and hands both to the range-edit core. A block only says which of its bytes the paste
- * replaces. A text field inside the root, a block with no answer and an event something else
- * already handled keep the browser's paste.
+ * The editor's one paste entry: a paste event anywhere in the root, a menu's Paste, a drop from
+ * outside the editor and `insertMarkdown` all end here. It makes the one clipboard read, asks where
+ * the paste goes (the range the editor holds, the gap caret, the focused block's own answer, or
+ * under a block focused whole) and hands both to the range-edit core. A block only says which of
+ * its bytes the paste replaces. A text field inside the root, a block with no answer and an event
+ * something else already handled keep the browser's paste.
  */
 
 import { claimsBodyChord } from '../../active-editor';
@@ -72,6 +72,13 @@ export interface RootPaste {
 	/** A paste aimed now, for a caller that waits on something first (a menu's clipboard read);
 	 *  null with nowhere to aim. */
 	aim(): AimedPaste | null;
+	/** Lands a drop's data at the caret a click at the drop point placed, its images through the
+	 *  host's import as a paste's; true once it was taken. */
+	dropAt(clip: ClipboardRead): Promise<boolean>;
+	/** Whether the host imports pasted and dropped images (`onPasteImage`). */
+	importsImages(): boolean;
+	/** Whether a drop on `target` is the editor's to land as a paste, as a paste event there is. */
+	takesDropAt(target: EventTarget | null, root: HTMLElement): boolean;
 }
 
 /** An aimed paste past the whole-paste rewrites, which have read its clip. */
@@ -116,19 +123,29 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		return deps.selection.gapCaret ? { at: 'gap' } : blockAt(el);
 	}
 
+	/** Whether `target` keeps the browser's own paste and drop: outside the root, a text field, the
+	 *  host's header. */
+	function leftAlone(target: Element, root: HTMLElement): boolean {
+		if (!root.contains(target) || deps.isHostChrome(target)) return true;
+		return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+	}
+
+	/** Whether an editable `host` is one the editor focuses in place of text: a gap caret's, or a
+	 *  block's held whole. */
+	const standsIn = (host: Element) =>
+		!!host.closest('[data-gap-caret]') || isWholeBlockInputProxy(host);
+
 	/** The place a paste event is for, or null where the event is not the editor's to take. */
 	function holderFor(event: ClipboardEvent, root: HTMLElement): Holder | null {
 		const { target } = event;
 		if (event.defaultPrevented) return null;
 		if (target === null || target === root.ownerDocument.body)
 			return claimsBodyChord(root) ? holderAt(null) : null;
-		if (!(target instanceof Element) || !root.contains(target)) return null;
-		if (deps.isHostChrome(target)) return null;
-		if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return null;
+		if (!(target instanceof Element) || leftAlone(target, root)) return null;
 		const host = target.closest(EDITING_HOST);
 		if (!host) return holderAt(null);
 		const holder = holderAt(target);
-		if (host.closest('[data-gap-caret]') || isWholeBlockInputProxy(host)) return holder;
+		if (standsIn(host)) return holder;
 		// Any other editable element is the editor's own only as a block's text: a plugin's own
 		// field, and a block with no answer, keep the browser's paste.
 		if (holder?.at !== 'block') return holder?.at === 'range' ? holder : null;
@@ -259,17 +276,18 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 
 	/** Images go to the host's import first, and its Markdown lands as the host's own insert, which
 	 *  no paste rewrite reads, where the paste was aimed. */
-	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<void> {
+	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<boolean> {
 		const images = imageArm.filesOf(clip.files);
-		if (images.length === 0) return void (await aimed(clip));
+		if (images.length === 0) return aimed(clip);
 		// A snippet's last line ending ends it, as insertMarkdown reads one.
 		const answered = scriptedClip(trimTrailingLineEnding(await imageArm.run(images)), false);
 		const landed = await aimed(answered);
-		if (landed || !answered.text) return;
+		if (landed || !answered.text) return landed;
 		// The asset is imported and nothing shows it, which only the host can clean up.
 		emitClipboardError(deps.events, {
 			error: new Error('an imported image had nowhere to land; nothing inserted')
 		});
+		return false;
 	}
 
 	return {
@@ -300,6 +318,20 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		aim() {
 			const holder = holderAt(document.activeElement);
 			return holder && aimAt(holder, false);
+		},
+		dropAt(clip) {
+			const holder = holderAt(document.activeElement);
+			const aimed = holder && aimAt(holder, true);
+			return aimed ? pasteRead(aimed, clip) : Promise.resolve(false);
+		},
+		importsImages: () => !!deps.onPasteImage(),
+		takesDropAt(target, root) {
+			if (!(target instanceof Element) || leftAlone(target, root)) return false;
+			const host = target.closest(EDITING_HOST);
+			if (!host || standsIn(host)) return true;
+			// As for a paste: an editable a plugin keeps for itself keeps the browser's drop.
+			const path = findSurfacePathForElement(target);
+			return !!path && !!deps.getBlockElByPath(path)?.contains(target);
 		}
 	};
 }

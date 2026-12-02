@@ -88,6 +88,9 @@ export interface RootGestures {
 	placeCaretAtPoint(root: HTMLElement, x: number, y: number): boolean;
 	/** Where `placeCaretAtPoint` would put the caret, placing nothing. */
 	caretTargetAtPoint(root: HTMLElement, x: number, y: number): CaretTarget | null;
+	/** `placeCaretAtPoint` read now and placed when the returned call runs; null where it places
+	 *  nothing. */
+	planCaretAtPoint(root: HTMLElement, x: number, y: number): (() => void) | null;
 	/** The caret a context menu opens over: where its press pointed, read at the press, or at the
 	 *  menu event's point when no press opened it (the keyboard's menu key). */
 	placeMenuCaret(root: HTMLElement, x: number, y: number): boolean;
@@ -353,6 +356,7 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 		install,
 		placeCaretAtPoint: (root, x, y) => deadSpaceCaret.placeAtPoint(root, x, y),
 		caretTargetAtPoint: (root, x, y) => deadSpaceCaret.positionAt(root, x, y),
+		planCaretAtPoint: (root, x, y) => deadSpaceCaret.planAtPoint(root, x, y),
 		placeMenuCaret: (root, x, y) => {
 			const place = contextPress ? contextPress.atPoint : deadSpaceCaret.planAtPoint(root, x, y);
 			place?.();

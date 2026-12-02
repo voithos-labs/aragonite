@@ -40,12 +40,58 @@ const wrote = (write: ClipboardWrite): void => {
 	lastWrite = { text: normalizeLineEndings(write.text), own: write.own };
 };
 
+/** A drag that started inside an editor on this page, as every editor reads it at a drop. */
+export interface EditorDrag {
+	root: HTMLElement;
+	/** Takes the dragged text out of the editor it came from, once a drop elsewhere moved it. */
+	remove?(): Promise<unknown>;
+}
+
+let editorDrag: { drag: EditorDrag; start: Event } | null = null;
+
+/** Notes `drag`, begun by the `dragstart` event `start`, as the editor drag in flight; null once
+ *  it ended. */
+export function noteEditorDrag(drag: EditorDrag | null, start?: Event): void {
+	editorDrag = drag && start ? { drag, start } : null;
+}
+
+/** The editor drag in flight; none where the page cancelled its start, so no drag followed. */
+export function editorDragInFlight(): EditorDrag | null {
+	return editorDrag && !editorDrag.start.defaultPrevented ? editorDrag.drag : null;
+}
+
 /** A paste event's clipboard, read whole before the handler first waits; `plain` where the
  *  paste's own chord asked for plain text. */
 export function readPasteEvent(e: ClipboardEvent, plain = false): ClipboardRead {
 	const data = e.clipboardData;
-	const types = Object.fromEntries((data?.types ?? []).map((type) => [type, data!.getData(type)]));
-	return clipOf(types['text/plain'] ?? '', plain, types, Array.from(data?.files ?? []));
+	const types = typesOf(data);
+	const text = normalizeLineEndings(types['text/plain'] ?? '');
+	const own = types[OWN_CLIPBOARD_TYPE] || ownEntryFor(text);
+	return clipOf(text, plain, own, types, Array.from(data?.files ?? []));
+}
+
+/** A drop's data as a paste reads it. The editor's own entry comes from its own type alone, since
+ *  dropped text that matches the last copy is not that copy. */
+export function readDropEvent(e: DragEvent): ClipboardRead {
+	const data = e.dataTransfer;
+	const types = typesOf(data);
+	const text = normalizeLineEndings(types['text/plain'] ?? '');
+	// A picture dragged off a page carries its address as text, and a `data:` one is no text to show.
+	const shown = /^data:image\//i.test(text.trim()) ? '' : text;
+	return clipOf(shown, false, types[OWN_CLIPBOARD_TYPE], types, Array.from(data?.files ?? []));
+}
+
+/** Whether a drag carries what the editor takes as a paste: text or the editor's own entry, or,
+ *  where the host imports images, an image file. Any other file stays the host's. */
+export function dropCarries(data: DataTransfer | null, importsImages: boolean): boolean {
+	const types = data?.types ?? [];
+	if (!types.includes('Files')) {
+		return ['text/plain', 'text/html', OWN_CLIPBOARD_TYPE].some((type) => types.includes(type));
+	}
+	const items = Array.from(data?.items ?? []);
+	return (
+		importsImages && items.some((item) => item.kind === 'file' && item.type.startsWith('image/'))
+	);
 }
 
 /** A menu's read, the text alone; null when refused. It waits for a menu that just closed to
@@ -53,7 +99,8 @@ export function readPasteEvent(e: ClipboardEvent, plain = false): ClipboardRead 
 export async function readClipboard(plain = false): Promise<ClipboardRead | null> {
 	await tick();
 	try {
-		return clipOf(await navigator.clipboard.readText(), plain);
+		const text = normalizeLineEndings(await navigator.clipboard.readText());
+		return clipOf(text, plain, ownEntryFor(text));
 	} catch {
 		return null;
 	}
@@ -74,22 +121,31 @@ export const scriptedClip = (
 });
 
 function clipOf(
-	raw: string,
+	text: string,
 	plain: boolean,
+	own: string | undefined,
 	types: Record<string, string> = {},
 	files: File[] = []
 ): ClipboardRead {
-	const text = normalizeLineEndings(raw);
-	const own = types[OWN_CLIPBOARD_TYPE] || ownEntryFor(text);
 	return { text, plain, ...(own && { own }), asksRewrites: true, types, files };
+}
+
+function typesOf(data: DataTransfer | null): Record<string, string> {
+	return Object.fromEntries((data?.types ?? []).map((type) => [type, data!.getData(type)]));
 }
 
 /** Writes `write` into a copy or cut event's clipboard, the editor's own entry included. */
 export function writeClipboardEvent(e: ClipboardEvent, write: ClipboardWrite): void {
-	e.clipboardData?.setData('text/plain', write.text);
-	if (write.html) e.clipboardData?.setData('text/html', write.html);
-	if (write.own) e.clipboardData?.setData(OWN_CLIPBOARD_TYPE, write.own);
+	if (e.clipboardData) writeTransfer(e.clipboardData, write);
 	wrote(write);
+}
+
+/** Writes `write` into `data`, a copy event's clipboard or a drag's: its text, its HTML and the
+ *  editor's own entry. */
+export function writeTransfer(data: DataTransfer, write: ClipboardWrite): void {
+	data.setData('text/plain', write.text);
+	if (write.html) data.setData('text/html', write.html);
+	if (write.own) data.setData(OWN_CLIPBOARD_TYPE, write.own);
 }
 
 /** Whether `write` reached the clipboard outside a copy event, inside the press's click. The async

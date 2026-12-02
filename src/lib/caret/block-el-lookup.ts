@@ -22,6 +22,14 @@ export function blockContentElAt(root: HTMLElement, path: number[]): HTMLElement
 	return box.querySelector<HTMLElement>(`[${VIEW_TEXT_ATTR}]`) ?? box;
 }
 
+/** Whether the block at `path` is drawn in place of its text, which shows only while it is edited
+ *  (a `toc`, block math): no caret stands on it. */
+export function drawnWithoutText(root: HTMLElement, path: number[]): boolean {
+	const box = blockBoxElAt(root, path);
+	if (!box?.hasAttribute(VIEW_TEXT_HOST_ATTR)) return false;
+	return box.querySelector<HTMLElement>(`[${VIEW_TEXT_ATTR}]`)?.hidden !== false;
+}
+
 /** The element a block's rect and scroll placement measure, chrome and all. */
 export function blockBoxElAt(root: HTMLElement, path: number[]): HTMLElement | null {
 	const wrapper = root.querySelector(`[data-block-path='${JSON.stringify(path)}']`);
