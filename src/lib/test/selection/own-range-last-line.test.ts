@@ -58,7 +58,17 @@ const ROWS: [string, string][] = [
 	['> - one\n> two\n\nnext\n', 'two'],
 	['1. one\n  two\n\nnext\n', 'two'],
 	['> a\r\nb\r\n\r\nnext\r\n', 'b'],
-	['> [!NOTE]\n> a\nb\n\nnext\n', 'b']
+	['> [!NOTE]\n> a\nb\n\nnext\n', 'b'],
+	// Miss-analysis: the one open-end row was a paragraph, so no row had the open end take the
+	// break off a container's emptied line, which the block's own write keeps.
+	['- one\n  two', 'two'],
+	['> a\n> b', 'b'],
+	['1. a\n   b', 'b'],
+	['- [ ] a\n  b', 'b'],
+	['> [!NOTE]\n> a\n> b', 'b'],
+	['see[^1]\n\n[^1]: a\n    b', 'b'],
+	['> - one\n>   two', 'two'],
+	['- one\r\n  two', 'two']
 ];
 
 type Key = 'cut' | 'Backspace' | 'Delete' | 'Enter' | 'Shift+Enter';

@@ -549,10 +549,10 @@ function atOpenEnd(doc: Doc, range: Range, remove: (doc: Doc) => Removal): Remov
 	// An emptied document has no last line to keep.
 	if (isBlankText(closed.source) || !closed.source.endsWith(ending)) return remove(doc);
 	const body = closed.source.slice(0, -ending.length);
-	// A line that holds a container's marker or indent gives the break back, as it always has; the
-	// block's own write gives an emptied last line its break itself.
+	// A blank last line keeps its break, and so does an emptied last line the block's own write keeps,
+	// marker or indent and all; any other last line gives the break back.
 	const { ownLine, ...unnamed } = closed;
-	if (body.endsWith('\n')) return { ...unnamed, ...openOwnLine(ownLine, ending) };
+	if (body.endsWith('\n') || ownLine) return { ...unnamed, ...openOwnLine(ownLine, ending) };
 	const within = (at: number | undefined) => (at === undefined ? at : Math.min(at, body.length));
 	return {
 		...unnamed,

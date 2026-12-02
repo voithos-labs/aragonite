@@ -413,21 +413,33 @@ export const KNOWN: Known[] = [
 	},
 	{
 		defect:
-			'a quote’s line emptied through a range the editor holds stays open on its marker, and ' +
-			'the next letter opens a paragraph where the twin’s joins the line above; a file that ' +
-			'ends on a bare marker reads another block than its twin, and Enter in a quote respells ' +
-			'a marker above',
+			'a quote’s line a range the editor holds reaches beside its emptied last line (a letter ' +
+			'at a nested quote’s lazy line) lands apart from the twin’s; a file that ends on a bare ' +
+			'marker reads another block than its twin, and Enter in a quote respells a marker above',
 		holds: (draw) =>
 			((editorHeld(draw) || 'enter' in draw.gesture) && QUOTE_LINE.test(draw.source)) ||
 			/^[ \t>]*>[ \t]*$/.test(lastLineIn(draw.source)),
-		repro: over('> above\n> pq', 'editor', { key: 'Delete' }, 'source')
+		repro: {
+			source: '- - x\n\n\t> q\n  a',
+			mode: 'source',
+			where: {
+				from: { back: 0, at: 'start', inside: 0 },
+				to: { back: 0, at: 'start', inside: 0 },
+				holder: 'editor'
+			},
+			gesture: { letter: ' ', route: 'hardware key' }
+		}
 	},
 	{
 		defect:
-			'a later line behind an indent (an item’s, a footnote’s, indented code’s) emptied ' +
-			'through a range the editor holds stays open on its indent, where the twin keeps a blank line',
-		holds: (draw) => editorHeld(draw) && /^[ \t]+\S/.test(lastLineIn(draw.source)),
-		repro: over('- one\n- two\n  pq', 'editor', { key: 'Delete' }, 'source')
+			'a later block behind an indent (an item’s second paragraph, indented code’s line) ' +
+			'emptied whole through a range the editor holds stays open on its indent, where the ' +
+			'twin keeps a blank line',
+		holds: (draw) =>
+			editorHeld(draw) &&
+			/^[ \t]+\S/.test(lastLineIn(draw.source)) &&
+			(/\n[ \t]*\n[^\n]*$/.test(draw.source) || /^(?: {4}|\t)/.test(draw.source)),
+		repro: over('1. one\n\n   pq', 'editor', { key: 'Delete' }, 'source')
 	},
 	{
 		defect:

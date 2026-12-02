@@ -22,6 +22,20 @@ const ROWS = [
 		path: [0, 0, 0],
 		at: 5,
 		typed: '- one\n  x\n- three\n'
+	},
+	{
+		name: 'a list item at a file’s open end',
+		source: '- one\n  two',
+		path: [0, 0, 0],
+		at: 5,
+		typed: '- one\n  x\n'
+	},
+	{
+		name: 'a quote at a file’s open end',
+		source: '> a\n> b',
+		path: [0, 0],
+		at: 2,
+		typed: '> a\n> x\n'
 	}
 ] as const;
 

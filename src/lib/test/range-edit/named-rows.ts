@@ -729,8 +729,8 @@ export const NAMED_ROWS: NamedRow[] = [
 		name: 'L3 text cut from a quote’s last line leaves its caret among the quote’s children',
 		source: '> a\n> ⟦b⟧',
 		gesture: 'cut',
-		expect: { source: '> a\n>', caret: boundary(5, [0]) },
-		then: { gesture: 'paste back', expect: { source: '> a\n>\n>b' } }
+		expect: { source: '> a\n>\n', caret: boundary(5, [0]) },
+		then: { gesture: 'paste back', expect: { source: '> a\n>\n> b\n' } }
 	},
 	// ── Blocks pasted between blocks stand a blank line apart from each (ruled 2026-11-10) ──
 	// Miss-analysis: the rows asked for a blank line only where two blocks would read as one, which

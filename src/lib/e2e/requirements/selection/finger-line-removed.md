@@ -14,5 +14,14 @@ runs on a touch screen in Chromium.
 - Double tap `two` in `- one\n  two\n- three`, press Backspace, type `x`: `- one\n  x\n- three`, the
   letter on the item's second line.
 
+## Edge cases
+
+- Double tap `two` in `- one\n  two` (no final line break), press Backspace, type `x`:
+  `- one\n  x\n`, the letter on the item's second line, which keeps its break as the same removal
+  over a mouse's selection keeps it.
+- Double tap `b` in `> a\n> b` (no final line break), press Backspace, type `x`: `> a\n> x\n`.
+
 Miss-analysis: the finger's rows asserted bytes after the removal alone, which a splice leaves right,
 so no row typed after it, where the splice had read the emptied line as a blank line between blocks.
+The open-end rows came later: every row had a final line break, so none saw the open end take the
+break off a container's emptied line and the letter open a paragraph.
