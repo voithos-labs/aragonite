@@ -3,6 +3,7 @@
  * the bundled packages, the examples or the docs. A retired catalog entry names the deleted name
  * on purpose, so that line is skipped. verify-pack.mjs holds the published declarations.
  */
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { deletedNamesIn } from '../../../../../scripts/pack/deleted-names.mjs';
@@ -12,16 +13,23 @@ import { SOURCE_DIR } from './source-paths';
 const SKIP = ['node_modules', 'dist', '.svelte-kit', 'build'];
 const CODE = ['.ts', '.svelte', '.tsx', '.vue', '.js', '.mjs'];
 
+// Only what the repo holds: a checkout's ignored or untracked files (a smoke's copied example,
+// a local runbook) are nobody's published text.
+const tracked = new Set(
+	execFileSync('git', ['ls-files', '-z'], { timeout: 30_000 }).toString().split('\0')
+);
+
 // The library's suites are left out: a row that pins a name's absence names it.
-const codeFiles = (): string[] => [
-	...collectFiles(SOURCE_DIR.library, { extensions: CODE, skip: [...SKIP, 'test', 'e2e'] }),
-	...collectFiles('packages', { extensions: CODE, skip: [...SKIP, 'test'] }),
-	...collectFiles('examples', { extensions: CODE, skip: SKIP })
-];
+const codeFiles = (): string[] =>
+	[
+		...collectFiles(SOURCE_DIR.library, { extensions: CODE, skip: [...SKIP, 'test', 'e2e'] }),
+		...collectFiles('packages', { extensions: CODE, skip: [...SKIP, 'test'] }),
+		...collectFiles('examples', { extensions: CODE, skip: SKIP })
+	].filter((file) => tracked.has(file));
 
 const docFiles = (): string[] =>
 	collectFiles('docs', { extensions: ['.md'], skip: ['changelog', 'research'] }).filter(
-		(file) => file !== 'docs/changelog.md'
+		(file) => file !== 'docs/changelog.md' && tracked.has(file)
 	);
 
 const RETIRED = /_Retired_|· Retired\./;
