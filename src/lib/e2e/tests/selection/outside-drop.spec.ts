@@ -447,6 +447,18 @@ test.describe('a drop on a block drawn in place of its source', () => {
 	});
 });
 
+// Ruling 60: the drop caret stands at the formula's edge, so the drop lands there, beside it.
+test('a word dropped on an inline formula lands beside it, where its caret is drawn', async ({
+	page
+}) => {
+	const editor = new PluginsPage(page);
+	await editor.gotoPlugins('math');
+	await dropFromOutside(page, WORD, await centreOf(page, '.editor .katex'));
+	await expect
+		.poll(() => editor.bridge.getSource())
+		.toMatch(/^Before (chip\$x\^2\$|\$x\^2\$chip) after\n/);
+});
+
 test.describe('a drop from outside with a paste rewrite', () => {
 	test('the rewrite runs, as on a paste', async ({ page }) => {
 		const editor = new PluginsPage(page);

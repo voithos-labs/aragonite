@@ -15,8 +15,9 @@ import {
 	writeTransfer,
 	type ClipboardRead
 } from '../browser/clipboard';
-import { blockRangeClipboard } from './range-clipboard';
-import type { CaretTarget } from '../schema/block-kind-descriptor';
+import { blockRangeClipboard, rangeClipboard } from './range-clipboard';
+import type { RangeCoverage } from './range-coverage';
+import type { DropPoint } from './dead-space-caret';
 import { rawOffsetAt, rawRangeToDomRange } from '../browser/offsets';
 import { blockContentElAt, drawnWithoutText } from '../caret/block-el-lookup';
 import { caretRectAt } from '../browser/visual-lines';
@@ -25,11 +26,15 @@ import { blockNearPoint } from './nearest-block';
 import { findSurfacePathForElement } from './path-lookup';
 import { readNativeSelection } from '../browser/selection-read';
 import { charOffsetOf } from './primitives';
-import { docPathFrom } from '../core/coordinate-spaces';
+import { pathsEqual } from './path-math';
 import {
+	draggedRange,
+	draggedSpan,
+	dropsInside,
 	dropThroughCore,
 	dragRemoval,
 	type BlockSpan,
+	type DraggedRange,
 	type PasteContext
 } from './cross-block/range-paste';
 
@@ -42,9 +47,11 @@ export interface SelectionDropDeps {
 	/** Draws the caret saying where a release lands; null takes it away again. */
 	setDropCaret(rect: DropCaretRect | null): void;
 	isReadOnly(): boolean;
-	/** Where a click at a viewport point puts the caret, read now; `planCaretAt` places it later. */
-	caretTargetAt(x: number, y: number): CaretTarget | null;
-	planCaretAt(x: number, y: number): (() => void) | null;
+	/** The range a drag that starts on `target` carries when `target` is the editor's paint of a
+	 *  range it holds (`range-drag.ts`); null for any other drag. */
+	paintedRangeAt(target: EventTarget | null): RangeCoverage | null;
+	/** Where a drop at a viewport point lands, read once for its drop caret and its landing. */
+	dropPointAt(x: number, y: number): DropPoint | null;
 	/** The paste entry, which lands a drop from outside once its caret is placed. */
 	pasteEntry: {
 		takesDropAt(target: EventTarget | null, root: HTMLElement): boolean;
@@ -63,7 +70,7 @@ export interface DropCaretRect {
 /** A drag of the editor's selection in a shape the drop can't move (leaving its element, empty);
  *  the drop cancels it rather than handing it back to the browser. */
 const DECLINED = 'declined';
-type DragStash = (BlockSpan & { path: number[] }) | typeof DECLINED;
+type DragStash = DraggedRange | typeof DECLINED;
 
 // ── Public entry ───────────────────────────────────────────────────────────
 
@@ -85,12 +92,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		if (from === DECLINED || deps.isReadOnly()) return hideCaret();
 		const target = dropTarget(deps, clientX, clientY);
 		if (!target) return hideCaret();
-		// The refusal `dropThroughCore` makes: a move has nowhere to put bytes inside its own range.
-		const inside =
-			pathsEqual(target.path, from.path) && insideRange(target.offset, from.start, from.end);
-		if (inside && !copy) {
-			return hideCaret();
-		}
+		if (!copy && dropsInside(deps.paste, from, target)) return hideCaret();
 		showCaretAt(target);
 	}
 
@@ -115,17 +117,17 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 
 	/** Whether a click at the point puts the caret on a block drawn in place of its text (a `toc`),
 	 *  where no drop caret stands: the browser keeps that drop, and lands nothing there. */
-	function onDrawnBlock(at: CaretTarget | null): boolean {
-		return !!at && drawnWithoutText(deps.editorRoot, at.path);
+	function onDrawnBlock(at: DropPoint | null): boolean {
+		return !!at && drawnWithoutText(deps.editorRoot, at.target.path);
 	}
 
 	/** The drop caret for a drag from outside, at the caret a click there places; a point that
 	 *  places none takes no drop, and no native one either. */
 	function overFromOutside(e: DragEvent): void {
-		const at = deps.caretTargetAt(e.clientX, e.clientY);
+		const at = deps.dropPointAt(e.clientX, e.clientY);
 		if (onDrawnBlock(at)) return hideCaret();
 		e.preventDefault();
-		if (at) return showCaretAt({ path: [...at.path], offset: at.offset });
+		if (at) return showCaretAt({ path: [...at.target.path], offset: at.target.offset });
 		if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
 		hideCaret();
 	}
@@ -134,14 +136,14 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	 *  point is read before anything moves focus, which can redraw the lines above it. */
 	function dropFromOutside(e: DragEvent): void {
 		if (e.defaultPrevented || !takesOutside(e)) return;
-		if (onDrawnBlock(deps.caretTargetAt(e.clientX, e.clientY))) return;
+		const at = deps.dropPointAt(e.clientX, e.clientY);
+		if (onDrawnBlock(at)) return;
 		e.preventDefault();
 		const clip = readDropEvent(e);
-		const place = deps.planCaretAt(e.clientX, e.clientY);
-		if (!place) return;
+		if (!at) return;
 		// Another editor's selection moves unless a copy key is held: that editor takes it out.
 		const moved = isCopyDrag(e) ? undefined : editorDragInFlight()?.remove;
-		place();
+		at.place();
 		// A block that shows its source on arrival takes focus a tick after the caret lands.
 		void tick()
 			.then(() => deps.pasteEntry.dropAt(clip))
@@ -150,12 +152,21 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	}
 
 	const onDragStart = (e: DragEvent) => {
-		source = readSelectionSource(deps, e.target);
-		const dragged = source === DECLINED ? null : source;
-		const write =
-			dragged && blockRangeClipboard(deps.paste.bytes, dragged.path, dragged, deps.paste.reading);
+		const { paste } = deps;
+		const painted = deps.paintedRangeAt(e.target);
+		const span = painted ? null : readSelectionSource(deps, e.target);
+		const taken = span === DECLINED ? null : span;
+		if (painted) source = draggedRange(paste, painted);
+		else source = taken ? draggedSpan(paste, taken) : span && DECLINED;
+		const write = painted
+			? rangeClipboard(paste.bytes, painted, paste.reading)
+			: taken && blockRangeClipboard(paste.bytes, taken.path, taken, paste.reading);
 		// The copy's text and own entry, so another editor lands the dragged Markdown as written.
 		if (write && e.dataTransfer) writeTransfer(e.dataTransfer, write);
+		// A drop outside the editors copies, since no engine tells the source a move from a cancel.
+		if (painted && e.dataTransfer) e.dataTransfer.effectAllowed = 'copyMove';
+		// Reading mode writes nothing, so another editor's drop of its range is a copy.
+		const dragged = source === DECLINED || deps.isReadOnly() ? null : source;
 		const remove = dragged ? remover(dragged) : undefined;
 		noteEditorDrag({ root: deps.editorRoot, remove }, e);
 		// A `dragend` comes to the node the drag started on, even one unmounted mid-drag, which the
@@ -165,10 +176,9 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 
 	/** `dragged`'s removal once a drop into another editor moved it, one entry on this editor's
 	 *  own undo stack. */
-	function remover(dragged: BlockSpan & { path: number[] }): () => Promise<void> {
+	function remover(dragged: DraggedRange): () => Promise<void> {
 		const remove = dragRemoval(deps.paste, dragged);
-		const seed = { path: docPathFrom(dragged.path), offset: dragged.start };
-		return () => deps.paste.controller.undoStep(seed, remove);
+		return () => deps.paste.controller.undoStep(dragged.seed, remove);
 	}
 	const onDragEnd = () => {
 		source = null;
@@ -203,11 +213,10 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		const target = dropTarget(deps, e.clientX, e.clientY);
 		if (!target) return;
 		// One entry for the drop and a write its landing sets off (an emptied heading's `# ` dropped).
-		const seed = { path: docPathFrom(from.path), offset: from.start };
 		const drop = () => dropThroughCore(deps.paste, from, target, isCopyDrag(e));
-		void deps.paste.controller.undoStep(seed, drop).catch((error) => {
+		void deps.paste.controller.undoStep(from.seed, drop).catch((error) => {
 			// The host hears of a drop that threw on the channel paste errors use.
-			emitClipboardError(deps.events, { error, path: from.path });
+			emitClipboardError(deps.events, { error, path: [...from.seed.path] });
 		});
 	};
 	// Every drag's end on the page takes the drop caret down: a drag cancelled over the editor sends
@@ -244,7 +253,7 @@ function isCopyDrag(e: DragEvent): boolean {
 function readSelectionSource(
 	deps: SelectionDropDeps,
 	dragged: EventTarget | null
-): DragStash | null {
+): BlockSpan | typeof DECLINED | null {
 	const live = readNativeSelection();
 	if (!live || live.collapsed) return null;
 	const { range } = live;
@@ -295,15 +304,6 @@ function isInside(el: HTMLElement, clientX: number, clientY: number): boolean {
 }
 
 // ── Small helpers ──────────────────────────────────────────────────────────
-
-/** Strictly between `start` and `end`: a position the dragged range itself covers. */
-function insideRange(offset: number, start: number, end: number): boolean {
-	return offset > start && offset < end;
-}
-
-function pathsEqual(a: readonly number[], b: readonly number[]): boolean {
-	return a.length === b.length && a.every((v, i) => v === b[i]);
-}
 
 function surfaceOf(node: Node): HTMLElement | null {
 	let el = node instanceof HTMLElement ? node : node.parentElement;

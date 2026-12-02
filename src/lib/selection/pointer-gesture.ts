@@ -16,6 +16,19 @@ export function claimsPointerGesture(target: EventTarget | null): boolean {
 	return target instanceof Element && target.closest(`[${POINTER_GESTURE_ATTR}]`) !== null;
 }
 
+/** The editor's own controls, where a press is the control's and never starts a selection or a
+ *  drag of one. */
+export const PRESS_CONTROLS =
+	'button:not(.editor-tail-row), input, textarea, select, a, summary, [role="checkbox"], ' +
+	'.code-rail, .table-add-zone, .md-menu, .block-drag-handle';
+
+/** Whether a press on `target` belongs to a control or to a widget that claims its own drag. */
+export function pressIsControls(target: EventTarget | null): boolean {
+	return (
+		claimsPointerGesture(target) || (target instanceof Element && !!target.closest(PRESS_CONTROLS))
+	);
+}
+
 /** A finger, as opposed to a mouse or a pen, which select text by dragging. */
 export function isTouchPointer(e: Pick<PointerEvent, 'pointerType'>): boolean {
 	return e.pointerType === 'touch';

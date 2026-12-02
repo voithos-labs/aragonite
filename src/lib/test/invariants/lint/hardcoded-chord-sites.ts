@@ -48,6 +48,11 @@ export const HARDCODED_CHORD_SITES: readonly HardcodedChordSite[] = [
 		note: 'A modified multi-click is left to the browser (Shift extends, Mod activates): no keystroke is consumed.'
 	},
 	{
+		file: 'selection/range-drag.ts',
+		keys: ['Shift'],
+		note: 'Shift held lets a press through the range’s paint to the text, to extend it: no keystroke is consumed.'
+	},
+	{
 		file: 'selection/held-selection.ts',
 		keys: [],
 		note: "Control with the primary button is a Mac's right-click, read off a press: no keystroke is consumed."

@@ -24,11 +24,12 @@ import {
 	isContextPress,
 	pressLandsOnSelection
 } from '../../selection/held-selection';
-import { createDeadSpaceCaret } from '../../selection/dead-space-caret';
+import { createDeadSpaceCaret, type DropPoint } from '../../selection/dead-space-caret';
 import { installDragListener } from '../../selection/drag-pointer';
 import { installMultiClickSelect } from '../../selection/multi-click';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
-import { claimsPointerGesture } from '../../selection/pointer-gesture';
+import { claimsPointerGesture, PRESS_CONTROLS } from '../../selection/pointer-gesture';
+import { RANGE_DRAG_ATTR } from '../../browser/point';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import { isBlockNode, nodeAt } from '../../tree-operations/node-primitives';
 import { pressesSelectedWidget } from '../../selection/widget-press';
@@ -94,6 +95,8 @@ export interface RootGestures {
 	/** `placeCaretAtPoint` read now and placed when the returned call runs; null where it places
 	 *  nothing. */
 	planCaretAtPoint(root: HTMLElement, x: number, y: number): (() => void) | null;
+	/** Where a drop at the point lands, the caret its drop caret draws (`dead-space-caret.ts`). */
+	dropPointAt(root: HTMLElement, x: number, y: number): DropPoint | null;
 	/** The caret a context menu opens over: where its press pointed, read at the press, or at the
 	 *  menu event's point when no press opened it (the keyboard's menu key). */
 	placeMenuCaret(root: HTMLElement, x: number, y: number): boolean;
@@ -104,10 +107,7 @@ export interface RootGestures {
 
 // Empty space and a block's non-editable parts (a rendered equation, a diagram, a whole-block
 // input proxy) grow no native selection, so the editor runs the drag from there.
-const NOT_A_DRAG_START =
-	`${BLOCK_TEXT_SELECTOR}, ` +
-	'button:not(.editor-tail-row), input, textarea, select, a, summary, [role="checkbox"], ' +
-	'.code-rail, .table-add-zone, .md-menu, .block-drag-handle';
+const NOT_A_DRAG_START = `${BLOCK_TEXT_SELECTOR}, ${PRESS_CONTROLS}, [${RANGE_DRAG_ATTR}]`;
 
 export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 	const deadSpaceCaret = createDeadSpaceCaret({
@@ -362,6 +362,7 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 		placeCaretAtPoint: (root, x, y) => deadSpaceCaret.placeAtPoint(root, x, y),
 		caretTargetAtPoint: (root, x, y) => deadSpaceCaret.positionAt(root, x, y),
 		planCaretAtPoint: (root, x, y) => deadSpaceCaret.planAtPoint(root, x, y),
+		dropPointAt: (root, x, y) => deadSpaceCaret.dropAt(root, x, y),
 		placeMenuCaret: (root, x, y) => {
 			const place = contextPress ? contextPress.atPoint : deadSpaceCaret.planAtPoint(root, x, y);
 			place?.();

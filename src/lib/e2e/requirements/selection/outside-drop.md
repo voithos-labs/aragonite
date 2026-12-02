@@ -51,6 +51,11 @@ else already handled.
 
 ## Edge cases
 
+- drop a word on an inline formula: it lands beside the formula, where its drop caret stands,
+  not inside its source
+  - Miss-analysis: the drop caret and the landing read the point twice, the landing as a click,
+    whose snap steps into a widget's source, and no row dropped on a widget
+
 - live mode, drop a letter at a bold run's end, a link's end and a code span's end: it lands on
   the side a typed letter takes (inside the bold, after the link, inside the code)
 - with a range across blocks held, drop a word at another line's end: it lands there and the

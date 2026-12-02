@@ -91,9 +91,9 @@ stack would show up as a document that moved. The declines the code carries, eac
 - **a drop on a block that holds no character position**: cancelled, covered twice: a drop onto a
   thematic break, and a drop onto a table cell, whose offsets are cell indices rather than
   character positions. There is no offset to insert at
-- **a range that leaves its block**: cancelled, not drivable under Playwright: a cross-block
-  selection paints through the overlay and leaves a collapsed native caret, so the browser starts
-  no drag from it at all
+- **a native range that leaves its block**: cancelled, not drivable: a range across blocks is the
+  editor's, painted with a collapsed native caret under it, and drags from its paint instead
+  (`requirements/selection/range-drag.md`)
 - **an editable element the DOM resolves no path for**: cancelled, not drivable: every mounted
   editable area sits under a block host, so neither a cell path nor a block path answering means
   the range is in DOM the editor does not own

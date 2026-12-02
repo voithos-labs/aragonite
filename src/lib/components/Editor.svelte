@@ -32,6 +32,8 @@
 	import { createScrollOwner } from '../windowing/scroll-owner';
 	import { createScrollHostResolution } from './editor-root/scroll-host';
 	import { installSelectionDrop, type DropCaretRect } from '../selection/selection-drop';
+	import { dragsAsRange, installRangeDrag, paintedRangeAt } from '../selection/range-drag';
+	import { countDragPaint } from '../browser/point';
 	import type { PasteContext } from '../selection/cross-block/range-paste';
 	import { createContentVersion } from '../editor-actions/commit/content-version.svelte';
 	import { createCurrentSource } from '../editor-actions/commit/current-source';
@@ -485,6 +487,10 @@
 	});
 	// Per content version too: the layout is read again only after the bytes change.
 	const paint = $derived(coverage && rangePaint(doc, coverage, bytes.layout()));
+	// While it is painted, every point read looks through the paint (`browser/point.ts`).
+	$effect(() =>
+		editorEl && paint && dragsAsRange(paint.coverage) ? countDragPaint(editorEl) : undefined
+	);
 
 	let selectionDescription = $derived(
 		selectionState.ownsRange && selectionState.anchor && selectionState.focus
@@ -1238,9 +1244,13 @@
 				events,
 				setDropCaret: (rect) => (dropCaret = rect),
 				isReadOnly: () => effectiveMode === 'reading',
-				caretTargetAt: (x, y) => rootGestures.caretTargetAtPoint(root, x, y),
-				planCaretAt: (x, y) => rootGestures.planCaretAtPoint(root, x, y),
+				paintedRangeAt: (target) => paintedRangeAt(target, coverage),
+				dropPointAt: (x, y) => rootGestures.dropPointAt(root, x, y),
 				pasteEntry: rootPaste
+			}),
+			installRangeDrag({
+				editorRoot: root,
+				planCaretAt: (x, y) => rootGestures.planCaretAtPoint(root, x, y)
 			})
 		);
 	});

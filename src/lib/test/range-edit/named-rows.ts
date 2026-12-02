@@ -1077,6 +1077,22 @@ export const NAMED_ROWS: NamedRow[] = [
 		gesture: { drop: 12, copy: false, holds: 'text' },
 		expect: { source: `a d\n===\n\nb\n===\n\nc ${end}` }
 	})),
+	// Miss-analysis: every row dropped into a block the cut left whole, never into one whose first
+	// line the cut joined to the block above, so the point's distance ran past its block.
+	{
+		name: 'L6 a drop into a quote line the cut joins to a heading lands after the same word',
+		source: '# wwk wxk⟦\n\n> ⟧wyk wzk\n> wak wbk\n> wck wdk\n',
+		gesture: { drop: 20, copy: false, holds: 'text' },
+		expect: { source: '# wwk wxkwyk wzk\n\n> \nwak wbk\nwck wdk\n' }
+	},
+	{
+		name: 'L6 a drop inside a nested quote word the cut joins to a heading lands inside it',
+		source: '# wuk wvk⟦\n\n# wak wbk\n\n> wgk whk\n>\n> > wck⟧ wdk\n> > wek wfk\n',
+		gesture: { drop: 43, copy: false, holds: 'text' },
+		expect: {
+			source: '# wuk wvk w\n\n# wak wbk\n\n> wgk whk\n>\n> > wckdk\nwek wfk\n'
+		}
+	},
 	// ── A first-line marker whose line goes moves to the container's new first line ──
 	{
 		name: 'C5 a footnote keeps its label when the range takes its first line',

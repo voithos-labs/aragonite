@@ -95,14 +95,27 @@ function rewrittenAt(
 			: b.from === drop || b.to === drop;
 	const index = ahead ? was.findLastIndex(holding) : was.findIndex(holding);
 	const block = was[index];
-	const twin = ahead ? is[index] : is[is.length - (was.length - index)];
-	if (!block || !twin) return null;
-	if (holds !== 'text') return block.from === drop ? twin.from : twin.to;
+	let at = ahead ? index : is.length - (was.length - index);
+	if (!block || !is[at]) return null;
+	if (holds !== 'text') return block.from === drop ? is[at].from : is[at].to;
 	const offset = (d: Doc, byte: number) => d.layout.pointAt(byte)?.offset ?? null;
 	const point = offset(doc, drop);
 	const edge = offset(doc, ahead ? block.text!.from : block.text!.to);
-	const twinEdge = offset(after, ahead ? twin.text!.from : twin.text!.to);
-	if (point === null || edge === null || twinEdge === null) return null;
-	const landed = after.layout.byteOf(twin.path, twinEdge + point - edge);
-	return landed !== null && landed >= twin.text!.from && landed <= twin.text!.to ? landed : null;
+	if (point === null || edge === null) return null;
+	// A twin shorter than the distance lost its far lines to the join the cut made: the rest of the
+	// distance runs on into the text before it, the block boundary counted as their line break.
+	let distance = Math.abs(point - edge);
+	for (; is[at]; at += ahead ? 1 : -1) {
+		const { from, to } = is[at].text!;
+		const near = offset(after, ahead ? from : to);
+		const far = offset(after, ahead ? to : from);
+		if (near === null || far === null) return null;
+		const length = Math.abs(far - near);
+		if (distance <= length) {
+			const landed = after.layout.byteOf(is[at].path, near + (ahead ? distance : -distance));
+			return landed !== null && landed >= from && landed <= to ? landed : null;
+		}
+		distance -= length + 1;
+	}
+	return null;
 }

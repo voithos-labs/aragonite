@@ -18,6 +18,8 @@
 	import { WHOLE_BLOCK_INPUT_ATTR } from '../../selection/whole-block-input';
 	import { gridCellOf } from '../../core/coordinate-spaces';
 	import { componentAt } from '../../block-lists/child-list';
+	import { RANGE_DRAG_ATTR } from '../../browser/point';
+	import { dragsAsRange } from '../../selection/range-drag';
 
 	let {
 		path,
@@ -67,6 +69,10 @@
 	);
 
 	let endpointRects: LocalRect[] = $state([]);
+
+	// Every rect of a paint a drag carries is its drag source (`selection/range-drag.ts`).
+	const drags = $derived(paint !== null && dragsAsRange(paint.coverage));
+	const dragAttrs = $derived(drags ? { draggable: 'true' as const, [RANGE_DRAG_ATTR]: '' } : {});
 
 	// Read off the block's text, since a heading or a code block sets its own; NaN for `normal`.
 	function textLineHeight(host: HTMLElement): number {
@@ -126,12 +132,17 @@
 </script>
 
 {#if paintsWholeBox}
-	<div class="selection-overlay selection-overlay-middle" contenteditable="false"></div>
+	<div
+		class="selection-overlay selection-overlay-middle"
+		contenteditable="false"
+		{...dragAttrs}
+	></div>
 {:else if paintsEndpoints}
 	{#each endpointRects as rect, i (i)}
 		<div
 			class="selection-overlay selection-overlay-endpoint"
 			contenteditable="false"
+			{...dragAttrs}
 			style="left: {rect.left}px; top: {rect.top}px; width: {rect.width}px; height: {rect.height}px;"
 		></div>
 	{/each}
@@ -146,5 +157,12 @@
 	}
 	.selection-overlay-middle {
 		inset: 0;
+	}
+	/* A mouse or a pen presses the paint itself; a finger's touch screen leaves it to the text. */
+	@media (hover: hover) {
+		:global(.editor:not([data-pointer-through])) .selection-overlay[data-range-drag] {
+			pointer-events: auto;
+			cursor: default;
+		}
 	}
 </style>

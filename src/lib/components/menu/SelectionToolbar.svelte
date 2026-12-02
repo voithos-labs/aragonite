@@ -193,6 +193,25 @@
 		};
 	});
 
+	// Hidden while anything is dragged on the page: a drop under the bar would land on it.
+	let dragging = $state(false);
+	$effect(() => {
+		const end = () => (dragging = false);
+		// A start the page cancels runs no drag. A drag that runs ends at the node it began on, even
+		// one its drop took away, which no listener on the page then hears.
+		const start = (e: DragEvent) => {
+			if (e.defaultPrevented) return;
+			dragging = true;
+			e.target?.addEventListener('dragend', end, { once: true });
+		};
+		document.addEventListener('dragstart', start);
+		document.addEventListener('dragend', end, true);
+		return () => {
+			document.removeEventListener('dragstart', start);
+			document.removeEventListener('dragend', end, true);
+		};
+	});
+
 	// The editor's own right-click menu takes the selection's spot; two panels over one range read
 	// as a glitch, so the bar hides while it is open and comes back where the selection still is.
 	let menuOpen = false;
@@ -371,6 +390,7 @@
 		data-testid="selection-toolbar"
 		style:left="{shown.x}px"
 		style:top="{shown.y}px"
+		style:visibility={dragging ? 'hidden' : null}
 		role="toolbar"
 		aria-label={SELECTION_TOOLBAR_LABEL}
 		tabindex="-1"

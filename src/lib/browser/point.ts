@@ -1,22 +1,57 @@
 /**
  * What sits under a viewport point: the element there, and the caret offset inside one element.
  * The browser finds the DOM position and `offsets.ts`'s walk does the arithmetic, so an atomic
- * widget and a leading marker prefix count here exactly as they do for a live caret read.
+ * widget and a leading marker prefix count here exactly as they do for a live caret read. A range
+ * the editor paints can take the mouse for its drag (`selection/range-drag.ts`); every read here
+ * looks through that paint to what it covers.
  */
 
 import { rawOffsetAt } from './offsets';
+
+/** Set on each rect of a range's paint that takes the mouse, a drag source of its own. */
+export const RANGE_DRAG_ATTR = 'data-range-drag';
+
+/** Set on an editor root while its paint lets the pointer through; the overlay's stylesheet reads
+ *  it. */
+export const POINTER_THROUGH_ATTR = 'data-pointer-through';
+
+/** Set on the block host under a range's paint that the mouse rests on: it shows its drag handle
+ *  as a hovered host does (`BlockHost.svelte`). */
+export const PAINT_HOVER_ATTR = 'data-paint-hover';
+
+// The editor roots whose paint takes the mouse, so a read with none on the page costs nothing more.
+const dragRoots = new Set<Element>();
+
+/** Counts `root`'s paint as taking the mouse; the returned call stops counting it. */
+export function countDragPaint(root: Element): () => void {
+	dragRoots.add(root);
+	return () => void dragRoots.delete(root);
+}
+
+/** `read`, asked while every painting root lets the pointer through: a hit test honours
+ *  `pointer-events`, so it would otherwise find the paint, not the text under it. */
+function underPaint<T>(read: () => T): T {
+	if (dragRoots.size === 0) return read();
+	const shut = [...dragRoots].filter((root) => !root.hasAttribute(POINTER_THROUGH_ATTR));
+	for (const root of shut) root.setAttribute(POINTER_THROUGH_ATTR, '');
+	try {
+		return read();
+	} finally {
+		for (const root of shut) root.removeAttribute(POINTER_THROUGH_ATTR);
+	}
+}
 
 /** The topmost element at a viewport point; null where nothing is there, or where the document
  *  lays nothing out (jsdom has no `elementFromPoint`). */
 export function elementAtPoint(doc: Document, clientX: number, clientY: number): Element | null {
 	if (typeof doc.elementFromPoint !== 'function') return null;
-	return doc.elementFromPoint(clientX, clientY);
+	return underPaint(() => doc.elementFromPoint(clientX, clientY));
 }
 
 /** Every element at a viewport point, topmost first; empty where the document lays nothing out. */
 export function elementsAtPoint(doc: Document, clientX: number, clientY: number): Element[] {
 	if (typeof doc.elementsFromPoint !== 'function') return [];
-	return doc.elementsFromPoint(clientX, clientY);
+	return underPaint(() => doc.elementsFromPoint(clientX, clientY));
 }
 
 /** The caret offset in `el` nearest a viewport point, clamped into `el`'s box first so a click on
@@ -99,6 +134,14 @@ export function isInPaddingRow(el: HTMLElement, clientX: number, clientY: number
 /** The browser's own hit test: `caretRangeFromPoint` on Chromium and WebKit,
  *  `caretPositionFromPoint` as the Firefox fallback. */
 function browserCaretAtPoint(
+	doc: Document,
+	clientX: number,
+	clientY: number
+): { node: Node; offset: number } | null {
+	return underPaint(() => caretAt(doc, clientX, clientY));
+}
+
+function caretAt(
 	doc: Document,
 	clientX: number,
 	clientY: number
