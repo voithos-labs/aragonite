@@ -24,6 +24,7 @@ else already handled.
   split around it
 - drop a link from a page: its URL lands, not its label
 - drop a word at a table cell's end: it lands in that cell
+- drop a word on an empty cell: it lands in that cell
 - drop two lines on a table cell: they land as paragraphs after the table, the cell untouched
 - drop a word on the editor's top padding above a code block: it lands as a paragraph in the gap
 - with a registered paste rewrite, drop text it rewrites: the rewrite runs, as on a paste
@@ -53,6 +54,8 @@ else already handled.
   heading
 - hold an outside drag over a paragraph: the editor's drop caret stands at the point; carry it
   out of the editor and it goes
+- hold it over an empty cell, and over the top padding above a code block: a caret stands there
+  too
 
 ## Error cases
 
@@ -63,3 +66,6 @@ else already handled.
   nothing
 - drop on a page whose own listener already handled the drop: the editor writes nothing
 - drop in reading mode: nothing lands
+- drop on the host header's text field or its own editable: neither `dragover` nor `drop` is
+  prevented, and nothing lands
+- drop on an editable a plugin keeps inside a block (not the block's text): the same

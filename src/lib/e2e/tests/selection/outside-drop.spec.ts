@@ -47,6 +47,42 @@ function textShowsBytes(page: Page): Promise<boolean> {
 	});
 }
 
+/** Fires `dragover` and `drop` carrying a word (and `files`) at the element under `to`, and says
+ *  which the page prevented: a drop the editor leaves alone is prevented by neither. */
+function firedPrevents(
+	page: Page,
+	to: { x: number; y: number },
+	files: { name: string; type: string }[] = []
+): Promise<{ dragover: boolean; drop: boolean }> {
+	return page.evaluate(
+		({ to, files }) => {
+			const data = new DataTransfer();
+			for (const { name, type } of files) data.items.add(new File(['x'], name, { type }));
+			data.setData('text/plain', 'chip');
+			const over = document.elementFromPoint(to.x, to.y)!;
+			const init = {
+				bubbles: true,
+				cancelable: true,
+				dataTransfer: data,
+				clientX: to.x,
+				clientY: to.y
+			};
+			const dragover = new DragEvent('dragover', init);
+			const drop = new DragEvent('drop', init);
+			over.dispatchEvent(dragover);
+			over.dispatchEvent(drop);
+			return { dragover: dragover.defaultPrevented, drop: drop.defaultPrevented };
+		},
+		{ to, files }
+	);
+}
+
+/** The middle of the element `selector` names. */
+async function centreOf(page: Page, selector: string): Promise<{ x: number; y: number }> {
+	const box = (await page.locator(selector).first().boundingBox())!;
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
 test.describe('a drop from outside the editor', () => {
 	let editor: EditorPage;
 
@@ -168,24 +204,7 @@ test.describe('a drop from outside the editor', () => {
 		page
 	}) => {
 		const to = await pastLineEnd(page, 'bravo');
-		const prevented = await page.evaluate((to) => {
-			const data = new DataTransfer();
-			data.items.add(new File(['x'], 'pic.png', { type: 'image/png' }));
-			data.setData('text/plain', 'chip');
-			const over = document.elementFromPoint(to.x, to.y)!;
-			const init = {
-				bubbles: true,
-				cancelable: true,
-				dataTransfer: data,
-				clientX: to.x,
-				clientY: to.y
-			};
-			const dragover = new DragEvent('dragover', init);
-			const drop = new DragEvent('drop', init);
-			over.dispatchEvent(dragover);
-			over.dispatchEvent(drop);
-			return { dragover: dragover.defaultPrevented, drop: drop.defaultPrevented };
-		}, to);
+		const prevented = await firedPrevents(page, to, [{ name: 'pic.png', type: 'image/png' }]);
 		expect(prevented).toEqual({ dragover: false, drop: false });
 		expect(await editor.bridge.getSource()).toBe(DOC);
 	});
@@ -219,11 +238,52 @@ test.describe('a drop from outside the editor', () => {
 		expect((await textRunStart(page, 'alpha')).y).toBeLessThan(drawnAt.y);
 	});
 
+	test('an editable a plugin keeps for itself keeps the browser’s drop', async ({ page }) => {
+		await page.evaluate(() => {
+			const field = document.createElement('div');
+			field.contentEditable = 'true';
+			field.dataset.testid = 'own-field';
+			field.textContent = 'field';
+			document.querySelector("[data-block-path='[1]']")!.appendChild(field);
+		});
+		const prevented = await firedPrevents(page, await centreOf(page, '[data-testid="own-field"]'));
+		expect(prevented).toEqual({ dragover: false, drop: false });
+		expect(await editor.bridge.getSource()).toBe(DOC);
+	});
+
+	test('a word on an empty cell lands in the cell', async ({ page }) => {
+		const table = '| aa | bb |\n| --- | --- |\n|  | dd |\n\nlast\n';
+		await editor.loadContent(table);
+		const cell = page.locator('[data-table-row-idx="1"] .table-cell').first();
+		const box = (await cell.boundingBox())!;
+		await landsAsOneStep(
+			WORD,
+			{ x: box.x + box.width / 2, y: box.y + box.height / 2 },
+			table.replace('|  |', '| chip |'),
+			table
+		);
+	});
+
 	test('the drop caret stands over the editor and goes when the drag leaves', async ({ page }) => {
 		test.skip(isFirefox(page) || (isMacOS && isWebKit(page)), 'the drag is fired by hand there');
 		const shown = await dropCaretOverDrag(page, WORD, await pastLineEnd(page, 'bravo'));
 		expect(shown).toEqual({ during: 1, after: 0 });
 		expect(await editor.bridge.getSource()).toBe(DOC);
+	});
+	test('the drop caret stands over an empty cell and over the gap above a code block', async ({
+		page
+	}) => {
+		test.skip(isFirefox(page) || (isMacOS && isWebKit(page)), 'the drag is fired by hand there');
+		await editor.loadContent('| aa | bb |\n| --- | --- |\n|  | dd |\n\nlast\n');
+		const cell = await centreOf(page, '[data-table-row-idx="1"] .table-cell');
+		expect(await dropCaretOverDrag(page, WORD, cell)).toEqual({ during: 1, after: 0 });
+		await editor.loadContent('```\ncode\n```\n\nend\n');
+		const gap = await page.evaluate(() => {
+			const root = document.querySelector('.editor')!.getBoundingClientRect();
+			const first = document.querySelector("[data-block-path='[0]']")!.getBoundingClientRect();
+			return { x: first.left + 8, y: (root.top + first.top) / 2 };
+		});
+		expect(await dropCaretOverDrag(page, WORD, gap)).toEqual({ during: 1, after: 0 });
 	});
 });
 
@@ -309,6 +369,19 @@ test.describe('an image file dropped from outside', () => {
 		await editor.waitForRenderFlush();
 		expect(await editor.bridge.getSource()).toBe(DOC);
 		expect(await getCalls(page)).toEqual([]);
+	});
+});
+
+test.describe('a drop on the host’s header', () => {
+	test('its text field and its own editable keep the browser’s drop', async ({ page }) => {
+		const editor = new EditorPage(page);
+		await editor.goto('?header=on');
+		const before = await editor.bridge.getSource();
+		for (const field of ['[data-testid="hero-title"]', '[data-testid="hero-note"]']) {
+			const prevented = await firedPrevents(page, await centreOf(page, field));
+			expect(prevented, field).toEqual({ dragover: false, drop: false });
+		}
+		expect(await editor.bridge.getSource()).toBe(before);
 	});
 });
 
