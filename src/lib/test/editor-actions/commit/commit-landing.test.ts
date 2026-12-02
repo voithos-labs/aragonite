@@ -14,6 +14,7 @@ import { makeTopHarness, stubBlockComponent } from '../../harness/editor-actions
 import { fixtureReading } from '../../harness/fixture-grammar';
 import { takeDevWarns } from '../../support/warn-gate';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 const deleteSecond = (children: unknown[]): StructuralChange => {
 	children.splice(1, 1);
@@ -119,6 +120,7 @@ describe.each(COMMIT_ROUTES)('a landing across an undo, through %s', (_route, co
 			getBlockElByPath: () => null,
 			getBlockBoxByPath: () => null,
 			getEditorRoot: () => null,
+			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => false
 		});

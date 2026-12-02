@@ -9,7 +9,9 @@ import {
 	readNativeCaretInBlock,
 	readDomPoint,
 	applyCollapsedCaret,
-	applySingleBlockRange
+	applySingleBlockRange,
+	parkRangeCaret,
+	type RangeCaretDeps
 } from './native-bridge';
 import { readNativeSelection } from '../browser/selection-read';
 import { arrivalRawStart } from '../browser/offsets';
@@ -333,9 +335,8 @@ export function extendFocusToDocEdge(
 /** Selects the entire document as a cross-block range (the second Ctrl+A). */
 export function selectWholeDocument(
 	selection: SelectionState,
-	writer: CaretWriter,
 	doc: Document,
-	getBlockElByPath?: (path: number[]) => HTMLElement | null
+	park: RangeCaretDeps
 ): boolean {
 	// Not the caret-reachable order: the range has to cover a closed container's hidden body, so
 	// that a delete or a copy of the whole document takes it too.
@@ -349,21 +350,16 @@ export function selectWholeDocument(
 	// so select natively; otherwise a second Ctrl+A would deselect.
 	if (!selection.isCustomRendered) {
 		selection.collapse();
-		const blockEl = getBlockElByPath?.(first);
+		const blockEl = park.getBlockElByPath(first);
 		if (blockEl) {
 			blockEl.focus({ preventScroll: true });
-			applySingleBlockRange(writer, blockEl, 0, lastOffset);
+			applySingleBlockRange(park.caretWriter, blockEl, 0, lastOffset);
 		}
 		return true;
 	}
 
-	// A collapsed caret for a paste event to arrive at, as in `enterCrossBlockFromKeyboard`. A table
-	// focus names the table block, whose wrapper holds no caret, so the caret goes in the cell.
-	const focus = selection.focus;
-	const parkPoint = focus && selection.cellLandingFor(focus);
-	const focusBlockEl = parkPoint ? getBlockElByPath?.(parkPoint.path) : null;
-	if (focusBlockEl && parkPoint) applyCollapsedCaret(writer, focusBlockEl, parkPoint);
-	else writer.clear();
+	// A table end names the table block, whose wrapper holds no caret, so the caret goes in the cell.
+	parkRangeCaret(selection, (point) => selection.cellLandingFor(point), park);
 	return true;
 }
 

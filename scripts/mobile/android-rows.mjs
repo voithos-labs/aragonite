@@ -318,7 +318,13 @@ export const rows = {
 			press: 'correction',
 			word: 'wrold',
 			want: TYPO.replace('wrold', 'world')
-		})
+		}),
+
+	'a letter over a divider a handle reached keeps the keyboard': (ctx) =>
+		letterOverHeldDivider(ctx, 'held-divider-handle', dragEndHandleOntoDivider, 'Q\n\nomega\n'),
+
+	'a letter over a divider held whole keeps the keyboard': (ctx) =>
+		letterOverHeldDivider(ctx, 'held-divider-whole', holdDividerWhole, 'alpha\n\nQ\n\nomega\n')
 };
 
 // ── Probes ──────────────────────────
@@ -383,17 +389,54 @@ export const probes = {
 			source: SHORT,
 			select: bridgeSelection(RANGE),
 			presses: ['enter']
-		}),
-	'gboard letter over a divider held whole': (ctx) =>
-		keyboardOver(ctx, 'over-divider', {
-			source: 'alpha\n\n---\n\nomega',
-			select: bridgeSelection({
-				anchor: { path: [1], offset: 0 },
-				focus: { path: [1], offset: 3 }
-			}),
-			presses: ['letter']
 		})
 };
+
+// ── A divider held ──────────────────────────
+
+const DIVIDER = 'alpha\n\n---\n\nomega\n';
+
+// A caret in `alpha` so Gboard is up, `hold` makes a range over the divider, then Gboard's `q`,
+// which shifts to a capital at an empty host or a paragraph's start. Fails unless the keyboard
+// stayed up and the bytes read `want`.
+async function letterOverHeldDivider(ctx, name, hold, want) {
+	await ctx.fresh(DIVIDER);
+	await tapCaret(ctx, 0, `${name}-caret`);
+	const held = await hold(ctx, name);
+	ctx.device.screenshot(`${name}-held`);
+	if (!ctx.device.imeShown())
+		return {
+			reasons: ['the keyboard went down when the range reached the divider'],
+			evidence: held
+		};
+	const reasons = await tapGboardKey(ctx, `${name}-letter`, 'q', want);
+	return { reasons, evidence: { held, after: await source(ctx) } };
+}
+
+// A long press on `alpha`, then its end handle dragged a few pixels short of the divider's bottom:
+// the range ends on the divider, whose box holds no text.
+async function dragEndHandleOntoDivider(ctx, name) {
+	await pressOn(ctx, 'alpha', `${name}-press`);
+	const handle = await handleOnScreen(ctx, 0, 'end');
+	if (!handle) throw new Error('no end handle after the long press');
+	const bottom = await ctx.page.evaluate(
+		`document.querySelector('[data-block-path="[1]"]').getBoundingClientRect().bottom`
+	);
+	const y = (await screenMap(ctx, 0))(0, bottom - 4).y;
+	await logPointers(ctx, async () =>
+		ctx.device.swipe(handle.x, handle.y, handle.x, handle.y + y - handle.pointY, 800)
+	);
+	return ctx.page.evaluate(SNAPSHOT);
+}
+
+// No finger gesture found holds the divider alone (a tap focuses it, a swipe scrolls), so the
+// bridge sets the range, as a mouse drag or an undo leaves it.
+async function holdDividerWhole(ctx) {
+	const whole = { anchor: { path: [1], offset: 0 }, focus: { path: [1], offset: 3 } };
+	await ctx.page.evaluate(`window.__test.setSelection(${json(whole)})`);
+	await sleep(1000);
+	return ctx.page.evaluate(SNAPSHOT);
+}
 
 // ── Keyboard probes ──────────────────────────
 

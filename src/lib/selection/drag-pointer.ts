@@ -9,7 +9,12 @@ import type { SelectionState } from './selection-state.svelte';
 import type { SelectionEndpoint } from './primitives';
 import { blockBoxElAt, type BlockElLookup } from '../caret/block-el-lookup';
 import { caretOffsetAtPoint, elementAtPoint } from '../browser/point';
-import { applyCollapsedCaret, applySingleBlockRange } from './native-bridge';
+import {
+	applyCollapsedCaret,
+	applySingleBlockRange,
+	parkRangeCaret,
+	type HeldRangeInput
+} from './native-bridge';
 import type { CaretWriter } from '../browser/caret-writer';
 import { isWholeBlockEndpoint, type SelectionPoint } from './primitives';
 import { comparePaths } from './path-math';
@@ -30,6 +35,8 @@ export interface DragContext {
 	selection: SelectionState;
 	caretWriter: CaretWriter;
 	getBlockElByPath: BlockElLookup;
+	/** Where the drag's parked caret goes for a range with no text at either end. */
+	heldRangeInput: HeldRangeInput;
 	/** Aborted on editor unmount; forwarded to the session's teardown. */
 	lifetimeSignal?: AbortSignal;
 	/** Read at each move: the drag began where no native drag extends a selection underneath (the
@@ -213,7 +220,7 @@ export function installDragListener(
 		offset: ctx.offset,
 		onMove: (p) => processMove(p.clientX, p.clientY),
 		onEnd: () => {
-			if (ctx.selection.ownsRange) parkCaretInFocusBlock(ctx);
+			if (ctx.selection.ownsRange) parkCaretAfterDrag(ctx);
 		},
 		autoScroll: {
 			getTargets: (clientX, clientY) => {
@@ -272,22 +279,8 @@ export function collapseNativeRangeOnTakeover(
 	if (ctx.touch === 'own' && !paintedBefore && ctx.selection.isCustomRendered) collapse();
 }
 
-/** Plants a collapsed native caret in the focus block so paste and key events have a target;
- *  without it Chromium routes paste events to <body>. */
-function parkCaretInFocusBlock(ctx: DragContext): void {
-	const focus = ctx.selection.focus;
-	if (!focus) return;
-	// A whole-block range has no text node for a caret, so the editor root takes focus and its
-	// keydown and clipboard handlers serve the range.
-	if (ctx.selection.wholeUnitPath) {
-		ctx.caretWriter.clear();
-		ctx.editorRoot.focus({ preventScroll: true });
-		return;
-	}
-	// A drag ending inside a table leaves a focus addressing the table block by cell index; the
-	// caret goes in the cell that actually holds one.
-	const landing = ctx.selection.cellLandingFor(focus);
-	const blockEl = ctx.getBlockElByPath(landing.path);
-	if (!blockEl) return;
-	applyCollapsedCaret(ctx.caretWriter, blockEl, landing);
+/** Parks the page's caret for the range the drag leaves (`parkRangeCaret`), so paste and key events
+ *  have a target; without one Chromium routes paste events to <body>. */
+function parkCaretAfterDrag(ctx: DragContext): void {
+	parkRangeCaret(ctx.selection, (point) => ctx.selection.cellLandingFor(point), ctx);
 }

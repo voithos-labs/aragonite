@@ -12,6 +12,7 @@ import type { CaretLanding } from '../../selection/caret-landing';
 import type { UserScrollport } from '../../windowing/scroll-ancestors';
 import type { DocumentGetter } from '../../editor-keys';
 import type { BlockElLookup } from '../../caret/block-el-lookup';
+import type { HeldRangeInput } from '../../selection/native-bridge';
 import { BLOCK_TEXT_SELECTOR } from '../../caret/block-content-selector';
 import {
 	planPaddingPress,
@@ -52,6 +53,8 @@ export interface RootGesturesDeps {
 	caretWriter: CaretWriter;
 	caretMemory: Pick<CaretMemory, 'forget'>;
 	getBlockElByPath: BlockElLookup;
+	/** Where a drag's parked caret goes for a range with no text at either end. */
+	heldRangeInput: HeldRangeInput;
 	getBlockComponent(path: number[]): BlockComponent | null;
 	/** How a click below the last mounted block puts the caret at the document's end. */
 	land: CaretLanding['land'];
@@ -259,6 +262,7 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 					selection: deps.selection,
 					caretWriter: deps.caretWriter,
 					getBlockElByPath: deps.getBlockElByPath,
+					heldRangeInput: deps.heldRangeInput,
 					lifetimeSignal: deps.getLifetime(),
 					paintSameBlock: () => true
 				},
@@ -285,6 +289,7 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 				selection: deps.selection,
 				caretWriter: deps.caretWriter,
 				getBlockElByPath: deps.getBlockElByPath,
+				heldRangeInput: deps.heldRangeInput,
 				getScrollContainer: () => deps.getScrollHost() ?? root,
 				lifetimeSignal: deps.getLifetime(),
 				marginBlockAt: (target, x, y) =>

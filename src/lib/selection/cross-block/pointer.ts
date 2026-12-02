@@ -169,6 +169,7 @@ function handlePointerDown(
 				selection,
 				caretWriter: ctx.caretWriter,
 				getBlockElByPath: ctx.getBlockElByPath,
+				heldRangeInput: ctx.heldRangeInput,
 				lifetimeSignal,
 				paintSameBlock: () => press.paintSameBlock === true || padding?.placed() === true
 			},

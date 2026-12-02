@@ -273,6 +273,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.417 | A host that lists no `directives` ships none of the directive grammar | harness |
 | G4.426 | A removal's own line commits only through the removal's commit | L |
 | G4.429 | The editor's drag and drop listeners live in one file | L |
+| G4.431 | A held range's page caret is parked in one place | L |
 
 ### The entries
 
@@ -798,3 +799,5 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.426 · One commit for a removal's own line.** A removal that empties a block's last line below its text names that line (`ownLine`), and only `selection/cross-block/range-removal.ts :: commitRemoval` reads it, to commit it as the block's own write; a splice would reparse the line as a blank line. `lint/own-line-commit-home.test.ts`.
 
 **G4.429 · One home for the drop.** Only `selection/selection-drop.ts` listens for `drop`, `dragover` or `dragenter`, so a drop from outside the editor stays the paste of its data where a click there puts the caret, and the drag of the editor's own selection stays one core commit. A second listener would land one of them some other way. `lint/file-rules.test.ts`.
+
+**G4.431 · One home for a held range's caret.** While the editor holds a range, the page's caret sits in its focus end if that holds text, else its anchor end, else in the editor's one hidden input, which every site is handed (`selection/native-bridge.ts :: parkRangeCaret`). A caret in a rule or a rendered equation sits outside every editable, which takes a phone's keyboard down. Only the native bridge focuses the editor root, besides `selection/caret-restore.ts` when no saved selection lands. `lint/range-caret-parking-home.test.ts`; the sites in `selection/range-caret-parking.test.ts`.

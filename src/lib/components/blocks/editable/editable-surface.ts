@@ -42,6 +42,7 @@ import type { UndoController } from '../../../editor-actions/deps';
 import type { PasteCommitCoordinator } from '../../../tree-operations/paste/paste-deps';
 import type { CaretMemory } from '../../../caret/caret-memory';
 import type { SelectionState } from '../../../selection/selection-state.svelte';
+import type { HeldRangeInput } from '../../../selection/native-bridge';
 import { placeCaret, selectInBlock } from '../../../selection/place-caret';
 import { deleteSnapshot } from '../../../selection/primitives';
 import { asEditorX, asRawOffset, type RawOffset } from '../../../core/coordinate-spaces';
@@ -236,6 +237,8 @@ export interface EditableSurfaceDeps {
 	/** Where a cross-block key's caret goes: a collapse, an extended end, a command's block. */
 	caretLanding: Pick<CaretLanding, 'restore' | 'mount' | 'showSelectionEnd'>;
 	getEditorRoot: () => HTMLElement | null;
+	/** Where a range this block's keys leave parks focus when neither end holds text. */
+	heldRangeInput: HeldRangeInput;
 	/** What scrolls this editor (the root in self mode; the host's scroller or the window in
 	 *  host mode), for the cross-block drag-select autoscroll. */
 	getScrollHost: () => UserScrollport | null;
@@ -426,6 +429,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		getBlockElByPath: deps.getBlockElByPath,
 		caretLanding: deps.caretLanding,
 		getEditorRoot: deps.getEditorRoot,
+		heldRangeInput: deps.heldRangeInput,
 		getScrollHost: deps.getScrollHost,
 		scroll: deps.scrollOwner,
 		getEditorLifetime: deps.getEditorLifetime,

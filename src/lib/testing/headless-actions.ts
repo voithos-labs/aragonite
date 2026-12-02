@@ -255,6 +255,7 @@ export function createHeadlessActions(
 			getBlockElByPath: (path) => deps.getBlockElByPath(path),
 			getBlockBoxByPath: (path) => deps.getBlockElByPath(path),
 			getEditorRoot: () => null,
+			heldRangeInput: { el: () => null, park: () => null },
 			scroll: null,
 			isReading: () => deps.reading.mode() === 'reading'
 		}),

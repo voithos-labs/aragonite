@@ -51,6 +51,21 @@ plugin's text block has its own rows in `plugins/editable-leaf-plain.md`.
     the replace, so a composition that opened a paragraph read as two undo steps there, and no
     real row pressed Ctrl+Z after one.
 
+- A real composition over a block held whole (a rule a mouse drag went across) lands where a key
+  typed over it does, in the rule's slot, and one Ctrl+Z puts the rule back held whole. Focus
+  rests on the editor's hidden input outside every block, the host the IME types into. The key
+  that opens a composition there changes nothing, as in every other host. Chromium only for the
+  composition, whose IME runs over CDP.
+  - Miss-analysis: the composition rows over a range all held text, where the browser's caret
+    sits; a block held whole parked focus on the root, which no IME types into, and wrote nothing.
+
+- Over a range ending on a rule (a mouse drag from `alpha` onto the rule, Ctrl+A twice with the
+  rule last), the browser's caret stays in the text the range began in, and a key, a letter with
+  no key and a composition all leave the same bytes: `alpq` above `omega`, and `q` alone. Chromium
+  only, for the composition.
+  - Miss-analysis: no row wrote text over a range ending on a rule, so nothing held these bytes
+    when the browser's caret moved out of the rule and into the text the range began in.
+
 ## Edge cases
 
 - The composed text appears exactly once in the document after the drop.

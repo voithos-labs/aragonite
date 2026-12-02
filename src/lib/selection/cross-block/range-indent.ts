@@ -5,6 +5,7 @@
  * text, so the key repeats.
  */
 
+import { parkRangeCaret } from '../native-bridge';
 import type { CstNode, Document } from '../../core/nodes';
 import { ownTrailingLineEnding } from '../../core/lines';
 import type { CrossBlockDispatchContext } from './dispatch';
@@ -37,6 +38,9 @@ export type RangeIndentContext = Pick<
 	| 'controller'
 	| 'reading'
 	| 'caretLanding'
+	| 'caretWriter'
+	| 'getBlockElByPath'
+	| 'heldRangeInput'
 	| 'caretMemory'
 	| 'commands'
 	| 'pasteCoordinator'
@@ -334,6 +338,7 @@ async function restoreRange(
 	if (unit && comparePaths(ends.anchor.path, ends.focus.path) === 0) {
 		const path = ends.anchor.path;
 		ctx.selection.enterCrossBlock({ path, wholeBlock: true }, { path, wholeBlock: true });
+		parkRangeCaret(ctx.selection, (point) => ctx.selection.cellLandingFor(point), ctx);
 		return;
 	}
 	await ctx.caretLanding.restore({ anchor: ends.anchor, focus: ends.focus });

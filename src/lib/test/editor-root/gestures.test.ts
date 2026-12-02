@@ -18,6 +18,7 @@ import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { bindActivationClick, createPressTracker, type LinkClick } from '#lib/activation-click.js';
 import { ACTIVATION_CLICK_CASES } from '#lib/test/harness/activation-click-cases.js';
 import { marksPending, pendMark } from '#lib/test/harness/pending-marks.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 // Miss-analysis: the click and margin drag were driven only through Playwright, never a refusal.
 
@@ -155,6 +156,7 @@ function harness(opts: { mode?: PresentationMode; linkClick?: LinkClick } = {}) 
 		getDoc: () => doc,
 		selection,
 		caretMemory,
+		heldRangeInput: unmountedRangeInput,
 		getBlockElByPath: (path) => [linkText, strayText, widgetText][path[0] - 2] ?? nearest,
 		getBlockComponent: () => component,
 		land: async () => 'placed',

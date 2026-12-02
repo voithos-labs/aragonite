@@ -130,7 +130,12 @@ export function createDrawnBox(deps: DrawnBoxDeps) {
 			takesKey: inputProxy.takesKey,
 			getPath: deps.getPath,
 			containerChords: wiring.services.containerChords,
-			selectDocument: () => selectWholeDocument(selection, caretWriter, getDoc(), getBlockElByPath)
+			selectDocument: () =>
+				selectWholeDocument(selection, getDoc(), {
+					caretWriter,
+					getBlockElByPath,
+					heldRangeInput: wiring.deps.heldRangeInput
+				})
 		});
 	}
 

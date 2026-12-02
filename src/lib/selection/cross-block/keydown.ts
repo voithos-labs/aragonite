@@ -234,7 +234,7 @@ async function runRangeKey(
 			return;
 		}
 		case 'selectAll':
-			selectWholeDocument(ctx.selection, ctx.caretWriter, doc, ctx.getBlockElByPath);
+			selectWholeDocument(ctx.selection, doc, ctx);
 			return;
 	}
 }
@@ -257,7 +257,7 @@ async function handleCrossBlockEntry(
 			if (inBlock) selectInBlock(selection, writer, () => applySurfaceContentRange(writer, el));
 			selection.incrementSelectAllCount();
 		});
-		if (!inBlock) selectWholeDocument(selection, writer, getDoc(), ctx.getBlockElByPath);
+		if (!inBlock) selectWholeDocument(selection, getDoc(), ctx);
 		return true;
 	}
 
