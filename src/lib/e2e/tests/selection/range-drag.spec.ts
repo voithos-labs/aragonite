@@ -134,6 +134,18 @@ test.describe('dragging a range across blocks', () => {
 		await editor.bridge.waitForSourceEquals(moved);
 	});
 
+	test('live mode, a range from a bold run dropped two paragraphs down equals cut, click, paste', async ({
+		page
+	}) => {
+		await editor.setPresentationMode('live');
+		await dropBesideTwin(
+			'first **alpha** line\n\nsecond bravo line\n\nthird charlie line\n\nfourth delta line\n',
+			() => selectAcross(editor, { path: [0], offset: 10 }, ACROSS.focus),
+			() => pointAtRaw(page, [1], 9),
+			() => pastLineEnd(page, 'fourth delta line')
+		);
+	});
+
 	test('a range across list items dropped below the list equals cut, click, paste', async ({
 		page
 	}) => {

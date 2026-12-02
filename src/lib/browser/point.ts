@@ -19,15 +19,20 @@ export const POINTER_THROUGH_ATTR = 'data-pointer-through';
  *  as a hovered host does (`BlockHost.svelte`). */
 export const PAINT_HOVER_ATTR = 'data-paint-hover';
 
+// How many overlays paint a range that takes the mouse, so a read with none on the page costs
+// nothing more.
+let dragPaints = 0;
+
+/** Counts one overlay's paint as taking the mouse; the returned call stops counting it. */
+export function countDragPaint(): () => void {
+	dragPaints++;
+	return () => void dragPaints--;
+}
+
 /** `read`, asked with every range paint on the page letting the pointer through. */
 function underPaint<T>(doc: Document, read: () => T): T {
 	const page = doc.documentElement;
-	if (
-		!page ||
-		page.hasAttribute(POINTER_THROUGH_ATTR) ||
-		!doc.querySelector(`[${RANGE_DRAG_ATTR}]`)
-	)
-		return read();
+	if (dragPaints === 0 || !page || page.hasAttribute(POINTER_THROUGH_ATTR)) return read();
 	page.setAttribute(POINTER_THROUGH_ATTR, '');
 	try {
 		return read();
