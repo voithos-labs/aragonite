@@ -86,16 +86,27 @@ const ROWS: {
 	}
 ];
 
+// Miss-analysis: every row was one tight list, so a renumber that stopped at its own list node
+// wrote the author's bytes; a blank line between items makes one list node per run.
+/** The four items as one tight list, with a blank line between each, or between b and c. */
+const SHAPES: Record<string, (markers: string[]) => string> = {
+	tight: listOf,
+	loose: (markers) => ['aa', 'bb', 'cc', 'dd'].map((t, i) => `${markers[i]} ${t}\n`).join('\n'),
+	'two runs': (markers) => listOf(markers).replace(/(bb\n)/, '$1\n')
+};
+
 describe('a range edit numbers on as the author wrote', () => {
 	for (const row of ROWS) {
-		describe(row.gesture, () => {
-			it.each(SPELLINGS)('%s', (spelling) => {
-				const markers = spelling.split(' ');
-				const source = listOf(markers);
-				const out = editRange(source, row.range(source), row.run, 'source', checkHost());
-				expect(topMarkers(out.source)).toEqual(expectedMarkers(markers, row.from, row.items));
+		for (const [shape, write] of Object.entries(SHAPES)) {
+			describe(`${row.gesture}, ${shape}`, () => {
+				it.each(SPELLINGS)('%s', (spelling) => {
+					const markers = spelling.split(' ');
+					const source = write(markers);
+					const out = editRange(source, row.range(source), row.run, 'source', checkHost());
+					expect(topMarkers(out.source)).toEqual(expectedMarkers(markers, row.from, row.items));
+				});
 			});
-		});
+		}
 	}
 });
 

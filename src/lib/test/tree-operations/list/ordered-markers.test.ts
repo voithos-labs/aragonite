@@ -4,6 +4,7 @@ import { parse } from '#lib/core/parser.js';
 import {
 	numberingOf,
 	numberingOfList,
+	placeAlone,
 	renumberOrderedList
 } from '#lib/tree-operations/list/ordered-markers.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
@@ -27,7 +28,7 @@ describe('a list’s numbering is read off its first two numbers', () => {
 	});
 
 	it('reads a list’s first two items, a bullet marker counting as no number', () => {
-		const first = (source: string) => parse(source).children[0];
+		const first = (source: string) => ({ siblings: parse(source).children, index: 0 });
 		expect(numberingOfList(first('0. a\n0. b\n1. c\n'))).toEqual({ start: 0, step: 0 });
 		expect(numberingOfList(first('- a\n- b\n'))).toEqual({ start: 1, step: 1 });
 	});
@@ -56,7 +57,13 @@ describe('a renumber rewrites the number and only the lines the new width leaves
 // reset item 0 to 1 went unasked.
 it('a renumber from index 0 keeps the first item’s number as the list’s start', () => {
 	const list = parse('8. a\n3. b\n').children[0];
-	renumberOrderedList(list, 0, numberingOfList(list), createSharingState(), defaultGrammarView);
+	renumberOrderedList(
+		list,
+		0,
+		numberingOfList(placeAlone(list)),
+		createSharingState(),
+		defaultGrammarView
+	);
 	expect(list.children!.map((item) => item.raw)).toEqual(['8. a\n', '9. b\n']);
 });
 

@@ -91,27 +91,26 @@ export function createListContext(deps: ListContextDeps): ListContext {
 		async insertItemAfter(itemIndex: number, newItem?: CstNode): Promise<boolean> {
 			const node = deps.scope.node;
 			if (!node.children) return false;
-			const numbering = numberingOfList(node);
-
-			if (!newItem) {
-				const prevItem = node.children[itemIndex];
-				// The new item starts from `prevItem`'s bytes, so its marker line takes the indent.
-				newItem = buildListItem(
-					followerMetadata(prevItem ? metadataOf(prevItem, 'listItem') : undefined, numbering),
-					// The container writer takes the item's line ending from its body.
-					[emptyParagraph('', deps.getLineEnding())],
-					deps.reading.grammar,
-					prevItem
-				);
-			}
 
 			return deps.controller.commitMultiScope({
 				scopes: [{ node, state: deps.state, path: deps.scope.path }],
 				snapshot: { path: docPathFrom(deps.scope.path), offset: 0 },
 				mutate: ([scope]) => {
 					const sharing = scope.sharing;
-					sharing.stamp(newItem!);
-					scope.children.splice(itemIndex + 1, 0, newItem!);
+					const numbering = numberingOfList(scope.place!);
+					if (!newItem) {
+						const prevItem = scope.children[itemIndex];
+						// The new item starts from `prevItem`'s bytes, so its marker line takes the indent.
+						newItem = buildListItem(
+							followerMetadata(prevItem ? metadataOf(prevItem, 'listItem') : undefined, numbering),
+							// The container writer takes the item's line ending from its body.
+							[emptyParagraph('', deps.getLineEnding())],
+							deps.reading.grammar,
+							prevItem
+						);
+					}
+					sharing.stamp(newItem);
+					scope.children.splice(itemIndex + 1, 0, newItem);
 					renumberOrderedList(scope.node, itemIndex + 1, numbering, sharing, deps.reading.grammar);
 					return [{ op: 'insert', at: itemIndex + 1, count: 1 }];
 				},
@@ -131,7 +130,6 @@ export function createListContext(deps: ListContextDeps): ListContext {
 		): Promise<boolean> {
 			const outerList = deps.scope.node;
 			if (!outerList.children) return false;
-			const numbering = numberingOfList(outerList);
 
 			const item = outerList.children[itemIndex];
 			if (!item.children) return false;
@@ -149,6 +147,7 @@ export function createListContext(deps: ListContextDeps): ListContext {
 				snapshot: { path: docPathFrom([...deps.scope.path, itemIndex, innerIndex]), offset },
 				mutate: ([outerScope, itemScope]) => {
 					const sharing = outerScope.sharing;
+					const numbering = numberingOfList(outerScope.place!);
 					const itemChildren = itemScope.children;
 
 					// The change must report everything removed from innerIndex onward, not just

@@ -11,7 +11,8 @@ import {
 	makeBlockListState,
 	makeEditorActionsDeps,
 	makeListContextAt,
-	makeNestedHarness
+	makeNestedHarness,
+	makeTopHarness
 } from '#lib/test/harness/editor-actions.js';
 import { mergeListItemIntoPrevious } from '#lib/test/harness/list-merge.js';
 import { fixtureGrammar, fixtureReading } from '#lib/test/harness/fixture-grammar.js';
@@ -20,15 +21,15 @@ import { dissolveItem } from '#lib/tree-operations/list/item-partition.js';
 import { makeReorderContainer } from './reorder-harness';
 import { SPELLINGS, expectedMarkers, listOf, topMarkers } from './ordered-renumber-spellings';
 
-/** Mounts the top-level list and its items, as the editor does before a list gesture. */
-function mountList(source: string) {
+/** Mounts the top-level list at `at` and its items, as the editor does before a list gesture. */
+function mountList(source: string, at = 0) {
 	const { deps } = makeEditorActionsDeps(parse(source).children);
-	const list = () => deps.doc.children[0];
+	const list = () => deps.doc.children[at];
 	list().children!.forEach((_, i) => {
 		const item = () => list().children![i];
 		registerBlockListState(item(), makeBlockListState(item));
 	});
-	return { deps, ...makeListContextAt(deps, 0) };
+	return { deps, ...makeListContextAt(deps, at) };
 }
 
 type Route = (source: string) => Promise<string>;
@@ -162,4 +163,133 @@ describe('a renumber continues the numbering the author wrote', () => {
 			});
 		});
 	}
+});
+
+// ── Loose lists ─────────────────────────────────────────────────────────────
+
+// Miss-analysis: every spelling was one tight list, so a renumber that stopped at its own list node
+// wrote the bytes the author wrote; a blank line between items makes one node per run.
+/** The four items with a blank line between each (`loose`), or between the second and third. */
+const SHAPES = {
+	loose: { gap: [true, true, true], at: (k: number): [number, number] => [k, 0] },
+	'two runs': {
+		gap: [false, true, false],
+		at: (k: number): [number, number] => (k < 2 ? [0, k] : [1, k - 2])
+	}
+};
+
+/** A gesture on item `k` of the loose list, found in its own run. */
+const LOOSE_ROUTES: {
+	gesture: string;
+	k: number;
+	from: number;
+	items: number;
+	shapes: (keyof typeof SHAPES)[];
+	run: (source: string, list: number, item: number) => Promise<string>;
+}[] = [
+	{
+		gesture: 'Enter at the end of a',
+		k: 0,
+		from: 1,
+		items: 5,
+		shapes: ['loose', 'two runs'],
+		run: async (source, list, item) => {
+			const h = mountList(source, list);
+			await h.listContext.insertItemAfter(item);
+			return serialize(h.deps.doc);
+		}
+	},
+	{
+		gesture: 'Enter at the end of b',
+		k: 1,
+		from: 2,
+		items: 5,
+		shapes: ['loose', 'two runs'],
+		run: async (source, list, item) => {
+			const h = mountList(source, list);
+			await h.listContext.insertItemAfter(item);
+			return serialize(h.deps.doc);
+		}
+	},
+	{
+		gesture: 'Enter inside b',
+		k: 1,
+		from: 2,
+		items: 5,
+		shapes: ['loose', 'two runs'],
+		run: async (source, list, item) => {
+			const h = mountList(source, list);
+			await h.listContext.splitItemAtOffset(item, 0, 1);
+			return serialize(h.deps.doc);
+		}
+	},
+	{
+		gesture: 'removing a whole',
+		k: 0,
+		from: 0,
+		items: 3,
+		shapes: ['loose', 'two runs'],
+		run: removeItem
+	},
+	{
+		gesture: 'removing b whole',
+		k: 1,
+		from: 1,
+		items: 3,
+		shapes: ['loose', 'two runs'],
+		run: removeItem
+	},
+	{
+		gesture: 'Tab on b',
+		k: 1,
+		from: 1,
+		items: 3,
+		shapes: ['two runs'],
+		run: async (source, list, item) => {
+			const h = mountList(source, list);
+			await h.listContext.indentItem(item);
+			return serialize(h.deps.doc);
+		}
+	}
+];
+
+/** Removes item `item` of the run at `list`: the run whole, block and all, where it is the only one. */
+async function removeItem(source: string, list: number, item: number): Promise<string> {
+	if (parse(source).children[list].children!.length === 1) {
+		const top = makeTopHarness(source);
+		await top.actions.deleteBlock(list, 'Delete');
+		return serialize(top.deps.doc);
+	}
+	const h = makeNestedHarness(source, { index: list });
+	await h.bundle.blockEdit.deleteBlock(item, 'Delete');
+	return serialize(h.deps.doc);
+}
+
+describe('a renumber counts on across the runs of a loose list', () => {
+	for (const route of LOOSE_ROUTES) {
+		for (const shape of route.shapes) {
+			describe(`${route.gesture}, ${shape}`, () => {
+				it.each(SPELLINGS)('%s', async (spelling) => {
+					const markers = spelling.split(' ');
+					const { gap, at } = SHAPES[shape];
+					const source = ['aa', 'bb', 'cc', 'dd']
+						.map((t, i) => (i > 0 && gap[i - 1] ? '\n' : '') + `${markers[i]} ${t}\n`)
+						.join('');
+					const out = await route.run(source, ...at(route.k));
+					expect(topMarkers(out)).toEqual(expectedMarkers(markers, route.from, route.items));
+				});
+			});
+		}
+	}
+
+	// GFM reads these as two lists, so the second keeps the numbers its author wrote.
+	it.each([
+		['another delimiter', '1. aa\n\n1) bb\n', '1. aa\n2. \n\n1) bb\n'],
+		['a paragraph between', '1. aa\n\npara\n\n1. bb\n', '1. aa\n2. \n\npara\n\n1. bb\n'],
+		['a bullet between', '1. aa\n\n- x\n\n1. bb\n', '1. aa\n2. \n\n- x\n\n1. bb\n']
+	])('no run after %s', async (_name, source, after) => {
+		const h = mountList(source);
+		await h.listContext.insertItemAfter(0);
+		expect(serialize(h.deps.doc)).toBe(after);
+	});
 });

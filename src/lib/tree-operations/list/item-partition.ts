@@ -14,7 +14,7 @@ import { isBlankParagraph } from '../../core/parser';
 import { keepingListOrder } from './keeping-order';
 import { cloneNode } from '../clone';
 import { assembleListHalf } from './list-builders';
-import { numberAt, numberingOfList } from './ordered-markers';
+import { numberAt, numberingOfList, placeAlone } from './ordered-markers';
 
 export interface DissolvedItem {
 	blocks: CstNode[];
@@ -78,9 +78,9 @@ function assembleInOrder(
 	for (const item of items.slice(itemIndex + 1)) tail.items.push(cloneNode(item));
 	if (tail !== last && tail.items.length > 0) pieces.push(tail);
 
-	// The items above keep their numbers; the list's count runs on across every list the item
-	// leaves, never spending its slot.
-	const numbering = numberingOfList(list);
+	// The items above keep their numbers, and the count runs on across every list the item leaves.
+	// The list is read alone: a later run's first item keeps the number it shows.
+	const numbering = numberingOfList(placeAlone(list));
 	const blocks: CstNode[] = [];
 	if (itemIndex > 0)
 		blocks.push(assembleListHalf(list, items.slice(0, itemIndex).map(cloneNode), null, grammar));

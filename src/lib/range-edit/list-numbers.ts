@@ -5,7 +5,9 @@
  */
 
 import { metadataIfKind } from '../core/nodes';
-import { numberingOf, type OrderedNumbering } from '../tree-operations/list/ordered-markers';
+import { blockNodeAt } from '../tree-operations/node-primitives';
+import { numberingOfList, type ListPlace } from '../tree-operations/list/ordered-markers';
+import { nextRun } from '../tree-operations/list/list-runs';
 import { nodeAt, readDoc, type Doc } from './document';
 import type { LaidBlock } from './layout';
 import type { Edit } from './leaf-splice';
@@ -20,10 +22,10 @@ export function numberedOn(doc: Doc, from: number, to: number, out: string): str
 		if (!node.children || !metadataIfKind(node, 'list')?.ordered) continue;
 		const items = node.children.map((_, i) => layout.block([...list.path, i])!);
 		const kept = items.filter((item) => item.from >= to);
+		if (kept.length === items.length) continue;
 		// An item the range ends inside that keeps its marker is the first item numbered on.
 		const held = heldLead(doc, out, items, from, to);
-		if ((kept.length === 0 && !held) || kept.length === items.length) continue;
-		const { start, step } = numberingIn(source, items);
+		const { start, step } = numberingOfList(placeOf(doc, list.path));
 		const above = items.filter((item) => item.from < from).at(-1);
 		let next = above ? (markerOf(source, above)?.number ?? 0) + step : start;
 		if (held) {
@@ -35,6 +37,9 @@ export function numberedOn(doc: Doc, from: number, to: number, out: string): str
 			if (marker && marker.number !== next) renumber(edits, source, item, marker, next);
 			next += step;
 		}
+		// A run the range reaches into numbers on from its own items when it holds any.
+		const later = laterItems(doc, list.path);
+		if (later.length > 0 && later[0].from >= to) carriedOn(edits, source, later, next, step);
 	}
 	return written(out, edits, out.length - source.length);
 }
@@ -56,7 +61,7 @@ export function numberedAfterSplit(
 	const shift = out.length - source.length;
 	const edits: Renumbering[] = [];
 	const own = markerOf(source, items[index]);
-	const { step } = numberingIn(source, items);
+	const { step } = numberingOfList(placeOf(doc, list.path));
 	let next = (own?.number ?? 1) + step;
 	if (copyAt !== null && own) {
 		const insert = String(next);
@@ -70,6 +75,7 @@ export function numberedAfterSplit(
 		if (marker && marker.number !== next) renumber(edits, source, item, marker, next);
 		next += step;
 	}
+	carriedOn(edits, source, laterItems(doc, list.path), next, step);
 	return written(out, edits, shift);
 }
 
@@ -100,8 +106,7 @@ function numberedFrom(
 ): Edit {
 	const before = nodeAt(doc, list.path);
 	if (!metadataIfKind(before, 'list')?.ordered) return edit;
-	const head = [0, 1].map((i) => doc.layout.block([...list.path, i]));
-	const { step } = numberingIn(doc.source, head);
+	const { step } = numberingOfList(placeOf(doc, list.path));
 	const read = readDoc(edit.source, doc.host, doc.mode);
 	const node = nodeAt(read, list.path);
 	if (!metadataIfKind(node, 'list')?.ordered) return edit;
@@ -113,18 +118,43 @@ function numberedFrom(
 		if (marker && marker.number !== next) renumber(edits, read.source, item, marker, next);
 		next += step;
 	}
+	carriedOn(edits, read.source, laterItems(read, list.path), next, step);
 	const grown = edits
 		.filter((e) => e.at < edit.caret)
 		.reduce((sum, e) => sum + e.insert.length - e.remove, 0);
 	return { source: written(edit.source, edits, 0), caret: edit.caret + grown };
 }
 
-/** How the ordered list holding `items` counts, read off its first two numbers in `source`. */
-function numberingIn(source: string, items: (LaidBlock | undefined)[]): OrderedNumbering {
-	return numberingOf(
-		markerOf(source, items[0])?.number ?? null,
-		markerOf(source, items[1])?.number ?? null
-	);
+/** Where the list at `path` stands in `doc`: a loose list counts across the runs beside it. */
+function placeOf(doc: Doc, path: readonly number[]): ListPlace {
+	const parent = blockNodeAt(doc.tree, path.slice(0, -1)) ?? doc.tree;
+	return { siblings: parent.children!, index: path.at(-1)! };
+}
+
+/** The items of the later runs of the loose list at `path` in `doc`, in order. */
+function laterItems(doc: Doc, path: readonly number[]): LaidBlock[] {
+	const { siblings, index } = placeOf(doc, path);
+	const items: LaidBlock[] = [];
+	for (let j = nextRun(siblings, index); j >= 0; j = nextRun(siblings, j)) {
+		const run = [...path.slice(0, -1), j];
+		siblings[j].children?.forEach((_, i) => items.push(doc.layout.block([...run, i])!));
+	}
+	return items;
+}
+
+/** Adds the edits that number `items` on from `next` by `step`. */
+function carriedOn(
+	edits: Renumbering[],
+	source: string,
+	items: readonly LaidBlock[],
+	next: number,
+	step: number
+): void {
+	for (const item of items) {
+		const marker = markerOf(source, item);
+		if (marker && marker.number !== next) renumber(edits, source, item, marker, next);
+		next += step;
+	}
 }
 
 /** The item the range ends inside on its first line, with its marker where it still opens a line

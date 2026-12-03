@@ -1522,8 +1522,9 @@ const RULES: FileRule[] = [
 		id: 'G4.86 a list item’s marker is read where the list is built, drawn or dumped',
 		matches: LIST_MARKER_READ,
 		allowed: {
-			'src/lib/tree-operations/list/ordered-markers.ts':
-				'renumbers an ordered list, and asks whether two items read as one list',
+			'src/lib/tree-operations/list/ordered-markers.ts': 'renumbers an ordered list',
+			'src/lib/tree-operations/list/list-runs.ts':
+				'asks whether two items, or two list nodes, read as one list',
 			'src/lib/tree-operations/list/task-paragraph.ts':
 				'measures how far a new item’s first line widens its marker, for the item to take it',
 			'src/lib/tree-operations/list/list-builders.ts': 'gives the item Enter opens the next marker',

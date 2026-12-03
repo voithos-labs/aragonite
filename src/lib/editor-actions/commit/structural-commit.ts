@@ -24,6 +24,7 @@ import {
 } from '../../tree-operations/fix-up/apply';
 import { ensureUnsharedPath, rebuildOwnedContainer } from '../../tree-operations/unshare';
 import type { SharingState } from '../../tree-operations/sharing';
+import type { GrammarView } from '../../schema/block-openers';
 import {
 	rebuildUnsharedChain,
 	sharedChainLevels,
@@ -57,6 +58,8 @@ import {
 	type TopLevelChange
 } from '../../tree-operations/top-level-starts';
 import { saveBytes } from './saved-bytes';
+import { holdOrderedRun } from '../../tree-operations/list/ordered-markers';
+import { lastRun } from '../../tree-operations/list/list-runs';
 import { perfEnabled } from '../../perf/instruments';
 import type { FrameWrite } from './commit-frame';
 import { NOTHING_REPLACED } from './emit-edit';
@@ -186,6 +189,11 @@ export function createStructuralCommit(
 		edit: EditKind;
 		settled: FixedUpEdit | null;
 		writer: ScopeWriter;
+		/** Counts a loose list's later runs on, which stand in the scope's parent, outside it. */
+		carry: ((sharing: SharingState, grammar: GrammarView) => number[]) | null;
+		/** The later runs the carry wrote, and their top-level indices when the parent is the document. */
+		carried: CstNode[];
+		carriedTops: number[];
 	}
 
 	/**
@@ -224,7 +232,11 @@ export function createStructuralCommit(
 	 * Copies the scope's ancestors and attaches a working children array (`tree-operations/unshare.ts`).
 	 * `topLevelBefore` is the document's array before the commit wrote any.
 	 */
-	function prepareScopeView(s: MultiScopeTarget, topLevelBefore: CstNode[]): PreparedScope {
+	function prepareScopeView(
+		s: MultiScopeTarget,
+		topLevelBefore: CstNode[],
+		hasDoc: boolean
+	): PreparedScope {
 		const isDoc = isDocScope(s);
 		const chain = isDoc ? [] : ensureUnsharedPath(deps.doc, s.path, deps.sharing);
 		if (!isDoc && chain.length !== s.path.length) {
@@ -258,6 +270,10 @@ export function createStructuralCommit(
 		// Off the tree's `$state` proxy, where every index a splice shifts is a tracked write.
 		const children = isDoc ? [...topLevelBefore] : owned.children!;
 		const lineEnding = documentLineEnding(deps.doc);
+		const parent = isDoc ? null : chain.length > 1 ? chain[chain.length - 2] : deps.doc;
+		const index = s.path[s.path.length - 1];
+		// A document scope owns the top level and publishes its own array over any write there.
+		const carry = parent && !(hasDoc && parent === deps.doc) ? holdOrderedRun(parent, index) : null;
 		const writer = createScopeWriter(
 			isDoc ? documentBody(deps.doc, children) : owned,
 			deps.sharing,
@@ -272,6 +288,7 @@ export function createStructuralCommit(
 			view: {
 				node: owned,
 				children,
+				place: parent && { siblings: parent.children!, index },
 				sharing: deps.sharing,
 				lineEnding,
 				body: writer.body,
@@ -304,9 +321,22 @@ export function createStructuralCommit(
 			restoreBytes,
 			edit: {},
 			settled: null,
-			writer
+			writer,
+			carry,
+			carried: [],
+			carriedTops: []
 		};
 		return prepared;
+	}
+
+	/** A list scope's later runs, numbered on in its parent once the mutation renumbered it; a write
+	 *  to the top level is one more block the commit touched. */
+	function carryLaterRuns(p: PreparedScope): void {
+		const written = p.carry?.(deps.sharing, deps.reading.grammar) ?? [];
+		if (written.length === 0) return;
+		const parent = p.chain.length > 1 ? p.chain[p.chain.length - 2] : deps.doc;
+		for (const j of written) p.carried.push(parent.children![j]);
+		if (parent === deps.doc) for (const j of written) p.carriedTops.push(j);
 	}
 
 	/**
@@ -388,9 +418,12 @@ export function createStructuralCommit(
 			// A container scope names its top-level block; the document's can reach any.
 			reach: () => {
 				if (scopes.some(isDocScope)) return null;
-				const tops = scopes.map((s) => s.path[0]);
+				// A top-level list may number on the later runs of its loose list.
+				const tops = scopes.map((s) =>
+					s.path.length === 1 ? lastRun(deps.doc.children, s.path[0]) : s.path[0]
+				);
 				return {
-					from: tops.reduce((a, b) => Math.min(a, b)),
+					from: scopes.map((s) => s.path[0]).reduce((a, b) => Math.min(a, b)),
 					to: tops.reduce((a, b) => Math.max(a, b)) + 1
 				};
 			},
@@ -413,13 +446,14 @@ export function createStructuralCommit(
 				// each resolves, so a scope that fails to prepare leaves the earlier ones to the rollback.
 				for (const s of hasDoc ? scopes.slice(1) : scopes) {
 					if (hasDoc) replacedSlots.push([s.path[0], topLevel[s.path[0]]]);
-					prepared.push(prepareScopeView(s, topLevel));
+					prepared.push(prepareScopeView(s, topLevel, hasDoc));
 				}
-				if (hasDoc) prepared.unshift(prepareScopeView(scopes[0], topLevel));
+				if (hasDoc) prepared.unshift(prepareScopeView(scopes[0], topLevel, hasDoc));
 				if (hasDoc && deps.starts.isMeasured()) docBefore = [...prepared[0].view.children];
 				const treeAtMutate = hasDoc && devChecksOn && !perfEnabled() ? [...topLevel] : null;
 				const changes = mutate(prepared.map((p) => p.view) as { [K in keyof S]: ContainerScope });
 				if (treeAtMutate) assertTopLevelUntouched(deps.doc.children, topLevel, treeAtMutate);
+				for (const p of prepared) carryLaterRuns(p);
 				// A scope array built at runtime loses the tuple type, so this runtime check
 				// backs up the types.
 				const changeList: StructuralChange[] = [...changes];
@@ -522,7 +556,12 @@ export function createStructuralCommit(
 				// The document scope's run holds each container scope's block too: a scope writes a copy,
 				// which is no block of the undo snapshot the run was read against.
 				if (hasDoc && !docRun) return null;
-				const tops = [...new Set(scopes.filter((s) => !isDocScope(s)).map((s) => s.path[0]))];
+				const tops = [
+					...new Set([
+						...scopes.filter((s) => !isDocScope(s)).map((s) => s.path[0]),
+						...prepared.flatMap((p) => p.carriedTops)
+					])
+				];
 				tops.sort((a, b) => a - b);
 				const collapses = folds.filter((fold) => !fold.owner);
 				if (!hasDoc && collapses.length === 0) {
@@ -560,6 +599,8 @@ export function createStructuralCommit(
 					const attached = attachedChainPrefix(deps.doc, p.chain);
 					if (attached.length === p.chain.length) add(nodes, withDirectChildren([p.owned]));
 					if (attached.length > 0) tops.add(p.chain[0]);
+					add(nodes, withDirectChildren(p.carried));
+					for (const j of p.carriedTops) tops.add(deps.doc.children[j]);
 				});
 				// Re-read by path through the tree, whose proxies are the nodes from here on.
 				for (const p of prepared) {
