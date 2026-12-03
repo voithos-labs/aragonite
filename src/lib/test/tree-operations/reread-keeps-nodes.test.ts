@@ -233,6 +233,20 @@ const ID_ROWS: Record<string, IdRow> = {
 		],
 		fresh: []
 	},
+	'replace-all, below an item past the first': {
+		source: '- aX\n- b\n  - c\n  - dX\n',
+		reread: (h) => replaceAll(h, 'X', 'Y'),
+		after: '- aY\n- b\n  - c\n  - dY\n',
+		kept: [
+			[0, 1],
+			[0, 1, 1],
+			[0, 1, 1, 0],
+			[0, 1, 1, 0, 0],
+			[0, 1, 1, 1],
+			[0, 1, 1, 1, 0]
+		],
+		fresh: []
+	},
 	'replace-all, a list in a quote': {
 		source: '> - aX\n> - bX\n',
 		reread: (h) => replaceAll(h, 'X', 'Y'),
