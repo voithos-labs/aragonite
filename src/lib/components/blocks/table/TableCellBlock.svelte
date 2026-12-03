@@ -627,7 +627,7 @@
 
 		const anchor = cellPoint(myPath.slice(0, -2), rowMajorCellIndex(rowIdx, colIdx, columnCount));
 		return extendFromCell(
-			{ selection, caretWriter, getDoc, reading, caretLanding },
+			{ selection, caretWriter, getDoc, reading, caretLanding, caretMemory },
 			el,
 			anchor,
 			key

@@ -201,6 +201,15 @@ test.describe('a key over a range across blocks', () => {
 			.toEqual({ anchor: ON_E, focus: at(2, 0) });
 	});
 
+	// A rule's one stop is its start, so from above it stays out of the range and from below it is in.
+	test('Shift+ArrowUp onto a rule takes it whole, Shift+ArrowDown onto it leaves it standing', async () => {
+		await editor.loadContent('one\n\n---\n\nthree\n');
+		expect((await run(at(2, 2), 'Shift+ArrowUp', 2))[1]).toEqual(at(1, 0));
+		const [, below] = await run(at(0, 2), 'ArrowDown', 2);
+		const ends = await run(at(0, 2), 'Shift+ArrowDown', 3);
+		expect(ends.slice(1)).toEqual([at(1, 0), below]);
+	});
+
 	for (const key of [extendKey('lineStart'), extendKey('lineEnd')]) {
 		test(`a rule held whole stays held after ${key}`, async ({ page }) => {
 			await editor.loadContent('one\n\n---\n\nthree\n');
@@ -237,6 +246,72 @@ test.describe('a key over a range across blocks', () => {
 		await editor.waitForCrossBlock(false);
 		await editor.typeSlowly('x');
 		await editor.bridge.waitForSourceEquals('one\n\n| a | bx |\n| - | - |\n| 1 | 2 |\n\nthree\n');
+	});
+
+	/** The focus after each press of `key`, from a caret at `start`. */
+	async function run(start: SelectionPoint, key: string, presses: number) {
+		await editor.focusBlockAtPath(start.path, start.offset);
+		const focuses: SelectionPoint[] = [];
+		for (let i = 0; i < presses; i++) {
+			const before = JSON.stringify(await editor.bridge.getSelection());
+			await editor.page.keyboard.press(key);
+			await expect
+				.poll(async () => JSON.stringify(await editor.bridge.getSelection()))
+				.not.toBe(before);
+			focuses.push((await editor.bridge.getSelection())!.focus);
+		}
+		return focuses;
+	}
+
+	// The expected result is the caret's own run of vertical keys from the same place.
+	// A range's first Shift+ArrowDown on a block's last line goes to the line's end, as the browser's.
+	test('a run of Shift+ArrowDown keeps the column past a short line', async () => {
+		await editor.loadContent(
+			'alpha beta gamma\n\nab\n\nepsilon zeta eta\n\nxi\n\nomicron pi rho\n'
+		);
+		const caret = await run(at(0, 12), 'ArrowDown', 4);
+		await editor.loadContent(
+			'alpha beta gamma\n\nab\n\nepsilon zeta eta\n\nxi\n\nomicron pi rho\n'
+		);
+		expect((await run(at(0, 12), 'Shift+ArrowDown', 5)).slice(1)).toEqual(caret);
+	});
+
+	// The selection toolbar sits under a short line's end, over the next line the key aims at.
+	test('Shift+ArrowDown from a short line steps onto the next line of its paragraph', async () => {
+		const first = 'one long line here\n';
+		await editor.loadContent(`${first}ab\nthree long line\n`);
+		const [, twin] = await run(at(0, 10), 'Shift+ArrowDown', 2);
+		await editor.loadContent(`${first}\nab\nthree long line\n\nlast line here\n`);
+		const ends = await run(at(0, 10), 'Shift+ArrowDown', 3);
+		expect(ends[2]).toEqual(at(1, twin.offset - first.length));
+	});
+
+	// The anchor's line is shorter than the column, so the end folds back into its block at the line's end.
+	test('Shift+ArrowUp back into the anchor block, then Shift+ArrowDown, keeps the column', async () => {
+		await editor.loadContent('ab\n\nthe middle line\n\nthree long line\n');
+		const [middle] = await run(at(2, 12), 'ArrowUp', 1);
+		await select(editor, at(0, 1), at(2, 12));
+		for (const key of ['Shift+ArrowUp', 'Shift+ArrowUp', 'Shift+ArrowDown'])
+			await editor.page.keyboard.press(key);
+		await expect.poll(async () => (await editor.bridge.getSelection())?.focus).toEqual(middle);
+	});
+
+	// Source mode paints the fences, which are lines the caret can reach but no stop of a range's end.
+	test('Shift+ArrowDown and Up through a code block keep the column on its body lines', async () => {
+		const doc =
+			'one long line here\n\n```\ncode line long\nmore line long\n```\n\nthree long line here\n';
+		await editor.setPresentationMode('source');
+		await editor.loadContent(doc);
+		const caretDown = await run(at(0, 14), 'ArrowDown', 2);
+		const rangeDown = await run(at(0, 14), 'Shift+ArrowDown', 4);
+		expect(rangeDown.slice(1, 3)).toEqual(caretDown);
+		expect(rangeDown[3].path).toEqual([2]);
+
+		await editor.loadContent(doc);
+		const caretUp = await run(at(2, 14), 'ArrowUp', 2);
+		const rangeUp = await run(at(2, 14), 'Shift+ArrowUp', 4);
+		expect(rangeUp.slice(1, 3)).toEqual(caretUp);
+		expect(rangeUp[3].path).toEqual([0]);
 	});
 
 	for (const [name, caret, key, end] of [

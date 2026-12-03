@@ -6,6 +6,7 @@ import type { Document } from '../core/nodes';
 import type { ArrivalReading } from '../core/inline/transparency';
 import type { CaretLanding } from './caret-landing';
 import type { FocusActions } from '../action-contracts';
+import type { CaretMemory } from '../caret/caret-memory';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
 import { checkEndCrossesFromEdge } from '../invariants/end-crosses-from-edge';
 import {
@@ -114,19 +115,30 @@ export interface KeyboardExtendContext {
 	reading: ArrivalReading;
 	/** Shows each end a key moves; a range folded back into one block goes down through `restore`. */
 	caretLanding: Pick<CaretLanding, 'restore' | 'showSelectionEnd'>;
+	caretMemory: Pick<CaretMemory, 'column' | 'captureColumn'>;
 }
 
 /** Every key that moves a cross-block focus moves it here, so the end it reaches is shown. A focus
  *  back on the anchor's block is a range inside it, restored with its direction. */
-function moveFocusTo(ctx: KeyboardExtendContext, point: SelectionPoint): void {
+function moveFocusTo(ctx: KeyboardExtendContext, point: SelectionPoint): Promise<void> {
 	const { selection } = ctx;
 	const anchor = selection.anchor;
 	selection.extendFocus(point);
 	if (selection.ownsRange || !anchor) {
 		void ctx.caretLanding.showSelectionEnd();
-		return;
+		return Promise.resolve();
 	}
-	void ctx.caretLanding.restore({ anchor, focus: point }, { reveal: 'into-view' });
+	return keepingColumn(ctx, () =>
+		ctx.caretLanding.restore({ anchor, focus: point }, { reveal: 'into-view' })
+	);
+}
+
+/** Runs `land`, a key's `restore`, which forgets the caret memory, keeping the column the next
+ *  vertical key aims at. */
+async function keepingColumn(ctx: KeyboardExtendContext, land: () => Promise<unknown>) {
+	const column = ctx.caretMemory.column();
+	await land();
+	if (column !== null) ctx.caretMemory.captureColumn(column);
 }
 
 /** Enters cross-block mode from the native caret unless a range is already live. */
@@ -153,7 +165,7 @@ export function extendRangeByArrow(
 		if (!focus) return;
 		const ext = tableFocusExtension(ctx.getDoc(), selection.anchor, focus, key);
 		if (ext?.kind === 'cell') {
-			moveFocusTo(ctx, cellPoint(focus.path, ext.offset));
+			await moveFocusTo(ctx, cellPoint(focus.path, ext.offset));
 			return;
 		}
 		if (ext) {
@@ -163,7 +175,7 @@ export function extendRangeByArrow(
 		const from = selection.cellLandingFor(focus);
 		if (key === 'ArrowUp' || key === 'ArrowDown') {
 			const target = await lineOrEdge(ctx, from, key === 'ArrowUp' ? 'up' : 'down');
-			if (target) moveFocusTo(ctx, target);
+			if (target) await moveFocusTo(ctx, target);
 			return;
 		}
 		const direction = key === 'ArrowRight' ? 'forward' : 'backward';
@@ -173,7 +185,7 @@ export function extendRangeByArrow(
 			const atEdge = await atBlockEdge(ctx, from, direction);
 			assertInvariant('end-crosses-from-edge', () => checkEndCrossesFromEdge(from, target, atEdge));
 		}
-		moveFocusTo(ctx, target);
+		await moveFocusTo(ctx, target);
 	});
 }
 
@@ -190,7 +202,7 @@ export function extendSidewaysFromCaret(
 	const beside = forward ? nextCaretPath(doc, path) : previousCaretPath(doc, path);
 	if (!beside || !enterFromCaret(ctx, el, path)) return false;
 	void queueEndStep(ctx, async () => {
-		moveFocusTo(ctx, await arrivalAt(ctx, beside, forward ? 'backward' : 'forward'));
+		await moveFocusTo(ctx, await arrivalAt(ctx, beside, forward ? 'backward' : 'forward'));
 	});
 	return true;
 }
@@ -207,7 +219,7 @@ export function extendLineFromCaret(
 	if (!enterFromCaret(ctx, el, path)) return false;
 	void queueEndStep(ctx, async () => {
 		const target = await lineOrEdge(ctx, { path, offset }, direction);
-		if (target) moveFocusTo(ctx, target);
+		if (target) await moveFocusTo(ctx, target);
 	});
 	return true;
 }
@@ -228,12 +240,11 @@ export function collapseByLine(
 			line && lineEl
 				? { ...line, offset: Math.max(line.offset, arrivalRawStart(lineEl)) }
 				: (line ?? from);
-		const column = ctx.caretMemory.column();
 		ctx.selection.collapse();
 		ctx.caretWriter.clear();
-		await ctx.caretLanding.restore({ anchor: target, focus: target }, { reveal: 'into-view' });
-		// The landing forgets the column, which the next vertical key keeps.
-		if (column !== null) ctx.caretMemory.captureColumn(column);
+		await keepingColumn(ctx, () =>
+			ctx.caretLanding.restore({ anchor: target, focus: target }, { reveal: 'into-view' })
+		);
 		if (line) return;
 		const up = direction === 'up';
 		await ctx.rootFocus.moveFocus(up ? -1 : ctx.getDoc().children.length, {
@@ -282,7 +293,7 @@ export function extendFromCell(
 	// it back: left behind, the next Backspace would delete a whole cell through it.
 	selection.enterCrossBlock(anchor, anchor);
 	if (ext.kind === 'cell') {
-		moveFocusTo(ctx, cellPoint(anchor.path, ext.offset));
+		void moveFocusTo(ctx, cellPoint(anchor.path, ext.offset));
 		return true;
 	}
 	const extended = extendOutOfTable(ctx, el, ext.fromCellPath, ext.direction);
@@ -297,7 +308,7 @@ export function extendToLineEdge(ctx: RangeKeyContext, side: 'start' | 'end'): P
 		const focus = ctx.selection.focus;
 		if (!focus || focus.cellCoordinate) return;
 		const target = await lineEdgeStop(ctx, focus, side);
-		if (target) moveFocusTo(ctx, target);
+		if (target) await moveFocusTo(ctx, target);
 	});
 }
 
@@ -319,7 +330,7 @@ export function extendByPage(
 	return queuePageStep(ctx, async (from) => {
 		// Entered before the step's mounts, which can window out the block holding the anchor.
 		if (!enterFromCaret(ctx, el, path)) return;
-		moveFocusTo(ctx, (await pageTarget(ctx, from, direction)) ?? from);
+		await moveFocusTo(ctx, (await pageTarget(ctx, from, direction)) ?? from);
 	});
 }
 
@@ -333,12 +344,11 @@ export function moveByPage(
 ): Promise<void> {
 	return queuePageStep(ctx, async (from) => {
 		const target = pageArrival(ctx, (await pageTarget(ctx, from, direction)) ?? from);
-		// The landing forgets the caret memory, and with it the column the next page key aims at.
-		const column = ctx.caretMemory.column();
 		ctx.selection.collapse();
 		ctx.caretWriter.clear();
-		await ctx.caretLanding.restore({ anchor: target, focus: target }, { reveal: 'into-view' });
-		if (column !== null) ctx.caretMemory.captureColumn(column);
+		await keepingColumn(ctx, () =>
+			ctx.caretLanding.restore({ anchor: target, focus: target }, { reveal: 'into-view' })
+		);
 	});
 }
 
@@ -402,7 +412,7 @@ function extendOutOfTable(
 			? firstOpaqueLeafAfter(doc, ctx.reading, cellPath)
 			: lastOpaqueLeafBefore(doc, ctx.reading, cellPath);
 	if (!leaf || !enterFromCaret(ctx, el, cellPath)) return false;
-	moveFocusTo(ctx, { path: leaf, offset: 0 });
+	void moveFocusTo(ctx, { path: leaf, offset: 0 });
 	return true;
 }
 
@@ -429,7 +439,7 @@ export function extendFocusToDocEdge(
 	if (!enterFromCaret(ctx, currentBlockEl, currentBlockPath)) return false;
 
 	const offset = to === 'end' ? leafOffsetEnd(doc, target) : 0;
-	moveFocusTo(ctx, { path: target, offset });
+	void moveFocusTo(ctx, { path: target, offset });
 	return true;
 }
 

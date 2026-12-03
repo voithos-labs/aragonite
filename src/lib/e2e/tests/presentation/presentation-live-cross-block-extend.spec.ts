@@ -131,7 +131,8 @@ test('live mode, extending across a construct-ending block', async ({ page }) =>
 		await nextRow(ep, DOC);
 		await clickBlockSettled(ep, ENDS_BOLD);
 		await page.keyboard.press(edgeKey('lineEnd'));
-		await extendTo(ep, page, 'ArrowDown', [LEADS_BOLD], 0);
+		// Shift+Down would keep the column; the stops to the right reach the next block's start.
+		await extendTo(ep, page, 'ArrowRight', [LEADS_BOLD], 0);
 		await page.keyboard.type('X');
 		await ep.bridge.waitForSourceContains('boldX');
 

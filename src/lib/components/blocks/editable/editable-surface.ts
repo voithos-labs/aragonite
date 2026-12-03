@@ -57,7 +57,7 @@ import { createNextByte } from '../text/next-byte';
 import type { BlockPendingBreak } from '../../../caret/pending-break.svelte';
 import type { HeldSpaceView } from '../../../caret/held-space';
 import type { BlockPendingMarks } from '../../../caret/pending-marks';
-import { findOffsetNearestX } from '../../../caret/sticky-measure';
+import { columnLanding } from '../../../caret/sticky-measure';
 import { measurePartialRectsInContentEditable } from '../../overlays/rects';
 import {
 	documentLineEnding,
@@ -84,7 +84,6 @@ import {
 import { collapsedCaretIn, shownSelectionText } from '../../../browser/selection-read';
 import {
 	arrivalRawStart,
-	rawOfWalkOffset,
 	rawOffsetAt,
 	visibleWalkText,
 	walkOffsetOfRaw,
@@ -519,10 +518,9 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		el.focus({ preventScroll: true });
 		const within = deps.columnWindow?.();
 		// The default floor keeps the scan out of the container's marker prefix and a row's marker.
-		const min = walkOffsetOfRaw(el, within?.start ?? arrivalRawStart(el));
-		const max = within ? walkOffsetOfRaw(el, within.end) : undefined;
-		const walkOffset = findOffsetNearestX(el, asEditorX(x), from, min, max);
-		deps.backend.setRaw(rawOfWalkOffset(el, walkOffset), { clamp: 'exact' });
+		const start = within?.start ?? arrivalRawStart(el);
+		const raw = columnLanding(el, asEditorX(x), from, start, within?.end);
+		deps.backend.setRaw(asRawOffset(raw), { clamp: 'exact' });
 		// Announced like every other placement, but without `placeCaret`'s range clear: the
 		// vertical move that gets here has already collapsed whatever range it left.
 		deps.selection.announceSelection();

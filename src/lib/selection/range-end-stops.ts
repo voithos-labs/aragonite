@@ -8,14 +8,16 @@
 import type { RangeEndUnit } from '../block-component';
 import type { BlockElLookup } from '../caret/block-el-lookup';
 import type { CaretMemory } from '../caret/caret-memory';
-import { editorXOf, viewportXOf } from '../caret/sticky-measure';
+import { columnLanding, editorXOf, viewportXOf } from '../caret/sticky-measure';
 import type { EditorX } from '../core/coordinate-spaces';
 import { caretLineBox, lineBoxNearest, type LineBox, type LineRead } from '../browser/visual-lines';
-import { offsetFromViewportPoint } from '../browser/point';
+import { offsetUnderChrome } from '../browser/point';
+import { arrivalRawStart } from '../browser/offsets';
 import { displayLength } from '../core/lines';
 import type { Document } from '../core/nodes';
 import { isVerticallyTransparentNode, type ArrivalReading } from '../core/inline/transparency';
-import { nodeAt } from '../tree-operations/node-primitives';
+import { blockNodeAt, nodeAt } from '../tree-operations/node-primitives';
+import { isWholeBlockUnit } from '../schema/whole-block-unit';
 import type { CaretLanding } from './caret-landing';
 import { firstCaretLeaf, lastCaretLeaf, nextCaretPath, previousCaretPath } from './path-lookup';
 import type { SelectionPoint } from './primitives';
@@ -58,21 +60,21 @@ export async function lineStop(
 ): Promise<SelectionPoint | null> {
 	const component = await ctx.caretLanding.mount(from.path);
 	const el = ctx.getBlockElByPath(from.path);
-	if (!el) return null;
 	// A block taken whole (a rule) has no caret, so no column of its own, as a caret on it has none.
-	const box = component?.stopFrom ? caretLineBox(el, from.offset, ctx.caretWriter) : null;
-	const caret = box ?? el.getBoundingClientRect();
-	const column = ctx.caretMemory.column() ?? (box ? editorXOf(el, box.left) : null);
+	const box = el && component?.stopFrom ? caretLineBox(el, from.offset, ctx.caretWriter) : null;
+	const column = ctx.caretMemory.column() ?? (el && box ? editorXOf(el, box.left) : null);
 	if (column !== null) ctx.caretMemory.captureColumn(column);
 	const down = direction === 'down';
 
-	const here = lineBoxNearest(el, middle(caret));
+	const here = el && lineBoxNearest(el, middle(box ?? el.getBoundingClientRect()));
 	// Half a line past the caret's line, so the leading between two lines reads the next one.
 	const half = here ? (here.bottom - here.top) / 2 : 0;
-	const there = here && lineBoxNearest(el, down ? here.bottom + half : here.top - half);
-	if (here && there && (down ? there.top >= here.bottom - 1 : there.bottom <= here.top + 1)) {
+	const there = el && here && lineBoxNearest(el, down ? here.bottom + half : here.top - half);
+	if (el && here && there && (down ? there.top >= here.bottom - 1 : there.bottom <= here.top + 1)) {
 		const offset = column === null ? null : offsetAtColumn(el, there, column);
-		if (offset !== null) return { path: from.path, offset };
+		// A code fence's line holds no stop, so the end leaves the block from the body's edge line.
+		if (offset !== null && (await clampToStops(ctx, from.path, offset)).offset === offset)
+			return { path: from.path, offset };
 	}
 
 	const doc = ctx.getDoc();
@@ -82,17 +84,17 @@ export async function lineStop(
 	if (!next) return null;
 	await ctx.caretLanding.mount(next);
 	const nextEl = ctx.getBlockElByPath(next);
-	const nextBox = nextEl?.getBoundingClientRect();
-	const line =
-		nextEl && nextBox && lineBoxNearest(nextEl, down ? nextBox.top + 1 : nextBox.bottom - 1);
-	if (!nextEl || !line || column === null)
-		return arrivalAt(ctx, next, down ? 'backward' : 'forward');
-	const offset = offsetAtColumn(nextEl, line, column);
-	if (offset !== null) return clampToStops(ctx, next, offset);
-	// A column at the line's start that the engine resolves outside the block (Firefox beside a
-	// list marker) is the start; a line off screen resolves nothing and takes the arrival edge.
-	const atStart = viewportXOf(nextEl, column) <= line.left + 1;
-	return arrivalAt(ctx, next, atStart || down ? 'backward' : 'forward');
+	const first = await arrivalAt(ctx, next, 'backward');
+	const last = await arrivalAt(ctx, next, 'forward');
+	const node = blockNodeAt(doc, next);
+	// A block with no text (a rule, a diagram) is one line whose one stop is its start: reached from
+	// above it is left standing, from below it is taken whole.
+	if (node && isWholeBlockUnit(node)) return first;
+	if (!nextEl || column === null) return down ? first : last;
+	// The landing a caret's own vertical key takes into the block.
+	const start = Math.max(first.offset, arrivalRawStart(nextEl));
+	const offset = columnLanding(nextEl, column, down ? 'above' : 'below', start, last.offset);
+	return { path: next, offset };
 }
 
 /** The edge of the end's visual line Shift+Home or Shift+End takes it to; null on a block with no
@@ -177,7 +179,7 @@ async function stopIn(
  *  that end, as a caret's own vertical key does. */
 function offsetAtColumn(el: HTMLElement, line: LineBox, column: EditorX): number | null {
 	const x = Math.min(line.right - 0.5, Math.max(line.left + 0.5, viewportXOf(el, column)));
-	return offsetFromViewportPoint(el, x, middle(line));
+	return offsetUnderChrome(el, x, middle(line));
 }
 
 function middle(line: { top: number; bottom: number }): number {

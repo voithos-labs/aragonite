@@ -156,7 +156,8 @@ test.describe('a range across blocks', () => {
 		await ep.focusBlockEnd(5);
 		await press(ep, page, 'Shift+ArrowDown', 30);
 		const end = await endOnScreen(page);
-		expect(end.focus).toEqual({ path: [35], offset: 0 });
+		// The offset is the kept column's, which the column rows pin.
+		expect(end.focus.path).toEqual([35]);
 	});
 
 	test('the document end mounts a block never rendered and shows it', async ({ page }) => {
@@ -207,7 +208,7 @@ test.describe('a range into a container', () => {
 		await ep.focusBlockEnd(5);
 		await press(ep, page, 'Shift+ArrowDown', 30);
 		const end = await endOnScreen(page);
-		expect(end.focus).toEqual({ path: [20, 15], offset: 0 });
+		expect(end.focus.path).toEqual([20, 15]);
 	});
 });
 

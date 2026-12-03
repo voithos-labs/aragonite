@@ -19,6 +19,17 @@ expected result is what the browser does over the same lines as one paragraph. D
 - End at a block's end `words|`: Shift+Left `word|s`, Shift+Up `one|`, Shift+Down `three|`, the
   word key back `|words`.
 
+- A run of Shift+Down from a caret, past a short line: from the second press the end takes the
+  positions a run of the caret's Down takes from the same place, at the kept column.
+  - Miss-analysis: every row pressed one key from a range set up by the bridge, so no row ran a
+    vertical key twice, and none had the selection toolbar sitting on the line the next key aims at.
+- Shift+Down from the end of a paragraph's short first line steps onto its next line at the kept
+  column, where the browser goes over the same text as one paragraph.
+- Shift+Up back into the anchor's block, at the end of a line shorter than the column, then
+  Shift+Down: the end lands where the caret's Up from the starting place landed.
+- A wrapped paragraph's first line: Shift+Down and plain Down stay in it, on its next line, where
+  the browser goes over the same text as one paragraph.
+
 ## Edge cases
 
 - End at the last block's start `|three`: Shift+Right `t|hree`, Shift+Down and the word key
@@ -33,9 +44,17 @@ expected result is what the browser does over the same lines as one paragraph. D
   leaves the caret at `|one`, as a caret's Up on the first line does; plain Down `|two words`.
 - A range made upward, end at `o|ne`: plain Up leaves the caret at `o|ne`.
 - An end on a rule: Shift+Right takes the rule whole, a second press reaches `|three`.
+- A line key onto a rule stops at its start: Shift+Up from `thr|ee` takes the rule whole (as for
+  a diagram), Shift+Down from `on|e` leaves it standing and the next press reaches `three` where
+  the caret's Down does.
 - A rule held whole: Shift+Home and Shift+End keep it held, and a typed letter replaces it.
 - A range into a code block: the end and a collapse stay in the body, never on the opening fence,
   so a typed letter lands in the body.
+- Shift+Down and Shift+Up through a code block in source mode: on the body's lines the end takes
+  the caret's positions at the kept column; past the body's edge line it leaves the block, never
+  resting on a fence.
+- An end on a table's row: plain Down collapses to the range's end, as before (a table steps by
+  cell and row).
 - A caret's Shift+Right at the end of the block above a code block ends at the body's start; its
   Shift+Left at the start of the block below ends at the body's end.
 - A range onto a closed details' summary `|sum`: Shift+Right `s|um`, Shift+End `sum|`.
