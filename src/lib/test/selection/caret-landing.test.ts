@@ -65,8 +65,10 @@ function recordingScroll(visible: boolean) {
 	const scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'showSideways' | 'place' | 'port'> = {
 		port: () => null,
 		shows: () => visible,
-		showSideways: () => calls.push('showSideways'),
-		// Records a write only when the landing's read asks for one.
+		// Each records a write only when the landing's read asks for one.
+		showSideways: (_el, read) => {
+			if (read()) calls.push('showSideways');
+		},
 		showRect: (read) => {
 			if (read()) calls.push('showRect');
 		},

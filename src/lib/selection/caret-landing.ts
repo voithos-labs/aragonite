@@ -165,15 +165,13 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		if (!el) return;
 		const position = () => {
 			const now = deps.getBlockElByPath([...leafPath]);
-			const rect = now && caret(now);
-			return now && rect && { el: now, rect };
+			return now && { el: now, rect: () => caret(now) };
 		};
 		if (reveal === 'held') {
 			await scroll.place(leafPath, { block: 'nearest', hold: true, show: position }).scroll();
 			return;
 		}
-		const shown = position();
-		if (shown) scroll.showSideways(shown.el, () => position()?.rect ?? null);
+		scroll.showSideways(el, () => caret(el));
 		scroll.showRect(() => {
 			const line = caret(el) ?? el.getBoundingClientRect();
 			if (scroll.shows(line)) return null;

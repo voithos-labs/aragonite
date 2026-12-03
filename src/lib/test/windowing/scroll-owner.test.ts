@@ -406,7 +406,7 @@ const ROWS: Record<keyof ScrollWrites, Row[]> = {
 			run: (f) =>
 				f.owner.showPosition(() => ({
 					el: document.body,
-					rect: { left: 0, right: 10, top: 520, bottom: 540 } as DOMRect
+					rect: () => ({ left: 0, right: 10, top: 520, bottom: 540 }) as DOMRect
 				})),
 			expect: {
 				'host anchoring holds': scrollTopIs(START + 40),

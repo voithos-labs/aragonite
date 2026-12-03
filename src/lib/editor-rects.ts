@@ -105,9 +105,9 @@ export function createEditorRects(deps: {
 				: () => {
 						const leaf = [...(at.path ?? p)];
 						const el = deps.getBlockElByPath(leaf);
-						const range = at.end > at.start ? rangeRects(leaf, at.start, at.end)[0] : null;
-						const rect = el && (range ?? deps.caretRectAtRaw(el, at.start));
-						return el && rect ? { el, rect } : null;
+						if (!el) return null;
+						const range = () => (at.end > at.start ? rangeRects(leaf, at.start, at.end)[0] : null);
+						return { el, rect: () => range() ?? deps.caretRectAtRaw(el, at.start) };
 					};
 			// Placed before the first await so the hold survives the gesture that started this
 			// scroll (a match click's pointerdown releases, then this places again).

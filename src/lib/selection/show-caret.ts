@@ -11,10 +11,13 @@ import type { ScrollOwner } from '../windowing/scroll-owner';
 export function showCaret(el: HTMLElement, scroll: Pick<ScrollOwner, 'showPosition'>): void {
 	const focus = readNativeSelection()?.focus;
 	if (!focus || !el.contains(focus.node)) return;
-	scroll.showPosition(() => {
-		const rect =
-			caretRectAt(el, focus.node, focus.offset) ??
-			neighbourCaretRect({ startContainer: focus.node, startOffset: focus.offset });
-		return rect && { el, rect: new DOMRect(rect.left, rect.top, 1, rect.bottom - rect.top) };
-	});
+	scroll.showPosition(() => ({
+		el,
+		rect() {
+			const rect =
+				caretRectAt(el, focus.node, focus.offset) ??
+				neighbourCaretRect({ startContainer: focus.node, startOffset: focus.offset });
+			return rect && new DOMRect(rect.left, rect.top, 1, rect.bottom - rect.top);
+		}
+	}));
 }

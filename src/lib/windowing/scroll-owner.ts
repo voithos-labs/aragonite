@@ -23,9 +23,9 @@ export interface PlaceOptions {
 	show: 'block' | PositionRead;
 }
 
-/** A position inside a mounted block: the element it sits in and its viewport rect, or null where
- *  it has none to show. */
-export type PositionRead = () => { el: Element; rect: DOMRectReadOnly } | null;
+/** A position inside a mounted block: the element it sits in and a reader of its viewport rect, or
+ *  null where it has none to show. The rect is read only where something must scroll to it. */
+export type PositionRead = () => { el: Element; rect: () => DOMRectReadOnly | null } | null;
 
 export interface ScrollPlacement {
 	/** Scroll the mounted block into view once, then wait out the height changes that follow; true
@@ -338,9 +338,8 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	function showAt(read: PositionRead): void {
 		const at = read();
 		if (!at) return;
-		const rect = () => read()?.rect ?? null;
-		showSideways(at.el, rect);
-		writeScroll(() => leastScrollTo(rect()));
+		showSideways(at.el, at.rect);
+		writeScroll(() => leastScrollTo(at.rect()));
 	}
 
 	function landedInView(path: number[]): boolean {
