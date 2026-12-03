@@ -31,6 +31,7 @@ import { rangeHolder } from '#lib/selection/held-selection.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { displayLength } from '#lib/core/lines.js';
 import { freshBytes } from '../../harness/copied-text';
+import { headless } from '#lib/testing.js';
 
 export interface KeydownEnvOptions {
 	presentationMode?: PresentationMode;
@@ -42,6 +43,7 @@ export interface KeydownEnvOptions {
 }
 
 export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOptions = {}) {
+	headless();
 	// One reading for the dispatch and the commits, as the editor hands both the same one.
 	const reading = fixtureReading({}, opts.presentationMode);
 	const harness = makeEditorActionsDeps(typeof source === 'string' ? parse(source) : source, {
@@ -52,7 +54,8 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 	const caretMemory = createCaretMemory();
 	const overrides = normalizeKeybindingOverrides(opts.keybindings);
 
-	// One text surface per path: the extend walk reads element identity, never geometry.
+	// One text surface per path. jsdom lays nothing out, so a line key finds no line inside a block
+	// and steps to the neighbour's edge; the column a line keeps is the browser suites'.
 	const blockEls = new Map<string, HTMLElement>();
 	const getBlockElByPath = (path: number[]): HTMLElement | null => {
 		const key = JSON.stringify(path);
@@ -94,6 +97,8 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 		afterRemoval: { canRun: () => false, run: () => false }
 	});
 
+	// What a plain vertical key past the document's edge hands on, as a caret's key there does.
+	const rootFocus = { moveFocus: vi.fn(async () => {}) };
 	const onCommandError = vi.fn();
 	const ctx = {
 		getEl: () => getBlockElByPath(opts.myPath ?? [0]),
@@ -109,6 +114,7 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 		getBlockElByPath,
 		getEditorRoot: () => null,
 		caretLanding,
+		rootFocus,
 		caretMemory,
 		controller,
 		reading,
@@ -138,6 +144,7 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 		revealed,
 		revealPath,
 		showSelectionEnd,
+		rootFocus,
 		crossBlockCommands,
 		onCommandError,
 		keydown: createCrossBlockKeydown(ctx),

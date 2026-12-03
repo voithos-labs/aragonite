@@ -274,6 +274,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.426 | A removal's own line commits only through the removal's commit | L |
 | G4.429 | The editor's drag and drop listeners live in one file | L |
 | G4.431 | A held range's page caret is parked in one place | L |
+| G4.432 | A key over a range finds its end's block through the stop finder | L |
 | G4.434 | Every block a caret or a whole-block focus sits on moves on Alt+ArrowUp/Down, from one default | L |
 | G4.436 | A sideways scroll is written in one place | L |
 | G4.438 | Every built-in kind binding the hard break has a row in the hard-break kinds table | L |
@@ -804,6 +805,8 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.429 · One home for the drop.** Only `selection/selection-drop.ts` listens for `drop`, `dragover` or `dragenter`, so a drop from outside the editor stays the paste of its data where a click there puts the caret, and the drag of the editor's own selection stays one core commit. A second listener would land one of them some other way. `lint/file-rules.test.ts`.
 
 **G4.431 · One home for a held range's caret.** While the editor holds a range, the page's caret sits in its focus end if that holds text, else its anchor end, else in the editor's one hidden input, which every site is handed (`selection/native-bridge.ts :: parkRangeCaret`). A caret in a rule or a rendered equation sits outside every editable, which takes a phone's keyboard down. Only the native bridge focuses the editor root, besides `selection/caret-restore.ts` when no saved selection lands. `lint/range-caret-parking-home.test.ts`; the sites in `selection/range-caret-parking.test.ts`.
+
+**G4.432 · One home for where a range end goes.** A key over a range across blocks finds the block its end goes to through `selection/range-end-stops.ts`, which asks each block for its own stops (`BlockComponent.stopFrom`). A route that walks to a neighbour by path lands on a code fence or skips a block's text, as every arrow over a range once did. `lint/range-end-stop-home.test.ts`.
 
 **G4.434 · One home for the block move's chords.** Every kind a caret or a whole-block focus sits on answers Alt+ArrowUp and Alt+ArrowDown with a move, added when its keymap is read (`schema/commands.ts :: kindKeymap`) unless it binds those chords itself, as a table cell does for its row move. No other source spells the pair, so a new kind, a title row included, can't ship without it. A consumer's `keybindings` still wins. `lint/block-move-chords.test.ts`.
 

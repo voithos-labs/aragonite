@@ -22,6 +22,7 @@ import type { CommandDispatchContext } from './schema/block-commands';
 import type { EditorRects } from './editor-rects';
 import type { EditorEvents } from './editor-events';
 import type { UndoController } from './editor-actions/deps';
+import type { EditorActionsBundle } from './editor-actions';
 import type { ReorderAction } from './editor-actions/reorder-action';
 import type { PasteCommitCoordinator } from './tree-operations/paste/paste-deps';
 import type { SelectionState } from './selection/selection-state.svelte';
@@ -140,6 +141,9 @@ export interface EditorServices {
 	controller: UndoController;
 	/** Where the caret is put down after an edit, and the mount a cross-block key lands through. */
 	caretLanding: CaretLanding;
+	/** The editor root's caret moves across top-level blocks, where a move past the document's last
+	 *  block appends a paragraph: what a caret's vertical key does past the first or last line. */
+	rootFocus: Pick<EditorActionsBundle['focus'], 'moveFocus'>;
 	pasteCoordinator: PasteCommitCoordinator;
 	reorder: ReorderAction;
 	/** This editor's grammar and block views, built from its own plugin list. */

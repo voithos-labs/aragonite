@@ -8,12 +8,14 @@ equation, a table of contents) isn't covered yet.
 
 ## Happy paths
 
-- A rule held whole by a drag, then ArrowDown, ArrowUp, ArrowLeft, ArrowRight or Escape: the
-  rule has focus, and a typed `m` opens a paragraph below it.
+- A rule held whole by a drag, then ArrowLeft, ArrowRight or Escape: the rule has focus, and a
+  typed `m` opens a paragraph below it.
   - Miss-analysis (#886): the collapse rows only read the selection the key left, never a key
     after it, and the put-back caret was written into a rule no element could focus.
-- A range from inside `above` onto the rule, made by Shift+ArrowDown, then ArrowDown: the rule has
-  focus and `m` opens a paragraph below it, as the same keys over a range inside `above` do.
+- A rule held whole, then ArrowDown or ArrowUp: the caret moves a line from the rule, as the same
+  key from the rule focused does: `m` lands at `|below` or `above|`.
+- A range from inside `above` onto the rule, made by Shift+ArrowDown, then ArrowDown: the caret
+  moves past the rule to `|below`, as ArrowDown from the rule focused does.
 
 ## Every route that puts a caret back
 

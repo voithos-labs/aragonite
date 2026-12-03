@@ -5,6 +5,8 @@
  * that steps out of the block at its edge.
  */
 
+import type { BlockElLookup } from '../caret/block-el-lookup';
+import type { CaretLanding } from './caret-landing';
 import type { FocusActions, HistoryActions } from '../action-contracts';
 import type { DocumentGetter } from '../editor-keys';
 import type { CaretMemory } from '../caret/caret-memory';
@@ -14,7 +16,7 @@ import type { CommandDispatchContext } from '../schema/block-commands';
 import { commandAtBlock, isArrowKey } from './cross-block/keydown';
 import { browserRangeIn } from './held-selection';
 import type { Reading } from '../schema/reading';
-import { extendFocusToNextBlock, extendFocusToPreviousBlock } from './keyboard-extend';
+import { extendLineFromCaret, extendSidewaysFromCaret } from './keyboard-extend';
 import { getCurrentCursorEditorRelativeX } from '../caret/sticky-measure';
 import { reachableRawBounds } from '../browser/offsets';
 import {
@@ -37,6 +39,9 @@ export interface SharedKeydownContext extends ReachableBoundsContext, MotionKeyC
 	getIndex(): number;
 	getMyPath(): number[];
 	getDoc: DocumentGetter;
+	getBlockElByPath: BlockElLookup;
+	/** Where a key's caret or range end is put down and shown, and a far block mounted first. */
+	caretLanding: Pick<CaretLanding, 'restore' | 'showSelectionEnd' | 'mount'>;
 	crossBlock: CrossBlockHandlers;
 	selection: SelectionState;
 	caretMemory: CaretMemory;
@@ -121,7 +126,7 @@ export async function handleSharedKeydown(
 		if (e.shiftKey) {
 			if (offset !== null && offset <= bounds().start) {
 				e.preventDefault();
-				extendFocusToPreviousBlock(ctx, el, myPath, 'start');
+				extendLineFromCaret(ctx, el, myPath, offset, 'up');
 				return true;
 			}
 		} else if (
@@ -141,7 +146,7 @@ export async function handleSharedKeydown(
 		if (e.shiftKey) {
 			if (offset !== null && offset >= bounds().end) {
 				e.preventDefault();
-				extendFocusToNextBlock(ctx, el, myPath, 'vertical');
+				extendLineFromCaret(ctx, el, myPath, offset, 'down');
 				return true;
 			}
 		} else if (
@@ -163,7 +168,7 @@ export async function handleSharedKeydown(
 		if (offset === null || offset <= bounds().start) {
 			if (e.shiftKey) {
 				e.preventDefault();
-				extendFocusToPreviousBlock(ctx, el, myPath);
+				extendSidewaysFromCaret(ctx, el, myPath, 'backward');
 				return true;
 			}
 			e.preventDefault();
@@ -177,7 +182,7 @@ export async function handleSharedKeydown(
 		if (offset === null || offset >= bounds().end) {
 			if (e.shiftKey) {
 				e.preventDefault();
-				extendFocusToNextBlock(ctx, el, myPath);
+				extendSidewaysFromCaret(ctx, el, myPath, 'forward');
 				return true;
 			}
 			e.preventDefault();

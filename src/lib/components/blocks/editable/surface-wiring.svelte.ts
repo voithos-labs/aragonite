@@ -40,6 +40,7 @@ export type SharedSurfaceDeps = Pick<
 	| 'getBlockElByPath'
 	| 'focusActions'
 	| 'caretLanding'
+	| 'rootFocus'
 	| 'getEditorRoot'
 	| 'getScrollHost'
 	| 'getEditorLifetime'
@@ -86,6 +87,7 @@ export function wireSurfaceContexts(): SurfaceWiring {
 	const {
 		controller,
 		caretLanding,
+		rootFocus,
 		pasteCoordinator,
 		caretMemory,
 		caretWriter,
@@ -122,6 +124,7 @@ export function wireSurfaceContexts(): SurfaceWiring {
 		getBlockElByPath,
 		focusActions,
 		caretLanding,
+		rootFocus,
 		getEditorRoot,
 		getScrollHost,
 		getEditorLifetime: () => editorLifetime ?? null,

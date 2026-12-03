@@ -43,12 +43,15 @@ test.describe('math fence editing edges (live)', () => {
 		expect(await roundTripStable(page)).toBe(true);
 	});
 
-	// Twelve real steps take the range past the closing fence line to the paragraph below; a range
+	// Real steps take the range past the closing fence line to the paragraph below's start; a range
 	// ending on a block the fence can't join stops at the body's end, so the closer stays.
 	test('a range that runs out of the body keeps the closing fence line', async ({ page }) => {
 		await editor.revealFromBefore();
 		await page.keyboard.press(edgeKey('lineStart'));
-		for (let i = 0; i < 12; i++) await page.keyboard.press('Shift+ArrowRight');
+		const focus = async () => (await editor.bridge.getSelectionPaths())?.focus;
+		for (let i = 0; i < 20 && (await focus())?.path[0] !== 2; i++)
+			await page.keyboard.press('Shift+ArrowRight');
+		expect(await focus()).toEqual({ path: [2], offset: 0 });
 		await page.keyboard.press('Backspace');
 
 		await editor.bridge.waitForSourceEquals('Before\n\n```math\n\n```\n\nAfter\n');

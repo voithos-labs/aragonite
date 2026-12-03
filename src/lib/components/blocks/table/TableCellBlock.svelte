@@ -323,6 +323,7 @@
 	export const setSelection = editableSurface.surface.setSelection;
 	export const measurePartialRects = editableSurface.surface.measurePartialRects;
 	export const caretBounds = editableSurface.surface.caretBounds;
+	export const stopFrom = editableSurface.surface.stopFrom;
 
 	const commands = createInlineCommands({
 		getEl: () => el ?? null,
@@ -429,6 +430,7 @@
 			setSelection,
 			measurePartialRects,
 			caretBounds,
+			stopFrom,
 			runCommand,
 			isCommandActive,
 			afterSourceCommit,
@@ -625,7 +627,7 @@
 
 		const anchor = cellPoint(myPath.slice(0, -2), rowMajorCellIndex(rowIdx, colIdx, columnCount));
 		return extendFromCell(
-			{ selection, caretWriter, getDoc, reading, caretLanding },
+			{ selection, caretWriter, getDoc, reading, caretLanding, caretMemory },
 			el,
 			anchor,
 			key

@@ -265,6 +265,10 @@ export interface BlockComponent {
 	/** The first and last offsets a caret can reach in this block's text, the one answer every
 	 *  check at the block's edge reads: hidden markers put bytes out of reach. */
 	caretBounds?(): { start: number; end: number };
+	/** Where a key moving a range's end from raw `offset` stops inside the block, as the same key
+	 *  does over a range in the block; null at the edge it faces. `'edge'` is where an end arriving
+	 *  from outside lands. */
+	stopFrom?(offset: number, unit: RangeEndUnit, direction: 'backward' | 'forward'): number | null;
 	/**
 	 * Viewport-space rect of a single cell by row and column: whole-cell highlighting in a
 	 * grid, skipping `measurePartialRects`' selection-aware range logic. Null when the cell
@@ -391,6 +395,10 @@ export type ContainerBlockComponent = BlockComponent &
 		>
 	>;
 
+/** How far a key moves a range's end inside a block: a character, a word, its line's edge, or the
+ *  block's edge. */
+export type RangeEndUnit = 'character' | 'word' | 'line-edge' | 'edge';
+
 /** The optional `BlockComponent` members every editable surface publishes, a hand-built one and
  *  the editable leaf alike: each is an entry point a route reaches only through the instance. */
 export const EDITABLE_SURFACE_MEMBERS = [
@@ -413,6 +421,7 @@ export type EditableLeafBlockApi = BlockComponent &
 			| 'setSelection'
 			| 'measurePartialRects'
 			| 'caretBounds'
+			| 'stopFrom'
 			| 'afterSourceCommit'
 		>
 	>;

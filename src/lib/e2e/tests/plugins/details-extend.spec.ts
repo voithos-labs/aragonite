@@ -62,9 +62,12 @@ test.describe('plugin container: extending a selection past a closed <details>',
 		const undoDepth = await editor.bridge.getUndoDepth();
 
 		const edits = await countEditEvents(editor, async () => {
+			// Each line key keeps the column it started at, so only the block it reaches is read.
 			await page.keyboard.press('Shift+ArrowDown');
-			await expect.poll(() => focusPath(editor)).toEqual({ path: [1, 0], offset: 0 });
+			await expect.poll(async () => (await focusPath(editor))?.path).toEqual([1, 0]);
 			await page.keyboard.press('Shift+ArrowDown');
+			await expect.poll(async () => (await focusPath(editor))?.path).toEqual([2]);
+			await page.keyboard.press(extendKey('lineStart'));
 			await expect.poll(() => focusPath(editor)).toEqual({ path: [2], offset: 0 });
 		});
 

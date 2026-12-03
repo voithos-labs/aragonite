@@ -32,7 +32,8 @@ test.describe('selection: keyboard: vertical-skip parity (G1)', () => {
 		expect(sel).not.toBeNull();
 		expect(sel!.anchor.path).toEqual([0]);
 		expect(sel!.focus.path).toEqual([2]);
-		expect(sel!.focus.offset).toBe(0);
+		// At the column the caret had, not the block's start.
+		expect(sel!.focus.offset).toBeGreaterThan(0);
 	});
 
 	test('Shift+ArrowUp from collapsed caret skips a transparent middle paragraph', async () => {

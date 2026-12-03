@@ -4,9 +4,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Hiding a block's markers makes raw 0 unreachable, so block exits must fire at reachable bounds.
 // Miss-analysis: bounds came from declared content ranges, so kinds declaring none went untested.
 vi.mock('../../selection/keyboard-extend', () => ({
-	extendFocusToNextBlock: vi.fn(),
-	extendFocusToPreviousBlock: vi.fn(),
-	extendWithinBlock: vi.fn()
+	extendSidewaysFromCaret: vi.fn(),
+	extendLineFromCaret: vi.fn()
 }));
 
 import {
@@ -14,7 +13,7 @@ import {
 	type SharedKeydownContext,
 	caretReachableBounds
 } from '../../selection/shared-keydown';
-import { extendFocusToPreviousBlock } from '../../selection/keyboard-extend';
+import { extendSidewaysFromCaret } from '../../selection/keyboard-extend';
 import { parse } from '../../core/parser';
 import type { CstNode } from '../../core/nodes';
 import { createTextRender } from '../../components/blocks/text/text-render';
@@ -27,7 +26,7 @@ import { commandContext } from '#lib/test/harness/command-context.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { marksPending, pendMark } from '#lib/test/harness/pending-marks.js';
 
-const toPrev = vi.mocked(extendFocusToPreviousBlock);
+const toSide = vi.mocked(extendSidewaysFromCaret);
 
 interface Env {
 	ctx: SharedKeydownContext;
@@ -57,7 +56,12 @@ function makeEnv(source: string, offset: number | null, mode?: string): Env {
 		// required reader fails to type-check here.
 		ctx: {
 			caretWriter: testCaretWriter,
-			caretLanding: { restore: async () => 'applied' as const, showSelectionEnd: async () => {} },
+			caretLanding: {
+				restore: async () => 'applied' as const,
+				showSelectionEnd: async () => {},
+				mount: async () => null
+			},
+			getBlockElByPath: () => null,
 			// No plugins stood up here, so every installed one is active.
 			commands: commandContext(),
 			reading: fixtureReading(),
@@ -94,7 +98,7 @@ const press = (key: string, shiftKey = false) =>
 
 const FENCE = '```js\nconst x = 1;\n```\n';
 
-beforeEach(() => toPrev.mockReset());
+beforeEach(() => toSide.mockReset());
 
 describe('block-exit branches read the reachable bounds', () => {
 	// `## Title`: the `## ` is unpainted in live, so 3 is the first offset a caret can occupy
@@ -180,7 +184,12 @@ describe('block-exit branches read the reachable bounds', () => {
 	it('Shift+ArrowLeft extends out of the block from the content start in live', async () => {
 		const { ctx } = makeEnv('## Title\n', 3, 'live');
 		expect(await handleSharedKeydown(press('ArrowLeft', true), ctx)).toBe(true);
-		expect(toPrev).toHaveBeenCalledTimes(1);
+		expect(toSide).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.anything(),
+			expect.anything(),
+			'backward'
+		);
 	});
 });
 

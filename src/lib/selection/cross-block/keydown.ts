@@ -25,6 +25,7 @@ import {
 	caretEdgeKey,
 	eventToChord,
 	isSelectAllChord,
+	motionKey,
 	pageKey,
 	typesCharacter
 } from '../../schema/keybindings';
@@ -47,6 +48,7 @@ import {
 import type { AnyCommandId } from '../../schema/command-id';
 import { rangeIndentCommands } from '../../schema/range-indent-forms';
 import {
+	collapseByLine,
 	collapseCrossBlock,
 	extendFocusToDocEdge,
 	extendByPage,
@@ -56,6 +58,7 @@ import {
 	selectWholeDocument
 } from '../keyboard-extend';
 import type { ArrowKey } from '../table-rect-extend';
+import { clampToStops } from '../range-end-stops';
 import { applySurfaceContentRange } from '../native-bridge';
 import { rawSelectionIn, readNativeSelection } from '../../browser/selection-read';
 import type { RawRange } from '../../browser/offsets';
@@ -137,7 +140,7 @@ async function handleCrossBlockActive(
 	// Ctrl+C and Ctrl+X have no role: the copy and cut events write the clipboard synchronously.
 	const role = rangeKeyRole(e, ctx);
 	if (role === null) return false;
-	// A keyboard's range inside one block is the browser's (G1.170); the editor's own step is a block.
+	// A keyboard's range folded back inside one block is the browser's again (G1.170).
 	if (role === 'extend') {
 		const { anchor } = ctx.selection;
 		const blockEl = anchor && ctx.getBlockElByPath(anchor.path);
@@ -215,22 +218,28 @@ async function runRangeKey(
 			}
 			return;
 		case 'extend':
-			extendRangeByArrow(ctx, el, e.key as ArrowKey);
+			await extendRangeByArrow(
+				ctx,
+				el,
+				e.key as ArrowKey,
+				motionKey(e)?.unit === 'word' ? 'word' : 'character'
+			);
 			return;
 		case 'lineEdge': {
 			const edge = caretEdgeKey(e);
-			const focus = ctx.selection.focus;
-			if (!edge || !focus) return;
-			// The end can have scrolled out of the rendered window since the key that last moved it.
-			await ctx.caretLanding.mount(focus.path);
-			const focusEl = ctx.getBlockElByPath(focus.path);
-			if (focusEl) extendToLineEdge(ctx, focusEl, edge.side);
+			if (edge) await extendToLineEdge(ctx, edge.side);
 			return;
 		}
 		case 'collapse': {
-			const toEnd = e.key === 'ArrowRight' || e.key === 'ArrowDown';
-			const to = toEnd ? 'end' : 'start';
-			await collapseCrossBlock(ctx.selection, ctx.caretWriter, to, doc, ctx.caretLanding.restore);
+			if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+				await collapseByLine(ctx, e.key === 'ArrowUp' ? 'up' : 'down');
+				return;
+			}
+			const to = e.key === 'ArrowRight' ? 'end' : 'start';
+			await collapseCrossBlock(ctx.selection, ctx.caretWriter, to, doc, {
+				restore: ctx.caretLanding.restore,
+				toStop: (point) => clampToStops(ctx, point.path, point.offset)
+			});
 			return;
 		}
 		case 'selectAll':

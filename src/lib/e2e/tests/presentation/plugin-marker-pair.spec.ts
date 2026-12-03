@@ -1,6 +1,6 @@
 import { test, expect } from '../../fixtures';
 import { PluginsPage } from '../plugins/helpers';
-import { WORD_MODIFIER, edgeKey } from '../../platform-keys';
+import { WORD_MODIFIER, edgeKey, extendKey } from '../../platform-keys';
 import { pointAtRaw, textRunStart } from '../../text-runs';
 import { holdSelectionDrag } from '../../selection-drag';
 
@@ -417,8 +417,11 @@ test.describe('a live removal across a side', () => {
 	});
 
 	test('a range taking the block holding a pair end whole takes that end', async () => {
+		// Into the next block, to its end, then across: that block whole.
 		await walk(1, 0, 'lineEnd');
-		await press('Shift+ArrowRight', 2);
+		await press('Shift+ArrowRight');
+		await press(extendKey('lineEnd'));
+		await press('Shift+ArrowRight');
 		await press('Backspace');
 		await expect.poll(source).not.toContain('{<<b}');
 	});
@@ -432,7 +435,9 @@ test.describe('a live removal across a side', () => {
 
 	test('a range over three blocks taking a whole pair leaves no side', async () => {
 		await walk(1, 'Acr'.length);
-		await press('Shift+ArrowRight', 'oss two'.length + 2);
+		await press('Shift+ArrowRight', 'oss two'.length + 1);
+		await press(extendKey('lineEnd'));
+		await press('Shift+ArrowRight');
 		await press('Backspace');
 		await expect.poll(() => line(1)).toBe('AcrSome {>>c}**bold**{<<c} text');
 	});

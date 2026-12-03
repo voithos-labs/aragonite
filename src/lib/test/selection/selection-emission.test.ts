@@ -2,11 +2,11 @@
 // When the selection channel notifies, and what the editor looks like at that
 // moment. Subscribers read the editor back on notify (`getSelection()`), so an
 // emission that escapes mid-restore reports a caret the restore is about to move.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createSelectionState } from '../../selection/selection-state.svelte';
 import { applyCollapsedCaret, applySelectionToDom } from '../../selection/native-bridge';
 import { resetForPointerDown } from '../../selection/cross-block/pointer';
-import { extendFocusToNextBlock } from '../../selection/keyboard-extend';
+import { extendSidewaysFromCaret } from '../../selection/keyboard-extend';
 import { makeCaretMemory } from '../harness/editor-actions';
 import { restoreTarget } from '../harness/restore-landing';
 import { parse } from '../../core/parser';
@@ -259,12 +259,14 @@ describe('unbatched entry-path emission counts', () => {
 		expect(state.gapCaret).toBeNull();
 	});
 
-	it('a keyboard extend past a block edge notifies twice: the seed, then the reach', () => {
+	it('a keyboard extend past a block edge notifies twice: the seed, then the reach', async () => {
 		const h = emissionHarness();
-		h.parkCaretIn(0, 3);
+		h.parkCaretIn(0, 9);
 		const doc = parse('Alpha one\n\nBravo two\n');
+		const ctx = extendCtx(h.selectionState, doc);
 
-		expect(extendFocusToNextBlock(extendCtx(h.selectionState, doc), h.blocks[0], [0])).toBe(true);
+		expect(extendSidewaysFromCaret(ctx, h.blocks[0], [0], 'forward')).toBe(true);
+		await vi.waitFor(() => expect(h.selectionState.focus).toEqual({ path: [1], offset: 0 }));
 
 		// enterCrossBlockFromKeyboard seeds a collapsed pair, then extendFocus reaches
 		// the next leaf. Two mutations, two emissions, both reporting real state.

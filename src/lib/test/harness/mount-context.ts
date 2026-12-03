@@ -150,6 +150,7 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 			endContinuedBurst: () => {}
 		} as EditorServices['controller'],
 		caretLanding: {} as EditorServices['caretLanding'],
+		rootFocus: makeStubFocus(),
 		pasteCoordinator: {} as EditorServices['pasteCoordinator'],
 		reorder: {} as EditorServices['reorder'],
 		grammar: fixtureGrammar,

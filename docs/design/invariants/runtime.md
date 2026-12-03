@@ -154,6 +154,7 @@ These checks run in three kinds of place:
 | G1.265 | A `spellcheck` option that isn't a boolean warns | A |
 | G1.279 | While the editor holds a range, the block text or hidden input that has focus holds the page's caret | A·N |
 | G1.280 | A caret the editor puts back leaves focus inside the block it was put in | A·N |
+| G1.281 | A key over a range across blocks takes its end into another block only from its block's edge | A·N |
 | G1.284 | The find bar's kept matches equal a fresh scan of the document | A·N |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
@@ -432,6 +433,8 @@ These checks run in three kinds of place:
 **G1.279 · A held range keeps its caret where focus is** (`range-caret-in-focus`). A phone keeps its keyboard up only while the page's caret sits in the editable that has focus. So while the editor holds a range, a block's text or the hidden input that has focus holds the caret too, never a rule or a rendered equation. Dev fails the selection bridge's check at each selection change. Focus on the root or the page body holds no caret and is not asked. Reading mode is exempt. `checkRangeCaretInFocus` · `range-caret-in-focus.test.ts`, `held-range-input.test.ts`, `editor-root/listeners.test.ts`.
 
 **G1.280 · A caret put back keeps focus with it** (`restored-caret-focus`). A collapse, an undo, the host's `select` and the find bar closing put a caret back through `caret-landing.ts :: restore`; a caret written into a block that shows no text left every key dead. Dev fails the check after each caret it places, except in a block drawn in place of its text (rendered math), which isn't asked yet. `checkRestoredCaretFocus` · `restored-caret-focus.test.ts`, `caret-put-back.spec.ts`.
+
+**G1.281 · A range end leaves its block only from its edge** (`end-crosses-from-edge`). Over a range across blocks, Shift+Left and Right and the word keys move the end one stop, as inside one block, so a block's edge is the only place the end crosses to its neighbour; a crossing from anywhere else skipped the text between. Dev names the end that crossed and where it landed, when the block's own character key still had a stop before its edge. `checkEndCrossesFromEdge` · `selection/keyboard-extend.ts :: extendRangeByArrow` · `end-crosses-from-edge.test.ts`, `same-key-as-one-block.spec.ts`.
 
 **G1.284 · The find bar's kept matches are the document's** (`search-index-current`). While the bar is open its matches are kept per top-level block, and each write's runs say which blocks to read again. Dev compares every match with a fresh scan after each change (documents up to 2,000 blocks): a difference means a write under-reported its runs, or the kept blocks moved wrong past them. `checkSearchIndex` · `search/match-index.ts` · `match-index.test.ts`.
 
