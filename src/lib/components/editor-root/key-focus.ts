@@ -58,10 +58,12 @@ export function keepsPageOnBackspace(root: HTMLElement, el: Element | null, deps
 	return focusInEditor(root, el, deps) || ownsWindowedOutCaret(root, el, deps);
 }
 
-/** The element a keystroke lands on: its target when that is inside the editor, else focus, which
- *  is where a key sent now would land (an event made but never dispatched has no target). */
+/** The element a keystroke lands on: its target when that is inside the editor or has since left
+ *  the page (a find bar the key closed), else focus (an event never dispatched has no target). */
 export function keyTargetOf(event: KeyboardEvent, root: HTMLElement, deps: KeyFocusDeps) {
 	const target = event.target;
-	if (target instanceof Element && focusInEditor(root, target, deps)) return target;
+	if (target instanceof Element && (!target.isConnected || focusInEditor(root, target, deps))) {
+		return target;
+	}
 	return root.ownerDocument.activeElement;
 }

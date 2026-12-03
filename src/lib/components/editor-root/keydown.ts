@@ -13,6 +13,7 @@ import { eventToChord } from '../../schema/keybindings';
 import { shownSelectionText } from '../../browser/selection-read';
 import {
 	chromeHoldsFocus,
+	keyTargetOf,
 	keepsPageOnBackspace,
 	ownsWindowedOutCaret,
 	searchChordsReach,
@@ -93,7 +94,8 @@ export function createEditorRootKeydown(deps: EditorRootKeydownDeps): EditorRoot
 			// every other chord-dispatch site.
 			const chord = eventToChord(event);
 			plainChord = chord === 'Mod+Shift+V';
-			const active = root.ownerDocument.activeElement;
+			// Where the key was pressed: a block's own handler can move focus first (an undo that holds a range).
+			const active = keyTargetOf(event, root, deps);
 
 			// The host's header owns its keystrokes; `isForeignTextEntry` cannot tell, since the
 			// header is inside the editor.

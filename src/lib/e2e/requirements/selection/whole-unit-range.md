@@ -29,6 +29,10 @@ the range that way: typing, paste and cut, not only Backspace.
   character typed straight after the undo replaces the rule again.
   - Miss-analysis: the undo scenario read the bytes back and stopped, so a restore that put no
     selection back at all passed it.
+- The undo after a cut of the rule, with an edit before it, takes back the cut alone: the rule
+  comes back held and the earlier edit stays.
+  - Miss-analysis: the undo rows started from a fresh document, where a second undo had nothing
+    left to take, so the root running the block's undo again went unseen.
 
 - Backspace over the rule puts the caret at the end of the block above (the side Backspace
   points), so a typed `x` joins `above`.

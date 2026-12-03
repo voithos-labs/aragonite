@@ -6,7 +6,6 @@
 // a value command read no `overRange`, so its rows were never written.
 import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest';
 import {
-	blockHostAt,
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
@@ -92,7 +91,8 @@ describe('a value command that runs after the removal, over a range', () => {
 			} as unknown as EditorSelection;
 			await mounted.instance.__test.setPathSelection(dividers);
 			await mounted.settle();
-			await pressKey(blockHostAt(mounted, [2]), { key: 'Enter' });
+			// A key over blocks held whole is pressed where focus is: the editor's hidden input.
+			await pressKey(document.activeElement as HTMLElement, { key: 'Enter' });
 			const after = mounted.source();
 			await destroyMountedEditors();
 			return after;

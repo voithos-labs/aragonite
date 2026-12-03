@@ -84,6 +84,20 @@ test.describe('a whole-unit range: thematic break', () => {
 		expect(await editor.bridge.getBlockCount()).toBe(3);
 	});
 
+	// Miss-analysis: the undo rows started from a fresh document, where a second undo had nothing
+	// left to take, so the root running the block's undo again went unseen.
+	test('the undo that puts the rule back held takes back the cut alone', async () => {
+		await editor.focusBlockEnd(0);
+		await editor.typeSlowly('X');
+		await editor.holdBlockWhole('.thematic-break-block');
+		await editor.page.keyboard.press('ControlOrMeta+x');
+		await editor.bridge.waitForSourceEquals('aboveX\n\nbelow\n');
+
+		await editor.undo();
+		await editor.waitForCrossBlock(true);
+		await editor.bridge.waitForSourceEquals('aboveX\n\n---\n\nbelow\n');
+	});
+
 	test('a cut writes the rule to the clipboard and takes it out of the document', async () => {
 		await editor.holdBlockWhole('.thematic-break-block');
 
