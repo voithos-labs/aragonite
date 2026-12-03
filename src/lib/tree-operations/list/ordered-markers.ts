@@ -85,7 +85,6 @@ export function renumberOrderedList(
 	grammar: GrammarView
 ): void {
 	if (!list.children || !metadataIfKind(list, 'list')?.ordered) return;
-	renumbered.add(list);
 	let number = numberAt(list, from, numbering);
 	for (let j = from; j < list.children.length; j++, number += numbering.step) {
 		const marker = metadataOf(list.children[j], 'listItem').marker;
@@ -100,22 +99,21 @@ export function renumberOrderedList(
 	}
 }
 
-/** Reads the list at `index` in `parent` before an edit; the carry returned numbers its later runs on
- *  once the edit renumbered, removed or replaced it, and gives back the indices it wrote. */
+/** Reads the list at `index` in `parent` before an edit. The carry numbers its later runs on once
+ *  the edit changed its items (`edited`) or replaced it, and returns the indices it wrote. */
 export function holdOrderedRun(
 	parent: CstNode | NodeParent,
 	index: number
-): ((sharing: SharingState, grammar: GrammarView) => number[]) | null {
+): ((edited: boolean, sharing: SharingState, grammar: GrammarView) => number[]) | null {
 	const siblings = parent.children!;
 	const list = siblings[index];
 	const next = metadataIfKind(list, 'list')?.ordered ? nextRun(siblings, index) : -1;
 	if (next < 0) return null;
 	const follower = siblings[next];
 	const { start, step } = numberingOfList({ siblings, index });
-	renumbered.delete(list);
-	return (sharing, grammar) => {
+	return (edited, sharing, grammar) => {
 		const now = parent.children!;
-		if (now[index] === list && !renumbered.delete(list)) return [];
+		if (now[index] === list && !edited) return [];
 		const at = now[next] === follower ? next : now.indexOf(follower);
 		if (at < 0) return [];
 		const above = previousRun(now, at);
@@ -123,10 +121,6 @@ export function holdOrderedRun(
 		return carryOrderedRun(parent, at, last === null ? start : last + step, step, sharing, grammar);
 	};
 }
-
-/** The lists a renumber ran over since `holdOrderedRun` read them: a carry follows a renumber only,
- *  never a marker typed by hand. */
-const renumbered = new WeakSet<object>();
 
 /** The run at `first` in `parent` and those after it, numbered from `number` by `step`; returns the
  *  indices it wrote. A run that already counts on is left as it is. */
@@ -203,7 +197,6 @@ export function joinItemsToList(
 	grammar: GrammarView
 ): void {
 	const ordered = metadataIfKind(list, 'list')?.ordered ?? false;
-	if (ordered) renumbered.add(list);
 	let number = numberAt(list, from, numbering);
 	for (let j = from; j < list.children!.length; j++, number += numbering.step) {
 		const marker = metadataOf(list.children![j], 'listItem').marker;

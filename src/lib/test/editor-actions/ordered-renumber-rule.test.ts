@@ -4,6 +4,7 @@
 // own index, items above keep their bytes, and the step is 0 when the first two numbers match.
 import { describe, it, expect } from 'vitest';
 import { parse } from '#lib/core/parser.js';
+import { asDocPath } from '#lib/core/coordinate-spaces.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { registerBlockListState } from '#lib/block-lists/state-registry.js';
@@ -291,5 +292,17 @@ describe('a renumber counts on across the runs of a loose list', () => {
 		const h = mountList(source);
 		await h.listContext.insertItemAfter(0);
 		expect(serialize(h.deps.doc)).toBe(after);
+	});
+
+	// The carry follows the commit's own report: a list write that changed no item leaves the runs.
+	it('carries nothing when the list reports no change', async () => {
+		const source = '1. aa\n\n7. bb\n';
+		const h = mountList(source);
+		await h.controller.commitMultiScope({
+			scopes: [{ node: h.getNode(), state: h.state, path: [0] }],
+			snapshot: { path: asDocPath([0]), offset: 0 },
+			mutate: () => [{ op: 'noop' }]
+		});
+		expect(serialize(h.deps.doc)).toBe(source);
 	});
 });

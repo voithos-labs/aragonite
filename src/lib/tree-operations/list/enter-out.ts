@@ -78,7 +78,7 @@ export function enteredOut(
 			splice: spliceBelow(outer)
 		};
 		const lifted = liftItemOut(at, writes, grammar);
-		carry?.(sharing, grammar);
+		carry?.(true, sharing, grammar);
 		caret = [...path.slice(0, listAt - 1), lifted];
 	} else {
 		const body = chain[listAt - 1] ?? doc;

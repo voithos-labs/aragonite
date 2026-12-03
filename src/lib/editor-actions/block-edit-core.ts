@@ -587,7 +587,7 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 						stampStructuralChange(children, replaced, view.sharing);
 						return replaced;
 					});
-					carry?.(view.sharing, scope.reading.grammar);
+					carry?.(true, view.sharing, scope.reading.grammar);
 					if (options?.trailingBlank) {
 						landTrailingBlank(
 							view.body,

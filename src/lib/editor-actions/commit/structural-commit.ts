@@ -24,7 +24,6 @@ import {
 } from '../../tree-operations/fix-up/apply';
 import { ensureUnsharedPath, rebuildOwnedContainer } from '../../tree-operations/unshare';
 import type { SharingState } from '../../tree-operations/sharing';
-import type { GrammarView } from '../../schema/block-openers';
 import {
 	rebuildUnsharedChain,
 	sharedChainLevels,
@@ -190,7 +189,7 @@ export function createStructuralCommit(
 		settled: FixedUpEdit | null;
 		writer: ScopeWriter;
 		/** Counts a loose list's later runs on, which stand in the scope's parent, outside it. */
-		carry: ((sharing: SharingState, grammar: GrammarView) => number[]) | null;
+		carry: ReturnType<typeof holdOrderedRun>;
 		/** The later runs the carry wrote, and their top-level indices when the parent is the document. */
 		carried: CstNode[];
 		carriedTops: number[];
@@ -329,10 +328,14 @@ export function createStructuralCommit(
 		return prepared;
 	}
 
-	/** A list scope's later runs, numbered on in its parent once the mutation renumbered it; a write
-	 *  to the top level is one more block the commit touched. */
-	function carryLaterRuns(p: PreparedScope): void {
-		const written = p.carry?.(deps.sharing, deps.reading.grammar) ?? [];
+	/** Whether the mutation changed the scope's children, by its own report. */
+	const edited = (p: PreparedScope, change: StructuralChange) =>
+		change.op !== 'noop' || Object.keys(p.edit).length > 0;
+
+	/** A list scope's later runs, numbered on in its parent once the mutation changed its items; a
+	 *  write to the top level is one more block the commit touched. */
+	function carryLaterRuns(p: PreparedScope, changed: boolean): void {
+		const written = p.carry?.(changed, deps.sharing, deps.reading.grammar) ?? [];
 		if (written.length === 0) return;
 		const parent = p.chain.length > 1 ? p.chain[p.chain.length - 2] : deps.doc;
 		for (const j of written) p.carried.push(parent.children![j]);
@@ -453,7 +456,6 @@ export function createStructuralCommit(
 				const treeAtMutate = hasDoc && devChecksOn && !perfEnabled() ? [...topLevel] : null;
 				const changes = mutate(prepared.map((p) => p.view) as { [K in keyof S]: ContainerScope });
 				if (treeAtMutate) assertTopLevelUntouched(deps.doc.children, topLevel, treeAtMutate);
-				for (const p of prepared) carryLaterRuns(p);
 				// A scope array built at runtime loses the tuple type, so this runtime check
 				// backs up the types.
 				const changeList: StructuralChange[] = [...changes];
@@ -462,6 +464,7 @@ export function createStructuralCommit(
 						`commitMultiScope: mutate returned ${changeList.length} changes for ${scopes.length} scopes`
 					);
 				}
+				prepared.forEach((p, i) => carryLaterRuns(p, edited(p, changeList[i])));
 				const deepestFirst = [...prepared].sort((a, b) => b.chain.length - a.chain.length);
 				reclassified.push(
 					...rebuildOwnedChains(
@@ -472,13 +475,12 @@ export function createStructuralCommit(
 				);
 				for (let i = 0; i < prepared.length; i++) {
 					const p = prepared[i];
-					const reportsEdit = () => changeList[i].op !== 'noop' || Object.keys(p.edit).length > 0;
 					// A leaf written into the scope's own list ran the write's part of the fix-up there, so
 					// the pass below finishes that one fix-up rather than repeating it.
 					const list = p.view.body.children;
 					const written = prepared.some((q) => q.writer.settledLists.has(list));
 					assertInvariant('settle-once', () =>
-						written ? null : checkSettledOnce(list, reportsEdit())
+						written ? null : checkSettledOnce(list, edited(p, changeList[i]))
 					);
 					// `savedChildren` is the scope's array from before the mutation, so the blank-line
 					// fix-up reads which blocks were blank off it.
