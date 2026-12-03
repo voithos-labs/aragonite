@@ -162,6 +162,6 @@ binding (`landingAt`, `landingBeneath`). `run-after-removal.svelte.test.ts`.
 
 **G1.290 · A block read back in place keeps its id.** Bytes written from outside the tree (a splice,
 Replace All) keep the id of every block a run reads back block for block, at every depth
-(`block-id.ts :: keepUnchangedDeep`). A run that grows or shrinks keeps its first id only, and so does
-a keystroke's re-read, whose typed block can show text the re-read moved. The scroll correction finds
-the block it holds by id, so a lost one moved the view. `reread-keeps-nodes.test.ts`.
+(`block-id.ts :: keepUnchangedDeep`). A run that grows or shrinks keeps its first id only. A keystroke's
+re-read keeps ids at its own level only, since its typed block can show text the re-read moved. The
+scroll correction finds the block it holds by id, so a lost one moved the view. `reread-keeps-nodes.test.ts`.

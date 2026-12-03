@@ -21,50 +21,46 @@ export function assignIds(children: readonly NodeView[]): string[] {
 }
 
 /** `next`, a keystroke's re-read of `previous`, takes back the children whose bytes it left alone,
- *  and the ids. A kept node an undo entry holds stays shared, so a write copies it first (G1.9). */
+ *  and its own level's ids. A kept node an undo entry holds stays shared, so a write copies it (G1.9). */
 export function keepUnchanged(previous: CstNode, next: CstNode): void {
-	keepChildren(previous, next, false);
+	keepChildren(previous, next);
 }
 
 /** {@link keepUnchanged} for bytes from outside the tree, nodes and ids down a changed child too: a
  *  keystroke's leaf can show text its re-read moved, which a kept id would hide. */
 export function keepUnchangedDeep(previous: CstNode, next: CstNode): void {
-	const changed = keepChildren(previous, next, true);
-	if (changed !== null) keepUnchangedDeep(previous.children![changed], next.children![changed]);
+	const run = keepChildren(previous, next);
+	if (run)
+		keepRunDeep(previous.children!.slice(run.at, run.was), next.children!.slice(run.at, run.now));
 }
 
-/** {@link keepUnchangedDeep} for a run of top-level blocks read back as `now`. */
+/** {@link keepUnchangedDeep} for a run of blocks read back as `now`. */
 export function keepRunDeep(was: readonly CstNode[], now: CstNode[]): void {
 	if (was.length === 0 || now.length === 0) return;
 	keepUnchangedDeep(was[0], now[0]);
-	if (was.length === now.length) for (let i = 1; i < now.length; i++) keepIdsBelow(was[i], now[i]);
+	for (let i = 1; i < now.length; i++)
+		if (keepsId(was.length, now.length, i)) keepIdsBelow(was[i], now[i]);
 }
 
-/** Whose id the `i`th block a changed run is read back as keeps: the first keeps its own (the edit
- *  was in it), and with `wholeRun` so does each block of a run read back block for block. */
-export function keptFrom(
-	changed: number,
-	made: number,
-	i: number,
-	wholeRun: boolean
-): number | undefined {
-	return (wholeRun && made === changed) || (i === 0 && changed > 0) ? i : undefined;
+/** Whether the `i`th block a changed run is read back as keeps the id of the block in its place:
+ *  the first does (the edit was in it), and so does each block of a run read back block for block. */
+export function keepsId(changed: number, made: number, i: number): boolean {
+	return made === changed || (i === 0 && changed > 0);
 }
 
-/** Where `next`'s first changed child is, when both sides still hold one there. */
-function keepChildren(previous: CstNode, next: CstNode, wholeRun: boolean): number | null {
+/** Where the changed run starts, and where it ends on each side, when both sides still hold one. */
+function keepChildren(
+	previous: CstNode,
+	next: CstNode
+): { at: number; was: number; now: number } | null {
 	if (previous.kind !== next.kind || !previous.children || !next.children) return null;
 	const [was, now] = [previous.children, next.children];
 	const { head, tail } = unchangedEnds(was, now);
-	next.childIds = idsAcross(previous.childIds, was.length, now.length, head, tail, wholeRun);
+	next.childIds = idsAcross(previous.childIds, was.length, now.length, head, tail);
 	for (let i = 0; i < head; i++) now[i] = was[i];
 	for (let i = 1; i <= tail; i++) now[now.length - i] = was[was.length - i];
-	const [changed, made] = [was.length - head - tail, now.length - head - tail];
-	if (changed === 0 || made === 0) return null;
-	if (wholeRun && made === changed) {
-		for (let i = 1; i < made; i++) keepIdsBelow(was[head + i], now[head + i]);
-	}
-	return head;
+	if (head === was.length - tail || head === now.length - tail) return null;
+	return { at: head, was: was.length - tail, now: now.length - tail };
 }
 
 /** The ids alone, down a subtree a re-read of outside bytes made. */
@@ -72,33 +68,29 @@ function keepIdsBelow(previous: NodeView, next: CstNode): void {
 	if (previous.kind !== next.kind || !previous.children || !next.children) return;
 	const [was, now] = [previous.children, next.children];
 	const { head, tail } = unchangedEnds(was, now);
-	next.childIds = idsAcross(previous.childIds, was.length, now.length, head, tail, true);
+	next.childIds = idsAcross(previous.childIds, was.length, now.length, head, tail);
 	if (!next.childIds) return;
 	for (let i = 0; i < head; i++) keepIdsBelow(was[i], now[i]);
 	for (let i = 1; i <= tail; i++) keepIdsBelow(was[was.length - i], now[now.length - i]);
 	const [changed, made] = [was.length - head - tail, now.length - head - tail];
-	for (let i = 0; i < made; i++) {
-		const from = keptFrom(changed, made, i, true);
-		if (from !== undefined) keepIdsBelow(was[head + from], now[head + i]);
-	}
+	for (let i = 0; i < made; i++)
+		if (keepsId(changed, made, i)) keepIdsBelow(was[head + i], now[head + i]);
 }
 
-/** The ids after a re-read: an unchanged run at either end keeps its ids, the changed run keeps
- *  what {@link keptFrom} gives it, and every other block the re-read made is new. */
+/** The ids after a re-read: an unchanged run at either end keeps its ids, so does each block of
+ *  the changed run {@link keepsId} names, and every other block the re-read made is new. */
 function idsAcross(
 	ids: readonly string[] | undefined,
 	before: number,
 	after: number,
 	head: number,
-	tail: number,
-	wholeRun: boolean
+	tail: number
 ): string[] | undefined {
 	if (!ids || ids.length !== before) return undefined;
 	const [changed, made] = [before - head - tail, after - head - tail];
-	const created = Array.from({ length: made }, (_, i) => {
-		const from = keptFrom(changed, made, i, wholeRun);
-		return from === undefined ? generateBlockId() : ids[head + from];
-	});
+	const created = Array.from({ length: made }, (_, i) =>
+		keepsId(changed, made, i) ? ids[head + i] : generateBlockId()
+	);
 	return [...ids.slice(0, head), ...created, ...ids.slice(before - tail)];
 }
 
