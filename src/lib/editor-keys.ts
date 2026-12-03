@@ -35,7 +35,7 @@ import type { CaretMemory } from './caret/caret-memory';
 import type { CaretWriter } from './browser/caret-writer';
 import type { HeldRangeInput } from './selection/native-bridge';
 import type { CompositionTracker } from './browser/composition';
-import type { DrawnCaret } from './caret/drawn-caret.svelte';
+import type { EditorDrawnCaret } from './caret/drawn-caret.svelte';
 import type { AutoPairRecord } from './components/blocks/text/auto-pair-record';
 import type { ScrollOwner } from './windowing/scroll-owner';
 import type { HeightOracle } from './windowing/height-estimator';
@@ -124,7 +124,7 @@ export interface EditorServices {
 	 *  chrome, the selection handles and a table's cell menu button. */
 	finger: () => boolean;
 	/** The caret the editor draws; each editable surface registers itself with it. */
-	drawnCaret: DrawnCaret;
+	drawnCaret: EditorDrawnCaret;
 	/** The composition in progress, whichever element hosts it; the one composing flag. */
 	composition: CompositionTracker;
 	/** The empty delimiter pair the auto-pair last wrote, the only pair it steps over, collapses

@@ -20,7 +20,7 @@
 	} from '../../../browser/input';
 	import { CONTENT_EMPTY_ATTR, holdsOnlyMarkerChrome } from '../../../browser/painted';
 	import type { RawRange } from '../../../browser/offsets';
-	import { createSurfaceBackend } from '../editable/surface-backend';
+	import { anchoredEnds, createSurfaceBackend } from '../editable/surface-backend';
 	import { handleSharedKeydown } from '../../../selection/shared-keydown';
 	import { createEditableSurface, consumePendingRestore } from '../editable/editable-surface';
 	import { wireSurfaceContexts, useParkFocusOnUnmount } from '../editable/surface-wiring.svelte';
@@ -85,7 +85,7 @@
 	const fenceLinesShown = $derived(paintsFocusedMarkers(presentationMode));
 	let el: HTMLDivElement | undefined = $state();
 	let pendingCursorOffset = $state<number | null>(null);
-	let pendingSelection = $state<{ start: number; end: number } | null>(null);
+	let pendingSelection = $state<{ anchor: number; focus: number } | null>(null);
 	let lastRenderedRaw = '';
 
 	const backend = createSurfaceBackend({ getEl: () => el ?? null, caretWriter });
@@ -164,11 +164,15 @@
 		});
 	}
 
-	/** Selects `range` after its write, moved by however far the fence rule moved its start. */
-	function selectAfter(written: ContentWrite, range: RawRange): void {
+	/** Selects `range` after its write, moved by however far the fence rule moved its start, running
+	 *  the way the selection `before` it ran. */
+	function selectAfter(written: ContentWrite, range: RawRange, before: RawRange): void {
 		if (!written.admitted || !written.keepsCaret) return;
-		const shift = written.caret - range.start;
-		pendingSelection = { start: written.caret, end: range.end + shift };
+		const start = written.caret;
+		const end = range.end + written.caret - range.start;
+		const ran = anchoredEnds(before, backend.getFocusOffset());
+		pendingSelection =
+			ran.anchor === before.start ? { anchor: start, focus: end } : { anchor: end, focus: start };
 	}
 
 	/** An edit made on the way out of the block: the caret goes to the next block, not back here. */
@@ -212,7 +216,7 @@
 		// the caret to the split-off sibling. The pending fields clear either way.
 		if (pendingSelection !== null) {
 			consumePendingRestore(el, pendingSelection, (range) =>
-				caretWriter.selectRawRange(el!, range.start, range.end)
+				caretWriter.selectRawRange(el!, range.anchor, range.focus)
 			);
 			pendingSelection = null;
 			pendingCursorOffset = null;
@@ -428,7 +432,7 @@
 			// Both endpoints sit inside the body, so whatever is inserted ahead of the
 			// wrap's start moves its end by the same amount.
 			const written = writeCode(result.newText, result.selection.start, 'auto-pair');
-			selectAfter(written, result.selection);
+			selectAfter(written, result.selection, rawSelection ?? result.selection);
 		} else {
 			void writeCode(result.newText, result.caretOffset, 'auto-pair');
 		}
@@ -732,12 +736,14 @@
 	// `el` is checked only because `currentRange()` reads the DOM selection through it.
 	function shiftSelection(direction: 'indent' | 'dedent'): void {
 		if (!el) return;
-		const result = shiftCodeLines(node, currentRange(), direction);
+		const before = currentRange();
+		const result = shiftCodeLines(node, before, direction);
 		if (!result) return;
 		const written = writeCode(result.text, result.selection.start, 'indent');
 		// Both endpoints sit inside the body, so an escalation inserting at the opener
 		// run moves them by the same delta.
-		if (result.selection.start !== result.selection.end) selectAfter(written, result.selection);
+		if (result.selection.start !== result.selection.end)
+			selectAfter(written, result.selection, before);
 	}
 
 	// ── Pointer + clipboard ─────────────────────────────────────────────
