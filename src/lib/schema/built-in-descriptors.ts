@@ -326,6 +326,7 @@ function registerBuiltIns(): void {
 		mergeRole: 'not-mergeable',
 		editable: true,
 		supportsInline: false,
+		singleLine: true,
 		keymap: TEXT_EDITABLE_KEYMAP,
 		samples: ['[id]: /url "title"\n']
 	});

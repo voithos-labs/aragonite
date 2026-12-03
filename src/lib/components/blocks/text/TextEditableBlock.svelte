@@ -24,7 +24,7 @@
 		headingWrite,
 		type TextEditResult
 	} from '../../../tree-operations/heading-level';
-	import { holdsHardBreak, tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
+	import { tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
 	import { isReservedChromeChild } from '../../../schema/reserved-chrome';
 	import { blockNodeAt } from '../../../tree-operations/node-primitives';
 	import { readAsOpened } from '../../../schema/opened-reading';
@@ -480,8 +480,12 @@
 		const owner = blockNodeAt(getDoc(), myPath.slice(0, -1));
 		if (owner && isReservedChromeChild(owner, index)) return;
 		const content = getContentRange(node);
-		// Text that can't hold a hard break gets the line Enter makes instead of a stray backslash.
-		if (!holdsHardBreak(node.kind) || offset < content.start || offset > content.end) {
+		// One line of text gets the line Enter makes instead of a stray backslash.
+		if (
+			tryGetBlockKindDescriptor(node.kind)?.singleLine ||
+			offset < content.start ||
+			offset > content.end
+		) {
 			blockEdit.splitBlock(index, offset, run);
 			return;
 		}

@@ -117,19 +117,10 @@ const ACTS_AS_ENTER: Row[] = [
 		path: [0],
 		at: 9
 	},
-	{ name: 'inside indented code', kind: 'indentedCode', source: '    code\n', path: [0], at: 6 },
-	{ name: 'at indented code’s end', kind: 'indentedCode', source: '    code\n', path: [0], at: 8 },
 	{
 		name: 'inside a link definition',
 		kind: 'linkReferenceDefinition',
 		source: '[id]: /url\n',
-		path: [0],
-		at: 8
-	},
-	{
-		name: 'inside an HTML block',
-		kind: 'htmlBlock',
-		source: '<div>\nhtml\n</div>\n',
 		path: [0],
 		at: 8
 	},
@@ -143,8 +134,25 @@ const ACTS_AS_ENTER: Row[] = [
 	}
 ];
 
-/** Text that holds a hard break, and the kinds with a line break of their own: none of them moves. */
+/** Text that holds a hard break, the kinds with a line break of their own, and raw text whose
+ *  Enter would break the block apart, so it keeps the backslash: none of them moves. */
 const KEEPS_ITS_BREAK: (Row & { written: string })[] = [
+	{
+		name: 'indented code',
+		kind: 'indentedCode',
+		source: '    code\n',
+		path: [0],
+		at: 6,
+		written: '    co\\\nde\n'
+	},
+	{
+		name: 'an HTML block',
+		kind: 'htmlBlock',
+		source: '<div>\nhtml\n</div>\n',
+		path: [0],
+		at: 8,
+		written: '<div>\nht\\\nml\n</div>\n'
+	},
 	{
 		name: 'a paragraph',
 		kind: 'paragraph',
