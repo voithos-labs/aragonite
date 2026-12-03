@@ -12,7 +12,7 @@ With the find bar open, the editor matches again only the blocks an edit changed
 
 Each row checks the tally and the marks against what the bar finds once closed and opened again, which searches the whole document afresh.
 
-- Enter in a block, a paste of several blocks, a cut across blocks and a block moved down, each then undone and redone: the bar matches as a fresh search does
+- Enter in a block, Backspace joining two blocks, a paste of several blocks, a cut across blocks and a block moved down, each then undone and redone: the bar matches as a fresh search does
   - Miss-analysis: the rows above edit with undo but never redo, a cut or a many-block paste, the shapes whose changed-block lists differ most.
 - Typing in a table cell, Enter and typing in a quote inside a list, and typing in a document with CRLF line ends: the bar matches as a fresh search does
 - Case folds that change length or read context (`İ`, `ß`, a Greek final sigma), typed into a block and then searched for: the bar matches as a fresh search does
@@ -20,6 +20,6 @@ Each row checks the tally and the marks against what the bar finds once closed a
 
 ## Error cases
 
-- Replace pressed three times at once on three matches in one block, with a longer word: each match is rewritten once
+- Replace pressed three times in one task on three matches in one block, with a longer word: each match is rewritten once, at its offsets after the write before it
   - Miss-analysis: Replace was only ever pressed after the last one settled, so a stale offset read straight after a write could not show.
 - Replace All straight after typing a new match: the new match is rewritten too

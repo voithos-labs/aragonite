@@ -113,6 +113,16 @@ const ROWS: Row[] = [
 			})
 	},
 	{
+		name: 'Backspace joining two blocks, undone and redone',
+		doc: DOC,
+		query: 'cat',
+		gesture: (e) =>
+			throughUndo(e, async () => {
+				await e.focusBlockStart(2);
+				await e.page.keyboard.press('Backspace');
+			})
+	},
+	{
 		name: 'a paste of several blocks, undone and redone',
 		doc: DOC,
 		query: 'cat',
@@ -232,7 +242,7 @@ for (const row of ROWS) {
 	});
 }
 
-test('Replace pressed three times at once rewrites each match once', async ({ page }) => {
+test('Replace pressed three times in one task rewrites each match once', async ({ page }) => {
 	const editor = new EditorPage(page);
 	await editor.goto();
 	await editor.loadContent('cat cat cat\n\ncat\n');
@@ -241,7 +251,11 @@ test('Replace pressed three times at once rewrites each match once', async ({ pa
 	await replaceInput(page).fill('lion');
 	const replace = page.getByRole('button', { name: 'Replace', exact: true });
 	await expect(count(page)).toHaveText(/1\s+of\s+4/);
-	await Promise.all([replace.click(), replace.click(), replace.click()]);
+	await expect(replace).toBeEnabled();
+	// Three clicks in one task, so each Replace reads its match before the last one's flush ends.
+	await replace.evaluate((button: HTMLElement) => {
+		for (let i = 0; i < 3; i++) button.click();
+	});
 	await editor.bridge.waitForSourceContains('lion lion lion');
 	expect(await editor.bridge.getSource()).toBe('lion lion lion\n\ncat\n');
 });
