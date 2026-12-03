@@ -58,6 +58,7 @@ export function createLayoutState(): LayoutState {
 			estimate: oracle.estimate,
 			measured: oracle.measured,
 			recordMeasured: oracle.recordMeasured,
+			forgetMeasured: oracle.forgetMeasured,
 			measuredIds: oracle.measuredIds
 		},
 		typeScale: () => typeScale,

@@ -136,15 +136,19 @@ interface BuiltTable extends HeightTable {
 	widthVersion: number;
 	/** False when the list had no element yet, so every estimate used the scroll container's width. */
 	atListWidth: boolean;
+	/** The child each height was taken for, index-aligned with `ids`. */
+	nodes: readonly NodeView[];
 }
 
-/** The heights a table holds, keyed by id, for the next build to keep. */
-function heightsById(table: HeightTable): Map<string, number> {
-	const carried = new Map<string, number>();
+/** Where each id sits in a table, for the next build to keep its height. */
+function indexById(table: HeightTable): Map<string, number> {
+	const at = new Map<string, number>();
 	const known = Math.min(table.ids.length, table.model.size);
-	for (let i = 0; i < known; i++) carried.set(table.ids[i], table.model.heightOf(i));
-	return carried;
+	for (let i = 0; i < known; i++) at.set(table.ids[i], i);
+	return at;
 }
+
+const rewritten = (was: NodeView, now: NodeView) => was !== now && was.raw !== now.raw;
 
 export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 	// One batched pass per list, not an effect per child, which would interleave each layout read
@@ -152,9 +156,9 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 	const registry = new Map<string, RegisteredChild>();
 	const pending = new Set<string>();
 
-	/** A block that survives a rebuild keeps its measured height (`carried`), or the user scrolls by
-	 *  the estimate error (VR-15). Null once a width or font-size change has made them wrong. */
-	function buildTable(carried: Map<string, number> | null, widthVersion: number): BuiltTable {
+	/** A block that survives a rebuild keeps its height from `previous`, or the user scrolls by the
+	 *  estimate error (VR-15). Null once a width or font-size change has made them wrong. */
+	function buildTable(previous: BuiltTable | null, widthVersion: number): BuiltTable {
 		const listEl = deps.getListEl();
 		const width = estimateWidth(listEl, deps.getPort()?.contentWidth() ?? 0);
 		recordHeightTableBuild(deps.getParentPath(), width);
@@ -163,12 +167,24 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		const ids = deps.getChildIds().slice();
 		const count = children.length;
 		const heights = new Array<number>(count);
+		const nodes = new Array<NodeView>(count);
+		const kept = previous && indexById(previous);
 		for (let i = 0; i < count; i++) {
 			const id = ids[i];
-			heights[i] =
-				deps.oracle.measured(id) ?? carried?.get(id) ?? deps.oracle.estimate(children[i], width);
+			const node = (nodes[i] = children[i]);
+			const at = kept?.get(id);
+			// An unmounted block whose bytes changed under its id has outgrown its old height; a
+			// mounted one is measured again.
+			if (at !== undefined && rewritten(previous!.nodes[at], node) && !registry.has(id)) {
+				deps.oracle.forgetMeasured(id);
+				heights[i] = deps.oracle.estimate(node, width);
+			} else {
+				const carried = at === undefined ? undefined : previous!.model.heightOf(at);
+				heights[i] = deps.oracle.measured(id) ?? carried ?? deps.oracle.estimate(node, width);
+			}
 		}
-		return { model: new HeightModel(heights), ids, widthVersion, atListWidth: listEl !== null };
+		const atListWidth = listEl !== null;
+		return { model: new HeightModel(heights), ids, widthVersion, atListWidth, nodes };
 	}
 
 	// A derived, so new children window from their own table (VR-14); it tracks ids, not estimates,
@@ -185,7 +201,7 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 			if (previous !== null) deps.scroll.beginRound();
 			const keepsHeights =
 				previous !== null && previous.widthVersion === widthVersion && previous.atListWidth;
-			latestTable = buildTable(keepsHeights ? heightsById(previous) : null, widthVersion);
+			latestTable = buildTable(keepsHeights ? previous : null, widthVersion);
 			return latestTable;
 		});
 	});

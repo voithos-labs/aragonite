@@ -15,6 +15,7 @@ function recordingOracle(measured: Record<string, number>): HeightOracle & { rec
 		recorded,
 		estimate: () => ESTIMATE,
 		measured: (id) => measured[id],
+		forgetMeasured: () => {},
 		recordMeasured: (_id, h) => void recorded.push(h)
 	};
 }

@@ -26,6 +26,7 @@ function seededOracle(): MeasuredHeightOracle {
 		recordMeasured: (id, height) => {
 			measured.set(id, height);
 		},
+		forgetMeasured: (id) => void measured.delete(id),
 		dropMeasured: () => measured.clear(),
 		measuredIds: () => [...measured.keys()]
 	};

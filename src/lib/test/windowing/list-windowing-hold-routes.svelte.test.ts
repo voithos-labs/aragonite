@@ -37,6 +37,7 @@ function liveOracle(): MeasuredHeightOracle & { measuredHeights: Map<string, num
 		measuredHeights,
 		estimate: () => HEIGHT,
 		measured: (id) => measuredHeights.get(id),
+		forgetMeasured: (id) => void measuredHeights.delete(id),
 		recordMeasured: (id, h) => void measuredHeights.set(id, h),
 		dropMeasured: () => measuredHeights.clear(),
 		measuredIds: () => [...measuredHeights.keys()]
