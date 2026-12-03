@@ -28,7 +28,7 @@ import type { SelectionState } from './selection/selection-state.svelte';
 import type { CaretLanding } from './selection/caret-landing';
 import type { RangeCoverage } from './selection/range-coverage';
 import type { DocumentBytes, RangePaint } from './selection/range-bytes';
-import type { SearchState } from './search/search-state.svelte';
+import type { EditorSearchState } from './search/search-state.svelte';
 import type { DecorationEngine } from './decorations/decoration-state.svelte';
 import type { DocumentRead } from './editor-actions/commit/document-read';
 import type { CaretMemory } from './caret/caret-memory';
@@ -110,7 +110,7 @@ export interface EditorServices {
 	rangeCoverage: () => RangeCoverage | null;
 	/** How the live range paints, from the bytes a copy of it takes; null with no range. */
 	rangePaint: () => RangePaint | null;
-	search: SearchState;
+	search: EditorSearchState;
 	/** How the caret arrived: the sticky column, the side of a hidden marker run and the
 	 *  pending marks, kept and dropped as one. */
 	caretMemory: CaretMemory;

@@ -1029,6 +1029,7 @@
 	const searchState = createSearchState({
 		getDoc,
 		getDocumentGeneration: documentSwap.generation,
+		follow: starts.follow,
 		replace: searchReplace,
 		// The public scroll call holds the match in place, so a late image decode cannot move it.
 		reveal: (m) => rects.scrollTo(m.path, { at: m }),

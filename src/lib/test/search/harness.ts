@@ -6,6 +6,7 @@
 
 import { createDecorationEngine } from '../../decorations/decoration-state.svelte';
 import { createSearchState } from '../../search/search-state.svelte';
+import type { RunFollower } from '../../search/match-index';
 import type { RegexExecutor } from '../../search/regex-executor';
 import type { Match } from '../../search/document-scan';
 import type { Document } from '../../core/nodes';
@@ -30,9 +31,14 @@ export interface SearchHarnessOptions {
 export function makeSearchHarness(source: string, opts: SearchHarnessOptions = {}) {
 	const doc = parse(source);
 	const getDoc = opts.getDoc ?? (() => doc);
+	const followers = new Set<RunFollower>();
 	const state = createSearchState({
 		getDoc,
 		getDocumentGeneration: opts.getDocumentGeneration ?? (() => 0),
+		follow(follower) {
+			followers.add(follower);
+			return () => void followers.delete(follower);
+		},
 		replace: opts.replace ?? stubReplace,
 		reveal: async () => null,
 		...(opts.regexExecutor ? { regexExecutor: opts.regexExecutor } : {}),
@@ -43,5 +49,14 @@ export function makeSearchHarness(source: string, opts: SearchHarnessOptions = {
 		getDoc,
 		blockSources: () => (state.highlights ? [state.highlights] : [])
 	});
-	return { doc, engine, state };
+	/** A change made to the tree by hand, told as a write that can't say which blocks it changed. */
+	const wrote = () => {
+		for (const follower of followers) follower.heard({ runs: null });
+	};
+	/** `wrote`, then announced as the editor announces any change once its flush is done. */
+	const edited = () => {
+		wrote();
+		state.documentChanged();
+	};
+	return { doc, engine, state, wrote, edited };
 }

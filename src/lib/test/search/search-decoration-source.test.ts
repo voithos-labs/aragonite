@@ -45,40 +45,41 @@ describe('search highlights', () => {
 	});
 
 	it('a document change forces a rescan: memo miss', () => {
-		const { state, scanCount } = makeHarness('cat cat\n');
+		const { state, scanCount, edited } = makeHarness('cat cat\n');
 		state.open();
 		state.setQuery('cat');
 		const scans = scanCount();
-		state.documentChanged(); // what the editor calls once an edit's flush is done
+		edited(); // what the editor calls once an edit's flush is done
 		expect(scanCount()).toBe(scans + 1);
 	});
 
 	it('a document change while the bar is closed scans nothing', () => {
-		const { state, scanCount } = makeHarness('cat cat\n');
+		const { scanCount, edited } = makeHarness('cat cat\n');
 		const scans = scanCount();
-		state.documentChanged();
+		edited();
 		expect(scanCount()).toBe(scans);
 	});
 
 	it('in-place typing (children identity unchanged) reaches the next scan', () => {
 		// Routine typing mutates the leaf in place and `doc.children` never changes identity, so a
 		// memo keyed on identity would serve stale matches here.
-		const { doc, engine, state } = makeHarness('cat\n');
+		const { doc, engine, state, edited } = makeHarness('cat\n');
 		state.open();
 		state.setQuery('cat');
 		expect(state.matches).toHaveLength(1);
 		doc.children[0].raw = 'cat cat\n';
-		state.documentChanged();
+		edited();
 		expect(state.matches).toHaveLength(2);
 		expect(paintAt(engine, [0]).marks).toHaveLength(2);
 	});
 
-	// Replace mutates the document before the deferred edit notification changes the memo key, so
-	// it rescans itself or the bar serves the matches from before it.
+	// Replace writes before the deferred edit notification, so it brings the matches up to its write
+	// itself or the bar serves the matches from before it.
 	it('replaceCurrent refreshes matches synchronously on the bar-open path', async () => {
-		const { doc, state } = makeHarness('cat cat\n', {
+		const { doc, state, wrote } = makeHarness('cat cat\n', {
 			replaceOne: async (_m, text) => {
 				doc.children[0].raw = doc.children[0].raw.replace('cat', text);
+				wrote();
 				return 1;
 			},
 			replaceAll: async () => 0
@@ -92,10 +93,11 @@ describe('search highlights', () => {
 	});
 
 	it('replaceAll refreshes matches synchronously on the bar-open path', async () => {
-		const { doc, state } = makeHarness('cat cat\n', {
+		const { doc, state, wrote } = makeHarness('cat cat\n', {
 			replaceOne: async () => 0,
 			replaceAll: async (_ms, text) => {
 				doc.children[0].raw = doc.children[0].raw.replaceAll('cat', text);
+				wrote();
 				return 2;
 			}
 		});
@@ -108,13 +110,13 @@ describe('search highlights', () => {
 	});
 
 	it('a rescan keeps the marks of a block whose matches came out the same', () => {
-		const { doc, engine, state } = makeHarness('cat\n\ncat\n');
+		const { doc, engine, state, edited } = makeHarness('cat\n\ncat\n');
 		state.open();
 		state.setQuery('cat');
 		const second = () => engine.paintOf(doc.children[1], [1]).marks;
 		const before = second();
 		doc.children[0].raw = 'cat cat\n';
-		state.documentChanged();
+		edited();
 		expect(state.matches).toHaveLength(3);
 		expect(second()).toBe(before);
 	});

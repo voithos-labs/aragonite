@@ -53,7 +53,7 @@
 	// can't keep focus, so focus moves to the field in the same row.
 	let barEl = $state<HTMLElement>();
 	$effect(() => {
-		if (search.matches.length || !barEl) return;
+		if (search.count || !barEl) return;
 		const focused = barEl.ownerDocument.activeElement;
 		if (focused instanceof HTMLButtonElement && focused.disabled && barEl.contains(focused)) {
 			fieldInRow(focused)?.focus();
@@ -127,8 +127,8 @@
 					<!-- Nothing to count yet. -->
 				{:else if search.isScanning}
 					Searching…
-				{:else if search.matches.length}
-					{search.activeIndex + 1} of {search.matches.length}
+				{:else if search.count}
+					{search.activeIndex + 1} of {search.count}
 				{:else if search.replacedCount != null}
 					{search.replacedCount} replaced
 				{:else}
@@ -154,7 +154,7 @@
 					class="search-icon-btn"
 					title={SEARCH_PREVIOUS_TITLE}
 					aria-label={SEARCH_PREVIOUS_LABEL}
-					disabled={!search.matches.length}
+					disabled={!search.count}
 					onclick={() => search.prev()}><MenuIcon name="arrow-up" size={15} /></button
 				>
 				<button
@@ -162,7 +162,7 @@
 					class="search-icon-btn"
 					title={SEARCH_NEXT_TITLE}
 					aria-label={SEARCH_NEXT_LABEL}
-					disabled={!search.matches.length}
+					disabled={!search.count}
 					onclick={() => search.next()}><MenuIcon name="arrow-down" size={15} /></button
 				>
 				<button
@@ -197,13 +197,13 @@
 					<button
 						type="button"
 						class="search-btn"
-						disabled={!search.matches.length}
+						disabled={!search.count}
 						onclick={() => search.replaceCurrent()}>Replace</button
 					>
 					<button
 						type="button"
 						class="search-btn"
-						disabled={!search.matches.length}
+						disabled={!search.count}
 						onclick={() => search.replaceAll()}>All</button
 					>
 				</span>
