@@ -69,6 +69,21 @@ export function resolveNudgeUnit(doc: Document, path: number[], dir: -1 | 1): Nu
 	return null;
 }
 
+/** Where `item` stands in its whole Markdown list, every run counted: its place from 1, of how many. */
+export function placeInList(doc: Document, item: ItemAt): { at: number; of: number } {
+	const siblings = childrenAt(doc, item.listPath.slice(0, -1));
+	const run = item.listPath[item.listPath.length - 1];
+	const { first, last } = runGroup(siblings, run) ?? { first: run, last: run };
+	let at = item.index + 1;
+	let of = 0;
+	for (let j = first; j >= 0 && j <= last; j = nextRun(siblings, j)) {
+		const items = siblings[j].children?.length ?? 0;
+		if (j < run) at += items;
+		of += items;
+	}
+	return { at, of };
+}
+
 /* ---- Internal ---- */
 
 function childrenAt(doc: Document, parentPath: number[]): readonly NodeView[] {

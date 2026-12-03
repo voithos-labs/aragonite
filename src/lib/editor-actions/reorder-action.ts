@@ -9,6 +9,7 @@ import { movedBlockToPosition } from '../a11y-strings';
 import { reorderChildrenWithTrivia } from '../tree-operations/reorder';
 import type { FixedUpEdit } from '../tree-operations/fix-up/apply';
 import {
+	placeInList,
 	resolveNudgeUnit,
 	resolveReorderUnit,
 	type NudgeMove,
@@ -37,6 +38,10 @@ interface CaretRide {
 
 type Snapshot = { path: readonly number[]; offset: number };
 
+/** How far a loose list's runs shift as the block beside them hops to their other side. */
+const groupShift = (move: Extract<NudgeMove, { kind: 'reorder' }>) =>
+	move.to > move.unit.index ? -1 : 1;
+
 export function createReorderAction(
 	deps: EditorActionsDeps,
 	controller: UndoController
@@ -45,11 +50,13 @@ export function createReorderAction(
 		return readCurrentSelection(deps.selectionState, deps.blockRefs)?.focus.offset ?? 0;
 	}
 
+	/** `shown` is the index the announcement names once the moved block stands at `movedTo`. */
 	function commitReorder(
 		unit: ReorderUnit,
 		to: number,
 		snapshot: Snapshot,
-		ride: CaretRide | null
+		ride: CaretRide | null,
+		shown: (movedTo: number) => number
 	): Promise<boolean> {
 		let landedAt = to;
 		let settled = (): FixedUpEdit | null => null;
@@ -88,7 +95,7 @@ export function createReorderAction(
 					return moved.change;
 				},
 				landing: landing([]),
-				announce: () => movedBlockToPosition(movedTo() + 1, deps.doc.children.length)
+				announce: () => movedBlockToPosition(shown(movedTo()) + 1, deps.doc.children.length)
 			});
 		}
 
@@ -129,7 +136,7 @@ export function createReorderAction(
 			// one resolved above still holds the pre-move children.
 			announce: () =>
 				movedBlockToPosition(
-					movedTo() + 1,
+					shown(movedTo()) + 1,
 					blockNodeAt(deps.doc, unit.parentPath)?.children?.length ?? 0
 				)
 		});
@@ -160,7 +167,7 @@ export function createReorderAction(
 		// A drag carries no live caret, so undo restores to the moved unit's pre-move path.
 		const { unit } = target;
 		const snapshot = { path: [...unit.parentPath, unit.index], offset: caretOffset() };
-		return commitReorder(unit, target.to, snapshot, null);
+		return commitReorder(unit, target.to, snapshot, null, (at) => at);
 	}
 
 	/** The caret keeps its place in its own text as its block moves, alone, with what holds it or
@@ -176,7 +183,7 @@ export function createReorderAction(
 		const tail = caret.path.slice(at + 1);
 		const mine = caret.path[at];
 		if (group && mine >= group.first && mine <= group.last) {
-			const shifted = mine + (move.to > unit.index ? -1 : 1);
+			const shifted = mine + groupShift(move);
 			return { path: () => [...unit.parentPath, shifted, ...tail], offset: caret.offset };
 		}
 		if (mine !== unit.index) return null;
@@ -221,6 +228,10 @@ export function createReorderAction(
 				detail: { from: item.index, to: facing.index },
 				eventPath: docPathFrom(item.listPath)
 			},
+			announce: () => {
+				const { at, of } = placeInList(deps.doc, facing);
+				return movedBlockToPosition(at, of);
+			},
 			landing: () =>
 				rides
 					? {
@@ -243,7 +254,10 @@ export function createReorderAction(
 			// Undo puts the caret back where it was, in the moved block or not.
 			const snapshot = caret ?? { path: fromPath, offset: 0 };
 			if (move.kind === 'swap') return swapAcrossRuns(move, snapshot, caret);
-			return commitReorder(move.unit, move.to, snapshot, rideOf(move, caret));
+			// Runs of a loose list moved together are what was moved, not the block they passed.
+			const { group } = move;
+			const shown = group ? () => group.first + groupShift(move) : (at: number) => at;
+			return commitReorder(move.unit, move.to, snapshot, rideOf(move, caret), shown);
 		}
 	};
 }
