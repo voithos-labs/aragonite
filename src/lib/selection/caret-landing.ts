@@ -361,14 +361,13 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 						caretWriter: deps.caretWriter,
 						landCaret: (point) => {
 							const component = componentAt(deps.root, point.path);
-							if (!component) return false;
-							if (landsRestoredCaret(component)) {
+							if (component && landsRestoredCaret(component)) {
 								component.landRestoredCaret(point.offset);
 								return true;
 							}
 							// A block with no text takes the caret as its own focus, as an arrow arriving there does.
 							const node = blockNodeAt(doc, point.path);
-							if (!node || !isWholeBlockUnit(node) || !component.parkCaret) return false;
+							if (!node || !isWholeBlockUnit(node) || !component?.parkCaret) return false;
 							component.parkCaret(point.offset);
 							return true;
 						}
@@ -380,8 +379,8 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 					// A block drawn in place of its text isn't asked: one opens its source a tick later,
 					// and block math's restore is a known gap.
 					const root = deps.getEditorRoot();
-					if (root && drawnWithoutText(root, [...mountPath])) return null;
-					return checkRestoredCaretFocus(deps.getBlockBoxByPath([...mountPath]));
+					if (root && drawnWithoutText(root, mountPath)) return null;
+					return checkRestoredCaretFocus(deps.getBlockBoxByPath(mountPath));
 				});
 			}
 			await bringIntoView(mountPath, reveal);

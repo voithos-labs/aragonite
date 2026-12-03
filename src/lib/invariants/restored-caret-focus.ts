@@ -8,8 +8,5 @@ import type { InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
 /** `box` is the block the caret was put in, null where it isn't mounted. */
 export function checkRestoredCaretFocus(box: HTMLElement | null): InvariantViolation | null {
 	if (!box || box.contains(box.ownerDocument.activeElement)) return null;
-	return {
-		code: 'restored-caret-without-focus',
-		message: 'a caret put back left focus outside its block, so no key reaches it'
-	};
+	return { code: 'restored-caret-focus', message: 'a caret put back left focus outside its block' };
 }

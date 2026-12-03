@@ -24,7 +24,7 @@ describe('a caret put back keeps focus inside its block (G1.280)', () => {
 			'<div id="box"><div tabindex="-1" id="in"></div></div><button>B</button>';
 		const box = document.getElementById('box')!;
 		document.querySelector('button')!.focus();
-		expect(checkRestoredCaretFocus(box)?.code).toBe('restored-caret-without-focus');
+		expect(checkRestoredCaretFocus(box)?.code).toBe('restored-caret-focus');
 		document.getElementById('in')!.focus();
 		expect(checkRestoredCaretFocus(box)).toBeNull();
 	});
