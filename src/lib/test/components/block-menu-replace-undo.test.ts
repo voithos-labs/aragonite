@@ -13,7 +13,11 @@ import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { makeTopHarness } from '../harness/editor-actions';
 import { settleEditor } from '../harness/settle';
-import { noBlockTypes, noSelectionActions } from '#lib/test/harness/no-selection-actions.js';
+import {
+	noBlockTypes,
+	noMoves,
+	noSelectionActions
+} from '#lib/test/harness/no-selection-actions.js';
 import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 const TYPED = '```\ncodex\n```\n';
@@ -80,7 +84,8 @@ function fenceMenu(source: string) {
 		setMenu: (next) => (menu = next),
 		currentMenu: () => menu,
 		actions: noSelectionActions,
-		blockTypes: noBlockTypes
+		blockTypes: noBlockTypes,
+		move: noMoves
 	});
 	root.addEventListener('contextmenu', menus.onRootContextMenu);
 	const pick = (id: string) => {

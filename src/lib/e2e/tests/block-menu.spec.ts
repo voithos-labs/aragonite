@@ -108,6 +108,29 @@ test.describe('trailing insert row and the block menu', () => {
 		expect(await editor.bridge.getSource()).toBe('first\n\nlast\n');
 	});
 
+	test("Move down on a quote's line moves the whole quote; one undo puts it back", async ({
+		page
+	}) => {
+		await editor.loadContent('> abc\n\npara\n');
+		await page.locator('[contenteditable="true"]', { hasText: 'abc' }).click({ button: 'right' });
+		const menu = page.getByRole('menu', BLOCK_MENU);
+		await expect(menu.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+		await menu.getByRole('menuitem', { name: 'Move down' }).click();
+		await editor.bridge.waitForSourceEquals('para\n\n> abc\n');
+		await editor.undo();
+		await editor.bridge.waitForSourceEquals('> abc\n\npara\n');
+	});
+
+	test('Move down on a code block moves it; one undo puts it back', async ({ page }) => {
+		await editor.loadContent('first\n\n```\ncode\n```\n\nlast\n');
+		await page.locator('[data-block-kind="fencedCode"]').first().click({ button: 'right' });
+		const menu = page.getByRole('menu', BLOCK_MENU);
+		await menu.getByRole('menuitem', { name: 'Move down' }).click();
+		await editor.bridge.waitForSourceEquals('first\n\nlast\n\n```\ncode\n```\n');
+		await editor.undo();
+		await editor.bridge.waitForSourceEquals('first\n\n```\ncode\n```\n\nlast\n');
+	});
+
 	test('Remove on a code block flush between a paragraph and a table keeps the table', async ({
 		page
 	}) => {

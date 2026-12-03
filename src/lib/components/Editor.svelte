@@ -152,6 +152,7 @@
 		type CommandErrorSink
 	} from '../schema/block-commands';
 	import type { AnyCommandId } from '../schema/command-id';
+	import { resolveNudgeUnit } from '../tree-operations/reorder-unit';
 	import type { PluginsProp } from '../schema/plugin-unit';
 	import { createEditorActivation } from '../schema/plugin-activation';
 	import { createEditorContributions, type PlacingBlocks } from '../schema/editor-contributions';
@@ -1313,7 +1314,17 @@
 		setMenu: swapMenu,
 		currentMenu: () => blockMenu,
 		actions: selectionActions,
-		blockTypes: contributions
+		blockTypes: contributions,
+		move: {
+			can: (path, dir) => resolveNudgeUnit(getDoc(), [...path], dir) !== null,
+			run: (path, dir) =>
+				void runCommandById(
+					dir < 0 ? 'block.moveUp' : 'block.moveDown',
+					undefined,
+					focusedSurface.targetAt([...path]),
+					commands
+				)
+		}
 	});
 
 	// Announced for plugins that paint their own colors and cannot see a theme change in CSS.

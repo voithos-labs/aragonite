@@ -6,7 +6,7 @@ equation. It shows no control of its own, since the row itself is the control, a
 that starts on it is the editor's own drag-select, like one from any other margin. A right-click
 on a paragraph opens the clipboard rows with an "Insert block" flyout (`context-menu-insert.md`);
 a right-click on a non-prose block opens that block's actions (its kind's registered rows, then
-copy, replace with clipboard, remove). Every menu is driven by pointer or keyboard without taking
+copy, replace with clipboard, move up and down, remove). Every menu is driven by pointer or keyboard without taking
 focus, and announces itself on the `menuChange` channel so a host's own UI over the selection can
 step aside.
 
@@ -25,6 +25,11 @@ step aside.
     menu is tested
 - a right-click on a code block opens `Block actions`; its Remove row deletes the block and the
   neighbours close up
+- every right-click menu but a selection's has Move up and Move down (before Remove on a block's own
+  actions, after the clipboard rows on prose); each runs Alt+Arrow's move at the right-clicked
+  block, and is greyed where nothing would move. Move down on a quote's line moves the whole quote,
+  and one undo puts it back
+- Move down on a code block's own actions moves it below the next block; one undo puts it back
 - Remove on a code block flush between a paragraph and a table leaves a blank line between them,
   so the table stays a table (regression #479; miss-analysis: the Remove test had blank lines on
   both sides of the removed block)

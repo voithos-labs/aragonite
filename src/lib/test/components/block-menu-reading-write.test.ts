@@ -14,7 +14,11 @@ import { fixtureReading } from '../harness/fixture-grammar';
 import { makeTopHarness } from '../harness/editor-actions';
 import { settleEditor } from '../harness/settle';
 import { takeDevWarnsOf } from '../support/warn-gate';
-import { noBlockTypes, noSelectionActions } from '#lib/test/harness/no-selection-actions.js';
+import {
+	noBlockTypes,
+	noMoves,
+	noSelectionActions
+} from '#lib/test/harness/no-selection-actions.js';
 
 const SOURCE = '```\ncode\n```\n\nprose here\n';
 
@@ -61,7 +65,8 @@ async function removeFenceAfterSwitchToReading() {
 		setMenu: (next) => (menu = next),
 		currentMenu: () => menu,
 		actions: noSelectionActions,
-		blockTypes: noBlockTypes
+		blockTypes: noBlockTypes,
+		move: noMoves
 	});
 	root.addEventListener('contextmenu', menus.onRootContextMenu);
 	fence.firstElementChild!.dispatchEvent(

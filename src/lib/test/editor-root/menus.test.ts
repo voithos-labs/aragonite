@@ -45,6 +45,8 @@ function harness(
 		rangeAtPress?: boolean;
 		finger?: boolean;
 		blockTypes?: RootMenusDeps['blockTypes'];
+		/** Whether a move from a path in a direction would move anything; default yes. */
+		canMove?: (path: readonly number[], dir: -1 | 1) => boolean;
 	} = {}
 ) {
 	const root = document.createElement('div');
@@ -79,6 +81,7 @@ function harness(
 	placeMenuCaret.mockImplementation(() => (order.push('place'), true));
 	const editLinkAtCaret = vi.fn();
 	const selection = createSelectionState();
+	const move = { can: vi.fn(opts.canMove ?? (() => true)), run: vi.fn() };
 	const menus = createRootMenus({
 		get editorEl() {
 			return root;
@@ -105,7 +108,8 @@ function harness(
 		setMenu: (next) => (menu = next),
 		currentMenu: () => menu,
 		actions: noSelectionActions,
-		blockTypes: opts.blockTypes ?? noBlockTypes
+		blockTypes: opts.blockTypes ?? noBlockTypes,
+		move
 	});
 	root.addEventListener('contextmenu', menus.onRootContextMenu);
 
@@ -138,6 +142,7 @@ function harness(
 		order,
 		editLinkAtCaret,
 		selection,
+		move,
 		menu: () => menu
 	};
 }
@@ -181,6 +186,9 @@ describe('editor-root menus: the right-click', () => {
 			'clip.copy',
 			'clip.paste',
 			'clip.paste-plain',
+			'sep-move',
+			'block.moveUp',
+			'block.moveDown',
 			'sep',
 			'insert'
 		]);
@@ -290,6 +298,42 @@ describe('editor-root menus: the right-click', () => {
 		expect(takeDevWarns().map((w) => w.tag)).toEqual(['invariant:menu-over-selection']);
 	});
 
+	// The move rows run what Alt+Arrow runs at the right-clicked block, wherever the caret is.
+	describe('Move up and Move down', () => {
+		it("sit before Remove on a block's own actions and move that block", () => {
+			const h = harness();
+			h.rightClick(h.fence.firstElementChild!);
+			expect(h.ids().slice(-3)).toEqual(['block.moveUp', 'block.moveDown', 'block.remove']);
+			h.menu()!.pick('block.moveDown');
+			expect(h.move.run).toHaveBeenCalledWith([0], 1);
+		});
+
+		it('follow the clipboard rows on prose and in a nested block, which they move', () => {
+			const h = harness();
+			h.rightClick(h.nested.firstElementChild!);
+			expect(h.ids()).toContain('block.moveUp');
+			h.menu()!.pick('block.moveUp');
+			expect(h.move.run).toHaveBeenCalledWith([1, 0], -1);
+		});
+
+		it('grey out the way nothing would move, and a pick there runs nothing', () => {
+			const h = harness({ canMove: (_, dir) => dir > 0 });
+			h.rightClick(h.prose.firstElementChild!);
+			const up = h.menu()!.items.find((item) => item.id === 'block.moveUp');
+			const down = h.menu()!.items.find((item) => item.id === 'block.moveDown');
+			expect([up?.disabled, down?.disabled]).toEqual([true, false]);
+			h.menu()!.pick('block.moveUp');
+			expect(h.move.run).not.toHaveBeenCalled();
+		});
+
+		it('stay off a menu over a selection, which acts on the selection', () => {
+			const h = harness();
+			selectInside(h.prose.firstElementChild!);
+			h.rightClick(h.prose.firstElementChild!);
+			expect(h.ids()).not.toContain('block.moveUp');
+		});
+	});
+
 	it('a nested block gets the clipboard rows without the insert flyout', () => {
 		const h = harness();
 		h.rightClick(h.nested.firstElementChild!);
@@ -361,6 +405,8 @@ describe("editor-root menus: a plugin block type's rows", () => {
 			'block-type.1',
 			'block.copy',
 			'block.replace',
+			'block.moveUp',
+			'block.moveDown',
 			'block.remove'
 		]);
 		expect(ids.indexOf('block-type.0')).toBeGreaterThan(0);
@@ -368,7 +414,7 @@ describe("editor-root menus: a plugin block type's rows", () => {
 			h
 				.menu()!
 				.items.map((item) => !!item.disabled)
-				.slice(-5, -3)
+				.slice(-7, -5)
 		).toEqual([false, true]);
 		h.menu()!.pick('block-type.1');
 		h.rightClick(h.fence.firstElementChild!);
