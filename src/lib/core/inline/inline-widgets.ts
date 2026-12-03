@@ -102,6 +102,8 @@ export interface InlineWidgetEditingContext {
 	index: number;
 	preSelectOffset: number;
 	editorContentWidth: number;
+	/** The widget as drawn, which a kind measures or reads; null when it isn't mounted. */
+	widgetEl: HTMLElement | null;
 	/** Effective mode at dispatch; a handler declines edits in 'reading'. */
 	presentationMode: PresentationMode;
 	/** Bound by the caller: core cannot reach the editor-actions block API. */

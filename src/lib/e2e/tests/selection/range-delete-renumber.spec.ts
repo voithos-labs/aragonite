@@ -106,4 +106,18 @@ test.describe('a range removal keeps the ordered list’s numbers', () => {
 			});
 		}
 	}
+
+	// A blank line between items makes one list node per run; the runs after the range count on.
+	for (const gesture of GESTURES.filter((g) => g.name === 'Delete' || g.name === 'Cut')) {
+		test(`${gesture.name} over a loose list's middle item numbers the later runs on`, async () => {
+			await editor.loadContent('1. aa\n\n2. bb\n\n3. cc\n');
+			await editor.focusBlockAtPath([0, 0, 0], 2);
+			await extend(editor, ['ArrowDown', edgeKey('lineEnd')]);
+
+			await gesture.run(editor);
+
+			await expect.poll(() => editor.bridge.getSource()).toBe('1. aa\n\n2. cc\n');
+			await expect.poll(() => shownNumbers(editor)).toEqual(['1.', '2.']);
+		});
+	}
 });

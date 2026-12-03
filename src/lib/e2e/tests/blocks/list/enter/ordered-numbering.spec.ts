@@ -131,4 +131,78 @@ test.describe('list Enter: ordered numbering', () => {
 		expect(source).toMatch(/^3\. three$/m);
 		expect(source).toMatch(/^4\. new$/m);
 	});
+
+	// A blank line between items makes one list node per run, and the count runs on through each.
+	for (const { list, at, after } of [
+		{ list: '1. a\n\n2. b\n\n3. c\n', at: [0, 0, 0], after: '1. a\n2. \n\n3. b\n\n4. c\n' },
+		{ list: '1. a\n\n1. b\n\n1. c\n', at: [0, 0, 0], after: '1. a\n1. \n\n1. b\n\n1. c\n' },
+		{ list: '1. a\n\n2. b\n\n3. c\n', at: [1, 0, 0], after: '1. a\n\n2. b\n3. \n\n4. c\n' },
+		{ list: '> 1. a\n>\n> 2. b\n', at: [0, 0, 0, 0], after: '> 1. a\n> 2. \n>\n> 3. b\n' }
+	]) {
+		test(`loose: Enter at the end of ${JSON.stringify(list)} item ${at.join(',')}`, async () => {
+			await editor.loadContent(list);
+			await editor.focusBlockAtPath(at, 1);
+			await editor.page.keyboard.press('Enter');
+			await editor.bridge.waitForSourceEquals(after);
+		});
+	}
+
+	test('loose: Enter on an empty run exits, and the next run takes its number', async () => {
+		await editor.loadContent('1. a\n\n2. \n\n3. c\n');
+		await editor.focusBlockAtPath([1, 0, 0], 0);
+		await editor.page.keyboard.press('Enter');
+		await editor.bridge.waitForSourceEquals('1. a\n\n\n2. c\n');
+	});
+
+	test('loose: a pasted line and its ending at the end of a numbers the later runs on', async () => {
+		await editor.loadContent('1. a\n\n2. b\n\n3. c\n');
+		await editor.focusBlockAtPath([0, 0, 0], 1);
+		await editor.seedClipboard('x\n');
+		await editor.paste();
+		await editor.bridge.waitForSourceEquals('1. ax\n2. \n\n3. b\n\n4. c\n');
+	});
+
+	// The carried runs are blocks outside the edited list, so they must draw their new numbers and
+	// come back whole on undo.
+	for (const mode of ['source', 'live'] as const) {
+		for (const { name, list, at, offset, after, shown } of [
+			{
+				name: 'Enter at the end of a',
+				list: '1. a\n\n2. b\n\n3. c\n',
+				at: [0, 0, 0],
+				offset: 1,
+				after: '1. a\n2. \n\n3. b\n\n4. c\n',
+				shown: ['1.', '2.', '3.', '4.']
+			},
+			{
+				name: 'Enter on an empty run',
+				list: '1. a\n\n2. \n\n3. c\n',
+				at: [1, 0, 0],
+				offset: 0,
+				after: '1. a\n\n\n2. c\n',
+				shown: ['1.', '2.']
+			}
+		]) {
+			test(`loose: ${name} draws the later runs' numbers, and undo restores them (${mode})`, async () => {
+				await editor.setPresentationMode(mode);
+				await editor.loadContent(list);
+				await editor.focusBlockAtPath(at, offset);
+				await editor.page.keyboard.press('Enter');
+				await editor.bridge.waitForSourceEquals(after);
+				await expect.poll(() => shownNumbers(editor)).toEqual(shown);
+				await editor.page.keyboard.press('ControlOrMeta+z');
+				await editor.bridge.waitForSourceEquals(list);
+				await expect
+					.poll(() => shownNumbers(editor))
+					.toEqual([...list.matchAll(/^\d+\./gm)].map((m) => m[0]));
+			});
+		}
+	}
 });
+
+/** The numbers the top-level items show, in document order. */
+function shownNumbers(editor: EditorPage): Promise<string[]> {
+	return editor.page.evaluate(() =>
+		[...document.querySelectorAll('.editor .list-item-marker')].map((m) => m.textContent!.trim())
+	);
+}

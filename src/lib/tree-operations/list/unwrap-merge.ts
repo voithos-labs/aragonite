@@ -16,7 +16,7 @@ import { parseContainerRaw } from '../../schema/container-raw';
 import type { GrammarView } from '../../schema/block-openers';
 import { rebuildListRaw } from '../../schema/container-rebuilders';
 import { walkToDeepestMergeLeaf } from '../../schema/merge-rules';
-import { numberingOfList, renumberOrderedList } from './ordered-markers';
+import { numberingOfList, placeAlone, renumberOrderedList } from './ordered-markers';
 import { dissolveItem } from './item-partition';
 import { bytesWithoutMarkerLine } from './marker-line';
 import { keepingTextAround } from './keeping-order';
@@ -101,7 +101,8 @@ function mergeMarkerLine(
 	reading: Reading
 ): MergeResult | null {
 	if (!targetPath || !list.children) return null;
-	const numbering = numberingOfList(list);
+	// A merge joins two items of one run and renumbers below them, which that run's numbers decide.
+	const numbering = numberingOfList(placeAlone(list));
 	const currentItem = children[currentIndex];
 	const absorbed = currentItem.children?.[0];
 	if (absorbed?.kind !== 'paragraph') return null;

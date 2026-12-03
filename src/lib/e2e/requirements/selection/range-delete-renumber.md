@@ -22,6 +22,12 @@ the item that now leads it. The source holds the new numbers, so a reload shows 
   keeps its marker and now leads the list, so it reads `9. bb / 10. c`, never `10. bb / 9. c`
   (the unit row in `src/lib/test/range-edit/ordered-renumber.test.ts`).
 
+- A loose list, `1. aa / [blank] / 2. bb / [blank] / 3. cc`, a range from the end of `aa` to the
+  end of `bb`, Delete or Cut: `1. aa / [blank] / 2. cc`. Each blank-separated run is a list node of
+  its own, and the runs after the range count on
+  - Miss-analysis: every removal fixture was one tight list, so a renumber that stopped at the end
+    of the list node it edited left nothing unnumbered.
+
 ## User interactions
 
 - The range inside the list is made with Shift and the arrow keys from a caret placed in `bb`;

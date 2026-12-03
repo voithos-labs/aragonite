@@ -392,7 +392,7 @@ parse('-\n').children.map((c) => c.kind); // ['paragraph']
 parse('- a\n\n- b\n').children.map((c) => c.kind); // ['list', 'list']
 ```
 
-The last one falls out of the design rather than being a preference: the blank-line rule above is universal, so a blank line between two top-level blocks is the follower's separator wherever it appears. Folding the two items into one loose list would put that separator inside a node whose reload splits it again, and the tree's shape would stop surviving a save and reload.
+The last one falls out of the design rather than being a preference: the blank-line rule above is universal, so a blank line between two top-level blocks is the follower's separator wherever it appears. Folding the two items into one loose list would put that separator inside a node whose reload splits it again, and the tree's shape would stop surviving a save and reload. An edit that must read the runs as the one list GFM sees, such as an ordered list's renumber, asks `tree-operations/list/list-runs.ts` :: `readsAsOneList`.
 
 ## 6. Extending the tree
 

@@ -8,26 +8,29 @@ import type { SharingState } from '../sharing';
 import { writeContainerRaw } from '../../schema/container-writer';
 import type { GrammarView } from '../../schema/block-openers';
 import { writeUnsharedChild } from '../unshare';
+import { nextRun, previousRun } from './list-runs';
+import type { NodeParent } from '../node-primitives';
 
 // ── Marker reads ─────────────────────────────────────────────────────────────
-
-/** Whether GFM reads `lower` as continuing `upper`'s list once nothing parts the two items: the
- *  same bullet character, or the same ordered delimiter. A task item is a bullet item. */
-export function itemsShareList(upper: NodeView | undefined, lower: NodeView | undefined): boolean {
-	const a = markerOf(upper);
-	const b = markerOf(lower);
-	const ordered = (marker: string) => /^\d/.test(marker);
-	return a !== '' && b !== '' && ordered(a) === ordered(b) && a.at(-1) === b.at(-1);
-}
-
-const markerOf = (item: NodeView | undefined): string =>
-	item ? (metadataOf(item, 'listItem')?.marker ?? '').trimEnd() : '';
 
 /** An item's number, or null for a marker with no digits or a block that is not a list item. */
 function numberOf(item: NodeView | undefined): number | null {
 	const digits = /^\d+/.exec(item ? (metadataIfKind(item, 'listItem')?.marker ?? '') : '');
 	return digits ? Number(digits[0]) : null;
 }
+
+// ── Loose lists ──────────────────────────────────────────────────────────────
+
+/** Where a list stands: `siblings[index]`. A list with blank lines between its items is one list
+ *  node per run, and its numbers count across the runs that stand beside it. */
+export interface ListPlace {
+	readonly siblings: readonly NodeView[];
+	readonly index: number;
+}
+
+/** A list read on its own, for one no run can continue: a fresh list, or one the caller holds
+ *  apart from its parent. */
+export const placeAlone = (list: NodeView): ListPlace => ({ siblings: [list], index: 0 });
 
 // ── Renumbering ──────────────────────────────────────────────────────────────
 
@@ -44,10 +47,20 @@ export function numberingOf(first: number | null, second: number | null): Ordere
 	return { start: first ?? 1, step: first !== null && first === second ? 0 : 1 };
 }
 
-/** `list`'s numbering as it stands. */
-export function numberingOfList(list: NodeView): OrderedNumbering {
-	const items = list.children ?? [];
-	return numberingOf(numberOf(items[0]), numberOf(items[1]));
+/** The numbering of the list at `place` as it stands: the step off the first two numbers of the
+ *  whole loose list, and the start its first item takes, after the run above where one stands. */
+export function numberingOfList(place: ListPlace): OrderedNumbering {
+	const { siblings, index } = place;
+	let head = index;
+	for (let above = previousRun(siblings, head); above >= 0; above = previousRun(siblings, head))
+		head = above;
+	const items = siblings[head].children ?? [];
+	const below = nextRun(siblings, head);
+	const second = items[1] ?? (below >= 0 ? siblings[below].children?.[0] : undefined);
+	const { start, step } = numberingOf(numberOf(items[0]), numberOf(second));
+	if (head === index) return { start, step };
+	const above = siblings[previousRun(siblings, index)].children ?? [];
+	return { start: (numberOf(above.at(-1)) ?? start) + step, step };
 }
 
 /** The number item `index` of `list` takes under `numbering`: the start for item 0, else the
@@ -86,6 +99,56 @@ export function renumberOrderedList(
 	}
 }
 
+/** Reads the list at `index` in `parent` before an edit. The carry numbers its later runs on once
+ *  the edit changed its items (`edited`) or replaced it, and returns the indices it wrote. */
+export function holdOrderedRun(
+	parent: CstNode | NodeParent,
+	index: number
+): ((edited: boolean, sharing: SharingState, grammar: GrammarView) => number[]) | null {
+	const siblings = parent.children!;
+	const list = siblings[index];
+	const next = metadataIfKind(list, 'list')?.ordered ? nextRun(siblings, index) : -1;
+	if (next < 0) return null;
+	const follower = siblings[next];
+	const fromEnd = siblings.length - next;
+	const { start, step } = numberingOfList({ siblings, index });
+	return (edited, sharing, grammar) => {
+		const now = parent.children!;
+		if (now[index] === list && !edited) return [];
+		// A fix-up may have copied the next run; one the edit left below it keeps its place from the end.
+		const at = now.includes(follower) ? now.indexOf(follower) : now.length - fromEnd;
+		if (at < index || !metadataIfKind(now[at], 'list')?.ordered) return [];
+		const above = previousRun(now, at);
+		const last = above < 0 ? null : numberOf(now[above].children?.at(-1));
+		return carryOrderedRun(parent, at, last === null ? start : last + step, step, sharing, grammar);
+	};
+}
+
+/** The run at `first` in `parent` and those after it, numbered from `number` by `step`; returns the
+ *  indices it wrote. A run that already counts on is left as it is. */
+function carryOrderedRun(
+	parent: CstNode | NodeParent,
+	first: number,
+	number: number,
+	step: 0 | 1,
+	sharing: SharingState,
+	grammar: GrammarView
+): number[] {
+	const written: number[] = [];
+	for (let j = first; j >= 0; j = nextRun(parent.children!, j)) {
+		const start = number;
+		const items = parent.children![j].children ?? [];
+		number += step * items.length;
+		if (items.every((item, k) => numberOf(item) === start + k * step)) continue;
+		writeUnsharedChild(parent, j, sharing, (list) => {
+			renumberOrderedList(list, 0, { start, step }, sharing, grammar);
+			writeContainerRaw(list, grammar);
+		});
+		written.push(j);
+	}
+	return written;
+}
+
 /** Reads an ordered list's numbering before items are removed from it, and returns the renumber
  *  to run after: from the first item the removal shifted, a new first item taking the start. */
 export function holdOrderedNumbering(
@@ -95,7 +158,8 @@ export function holdOrderedNumbering(
 		return keepNumbering;
 	}
 	const before = list.children.slice();
-	const numbering = numberingOfList(list);
+	// The removal holds no place, so it reads the list's own numbers; the commit carries the runs after.
+	const numbering = numberingOfList(placeAlone(list));
 	return (sharing, grammar) => {
 		const after = list.children ?? [];
 		if (after.length >= before.length) return;

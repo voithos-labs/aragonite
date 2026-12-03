@@ -1,6 +1,9 @@
 import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
-import { undoDepth } from './helpers';
+import { undoDepth, waitForFirstImageLoaded } from './helpers';
+
+const P200 = '/test-fixtures/photos/logo-200x200.png';
+const P600 = '/test-fixtures/photos/photo-600x400.png';
 
 test.describe('image resize', () => {
 	let editor: EditorPage;
@@ -69,21 +72,6 @@ test.describe('image resize', () => {
 		});
 	});
 
-	// The same upper clamp as the drag path: a unit test over the arithmetic cannot catch the
-	// keyboard and the drag being wired differently.
-	test('Shift+ArrowRight caps at editor content width', async ({ page }) => {
-		const contentWidth = await editor.editorContainer.evaluate((el) => el.clientWidth);
-		const startWidth = contentWidth - 30;
-		await editor.loadContent(`![cat|${startWidth}](/test-fixtures/sample.png)\n`);
-		const widget = page.locator('[data-image-widget]').first();
-		await widget.click();
-		// Each keypress steps +20px; three overshoot the 30px headroom.
-		for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
-		await editor.bridge.waitForSourceContains(`|${contentWidth}`);
-		const src = await editor.bridge.getSource();
-		expect(Number(src.match(/\|(\d+)\]/)![1])).toBe(contentWidth);
-	});
-
 	test('click-and-release without drag is no-op', async ({ page }) => {
 		await editor.loadContent('![cat|400](/test-fixtures/sample.png)\n');
 		const widget = page.locator('[data-image-widget]').first();
@@ -115,5 +103,71 @@ test.describe('image resize', () => {
 		const handleCenterX = handleBox.x + handleBox.width / 2;
 		const imageRightX = imgBox.x + imgBox.width;
 		expect(Math.abs(handleCenterX - imageRightX)).toBeLessThan(10);
+	});
+
+	// The keyboard steps from the width the picture shows, as a drag does, sized or not.
+	for (const { name, source, key, written } of [
+		{
+			name: 'grows an unsized picture',
+			source: `![cat](${P200})`,
+			key: 'Shift+ArrowRight',
+			written: 220
+		},
+		{
+			name: 'shrinks an unsized picture',
+			source: `![cat](${P600})`,
+			key: 'Shift+ArrowLeft',
+			written: 580
+		},
+		{
+			name: 'shrinks a small unsized picture',
+			source: `![cat](${P200})`,
+			key: 'Shift+ArrowLeft',
+			written: 180
+		}
+	]) {
+		test(`Shift+Arrow ${name} from the width it shows`, async ({ page }) => {
+			await editor.loadContent(`${source}\n`);
+			await waitForFirstImageLoaded(page);
+			await page.locator('[data-image-widget]').first().click();
+			await page.keyboard.press(key);
+			await editor.bridge.waitForSourceContains(`|${written}]`);
+		});
+	}
+
+	test('Shift+ArrowLeft on a picture wider than the column steps from the column', async ({
+		page
+	}) => {
+		const contentWidth = await editor.editorContainer.evaluate((el) => el.clientWidth);
+		await editor.loadContent(`![cat|${contentWidth + 500}](${P600})\n`);
+		await waitForFirstImageLoaded(page);
+		const widget = page.locator('[data-image-widget]').first();
+		const shown = await widget.evaluate((el) => Math.round(el.getBoundingClientRect().width));
+		await widget.click();
+		await page.keyboard.press('Shift+ArrowLeft');
+		await editor.bridge.waitForSourceContains(`|${shown - 20}]`);
+	});
+
+	// The drag's preview keeps a `|WxH` box's shape, so the bytes it writes keep it too.
+	test('a drag of a sized box keeps its shape', async ({ page }) => {
+		await editor.loadContent(`![a|400x100](${P600})\n`);
+		await waitForFirstImageLoaded(page);
+		await page.locator('[data-image-widget]').first().click();
+		const box = await page.locator('.md-resize-handle-right').first().boundingBox();
+		if (!box) throw new Error('handle missing');
+		await page.mouse.move(box.x + 4, box.y + 4);
+		await page.mouse.down();
+		await page.mouse.move(box.x + 4 - 50, box.y + 4, { steps: 10 });
+		await page.mouse.up();
+		await editor.bridge.waitForSourceContains('|350x88]');
+	});
+
+	// A zoomed crop pans a picture wider than its frame, so the key steps from the frame.
+	test('Shift+ArrowRight on a zoomed crop steps from its frame', async ({ page }) => {
+		await editor.loadContent(`![a|300x200@10,10,2](${P600})\n`);
+		await waitForFirstImageLoaded(page);
+		await page.locator('[data-image-widget]').first().click();
+		await page.keyboard.press('Shift+ArrowRight');
+		await editor.bridge.waitForSourceContains('|320x213@10,10,2]');
 	});
 });

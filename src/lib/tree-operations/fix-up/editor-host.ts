@@ -16,7 +16,7 @@ import { childHoldingLastLine, followBytes } from '../../schema/container-raw';
 import { dropChildSpans } from '../../schema/child-spans';
 import { cloneMetadata } from '../clone';
 import { fragmentReaderAt } from '../list/task-paragraph';
-import { itemsShareList } from '../list/ordered-markers';
+import { itemsShareList } from '../list/list-runs';
 import type { Host } from './types';
 import { reservedChromeKindOf } from '../../schema/reserved-chrome';
 

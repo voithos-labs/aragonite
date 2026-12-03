@@ -21,6 +21,17 @@ export type Commit = Omit<RecordedWrite, 'mode'>;
 
 /** Wire `createWidgetInteraction` over a real parse with the widget at `sourceStart` already
  *  selected. Dependencies this path must not reach are proxy traps, so widening it fails loudly. */
+/** A block element drawing a picture `shown` px wide at `start`, as the editor lays it out. */
+export function drawnPicture(start: number, shown: number): HTMLElement {
+	const block = document.createElement('div');
+	const widget = block.appendChild(document.createElement('span'));
+	widget.dataset.inlineWidget = '';
+	widget.dataset.sourceStart = String(start);
+	const img = widget.appendChild(document.createElement('img'));
+	img.getBoundingClientRect = () => ({ width: shown }) as DOMRect;
+	return block;
+}
+
 export function harness(
 	source: string,
 	sourceStart: number,

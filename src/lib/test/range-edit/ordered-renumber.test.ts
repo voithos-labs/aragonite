@@ -86,16 +86,27 @@ const ROWS: {
 	}
 ];
 
+// Miss-analysis: every row was one tight list, so a renumber that stopped at its own list node
+// wrote the author's bytes; a blank line between items makes one list node per run.
+/** The four items as one tight list, with a blank line between each, or between b and c. */
+const SHAPES: Record<string, (markers: string[]) => string> = {
+	tight: listOf,
+	loose: (markers) => ['aa', 'bb', 'cc', 'dd'].map((t, i) => `${markers[i]} ${t}\n`).join('\n'),
+	'two runs': (markers) => listOf(markers).replace(/(bb\n)/, '$1\n')
+};
+
 describe('a range edit numbers on as the author wrote', () => {
 	for (const row of ROWS) {
-		describe(row.gesture, () => {
-			it.each(SPELLINGS)('%s', (spelling) => {
-				const markers = spelling.split(' ');
-				const source = listOf(markers);
-				const out = editRange(source, row.range(source), row.run, 'source', checkHost());
-				expect(topMarkers(out.source)).toEqual(expectedMarkers(markers, row.from, row.items));
+		for (const [shape, write] of Object.entries(SHAPES)) {
+			describe(`${row.gesture}, ${shape}`, () => {
+				it.each(SPELLINGS)('%s', (spelling) => {
+					const markers = spelling.split(' ');
+					const source = write(markers);
+					const out = editRange(source, row.range(source), row.run, 'source', checkHost());
+					expect(topMarkers(out.source)).toEqual(expectedMarkers(markers, row.from, row.items));
+				});
 			});
-		});
+		}
 	}
 });
 
@@ -149,6 +160,22 @@ describe('the byte routes keep the rule over other list shapes', () => {
 			atEnd('bb'),
 			paste('x\n'),
 			'> - top\n>   1. aa\n>   1. bbx\n>   1. \n>   1. cc\n'
+		],
+		// Miss-analysis: the loose rows pasted one ending, Enter; two are Enter twice, and the second
+		// exit's route carried no later run on.
+		[
+			'loose, two endings pasted at a: Enter, then the exit',
+			'1. aa\n\n2. bb\n\n3. cc\n',
+			atEnd('aa'),
+			paste('x\n\n'),
+			'1. aax\n\n\n2. bb\n\n3. cc\n'
+		],
+		[
+			'two runs, two endings pasted at a',
+			'1. aa\n2. zz\n\n3. bb\n\n4. cc\n',
+			atEnd('aa'),
+			paste('x\n\n'),
+			'1. aax\n\n\n2. zz\n\n3. bb\n\n4. cc\n'
 		]
 	] as const)('%s', (_name, source, range, gesture, out) => {
 		expect(editRange(source, range(source), gesture as Gesture, 'source', checkHost()).source).toBe(

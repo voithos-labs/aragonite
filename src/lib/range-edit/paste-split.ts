@@ -8,7 +8,7 @@
 import { isBlankText } from '../core/lines';
 import { metadataIfKind } from '../core/nodes';
 import type { DocumentView, NodeView } from '../core/node-views';
-import { itemsShareList } from '../tree-operations/list/ordered-markers';
+import { itemsShareList } from '../tree-operations/list/list-runs';
 import type { LaidBlock } from './layout';
 import { openedApart } from './apart';
 import {

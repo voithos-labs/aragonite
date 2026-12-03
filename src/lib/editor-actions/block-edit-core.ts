@@ -72,6 +72,7 @@ import { admitsWrite } from './commit/reading-write-gate';
 import { refusedWrite, withStoredCaret } from './stored-caret';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkCaretInWrittenText } from '../invariants/write-caret';
+import { holdOrderedRun } from '../tree-operations/list/ordered-markers';
 
 /** What both merge directions do when the neighbour cannot merge; `dir` names its side. */
 async function handleIneligibleNeighbor(
@@ -573,6 +574,8 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 						scope.reading.grammar
 					);
 					const { children, owner } = view.body;
+					// An ordered list replaced whole (an item it dissolves) hands its count to the runs after it.
+					const carry = holdOrderedRun(view.body, i);
 					const change = writeKeepingTaskMarker(owner, children, i, view.sharing, () => {
 						spliceMany(children, i, 1, normalized);
 						// The first id carries over only to a block of the same kind, whose component
@@ -584,6 +587,7 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 						stampStructuralChange(children, replaced, view.sharing);
 						return replaced;
 					});
+					carry?.(true, view.sharing, scope.reading.grammar);
 					if (options?.trailingBlank) {
 						landTrailingBlank(
 							view.body,

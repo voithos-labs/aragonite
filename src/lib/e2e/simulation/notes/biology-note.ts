@@ -134,5 +134,5 @@ export const BIOLOGY_NOTE: NoteFixture = {
 		'\n' +
 		'---\n' +
 		'\n' +
-		'![chloroplast diagram|440](/test-fixtures/sample.png)\n'
+		'![chloroplast diagram|72](/test-fixtures/sample.png)\n'
 };

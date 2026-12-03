@@ -20,6 +20,7 @@ import {
 	numberingOf,
 	numberingOfList,
 	renumberOrderedList,
+	type ListPlace,
 	normalizeItemMarkerToList,
 	type OrderedNumbering
 } from './ordered-markers';
@@ -79,7 +80,7 @@ export function nestListItem(
 				() => [outerScope.node],
 				() => {
 					const sharing = outerScope.sharing;
-					const outerNumbering = numberingOfList(outerScope.node);
+					const outerNumbering = numberingOfList(outerScope.place!);
 					const [movedItem] = outerScope.children.splice(itemIndex, 1);
 					const at = destScope.children.length;
 					movedTo = existingNestedList
@@ -88,7 +89,7 @@ export function nestListItem(
 
 					// Each branch renumbers the moved item's marker through `sharing`, which copies it first.
 					if (existingNestedList) {
-						const destNumbering = numberingOfList(destScope.node);
+						const destNumbering = numberingOfList(destScope.place!);
 						destScope.children.push(movedItem);
 						// The item takes the sublist's marker style, as a paste does; a fresh list has none.
 						const at = destScope.children.length - 1;
@@ -173,6 +174,7 @@ export function liftNestedItem(
 			const ledgers = scopeViews.map((v) => trackChildIds(v.node));
 			const writes = {
 				outer: outerScope.node,
+				outerPlace: outerScope.place!,
 				nested: nestedScope.node,
 				parent: parentScope.node,
 				sharing: outerScope.sharing,
@@ -208,6 +210,8 @@ export interface NestedItemAt {
  *  `splice`. */
 export interface LiftWrites extends Pick<ContainerScope, 'sharing' | 'rebuild' | 'splice'> {
 	outer: CstNode;
+	/** Where `outer` stands, read before the lift: its numbering counts across a loose list's runs. */
+	outerPlace: ListPlace;
 	nested: CstNode;
 	parent: CstNode;
 }
@@ -216,15 +220,18 @@ export interface LiftWrites extends Pick<ContainerScope, 'sharing' | 'rebuild' |
  *  `outer`, holding everything after it. Returns where it then stands in `outer`. */
 export function liftItemOut(at: NestedItemAt, writes: LiftWrites, grammar: GrammarView): number {
 	const { parentItemIdx, nestedIdxInParent, nestedItemIdx } = at;
-	const { outer, nested, parent, sharing, rebuild } = writes;
+	const { outer, outerPlace, nested, parent, sharing, rebuild } = writes;
 	return keepingListOrder(
 		() => [outer],
 		() => {
 			// The promoted item is moved and written (marker normalization, renumbering), so copy it
 			// before it leaves the nested list.
 			const item = ensureUnsharedChild(nested, nestedItemIdx, sharing);
-			const outerNumbering = numberingOfList(outer);
-			const nestedNumbering = numberingOfList(nested);
+			const outerNumbering = numberingOfList(outerPlace);
+			const nestedNumbering = numberingOfList({
+				siblings: parent.children!,
+				index: nestedIdxInParent
+			});
 			const laterItems = nested.children!.slice(nestedItemIdx + 1);
 			spliceChildren(nested, nestedItemIdx, 1 + laterItems.length, []);
 			const laterBlocks = parent.children!.slice(nestedIdxInParent + 1);
@@ -268,7 +275,7 @@ function adoptAsLastChildren(
 	const last = item.children.length - 1;
 	if (isListOfKind(item.children[last], ordered)) {
 		const list = ensureUnsharedChild(item, last, sharing);
-		const numbering = numberingOfList(list);
+		const numbering = numberingOfList({ siblings: item.children, index: last });
 		const first = list.children!.length;
 		spliceChildren(list, first, 0, later);
 		joinItemsToList(list, first, numbering, sharing, grammar);
