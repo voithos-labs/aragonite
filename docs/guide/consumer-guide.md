@@ -965,7 +965,7 @@ Right-clicking any cell opens the table's action menu: "Edit link" first when yo
 | Cycle heading level | `Mod+0`–`Mod+6` (0 clears, 1–6 set `#`–`######`) |
 | Split a block | `Enter` (in a code block, inserts a newline) |
 | Leave a code block | `Enter` on its empty last line (typing the closing fence there does the same) |
-| Hard line break | `Shift+Enter` |
+| Hard line break | `Shift+Enter` (in a heading, which holds one line, it splits as `Enter` does) |
 | Code line break, no indent | `Shift+Enter` |
 | Merge into the block before / after | `Backspace` / `Delete` (at the block's start / end; a word or line delete too) |
 | Indent / outdent a list item | `Tab` / `Shift+Tab` |

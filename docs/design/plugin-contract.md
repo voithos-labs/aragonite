@@ -266,6 +266,7 @@ The table lists the flat shape the editor reads back, which isn't quite what you
 | `editable` | any | required | Whether the kind carries text of its own; a non-editable kind is skipped by the document scan |
 | `label` | any | the kind name in words | What the block is called: its accessible name, and the noun in its block menu rows; blank throws |
 | `supportsInline` | any | required | Whether the kind's raw carries inline syntax the inline parser processes |
+| `singleLine` | leaf | its text may run on to more lines | The text is one line, so Shift+Enter there splits the block as Enter does |
 | `isContainer` | any | derived, never declared (the `container` group's presence is the answer) | Whether the kind holds children |
 | `containerContract` | container | registered as `container.contract`, or given by `lines` | The raw-to-children relationship: strip, grid, or opaque |
 | `rebuildRaw` | container | required with `contract`; a group with `lines` has none, since the editor writes its bytes | Recompute the container's raw from its children and metadata. A second argument names the one child whose raw moved, for a rebuilder that can re-emit that child's region alone; ignoring it is always correct, and a kind that takes it keeps its offsets in `node.childSpans` (above). It may return `{ rereads: true }` to have its bytes read whole after it (above). It rewrites only the lines of the child that changed, keeping every other line as the author spelled it; the built-in kind sweep checks that against a deeply nested source |

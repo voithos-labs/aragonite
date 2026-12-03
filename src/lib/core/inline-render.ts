@@ -453,9 +453,6 @@ export function renderInlineNodes(
 	return root.content;
 }
 
-/** The first thing a pending hard break draws, where a closing run on the text's line goes before. */
-export const PENDING_BREAK_START = 'br[data-caret-anchor="break"]';
-
 /** A `br` anchor for each line a pending break opened, then one more the caret sits before. None
  *  holds text, so the DOM read and every offset skip them. */
 function paintPendingBreak(lines: number, frag: DocumentFragment): void {

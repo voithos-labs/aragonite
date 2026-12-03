@@ -4,12 +4,7 @@
  * wiring; these own the string math. A heading level's bytes are `tree-operations/heading-level.ts`.
  */
 
-import {
-	getContentRange,
-	sameLineSuffixOf,
-	withHardBreak,
-	type ContentRange
-} from '../../../core/inline';
+import { withHardBreak, type ContentRange } from '../../../core/inline';
 import type { NodeView } from '../../../core/node-views';
 import type { StoredAs } from '../../../schema/stored-as';
 import { demoteToParagraph, type TextEditResult } from '../../../tree-operations/heading-level';
@@ -38,11 +33,11 @@ export function hardBreakAt(
 	ending: LineEnding,
 	store: StoredAs
 ): TextEditResult {
-	const literal = () => insertHardBreak(node.raw, offset, ending, getContentRange(node));
+	const literal = () => insertHardBreak(node.raw, offset, ending);
 	const cut = breakCut(node, offset, owner, ending, store);
 	if (cut.from === offset && cut.to === offset) return literal();
 	const raw = node.raw.slice(0, cut.from) + node.raw.slice(cut.to);
-	const written = insertHardBreak(raw, cut.from, ending, getContentRange({ ...node, raw }));
+	const written = insertHardBreak(raw, cut.from, ending);
 	// A break that opens an empty line of its own takes the caret onto that line.
 	const broken = cut.ownLine ? { ...written, caretOffset: cut.from } : written;
 	// The line after the break must stay in the block: a rest that opens a block of its own there
@@ -78,21 +73,10 @@ function breakCut(
 
 /** A GFM hard break (a backslash at end of line) at `offset`, ended with `ending`, the typed break's;
  *  at the end of the text's line the pending break writes it instead (`caret/pending-break.svelte.ts`). */
-export function insertHardBreak(
-	raw: string,
-	offset: number,
-	ending: LineEnding,
-	content: ContentRange
-): TextEditResult {
+export function insertHardBreak(raw: string, offset: number, ending: LineEnding): TextEditResult {
 	const display = trimTrailingLineEnding(raw);
-	// Only a break inside the text has the text line's closing run to keep on that line.
-	const suffix =
-		offset >= content.start && offset < content.end
-			? { start: content.end, end: content.end + sameLineSuffixOf(raw, content.end).length }
-			: { start: offset, end: offset };
-	const broken = withHardBreak(display, offset, suffix, ending);
-	// Past a setext underline's end the inserted ending is the trailing one; a second would add a
-	// blank line.
+	const broken = withHardBreak(display, offset, ending);
+	// At the text's end the inserted ending is the trailing one; a second would add a blank line.
 	const newRaw = offset >= display.length ? broken.text : broken.text + ownTrailingLineEnding(raw);
 	return { newRaw, caretOffset: Math.min(broken.lineStart, displayLength(newRaw)) };
 }

@@ -66,7 +66,7 @@ import {
 	type LineEnding
 } from '../../../core/lines';
 import { keepLineEndingPairs, lineEndingPairBeside } from '../../../core/line-ending-pairs';
-import { getContentRange, sameLineSuffix } from '../../../core/inline';
+import { getContentRange } from '../../../core/inline';
 import { droppedOpenLines } from '../../../tree-operations/content-write';
 import type { KindCue } from '../../kind-cue.svelte';
 import type { BlockAutoPairs } from '../text/auto-pair-record';
@@ -619,10 +619,9 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 
 	function openBreakAtEnd(lines: number): number {
 		const node = deps.getNode();
-		const textEnd = getContentRange(node).end;
-		const line = { textEnd, lineEnd: textEnd + sameLineSuffix(node).length, ending: lineEnding() };
+		const line = { textEnd: getContentRange(node).end, ending: lineEnding() };
 		for (let i = 0; i < lines; i++) pendingBreak.open(line);
-		return line.lineEnd;
+		return line.textEnd;
 	}
 	// A write that drops the empty lines after a final hard break, leaving the caret on them, keeps
 	// them open the way Shift+Enter opened them, whichever route in the block wrote it.

@@ -161,7 +161,7 @@ const MEMORY_RECORDS = [
 	{
 		name: 'the pending break',
 		open: (memory: ReturnType<typeof createCaretMemory>) =>
-			memory.pendingBreak.forBlock(BLOCK).open({ textEnd: 3, lineEnd: 3, ending: '\n' }),
+			memory.pendingBreak.forBlock(BLOCK).open({ textEnd: 3, ending: '\n' }),
 		waiting: (memory: ReturnType<typeof createCaretMemory>) =>
 			memory.pendingBreak.forBlock(BLOCK).lines() > 0
 	},
@@ -243,7 +243,7 @@ const RECORD_STATES: {
 		make: () => {
 			const record = createPendingBreak();
 			const view = record.forBlock(BLOCK);
-			view.open({ textEnd: 3, lineEnd: 3, ending: '\n' });
+			view.open({ textEnd: 3, ending: '\n' });
 			return { record, state: () => [view.lines(), view.at()] };
 		},
 		edits: [

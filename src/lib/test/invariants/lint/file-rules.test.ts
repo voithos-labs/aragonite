@@ -1918,7 +1918,6 @@ const LEAF_RANGE_RULES: FileRule[] = [
 				'a reference label spelled around bytes a caret keystroke already wrote',
 			'src/lib/components/image/image-widget-editing.ts':
 				'an image replaced by its own edited bytes, one whole construct for another',
-			'src/lib/core/inline/index.ts': 'a hard break inserted, which deletes nothing',
 			'src/lib/core/inline/format-toggle.ts':
 				'the format toggle writes delimiters and checks its candidate against the screen',
 			'src/lib/core/inline/link-source-bytes.ts':

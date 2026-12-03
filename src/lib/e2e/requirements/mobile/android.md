@@ -10,6 +10,10 @@ colon is the row's key, and `mobile-rows-lockstep.test.ts` holds the two lists t
 - types a word through Gboard: a tap puts the caret at the end of a paragraph, and tapping
   Gboard's own keys types `hello` there. Every keydown is a trusted keyCode 229 with key
   `Unidentified`, and the same word sent by `adb shell input text` (named keys) is told apart.
+- Gboard's Enter inside a heading splits it with no backslash: with the caret inside
+  `# heading words`, Gboard's Enter key leaves `# heading` over ` words`, as the Enter key does.
+  The row reports the events Gboard sent, which say whether a soft keyboard's line break reaches
+  a heading on Android at all.
 
 ## Touch selection
 

@@ -11,12 +11,7 @@
 	import { LIST_CONTEXT_KEY } from '../../../editor-keys';
 	import type { IndexedDecoration } from '../../../decorations/buckets';
 	import type { ReplaceDecoration, WidgetDecoration } from '../../../decorations/types';
-	import {
-		getContentRange,
-		isProseKind,
-		sameLineSuffix,
-		structuralSuffix
-	} from '../../../core/inline';
+	import { getContentRange, isProseKind, structuralSuffix } from '../../../core/inline';
 	import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 	import { resolvedInlineContent } from '../../../core/inline/inline-cache';
 	import { trimTrailingLineEnding } from '../../../core/lines';
@@ -29,7 +24,7 @@
 		headingWrite,
 		type TextEditResult
 	} from '../../../tree-operations/heading-level';
-	import { tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
+	import { holdsHardBreak, tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
 	import { isReservedChromeChild } from '../../../schema/reserved-chrome';
 	import { blockNodeAt } from '../../../tree-operations/node-primitives';
 	import { readAsOpened } from '../../../schema/opened-reading';
@@ -481,14 +476,17 @@
 
 	/** At the end of the text's line the break waits for the next insertion to write it; anywhere
 	 *  else it writes its bytes now. A title row holds one line, so it takes none. */
-	function writeHardBreak(offset: number): void {
+	function writeHardBreak(offset: number, run: CommandRun): void {
 		const owner = blockNodeAt(getDoc(), myPath.slice(0, -1));
 		if (owner && isReservedChromeChild(owner, index)) return;
 		const content = getContentRange(node);
-		const lineEnd = content.end + sameLineSuffix(node).length;
+		// Text that can't hold a hard break gets the line Enter makes instead of a stray backslash.
+		if (!holdsHardBreak(node.kind) || offset < content.start || offset > content.end) {
+			blockEdit.splitBlock(index, offset, run);
+			return;
+		}
 		// A caret in front of a hidden closer at the end is at the end too: nothing paints past it.
-		const textEnd = Math.min(content.end, caretBounds().end);
-		if (offset >= textEnd && offset <= lineEnd) {
+		if (offset >= Math.min(content.end, caretBounds().end)) {
 			// Asked of the write gate, so no line opens where its insertion would be refused.
 			if (!controller.admitsGesture('hardBreak')) return;
 			// The insertion that writes the break starts its own undo entry.
@@ -533,7 +531,7 @@
 			case 'chrome.descendToBody':
 				return always(() => blockEdit.descendToBody(index));
 			case 'block.hardBreak':
-				return always(() => writeHardBreak(offset));
+				return always(() => writeHardBreak(offset, run));
 			case 'block.insertTab':
 				return {
 					// Inside a list item Tab is the list's indent, so decline and let it bubble.

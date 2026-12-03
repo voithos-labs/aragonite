@@ -239,6 +239,7 @@ function registerBuiltIns(): void {
 		mergeRole: 'prose-absorber',
 		editable: true,
 		supportsInline: true,
+		singleLine: true,
 		// Live mode shows no `## `, so the first Backspace the user can aim at it removes the
 		// structure they can see; the second merges, through the usual path.
 		contentStart: { range: headingContentRange, backspace: 'demote-first' },
@@ -361,6 +362,7 @@ function registerBuiltIns(): void {
 		editable: true,
 		supportsInline: true,
 		contextDependentKind: true,
+		singleLine: true,
 		rawWrite: tableCellWrite,
 		renderImagesAsWidgets: false,
 		keymap: TABLE_CELL_KEYMAP

@@ -192,6 +192,8 @@ export interface BlockKindDescriptor {
 	keymap?: KeyBinding[];
 	/** True when the block's raw contains inline syntax the inline parser should process on every edit. */
 	supportsInline: boolean;
+	/** The block's text is one line, so a line break inside it ends the block. */
+	singleLine?: true;
 	/** The block draws a picture of its source until a click shows the source, so a caret reaches its
 	 *  text only then. A block type drawn with `edit: 'source'` sets it. */
 	textPosition?: 'while-source-shows';
@@ -270,6 +272,7 @@ export const DESCRIPTOR_FIELDS = [
 	'reorderChildren',
 	'keymap',
 	'supportsInline',
+	'singleLine',
 	'textPosition',
 	'getContentRange',
 	'contentStartBackspace',
@@ -736,6 +739,12 @@ export function getBlockKindDescriptor(kind: AnyBlockKind): BlockKindDescriptor 
 
 export function tryGetBlockKindDescriptor(kind: AnyBlockKind): BlockKindDescriptor | undefined {
 	return registry.get(kind)?.descriptor ?? held.get(kind)?.descriptor;
+}
+
+/** Whether the kind's text can hold a hard break: inline text that may run on to another line. */
+export function holdsHardBreak(kind: AnyBlockKind): boolean {
+	const descriptor = tryGetBlockKindDescriptor(kind);
+	return !!descriptor?.supportsInline && !descriptor.singleLine;
 }
 
 /** Whether a kind declares the grid contract: a table and its rows, or a plugin's equivalent. A
