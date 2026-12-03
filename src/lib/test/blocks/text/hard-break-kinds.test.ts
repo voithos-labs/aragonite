@@ -38,11 +38,21 @@ const pin = lineBlock({
 	sample: '~~ a pin',
 	insert: { none: 'a test block type' }
 });
+// A one-line block whose text is Markdown: its one line, not a missing inline parse, keeps the
+// backslash out.
+const note = lineBlock({
+	name: 'note',
+	label: 'Note',
+	match: /^!! (?<text>.*)$/,
+	body: 'markdown',
+	sample: '!! a note',
+	insert: { none: 'a test block type' }
+});
 const pins = definePlugin({
 	name: 'pins',
 	version: '1.0.0',
 	editor: '*',
-	contributes: () => ({ blocks: [pin] })
+	contributes: () => ({ blocks: [pin, note] })
 });
 
 interface Row {
@@ -92,6 +102,20 @@ const ACTS_AS_ENTER: Row[] = [
 		source: '~~ a pin\n',
 		path: [0],
 		at: 8
+	},
+	{
+		name: 'inside a one-line Markdown plugin block',
+		kind: 'pins/note',
+		source: '!! a note\n',
+		path: [0],
+		at: 6
+	},
+	{
+		name: 'at a one-line Markdown plugin block’s end',
+		kind: 'pins/note',
+		source: '!! a note\n',
+		path: [0],
+		at: 9
 	},
 	{ name: 'inside indented code', kind: 'indentedCode', source: '    code\n', path: [0], at: 6 },
 	{ name: 'at indented code’s end', kind: 'indentedCode', source: '    code\n', path: [0], at: 8 },
