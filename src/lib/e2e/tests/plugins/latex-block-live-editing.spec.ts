@@ -132,12 +132,12 @@ test.describe('block math editing edges (live)', () => {
 	});
 });
 
-// A one-line `$$x^2$$` keeps its closer on the body's line; a range from the body to the first byte
 /** The top-level block the range's moving end is in. */
 async function focusBlock(editor: BlockMathPage): Promise<number | undefined> {
 	return (await editor.bridge.getSelectionPaths())?.focus.path[0];
 }
 
+// A one-line `$$x^2$$` keeps its closer on the body's line; a range from the body to the first byte
 // of the paragraph below stops at the body's end, since a math block takes no joined text.
 test.describe('a range out of the body keeps the block (live)', () => {
 	let editor: BlockMathPage;

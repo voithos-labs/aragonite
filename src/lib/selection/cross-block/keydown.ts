@@ -140,7 +140,7 @@ async function handleCrossBlockActive(
 	// Ctrl+C and Ctrl+X have no role: the copy and cut events write the clipboard synchronously.
 	const role = rangeKeyRole(e, ctx);
 	if (role === null) return false;
-	// A keyboard's range inside one block is the browser's (G1.170); the editor's own step is a block.
+	// A keyboard's range folded back inside one block is the browser's again (G1.170).
 	if (role === 'extend') {
 		const { anchor } = ctx.selection;
 		const blockEl = anchor && ctx.getBlockElByPath(anchor.path);
