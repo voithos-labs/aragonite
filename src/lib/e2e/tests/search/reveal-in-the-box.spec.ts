@@ -154,3 +154,17 @@ for (const route of ['navigateTo', 'setSelection'] as const) {
 		await expectShown(page, () => caretBox(page));
 	});
 }
+
+test('undo lands its caret far along a long code line and shows it', async ({ page }) => {
+	const editor = await load(page, wideDoc());
+	await editor.focusBlock(FENCE, WORD_IN_FENCE);
+	await page.keyboard.type('Q');
+	await editor.endTypingBatch();
+	await editor.focusBlockStart(0);
+	await page.evaluate((fence) => {
+		document.querySelector(`[data-block-path="[${fence}]"] .code-block`)!.scrollLeft = 0;
+	}, FENCE);
+	await editor.undo();
+	await expect.poll(() => editor.bridge.getSource()).not.toContain('Q');
+	await expectShown(page, () => caretBox(page));
+});

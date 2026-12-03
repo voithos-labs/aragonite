@@ -11,3 +11,5 @@ Whatever brings a position into view (a find match, a caret the editor lands, a 
 - `editor.view.reveal(byte)` at that word's first byte: that character's box lies inside the code box
 - `navigateTo` and `setSelection` put the caret at that word: the caret lies inside the code box
   - Miss-analysis: only the arrow keys had the sideways scroll; the caret landings, the find bar and `view.reveal` were never run against a box wider than the screen.
+- Undo lands its caret far along a long code line that was scrolled back to its start: the caret lies inside the code box
+  - Miss-analysis: the route table had no row for a landing that comes from a commit, the commonest landing there is.
