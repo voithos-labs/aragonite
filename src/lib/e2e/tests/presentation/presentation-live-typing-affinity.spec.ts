@@ -12,7 +12,7 @@ import {
 	stepTo
 } from './helpers';
 import { attachIme } from '../../simulation/ime';
-import { edgeKey } from '../../platform-keys';
+import { edgeKey, extendKey } from '../../platform-keys';
 
 // Which side of a hidden delimiter run a typed byte lands on. The source is the reference: the
 // caret reports the same offset either way, so only the bytes tell the two positions apart. Each
@@ -338,8 +338,8 @@ const RANGE_HOSTS: RangeHost[] = [
 	{ name: 'a bold', block: 4, end: 8, typed: 'a **boldQ**cherry' }
 ];
 
-/** The range from `host`'s line end to the next block's start, by End and Shift+Down or a click and
- *  a Shift+click, on a fresh copy; `exact` holds the anchor at `host.end`, which live mode needn't. */
+/** The range from `host`'s line end to the next block's start, by keys or a click and a
+ *  Shift+click; `exact` holds the anchor at `host.end`, which live mode needn't. */
 async function rangeFrom(
 	ep: EditorPage,
 	page: Page,
@@ -358,6 +358,7 @@ async function rangeFrom(
 			await page.keyboard.press('Shift+ArrowDown');
 			await ep.waitForRenderFlush();
 		}
+		await page.keyboard.press(extendKey('lineStart'));
 	} else {
 		await ep.clickBlockAtPath([host.block], host.end);
 		await expect.poll(() => focusPath(ep), { timeout: 5000 }).toEqual([host.block]);

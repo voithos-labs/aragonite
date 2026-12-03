@@ -21,7 +21,7 @@ for (const mode of ['source', 'live'] as const) {
 			await editor.loadContent(DOC);
 		});
 
-		for (const key of ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Escape']) {
+		for (const key of ['ArrowLeft', 'ArrowRight', 'Escape']) {
 			test(`a rule held whole, then ${key}: the rule has focus and takes the next key`, async () => {
 				await editor.holdBlockWhole('.thematic-break-block');
 				await editor.page.keyboard.press(key);
@@ -33,19 +33,45 @@ for (const mode of ['source', 'live'] as const) {
 			});
 		}
 
-		test('a range from text onto the rule, then ArrowDown: the rule has focus', async ({
+		// Up and Down move a line from the rule, as they do from the rule focused. The hold is set
+		// up with no column kept, which a drag's pointer would leave the key to follow.
+		for (const [key, bytes] of [
+			['ArrowDown', 'above\n\n---\n\nmbelow\n'],
+			['ArrowUp', 'abovem\n\n---\n\nbelow\n']
+		] as const) {
+			test(`a rule held whole, then ${key}: the caret moves as from the rule focused`, async () => {
+				const rule = (offset: number) => ({ path: [1], offset });
+				expect(await editor.bridge.setSelection({ anchor: rule(0), focus: rule(3) })).toBe(true);
+				await editor.waitForCrossBlock(true);
+				await editor.page.keyboard.press(key);
+				await editor.waitForCrossBlock(false);
+				await editor.typeSlowly('m');
+				await editor.bridge.waitForSourceEquals(bytes);
+			});
+		}
+
+		// The expected bytes are a caret's from the same click, ArrowDown onto the rule and past it.
+		test('a range from text onto the rule, then ArrowDown: the caret moves past the rule', async ({
 			page
 		}) => {
-			const at = await pointAtRaw(page, [0], 2);
-			await page.mouse.click(at.x, at.y);
-			await page.keyboard.press('Shift+ArrowDown');
-			await page.keyboard.press('Shift+ArrowDown');
-			await editor.waitForCrossBlock(true);
-
-			await page.keyboard.press('ArrowDown');
-			await ruleHasFocus();
+			const keys = async (key: string) => {
+				const at = await pointAtRaw(page, [0], 2);
+				await page.mouse.click(at.x, at.y);
+				await page.keyboard.press(key);
+				await page.keyboard.press(key);
+			};
+			await keys('ArrowDown');
 			await editor.typeSlowly('m');
-			await editor.bridge.waitForSourceEquals(BELOW_THE_RULE('m'));
+			await expect.poll(() => editor.bridge.getSource()).toMatch(/^above\n\n---\n\n.*m/);
+			const caretBytes = await editor.bridge.getSource();
+
+			await editor.loadContent(DOC);
+			await keys('Shift+ArrowDown');
+			await editor.waitForCrossBlock(true);
+			await page.keyboard.press('ArrowDown');
+			await editor.waitForCrossBlock(false);
+			await editor.typeSlowly('m');
+			await editor.bridge.waitForSourceEquals(caretBytes);
 		});
 
 		test('an undo back to a focused rule gives the rule focus again', async () => {

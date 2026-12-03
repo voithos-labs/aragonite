@@ -133,6 +133,11 @@ test.describe('block math editing edges (live)', () => {
 });
 
 // A one-line `$$x^2$$` keeps its closer on the body's line; a range from the body to the first byte
+/** The top-level block the range's moving end is in. */
+async function focusBlock(editor: BlockMathPage): Promise<number | undefined> {
+	return (await editor.bridge.getSelectionPaths())?.focus.path[0];
+}
+
 // of the paragraph below stops at the body's end, since a math block takes no joined text.
 test.describe('a range out of the body keeps the block (live)', () => {
 	let editor: BlockMathPage;
@@ -142,10 +147,14 @@ test.describe('a range out of the body keeps the block (live)', () => {
 		await editor.gotoMathSeed('mathblock');
 		await editor.setPresentationMode('live');
 		await editor.revealByClick();
-		// Six real steps out of the body and into the paragraph below, so the range ends where
-		// keyboard extension actually put it rather than at a computed offset.
+		// Real steps out of the body until the end reaches the paragraph below, so the range ends
+		// where keyboard extension actually put it rather than at a computed offset.
 		await page.keyboard.press(edgeKey('lineStart'));
-		for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
+		for (let i = 0; i < 10 && (await focusBlock(editor)) !== 2; i++)
+			await page.keyboard.press('Shift+ArrowRight');
+		expect(await editor.bridge.getSelectionPaths()).toMatchObject({
+			focus: { path: [2], offset: 0 }
+		});
 	});
 
 	// Both fences stay on the body’s line around an empty body, and the paragraph keeps its blank line.

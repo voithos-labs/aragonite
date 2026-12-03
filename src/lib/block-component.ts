@@ -266,7 +266,8 @@ export interface BlockComponent {
 	 *  check at the block's edge reads: hidden markers put bytes out of reach. */
 	caretBounds?(): { start: number; end: number };
 	/** Where a key moving a range's end from raw `offset` stops inside the block, as the same key
-	 *  does over a range in the block; null at the edge it faces. `'edge'` names that edge. */
+	 *  does over a range in the block; null at the edge it faces. `'edge'` is where an end arriving
+	 *  from outside lands. */
 	stopFrom?(offset: number, unit: RangeEndUnit, direction: 'backward' | 'forward'): number | null;
 	/**
 	 * Viewport-space rect of a single cell by row and column: whole-cell highlighting in a

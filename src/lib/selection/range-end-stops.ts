@@ -9,7 +9,8 @@ import type { RangeEndUnit } from '../block-component';
 import type { BlockElLookup } from '../caret/block-el-lookup';
 import type { CaretMemory } from '../caret/caret-memory';
 import { editorXOf, viewportXOf } from '../caret/sticky-measure';
-import { caretLineBox, lineBoxNearest, type LineRead } from '../browser/visual-lines';
+import type { EditorX } from '../core/coordinate-spaces';
+import { caretLineBox, lineBoxNearest, type LineBox, type LineRead } from '../browser/visual-lines';
 import { offsetFromViewportPoint } from '../browser/point';
 import { displayLength } from '../core/lines';
 import type { Document } from '../core/nodes';
@@ -55,12 +56,14 @@ export async function lineStop(
 	from: SelectionPoint,
 	direction: 'up' | 'down'
 ): Promise<SelectionPoint | null> {
-	await ctx.caretLanding.mount(from.path);
+	const component = await ctx.caretLanding.mount(from.path);
 	const el = ctx.getBlockElByPath(from.path);
 	if (!el) return null;
-	const caret = caretLineBox(el, from.offset, ctx.caretWriter) ?? el.getBoundingClientRect();
-	const column = ctx.caretMemory.column() ?? editorXOf(el, caret.left);
-	ctx.caretMemory.captureColumn(column);
+	// A block taken whole (a rule) has no caret, so no column of its own, as a caret on it has none.
+	const box = component?.stopFrom ? caretLineBox(el, from.offset, ctx.caretWriter) : null;
+	const caret = box ?? el.getBoundingClientRect();
+	const column = ctx.caretMemory.column() ?? (box ? editorXOf(el, box.left) : null);
+	if (column !== null) ctx.caretMemory.captureColumn(column);
 	const down = direction === 'down';
 
 	const here = lineBoxNearest(el, middle(caret));
@@ -68,7 +71,7 @@ export async function lineStop(
 	const half = here ? (here.bottom - here.top) / 2 : 0;
 	const there = here && lineBoxNearest(el, down ? here.bottom + half : here.top - half);
 	if (here && there && (down ? there.top >= here.bottom - 1 : there.bottom <= here.top + 1)) {
-		const offset = offsetFromViewportPoint(el, viewportXOf(el, column), middle(there));
+		const offset = column === null ? null : offsetAtColumn(el, there, column);
 		if (offset !== null) return { path: from.path, offset };
 	}
 
@@ -79,11 +82,11 @@ export async function lineStop(
 	if (!next) return null;
 	await ctx.caretLanding.mount(next);
 	const nextEl = ctx.getBlockElByPath(next);
-	const box = nextEl?.getBoundingClientRect();
-	const line = nextEl && box && lineBoxNearest(nextEl, down ? box.top + 1 : box.bottom - 1);
-	const offset =
-		nextEl && line && offsetFromViewportPoint(nextEl, viewportXOf(nextEl, column), middle(line));
-	return offset === null || offset === undefined
+	const nextBox = nextEl?.getBoundingClientRect();
+	const line =
+		nextEl && nextBox && lineBoxNearest(nextEl, down ? nextBox.top + 1 : nextBox.bottom - 1);
+	const offset = nextEl && line && column !== null ? offsetAtColumn(nextEl, line, column) : null;
+	return offset === null
 		? arrivalAt(ctx, next, down ? 'backward' : 'forward')
 		: clampToStops(ctx, next, offset);
 }
@@ -126,6 +129,15 @@ export async function arrivalAt(
 	return { path, offset: own ?? (side === 'backward' ? 0 : leafEnd(ctx.getDoc(), path)) };
 }
 
+/** Whether a character key from `point` faces its block's edge, where the end may cross. */
+export async function atBlockEdge(
+	ctx: EndStopContext,
+	point: SelectionPoint,
+	direction: Direction
+): Promise<boolean> {
+	return (await stopIn(ctx, point.path, point.offset, 'character', direction)) === null;
+}
+
 /** `point`, moved onto the nearest stop where it sits outside its block's stops (a code fence). */
 export async function clampToStops(
 	ctx: EndStopContext,
@@ -155,6 +167,13 @@ async function stopIn(
 	if (unit === 'line-edge') return null;
 	if (direction === 'forward') return offset < end ? end : null;
 	return offset > 0 ? 0 : null;
+}
+
+/** The offset on `line` of `el` at the kept column; a column past either end of the line takes
+ *  that end, as a caret's own vertical key does. */
+function offsetAtColumn(el: HTMLElement, line: LineBox, column: EditorX): number | null {
+	const x = Math.min(line.right - 0.5, Math.max(line.left + 0.5, viewportXOf(el, column)));
+	return offsetFromViewportPoint(el, x, middle(line));
 }
 
 function middle(line: { top: number; bottom: number }): number {

@@ -9,7 +9,7 @@ import {
 	releaseImport,
 	setResponses
 } from './image-paste-harness';
-import { edgeKey } from '../../platform-keys';
+import { edgeKey, extendKey } from '../../platform-keys';
 
 // The cross-block path owns the delete and the insert as one undo entry and addresses by path,
 // so which element received the event does not change where it lands. See
@@ -24,11 +24,12 @@ test.describe('image paste: cross-block replacement', () => {
 		editor = await gotoWithHook(page);
 	});
 
-	/** Anchor at the end of block 0, focus two blocks down. */
+	/** Anchor at the end of block 0, focus at the start of block 2. */
 	async function selectThreeBlocks(page: import('@playwright/test').Page): Promise<void> {
 		await editor.focusBlockEnd(0);
 		await page.keyboard.press('Shift+ArrowDown');
 		await page.keyboard.press('Shift+ArrowDown');
+		await page.keyboard.press(extendKey('lineStart'));
 		await editor.waitForCrossBlock(true);
 	}
 

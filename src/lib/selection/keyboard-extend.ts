@@ -22,6 +22,7 @@ import type { CaretWriter } from '../browser/caret-writer';
 import { pageTarget, type PageStepContext } from './page-step';
 import {
 	arrivalAt,
+	atBlockEdge,
 	documentEdge,
 	firstOpaqueLeafAfter,
 	lastOpaqueLeafBefore,
@@ -169,8 +170,8 @@ export function extendRangeByArrow(
 		const target = await sidewaysStop(ctx, from, unit, direction);
 		if (!target) return;
 		if (devChecksOn) {
-			const edge = (await arrivalAt(ctx, from.path, direction)).offset;
-			assertInvariant('end-crosses-from-edge', () => checkEndCrossesFromEdge(from, target, edge));
+			const atEdge = await atBlockEdge(ctx, from, direction);
+			assertInvariant('end-crosses-from-edge', () => checkEndCrossesFromEdge(from, target, atEdge));
 		}
 		moveFocusTo(ctx, target);
 	});

@@ -61,7 +61,12 @@ test('live mode, extending across a construct-ending block', async ({ page }) =>
 		await page.keyboard.press(edgeKey('lineStart'));
 		// One character in, so the range covers the block only in part and measures its text.
 		await page.keyboard.press('ArrowRight');
-		await extendTo(ep, page, 'ArrowDown', [PLAIN], 0);
+		for (let i = 0; i < 3 && (await focusPath(ep)).join() !== `${PLAIN}`; i++) {
+			await page.keyboard.press('Shift+ArrowDown');
+			await ep.waitForRenderFlush();
+		}
+		await page.keyboard.press(extendKey('lineStart'));
+		await expect.poll(() => focusOffset(ep)).toBe(0);
 
 		const rects = await endpointRects(page, ENDS_BOLD);
 		expect(rects.length).toBeGreaterThan(0);
@@ -194,7 +199,9 @@ const COLLAPSE_ARMS: CollapseArm[] = [
 		extend: async (ep, page) => {
 			await clickBlockSettled(ep, MIDDLE);
 			await page.keyboard.press(edgeKey('lineEnd'));
-			await extendTo(ep, page, 'ArrowDown', [OPENER], 0);
+			// From the block's end, the next stop is the opener's start.
+			await page.keyboard.press('Shift+ArrowRight');
+			await ep.waitForCrossBlock(true);
 		},
 		expected: '**Zbold** tail'
 	},

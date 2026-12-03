@@ -107,6 +107,8 @@ test.describe('plain-mode editable leaf: the %% memo kind', () => {
 		await page.keyboard.press('Shift+ArrowUp');
 		await editor.waitForCrossBlock(true);
 		expect(await activeBlockPath(page)).toEqual([1]);
+		// The line key keeps the memo's column; the line's start takes the whole line above.
+		await page.keyboard.press(extendKey('lineStart'));
 
 		await page.keyboard.type('x');
 

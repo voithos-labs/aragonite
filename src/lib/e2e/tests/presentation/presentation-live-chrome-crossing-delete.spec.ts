@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { PluginsPage } from '../plugins/helpers';
 import { clickWordSettled, landAt } from './helpers';
+import { extendKey } from '../../platform-keys';
 
 // A delete from inside a bold run out of a callout takes the run's closing delimiter, so without
 // the cleanup a literal `**` paints; with it the bold closes on the half that stays.
@@ -25,10 +26,13 @@ test('Backspace over a selection from inside bold to the paragraph below joins i
 	page
 }) => {
 	const ep = await caretInBold(page, 'Below\n');
-	// Two keypresses: the first extends to the body's end, the second crosses out of the callout.
+	// The first key extends to the body's end, the second crosses out of the callout at the kept
+	// column, and Shift+Home takes the end to the line's start.
 	await page.keyboard.press('Shift+ArrowDown');
 	await ep.waitForRenderFlush();
 	await page.keyboard.press('Shift+ArrowDown');
+	await ep.waitForRenderFlush();
+	await page.keyboard.press(extendKey('lineStart'));
 	const below = { focus: { path: [1], offset: 0 } };
 	await expect.poll(() => ep.bridge.getSelectionPaths()).toMatchObject(below);
 	await page.keyboard.press('Backspace');

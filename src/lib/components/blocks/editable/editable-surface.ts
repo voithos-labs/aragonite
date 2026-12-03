@@ -597,11 +597,14 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 	// code body's lines bound the stops, so an end never rests on a fence.
 	function stopFrom(offset: number, unit: RangeEndUnit, direction: DeleteDirection): number | null {
 		const forward = direction === 'forward';
-		const bounds = deps.columnWindow?.() ?? caretBounds();
-		if (unit === 'edge') return forward ? bounds.end : bounds.start;
+		const window = deps.columnWindow?.();
+		// An end arriving from outside takes the block whole, hidden runs included, but a code body.
+		if (unit === 'edge') return forward ? (window?.end ?? deps.getTextLen()) : (window?.start ?? 0);
+		const bounds = window ?? caretBounds();
 		if (unit !== 'line-edge' && (forward ? offset >= bounds.end : offset <= bounds.start))
 			return null;
-		if (offset < bounds.start || offset > bounds.end) return forward ? bounds.start : bounds.end;
+		if (offset < bounds.start || offset > bounds.end)
+			return offset < bounds.start ? bounds.start : bounds.end;
 		const block = deps.unitContext?.(offset) ?? null;
 		if (unit === 'line-edge') return lineEdgeFrom(offset, forward, bounds, block);
 		if (unit === 'word') {
