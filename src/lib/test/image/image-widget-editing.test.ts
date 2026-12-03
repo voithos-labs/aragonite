@@ -52,6 +52,13 @@ describe('imageWidgetOnSelectedKey: Shift+Arrow keyboard resize', () => {
 		expect(commit).toHaveBeenCalledWith('![a|680](x)', 0, 11);
 	});
 
+	it('caps a growing image at the editor content width, as a drag does', () => {
+		const image: InlineNode = { kind: 'image', start: 0, end: 7, alt: 'a', url: 'x' };
+		const { ctx, commit } = contextFor('![a](x)', image, 'source', 790);
+		expect(imageWidgetOnSelectedKey(shiftArrow('ArrowRight'), ctx)).toBe(true);
+		expect(commit).toHaveBeenCalledWith('![a|800](x)', 0, 11);
+	});
+
 	it('takes the key and writes nothing for a picture with no layout', () => {
 		const image: InlineNode = { kind: 'image', start: 0, end: 7, alt: 'a', url: 'x' };
 		const { ctx, commit } = contextFor('![a](x)', image, 'source', 0);

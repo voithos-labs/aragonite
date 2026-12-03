@@ -26,7 +26,7 @@
   - Miss-analysis: every keyboard row started from `|400`, where the written width and the one on
     screen agree, and the drag and the keyboard each built their own fields, so no row compared
     the height the two wrote for one box.
-- Keyboard resize shares the drag path's limits: Shift+ArrowRight never writes past the editor content width (it steps from the width shown, which the column already caps), Shift+ArrowLeft holds at the keyboard minimum (the arithmetic is unit-covered in `image-resize.test.ts`)
+- Keyboard resize shares the drag path's limits: Shift+ArrowRight caps at the editor content width, Shift+ArrowLeft holds at the keyboard minimum (unit-covered in `image-widget-editing.test.ts` and `image-resize.test.ts`: the key steps from the width shown, which the column holds under that cap in this harness, so no e2e row can reach it)
 - Broken image (load failed) shows the popover for URL editing but hides the resize handles; they come back if the URL is corrected and the image loads
 
 ## Miss-analysis

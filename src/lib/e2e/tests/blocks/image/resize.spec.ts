@@ -72,18 +72,6 @@ test.describe('image resize', () => {
 		});
 	});
 
-	// The drag's upper clamp, wired to the keyboard too; the column caps the width the key steps from.
-	test('Shift+ArrowRight never writes past the editor content width', async ({ page }) => {
-		const contentWidth = await editor.editorContainer.evaluate((el) => el.clientWidth);
-		await editor.loadContent(`![cat|${contentWidth - 30}](/test-fixtures/sample.png)\n`);
-		const widget = page.locator('[data-image-widget]').first();
-		await widget.click();
-		for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
-		await editor.bridge.waitForSourceNotContains(`|${contentWidth - 30}]`);
-		const src = await editor.bridge.getSource();
-		expect(Number(src.match(/\|(\d+)\]/)![1])).toBeLessThanOrEqual(contentWidth);
-	});
-
 	test('click-and-release without drag is no-op', async ({ page }) => {
 		await editor.loadContent('![cat|400](/test-fixtures/sample.png)\n');
 		const widget = page.locator('[data-image-widget]').first();

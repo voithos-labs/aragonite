@@ -71,7 +71,7 @@ export const PROJECT_PLAN_NOTE: NoteFixture = {
 
 		await g.typeText('Reference architecture below.');
 		await g.pressEnter();
-		await g.insertImage('architecture diagram', '/test-fixtures/sample.png');
+		await g.insertImage('architecture diagram', '/test-fixtures/photos/photo-600x400.png');
 		await g.resizeImage('left', 2);
 		await g.checkpoint('image', 'image');
 
@@ -132,5 +132,5 @@ export const PROJECT_PLAN_NOTE: NoteFixture = {
 		'\n' +
 		'Reference architecture below.\n' +
 		'\n' +
-		'![architecture diagram|32](/test-fixtures/sample.png)\n'
+		'![architecture diagram|560](/test-fixtures/photos/photo-600x400.png)\n'
 };
