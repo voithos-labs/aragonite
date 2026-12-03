@@ -8,13 +8,20 @@ import { CURSOR_START } from '../block-component';
 import { movedBlockToPosition } from '../a11y-strings';
 import { reorderChildrenWithTrivia } from '../tree-operations/reorder';
 import type { FixedUpEdit } from '../tree-operations/fix-up/apply';
-import { resolveReorderUnit, type ReorderUnit } from '../tree-operations/reorder-unit';
+import {
+	placeInList,
+	resolveNudgeUnit,
+	resolveReorderUnit,
+	type NudgeMove,
+	type ReorderUnit
+} from '../tree-operations/reorder-unit';
 import { blockNodeAt, documentBody, nodeAt } from '../tree-operations/node-primitives';
 import { numberingOfList, renumberOrderedList } from '../tree-operations/list/ordered-markers';
 import { getStateForNode } from '../block-lists/state-registry';
 import { containerScopeState } from '../tree-operations/paste/parent-scope';
 import { readCurrentSelection } from '../selection/native-bridge';
 import { extendDocPath, docPathFrom } from '../core/coordinate-spaces';
+import type { SelectionPoint } from '../selection/primitives';
 import type { EditorActionsDeps, UndoController } from './deps';
 
 /** Each move resolves to whether it landed. */
@@ -22,6 +29,18 @@ export interface ReorderAction {
 	moveReorderUnit(fromPath: number[], toIndex: number): Promise<boolean>;
 	nudgeReorderUnit(fromPath: number[], dir: -1 | 1): Promise<boolean>;
 }
+
+/** Where the caret lands: the path of its own block once the moved block stands at `movedTo`. */
+interface CaretRide {
+	path(movedTo: number): readonly number[];
+	offset: number;
+}
+
+type Snapshot = { path: readonly number[]; offset: number };
+
+/** How far a loose list's runs shift as the block beside them hops to their other side. */
+const groupShift = (move: Extract<NudgeMove, { kind: 'reorder' }>) =>
+	move.to > move.unit.index ? -1 : 1;
 
 export function createReorderAction(
 	deps: EditorActionsDeps,
@@ -31,23 +50,31 @@ export function createReorderAction(
 		return readCurrentSelection(deps.selectionState, deps.blockRefs)?.focus.offset ?? 0;
 	}
 
+	/** `shown` is the index the announcement names once the moved block stands at `movedTo`. */
 	function commitReorder(
 		unit: ReorderUnit,
 		to: number,
-		offset: number,
-		focusAfter: boolean
+		snapshot: Snapshot,
+		ride: CaretRide | null,
+		shown: (movedTo: number) => number
 	): Promise<boolean> {
 		let landedAt = to;
 		let settled = (): FixedUpEdit | null => null;
 		// Where the moved block stands once the commit's fix-up merged anything around it.
 		const movedTo = () => settled()?.moved ?? landedAt;
 		// The caret moves with the block, so a block moved off screen scrolls back into view.
-		const landing = (parentPath: readonly number[]) => () =>
-			focusAfter ? { path: extendDocPath(parentPath, movedTo()), offset: CURSOR_START } : null;
+		const landing = (parentPath: readonly number[]) => () => {
+			if (!ride) return null;
+			const moved = extendDocPath(parentPath, movedTo());
+			const held = docPathFrom(ride.path(movedTo()));
+			// The caret's own block, unless the fix-up reshaped the moved block around it.
+			if (blockNodeAt(deps.doc, held)) return { path: held, offset: ride.offset };
+			return { path: moved, offset: CURSOR_START };
+		};
 
 		if (unit.scope === 'document') {
 			return controller.commitStructural({
-				snapshot: { path: docPathFrom([unit.index]), offset },
+				snapshot: { path: docPathFrom(snapshot.path), offset: snapshot.offset },
 				op: {
 					kind: 'reorder',
 					detail: { from: unit.index, to },
@@ -68,7 +95,7 @@ export function createReorderAction(
 					return moved.change;
 				},
 				landing: landing([]),
-				announce: () => movedBlockToPosition(movedTo() + 1, deps.doc.children.length)
+				announce: () => movedBlockToPosition(shown(movedTo()) + 1, deps.doc.children.length)
 			});
 		}
 
@@ -79,8 +106,7 @@ export function createReorderAction(
 			path: unit.parentPath,
 			// A drop can land after autoscroll carried the parent's mounted part out of the window.
 			state: containerScopeState({ resolveState: getStateForNode }, parent),
-			// A drag carries no live caret, so undo restores to the moved unit's pre-move path.
-			snapshot: { path: extendDocPath(unit.parentPath, unit.index), offset },
+			snapshot: { path: docPathFrom(snapshot.path), offset: snapshot.offset },
 			op: {
 				kind: 'reorder',
 				detail: { from: unit.index, to },
@@ -110,7 +136,7 @@ export function createReorderAction(
 			// one resolved above still holds the pre-move children.
 			announce: () =>
 				movedBlockToPosition(
-					movedTo() + 1,
+					shown(movedTo()) + 1,
 					blockNodeAt(deps.doc, unit.parentPath)?.children?.length ?? 0
 				)
 		});
@@ -131,21 +157,107 @@ export function createReorderAction(
 
 	async function run(
 		fromPath: number[],
-		computeTo: (currentIndex: number) => number,
-		focusAfter: boolean
+		computeTo: (currentIndex: number) => number
 	): Promise<boolean> {
 		const target = resolveAndClamp(fromPath, computeTo);
 		if (!target) return false;
 		// Drop any cross-block selection so the overlay does not fight the move; the commit's
 		// landing places the caret again when the caller wants it.
 		deps.selectionState.collapse();
-		return commitReorder(target.unit, target.to, caretOffset(), focusAfter);
+		// A drag carries no live caret, so undo restores to the moved unit's pre-move path.
+		const { unit } = target;
+		const snapshot = { path: [...unit.parentPath, unit.index], offset: caretOffset() };
+		return commitReorder(unit, target.to, snapshot, null, (at) => at);
+	}
+
+	/** The caret keeps its place in its own text as its block moves, alone, with what holds it or
+	 *  with a loose list's runs; a caret outside stays put, and one nothing reports goes to the start. */
+	function rideOf(
+		move: Extract<NudgeMove, { kind: 'reorder' }>,
+		caret: SelectionPoint | undefined
+	): CaretRide | null {
+		const { unit, group } = move;
+		const at = unit.parentPath.length;
+		if (!caret) return { path: (movedTo) => [...unit.parentPath, movedTo], offset: CURSOR_START };
+		if (!unit.parentPath.every((index, depth) => caret.path[depth] === index)) return null;
+		const tail = caret.path.slice(at + 1);
+		const mine = caret.path[at];
+		if (group && mine >= group.first && mine <= group.last) {
+			const shifted = mine + groupShift(move);
+			return { path: () => [...unit.parentPath, shifted, ...tail], offset: caret.offset };
+		}
+		if (mine !== unit.index) return null;
+		return { path: (movedTo) => [...unit.parentPath, movedTo, ...tail], offset: caret.offset };
+	}
+
+	/** Two runs of a loose list trade their facing items, one commit over both lists, each renumbered
+	 *  from the place the trade touched. */
+	function swapAcrossRuns(
+		move: Extract<NudgeMove, { kind: 'swap' }>,
+		snapshot: Snapshot,
+		caret: SelectionPoint | undefined
+	): Promise<boolean> {
+		const { item, facing } = move;
+		const scopeAt = (listPath: number[]) => {
+			const node = blockNodeAt(deps.doc, listPath)!;
+			const state = containerScopeState({ resolveState: getStateForNode }, node);
+			return { node, path: listPath, state };
+		};
+		const itemPath = [...item.listPath, item.index];
+		const rides = !caret || itemPath.every((index, depth) => caret.path[depth] === index);
+		const tail = caret ? caret.path.slice(itemPath.length) : [];
+		return controller.commitMultiScope({
+			scopes: [scopeAt(item.listPath), scopeAt(facing.listPath)],
+			snapshot: { path: docPathFrom(snapshot.path), offset: snapshot.offset },
+			mutate: ([own, other]) => {
+				// Read before the trade, which changes the numbers both runs show.
+				const ownNumbering = own.place && numberingOfList(own.place);
+				const otherNumbering = other.place && numberingOfList(other.place);
+				const [moving] = own.children.splice(item.index, 1, other.children[facing.index]);
+				other.children.splice(facing.index, 1, moving);
+				const { grammar } = deps.reading;
+				if (ownNumbering)
+					renumberOrderedList(own.node, item.index, ownNumbering, own.sharing, grammar);
+				if (otherNumbering)
+					renumberOrderedList(other.node, facing.index, otherNumbering, other.sharing, grammar);
+				const traded = (at: number) => ({ op: 'replace', at, count: 1, newCount: 1 }) as const;
+				return [traded(item.index), traded(facing.index)];
+			},
+			op: {
+				kind: 'reorder',
+				detail: { from: item.index, to: facing.index },
+				eventPath: docPathFrom(item.listPath)
+			},
+			announce: () => {
+				const { at, of } = placeInList(deps.doc, facing);
+				return movedBlockToPosition(at, of);
+			},
+			landing: () =>
+				rides
+					? {
+							path: docPathFrom([...facing.listPath, facing.index, ...tail]),
+							offset: caret?.offset ?? CURSOR_START
+						}
+					: null
+		});
 	}
 
 	return {
 		// A drop leaves the caret out, since focusing a block opens whatever a caret opens there (an
 		// equation's source); the keyboard nudge moves the caret with the block.
-		moveReorderUnit: (fromPath, toIndex) => run(fromPath, () => toIndex, false),
-		nudgeReorderUnit: (fromPath, dir) => run(fromPath, (index) => index + dir, true)
+		moveReorderUnit: (fromPath, toIndex) => run(fromPath, () => toIndex),
+		nudgeReorderUnit: (fromPath, dir) => {
+			const move = resolveNudgeUnit(deps.doc, fromPath, dir);
+			if (!move) return Promise.resolve(false);
+			deps.selectionState.collapse();
+			const caret = readCurrentSelection(deps.selectionState, deps.blockRefs)?.focus;
+			// Undo puts the caret back where it was, in the moved block or not.
+			const snapshot = caret ?? { path: fromPath, offset: 0 };
+			if (move.kind === 'swap') return swapAcrossRuns(move, snapshot, caret);
+			// Runs of a loose list moved together are what was moved, not the block they passed.
+			const { group } = move;
+			const shown = group ? () => group.first + groupShift(move) : (at: number) => at;
+			return commitReorder(move.unit, move.to, snapshot, rideOf(move, caret), shown);
+		}
 	};
 }

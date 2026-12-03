@@ -1,8 +1,9 @@
 /**
  * Editor-root menus: the block context menu (a right-click on a block runs its kind's actions and
  * its plugin type's rows; prose and a selection get the clipboard rows, the plugins' selection
- * action rows, and prose an insert flyout; over a link or a widget that goes somewhere, an "Edit
- * link" row first, and inside a plugin type's block, that type's rows as one flyout).
+ * action rows, and prose an insert flyout; each menu here but a selection's has Move up and Move
+ * down; over a link or a widget that goes somewhere, an "Edit link" row first, and inside a plugin
+ * type's block, that type's rows as one flyout).
  * The open menu is `$state` in `Editor.svelte`, written through `setMenu`; a menu takes no focus,
  * so the caret it acts on stays exactly where it is.
  */
@@ -98,6 +99,11 @@ export interface RootMenusDeps {
 	actions: SelectionActions;
 	/** The rows a plugin's block type adds to its block's menu, and the commands they run. */
 	blockTypes: Pick<EditorContributions, 'blockActions' | 'blockOf' | 'run' | 'can'>;
+	/** The block move a menu row runs on the block at `path`, as Alt+Arrow there would. */
+	move: {
+		can(path: readonly number[], dir: -1 | 1): boolean;
+		run(path: readonly number[], dir: -1 | 1): void;
+	};
 }
 
 export interface RootMenus {
@@ -120,8 +126,13 @@ export interface OpenRows {
 
 const EDIT_LINK = 'link.edit';
 
-/** A row a plugin's block type adds to its block's menu. */
+/** A row that runs on its own block, with no context from the pick. */
 type TypeRow = BlockContextAction & { run(): void };
+
+const MOVES = [
+	{ dir: -1, id: 'block.moveUp', label: 'Move up', icon: 'arrow-up' },
+	{ dir: 1, id: 'block.moveDown', label: 'Move down', icon: 'arrow-down' }
+] as const;
 
 const isBlockHost = (node: EventTarget): node is HTMLElement =>
 	node instanceof HTMLElement && node.matches('.block-host[data-block-path]');
@@ -239,6 +250,15 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		}));
 	}
 
+	/** Move up and Move down for the block at `path`, disabled where nothing would move. */
+	function moveRows(path: readonly number[]): TypeRow[] {
+		return MOVES.map(({ dir, ...row }) => ({
+			...row,
+			disabled: !deps.move.can(path, dir),
+			run: () => deps.move.run(path, dir)
+		}));
+	}
+
 	/** The rows of the nearest block from `path` up whose type adds any, under its type's name. */
 	function typeFlyout(path: readonly number[]): { entry: MenuEntry; rows: TypeRow[] } | null {
 		for (let depth = path.length; depth >= 1; depth--) {
@@ -255,16 +275,18 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 	}
 
 	/** `withInsert` adds the "Insert block" flyout, whose rows land below the block the caret was
-	 *  just placed in; false leaves the menu to the clipboard rows alone. */
+	 *  just placed in, and `withMoves` the move rows; false leaves those out. */
 	function openClipboardMenu(
 		root: HTMLElement,
 		point: Point,
 		anchorEl: Element,
 		path: readonly number[],
-		withInsert: boolean
+		withInsert: boolean,
+		withMoves: boolean
 	): void {
 		const rows = deps.inserts();
 		const flyout = typeFlyout(path);
+		const moves = withMoves ? moveRows(path) : [];
 		const leading: MenuEntry[] = [
 			...(deps.canEditLinkAtCaret()
 				? [{ id: EDIT_LINK, label: 'Edit link', icon: 'link' as const }]
@@ -289,18 +311,26 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			const divider = { id: `sep-act-${at}`, label: '', divider: true };
 			return at === 'before' ? [divider, ...entries] : [...entries, divider];
 		};
+		const move: MenuEntry[] =
+			moves.length === 0
+				? []
+				: [
+						{ id: 'sep-move', label: '', divider: true },
+						...moves.map(({ id, label, icon, disabled }) => ({ id, label, icon, disabled }))
+					];
 		const build = (actions: ActionRows): MenuEntry[] => [
 			...divided(actions.entries(true), 'after'),
 			...editLink,
 			...clipboardRows(root),
 			...divided(actions.entries(false), 'before'),
+			...move,
 			...insert
 		];
 		const anchor = anchorOn(anchorEl, point);
 		showMenu(point, anchor, deps.actions.atSelection(), BLOCK_ACTIONS_LABEL, build, (id) => {
 			if (id === EDIT_LINK) return deps.editLinkAtCaret();
 			if (runClipboardRow(id)) return;
-			const typeRow = flyout?.rows.find((r) => r.id === id);
+			const typeRow = flyout?.rows.find((r) => r.id === id) ?? moves.find((r) => r.id === id);
 			if (typeRow) return void (typeRow.disabled || typeRow.run());
 			const row = rows.find((r) => r.id === id);
 			if (row && withInsert) void deps.insertBelow(rowMarkdown(row));
@@ -309,7 +339,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 
 	function openBlockActions(point: Point, host: HTMLElement, path: number[], node: NodeView): void {
 		const noun = blockNoun(node, deps.reading);
-		const actions = blockActionsFor(node, noun, typeRows(node, path));
+		const actions = blockActionsFor(node, noun, typeRows(node, path), moveRows(path));
 		const index = path[0];
 		// A row may write after a slow clipboard read; one the block changed under, or a `source`
 		// swap outran, writes nothing.
@@ -381,7 +411,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 				deps.placeMenuCaret(e.clientX, e.clientY);
 			}
 			// Top-level prose is where a sibling block makes sense.
-			openClipboardMenu(root, point, host, path, !selected && prose);
+			openClipboardMenu(root, point, host, path, !selected && prose, !selected);
 			return;
 		}
 		if (holdsSelection(deps.selection, root)) deps.placeMenuCaret(e.clientX, e.clientY);

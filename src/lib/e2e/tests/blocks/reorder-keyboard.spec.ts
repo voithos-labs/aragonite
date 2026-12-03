@@ -2,9 +2,9 @@ import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { edgeKey } from '../../platform-keys';
 
-// Reorder finds the block from the caret path and moves it among its siblings. Focus lands at
-// offset 0 of the moved block, so a character typed after the move goes in front of the text,
-// not after it.
+// Reorder finds the block from the caret path and moves it among its siblings, or the nearest
+// block around it that has one. The caret keeps its place in its own text, so a character typed
+// after the move goes where it would have gone before it.
 test.describe('keyboard reorder', () => {
 	let editor: EditorPage;
 
@@ -13,13 +13,13 @@ test.describe('keyboard reorder', () => {
 		await editor.goto();
 	});
 
-	test('Alt+ArrowDown moves a top-level block down, focus follows', async () => {
-		await editor.loadContent('A\n\nB\n\nC\n');
-		await editor.page.locator('[contenteditable="true"]', { hasText: 'B' }).click();
+	test('Alt+ArrowDown moves a top-level block down, the caret kept in its text', async () => {
+		await editor.loadContent('A\n\nBcd\n\nC\n');
+		await editor.focusBlockAtPath([1], 1);
 		await editor.page.keyboard.press('Alt+ArrowDown');
-		await editor.bridge.waitForSourceMatches(/A[\s\S]*C[\s\S]*B/);
+		await editor.bridge.waitForSourceEquals('A\n\nC\n\nBcd\n');
 		await editor.page.keyboard.type('X');
-		await editor.bridge.waitForSourceMatches(/A[\s\S]*C[\s\S]*XB/);
+		await editor.bridge.waitForSourceEquals('A\n\nC\n\nBXcd\n');
 	});
 
 	test('Alt+ArrowUp moves the third list item up (index >= 2)', async () => {
@@ -36,12 +36,12 @@ test.describe('keyboard reorder', () => {
 		await editor.bridge.waitForSourceMatches(/- two[\s\S]*- one[\s\S]*- three/);
 	});
 
-	// "9. " and "10. " differ in length, so the caret has to be placed past the item's new marker.
+	// "9. " and "10. " differ in length, so the caret's place in the text must not shift with it.
 	for (const { chord, from, expected } of [
-		{ chord: 'Alt+ArrowDown', from: 8, expected: '10. Xitem9\n' },
-		{ chord: 'Alt+ArrowUp', from: 9, expected: '9. Xitem10\n' }
+		{ chord: 'Alt+ArrowDown', from: 8, expected: '10. iteXm9\n' },
+		{ chord: 'Alt+ArrowUp', from: 9, expected: '9. iteXm10\n' }
 	]) {
-		test(`${chord} across 9 and 10 lands past the renumbered marker`, async () => {
+		test(`${chord} across 9 and 10 keeps the caret's place past the new marker`, async () => {
 			const doc = Array.from({ length: 10 }, (_, i) => `${i + 1}. item${i + 1}`).join('\n');
 			await editor.loadContent(doc + '\n');
 			await editor.focusBlockAtPath([0, from, 0], 3);
@@ -102,6 +102,87 @@ test.describe('keyboard reorder', () => {
 		expect(await editor.bridge.getBlockKind(2)).toBe('table');
 		expect(await editor.parseConverged()).toBe(true);
 	});
+
+	// A block with nothing to trade places with moves the nearest block around it that has one, and
+	// the caret keeps its place in its own text; one undo after the typed letter's puts it all back.
+	for (const { name, doc, path, chord, expected } of [
+		{
+			name: "a quote's only child moves the quote down",
+			doc: '> abc\n\npara\n',
+			path: [0, 0],
+			chord: 'Alt+ArrowDown',
+			expected: 'para\n\n> aXbc\n'
+		},
+		{
+			name: "a quote's only child moves the quote up",
+			doc: 'para\n\n> abc\n',
+			path: [1, 0],
+			chord: 'Alt+ArrowUp',
+			expected: '> aXbc\n\npara\n'
+		},
+		{
+			name: "a quote's last child moves the quote",
+			doc: '> one\n>\n> abc\n\npara\n',
+			path: [0, 1],
+			chord: 'Alt+ArrowDown',
+			expected: 'para\n\n> one\n>\n> aXbc\n'
+		},
+		{
+			name: 'a lone list item moves its list',
+			doc: '- abc\n\npara\n',
+			path: [0, 0, 0],
+			chord: 'Alt+ArrowDown',
+			expected: 'para\n\n- aXbc\n'
+		},
+		{
+			name: "a list's last item moves the list",
+			doc: '- one\n- abc\n\npara\n',
+			path: [0, 1, 0],
+			chord: 'Alt+ArrowDown',
+			expected: 'para\n\n- one\n- aXbc\n'
+		},
+		{
+			name: 'a nested lone item moves the item holding it',
+			doc: '- one\n  - abc\n- two\n',
+			path: [0, 0, 1, 0, 0],
+			chord: 'Alt+ArrowDown',
+			expected: '- two\n- one\n  - aXbc\n'
+		},
+		{
+			name: 'a loose list item trades places across the blank line',
+			doc: '1. one\n\n2. abc\n\n3. two\n',
+			path: [1, 0, 0],
+			chord: 'Alt+ArrowDown',
+			expected: '1. one\n\n2. two\n\n3. aXbc\n'
+		},
+		{
+			name: "a tight pair's last item trades with the loose run below",
+			doc: '- one\n- abc\n\n- two\n',
+			path: [0, 1, 0],
+			chord: 'Alt+ArrowDown',
+			expected: '- one\n- two\n\n- aXbc\n'
+		},
+		{
+			name: "a loose list's last item takes every run past the block below",
+			doc: '- one\n\n- abc\n\npara\n',
+			path: [1, 0, 0],
+			chord: 'Alt+ArrowDown',
+			expected: 'para\n\n- one\n\n- aXbc\n'
+		}
+	]) {
+		test(`${name}, the caret kept in its text`, async () => {
+			await editor.loadContent(doc);
+			await editor.focusBlockAtPath(path, 1);
+			await editor.page.keyboard.press(chord);
+			await editor.waitForRenderFlush();
+			await editor.page.keyboard.type('X');
+			await editor.bridge.waitForSourceEquals(expected);
+
+			await editor.undo();
+			await editor.undo();
+			await editor.bridge.waitForSourceEquals(doc);
+		});
+	}
 
 	// A move with no sibling in that direction must change nothing and add no undo entry, or it
 	// silently eats a Ctrl+Z; the clamp's unit test skips the keymap dispatch.

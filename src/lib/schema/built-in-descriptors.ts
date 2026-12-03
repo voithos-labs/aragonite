@@ -71,8 +71,6 @@ const TEXT_EDITABLE_KEYMAP: KeyBinding[] = [
 	{ chord: 'Tab', command: 'block.insertTab' },
 	{ chord: 'Backspace', command: 'block.mergePrev' },
 	{ chord: 'Delete', command: 'block.mergeNext' },
-	{ chord: 'Alt+ArrowUp', command: 'block.moveUp' },
-	{ chord: 'Alt+ArrowDown', command: 'block.moveDown' },
 	...INLINE_FORMAT_KEYMAP,
 	{ chord: 'Mod+0', command: 'heading.cycle', arg: 0 },
 	{ chord: 'Mod+1', command: 'heading.cycle', arg: 1 },
@@ -277,8 +275,6 @@ function registerBuiltIns(): void {
 			{ chord: 'Shift+Tab', command: 'code.dedent' },
 			{ chord: 'Backspace', command: 'code.backspace' },
 			{ chord: 'Delete', command: 'code.delete' },
-			{ chord: 'Alt+ArrowUp', command: 'block.moveUp' },
-			{ chord: 'Alt+ArrowDown', command: 'block.moveDown' },
 			...INLINE_FORMAT_KEYMAP
 		],
 		samples: ['```\ncode\n```\n']

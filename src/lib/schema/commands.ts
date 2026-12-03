@@ -342,26 +342,27 @@ function findByChord(bindings: readonly KeyBinding[], chord: string): KeyBinding
 	return bindings.find((b) => b.chord === chord) ?? null;
 }
 
-// A block focused as a whole has no text keymap to hold the reorder chords, so it gets them here
-// unless its kind binds the chord; added on read, so a changed `blockFocus` leaves none stale.
-const WHOLE_BLOCK_KEYMAP: readonly KeyBinding[] = [
+// Every block a caret or a whole-block focus sits on moves on these unless its kind binds the
+// chord itself; added on read, so a changed registration leaves none stale.
+const BLOCK_MOVE_KEYMAP: readonly KeyBinding[] = [
 	{ chord: 'Alt+ArrowUp', command: 'block.moveUp' },
 	{ chord: 'Alt+ArrowDown', command: 'block.moveDown' }
 ];
 
-/** The bindings a kind resolves: its declared keymap, plus the whole-block defaults above. */
+/** The bindings a kind resolves: its declared keymap, plus the block move above. */
 export function kindKeymap(kind: AnyBlockKind): readonly KeyBinding[] {
 	return keymapKeeping(kind, () => true);
 }
 
-/** A kind's keymap built from the declared bindings `keeps` admits, so a whole-block default a
- *  left-out binding shadowed comes back. */
+/** A kind's keymap built from the declared bindings `keeps` admits, so a move a left-out binding
+ *  shadowed comes back. A container moves from the block inside it, unless focused whole. */
 function keymapKeeping(kind: AnyBlockKind, keeps: (binding: KeyBinding) => boolean) {
 	const descriptor = tryGetBlockKindDescriptor(kind);
 	const declared = (descriptor?.keymap ?? []).filter(keeps);
-	if (descriptor?.blockFocus !== 'whole-block') return declared;
+	if (!descriptor || (descriptor.isContainer && descriptor.blockFocus !== 'whole-block'))
+		return declared;
 	const bound = new Set(declared.map((binding) => binding.chord));
-	return [...declared, ...WHOLE_BLOCK_KEYMAP.filter((binding) => !bound.has(binding.chord))];
+	return [...declared, ...BLOCK_MOVE_KEYMAP.filter((binding) => !bound.has(binding.chord))];
 }
 
 // The built-in and plugin tiers yield a caret key of the platform to the caret; only a consumer's

@@ -21,7 +21,7 @@ import {
 	outdent,
 	outdentEmptyItem,
 	reorder,
-	reorderInContainer,
+	moveContainerFromBody,
 	softEnter,
 	startQuote,
 	toggleTask,
@@ -289,9 +289,9 @@ export class Gestures {
 		return reorder(this.ctx, blockIndex, dir);
 	}
 
-	/** The edge of an opaque container refuses the move, so a changed source throws. */
-	reorderInContainer(bodyPath: number[]): Promise<void> {
-		return reorderInContainer(this.ctx, bodyPath);
+	/** A key in an opaque container's body moves the container whole, up and back. */
+	moveContainerFromBody(bodyPath: number[]): Promise<void> {
+		return moveContainerFromBody(this.ctx, bodyPath);
 	}
 
 	/** Waits for the focused item's path to get shorter; the next `typeFreshItem` brings its

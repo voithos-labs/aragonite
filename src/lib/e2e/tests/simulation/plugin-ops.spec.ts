@@ -113,12 +113,11 @@ test.describe('plugin-container ops simulation', () => {
 
 		await assertCheckpoint(ctx, 'loaded');
 
-		// ── A move inside an opaque container is refused and changes no bytes ──────
-		// The note sits mid-document, so a move that escaped the container would change the source,
-		// which the gesture checks.
-		const declineNoteIdx = await topLevelIndexOf(page, 'callout/callout');
-		await g.reorderInContainer([declineNoteIdx, 1]);
-		await assertCheckpoint(ctx, 'note-body-reorder-declined');
+		// ── A key in an opaque container's body moves the container whole ──────────
+		// The note sits mid-document, so a body block that jumped out alone would show up.
+		const movedNoteIdx = await topLevelIndexOf(page, 'callout/callout');
+		await g.moveContainerFromBody([movedNoteIdx, 1]);
+		await assertCheckpoint(ctx, 'note-moved-whole-from-body');
 
 		// ── Typing in the callout's title and body ───────────────────────────────
 		let noteIdx = await topLevelIndexOf(page, 'callout/callout');

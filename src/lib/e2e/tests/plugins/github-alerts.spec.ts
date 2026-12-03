@@ -120,6 +120,19 @@ test.describe('plugin github alerts', () => {
 		await editor.bridge.waitForSourceMatches(/> first[\s\S]*> second/);
 	});
 
+	test('Alt+ArrowDown on the last body block moves the whole alert, the caret kept', async ({
+		page
+	}) => {
+		await editor.loadContent('TOP\n\n> [!TIP]\n> first\n>\n> second\n\nTAIL\n');
+		await waitForContainer(page, 1, (s) => s.childCount === 2);
+
+		await editor.focusBlockAtPath([1, 1], 2); // caret in "second", nothing below it inside
+		await page.keyboard.press('Alt+ArrowDown');
+		await editor.bridge.waitForSourceEquals('TOP\n\nTAIL\n\n> [!TIP]\n> first\n>\n> second\n');
+		await page.keyboard.type('X');
+		await editor.bridge.waitForSourceContains('> seXcond');
+	});
+
 	test('typing a marker line then a body from scratch lands a native alert', async ({ page }) => {
 		await editor.loadContent('Start here.\n');
 		await editor.focusBlockEnd(0);

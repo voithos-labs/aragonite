@@ -222,7 +222,7 @@ registerBuiltinBlockKind('thematicBreak', {
 });
 ```
 
-No `keymap` there, and it still moves on Alt+ArrowUp/Down: a whole-block kind gets those two reorder chords added whenever its keymap is read, unless it binds them itself (`schema/commands.ts`).
+No `keymap` there, and it still moves on Alt+ArrowUp/Down: every kind a caret or a whole-block focus sits on gets those two chords added whenever its keymap is read, unless it binds them itself (`schema/commands.ts`).
 
 And a container, which carries one extra group:
 

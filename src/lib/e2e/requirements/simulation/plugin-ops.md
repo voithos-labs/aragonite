@@ -23,6 +23,8 @@ corruption checks.
   leaving it green with no coverage
 - editing the callout title (its reserved title row) rewrites the container's own
   opener bytes: the container raw is rebuilt from its children, never left stale
+- Alt+ArrowUp in a callout body paragraph moves the whole callout one place up with its
+  children, and Alt+ArrowDown takes it back to the same bytes
 - typing in a callout body paragraph and in a details body paragraph round-trips
   and keeps the document a single container at the root, not a torn tree
 - Enter in a callout body splits it into a new body child; Enter in a details

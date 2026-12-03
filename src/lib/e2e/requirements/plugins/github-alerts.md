@@ -35,6 +35,9 @@ round-trip. On `/test/plugins?seed=admonitions` the native alert is a `caution` 
   that body block among its siblings inside the alert. The container keeps its `admonitions/alert`
   kind, its `> [!TYPE]` marker and its child count, the document's own blocks around it never
   move, so the alert itself never jumps, and one `Ctrl+Z` restores the order
+- move the alert on Alt+Arrow: with the caret in the last body block, Alt+ArrowDown moves the
+  whole alert below the next block, its marker and children intact, and the next typed character
+  lands where the caret was
 
 ## Edge cases
 

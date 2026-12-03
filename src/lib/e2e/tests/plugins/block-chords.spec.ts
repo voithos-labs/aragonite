@@ -144,6 +144,8 @@ test.describe("a block type's menu rows", () => {
 			'Toggle flag',
 			'Copy flag',
 			'Replace with clipboard',
+			'Move up',
+			'Move down',
 			'Remove flag'
 		]);
 		await blockMenu(page).getByRole('menuitem', { name: 'Toggle flag' }).click();

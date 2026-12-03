@@ -1,7 +1,8 @@
 /**
  * The editable block behind `document.activeElement`, for the public entry points that address
- * it. A gap caret is refused: its stand-in element is not a block, and a nested gap's stand-in
- * sits inside its container's host, which must not receive what was aimed at the gap.
+ * it, and the block at a path, for a menu row. A gap caret is refused: its stand-in element is not
+ * a block, and a nested gap's stand-in sits inside its container's host, which must not receive
+ * what was aimed at the gap.
  */
 
 import type { BlockComponent } from '../../block-component';
@@ -24,6 +25,8 @@ export interface FocusedSurface {
 	/** Null for a gap caret's stand-in element; global commands still reach the dispatch,
 	 *  exactly as the gap caret's own chord handling does. */
 	commandTarget(): KindCommandTarget | null;
+	/** The block at `at` as a command target, wherever the caret is: a menu row's. */
+	targetAt(at: number[]): KindCommandTarget | null;
 }
 
 export function createFocusedSurface(deps: FocusedSurfaceDeps): FocusedSurface {
@@ -34,24 +37,28 @@ export function createFocusedSurface(deps: FocusedSurfaceDeps): FocusedSurface {
 		return findSurfacePathForElement(active);
 	}
 
+	function targetAt(at: number[]): KindCommandTarget | null {
+		const component = deps.getBlockComponent(at);
+		const node = blockNodeAt(deps.getDoc(), at);
+		if (!component || !node) return null;
+		const { runCommand, isCommandActive, afterSourceCommit, afterSelectionRemoved } = component;
+		return {
+			kind: node.kind,
+			runCommand: runCommand && ((id, arg, run) => runCommand.call(component, id, arg, run)),
+			isCommandActive: isCommandActive && ((id) => isCommandActive.call(component, id)),
+			getPath: () => at,
+			afterSourceCommit: afterSourceCommit && ((run) => afterSourceCommit.call(component, run)),
+			afterSelectionRemoved:
+				afterSelectionRemoved && ((run) => afterSelectionRemoved.call(component, run))
+		};
+	}
+
 	return {
 		path,
 		commandTarget() {
 			const at = path();
-			if (!at) return null;
-			const component = deps.getBlockComponent(at);
-			const node = blockNodeAt(deps.getDoc(), at);
-			if (!component || !node) return null;
-			const { runCommand, isCommandActive, afterSourceCommit, afterSelectionRemoved } = component;
-			return {
-				kind: node.kind,
-				runCommand: runCommand && ((id, arg, run) => runCommand.call(component, id, arg, run)),
-				isCommandActive: isCommandActive && ((id) => isCommandActive.call(component, id)),
-				getPath: () => at,
-				afterSourceCommit: afterSourceCommit && ((run) => afterSourceCommit.call(component, run)),
-				afterSelectionRemoved:
-					afterSelectionRemoved && ((run) => afterSelectionRemoved.call(component, run))
-			};
-		}
+			return at ? targetAt(at) : null;
+		},
+		targetAt
 	};
 }

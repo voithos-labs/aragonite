@@ -125,9 +125,7 @@ const DIRECTIVE_LEAF_KEYMAP: KeyBinding[] = [
 	{ chord: 'Enter', command: 'block.split' },
 	{ chord: 'Tab', command: 'block.insertTab' },
 	{ chord: 'Backspace', command: 'block.mergePrev' },
-	{ chord: 'Delete', command: 'block.mergeNext' },
-	{ chord: 'Alt+ArrowUp', command: 'block.moveUp' },
-	{ chord: 'Alt+ArrowDown', command: 'block.moveDown' }
+	{ chord: 'Delete', command: 'block.mergeNext' }
 ];
 
 /** The `::name` or `:::name` fence of a leaf or an opener line, with the spaces after it, is a

@@ -98,6 +98,32 @@ describe('reorder announcement and landing: container scope', () => {
 	});
 });
 
+// Miss-analysis: every announcement row moved a unit among its own siblings, so a trade across a
+// loose list's runs said nothing and the runs moved together named the block they passed.
+describe('reorder announcement: a loose list', () => {
+	it("a trade across runs names the item's place in the whole list", async () => {
+		const h = makeTop('- a\n\n- b\n\n- c\n');
+
+		await h.reorder.nudgeReorderUnit([1, 0, 0], 1);
+
+		expect(serialize(h.doc)).toBe('- a\n\n- c\n\n- b\n');
+		expect(h.announced).toEqual(['Moved block to position 3 of 3']);
+	});
+
+	it.each([
+		['down', '- a\n\n- b\n\npara\n', [1, 0, 0], 1, 'para\n\n- a\n\n- b\n', 2],
+		['up', 'para\n\n- a\n\n- b\n', [1, 0, 0], -1, '- a\n\n- b\n\npara\n', 1]
+	] as const)('the runs moved %s together name where the list now starts', async (...row) => {
+		const [, source, path, dir, moved, at] = row;
+		const h = makeTop(source);
+
+		await h.reorder.nudgeReorderUnit([...path], dir);
+
+		expect(serialize(h.doc)).toBe(moved);
+		expect(h.announced).toEqual([`Moved block to position ${at} of 3`]);
+	});
+});
+
 // Reading mode refuses the move commands first; called anyway, the action must announce no move.
 // Miss-analysis: every announcement case wrote; none asked the action about a refused commit.
 describe('a reorder the commit refuses', () => {

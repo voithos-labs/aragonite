@@ -1,13 +1,13 @@
 import { test, expect } from '../../fixtures';
 import { type Locator, type Page } from '@playwright/test';
-import { PluginsPage, readContainer, readDoc } from './helpers';
+import { PluginsPage, readContainer } from './helpers';
 import { edgeKey } from '../../platform-keys';
 
-// Opaque plugin containers (admonition, <details>, callout) refuse reordering inside them: the
-// resolver returns nothing to move, so dragging or the keyboard does nothing there and the inner
-// BlockList draws no drag handle on the title row or on any body row. The container itself is
-// still a top-level thing to reorder. A handle exists only where something can be reordered,
-// since hover only changes its opacity, so counting handles is what the tests read.
+// Opaque plugin containers (admonition, <details>, callout) refuse reordering inside them: a drag
+// finds nothing to move there and the inner BlockList draws no drag handle on the title row or on
+// any body row, while Alt+Arrow in the body moves the whole container among its siblings. A handle
+// exists only where something can be reordered, since hover only changes its opacity, so counting
+// handles is what the tests read.
 
 // The handle is a direct child of the block-host wrapper, and the `>` combinator keeps a row's own
 // handle apart from any nested one.
@@ -47,7 +47,7 @@ const ADMONITION = ':::tip Pro tip\nBody one\n\nBody two\n:::\n';
 const ADMONITION_SIBLINGS = 'TOP\n\n:::tip Pro tip\nBody one\n\nBody two\n:::\n\nTAIL\n';
 const DETAILS = '<details open>\n<summary>Summary</summary>\n\nDetails body\n\n</details>\n';
 
-test.describe('opaque containers decline nested reorder', () => {
+test.describe('opaque containers move whole, never their children', () => {
 	let editor: PluginsPage;
 
 	test.beforeEach(async ({ page }) => {
@@ -85,36 +85,69 @@ test.describe('opaque containers decline nested reorder', () => {
 		await expect(ownHandle(page, [0])).toHaveCount(1);
 	});
 
-	// ── Bug 1: the shared resolver declines, so the keyboard does nothing ─────
+	// ── Bug 1 reversed: a key in the body moves the whole box ─────────────────
+	// The body still takes no inner reorder, so the nearest block that can trade places is the box.
 
-	test('Alt+ArrowUp / Alt+ArrowDown on an admonition body paragraph is a byte-exact no-op', async ({
-		page
-	}) => {
-		await editor.loadContent(ADMONITION_SIBLINGS); // [0]=TOP, [1]=admonition, [2]=TAIL
-		const before = await editor.bridge.getSource();
+	for (const { child, text } of [
+		{ child: 1, text: 'Body one' },
+		{ child: 2, text: 'Body two' }
+	]) {
+		test(`Alt+ArrowUp / Alt+ArrowDown in ${text} moves the admonition whole, caret kept`, async ({
+			page
+		}) => {
+			await editor.loadContent(ADMONITION_SIBLINGS); // [0]=TOP, [1]=admonition, [2]=TAIL
+			await editor.focusBlockAtPath([1, child], 2);
 
-		await editor.focusBlockAtPath([1, 1], 0); // caret in "Body one"
-		await editor.pressDeclined('Alt+ArrowUp');
-		expect(await editor.bridge.getSource()).toBe(before);
+			await page.keyboard.press('Alt+ArrowUp');
+			await editor.bridge.waitForSourceEquals(
+				':::tip Pro tip\nBody one\n\nBody two\n:::\n\nTOP\n\nTAIL\n'
+			);
+			await page.keyboard.press('Alt+ArrowDown');
+			await page.keyboard.press('Alt+ArrowDown');
+			await editor.bridge.waitForSourceEquals(
+				'TOP\n\nTAIL\n\n:::tip Pro tip\nBody one\n\nBody two\n:::\n'
+			);
+			// The body kept its children, and the caret its place in the text.
+			expect((await readContainer(page, 2)).childKinds).toEqual([
+				'directiveOpenerLine',
+				'paragraph',
+				'paragraph'
+			]);
+			await page.keyboard.type('X');
+			await editor.bridge.waitForSourceContains(`${text.slice(0, 2)}X${text.slice(2)}`);
+		});
+	}
 
-		await editor.focusBlockAtPath([1, 1], 0);
-		await editor.pressDeclined('Alt+ArrowDown');
-		expect(await editor.bridge.getSource()).toBe(before);
-
-		// The container never moved to another document index: the order is preserved.
-		expect((await readDoc(page)).kinds).toEqual([
-			'paragraph',
-			'admonitions/admonition',
-			'paragraph'
-		]);
-	});
+	// The title row moves its box too, as the body does; its other keys are unchanged.
+	for (const { name, doc, moved } of [
+		{
+			name: 'an admonition',
+			doc: ADMONITION_SIBLINGS,
+			moved: 'TOP\n\nTAIL\n\n:::tip Pro tip\nBody one\n\nBody two\n:::\n'
+		},
+		{
+			name: 'a <details>',
+			doc: `TOP\n\n${DETAILS}\nTAIL\n`,
+			moved: `TOP\n\nTAIL\n\n${DETAILS}`
+		}
+	]) {
+		test(`Alt+ArrowDown on ${name}'s title row moves it whole, caret kept`, async ({ page }) => {
+			await editor.loadContent(doc);
+			await editor.focusBlockAtPath([1, 0], 0);
+			await page.keyboard.press(edgeKey('lineEnd'));
+			await page.keyboard.press('Alt+ArrowDown');
+			await editor.bridge.waitForSourceEquals(moved);
+			await page.keyboard.type('X');
+			await editor.bridge.waitForSourceMatches(/(Pro tipX|SummaryX)/);
+		});
+	}
 
 	test('a declined Alt+Arrow pushes no undo entry the next Ctrl+Z would consume', async ({
 		page
 	}) => {
-		await editor.loadContent(ADMONITION_SIBLINGS);
+		await editor.loadContent(ADMONITION); // the box is the first block: nothing above it
 
-		await editor.focusBlockAtPath([1, 1], 0);
+		await editor.focusBlockAtPath([0, 1], 0);
 		await page.keyboard.press(edgeKey('lineEnd'));
 		await page.keyboard.type('X'); // a real edit to undo
 		await editor.bridge.waitForSourceContains('Body oneX');
