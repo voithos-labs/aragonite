@@ -226,6 +226,19 @@ test.describe('a key over a range across blocks', () => {
 		await editor.bridge.waitForSourceEquals('one\n\n```\nxcode\nmore\n```\n\nthree\n');
 	});
 
+	// A focus on a cell steps by cell and row, so plain Down collapses to the range's end as before.
+	test('an end on a table row: plain ArrowDown collapses to the end', async ({ page }) => {
+		await editor.loadContent('one\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nthree\n');
+		await editor.focusBlock(0, 2);
+		await page.keyboard.press('Shift+ArrowDown');
+		await page.keyboard.press('Shift+ArrowDown');
+		await editor.waitForCrossBlock(true);
+		await page.keyboard.press('ArrowDown');
+		await editor.waitForCrossBlock(false);
+		await editor.typeSlowly('x');
+		await editor.bridge.waitForSourceEquals('one\n\n| a | bx |\n| - | - |\n| 1 | 2 |\n\nthree\n');
+	});
+
 	for (const [name, caret, key, end] of [
 		['Shift+Right from the block above', at(0, 3), 'Shift+ArrowRight', at(1, 4)],
 		['Shift+Left from the block below', at(2, 0), 'Shift+ArrowLeft', at(1, 13)]

@@ -231,11 +231,13 @@ async function runRangeKey(
 			return;
 		}
 		case 'collapse': {
-			if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+			const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+			// A focus on a cell steps by cell and row, so a vertical key collapses there as before.
+			if (vertical && !ctx.selection.focus?.cellCoordinate) {
 				await collapseByLine(ctx, e.key === 'ArrowUp' ? 'up' : 'down');
 				return;
 			}
-			const to = e.key === 'ArrowRight' ? 'end' : 'start';
+			const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 'end' : 'start';
 			await collapseCrossBlock(ctx.selection, ctx.caretWriter, to, doc, {
 				restore: ctx.caretLanding.restore,
 				toStop: (point) => clampToStops(ctx, point.path, point.offset)

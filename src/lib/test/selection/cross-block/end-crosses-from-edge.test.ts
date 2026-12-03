@@ -40,8 +40,8 @@ describe('G1.281 a range end leaves its block only from its edge', () => {
 
 			await env.keydown.handleKeyDown(press('ArrowRight', { shiftKey: true }));
 
-			expect(env.selection.focus).toEqual(lands);
 			expect(takeDevWarnsOf('invariant:end-crosses-from-edge')).toEqual([]);
+			expect(env.selection.focus).toEqual(lands);
 		});
 	}
 });
