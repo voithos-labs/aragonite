@@ -37,6 +37,7 @@
 	import { ADD_COLUMN_RIGHT, ADD_ROW_BELOW, TABLE_ACTIONS } from '../../../a11y-strings';
 	import { POINTER_GESTURE_ATTR } from '../../../selection/pointer-gesture';
 	import { tableMenuItems, type ClipboardAction } from './table-menu-model';
+	import { showSideways } from '../../../windowing/scroll-owner';
 
 	let {
 		node,
@@ -191,11 +192,8 @@
 	// The grid is its own horizontal scroller and a cell's focus never scrolls (a click must not
 	// jump the page), so a column reached by keyboard or by a move is brought into the box here.
 	function revealColumn(rowIdx: number, colIdx: number): void {
-		const cell = cellElementAt(rowIdx, colIdx)?.getBoundingClientRect();
-		if (!tableEl || !cell) return;
-		const grid = tableEl.getBoundingClientRect();
-		if (cell.right > grid.right) tableEl.scrollLeft += cell.right - grid.right;
-		else if (cell.left < grid.left) tableEl.scrollLeft -= grid.left - cell.left;
+		const cell = cellElementAt(rowIdx, colIdx);
+		if (cell) showSideways(cell, () => cell.getBoundingClientRect());
 	}
 
 	const mutations = createTableMutationsContext({

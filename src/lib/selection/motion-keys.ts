@@ -34,7 +34,7 @@ export interface MotionKeyContext {
 	caretWriter: CaretWriter;
 	/** Shows each end a Shift+Arrow moves, and restores a range folded back into one block. */
 	caretLanding: Pick<CaretLanding, 'restore' | 'showSelectionEnd'>;
-	scroll: Pick<ScrollOwner, 'showRect'>;
+	scroll: Pick<ScrollOwner, 'showPosition'>;
 	/** The spans in this block a caret can't stop inside, which a horizontal arrow crosses whole. */
 	caretUnits: CaretUnitSource;
 	/** What the block's delete reads at `caret`, which a word or edge key lands by too; null where

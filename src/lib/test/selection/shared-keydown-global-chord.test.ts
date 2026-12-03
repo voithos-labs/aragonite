@@ -46,7 +46,7 @@ function makeCtx(activation?: PluginActivation): SharedKeydownContext {
 		// No plugins stood up here, so every installed one is active.
 		commands: commandContext(activation && { activation }),
 		reading: fixtureReading(),
-		scroll: { visibleBand: () => null, showRect: () => {} },
+		scroll: { visibleBand: () => null, showRect: () => {}, showPosition: () => {} },
 		getEl: () => el,
 		getCursorOffset: () => 0,
 		getFocusOffset: () => null,

@@ -274,7 +274,7 @@ export interface EditableSurfaceDeps {
 	readingFocus: Pick<ReadingFocus, 'hold' | 'focusCaret'>;
 	/** What the editor shows, for an arrow in a block taller than that with no caret, and where a
 	 *  page key steps to. */
-	scrollOwner: Pick<ScrollOwner, 'port' | 'visibleBand' | 'showRect' | 'pathAt'>;
+	scrollOwner: Pick<ScrollOwner, 'port' | 'visibleBand' | 'showRect' | 'showPosition' | 'pathAt'>;
 	containerChords: Pick<ContainerChords, 'take'>;
 
 	// ── The per-block reads `SharedKeydownContext` needs ──────────────────────

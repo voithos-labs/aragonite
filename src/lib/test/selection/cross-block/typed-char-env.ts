@@ -64,6 +64,7 @@ export function makeHandlers(
 			port: () => null,
 			visibleBand: () => null,
 			showRect: () => {},
+			showPosition: () => {},
 			pathAt: () => null
 		},
 		getEditorLifetime: () => null,

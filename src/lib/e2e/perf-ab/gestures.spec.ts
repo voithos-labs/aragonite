@@ -63,6 +63,7 @@ const ROWS = {
 	'finger-backspace-word': { label: "Backspace over a finger's word, mid-paragraph" },
 	'finger-cut-line': { label: "a cut of a finger's word, a paragraph's last line" },
 	'blocks-letter': { label: 'a letter typed at the end of the first block' },
+	'blocks-letter-10mb': { label: 'a letter typed at the end of the first block, 10 MB' },
 	'prose-letter': { label: 'a letter typed at the end of the first block, flat prose' },
 	'list-letter': { label: 'a letter typed in the first item of a giant bullet list' },
 	'list-enter': { label: 'Enter at an item end, giant bullet list' },
@@ -107,7 +108,16 @@ const ROWS = {
 	},
 	'search-open-letter-10mb': {
 		label: 'a letter typed at the end of the first block, find bar open, 89 matches of 10 MB',
-		key: ['blocks-letter']
+		key: ['blocks-letter-10mb']
+	},
+	'search-backspace-10mb': {
+		label: 'Backspace in the find bar, 8 matches to 89 of 10 MB of small blocks'
+	},
+	'search-first-letter-10mb': {
+		label: 'a first letter typed into an empty find bar, 10 MB of small blocks'
+	},
+	'search-second-letter-10mb': {
+		label: 'a second letter typed into the find bar, 10 MB of small blocks'
 	},
 	calibrate: { label: "main-thread ms: the probe's own script and layout, the runner's speed" },
 	'plain-letter': { label: 'main-thread ms: a letter typed in a paragraph (the control)' },
@@ -1267,6 +1277,13 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		await letterRow(editor, 'blocks-letter', { path: [0] }, TYPED_KEYS);
 	});
 
+	test('blocks-letter-10mb', async ({ page }) => {
+		const source = generateFixture('many-small-blocks', 10 * FIXTURE_BYTES);
+		const editor = await load(page, 'blocks-letter-10mb', source);
+		await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+		await letterRow(editor, 'blocks-letter-10mb', { path: [0] }, TYPED_KEYS);
+	});
+
 	test('prose-letter', async ({ page }) => {
 		const prose = generateFixture('flat-prose', FIXTURE_BYTES);
 		const editor = await load(page, 'prose-letter', prose);
@@ -1651,21 +1668,34 @@ async function expectTally(page: Page, tally: string): Promise<void> {
 /** One letter typed after the query in the find bar, timed to the tally settling; each sample
  *  starts from the query alone. */
 async function searchQueryRow(page: Page, id: RowId, size: keyof typeof SIZES): Promise<void> {
-	const { editor, source } = await loadSearch(page, id, size);
 	const { query, letter } = searchQueries[size];
-	const [before, after] = [tallyOf(source, query), tallyOf(source, query + letter)];
-	if (before === '1 of 0' || after === '1 of 0') throw new Error(`no match for ${query + letter}`);
+	await searchKeyRow(page, id, size, { from: query, key: letter, to: query + letter });
+}
+
+/** `key` pressed in the find bar holding `from`, timed to the tally `to` reads; each sample starts
+ *  from `from` again. */
+async function searchKeyRow(
+	page: Page,
+	id: RowId,
+	size: keyof typeof SIZES,
+	{ from, key, to }: { from: string; key: string; to: string }
+): Promise<void> {
+	const { editor, source } = await loadSearch(page, id, size);
+	// An empty query counts nothing, and `occurrences` would never end on it.
+	const before = from && tallyOf(source, from);
+	const after = tallyOf(source, to);
+	if (after === '1 of 0') throw new Error(`no match for ${to}`);
 	const input = findInput(page);
 	const samples: number[] = [];
 	for (let i = -1; i < SEARCH_SAMPLES; i++) {
-		await input.fill(query);
-		await expectTally(page, before);
-		const press = () => page.keyboard.press(letter);
+		await input.fill(from);
+		if (before) await expectTally(page, before);
+		const press = () => page.keyboard.press(key);
 		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
-		const timed = await timedSettled(page, letter, after, press, deadline);
-		if ('unheard' in timed) throw new Error(`no ${letter} keydown reached the page`);
+		const timed = await timedSettled(page, key.toLowerCase(), after, press, deadline);
+		if ('unheard' in timed) throw new Error(`no ${key} keydown reached the page`);
 		if ('unchanged' in timed) throw new Error(`the tally never read ${after}`);
-		if ((await input.inputValue()) !== query + letter) throw new Error('the query is not typed');
+		if ((await input.inputValue()) !== to) throw new Error(`the query is not ${to}`);
 		if (i >= 0) samples.push(timed.ms);
 	}
 	await expectRestored(page);
@@ -1700,6 +1730,29 @@ test.describe('perf a/b: the find bar open, small blocks', () => {
 
 	test('search-open-letter-10mb', async ({ page }) => {
 		await searchOpenLetterRow(page, 'search-open-letter-10mb', '10mb');
+	});
+
+	// Shortening the query matches the whole kept text again: the bar's widest pass.
+	test('search-backspace-10mb', async ({ page }) => {
+		const { query, letter } = searchQueries['10mb'];
+		const from = query + letter;
+		await searchKeyRow(page, 'search-backspace-10mb', '10mb', {
+			from,
+			key: 'Backspace',
+			to: query
+		});
+	});
+
+	test('search-first-letter-10mb', async ({ page }) => {
+		await searchKeyRow(page, 'search-first-letter-10mb', '10mb', { from: '', key: 'e', to: 'e' });
+	});
+
+	test('search-second-letter-10mb', async ({ page }) => {
+		await searchKeyRow(page, 'search-second-letter-10mb', '10mb', {
+			from: 'e',
+			key: 'l',
+			to: 'el'
+		});
 	});
 });
 

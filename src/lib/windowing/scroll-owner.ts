@@ -18,7 +18,14 @@ export interface PlaceOptions {
 	/** Keep the block where it landed against later layout shifts, until a user gesture or a newer
 	 *  placement. */
 	hold: boolean;
+	/** What must show once the block is placed: the block, or a position inside it (a caret, a
+	 *  match), which is then scrolled into view sideways and down as `showPosition` does. */
+	show: 'block' | PositionRead;
 }
+
+/** A position inside a mounted block: the element it sits in and a reader of its viewport rect, or
+ *  null where it has none to show. The rect is read only where something must scroll to it. */
+export type PositionRead = () => { el: Element; rect: () => DOMRectReadOnly | null } | null;
 
 export interface ScrollPlacement {
 	/** Scroll the mounted block into view once, then wait out the height changes that follow; true
@@ -72,6 +79,11 @@ export interface ScrollOwner {
 	/** Scroll the least distance that shows the rect `read` returns (a caret's line, a cell), read
 	 *  after an open round's correction; null shows nothing. Holds nothing, and ends an older hold. */
 	showRect(read: () => DOMRectReadOnly | null): void;
+	/** `showRect` for a position inside a block: every box around it that scrolls sideways shows it
+	 *  first, as the browser does for a caret its own key moved. */
+	showPosition(read: PositionRead): void;
+	/** The sideways half of `showPosition` alone: the editor's own position is left as it is. */
+	showSideways(el: Element, read: () => DOMRectReadOnly | null): void;
 	/** Called before any list's height table changes: opens the round every height write of this
 	 *  flush joins, picking the block to keep still now. The round writes once, at the next tick. */
 	beginRound(): void;
@@ -310,6 +322,26 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		return rect.top >= band.top - 1 && rect.bottom <= band.bottom + 1;
 	}
 
+	/** The least vertical scroll that shows `rect`, or null where it shows or fills the band. */
+	function leastScrollTo(rect: DOMRectReadOnly | null): ScrollTarget | null {
+		const band = visibleBand();
+		if (!band || !rect || bandShows(band, rect)) return null;
+		// A rect already filling the band has nothing to gain; otherwise its top wins a tie.
+		if (rect.top < band.top && rect.bottom > band.bottom) return null;
+		const by =
+			rect.bottom > band.bottom
+				? Math.min(rect.bottom - band.bottom, rect.top - band.top)
+				: rect.top - band.top;
+		return { by };
+	}
+
+	function showAt(read: PositionRead): void {
+		const at = read();
+		if (!at) return;
+		showSideways(at.el, at.rect);
+		writeScroll(() => leastScrollTo(at.rect()));
+	}
+
 	function landedInView(path: number[]): boolean {
 		const el = deps.getBlockBoxByPath(path);
 		const root = deps.getEditorRoot();
@@ -333,17 +365,15 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 				// A newer scroll into view, like a newer placement: an older hold must not drag it back.
 				if (lastMinted) lastMinted.superseded = true;
 				drop();
-				const band = visibleBand();
-				const rect = read();
-				if (!band || !rect || bandShows(band, rect)) return null;
-				// A rect already filling the band has nothing to gain; otherwise its top wins a tie.
-				if (rect.top < band.top && rect.bottom > band.bottom) return null;
-				const by =
-					rect.bottom > band.bottom
-						? Math.min(rect.bottom - band.bottom, rect.top - band.top)
-						: rect.top - band.top;
-				return { by };
+				return leastScrollTo(read());
 			});
+		},
+		showSideways,
+		showPosition(read) {
+			// A newer scroll into view ends an older hold, as `showRect` does.
+			if (lastMinted) lastMinted.superseded = true;
+			drop();
+			showAt(read);
 		},
 		beginRound,
 		roundOpen: () => open !== null,
@@ -352,7 +382,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			if (soon.size === 0) void tick().then(measureQueued);
 			soon.add(run);
 		},
-		place(path, { block, hold }) {
+		place(path, { block, hold, show }) {
 			const p = [...path];
 			const token: Token = { superseded: false };
 			if (lastMinted) lastMinted.superseded = true;
@@ -367,6 +397,8 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 					const el = deps.getBlockBoxByPath(p);
 					// A fully visible target stays put under `'nearest'`: the browser moves nothing.
 					writeScroll(() => el && { reveal: el, block });
+					// The position shows before the landing is recorded, so the hold keeps it where it shows.
+					if (el && show !== 'block') showAt(show);
 					if (el && placement === mine) recordLanding(mine, el);
 					await settle(token, p);
 					const landed = !token.superseded && landedInView(p);
@@ -413,3 +445,24 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		}
 	};
 }
+
+/** Scrolls every box from `el` up that scrolls sideways (a long code line, a wide table) the least
+ *  distance that shows the rect `read` returns; a rect wider than a box shows its left edge. */
+export function showSideways(el: Element, read: () => DOMRectReadOnly | null): void {
+	for (let box: Element | null = el; box && box !== document.body; box = box.parentElement) {
+		if (box.scrollWidth <= box.clientWidth || !SIDEWAYS.has(getComputedStyle(box).overflowX)) {
+			continue;
+		}
+		// Read per box, since scrolling an inner one moves the rect against the outer ones.
+		const rect = read();
+		if (!rect) return;
+		const left = box.getBoundingClientRect().left + box.clientLeft;
+		const right = left + box.clientWidth;
+		// A caret is drawn a pixel wide, so its rect is at least that.
+		const end = Math.max(rect.right, rect.left + 1);
+		if (end > right && rect.left > left) box.scrollLeft += Math.min(end - right, rect.left - left);
+		else if (rect.left < left) box.scrollLeft -= left - rect.left;
+	}
+}
+
+const SIDEWAYS = new Set(['auto', 'scroll']);

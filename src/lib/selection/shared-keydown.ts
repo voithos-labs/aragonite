@@ -48,7 +48,7 @@ export interface SharedKeydownContext extends ReachableBoundsContext, MotionKeyC
 	/** How the editor reads its bytes, whose grammar the vertical extension skips leaves by. */
 	reading: Reading;
 	/** What the editor shows, and the one scroll a key may ask for (a tall block with no caret). */
-	scroll: Pick<ScrollOwner, 'visibleBand' | 'showRect'>;
+	scroll: Pick<ScrollOwner, 'visibleBand' | 'showRect' | 'showPosition'>;
 	/** A plain horizontal arrow at a hidden construct edge: true when the press moved which side
 	 *  of the edge the caret means instead of moving the caret (live-mode.md § 4.2). */
 	stepEdge?(e: KeyboardEvent): boolean;

@@ -28,6 +28,8 @@ function makeRects(over: Partial<Parameters<typeof createEditorRects>[0]> = {}) 
 	const landCaretAt = vi.fn(async (_path: number[], _offset: number) => true);
 	const rects = createEditorRects({
 		getBlockBoxByPath: () => null,
+		getBlockElByPath: () => null,
+		caretRectAtRaw: () => null,
 		getBlockComponent: () => null,
 		revealPath: async () => {
 			order.push('reveal');
@@ -57,13 +59,13 @@ describe('EditorRects.scrollTo', () => {
 	it('defaults to a held nearest placement at the full path', async () => {
 		const { rects, place } = makeRects();
 		expect(await rects.scrollTo([4, 2])).toBe(true);
-		expect(place).toHaveBeenCalledWith([4, 2], { block: 'nearest', hold: true });
+		expect(place).toHaveBeenCalledWith([4, 2], { block: 'nearest', hold: true, show: 'block' });
 	});
 
 	it('passes a centred, unheld request through as asked', async () => {
 		const { rects, place } = makeRects();
 		await rects.scrollTo([4], { block: 'center', hold: false });
-		expect(place).toHaveBeenCalledWith([4], { block: 'center', hold: false });
+		expect(place).toHaveBeenCalledWith([4], { block: 'center', hold: false, show: 'block' });
 	});
 });
 

@@ -17,8 +17,8 @@ export interface View {
 	/** The byte a click at a viewport point would put the caret at, placing nothing; null outside
 	 *  the editor, or where such a click places nothing. */
 	posAt(point: { readonly x: number; readonly y: number }): number | null;
-	/** Scrolls the block, or the block holding byte `target`, into view, mounting it first; true
-	 *  once it's in view, false for a block that isn't placed (its `from` is -1). */
+	/** Scrolls the block, or byte `target`'s block then its character, into view, mounting it first;
+	 *  true once it's in view, false for a block that isn't placed (its `from` is -1). */
 	reveal(
 		target: Block | number,
 		options?: { readonly align?: 'nearest' | 'center' | 'start' }
