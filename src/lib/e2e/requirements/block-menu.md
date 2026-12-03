@@ -25,8 +25,8 @@ step aside.
     menu is tested
 - a right-click on a code block opens `Block actions`; its Remove row deletes the block and the
   neighbours close up
-- every right-click menu but a selection's has Move up and Move down (before Remove on a block's own
-  actions, after the clipboard rows on prose); each runs Alt+Arrow's move at the right-clicked
+- every right-click menu but a selection's and a table cell's has Move up and Move down (before
+  Remove on a block's own actions, after the clipboard rows on prose); each runs Alt+Arrow's move at the right-clicked
   block, and is greyed where nothing would move. Move down on a quote's line moves the whole quote,
   and one undo puts it back
 - Move down on a code block's own actions moves it below the next block; one undo puts it back

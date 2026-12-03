@@ -5,8 +5,9 @@ import { edgeKey } from '../../platform-keys';
 
 // Opaque plugin containers (admonition, <details>, callout) refuse reordering inside them: a drag
 // finds nothing to move there and the inner BlockList draws no drag handle on the title row or on
-// any body row, while Alt+Arrow in the body moves the whole container among its siblings. A handle exists only where something can be reordered,
-// since hover only changes its opacity, so counting handles is what the tests read.
+// any body row, while Alt+Arrow in the body moves the whole container among its siblings. A handle
+// exists only where something can be reordered, since hover only changes its opacity, so counting
+// handles is what the tests read.
 
 // The handle is a direct child of the block-host wrapper, and the `>` combinator keeps a row's own
 // handle apart from any nested one.

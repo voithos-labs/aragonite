@@ -1,8 +1,9 @@
 /**
  * Editor-root menus: the block context menu (a right-click on a block runs its kind's actions and
  * its plugin type's rows; prose and a selection get the clipboard rows, the plugins' selection
- * action rows, and prose an insert flyout; every block but a selection's gets Move up and Move down; over a link or a widget that goes somewhere, an "Edit
- * link" row first, and inside a plugin type's block, that type's rows as one flyout).
+ * action rows, and prose an insert flyout; each menu here but a selection's has Move up and Move
+ * down; over a link or a widget that goes somewhere, an "Edit link" row first, and inside a plugin
+ * type's block, that type's rows as one flyout).
  * The open menu is `$state` in `Editor.svelte`, written through `setMenu`; a menu takes no focus,
  * so the caret it acts on stays exactly where it is.
  */
