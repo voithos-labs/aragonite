@@ -32,14 +32,10 @@ export function numberedOn(doc: Doc, from: number, to: number, out: string): str
 			if (held.marker.number !== next) renumber(edits, source, held.item, held.marker, next);
 			next += step;
 		}
-		for (const item of kept) {
-			const marker = markerOf(source, item);
-			if (marker && marker.number !== next) renumber(edits, source, item, marker, next);
-			next += step;
-		}
 		// A run the range reaches into numbers on from its own items when it holds any.
 		const later = laterItems(doc, list.path);
-		if (later.length > 0 && later[0].from >= to) carriedOn(edits, source, later, next, step);
+		const carried = later.length > 0 && later[0].from >= to ? later : [];
+		carriedOn(edits, source, [...kept, ...carried], next, step);
 	}
 	return written(out, edits, out.length - source.length);
 }
@@ -70,12 +66,7 @@ export function numberedAfterSplit(
 		edits.push({ at, remove: own.to - own.from, insert });
 		indented(edits, source, items[index], insert.length - (own.to - own.from), to);
 	}
-	for (const item of items.slice(index + 1)) {
-		const marker = markerOf(source, item);
-		if (marker && marker.number !== next) renumber(edits, source, item, marker, next);
-		next += step;
-	}
-	carriedOn(edits, source, laterItems(doc, list.path), next, step);
+	carriedOn(edits, source, [...items.slice(index + 1), ...laterItems(doc, list.path)], next, step);
 	return written(out, edits, shift);
 }
 
@@ -112,13 +103,8 @@ function numberedFrom(
 	if (!metadataIfKind(node, 'list')?.ordered) return edit;
 	const items = node.children!.map((_, i) => read.layout.block([...list.path, i])!);
 	const edits: Renumbering[] = [];
-	let next = first(items, read.source, step);
-	for (const item of items.slice(from)) {
-		const marker = markerOf(read.source, item);
-		if (marker && marker.number !== next) renumber(edits, read.source, item, marker, next);
-		next += step;
-	}
-	carriedOn(edits, read.source, laterItems(read, list.path), next, step);
+	const rest = [...items.slice(from), ...laterItems(read, list.path)];
+	carriedOn(edits, read.source, rest, first(items, read.source, step), step);
 	const grown = edits
 		.filter((e) => e.at < edit.caret)
 		.reduce((sum, e) => sum + e.insert.length - e.remove, 0);
