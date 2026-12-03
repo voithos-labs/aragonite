@@ -62,7 +62,7 @@ export interface CrossBlockDispatchContext {
 	 *  window. See `windowing/scroll-ancestors`. */
 	getScrollHost: () => UserScrollport | null;
 	/** The editor's scroll, which a page key steps by and finds the block a page away in. */
-	scroll: Pick<ScrollOwner, 'port' | 'visibleBand' | 'showRect' | 'pathAt'>;
+	scroll: Pick<ScrollOwner, 'port' | 'visibleBand' | 'showRect' | 'showPosition' | 'pathAt'>;
 	/** Aborted when the owning editor unmounts. See the document facet's `lifetime`. */
 	getEditorLifetime: () => AbortSignal | null;
 	caretMemory: CaretMemory;

@@ -20,7 +20,7 @@ import type { EditorEvents } from './editor-events';
 
 export function createEditorView(deps: {
 	rects: Pick<EditorRects, 'blockRect' | 'rangeRects' | 'caretRect' | 'scrollTo'>;
-	read: Pick<DocumentRead, 'blockAt' | 'byteOf' | 'leavesIn' | 'pathOf'>;
+	read: Pick<DocumentRead, 'blockAt' | 'byteOf' | 'leafAt' | 'leavesIn' | 'pathOf'>;
 	root(): HTMLElement | null;
 	/** The element overlays go in, which the editor reads as the host's. */
 	layer(): HTMLElement | null;
@@ -130,7 +130,12 @@ export function createEditorView(deps: {
 		async reveal(target, options) {
 			const block = typeof target === 'number' ? read.blockAt(target) : target;
 			const path = block && read.pathOf(block);
-			return path ? rects.scrollTo(path, { block: options?.align ?? 'nearest' }) : false;
+			if (!path) return false;
+			// A byte shows its character, sideways in a long line and down in a tall block, once its
+			// block is placed; a byte past a line's last character shows as the caret there.
+			const leaf = typeof target === 'number' ? read.leafAt(target) : null;
+			const at = leaf && { path: leaf.path, start: leaf.offset, end: leaf.offset + 1 };
+			return rects.scrollTo(path, { block: options?.align ?? 'nearest', at: at ?? undefined });
 		},
 		overlay
 	};

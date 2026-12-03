@@ -36,7 +36,7 @@ async function homeIn(source: string) {
 		caretLanding: { restore: async () => 'applied' as const, showSelectionEnd: async () => {} },
 		commands: commandContext(),
 		reading: fixtureReading(),
-		scroll: { visibleBand: () => null, showRect: () => {} },
+		scroll: { visibleBand: () => null, showRect: () => {}, showPosition: () => {} },
 		getEl: () => el,
 		getCursorOffset: () => caret,
 		getFocusOffset: () => caret,

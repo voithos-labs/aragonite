@@ -62,7 +62,8 @@ function setUp() {
 const ROUTES: { name: string; run(h: ReturnType<typeof setUp>): Promise<unknown> }[] = [
 	{
 		name: 'a placement',
-		run: ({ owner }) => owner.place(TARGET, { block: 'nearest', hold: true }).scroll()
+		run: ({ owner }) =>
+			owner.place(TARGET, { block: 'nearest', hold: true, show: 'block' }).scroll()
 	},
 	{
 		name: 'showing a rect',

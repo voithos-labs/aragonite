@@ -62,9 +62,10 @@ function mountingList(
 
 function recordingScroll(visible: boolean) {
 	const calls: string[] = [];
-	const scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'place' | 'port'> = {
+	const scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'showSideways' | 'place' | 'port'> = {
 		port: () => null,
 		shows: () => visible,
+		showSideways: () => calls.push('showSideways'),
 		// Records a write only when the landing's read asks for one.
 		showRect: (read) => {
 			if (read()) calls.push('showRect');

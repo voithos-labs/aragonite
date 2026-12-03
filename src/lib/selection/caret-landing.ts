@@ -108,20 +108,20 @@ export interface CaretLandingDeps {
 	/** Where a restored range's parked caret goes when neither end holds text. */
 	heldRangeInput: HeldRangeInput;
 	/** Null where nothing renders (a headless harness), so a landing only mounts. */
-	scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'place' | 'port'> | null;
+	scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'showSideways' | 'place' | 'port'> | null;
 	/** True in reading mode, where a landing moves focus and puts down no caret. */
 	isReading(): boolean;
 }
 
-/** What a caret in `el` needs on screen: its line, when the selection's focus sits in `el` and
- *  measures, else `el`'s whole box (a divider, an empty line, a caret not placed yet). */
-function caretBox(el: HTMLElement): DOMRectReadOnly {
+/** The caret's line in `el`, when the selection's focus sits in `el` and measures; null for a
+ *  divider, an empty line, a caret not placed yet, and reading mode's focus without one. */
+function caretLine(el: HTMLElement): DOMRectReadOnly | null {
 	const focus = typeof window === 'undefined' ? null : readNativeSelection()?.focus;
-	if (focus && el.contains(focus.node)) {
-		const line = caretRectAt(el, focus.node, focus.offset);
-		if (line) return line;
-	}
-	return el.getBoundingClientRect();
+	return focus && el.contains(focus.node) ? caretRectAt(el, focus.node, focus.offset) : null;
+}
+
+function caretBox(el: HTMLElement): DOMRectReadOnly {
+	return caretLine(el) ?? el.getBoundingClientRect();
 }
 
 function firstLineBox(el: HTMLElement): DOMRectReadOnly {
@@ -152,23 +152,30 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		return placed;
 	}
 
-	/** The only place a landing writes a scroll position. `caret` measures what must show in the
-	 *  block: the browser's caret, unless the caller says otherwise. */
+	/** The only place a landing writes a scroll position. `caret` measures the position that must
+	 *  show in the block, the browser's caret unless the caller says otherwise; with none, the block. */
 	async function bringIntoView(
 		leafPath: readonly number[],
 		reveal: Reveal,
-		caret: (el: HTMLElement) => DOMRectReadOnly = caretBox
+		caret: (el: HTMLElement) => DOMRectReadOnly | null = caretLine
 	): Promise<void> {
 		const scroll = deps.scroll;
 		if (reveal === 'mount' || !scroll) return;
 		const el = deps.getBlockElByPath([...leafPath]);
 		if (!el) return;
+		const position = () => {
+			const now = deps.getBlockElByPath([...leafPath]);
+			const rect = now && caret(now);
+			return now && rect && { el: now, rect };
+		};
 		if (reveal === 'held') {
-			await scroll.place(leafPath, { block: 'nearest', hold: true }).scroll();
+			await scroll.place(leafPath, { block: 'nearest', hold: true, show: position }).scroll();
 			return;
 		}
+		const shown = position();
+		if (shown) scroll.showSideways(shown.el, () => position()?.rect ?? null);
 		scroll.showRect(() => {
-			const line = caret(el);
+			const line = caret(el) ?? el.getBoundingClientRect();
 			if (scroll.shows(line)) return null;
 			// A block that fits shows whole, as it always has; a taller one shows the caret's line.
 			const box = (deps.getBlockBoxByPath([...leafPath]) ?? el).getBoundingClientRect();
@@ -205,11 +212,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		}
 		const end = deps.selectionState.cellLandingFor(focus);
 		await descendTo(deps.root, end.path, { current: at(generation) });
-		await bringIntoView(
-			end.path,
-			'into-view',
-			(el) => caretRectAtRaw(el, end.offset) ?? el.getBoundingClientRect()
-		);
+		await bringIntoView(end.path, 'into-view', (el) => caretRectAtRaw(el, end.offset));
 		// The caret stays in the block the range began in, whose keys serve the range, until a far end
 		// windows that block out. Then an end with text takes it, so a composition has somewhere to go.
 		const node = blockNodeAt(deps.getDoc(), end.path);

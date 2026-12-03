@@ -91,7 +91,7 @@ function fixture(
 	box.port = scope.port;
 	scope.port.setScrollTop(opts.scrollTop ?? START);
 	if (column === 'a held placement is live') {
-		scope.owner.place([HELD], { block: 'nearest', hold: true });
+		scope.owner.place([HELD], { block: 'nearest', hold: true, show: 'block' });
 	}
 	const growHeaderBy = (px: number) => (box.header += px);
 	return { ...scope, live, scrolled, blockEl, growHeaderBy };
@@ -155,6 +155,8 @@ function growHeader(f: Fixture): void {
 function scrollToB4(f: Fixture): Promise<boolean> {
 	const rects = createEditorRects({
 		getBlockBoxByPath: () => null,
+		getBlockElByPath: () => null,
+		caretRectAtRaw: () => null,
 		getBlockComponent: () => null,
 		revealPath: async () => {},
 		getEditorRoot: () => null,
@@ -398,6 +400,24 @@ const ROWS: Record<keyof ScrollWrites, Row[]> = {
 			}
 		}
 	],
+	showPosition: [
+		{
+			name: 'a match whose line sits just below the viewport',
+			run: (f) =>
+				f.owner.showPosition(() => ({
+					el: document.body,
+					rect: { left: 0, right: 10, top: 520, bottom: 540 } as DOMRect
+				})),
+			expect: {
+				'host anchoring holds': scrollTopIs(START + 40),
+				'a held placement is live': async (f) => {
+					scrollTopIs(START + 40)(f);
+					await holdsNothing(f);
+				},
+				free: scrollTopIs(START + 40)
+			}
+		}
+	],
 	keep: [
 		{
 			name: 'a view swap the browser clamped',
@@ -434,7 +454,9 @@ const NON_WRITES = [
 	'release',
 	'watchSize',
 	'roundOpen',
-	'pathAt'
+	'pathAt',
+	// Scrolls a box inside the document sideways; the editor's own position stays.
+	'showSideways'
 ] as const;
 type ScrollWrites = Omit<ScrollOwner, (typeof NON_WRITES)[number]>;
 
@@ -470,7 +492,7 @@ describe('scroll owner: every write has a row under every owner of the position'
 describe('scroll owner: the edges', () => {
 	it('host anchoring wins over a held placement', async () => {
 		const f = fixture('host anchoring holds');
-		f.owner.place([HELD], { block: 'nearest', hold: true });
+		f.owner.place([HELD], { block: 'nearest', hold: true, show: 'block' });
 		measureB2Taller(f);
 		await tick();
 		expect(f.port.scrollTop()).toBe(START);
@@ -482,7 +504,7 @@ describe('scroll owner: the edges', () => {
 	it('a held target mid-viewport stays where it landed when a block below it measures', async () => {
 		const f = fixture('free', { scrollTop: 40 });
 		// b4's top is 100, so the scroll leaves it 60px below the viewport's top.
-		await f.owner.place([4], { block: 'nearest', hold: true }).scroll();
+		await f.owner.place([4], { block: 'nearest', hold: true, show: 'block' }).scroll();
 		measureTaller(f, 5);
 		await tick();
 		expect(f.port.scrollTop()).toBe(40);
@@ -503,7 +525,7 @@ describe('scroll owner: the edges', () => {
 
 	it('a held target the root list cannot place falls through to the held block', async () => {
 		const f = fixture('free');
-		f.owner.place([9], { block: 'nearest', hold: true });
+		f.owner.place([9], { block: 'nearest', hold: true, show: 'block' });
 		measureB2Taller(f);
 		await tick();
 		expect(f.port.scrollTop()).toBe(START + GROWTH);
@@ -521,7 +543,7 @@ describe('scroll owner: the edges', () => {
 			pathAt: () => null,
 			syncScrollTop
 		});
-		owner.place([4], { block: 'center', hold: true });
+		owner.place([4], { block: 'center', hold: true, show: 'block' });
 		root.compensate(
 			() => {},
 			() => 0
@@ -645,7 +667,7 @@ describe('scroll owner: the edges', () => {
 		// b2 is mounted at 60px, its measure still queued, so every box below it sits 30px lower.
 		const f = fixture('free', { domTop: (index) => OFFSETS[index] + (index > 2 ? GROWTH : 0) });
 		f.windowing.registerChild('b2', { index: 2, readHeight: () => HEIGHTS.b2 + GROWTH });
-		await f.owner.place([4], { block: 'nearest', hold: true }).scroll();
+		await f.owner.place([4], { block: 'nearest', hold: true, show: 'block' }).scroll();
 		await tick();
 		// b4 stays where it landed: at the viewport's top, where the measured table puts it.
 		expect(f.port.scrollTop()).toBe(OFFSETS[4] + GROWTH);

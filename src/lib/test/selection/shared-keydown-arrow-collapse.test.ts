@@ -33,7 +33,7 @@ function mount(arrivalStart?: number) {
 		caretLanding: { restore: async () => 'applied' as const, showSelectionEnd: async () => {} },
 		commands: commandContext(),
 		reading: fixtureReading(),
-		scroll: { visibleBand: () => null, showRect: () => {} },
+		scroll: { visibleBand: () => null, showRect: () => {}, showPosition: () => {} },
 		getEl: () => el,
 		getCursorOffset: () => {
 			const sel = window.getSelection()!;

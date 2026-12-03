@@ -38,7 +38,7 @@ interface SearchDeps {
 		replaceOne(m: Match, t: string): Promise<number>;
 		replaceAll(m: Match[], t: string): Promise<number>;
 	};
-	reveal: (path: number[]) => Promise<unknown>;
+	reveal: (match: Match) => Promise<unknown>;
 	/** Injected by tests; production builds the worker-backed executor internally. */
 	regexExecutor?: RegexExecutor;
 	// Returns focus to the document. Without it, closing removes the focused find input and
@@ -184,7 +184,7 @@ export function createSearchState(deps: SearchDeps): EditorSearchState {
 	async function revealActive(): Promise<void> {
 		await pendingScan; // a regex scan lands async; reveal the match we will actually show
 		const m = matches[activeIndex];
-		if (m) await deps.reveal(m.path);
+		if (m) await deps.reveal(m);
 	}
 
 	return {

@@ -486,6 +486,20 @@ const RULES: FileRule[] = [
 		]
 	},
 	{
+		id: 'G4.436 a sideways scroll is written in one place',
+		matches: /\.scrollLeft\s*[-+]?=(?!=)/,
+		allowed: {
+			'src/lib/windowing/scroll-owner.ts':
+				'`showSideways`, which every reveal of a position passes: a caret, a match, a byte, a cell',
+			'src/lib/selection/autoscroll.ts':
+				"a drag's autoscroll cadence, which follows the pointer, not a position"
+		},
+		reason:
+			'a position revealed by hand misses the boxes around it that scroll sideways; show it through `showSideways` or the scroll owner',
+		hits: ['box.scrollLeft += 10;', 'el.scrollLeft = 0', 'el.scrollLeft -= dx'],
+		misses: ['const x = el.scrollLeft;', 'if (el.scrollLeft === 0) return;']
+	},
+	{
 		id: 'G4.240 every ResizeObserver is made in observe-resize.ts',
 		matches: /\bnew\s+(?:(?:globalThis|window|self)\s*\.\s*)?ResizeObserver\b/,
 		allowed: {
@@ -3125,10 +3139,9 @@ const DOM_PRESENCE: Record<string, { branches: number; reason: string }> = {
 		branches: 1,
 		reason: 'with no media queries there is no pointer to watch, so the caller gets none'
 	},
-	'src/lib/selection/caret-landing.ts :: caretBox': {
+	'src/lib/selection/caret-landing.ts :: caretLine': {
 		branches: 1,
-		reason:
-			'with no window there is no selection to measure, so the caret’s box is the element’s own'
+		reason: 'with no window there is no selection to measure, so there is no caret line'
 	},
 	'src/lib/selection/native-bridge.ts :: nativeRangeInFocusedBlock': {
 		branches: 2,

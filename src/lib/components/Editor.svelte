@@ -25,7 +25,7 @@
 	import { createCaretWriter } from '../browser/caret-writer';
 	import { createDrawnCaret } from '../caret/drawn-caret.svelte';
 	import { createCompositionTracker } from '../browser/composition';
-	import { caretRectAt } from '../browser/visual-lines';
+	import { caretRectAt, caretRectAtRaw } from '../browser/visual-lines';
 	import { docPathFrom } from '../core/coordinate-spaces';
 	import { changesBetween } from '../tree-operations/byte-changes';
 	import { createAutoPairRecord } from './blocks/text/auto-pair-record';
@@ -889,6 +889,7 @@
 
 	const rects = createEditorRects({
 		getBlockBoxByPath,
+		getBlockElByPath,
 		getBlockComponent,
 		revealPath: (path) => caretLanding.mount(path, { openCollapsed: true }),
 		getEditorRoot: () => editorEl ?? null,
@@ -898,6 +899,7 @@
 		isHostChrome,
 		landCaretAt: navigateCaret,
 		caretRectAt,
+		caretRectAtRaw,
 		readSelection: readNativeSelection
 	});
 
@@ -1029,7 +1031,7 @@
 		getDocumentGeneration: documentSwap.generation,
 		replace: searchReplace,
 		// The public scroll call holds the match in place, so a late image decode cannot move it.
-		reveal: (p) => rects.scrollTo(p),
+		reveal: (m) => rects.scrollTo(m.path, { at: m }),
 		onClose: () => void searchCaret.restore()
 	});
 	// One fire per flush that changed what the find bar shows; a regex scan or a replace fires once
