@@ -1,6 +1,7 @@
 import { test, expect } from '../../fixtures';
 import type { Page } from '@playwright/test';
 import { EditorPage } from '../../editor-page';
+import { edgeKey } from '../../platform-keys';
 import { count, findInput, openFind, typeQuery } from './helpers';
 
 /* ---- The documents ---- */
@@ -175,7 +176,7 @@ test('PageDown from the end of a long code line onto short lines shows the caret
 	const lines = ['x'.repeat(300), ...Array.from({ length: 120 }, (_, i) => `s${i}`)];
 	const editor = await load(page, 'intro\n\n```js\n' + lines.join('\n') + '\n```\n\nafter\n');
 	await editor.focusBlock(1, '```js\n'.length);
-	await page.keyboard.press('End');
+	await page.keyboard.press(edgeKey('lineEnd'));
 	await page.keyboard.press('PageDown');
 	await expect
 		.poll(async () => {
