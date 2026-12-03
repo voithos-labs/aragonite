@@ -146,6 +146,7 @@
 	} from '../active-editor';
 	import {
 		canRunCommandById,
+		dispatchKeyCommand,
 		isCommandActiveById,
 		runCommandById,
 		type CommandDispatchContext,
@@ -755,6 +756,10 @@
 			return node ? blockAccessibleName(node) : EDITOR_LABEL;
 		},
 		insert: (text) => editorCrossBlock.textOver(text),
+		enterAfter: () => {
+			const target = focusedSurface.commandTarget();
+			return target && dispatchKeyCommand('Enter', target, commands);
+		},
 		composition
 	});
 	rootEffect((root) => heldRangeInput.mountIn(root));

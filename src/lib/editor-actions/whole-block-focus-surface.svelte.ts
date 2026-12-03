@@ -210,8 +210,10 @@ export interface HeldRangeInputDeps {
 	heldBox: () => HTMLElement | null;
 	/** The held block's accessible name, which the input carries while it stands for it. */
 	getLabel: () => string;
-	/** Writes typed or composed text over the held range. */
+	/** Writes typed or composed text over the held range; settles once its caret has landed. */
 	insert: (text: string) => unknown;
+	/** Runs Enter where the written text left the caret, as the key typed after it would. */
+	enterAfter: () => unknown;
 	composition: CompositionTracker;
 }
 
@@ -268,7 +270,6 @@ export function createHeldRangeInput(deps: HeldRangeInputDeps): HeldRangeInputHo
 				root = null;
 			};
 		},
-		// Text over a range has no paragraph to open after it, so Enter is spent with the text.
-		takesKey: (event) => hostInput.takesKey(event, () => undefined)
+		takesKey: (event) => hostInput.takesKey(event, deps.enterAfter)
 	};
 }

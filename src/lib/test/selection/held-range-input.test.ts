@@ -133,4 +133,19 @@ describe('the held-range input', () => {
 		expect(editor.source()).toBe('alpha\n\nかx\n\nomega\n');
 		expect(takeDevWarns().map((w) => w.tag)).toEqual(['composition']);
 	});
+
+	// Miss-analysis: the Enter after a drop was spent here on purpose, and the only row pressed a
+	// letter, so nothing compared it with the Enter that typing the same text keeps.
+	it('runs the Enter that showed a drop where the composed text landed', async () => {
+		const editor = await holdRule();
+		const input = focusedInput();
+		input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+		input.textContent = 'か';
+		const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+		input.dispatchEvent(key);
+		await editor.settle();
+		expect(key.defaultPrevented).toBe(true);
+		expect(editor.source()).toBe('alpha\n\nか\n\n\nomega\n');
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['composition']);
+	});
 });

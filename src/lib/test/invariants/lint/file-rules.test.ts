@@ -2678,6 +2678,8 @@ const RANGE_INDENT: ManifestRule[] = [
 		population: notUnder(SOURCE_DIR.schema),
 		matches: /(?<![\w.])(?:dispatchKindCommand|dispatchKeyCommand|commandForKey)\s*\(/,
 		declared: {
+			'src/lib/components/Editor.svelte':
+				'the Enter that showed a composition dropped over the held-range input, which the block the text landed in runs as its own Enter',
 			'src/lib/editor-actions/container-chords.ts':
 				'the containers around a block, which leave a key a live range owns to the range, whose handler claims it only after an await',
 			'src/lib/editor-actions/container-block-component.ts':

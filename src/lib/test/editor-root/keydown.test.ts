@@ -41,6 +41,8 @@ interface Harness {
 	findBar: HTMLElement;
 	/** `handledBelow`: a handler under the root already took the key and prevented its default. */
 	press(key: string, init?: KeyboardEventInit, handledBelow?: boolean): KeyboardEvent;
+	/** Hands a dispatched event to the root's handler, as its document listener does. */
+	handleKeyDown(event: KeyboardEvent): void;
 	search: ReturnType<typeof fakeSearch>;
 	crossBlockKeys: KeyboardEvent[];
 	undoCount(): number;
@@ -115,6 +117,7 @@ function harness(): Harness {
 			handler.handleKeyDown(event, root);
 			return event;
 		},
+		handleKeyDown: (event) => handler.handleKeyDown(event, root),
 		search,
 		crossBlockKeys,
 		undoCount: () => undoCount,
@@ -653,6 +656,45 @@ describe('editor-root keydown: Backspace leaves the page only to a field', () =>
 		expect(h.press('Backspace').defaultPrevented).toBe(false);
 		registerEditor(h.root);
 		expect(h.press('Backspace').defaultPrevented).toBe(true);
+	});
+});
+
+// ── Where the key was pressed ────────────────────────────────────────────────
+// Miss-analysis: every row here pressed a key with focus already where the test put it, so none
+// saw focus move between the find bar's own listener and the root's.
+
+describe('editor-root keydown: a key acts where it was pressed', () => {
+	it("Escape in the find bar never reaches the range the bar's close put back", () => {
+		const h = harness();
+		h.setCrossBlock(true);
+		const field = document.createElement('input');
+		h.findBar.append(field);
+		field.focus();
+		// The bar closes on its own listener: it leaves the page, and its restore hands focus back to
+		// the root before the root's document listener runs.
+		const onKey = (e: KeyboardEvent) => {
+			field.remove();
+			h.root.focus();
+			h.handleKeyDown(e);
+		};
+		document.addEventListener('keydown', onKey);
+		field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		document.removeEventListener('keydown', onKey);
+
+		expect(h.root.ownerDocument.activeElement).toBe(h.root);
+		expect(h.crossBlockKeys).toEqual([]);
+	});
+
+	it('a key pressed at the root still reaches the range', () => {
+		const h = harness();
+		h.setCrossBlock(true);
+		h.root.focus();
+		const onKey = (e: KeyboardEvent) => h.handleKeyDown(e);
+		document.addEventListener('keydown', onKey);
+		h.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		document.removeEventListener('keydown', onKey);
+
+		expect(h.crossBlockKeys.map((e) => e.key)).toEqual(['Escape']);
 	});
 });
 

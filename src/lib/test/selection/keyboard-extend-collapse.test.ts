@@ -13,10 +13,15 @@ const doc = parse('| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n\ntail\n');
 function harness() {
 	const selection = createSelectionState({ getDoc: () => doc });
 	// Mounted with text, so the caret's DOM range resolves and its offset is readable.
-	const getBlockElByPath = vi.fn((): HTMLElement | null => {
+	const els = new Map<string, HTMLElement>();
+	const getBlockElByPath = vi.fn((path: number[]): HTMLElement | null => {
+		const key = path.join('.');
+		if (els.has(key)) return els.get(key)!;
 		const el = document.createElement('div');
+		el.setAttribute('contenteditable', 'true');
 		el.append(document.createTextNode('abcdef'));
 		document.body.append(el);
+		els.set(key, el);
 		return el;
 	});
 	const { landing, revealed } = restoreLandingOver(doc, selection, { getBlockElByPath });

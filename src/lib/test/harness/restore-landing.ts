@@ -36,7 +36,7 @@ export function restoreLandingOver(
 	{
 		mounted = true,
 		caretMemory = createCaretMemory() as CaretMemory,
-		getBlockElByPath = (): HTMLElement | null => (mounted ? textSurface() : null)
+		getBlockElByPath = (path: number[]): HTMLElement | null => (mounted ? textSurface(path) : null)
 	}: {
 		mounted?: boolean;
 		caretMemory?: CaretMemory;
@@ -75,9 +75,17 @@ export function restoreLandingOver(
 	return { landing, revealed, caretMemory };
 }
 
-/** A mounted block's text surface: an editable, where a restored caret can sit. */
-function textSurface(): HTMLElement {
+const surfaces = new Map<string, HTMLElement>();
+
+/** A mounted block's text surface: one editable per path in the page, where a restored caret can
+ *  sit and take focus. */
+function textSurface(path: number[]): HTMLElement {
+	const key = path.join('.');
+	const known = surfaces.get(key);
+	if (known?.isConnected) return known;
 	const el = document.createElement('div');
 	el.setAttribute('contenteditable', 'true');
+	document.body.append(el);
+	surfaces.set(key, el);
 	return el;
 }
