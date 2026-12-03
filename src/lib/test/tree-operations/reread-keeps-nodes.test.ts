@@ -263,6 +263,13 @@ const ID_ROWS: Record<string, IdRow> = {
 		kept: [[0], [1], [2]],
 		fresh: []
 	},
+	'the byte splice, two top-level quotes rewritten': {
+		source: '> aX\n\n> bX\n\nc\n',
+		reread: (h, source) => spliceXs(h, source, 'Y\n\n> bY'),
+		after: '> aY\n\n> bY\n\nc\n',
+		kept: [[0], [1], [0, 0], [1, 0]],
+		fresh: []
+	},
 	// A run read back as more blocks than it had: only its first keeps an id.
 	'the byte splice, a run that grows': {
 		source: '- aX\n- bX\n- c\n',
@@ -371,6 +378,16 @@ const UNDO_ROWS: Record<string, UndoRow> = {
 		],
 		leaf: [0, 0, 0],
 		typed: 'aZ\n'
+	},
+	'replace-all, a node kept down the changed item': {
+		source: '- o\n  - aX\n  - b\n',
+		reread: (h) => replaceAll(h, 'X', 'Y'),
+		kept: [
+			[0, 0, 1, 1],
+			[0, 0, 1, 1]
+		],
+		leaf: [0, 0, 1, 1, 0],
+		typed: 'bZ\n'
 	}
 };
 
