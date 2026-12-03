@@ -24,6 +24,7 @@ import { pageTarget, type PageStepContext } from './page-step';
 import {
 	arrivalAt,
 	atBlockEdge,
+	clampToStops,
 	documentEdge,
 	firstOpaqueLeafAfter,
 	lastOpaqueLeafBefore,
@@ -233,7 +234,23 @@ export function collapseByLine(
 	return queueEndStep(ctx, async () => {
 		const focus = ctx.selection.focus;
 		if (!focus) return;
-		const from = ctx.selection.cellLandingFor(focus);
+		const up = direction === 'up';
+		// A focus on a cell steps by row: inside the table the range collapses to its start or end,
+		// as before; from its first or last row the key moves on as the caret's does from there.
+		const row = tableFocusExtension(ctx.getDoc(), null, focus, up ? 'ArrowUp' : 'ArrowDown');
+		if (row?.kind === 'cell') {
+			return collapseCrossBlock(
+				ctx.selection,
+				ctx.caretWriter,
+				up ? 'start' : 'end',
+				ctx.getDoc(),
+				{
+					restore: ctx.caretLanding.restore,
+					toStop: (point) => clampToStops(ctx, point.path, point.offset)
+				}
+			);
+		}
+		const from = row ? { path: row.fromCellPath, offset: 0 } : ctx.selection.cellLandingFor(focus);
 		const line = await lineStop(ctx, from, direction);
 		const lineEl = line && ctx.getBlockElByPath(line.path);
 		const target =
@@ -246,7 +263,6 @@ export function collapseByLine(
 			ctx.caretLanding.restore({ anchor: target, focus: target }, { reveal: 'into-view' })
 		);
 		if (line) return;
-		const up = direction === 'up';
 		await ctx.rootFocus.moveFocus(up ? -1 : ctx.getDoc().children.length, {
 			stickyColumnFrom: up ? 'below' : 'above'
 		});
