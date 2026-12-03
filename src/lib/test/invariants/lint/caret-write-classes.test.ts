@@ -32,6 +32,8 @@ const CLASSED: Record<string, string> = {
 	[`${SEL}shared-keydown.ts :: collapseRangeForArrow`]:
 		'arrival: ArrowLeft over a range whose start an arrival put before the arrival start lands there; a start steps left stays',
 	[`${SEL}keyboard-extend.ts :: moveByPage`]: 'arrival: a page step’s hit, floored',
+	[`${SEL}keyboard-extend.ts :: collapseByLine`]:
+		'arrival: plain Up or Down over a range, a line from the moving end, floored',
 	[`${BLOCKS}text/widget-interaction.ts :: snapToPress`]:
 		'arrival: a click on the block, floored; beside a widget, the seat the press read',
 	[`${SEL}motion-keys.ts :: moveToLineEdge`]:

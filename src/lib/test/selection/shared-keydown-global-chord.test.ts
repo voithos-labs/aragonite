@@ -42,7 +42,12 @@ function makeCtx(activation?: PluginActivation): SharedKeydownContext {
 	const el = document.createElement('div');
 	return {
 		caretWriter: testCaretWriter,
-		caretLanding: { restore: async () => 'applied' as const, showSelectionEnd: async () => {} },
+		caretLanding: {
+			restore: async () => 'applied' as const,
+			showSelectionEnd: async () => {},
+			mount: async () => null
+		},
+		getBlockElByPath: () => null,
 		// No plugins stood up here, so every installed one is active.
 		commands: commandContext(activation && { activation }),
 		reading: fixtureReading(),

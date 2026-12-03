@@ -30,7 +30,12 @@ function mount(arrivalStart?: number) {
 	const text = el.firstChild as Text;
 	const ctx: SharedKeydownContext = {
 		caretWriter: testCaretWriter,
-		caretLanding: { restore: async () => 'applied' as const, showSelectionEnd: async () => {} },
+		caretLanding: {
+			restore: async () => 'applied' as const,
+			showSelectionEnd: async () => {},
+			mount: async () => null
+		},
+		getBlockElByPath: () => null,
 		commands: commandContext(),
 		reading: fixtureReading(),
 		scroll: { visibleBand: () => null, showRect: () => {} },

@@ -94,7 +94,9 @@ import { revealsNoMarkers } from '../../../browser/painted';
 import type { CaretClamp, CaretWriter } from '../../../browser/caret-writer';
 import type { InputRead } from '../../../browser/block-text';
 import { caretReachableBounds, type SharedKeydownContext } from '../../../selection/shared-keydown';
-import type { CaretUnitSource } from '../../../caret/caret-motion';
+import { motionTarget, type CaretUnitSource } from '../../../caret/caret-motion';
+import { characterExtent } from '../../../caret/delete-extent';
+import type { RangeEndUnit } from '../../../block-component';
 import {
 	isInteractionTraceEnabled,
 	traceCompositionEnd,
@@ -236,6 +238,7 @@ export interface EditableSurfaceDeps {
 	focusActions: FocusActions;
 	/** Where a cross-block key's caret goes: a collapse, an extended end, a command's block. */
 	caretLanding: Pick<CaretLanding, 'restore' | 'mount' | 'showSelectionEnd'>;
+	rootFocus: Pick<FocusActions, 'moveFocus'>;
 	getEditorRoot: () => HTMLElement | null;
 	/** Where a range this block's keys leave parks focus when neither end holds text. */
 	heldRangeInput: HeldRangeInput;
@@ -414,7 +417,10 @@ export interface EditableSurfaceMethods {
 	measurePartialRects(startOffset: number, endOffset: number): DOMRect[];
 	caretBounds(): { start: number; end: number };
 	typeText(text: string, offset: number): Promise<boolean>;
+	stopFrom(offset: number, unit: RangeEndUnit, direction: DeleteDirection): number | null;
 }
+
+const LINE_BREAK = /[\r\n]/;
 
 export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurface {
 	const readText = () => deps.readBack(0).text;
@@ -428,6 +434,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		getDoc: deps.getDoc,
 		getBlockElByPath: deps.getBlockElByPath,
 		caretLanding: deps.caretLanding,
+		rootFocus: deps.rootFocus,
 		getEditorRoot: deps.getEditorRoot,
 		heldRangeInput: deps.heldRangeInput,
 		getScrollHost: deps.getScrollHost,
@@ -457,6 +464,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 
 	const sharedCtx: SharedKeydownContext = {
 		getEl: () => deps.getEl(),
+		getBlockElByPath: deps.getBlockElByPath,
 		caretBounds: () => caretBounds(),
 		getCursorOffset: () => deps.backend.getRaw(),
 		getFocusOffset: deps.getFocusOffset,
@@ -567,6 +575,50 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		return el ? caretReachableBounds(sharedCtx, el) : { start: 0, end: deps.getTextLen() };
 	}
 
+	// A caret at a line's start measures no box in some engines, so its line ends at the next break.
+	function lineEdgeFrom(
+		offset: number,
+		forward: boolean,
+		bounds: { start: number; end: number },
+		block: DeleteContext | null
+	): number {
+		const measured = block?.lineEdge?.(forward ? 'end' : 'start') ?? null;
+		const text = block?.text ?? readText();
+		const atLineStart = offset <= bounds.start || LINE_BREAK.test(text[offset - 1] ?? '');
+		if (measured !== null && !(forward && measured <= offset && atLineStart)) {
+			return Math.min(bounds.end, Math.max(bounds.start, measured));
+		}
+		if (!forward) return Math.max(bounds.start, text.lastIndexOf('\n', offset - 1) + 1);
+		const lineEnd = text.slice(offset).search(LINE_BREAK);
+		return lineEnd === -1 ? bounds.end : Math.min(bounds.end, offset + lineEnd);
+	}
+
+	// A character takes a span the caret can't stop inside whole, as the caret's own key does; a
+	// code body's lines bound the stops, so an end never rests on a fence.
+	function stopFrom(offset: number, unit: RangeEndUnit, direction: DeleteDirection): number | null {
+		const forward = direction === 'forward';
+		const bounds = deps.columnWindow?.() ?? caretBounds();
+		if (unit === 'edge') return forward ? bounds.end : bounds.start;
+		if (unit !== 'line-edge' && (forward ? offset >= bounds.end : offset <= bounds.start))
+			return null;
+		if (offset < bounds.start || offset > bounds.end) return forward ? bounds.start : bounds.end;
+		const block = deps.unitContext?.(offset) ?? null;
+		if (unit === 'line-edge') return lineEdgeFrom(offset, forward, bounds, block);
+		if (unit === 'word') {
+			const word =
+				block &&
+				motionTarget(
+					{ unit, direction },
+					{ caret: offset, units: caretUnits, extending: true, block }
+				);
+			return word ?? (forward ? bounds.end : bounds.start);
+		}
+		const span = caretUnits.beside(offset, direction, true);
+		if (span) return forward ? span.end : span.start;
+		const step = characterExtent(block?.text ?? readText(), offset, direction, bounds);
+		return step && (forward ? step.end : step.start);
+	}
+
 	const surface: EditableSurfaceMethods = {
 		focus,
 		parkCaret,
@@ -576,7 +628,8 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		setSelection,
 		measurePartialRects,
 		caretBounds,
-		typeText
+		typeText,
+		stopFrom
 	};
 
 	// ── Input and composition ─────────────────────────────────────────────────

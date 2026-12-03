@@ -33,7 +33,12 @@ async function homeIn(source: string) {
 	const lineEdge = vi.fn(() => 0);
 	const ctx = {
 		caretWriter,
-		caretLanding: { restore: async () => 'applied' as const, showSelectionEnd: async () => {} },
+		caretLanding: {
+			restore: async () => 'applied' as const,
+			showSelectionEnd: async () => {},
+			mount: async () => null
+		},
+		getBlockElByPath: () => null,
 		commands: commandContext(),
 		reading: fixtureReading(),
 		scroll: { visibleBand: () => null, showRect: () => {} },

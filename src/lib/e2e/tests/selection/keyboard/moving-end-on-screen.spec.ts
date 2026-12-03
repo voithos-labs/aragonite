@@ -100,19 +100,22 @@ test.describe('a range folded back into one block', () => {
 		await press(ep, page, 'Shift+ArrowUp', 25);
 		const end = await endOnScreen(page);
 		expect(end.crossBlock).toBe(false);
+		// The vertical keys keep the column, so the end comes back to where it started.
 		expect(end.anchor).toEqual({ path: [10], offset: para(10).length });
-		expect(end.focus).toEqual({ path: [10], offset: 0 });
+		expect(end.focus).toEqual({ path: [10], offset: para(10).length });
 	});
 
-	test('one more Shift+ArrowUp after the fold extends into the block above', async ({ page }) => {
+	test('two more Shift+ArrowUp after the fold: to the line start, then into the block above', async ({
+		page
+	}) => {
 		const ep = await open(page, SIXTY);
 		await ep.focusBlockEnd(10);
 		await press(ep, page, 'Shift+ArrowDown', 25);
-		await press(ep, page, 'Shift+ArrowUp', 26);
+		await press(ep, page, 'Shift+ArrowUp', 27);
 		const end = await endOnScreen(page);
 		expect(end.crossBlock).toBe(true);
 		expect(end.anchor).toEqual({ path: [10], offset: para(10).length });
-		expect(end.focus).toEqual({ path: [9], offset: 0 });
+		expect(end.focus).toEqual({ path: [9], offset: para(9).length });
 	});
 
 	test('Shift+ArrowDown back into the starting block shows it', async ({ page }) => {

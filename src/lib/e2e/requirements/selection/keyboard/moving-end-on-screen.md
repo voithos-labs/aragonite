@@ -4,8 +4,8 @@ When a key moves the end of a selection you're growing, the page scrolls just fa
 
 ## Happy paths
 
-- Sixty paragraphs, the caret at the end of the eleventh: Shift+ArrowDown 25 times, then Shift+ArrowUp 25 times, folds the selection back into the eleventh paragraph, from its end to its start, and that paragraph comes back on screen
-- After that fold, one more Shift+ArrowUp extends into the paragraph above, the anchor still at the eleventh paragraph's end
+- Sixty paragraphs, the caret at the end of the eleventh: Shift+ArrowDown 25 times, then Shift+ArrowUp 25 times, brings the end back to where it started (the vertical keys keep the column), and that paragraph comes back on screen
+- After that fold, Shift+ArrowUp takes the end to the line's start, as inside one block, and one more extends into the paragraph above at the kept column, the anchor still at the eleventh paragraph's end
 - The caret inside the forty-first paragraph, Mod+Shift+Home, then Shift+ArrowDown back down to it: the selection folds back into the forty-first paragraph, and the page follows it down
 - The caret inside the first paragraph, Mod+Shift+End, then Mod+Shift+Home: the selection folds back into the first paragraph, which comes back on screen from 1,100-odd pixels below
 - The caret inside the last paragraph, Mod+Shift+Home, then Mod+Shift+End: the selection folds back into the last paragraph, on screen again

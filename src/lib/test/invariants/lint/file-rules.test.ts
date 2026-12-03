@@ -1621,7 +1621,7 @@ const RULES: FileRule[] = [
 		],
 		misses: [
 			'extendWithinBlock(deps.extend, el, bounds.start);',
-			'extendFocusToNextBlock(ctx, el, path);',
+			'extendSidewaysFromCaret(ctx, el, path, direction);',
 			'extendFocus(point: SelectionEndpoint): void;'
 		]
 	},

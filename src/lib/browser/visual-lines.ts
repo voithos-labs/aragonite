@@ -127,6 +127,21 @@ export function lineEdgeOffset(
 	return offsetFromViewportPoint(el, side === 'start' ? line.left + 0.5 : line.right - 0.5, y);
 }
 
+/** The box of a caret at raw `raw` in `el`; where it is the live focus at a soft wrap, on the line
+ *  the browser shows it on. */
+export function caretLineBox(el: HTMLElement, raw: number, lineRead: LineRead): CaretRect | null {
+	const live = readNativeSelection();
+	if (live && rawSelectionFocus(el) === raw) {
+		const focus = { startContainer: live.focus.node, startOffset: live.focus.offset };
+		const atWrap = focusCaretAtWrap(el, focus, lineRead);
+		if (atWrap) return atWrap;
+	}
+	const at = rawRangeToDomRange(el, raw, raw);
+	if (!at) return null;
+	// Beside a widget no text holds the caret, so it borrows the widget's box.
+	return caretRectAt(el, at.startContainer, at.startOffset) ?? neighbourCaretRect(at);
+}
+
 /** The raw edge of the widget or replace decoration that opens or closes `line` in `el`, null with
  *  none. A `<br>`'s far side is the next line's start, so it never closes one. */
 function widgetAtLineEdge(el: HTMLElement, line: LineBox, side: 'start' | 'end'): number | null {
@@ -362,21 +377,6 @@ function focusOnWrapLine(
 	if (endsLine === null) return null;
 	const letter = endsLine ? wrap.before : wrap.after;
 	return { left: endsLine ? letter.right : letter.left, top: letter.top, bottom: letter.bottom };
-}
-
-/** The box of a caret at raw `raw` in `el`; where it is the live focus at a soft wrap, on the line
- *  the browser shows it on. */
-function caretLineBox(el: HTMLElement, raw: number, lineRead: LineRead): CaretRect | null {
-	const live = readNativeSelection();
-	if (live && rawSelectionFocus(el) === raw) {
-		const focus = { startContainer: live.focus.node, startOffset: live.focus.offset };
-		const atWrap = focusCaretAtWrap(el, focus, lineRead);
-		if (atWrap) return atWrap;
-	}
-	const at = rawRangeToDomRange(el, raw, raw);
-	if (!at) return null;
-	// Beside a widget no text holds the caret, so it borrows the widget's box.
-	return caretRectAt(el, at.startContainer, at.startOffset) ?? neighbourCaretRect(at);
 }
 
 /** The first rect that can position a caret: the leading client rect when it has real

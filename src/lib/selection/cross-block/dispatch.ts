@@ -3,7 +3,7 @@
  * its own event handlers, before its single-block handling.
  */
 
-import type { BlockEditActions } from '../../action-contracts';
+import type { BlockEditActions, FocusActions } from '../../action-contracts';
 import type { DocumentGetter } from '../../editor-keys';
 import type { BlockElLookup } from '../../caret/block-el-lookup';
 import type { UserScrollport } from '../../windowing/scroll-ancestors';
@@ -55,6 +55,8 @@ export interface CrossBlockDispatchContext {
 	getBlockElByPath: BlockElLookup;
 	/** Where a collapse, an extended end and a command's target block are put down. */
 	caretLanding: Pick<CaretLanding, 'restore' | 'mount' | 'showSelectionEnd'>;
+	/** Where a plain vertical key past the document's first or last line goes, as from a caret. */
+	rootFocus: Pick<FocusActions, 'moveFocus'>;
 	getEditorRoot: () => HTMLElement | null;
 	/** Where the parked caret goes for a range with no text at either end. */
 	heldRangeInput: HeldRangeInput;

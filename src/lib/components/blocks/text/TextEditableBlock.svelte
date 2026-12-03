@@ -470,6 +470,7 @@
 	}
 
 	export const caretBounds = editableSurface.surface.caretBounds;
+	export const stopFrom = editableSurface.surface.stopFrom;
 
 	/** The structural bytes this key gives up before any merge: a declared kind's, in a mode
 	 *  that draws none of them. Null everywhere else, and the merge below takes the key. */

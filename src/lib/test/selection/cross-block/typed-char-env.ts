@@ -57,6 +57,7 @@ export function makeHandlers(
 		getDoc: () => env.doc,
 		getBlockElByPath: () => null,
 		caretLanding: env.deps.caretLanding,
+		rootFocus: { moveFocus: async () => {} },
 		getEditorRoot: () => opts.editorRoot ?? null,
 		heldRangeInput: unmountedRangeInput,
 		getScrollHost: () => null,

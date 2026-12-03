@@ -323,6 +323,7 @@
 	export const setSelection = editableSurface.surface.setSelection;
 	export const measurePartialRects = editableSurface.surface.measurePartialRects;
 	export const caretBounds = editableSurface.surface.caretBounds;
+	export const stopFrom = editableSurface.surface.stopFrom;
 
 	const commands = createInlineCommands({
 		getEl: () => el ?? null,
@@ -429,6 +430,7 @@
 			setSelection,
 			measurePartialRects,
 			caretBounds,
+			stopFrom,
 			runCommand,
 			isCommandActive,
 			afterSourceCommit,

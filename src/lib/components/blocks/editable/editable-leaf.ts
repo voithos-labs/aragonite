@@ -874,6 +874,7 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 			if (isRevealed()) surface.setSelection(start, end);
 		},
 		caretBounds: surface.caretBounds,
+		stopFrom: surface.stopFrom,
 		measurePartialRects: (startOffset, endOffset) => {
 			if (isRevealed()) return surface.measurePartialRects(startOffset, endOffset);
 			// A hidden source has no text to measure, so any non-empty range covers the block's box,
