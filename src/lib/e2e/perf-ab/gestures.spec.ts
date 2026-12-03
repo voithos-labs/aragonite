@@ -74,6 +74,9 @@ const ROWS = {
 	},
 	'ordered-enter': { label: 'Enter at an item end, giant ordered list' },
 	'ordered-paste-ending': { label: 'a paste of "x\\n" at an item end', key: ['ordered-enter'] },
+	'ordered-loose-enter': {
+		label: 'Enter at the first item end, 2,000 ordered items with a blank line between each'
+	},
 	'fence-letter': { label: 'a letter typed at the end of a 60-line code fence, live mode' },
 	'code-letter-500': { label: 'a letter typed at the end of a 500-line code fence, live mode' },
 	'fixed-fence-letter': {
@@ -1401,8 +1404,14 @@ function orderedList(): string {
 	return generateFixture('giant-single-list', FIXTURE_BYTES).replace(/^- /gm, () => `${++n}. `);
 }
 
-/** The raw length of the paragraph in list item `LIST_ITEM`, which must be mounted. */
-function itemEnd(page: Page): Promise<number> {
+/** 2,000 numbered items with a blank line between each: one list node per item, which an Enter
+ *  in the first renumbers all the way down. */
+function looseOrderedList(): string {
+	return Array.from({ length: 2000 }, (_, i) => `${i + 1}. item ${i}`).join('\n\n') + '\n';
+}
+
+/** The raw length of the paragraph at `leaf`, which must be mounted. */
+function itemEnd(page: Page, leaf: readonly number[]): Promise<number> {
 	return page.evaluate((leaf) => {
 		const t = (window as any).__test;
 		let node = t.getDocument();
@@ -1410,23 +1419,29 @@ function itemEnd(page: Page): Promise<number> {
 		if (node.kind !== 'paragraph') throw new Error(`${leaf.join('.')} is a ${node.kind}`);
 		if (!t.isBlockMounted(leaf)) throw new Error(`block ${leaf.join('.')} is not mounted`);
 		return node.raw.length as number;
-	}, ITEM_LEAF);
+	}, leaf);
 }
 
 type ListGesture =
 	{ key: 'enter'; opened?: boolean } | { key: 'v'; clip: string; opened?: undefined };
 
-/** Enter or a paste at the end of item `LIST_ITEM`; `opened` presses one Enter first, untimed, so
- *  the timed Enter lands on the empty item it opened. */
-async function listRow(page: Page, id: RowId, list: string, gesture: ListGesture): Promise<void> {
+/** Enter or a paste at the end of the item paragraph at `leaf`; `opened` presses one Enter first,
+ *  untimed, so the timed Enter lands on the empty item it opened. */
+async function listRow(
+	page: Page,
+	id: RowId,
+	list: string,
+	gesture: ListGesture,
+	leaf: readonly number[] = ITEM_LEAF
+): Promise<void> {
 	const editor = await load(page, id, list);
-	const watch = { path: [0] };
-	const offset = await itemEnd(page);
+	const watch = { path: leaf.slice(0, 1) };
+	const offset = await itemEnd(page, leaf);
 	const enter = () => page.keyboard.press('Enter');
 	if (gesture.key === 'v') await editor.seedClipboard(gesture.clip);
 	await editRow(editor, id, {
 		place: async () => {
-			await editor.focusBlockAtPath(ITEM_LEAF, offset);
+			await editor.focusBlockAtPath([...leaf], offset);
 			if (!gesture.opened) return;
 			const first = await timedKey(page, 'enter', watch, enter, DEADLINE_MS);
 			if (!('ms' in first)) throw new Error('the first Enter left the list as it was');
@@ -1463,6 +1478,12 @@ test.describe('perf a/b: at an item end in a 1 MB list', () => {
 
 	test('ordered-paste-ending', async ({ page }) => {
 		await listRow(page, 'ordered-paste-ending', orderedList(), { key: 'v', clip: 'x\n' });
+	});
+});
+
+test.describe('perf a/b: at the first item end of a loose list', () => {
+	test('ordered-loose-enter', async ({ page }) => {
+		await listRow(page, 'ordered-loose-enter', looseOrderedList(), { key: 'enter' }, [0, 0, 0]);
 	});
 });
 
