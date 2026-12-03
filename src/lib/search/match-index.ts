@@ -2,7 +2,7 @@
  * The find bar's matches, kept per top-level block while the bar is open. Each write says which
  * top-level blocks it replaced, so a keystroke reads those blocks again and no others, and a new
  * query is matched over the text kept here, with no walk of the tree. A case-insensitive query
- * keeps each text lowercased beside it; each block's matches sit in typed arrays.
+ * keeps each text lowercased beside it, and each block's matches sit in one packed array.
  *
  * Nothing here is a signal: the search state tells readers once it is safe to, since a read
  * during a render may move the index but may not write one.
@@ -87,7 +87,7 @@ export function createMatchIndex(deps: {
 	}
 
 	function withHits(slot: Slot): Slot {
-		if (literal) slot.hits = matchSlot(slot, literal.query, literal.options);
+		if (literal) slot.hits = literalMatches(literal.query, literal.options)(slot);
 		return slot;
 	}
 
@@ -96,7 +96,7 @@ export function createMatchIndex(deps: {
 		firsts = null;
 		flat = null;
 		total = 0;
-		for (const slot of slots) total += slot.hits.starts.length;
+		for (const slot of slots) total += countOf(slot.hits);
 		check();
 		return true;
 	}
@@ -126,7 +126,7 @@ export function createMatchIndex(deps: {
 			const now = read(blocks[i], i);
 			if (was !== EMPTY_SLOT && sameText(was, now)) continue;
 			slots[i] = withHits(now);
-			if (was.hits.starts.length || slots[i].hits.starts.length) any = true;
+			if (was.hits !== NO_HITS || slots[i].hits !== NO_HITS) any = true;
 		}
 		return any ? moved() : false;
 	}
@@ -145,14 +145,15 @@ export function createMatchIndex(deps: {
 	function firstIndices(): Int32Array {
 		if (firsts) return firsts;
 		firsts = new Int32Array(slots.length + 1);
-		for (let i = 0; i < slots.length; i++) firsts[i + 1] = firsts[i] + slots[i].hits.starts.length;
+		for (let i = 0; i < slots.length; i++) firsts[i + 1] = firsts[i] + countOf(slots[i].hits);
 		return firsts;
 	}
 
 	function matchIn(i: number, k: number): Match {
 		const { leaves, hits } = slots[i];
-		const leaf = leaves[hits.leafOf ? hits.leafOf[k] : 0];
-		const match: Match = { path: [i, ...leaf.rel], start: hits.starts[k], end: hits.ends[k] };
+		const at = k * hits.stride;
+		const leaf = leaves[hits.stride === 3 ? hits.at[at + 2] : 0];
+		const match: Match = { path: [i, ...leaf.rel], start: hits.at[at], end: hits.at[at + 1] };
 		const groups = hits.groups?.[k];
 		if (groups) match.groups = groups;
 		return match;
@@ -162,20 +163,22 @@ export function createMatchIndex(deps: {
 		if (flat) return flat;
 		const out: Match[] = [];
 		slots.forEach((slot, i) => {
-			for (let k = 0; k < slot.hits.starts.length; k++) out.push(matchIn(i, k));
+			for (let k = 0; k < countOf(slot.hits); k++) out.push(matchIn(i, k));
 		});
 		return (flat = out);
 	}
 
 	return {
 		settle,
-		matchLiteral(query, options) {
+		matchLiteral(query, asked) {
 			if (!built) readAll();
+			// A plain copy: the caller's options may be a reactive proxy, slow to read once a leaf.
+			const { caseSensitive, wholeWord, regex } = asked;
+			const options = { caseSensitive, wholeWord, regex };
 			const narrows = literal !== null && extendsQuery(literal, query, options);
 			literal = { query, options };
-			for (const slot of slots) {
-				if (!narrows || slot.hits.starts.length) slot.hits = matchSlot(slot, query, options);
-			}
+			const match = literalMatches(query, options);
+			for (const slot of slots) if (!narrows || slot.hits !== NO_HITS) slot.hits = match(slot);
 			return moved();
 		},
 		clear() {
@@ -191,11 +194,11 @@ export function createMatchIndex(deps: {
 			if (at !== stamp) return false;
 			let n = 0;
 			for (const slot of slots) {
-				const hits = new HitList();
+				builder.reset(slot.leaves.length);
 				slot.leaves.forEach((_, leaf) => {
-					for (const r of perText[n++] ?? []) hits.push(leaf, r.start, r.end, r.groups);
+					for (const r of perText[n++] ?? []) builder.push(leaf, r.start, r.end, r.groups);
 				});
-				slot.hits = hits.done(slot.leaves.length);
+				slot.hits = builder.done();
 			}
 			return moved();
 		},
@@ -216,13 +219,13 @@ export function createMatchIndex(deps: {
 		matchesOf(path) {
 			const i = path[0];
 			const slot = slots[i];
-			if (!slot?.hits.starts.length) return [];
+			if (!slot || slot.hits === NO_HITS) return [];
 			const leaf = slot.leaves.findIndex((l) => sameRel(l.rel, path));
-			const { leafOf, starts } = slot.hits;
+			const { at, stride } = slot.hits;
 			const first = firstIndices()[i];
 			const out: { match: Match; index: number }[] = [];
-			for (let k = 0; k < starts.length; k++) {
-				if (leaf >= 0 && (!leafOf || leafOf[k] === leaf)) {
+			for (let k = 0; k < at.length / stride; k++) {
+				if (leaf >= 0 && (stride === 2 || at[k * 3 + 2] === leaf)) {
 					out.push({ match: matchIn(i, k), index: first + k });
 				}
 			}
@@ -250,11 +253,12 @@ interface Leaf {
 	folded: string | null | undefined;
 }
 
-/** One block's matches in document order; `leafOf` names each one's leaf where there are several. */
+/** One block's matches in document order, packed: start and end, then the leaf's index too where
+ *  the block has several leaves. */
 interface Hits {
-	starts: Int32Array;
-	ends: Int32Array;
-	leafOf: Int32Array | null;
+	// Small integers, which an engine keeps unboxed and allocates far faster than a typed array.
+	at: readonly number[];
+	stride: 2 | 3;
 	groups: (string[] | undefined)[] | null;
 }
 
@@ -263,66 +267,72 @@ interface Slot {
 	hits: Hits;
 }
 
-const NO_HITS: Hits = {
-	starts: new Int32Array(0),
-	ends: new Int32Array(0),
-	leafOf: null,
-	groups: null
-};
+const NO_HITS: Hits = { at: [], stride: 2, groups: null };
 const EMPTY_SLOT: Slot = { leaves: [], hits: NO_HITS };
+// Shared by every top-level leaf, the block itself, which most blocks are.
+const AT_THE_BLOCK: number[] = [];
 
 /** The kept matches are checked against a fresh scan only up to this many blocks (G1.284). */
 const CHECKED_UP_TO = 2000;
 
+const countOf = (hits: Hits): number => hits.at.length / hits.stride;
+
 function read(node: NodeView, i: number): Slot {
 	const leaves = untrack(() => leavesOf(node, [i])).map(({ path, raw }): Leaf => ({
-		rel: path.slice(1),
+		rel: path.length === 1 ? AT_THE_BLOCK : path.slice(1),
 		raw,
 		folded: undefined
 	}));
 	return { leaves, hits: NO_HITS };
 }
 
-/** Matches collected for one block, then packed. */
+/** One block's matches as they are found, then packed; one serves every block of a pass. */
 class HitList {
-	private starts: number[] = [];
-	private ends: number[] = [];
-	private leaves: number[] = [];
+	private nums: number[] = [];
 	private groups: (string[] | undefined)[] | null = null;
+	private stride: 2 | 3 = 2;
 
-	push(leaf: number, start: number, end: number, groups?: string[]): void {
-		if (groups) (this.groups ??= new Array(this.starts.length).fill(undefined)).push(groups);
-		else this.groups?.push(undefined);
-		this.starts.push(start);
-		this.ends.push(end);
-		this.leaves.push(leaf);
+	reset(leafCount: number): void {
+		// Most blocks match nothing; an array's length is written only when it holds something.
+		if (this.nums.length) this.nums.length = 0;
+		this.groups = null;
+		this.stride = leafCount > 1 ? 3 : 2;
 	}
 
-	done(leafCount: number): Hits {
-		if (this.starts.length === 0) return NO_HITS;
-		return {
-			starts: Int32Array.from(this.starts),
-			ends: Int32Array.from(this.ends),
-			leafOf: leafCount > 1 ? Int32Array.from(this.leaves) : null,
-			groups: this.groups
-		};
+	push(leaf: number, start: number, end: number, groups?: string[]): void {
+		const n = this.nums.length / this.stride;
+		if (groups) (this.groups ??= new Array(n).fill(undefined)).push(groups);
+		else this.groups?.push(undefined);
+		if (this.stride === 3) this.nums.push(start, end, leaf);
+		else this.nums.push(start, end);
+	}
+
+	done(): Hits {
+		const { nums, stride, groups } = this;
+		return nums.length === 0 ? NO_HITS : { at: nums.slice(), stride, groups };
 	}
 }
 
-// Reused across leaves, so a scan with no match allocates nothing per leaf.
+const builder = new HitList();
+// Reused across leaves, so a leaf with no match allocates nothing.
 const pairs: number[] = [];
 
-function matchSlot(slot: Slot, query: string, options: MatcherOptions): Hits {
-	if (query === '') return NO_HITS;
+/** Matches a block's kept leaves for a literal query, compiled once for every block of a pass. */
+function literalMatches(query: string, options: MatcherOptions): (slot: Slot) => Hits {
 	const match = literalMatcher(query, options);
-	const hits = new HitList();
-	slot.leaves.forEach((leaf, i) => {
-		if (!options.caseSensitive && leaf.folded === undefined) leaf.folded = foldCase(leaf.raw);
-		pairs.length = 0;
-		match(leaf.raw, options.caseSensitive ? leaf.raw : (leaf.folded ?? null), pairs);
-		for (let k = 0; k < pairs.length; k += 2) hits.push(i, pairs[k], pairs[k + 1]);
-	});
-	return hits.done(slot.leaves.length);
+	const { caseSensitive } = options;
+	return (slot) => {
+		if (query === '') return NO_HITS;
+		builder.reset(slot.leaves.length);
+		for (let i = 0; i < slot.leaves.length; i++) {
+			const leaf = slot.leaves[i];
+			if (!caseSensitive && leaf.folded === undefined) leaf.folded = foldCase(leaf.raw);
+			if (pairs.length) pairs.length = 0;
+			match(leaf.raw, caseSensitive ? leaf.raw : (leaf.folded ?? null), pairs);
+			for (let k = 0; k < pairs.length; k += 2) builder.push(i, pairs[k], pairs[k + 1]);
+		}
+		return builder.done();
+	};
 }
 
 /** Whether every match of `query` lies in a block `last` matched: it extends `last` as typed,
