@@ -11,10 +11,11 @@ import type { DocumentView } from '../core/node-views';
 import type { CaretMemory } from '../caret/caret-memory';
 import { docPathFrom } from '../core/coordinate-spaces';
 import type { ScrollOwner } from '../windowing/scroll-owner';
-import type { BlockElLookup } from '../caret/block-el-lookup';
+import { drawnWithoutText, type BlockElLookup } from '../caret/block-el-lookup';
 import { checkLandingFocusScrollsNothing } from '../invariants/landing-focus-scroll';
 import { checkReadingLandingLeavesNoCaret } from '../invariants/reading-landing-caret';
 import { checkNoCaretInClosedBody } from '../invariants/closed-body-caret';
+import { checkRestoredCaretFocus } from '../invariants/restored-caret-focus';
 import { widgetTabStopEndingAt } from '../core/inline/inline-widgets';
 import { componentAt, descendTo, type ChildList } from '../block-lists/child-list';
 import { landsRestoredCaret } from './restored-caret';
@@ -360,13 +361,27 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 						caretWriter: deps.caretWriter,
 						landCaret: (point) => {
 							const component = componentAt(deps.root, point.path);
-							if (!component || !landsRestoredCaret(component)) return false;
-							component.landRestoredCaret(point.offset);
+							if (!component) return false;
+							if (landsRestoredCaret(component)) {
+								component.landRestoredCaret(point.offset);
+								return true;
+							}
+							// A block with no text takes the caret as its own focus, as an arrow arriving there does.
+							const node = blockNodeAt(doc, point.path);
+							if (!node || !isWholeBlockUnit(node) || !component.parkCaret) return false;
+							component.parkCaret(point.offset);
 							return true;
 						}
 					}
 				)
 			);
+			// A block drawn in place of its text opens its source after a tick, so it isn't asked.
+			const root = deps.getEditorRoot();
+			if (route === 'collapsed' && placed && !(root && drawnWithoutText(root, [...mountPath]))) {
+				assertInvariant('restored-caret-focus', () =>
+					checkRestoredCaretFocus(deps.getBlockBoxByPath([...mountPath]))
+				);
+			}
 			await bringIntoView(mountPath, reveal);
 			return mounted && placed ? 'applied' : 'unplaced';
 		},
