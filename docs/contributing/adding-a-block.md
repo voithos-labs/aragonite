@@ -34,7 +34,7 @@ That's six sites, five when the parser needs no opener. Apart from the component
 ## Commands
 
 - Keys come from the descriptor's `keymap`. A new command id is added to `BLOCK_COMMAND_IDS` in `src/lib/schema/commands.ts`, and the component runs it from its exported `runCommand`.
-- `block.moveUp` and `block.moveDown` need nothing in the component. Bind them and they work.
+- `block.moveUp` and `block.moveDown` need nothing: every kind a caret or a whole-block focus sits on gets them on Alt+ArrowUp and Alt+ArrowDown, unless its `keymap` binds those chords (`src/lib/schema/commands.ts` :: `kindKeymap`).
 - A command body reads the caret when it's called. An offset saved at keydown is wrong, because a command dispatched across blocks reaches the body with no keydown at all.
 
 ## Containers

@@ -129,7 +129,8 @@ describe('a move from a plugin leaf showing its source', () => {
 		});
 	}
 
-	it('keeps the edit when the kind binds no move key', async () => {
+	// Every caret-holding kind takes the move chords by default (G4.434), its own keymap or none.
+	it('moves a kind that binds no move key of its own, the edit written first', async () => {
 		revealLeaf();
 		const mounted = mountEditor<Seam>({ source: '@@ old\n\nnext\n', plugins: [] });
 		await mounted.settle();
@@ -139,9 +140,7 @@ describe('a move from a plugin leaf showing its source', () => {
 		source.textContent = '@@ new';
 
 		await pressKey(source, { key: 'ArrowDown', altKey: true });
-		expect(mounted.source()).toBe('@@ old\n\nnext\n');
-		source.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 		await mounted.settle();
-		expect(mounted.source()).toBe('@@ new\n\nnext\n');
+		expect(mounted.source()).toBe('next\n\n@@ new\n');
 	});
 });

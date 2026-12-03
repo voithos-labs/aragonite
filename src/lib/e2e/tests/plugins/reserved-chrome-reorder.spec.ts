@@ -117,6 +117,30 @@ test.describe('opaque containers move whole, never their children', () => {
 		});
 	}
 
+	// The title row moves its box too, as the body does; its other keys are unchanged.
+	for (const { name, doc, moved } of [
+		{
+			name: 'an admonition',
+			doc: ADMONITION_SIBLINGS,
+			moved: 'TOP\n\nTAIL\n\n:::tip Pro tip\nBody one\n\nBody two\n:::\n'
+		},
+		{
+			name: 'a <details>',
+			doc: `TOP\n\n${DETAILS}\nTAIL\n`,
+			moved: `TOP\n\nTAIL\n\n${DETAILS}`
+		}
+	]) {
+		test(`Alt+ArrowDown on ${name}'s title row moves it whole, caret kept`, async ({ page }) => {
+			await editor.loadContent(doc);
+			await editor.focusBlockAtPath([1, 0], 0);
+			await page.keyboard.press(edgeKey('lineEnd'));
+			await page.keyboard.press('Alt+ArrowDown');
+			await editor.bridge.waitForSourceEquals(moved);
+			await page.keyboard.type('X');
+			await editor.bridge.waitForSourceMatches(/(Pro tipX|SummaryX)/);
+		});
+	}
+
 	test('a declined Alt+Arrow pushes no undo entry the next Ctrl+Z would consume', async ({
 		page
 	}) => {

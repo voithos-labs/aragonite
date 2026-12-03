@@ -10,14 +10,12 @@ import path from 'node:path';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
 import {
 	GLOBAL_KEYMAP,
+	kindKeymap,
 	pluginGlobalBindings,
 	resolveBinding,
 	type CommandId
 } from '#lib/schema/commands.js';
-import {
-	getAllRegisteredKinds,
-	tryGetBlockKindDescriptor
-} from '#lib/schema/block-kind-descriptor.js';
+import { getAllRegisteredKinds } from '#lib/schema/block-kind-descriptor.js';
 import { normalizeChord } from '#lib/schema/keybindings.js';
 import { noPlugins, type PluginActivation } from '#lib/schema/plugin-activation.js';
 import { createEditorContributions } from '#lib/schema/editor-contributions.js';
@@ -309,7 +307,7 @@ interface BoundClaim {
 
 function boundClaims(): BoundClaim[] {
 	const kindClaims = getAllRegisteredKinds().flatMap((kind) =>
-		(tryGetBlockKindDescriptor(kind)?.keymap ?? []).map(({ chord, command }) => ({
+		kindKeymap(kind).map(({ chord, command }) => ({
 			chord,
 			owner: kind,
 			ownerKind: kind,

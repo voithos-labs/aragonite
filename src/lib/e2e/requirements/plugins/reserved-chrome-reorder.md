@@ -21,6 +21,8 @@ visuals.
 - Alt+ArrowUp in either body paragraph of an admonition between `TOP` and `TAIL`: the whole box
   moves above `TOP`, its children unchanged; two Alt+ArrowDown take it below `TAIL`
 - after those moves the next typed character lands where the caret was in the body's text
+- Alt+ArrowDown at the end of an admonition's title row, or a `<details>` summary, moves the box
+  whole below `TAIL`, and the next character typed lands at the title's end
 - an Alt+Arrow that does nothing (Alt+ArrowUp with the box first in the document) pushes no undo
   entry: after typing a character and then the declined Alt+Arrow, one Ctrl+Z takes back the typed
   character rather than a reorder that never happened
