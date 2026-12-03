@@ -112,8 +112,9 @@ export interface CrossBlockHandlers {
 	 *  ends the range here and is the block's. Not an IME's, undo, redo, a paste, drop or cut. */
 	claimsBeforeInput(e: InputEvent): boolean;
 	handleBeforeInput(e: InputEvent): Promise<boolean>;
-	/** Text typed or composed into the held-range input, written over the range as a key's is. */
-	textOver(text: string): void;
+	/** Text typed or composed into the held-range input, written over the range as a key's is;
+	 *  settles once the text and its caret have landed. */
+	textOver(text: string): Promise<unknown>;
 	handleCompositionStart(seated: boolean): CompositionClaim;
 	/** After the composed text's write, whether or not there was one. */
 	handleCompositionEnd(): void;
@@ -171,8 +172,8 @@ export function createCrossBlockHandlers(ctx: CrossBlockDispatchContext): CrossB
 			else await replaceRange(ctx, insertion);
 			return true;
 		},
-		textOver(text) {
-			if (!isReadingMode(ctx.reading.mode)) void replaceRange(ctx, { kind: 'text', text });
+		textOver: async (text) => {
+			if (!isReadingMode(ctx.reading.mode)) await replaceRange(ctx, { kind: 'text', text });
 		},
 		performCrossBlockCut: async () => {
 			await replaceRange(ctx, { kind: 'none', gesture: 'cut' });

@@ -12,11 +12,15 @@ plugin's text block has its own rows in `plugins/editable-leaf-plain.md`.
 - A composition the browser drops (no `compositionend`), then Enter, in each host: the composed
   text is saved once, and Enter acts as it does after the same text typed. At the gap caret and on
   a block focused whole, that's a paragraph carrying the text, then an empty one after it with the
-  caret in it. WebKit and Firefox only, whose IME drops at a key; Chromium's owns a key pressed
+  caret in it. Over a block held whole, where the editor's hidden input has focus, the text takes
+  the block's place and Enter runs as that text's block's own Enter: in a list item, the next item.
+  WebKit and Firefox only, whose IME drops at a key; Chromium's owns a key pressed
   inside it, and `ime-composition.md` holds the drop Chromium makes on its own.
   - Miss-analysis (#775): each host kept its own composing flag and asked about a drop at the
     signals it read, and the gap caret's and the whole-block host's keydown never asked, so no row
     pressed a key there after a drop.
+  - Miss-analysis: the hidden input joined the hosts with its Enter spent on purpose, and no row in
+    this family held a block whole, so the Enter that typing keeps went missing unseen.
 
 - A composition the browser drops, then another key, at the gap caret and on a block focused
   whole: the composed text becomes a paragraph and the caret goes into it, so the key is spent

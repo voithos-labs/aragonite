@@ -57,6 +57,23 @@ const HOSTS: Host[] = [
 	}
 ];
 
+/** A rule held whole by a mouse drag across it: focus rests on the editor's hidden input. */
+const HELD_RULE: Host = {
+	name: 'a block held whole',
+	source: RULE_DOC,
+	async arrive(editor) {
+		await editor.holdBlockWhole('.thematic-break-block');
+		await expect(editor.page.locator('.editor > [data-whole-block-input]')).toBeFocused();
+	}
+};
+
+/** The same rule held inside a list item, where Enter after the text opens the next item. */
+const HELD_RULE_IN_ITEM: Host = {
+	...HELD_RULE,
+	name: 'a block held whole in a list item',
+	source: '- one\n\n  ---\n- two\n'
+};
+
 /** The document after `enter` puts `か` in at the caret, then Enter, then a typed `Q`. */
 async function afterEnter(
 	editor: EditorPage,
@@ -78,7 +95,7 @@ test.describe('a composition the browser drops, then Enter', () => {
 	// which `ime-composition.spec.ts` sets up in a paragraph; the hand-fired IME drops at any key.
 	test.skip(({ browserName }) => browserName === 'chromium', 'Chromium drops only after a <br>');
 
-	for (const host of HOSTS) {
+	for (const host of [...HOSTS, HELD_RULE, HELD_RULE_IN_ITEM]) {
 		test(`${host.name}: the text is saved once and Enter acts as after typing it`, async ({
 			page
 		}) => {
@@ -156,16 +173,6 @@ async function besideTheImage(editor: EditorPage): Promise<void> {
 	if (!box) throw new Error('the image has no box');
 	await editor.page.mouse.click(box.x + box.width + 30, box.y + box.height / 2);
 }
-
-/** A rule held whole by a mouse drag across it: focus rests on the editor's hidden input. */
-const HELD_RULE: Host = {
-	name: 'a block held whole',
-	source: RULE_DOC,
-	async arrive(editor) {
-		await editor.holdBlockWhole('.thematic-break-block');
-		await expect(editor.page.locator('.editor > [data-whole-block-input]')).toBeFocused();
-	}
-};
 
 const OPENED: Host[] = [
 	{ name: 'a paragraph, beside an image', source: `${IMAGE}\n`, arrive: besideTheImage },
