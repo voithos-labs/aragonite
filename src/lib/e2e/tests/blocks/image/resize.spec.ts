@@ -173,4 +173,13 @@ test.describe('image resize', () => {
 		await page.mouse.up();
 		await editor.bridge.waitForSourceContains('|350x88]');
 	});
+
+	// A zoomed crop pans a picture wider than its frame, so the key steps from the frame.
+	test('Shift+ArrowRight on a zoomed crop steps from its frame', async ({ page }) => {
+		await editor.loadContent(`![a|300x200@10,10,2](${P600})\n`);
+		await waitForFirstImageLoaded(page);
+		await page.locator('[data-image-widget]').first().click();
+		await page.keyboard.press('Shift+ArrowRight');
+		await editor.bridge.waitForSourceContains('|320x213@10,10,2]');
+	});
 });

@@ -19,6 +19,8 @@
   grows to `|220` and shrinks to `|180`, an unsized 600 px one shrinks to `|580`, and a sized
   picture wider than the column shrinks from the column's width
 - A picture with no layout takes Shift+Arrow and writes nothing, as a drag on it does
+- A zoomed crop steps from its frame, not the wider picture panned inside it:
+  `|300x200@10,10,2`, Shift+ArrowRight, writes `|320x213@10,10,2`
 - A drag of a `|WxH` box keeps its shape, as its preview showed: `|400x100`, dragged 50 px narrower,
   writes `|350x88`. Shift+Arrow scales the box the same way, and a cropped frame does too
   - Miss-analysis: every keyboard row started from `|400`, where the written width and the one on

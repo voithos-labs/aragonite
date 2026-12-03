@@ -24,6 +24,8 @@ and by 1 otherwise. The items above keep their numbers.
 - Enter on an empty item that is a run of its own exits the list, and the next run takes the
   exited item's number: `1. a / [blank] / 2. / [blank] / 3. c` gives `1. a / [blank] / [blank] / 2. c`
 - A pasted line and its ending at the end of `a`, Enter's twin, numbers the later runs on the same way
+- The later runs draw their new numbers, and one undo puts every run back as it was, in source and
+  live mode, for Enter at the end of `a` and for the exit on an empty run
 - A run after another delimiter (`1)` after `1.`), a paragraph or a bullet list is a list of its
   own and keeps its numbers (the unit table)
   - Miss-analysis: every numbering row was a tight list, one list node, and no generator drew a
