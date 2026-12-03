@@ -31,6 +31,7 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 | G1.250 | Every block of a CRLF document reads at its LF twin's bytes                  | P·N   |
 | G1.264 | A box marker on a paragraph's lazy line is text to the range core            | N     |
 | G1.268 | An after-removal command's `when` is asked before the removal                | N     |
+| G1.290 | Outside bytes read back in place keep every block's id, at every depth       | N     |
 
 ### The entries
 
@@ -158,3 +159,9 @@ goes: by the key's claim, `run`, `can` and a break that came as input (`refusedA
 inside one block by the dispatch (`runBlockLocalCommand`). An answer given stands after. A refused
 command writes nothing; over a selection across blocks its key then does what it does with no plugin
 binding (`landingAt`, `landingBeneath`). `run-after-removal.svelte.test.ts`.
+
+**G1.290 · A block read back in place keeps its id.** Bytes written from outside the tree (a splice,
+Replace All) keep the id of every block a run reads back block for block, at every depth
+(`block-id.ts :: keepUnchangedDeep`). A run that grows or shrinks keeps its first id only, and so does
+a keystroke's re-read, whose typed block can show text the re-read moved. The scroll correction finds
+the block it holds by id, so a lost one moved the view. `reread-keeps-nodes.test.ts`.

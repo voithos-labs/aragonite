@@ -188,6 +188,114 @@ describe('a re-read keeps the blocks it left alone as the nodes they were', () =
 	});
 });
 
+/** The id at `path`: the document's own list at the top, a container's `childIds` below it. */
+function idAt(h: TopHarness, path: number[]): string | undefined {
+	if (path.length === 1) return h.deps.blockIds[path[0]];
+	return at(h.deps.doc, path.slice(0, -1)).childIds?.[path.at(-1)!];
+}
+
+/** `insert` in place of the first `X` through the last one. */
+const spliceXs = (h: TopHarness, source: string, insert: string) =>
+	splice(h, source.indexOf('X'), source.lastIndexOf('X') + 1, insert);
+
+interface IdRow {
+	source: string;
+	reread(h: TopHarness, source: string): Promise<unknown>;
+	after: string;
+	/** Paths whose block keeps its id across the re-read. */
+	kept: number[][];
+	/** New paths holding an id no block had before. */
+	fresh: number[][];
+}
+
+const ID_ROWS: Record<string, IdRow> = {
+	'replace-all, every item rewritten': {
+		source: '- aX\n- bX\n- cX\n',
+		reread: (h) => replaceAll(h, 'X', 'Y'),
+		after: '- aY\n- bY\n- cY\n',
+		kept: [
+			[0, 0],
+			[0, 1],
+			[0, 2]
+		],
+		fresh: []
+	},
+	'replace-all, two levels down': {
+		source: '- o\n  - aX\n  - bX\n',
+		reread: (h) => replaceAll(h, 'X', 'Y'),
+		after: '- o\n  - aY\n  - bY\n',
+		kept: [
+			[0, 0, 0],
+			[0, 0, 1],
+			[0, 0, 1, 0],
+			[0, 0, 1, 1],
+			[0, 0, 1, 1, 0]
+		],
+		fresh: []
+	},
+	'replace-all, a list in a quote': {
+		source: '> - aX\n> - bX\n',
+		reread: (h) => replaceAll(h, 'X', 'Y'),
+		after: '> - aY\n> - bY\n',
+		kept: [
+			[0, 0],
+			[0, 0, 0],
+			[0, 0, 1],
+			[0, 0, 1, 0]
+		],
+		fresh: []
+	},
+	'the byte splice, two items rewritten': {
+		source: '- aX\n- bX\n- c\n',
+		reread: (h, source) => spliceXs(h, source, 'Y\n- bY'),
+		after: '- aY\n- bY\n- c\n',
+		kept: [
+			[0, 0],
+			[0, 1],
+			[0, 2]
+		],
+		fresh: []
+	},
+	'the byte splice, two top-level paragraphs rewritten': {
+		source: 'aX\n\nbX\n\nc\n',
+		reread: (h, source) => spliceXs(h, source, 'Y\n\nbY'),
+		after: 'aY\n\nbY\n\nc\n',
+		kept: [[0], [1], [2]],
+		fresh: []
+	},
+	// A run read back as more blocks than it had: only its first keeps an id.
+	'the byte splice, a run that grows': {
+		source: '- aX\n- bX\n- c\n',
+		reread: (h, source) => spliceXs(h, source, 'Y\n- n\n- bY'),
+		after: '- aY\n- n\n- bY\n- c\n',
+		kept: [[0, 0]],
+		fresh: [
+			[0, 1],
+			[0, 2]
+		]
+	}
+};
+
+describe('a re-read keeps the id of every block it reads back in place', () => {
+	// Miss-analysis: the rows above checked nodes and the first rewritten block alone; Replace All in
+	// a container gave every other item a new id, and the scroll correction lost the block it held.
+	it.each(Object.entries(ID_ROWS))('%s', async (_route, row) => {
+		const h = makeTopHarness(row.source);
+		h.deps.doc.children.forEach((node) => assignChildIdsDeep(node));
+		const before = row.kept.map((path) => idAt(h, path));
+		const old = new Set<string>(h.deps.blockIds);
+		const walk = (nodes: readonly CstNode[] = []) =>
+			nodes.forEach((node) => (node.childIds?.forEach((id) => old.add(id)), walk(node.children)));
+		walk(h.deps.doc.children);
+
+		await row.reread(h, row.source);
+
+		expect(serialize(h.deps.doc)).toBe(row.after);
+		expect(row.kept.map((path) => idAt(h, path))).toEqual(before);
+		for (const path of row.fresh) expect(old.has(idAt(h, path)!)).toBe(false);
+	});
+});
+
 /** A route run as its own undo step, then a keystroke into a block it kept. */
 interface UndoRow {
 	source: string;
@@ -298,8 +406,10 @@ describe('the route list', () => {
 		sources.filter((file) => callSites(file.code, name).length > 0).map((file) => file.relPath);
 
 	// A keystroke's block can show text its re-read moved, and a kept id deeper down hides that.
-	it('only the byte splice keeps nodes down a changed child', () => {
-		expect(callers('keepUnchangedDeep').sort()).toEqual([
+	it('only bytes written from outside the tree keep nodes and ids down a changed child', () => {
+		const deep = [...callers('keepUnchangedDeep'), ...callers('keepRunDeep')];
+		expect(deep.sort()).toEqual([
+			'src/lib/editor-actions/search-replace.ts',
 			'src/lib/tree-operations/byte-splice.ts',
 			'src/lib/tree-operations/container-window.ts'
 		]);
@@ -307,7 +417,6 @@ describe('the route list', () => {
 
 	it('every file that keeps a re-read’s nodes is a route with rows above', () => {
 		expect(callers('keepUnchanged').sort()).toEqual([
-			'src/lib/editor-actions/search-replace.ts',
 			'src/lib/schema/container-raw.ts',
 			'src/lib/tree-operations/chain-rebuild.ts',
 			'src/lib/tree-operations/content-write.ts'
