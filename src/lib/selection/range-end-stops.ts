@@ -85,10 +85,14 @@ export async function lineStop(
 	const nextBox = nextEl?.getBoundingClientRect();
 	const line =
 		nextEl && nextBox && lineBoxNearest(nextEl, down ? nextBox.top + 1 : nextBox.bottom - 1);
-	const offset = nextEl && line && column !== null ? offsetAtColumn(nextEl, line, column) : null;
-	return offset === null
-		? arrivalAt(ctx, next, down ? 'backward' : 'forward')
-		: clampToStops(ctx, next, offset);
+	if (!nextEl || !line || column === null)
+		return arrivalAt(ctx, next, down ? 'backward' : 'forward');
+	const offset = offsetAtColumn(nextEl, line, column);
+	if (offset !== null) return clampToStops(ctx, next, offset);
+	// A column at the line's start that the engine resolves outside the block (Firefox beside a
+	// list marker) is the start; a line off screen resolves nothing and takes the arrival edge.
+	const atStart = viewportXOf(nextEl, column) <= line.left + 1;
+	return arrivalAt(ctx, next, atStart || down ? 'backward' : 'forward');
 }
 
 /** The edge of the end's visual line Shift+Home or Shift+End takes it to; null on a block with no
