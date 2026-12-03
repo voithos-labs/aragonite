@@ -9,6 +9,12 @@ import type { EditorSelection, SelectionPoint } from '../../../../selection/prim
 
 const DOC = 'one\n\ntwo words\n\nthree\n';
 const at = (block: number, offset: number): SelectionPoint => ({ path: [block], offset });
+// The twin: the same lines as one paragraph, where the browser answers a key at a column, since
+// where a column lands on the line below depends on the fonts.
+const TWIN = 'one\ntwo words\nthree\n';
+const LINE_STARTS = [0, 4, 14];
+/** Marks a row whose answer is the twin's, measured. */
+const AS_TWIN = 'as the twin';
 const ON_E = at(0, 2);
 const THR_EE = at(2, 3);
 const WORD_LEFT = `${WORD_MODIFIER}+Shift+ArrowLeft`;
@@ -19,9 +25,9 @@ interface Row {
 	anchor: SelectionPoint;
 	focus: SelectionPoint;
 	/** Each Shift key and where the end goes. */
-	ends: [string, SelectionPoint][];
+	ends: [string, SelectionPoint | typeof AS_TWIN][];
 	/** Each plain key and the document after a typed `x`. */
-	carets: [string, string][];
+	carets: [string, string | typeof AS_TWIN][];
 }
 
 const ROWS: Row[] = [
@@ -33,13 +39,13 @@ const ROWS: Row[] = [
 			['Shift+ArrowLeft', at(1, 3)],
 			['Shift+ArrowRight', at(1, 5)],
 			['Shift+ArrowUp', at(0, 3)],
-			['Shift+ArrowDown', at(2, 4)],
+			['Shift+ArrowDown', AS_TWIN],
 			[WORD_LEFT, at(1, 0)],
 			[WORD_RIGHT, at(1, 9)]
 		],
 		carets: [
 			['ArrowUp', 'onex\n\ntwo words\n\nthree\n'],
-			['ArrowDown', 'one\n\ntwo words\n\nthrexe\n']
+			['ArrowDown', AS_TWIN]
 		]
 	},
 	{
@@ -89,11 +95,11 @@ const ROWS: Row[] = [
 		focus: at(2, 5),
 		ends: [
 			['Shift+ArrowLeft', at(2, 4)],
-			['Shift+ArrowUp', at(1, 5)],
+			['Shift+ArrowUp', AS_TWIN],
 			[WORD_LEFT, at(2, 0)]
 		],
 		carets: [
-			['ArrowUp', 'one\n\ntwo wxords\n\nthree\n'],
+			['ArrowUp', AS_TWIN],
 			['ArrowDown', 'one\n\ntwo words\n\nthree\n\nx\n']
 		]
 	},
@@ -105,9 +111,9 @@ const ROWS: Row[] = [
 			['Shift+ArrowLeft', at(1, 3)],
 			['Shift+ArrowRight', at(1, 5)],
 			['Shift+ArrowUp', at(0, 3)],
-			['Shift+ArrowDown', at(2, 4)]
+			['Shift+ArrowDown', AS_TWIN]
 		],
-		carets: [['ArrowDown', 'one\n\ntwo words\n\nthrexe\n']]
+		carets: [['ArrowDown', AS_TWIN]]
 	},
 	{
 		name: 'upward to the document start',
@@ -135,6 +141,31 @@ async function select(editor: EditorPage, anchor: SelectionPoint, focus: Selecti
 	expect(await editor.bridge.setSelection({ anchor, focus })).toBe(true);
 }
 
+/** Where `key` puts the end, or the caret, over the twin from the same place, read back as a block
+ *  and offset of `DOC`; `DOC` is loaded again after. */
+async function twinAnswer(editor: EditorPage, row: Row, key: string): Promise<SelectionPoint> {
+	const inTwin = (p: SelectionPoint) => ({ path: [0], offset: LINE_STARTS[p.path[0]] + p.offset });
+	await editor.loadContent(TWIN);
+	await select(editor, inTwin(row.anchor), inTwin(row.focus));
+	const before = JSON.stringify(await editor.bridge.getSelection());
+	await editor.page.keyboard.press(key);
+	await expect
+		.poll(async () => JSON.stringify(await editor.bridge.getSelection()))
+		.not.toBe(before);
+	const { offset } = (await editor.bridge.getSelection())!.focus;
+	await editor.loadContent(DOC);
+	const block = LINE_STARTS.findLastIndex((start) => start <= offset);
+	return at(block, offset - LINE_STARTS[block]);
+}
+
+/** `DOC` with `x` typed at `point`. */
+function typedAt(point: SelectionPoint): string {
+	const lines = DOC.trimEnd().split('\n\n');
+	const line = lines[point.path[0]];
+	lines[point.path[0]] = `${line.slice(0, point.offset)}x${line.slice(point.offset)}`;
+	return `${lines.join('\n\n')}\n`;
+}
+
 test.describe('a key over a range across blocks', () => {
 	let editor: EditorPage;
 	test.beforeEach(async ({ page }) => {
@@ -146,6 +177,15 @@ test.describe('a key over a range across blocks', () => {
 	for (const row of ROWS) {
 		for (const [key, end] of row.ends) {
 			test(`end at ${row.name}: ${key} moves it as inside one block`, async ({ page }) => {
+				if (end === AS_TWIN) {
+					const twin = await twinAnswer(editor, row, key);
+					await select(editor, row.anchor, row.focus);
+					await page.keyboard.press(key);
+					await expect
+						.poll(() => editor.bridge.getSelection())
+						.toEqual({ anchor: row.anchor, focus: twin });
+					return;
+				}
 				await select(editor, row.anchor, row.focus);
 				await page.keyboard.press(key);
 				await expect
@@ -155,11 +195,12 @@ test.describe('a key over a range across blocks', () => {
 		}
 		for (const [key, bytes] of row.carets) {
 			test(`end at ${row.name}: ${key} collapses and moves a line`, async ({ page }) => {
+				const expected = bytes === AS_TWIN ? typedAt(await twinAnswer(editor, row, key)) : bytes;
 				await select(editor, row.anchor, row.focus);
 				await page.keyboard.press(key);
 				await editor.waitForCrossBlock(false);
 				await editor.typeSlowly('x');
-				await editor.bridge.waitForSourceEquals(bytes);
+				await editor.bridge.waitForSourceEquals(expected);
 			});
 		}
 	}
