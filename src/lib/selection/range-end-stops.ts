@@ -5,7 +5,7 @@
  * neighbour block only from there; a block with no stops of its own (a rule) is one stop whole.
  */
 
-import type { RangeEndUnit } from '../block-component';
+import type { BlockComponent, RangeEndUnit } from '../block-component';
 import type { BlockElLookup } from '../caret/block-el-lookup';
 import type { CaretMemory } from '../caret/caret-memory';
 import { columnLanding, editorXOf, viewportXOf } from '../caret/sticky-measure';
@@ -82,18 +82,18 @@ export async function lineStop(
 		? firstOpaqueLeafAfter(doc, ctx.reading, from.path)
 		: lastOpaqueLeafBefore(doc, ctx.reading, from.path);
 	if (!next) return null;
-	await ctx.caretLanding.mount(next);
+	const arrival = await ctx.caretLanding.mount(next);
 	const nextEl = ctx.getBlockElByPath(next);
-	const first = await arrivalAt(ctx, next, 'backward');
-	const last = await arrivalAt(ctx, next, 'forward');
+	const edge = (side: Direction) => edgeOf(arrival, doc, next, side);
 	const node = blockNodeAt(doc, next);
 	// A block with no text (a rule, a diagram) is one line whose one stop is its start: reached from
 	// above it is left standing, from below it is taken whole.
-	if (node && isWholeBlockUnit(node)) return first;
-	if (!nextEl || column === null) return down ? first : last;
+	if (node && isWholeBlockUnit(node)) return { path: next, offset: edge('backward') };
+	if (!nextEl || column === null)
+		return { path: next, offset: edge(down ? 'backward' : 'forward') };
 	// The landing a caret's own vertical key takes into the block.
-	const start = Math.max(first.offset, arrivalRawStart(nextEl));
-	const offset = columnLanding(nextEl, column, down ? 'above' : 'below', start, last.offset);
+	const start = Math.max(edge('backward'), arrivalRawStart(nextEl));
+	const offset = columnLanding(nextEl, column, down ? 'above' : 'below', start, edge('forward'));
 	return { path: next, offset };
 }
 
@@ -131,8 +131,8 @@ export async function arrivalAt(
 	path: number[],
 	side: Direction
 ): Promise<SelectionPoint> {
-	const own = await stopIn(ctx, path, 0, 'edge', side);
-	return { path, offset: own ?? (side === 'backward' ? 0 : leafEnd(ctx.getDoc(), path)) };
+	const component = await ctx.caretLanding.mount(path);
+	return { path, offset: edgeOf(component, ctx.getDoc(), path, side) };
 }
 
 /** Whether a character key from `point` faces its block's edge, where the end may cross. */
@@ -157,6 +157,17 @@ export async function clampToStops(
 }
 
 // ── Internals ──────────────────────────────────────────────────────────────
+
+/** Where an end arriving at `side` of the mounted block at `path` lands. */
+function edgeOf(
+	component: Pick<BlockComponent, 'stopFrom'> | null,
+	doc: Document,
+	path: number[],
+	side: Direction
+): number {
+	const own = component?.stopFrom?.(0, 'edge', side) ?? null;
+	return own ?? (side === 'backward' ? 0 : leafEnd(doc, path));
+}
 
 /** The block's own answer, or for one with no stops of its own its two edges. */
 async function stopIn(
