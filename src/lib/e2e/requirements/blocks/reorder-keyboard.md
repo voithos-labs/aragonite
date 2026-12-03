@@ -7,21 +7,22 @@ blockquote child under a blockquote. Where that unit has no sibling on that side
 move takes the nearest block around it that has one: a quote's last child moves the quote, a lone
 list item moves its list. A container whose children can't trade places (an admonition, a details,
 a callout) moves whole from anywhere inside it. The move is one undo step and the node keeps its
-identity across it. A unit that moved itself takes the caret to its start; one moved with what
-holds it keeps the caret where it was in its own text.
+identity across it. The caret keeps its place in its own text, whatever moved: the next typed
+character goes where it would have gone before the move.
 
 The chord must not move the caret (it is not arrow navigation) and must work
 whether or not the drag handles are turned on.
 
 ## Happy paths
 
-- Alt+ArrowDown on a top-level block moves it below its next sibling; focus
-  follows, so the next typed character lands in the moved block.
+- Alt+ArrowDown on a top-level block moves it below its next sibling; the caret keeps its
+  place, so the next typed character lands where the caret was in the moved block.
 - Alt+ArrowUp on a list item at index >= 2 moves the item (not its paragraph)
   up one position among the list's items.
 - Alt+ArrowDown on the first list item moves it down one position.
 - Alt+ArrowDown on item 9 of a ten-item ordered list, and Alt+ArrowUp on item 10, renumber the
-  moved item between `9. ` and `10. `; the next typed character lands right after the new marker.
+  moved item between `9. ` and `10. `; the next typed character lands at the caret's place in the
+  item's text, however long the new marker is.
 - Alt+ArrowUp in `8. a / 9. b / 10. c`, on `c` or on `b`: the list still starts at 8
   (`8. a / 9. c / 10. b`, `8. b / 9. a / 10. c`), the first item's number staying with the list.
   - Miss-analysis: every ordered fixture started at 1, where a renumber that restarts the list

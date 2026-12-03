@@ -7,43 +7,38 @@ import { resolveNudgeUnit } from '#lib/tree-operations/reorder-unit.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { testChromeContainer } from '#lib/test/harness/test-kinds.js';
 
-const at = (parentPath: number[], index: number, escalated: boolean) => ({
-	unit: { parentPath, index, scope: parentPath.length === 0 ? 'document' : 'container' },
-	escalated
+const at = (parentPath: number[], index: number) => ({
+	parentPath,
+	index,
+	scope: parentPath.length === 0 ? 'document' : 'container'
 });
 
 describe('resolveNudgeUnit over built-in containers', () => {
 	const rows: [string, string, number[], -1 | 1, ReturnType<typeof at> | null][] = [
-		['a top-level block moves itself', 'a\n\nb\n', [0], 1, at([], 0, false)],
+		['a top-level block moves itself', 'a\n\nb\n', [0], 1, at([], 0)],
 		['the first block up moves nothing', 'a\n\nb\n', [0], -1, null],
-		["a quote's only child moves the quote down", '> q\n\npara\n', [0, 0], 1, at([], 0, true)],
-		["a quote's only child moves the quote up", 'para\n\n> q\n', [1, 0], -1, at([], 1, true)],
-		["a quote's last child moves the quote", '> a\n>\n> b\n\npara\n', [0, 1], 1, at([], 0, true)],
-		["a quote's first child trades places inside", '> a\n>\n> b\n', [0, 0], 1, at([0], 0, false)],
+		["a quote's only child moves the quote down", '> q\n\npara\n', [0, 0], 1, at([], 0)],
+		["a quote's only child moves the quote up", 'para\n\n> q\n', [1, 0], -1, at([], 1)],
+		["a quote's last child moves the quote", '> a\n>\n> b\n\npara\n', [0, 1], 1, at([], 0)],
+		["a quote's first child trades places inside", '> a\n>\n> b\n', [0, 0], 1, at([0], 0)],
 		['a last child with no sibling anywhere moves nothing', '> a\n>\n> b\n', [0, 1], 1, null],
-		[
-			'a quote in a quote climbs to the outer quote',
-			'> > q\n\npara\n',
-			[0, 0, 0],
-			1,
-			at([], 0, true)
-		],
-		['a list item trades places in its list', '- a\n- b\n', [0, 0, 0], 1, at([0], 0, false)],
-		['a lone item moves its list', '- a\n\npara\n', [0, 0, 0], 1, at([], 0, true)],
-		["a list's last item moves the list", '- a\n- b\n\npara\n', [0, 1, 0], 1, at([], 0, true)],
+		['a quote in a quote climbs to the outer quote', '> > q\n\npara\n', [0, 0, 0], 1, at([], 0)],
+		['a list item trades places in its list', '- a\n- b\n', [0, 0, 0], 1, at([0], 0)],
+		['a lone item moves its list', '- a\n\npara\n', [0, 0, 0], 1, at([], 0)],
+		["a list's last item moves the list", '- a\n- b\n\npara\n', [0, 1, 0], 1, at([], 0)],
 		[
 			'a nested lone item moves the item holding it',
 			'- a\n  - b\n- c\n',
 			[0, 0, 1, 0, 0],
 			1,
-			at([0], 0, true)
+			at([0], 0)
 		],
 		[
 			'a cell climbs past its table to the quote',
 			'> | a |\n> | - |\n> | 1 |\n\npara\n',
 			[0, 0, 0, 0],
 			1,
-			at([], 0, true)
+			at([], 0)
 		]
 	];
 	for (const [name, source, path, dir, expected] of rows) {
@@ -76,12 +71,12 @@ describe('resolveNudgeUnit over an opaque container', () => {
 
 	it('a body child, even one with siblings, moves the box whole', () => {
 		const doc = boxed(body('one\n', 'two\n', 'three\n'));
-		expect(resolveNudgeUnit(doc, [1, 2], 1)).toEqual(at([], 1, true));
-		expect(resolveNudgeUnit(doc, [1, 2], -1)).toEqual(at([], 1, true));
+		expect(resolveNudgeUnit(doc, [1, 2], 1)).toEqual(at([], 1));
+		expect(resolveNudgeUnit(doc, [1, 2], -1)).toEqual(at([], 1));
 	});
 
 	it('the title row moves the box whole', () => {
-		expect(resolveNudgeUnit(boxed(body('one\n')), [1, 0], -1)).toEqual(at([], 1, true));
+		expect(resolveNudgeUnit(boxed(body('one\n')), [1, 0], -1)).toEqual(at([], 1));
 	});
 
 	it('a quote inside the body trades its own children before the box moves', () => {
@@ -93,7 +88,7 @@ describe('resolveNudgeUnit over an opaque container', () => {
 			children: body('a\n', 'b\n')
 		};
 		const doc = boxed([quote]);
-		expect(resolveNudgeUnit(doc, [1, 1, 0], 1)).toEqual(at([1, 1], 0, false));
-		expect(resolveNudgeUnit(doc, [1, 1, 1], 1)).toEqual(at([], 1, true));
+		expect(resolveNudgeUnit(doc, [1, 1, 0], 1)).toEqual(at([1, 1], 0));
+		expect(resolveNudgeUnit(doc, [1, 1, 1], 1)).toEqual(at([], 1));
 	});
 });

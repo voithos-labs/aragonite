@@ -17,12 +17,6 @@ export interface ReorderUnit {
 	scope: 'document' | 'container';
 }
 
-/** A one-step move's unit; `escalated` when it is not the unit a drag from the same path takes. */
-export interface NudgeUnit {
-	unit: ReorderUnit;
-	escalated: boolean;
-}
-
 /** The unit a drag from `path` moves, or null inside an opaque container. */
 export function resolveReorderUnit(doc: Document, path: number[]): ReorderUnit | null {
 	for (let depth = path.length; depth >= 1; depth--) {
@@ -36,15 +30,14 @@ export function resolveReorderUnit(doc: Document, path: number[]): ReorderUnit |
 
 /** The unit Alt+Arrow or a menu's move takes from `path` one step towards `dir`, or null where no
  *  enclosing unit has a sibling on that side. */
-export function resolveNudgeUnit(doc: Document, path: number[], dir: -1 | 1): NudgeUnit | null {
-	const dragged = resolveReorderUnit(doc, path);
+export function resolveNudgeUnit(doc: Document, path: number[], dir: -1 | 1): ReorderUnit | null {
 	for (let depth = path.length; depth >= 1; depth--) {
 		const parentPath = path.slice(0, depth - 1);
 		if (!parentRole(doc, parentPath).reorders) continue;
 		const to = path[depth - 1] + dir;
 		const count = (parentPath.length === 0 ? doc : nodeAt(doc, parentPath))?.children?.length ?? 0;
 		if (to < 0 || to >= count) continue;
-		return { unit: unitAt(path, depth), escalated: dragged?.parentPath.length !== depth - 1 };
+		return unitAt(path, depth);
 	}
 	return null;
 }

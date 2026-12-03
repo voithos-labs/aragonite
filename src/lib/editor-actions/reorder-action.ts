@@ -11,7 +11,6 @@ import type { FixedUpEdit } from '../tree-operations/fix-up/apply';
 import {
 	resolveNudgeUnit,
 	resolveReorderUnit,
-	type NudgeUnit,
 	type ReorderUnit
 } from '../tree-operations/reorder-unit';
 import { blockNodeAt, documentBody, nodeAt } from '../tree-operations/node-primitives';
@@ -61,8 +60,7 @@ export function createReorderAction(
 			const moved = extendDocPath(parentPath, movedTo());
 			const held = docPathFrom([...moved, ...ride.tail]);
 			// The caret's own block, unless the fix-up reshaped the moved block around it.
-			if (ride.tail.length > 0 && blockNodeAt(deps.doc, held))
-				return { path: held, offset: ride.offset };
+			if (blockNodeAt(deps.doc, held)) return { path: held, offset: ride.offset };
 			return { path: moved, offset: CURSOR_START };
 		};
 
@@ -164,13 +162,13 @@ export function createReorderAction(
 		return commitReorder(unit, target.to, snapshot, null);
 	}
 
-	/** A move that climbed out of the caret's block keeps the caret in its text; a block moved
-	 *  itself lands it at its start; a caret outside the moved block stays where it is. */
-	function rideOf({ unit, escalated }: NudgeUnit, caret: SelectionPoint | undefined) {
+	/** The caret keeps its place in its own text as its block moves, alone or with what holds it;
+	 *  a caret outside the moved block stays where it is, and one nothing reports goes to its start. */
+	function rideOf(unit: ReorderUnit, caret: SelectionPoint | undefined): CaretRide | null {
 		if (!caret) return AT_START;
 		const unitPath = [...unit.parentPath, unit.index];
 		if (!unitPath.every((index, depth) => caret.path[depth] === index)) return null;
-		return escalated ? { tail: caret.path.slice(unitPath.length), offset: caret.offset } : AT_START;
+		return { tail: caret.path.slice(unitPath.length), offset: caret.offset };
 	}
 
 	return {
@@ -178,14 +176,13 @@ export function createReorderAction(
 		// equation's source); the keyboard nudge moves the caret with the block.
 		moveReorderUnit: (fromPath, toIndex) => run(fromPath, () => toIndex),
 		nudgeReorderUnit: (fromPath, dir) => {
-			const nudge = resolveNudgeUnit(deps.doc, fromPath, dir);
-			if (!nudge) return Promise.resolve(false);
+			const unit = resolveNudgeUnit(deps.doc, fromPath, dir);
+			if (!unit) return Promise.resolve(false);
 			deps.selectionState.collapse();
 			const caret = readCurrentSelection(deps.selectionState, deps.blockRefs)?.focus;
-			const { unit } = nudge;
 			// Undo puts the caret back where it was, in the moved block or not.
 			const snapshot = caret ?? { path: [...unit.parentPath, unit.index], offset: 0 };
-			return commitReorder(unit, unit.index + dir, snapshot, rideOf(nudge, caret));
+			return commitReorder(unit, unit.index + dir, snapshot, rideOf(unit, caret));
 		}
 	};
 }
