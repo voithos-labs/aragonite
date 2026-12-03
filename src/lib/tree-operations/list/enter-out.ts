@@ -66,7 +66,8 @@ export function enteredOut(
 		};
 		const outerParent = chain[listAt - 3] ?? doc;
 		const outerAt = path[listAt - 2];
-		// The commit counts a list scope's later runs on; this route writes off to the side, so it asks.
+		// The commit counts a list's later runs on; this route writes off to the side, so it asks, as
+		// the exit below does.
 		const carry = holdOrderedRun(outerParent, outerAt);
 		const writes = {
 			outer,
@@ -85,7 +86,9 @@ export function enteredOut(
 		const list = chain[listAt];
 		const exit = buildExitReplacement(list, path[listAt + 1], lineEnding, grammar);
 		const blocks = normalizeReplacementTrivia(list, exit.blocks);
+		const carry = holdOrderedRun(body, path[listAt]);
 		spliceFixedUp(body, path[listAt], 1, blocks, grammar, sharing, lineEnding);
+		carry?.(true, sharing, grammar);
 		caret = [...path.slice(0, listAt), path[listAt] + exit.paragraphIndex];
 	}
 	return { doc: rebuiltOver(doc, chain, grammar), caret };

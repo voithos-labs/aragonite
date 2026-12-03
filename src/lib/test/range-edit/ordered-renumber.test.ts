@@ -160,6 +160,22 @@ describe('the byte routes keep the rule over other list shapes', () => {
 			atEnd('bb'),
 			paste('x\n'),
 			'> - top\n>   1. aa\n>   1. bbx\n>   1. \n>   1. cc\n'
+		],
+		// Miss-analysis: the loose rows pasted one ending, Enter; two are Enter twice, and the second
+		// exit's route carried no later run on.
+		[
+			'loose, two endings pasted at a: Enter, then the exit',
+			'1. aa\n\n2. bb\n\n3. cc\n',
+			atEnd('aa'),
+			paste('x\n\n'),
+			'1. aax\n\n\n2. bb\n\n3. cc\n'
+		],
+		[
+			'two runs, two endings pasted at a',
+			'1. aa\n2. zz\n\n3. bb\n\n4. cc\n',
+			atEnd('aa'),
+			paste('x\n\n'),
+			'1. aax\n\n\n2. zz\n\n3. bb\n\n4. cc\n'
 		]
 	] as const)('%s', (_name, source, range, gesture, out) => {
 		expect(editRange(source, range(source), gesture as Gesture, 'source', checkHost()).source).toBe(

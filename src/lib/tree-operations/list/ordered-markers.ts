@@ -110,12 +110,14 @@ export function holdOrderedRun(
 	const next = metadataIfKind(list, 'list')?.ordered ? nextRun(siblings, index) : -1;
 	if (next < 0) return null;
 	const follower = siblings[next];
+	const fromEnd = siblings.length - next;
 	const { start, step } = numberingOfList({ siblings, index });
 	return (edited, sharing, grammar) => {
 		const now = parent.children!;
 		if (now[index] === list && !edited) return [];
-		const at = now[next] === follower ? next : now.indexOf(follower);
-		if (at < 0) return [];
+		// A fix-up may have copied the next run; one the edit left below it keeps its place from the end.
+		const at = now.includes(follower) ? now.indexOf(follower) : now.length - fromEnd;
+		if (at < index || !metadataIfKind(now[at], 'list')?.ordered) return [];
 		const above = previousRun(now, at);
 		const last = above < 0 ? null : numberOf(now[above].children?.at(-1));
 		return carryOrderedRun(parent, at, last === null ? start : last + step, step, sharing, grammar);
