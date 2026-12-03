@@ -1,6 +1,7 @@
 /**
  * Where a keystroke stands relative to one editor, read the same way by the root keydown and by
- * `claimsChord`, so the two can't disagree on whose key it is. Every read is a `contains` or a
+ * `claimsChord`, so the two can't disagree on whose key it is; only the root keydown, which runs
+ * last, also sees a target the key's own handler removed. Every read is a `contains` or a
  * `closest`: it runs on each keystroke.
  */
 

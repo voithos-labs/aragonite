@@ -3,13 +3,11 @@
  * closing) leaves focus inside the block it was put in, or no key reaches the caret.
  */
 
-import { documentForCheck, type InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
+import type { InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
 
 /** `box` is the block the caret was put in, null where it isn't mounted. */
 export function checkRestoredCaretFocus(box: HTMLElement | null): InvariantViolation | null {
-	if (!box) return null;
-	const doc = documentForCheck('restored-caret-focus');
-	if (!doc || box.contains(doc.activeElement)) return null;
+	if (!box || box.contains(box.ownerDocument.activeElement)) return null;
 	return {
 		code: 'restored-caret-without-focus',
 		message: 'a caret put back left focus outside its block, so no key reaches it'
