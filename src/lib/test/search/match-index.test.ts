@@ -92,6 +92,15 @@ describe('the kept matches through writes', () => {
 		expect(index.count()).toBe(fresh().length);
 	});
 
+	it('many writes nobody reads leave the kept matches equal to a fresh scan', () => {
+		// A query set with the bar closed follows writes no update reads until the bar opens.
+		const blocks = Array.from({ length: 100 }, (_, i) => `b ${i}`);
+		const { doc, index, fresh } = indexOver(blocks.join('\n\n') + '\n', 'cat');
+		for (let i = 0; i < 100; i++) doc.write(i, 1, [`cat ${i}`]);
+		index.settle();
+		expect(plain(index.all())).toEqual(plain(fresh()));
+	});
+
 	it('any run of writes leaves the kept matches equal to a fresh scan', () => {
 		const word = fc.constantFrom('cat', 'Cat', 'dog', 'cát', 'İcat', 'concat', '');
 		const text = fc.array(word, { minLength: 1, maxLength: 4 }).map((w) => w.join(' ') || 'x');
@@ -134,7 +143,7 @@ describe('the kept matches for a new query', () => {
 		['a shorter query', 'cat', 'ca']
 	])('%s matches as a fresh scan does', (_label, before, after) => {
 		// Each block holds what one row's longer or shorter query alone would find.
-		const source = 'cat aaab\n\nασα\n\nας\n\nconcat İi\n\ncab\n\nno match\n';
+		const source = 'cat aaab\n\nασα\n\nας\n\nconcat İi\n\nİ alone\n\ncab\n\nno match\n';
 		const { doc, index } = indexOver(source, before);
 		index.matchLiteral(after, PLAIN);
 		const compiled = compileMatcher(after, PLAIN);

@@ -71,7 +71,12 @@ export function createMatchIndex(deps: {
 	let firsts: Int32Array | null = null;
 	let flat: Match[] | null = null;
 	const unfollow = deps.follow({
-		heard: ({ runs }) => void pending.push(runs),
+		heard({ runs }) {
+			// A query set with the bar closed hears writes nothing reads; past a bound they are one
+			// write that can't say, which the next read answers by reading every block.
+			if (pending.length >= UNREAD_WRITES) pending = [null];
+			else pending.push(runs);
+		},
 		// A structural write names its runs only while the editor's record is measured.
 		readsBefore: () => true
 	});
@@ -272,6 +277,9 @@ const EMPTY_SLOT: Slot = { leaves: [], hits: NO_HITS };
 // Shared by every top-level leaf, the block itself, which most blocks are.
 const AT_THE_BLOCK: number[] = [];
 
+/** Writes kept unread before they count as one that can't say what it changed. */
+const UNREAD_WRITES = 64;
+
 /** The kept matches are checked against a fresh scan only up to this many blocks (G1.284). */
 const CHECKED_UP_TO = 2000;
 
@@ -347,9 +355,10 @@ function extendsQuery(
 		return false;
 	}
 	if (was.caseSensitive !== options.caseSensitive) return false;
-	if (options.caseSensitive) return query.startsWith(last.query);
-	// Lowercasing reads context (a final sigma), so the folded forms are compared.
-	return query.toLowerCase().startsWith(last.query.toLowerCase());
+	// The query as typed, for a leaf whose lowercase changes length and is matched as typed; then
+	// lowercased, since lowercasing reads context (a final sigma).
+	if (!query.startsWith(last.query)) return false;
+	return options.caseSensitive || query.toLowerCase().startsWith(last.query.toLowerCase());
 }
 
 function sameText(a: Slot, b: Slot): boolean {

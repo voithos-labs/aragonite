@@ -75,7 +75,8 @@ export function createSearchState(deps: SearchDeps): EditorSearchState {
 
 	let lastGeneration = deps.getDocumentGeneration();
 
-	// Made by the first scan and dropped at close, so a closed bar keeps and follows nothing.
+	// Made by the first scan and dropped at close; a bar never opened keeps one only for a query set
+	// through `getSearch()`.
 	let index: MatchIndex | null = null;
 	const kept = (): MatchIndex =>
 		(index ??= createMatchIndex({ getDoc: deps.getDoc, follow: deps.follow }));
