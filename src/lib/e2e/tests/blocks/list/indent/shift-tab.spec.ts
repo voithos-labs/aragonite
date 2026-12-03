@@ -74,4 +74,12 @@ test.describe('list Shift+Tab', () => {
 		await editor.bridge.waitForSourceMatches(/- one\n- Xlonely nested\n- three/);
 		expect(await editor.bridge.getSource()).not.toMatch(/- one\n {2}-\s*\n/);
 	});
+
+	// The outer list is one run of a loose list, so the runs after it count on from the lifted item.
+	test('ordered: Shift+Tab in a loose list numbers the later runs on', async () => {
+		await editor.loadContent('1. top\n\n   1. i0\n\n2. end\n\n3. last\n');
+		await editor.focusBlockAtPath([0, 0, 1, 0, 0], 0);
+		await editor.page.keyboard.press('Shift+Tab');
+		await editor.bridge.waitForSourceEquals('1. top\n2. i0\n\n3. end\n\n4. last\n');
+	});
 });
