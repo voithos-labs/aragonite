@@ -748,7 +748,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		};
 	}
 
-	// The Enter keydown whose handler is still running, which decides that key's break itself.
+	// The last Enter keydown, whose default the next break input is: the keymap already answered it.
 	let enterKeydown: KeyboardEvent | null = null;
 	// The last Backspace or Delete keydown, whose input the next delete is unless a handler took it.
 	let deleteKeydown: KeyboardEvent | null = null;
@@ -817,6 +817,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		const el = deps.getEl();
 		deps.caretWriter.checkDecidedMotion();
 		if (el && !deps.composition.live()) deps.caretWriter.canonicalizeCaret(el);
+		enterKeydown = null;
 		if (neverACommand(e)) {
 			deleteKeydown = null;
 			return;
@@ -833,14 +834,17 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 			if (deleteKeydown === e) decideDeleteChord(e, deleteReads);
 			else decideTypedKey(e, typedReads);
 		} finally {
-			if (enterKeydown === e) enterKeydown = null;
+			// A claimed Enter has no default to wait for.
+			if (enterKeydown === e && e.defaultPrevented) enterKeydown = null;
 		}
 	});
 
-	/** A break input that arrives while its Enter's handler still runs is that key's default, which
-	 *  the handler replaces, so it writes nothing (Playwright's Firefox fires it before the await). */
+	/** A break input after an Enter keydown is that key's default, which the keymap already answered
+	 *  (ran, or a host disabled), so it writes nothing; a soft keyboard's break comes with no keydown. */
 	function isEnterDefault(e: InputEvent): boolean {
-		return readInput(e).kind === 'break' && enterKeydown !== null;
+		const keyed = enterKeydown !== null;
+		enterKeydown = null;
+		return keyed && readInput(e).kind === 'break';
 	}
 
 	// Synchronous to the block's handler: the block's `preventDefault` only counts inside this
