@@ -168,3 +168,24 @@ test('undo lands its caret far along a long code line and shows it', async ({ pa
 	await expect.poll(() => editor.bridge.getSource()).not.toContain('Q');
 	await expectShown(page, () => caretBox(page));
 });
+
+test('PageDown from the end of a long code line onto short lines shows the caret', async ({
+	page
+}) => {
+	const lines = ['x'.repeat(300), ...Array.from({ length: 120 }, (_, i) => `s${i}`)];
+	const editor = await load(page, 'intro\n\n```js\n' + lines.join('\n') + '\n```\n\nafter\n');
+	await editor.focusBlock(1, '```js\n'.length);
+	await page.keyboard.press('End');
+	await page.keyboard.press('PageDown');
+	await expect
+		.poll(async () => {
+			const box = await caretBox(page);
+			const code = await page.evaluate(() => {
+				const el = document.querySelector('[data-block-path="[1]"] .code-block')!;
+				const r = el.getBoundingClientRect();
+				return { left: r.left, right: r.left + el.clientWidth };
+			});
+			return !!box && box.left >= code.left - 1 && box.left <= code.right + 1;
+		})
+		.toBe(true);
+});

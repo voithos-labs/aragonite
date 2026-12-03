@@ -13,3 +13,5 @@ Whatever brings a position into view (a find match, a caret the editor lands, a 
   - Miss-analysis: only the arrow keys had the sideways scroll; the caret landings, the find bar and `view.reveal` were never run against a box wider than the screen.
 - Undo lands its caret far along a long code line that was scrolled back to its start: the caret lies inside the code box
   - Miss-analysis: the route table had no row for a landing that comes from a commit, the commonest landing there is.
+- PageDown from the end of a long code line onto short lines below: the caret lies inside the code box
+  - Miss-analysis: the page keys show the caret down only, so nothing ran one from a line scrolled sideways onto a shorter one.
