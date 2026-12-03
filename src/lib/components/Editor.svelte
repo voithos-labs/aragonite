@@ -1590,6 +1590,7 @@
 		blockElLookup: getBlockElByPath,
 		focusedPath: focusAttribution.getFocusedPath,
 		heightOracle,
+		followWrites: starts.follow,
 		listTree,
 		widthVersion: layout.widthVersion,
 		viewportHeightVersion: layout.viewportHeightVersion

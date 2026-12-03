@@ -222,6 +222,8 @@ function stubbedDoc(emptyDoc: Document): EditorDoc {
 			blockChrome: HEIGHT_ESTIMATES.blockChrome,
 			imageBlockMinHeight: HEIGHT_ESTIMATES.imageBlockMinHeight
 		}),
+		// No write reaches a bare mount's tree.
+		followWrites: () => () => {},
 		// No root list registers in a bare mount, so the tree holds nothing to read.
 		listTree: createListTree({ getScrollTop: () => null, getFocusPath: () => null }),
 		scrollHost: () => null,

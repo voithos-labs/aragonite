@@ -50,4 +50,37 @@ describe('a block rewritten under its id', () => {
 		expect(height(UNMOUNTED)).not.toBe(MEASURED);
 		cleanup();
 	});
+
+	it('keeps a height measured for its new bytes once it leaves the window', async () => {
+		const layout = createLayoutState();
+		const children = $state(Array.from({ length: BLOCKS }, (_, i) => makePara(`p${i}\n`)));
+		const ids = $state(Array.from({ length: BLOCKS }, (_, i) => `b${i}`));
+		const { windowing, cleanup } = mountListWindowing({
+			children,
+			ids,
+			oracle: layout.heightOracle,
+			listHeight: BLOCKS * MEASURED,
+			viewportHeight: 300
+		});
+		let typed = MEASURED;
+		const leave = ids.map((id, i) =>
+			windowing.registerChild(id, {
+				index: i,
+				readHeight: () => (i === MOUNTED ? typed : MEASURED)
+			})
+		);
+		await tick();
+
+		// Typed into while mounted and measured again, then scrolled out of the window.
+		children[MOUNTED] = makePara(`p${MOUNTED} typed\n`);
+		typed = 2 * MEASURED;
+		windowing.measureChildNow(`b${MOUNTED}`);
+		leave[MOUNTED]();
+		children.push(makePara(`p${BLOCKS}\n`));
+		ids.push(`b${BLOCKS}`);
+		flushSync();
+
+		expect(windowing.targetTopOf(MOUNTED)!.height).toBe(2 * MEASURED);
+		cleanup();
+	});
 });

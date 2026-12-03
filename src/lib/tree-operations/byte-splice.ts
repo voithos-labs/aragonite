@@ -291,8 +291,8 @@ function trimmed(
 	const blocks = read.slice(head, read.length - tail);
 	const at = lo + head;
 	const count = hi - lo + 1 - head - tail;
-	// Read, never written: its unchanged children move into the new block as they are.
-	keepRunDeep(old.slice(at, at + count) as CstNode[], blocks);
+	// Read, never written: its unchanged children move into the new blocks as they are.
+	keepRunDeep(old as readonly CstNode[], at, count, blocks);
 	for (const block of blocks) assignChildIdsDeep(block);
 	return { at, count, blocks };
 }

@@ -30,16 +30,24 @@ export function keepUnchanged(previous: CstNode, next: CstNode): void {
  *  keystroke's leaf can show text its re-read moved, which a kept id would hide. */
 export function keepUnchangedDeep(previous: CstNode, next: CstNode): void {
 	const run = keepChildren(previous, next);
-	if (run)
-		keepRunDeep(previous.children!.slice(run.at, run.was), next.children!.slice(run.at, run.now));
+	if (run) {
+		const now = next.children!.slice(run.at, run.now);
+		keepRunDeep(previous.children!, run.at, run.was - run.at, now);
+	}
 }
 
-/** {@link keepUnchangedDeep} for a run of blocks read back as `now`. */
-export function keepRunDeep(was: readonly CstNode[], now: CstNode[]): void {
-	if (was.length === 0 || now.length === 0) return;
-	keepUnchangedDeep(was[0], now[0]);
+/** {@link keepUnchangedDeep} for the `count` blocks of `was` from `at`, read back as `now`. Indexed,
+ *  never sliced: `was` can be the tree's own list, where each read past the run costs. */
+export function keepRunDeep(
+	was: readonly CstNode[],
+	at: number,
+	count: number,
+	now: CstNode[]
+): void {
+	if (count === 0 || now.length === 0) return;
+	keepUnchangedDeep(was[at], now[0]);
 	for (let i = 1; i < now.length; i++)
-		if (keepsId(was.length, now.length, i)) keepIdsBelow(was[i], now[i]);
+		if (keepsId(count, now.length, i)) keepIdsBelow(was[at + i], now[i]);
 }
 
 /** Whether the `i`th block a changed run is read back as keeps the id of the block in its place:
