@@ -132,5 +132,5 @@ export const PROJECT_PLAN_NOTE: NoteFixture = {
 		'\n' +
 		'Reference architecture below.\n' +
 		'\n' +
-		'![architecture diagram|360](/test-fixtures/sample.png)\n'
+		'![architecture diagram|32](/test-fixtures/sample.png)\n'
 };

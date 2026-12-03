@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { EditorEvents } from '../../editor-events';
 	import { clampWidth, snapWidth, resolveDraggedHeight, MIN_WIDTH } from './image-resize';
+	import { shownImageEl } from './widget-dom';
 	import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 
 	let {
@@ -70,7 +71,8 @@
 	}
 
 	function previewEl(): HTMLElement | null {
-		return isCropped() ? getWidgetEl() : imgEl();
+		const widget = getWidgetEl();
+		return widget && shownImageEl(widget);
 	}
 
 	function startDrag(e: PointerEvent) {

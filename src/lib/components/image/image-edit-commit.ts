@@ -11,6 +11,7 @@ import { blockNodeAt } from '../../tree-operations/node-primitives';
 import {
 	buildImageEditBytes,
 	imageFieldsFromInline,
+	resizedImageFields,
 	sameImageFields
 } from '../../core/inline/image-source-bytes';
 import { selectWidgetWhole } from '../../selection/place-caret';
@@ -89,13 +90,7 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		if (!paragraph) return null;
 		const image = findImageInParagraph(paragraph, target.sourceStart, deps.reading);
 		if (!image) return null;
-		// Keep the reference form when the url and title are untouched: writing the resolved
-		// url inline would leave the definition unused. Changing either is the user asking.
-		const fields: ImageFields =
-			image.label !== undefined && newFields.url === image.url && newFields.title === image.title
-				? { ...newFields, label: image.label }
-				: newFields;
-		const bytes = buildImageEditBytes(image, paragraph.raw, fields);
+		const bytes = buildImageEditBytes(image, paragraph.raw, newFields);
 		return bytes === null ? null : { image, bytes };
 	}
 
@@ -142,21 +137,7 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		if (!sel) return;
 		const ctx = getSelectedImageFields();
 		if (!ctx) return;
-		const { image } = ctx;
-		// A cropped frame keeps its shape through a resize: the height follows the width.
-		const framedHeight =
-			image.crop && image.width !== undefined && image.height !== undefined
-				? Math.round((image.height * newWidth) / image.width)
-				: newHeight;
-		const newFields: ImageFields = {
-			alt: image.alt ?? '',
-			url: image.url ?? '',
-			...(image.title !== undefined ? { title: image.title } : {}),
-			width: newWidth,
-			...(framedHeight !== undefined ? { height: framedHeight } : {}),
-			...(image.crop !== undefined && framedHeight !== undefined ? { crop: image.crop } : {})
-		};
-		writeImageEdit(sel, newFields);
+		writeImageEdit(sel, resizedImageFields(ctx.image, newWidth, newHeight));
 	}
 
 	/** The whole `![...](...)` span goes and the caret lands where the image was, as a Delete on it
