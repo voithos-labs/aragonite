@@ -63,7 +63,8 @@ import {
 	rawHasNoTextBefore,
 	rawHasNoTextAfter,
 	widgetNodeIn,
-	widgetsIn
+	widgetsIn,
+	widgetTakesTextAt
 } from './widget-adjacency';
 import type { StoredAs } from '../../../schema/stored-as';
 import { replaceRangeInLeaf, type LeafRangeEdit } from '../../../tree-operations/leaf-range';
@@ -741,7 +742,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		// A source still opening places its own caret once drawn.
 		if (showing?.settling) return;
 		if (showing) {
-			if (deps.shownSource.holds(deps.myPath, deps.node, offset)) {
+			if (deps.shownSource.holds(deps.myPath, deps.node, offset) && !pastShownConstruct(offset)) {
 				deps.cursor.setRaw(asRawOffset(offset), { clamp: 'exact' });
 				return;
 			}
@@ -781,6 +782,15 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		if (!span || at < span.start || at > span.end) return false;
 		void startReveal(widget, at);
 		return true;
+	}
+
+	// A shown source still read as its construct ends where the construct stops taking typed text,
+	// so a letter typed past a formula's closing `$` draws the formula again.
+	function pastShownConstruct(offset: number): boolean {
+		const range = deps.shownSource.rangeIn(deps.myPath, deps.node);
+		const construct = range && widgetsOf().find((w) => w.start === range.start);
+		if (!construct || !widgetEditing(construct.kind)?.revealSource) return false;
+		return offset > construct.end && !widgetTakesTextAt(deps.node, construct, offset, deps.reading);
 	}
 
 	function enterEdgeWidget(side: 'start' | 'end'): boolean {

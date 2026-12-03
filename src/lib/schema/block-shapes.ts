@@ -235,6 +235,7 @@ export function leafRegistration(spec: LeafCommon<unknown>, text: LeafText): Bui
 	return {
 		...shared,
 		supportsInline: spec.body === 'markdown',
+		...(!multiLine && { singleLine: true as const }),
 		keymap: pluginTextKeymap(spec.body === 'markdown', multiLine),
 		// A one-line marker drops first, as `## ` does; a fence's lines aren't a marker to drop.
 		...(range

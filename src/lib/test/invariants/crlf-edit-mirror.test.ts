@@ -82,11 +82,7 @@ const GESTURES: EditGesture[] = [
 	{
 		name: 'hard break mid display',
 		source: 'abc\n',
-		apply: (doc) =>
-			insertHardBreak(doc.children[0].raw, 1, documentLineEnding(doc), {
-				start: 0,
-				end: displayLength(doc.children[0].raw)
-			}).newRaw
+		apply: (doc) => insertHardBreak(doc.children[0].raw, 1, documentLineEnding(doc)).newRaw
 	},
 	{
 		name: 'blockquote rebuild across a blank quote line',

@@ -16,12 +16,10 @@ import {
 	contentLengthOf,
 	getContentRange,
 	isProseKind,
-	structuralSuffix,
-	sameLineSuffix
+	structuralSuffix
 } from '../../../core/inline';
 import type { Reading } from '../../../schema/reading';
 import {
-	PENDING_BREAK_START,
 	firstLineHoldsOnlyPictures,
 	renderInlineNodes,
 	type ImageLoadPolicy
@@ -215,13 +213,10 @@ export function createTextRender(deps: TextRenderDeps): TextRender {
 		if (suffix) {
 			const span = markerSpan(suffix);
 			span.setAttribute(BLOCK_SUFFIX_ATTR, blockOwnPrefix ? 'after-prefix' : '');
-			// A closing run on the text's own line stays there when a pending break draws a new one,
-			// and every suffix goes before the anchor a picture ending the content leaves.
-			const onTextLine = sameLineSuffix(node) === suffix;
+			// Every suffix goes before the anchor a picture ending the content leaves.
 			const last = frag.lastChild;
 			const frameLine = last instanceof HTMLElement && last.dataset.caretAnchor === 'frame';
-			const before = frameLine ? last : onTextLine ? frag.querySelector(PENDING_BREAK_START) : null;
-			frag.insertBefore(span, before);
+			frag.insertBefore(span, frameLine ? last : null);
 		}
 		return frag;
 	}

@@ -57,7 +57,7 @@ import {
 import { fixtureGrammar, fixtureReading, fixtureActivation } from './fixture-grammar';
 import { freshBytes } from './copied-text';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
-import { createWidgetEdgeHolder, type DrawnCaret } from '#lib/caret/drawn-caret.svelte.js';
+import { createWidgetEdgeHolder, type EditorDrawnCaret } from '#lib/caret/drawn-caret.svelte.js';
 import { bindActivationClick, createPressTracker } from '#lib/activation-click.js';
 import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import { rangeHolder } from '#lib/selection/held-selection.js';
@@ -85,13 +85,14 @@ export interface MountContextOverrides {
 }
 
 /** Draws no caret, but holds the widget edge a click meant the way the editor's drawn caret does. */
-function bareDrawnCaret(): DrawnCaret {
+function bareDrawnCaret(): EditorDrawnCaret {
 	const widgetEdge = createWidgetEdgeHolder(() => {});
 	return {
 		request: () => {},
 		register: () => () => {},
 		armWidgetEdge: widgetEdge.arm,
-		widgetEdgeFor: widgetEdge.heldFor
+		widgetEdgeFor: widgetEdge.heldFor,
+		pulse: () => {}
 	};
 }
 

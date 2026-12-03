@@ -27,7 +27,8 @@ const ROUTES = [
 	['a paragraph, Enter', 'alpha\n', 1, 3, {}, 'a\n\nha\n'],
 	['a paragraph, Shift+Enter', 'alpha\n', 1, 3, { shiftKey: true }, 'a\\\nha\n'],
 	['a heading, Enter', '# alpha\n', 3, 5, {}, '# a\nha\n'],
-	['a heading, Shift+Enter', '# alpha\n', 3, 5, { shiftKey: true }, '# a\\\nha\n'],
+	// A heading's text is one line, so its Shift+Enter is Enter's.
+	['a heading, Shift+Enter', '# alpha\n', 3, 5, { shiftKey: true }, '# a\nha\n'],
 	['a code block, Enter', '```\nalpha\n```\n', 5, 7, {}, '```\na\nha\n```\n']
 ] as const;
 

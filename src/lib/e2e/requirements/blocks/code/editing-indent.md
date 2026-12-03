@@ -10,3 +10,6 @@ Tab and Shift+Tab behavior inside a code block: literal-tab insertion, single-li
 - Shift+Tab with no selection removes up to 4 leading spaces from the current line
 - Shift+Tab is a no-op on a line with no leading whitespace
 - Shift+Tab with a multi-line selection dedents every line the selection touches; lines with no leading whitespace are skipped silently
+- A selection made backward stays backward after Tab or Shift+Tab, so the next Shift+arrow moves the same end it moved before
+
+Miss-analysis for the last: every multi-line row selected forward, so no row saw the direction the edit put back.

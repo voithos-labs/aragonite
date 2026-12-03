@@ -37,6 +37,10 @@ const CALLOUT_URL = HARNESS_URL.replace('/test/editor', '/test/plugins?seed=admo
 const CALLOUT_ROW = [1, 0];
 // `words` in the row's bytes.
 const TITLE_WORD = [13, 18];
+// A heading's one line takes no hard break, whichever line break the keyboard sends.
+const HEADING = '# heading words\n\nalpha beta\n';
+const HEADING_MID = { path: [0], offset: 9 };
+const HEADING_SPLIT = '# heading\n words\n\nalpha beta\n';
 
 // ── Rows ──────────────────────────
 
@@ -324,7 +328,19 @@ export const rows = {
 		letterOverHeldDivider(ctx, 'held-divider-handle', dragEndHandleOntoDivider, 'Q\n\nomega\n'),
 
 	'a letter over a divider held whole keeps the keyboard': (ctx) =>
-		letterOverHeldDivider(ctx, 'held-divider-whole', holdDividerWhole, 'alpha\n\nQ\n\nomega\n')
+		letterOverHeldDivider(ctx, 'held-divider-whole', holdDividerWhole, 'alpha\n\nQ\n\nomega\n'),
+
+	"Gboard's Enter inside a heading splits it with no backslash": async (ctx) => {
+		await ctx.fresh(HEADING);
+		await tapCaret(ctx, 0, 'heading-enter');
+		await bridgeSelection({ anchor: HEADING_MID, focus: HEADING_MID })(ctx);
+		await ctx.page.evaluate('window.__test.startInputRecording({ includeText: true })');
+		const reasons = await tapGboardKey(ctx, 'heading-enter', 'Enter', HEADING_SPLIT);
+		const recording = await ctx.page
+			.evaluate('window.__test.stopInputRecording()')
+			.catch(() => null);
+		return { reasons, evidence: { after: await source(ctx), shape: shape(recording) } };
+	}
 };
 
 // ── Probes ──────────────────────────

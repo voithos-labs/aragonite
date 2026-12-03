@@ -99,11 +99,13 @@ export function readInput(e: Pick<InputEvent, 'inputType'>): InputIntent {
 const MIX = 0x78dde6c4;
 let tail = 0;
 
-/** Folds the text `e` types into {@link typedTail}; any other input leaves it. */
-export function noteTyped(e: Pick<InputEvent, 'inputType' | 'data'>): void {
+/** Folds the text `e` types into {@link typedTail}, answering whether it did; any other input
+ *  leaves it. */
+export function noteTyped(e: Pick<InputEvent, 'inputType' | 'data'>): boolean {
 	const text = e.inputType === 'insertText' ? e.data : null;
-	if (!text) return;
+	if (!text) return false;
 	for (let i = 0; i < text.length; i++) tail = (Math.imul(tail, MIX) + text.charCodeAt(i)) | 0;
+	return true;
 }
 
 /** A digest of the last sixteen characters typed, equal for equal tails whatever came before. */

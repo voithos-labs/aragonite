@@ -274,6 +274,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.426 | A removal's own line commits only through the removal's commit | L |
 | G4.429 | The editor's drag and drop listeners live in one file | L |
 | G4.431 | A held range's page caret is parked in one place | L |
+| G4.438 | Every built-in kind binding the hard break has a row in the hard-break kinds table | L |
 
 ### The entries
 
@@ -801,3 +802,5 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.429 · One home for the drop.** Only `selection/selection-drop.ts` listens for `drop`, `dragover` or `dragenter`, so a drop from outside the editor stays the paste of its data where a click there puts the caret, and the drag of the editor's own selection stays one core commit. A second listener would land one of them some other way. `lint/file-rules.test.ts`.
 
 **G4.431 · One home for a held range's caret.** While the editor holds a range, the page's caret sits in its focus end if that holds text, else its anchor end, else in the editor's one hidden input, which every site is handed (`selection/native-bridge.ts :: parkRangeCaret`). A caret in a rule or a rendered equation sits outside every editable, which takes a phone's keyboard down. Only the native bridge focuses the editor root, besides `selection/caret-restore.ts` when no saved selection lands. `lint/range-caret-parking-home.test.ts`; the sites in `selection/range-caret-parking.test.ts`.
+
+**G4.438 · Every kind that takes Shift+Enter says what it writes.** Each built-in kind whose keymap binds `block.hardBreak` has a row in `blocks/text/hard-break-kinds.test.ts`: one-line text writes what Enter writes, and every other kind keeps its own break. A new kind with no row would take a backslash it can't hold, unseen. The test reads the registry.

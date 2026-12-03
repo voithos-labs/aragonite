@@ -27,7 +27,7 @@ describe('openLinesAtEnd', () => {
 	});
 
 	it.each([1, 2, 3])('takes back the %i lines Shift+Enter opened', (lines) => {
-		const broken = withHardBreak('see C:', 6, { start: 6, end: 6 }, '\n', lines).text;
+		const broken = withHardBreak('see C:', 6, '\n', lines).text;
 
 		expect(openLinesAtEnd(broken)).toEqual({ text: 'see C:', lines });
 	});

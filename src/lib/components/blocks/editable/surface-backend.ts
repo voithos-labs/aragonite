@@ -46,6 +46,17 @@ export interface SurfaceBackend extends CursorBackend {
 	repaintKeepingSelection(paint: () => void): void;
 }
 
+/** `range`'s ends in the order it was made, read off its moving end `focus`: a selection the
+ *  editor puts back keeps its direction, so the next Shift+arrow moves the same end. */
+export function anchoredEnds<T extends number>(
+	range: { start: T; end: T },
+	focus: T | null
+): { anchor: T; focus: T } {
+	return focus === range.start && focus !== range.end
+		? { anchor: range.end, focus: range.start }
+		: { anchor: range.start, focus: range.end };
+}
+
 export function createSurfaceBackend(deps: SurfaceBackendDeps): SurfaceBackend {
 	function snapTargetRaw(): RawOffset | null {
 		const target = deps.getSnapTarget?.() ?? null;
@@ -101,15 +112,12 @@ export function createSurfaceBackend(deps: SurfaceBackendDeps): SurfaceBackend {
 
 	function repaintKeepingSelection(paint: () => void): void {
 		const range = getRawSelection();
-		// A range made backward goes back with its moving end first, so the next Shift+arrow extends it.
-		const backward = range !== null && getFocusOffset() === range.start;
+		const ends = range && anchoredEnds(range, getFocusOffset());
 		const caret = range ? null : getRaw();
 		paint();
 		const el = deps.getEl();
-		if (range && el) {
-			const [anchor, focus] = backward ? [range.end, range.start] : [range.start, range.end];
-			deps.caretWriter.selectRawRange(el, anchor, focus);
-		} else if (caret !== null) setRaw(caret, { clamp: 'exact' });
+		if (ends && el) deps.caretWriter.selectRawRange(el, ends.anchor, ends.focus);
+		else if (caret !== null) setRaw(caret, { clamp: 'exact' });
 	}
 
 	return {

@@ -19,6 +19,7 @@ import { assignChildIdsDeep, keepUnchanged } from '../block-id';
 import {
 	getBlockKindDescriptor,
 	mustHoldChild,
+	holdsHardBreak,
 	tryGetBlockKindDescriptor,
 	type WriteContext,
 	type WriteMode,
@@ -174,7 +175,7 @@ export function droppedOpenLines(
 	node: NodeView,
 	text: string
 ): { text: string; lines: number; end: number } | null {
-	if (!tryGetBlockKindDescriptor(node.kind)?.supportsInline) return null;
+	if (!holdsHardBreak(node.kind)) return null;
 	const own = ownTrailingLineEnding(node.raw);
 	// A block saved without a final line ending has none to take off, so a last line break is open.
 	const end = own && text.endsWith(own) ? text.length - own.length : text.length;

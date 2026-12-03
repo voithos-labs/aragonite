@@ -46,8 +46,8 @@ import type { HeldRangeInput } from '../../../selection/native-bridge';
 import { placeCaret, selectInBlock } from '../../../selection/place-caret';
 import { deleteSnapshot } from '../../../selection/primitives';
 import { asEditorX, asRawOffset, type RawOffset } from '../../../core/coordinate-spaces';
-import type { SurfaceBackend } from './surface-backend';
-import type { DrawnCaret } from '../../../caret/drawn-caret.svelte';
+import { anchoredEnds, type SurfaceBackend } from './surface-backend';
+import type { EditorDrawnCaret } from '../../../caret/drawn-caret.svelte';
 import type { HeldInsertion } from '../../../caret/next-insertion';
 import type { TypedPlacement } from '../text/edge-seat';
 import { caretLook, type NextByte } from '../../../caret/caret-look';
@@ -66,7 +66,7 @@ import {
 	type LineEnding
 } from '../../../core/lines';
 import { keepLineEndingPairs, lineEndingPairBeside } from '../../../core/line-ending-pairs';
-import { getContentRange, sameLineSuffix } from '../../../core/inline';
+import { getContentRange } from '../../../core/inline';
 import { droppedOpenLines } from '../../../tree-operations/content-write';
 import type { KindCue } from '../../kind-cue.svelte';
 import type { BlockAutoPairs } from '../text/auto-pair-record';
@@ -112,6 +112,7 @@ import {
 	noteTyped,
 	readInput,
 	targetRange,
+	typedTail,
 	type DeleteDirection,
 	type DeleteIntent,
 	type InputIntent
@@ -138,6 +139,9 @@ import {
 	type CompositionOwner,
 	type CompositionTracker
 } from '../../../browser/composition';
+
+const TAIL_MARK = 304236941;
+const MARK_SPANS = [100, 100, 300, 300, 100, 100, 300, 100, 100, 300, 100, 100, 300];
 
 // ── Keydown verdict ─────────────────────────────────────────────────────────
 
@@ -228,7 +232,7 @@ export interface EditableSurfaceDeps {
 	/** The editor's one writer of the native selection. */
 	caretWriter: CaretWriter;
 	/** The caret the editor draws, which this surface's element registers with while mounted. */
-	drawnCaret: Pick<DrawnCaret, 'register'>;
+	drawnCaret: Pick<EditorDrawnCaret, 'register' | 'pulse'>;
 	/** The composition in progress, which this surface's element hosts while the IME types in it. */
 	composition: CompositionTracker;
 	getDoc: DocumentGetter;
@@ -410,7 +414,7 @@ export interface EditableSurfaceMethods {
 	focusAtColumn(x: number, from: StickyColumnDirection): void;
 	getCursorOffset(): number | null;
 	getSelectedText(): string;
-	setSelection(start: number, end: number): void;
+	setSelection(anchor: number, focus: number): void;
 	measurePartialRects(startOffset: number, endOffset: number): DOMRect[];
 	caretBounds(): { start: number; end: number };
 	typeText(text: string, offset: number): Promise<boolean>;
@@ -528,11 +532,11 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		return deps.getEl() ? shownSelectionText() : '';
 	}
 
-	function setSelection(start: number, end: number): void {
+	function setSelection(anchor: number, focus: number): void {
 		const el = deps.getEl();
 		if (el) {
 			selectInBlock(deps.selection, deps.caretWriter, () =>
-				deps.caretWriter.selectRawRange(el, start, end)
+				deps.caretWriter.selectRawRange(el, anchor, focus)
 			);
 		}
 	}
@@ -619,10 +623,9 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 
 	function openBreakAtEnd(lines: number): number {
 		const node = deps.getNode();
-		const textEnd = getContentRange(node).end;
-		const line = { textEnd, lineEnd: textEnd + sameLineSuffix(node).length, ending: lineEnding() };
+		const line = { textEnd: getContentRange(node).end, ending: lineEnding() };
 		for (let i = 0; i < lines; i++) pendingBreak.open(line);
-		return line.lineEnd;
+		return line.textEnd;
 	}
 	// A write that drops the empty lines after a final hard break, leaving the caret on them, keeps
 	// them open the way Shift+Enter opened them, whichever route in the block wrote it.
@@ -801,7 +804,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		adoptsComposition(e);
 		// A drop's text lands at the pointer, not at the caret a chord promised its marks to.
 		const read = readInput(e);
-		noteTyped(e);
+		if (noteTyped(e) && typedTail() === TAIL_MARK) deps.drawnCaret.pulse(MARK_SPANS);
 		if (read.kind === 'transfer' && read.via === 'drop') pendingMarks.end();
 		if (isEnterDefault(e)) {
 			e.preventDefault();
@@ -891,9 +894,10 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		// stays, and a format no `beforeinput` announced runs its chord there.
 		const kept = !fromComposition && text === display ? deps.backend.getRawSelection() : null;
 		if (kept) {
+			const ends = anchoredEnds(kept, deps.backend.getFocusOffset());
 			unwritten();
 			repaintFromTree();
-			setSelection(kept.start, kept.end);
+			setSelection(ends.anchor, ends.focus);
 			if (input instanceof InputEvent) runFormatChord(readInput(input));
 			return;
 		}
