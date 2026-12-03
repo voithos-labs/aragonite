@@ -20,6 +20,7 @@ import {
 	type EditableSurfaceAttributes
 } from './editable-surface';
 import { wireSurfaceContexts } from './surface-wiring.svelte';
+import { deleteSnapshot } from '../../../selection/primitives';
 import { anchorTrailingNewline, plainTextOf } from './plain-text-backend';
 import {
 	CONTENT_EMPTY_ATTR,
@@ -702,9 +703,11 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 		const offset = backend.getRaw() ?? (el.textContent ?? '').length;
 		if (!singleLine) return spliceSourceText(el, offset, offset, editableSurface.lineEnding());
 		// `commitReveal` decides whether the shown bytes may still be written, and the split reads
-		// `node.raw` after it.
-		await commitReveal();
-		await blockEdit.splitBlock(deps.getIndex(), offset, run);
+		// `node.raw` after it. One key, so the two writes are one undo entry.
+		await wiring.deps.controller.undoStep(deleteSnapshot(deps.getPath(), offset), async () => {
+			await commitReveal();
+			await blockEdit.splitBlock(deps.getIndex(), offset, run);
+		});
 	}
 
 	/** A painted source applies text edits itself: the browser's insert replaces a lone `\n` text
