@@ -68,10 +68,13 @@ test.describe('in-body tags as inline widgets', () => {
 		await expect(tagChip(editor, 'tag')).toHaveCount(1);
 	});
 
-	test('a tag typed live renders once its name lands', async () => {
+	test('a tag typed live renders once a key past its name lands', async () => {
 		await editor.focusBlockEnd(3);
 		await editor.typeText(' #fresh');
 		await editor.bridge.waitForSourceContains('#fresh');
+		// The caret at its end is still inside it, so its source shows.
+		await expect(tagChip(editor, 'fresh')).toHaveCount(0);
+		await editor.typeText(' ');
 		await expect(tagChip(editor, 'fresh')).toHaveCount(1);
 		expect(await capturedErrors(editor.page)).toEqual([]);
 	});

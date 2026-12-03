@@ -22,4 +22,10 @@ describe('G1.115 a caret restored inside a widget that can show its source stays
 		expect(checkWidgetCaretLanding(4, 5, [TAG])).toBeNull();
 		expect(checkWidgetCaretLanding(0, 1, [TAG])).toBeNull();
 	});
+
+	it('names an open-ended widget whose end a restore left drawn', () => {
+		const open = { ...TAG, takesTextAtEnd: true };
+		expect(checkWidgetCaretLanding(4, 4, [open])?.detail).toMatchObject({ widget: open });
+		expect(checkWidgetCaretLanding(4, 4, [{ ...open, showsSource: false }])).toBeNull();
+	});
 });

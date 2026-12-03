@@ -55,7 +55,7 @@ export const ON_EDGE_POLICIES = ['select', 'step-over'] as const;
  */
 export interface InlineWidgetEditingPolicy {
 	/** Show the widget's source for editing when the caret enters it, or when an edit leaves the
-	 *  caret inside it (a `#` typed before `tag`). Without it, such a caret lands past the widget. */
+	 *  caret inside it or at an end that typing extends (`#tag`). Without it, the caret lands past. */
 	revealSource?: boolean;
 	/** Where the caret may sit in the source (`$x$` gives `{ start: 1, end: 2 }`); a click with no
 	 *  mapped point lands at `end`. Absent: anywhere in it, and such a click lands at the start. */

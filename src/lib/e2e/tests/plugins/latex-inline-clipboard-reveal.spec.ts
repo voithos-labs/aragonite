@@ -67,6 +67,8 @@ test.describe('inline math: clipboard during an active source reveal', () => {
 
 	test('copy reads the edit in the shown source and keeps the source open', async ({ page }) => {
 		await editor.revealAtTrailingEdge();
+		// Inside the closing `$`: a key typed past it ends the formula, which draws again.
+		await page.keyboard.press('ArrowLeft');
 
 		await page.keyboard.type('QQ');
 
@@ -82,6 +84,6 @@ test.describe('inline math: clipboard during an active source reveal', () => {
 
 		// Copy never edits: the source stays open, and the document holds what was typed.
 		await expect(editor.mathWidget).toHaveCount(0);
-		expect(await editor.bridge.getSource()).toContain('$x^2$QQ');
+		expect(await editor.bridge.getSource()).toContain('$x^2QQ$');
 	});
 });

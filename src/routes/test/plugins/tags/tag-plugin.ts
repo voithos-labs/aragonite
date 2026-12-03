@@ -8,6 +8,7 @@ import { definePlugin, inline } from '#lib/plugin.js';
 import { svelteView } from '#lib/svelte.js';
 import BodyTag from './BodyTag.svelte';
 import { recognizeTag } from '../../../../../examples/showcase/tag-scan';
+import { tagMenu } from '../../../../../examples/showcase/tag-marks';
 
 export const BODY_TAG_KIND = 'harness-tags/tag';
 
@@ -31,4 +32,12 @@ export const tagsPlugin = definePlugin({
 	version: '1.0.0',
 	editor: '*',
 	contributes: () => ({ inlines: [tag] })
+});
+
+/** The showcase's `#` menu alone, listed beside the tags. */
+export const tagMenuPlugin = definePlugin({
+	name: 'harness-tag-menu',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({ menus: [tagMenu] })
 });

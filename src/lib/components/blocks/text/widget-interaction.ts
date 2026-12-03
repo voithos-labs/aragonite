@@ -63,7 +63,8 @@ import {
 	rawHasNoTextBefore,
 	rawHasNoTextAfter,
 	widgetNodeIn,
-	widgetsIn
+	widgetsIn,
+	widgetTakesTextAt
 } from './widget-adjacency';
 import type { StoredAs } from '../../../schema/stored-as';
 import { replaceRangeInLeaf, type LeafRangeEdit } from '../../../tree-operations/leaf-range';
@@ -741,14 +742,22 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		// A source still opening places its own caret once drawn.
 		if (showing?.settling) return;
 		if (showing) {
-			if (deps.shownSource.holds(deps.myPath, deps.node, offset)) {
+			if (deps.shownSource.holds(deps.myPath, deps.node, offset) && !pastShownConstruct(offset)) {
 				deps.cursor.setRaw(asRawOffset(offset), { clamp: 'exact' });
 				return;
 			}
 			traceRevealFold('caret-exit');
 			closeRange();
 		}
-		if (!parkedByFold && revealInterior(offset)) return;
+		const revealed = parkedByFold ? null : widgetToReveal(offset);
+		if (revealed) {
+			// A caret at the end has a place beside the drawn widget, so a read before the source
+			// draws (an open menu's query) finds it there rather than nowhere.
+			if (offset === revealed.widget.end)
+				deps.cursor.setRaw(asRawOffset(offset), { clamp: 'exact' });
+			void startReveal(revealed.widget, revealed.at);
+			return;
+		}
 		deps.cursor.setRaw(asRawOffset(offset), { clamp });
 		if (parkedByFold) return;
 		assertInvariant('widget-caret-landing', () =>
@@ -759,28 +768,44 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 					start: w.start,
 					end: w.end,
 					kind: w.kind,
-					showsSource: !isReading() && widgetEditing(w.kind)?.revealSource === true
+					showsSource: !isReading() && widgetEditing(w.kind)?.revealSource === true,
+					takesTextAtEnd: w.end === offset && widgetTakesTextAt(deps.node, w, offset, deps.reading)
 				}))
 			)
 		);
 	}
 
 	// A kind with no content span edits its whole source. Inside a span only: a formula's caret
-	// stays between its delimiters.
-	function revealInterior(offset: number): boolean {
-		if (showing || isReading()) return false;
-		const widget = deps.renderedWidgets().find((w) => w.start < offset && offset < w.end);
-		if (!widget) return false;
+	// stays between its delimiters. The end of a construct that typing there still extends is inside.
+	function widgetToReveal(offset: number): { widget: InlineNode; at: number } | null {
+		if (showing || isReading()) return null;
+		const widget = deps
+			.renderedWidgets()
+			.find(
+				(w) =>
+					(w.start < offset && offset < w.end) ||
+					(w.end === offset &&
+						widgetEditing(w.kind)?.revealSource === true &&
+						widgetTakesTextAt(deps.node, w, offset, deps.reading))
+			);
+		if (!widget) return null;
 		const editing = widgetEditing(widget.kind);
-		if (!editing?.revealSource) return false;
+		if (!editing?.revealSource) return null;
 		const source = deps.node.raw.slice(widget.start, widget.end);
 		const at = offset - widget.start;
 		const span = editing.revealContentSpan
 			? editing.revealContentSpan(source)
 			: { start: 0, end: source.length };
-		if (!span || at < span.start || at > span.end) return false;
-		void startReveal(widget, at);
-		return true;
+		return !span || at < span.start || at > span.end ? null : { widget, at };
+	}
+
+	// A shown source still read as its construct ends where the construct stops taking typed text,
+	// so a space after a typed tag draws the tag.
+	function pastShownConstruct(offset: number): boolean {
+		const range = deps.shownSource.rangeIn(deps.myPath, deps.node);
+		const construct = range && widgetsOf().find((w) => w.start === range.start);
+		if (!construct || !widgetEditing(construct.kind)?.revealSource) return false;
+		return offset > construct.end && !widgetTakesTextAt(deps.node, construct, offset, deps.reading);
 	}
 
 	function enterEdgeWidget(side: 'start' | 'end'): boolean {

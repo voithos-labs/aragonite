@@ -25,7 +25,7 @@
 	import { simMarkPlugin } from './sim-mark/sim-mark-plugin';
 	import { simIslandPlugin } from './sim-island/sim-island-plugin';
 	import { wikiEmbedPlugin } from './wiki-embed/wiki-embed-plugin';
-	import { tagsPlugin } from './tags/tag-plugin';
+	import { tagMenuPlugin, tagsPlugin } from './tags/tag-plugin';
 	import { wikiLinksPlugin } from './wikilinks/link-plugin';
 	import { inlineLinkPlugin } from './inline-link/link-plugin';
 	import { inlineKeyPlugin } from './inline-key/key-plugin';
@@ -85,6 +85,8 @@
 		// The bare `#` trigger would take `#` in every other seed's prose once installed,
 		// so it is kept to its own seed.
 		tags: [tagsPlugin],
+		// The tags with a `#` menu over them, as a host offering both lists them.
+		'tags-menu': [tagsPlugin, tagMenuPlugin],
 		// `[[` takes `[` ahead of the built-in link in every other seed's prose; kept to its own.
 		wikilinks: [wikiLinksPlugin()],
 		// `[[` again, read as a built-in link in its own syntax; kept to its own seed.
@@ -340,6 +342,7 @@
 			'See [[Meeting notes]] for today\n\nType here\n\nRead [the docs](https://example.com/) first\n\n| Note |\n| - |\n| [[Cell note]] here https://example.org/cell |\n\nhttps://example.org/bare\n\nSee <https://example.org/angle> here\n',
 		// A chip in a paragraph and one inside a table cell, the two blocks a selected widget lives in.
 		chips: 'Prose {{alpha}} here\n\n| Note | B |\n| --- | --- |\n| x {{beta}} y | z |\n\nAfter\n',
+		'tags-menu': 'Filed under #project today\n\nType here\n',
 		'tags-marks':
 			'Filed under #project and #work/admin today\n\n#inbox leads this line\n\n# Heading with #tag inside\n\nType here\n',
 		// `project` appears twice so it ranks first; the code span and the link destination are
