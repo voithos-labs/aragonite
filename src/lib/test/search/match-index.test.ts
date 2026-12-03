@@ -2,7 +2,7 @@
 // put in (and the last block), and what is kept always equals a fresh scan of the document.
 // Miss-analysis: the find bar rescanned the whole document on every change, and no test counted
 // what one keystroke read, so a full walk per letter at 10 MB passed every suite.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import { parse } from '#lib/core/parser.js';
 import type { Document } from '#lib/core/nodes.js';
@@ -149,5 +149,20 @@ describe('the kept matches for a new query', () => {
 		const compiled = compileMatcher(after, PLAIN);
 		if (!compiled.ok) throw new Error(compiled.error);
 		expect(plain(index.all())).toEqual(plain(scanDocument(doc.getDoc(), compiled.matcher)));
+	});
+});
+
+describe('the kept text', () => {
+	it('an empty query, as the bar opens, lowercases no text', () => {
+		const blocks = Array.from({ length: 50 }, (_, i) => `Cat ${i}`);
+		const doc = document(blocks.join('\n\n') + '\n');
+		const index = createMatchIndex({ getDoc: doc.getDoc, follow: (f) => doc.follow(f) });
+		const lower = vi.spyOn(String.prototype, 'toLowerCase');
+		try {
+			index.matchLiteral('', PLAIN);
+			expect(lower.mock.contexts.filter((text) => String(text).startsWith('Cat'))).toEqual([]);
+		} finally {
+			lower.mockRestore();
+		}
 	});
 });

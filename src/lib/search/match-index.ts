@@ -223,7 +223,8 @@ export function createMatchIndex(deps: {
 		matchesOf(path) {
 			const i = path[0];
 			const slot = slots[i] ?? [];
-			const at = slot.findIndex((leaf) => same(leaf.rel, path.slice(1)));
+			const rel = path.slice(1);
+			const at = slot.findIndex((leaf) => same(leaf.rel, rel));
 			if (!slot[at]?.hits.length) return [];
 			let first = firstIndices()[i];
 			for (let l = 0; l < at; l++) first += slot[l].hits.length / 2;
@@ -293,7 +294,8 @@ function literalHits(query: string, options: MatcherOptions): (leaf: Leaf) => vo
 	const match = literalMatcher(query, options);
 	const { caseSensitive } = options;
 	return (leaf) => {
-		if (!caseSensitive && leaf.folded === undefined) leaf.folded = foldCase(leaf.raw);
+		// An empty query matches nothing, so opening the bar lowercases no text.
+		if (!caseSensitive && query && leaf.folded === undefined) leaf.folded = foldCase(leaf.raw);
 		if (pairs.length) pairs.length = 0;
 		match(leaf.raw, caseSensitive ? leaf.raw : (leaf.folded ?? null), pairs);
 		leaf.hits = pairs.length ? pairs.slice() : NO_HITS;
