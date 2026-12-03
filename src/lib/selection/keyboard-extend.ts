@@ -265,7 +265,8 @@ async function lineOrEdge(
 	);
 }
 
-// Each key reads the end the key before it wrote, so a held key never steps twice from one place.
+// Each key, a page key too, reads the end the key before it wrote, so a held key never steps twice
+// from one place.
 const endSteps = new WeakMap<SelectionState, Promise<void>>();
 
 function queueEndStep(ctx: KeyboardExtendContext, step: () => Promise<void>): Promise<void> {
@@ -315,9 +316,6 @@ export function extendToLineEdge(ctx: RangeKeyContext, side: 'start' | 'end'): P
 /** What a page step reads on top of every extend's context. */
 export type PageExtendContext = KeyboardExtendContext &
 	PageStepContext & { caretLanding: Pick<CaretLanding, 'showSelectionEnd' | 'restore'> };
-
-// Each step reads the end the step before it wrote, so a held key never steps twice from one place.
-const pageSteps = new WeakMap<SelectionState, Promise<void>>();
 
 /** Shift+PageUp or Shift+PageDown: the moving end goes a page up or down at its column, from a
  *  caret, a range inside the block `el` at `path`, or a range across blocks. */
@@ -372,13 +370,7 @@ function queuePageStep(
 			: nativeFocus(ctx);
 		if (from) await step(from);
 	};
-	const queued = (pageSteps.get(ctx.selection) ?? Promise.resolve()).then(run);
-	// A step that failed still lets the next one run; its caller hears the failure.
-	pageSteps.set(
-		ctx.selection,
-		queued.catch(() => {})
-	);
-	return queued;
+	return queueEndStep(ctx, run);
 }
 
 /** The browser selection's moving end, in whichever block the step before left it. */
