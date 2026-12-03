@@ -23,7 +23,7 @@ import { EditorPage } from '../editor-page';
 import { gotoReady } from '../goto-ready';
 import { dragSelection } from '../selection-drag';
 import { skipUnlessSupported } from '../browser-engine';
-import { findInput, openFind } from '../tests/search/helpers';
+import { findInput, openFind, openReplace, replaceInput } from '../tests/search/helpers';
 import { percentileMs } from '../tests/perf/latency-harness';
 import { generateFixture, generateTriggerDense } from '../../test/perf/fixtures/generate';
 
@@ -96,6 +96,7 @@ const ROWS = {
 	'quote-range-removal': { label: 'Backspace over a range across three lines of a giant quote' },
 	'quote-paste-text': { label: 'a paste of "one" mid-line in a giant quote' },
 	'quote-paste-blocks': { label: 'a paste of "a\\n\\nb" mid-line in a giant quote' },
+	'quote-replace-all': { label: 'Replace All in a giant quote, every "alpha bravo" rewritten' },
 	'search-query-1mb': {
 		label: 'a letter typed into the find bar, 336 matches of 1 MB of small blocks'
 	},
@@ -1624,6 +1625,10 @@ test.describe('perf a/b: in a 1 MB quote', () => {
 	test('quote-paste-blocks', async ({ page }) => {
 		await quotePasteRow(page, 'quote-paste-blocks', 'a\n\nb', 'a\n>\n> b');
 	});
+
+	test('quote-replace-all', async ({ page }) => {
+		await quoteReplaceAllRow(page, 'quote-replace-all');
+	});
 });
 
 /* ---- Search ---- */
@@ -1713,6 +1718,37 @@ async function searchOpenLetterRow(page: Page, id: RowId, size: keyof typeof SIZ
 	await bringIntoView(page, 0, 0);
 	await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
 	await letterRow(editor, id, { path: [0] }, TYPED_KEYS);
+}
+
+/** Replace All of a query some hundreds of the quote's children hold, by Enter on the bar's All
+ *  button, timed to the tally reading the count replaced; each sample undoes to the loaded quote. */
+async function quoteReplaceAllRow(page: Page, id: RowId): Promise<void> {
+	const source = generateFixture('giant-single-blockquote', FIXTURE_BYTES);
+	const editor = await load(page, id, source);
+	const [query, template] = ['alpha bravo', 'alpha-bravo'];
+	const count = occurrences(source, query);
+	const matches = new RegExp(`of ${count}$`);
+	await openReplace(editor);
+	await findInput(page).fill(query);
+	await expect(page.locator('.search-count')).toHaveText(matches, { timeout: DEADLINE_MS });
+	await replaceInput(page).fill(template);
+	const all = page.getByRole('button', { name: 'All', exact: true });
+	const samples: number[] = [];
+	for (let i = -1; i < SEARCH_SAMPLES; i++) {
+		await all.focus();
+		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
+		const press = () => page.keyboard.press('Enter');
+		const timed = await timedSettled(page, 'enter', `${count} replaced`, press, deadline);
+		if ('unheard' in timed) throw new Error('no Enter keydown reached the page');
+		if ('unchanged' in timed) throw new Error(`the tally never read ${count} replaced`);
+		if (i >= 0) samples.push(timed.ms);
+		await editor.focusBlockAtPath([0, 0], 0);
+		await editor.undo();
+		await expect(page.locator('.search-count')).toHaveText(matches, { timeout: DEADLINE_MS });
+	}
+	await expectRestored(page);
+	await editor.waitForRenderFlush();
+	report(id, samples, { blocks: 0, bytes: 0 });
 }
 
 test.describe('perf a/b: the find bar open, small blocks', () => {

@@ -40,6 +40,7 @@ import type { EditorDrawnCaret } from './caret/drawn-caret.svelte';
 import type { AutoPairRecord } from './components/blocks/text/auto-pair-record';
 import type { ScrollOwner } from './windowing/scroll-owner';
 import type { HeightOracle } from './windowing/height-estimator';
+import type { FollowWrites } from './windowing/list-windowing.svelte';
 import type { ListTree } from './windowing/list-tree';
 import type { InlineMenuCombobox } from './inline-menu/inline-menu-state.svelte';
 import type { LinkCardState } from './components/link-card/link-card-state.svelte';
@@ -242,6 +243,8 @@ export interface EditorDoc {
 	focusedPath: FocusedPathGetter;
 	/** Per-kind height estimator, built by the root and read by nested block lists. */
 	heightOracle: HeightOracle;
+	/** Every write's runs of top-level blocks, which the root list's height table reads again. */
+	followWrites: FollowWrites;
 	/** Every mounted block list, which the scroll owner reads the document's heights through. */
 	listTree: ListTree;
 	/** Counter the root bumps on an editor width resize, so every block list rebuilds its

@@ -8,7 +8,7 @@
 import type { BlockComponent } from '../block-component';
 import type { CstNode } from '../core/nodes';
 import type { SharingState } from './sharing';
-import { generateBlockId, assignChildIdsDeep, assignIds } from '../block-id';
+import { generateBlockId, assignChildIdsDeep, assignIds, keepsId } from '../block-id';
 import { spliceMany } from './splice-many';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkStructuralDescriptor } from '../invariants/structural-descriptor';
@@ -36,6 +36,14 @@ export function replacePreservingFirst(
 	newCount: number
 ): StructuralChange {
 	return { op: 'replace', at, count, newCount, idMap: { 0: 0 } };
+}
+
+/** Replace [at, at+count) with the blocks a re-read made of them, each block {@link keepsId} names
+ *  keeping the id and ref in its place. */
+export function replaceReadBack(at: number, count: number, newCount: number): StructuralChange {
+	const idMap: Record<number, number> = {};
+	for (let i = 0; i < newCount; i++) if (keepsId(count, newCount, i)) idMap[i] = i;
+	return { op: 'replace', at, count, newCount, idMap };
 }
 
 /**

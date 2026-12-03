@@ -21,6 +21,8 @@ export interface HeightOracle {
 	estimate(node: NodeView, width: number): number;
 	measured(id: string): number | undefined;
 	recordMeasured(id: string, height: number): void;
+	/** Drops `id`'s measured height, once its block's bytes have changed while it was unmounted. */
+	forgetMeasured(id: string): void;
 }
 
 /** The editor's own estimator, which can also drop and list what it has measured. */
@@ -72,6 +74,7 @@ export function createHeightOracle(opts: HeightOracleOptions): MeasuredHeightOra
 		recordMeasured: (id, height) => {
 			measuredById.set(id, height);
 		},
+		forgetMeasured: (id) => measuredById.delete(id),
 		dropMeasured: () => measuredById.clear(),
 		measuredIds: () => [...measuredById.keys()]
 	};

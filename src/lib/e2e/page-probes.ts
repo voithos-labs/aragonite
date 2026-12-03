@@ -86,6 +86,23 @@ export function topLevelHostPresent(page: Page, index: number): Promise<boolean>
 	);
 }
 
+/** Each mounted block's path, kind and text, in document order. */
+export function renderedBlocks(page: Page): Promise<string[]> {
+	return page.evaluate(() =>
+		[...document.querySelectorAll('.editor [data-block-path]')].map((el) =>
+			[el.getAttribute('data-block-path'), el.getAttribute('data-block-kind'), el.textContent].join(
+				' '
+			)
+		)
+	);
+}
+
+/** The lines of `live` that differ from `fresh`, each as a pair; empty when they match. */
+export function blockDifferences(live: string[], fresh: string[]): string[][] {
+	if (live.length !== fresh.length) return [[live.join(' / '), fresh.join(' / ')]];
+	return live.flatMap((line, i) => (line === fresh[i] ? [] : [[line, fresh[i]]]));
+}
+
 // Where keyboard focus sits: the block holding it, and whether it is that block's editable element
 // rather than another focus stop inside the block.
 export function focusedBlockSurface(

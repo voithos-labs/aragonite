@@ -17,6 +17,7 @@ const LIST_WIDTH = 1183;
 const widthOracle: HeightOracle = {
 	estimate: (_node, width) => width,
 	measured: () => undefined,
+	forgetMeasured: () => {},
 	recordMeasured: () => {}
 };
 

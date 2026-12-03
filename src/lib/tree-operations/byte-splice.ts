@@ -19,7 +19,7 @@ import {
 import { isBlankParagraph } from '../core/parser';
 import { splitLines } from '../core/lines';
 import { readAsOpened } from '../schema/opened-reading';
-import { assignChildIdsDeep, keepUnchangedDeep } from '../block-id';
+import { assignChildIdsDeep, keepRunDeep } from '../block-id';
 import { changedBytes, narrowed, writtenLines, type ByteChange } from './byte-changes';
 import { containerWindow, standsBelow, textAfter, windowStart } from './container-window';
 import { spliceMany } from './splice-many';
@@ -291,8 +291,8 @@ function trimmed(
 	const blocks = read.slice(head, read.length - tail);
 	const at = lo + head;
 	const count = hi - lo + 1 - head - tail;
-	// Read, never written: its unchanged children move into the new block as they are.
-	if (blocks.length > 0 && count > 0) keepUnchangedDeep(old[at] as CstNode, blocks[0]);
+	// Read, never written: its unchanged children move into the new blocks as they are.
+	keepRunDeep(old as readonly CstNode[], at, count, blocks);
 	for (const block of blocks) assignChildIdsDeep(block);
 	return { at, count, blocks };
 }

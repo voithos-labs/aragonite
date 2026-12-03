@@ -14,6 +14,7 @@ import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { foreignMeasureViolation } from '../invariants/measures-in-own-list';
 import {
 	createListWindowing,
+	type FollowWrites,
 	type ListScrollWrites,
 	type ListWindowing
 } from './list-windowing.svelte';
@@ -27,6 +28,7 @@ export interface ContainerWindowingOpts {
 	getListEl: () => HTMLElement | null;
 	/** True while collapsed; see `ListWindowingDeps.isCollapsed`. */
 	isCollapsed?: () => boolean;
+	follow?: FollowWrites;
 }
 
 /** One windowing unit per nested container, whether it renders a `BlockList` or its own
@@ -41,8 +43,8 @@ export function useRootWindowing(
 	opts: Pick<ContainerWindowingOpts, 'getChildren' | 'getChildIds' | 'getListEl'>
 ): { windowing: ListWindowing; scroll: RootListScroll | null } {
 	const scrollOwner = getContext<EditorServices | undefined>(EDITOR_SERVICES_KEY)?.scrollOwner;
-	const { listTree } = getContext<EditorDoc>(EDITOR_DOC_KEY);
-	const windowing = windowingUnit({ ...opts, getParentPath: () => [] });
+	const { listTree, followWrites } = getContext<EditorDoc>(EDITOR_DOC_KEY);
+	const windowing = windowingUnit({ ...opts, getParentPath: () => [], follow: followWrites });
 	let scroll: RootListScroll | null = null;
 	if (scrollOwner && listTree) {
 		scroll = scrollOwner.resolveTargetsWith({
@@ -94,6 +96,7 @@ function windowingUnit(opts: ContainerWindowingOpts): ListWindowing {
 		getViewportHeightVersion: () => getViewportHeightVersion?.() ?? 0,
 		getParentPath: opts.getParentPath,
 		isCollapsed: opts.isCollapsed,
+		follow: opts.follow,
 		// Wide enough that a fast scroll rarely outruns the window recompute and paints an empty
 		// spacer (VR-8), narrow enough to keep the count of mounted blocks low.
 		overscan: 6,

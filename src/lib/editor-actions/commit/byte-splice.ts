@@ -20,7 +20,7 @@ import {
 import type { ByteChange } from '../../tree-operations/byte-changes';
 import {
 	applyStructuralChangeToIdsRefs,
-	replacePreservingFirst,
+	replaceReadBack,
 	type StructuralChange
 } from '../../tree-operations/structural-change';
 import { byteOfLeaf } from '../../tree-operations/container-offsets';
@@ -177,7 +177,7 @@ function replacedBy(tops: readonly NodeView[], windows: readonly SpliceWindow[])
 }
 
 function changeOf({ at, count, blocks }: SpliceWindow): StructuralChange {
-	if (count > 0 && blocks.length > 0) return replacePreservingFirst(at, count, blocks.length);
+	if (count > 0 && blocks.length > 0) return replaceReadBack(at, count, blocks.length);
 	if (blocks.length > 0) return { op: 'insert', at, count: blocks.length };
 	return count > 0 ? { op: 'delete', at, count } : { op: 'noop' };
 }

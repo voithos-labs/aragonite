@@ -185,7 +185,8 @@ export const RUNTIME_EDGES: readonly string[] = [
 	'windowing -> editor-keys.ts',
 	'windowing -> invariants',
 	'windowing -> perf',
-	'windowing -> schema'
+	'windowing -> schema',
+	'windowing -> tree-operations'
 ];
 
 /** Pairs joined only by `import type` or `export type`. */
