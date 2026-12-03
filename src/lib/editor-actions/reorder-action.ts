@@ -108,7 +108,8 @@ export function createReorderAction(
 			},
 			mutate: (scope) => {
 				// Read before the move, which can take the first two items and their numbers elsewhere.
-				const numbering = numberingOfList(scope.node);
+				// The document stands nowhere and holds no numbers.
+				const numbering = scope.place && numberingOfList(scope.place);
 				const moved = reorderChildrenWithTrivia(
 					scope.body,
 					unit.index,
@@ -120,7 +121,8 @@ export function createReorderAction(
 				settled = scope.describeEdit({ moved: { to: landedAt, uncovered: moved.uncovered } });
 				// Only an ordered list renumbers, from the first place the move touched.
 				const from = Math.min(unit.index, landedAt);
-				renumberOrderedList(scope.node, from, numbering, scope.sharing, deps.reading.grammar);
+				if (numbering)
+					renumberOrderedList(scope.node, from, numbering, scope.sharing, deps.reading.grammar);
 				return moved.change;
 			},
 			landing: landing(unit.parentPath),

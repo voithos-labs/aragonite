@@ -7,7 +7,7 @@
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import fc from 'fast-check';
 import { metadataOf, type CstNode, type Document } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
+import { isBlankParagraph, parse } from '#lib/core/parser.js';
 import {
 	installLayoutStubs,
 	mountEditor,
@@ -128,7 +128,14 @@ const itemsOf = (doc: Document | CstNode, path: number[]): CstNode[] =>
 
 const textEnd = (leaf: CstNode) => leaf.raw.replace(/\r?\n$/, '').length;
 
-async function press(editor: MountedEditor<Seam>, key: Key, item: number[]): Promise<void> {
+/** Presses `key` on the item at `item`; Delete runs from the end of the item at `above`, which is
+ *  the one before it in its own list unless given. */
+async function press(
+	editor: MountedEditor<Seam>,
+	key: Key,
+	item: number[],
+	above = item.with(-1, item.at(-1)! - 1)
+): Promise<void> {
 	const doc = editor.instance.__test.getDocument();
 	const leafPath = [...item, 0];
 	const leaf = itemsOf(doc, item)[0];
@@ -151,10 +158,9 @@ async function press(editor: MountedEditor<Seam>, key: Key, item: number[]): Pro
 			return;
 		case 'delete': {
 			// From the end of the item above to the end of this one: the item goes whole.
-			const abovePath = [...item.slice(0, -1), item.at(-1)! - 1, 0];
-			const above = itemsOf(doc, item.with(-1, item.at(-1)! - 1))[0];
+			const aboveLeaf = itemsOf(doc, above)[0];
 			await editor.instance.__test.setPathSelection({
-				anchor: { path: abovePath, offset: textEnd(above) },
+				anchor: { path: [...above, 0], offset: textEnd(aboveLeaf) },
 				focus: { path: leafPath, offset: textEnd(leaf) }
 			});
 			await editor.settle();
@@ -263,6 +269,109 @@ describe('a renumber keeps the items above it and counts on by the list’s own 
 				}
 			),
 			{ numRuns: 60, seed: freshOrFixedSeed(7720) }
+		);
+	}, 300_000);
+});
+
+// ── Loose lists ─────────────────────────────────────────────────────────────
+
+// Miss-analysis: the generator drew no blank line between items, so every list was one node and a
+// renumber that stopped at its node's end held the rule; a loose list is one node per run.
+interface LooseShape {
+	numbers: number[];
+	delimiter: '.' | ')';
+	/** Blank lines above each item: 0 keeps it in the run above, 2 leaves a blank block between. */
+	gaps: number[];
+	quoted: boolean;
+	crlf: boolean;
+	finalEnding: boolean;
+}
+
+const arbLoose: fc.Arbitrary<LooseShape> = arbNumbers.chain((numbers) =>
+	fc.record({
+		numbers: fc.constant(numbers),
+		delimiter: fc.constantFrom('.' as const, ')' as const),
+		gaps: fc.array(fc.constantFrom(0, 1, 1, 2), {
+			minLength: numbers.length,
+			maxLength: numbers.length
+		}),
+		quoted: fc.boolean(),
+		crlf: fc.boolean(),
+		finalEnding: fc.boolean()
+	})
+);
+
+/** The loose list's Markdown, and the path of each item: its run's node, then its index there. */
+function renderLoose(shape: LooseShape): { source: string; itemPaths: number[][] } {
+	const lines: string[] = [];
+	const itemPaths: number[][] = [];
+	let node = 0;
+	let inRun = 0;
+	shape.numbers.forEach((n, i) => {
+		const gap = i === 0 ? 0 : shape.gaps[i];
+		for (let g = 0; g < gap; g++) lines.push('');
+		// One blank line parts two runs; each further one is a blank block of its own.
+		if (gap > 0) [node, inRun] = [node + gap, 0];
+		itemPaths.push([...(shape.quoted ? [0] : []), node, inRun++]);
+		lines.push(`${n}${shape.delimiter} i${i}`);
+	});
+	const framed = shape.quoted ? lines.map((line) => (line ? `> ${line}` : '>')) : lines;
+	const ending = shape.crlf ? '\r\n' : '\n';
+	return { source: framed.join(ending) + (shape.finalEnding ? ending : ''), itemPaths };
+}
+
+/** Every item of the loose list whose first run is at `first`, read across its runs. */
+function runItems(doc: Document, first: number[]): CstNode[] {
+	const siblings = itemsOf(doc, first.slice(0, -1));
+	const items: CstNode[] = [];
+	for (let j = first.at(-1)!; j < siblings.length; j++) {
+		const node = siblings[j];
+		if (node.kind === 'list') items.push(...(node.children as CstNode[]));
+		else if (!isBlankParagraph(node)) break;
+	}
+	return items;
+}
+
+describe('a renumber counts on across the runs of a loose list', () => {
+	it('any key, any item, any gaps', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				arbLoose,
+				fc.constantFrom<Key>('enter', 'backspace', 'tab', 'delete', 'moveUp', 'moveDown'),
+				fc.nat(),
+				async (shape, key, pick) => {
+					const count = shape.numbers.length;
+					const k = pick % count;
+					const { source, itemPaths } = renderLoose(shape);
+					const path = itemPaths[k];
+					const firstOfRun = path.at(-1) === 0;
+					const lastOfRun = itemPaths[k + 1]?.at(-1) !== path.at(-1)! + 1;
+					// Moves, nesting and the Backspace join stay inside a run; across one they do other things.
+					if (firstOfRun && ['backspace', 'tab', 'moveUp'].includes(key)) return;
+					if (lastOfRun && key === 'moveDown') return;
+					const effect = effectOf(key, k, count);
+					if (!effect) return;
+					await mounted?.destroy();
+					takeDevWarns();
+					const editor = mountEditor<Seam>({ source });
+					mounted = editor;
+					const first = itemPaths[0].slice(0, -1);
+					const before = runItems(parse(source), first);
+					expect(before.map(numberOf)).toEqual(shape.numbers);
+
+					await press(editor, key, path, itemPaths[k - 1]);
+
+					const after = runItems(parse(editor.source()), first);
+					expect(after.map(numberOf)).toEqual(
+						expectedNumbers(shape.numbers, shape.numbers, effect.from, effect.count)
+					);
+					expect(after.slice(0, effect.untouched).map(bytesOf)).toEqual(
+						before.slice(0, effect.untouched).map(bytesOf)
+					);
+					expect(takeDevWarns().map((w) => `${w.tag}: ${w.message}`)).toEqual([]);
+				}
+			),
+			{ numRuns: 200, seed: freshOrFixedSeed(865) }
 		);
 	}, 300_000);
 });

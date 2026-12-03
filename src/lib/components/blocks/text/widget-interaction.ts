@@ -640,6 +640,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 				index: deps.index,
 				preSelectOffset: selectedWidget.preSelectOffset,
 				editorContentWidth: deps.getEditorContentWidth(),
+				widgetEl: shell || null,
 				presentationMode: deps.reading.mode(),
 				// The widget stays selected through its own key, so the write leaves the caret alone.
 				updateContent: (newRaw, caretBefore, caretAfter) =>

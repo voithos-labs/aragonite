@@ -388,7 +388,10 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 		},
 		itemAfter(doc, path) {
 			const own = metadataIfKind(blockNodeAt(doc, path)!, 'listItem') ?? undefined;
-			const follower = followerMetadata(own, numberingOfList(blockNodeAt(doc, path.slice(0, -1))!));
+			const listPath = path.slice(0, -1);
+			const siblings = (blockNodeAt(doc, listPath.slice(0, -1)) ?? doc).children!;
+			const place = { siblings, index: listPath.at(-1)! };
+			const follower = followerMetadata(own, numberingOfList(place));
 			return follower.marker + (follower.taskMarker ?? '');
 		},
 		enterOut(doc, path) {

@@ -114,14 +114,7 @@
 	// The title (`![alt](url "title")`) has no field: it is a tooltip nobody reads in an editor,
 	// and an existing one passes through every commit untouched, as do the url, frame and crop.
 	function draftFields(): ImageFields {
-		return {
-			alt,
-			url: fields.url,
-			...(fields.title !== undefined ? { title: fields.title } : {}),
-			...(fields.width !== undefined ? { width: fields.width } : {}),
-			...(fields.height !== undefined ? { height: fields.height } : {}),
-			...(fields.crop !== undefined ? { crop: fields.crop } : {})
-		};
+		return { ...fields, alt };
 	}
 
 	function commitIfChanged() {

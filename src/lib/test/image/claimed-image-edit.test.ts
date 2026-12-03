@@ -7,6 +7,7 @@
 import { fixtureGrammar, parseFixture as parse } from '../harness/fixture-grammar';
 import { describe, it, expect, vi } from 'vitest';
 import { imageWidgetOnSelectedKey } from '../../components/image/image-widget-editing';
+import { drawnPicture } from '../blocks/text/widget-selected-fixture';
 import { getInlineContent } from '../../core/inline/inline-cache';
 import type { InlineWidgetEditingContext } from '../../core/inline/inline-widgets';
 import type { CstNode, InlineNode } from '../../core/nodes';
@@ -35,6 +36,7 @@ function keyboardResize(raw: string): { consumed: boolean; commit: ReturnType<ty
 		index: 0,
 		preSelectOffset: image.start,
 		editorContentWidth: 800,
+		widgetEl: drawnPicture(image.start, image.width ?? 400),
 		presentationMode: 'source',
 		updateContent: commit
 	};

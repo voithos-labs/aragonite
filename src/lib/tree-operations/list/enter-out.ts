@@ -18,6 +18,7 @@ import { ensureUnsharedPath, rebuildOwnedContainer } from '../unshare';
 import { leavesOnEnter } from './empty-check';
 import { buildExitReplacement } from './exit-replacement';
 import { liftItemOut } from './item-moves';
+import { holdOrderedRun } from './ordered-markers';
 import { buildQuoteExitReplacement, exitsOnEnter } from '../blockquote';
 
 /** The document Enter leaves on the item at `path`, and the path of the block whose start takes the
@@ -63,8 +64,13 @@ export function enteredOut(
 			nestedIdxInParent: path[listAt],
 			nestedItemIdx: path[listAt + 1]
 		};
+		const outerParent = chain[listAt - 3] ?? doc;
+		const outerAt = path[listAt - 2];
+		// The commit counts a list scope's later runs on; this route writes off to the side, so it asks.
+		const carry = holdOrderedRun(outerParent, outerAt);
 		const writes = {
 			outer,
+			outerPlace: { siblings: outerParent.children!, index: outerAt },
 			nested,
 			parent,
 			sharing,
@@ -72,6 +78,7 @@ export function enteredOut(
 			splice: spliceBelow(outer)
 		};
 		const lifted = liftItemOut(at, writes, grammar);
+		carry?.(sharing, grammar);
 		caret = [...path.slice(0, listAt - 1), lifted];
 	} else {
 		const body = chain[listAt - 1] ?? doc;

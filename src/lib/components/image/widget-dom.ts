@@ -106,6 +106,11 @@ export function buildImageWidget(
 	return widget;
 }
 
+/** The element a picture shows its size by: the frame of a cropped picture, else its `<img>`. */
+export function shownImageEl(widget: HTMLElement): HTMLElement | null {
+	return widget.classList.contains('md-image-cropped') ? widget : widget.querySelector('img');
+}
+
 function safeResolve(resolver: (u: string) => string, url: string): string {
 	try {
 		const out = resolver(url);

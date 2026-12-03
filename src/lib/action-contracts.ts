@@ -10,6 +10,7 @@ import type { StructuralChange } from './tree-operations/structural-change';
 import type { TrackedPosition } from './tree-operations/fix-up/apply';
 import type { SharingState } from './tree-operations/sharing';
 import type { BodyParent } from './tree-operations/node-primitives';
+import type { ListPlace } from './tree-operations/list/ordered-markers';
 import type { EditKind, FixedUpWrite, FixedUpEdit } from './tree-operations/fix-up/apply';
 import type { BlockComponent, FocusPosition } from './block-component';
 import type { OperationDetailMap, OperationKind, ScopedOpDescriptor } from './schema/operations';
@@ -212,6 +213,9 @@ export interface HistoryActions {
 export interface ContainerScope {
 	node: CstNode;
 	children: CstNode[];
+	/** Where `node` stands among its siblings, read before the mutation; null at the document. A list
+	 *  reads its numbering there, since a loose list counts across the runs beside it. */
+	readonly place: ListPlace | null;
 	sharing: SharingState;
 	/** The document's line ending, which every line the mutation writes takes. */
 	lineEnding: LineEnding;

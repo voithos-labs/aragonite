@@ -37,5 +37,10 @@ What the lifted item carries, and the marker and number it ends with, are pinned
   `src/lib/test/editor-actions/ordered-renumber.property.test.ts` holds this
 - The parent list renumbers from the promoted item on, by 0 when its first two numbers match and by
   1 otherwise, so the promoted item slots into the sequence
+- In a loose parent list (a blank line between its items), the runs after it count on too:
+  `1. top` / blank / `   1. i0` / blank / `2. end` / blank / `3. last`, Shift+Tab on `i0`, gives
+  `1. top` / `2. i0` / blank / `3. end` / blank / `4. last`
+  - Miss-analysis: every ordered lift fixture was a tight list, one list node, so a renumber that
+    stopped at its own node's end left no later run behind to see.
 - When the nested and parent lists are different types (ordered ↔ unordered), the promoted item's marker is rewritten to match the parent list's style before renumbering. The destination marker suffix (`. ` / `) ` for ordered, `- ` / `*` / `+` for unordered) is copied from an existing sibling in the parent list
 - Regression: ArrowUp immediately after Shift+Tab must move the caret into the previous outer item (out-of-date references to the outer list after a promote could leave ArrowUp doing nothing)

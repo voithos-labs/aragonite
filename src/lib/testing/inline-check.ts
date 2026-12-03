@@ -6,7 +6,8 @@
  * written in the plugin's syntax, a class, a mark, a pair.
  */
 
-import type { AnyInlineKind, ImageFields, InlineNode } from '../core/nodes';
+import type { AnyInlineKind, InlineNode } from '../core/nodes';
+import { imageFieldsFromInline } from '../core/inline/image-source-bytes';
 import { walkBlocks } from '../core/paths';
 import { serialize } from '../core/serializer';
 import { isBuiltinInlineKind } from '../core/nodes';
@@ -322,7 +323,7 @@ function checkWriter(claims: readonly Claim[]): Outcome | string {
 		const source = bytesOf(claim);
 		if (node.kind === 'image' && node.syntaxClaim?.rewriteImage) {
 			assertIs(
-				node.syntaxClaim.rewriteImage(source, imageFieldsOf(node)),
+				node.syntaxClaim.rewriteImage(source, imageFieldsFromInline(node)),
 				source,
 				`write gives the image ${show(source)} back from what was read out of it`
 			);
@@ -573,17 +574,4 @@ function assertPolicyVocabulary(policy: InlineWidgetEditingPolicy, kind: AnyInli
 			`"${kind}" claimsActivationClick is a boolean`
 		);
 	}
-}
-
-/** What an image edit hands a writer: the fields the scan read out of `node`, unedited. */
-function imageFieldsOf(node: InlineNode): ImageFields {
-	return {
-		alt: node.alt ?? '',
-		url: node.url ?? '',
-		...(node.title !== undefined ? { title: node.title } : {}),
-		...(node.label !== undefined ? { label: node.label } : {}),
-		...(node.width !== undefined ? { width: node.width } : {}),
-		...(node.height !== undefined ? { height: node.height } : {}),
-		...(node.crop !== undefined ? { crop: node.crop } : {})
-	};
 }

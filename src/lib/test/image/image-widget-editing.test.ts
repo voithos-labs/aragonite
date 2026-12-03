@@ -3,11 +3,13 @@ import { describe, it, expect, vi } from 'vitest';
 import type { InlineNode } from '../../core/nodes';
 import type { InlineWidgetEditingContext } from '../../core/inline/inline-widgets';
 import { imageWidgetOnSelectedKey } from '../../components/image/image-widget-editing';
+import { drawnPicture } from '../blocks/text/widget-selected-fixture';
 
 function contextFor(
 	raw: string,
 	inline: InlineNode,
-	presentationMode: 'source' | 'reading' = 'source'
+	presentationMode: 'source' | 'reading' = 'source',
+	shown = inline.width ?? 400
 ) {
 	const commit = vi.fn();
 	const ctx: InlineWidgetEditingContext = {
@@ -18,6 +20,7 @@ function contextFor(
 		index: 0,
 		preSelectOffset: inline.start,
 		editorContentWidth: 800,
+		widgetEl: drawnPicture(inline.start, shown),
 		presentationMode,
 		updateContent: commit
 	};
@@ -29,16 +32,31 @@ function shiftArrow(key: 'ArrowLeft' | 'ArrowRight'): KeyboardEvent {
 }
 
 describe('imageWidgetOnSelectedKey: Shift+Arrow keyboard resize', () => {
-	it('grows an unsized image by one step from the fallback width', () => {
-		const { ctx, commit } = contextFor('![a](x)', {
-			kind: 'image',
-			start: 0,
-			end: 7,
-			alt: 'a',
-			url: 'x'
-		});
+	// Miss-analysis: every keyboard row started from a `|400` hint, where the written width and the
+	// one on screen agree, so a route that stepped from a 400 fallback read right.
+	it.each([
+		['grows', 'ArrowRight', 600, '![a|620](x)'],
+		['shrinks', 'ArrowLeft', 600, '![a|580](x)'],
+		['shrinks a small one', 'ArrowLeft', 200, '![a|180](x)']
+	] as const)('%s an unsized image from the width it shows', (_name, key, shown, written) => {
+		const image: InlineNode = { kind: 'image', start: 0, end: 7, alt: 'a', url: 'x' };
+		const { ctx, commit } = contextFor('![a](x)', image, 'source', shown);
+		expect(imageWidgetOnSelectedKey(shiftArrow(key), ctx)).toBe(true);
+		expect(commit).toHaveBeenCalledWith(written, 0, written.length);
+	});
+
+	it('steps a sized image from the narrower width the column shows', () => {
+		const image: InlineNode = { kind: 'image', start: 0, end: 12, alt: 'a', url: 'x', width: 1000 };
+		const { ctx, commit } = contextFor('![a|1000](x)', image, 'source', 700);
+		expect(imageWidgetOnSelectedKey(shiftArrow('ArrowLeft'), ctx)).toBe(true);
+		expect(commit).toHaveBeenCalledWith('![a|680](x)', 0, 11);
+	});
+
+	it('takes the key and writes nothing for a picture with no layout', () => {
+		const image: InlineNode = { kind: 'image', start: 0, end: 7, alt: 'a', url: 'x' };
+		const { ctx, commit } = contextFor('![a](x)', image, 'source', 0);
 		expect(imageWidgetOnSelectedKey(shiftArrow('ArrowRight'), ctx)).toBe(true);
-		expect(commit).toHaveBeenCalledWith('![a|420](x)', 0, 11);
+		expect(commit).not.toHaveBeenCalled();
 	});
 
 	it('holds at the keyboard floor when shrinking a small image', () => {

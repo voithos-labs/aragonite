@@ -6,11 +6,10 @@ import { type SimContext, settleTypedSource } from '../invariants';
 const IMAGE_WIDGET = '[data-image-widget]';
 const RIGHT_HANDLE = '.md-resize-handle-right';
 
-// The same numbers the widget resizes by (components/image/): each Shift+Arrow moves 20px, the
-// width never drops below 32, and an image with no width starts from 400.
+// The same numbers the widget resizes by (components/image/): each Shift+Arrow moves 20px from the
+// width the picture shows, and the width never drops below 32.
 const KEYBOARD_STEP = 20;
 const KEYBOARD_MIN_WIDTH = 32;
-const FALLBACK_DEFAULT_WIDTH = 400;
 
 /**
  * Waits for the resize handle, which renders only on an image that loaded: without it a caller
@@ -40,7 +39,10 @@ export async function resizeImage(
 	await page.locator(IMAGE_WIDGET).first().click();
 	await page.locator(RIGHT_HANDLE).first().waitFor({ state: 'visible' });
 
-	const start = widthFromSource(await editor.bridge.getSource());
+	const start = await page
+		.locator(`${IMAGE_WIDGET} img`)
+		.first()
+		.evaluate((img) => Math.round(img.getBoundingClientRect().width));
 	const delta = direction === 'right' ? KEYBOARD_STEP : -KEYBOARD_STEP;
 	let expected = start;
 	for (let step = 1; step <= steps; step++) {
@@ -60,9 +62,4 @@ export async function resizeImage(
 		{ timeout: 5000 }
 	);
 	tracker.resync(await editor.bridge.getSource());
-}
-
-function widthFromSource(source: string): number {
-	const match = source.match(/\|(\d+)\]/);
-	return match ? Number(match[1]) : FALLBACK_DEFAULT_WIDTH;
 }
