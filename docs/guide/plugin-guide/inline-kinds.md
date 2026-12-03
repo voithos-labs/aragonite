@@ -122,7 +122,7 @@ In Vue it's `draw: vueView(Chip)`, with a single-file component that declares `d
 | `inner(source)` | Where the caret may sit in the shown bytes: `$x$` answers `{ start: 1, end: 2 }` |
 | `caret(el, point)` | The offset into the bytes a click on your drawing names, for a drawing only you can map |
 
-A widget with `arrows: 'into'` or `click: 'source'` also shows its bytes while the caret sits at its end, when text typed there would join it (a `#tag`, which has no closer, does; a `[[link]]` doesn't). The editor asks your `match` with your claim's own last character typed at the end, so a claim that grows only on digits counts as well. The bytes go away once the caret passes the end.
+Once a widget with `arrows: 'into'` or `click: 'source'` shows its bytes, they stay shown while text typed at its end still joins it (a `#tag`, which has no closer, keeps growing; a `[[link]]` doesn't), and go away once a key lands past the end. The editor asks your `match` with your claim's own last character typed at the end, so a claim that grows only on digits counts as well.
 
 With `click: 'follow'`, another click shows the bytes if `arrows` is `'into'`, and puts the caret beside the widget otherwise. Which click follows is the host's call: Ctrl or Cmd-click by default, any click in live mode under `linkClick: 'plain'`, any click in reading mode. Give your drawing a tab stop (`tabindex="0"`, at least while `mode.editable` is false) and Enter or Space on it follows too. A button inside keeps its own clicks and keys while the drawing has that tab stop; without one, the first button counts as the widget.
 

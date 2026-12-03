@@ -79,7 +79,7 @@ These checks run in three kinds of place:
 | G1.110 | A metadata write lands in bytes or is refused: a leaf's, or data its type can't spell | A·N |
 | G1.112 | A content write inside a commit leaves its fix-up to the commit | A·N |
 | G1.113 | A list item's drawn marker is its own opening bytes | A·P |
-| G1.115 | A caret restored inside a widget that can show its source, or at the end of one typing there extends, opens the source at that byte | A·N |
+| G1.115 | A caret restored inside a widget that can show its source opens the source at that byte | A·N |
 | G1.116 | A stopped input recording holds no listener | A |
 | G1.117 | A write never splits a CRLF pair into a lone `\r` or a lone `\n` | A·N |
 | G1.118 | A list's marker-width counts are what a recount of its items gives | A·N |
@@ -285,7 +285,7 @@ These checks run in three kinds of place:
 
 **G1.113 · The marker is the item's bytes.** A list item draws its marker in a cell of its own, built from its metadata, and source mode shows that cell as the item's first bytes, so its text must be what the item's raw opens with, past up to three spaces of indent. A rewrite that moves the metadata without the bytes would show a marker the file doesn't hold. The item checks each time it builds the cell (`invariants/item-marker-bytes.ts`), and dev warns `invariant:item-marker-bytes`. `test/invariants/item-marker-bytes.test.ts`, over generated documents too.
 
-**G1.115 · A caret inside a source-showing widget stays put** (`widget-caret-landing`). An edit or arrival putting the caret strictly inside a `revealSource` widget (a `#` typed before `few`), or at the end of one that typed text still joins (`widgetTakesTextAt`), opens its source at that byte. Both prose blocks place it through `restoreCaret` (an edit, `parkCaret`, undo, redo, `setSelection`); a rebuild's carried caret opens nothing. `checkWidgetCaretLanding`; G4.211 covers every kind.
+**G1.115 · A caret inside a source-showing widget stays put** (`widget-caret-landing`). An edit or arrival putting the caret strictly inside a `revealSource` widget (a `#` typed before `few` makes a tag of it) opens its source with the caret at that byte, or the next key types after the widget. Both prose blocks place such a caret through `restoreCaret` (after an edit, via `parkCaret`, on undo, redo or `setSelection`); a rebuild's carried caret predates the edit and opens nothing. One off its byte must sit at a sourceless widget. `checkWidgetCaretLanding`; G4.211 covers every kind.
 
 **G1.116 · A stopped recording listens to nothing** (`recorder-listener-after-stop`). An input recording's listeners on the editor root and `document` all take one abort signal, which `stop()` and the editor's teardown abort, so recording costs nothing once it ends. A listener added without the signal would run after the stop; the recorder warns when one does. `debug/input-recorder.ts` · `input-recorder.test.ts`.
 

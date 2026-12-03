@@ -11,8 +11,7 @@ to type in block 3.
 ## Happy paths
 
 - The seed renders every tag and the source keeps the literal `#name` bytes.
-- A tag typed live shows its source while the caret sits at its end, since typing there extends
-  it, and renders once a key past its name lands (`widget-reveal-open-end.md`).
+- A tag typed live renders as soon as its name lands.
 - A tag inside a heading's content renders, and the heading is still a heading.
 
 ## The heading opener contests the same character

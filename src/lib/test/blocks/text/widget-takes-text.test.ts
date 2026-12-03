@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // A widget takes text typed at or past its end when its own last character typed there joins its
-// claim: a construct with no closer does, one that ends in a closer does not.
-// Miss-analysis: every reveal row put the caret strictly inside a widget, and every kind on the
-// list but the tag ends in a closer, so no row asked what a caret at an open construct's end is.
+// claim, which keeps its shown source open: a construct with no closer does, a closed one doesn't.
+// Miss-analysis: every reveal row typed inside a widget's delimiters, so no row typed past a
+// widget's end and asked whether its source should close.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { definePlugin, directives, inline } from '#lib/plugin.js';
 import { fixtureReading, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
