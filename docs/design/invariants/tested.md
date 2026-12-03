@@ -32,6 +32,7 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 | G1.264 | A box marker on a paragraph's lazy line is text to the range core            | N     |
 | G1.268 | An after-removal command's `when` is asked before the removal                | N     |
 | G1.290 | Outside bytes read back in place keep every block's id, at every depth       | N     |
+| G1.291 | A range into a fence keeps its opening whether a line closes the fence       | N     |
 
 ### The entries
 
@@ -165,3 +166,9 @@ Replace All) keep the id of every block a run reads back block for block, at eve
 (`block-id.ts :: keepUnchangedDeep`). A run that grows or shrinks keeps its first id only. A keystroke's
 re-read keeps ids at its own level only, since its typed block can show text the re-read moved. The
 scroll correction finds the block it holds by id, so a lost one moved the view. `reread-keeps-nodes.test.ts`.
+
+**G1.291 · An open fence keeps its opening too.** A range from text into a fenced block's body keeps the
+opening line whether or not a line closes the fence; with none, the body runs to the block's end
+(`range-edit/removal.ts :: enteredBlocks`). Counted entered only where the closer stood, a fence left
+open at the document's end lost its opening and its code joined the paragraph. A paragraph whose first
+line only reads like an opener (`:::note` with nothing closing it) is text. `open-fence-kept.test.ts`.
