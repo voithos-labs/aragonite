@@ -1,10 +1,10 @@
 # Feature: A caret put back on a block with no text
 
 A caret the editor puts back (a range collapsing, an undo, the host's `select`, the find bar
-closing) can name a block that shows no text where the caret goes: a rule, a rendered equation, a
-table of contents. Such a caret lands as that block's own focus, the way an arrow arriving there
-does, so the next key acts on it. Each row reads the key after the landing, in source and live mode.
-A block drawn in place of its text (a rendered equation, a table of contents) isn't covered yet.
+closing) can name a block with no text: a rule, a diagram. Such a caret lands as that block's own
+focus, the way an arrow arriving there does, so the next key acts on it. Each row reads the key
+after the landing, in source and live mode. A block drawn in place of its text (a rendered
+equation, a table of contents) isn't covered yet.
 
 ## Happy paths
 

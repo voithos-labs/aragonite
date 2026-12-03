@@ -375,12 +375,14 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 					}
 				)
 			);
-			// A block drawn in place of its text opens its source after a tick, so it isn't asked.
-			const root = deps.getEditorRoot();
-			if (route === 'collapsed' && placed && !(root && drawnWithoutText(root, [...mountPath]))) {
-				assertInvariant('restored-caret-focus', () =>
-					checkRestoredCaretFocus(deps.getBlockBoxByPath([...mountPath]))
-				);
+			if (route === 'collapsed' && placed) {
+				assertInvariant('restored-caret-focus', () => {
+					// A block drawn in place of its text isn't asked: one opens its source a tick later,
+					// and block math's restore is a known gap.
+					const root = deps.getEditorRoot();
+					if (root && drawnWithoutText(root, [...mountPath])) return null;
+					return checkRestoredCaretFocus(deps.getBlockBoxByPath([...mountPath]));
+				});
 			}
 			await bringIntoView(mountPath, reveal);
 			return mounted && placed ? 'applied' : 'unplaced';

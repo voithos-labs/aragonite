@@ -12,7 +12,6 @@ export function checkRestoredCaretFocus(box: HTMLElement | null): InvariantViola
 	if (!doc || box.contains(doc.activeElement)) return null;
 	return {
 		code: 'restored-caret-without-focus',
-		message:
-			'a caret put back left focus outside its block, so no key reaches it: a block with no text takes the caret through its own `parkCaret`'
+		message: 'a caret put back left focus outside its block, so no key reaches it'
 	};
 }
