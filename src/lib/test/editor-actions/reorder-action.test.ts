@@ -174,3 +174,31 @@ describe('reorder action: plugin (opaque) container', () => {
 		expect(serialize(harness.doc)).toBe(before);
 	});
 });
+
+// A loose list is one list to a move though each run is a list of its own in the tree.
+describe('reorder action: a loose list', () => {
+	it('an item trades places across a blank line, the runs renumbered, one undo entry', async () => {
+		const h = makeReorderHarness('1. a\n\n2. b\n\n3. c\n');
+
+		expect(await h.reorder.nudgeReorderUnit([1, 0, 0], 1)).toBe(true);
+
+		expect(serialize(h.doc)).toBe('1. a\n\n2. c\n\n3. b\n');
+		expectParseConverged(h.doc);
+		expect(h.deps.undoManager.getStacks().undo).toHaveLength(1);
+		await h.undo();
+		expect(serialize(h.doc)).toBe('1. a\n\n2. b\n\n3. c\n');
+	});
+
+	it('a tight pair keeps its spacing when its last item trades with the loose run below', async () => {
+		const h = makeReorderHarness('- a\n- b\n\n- c\n');
+		await h.reorder.nudgeReorderUnit([0, 1, 0], 1);
+		expect(serialize(h.doc)).toBe('- a\n- c\n\n- b\n');
+	});
+
+	it("the whole list's last item takes every run past the block below", async () => {
+		const h = makeReorderHarness('1. a\n\n2. b\n\npara\n');
+		await h.reorder.nudgeReorderUnit([1, 0, 0], 1);
+		expect(serialize(h.doc)).toBe('para\n\n1. a\n\n2. b\n');
+		expectParseConverged(h.doc);
+	});
+});

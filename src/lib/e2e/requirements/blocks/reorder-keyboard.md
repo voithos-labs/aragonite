@@ -39,6 +39,12 @@ whether or not the drag handles are turned on.
 - Alt+ArrowDown in a quote's last child moves the whole quote.
 - Alt+ArrowDown on a lone list item moves its list; on a list's last item, the whole list.
 - Alt+ArrowDown on a nested list's only item moves the item that holds the nested list.
+- A loose list (a blank line between items) is one list to the move, though each run is a list
+  of its own in the tree: Alt+ArrowDown on an item at a run's edge trades places with the next
+  run's first item across the blank line, each run keeping its spacing and an ordered list
+  renumbered; on the whole list's last item every run moves past the block below together.
+  - Miss-analysis: every list fixture was tight, so a loose list's items, each alone in its run,
+    never met the move at all.
 - After each, the next typed character lands where the caret was in its text, and one undo after
   that character's undo restores the document.
   - Miss-analysis: every reorder row pressed the chord on a block with a sibling to trade places

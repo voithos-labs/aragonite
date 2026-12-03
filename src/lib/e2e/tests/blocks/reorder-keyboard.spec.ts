@@ -147,6 +147,27 @@ test.describe('keyboard reorder', () => {
 			path: [0, 0, 1, 0, 0],
 			chord: 'Alt+ArrowDown',
 			expected: '- two\n- one\n  - aXbc\n'
+		},
+		{
+			name: 'a loose list item trades places across the blank line',
+			doc: '1. one\n\n2. abc\n\n3. two\n',
+			path: [1, 0, 0],
+			chord: 'Alt+ArrowDown',
+			expected: '1. one\n\n2. two\n\n3. aXbc\n'
+		},
+		{
+			name: "a tight pair's last item trades with the loose run below",
+			doc: '- one\n- abc\n\n- two\n',
+			path: [0, 1, 0],
+			chord: 'Alt+ArrowDown',
+			expected: '- one\n- two\n\n- aXbc\n'
+		},
+		{
+			name: "a loose list's last item takes every run past the block below",
+			doc: '- one\n\n- abc\n\npara\n',
+			path: [1, 0, 0],
+			chord: 'Alt+ArrowDown',
+			expected: 'para\n\n- one\n\n- aXbc\n'
 		}
 	]) {
 		test(`${name}, the caret kept in its text`, async () => {
