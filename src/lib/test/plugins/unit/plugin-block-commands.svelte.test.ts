@@ -251,6 +251,17 @@ describe("a placed command's block", () => {
 		expect(marked).toEqual(['@@ note\n@7']);
 	});
 
+	// Miss-analysis: the move's default and a type's own Alt+ArrowUp were only pressed apart, so a
+	// default read ahead of the type's key would have moved the block instead.
+	it("runs a leaf type's own Alt+ArrowUp at a caret in place of the block move", async () => {
+		const { plugin, marked } = makeMemos((mark) => ({ chords: { 'Alt+ArrowUp': mark } }));
+		const editor = mountEditor({ source: 'intro\n\n@@ note\n', plugins: [plugin] });
+		await editor.settle();
+		await pressKeyAt(editor, [1], 4, { key: 'ArrowUp', altKey: true });
+		await editor.settle();
+		expect([editor.source(), marked]).toEqual(['intro\n\n@@ note\n', ['@@ note\n@7']]);
+	});
+
 	// Miss-analysis: the leaf row's block draws as plain text, which names no place, so its key falls
 	// to the block nearest the caret; no key ran in a leaf the plugin draws, which hands over its own.
 	it('is the drawn leaf its key landed in, the text typed in its opened picture written first', async () => {

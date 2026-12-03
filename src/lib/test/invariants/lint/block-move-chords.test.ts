@@ -4,7 +4,7 @@
  * unless its own keymap binds the chord; no other source spells the pair.
  * Miss-analysis: each kind copied the pair into its keymap, and the title row never got one.
  */
-import { beforeEach, describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { kindKeymap, resolveBinding } from '#lib/schema/commands.js';
 import { normalizeKeybindingOverrides } from '#lib/schema/keybinding-overrides.js';
 import { noPlugins } from '#lib/schema/plugin-activation.js';
@@ -83,6 +83,16 @@ describe('the block move default yields', () => {
 		expect(at('tableCell', 'Alt+ArrowDown')).toBe('table.moveRowDown');
 		expect(at('tableCell', 'Mod+Alt+ArrowUp')).toBe('block.moveUp');
 	});
+
+	// Vertical motion isn't a Mac's caret key, so Option+Up/Down stays the move there.
+	it("on a Mac too, where only the horizontal Option keys are the caret's", () => {
+		vi.stubGlobal('navigator', { platform: 'MacIntel' });
+		for (const kind of ['paragraph', 'directiveOpenerLine']) {
+			expect(at(kind, 'Alt+ArrowUp')).toBe('block.moveUp');
+			expect(at(kind, 'Alt+ArrowDown')).toBe('block.moveDown');
+		}
+	});
+	afterEach(() => vi.unstubAllGlobals());
 
 	it("to a title row's own keys, which it only joins", () => {
 		const row = 'directiveOpenerLine';
