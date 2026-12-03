@@ -158,22 +158,24 @@ export async function reorder(ctx: SimContext, blockIndex: number, dir: -1 | 1):
 	);
 }
 
-/**
- * The edge of an opaque container refuses the move, so a block that jumped out would change the
- * source and throw. `bodyPath` is a body block, never the title row, which binds no Alt+Arrow.
- */
-export async function reorderInContainer(ctx: SimContext, bodyPath: number[]): Promise<void> {
-	const before = await ctx.editor.bridge.getSource();
+/** A key in an opaque container's body moves it whole, up a place and back; a body block that left
+ *  alone or a torn container throws. `bodyPath`'s container needs a sibling above it. */
+export async function moveContainerFromBody(ctx: SimContext, bodyPath: number[]): Promise<void> {
+	const { bridge } = ctx.editor;
+	const [index] = bodyPath;
+	const before = await bridge.getSource();
+	const kind = await bridge.getBlockKind(index);
+	const count = await bridge.getBlockCount();
 	await ctx.editor.clickBlockAtPath(bodyPath, 0);
-	await ctx.editor.pressDeclined('Alt+ArrowUp');
-	await ctx.editor.pressDeclined('Alt+ArrowDown');
-	const after = await ctx.editor.bridge.getSource();
-	if (after !== before) {
+	await actThenResync(ctx, () => ctx.page.keyboard.press('Alt+ArrowUp'));
+	const movedKind = await bridge.getBlockKind(index - 1);
+	if (movedKind !== kind || (await bridge.getBlockCount()) !== count) {
 		throw new Error(
-			`reorderInContainer: expected an opaque-boundary no-op, but the source changed:\n${before}\n→\n${after}`
+			`moveContainerFromBody: expected the whole ${kind} one place up:\n${await bridge.getSource()}`
 		);
 	}
-	ctx.tracker.resync(after);
+	await actThenResync(ctx, () => ctx.page.keyboard.press('Alt+ArrowDown'));
+	await bridge.waitForSourceEquals(before);
 }
 
 /**

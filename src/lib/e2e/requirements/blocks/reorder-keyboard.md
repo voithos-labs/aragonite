@@ -3,8 +3,12 @@
 Alt+ArrowUp / Alt+ArrowDown moves the focused reorder unit one position among
 its siblings. The unit follows from the caret's path: a top-level block at the
 document level, a list **item** (not its inner paragraph) under a list, a
-blockquote child under a blockquote. The move is one undo step, the caret
-follows the moved unit, and the node keeps its identity across the move.
+blockquote child under a blockquote. Where that unit has no sibling on that side, the
+move takes the nearest block around it that has one: a quote's last child moves the quote, a lone
+list item moves its list. A container whose children can't trade places (an admonition, a details,
+a callout) moves whole from anywhere inside it. The move is one undo step and the node keeps its
+identity across it. A unit that moved itself takes the caret to its start; one moved with what
+holds it keeps the caret where it was in its own text.
 
 The chord must not move the caret (it is not arrow navigation) and must work
 whether or not the drag handles are turned on.
@@ -27,10 +31,22 @@ whether or not the drag handles are turned on.
   next sibling; a single undo restores the source as it was before the move.
 - Alt+ArrowUp on a focused thematic break moves it above its previous sibling.
 
+## Moving what holds the block
+
+- Alt+ArrowDown in a quote's only child moves the quote below the next block; Alt+ArrowUp moves
+  it above the previous one.
+- Alt+ArrowDown in a quote's last child moves the whole quote.
+- Alt+ArrowDown on a lone list item moves its list; on a list's last item, the whole list.
+- Alt+ArrowDown on a nested list's only item moves the item that holds the nested list.
+- After each, the next typed character lands where the caret was in its text, and one undo after
+  that character's undo restores the document.
+  - Miss-analysis: every reorder row pressed the chord on a block with a sibling to trade places
+    with, so a block with none (a quote's only line) moving nothing was never seen.
+
 ## Edge cases
 
 - A single undo after a reorder restores the source exactly as it was before the move.
-- Alt+ArrowUp on the first sibling does nothing (it is clamped: no move, no error, no undo
+- Alt+ArrowUp on the first block of the document does nothing (no move, no error, no undo
   entry).
 - Alt+ArrowUp on a heading flush between a paragraph and a table, with no blank line on either
   side: the paragraph and the table close up with a blank line between them, so the table stays a
@@ -60,8 +76,9 @@ These moves run without a page, through the reorder action or the tree operation
   Alt+ArrowDown on the block above it keep the two blocks on lines of their own: the block that
   gains a follower ends its line in the document's line ending, and the block that becomes last
   gives up its ending (`test/editor-actions/reorder-unterminated-tail.test.ts`).
-- A move down from the last sibling does nothing. Every container shares one clamp, and
-  `test/editor-actions/reorder-action.test.ts` runs it on the last item of a list.
+- A move down from the last item of a list alone in the document does nothing
+  (`test/editor-actions/reorder-action.test.ts`). Which block a move takes, row by row, is
+  `test/tree-operations/nudge-unit.test.ts`.
 
 ## User interactions
 
