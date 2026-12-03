@@ -7,7 +7,7 @@ Fixture: the `tags` seed of the `/test/plugins` harness, both modes.
 
 ## Happy paths
 
-- A tag's source entered from its end (End, then ArrowLeft twice): a letter typed there keeps it
+- A tag's source entered from its end (End, then ArrowLeft): a letter typed there keeps it
   shown, the caret after the letter
 - Then a space or a full stop: the tag draws, the caret after that key
 - `#work` entered from its end: a typed `/` keeps the source shown, since a nested tag takes it,

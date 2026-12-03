@@ -29,11 +29,10 @@ async function look(editor: PluginsPage) {
 const SHOWN = (caret: number) => ({ widgets: 0, shown: 1, caret });
 const DRAWN = (caret: number) => ({ widgets: 1, shown: 0, caret });
 
-/** End, then ArrowLeft twice: the edge stop, then the tag's source with the caret at its end. */
+/** End stops at the drawn tag's edge, then ArrowLeft shows its source with the caret at its end. */
 async function enterFromItsEnd(editor: PluginsPage, end: number) {
 	await editor.focusBlock(0, 0);
 	await editor.page.keyboard.press(edgeKey('lineEnd'));
-	await editor.page.keyboard.press('ArrowLeft');
 	expect(await look(editor)).toEqual(DRAWN(end));
 	await editor.page.keyboard.press('ArrowLeft');
 	expect(await look(editor)).toEqual(SHOWN(end));
