@@ -17,8 +17,8 @@ and by 1 otherwise. The items above keep their numbers.
 - The same double-Enter, at the top level and in a quote, leaves one blank line and then the empty paragraph between the list's two halves, with nothing after it (`1. one / 2. two / [blank] / [empty] / 3. three`, the empty paragraph reading as a blank line itself), and typing `lead` there gives `lead` with a blank line on each side. A second blank line would reload as a second empty paragraph (miss-analysis: these rows matched lines one at a time, so an extra blank line between them never failed one)
 - Enter at the end of the last item in a loose list (blank line between siblings) appends a new item continuing the sequence (e.g., `1. a / 2. b / [blank] / 3. c` + Enter at end of c → a new `4.` item). The blank line is spacing and does not end the numbering.
 - A loose list is one list node per blank-separated run, and GFM reads the runs as one list, so the
-  count runs on through every later run: Enter at the end of `a` in `1. a / [blank] / 2. b / [blank]
-/ 3. c` gives `1. a / 2. / [blank] / 3. b / [blank] / 4. c`; at the end of `b` it gives
+  count runs on through every later run: Enter at the end of `a` in
+  `1. a / [blank] / 2. b / [blank] / 3. c` gives `1. a / 2. / [blank] / 3. b / [blank] / 4. c`; at the end of `b` it gives
   `… 2. b / 3. / [blank] / 4. c`. The same holds in a quote
 - A loose list of `1.`s stays all `1.`s: its first two numbers, read across the runs, match
 - Enter on an empty item that is a run of its own exits the list, and the next run takes the
