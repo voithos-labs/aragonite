@@ -33,6 +33,7 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 | G1.268 | An after-removal command's `when` is asked before the removal                | N     |
 | G1.290 | Outside bytes read back in place keep every block's id, at every depth       | N     |
 | G1.291 | A range into a fence keeps its opening whether a line closes the fence       | N     |
+| G1.292 | A lone quote marker pasted in a quote writes the typed marker's bytes        | N     |
 
 ### The entries
 
@@ -172,3 +173,9 @@ opening line whether or not a line closes the fence; with none, the body runs to
 (`range-edit/removal.ts :: enteredBlocks`). Counted entered only where the closer stood, a fence left
 open at the document's end lost its opening and its code joined the paragraph. A paragraph whose first
 line only reads like an opener (`:::note` with nothing closing it) is text. `open-fence-kept.test.ts`.
+
+**G1.292 · A pasted quote marker is never taken in empty.** One line of quote markers alone (`>`,
+`> >`) pasted in a quote goes in as text, the bytes typing it writes (`range-edit/paste.ts ::
+perLineMarkersAlone`). Taken in by the quote around it, as a quote holding text is, it left no byte. A
+list's bare item marker still joins the caret's item, and a clipboard with a line ending reads as
+blocks. `paste-marker-alone.test.ts`, `clipboard/quote-marker-paste.spec.ts`.

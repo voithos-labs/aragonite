@@ -883,7 +883,8 @@ function landed(
 	const tops = topsOf(pasted);
 	const first = tops[0];
 	const last = tops.at(-1);
-	if (lineAfter || !first || (tops.length === 1 && isText(first))) return asText(clip);
+	const markers = !endingOff && perLineMarkersAlone(pasted);
+	if (lineAfter || markers || !first || (tops.length === 1 && isText(first))) return asText(clip);
 	const lastJoins = factsOf(pasted, last!).joins !== 'never';
 	// A last line with no text (a closing line, a code block, a table's, at any depth) takes none, so
 	// the text after the cut goes on a line of its own under it.
@@ -1133,6 +1134,19 @@ function openingBlock(pasted: Doc, first: LaidBlock, levels: number): LaidBlock 
 			return child;
 	}
 	return undefined;
+}
+
+/** Whether `pasted` is one line of markers that stand on every line (a quote's `>`) holding nothing:
+ *  taken in it would leave no byte, so it goes in as text, as the typed markers do. */
+function perLineMarkersAlone(pasted: Doc): boolean {
+	if (pasted.source.includes('\n')) return false;
+	for (const b of pasted.layout.within(0, pasted.source.length)) {
+		const bare = b.container
+			? factsOf(pasted, b).lines === 'every-line'
+			: isBlankText(nodeAt(pasted, b.path).raw);
+		if (!bare) return false;
+	}
+	return true;
 }
 
 /** One line pasted after text on the caret's line reads as that line reads. */
