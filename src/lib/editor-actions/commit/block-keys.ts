@@ -9,6 +9,7 @@
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
 import type { Block, KeyWatch } from '../../schema/doc-view';
 import type { TopLevelChange } from '../../tree-operations/top-level-starts';
+import { slotsPastRuns } from '../../tree-operations/top-level-slots';
 import { checkKeptKeys } from '../../invariants/kept-keys';
 import { perfEnabled, recordKeyAsked, recordKeyWriteHeard } from '../../perf/instruments';
 import type { WriteFollower } from './kept-starts';
@@ -120,25 +121,12 @@ export function watchKeys(
 	/** Moves the slots past each write's runs, '' where a block is new, and names the slots to
 	 *  ask and the first index any run reached. */
 	function replaced(done: readonly (readonly TopLevelChange[])[]) {
-		let asks: number[] = [];
-		let from = slots.length;
-		for (const runs of done) {
-			asks = shiftedPast(asks, runs);
-			if (runs.length) from = Math.min(from, runs[0].at);
-			let delta = 0;
-			for (const run of runs) {
-				const at = run.at + delta;
-				if (run.removed !== run.inserted) {
-					const made = new Array<string>(run.inserted).fill('');
-					// Joined, never spliced in: a run can put in a document's worth of blocks.
-					slots = slots.slice(0, at).concat(made, slots.slice(at + run.removed));
-					shared = false;
-				}
-				for (let i = at; i < at + run.inserted; i++) asks.push(i);
-				delta += run.inserted - run.removed;
-			}
+		const moved = slotsPastRuns(slots, done, '');
+		if (moved.slots !== slots) {
+			slots = moved.slots;
+			shared = false;
 		}
-		return { asks: [...new Set(asks)].sort((a, b) => a - b), from };
+		return moved;
 	}
 
 	follow();
@@ -179,23 +167,4 @@ function sameFrom(a: readonly string[], b: readonly string[], from: number): boo
 		if ((a[i] ?? '') !== (b[i] ?? '')) return false;
 	}
 	return true;
-}
-
-/** The indices `at` still standing past one write's runs, moved by what each run put in. */
-function shiftedPast(at: readonly number[], runs: readonly TopLevelChange[]): number[] {
-	const out: number[] = [];
-	for (const i of at) {
-		let delta = 0;
-		let gone = false;
-		for (const run of runs) {
-			if (i < run.at) break;
-			if (i < run.at + run.removed) {
-				gone = true;
-				break;
-			}
-			delta += run.inserted - run.removed;
-		}
-		if (!gone) out.push(i + delta);
-	}
-	return out;
 }
