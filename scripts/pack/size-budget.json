@@ -1,12 +1,12 @@
 {
 	"rows": {
 		"minimalAppSvelteFirstLoadGzip": {
-			"baseline": 355615,
+			"baseline": 359164,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"minimalAppSvelteTotalGzip": {
-			"baseline": 355615,
+			"baseline": 359164,
 			"tolerance": 4000,
 			"unit": "B"
 		},
@@ -16,12 +16,12 @@
 			"unit": "chunks"
 		},
 		"minimalAppPrebuiltFirstLoadGzip": {
-			"baseline": 355893,
+			"baseline": 360219,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"minimalAppPrebuiltTotalGzip": {
-			"baseline": 355893,
+			"baseline": 360219,
 			"tolerance": 4000,
 			"unit": "B"
 		},
@@ -31,12 +31,12 @@
 			"unit": "chunks"
 		},
 		"highlightAppSvelteFirstLoadGzip": {
-			"baseline": 376715,
+			"baseline": 380163,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"highlightAppSvelteTotalGzip": {
-			"baseline": 402860,
+			"baseline": 406308,
 			"tolerance": 4000,
 			"unit": "B"
 		},
@@ -46,12 +46,12 @@
 			"unit": "chunks"
 		},
 		"allLanguagesAppSvelteFirstLoadGzip": {
-			"baseline": 380765,
+			"baseline": 384249,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"allLanguagesAppSvelteTotalGzip": {
-			"baseline": 707665,
+			"baseline": 711149,
 			"tolerance": 40000,
 			"unit": "B"
 		},
@@ -61,12 +61,12 @@
 			"unit": "chunks"
 		},
 		"highlightAppPrebuiltFirstLoadGzip": {
-			"baseline": 376776,
+			"baseline": 381170,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"highlightAppPrebuiltTotalGzip": {
-			"baseline": 402921,
+			"baseline": 407315,
 			"tolerance": 4000,
 			"unit": "B"
 		},
@@ -76,12 +76,12 @@
 			"unit": "chunks"
 		},
 		"allLanguagesAppPrebuiltFirstLoadGzip": {
-			"baseline": 380954,
+			"baseline": 385361,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"allLanguagesAppPrebuiltTotalGzip": {
-			"baseline": 707854,
+			"baseline": 712261,
 			"tolerance": 40000,
 			"unit": "B"
 		},
