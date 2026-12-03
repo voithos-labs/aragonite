@@ -6,6 +6,8 @@ import type { Document } from '../core/nodes';
 import type { ArrivalReading } from '../core/inline/transparency';
 import type { CaretLanding } from './caret-landing';
 import type { FocusActions } from '../action-contracts';
+import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
+import { checkEndCrossesFromEdge } from '../invariants/end-crosses-from-edge';
 import {
 	readNativeCaretInBlock,
 	readDomPoint,
@@ -166,6 +168,10 @@ export function extendRangeByArrow(
 		const direction = key === 'ArrowRight' ? 'forward' : 'backward';
 		const target = await sidewaysStop(ctx, from, unit, direction);
 		if (!target) return;
+		if (devChecksOn) {
+			const edge = (await arrivalAt(ctx, from.path, direction)).offset;
+			assertInvariant('end-crosses-from-edge', () => checkEndCrossesFromEdge(from, target, edge));
+		}
 		moveFocusTo(ctx, target);
 	});
 }
