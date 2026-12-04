@@ -137,9 +137,10 @@ export function createCommitFrame(
 			? captureChange(deps.doc, write.reach?.() ?? null)
 			: null;
 		const whole = capture && devChecksOn ? captureChange(deps.doc, null) : null;
-		// Up to the size the other whole-document checks read, so a long note's keystrokes stay quick.
+		// Not for a keystroke written in place, which keeps its block whole, and up to the size the
+		// other whole-document checks read.
 		const bytesBefore =
-			devChecksOn && !perfEnabled() && deps.doc.children.length <= 2000
+			devChecksOn && !perfEnabled() && write.history !== 'burst' && deps.doc.children.length <= 2000
 				? serialize(deps.doc)
 				: null;
 		const announced = (): FrameOutcome => {
