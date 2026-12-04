@@ -38,6 +38,8 @@ import { withOwnEnding } from '../editable/surface-write';
 import { hidingScreenOf } from '../../../browser/painted';
 import { resolveMarkedInsertion } from './pending-mark-insert';
 import { recordMarkerRunRead } from '../../../perf/instruments';
+import { trimTrailingLineEnding } from '../../../core/lines';
+import { isBetweenRuns, type BlockAutoPairs } from './auto-pair-record';
 
 /** One block's hidden marker runs on one screen, read once for every edge question a key press
  *  asks. `reading` must be the one `inlines` was read with, or a reference link reads as brackets. */
@@ -201,6 +203,8 @@ export interface TypedPlacementDeps {
 	caretMemory: Pick<CaretMemory, 'side' | 'noteOutside'>;
 	/** The block's held space (`caret/held-space.ts`), read lazily: the block makes it later. */
 	heldSpace: () => HeldSpaceView;
+	/** The block's view of the empty pair the auto-pair wrote, whose middle holds what is typed. */
+	ownPairs: Pick<BlockAutoPairs, 'ownPair'>;
 }
 
 /** Where text typed into a block lands while its screen hides markers, and how a pending mark wraps
@@ -223,9 +227,16 @@ export function createTypedPlacement(deps: TypedPlacementDeps): TypedPlacement {
 		const raw = withOwnEnding(node, text);
 		return resolvedInlineContent(raw === node.raw ? node : { ...node, raw }, deps.reading);
 	};
+	// Text typed between the twins of the auto-pair's own empty pair stays there, however it arrives,
+	// even where a later run makes a twin a hidden marker.
+	const inOwnPair = (text: string, at: number): boolean => {
+		const pair = deps.ownPairs.ownPair(text);
+		return pair !== null && isBetweenRuns(pair, at);
+	};
 	return {
 		insertion: {
 			place: (before, edit, at, side, caret) => {
+				if (inOwnPair(before, at)) return null;
 				const screen = hidingScreenOf(deps.getEl());
 				if (!screen) return null;
 				const edges = hiddenEdges(inlinesOf(before), before, screen, deps.reading);
@@ -235,7 +246,9 @@ export function createTypedPlacement(deps: TypedPlacementDeps): TypedPlacement {
 				const screen = hidingScreenOf(deps.getEl());
 				if (!screen) return null;
 				const inlines = inlinesOf(before);
-				const seat = hiddenEdges(inlines, before, screen, deps.reading).typingOffset(at, side);
+				const seat = inOwnPair(before, at)
+					? at
+					: hiddenEdges(inlines, before, screen, deps.reading).typingOffset(at, side);
 				const typed = insertedText(before, edit, at);
 				const marked = resolveMarkedInsertion(before, seat, typed, marks, inlines, deps.reading);
 				return marked && { text: marked.raw, caretAfter: marked.caret };
@@ -248,6 +261,7 @@ export function createTypedPlacement(deps: TypedPlacementDeps): TypedPlacement {
 			// The closer a held space was written past is still the caret's to type over.
 			const inside = deps.heldSpace().at() === caret ? deps.heldSpace().inside() : null;
 			if (inside !== null && node.raw[inside] === typed) return inside;
+			if (inOwnPair(trimTrailingLineEnding(node.raw), caret)) return caret;
 			const inlines = resolvedInlineContent(node, deps.reading);
 			const edges = hiddenEdges(inlines, node.raw, screen, deps.reading);
 			return (

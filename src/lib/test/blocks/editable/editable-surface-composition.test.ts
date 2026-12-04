@@ -331,7 +331,8 @@ describe('composed text placement', () => {
 			getNode: () => node,
 			reading: fixtureReading(),
 			caretMemory,
-			heldSpace: () => caretMemory.heldSpace.forBlock({})
+			heldSpace: () => caretMemory.heldSpace.forBlock({}),
+			ownPairs: { ownPair: () => null }
 		});
 		const surface = makeSurface({
 			compositionSeat: seat,
