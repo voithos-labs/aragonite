@@ -59,7 +59,8 @@ const QUOTED: [name: string, marked: string, clip: string][] = [
 	['a quote marker and its space at a quote text start', '> ‸hello\n', '> '],
 	['two quote markers at a quote text start', '> ‸hello\n', '> >'],
 	['a quote marker in a quote inside an item', '- > ‸hello\n', '>'],
-	['a quote marker in a nested quote', '> > ‸hello\n', '>']
+	['a quote marker in a nested quote', '> > ‸hello\n', '>'],
+	['a quote marker at a later line start of a quote paragraph', '> a\n> ‸b\n', '>']
 ];
 
 // A blank quote line the edit adds is spelled bare (`>`) by the paste and as its own line was by the
@@ -73,17 +74,18 @@ for (const mode of ['source', 'live'] as const)
 			expect(bareBlank(await put(marked, mode, clip, false))).toBe(bareBlank(typed));
 		});
 
-// A list's item marker joins the caret's item, as any pasted list's first item does, and a
-// clipboard with a line ending reads as blocks: both keep the bytes the take-in gives.
+// Kept as before: a list's marker joins the caret's item, a clipboard with an ending reads as
+// blocks, and with no quote around the caret nothing takes the marker in.
 const KEPT: [name: string, marked: string, clip: string, left: string][] = [
 	['a bullet marker at an item text start', '- ‸hello\n', '- ', '- hello\n'],
 	['a bullet marker in an empty item', '- a\n- ‸\n', '- ', '- a\n- \n'],
 	['a quote marker with its line ending', '> ‸hello\n', '>\n', '>\n> hello\n'],
-	['a quote with text', '> ‸hello\n', '> quoted', '> quotedhello\n']
+	['a quote with text', '> ‸hello\n', '> quoted', '> quotedhello\n'],
+	['a quote marker at a heading text start', '# ‸hello\n', '>', '>\n# hello\n']
 ];
 
 for (const mode of ['source', 'live'] as const)
 	for (const [name, marked, clip, left] of KEPT)
-		it(`${mode}: ${name} is taken in`, async () => {
+		it(`${mode}: ${name} keeps its bytes`, async () => {
 			expect(await put(marked, mode, clip, false)).toBe(left);
 		});
