@@ -21,6 +21,7 @@ import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { freshOrFixedSeed } from '#lib/test/invariants/arbitraries/property-seed.js';
 import {
 	arbDraw,
+	caretAt,
 	keptLines,
 	KNOWN,
 	over,
@@ -84,6 +85,10 @@ const EXAMPLES: Draw[] = (['source', 'live'] as const).flatMap((mode) => [
 	over('zz\n\n# head', 'editor', { key: 'Backspace' }, mode),
 	over('above\npq', 'browser', { letter: ' ', route: 'hardware key' }, mode),
 	over('zz\n\n$$\nx\npq', 'browser', { letter: ' ', route: 'soft key' }, mode),
+	// A list's own edit at its last item, which must leave no line of spaces.
+	caretAt('1. a\n2. b', 'start', { enter: 'Enter' }, mode),
+	caretAt('- one\n- two', 'start', { enter: 'Enter' }, mode),
+	caretAt('- one\n  - two', 'start', { key: 'Backspace' }, mode),
 	// A code block's whole text, which takes the block from under the line it touches.
 	{
 		source: 'a\n```\nx\n```',

@@ -369,7 +369,7 @@ export const over = (
 	mode: Draw['mode']
 ): Draw => ({ source, mode, where: { ...lastLine, holder }, gesture });
 
-const caretAt = (source: string, at: At, gesture: Gesture, mode: Draw['mode']): Draw => ({
+export const caretAt = (source: string, at: At, gesture: Gesture, mode: Draw['mode']): Draw => ({
 	source,
 	mode,
 	where: { from: { back: 0, at, inside: 0 }, to: null, holder: 'browser' },
@@ -383,7 +383,6 @@ const lastLineIn = (source: string) => source.slice(source.lastIndexOf('\n') + 1
 const removes = (gesture: Gesture) =>
 	'key' in gesture || 'soft' in gesture || 'word' in gesture || 'cut' in gesture;
 const QUOTE_LINE = /^[ \t]*>/m;
-const LIST_LINE = /^[ \t>]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/m;
 const CLOSING_FENCE = /^[ \t>]*(?:`{3,}|~{3,}|\${2}|:{3,})[ \t]*$/;
 
 /** A class of draws that depart from the twin today: what is wrong, the draws it holds (wider is
@@ -440,14 +439,6 @@ export const KNOWN: Known[] = [
 			/^[ \t]+\S/.test(lastLineIn(draw.source)) &&
 			(/\n[ \t]*\n[^\n]*$/.test(draw.source) || /^(?: {4}|\t)/.test(draw.source)),
 		repro: over('1. one\n\n   pq', 'editor', { key: 'Delete' }, 'source')
-	},
-	{
-		defect:
-			'a list’s own edit (Enter in an item, a join at an item’s start) leaves a line of ' +
-			'spaces, or respells an indent, where the twin leaves none',
-		holds: ({ where, gesture, source }) =>
-			('enter' in gesture || (!where.to && removes(gesture))) && LIST_LINE.test(source),
-		repro: caretAt('1. a\n2. b', 'start', { enter: 'Enter' }, 'source')
 	},
 	{
 		defect:

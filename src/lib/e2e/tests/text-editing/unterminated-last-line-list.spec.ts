@@ -51,3 +51,34 @@ test.describe('text editing, a bullet typed into an unterminated last line', () 
 		}
 	}
 });
+
+// An item edit at an unterminated last item leaves the bytes its twin with a final line break
+// leaves, less that break: never a line of spaces under the edited item.
+test.describe('text editing, a list edit at an unterminated last item', () => {
+	let editor: EditorPage;
+
+	test.beforeEach(async ({ page }) => {
+		editor = new EditorPage(page);
+		await editor.goto();
+	});
+
+	test('Enter at the start of the last item opens an empty item above it', async ({ page }) => {
+		await editor.loadContent('1. a\n2. b');
+		await editor.focusBlockAtPath([0, 1, 0], 0);
+		await page.keyboard.press('Enter');
+		await editor.bridge.waitForSourceEquals('1. a\n2. \n3. b');
+
+		await page.keyboard.type('x');
+		await editor.bridge.waitForSourceEquals('1. a\n2. \n3. xb');
+	});
+
+	test('Tab, then Shift+Tab, on the last item gives back the bytes it had', async ({ page }) => {
+		await editor.loadContent('- one\n- two');
+		await editor.focusBlockAtPath([0, 1, 0], 0);
+		await page.keyboard.press('Tab');
+		await editor.bridge.waitForSourceEquals('- one\n  - two');
+		await page.keyboard.press('Shift+Tab');
+		await editor.bridge.waitForSourceEquals('- one\n- two');
+		expect(await editor.parseConverged()).toBe(true);
+	});
+});
