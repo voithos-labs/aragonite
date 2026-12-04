@@ -12,6 +12,9 @@ import { normalizeLineEndings, trimTrailingLineEnding } from '../core/lines';
 /** The clipboard type the editor's own entry travels as; other apps read the text alone. */
 export const OWN_CLIPBOARD_TYPE = 'application/x-aragonite-range';
 
+const clipboardHtml = (html: string): string =>
+	`<meta name="generator" content="aragonite">${html}`;
+
 /** What one copy writes: its text, the HTML table a rectangle of cells adds, and the editor's own
  *  entry for a copied range. */
 export interface ClipboardWrite {
@@ -145,7 +148,7 @@ export function writeClipboardEvent(e: ClipboardEvent, write: ClipboardWrite): v
  *  editor's own entry. */
 export function writeTransfer(data: DataTransfer, write: ClipboardWrite): void {
 	data.setData('text/plain', write.text);
-	if (write.html) data.setData('text/html', write.html);
+	if (write.html) data.setData('text/html', clipboardHtml(write.html));
 	if (write.own) data.setData(OWN_CLIPBOARD_TYPE, write.own);
 }
 
@@ -154,7 +157,7 @@ export function writeTransfer(data: DataTransfer, write: ClipboardWrite): void {
 export async function writeClipboardPayload(write: ClipboardWrite): Promise<boolean> {
 	if (typeof ClipboardItem !== 'function') return writeClipboardText(write);
 	const items: Record<string, Blob> = { 'text/plain': blob(write.text, 'text/plain') };
-	if (write.html) items['text/html'] = blob(write.html, 'text/html');
+	if (write.html) items['text/html'] = blob(clipboardHtml(write.html), 'text/html');
 	try {
 		await navigator.clipboard.write([new ClipboardItem(items)]);
 	} catch {
@@ -180,7 +183,7 @@ export async function writeClipboardPicture(picture: {
 	// Built in the click, its parts still encoding: Safari takes a write only while the click lasts.
 	const item = new ClipboardItem({
 		'image/png': picture.png,
-		'text/html': picture.html.then((html) => blob(html, 'text/html'))
+		'text/html': picture.html.then((html) => blob(clipboardHtml(html), 'text/html'))
 	});
 	try {
 		await navigator.clipboard.write([item]);
