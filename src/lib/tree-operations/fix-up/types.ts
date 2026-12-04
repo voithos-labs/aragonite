@@ -122,4 +122,6 @@ export interface Host {
 	listsContinue(upper: CstNode, lower: CstNode): boolean;
 	/** The child holding a container's last line, or -1 when its own bytes do. */
 	childWithLastLine(node: CstNode): number;
+	/** Whether a container's bytes end on a line of its own that holds no text (a quote's `>`). */
+	endsOnOwnBlankLine(node: CstNode): boolean;
 }

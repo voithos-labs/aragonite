@@ -12,7 +12,9 @@ export function endLastLine(
 	host: Host
 ): CstNode | undefined {
 	if (!node || ownTrailingLineEnding(node.raw) !== '') return node;
-	return rewriteLastLine(node, (text) => text + ending, host);
+	// A container's bytes can lag its children, whose last line may end already.
+	const end = (text: string) => (ownTrailingLineEnding(text) === '' ? text + ending : text);
+	return rewriteLastLine(node, end, host);
 }
 
 /** `node` with its last line's ending given up. */
@@ -24,12 +26,14 @@ function rewriteLastLine(node: CstNode, rewrite: (text: string) => string, host:
 	const path: { container: CstNode; inner: number; own: boolean }[] = [];
 	let leaf: CstNode | undefined = node;
 	while (leaf?.children) {
-		// A quote's closing blank line is its own while it holds one, or while the quote is unended.
+		// A quote's closing blank line is its own while it holds one, or while the quote ends on it
+		// unended; bytes not yet rebuilt can end on a line a moved child left behind.
 		const last: CstNode | undefined = leaf.children[leaf.children.length - 1];
 		const own: boolean =
 			host.kindTraits(leaf.kind).stripContainer &&
 			last !== undefined &&
-			(!!leaf.innerSuffix || last.raw.endsWith('\n') !== leaf.raw.endsWith('\n'));
+			(!!leaf.innerSuffix ||
+				(last.raw.endsWith('\n') !== leaf.raw.endsWith('\n') && host.endsOnOwnBlankLine(leaf)));
 		const inner: number = own ? -1 : host.childWithLastLine(leaf);
 		path.push({ container: leaf, inner, own });
 		leaf = inner >= 0 ? leaf.children[inner] : undefined;

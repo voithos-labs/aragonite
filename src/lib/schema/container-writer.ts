@@ -5,10 +5,12 @@
  */
 
 import type { CstNode } from '../core/nodes';
+import type { NodeView } from '../core/node-views';
 import { devChecksOn, devWarn } from '@voithos-labs/aragonite/dev-checks';
 import { firstDisplayLine } from '../core/lines';
 import {
 	codecFromShape,
+	INNER_LINE,
 	WRITES_LINES,
 	type IndentedLines,
 	type LineShape
@@ -40,6 +42,18 @@ function writeShapedRaw<D extends object>(
 	if (WRITES_LINES in shape) return shape[WRITES_LINES](node, grammar, changed) || undefined;
 	if (shape.shape === 'indented') return writeIndented(node, shape, grammar, changed);
 	return rebuildStripRaw(node, codecFromShape(shape), { grammar, changed });
+}
+
+/** Whether `node`'s bytes end on a line of its own that reads no body text under its line shape:
+ *  an unended quote's `>`, an item's line of its indent. */
+export function endsOnOwnBlankLine(node: NodeView): boolean {
+	const shape = tryGetBlockKindDescriptor(node.kind)?.lines;
+	const at = node.raw.lastIndexOf('\n');
+	if (at < 0 || (shape?.shape !== 'marked' && shape?.shape !== 'indented')) return false;
+	const match = shape.shape === 'indented' && shape.open.exec(firstDisplayLine(node.raw).text);
+	if (match === null) return false;
+	const codec = match ? codecFromShape(shape, shape.data(match)) : codecFromShape(shape);
+	return codec.read(node.raw.slice(at + 1), INNER_LINE)?.text === '';
 }
 
 /** The data a container is written under: its metadata, over what its old first line reads. */

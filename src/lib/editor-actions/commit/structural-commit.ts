@@ -31,7 +31,15 @@ import {
 	type ContainerReclassification
 } from '../../tree-operations/chain-rebuild';
 import { attachedChainPrefix } from '../../tree-operations/node-primitives';
-import { foldLandingFor, publishAncestryFolds, type FoldLanding } from '../ancestry-folds';
+import {
+	foldLandingFor,
+	leafByteIn,
+	publishAncestryFolds,
+	relandAt,
+	type FoldLanding
+} from '../ancestry-folds';
+import { CURSOR_END } from '../../block-component';
+import type { CaretPosition } from '../../selection/primitives';
 import type { EditorActionsDeps, UndoController } from '../deps';
 import type {
 	CommitAnnouncement,
@@ -395,8 +403,9 @@ export function createStructuralCommit(
 		// collapse recreates every block in its range, so a swallowed scope has no ref to focus.
 		const folds: AncestrySeamFold[] = [];
 		let foldLanding: FoldLanding | null = null;
-		// A fold that left its container standing: its landing serves only where the caller's is gone.
-		let spillLanding: FoldLanding | null = null;
+		// Each fold that left its container standing: a caret in a block it moved out maps through it,
+		// and the last one's landing serves only where the caller's is gone and no byte maps it.
+		const spills: { fold: AncestrySeamFold; landing: FoldLanding }[] = [];
 		let unwindFolds: (() => void) | null = null;
 		let topLevelBefore: CstNode[] | null = null;
 		// The document scope's list before the mutation, copied only while its runs are read, and
@@ -415,6 +424,19 @@ export function createStructuralCommit(
 					p.writer.settledLists.size === 0 &&
 					p.writer.owned.every(({ path }) => keepsChildren(p, path))
 			);
+		// A caret in a block a fold moved out of its container goes where its byte went; a content
+		// edge maps by its leaf's first byte and stays the edge it asked for.
+		function throughSpill(point: CaretPosition): CaretPosition | null {
+			if (nodeAt(deps.doc, point.path)) return point;
+			const spill = spills.find(({ landing }) => landing.path.every((i, k) => point.path[k] === i));
+			if (!spill) return null;
+			const { path } = spill.landing;
+			const edge = point.offset < 0 || point.offset === CURSOR_END;
+			const leaf = point.path.slice(path.length);
+			const byte = leafByteIn(spill.fold.before[path.at(-1)!], leaf, edge ? 0 : point.offset);
+			const { caret } = relandAt(deps, path, byte);
+			return { ...point, path: caret.path, offset: edge ? point.offset : caret.offset };
+		}
 		return __commit({
 			entry: args.entry,
 			snapshot,
@@ -523,8 +545,8 @@ export function createStructuralCommit(
 					);
 					const made = folds.slice(before);
 					const landing = foldLandingFor(made, p.target.path);
-					if (made.every((fold) => fold.keepsPaths)) spillLanding = landing ?? spillLanding;
-					else foldLanding = landing ?? foldLanding;
+					if (!made.every((fold) => fold.keepsPaths)) foldLanding = landing ?? foldLanding;
+					else if (landing) spills.push({ fold: made.at(-1)!, landing });
 				});
 				unwindFolds = publishAncestryFolds(deps, folds);
 				keepOpenTail(deps.doc, wasOpen, deps.sharing, deps.reading.grammar);
@@ -537,16 +559,13 @@ export function createStructuralCommit(
 				const at = (fold: FoldLanding) => ({ path: docPathFrom(fold.path), offset: fold.offset });
 				if (foldLanding) return at(foldLanding);
 				const asked = args.landing?.() ?? null;
-				if (!spillLanding) return asked;
+				const spill = spills.at(-1);
 				// A gap names no block of its own, so it stands as asked.
-				const points =
-					!asked || 'gapCaret' in asked
-						? []
-						: 'path' in asked
-							? [asked]
-							: [asked.anchor, asked.focus];
-				const gone = !asked || points.some((point) => !nodeAt(deps.doc, point.path));
-				return gone ? at(spillLanding) : asked;
+				if (!spill || (asked && 'gapCaret' in asked)) return asked;
+				if (asked && 'path' in asked) return throughSpill(asked) ?? at(spill.landing);
+				const standing =
+					asked && [asked.anchor, asked.focus].every((p) => nodeAt(deps.doc, p.path));
+				return standing ? asked : at(spill.landing);
 			},
 			reveal: args.reveal,
 			announce: args.announce,

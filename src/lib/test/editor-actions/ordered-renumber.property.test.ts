@@ -251,7 +251,8 @@ describe('a renumber keeps the items above it and counts on by the list’s own 
 					const doc = parse(editor.source());
 					const left = k === 0 ? [] : itemsOf(doc, listPath);
 					expect(left.map(bytesOf)).toEqual(before.slice(0, k).map(bytesOf));
-					const outerItems = itemsOf(doc, listPath.slice(0, -2));
+					// A blank line above the lifted item keeps it heading a run of its own.
+					const outerItems = runItems(doc, listPath.slice(0, -2));
 					if (ordered) {
 						const outerStep = same ? 0 : 1;
 						expect(outerItems.map(numberOf)).toEqual(

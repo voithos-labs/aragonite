@@ -4,7 +4,8 @@
  * edit that treats a loose list as one list asks here.
  */
 
-import type { NodeView } from '../../core/node-views';
+import type { DocumentView, NodeView } from '../../core/node-views';
+import { nodeAt } from '../node-primitives';
 import { isBlankParagraph } from '../../core/parser';
 import { metadataOf } from '../../core/nodes';
 
@@ -47,9 +48,39 @@ export function previousRun(siblings: readonly NodeView[], index: number): numbe
 	return readsAsOneList(siblings, j, index) ? j : -1;
 }
 
+/** The index of the first run of `siblings[index]`'s list, `index` itself where none stands above. */
+export function firstRun(siblings: readonly NodeView[], index: number): number {
+	let first = index;
+	for (let j = previousRun(siblings, index); j >= 0; j = previousRun(siblings, j)) first = j;
+	return first;
+}
+
 /** The index of the last run of `siblings[index]`'s list, `index` itself where none follows. */
 export function lastRun(siblings: readonly NodeView[], index: number): number {
 	let last = index;
 	for (let j = nextRun(siblings, index); j >= 0; j = nextRun(siblings, j)) last = j;
 	return last;
+}
+
+/** An item of the list at `listPath`. */
+export interface ItemAt {
+	listPath: number[];
+	index: number;
+}
+
+/** The facing item of the next run of the list at `listPath` towards `dir`: the first item of the
+ *  run below, or the last of the run above; null where none stands there. */
+export function facingRun(
+	doc: DocumentView,
+	listPath: readonly number[],
+	dir: -1 | 1
+): ItemAt | null {
+	if (listPath.length === 0 || nodeAt(doc, listPath)?.kind !== 'list') return null;
+	const outer = listPath.slice(0, -1);
+	const siblings = nodeAt(doc, outer)?.children ?? [];
+	const at = listPath[listPath.length - 1];
+	const run = dir > 0 ? nextRun(siblings, at) : previousRun(siblings, at);
+	if (run < 0) return null;
+	const items = siblings[run].children?.length ?? 0;
+	return { listPath: [...outer, run], index: dir > 0 ? 0 : items - 1 };
 }

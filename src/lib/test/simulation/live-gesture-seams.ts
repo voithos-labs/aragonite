@@ -422,7 +422,8 @@ async function pressEdgeKey(
 		getNode: node,
 		reading: fixtureReading(),
 		caretMemory: { side: () => gesture.affinity, noteOutside: () => {} },
-		heldSpace: () => ({ at: () => null, inside: () => null, passCloser: () => false })
+		heldSpace: () => ({ at: () => null, inside: () => null, passCloser: () => false }),
+		ownPairs: { ownPair: () => null }
 	});
 	// The block anchors a key's write at the caret it recorded when the key arrived.
 	const writeText = createSurfaceWrite({

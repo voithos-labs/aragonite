@@ -97,8 +97,6 @@ describe('fixtures derived from a sample', () => {
 		}
 	);
 
-	// A copy out of a head-lined container one level down drops the outer marker from its body
-	// lines, the built-in alert's too, so that one row is left out here.
 	it('passes every container check over each shape a maker writes', async () => {
 		const report = await reportOf(check(plugin));
 		const container = [
@@ -111,9 +109,7 @@ describe('fixtures derived from a sample', () => {
 		const failing = report.rows.filter(
 			(row) => container.includes(row.check) && row.status !== 'passed'
 		);
-		expect(failing.map((row) => `${row.subject} ${row.check}`)).toEqual([
-			'shapes/alert containerCopy'
-		]);
+		expect(failing.map((row) => `${row.subject} ${row.check}`)).toEqual([]);
 		expect(report.rows.filter((row) => row.check === 'containerDeclared')).toHaveLength(3);
 	});
 });

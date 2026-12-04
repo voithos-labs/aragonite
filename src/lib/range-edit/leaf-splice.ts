@@ -11,7 +11,7 @@ import { sharedPrefixLength, sharedSuffixLength } from '../core/written-span';
 import type { Joined, LeafWrite } from './host';
 import type { LaidBlock } from './layout';
 import { openedApart } from './apart';
-import { isCell, lineOf, nodeAt, parentOf, titleOwner, type Doc } from './document';
+import { isCell, lineOf, nodeAt, parentOf, titleOwner, type RangeDoc } from './document';
 import { lineEnd, lineRest } from './lines';
 import { continuation } from './markers';
 
@@ -37,7 +37,7 @@ export interface LeafEdit {
 
 /** Where offset `at` of a text block's bytes sits in the source; past its last line ending is the
  *  block's end, before any marker on the line after it. */
-export function byteAt(doc: Doc, leaf: LaidBlock, at: number): number {
+export function byteAt(doc: RangeDoc, leaf: LaidBlock, at: number): number {
 	const raw = nodeAt(doc, leaf.path).raw;
 	if (at > 0 && at === raw.length && raw.endsWith('\n')) return leaf.to;
 	return doc.layout.byteOf(leaf.path, at)!;
@@ -45,14 +45,14 @@ export function byteAt(doc: Doc, leaf: LaidBlock, at: number): number {
 
 /** Where the block's text starts on the line holding its offset `at`: past that line's markers
  *  and, on its first line, the block's own opening (a heading's `# `, a title row's `:::note `). */
-export function lineTextStart(doc: Doc, leaf: LaidBlock, at: number): number {
+export function lineTextStart(doc: RangeDoc, leaf: LaidBlock, at: number): number {
 	const raw = nodeAt(doc, leaf.path).raw;
 	return Math.max(byteAt(doc, leaf, raw.lastIndexOf('\n', at - 1) + 1), leaf.text!.from);
 }
 
 /** `text` over `[from, to)` of a text block's bytes, as the block's own write puts it there. */
 export function writeText(
-	doc: Doc,
+	doc: RangeDoc,
 	leaf: LaidBlock,
 	from: number,
 	to: number,
@@ -70,7 +70,7 @@ export function writeText(
 /** `write`, the block's own write over `[from, to)` of its bytes, landed in the source, the block
  *  named where the caret stays on its text. */
 export function writtenText(
-	doc: Doc,
+	doc: RangeDoc,
 	leaf: LaidBlock,
 	write: LeafWrite,
 	from: number,
@@ -88,19 +88,19 @@ export function writtenText(
 
 /** `edit`, which left `leaf`, a block of `doc`, blank: less the blank line under it where text
  *  follows in its container, and apart from the block above where its line would read into it. */
-export function blankedApart(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
+export function blankedApart(doc: RangeDoc, leaf: LaidBlock, edit: Edit): Edit {
 	return openedApart(doc, leaf, underGivenUp(doc, leaf, edit));
 }
 
 /** `edit` less the blank line under `leaf`, which the last line the edit emptied stands for. */
-export function blankUnderTaken(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
+export function blankUnderTaken(doc: RangeDoc, leaf: LaidBlock, edit: Edit): Edit {
 	const under = blankUnder(doc, leaf, edit);
 	if (!under) return edit;
 	return { ...edit, source: edit.source.slice(0, under[0]) + edit.source.slice(under[1]) };
 }
 
 /** `edit` less the blank line under `leaf`; under an opening line of its own that line moves above. */
-function underGivenUp(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
+function underGivenUp(doc: RangeDoc, leaf: LaidBlock, edit: Edit): Edit {
 	const at = blankUnder(doc, leaf, edit);
 	if (!at || !underOpenerLine(doc, leaf)) return blankUnderTaken(doc, leaf, edit);
 	const [under, below] = at;
@@ -116,7 +116,7 @@ function underGivenUp(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
 
 /** `[start, end)` in `edit`'s bytes of the blank line between `leaf` and the next block with text in
  *  its container; null where none stands there, or where the line is no separator of the leaf's. */
-function blankUnder(doc: Doc, leaf: LaidBlock, edit: Edit): [number, number] | null {
+function blankUnder(doc: RangeDoc, leaf: LaidBlock, edit: Edit): [number, number] | null {
 	const { source } = doc;
 	if (isBlankText(nodeAt(doc, leaf.path).raw) || isCell(doc, leaf) || titleOwner(doc, leaf))
 		return null;
@@ -129,7 +129,7 @@ function blankUnder(doc: Doc, leaf: LaidBlock, edit: Edit): [number, number] | n
 const lineStartOf = (source: string, at: number) => source.lastIndexOf('\n', at - 1) + 1;
 
 /** The nearest sibling of `leaf` with text, `step` away and on in that direction. */
-function textSibling(doc: Doc, leaf: LaidBlock, step: 1 | -1): LaidBlock | undefined {
+function textSibling(doc: RangeDoc, leaf: LaidBlock, step: 1 | -1): LaidBlock | undefined {
 	const parent = leaf.path.slice(0, -1);
 	let at: LaidBlock | undefined;
 	for (let i = leaf.path.at(-1)! + step; (at = doc.layout.block([...parent, i])); i += step)
@@ -139,7 +139,7 @@ function textSibling(doc: Doc, leaf: LaidBlock, step: 1 | -1): LaidBlock | undef
 
 /** Whether no text stands between `leaf` and its container's opening line of its own (a callout's
  *  `[!NOTE]`, a title row), whose body reads the blank line under it as its own. */
-function underOpenerLine(doc: Doc, leaf: LaidBlock): boolean {
+function underOpenerLine(doc: RangeDoc, leaf: LaidBlock): boolean {
 	const above = textSibling(doc, leaf, -1);
 	if (above) return titleOwner(doc, above) !== undefined;
 	const parent = parentOf(doc, leaf);
@@ -149,7 +149,7 @@ function underOpenerLine(doc: Doc, leaf: LaidBlock): boolean {
 /** `write`'s bytes and caret with the line breaks it put over `[from, to)` in the document's line
  *  ending, as the source holds them; the block's own endings stay. */
 function inDocumentEnding(
-	doc: Doc,
+	doc: RangeDoc,
 	leaf: LaidBlock,
 	write: LeafWrite,
 	from: number,
@@ -176,7 +176,7 @@ function inDocumentEnding(
 /** `write` replaced `[from, to)` of the block's bytes: what changed goes into the source, each new
  *  line behind the markers of the line it lands on. */
 export function writeLeaf(
-	doc: Doc,
+	doc: RangeDoc,
 	leaf: LaidBlock,
 	write: LeafWrite,
 	from: number,
@@ -222,7 +222,13 @@ export interface Cut {
 
 /** The block cut at `[from, to)` of its bytes as the host cuts it, the text of `joined` on its
  *  halves. */
-export function cutLeaf(doc: Doc, leaf: LaidBlock, from: number, to: number, joined: Joined): Cut {
+export function cutLeaf(
+	doc: RangeDoc,
+	leaf: LaidBlock,
+	from: number,
+	to: number,
+	joined: Joined
+): Cut {
 	const { before, after } = joined;
 	// A block with no text is cut by its bytes: it holds no run and no structure past a text.
 	if (leaf.text!.from === leaf.text!.to && from === to) {
@@ -276,7 +282,7 @@ export function cutLeaf(doc: Doc, leaf: LaidBlock, from: number, to: number, joi
 /** Text going in at `start` (up to `end`) in the document's line ending, each later line behind
  *  the markers there and `indent`; a blank one takes them without trailing spaces unless text `follows`. */
 export function spliced(
-	doc: Doc,
+	doc: RangeDoc,
 	start: number,
 	end: number,
 	keep?: (c: LaidBlock) => boolean,
