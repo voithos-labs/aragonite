@@ -3,8 +3,8 @@
 Backspace in an empty paragraph with nothing above it removes the paragraph, and the caret goes
 where Delete would put it (`docs/design/structural-edits.md` § Structural operations). The
 document's only block stays. Every row runs in live and source mode, by the key, by a soft keyboard's `beforeinput` alone
-and after Android's keyless keydown. Each checks the bytes, the caret, the next letter, and that one
-undo puts the line and the caret back.
+and after Android's keyless keydown. Each checks the bytes, the caret, the next letter, that one
+undo puts the line and the caret back, and that redo takes them again.
 
 ## Happy paths
 
@@ -24,6 +24,9 @@ undo puts the line and the caret back.
   the line into the paragraph below and removing it looked the same.
 - an empty line above a divider: the line goes and the divider is focused whole, as Delete there
   focuses it
+- an empty first line above 400 paragraphs, most windowed out: the line goes, undo brings it back,
+  redo takes it again, and the next letter lands at the first paragraph's start. Miss-analysis:
+  every row was a few lines long, and none pressed redo.
 
 ## Error cases
 

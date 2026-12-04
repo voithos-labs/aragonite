@@ -177,9 +177,33 @@ for (const mode of ['live', 'source'] as const) {
 					await editor.undo();
 					await expectSource(editor, row.source);
 					await expectCaret(editor, { path: [0], offset: 0 });
+					await editor.redo();
+					await expectSource(editor, row.after);
+					await expectCaret(editor, row.caret);
 				});
 			}
 		}
+
+		// Miss-analysis: every row was a few lines long, so the first line never went with the blocks
+		// below it windowed out.
+		test('in a windowed document, the line goes and comes back by undo and redo', async ({
+			page
+		}) => {
+			const body = Array.from({ length: 400 }, (_, i) => `p${i}\n`).join('\n');
+			await editor.loadContent(`\n${body}`);
+			await expect(page.locator('.vr-spacer').first()).toBeAttached();
+			await editor.focusBlockAtPath([0], 0);
+			await page.keyboard.press('Backspace');
+			await expectSource(editor, body);
+			await expectCaret(editor, { path: [0], offset: 0 });
+			await editor.undo();
+			await expectSource(editor, `\n${body}`);
+			await editor.redo();
+			await expectSource(editor, body);
+			await expectCaret(editor, { path: [0], offset: 0 });
+			await page.keyboard.type('Q');
+			await expectSource(editor, `Q${body}`);
+		});
 
 		test('the only block stays', async ({ page }) => {
 			await editor.loadContent('');
