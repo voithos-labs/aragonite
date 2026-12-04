@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The editor's top-level id list is a plain array, replaced whole and never written in place, so an
-// undo entry holds the live list itself and a push copies nothing, however long the document.
+// An undo entry holds the plain array the editor's top-level id list was last set from, shared and
+// never written in place: a push copies nothing, and no entry pins the `$state` proxy's signals.
 // Miss-analysis: the snapshot cost was timed only in a production page; no test asked whether a
 // push copied the ids through the `$state` proxy, which costs a trap per block.
 import { types } from 'node:util';

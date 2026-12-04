@@ -365,7 +365,11 @@
 	const initial = initDocument(source ?? '', editorGrammar);
 	let doc: Document = $state(initial.doc);
 	// svelte-ignore state_referenced_locally
-	let blockIds = $state.raw<readonly string[]>(assignIds(doc.children));
+	let plainIds: readonly string[] = assignIds(doc.children);
+	// Deep, not `$state.raw`: as a raw array, every read of the `$state` tree ran slower in Chromium.
+	let blockIds = $state<readonly string[]>(plainIds);
+	// The actions and each undo entry share the plain array; neither list is written in place.
+	const setIds = (ids: readonly string[]) => (blockIds = plainIds = ids);
 	// Read only while the prop is set; a boolean, so a block added to a longer document leaves the
 	// policy, and every block's answer, as it was.
 	const singleBlock = $derived(doc.children.length === 1);
@@ -596,7 +600,7 @@
 		noteTreeSwap: () => caretLanding.noteTreeSwap(),
 		adoptDocument: (next) => {
 			doc = next;
-			blockIds = assignIds(doc.children);
+			setIds(assignIds(doc.children));
 		},
 		starts,
 		clearBlockRefs: () => {
@@ -783,7 +787,7 @@
 			return doc;
 		},
 		get blockIds() {
-			return blockIds;
+			return plainIds;
 		},
 		get blockRefs() {
 			return blockRefs;
@@ -805,9 +809,7 @@
 			currentSignature = next.signature;
 			signatureEpoch = next.epoch;
 		},
-		setBlockIds: (v) => {
-			blockIds = v;
-		},
+		setBlockIds: setIds,
 		setBlockRefs: (v) => replaceRefs(blockRefs, v),
 		undoManager,
 		sharing,
@@ -2094,7 +2096,7 @@
 		getKeyFocus: (e) => keyClaims.readKeyFocus(e),
 		getDecorationEngine: () => decorationEngine,
 		getHeightOracle: () => heightOracle,
-		getBlockIds: () => blockIds,
+		getBlockIds: () => plainIds,
 		getMeasuredIds: () => heightOracle.measuredIds(),
 		getListTree: () => listTree,
 		getWidthVersion: layout.widthVersion,
