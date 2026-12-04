@@ -10,6 +10,7 @@ import {
 	pressKeyAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { parseConverges } from '#lib/test/harness/parse-converged.js';
+import { nodeAt } from '#lib/tree-operations/node-primitives.js';
 
 beforeAll(installLayoutStubs);
 
@@ -94,6 +95,35 @@ describe('Tab on the first item of a loose list’s run', () => {
 		{ doc: 'another delimiter', source: '1. a\n\n1) b\n' }
 	])('does nothing where $doc starts a list of its own', async ({ source }) => {
 		expect(await tabOn(source, 'b')).toBe(source);
+	});
+});
+
+/** The first line of the item Tab's edit event names as the new parent: the item before
+ *  `itemIndex` in the list at its path, read after the nest. */
+async function parentNamed(source: string, text: string): Promise<string | undefined> {
+	mounted = mountEditor({ source });
+	const parents: (string | undefined)[] = [];
+	const test = mounted.instance.__test;
+	test.getEventChannel().on('edit', (e) => {
+		const detail = e.detail as { itemIndex?: number } | undefined;
+		const list = nodeAt(test.getDocument(), e.path);
+		const item = list?.children?.[(detail?.itemIndex ?? 0) - 1];
+		parents.push(item?.children?.[0]?.raw.trim());
+	});
+	await pressKeyAt(mounted, pathOf(source, text), 0, TAB);
+	await mounted.destroy();
+	mounted = undefined;
+	expect(parents).toHaveLength(1);
+	return parents[0];
+}
+
+// Miss-analysis: every row read the bytes the nest left, none its edit event, which named item 0
+// of the run above, an item that never moved.
+describe('the edit event of Tab on a loose run’s first item', () => {
+	it.each(LOOSE_ROWS)('in $doc, names the parent its tight twin names', async ({ source, at }) => {
+		const loose = await parentNamed(source, at);
+		expect(loose).toBeDefined();
+		expect(loose).toBe(await parentNamed(withoutBlankLines(source), at));
 	});
 });
 

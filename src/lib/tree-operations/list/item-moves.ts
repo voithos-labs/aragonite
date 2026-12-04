@@ -212,7 +212,8 @@ function nestAcrossRuns(
 			),
 		op: {
 			kind: 'replaceBlock',
-			detail: { action: 'indentItem', itemIndex: 0 },
+			// Indexed as in the run above, as if the item stood right after its last.
+			detail: { action: 'indentItem', itemIndex: above.index + 1 },
 			eventPath: docPathFrom(above.listPath)
 		},
 		landing: () => landing(movedTo)
