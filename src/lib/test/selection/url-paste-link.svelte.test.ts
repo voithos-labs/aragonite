@@ -20,7 +20,7 @@ afterEach(async () => {
 const URL = 'https://x.test/a';
 
 async function selected(source: string, anchor: SelectionPoint, focus: SelectionPoint) {
-	const editor = mountEditor({ source });
+	const editor = mountEditor({ source, presentationMode: 'live' });
 	await editor.settle();
 	await editor.instance.__test.setPathSelection({ anchor, focus });
 	await editor.settle();
@@ -70,10 +70,28 @@ describe('a URL pasted over selected text', () => {
 
 	// The link card wraps text across a soft line break, so the paste does too.
 	it.each([
-		['a paragraph', 'ab\ncd\n', [0], `a[b\nc](${URL})d\n`],
-		['a quote', '> ab\n> cd\n', [0, 0], `> a[b\n> c](${URL})d\n`]
-	])('links across a soft line break in %s', async (_, source, path, after) => {
-		const editor = await selected(source, { path, offset: 1 }, { path, offset: 4 });
+		['a paragraph', 'ab\ncd\n', [0], 4, `a[b\nc](${URL})d\n`],
+		['a CRLF paragraph', 'ab\r\ncd\r\n', [0], 5, `a[b\r\nc](${URL})d\r\n`],
+		['a quote', '> ab\n> cd\n', [0, 0], 4, `> a[b\n> c](${URL})d\n`],
+		['a list item', '- ab\n  cd\n', [0, 0, 0], 4, `- a[b\n  c](${URL})d\n`],
+		['a setext title', 'ab\ncd\n===\n', [0], 4, `a[b\nc](${URL})d\n===\n`]
+	])('links across a soft line break in %s', async (_, source, path, end, after) => {
+		const editor = await selected(source, { path, offset: 1 }, { path, offset: end });
+		document.activeElement!.dispatchEvent(pasteEvent(URL));
+		await editor.settle();
+		expect(editor.source()).toBe(after);
+	});
+});
+
+// A range beside a hidden edge is the card's exact range, and the paste writes the card's bytes.
+describe('a URL pasted over text beside another construct', () => {
+	it.each([
+		['after bold', '**bold**word\n', 8, 12, `**bold**[word](${URL})\n`],
+		['after a code span', '`code`word\n', 6, 10, `\`code\`[word](${URL})\n`],
+		['after a link', '[a](u)word\n', 6, 10, `[a](u)[word](${URL})\n`],
+		['before bold', 'word**bold**\n', 0, 4, `[word](${URL})**bold**\n`]
+	])('%s', async (_, source, start, end, after) => {
+		const editor = await selected(source, { path: [0], offset: start }, { path: [0], offset: end });
 		document.activeElement!.dispatchEvent(pasteEvent(URL));
 		await editor.settle();
 		expect(editor.source()).toBe(after);

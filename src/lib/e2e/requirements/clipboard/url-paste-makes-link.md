@@ -2,7 +2,7 @@
 
 A paste whose clipboard text is one URL with an allowed link scheme (whitespace around it aside, so
 a trailing line break from a terminal or an address bar still counts), over a non-empty selection
-inside one line of a block's inline text, writes `[selected text](url)`, the trimmed URL as its
+inside one block's inline text, writes `[selected text](url)`, the trimmed URL as its
 destination. The selected bytes go inside the brackets as they were. The caret lands after the
 link, so the next letter follows it, and one undo puts the text back. Every row runs in live and
 source mode.
@@ -19,6 +19,7 @@ title row), and as Paste as plain text.
   the word links; `Q` typed next lands after the link; undo restores the word
 - a CRLF document: the link is written and the CRLF endings stay
 - `a\*b c` selected whole: `[a\*b c](url)`, the escape kept
+- a word double-clicked, or its line triple-clicked: what the clicks selected links
 
 ## Edge cases
 

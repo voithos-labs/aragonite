@@ -2,10 +2,12 @@ import { test, expect } from '../../fixtures';
 import type { EditorPage } from '../../editor-page';
 import { PluginsPage } from '../plugins/helpers';
 import { edgeKey, extendKey } from '../../platform-keys';
+import { multiClick } from '../../multi-click';
+import { textRunRect } from '../../text-runs';
 
 /**
- * A URL pasted over text selected inside one block's line links that text, everywhere inline text
- * lives, in live and source mode; anywhere the link card would refuse the range, the paste is the
+ * A URL pasted over text selected in one block's inline text links that text, wherever inline text
+ * lives, in live and source mode; where the link card would refuse the range, the paste is the
  * plain paste it always was (`requirements/clipboard/url-paste-makes-link.md`).
  */
 
@@ -93,6 +95,21 @@ for (const mode of ['live', 'source'] as const) {
 				await editor.undo();
 				await editor.undo();
 				await expectSource(editor, host.source);
+			});
+		}
+
+		for (const [clicks, after] of [
+			[2, `hello [world](${URL})\n\nnext\n`],
+			[3, `[hello world](${URL})\n\nnext\n`]
+		] as const) {
+			test(`links what ${clicks} clicks select`, async ({ page }) => {
+				await editor.loadContent('hello world\n\nnext\n');
+				await editor.seedClipboard(URL);
+				const word = await textRunRect(page, 'world', { path: [0] });
+				const at = { x: word.left + word.width / 2, y: word.top + word.height / 2 };
+				await multiClick(page, at, clicks);
+				await editor.paste();
+				await expectSource(editor, after);
 			});
 		}
 

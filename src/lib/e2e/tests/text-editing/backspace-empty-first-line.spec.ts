@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
+import { keylessEdit } from '../../insert-text';
 
 /**
  * Backspace in an empty first paragraph removes it and lands where Delete would, by key and by a
@@ -102,20 +103,12 @@ type Route = 'key' | 'soft keyboard' | 'android';
  *  key Android's keyboards send first. */
 async function backspace(page: Page, route: Route): Promise<void> {
 	if (route === 'key') return page.keyboard.press('Backspace');
-	await page.evaluate((android) => {
-		const target = document.activeElement as HTMLElement;
-		if (android) {
+	if (route === 'android')
+		await page.evaluate(() => {
 			const init = { key: 'Unidentified', keyCode: 229, bubbles: true, cancelable: true };
-			target.dispatchEvent(new KeyboardEvent('keydown', init));
-		}
-		target.dispatchEvent(
-			new InputEvent('beforeinput', {
-				inputType: 'deleteContentBackward',
-				bubbles: true,
-				cancelable: true
-			})
-		);
-	}, route === 'android');
+			document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', init));
+		});
+	await keylessEdit(page, 'delete');
 }
 
 const escaped = (source: string) => JSON.stringify(source);
