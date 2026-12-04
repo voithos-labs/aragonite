@@ -68,6 +68,33 @@ describe('a copy starting inside a line’s markers writes each marker once', ()
 			});
 });
 
+describe('a copy starting in a title row writes the head lines above it without the shared markers', () => {
+	for (const [name, marked, copy] of [
+		[
+			'a details block in a quote',
+			'> <details open>\n> <summary>S⟦um</summary>\n>\n> bo⟧dy\n>\n> </details>\n',
+			'<details open>\n<summary>um</summary>\n\nbo\n</details>'
+		],
+		[
+			'a details block in a list item',
+			'- <details open>\n  <summary>S⟦um</summary>\n\n  bo⟧dy\n\n  </details>\n',
+			'<details open>\n<summary>um</summary>\n\nbo\n</details>'
+		],
+		[
+			'a details block in a quote, leaving it',
+			'> <details open>\n> <summary>S⟦um</summary>\n>\n> body\n>\n> </details>\n\nbe⟧low\n',
+			'> <details open>\n> <summary>um</summary>\n>\n> body\n>\n> </details>\n\nbe'
+		]
+	])
+		for (const mode of ['source', 'live'] as const)
+			it(`${name}, ${mode}`, () => {
+				const host = checkHost();
+				const { clipboard } = copyRange(unmark(marked), rangeOf(marked), mode, host);
+				expect(clipboard).toBe(copy);
+				expect(kinds(host.read(clipboard).children)).toMatch(/details\/details\(/);
+			});
+});
+
 describe('a copy starting on a container’s head line writes the head once', () => {
 	for (const eol of ['\n', '\r\n'])
 		for (const mode of ['source', 'live'] as const)

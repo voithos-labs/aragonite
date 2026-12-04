@@ -210,18 +210,19 @@ function headLines(read: Read, container: LaidBlock, host: CheckHost): LaidLine[
 	return first < 0 ? lines : lines.slice(0, first);
 }
 
-/** What a copy from `from` inside `container` opens with: its head when the range starts below it,
- *  each line followed by `outer`, then its marker on `from`'s line (the spec's section 5.1). */
+/** What a copy from `from` inside `container` opens with: its head lines above `from`'s line, each
+ *  followed by `outer`, then its marker on `from`'s line (the spec's section 5.1). */
 function openingOf(read: Read, container: LaidBlock, from: number, outer: string, host: CheckHost) {
 	const head = headLines(read, container, host);
 	const lineStart = read.source.lastIndexOf('\n', from - 1) + 1;
-	const below = head.length > 0 && head.at(-1)!.to <= lineStart;
-	let opening = '';
-	if (below) opening = head.map((line) => read.source.slice(line.from, line.to) + outer).join('');
+	const above = head.filter((line) => line.to <= lineStart);
+	const opening = above.map((line) => read.source.slice(line.from, line.to) + outer).join('');
 	const facts = host.facts(container.type);
 	const line = lineOf(container, from);
 	if (facts.lines === 'rows' || line.from >= from) return opening;
-	if (line.own || from < line.markerTo) return opening + read.source.slice(line.from, from);
+	const onHead = head.slice(above.length).some((l) => l.from === line.from);
+	if (line.own || onHead || from < line.markerTo)
+		return opening + read.source.slice(line.from, from);
 	if (facts.lines === 'every-line') return opening + markerOn(read, line);
 	if (facts.lines === 'first-line') {
 		const first = firstBodyLine(container);

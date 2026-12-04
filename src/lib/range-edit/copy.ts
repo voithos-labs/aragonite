@@ -44,13 +44,12 @@ export function copyOf(doc: RangeDoc, from: number, to: number): string {
 	const inside = pastShared(doc, shared, lineStart(doc.source, from));
 	let opening = '';
 	for (const container of containersAt(doc, from, 'start')) {
-		if (container.path.length <= depth) continue;
-		if (startRow && parentOf(doc, startRow) === container)
-			opening += doc.source.slice(container.from, Math.min(from, startRow.text!.from));
-		else if (container.from < from) {
-			const outer = doc.source.slice(inside, Math.min(lineOf(container, from).from, from));
-			opening += openingOf(doc, container, from, outer);
-		}
+		if (container.path.length <= depth || container.from >= from) continue;
+		const outer = doc.source.slice(inside, Math.min(lineOf(container, from).from, from));
+		// A title row the range starts in opens its container up to the title's text.
+		const titled = startRow && parentOf(doc, startRow) === container;
+		const at = titled ? Math.min(from, startRow.text!.from) : from;
+		opening += openingOf(doc, container, at, outer);
 	}
 	const end = lineEnd(doc.source, to);
 	const eol = startRow || endRow ? (doc.source[end - 1] === '\r' ? '\r\n' : '\n') : doc.ending;

@@ -124,18 +124,21 @@ function headLines(doc: RangeDoc, container: LaidBlock): LaidLine[] {
 	return rows && !head.at(-1)?.own ? [] : head;
 }
 
-/** What a copy starting inside `container` at `from` opens with: its head lines when the range
- *  starts below them, each followed by `outer`, then its marker on `from`'s line. */
+/** What a copy starting inside `container` at `from` opens with: its head lines above `from`'s
+ *  line, each followed by `outer`, then its marker on `from`'s line. */
 export function openingOf(doc: RangeDoc, container: LaidBlock, from: number, outer: string) {
 	const head = headLines(doc, container);
-	const below = head.length > 0 && head.at(-1)!.to <= lineStart(doc.source, from);
-	const opening = below ? head.map((l) => doc.source.slice(l.from, l.to) + outer).join('') : '';
+	const start = lineStart(doc.source, from);
+	const above = head.filter((l) => l.to <= start);
+	const opening = above.map((l) => doc.source.slice(l.from, l.to) + outer).join('');
 	const { lines } = factsOf(doc, container);
 	const line = lineOf(container, from);
 	if (lines === 'rows' || line.from >= from) return opening;
-	// A head line is markers alone, and the range holds the rest of a marker it starts inside: either
-	// way the opening brings the line's bytes before the range.
-	if (line.own || from < line.markerTo) return opening + doc.source.slice(line.from, from);
+	// A line of the container's own (a head or title line), or a marker the range starts inside: the
+	// opening brings the line's bytes before the range.
+	const onHead = above.length < head.length && line.from < head.at(-1)!.to;
+	if (line.own || onHead || from < line.markerTo)
+		return opening + doc.source.slice(line.from, from);
 	if (lines === 'every-line') return opening + markerOn(doc, line);
 	return opening + (lines === 'first-line' ? itemMarker(doc, container) : '');
 }
