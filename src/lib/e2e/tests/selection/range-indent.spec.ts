@@ -50,10 +50,12 @@ test.describe('Tab and Shift+Tab over a selection', () => {
 		await editor.page.keyboard.press('Tab');
 		await editor.bridge.waitForSourceEquals('- a\n\n  - b\n  - c\n', 3000);
 		expect(await editor.bridge.ownsRange()).toBe(true);
-		await editor.page.keyboard.press('Tab');
-		await editor.bridge.waitForSourceEquals('- a\n\n  - b\n    - c\n', 3000);
+		await editor.page.keyboard.press('Shift+Tab');
+		await editor.bridge.waitForSourceEquals('- a\n\n- b\n- c\n', 3000);
+		expect(await editor.bridge.ownsRange()).toBe(true);
 
 		await editor.undo();
+		await editor.bridge.waitForSourceEquals('- a\n\n  - b\n  - c\n', 3000);
 		await editor.undo();
 		await editor.bridge.waitForSourceEquals('- a\n\n- b\n- c\n', 3000);
 	});

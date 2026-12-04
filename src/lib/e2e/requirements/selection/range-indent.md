@@ -22,7 +22,7 @@ keys that do delete.
 - Tab over two sibling items nests both under the item above them, and one Ctrl+Z puts both back
 - Tab over the first two items of a loose list's run (`- a` / blank / `- b` / `- c`) nests both
   under `a`, the blank line staying above them, and the selection stays over them for the next
-  press
+  press: Shift+Tab then gives back the bytes it had, the selection still there
   - Miss-analysis: every range Tab drew items of one tight list, so none saw a nest take a run
     away and leave the range reading top-level blocks that had moved
 - the selection is still there after Tab, so a second Tab nests the last item one level deeper

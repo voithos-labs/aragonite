@@ -45,7 +45,9 @@ What the lifted item carries, and the marker and number it ends with, are pinned
 - A blank line above the lifted item stays where it is, so the item starts a run of the loose list
   and the items after its parent follow it: Shift+Tab undoes Tab byte for byte. `- a` / blank /
   `- b` / `- c`, Tab on `b`, then Shift+Tab, gives `- a` / blank / `- b` / `- c` again. Every
-  shape is pinned in `src/lib/test/blocks/list/tab-across-runs.test.ts`
+  shape is pinned in `src/lib/test/blocks/list/tab-across-runs.test.ts`. An empty item is the
+  exception: the blank line above it only kept it a list under the text above, so it goes, and
+  Enter, Tab, Shift+Tab on `- alpha` gives `- alpha` / `- ` back
   - Miss-analysis: every lift fixture had its sublist flush under the parent's text, so none saw
     the blank line above it dropped and the loose list turned tight.
 - When the nested and parent lists are different types (ordered ↔ unordered), the promoted item's marker is rewritten to match the parent list's style before renumbering. The destination marker suffix (`. ` / `) ` for ordered, `- ` / `*` / `+` for unordered) is copied from an existing sibling in the parent list

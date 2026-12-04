@@ -76,9 +76,7 @@ export function enteredOut(
 			parent,
 			sharing,
 			rebuild: (node: CstNode) => void rebuildOwnedContainer(node, grammar),
-			splice: spliceBelow(outer),
-			besideOuter: (blocks: CstNode[]) =>
-				spliceFixedUp(outerParent, outerAt + 1, 0, blocks, grammar, sharing, lineEnding)
+			splice: spliceBelow(outer)
 		};
 		const [listIdx, index] = liftItemOut(at, writes, grammar);
 		carry?.(true, sharing, grammar);

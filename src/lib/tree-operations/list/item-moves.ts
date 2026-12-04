@@ -149,11 +149,7 @@ function nestAcrossRuns(
 	const prevItem = run?.children?.[above!.index];
 	if (!above || !run || !prevItem?.children) return Promise.resolve(false);
 
-	const parentPath = list.path.slice(0, -1);
-	const parentNode = parentPath.length > 0 ? blockNodeAt(doc, parentPath) : null;
-	const parent: MultiScopeTarget = parentNode
-		? { node: parentNode, state: containerScopeState(commits, parentNode), path: parentPath }
-		: docScope;
+	const parent = parentScopeOf(commits, list.path);
 	const runAt = above.listPath[above.listPath.length - 1];
 	const at = list.path[list.path.length - 1];
 	const itemPath = [...above.listPath, above.index];
@@ -246,8 +242,7 @@ export function liftNestedItem(
 	// The move can empty the nested list and then the parent item, so both are scopes; a lift that
 	// starts a run of its own writes the list beside `outer` too.
 	const startsRun = liftStartsRun(parentItem.children, nestedIdxInParent, nestedItemIdx);
-	const scopes: MultiScopeTarget[] = [
-		startsRun ? parentScopeOf(commits, outer.path) : outer,
+	const lifting: MultiScopeTarget[] = [
 		outer,
 		{
 			node: nestedList,
@@ -260,6 +255,7 @@ export function liftNestedItem(
 			path: [...outer.path, parentItemIdx]
 		}
 	];
+	const scopes = startsRun ? [parentScopeOf(commits, outer.path), ...lifting] : lifting;
 	let promotedTo: number[] = [];
 	const at = { parentItemIdx, nestedIdxInParent, nestedItemIdx };
 	const outerAt = outer.path[outer.path.length - 1];
@@ -271,13 +267,15 @@ export function liftNestedItem(
 			path: docPathFrom([...outer.path, parentItemIdx, nestedIdxInParent, nestedItemIdx]),
 			offset: 0
 		},
-		mutate: ([besideScope, ...scopeViews]) => {
+		mutate: (views) => {
+			const besideScope = startsRun ? views[0] : null;
+			const scopeViews = startsRun ? views.slice(1) : views;
 			const [outerScope, nestedScope, parentScope] = scopeViews;
 			// Opened before the move, since the cleanup in it can splice any of the three lists.
 			const ledgers = scopeViews.map((v) => trackChildIds(v.node));
 			let beside: StructuralChange = { op: 'noop' };
 			// The runs below count on from the lifted item's run, which the commit doesn't carry.
-			const carry = startsRun ? holdOrderedRun(besideScope, outerAt) : null;
+			const carry = besideScope && holdOrderedRun(besideScope, outerAt);
 			const writes: LiftWrites = {
 				outer: outerScope.node,
 				outerPlace: outerScope.place!,
@@ -286,10 +284,12 @@ export function liftNestedItem(
 				sharing: outerScope.sharing,
 				rebuild: outerScope.rebuild,
 				splice: outerScope.splice,
-				besideOuter: (blocks) => {
-					blocks.forEach((block, i) => besideScope.children.splice(outerAt + 1 + i, 0, block));
-					beside = { op: 'insert', at: outerAt + 1, count: blocks.length };
-				}
+				besideOuter: besideScope
+					? (blocks) => {
+							blocks.forEach((block, i) => besideScope.children.splice(outerAt + 1 + i, 0, block));
+							beside = { op: 'insert', at: outerAt + 1, count: blocks.length };
+						}
+					: undefined
 			};
 			const [listAt, index] = liftItemOut(at, writes, grammar);
 			carry?.(true, outerScope.sharing, grammar);
@@ -299,7 +299,7 @@ export function liftNestedItem(
 				ledger.release();
 				return change;
 			});
-			return [startsRun ? beside : changes[0], ...changes];
+			return besideScope ? [beside, ...changes] : changes;
 		},
 		op: {
 			kind: 'replaceBlock',
