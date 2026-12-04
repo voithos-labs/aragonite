@@ -827,22 +827,18 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		const from = deps.getMyPath();
 		if (e.key === 'Enter') enterKeydown = e;
 		deleteKeydown = e.key === 'Backspace' || e.key === 'Delete' ? e : null;
-		try {
-			await deps.handleKeydown(e);
-			// Last, once the block's own keys passed: what the containers around it bind.
-			deps.containerChords.take(e, from);
-			if (deleteKeydown === e) decideDeleteChord(e, deleteReads);
-			else decideTypedKey(e, typedReads);
-		} finally {
-			// A claimed Enter has no default to wait for.
-			if (enterKeydown === e && e.defaultPrevented) enterKeydown = null;
-		}
+		await deps.handleKeydown(e);
+		// Last, once the block's own keys passed: what the containers around it bind.
+		deps.containerChords.take(e, from);
+		if (deleteKeydown === e) decideDeleteChord(e, deleteReads);
+		else decideTypedKey(e, typedReads);
 	});
 
 	/** A break input after an Enter keydown is that key's default, which the keymap already answered
 	 *  (ran, or a host disabled), so it writes nothing; a soft keyboard's break comes with no keydown. */
 	function isEnterDefault(e: InputEvent): boolean {
-		const keyed = enterKeydown !== null;
+		// A prevented keydown sends no default, whoever prevented it: the keymap, a menu or the host.
+		const keyed = enterKeydown !== null && !enterKeydown.defaultPrevented;
 		enterKeydown = null;
 		return keyed && readInput(e).kind === 'break';
 	}

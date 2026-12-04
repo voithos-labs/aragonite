@@ -68,6 +68,9 @@ input writes nothing. Every engine:
 - `Enter` or `Shift+Enter` disabled, at a caret: nothing is written
 - Miss-analysis: the disabled-Enter rows ran in jsdom, which fires no default input, so none saw
   Chromium's `insertParagraph` reach the range as a break
+- `Enter` disabled and a host listener preventing it, Enter, then a soft keyboard's line break:
+  the break is written, since a prevented key sends no default for it to stand for
+- Miss-analysis: every row let the key's default arrive, so none left a key that sent none
 
 ## User interactions (real keys, every leaf dispatch surface)
 

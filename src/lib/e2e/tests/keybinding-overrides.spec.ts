@@ -5,6 +5,7 @@ import { nextRow } from './presentation/helpers';
 import type { KeybindingOverride } from '../../schema/keybinding-overrides';
 import { edgeKey, WORD_MODIFIER } from '../platform-keys';
 import { addReplaceIsland } from '../decoration-sources';
+import { keylessEdit } from '../insert-text';
 
 async function setKeybindings(editor: EditorPage, overrides: KeybindingOverride[] | undefined) {
 	await editor.page.evaluate((ov) => (window as any).__test.setKeybindings(ov), overrides);
@@ -263,4 +264,18 @@ test.describe('a disabled break key writes nothing', () => {
 			expect(await editor.bridge.getSource()).toBe(doc);
 			expect(await editor.bridge.getSelectionPaths()).toEqual(held);
 		});
+
+	test('a soft keyboard’s line break after an Enter the host swallowed', async ({ page }) => {
+		const editor = new EditorPage(page);
+		await editor.goto();
+		await editor.loadContent(DOC);
+		await setKeybindings(editor, ENTER);
+		await page.evaluate(() =>
+			document.addEventListener('keydown', (e) => e.key === 'Enter' && e.preventDefault())
+		);
+		await editor.clickBlockAtPath([0], 2);
+		await editor.pressDeclined('Enter');
+		await keylessEdit(page, 'insertLineBreak');
+		await editor.bridge.waitForSourceEquals('fi\\\nrst\n\nsecond\n\nthird\n');
+	});
 });
