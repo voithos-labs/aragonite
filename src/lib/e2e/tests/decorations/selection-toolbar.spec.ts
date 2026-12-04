@@ -2,6 +2,7 @@ import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { pointAtRaw } from '../../text-runs';
 import { extendKey } from '../../platform-keys';
+import { openTouch } from '../../touch';
 
 /**
  * Selection toolbar (requirements/decorations/selection-toolbar.md): the editor's own
@@ -306,6 +307,39 @@ test.describe('selection toolbar', () => {
 		await page.locator('[data-testid="toolbar-set-heading-0"]').click();
 		await editor.bridge.waitForSourceEquals('select some of this text\n\nsecond block\n');
 	});
+
+	// The bar offers only what the block under the selection runs.
+	test('a selection in a table cell keeps the marks and drops Set heading', async ({ page }) => {
+		await editor.loadContent('| alpha beta | b |\n| --- | --- |\n| c | d |\n');
+		await editor.focusBlockAtPath([0, 0, 0], 0);
+		for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight');
+
+		await expect(page.locator(TOOLBAR)).toBeVisible();
+		await expect(page.locator('[data-testid="toolbar-format.toggleStrong"]')).toBeEnabled();
+		await expect(page.locator('[data-testid="toolbar-format.toggleCode"]')).toBeVisible();
+		await expect(page.locator('[data-testid="toolbar-set-heading"]')).toHaveCount(0);
+	});
+
+	test('a selection in a code block shows no bar', async ({ page }) => {
+		await editor.loadContent('prose here\n\n```\nalpha beta\n```\n');
+		await editor.focusBlock(0, 0);
+		for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight');
+		await expect(page.locator(TOOLBAR)).toBeVisible();
+
+		await editor.focusBlockAtPath([1], 4);
+		for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight');
+		await expect(page.locator(TOOLBAR)).toBeHidden();
+	});
+
+	test('the link button is greyed out in source mode, where no card opens', async ({ page }) => {
+		await editor.loadContent('select some of this text\n');
+		await editor.focusBlock(0, 7);
+		for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowRight');
+
+		await expect(page.locator(TOOLBAR)).toBeVisible();
+		await expect(page.locator('[data-testid="toolbar-format.toggleStrong"]')).toBeEnabled();
+		await expect(page.locator('[data-testid="toolbar-link.openCard"]')).toBeDisabled();
+	});
 });
 
 test.describe('selection toolbar in live mode', () => {
@@ -345,6 +379,36 @@ test.describe('selection toolbar in live mode', () => {
 			'https://x.test'
 		);
 		await expect(page.locator('[data-link-card] input[aria-label="Link URL"]')).toBeFocused();
+	});
+
+	// A link can't be made over half of another construct, so the button greys where its click
+	// would do nothing.
+	test('the link button greys over a range that crosses bold text', async ({ page }) => {
+		await editor.loadContent('plain **bold** after\n');
+		await editor.focusBlockAtPath([0], 0);
+		for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight');
+		const link = page.locator('[data-testid="toolbar-link.openCard"]');
+		await expect(link).toBeEnabled();
+
+		for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
+		await expect(link).toBeDisabled();
+	});
+});
+
+test.describe("a finger's range", () => {
+	test.use({ hasTouch: true });
+
+	// The bar is a finger's only menu, so where the marks have nothing to act on it keeps Copy.
+	test('in a code block keeps the clipboard row and drops the marks', async ({ page }) => {
+		const editor = await openTouch(page, 'prose\n\n```\nalpha beta\n```\n');
+		const point = await pointAtRaw(page, [1], 6);
+		await page.touchscreen.tap(point.x, point.y);
+		await page.touchscreen.tap(point.x, point.y);
+		await expect.poll(() => editor.bridge.ownsRange()).toBe(true);
+
+		await expect(page.locator(TOOLBAR)).toBeVisible();
+		await expect(page.locator('[data-testid="toolbar-copy"]')).toBeVisible();
+		await expect(page.locator('[data-testid="toolbar-format.toggleStrong"]')).toHaveCount(0);
 	});
 });
 

@@ -78,6 +78,15 @@ export type GlobalCommandId = (typeof GLOBAL_COMMAND_IDS)[number];
 export type BlockCommandId = (typeof BLOCK_COMMAND_IDS)[number];
 export type CommandId = GlobalCommandId | BlockCommandId;
 
+/** The built-in commands that act on inline content: the format toggles and the link card. */
+export const INLINE_COMMAND_IDS: ReadonlySet<string> = new Set<CommandId>([
+	'format.toggleStrong',
+	'format.toggleEmphasis',
+	'format.toggleStrikethrough',
+	'format.toggleCode',
+	'link.openCard'
+]);
+
 /** Commands that rewrite one block (the link card), declined over a range the editor holds
  *  unless it's text inside one block (`runsOnItsBlock`). */
 export const RANGE_DECLINED_COMMAND_IDS: ReadonlySet<string> = new Set<CommandId>([
@@ -352,6 +361,22 @@ const BLOCK_MOVE_KEYMAP: readonly KeyBinding[] = [
 /** The bindings a kind resolves: its declared keymap, plus the block move above. */
 export function kindKeymap(kind: AnyBlockKind): readonly KeyBinding[] {
 	return keymapKeeping(kind, () => true);
+}
+
+// Every chord and every "can it run" read asks, so each kind's set is built once; rebuilt when a
+// kind registers.
+let boundCommands: Map<AnyBlockKind, ReadonlySet<string>> | null = null;
+onBlockKindChange(() => (boundCommands = null));
+
+/** Whether `kind`'s keymap binds `id`: the built-in commands a block of that kind runs. */
+export function kindBindsCommand(kind: AnyBlockKind, id: string): boolean {
+	boundCommands ??= new Map();
+	let bound = boundCommands.get(kind);
+	if (!bound) {
+		bound = new Set(kindKeymap(kind).map((binding) => binding.command));
+		boundCommands.set(kind, bound);
+	}
+	return bound.has(id);
 }
 
 /** A kind's keymap built from the declared bindings `keeps` admits, so a move a left-out binding

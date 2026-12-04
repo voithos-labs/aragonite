@@ -585,9 +585,7 @@
 				return always(() => commands.enterLinkCard(cursor.getRawSelection()));
 			case 'heading.cycle':
 				return {
-					// A heading marks prose. The raw-editable kinds bind this keymap too, and there
-					// an ATX prefix is content: it would destroy a link reference definition.
-					applies: () => isProseKind(node.kind),
+					applies: () => true,
 					perform: () => {
 						const parent = blockNodeAt(getDoc(), myPath.slice(0, -1));
 						const cycled = headingWrite(node, parent, index, headingLevelOf(arg), offset);
@@ -635,6 +633,7 @@
 
 	export const afterSourceCommit = commands.afterSourceCommit;
 	export const isCommandActive = commands.isCommandActive;
+	export const canRunCommand = commands.canRunCommand;
 
 	const keyTarget = {
 		get kind() {

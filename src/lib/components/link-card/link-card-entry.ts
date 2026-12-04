@@ -47,26 +47,30 @@ export function editTargetAt(query: LinkCardTargetQuery): EditTarget | null {
 	return { edit: 'card', target: { path: query.path, sourceStart: hit.link.start } };
 }
 
-/** Edits what the caret would go to, else creates a link over the range unless it crosses
- *  another construct's bytes. The keymap takes the chord either way. */
-export function enterLinkCardAtCaret(query: LinkCardEntryQuery): void {
+/** What the chord does here: shows a widget's source, edits a link in its card, or creates one over
+ *  the range. Null where it does nothing, which a toolbar greys its button for. */
+export function linkCardEntryAt(
+	query: LinkCardTargetQuery
+): EditTarget | { edit: 'create'; start: number; end: number } | null {
 	// Command dispatch already refuses a range across blocks; checked again because the offsets
 	// here would be made up in that state.
-	if (query.spansBlocks) return;
-	// Edit before create, since create refuses a range already inside a construct: going the
-	// create way there leaves the click doing nothing under a button painted as pressed.
+	if (query.spansBlocks) return null;
+	// Edit before create, since create refuses a range already inside a construct.
 	const target = editTargetAt(query);
-	if (target?.edit === 'source') {
-		query.enterWidget(target.widget, target.atEnd);
-		return;
-	}
-	if (query.reading.mode() !== 'live') return;
-	if (target) {
-		query.card.enter(target.target);
-		return;
-	}
+	if (target?.edit === 'source') return target;
+	if (query.reading.mode() !== 'live') return null;
+	if (target) return target;
 	const range = query.selection;
-	if (range === null || range.start >= range.end) return;
-	if (canWrapRangeAsLink(query.block.raw, range.start, range.end, query.reading))
-		query.card.enterCreate({ path: query.path, start: range.start, end: range.end });
+	if (range === null || range.start >= range.end) return null;
+	// Create refuses a range that crosses another construct's bytes.
+	if (!canWrapRangeAsLink(query.block.raw, range.start, range.end, query.reading)) return null;
+	return { edit: 'create', start: range.start, end: range.end };
+}
+
+/** Runs what {@link linkCardEntryAt} finds. The keymap takes the chord either way. */
+export function enterLinkCardAtCaret(query: LinkCardEntryQuery): void {
+	const entry = linkCardEntryAt(query);
+	if (entry?.edit === 'source') query.enterWidget(entry.widget, entry.atEnd);
+	else if (entry?.edit === 'card') query.card.enter(entry.target);
+	else if (entry) query.card.enterCreate({ path: query.path, start: entry.start, end: entry.end });
 }

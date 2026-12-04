@@ -112,9 +112,11 @@
 	// bar's shape, while a row that does nothing is noise over a selection it cannot act on.
 	const rows = $derived(ROWS.filter((row) => !declined.has(row.command)));
 	const offersHeading = $derived(!declined.has(TURN_INTO_COMMAND));
-	// The editor took the phone's own menu away, so with the formatting bar off a finger's range
-	// still gets its clipboard row.
-	const clipboardOnly = $derived(finger() && !formatting());
+	// The editor took the phone's own menu away, so a finger's range keeps its clipboard row where
+	// the formatting bar is off or the range's block takes no mark.
+	const clipboardOnly = $derived(
+		finger() && (!formatting() || MARKS.every((mark) => declined.has(mark.command)))
+	);
 
 	interface Placement {
 		x: number;
