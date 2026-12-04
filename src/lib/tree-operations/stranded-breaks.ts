@@ -7,23 +7,23 @@
 
 import type { NodeView } from '../core/node-views';
 import { lineEndingAt } from '../core/lines';
+import { sharedPrefixLength, sharedSuffixLength } from '../core/written-span';
 import { endsInHardBreak, getContentRange, isProseKind } from '../core/inline';
 import { holdsHardBreak } from '../schema/block-kind-descriptor';
 import { blockByteOfLeaf, leafAtBlockByte } from './container-offsets';
-import type { ByteChange } from './byte-changes';
+import { changesBetween, type ByteChange } from './byte-changes';
 import type { SpliceReading } from './byte-splice';
 import type { Measured } from './top-level-starts';
 import type { GrammarView } from '../schema/block-openers';
 import { readAsOpened } from '../schema/opened-reading';
 import type { InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
 
-const HARD_BREAK = /\\\r?\n/;
-
-/** A stranded break: block `index` of the blocks after the edit, its backslash's offset in that
- *  block's raw, and the backslash's byte in the blocks before the edit. */
+/** A stranded break: block `index` of the blocks after the edit and its backslash's offset in that
+ *  block's raw; `now` and `was` are the backslash's byte in the blocks after and before. */
 export interface StrandedBreak {
 	index: number;
 	offset: number;
+	now: number;
 	was: number;
 }
 
@@ -35,20 +35,22 @@ export function strandedBreaks(
 ): StrandedBreak[] {
 	const was = before.map((block) => block.leadingTrivia + block.raw).join('');
 	// Only bytes that held a backslash break can hold a stranded one.
-	if (!HARD_BREAK.test(was)) return [];
+	if (!/\\\r?\n/.test(was)) return [];
+	const now = after.map((block) => block.leadingTrivia + block.raw).join('');
+	const shorter = Math.min(was.length, now.length);
+	const head = sharedPrefixLength(was, now, shorter);
+	const suffixAt = now.length - sharedSuffixLength(was, now, shorter - head);
 	const out: StrandedBreak[] = [];
-	let now = '';
-	const starts: number[] = [];
-	for (const block of after) {
-		now += block.leadingTrivia;
-		starts.push(now.length);
-		now += block.raw;
-	}
+	let start = 0;
 	for (const [index, block] of after.entries()) {
+		start += block.leadingTrivia.length;
 		for (const offset of breaksEndingLeaves(block)) {
-			const at = untouched(was, now, starts[index] + offset);
-			if (at !== null && wasBreak(before, at)) out.push({ index, offset, was: at });
+			const at = start + offset;
+			// A byte the edit left alone stands before its first change or after its last.
+			const stood = at < head ? at : at >= suffixAt ? at - now.length + was.length : -1;
+			if (stood >= 0 && wasBreak(before, stood)) out.push({ index, offset, now: at, was: stood });
 		}
+		start += block.raw.length;
 	}
 	return out;
 }
@@ -64,17 +66,6 @@ function breaksEndingLeaves(block: NodeView, path: number[] = [], top = block): 
 	return at === null ? [] : [at];
 }
 
-/** Where byte `at` of `now` stood in `was`, or null where it lies in the bytes the edit changed. */
-function untouched(was: string, now: string, at: number): number | null {
-	let head = 0;
-	const most = Math.min(was.length, now.length);
-	while (head < most && was[head] === now[head]) head++;
-	if (at < head) return at;
-	let tail = 0;
-	while (tail < most - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
-	return at >= now.length - tail ? at - (now.length - was.length) : null;
-}
-
 /** Whether byte `at` of the blocks `before` was a hard break: an odd backslash run with a line of
  *  its leaf's text after it. */
 function wasBreak(before: readonly NodeView[], at: number): boolean {
@@ -82,27 +73,21 @@ function wasBreak(before: readonly NodeView[], at: number): boolean {
 	for (const block of before) {
 		start += block.leadingTrivia.length;
 		if (at < start + block.raw.length) {
-			const found = leafIn(block, at - start);
-			if (!found || !holdsHardBreak(found.leaf.kind)) return false;
-			const { leaf, offset } = found;
-			const ending = lineEndingAt(leaf.raw, offset + 1);
+			const position = leafAtBlockByte(block, at - start);
+			if (!position) return false;
+			const leaf = position.path.reduce((node, i) => node.children![i], block);
+			const end = position.offset + 1;
+			const ending = lineEndingAt(leaf.raw, end);
 			return (
+				holdsHardBreak(leaf.kind) &&
 				ending !== '' &&
-				endsInHardBreak(leaf.raw.slice(0, offset + 1)) &&
-				offset + 1 + ending.length < getContentRange(leaf).end
+				endsInHardBreak(leaf.raw.slice(0, end)) &&
+				end + ending.length < getContentRange(leaf).end
 			);
 		}
 		start += block.raw.length;
 	}
 	return false;
-}
-
-function leafIn(block: NodeView, offset: number): { leaf: NodeView; offset: number } | null {
-	const position = leafAtBlockByte(block, offset);
-	if (!position) return null;
-	let leaf = block;
-	for (const i of position.path) leaf = leaf.children![i];
-	return { leaf, offset: position.offset };
 }
 
 /** The byte splice's side: for each break the changes `reading` read strand, its removal, at its
@@ -123,7 +108,12 @@ export function checkNoStrandedBreak(
 	after: string,
 	grammar: GrammarView
 ): InvariantViolation | null {
-	if (before === after || !HARD_BREAK.test(nearChange(before, after))) return null;
+	const [change] = changesBetween(before, after);
+	if (!change) return null;
+	// Only the paragraphs around the change can hold a break it stranded.
+	const from = Math.max(before.lastIndexOf('\n\n', change.from), 0);
+	const to = before.indexOf('\n\n', change.to);
+	if (!/\\\r?\n/.test(before.slice(from, to < 0 ? before.length : to + 2))) return null;
 	const read = (source: string) => readAsOpened(source, { grammar, scope: 'document' }).children;
 	const found = strandedBreaks(read(before), read(after));
 	if (found.length === 0) return null;
@@ -132,16 +122,4 @@ export function checkNoStrandedBreak(
 		message: 'a write left a hard break with no line after it, which a reload reads as a backslash',
 		detail: { found }
 	};
-}
-
-/** The paragraphs of `before` around the bytes a write changed: the only place it can strand one. */
-function nearChange(before: string, after: string): string {
-	const most = Math.min(before.length, after.length);
-	let head = 0;
-	while (head < most && before[head] === after[head]) head++;
-	let tail = 0;
-	while (tail < most - head && before.at(-1 - tail) === after.at(-1 - tail)) tail++;
-	const from = Math.max(before.lastIndexOf('\n\n', head), 0);
-	const to = before.indexOf('\n\n', before.length - tail);
-	return before.slice(from, to < 0 ? before.length : to + 2);
 }

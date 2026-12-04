@@ -25,8 +25,7 @@ export const withoutLastEnding = (node: CstNode, host: Host): CstNode =>
 /** Takes off the backslash of each hard break the edit stranded at a placed block's end; a write
  *  notes each one's offset into its text, which its caret is counted in. */
 export function dropStrandedBreaks(work: Work, edit: ListEdit, host: Host): void {
-	const { written } = edit;
-	const span = edit.span ?? (written && { at: written.index, removed: 1, added: 1 });
+	const { span, written } = edit;
 	if (!span || edit.moved || span.added === 0) return;
 	// A commit with no saved list hands an empty one; its write still says what it replaced.
 	const was = edit.before?.length
@@ -34,28 +33,23 @@ export function dropStrandedBreaks(work: Work, edit: ListEdit, host: Host): void
 		: written && [written.previous];
 	if (!was) return;
 	const placed = work.blocks.slice(span.at, span.at + span.added);
-	for (const { index, offset } of host.strandedBreaks(was, placed)) {
+	for (const { index, offset, now } of host.strandedBreaks(was, placed)) {
 		const at = span.at + index;
 		const block = placed[index];
 		// A leaf loses the byte where it stands (a setext heading's text ends above its underline);
 		// a container only on its last line, the one line it can rewrite down to its leaf.
-		const lastLine = offset === trimTrailingLineEnding(block.raw).length - 1;
-		if (block.children?.length && !lastLine) continue;
+		const container = !!block.children?.length;
+		if (container && offset !== trimTrailingLineEnding(block.raw).length - 1) continue;
 		const raw = block.raw.slice(0, offset) + block.raw.slice(offset + 1);
 		work.blocks.set(
 			at,
-			lastLine ? rewriteLastLine(block, withoutLastByte, host) : { ...block, raw }
+			container ? rewriteLastLine(block, withoutLastByte, host) : { ...block, raw }
 		);
 		for (const [name, mark] of Object.entries(work.marks) as [Mark, Caret][])
 			if (mark.index === at && mark.offset > offset)
 				work.marks[name] = { index: at, offset: mark.offset - 1 };
-		if (written?.index !== span.at) continue;
-		const before = placed
-			.slice(0, index)
-			.reduce((n, b, k) => n + (k > 0 ? b.leadingTrivia.length : 0) + b.raw.length, 0);
-		(work.dropped ??= []).push(
-			before + (index > 0 ? placed[index].leadingTrivia.length : 0) + offset
-		);
+		if (written?.index === span.at)
+			(work.dropped ??= []).push(now - placed[0].leadingTrivia.length);
 	}
 }
 
