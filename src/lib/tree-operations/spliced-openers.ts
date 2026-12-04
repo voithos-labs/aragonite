@@ -1,7 +1,8 @@
 /**
  * The closers a byte splice's changes need: an opener a change writes onto a line gets its closing
  * line when a block below would close it otherwise, as every other write gives it, in the list the
- * change sits in, however deep. The byte splice writes them in before it reads the changes again.
+ * change sits in, however deep. The byte splice writes them in before it reads the changes again,
+ * after it drops the hard breaks the changes strand (`stranded-breaks.ts`).
  */
 
 import type { CstNode } from '../core/nodes';
@@ -17,6 +18,7 @@ import { changedBytes, changesBetween, narrowed, type ByteChange } from './byte-
 import { fragmentReaderAt } from './list/task-paragraph';
 import { withClosers, writtenOpenerClosers, type WrittenCloser } from './written-openers';
 import { measured, type Measured, type TopLevelStarts } from './top-level-starts';
+import { splicedStrandedBreaks } from './stranded-breaks';
 
 /** The closing lines `changes` to `before`, the bytes of `doc`, need, each at a byte of the changed
  *  text; `reading` is the splice's read of the changes, where a container they reach is read again. */
@@ -66,19 +68,40 @@ export function splicedOpenerClosers(
 	return out;
 }
 
-/** `changes` to `before`, the bytes of `was`, as the byte splice writes them: the closing lines they
- *  need written in, and the splice's read of the result. */
+/** `changes` to `before`, the bytes of `was`, as the byte splice writes them: the hard breaks they
+ *  strand dropped, the closing lines they need written in, and the splice's read of the result. */
 export function closedSplice(
 	was: Measured,
 	before: string,
 	changes: readonly ByteChange[],
 	grammar: GrammarView
-): { changes: readonly ByteChange[]; closers: WrittenCloser[]; reading: SpliceReading | null } {
-	const read = spliceReading(was, before, changes, grammar);
+): {
+	changes: readonly ByteChange[];
+	closers: WrittenCloser[];
+	/** Where each dropped backslash stood, in the bytes `changes` leave. */
+	dropped: number[];
+	reading: SpliceReading | null;
+} {
+	let read = spliceReading(was, before, changes, grammar);
+	const drops = read ? splicedStrandedBreaks(was, read) : [];
+	const dropped = drops.map(({ from }) => from + shiftBefore(changes, from));
+	if (drops.length > 0) {
+		changes = [...changes, ...drops].sort((a, b) => a.from - b.from);
+		read = spliceReading(was, before, changes, grammar);
+	}
 	const closers = read ? splicedOpenerClosers(was, before, changes, read, grammar) : [];
-	if (closers.length === 0) return { changes, closers, reading: read };
+	if (closers.length === 0) return { changes, closers, dropped, reading: read };
 	const closed = withSplicedClosers(before, changes, closers);
-	return { changes: closed, closers, reading: spliceReading(was, before, closed, grammar) };
+	const reading = spliceReading(was, before, closed, grammar);
+	return { changes: closed, closers, dropped, reading };
+}
+
+/** How far `changes` move byte `at` of the bytes they change, from the changes wholly before it. */
+function shiftBefore(changes: readonly ByteChange[], at: number): number {
+	let shift = 0;
+	for (const change of changes)
+		if (change.to <= at) shift += change.insert.length - (change.to - change.from);
+	return shift;
 }
 
 /** `after` as the byte splice writes it over `before`, the bytes of `was`: its closing lines in. */
