@@ -194,6 +194,8 @@ for (const mode of ['live', 'source'] as const) {
 			length: number;
 			clip: string;
 			after: string;
+			/** WebKit's bytes, where its selection differs from the other engines'. */
+			webkitAfter?: string;
 			start?: number;
 		}[] = [
 			{
@@ -203,8 +205,9 @@ for (const mode of ['live', 'source'] as const) {
 				length: 6,
 				clip: URL,
 				// Six characters from the line's end reach into the bold's text only where its
-				// markers show.
-				after: mode === 'live' ? `a **${URL}**\n` : `a **bo${URL}\n`
+				// markers show. In live mode WebKit's selection takes the hidden markers too.
+				after: mode === 'live' ? `a **${URL}**\n` : `a **bo${URL}\n`,
+				webkitAfter: mode === 'live' ? `a ${URL}\n` : `a **bo${URL}\n`
 			},
 			{
 				name: 'a code body',
@@ -249,12 +252,13 @@ for (const mode of ['live', 'source'] as const) {
 			}
 		];
 		for (const row of DECLINES) {
-			test(`pastes as before over ${row.name}`, async () => {
+			test(`pastes as before over ${row.name}`, async ({ browserName }) => {
 				await editor.loadContent(row.source);
 				await editor.seedClipboard(row.clip);
 				await selectLineEnd(editor, row.path, row.length, row.start);
 				await editor.paste();
-				await expectSource(editor, row.after);
+				const webkit = browserName === 'webkit' && row.webkitAfter;
+				await expectSource(editor, webkit || row.after);
 			});
 		}
 
