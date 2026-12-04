@@ -1,8 +1,9 @@
 /**
  * Every write the editor makes to the system clipboard, and its reads outside a paste event. A copy
  * puts plain Markdown on the clipboard for every other app, and beside it the editor's own entry,
- * as a type of its own and as an in-memory copy matched by that text (a paste reads it back). A
- * refused call (a webview without clipboard access, a denied permission) changes nothing.
+ * as a type of its own and as an in-memory copy matched by that text (a paste reads it back); the
+ * menu's "Copy image" puts a picture instead. A refused call (a webview without clipboard access,
+ * a denied permission) changes nothing.
  */
 
 import { tick } from 'svelte';
@@ -160,6 +161,33 @@ export async function writeClipboardPayload(write: ClipboardWrite): Promise<bool
 		return false;
 	}
 	wrote(write);
+	return true;
+}
+
+/** Whether the clipboard takes a picture from a click: a PNG and HTML, through the async API. */
+export function clipboardTakesPictures(): boolean {
+	if (typeof ClipboardItem !== 'function') return false;
+	return ClipboardItem.supports?.('image/png') ?? true;
+}
+
+/** Whether a picture reached the clipboard inside the press's click: its PNG and its HTML, and no
+ *  text, so the apps that paste pictures take the picture. */
+export async function writeClipboardPicture(picture: {
+	png: Promise<Blob>;
+	html: Promise<string>;
+}): Promise<boolean> {
+	if (!clipboardTakesPictures()) return false;
+	// Built in the click, its parts still encoding: Safari takes a write only while the click lasts.
+	const item = new ClipboardItem({
+		'image/png': picture.png,
+		'text/html': picture.html.then((html) => blob(html, 'text/html'))
+	});
+	try {
+		await navigator.clipboard.write([item]);
+	} catch {
+		return false;
+	}
+	lastWrite = null;
 	return true;
 }
 
