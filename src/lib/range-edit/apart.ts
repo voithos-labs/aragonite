@@ -120,7 +120,7 @@ export function deepestAt(doc: RangeDoc, byte: number): LaidBlock | undefined {
 }
 
 /** The siblings `join` leaves touching in `out`, the lower one's line starting at `at`, under the
- *  nearest parent holding both sides; null where a lower side changed inside a container. */
+ *  nearest parent holding both sides; null where a changed side can't be read off `out`. */
 function siblingsAt(doc: RangeDoc, join: Join, out: string, at: number): Pair | null {
 	const { from, to, upper, lower, rewritten } = join;
 	if (!upper || !lower) return null;
@@ -138,12 +138,12 @@ function siblingsAt(doc: RangeDoc, join: Join, out: string, at: number): Pair | 
 		return raw === null ? null : { ...nodeAt(doc, above.path), raw };
 	};
 	const up = side(above, rewritten.upper, contentEnd(doc, above) <= from) ?? changed();
-	// A top-level lower side the removal changed reads off its new bytes from its line on; every
-	// byte the removal changed sits before its end.
-	const shift = out.length - doc.source.length;
-	const down =
-		side(below, rewritten.lower, below.from >= to) ??
-		(k === 0 ? { ...nodeAt(doc, below.path), raw: out.slice(at, below.to + shift) } : null);
+	// A lower side the removal changed reads off its new bytes from its line on.
+	const tail = () => {
+		const raw = bytesBelow(doc, below, out, at, to);
+		return raw === null ? null : { ...nodeAt(doc, below.path), raw };
+	};
+	const down = side(below, rewritten.lower, below.from >= to) ?? tail();
 	return up && down
 		? { parent: upper.path.slice(0, k), index: upper.path[k], upper: up, lower: down, below }
 		: null;
@@ -166,6 +166,28 @@ function ownBytes(
 		if (line.to <= block.from || line.from > last) continue;
 		const end = out.indexOf('\n', line.from) + 1 || out.length;
 		raw += out.slice(Math.max(line.markerTo, block.from), Math.min(end, at));
+	}
+	return raw;
+}
+
+/** `out` from `at`, where `block`'s line starts, to its end, its parent's markers off each line;
+ *  every byte the removal of `[.., to)` changed sits before `at`. Null where one sits past it. */
+function bytesBelow(
+	doc: RangeDoc,
+	block: LaidBlock,
+	out: string,
+	at: number,
+	to: number
+): string | null {
+	const shift = out.length - doc.source.length;
+	const end = block.to + shift;
+	const parent = block.path.length > 1 ? doc.layout.block(block.path.slice(0, -1)) : undefined;
+	if (!parent || end <= at) return out.slice(at, Math.max(at, end));
+	if (!parent.linesIn || at - shift < to) return null;
+	let raw = '';
+	for (const line of parent.linesIn(at - shift, block.to)) {
+		if (line.to <= at - shift || line.from >= block.to) continue;
+		raw += out.slice(line.markerTo + shift, Math.min(line.to + shift, end));
 	}
 	return raw;
 }
