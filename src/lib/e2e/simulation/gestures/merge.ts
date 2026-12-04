@@ -4,7 +4,7 @@ import { edgeKey } from '../../platform-keys';
 /**
  * The merge rules, which nothing else in the simulation drives. Whether the block merges or leaves
  * its container depends on the kinds, so this only checks that the structure changed. Aiming at
- * the document's first block throws, since nothing sits above it.
+ * a first block with text throws, since nothing sits above it; an empty one goes, as Delete takes it.
  */
 export async function mergeBackspaceAtStart(ctx: SimContext, targetPath: number[]): Promise<void> {
 	const { editor, tracker } = ctx;

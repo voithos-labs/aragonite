@@ -129,7 +129,11 @@ A `container + prose` merge walks into the container's subtree for the deepest p
 flowchart TD
     A["Backspace at offset 0"] --> B{"First child of a container?"}
     B -->|yes| C["Unwrap one level"]
-    B -->|no| D{"Merge eligible with the block above?"}
+    B -->|no| K{"The document's first block?"}
+    K -->|yes| L{"An empty paragraph, with a block below?"}
+    L -->|yes| M["Remove it: the caret goes where Delete would"]
+    L -->|no| N["Nothing"]
+    K -->|no| D{"Merge eligible with the block above?"}
     D -->|yes| E["Merge: join into the deepest prose leaf above,<br/>re-parse; survivor keeps its ID"]
     D -->|no| F{"Above is a whole-block-focus kind?"}
     F -->|yes| G["Focus it: a second press deletes"]

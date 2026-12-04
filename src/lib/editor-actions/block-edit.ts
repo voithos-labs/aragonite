@@ -4,11 +4,12 @@
  */
 
 import type { BlockEditActions } from '../action-contracts';
-import { documentLineEnding } from '../core/lines';
+import { documentLineEnding, isBlankText } from '../core/lines';
 import type { EditorActionsDeps, UndoController } from './deps';
 import { createTopLevelScope } from './block-edit-scope';
 import { contentUpdate, createBlockEditCore } from './block-edit-core';
 import { withEnterCompletion } from './enter-completion';
+import { isMergeEligible } from '../schema/merge-rules';
 
 export function createBlockEditActions(
 	deps: EditorActionsDeps,
@@ -26,8 +27,12 @@ export function createBlockEditActions(
 
 		async mergeWithPrevious(blockIndex) {
 			deps.caretMemory.forget();
-			if (blockIndex <= 0) return false;
-			return core.mergeWithPreviousInterior(blockIndex);
+			if (blockIndex !== 0) return blockIndex > 0 && core.mergeWithPreviousInterior(blockIndex);
+			// An empty first line goes, as Delete would take it; the document's only block stays.
+			const [first, next] = deps.doc.children;
+			if (!next || first?.kind !== 'paragraph' || !isBlankText(first.raw)) return false;
+			if (isMergeEligible(first.kind, next.kind)) return core.mergeWithNextInterior(0);
+			return core.deleteInterior(0, 'Delete');
 		},
 
 		async mergeWithNext(blockIndex) {

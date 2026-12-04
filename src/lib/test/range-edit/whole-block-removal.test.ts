@@ -213,3 +213,41 @@ describe('a block removed whole leaves the caret on the side its gesture points'
 		expect(caretAfter('---\n\n```\nx\n```\n\nb\n', [1], 'backspace')).toEqual([0, 'block']);
 	});
 });
+
+// Miss-analysis: every row removed a block with text, so a blank row held whole, which a range up
+// to its text leaves standing, and the run of blank rows around it were never removed whole.
+describe('a blank top-level row removed whole', () => {
+	/** The blank row at `path` removed whole by `gesture`: the empty range at its start, as the
+	 *  editor names a block with no text. */
+	function removed(source: string, path: number[], gesture: RemovalGesture, mode: Mode) {
+		const host = checkHost();
+		const block = host.layout(host.read(source)).block(path)!;
+		const range = { from: block.from, to: block.from };
+		return wholeBlocksRemovalOf(source, range, gesture, mode, host);
+	}
+
+	it.each([
+		['the first line', '\nnext\n', [0], 'next\n'],
+		['the first of two', '\n\nnext\n', [0], '\nnext\n'],
+		['the first of three', '\n\n\nnext\n', [0], '\n\nnext\n'],
+		['one of two between paragraphs', 'a\n\n\n\nb\n', [1], 'a\n\n\nb\n'],
+		['the only one between paragraphs', 'a\n\n\nb\n', [1], 'a\n\nb\n'],
+		['a CRLF line', '\r\nnext\r\n', [0], 'next\r\n']
+	])('takes its own line and no other: %s', (_, source, path, left) => {
+		for (const mode of ['source', 'live'] as const)
+			for (const gesture of ['delete', 'command'] as const)
+				expect(removed(source, path, gesture, mode).source).toBe(left);
+	});
+
+	it.each([
+		['a heading’s text, past its marker', '\n# Head\n', 2],
+		['a CRLF heading’s text', '\r\n# Head\r\n', 2],
+		['a list item’s text', '\n- a\n', 2],
+		['a quote’s text', '\n> q\n', 2],
+		['a code block’s body', '\n```\ncode\n```\n', 4],
+		['the first cell', '\n| a |\n| - |\n', 2]
+	])('above a block, Delete lands at %s in both modes', (_, source, at) => {
+		for (const mode of ['source', 'live'] as const)
+			expect(removed(source, [0], 'delete', mode).caret).toEqual({ at, holds: 'text' });
+	});
+});
