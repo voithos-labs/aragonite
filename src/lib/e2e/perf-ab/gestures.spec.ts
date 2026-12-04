@@ -134,6 +134,16 @@ const ROWS = {
 	'move-paragraph': { label: 'main-thread ms: ArrowRight in a paragraph, occurrences marked' },
 	'move-box': { label: 'main-thread ms: ArrowRight in a :::note body, occurrences marked' },
 	'move-item': { label: 'main-thread ms: ArrowRight in a list item, occurrences marked' },
+	'pause-letter-10mb': {
+		label: 'main-thread ms: a letter typed after a pause, 10 MB of small blocks',
+		key: ['pause-run-letter-10mb']
+	},
+	'pause-run-letter-10mb': {
+		label: 'main-thread ms: a letter typed mid-run, 10 MB of small blocks (the control)'
+	},
+	'pause-letter-1mb': {
+		label: 'main-thread ms: a letter typed after a pause, 1 MB of small blocks'
+	},
 	'mount-plain': { label: 'the first mount of 392k blocks citing footnotes, footnotes not listed' },
 	'mount-footnotes': { label: 'the first mount of 392k blocks citing footnotes, footnotes listed' }
 } as const;
@@ -558,14 +568,15 @@ async function editRow(editor: EditorPage, id: RowId, row: EditRow): Promise<voi
 	report(id, samples, change);
 }
 
-/** `keys` letters typed after one unmeasured letter, each timed to the watched block growing (and
- *  on the main thread, given a `meter`); the source must then hold exactly those letters. */
+/** `keys` letters typed after one unmeasured letter, each after `before` and timed to the watched
+ *  block growing (on the main thread too, given a `meter`); the source must hold just those letters. */
 async function letterRow(
 	editor: EditorPage,
 	id: RowId,
 	watch: Watch,
 	keys: number,
-	meter?: Meter
+	meter?: Meter,
+	before?: () => Promise<void>
 ): Promise<void> {
 	const page = editor.page;
 	const samples: number[] = [];
@@ -574,6 +585,7 @@ async function letterRow(
 	for (let i = -1; i < keys; i++) {
 		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
 		const press = () => page.keyboard.press('x');
+		await before?.();
 		const timed = await timedKey(page, 'x', watch, press, deadline, meter);
 		if ('unheard' in timed) throw new Error('no x keydown reached the page');
 		if ('unchanged' in timed) {
@@ -2021,6 +2033,43 @@ test.describe('perf a/b, main thread: ArrowRight with occurrences marked', () =>
 
 	test('move-item', async ({ page }) => {
 		await moveRow(page, 'move-item', 'itembody', true);
+	});
+});
+
+/* ---- A letter after a pause ---- */
+
+// Past the 250 ms pause that ends a typing run, so the next letter opens an undo entry.
+const PAUSE_MS = 450;
+
+/** `TYPED_KEYS` letters at the end of the first block of `bytes` of small blocks, read on the main
+ *  thread: each after a pause, so each opens an undo entry, or all in one run, which opens one. */
+async function pauseRow(page: Page, id: RowId, bytes: number, paused: boolean): Promise<void> {
+	const editor = await load(page, id, generateFixture('many-small-blocks', bytes), undefined, [
+		...BRIDGE,
+		'undoDepth'
+	]);
+	await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+	const depth = () => page.evaluate(() => (window as any).__test.undoDepth() as number);
+	const from = await depth();
+	const pause = paused ? () => page.waitForTimeout(PAUSE_MS) : undefined;
+	await letterRow(editor, id, { path: [0] }, TYPED_KEYS, await workMeter(page), pause);
+	const entries = (await depth()) - from;
+	const wanted = paused ? TYPED_KEYS + 1 : 1;
+	if (entries !== wanted)
+		throw new Error(`the letters opened ${entries} undo entries, not ${wanted}`);
+}
+
+test.describe('perf a/b, main thread: a letter typed after a pause', () => {
+	test('pause-letter-10mb', async ({ page }) => {
+		await pauseRow(page, 'pause-letter-10mb', 10 * FIXTURE_BYTES, true);
+	});
+
+	test('pause-run-letter-10mb', async ({ page }) => {
+		await pauseRow(page, 'pause-run-letter-10mb', 10 * FIXTURE_BYTES, false);
+	});
+
+	test('pause-letter-1mb', async ({ page }) => {
+		await pauseRow(page, 'pause-letter-1mb', FIXTURE_BYTES, true);
 	});
 });
 

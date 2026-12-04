@@ -1,6 +1,7 @@
-// Where a document's top-level blocks start, and G1.209: the editor's kept record of them answers
-// as a fresh measure does after any run of announced writes, reads only the blocks a write named,
-// and a write that names the wrong blocks, or a read made before a write announced, is caught.
+// Where a document's top-level blocks start, and G1.209 and G1.301: the editor's kept record of
+// them, and its plain list of their nodes, answer as a fresh read does after any run of announced
+// writes, read only the blocks a write named, and a write that names the wrong blocks, or a read
+// made before a write announced, is caught.
 import { afterEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { parse } from '#lib/core/parser.js';
@@ -17,6 +18,7 @@ import {
 import {
 	changedRun,
 	measured,
+	topsOf,
 	type TopLevelChange
 } from '#lib/tree-operations/top-level-starts.js';
 import { takeDevWarns } from '../support/warn-gate';
@@ -117,6 +119,10 @@ describe('G1.209 the kept record answers as a fresh measure does', () => {
 				});
 				expect(answers(doc, k.record.read().starts)).toEqual(answers(doc));
 				expect(serialize(doc).length).toBe(k.record.read().starts.length);
+				const tops = topsOf(k.record.read());
+				expect(
+					tops.length === doc.children.length && tops.every((n, i) => n === doc.children[i])
+				).toBe(true);
 			})
 		);
 		expect(takeDevWarns()).toEqual([]);
@@ -170,9 +176,20 @@ describe('G1.209 the kept record answers as a fresh measure does', () => {
 		const k = kept(doc);
 		k.write(() => {
 			doc.children.splice(2, 1);
-			doc.children[4].raw = 'line 5';
+			doc.children[4] = { ...doc.children[4], raw: 'line 5' };
 		}, [{ at: 2, removed: 1, inserted: 0 }]);
 		expect(answers(doc, k.record.read().starts)).toEqual(answers(doc));
+		expect(topsOf(k.record.read())[4]).toBe(doc.children[4]);
+		expect(takeDevWarns()).toEqual([]);
+	});
+
+	it('drops its list of nodes when the tree took a list in its place with no write announced', () => {
+		const doc = parse(paragraphs(6));
+		const k = kept(doc);
+		doc.children = parse(paragraphs(6)).children;
+		k.write(() => (doc.children[1] = { ...doc.children[1] }), [{ at: 1, removed: 1, inserted: 1 }]);
+		const tops = topsOf(k.record.read());
+		expect(tops.every((node, i) => node === doc.children[i])).toBe(true);
 		expect(takeDevWarns()).toEqual([]);
 	});
 
@@ -277,19 +294,30 @@ describe('G1.209 a record told wrong, or read too early, is caught', () => {
 			() => doc.children.splice(2, 1, ...blocks(2, 'two')),
 			[{ at: 2, removed: 1, inserted: 1 }]
 		);
-		expect(tags()).toEqual(['invariant:kept-starts-current']);
+		expect(tags()).toEqual(['invariant:kept-tops-current', 'invariant:kept-starts-current']);
 	});
 
+	// Past the document's end a run reads no block, so the list of nodes stays the tree's there.
 	it.each([
-		['fewer blocks than it took out', 2, { at: 2, removed: 1, inserted: 0 }],
-		['more blocks than it put in', 0, { at: 5, removed: 1, inserted: 4 }]
-	])('a write that names %s, which is measured again', (_name, taken, run) => {
+		['fewer blocks than it took out', 2, { at: 2, removed: 1, inserted: 0 }, true],
+		['more blocks than it put in', 0, { at: 5, removed: 1, inserted: 4 }, false]
+	])('a write that names %s, which is measured again', (_name, taken, run, listWrong) => {
 		const doc = parse(paragraphs(6));
 		const k = kept(doc);
 		k.write(() => doc.children.splice(2, taken), [run]);
-		expect(tags()).toEqual(['invariant:kept-starts-current']);
+		expect(tags()).toEqual([
+			...(listWrong ? ['invariant:kept-tops-current'] : []),
+			'invariant:kept-starts-current'
+		]);
 		expect(answers(doc, k.record.read().starts)).toEqual(answers(doc));
 		tags();
+	});
+
+	it('G1.301 a write that puts a copy in a slot it never named, its bytes the same', () => {
+		const doc = parse(paragraphs(6));
+		const k = kept(doc);
+		k.write(() => (doc.children[3] = { ...doc.children[3] }), [{ at: 5, removed: 1, inserted: 1 }]);
+		expect(tags()).toEqual(['invariant:kept-tops-current']);
 	});
 
 	it('a read between a write and its announcement, which is answered from the tree', () => {

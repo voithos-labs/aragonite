@@ -17,6 +17,7 @@
 - A row labelled "main-thread ms" reads Chromium's main-thread time (`Performance.getMetrics`) from just before each key to the frame after it, and keeps the frame timer's reading beside it.
 - In a 200 KB document of plugin blocks on `/test/plugins`: a letter typed mid-paragraph in a plain paragraph (the control), a `:::note` body, a `> [!NOTE]` body and an open `<details>` body. On `?seed=footnotes`: in a plain paragraph and in a paragraph citing a footnote.
 - In the same document on `?seed=hloccur`: 40 presses of ArrowRight from the start of a paragraph, a `:::note` body and a list item, each ending 41 characters in.
+- At the end of the first block of small blocks, read on the main thread: a letter typed after a 450 ms pause, at 10 MB (key: a letter typed mid-run there) and at 1 MB. Each paused letter opens one undo entry, and the mid-run letters open one between them.
 - The first mount of 392k short paragraphs citing footnotes, on a fresh page each sample: from the load to the frame after block 0 shows its first reference numbered 1 (`?seed=footnotes-ref`) or its text (`?seed=callout`).
 
 ## Edge cases
@@ -30,3 +31,4 @@
 - A key that never reaches the page fails the row at its deadline, and so does a timed sample that changes nothing.
 - Undos that don't put the document back byte for byte fail the row.
 - A move row whose caret ends anywhere but 41 characters into its paragraph fails.
+- A pause row whose letters open another count of undo entries fails.
