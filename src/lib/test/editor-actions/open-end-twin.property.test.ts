@@ -84,6 +84,9 @@ const EXAMPLES: Draw[] = (['source', 'live'] as const).flatMap((mode) => [
 	over('zz\n\n# head', 'editor', { key: 'Backspace' }, mode),
 	over('above\npq', 'browser', { letter: ' ', route: 'hardware key' }, mode),
 	over('zz\n\n$$\nx\npq', 'browser', { letter: ' ', route: 'soft key' }, mode),
+	// A finger's word as the whole last line: Enter at an unclosed fence's end, a letter over it.
+	over('zz\n\n```\npq', 'editor', { enter: 'Enter' }, mode),
+	over('above\npq', 'editor', { letter: 'y', route: 'hardware key' }, mode),
 	// A code block's whole text, which takes the block from under the line it touches.
 	{
 		source: 'a\n```\nx\n```',
