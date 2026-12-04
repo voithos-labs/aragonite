@@ -56,7 +56,7 @@ import {
 	splitOut
 } from './paste-split';
 import { numberedAfterTaking } from './list-numbers';
-import { continuation, markersOnly, openingOf } from './markers';
+import { continuation, itemMarker, markersOnly } from './markers';
 import {
 	blankedApart,
 	byteAt,
@@ -283,9 +283,7 @@ function enteredInList(
 	const empty = node && (node.children ?? []).every((c) => isBlankText(c.raw));
 	const kind = path && {
 		node: node!,
-		marker: empty
-			? openingOf(doc, host!.item, host!.item.from)
-			: doc.host.itemAfter(doc.tree, path),
+		marker: empty ? itemMarker(doc, host!.item) : doc.host.itemAfter(doc.tree, path),
 		depth: path.length
 	};
 	const after = readLike(doc, bare.source);

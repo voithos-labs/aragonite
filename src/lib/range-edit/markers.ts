@@ -126,18 +126,24 @@ function headLines(doc: RangeDoc, container: LaidBlock): LaidLine[] {
 
 /** What a copy starting inside `container` at `from` opens with: its head lines when the range
  *  starts below them, each followed by `outer`, then its marker on `from`'s line. */
-export function openingOf(doc: RangeDoc, container: LaidBlock, from: number, outer = ''): string {
+export function openingOf(doc: RangeDoc, container: LaidBlock, from: number, outer: string) {
 	const head = headLines(doc, container);
 	const below = head.length > 0 && head.at(-1)!.to <= lineStart(doc.source, from);
 	const opening = below ? head.map((l) => doc.source.slice(l.from, l.to) + outer).join('') : '';
 	const { lines } = factsOf(doc, container);
 	const line = lineOf(container, from);
-	if (lines === 'rows') return opening;
-	// A head line is markers alone, so a range starting on one brings its bytes before the range.
-	if (line.own) return opening + doc.source.slice(line.from, from);
+	if (lines === 'rows' || line.from >= from) return opening;
+	// A head line is markers alone, and the range holds the rest of a marker it starts inside: either
+	// way the opening brings the line's bytes before the range.
+	if (line.own || from < line.markerTo) return opening + doc.source.slice(line.from, from);
 	if (lines === 'every-line') return opening + markerOn(doc, line);
-	const first = lines === 'first-line' ? firstBodyLine(container) : undefined;
-	return opening + (first ? markerOn(doc, first) : '');
+	return opening + (lines === 'first-line' ? itemMarker(doc, container) : '');
+}
+
+/** The marker a first-line container (a list item) writes on its first body line. */
+export function itemMarker(doc: RangeDoc, item: LaidBlock): string {
+	const first = firstBodyLine(item);
+	return first ? markerOn(doc, first) : '';
 }
 
 /** Whether the line starting at `at` of `text` holds container markers alone, its ending aside. */

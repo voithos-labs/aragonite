@@ -220,8 +220,8 @@ function openingOf(read: Read, container: LaidBlock, from: number, outer: string
 	if (below) opening = head.map((line) => read.source.slice(line.from, line.to) + outer).join('');
 	const facts = host.facts(container.type);
 	const line = lineOf(container, from);
-	if (facts.lines === 'rows') return opening;
-	if (line.own) return opening + read.source.slice(line.from, from);
+	if (facts.lines === 'rows' || line.from >= from) return opening;
+	if (line.own || from < line.markerTo) return opening + read.source.slice(line.from, from);
 	if (facts.lines === 'every-line') return opening + markerOn(read, line);
 	if (facts.lines === 'first-line') {
 		const first = firstBodyLine(container);
@@ -242,7 +242,7 @@ export function expectedCopy(read: Read, from: number, to: number, host: CheckHo
 	let opening = '';
 	for (const container of containersAt(read, from, 'start')) {
 		if (container.from >= from || container.path.length <= depth) continue;
-		const outer = read.source.slice(inside, lineOf(container, from).from);
+		const outer = read.source.slice(inside, Math.min(lineOf(container, from).from, from));
 		opening += openingOf(read, container, from, outer, host);
 	}
 	// A fenced block the range enters and ends inside before its closing line is closed around just

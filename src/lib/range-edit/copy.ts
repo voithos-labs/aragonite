@@ -48,7 +48,7 @@ export function copyOf(doc: RangeDoc, from: number, to: number): string {
 		if (startRow && parentOf(doc, startRow) === container)
 			opening += doc.source.slice(container.from, Math.min(from, startRow.text!.from));
 		else if (container.from < from) {
-			const outer = doc.source.slice(inside, lineOf(container, from).from);
+			const outer = doc.source.slice(inside, Math.min(lineOf(container, from).from, from));
 			opening += openingOf(doc, container, from, outer);
 		}
 	}

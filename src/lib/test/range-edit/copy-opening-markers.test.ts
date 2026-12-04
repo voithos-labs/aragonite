@@ -56,6 +56,18 @@ describe('a copy starting below a container’s head writes the outer markers on
 				});
 });
 
+describe('a copy starting inside a line’s markers writes each marker once', () => {
+	for (const [name, marked, copy] of [
+		['at the inner marker', '> > [!NOTE]\n> ⟦> one\n\nbe⟧low\n', '> > [!NOTE]\n> > one\n\nbe'],
+		['inside a quote marker', '> one\n>⟦ two\n\nbe⟧low\n', '> two\n\nbe']
+	])
+		for (const mode of ['source', 'live'] as const)
+			it(`${name}, ${mode}`, () => {
+				const { clipboard } = copyRange(unmark(marked), rangeOf(marked), mode, checkHost());
+				expect(clipboard).toBe(copy);
+			});
+});
+
 describe('a copy starting on a container’s head line writes the head once', () => {
 	for (const eol of ['\n', '\r\n'])
 		for (const mode of ['source', 'live'] as const)
