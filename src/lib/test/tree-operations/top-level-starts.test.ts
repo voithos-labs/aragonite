@@ -47,6 +47,8 @@ function kept(doc: Document) {
 		() => {}
 	);
 	void record.read().starts.length;
+	// The list of nodes too, which the first reader of it makes.
+	void topsOf(record.read());
 	return {
 		record,
 		announced: () => announced,
@@ -318,6 +320,26 @@ describe('G1.209 a record told wrong, or read too early, is caught', () => {
 		const k = kept(doc);
 		k.write(() => (doc.children[3] = { ...doc.children[3] }), [{ at: 5, removed: 1, inserted: 1 }]);
 		expect(tags()).toEqual(['invariant:kept-tops-current']);
+	});
+
+	// A save is the net under every kept reading, so it reads the tree, never the kept list.
+	it('a save after a write that never named the copy it put in reads the tree, and says so', () => {
+		const doc = parse(paragraphs(6));
+		const errors: Error[] = [];
+		const record = createKeptStarts(
+			() => doc,
+			() => {},
+			(error) => errors.push(error)
+		);
+		void record.read().starts.length;
+		record.duringWrite(() => {
+			doc.children[3] = { ...doc.children[3], raw: 'changed\n' };
+			return { touched: () => [{ at: 5, removed: 1, inserted: 1 }] };
+		});
+		tags();
+		expect(record.saved()).toBe(serialize(doc));
+		expect(errors).toHaveLength(1);
+		tags();
 	});
 
 	it('a read between a write and its announcement, which is answered from the tree', () => {

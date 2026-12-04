@@ -27,7 +27,6 @@ import {
 	measured,
 	piecesOf,
 	startsOver,
-	topsOf,
 	type BlockBytes,
 	type Measured,
 	type TopLevelChange
@@ -180,8 +179,8 @@ export function createKeptStarts(
 		}
 		return (view ??= pinned());
 	};
-	// Off the version's plain list, so the list is walked once for every reader.
-	const measure = (of: Measured) => (kept = blockBytes(topsOf(of)));
+	// Off the tree, not the kept list, so a fresh measure trusts no write's runs.
+	const measure = (of: Measured) => (kept = blockBytes(of.doc.children));
 	const pinned = (): Measured => {
 		const at = { ...doc() };
 		let own: BlockBytes | undefined;
@@ -214,9 +213,10 @@ export function createKeptStarts(
 		saved: () =>
 			untrack(() => {
 				const now = current();
-				const tops = topsOf(now);
+				// The tree's own list, never the kept one, since a save is the check on every kept reading.
+				const list = now.doc.children;
 				recordTextRead();
-				const fresh = piecesOf(tops, 0, tops.length);
+				const fresh = piecesOf(list, 0, list.length);
 				const was = kept?.pieces;
 				if (was && !(was.length === fresh.length && fresh.every((s, i) => s === was[i])))
 					stale('a save read bytes the kept record did not hold');
