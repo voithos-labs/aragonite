@@ -842,13 +842,4 @@
 			transition: none;
 		}
 	}
-
-	.code-block :global(.md-marker) {
-		opacity: var(--syntax-marker-dim, 0.65);
-	}
-
-	.code-block :global(.md-marker.md-lang) {
-		color: var(--color-accent);
-		opacity: 0.7;
-	}
 </style>

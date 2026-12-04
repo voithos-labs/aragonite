@@ -35,6 +35,28 @@ test.describe('link styling + affordance', () => {
 		expect(linkColor).not.toBe(bodyColor);
 	});
 
+	// Every block that draws inline content draws its links and markers as a paragraph does.
+	const HOSTS = ['heading', 'list item', 'quote', 'table cell'];
+	for (const [i, host] of HOSTS.entries()) {
+		test(`a ${host} draws its links and dims its markers as a paragraph does`, async ({ page }) => {
+			const line = '<https://a.test> [t](https://c.test)';
+			await editor.loadContent(
+				`P ${line}\n\n# H ${line}\n\n- L ${line}\n\n> Q ${line}\n\n| C ${line} |\n| - |\n| x |\n`
+			);
+			const look = (path: number) =>
+				page.locator(`[data-block-path='[${path}]']`).evaluate((el) => {
+					const style = (sel: string) => getComputedStyle(el.querySelector(sel)!);
+					const auto = style('a.md-autolink');
+					return {
+						autolink: [auto.color, auto.textDecorationLine],
+						link: style('a.md-link-content').color,
+						marker: style('.md-marker:has(+ a.md-autolink)').opacity
+					};
+				});
+			expect(await look(i + 1)).toEqual(await look(0));
+		});
+	}
+
 	test('links and autolinks show a pointer cursor only while Ctrl is held', async ({ page }) => {
 		await editor.loadContent(
 			'Visit [Example](https://example.com) and https://auto.example.com here.\n'
@@ -131,7 +153,7 @@ test.describe('link styling + affordance', () => {
 
 	test('a blocked-scheme link renders inert and is not styled as clickable', async ({ page }) => {
 		await editor.loadContent(
-			'Real [Example](https://example.com) and blocked [x](javascript:alert(1)) here.\n'
+			'Real [Example](https://example.com) and blocked [x](javascript:alert(1)) <javascript:y> here.\n'
 		);
 
 		await expect(page.locator('a.md-link-content')).toHaveCount(1);
@@ -146,6 +168,11 @@ test.describe('link styling + affordance', () => {
 			.locator('a.md-link-content', { hasText: 'Example' })
 			.evaluate((el) => getComputedStyle(el).color);
 		expect(blockedColor).not.toBe(realColor);
+
+		// The autolink form is just as inert, in the same grey.
+		const blockedAuto = page.locator('span.md-autolink.md-link-blocked');
+		await expect(blockedAuto).toHaveCSS('text-decoration-line', 'none');
+		await expect(blockedAuto).toHaveCSS('color', blockedColor);
 
 		// Holding the modifier must not turn the blocked span into a pointer.
 		await editor.focusBlockEnd(0);

@@ -937,15 +937,4 @@
 		font-size: 0.9em;
 		opacity: 0.85;
 	}
-
-	.text-editable-block :global(.md-marker) {
-		opacity: var(--syntax-marker-dim, 0.65);
-		font-weight: normal;
-		font-style: normal;
-	}
-
-	.text-editable-block :global(.md-autolink) {
-		color: var(--syntax-url, var(--color-accent));
-		text-decoration: underline;
-	}
 </style>
