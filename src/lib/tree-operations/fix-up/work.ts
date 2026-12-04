@@ -185,6 +185,6 @@ export function finish(work: Work): ListResult {
 		const atEnd = mark.offset === blocks.at(mark.index)?.raw.length && next?.leadingTrivia === '';
 		return [name, name === 'writtenStart' && atEnd ? { index: mark.index + 1, offset: 0 } : mark];
 	});
-	const dropped = work.dropped ? { dropped: work.dropped } : {};
-	return { ...blocks.window(), ...trailing, ...dropped, ...Object.fromEntries(marks) };
+	const { dropped } = work;
+	return { ...blocks.window(), ...trailing, dropped, ...Object.fromEntries(marks) };
 }

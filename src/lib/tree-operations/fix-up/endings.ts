@@ -2,7 +2,6 @@
 // down the children holding that line.
 import { ownTrailingLineEnding, trimTrailingLineEnding } from '../../core/lines';
 import type { CstNode } from '../../core/nodes';
-import { strandedBreaks } from '../stranded-breaks';
 import type { Caret, Host, ListEdit } from './types';
 import type { Mark, Work } from './work';
 import { bodyStart } from './reading';
@@ -33,7 +32,7 @@ export function dropStrandedBreaks(work: Work, edit: ListEdit, host: Host): void
 		edit.before?.slice(span.at, span.at + span.removed) ?? (written && [written.previous]);
 	if (!was) return;
 	const placed = work.blocks.slice(span.at, span.at + span.added);
-	for (const { index, offset } of strandedBreaks(was, placed)) {
+	for (const { index, offset } of host.strandedBreaks(was, placed)) {
 		const at = span.at + index;
 		// Only a break on the block's last line is the block's to end; G1.303 names any other.
 		if (offset !== trimTrailingLineEnding(placed[index].raw).length - 1) continue;

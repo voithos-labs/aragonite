@@ -5,6 +5,7 @@ import type { NodeView } from '../../core/node-views';
 import type { LineEnding } from '../../core/lines';
 import type { ContainerBodyWrap } from '../../core/parser';
 import type { ClosedInGrammar, GrammarReading } from '../../schema/block-openers';
+import type { StrandedBreak } from '../stranded-breaks';
 
 /** One list of sibling blocks: the document's top level, or a container's body. */
 export interface SiblingList {
@@ -126,4 +127,6 @@ export interface Host {
 	childWithLastLine(node: CstNode): number;
 	/** Whether a container's bytes end on a line of its own that holds no text (a quote's `>`). */
 	endsOnOwnBlankLine(node: CstNode): boolean;
+	/** The hard breaks an edit from blocks `before` to blocks `after` stranded. */
+	strandedBreaks(before: readonly CstNode[], after: readonly CstNode[]): readonly StrandedBreak[];
 }

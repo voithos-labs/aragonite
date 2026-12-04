@@ -118,7 +118,7 @@ export function fixUpEdit(
 			? {
 					change: widened,
 					textStart: offsetInWindow(body.children, widened, start),
-					...(result.dropped && { dropped: result.dropped })
+					dropped: result.dropped
 				}
 			: null,
 		moved: result.movedTo ?? null
@@ -152,11 +152,8 @@ export function fixUpWrite(
 			checkWrittenInPlaceReadsBack(body, slot.index, grammar)
 		);
 	const start = result.writtenStart ?? { index: slot.index, offset: 0 };
-	return {
-		change: widened,
-		textStart: offsetInWindow(body.children, widened, start),
-		...(result.dropped && { dropped: result.dropped })
-	};
+	const textStart = offsetInWindow(body.children, widened, start);
+	return { change: widened, textStart, dropped: result.dropped };
 }
 
 /** A splice into a container found by walking the live tree, outside a commit's own list, and its

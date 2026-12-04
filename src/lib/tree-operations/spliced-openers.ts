@@ -104,7 +104,8 @@ function shiftBefore(changes: readonly ByteChange[], at: number): number {
 	return shift;
 }
 
-/** `after` as the byte splice writes it over `before`, the bytes of `was`: its closing lines in. */
+/** `after` as the byte splice writes it over `before`, the bytes of `was`: its stranded breaks out,
+ *  its closing lines in. */
 export function splicedBytes(
 	was: Measured,
 	before: string,
