@@ -62,6 +62,8 @@ export interface ListResult {
 	/** Where the first byte of a written block's bytes ended up. */
 	writtenStart?: Caret;
 	movedTo?: number;
+	/** Offsets into a write's text of the bytes the fix-up took out of it. */
+	dropped?: number[];
 }
 
 export interface KindTraits {

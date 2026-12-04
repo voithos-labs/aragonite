@@ -2,7 +2,7 @@
 // (`docs/design/syntax-tree.md` § Where the separators get fixed up).
 import { isBlankText, ownTrailingLineEnding, trimTrailingLineEnding } from '../../core/lines';
 import type { SiblingList, Caret, Host, ListEdit, ListResult } from './types';
-import { endMergedLast, endPlaced } from './endings';
+import { dropStrandedBreaks, endMergedLast, endPlaced } from './endings';
 import { joinSameLists, partJoin, type Role } from './joins';
 import { mergeAcross } from './merge';
 import { isBlankBlock } from './reading';
@@ -38,6 +38,7 @@ export function fixUpList(
 	if (!edit.span && !edit.written) return finish(work);
 	const typed = !!edit.written && !edit.before;
 	const [from, count] = placed(edit);
+	dropStrandedBreaks(work, edit, host);
 	if (from + count >= work.blocks.length) endEmptiedLastLine(work, edit, host);
 	if (!typed) endPlaced(work, edit, from, count, host);
 	takeRemovedLines(work, edit, from);

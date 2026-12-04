@@ -81,6 +81,8 @@ export interface WrittenSlot {
 export interface FixedUpWrite {
 	change: StructuralChange;
 	textStart: number;
+	/** Offsets into the written text of bytes the fix-up took out of it. */
+	dropped?: readonly number[];
 }
 
 // ── Entry points ─────────────────────────────────────────────────────────────
@@ -113,7 +115,11 @@ export function fixUpEdit(
 	return {
 		change: widened,
 		written: start
-			? { change: widened, textStart: offsetInWindow(body.children, widened, start) }
+			? {
+					change: widened,
+					textStart: offsetInWindow(body.children, widened, start),
+					...(result.dropped && { dropped: result.dropped })
+				}
 			: null,
 		moved: result.movedTo ?? null
 	};
@@ -146,7 +152,11 @@ export function fixUpWrite(
 			checkWrittenInPlaceReadsBack(body, slot.index, grammar)
 		);
 	const start = result.writtenStart ?? { index: slot.index, offset: 0 };
-	return { change: widened, textStart: offsetInWindow(body.children, widened, start) };
+	return {
+		change: widened,
+		textStart: offsetInWindow(body.children, widened, start),
+		...(result.dropped && { dropped: result.dropped })
+	};
 }
 
 /** A splice into a container found by walking the live tree, outside a commit's own list, and its

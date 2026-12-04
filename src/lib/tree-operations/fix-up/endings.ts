@@ -1,8 +1,10 @@
-// A block's last line ending, given or given up, down the children holding that line.
+// A block's last line ending, given or given up, and a hard break stranded at its end, taken off,
+// down the children holding that line.
 import { ownTrailingLineEnding, trimTrailingLineEnding } from '../../core/lines';
 import type { CstNode } from '../../core/nodes';
-import type { Host, ListEdit } from './types';
-import type { Work } from './work';
+import { strandedBreaks } from '../stranded-breaks';
+import type { Caret, Host, ListEdit } from './types';
+import type { Mark, Work } from './work';
 import { bodyStart } from './reading';
 
 /** `node` with its last line ended by `ending`, or `node` itself when it already ends. */
@@ -20,6 +22,39 @@ export function endLastLine(
 /** `node` with its last line's ending given up. */
 export const withoutLastEnding = (node: CstNode, host: Host): CstNode =>
 	rewriteLastLine(node, trimTrailingLineEnding, host);
+
+/** Takes off the backslash of each hard break the edit stranded at a placed block's end; a write
+ *  notes each one's offset into its text, which its caret is counted in. */
+export function dropStrandedBreaks(work: Work, edit: ListEdit, host: Host): void {
+	const { written } = edit;
+	const span = edit.span ?? (written && { at: written.index, removed: 1, added: 1 });
+	if (!span || edit.moved || span.added === 0) return;
+	const was =
+		edit.before?.slice(span.at, span.at + span.removed) ?? (written && [written.previous]);
+	if (!was) return;
+	const placed = work.blocks.slice(span.at, span.at + span.added);
+	for (const { index, offset } of strandedBreaks(was, placed)) {
+		const at = span.at + index;
+		// Only a break on the block's last line is the block's to end; G1.303 names any other.
+		if (offset !== trimTrailingLineEnding(placed[index].raw).length - 1) continue;
+		work.blocks.set(at, rewriteLastLine(placed[index], withoutLastByte, host));
+		for (const [name, mark] of Object.entries(work.marks) as [Mark, Caret][])
+			if (mark.index === at && mark.offset > offset)
+				work.marks[name] = { index: at, offset: mark.offset - 1 };
+		if (written?.index !== span.at) continue;
+		const before = placed
+			.slice(0, index)
+			.reduce((n, b, k) => n + (k > 0 ? b.leadingTrivia.length : 0) + b.raw.length, 0);
+		(work.dropped ??= []).push(
+			before + (index > 0 ? placed[index].leadingTrivia.length : 0) + offset
+		);
+	}
+}
+
+function withoutLastByte(text: string): string {
+	const line = trimTrailingLineEnding(text);
+	return line.slice(0, -1) + text.slice(line.length);
+}
 
 /** Rewrites the line down the path of containers holding it, then rebuilds the path upward. */
 function rewriteLastLine(node: CstNode, rewrite: (text: string) => string, host: Host): CstNode {
