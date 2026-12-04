@@ -5,7 +5,10 @@
  * the content version, the gap caret and `edit`.
  */
 
-import { devChecksOn } from '@voithos-labs/aragonite/dev-checks';
+import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
+import { perfEnabled } from '../../perf/instruments';
+import { checkNoStrandedBreak } from '../../tree-operations/stranded-breaks';
+import { serialize } from '../../core/serializer';
 import type { CommitSnapshotArg, UndoGrouping } from '../../action-contracts';
 import type { ScopedOpDescriptor } from '../../schema/operations';
 import type { CstNode } from '../../core/nodes';
@@ -134,6 +137,7 @@ export function createCommitFrame(
 			? captureChange(deps.doc, write.reach?.() ?? null)
 			: null;
 		const whole = capture && devChecksOn ? captureChange(deps.doc, null) : null;
+		const bytesBefore = devChecksOn && !perfEnabled() ? serialize(deps.doc) : null;
 		const announced = (): FrameOutcome => {
 			let ended = 'written' as FrameOutcome;
 			try {
@@ -166,6 +170,10 @@ export function createCommitFrame(
 					}
 					return { touched: () => write.touched() };
 				});
+				if (bytesBefore !== null && ended === 'written')
+					assertInvariant('stranded-break', () =>
+						checkNoStrandedBreak(bytesBefore, serialize(deps.doc), deps.reading.grammar)
+					);
 			} catch (err) {
 				restore();
 				return failed(write, err);

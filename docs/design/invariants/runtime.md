@@ -156,6 +156,7 @@ These checks run in three kinds of place:
 | G1.280 | A caret the editor puts back leaves focus inside the block it was put in | A·N |
 | G1.281 | A key over a range across blocks takes its end into another block only from its block's edge | A·N |
 | G1.284 | The find bar's kept matches equal a fresh scan of the document | A·N |
+| G1.303 | A write never leaves a hard break with no line after it | A·N |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
 ### The entries
@@ -437,5 +438,7 @@ These checks run in three kinds of place:
 **G1.281 · A range end leaves its block only from its edge** (`end-crosses-from-edge`). Over a range across blocks, Shift+Left and Right and the word keys move the end one stop, as inside one block, so a block's edge is the only place the end crosses to its neighbour; a crossing from anywhere else skipped the text between. Dev names the end that crossed and where it landed, when the block's own character key still had a stop before its edge. `checkEndCrossesFromEdge` · `selection/keyboard-extend.ts :: extendRangeByArrow` · `end-crosses-from-edge.test.ts`, `same-key-as-one-block.spec.ts`.
 
 **G1.284 · The find bar's kept matches are the document's** (`search-index-current`). While the bar is open its matches are kept per top-level block, and each write's runs say which blocks to read again. Dev compares every match with a fresh scan after each change (documents up to 2,000 blocks): a difference means a write under-reported its runs, or the kept blocks moved wrong past them. `checkSearchIndex` · `search/match-index.ts` · `match-index.test.ts`.
+
+**G1.303 · A write strands no hard break** (`stranded-break`). A backslash break whose line an edit moves out of its block would end the block, and a reload reads it as a literal backslash. The list fix-up and the byte splice drop it with the edit; dev reads the document before and after each write and names any break a write left that way, so a route that skips both seams fails. `checkNoStrandedBreak` · `editor-actions/commit/commit-frame.ts` · `stranded-breaks.test.ts`, `hard-break-seam.spec.ts`.
 
 **G4.371 · A held block reads only its node's place** (`held-block-place`). A held block moves where it was last seen through the runs each write reports and answers only where its own node stands, so a block a write replaced reads -1, never a neighbour. Dev compares each moved read with a fresh walk once per version: a read the walk disagrees with, or a block lost from a slot no run named, means a write under-reported. `checkHeldBlockPlace` · `commit/document-read.ts` · `held-block.svelte.test.ts`, `held-block-routes.svelte.test.ts`.
