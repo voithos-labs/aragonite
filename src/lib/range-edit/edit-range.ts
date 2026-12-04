@@ -28,7 +28,7 @@ import {
 	readLike,
 	readsAsText,
 	titleOwner,
-	type Doc,
+	type RangeDoc,
 	type Held,
 	type Place
 } from './document';
@@ -264,7 +264,7 @@ function openOwnLine(line: LeafEdit | undefined, ending: string): Pick<Removal, 
 /** One line over a selection that breaks a `:::` opening row and leaves no title: it stands where
  *  the row was, as a key's write leaves it. Where title stays, removal then paste already agree. */
 function lineOverOpener(
-	doc: Doc,
+	doc: RangeDoc,
 	{ from, to }: Range,
 	text: string,
 	transform: Pasted['transform']
@@ -277,7 +277,7 @@ function lineOverOpener(
 
 /** The removal a paste of `text` over `[from, to)` across blocks makes first: blank text leaves the
  *  place blank, as a cut does; other text goes in at once, as a typed character does (`inPlace`). */
-function pasteRemoval(doc: Doc, from: number, to: number, text: string): Removal & PlaceKept {
+function pasteRemoval(doc: RangeDoc, from: number, to: number, text: string): Removal & PlaceKept {
 	const alone = heldAlone(doc, from, to);
 	const blank = text !== '' && isBlankText(text);
 	// Several lines whose first leaves a `:::` row held whole no opener unwrap it first; one line
@@ -294,7 +294,7 @@ function pasteRemoval(doc: Doc, from: number, to: number, text: string): Removal
 
 /** The place text over a range takes once a typed key's removal ran: before the end leaf's rest, on
  *  text the range left or a line it emptied, else a line of its own where the range was (`opens`). */
-function textPlace(doc: Doc, range: Range, text: string | null) {
+function textPlace(doc: RangeDoc, range: Range, text: string | null) {
 	const { from, to } = range;
 	// A place nothing is written at yet removes as a key that writes nothing does.
 	const removed: Removal & PlaceKept =
@@ -313,7 +313,7 @@ function textPlace(doc: Doc, range: Range, text: string | null) {
 
 /** `text` written in an empty paragraph opened at the boundary `place` of `after`; null where no
  *  paragraph opens there. */
-function intoOpened(doc: Doc, after: Doc, place: Place, text: string): Edit | null {
+function intoOpened(doc: RangeDoc, after: RangeDoc, place: Place, text: string): Edit | null {
 	if (place.holds !== 'boundary') return null;
 	const line = doc.host.openedAt(after.tree, place.parent, childAt(after, place));
 	if (!line) return null;
@@ -324,7 +324,7 @@ function intoOpened(doc: Doc, after: Doc, place: Place, text: string): Edit | nu
 
 /** The block text at `place` goes into, read on `doc` before it does: the leaf there, else the new
  *  paragraph a line of its own opens. */
-function intoOf(doc: Doc, place: Place): { path: number[]; kind: AnyBlockKind } {
+function intoOf(doc: RangeDoc, place: Place): { path: number[]; kind: AnyBlockKind } {
 	const point = place.holds === 'text' ? doc.layout.leafAt(place.at) : null;
 	if (point) return { path: point.path, kind: shownKind(nodeAt(doc, point.path)) };
 	const parent = place.holds === 'text' ? [] : [...place.parent];
@@ -336,14 +336,14 @@ type Gap = Exclude<Place, { holds: 'text' }>;
 
 /** A line of its own at the byte the caret between blocks stands at there: the first byte of the
  *  block after it, past the blank lines above that block. */
-function atGap(doc: Doc, own: Gap): Place {
+function atGap(doc: RangeDoc, own: Gap): Place {
 	const next = doc.layout.block([...own.parent, childAt(doc, own)]);
 	return next ? { ...own, at: next.from } : own;
 }
 
 /** `caret`, or where it is a boundary text takes no line of its own at, the prose there a letter
  *  joins: a line it emptied, or text starting there; prose ending before it leaves it standing. */
-function onText(doc: Doc, caret: Place): Place {
+function onText(doc: RangeDoc, caret: Place): Place {
 	if (caret.holds !== 'boundary') return caret;
 	const point = doc.layout.leafAt(caret.at);
 	const node = point && nodeAt(doc, point.path);
@@ -357,8 +357,8 @@ function onText(doc: Doc, caret: Place): Place {
 /** Where text opens a line of its own: a boundary the caret holds there, or where the start block
  *  stood when the removal took it and the caret is on no text the range left of its own. */
 function ownLine(
-	doc: Doc,
-	after: Doc,
+	doc: RangeDoc,
+	after: RangeDoc,
 	removed: Removal,
 	caret: Place,
 	to: number,
@@ -378,7 +378,7 @@ function ownLine(
 }
 
 /** Whether the text below joined a block above across byte `at`, so no boundary stands there. */
-function joinedAcross(doc: Doc, at: number): boolean {
+function joinedAcross(doc: RangeDoc, at: number): boolean {
 	const joined = doc.layout.leafAt(at);
 	const across = joined && nodeAt(doc, joined.path);
 	return !!across && joined.offset > 0 && joined.offset < across.raw.trimEnd().length;
@@ -386,7 +386,7 @@ function joinedAcross(doc: Doc, at: number): boolean {
 
 /** Whether a caret holds the boundary `place` as a gap: at the document's end, else not where a
  *  letter typed there joins the prose the byte map reads it in, nor among a list's items. */
-function heldAsGap(doc: Doc, place: { at: number; parent: readonly number[] }): boolean {
+function heldAsGap(doc: RangeDoc, place: { at: number; parent: readonly number[] }): boolean {
 	const parent = doc.layout.block(place.parent);
 	if (parent && factsOf(doc, parent).lines === 'items') return false;
 	const below = findWithin(doc, place.at, doc.source.length, (b) => b.from >= place.at);
@@ -402,7 +402,7 @@ function heldAsGap(doc: Doc, place: { at: number; parent: readonly number[] }): 
 
 /** The place a composition, a line break or a command takes over the range: the removal's bytes and
  *  the text place, or, where text would open a line of its own, an empty paragraph there. */
-function placeAnswer(doc: Doc, range: Range): RangeEditResult {
+function placeAnswer(doc: RangeDoc, range: Range): RangeEditResult {
 	const alone = heldAlone(doc, range.from, range.to);
 	const { removed, after, place, opens } = alone
 		? goneAlone(doc, range, alone)
@@ -425,7 +425,7 @@ function placeAnswer(doc: Doc, range: Range): RangeEditResult {
 
 /** The place over one block held whole: a paragraph to open where it stood, its line gone as
  *  Backspace takes it, or kept emptied where the lines either side would join up without it. */
-function goneAlone(doc: Doc, range: Range, alone: LaidBlock) {
+function goneAlone(doc: RangeDoc, range: Range, alone: LaidBlock) {
 	const read = (removed: Removal) => {
 		const after = readLike(doc, removed.source);
 		const took = removed.took ?? removed.caret;
@@ -440,7 +440,7 @@ function goneAlone(doc: Doc, range: Range, alone: LaidBlock) {
 }
 
 /** The index among `place.parent`'s children of the first one starting at or past its byte. */
-function childAt(doc: Doc, place: { at: number; parent: readonly number[] }): number {
+function childAt(doc: RangeDoc, place: { at: number; parent: readonly number[] }): number {
 	const { parent, at } = place;
 	const holder = parent.length ? nodeAt(doc, parent) : doc.tree;
 	// Children lie in byte order, so the search lays out a few of them, never every one before.
@@ -461,7 +461,7 @@ interface PlaceKept {
 
 /** Whether text ending in a line ending lands at `at` on a last line with none, in no literal
  *  text and over no range that empties the document, which has no last line to keep. */
-function opensLastLine(doc: Doc, from: number, to: number, at: number, text: string): boolean {
+function opensLastLine(doc: RangeDoc, from: number, to: number, at: number, text: string): boolean {
 	const { source } = doc;
 	if (!source || ownTrailingLineEnding(source) || !asPasted(doc, at, at, text).endsWith('\n'))
 		return false;
@@ -500,7 +500,7 @@ function reopened(
 
 /** What the last line of `doc`, which ends in a line ending, holds: blank is an empty block's (an
  *  empty item's or quote's paragraph) or an empty line; a container's own marker line is text. */
-function lastLineOf(doc: Doc): LastLine {
+function lastLineOf(doc: RangeDoc): LastLine {
 	const { source } = doc;
 	const end = source.length - ownTrailingLineEnding(source).length;
 	const leaf = leafHolding(doc, end, end)?.leaf;
@@ -532,7 +532,7 @@ export function removalOf(
 
 /** A removal over a range reaching an open end: what `remove` leaves in the bytes given a final line
  *  break, less that break unless the line left last is blank (`syntax-tree.md` § The last line). */
-function atOpenEnd(doc: Doc, range: Range, remove: (doc: Doc) => Removal): Removal {
+function atOpenEnd(doc: RangeDoc, range: Range, remove: (doc: RangeDoc) => Removal): Removal {
 	const { source, ending, host, mode } = doc;
 	const reaches = !ownTrailingLineEnding(source) && !source.includes('\n', range.to);
 	if (!reaches) return remove(doc);
@@ -593,7 +593,7 @@ export function besideEdge(
 }
 
 /** A removal of the blocks `range` spans as blocks asked for (the block menu's Delete), not text:
- *  `Doc.wholeBlocks` says what that changes. */
+ *  `RangeDoc.wholeBlocks` says what that changes. */
 export function wholeBlocksRemovalOf(
 	source: string,
 	range: Range,
@@ -608,7 +608,7 @@ export function wholeBlocksRemovalOf(
 function answerOf(
 	removed: Removal,
 	gesture: RemovalGesture,
-	doc: Doc,
+	doc: RangeDoc,
 	range: Range
 ): RemovalAnswer {
 	const { from } = range;
@@ -620,7 +620,7 @@ function answerOf(
 
 /** Whether byte `to` sits in a leaf's text with some of that text after it, in a leaf the range
  *  entered or prose it ended at the first byte of: anywhere else that byte is the leaf's syntax. */
-function restAfter(doc: Doc, to: number): boolean {
+function restAfter(doc: RangeDoc, to: number): boolean {
 	const end = leafAt(doc, to)?.leaf;
 	// A fenced block's text is its body; its closing line is no rest.
 	const textEnd = end && (fenceBody(doc, end)?.to ?? end.text?.to);
@@ -633,7 +633,7 @@ function restAfter(doc: Doc, to: number): boolean {
 
 /** The blocks with children a gesture started among, outermost first: those around the block at
  *  the path a paste named, or those byte `inside` sits in past their first byte. */
-function startedIn(doc: Doc, inside: number | readonly number[]): LaidBlock[] {
+function startedIn(doc: RangeDoc, inside: number | readonly number[]): LaidBlock[] {
 	if (typeof inside !== 'number')
 		return inside.flatMap((_, i) => doc.layout.block(inside.slice(0, i + 1)) ?? []);
 	const open = (b: LaidBlock) => inside < b.to || !doc.source.endsWith('\n', b.to);
@@ -646,7 +646,7 @@ function startedIn(doc: Doc, inside: number | readonly number[]): LaidBlock[] {
  *  the text or first byte after, or the gap above a block it entered. */
 type Beside = 'end before' | 'text after' | 'cut' | 'gap above';
 
-function besideOf(gesture: Gesture, doc: Doc, range: Range): Beside {
+function besideOf(gesture: Gesture, doc: RangeDoc, range: Range): Beside {
 	if (gesture === 'backspace' || gesture === 'command') return 'end before';
 	// Typed or composed text joins the text after only where that text is the end leaf's own, and
 	// elsewhere opens its paragraph where a cut's paste would go back.
@@ -659,7 +659,7 @@ function besideOf(gesture: Gesture, doc: Doc, range: Range): Beside {
 
 /** Whether the range ends before the end of a leaf that starts inside it, so that leaf's text
  *  follows the caret, not a block the range never reached. */
-const entersAtEnd = (doc: Doc, { from, to }: Range): boolean =>
+const entersAtEnd = (doc: RangeDoc, { from, to }: Range): boolean =>
 	findWithin(
 		doc,
 		to,
@@ -669,7 +669,7 @@ const entersAtEnd = (doc: Doc, { from, to }: Range): boolean =>
 
 /** What a removal gesture leaves: text typed over one block held whole takes its place, and the
  *  line stays; text typed elsewhere goes in at once, so the line it lands on is never left blank. */
-function removalEdit(doc: Doc, from: number, to: number, gesture: RemovalGesture): Removal {
+function removalEdit(doc: RangeDoc, from: number, to: number, gesture: RemovalGesture): Removal {
 	if (gesture !== 'type') return removeLeavingBlank(doc, from, to);
 	if (!heldAlone(doc, from, to)) return removeRange(doc, from, to);
 	const out = doc.source.slice(0, from) + doc.source.slice(to);
@@ -678,14 +678,14 @@ function removalEdit(doc: Doc, from: number, to: number, gesture: RemovalGesture
 
 /** What blank text pasted over `block`, held whole up to `to`, leaves before it lands: the block's
  *  line blank, less the blank line under it, as the block's emptying write leaves them. */
-function blankedOut(doc: Doc, block: LaidBlock, to: number): Removal {
+function blankedOut(doc: RangeDoc, block: LaidBlock, to: number): Removal {
 	const out = doc.source.slice(0, block.from) + doc.source.slice(to);
 	const { source, caret } = blankedApart(doc, block, { source: out, caret: block.from });
 	return { source: numberedOn(doc, block.from, to, source), caret };
 }
 
-/** What a copy of `range` writes, the copy gesture alone: it reads nothing but `source`, so an
- *  editor whose host answers that read with its own tree parses nothing. */
+/** What a copy of `range` writes, the copy gesture alone: it reads `source`, and for a range
+ *  reaching an open end those bytes given a final line break. */
 export function copyRange(
 	source: string,
 	range: Range,
@@ -698,7 +698,7 @@ export function copyRange(
 
 /** What a removal of `[from, to)` takes, as a copy and a cut both write it; a range holding no text
  *  that it takes nothing from (a hidden fence, markers alone) copies blank lines at most. */
-function taken(doc: Doc, from: number, to: number) {
+function taken(doc: RangeDoc, from: number, to: number) {
 	// The removal a cut makes, so its own entry fits the bytes the cut leaves.
 	const removed = atOpenEnd(doc, { from, to }, (read) => removeLeavingBlank(read, from, to));
 	const copy = copyOf(doc, from, to);
@@ -710,7 +710,7 @@ function taken(doc: Doc, from: number, to: number) {
  *  start or a boundary, or where no text stayed, the side `beside` names. */
 function caretOf(
 	edit: Removal,
-	result: Doc,
+	result: RangeDoc,
 	beside: Beside,
 	started: () => LaidBlock[],
 	from: number
@@ -749,7 +749,7 @@ function caretOf(
 /** The block whose children byte `at` sits among in `result`, each path from before the removal
  *  asked of `result`: the one the removal named, the deepest it started in, the nearest around. */
 function parentAt(
-	result: Doc,
+	result: RangeDoc,
 	at: number,
 	started: () => LaidBlock[],
 	named?: LaidBlock | null
@@ -765,7 +765,7 @@ function parentAt(
 
 /** The end of the block before byte `at` (`textEdge`): under a title row that is all name, the
  *  boundary inside its container, and past a block with no text place, the boundary after it. */
-function endBefore(doc: Doc, at: number): Place | null {
+function endBefore(doc: RangeDoc, at: number): Place | null {
 	for (let byte = at - 1; byte >= 0; byte--) {
 		const block = pointedBlock(doc, byte);
 		if (!block) continue;
@@ -786,14 +786,14 @@ function endBefore(doc: Doc, at: number): Place | null {
 
 /** The place beside `leaf`, which has no text place: under a title row that is all name, inside
  *  its container, else the boundary after the leaf. */
-function besideLeaf(doc: Doc, leaf: LaidBlock, at: number): Place {
+function besideLeaf(doc: RangeDoc, leaf: LaidBlock, at: number): Place {
 	const owner = titleOwner(doc, leaf);
 	return owner ? underRow(owner, leaf, at) : { at, ...held('boundary', leaf) };
 }
 
 /** The place past a leaf with no text place that ends at byte `at`, where a removal left the caret
  *  on the line before the block it took; null at any other byte. */
-function pastSyntax(doc: Doc, at: number): Place | null {
+function pastSyntax(doc: RangeDoc, at: number): Place | null {
 	const leaf = pointedBlock(doc, at);
 	if (!leaf || contentEnd(doc, leaf) !== at || textEdge(doc, leaf, 'last')) return null;
 	return besideLeaf(doc, leaf, at);
@@ -801,7 +801,7 @@ function pastSyntax(doc: Doc, at: number): Place | null {
 
 /** The first or last place in `leaf` a letter renames or re-kinds nothing: its text or fenced body,
  *  the leaf itself where no caret goes in (a rule); null for a row all name or a bodiless picture. */
-function textEdge(doc: Doc, leaf: LaidBlock, side: 'first' | 'last'): Place | null {
+function textEdge(doc: RangeDoc, leaf: LaidBlock, side: 'first' | 'last'): Place | null {
 	const facts = factsOf(doc, leaf);
 	if (facts.textPosition === 'never') return { at: leaf.from, ...held('block', leaf) };
 	const body = literalBody(doc, leaf);
@@ -814,7 +814,7 @@ function textEdge(doc: Doc, leaf: LaidBlock, side: 'first' | 'last'): Place | nu
 
 /** Where a cut's caret goes, at the first byte of what follows where its paste goes back: text on
  *  that block's first line, never a literal body, the block where no caret goes in, else the gap. */
-function firstPlace(doc: Doc, at: number): Place | null {
+function firstPlace(doc: RangeDoc, at: number): Place | null {
 	const leaf = pointedBlock(doc, at);
 	if (leaf?.from !== at) return null;
 	const edge = literalBody(doc, leaf) ? null : textEdge(doc, leaf, 'first');
@@ -824,7 +824,7 @@ function firstPlace(doc: Doc, at: number): Place | null {
 }
 
 /** The gap before the outermost block starting at byte `at`; null where none starts there. */
-function gapBefore(doc: Doc, at: number): Place | null {
+function gapBefore(doc: RangeDoc, at: number): Place | null {
 	const outer = findWithin(doc, at, at, (b) => b.from === at);
 	return outer ? { at, ...held('boundary', outer) } : null;
 }
@@ -845,7 +845,7 @@ const held = (holds: 'block' | 'boundary', block: LaidBlock): Held => ({
 
 /** The text after the range, from byte `after` where what followed it begins: the end block's own
  *  text where some stayed, else the next block's start, or a boundary in an entered container. */
-function startAfter(doc: Doc, caret: number, after: number): Place | null {
+function startAfter(doc: RangeDoc, caret: number, after: number): Place | null {
 	// The containers whose openings the removal kept before `after`: the text after stays inside them.
 	const opened = containersHolding(doc, after).filter((c) => c.from >= caret && c.from < after);
 	const entered = opened.at(-1);
@@ -879,7 +879,7 @@ function startAfter(doc: Doc, caret: number, after: number): Place | null {
 
 /** A leaf's last caret place before its line ending, past a structural suffix it draws after its
  *  text (a setext underline). */
-function lastCaretByte(doc: Doc, leaf: LaidBlock): number {
+function lastCaretByte(doc: RangeDoc, leaf: LaidBlock): number {
 	const node = nodeAt(doc, leaf.path);
 	return byteAt(doc, leaf, getContentRange(node).end + structuralSuffix(node).length);
 }

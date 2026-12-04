@@ -48,6 +48,30 @@ for (const row of ROWS)
 			await editor.bridge.waitForSourceEquals(row.typed);
 		});
 
+// A file with no final line break keeps none, and the letter after the key lands on the line.
+const OPEN_ENDS = [
+	{ name: 'a letter', source: 'above\npq', path: [0], at: 7, key: null, typed: 'above\ny' },
+	{
+		name: 'Enter at an unclosed fence’s end, then a letter,',
+		source: 'zz\n\n```\npq',
+		path: [1],
+		at: 5,
+		key: 'Enter',
+		typed: 'zz\n\n```\n\ny\n'
+	}
+] as const;
+
+for (const row of OPEN_ENDS)
+	test(`${row.name} over a finger's word on a file's open last line writes its twin's bytes`, async ({
+		page
+	}) => {
+		const editor = await openTouch(page, row.source);
+		await fingerWord(page, editor, [...row.path], row.at);
+		if (row.key) await page.keyboard.press(row.key);
+		await page.keyboard.type('y');
+		await editor.bridge.waitForSourceEquals(row.typed);
+	});
+
 /** Sends what a key sends with no keydown of its own: text, or an editing command the browser
  *  runs at its caret (macOS binds Ctrl+D to a forward delete). */
 async function keyless(page: Page, sent: { text: string } | { command: string }) {

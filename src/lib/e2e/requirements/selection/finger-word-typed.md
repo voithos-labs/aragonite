@@ -12,6 +12,14 @@ Every row runs on a touch screen in Chromium.
 - Double tap the text of `heading` over a `====` underline and type `Q`: `Q` over the underline,
   still a heading, in source and live mode.
 
+## Edge cases
+
+- In a file with no final line break, `above` then `pq`: double tap `pq` and type `y`. The file
+  reads `above` then `y`, still with no final line break.
+- In an unclosed code fence holding `pq` on the file's open last line: double tap `pq`, press
+  Enter, then type `y`. The `y` lands on the line Enter opened, as in the same file with a final
+  line break.
+
 ## User interactions
 
 - Double tap the text of `# head` in live mode and compose `か`, committing `漢`: `# 漢`.
@@ -43,3 +51,7 @@ setext text, whose emptied place reads back as another block.
 Miss-analysis, for input with no key: the device rows sent only backward deletes and text, and
 Chromium's scripted delete carries no target, so no row sent a forward delete whose target starts
 at or past the word's end, which read as aimed past the word.
+
+Miss-analysis, for the open end: the open-end twin rows held a finger's word under a delete only,
+and the typing rows ran in files that end in a line break, so no row typed over a finger's word on
+a file's open last line.
