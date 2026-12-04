@@ -49,7 +49,7 @@ A container's `raw` holds the whole subtree's source. Its children hold slices o
 parse('> Hello\n> World\n').children[0];
 // {
 //   kind: 'blockquote', leadingTrivia: '', raw: '> Hello\n> World\n',
-//   metadata: { quoteDepth: 1 }, innerPrefix: '', innerSuffix: '',
+//   innerPrefix: '', innerSuffix: '',
 //   children: [{ kind: 'paragraph', leadingTrivia: '', raw: 'Hello\nWorld\n' }]
 // }
 ```
@@ -147,7 +147,6 @@ A strip container keeps its metadata on its first line, and nowhere else. A list
 ```ts
 parse('-  b\n').children[0].children[0].metadata; // { marker: '-  ', taskItem: false, ... }
 parse('- [ ]  b\n').children[0].children[0].metadata.taskMarker; // '[ ]  '
-parse('> > a\n').children[0].metadata; // { quoteDepth: 2 }
 ```
 
 An edit that leaves spaces between an item's marker and its text keeps exactly those bytes, so the item reads the same in the editor as it will after a reload. How, and what it costs, is in `structural-edits.md` § The container `raw` contract.

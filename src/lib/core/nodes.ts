@@ -102,10 +102,6 @@ export interface TableRowMetadata {
 	surplusCells?: readonly string[];
 }
 
-export interface BlockquoteMetadata {
-	quoteDepth: number;
-}
-
 export interface ListMetadata {
 	ordered: boolean;
 }
@@ -125,7 +121,6 @@ export type BlockMetadata =
 	| LinkReferenceDefinitionMetadata
 	| TableMetadata
 	| TableRowMetadata
-	| BlockquoteMetadata
 	| ListMetadata
 	| ListItemMetadata;
 
@@ -138,7 +133,6 @@ export interface BlockMetadataByKind {
 	linkReferenceDefinition: LinkReferenceDefinitionMetadata;
 	table: TableMetadata;
 	tableRow: TableRowMetadata;
-	blockquote: BlockquoteMetadata;
 	list: ListMetadata;
 	listItem: ListItemMetadata;
 }
@@ -284,7 +278,7 @@ export interface UnrecognizedNode extends LeafBlockNodeBase {
 
 export interface BlockquoteNode extends ContainerBlockNodeBase {
 	kind: 'blockquote';
-	metadata: BlockquoteMetadata;
+	metadata?: undefined;
 }
 export interface ListNode extends ContainerBlockNodeBase {
 	kind: 'list';
