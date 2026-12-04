@@ -331,6 +331,23 @@ test.describe('selection toolbar', () => {
 		await expect(page.locator(TOOLBAR)).toBeHidden();
 	});
 
+	// A caret gets no bar, so a keystroke spends nothing on the bar's buttons.
+	test('typing at a caret asks the bar nothing', async ({ page }) => {
+		await editor.loadContent('**bold** and plain text\n');
+		await editor.focusBlock(0, 13);
+		await page.evaluate(() => {
+			(window as any).__test.perf.reset();
+			(window as any).__test.perf.enable();
+		});
+		await page.keyboard.type('abc');
+		await editor.bridge.waitForSourceEquals('**bold** and abcplain text\n');
+
+		const parses = await page.evaluate(
+			() => (window as any).__test.perf.snapshot().formatCoverageReads
+		);
+		expect(parses).toBe(0);
+	});
+
 	test('the link button is greyed out in source mode, where no card opens', async ({ page }) => {
 		await editor.loadContent('select some of this text\n');
 		await editor.focusBlock(0, 7);

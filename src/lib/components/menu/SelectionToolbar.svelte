@@ -9,7 +9,7 @@
 	import type { EditorEvents } from '../../editor-events';
 	import type { EditorRects } from '../../editor-rects';
 	import type { EditorSelection } from '../../selection/primitives';
-	import { normalize as normalizeSelection } from '../../selection/primitives';
+	import { isCollapsed, normalize as normalizeSelection } from '../../selection/primitives';
 	import { SELECTION_END } from '../../block-component';
 	import { TOOLBAR_COMMANDS } from '../../schema/commands';
 	import { SELECTION_TOOLBAR_LABEL } from '../../a11y-strings';
@@ -246,11 +246,13 @@
 		closeFlyouts();
 		blockKind = selection ? editor.getBlockKindAt(normalizeSelection(selection).start.path) : null;
 		// Asked per selection change, not per render: the answers are snapshots of this selection.
+		// A caret gets no bar, so a keystroke asks nothing.
+		const ranged = selection !== null && !isCollapsed(selection);
 		declined = new Set(
-			BUTTONS.filter((b) => !editor.canRunCommand(b.command)).map((b) => b.command)
+			BUTTONS.filter((b) => ranged && !editor.canRunCommand(b.command)).map((b) => b.command)
 		);
 		active = new Set(
-			BUTTONS.filter((b) => editor.isCommandActive(b.command)).map((b) => b.command)
+			BUTTONS.filter((b) => ranged && editor.isCommandActive(b.command)).map((b) => b.command)
 		);
 		actionGroups = selection ? actions.wholeSelection() : [];
 		placement = selection ? shownOver(selection) : null;
