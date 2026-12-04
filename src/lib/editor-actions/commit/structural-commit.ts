@@ -31,7 +31,15 @@ import {
 	type ContainerReclassification
 } from '../../tree-operations/chain-rebuild';
 import { attachedChainPrefix } from '../../tree-operations/node-primitives';
-import { foldLandingFor, publishAncestryFolds, type FoldLanding } from '../ancestry-folds';
+import {
+	foldLandingFor,
+	leafByteIn,
+	publishAncestryFolds,
+	relandAt,
+	type FoldLanding
+} from '../ancestry-folds';
+import { CURSOR_END } from '../../block-component';
+import type { CaretPosition, SelectionPoint } from '../../selection/primitives';
 import type { EditorActionsDeps, UndoController } from '../deps';
 import type {
 	CommitAnnouncement,
@@ -397,6 +405,8 @@ export function createStructuralCommit(
 		let foldLanding: FoldLanding | null = null;
 		// A fold that left its container standing: its landing serves only where the caller's is gone.
 		let spillLanding: FoldLanding | null = null;
+		// Each such fold with its container's path, which a caret in a block it moved out maps through.
+		const spills: { fold: AncestrySeamFold; path: number[] }[] = [];
 		let unwindFolds: (() => void) | null = null;
 		let topLevelBefore: CstNode[] | null = null;
 		// The document scope's list before the mutation, copied only while its starts are kept, and
@@ -415,6 +425,21 @@ export function createStructuralCommit(
 					p.writer.settledLists.size === 0 &&
 					p.writer.owned.every(({ path }) => keepsChildren(p, path))
 			);
+		// A point in a block the fold moved out of its container goes where the point's byte went.
+		// A leaf that moved whole keeps its asked offset, a content edge included.
+		function throughSpill<P extends CaretPosition | SelectionPoint>(point: P): P | null {
+			if (nodeAt(deps.doc, point.path)) return point;
+			if ('cellCoordinate' in point) return null;
+			const spill = spills.find(({ path }) => path.every((i, k) => point.path[k] === i));
+			if (!spill || point.path.length <= spill.path.length) return null;
+			const depth = spill.path.length - 1;
+			const edge = point.offset < 0 || point.offset === CURSOR_END;
+			const container = spill.fold.before[spill.path[depth]];
+			const byte = leafByteIn(container, point.path.slice(depth + 1), edge ? 0 : point.offset);
+			const { caret } = relandAt(deps, spill.path, byte);
+			const offset = edge && caret.offset === 0 ? point.offset : caret.offset;
+			return { ...point, path: caret.path, offset };
+		}
 		return __commit({
 			entry: args.entry,
 			snapshot,
@@ -523,8 +548,11 @@ export function createStructuralCommit(
 					);
 					const made = folds.slice(before);
 					const landing = foldLandingFor(made, p.target.path);
-					if (made.every((fold) => fold.keepsPaths)) spillLanding = landing ?? spillLanding;
-					else foldLanding = landing ?? foldLanding;
+					if (made.every((fold) => fold.keepsPaths)) {
+						spillLanding = landing ?? spillLanding;
+						const fold = made.at(-1);
+						if (fold && landing) spills.push({ fold, path: landing.path });
+					} else foldLanding = landing ?? foldLanding;
 				});
 				unwindFolds = publishAncestryFolds(deps, folds);
 				keepOpenTail(deps.doc, wasOpen, deps.sharing, deps.reading.grammar);
@@ -546,7 +574,12 @@ export function createStructuralCommit(
 							? [asked]
 							: [asked.anchor, asked.focus];
 				const gone = !asked || points.some((point) => !nodeAt(deps.doc, point.path));
-				return gone ? at(spillLanding) : asked;
+				if (!gone) return asked;
+				if (!asked || 'gapCaret' in asked) return at(spillLanding);
+				if ('path' in asked) return throughSpill(asked) ?? at(spillLanding);
+				const anchor = throughSpill(asked.anchor);
+				const focus = throughSpill(asked.focus);
+				return anchor && focus ? { anchor, focus } : at(spillLanding);
 			},
 			reveal: args.reveal,
 			announce: args.announce,
