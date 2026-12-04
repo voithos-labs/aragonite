@@ -77,6 +77,7 @@ const LOOSE_ROWS = [
 	{ doc: 'a sublist the item above holds', source: '1. a\n   1. x\n\n2. b\n\n3. c\n', at: 'b' },
 	{ doc: 'a quote', source: '> - a\n>\n> - b\n', at: 'b' },
 	{ doc: 'two blank lines', source: '- a\n\n\n- b\n', at: 'b' },
+	{ doc: 'an item holding a sublist', source: '- a\n\n- b\n  - s\n- c\n', at: 'b' },
 	{ doc: 'no final line break', source: '- a\n\n- b', at: 'b' }
 ];
 
