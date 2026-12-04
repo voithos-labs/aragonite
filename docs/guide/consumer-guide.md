@@ -533,7 +533,7 @@ Tells you whether `run` would reach the command right now, which is what greys a
 - reading mode
 - a block-scoped id with nothing focused
 - a command the focused block doesn't run: a mark or Set heading in a code block, a diagram or a formula, or Set heading in a table cell
-- the link editor where it would do nothing: outside live mode (unless it would show a widget's source), at a caret on no link, or over a selection that crosses another construct
+- the link editor where it would do nothing: outside live mode or at a caret on no link (unless the caret is beside a widget whose source it would show), or over a selection that crosses another construct
 - a plugin command whose plugin this editor didn't list, or whose `when` says no
 - the link editor while the selection spans blocks (a link lives inside one block)
 - `history.undo` or `history.redo` with nothing to undo or redo (typing a letter and deleting it again counts as nothing). `run` still answers `true` for those two, since the editor always takes Mod+Z for itself rather than let the browser's own undo loose on the document
