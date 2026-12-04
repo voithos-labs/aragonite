@@ -41,6 +41,8 @@ and only the write that deletes that line's text had the rule.
 - `# y` pasted there, the same blocks and modes as Enter, and `insertMarkdown` of it in a
   paragraph: the twin's bytes.
 - `awdo`, the caret at its start, Enter, Shift+Enter, Enter: the bytes Enter twice gives.
+- The every-shape gestures in a paragraph below another block: the twin's bytes.
+- Undo after Enter or a paste there: the backslash back, the bytes as loaded; redo drops it again.
 
 ## Controls
 

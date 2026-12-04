@@ -90,7 +90,8 @@ const SHAPES: Shape[] = [
 	PARAGRAPH,
 	{ name: 'a list item', source: '- ab{B}  cd\n', path: [0, 0, 0], at: 5 },
 	{ name: 'a quote', source: '> ab{B}> cd\n', path: [0, 0], at: 5 },
-	{ name: 'a setext heading', source: 'ab{B}cd\n===\n', path: [0], at: 5 }
+	{ name: 'a setext heading', source: 'ab{B}cd\n===\n', path: [0], at: 5 },
+	{ name: 'a paragraph below another', source: 'x\n\nab{B}cd\n', path: [1], at: 5 }
 ];
 
 const mod = (key: string) => `ControlOrMeta+${key}`;
@@ -221,3 +222,28 @@ for (const row of CONTROLS)
 			await page.keyboard.type('x');
 			await editor.bridge.waitForSourceEquals(row.broken);
 		});
+
+const pasted = GESTURES.find((gesture) => gesture.name === 'a pasted heading')!;
+const UNDONE: { name: string; run: Run; dropped: string }[] = [
+	{ name: 'Enter', run: keys('Enter'), dropped: 'ab\n\ncd\n' },
+	{ name: 'a paste', run: pasted.run, dropped: 'ab\n\n# ycd\n' }
+];
+
+for (const row of UNDONE)
+	test(`undo puts back the break ${row.name} dropped, and redo drops it again`, async ({
+		page
+	}) => {
+		const editor = new EditorPage(page);
+		await editor.goto();
+		const source = `ab${BR}cd\n`;
+		await editor.loadContent(source);
+		const inText = await pointAtRaw(page, [0], 5);
+		await page.mouse.click(inText.x, inText.y);
+		await page.keyboard.press(edgeKey('lineStart'));
+		await row.run(editor);
+		await editor.bridge.waitForSourceEquals(row.dropped);
+		await editor.undo();
+		await editor.bridge.waitForSourceEquals(source);
+		await editor.redo();
+		await editor.bridge.waitForSourceEquals(row.dropped);
+	});
