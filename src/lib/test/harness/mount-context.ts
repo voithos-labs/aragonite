@@ -169,6 +169,7 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 function stubbedPolicies(): EditorPolicies {
 	return {
 		resolveImageUrl: (u) => u,
+		imageCrossOrigin: () => null,
 		resolveLinkUrl: (u) => u,
 		imageLoadPolicy: () => 'auto',
 		blockDragHandles: () => false,

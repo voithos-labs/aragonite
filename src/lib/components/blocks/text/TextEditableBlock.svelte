@@ -132,6 +132,7 @@
 
 	const {
 		resolveImageUrl,
+		imageCrossOrigin,
 		resolveLinkUrl,
 		imageLoadPolicy,
 		brokenImageUrls: brokenUrlCache,
@@ -410,6 +411,7 @@
 		getDisplayText: () => getDisplayText(),
 		pendingBreakLines: () => pendingBreak.lines(),
 		resolveImageUrl,
+		imageCrossOrigin,
 		resolveLinkUrl,
 		get imageLoadPolicy() {
 			return imageLoadPolicy();

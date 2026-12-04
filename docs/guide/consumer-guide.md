@@ -263,6 +263,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | `syntax` | Switch a GFM syntax off for this editor: `{ indentedCode: false, setextHeading: false }` (see [Switching a syntax off](#switching-a-syntax-off)) |
 | `keybindings` | Rebind or disable the editor's shortcuts, per instance (see [Rebinding chords](#rebinding-chords)) |
 | `resolveImageUrl` | Rewrite a raw image URL before it reaches `img.src` (to resolve a relative path, say) |
+| `imageCrossOrigin` | The CORS mode to load each image in, asked with the URL `resolveImageUrl` returned, so a picture from another origin can be copied as a picture (see [Images and links](#images-and-links)) |
 | `resolveLinkUrl` | Rewrite a raw link destination at render time |
 | `imageLoadPolicy` | `'auto'` (load images) or `'placeholder'` (defer loading) |
 | `onLinkActivate` | Handle an activated link (the click `linkClick` picks, or any click in reading mode) instead of the default `window.open` |
@@ -280,7 +281,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 
 **Set once at mount:** `scrollMode`, `plugins`, and `syntax`. A later value is ignored, so set them at mount and leave them. (`plugins` has a way back in, though: the handle's `use`, below.)
 
-**Hooks:** `onPasteImage`, `onRunCode`, `codeMenuItems`, and `onLinkActivate` can be swapped, added or dropped after mount, and the editor always calls the one you passed last. Same for `resolveImageUrl` and `resolveLinkUrl`, with one catch: they run when a block renders, so an image or link already on screen keeps its URL until its block renders again.
+**Hooks:** `onPasteImage`, `onRunCode`, `codeMenuItems`, and `onLinkActivate` can be swapped, added or dropped after mount, and the editor always calls the one you passed last. Same for `resolveImageUrl`, `imageCrossOrigin` and `resolveLinkUrl`, with one catch: they run when a block renders, so an image or link already on screen keeps its URL until its block renders again.
 
 **Read live:** `theme`, `caret`, `searchBar`, `searchBarAnchor`, `selectionToolbar`, `blockDragHandles`, `spellcheck`, `placeholder`, `presentationMode`, `linkClick`, `keybindings`, and `imageLoadPolicy` may change after mount, and so may `header`.
 
@@ -676,7 +677,9 @@ The effective mode is reflected as `data-presentation` on the editor root (absen
 
 ## Images and links
 
-Four props deal with URLs: `resolveImageUrl` and `resolveLinkUrl` rewrite a raw URL at render time (resolve a relative path, map an app-internal scheme), `imageLoadPolicy` defers image loading, and `onLinkActivate` takes over what happens when a link is activated. Two of these need more than a table row: the paste-an-image hook, and which URLs the editor will render at all.
+Five props deal with URLs: `resolveImageUrl` and `resolveLinkUrl` rewrite a raw URL at render time (resolve a relative path, map an app-internal scheme), `imageLoadPolicy` defers image loading, `imageCrossOrigin` loads an image in a CORS mode, and `onLinkActivate` takes over what happens when a link is activated.
+
+An image's menu offers "Copy image" only for a picture the page may read: one from your own origin, or one loaded in a CORS mode. Answer `'anonymous'` from `imageCrossOrigin` for the URLs whose server sends CORS headers, and `null` for the rest: an image loaded in a CORS mode from a server that sends none doesn't load at all. Two of these need more than a table row: the paste-an-image hook, and which URLs the editor will render at all.
 
 ### Image paste
 
@@ -735,7 +738,7 @@ The scheme check runs at render time, on whatever `resolveImageUrl` / `resolveLi
 
 A URL with no scheme at all (relative, fragment) is admitted at both. So an `asset:` URL renders as an image but is refused as a link destination.
 
-- **`asset:` is there for the desktop case.** Tauri's `convertFileSrc` yields `http://asset.localhost/…` on Windows and `asset://localhost/…` on macOS and Linux, so a shell whose local images all render on a Windows machine can have every one of them blocked on the other two. Both forms pass; test on each platform regardless.
+- **`asset:` is there for the desktop case.** Tauri's `convertFileSrc` yields `http://asset.localhost/…` on Windows and `asset://localhost/…` on macOS and Linux, so a shell whose local images all render on a Windows machine can have every one of them blocked on the other two. Both forms pass; test on each platform regardless. Tauri's asset protocol sends CORS headers, so `imageCrossOrigin` can answer `'anonymous'` for both forms.
 - **A custom host protocol isn't admitted**, and the list isn't configurable (not yet, anyway). Images carrying a scheme your shell registers for itself render blocked, so map it to an admitted scheme inside `resolveImageUrl` (the check runs on what your resolver returns), or serve those bytes over the shell's own `http(s)` origin.
 
 ## Plugins

@@ -20,7 +20,7 @@
 		type EditorPolicies,
 		type EditorServices
 	} from '../editor-keys';
-	import type { ResolveImageUrl, ResolveLinkUrl } from '../host-hooks';
+	import type { ImageCrossOrigin, ResolveImageUrl, ResolveLinkUrl } from '../host-hooks';
 	import { createCaretMemory } from '../caret/caret-memory';
 	import { createCaretWriter } from '../browser/caret-writer';
 	import { createDrawnCaret } from '../caret/drawn-caret.svelte';
@@ -210,6 +210,7 @@
 	let {
 		source,
 		resolveImageUrl,
+		imageCrossOrigin,
 		resolveLinkUrl,
 		imageLoadPolicy = 'auto',
 		onLinkActivate,
@@ -345,6 +346,7 @@
 	const canReplace = $derived(effectiveMode !== 'reading');
 
 	const resolveImageUrlImpl: ResolveImageUrl = (u) => (resolveImageUrl ? resolveImageUrl(u) : u);
+	const imageCrossOriginImpl: ImageCrossOrigin = (u) => imageCrossOrigin?.(u) ?? null;
 	const resolveLinkUrlImpl: ResolveLinkUrl = (u) => (resolveLinkUrl ? resolveLinkUrl(u) : u);
 	const activateLink = (url: string, event: MouseEvent) =>
 		onLinkActivate
@@ -1166,6 +1168,7 @@
 
 	setContext(EDITOR_POLICIES_KEY, {
 		resolveImageUrl: resolveImageUrlImpl,
+		imageCrossOrigin: imageCrossOriginImpl,
 		resolveLinkUrl: resolveLinkUrlImpl,
 		imageLoadPolicy: () => imageLoadPolicy,
 		// Reading mode turns the drag handles off through the prop's own getter.
