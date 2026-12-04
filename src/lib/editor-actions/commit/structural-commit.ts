@@ -39,7 +39,7 @@ import {
 	type FoldLanding
 } from '../ancestry-folds';
 import { CURSOR_END } from '../../block-component';
-import type { CaretPosition, SelectionPoint } from '../../selection/primitives';
+import type { CaretPosition } from '../../selection/primitives';
 import type { EditorActionsDeps, UndoController } from '../deps';
 import type {
 	CommitAnnouncement,
@@ -403,11 +403,9 @@ export function createStructuralCommit(
 		// collapse recreates every block in its range, so a swallowed scope has no ref to focus.
 		const folds: AncestrySeamFold[] = [];
 		let foldLanding: FoldLanding | null = null;
-		// A fold that left its container standing: its landing serves only where the caller's is gone
-		// and no byte maps it.
-		let spillLanding: FoldLanding | null = null;
-		// Each such fold with its container's path, which a caret in a block it moved out maps through.
-		const spills: { fold: AncestrySeamFold; path: number[] }[] = [];
+		// Each fold that left its container standing: a caret in a block it moved out maps through it,
+		// and the last one's landing serves only where the caller's is gone and no byte maps it.
+		const spills: { fold: AncestrySeamFold; landing: FoldLanding }[] = [];
 		let unwindFolds: (() => void) | null = null;
 		let topLevelBefore: CstNode[] | null = null;
 		// The document scope's list before the mutation, copied only while its starts are kept, and
@@ -426,20 +424,18 @@ export function createStructuralCommit(
 					p.writer.settledLists.size === 0 &&
 					p.writer.owned.every(({ path }) => keepsChildren(p, path))
 			);
-		// A point in a block the fold moved out of its container goes where the point's byte went;
-		// a content edge maps by its leaf's first byte and stays the edge it asked for.
-		function throughSpill<P extends CaretPosition | SelectionPoint>(point: P): P | null {
+		// A caret in a block a fold moved out of its container goes where its byte went; a content
+		// edge maps by its leaf's first byte and stays the edge it asked for.
+		function throughSpill(point: CaretPosition): CaretPosition | null {
 			if (nodeAt(deps.doc, point.path)) return point;
-			if ('cellCoordinate' in point) return null;
-			const spill = spills.find(({ path }) => path.every((i, k) => point.path[k] === i));
-			if (!spill || point.path.length <= spill.path.length) return null;
-			const depth = spill.path.length - 1;
+			const spill = spills.find(({ landing }) => landing.path.every((i, k) => point.path[k] === i));
+			if (!spill) return null;
+			const { path } = spill.landing;
 			const edge = point.offset < 0 || point.offset === CURSOR_END;
-			const container = spill.fold.before[spill.path[depth]];
-			const byte = leafByteIn(container, point.path.slice(depth + 1), edge ? 0 : point.offset);
-			const { caret } = relandAt(deps, spill.path, byte);
-			const offset = edge ? point.offset : caret.offset;
-			return { ...point, path: caret.path, offset };
+			const leaf = point.path.slice(path.length);
+			const byte = leafByteIn(spill.fold.before[path.at(-1)!], leaf, edge ? 0 : point.offset);
+			const { caret } = relandAt(deps, path, byte);
+			return { ...point, path: caret.path, offset: edge ? point.offset : caret.offset };
 		}
 		return __commit({
 			entry: args.entry,
@@ -549,11 +545,8 @@ export function createStructuralCommit(
 					);
 					const made = folds.slice(before);
 					const landing = foldLandingFor(made, p.target.path);
-					if (made.every((fold) => fold.keepsPaths)) {
-						spillLanding = landing ?? spillLanding;
-						const fold = made.at(-1);
-						if (fold && landing) spills.push({ fold, path: landing.path });
-					} else foldLanding = landing ?? foldLanding;
+					if (!made.every((fold) => fold.keepsPaths)) foldLanding = landing ?? foldLanding;
+					else if (landing) spills.push({ fold: made.at(-1)!, landing });
 				});
 				unwindFolds = publishAncestryFolds(deps, folds);
 				keepOpenTail(deps.doc, wasOpen, deps.sharing, deps.reading.grammar);
@@ -566,21 +559,13 @@ export function createStructuralCommit(
 				const at = (fold: FoldLanding) => ({ path: docPathFrom(fold.path), offset: fold.offset });
 				if (foldLanding) return at(foldLanding);
 				const asked = args.landing?.() ?? null;
-				if (!spillLanding) return asked;
+				const spill = spills.at(-1);
 				// A gap names no block of its own, so it stands as asked.
-				const points =
-					!asked || 'gapCaret' in asked
-						? []
-						: 'path' in asked
-							? [asked]
-							: [asked.anchor, asked.focus];
-				const gone = !asked || points.some((point) => !nodeAt(deps.doc, point.path));
-				if (!gone) return asked;
-				if (!asked || 'gapCaret' in asked) return at(spillLanding);
-				if ('path' in asked) return throughSpill(asked) ?? at(spillLanding);
-				const anchor = throughSpill(asked.anchor);
-				const focus = throughSpill(asked.focus);
-				return anchor && focus ? { anchor, focus } : at(spillLanding);
+				if (!spill || (asked && 'gapCaret' in asked)) return asked;
+				if (asked && 'path' in asked) return throughSpill(asked) ?? at(spill.landing);
+				const standing =
+					asked && [asked.anchor, asked.focus].every((p) => nodeAt(deps.doc, p.path));
+				return standing ? asked : at(spill.landing);
 			},
 			reveal: args.reveal,
 			announce: args.announce,
