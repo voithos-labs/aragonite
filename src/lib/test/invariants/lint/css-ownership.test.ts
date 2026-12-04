@@ -75,7 +75,8 @@ describe('G4.6 CSS ownership: every editor-owned token read is declared in its o
 });
 
 // ── G4.6e: inline links and markers are styled at the editor root ─────────────
-// A table cell once drew bare links in the browser's blue: their rule sat in the paragraph component.
+// Miss-analysis: no scan asked where link rules lived, so a cell, styled by no block's stylesheet,
+// drew bare links in the browser's blue.
 
 const SCOPED_INLINE_RULE =
 	/:global\([^)]*\.md-(?:marker|autolink|link-content|link-blocked)(?![\w-])/;
