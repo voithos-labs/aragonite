@@ -10,7 +10,7 @@ One unified undo stack; browser contenteditable undo is off. Each entry is a sna
 // undo/types.ts
 interface UndoEntry {
 	snapshot: Document; // shares nodes with the live tree, see below
-	blockIds: string[]; // the top-level ID array, for stable keyed rendering
+	blockIds: readonly string[]; // the top-level ID array, shared with the live one, never written in place
 	selection: EditorSelection | GapCaretSelection; // anchor/focus in path addressing, or a gap position
 	grammar: GrammarStamp; // the grammar the snapshot was read under
 	integrity?: number; // DEV-only digest, verified on restore

@@ -156,6 +156,7 @@ These checks run in three kinds of place:
 | G1.280 | A caret the editor puts back leaves focus inside the block it was put in | A·N |
 | G1.281 | A key over a range across blocks takes its end into another block only from its block's edge | A·N |
 | G1.284 | The find bar's kept matches equal a fresh scan of the document | A·N |
+| G1.301 | The plain list the editor keeps of its top-level blocks holds the tree's own nodes | A·N |
 | G1.303 | A write never leaves a hard break with no line after it | A·N |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
@@ -438,6 +439,8 @@ These checks run in three kinds of place:
 **G1.281 · A range end leaves its block only from its edge** (`end-crosses-from-edge`). Over a range across blocks, Shift+Left and Right and the word keys move the end one stop, as inside one block, so a block's edge is the only place the end crosses to its neighbour; a crossing from anywhere else skipped the text between. Dev names the end that crossed and where it landed, when the block's own character key still had a stop before its edge. `checkEndCrossesFromEdge` · `selection/keyboard-extend.ts :: extendRangeByArrow` · `end-crosses-from-edge.test.ts`, `same-key-as-one-block.spec.ts`.
 
 **G1.284 · The find bar's kept matches are the document's** (`search-index-current`). While the bar is open its matches are kept per top-level block, and each write's runs say which blocks to read again. Dev compares every match with a fresh scan after each change (documents up to 2,000 blocks): a difference means a write under-reported its runs, or the kept blocks moved wrong past them. `checkSearchIndex` · `search/match-index.ts` · `match-index.test.ts`.
+
+**G1.301 · The kept list of top-level nodes is the tree's** (`kept-tops-current`). An undo push copies this plain list, not the `$state` one, which pays a trap per block. The list follows each write's runs; a write that can't say or announces nothing, a throw, or a list swapped in unannounced drops it. Dev compares it with the tree after each write; G1.9's pushed-list check backs it. `checkKeptTops` · `commit/kept-starts.ts` · `top-level-starts.test.ts`, `snapshot-list-routes.test.ts`, `run-start-push-cost.test.ts`.
 
 **G1.303 · A write strands no hard break** (`stranded-break`). A backslash break whose line an edit moves out of its block would end the block, and a reload reads it as a literal backslash. The list fix-up and the byte splice drop it with the edit; dev reads the document before and after each write and names any break a write left that way, so a route that skips both fails. `checkNoStrandedBreak` · `editor-actions/commit/commit-frame.ts` · `stranded-breaks.test.ts`, `hard-break-seam.spec.ts`.
 

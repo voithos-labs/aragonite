@@ -1,5 +1,5 @@
-// The public names the plugin API freeze deleted with nothing left behind them (G4.414): no
-// declaration, no import, no doc sentence names one. verify-pack.mjs checks the published
+// The public names deleted with nothing left behind them, by the plugin API freeze and since (G4.414):
+// no declaration, no import, no doc sentence names one. verify-pack.mjs checks the published
 // declarations; a unit lint checks the library, the packages, the examples and the docs.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,7 @@ export const DELETED_PUBLIC_NAMES = [
 	'BlockCommandHandler',
 	'BlockCommandOptions',
 	'BlockCommandTarget',
+	'BlockquoteMetadata',
 	'ChromeLeafOptions',
 	'containerPaste',
 	'createAsyncRendererSlot',

@@ -47,7 +47,7 @@ describe('commit sequence fires the node invariants over its touched nodes', () 
 				corruptNestedBlockquote(views[0].node as CstNode, deps.sharing);
 				return [{ op: 'noop' }];
 			},
-			op: { kind: 'metadataUpdate', eventPath: asDocPath([0]), detail: { fields: ['quoteDepth'] } }
+			op: { kind: 'metadataUpdate', eventPath: asDocPath([0]), detail: { fields: ['ordered'] } }
 		});
 
 		expect(firesStaleRaw(), 'expected an invariant:stale-raw fire').toBe(true);
@@ -56,13 +56,16 @@ describe('commit sequence fires the node invariants over its touched nodes', () 
 	// ── Family 2: top-level metadata-noop document branch (explicit touchedNodes) ─
 	// `op: 'noop'` names no changed node, so this branch must name it or the node goes unchecked.
 	it('a top-level updateBlockMetadata over a stale nested raw fires stale-raw', async () => {
-		const { deps } = makeEditorActionsDeps(parse(NESTED_BQ).children);
+		// A list, since a quote carries no metadata to write.
+		const listed = '- outer\n\n' + NESTED_BQ.replace(/^/gm, '  ');
+		const { deps } = makeEditorActionsDeps(parse(listed).children);
 		const controller = createUndoController(deps);
 		const blockEdit = createBlockEditActions(deps, controller);
-		corruptNestedBlockquote(deps.doc.children[0], deps.sharing);
+		const item = ensureUnsharedChild(deps.doc.children[0], 0, deps.sharing);
+		corruptNestedBlockquote(item, deps.sharing);
 
 		drainDevWarns();
-		await blockEdit.updateBlockMetadata(0, { quoteDepth: 1 });
+		await blockEdit.updateBlockMetadata(0, { ordered: false });
 
 		expect(firesStaleRaw(), 'expected an invariant:stale-raw fire').toBe(true);
 	});
@@ -86,7 +89,7 @@ describe('commit sequence fires the node invariants over its touched nodes', () 
 				nested.childIds = [];
 				return [{ op: 'noop' }];
 			},
-			op: { kind: 'metadataUpdate', eventPath: asDocPath([0]), detail: { fields: ['quoteDepth'] } }
+			op: { kind: 'metadataUpdate', eventPath: asDocPath([0]), detail: { fields: ['ordered'] } }
 		});
 
 		const fired = takeDevWarnsOf('invariant:child-id-parity').length > 0;

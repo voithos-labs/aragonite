@@ -8,22 +8,25 @@
  * `duringWrite` is the one way into that window, so no writer can leave it open or open a second.
  * A write that named too few blocks leaves the record wrong with nothing to say so: `vouch`
  * compares the blocks a caller is about to take with the tree, and a save reads the tree itself.
+ * Apart from the bytes, a plain list of the blocks themselves follows the same writes from its first
+ * read, so an undo push copies a plain array rather than the `$state` list.
  */
 
 import { untrack } from 'svelte';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
-import type { DocumentView } from '../../core/node-views';
+import type { DocumentView, NodeView } from '../../core/node-views';
 import { serialize } from '../../core/serializer';
-import { checkKeptStarts } from '../../invariants/kept-starts';
+import { checkKeptStarts, checkKeptTops } from '../../invariants/kept-starts';
 import { perfEnabled, recordTextRead } from '../../perf/instruments';
 import {
 	applyChanges,
+	applyTopChanges,
 	blockBytes,
+	copyTops,
 	holdsBytes,
 	measured,
 	piecesOf,
 	startsOver,
-	topsOf,
 	type BlockBytes,
 	type Measured,
 	type TopLevelChange
@@ -61,6 +64,8 @@ export interface KeptStarts {
 	read(): Measured;
 	/** Whether a position has been asked for since the record last forgot. */
 	isMeasured(): boolean;
+	/** Whether a write's runs are read: the record is measured, or the list of nodes is kept. */
+	readsRuns(): boolean;
 	/** Whether the record holds, for top-level blocks `[from, to]`, the bytes the tree holds: asked
 	 *  before bytes read off the record leave it. When not, the record is forgotten and reported. */
 	vouch(from: number, to: number): boolean;
@@ -94,6 +99,10 @@ export function createKeptStarts(
 	report: (error: Error) => void
 ): KeptStarts {
 	let kept: BlockBytes | null = null;
+	// The tree's top-level nodes as a plain list, kept apart from the bytes from the first read of
+	// it, so an undo push copies a plain array; `topsFor` is the tree's list it copies.
+	let tops: NodeView[] | null = null;
+	let topsFor: readonly NodeView[] | null = null;
 	let view: Measured | null = null;
 	let joined: { of: Measured; text: string } | null = null;
 	let open = false;
@@ -106,12 +115,12 @@ export function createKeptStarts(
 	const unannounced = () => open || threw;
 	// Nothing vouches for the rollback of a write that threw, so the record goes with it.
 	const forget = () => {
-		kept = view = joined = null;
+		kept = view = joined = tops = null;
 		threw = true;
 	};
 	// A write named too few of the blocks it changed. The next read measures the tree again.
 	const stale = (message: string) => {
-		kept = view = joined = null;
+		kept = view = joined = tops = null;
 		assertInvariant('kept-starts-current', () => ({ code: 'kept-starts-stale', message }));
 		report(new Error(`aragonite: ${message}`));
 	};
@@ -119,9 +128,10 @@ export function createKeptStarts(
 	const place = (runsOf: ChangedRuns) => {
 		threw = false;
 		view = joined = null;
-		if (!kept && followers.length === 0) return;
+		if (!kept && !tops && followers.length === 0) return;
 		const runs = runsOf?.() ?? null;
 		for (const follower of followers) follower.heard({ runs, before: kept });
+		if (tops) keepTops(tops, runs);
 		if (!kept) return;
 		if (!runs || runs.some((run) => run.inserted > WIDEST_RUN)) {
 			kept = null;
@@ -135,6 +145,27 @@ export function createKeptStarts(
 			}
 		});
 	};
+	/** Moves the list past a write's runs; a write that can't say drops it. */
+	const keepTops = (list: NodeView[], runs: readonly TopLevelChange[] | null) => {
+		if (!runs) return void (tops = null);
+		untrack(() => {
+			applyTopChanges(doc(), list, runs);
+			topsFor = doc().children;
+			if (devChecksOn && !perfEnabled()) {
+				assertInvariant('kept-tops-current', () => checkKeptTops(list, doc(), runs));
+			}
+		});
+	};
+	/** The list for the document as it stands, read off the tree the first time; none in a write,
+	 *  where the tree may already be ahead of what the write will announce. */
+	const currentTops = (): readonly NodeView[] | undefined => {
+		if (listsTree()) return tops!;
+		if (unannounced()) return undefined;
+		return untrack(() => (tops = copyTops((topsFor = doc().children))));
+	};
+	// A list set in its place, or a block put in, with no write announced leaves the copy behind.
+	const listsTree = () =>
+		tops !== null && untrack(() => topsFor === doc().children && tops!.length === topsFor.length);
 	const inWrite = () => {
 		if (devChecksOn && open) misused('a position was read between a write and its announcement');
 		return unannounced();
@@ -145,13 +176,13 @@ export function createKeptStarts(
 		if (kept && kept.lengths.length !== doc().children.length) {
 			const message = 'the document changed its blocks with no write announced';
 			if (devChecksOn) misused(message);
-			kept = view = joined = null;
+			kept = view = joined = tops = null;
 			report(new Error(`aragonite: ${message}`));
 		}
 		return (view ??= pinned());
 	};
-	// Off the version's plain list, so the list is walked once for every reader.
-	const measure = (of: Measured) => (kept = blockBytes(topsOf(of)));
+	// Off the tree, not the kept list, so a fresh measure trusts no write's runs.
+	const measure = (of: Measured) => (kept = blockBytes(of.doc.children));
 	const pinned = (): Measured => {
 		const at = { ...doc() };
 		let own: BlockBytes | undefined;
@@ -164,13 +195,18 @@ export function createKeptStarts(
 				return inWrite() ? blockBytes(at.children) : measure(made);
 			});
 		};
-		const made: Measured = { doc: at, starts: startsOver(at, lengths) };
+		const made: Measured = {
+			doc: at,
+			starts: startsOver(at, lengths),
+			tops: () => (view === made ? currentTops() : undefined)
+		};
 		return made;
 	};
 
 	return {
 		read: () => untrack(() => (inWrite() ? measured(doc()) : current())),
 		isMeasured: () => kept !== null,
+		readsRuns: () => kept !== null || tops !== null,
 		vouch: (from, to) =>
 			untrack(() => {
 				if (!kept || unannounced() || holdsBytes(kept, doc().children, from, to)) return true;
@@ -180,9 +216,10 @@ export function createKeptStarts(
 		saved: () =>
 			untrack(() => {
 				const now = current();
-				const tops = topsOf(now);
+				// The tree's own list, never the kept one, since a save is the check on every kept reading.
+				const list = now.doc.children;
 				recordTextRead();
-				const fresh = piecesOf(tops, 0, tops.length);
+				const fresh = piecesOf(list, 0, list.length);
 				const was = kept?.pieces;
 				if (was && !(was.length === fresh.length && fresh.every((s, i) => s === was[i])))
 					stale('a save read bytes the kept record did not hold');
@@ -203,6 +240,7 @@ export function createKeptStarts(
 		duringWrite(write) {
 			// The outer write would publish over the inner one's bytes (G1.211).
 			if (open) throw new Error('aragonite: a write started inside another write');
+			if (!listsTree()) tops = null;
 			// A follower reading the bytes as they stood needs them read before the tree changes.
 			if (!kept && followers.some((f) => f.readsBefore())) {
 				untrack(() => measure(current()));
@@ -215,8 +253,8 @@ export function createKeptStarts(
 					announce();
 				} else {
 					// The bytes stand, but the write may have left copies in the tree's slots, so
-					// whatever the outgoing view cached of the list (`topsOf`) goes with it.
-					view = joined = null;
+					// every list read before it goes.
+					view = joined = tops = null;
 				}
 				return written;
 			} catch (err) {

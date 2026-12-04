@@ -187,7 +187,7 @@ export function createStructuralCommit(
 		savedChildren: CstNode[] | undefined;
 		savedChildIds: string[] | undefined;
 		/** publishScopeView writes the mutated ids and refs before the ancestor rebuild can throw. */
-		savedStateIds: string[];
+		savedStateIds: readonly string[];
 		savedStateRefs: (BlockComponent | undefined)[];
 		/** Puts back the bytes before mutate; without it `serialize()` emits a half-applied document.
 		 *  Nothing at the document, whose rollback is its saved array, so it costs no per-block copy. */
@@ -408,7 +408,7 @@ export function createStructuralCommit(
 		const spills: { fold: AncestrySeamFold; landing: FoldLanding }[] = [];
 		let unwindFolds: (() => void) | null = null;
 		let topLevelBefore: CstNode[] | null = null;
-		// The document scope's list before the mutation, copied only while its starts are kept, and
+		// The document scope's list before the mutation, copied only while its runs are read, and
 		// the run of it the write changed.
 		let docBefore: CstNode[] | null = null;
 		let docRun: TopLevelChange | null = null;
@@ -474,7 +474,7 @@ export function createStructuralCommit(
 					prepared.push(prepareScopeView(s, topLevel, hasDoc));
 				}
 				if (hasDoc) prepared.unshift(prepareScopeView(scopes[0], topLevel, hasDoc));
-				if (hasDoc && deps.starts.isMeasured()) docBefore = [...prepared[0].view.children];
+				if (hasDoc && deps.starts.readsRuns()) docBefore = [...prepared[0].view.children];
 				const treeAtMutate = hasDoc && devChecksOn && !perfEnabled() ? [...topLevel] : null;
 				const changes = mutate(prepared.map((p) => p.view) as { [K in keyof S]: ContainerScope });
 				if (treeAtMutate) assertTopLevelUntouched(deps.doc.children, topLevel, treeAtMutate);
@@ -679,12 +679,12 @@ export function createStructuralCommit(
 
 	/** Forwards top-level ids through the deps setter, so the write reaches the `$state`
 	 *  proxy; refs are the editor's own array, which every write mutates in place. */
-	function createDocScopeAdapter(): BlockListState {
+	function createDocScopeAdapter(): MultiScopeTarget['state'] & Pick<BlockListState, 'refSlots'> {
 		return {
 			get innerBlockIds() {
 				return deps.blockIds;
 			},
-			set innerBlockIds(v: string[]) {
+			set innerBlockIds(v: readonly string[]) {
 				deps.setBlockIds(v);
 			},
 			get innerBlockRefs() {

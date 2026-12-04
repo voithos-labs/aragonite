@@ -55,8 +55,11 @@ export function createByteSplice(
 			eventPath: docPathFrom([splice.snapshot.path[0] ?? 0]),
 			...splice.op
 		};
-		let saved: { children: CstNode[]; ids: string[]; refs: (BlockComponent | undefined)[] } | null =
-			null;
+		let saved: {
+			children: CstNode[];
+			ids: readonly string[];
+			refs: (BlockComponent | undefined)[];
+		} | null = null;
 		let replaced: ReplacedBlocks = 'unknown';
 		return __commit({
 			entry: 'commitSource',

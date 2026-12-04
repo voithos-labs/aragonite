@@ -18,7 +18,8 @@ export interface GrammarStamp {
 
 export interface UndoEntry {
 	snapshot: Document;
-	blockIds: string[];
+	/** Shared with the live list, which is replaced and never written in place. */
+	readonly blockIds: readonly string[];
 	/** Effective selection at push (`docs/design/commit-and-undo.md` § Undo / redo). */
 	selection: EditorSelection | GapCaretSelection;
 	/** The grammar `snapshot` was read under: restored under another, its bytes are read again. */
