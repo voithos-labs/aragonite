@@ -4,6 +4,7 @@
 	import { writeClipboardPicture } from '#lib/browser/clipboard.js';
 	import {
 		pictureFile,
+		SYNC_PIXEL_CAP,
 		pictureHtml,
 		readablePixels,
 		type PictureFields
@@ -56,7 +57,7 @@
 		const set = pending;
 		pending = null;
 		if (!set || !e.clipboardData) return;
-		if (!e.clipboardData.types.includes('text/plain')) {
+		if (!e.clipboardData.getData('text/plain')) {
 			// The editor wrote nothing, so the image wasn't selected; a partial set would mislead.
 			e.preventDefault();
 			written = { id: set.id, flavors: [['nothing: click the image, then the button again', 0]] };
@@ -76,6 +77,8 @@
 	}
 
 	function writeCopySet(set: CandidateSet): void {
+		// A copy event reaches the editor only from inside it, wherever the last paste left focus.
+		host?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
 		imageEl(set.image)?.click();
 		pending = set;
 		document.execCommand('copy');
@@ -98,6 +101,45 @@
 					]
 				: [['the clipboard refused the write', 0]]
 		};
+	}
+
+	let capTiming = $state<string | null>(null);
+
+	// A picture of exactly the cap, shown small as a document's picture is, encoded twice the way
+	// a copy event encodes it: the first copy pays the full decode.
+	async function timeCap(): Promise<void> {
+		const side = Math.floor(Math.sqrt(SYNC_PIXEL_CAP));
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = side;
+		const g = canvas.getContext('2d')!;
+		for (let i = 0; i < 400; i++) {
+			g.fillStyle = `hsl(${(i * 37) % 360} 60% 50%)`;
+			g.fillRect(Math.random() * side, Math.random() * side, side / 8, side / 8);
+		}
+		// A photo's grain, which is what makes PNG slow; flat colour alone encodes in no time.
+		const pixels = g.getImageData(0, 0, side, side);
+		for (let i = 0; i < pixels.data.length; i += 4) {
+			const grain = Math.random() * 12;
+			pixels.data[i] += grain;
+			pixels.data[i + 1] += grain;
+			pixels.data[i + 2] += grain;
+			pixels.data[i + 3] = 255;
+		}
+		g.putImageData(pixels, 0, 0);
+		const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+		const img = new Image();
+		img.style.width = '300px';
+		img.src = URL.createObjectURL(blob!);
+		await img.decode();
+		document.body.append(img);
+		const fields = { alt: '', url: '/cap.png' };
+		const times = [0, 1].map(() => {
+			const start = performance.now();
+			pictureHtml(fields, readablePixels(img));
+			return Math.round(performance.now() - start);
+		});
+		img.remove();
+		capTiming = `a ${((side * side) / 1e6).toFixed(1)} MP picture: first copy ${times[0]} ms, second ${times[1]} ms`;
 	}
 
 	function onPaste(e: ClipboardEvent): void {
@@ -139,6 +181,8 @@
 		<button onmousedown={(e) => e.preventDefault()} onclick={writePictureSet}>
 			D: PNG + data: &lt;img&gt;, no text ("Copy image")
 		</button>
+		<button onclick={timeCap}>Time a copy at the size cap</button>
+		{#if capTiming}<p data-testid="cap-timing">{capTiming}</p>{/if}
 	</div>
 
 	{#if written}
