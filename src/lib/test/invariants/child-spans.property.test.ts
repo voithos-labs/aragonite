@@ -92,7 +92,7 @@ function metadataFor(c: Case): BlockMetadata | undefined {
 			taskMarker: c.taskMarker
 		};
 	}
-	return c.kind === 'list' ? { ordered: false } : { quoteDepth: 1 };
+	return c.kind === 'list' ? { ordered: false } : undefined;
 }
 
 function buildContainer(c: Case): CstNode {

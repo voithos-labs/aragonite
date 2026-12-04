@@ -43,10 +43,6 @@ export const typePins = (block: Block): void => {
 		// @ts-expect-error nor can a table's alignments be pushed to
 		block.data.alignments.push('left');
 	}
-	if (block.is(builtin.blocks.blockquote)) {
-		// @ts-expect-error a quote's count of its first line's `>` isn't published: it reads as a depth backwards
-		void block.data.quoteDepth;
-	}
 	if (block.is(builtin.blocks.paragraph)) {
 		const nothing: undefined = block.data;
 		// @ts-expect-error a paragraph carries no data
@@ -75,10 +71,10 @@ export const published: [
 	Same<DataOf<'blockquote'>, undefined>
 ] = [true, true, true, true, true, true, true, true, true, true];
 
-// A document per kind and its last block's data, typed by the table; what the parser keeps and the
-// type leaves out is named in `held`, so a field the parser gains or renames fails the row.
+// A document per kind and its last block's data, typed by the table and compared strictly, so a
+// field the parser gains or renames fails the row.
 const CARRIES: {
-	[K in BlockKind]: { source: string | null; data: DataOf<K>; held?: object };
+	[K in BlockKind]: { source: string | null; data: DataOf<K> };
 } = {
 	heading: { source: '### Three\n', data: { level: 3 } },
 	setextHeading: { source: 'Two\n---\n', data: { level: 2 } },
@@ -97,7 +93,7 @@ const CARRIES: {
 	tableCell: { source: '| a |\n| - |\n| 1 |\n', data: undefined },
 	// The parser makes no unrecognized block from text, so its row reads a node made by hand.
 	unrecognized: { source: null, data: undefined },
-	blockquote: { source: '> quoted\n', data: undefined, held: { quoteDepth: 1 } },
+	blockquote: { source: '> quoted\n', data: undefined },
 	list: { source: '1. one\n', data: { ordered: true } },
 	listItem: {
 		source: '- [x] done\n',
@@ -124,11 +120,11 @@ function lastOfKind(kind: BlockKind, source: string | null): Block {
 describe("a built-in block's data", () => {
 	it.each(Object.entries(CARRIES) as [BlockKind, (typeof CARRIES)[BlockKind]][])(
 		'holds the fields its type names: %s',
-		(kind, { source, data, held }) => {
+		(kind, { source, data }) => {
 			const block = lastOfKind(kind, source);
 			// A type picked by a kind in hand is one of several, which `is` takes without narrowing.
 			expect(block.is(builtin.blocks[kind])).toBe(true);
-			expect(block.data).toStrictEqual(held ? { ...(data ?? {}), ...held } : data);
+			expect(block.data).toStrictEqual(data);
 		}
 	);
 });

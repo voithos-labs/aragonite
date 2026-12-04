@@ -40,7 +40,6 @@ function mixed(i: number): CstNode {
 				kind: 'blockquote',
 				leadingTrivia: '',
 				raw: `> quoted ${i}\n> and more\n`,
-				metadata: { quoteDepth: 1 },
 				children: [paragraph(i), paragraph(i + 1)]
 			});
 		case 5:

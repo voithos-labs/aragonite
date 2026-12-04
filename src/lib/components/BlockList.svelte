@@ -32,7 +32,7 @@
 		reorderable = false
 	}: {
 		children: readonly NodeView[];
-		blockIds: string[];
+		blockIds: readonly string[];
 		slots: RefSlots<BlockComponent>;
 		parentPath?: number[];
 		ambientPrefixForFirst?: AmbientPrefix;

@@ -118,8 +118,7 @@ const CONTAINERS = {
 	blockquote: () => ({
 		inner: makeNode('paragraph', 'hello\n'),
 		kind: 'blockquote',
-		raw: '> hello\n',
-		metadata: { quoteDepth: 1 }
+		raw: '> hello\n'
 	}),
 	list: () => ({
 		inner: makeTaskListItem('pending', '[ ] '),
@@ -227,19 +226,23 @@ describe('updateBlockMetadata: container scope', () => {
 // the block. Miss-analysis: no test counted the carets a metadata write placed.
 describe('updateBlockMetadata with a caret', () => {
 	it('lands once at the path below the block, after the write', async () => {
-		const h = makeTopHarness('a\n\n> one\n>\n> two\n');
+		const h = makeTopHarness('a\n\n- one\n- two\n');
 		mountEveryBlock(h.deps);
 
-		await h.actions.updateBlockMetadata(1, { quoteDepth: 1 }, { caret: { path: [1], offset: 2 } });
+		await h.actions.updateBlockMetadata(
+			1,
+			{ ordered: false },
+			{ caret: { path: [1, 0], offset: 2 } }
+		);
 
-		expect(h.landings).toEqual([{ leafPath: [1, 1], offset: 2, outcome: 'placed' }]);
+		expect(h.landings).toEqual([{ leafPath: [1, 1, 0], offset: 2, outcome: 'placed' }]);
 	});
 
 	it('leaves the caret where it is when none is asked for', async () => {
-		const h = makeTopHarness('a\n\n> one\n');
+		const h = makeTopHarness('a\n\n- one\n');
 		mountEveryBlock(h.deps);
 
-		await h.actions.updateBlockMetadata(1, { quoteDepth: 1 });
+		await h.actions.updateBlockMetadata(1, { ordered: false });
 
 		expect(h.landings).toEqual([]);
 	});

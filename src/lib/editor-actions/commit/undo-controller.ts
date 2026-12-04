@@ -218,7 +218,7 @@ export function createUndoController(
 		if (isJoinedPush(history) || !admitsSnapshot(deps)) return;
 		pushEntry({
 			...shareSnapshot(),
-			blockIds: [...deps.blockIds],
+			blockIds: deps.blockIds,
 			selection: selectionFor(() =>
 				entrySelection(() => collapsedSelectionAtPath(fallbackPath, offset))
 			)
@@ -248,7 +248,7 @@ export function createUndoController(
 				? collapsedSelectionAtPath(live.anchor.path, offset)
 				: collapsedSelectionAtPath(leafPath, offset);
 		});
-		const entry = { ...shareSnapshot(), blockIds: [...deps.blockIds], selection };
+		const entry = { ...shareSnapshot(), blockIds: deps.blockIds, selection };
 		burstStacks = deps.undoManager.getStacks();
 		pushEntry(entry);
 		typingEntry = entry;
@@ -384,7 +384,7 @@ export function createUndoController(
 		// pushes onto the opposite stack, so a gap caret or a selected image's caret survives.
 		return {
 			...shareSnapshot(),
-			blockIds: [...deps.blockIds],
+			blockIds: deps.blockIds,
 			// Fallback when nothing is focused (a headless harness, a programmatic capture).
 			selection: entrySelection(() => collapsedSelectionAt(0, 0))
 		};

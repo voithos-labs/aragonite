@@ -89,7 +89,7 @@ export interface ContainerBlockDeps {
  */
 export interface ContainerBlockListProps {
 	children: readonly NodeView[];
-	blockIds: string[];
+	blockIds: readonly string[];
 	slots: RefSlots<BlockComponent>;
 	parentPath?: number[];
 	window?: WindowResult;

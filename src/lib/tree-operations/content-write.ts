@@ -415,9 +415,10 @@ export function settledCaretPosition(
 	children: readonly NodeView[]
 ): { index: number; offset: number } {
 	const { change, textStart } = settled;
-	if (change.op !== 'replace') return { index: at, offset };
+	const gone = settled.dropped?.filter((byte) => byte < offset).length ?? 0;
+	if (change.op !== 'replace') return { index: at, offset: offset - gone };
 	assertInvariant('write-in-window', () => checkWriteInWindow(change, at));
-	const shifted = offset + textStart;
+	const shifted = offset - gone + textStart;
 	if (change.newCount <= 1) return { index: change.at, offset: shifted };
 	const blocks = children.slice(change.at, change.at + change.newCount);
 	const target = caretInBlocks(blocks, shifted);

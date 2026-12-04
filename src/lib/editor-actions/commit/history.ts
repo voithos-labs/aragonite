@@ -95,8 +95,7 @@ export function createHistoryActions(
 	function putBack(entry: UndoEntry, from: UndoEntry): Installed {
 		const before = devChecksOn ? new Set(deps.doc.children) : null;
 		deps.setDoc({ ...entry.snapshot, children: [...entry.snapshot.children] });
-		// A copy: live state splices this array in place, and the entry stays on the stack.
-		deps.setBlockIds([...entry.blockIds]);
+		deps.setBlockIds(entry.blockIds);
 		if (before) {
 			const swapped = deps.doc.children.filter((top) => !before.has(top));
 			assertRestoredUnderGrammar(swapped, deps.reading.grammar, entry.grammar);

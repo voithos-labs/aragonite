@@ -68,8 +68,7 @@ export function blockquoteExtent(
 	return { raw: joinRaw(lines, startIndex, i), nextIndex: i };
 }
 
-/** The quote's opener: its lines read as any marked container's are, the `>` count of its first
- *  line kept as its depth. */
+/** The quote's opener: its lines read as any marked container's are. */
 export function quoteOpener(priority: number): BlockOpener {
 	// Made at the first read: this module sits on the parser's import cycle.
 	let reader: BlockOpener | undefined;
@@ -78,12 +77,7 @@ export function quoteOpener(priority: number): BlockOpener {
 		interruptsParagraph: matchBlockquote,
 		tryOpen(ctx) {
 			reader ??= stripOpener('blockquote', QUOTE_LINES, priority, true);
-			const opened = reader.tryOpen(ctx);
-			const markers = QUOTE_MARKERS.exec(ctx.line.text)?.[0] ?? '';
-			if (opened) opened.node.metadata = { quoteDepth: markers.split('>').length - 1 };
-			return opened;
+			return reader.tryOpen(ctx);
 		}
 	};
 }
-
-const QUOTE_MARKERS = /^ {0,3}(?:>[ \t]?)+/;

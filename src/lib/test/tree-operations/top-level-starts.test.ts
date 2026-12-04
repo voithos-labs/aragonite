@@ -1,6 +1,7 @@
-// Where a document's top-level blocks start, and G1.209: the editor's kept record of them answers
-// as a fresh measure does after any run of announced writes, reads only the blocks a write named,
-// and a write that names the wrong blocks, or a read made before a write announced, is caught.
+// Where a document's top-level blocks start, and G1.209 and G1.301: the editor's kept record of
+// them, and its plain list of their nodes, answer as a fresh read does after any run of announced
+// writes, read only the blocks a write named, and a write that names the wrong blocks, or a read
+// made before a write announced, is caught.
 import { afterEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { parse } from '#lib/core/parser.js';
@@ -17,6 +18,7 @@ import {
 import {
 	changedRun,
 	measured,
+	topsOf,
 	type TopLevelChange
 } from '#lib/tree-operations/top-level-starts.js';
 import { takeDevWarns } from '../support/warn-gate';
@@ -45,6 +47,8 @@ function kept(doc: Document) {
 		() => {}
 	);
 	void record.read().starts.length;
+	// The list of nodes too, which the first reader of it makes.
+	void topsOf(record.read());
 	return {
 		record,
 		announced: () => announced,
@@ -117,6 +121,10 @@ describe('G1.209 the kept record answers as a fresh measure does', () => {
 				});
 				expect(answers(doc, k.record.read().starts)).toEqual(answers(doc));
 				expect(serialize(doc).length).toBe(k.record.read().starts.length);
+				const tops = topsOf(k.record.read());
+				expect(
+					tops.length === doc.children.length && tops.every((n, i) => n === doc.children[i])
+				).toBe(true);
 			})
 		);
 		expect(takeDevWarns()).toEqual([]);
@@ -128,6 +136,7 @@ describe('G1.209 the kept record answers as a fresh measure does', () => {
 		const k = kept(doc);
 		const view = k.record.read();
 		const was = answers(view.doc);
+		const list = [...view.doc.children];
 		k.record.duringWrite(() => {
 			doc.children = [...doc.children.slice(0, 2), ...blocks(3, 'new'), ...doc.children.slice(3)];
 			doc.suffix = '\n';
@@ -137,6 +146,7 @@ describe('G1.209 the kept record answers as a fresh measure does', () => {
 		expect(answers(doc, k.record.read().starts)).toEqual(answers(doc));
 		// Kept past the announcement, it still answers for its own document, and leaves the record be.
 		expect(answers(view.doc, view.starts)).toEqual(was);
+		expect(topsOf(view)).toEqual(list);
 		expect(answers(doc, k.record.read().starts)).toEqual(answers(doc));
 		expect(takeDevWarns()).toEqual([]);
 	});
@@ -170,9 +180,20 @@ describe('G1.209 the kept record answers as a fresh measure does', () => {
 		const k = kept(doc);
 		k.write(() => {
 			doc.children.splice(2, 1);
-			doc.children[4].raw = 'line 5';
+			doc.children[4] = { ...doc.children[4], raw: 'line 5' };
 		}, [{ at: 2, removed: 1, inserted: 0 }]);
 		expect(answers(doc, k.record.read().starts)).toEqual(answers(doc));
+		expect(topsOf(k.record.read())[4]).toBe(doc.children[4]);
+		expect(takeDevWarns()).toEqual([]);
+	});
+
+	it('drops its list of nodes when the tree took a list in its place with no write announced', () => {
+		const doc = parse(paragraphs(6));
+		const k = kept(doc);
+		doc.children = parse(paragraphs(6)).children;
+		k.write(() => (doc.children[1] = { ...doc.children[1] }), [{ at: 1, removed: 1, inserted: 1 }]);
+		const tops = topsOf(k.record.read());
+		expect(tops.every((node, i) => node === doc.children[i])).toBe(true);
 		expect(takeDevWarns()).toEqual([]);
 	});
 
@@ -277,18 +298,49 @@ describe('G1.209 a record told wrong, or read too early, is caught', () => {
 			() => doc.children.splice(2, 1, ...blocks(2, 'two')),
 			[{ at: 2, removed: 1, inserted: 1 }]
 		);
-		expect(tags()).toEqual(['invariant:kept-starts-current']);
+		expect(tags()).toEqual(['invariant:kept-tops-current', 'invariant:kept-starts-current']);
 	});
 
+	// Past the document's end a run reads no block, so the list of nodes stays the tree's there.
 	it.each([
-		['fewer blocks than it took out', 2, { at: 2, removed: 1, inserted: 0 }],
-		['more blocks than it put in', 0, { at: 5, removed: 1, inserted: 4 }]
-	])('a write that names %s, which is measured again', (_name, taken, run) => {
+		['fewer blocks than it took out', 2, { at: 2, removed: 1, inserted: 0 }, true],
+		['more blocks than it put in', 0, { at: 5, removed: 1, inserted: 4 }, false]
+	])('a write that names %s, which is measured again', (_name, taken, run, listWrong) => {
 		const doc = parse(paragraphs(6));
 		const k = kept(doc);
 		k.write(() => doc.children.splice(2, taken), [run]);
-		expect(tags()).toEqual(['invariant:kept-starts-current']);
+		expect(tags()).toEqual([
+			...(listWrong ? ['invariant:kept-tops-current'] : []),
+			'invariant:kept-starts-current'
+		]);
 		expect(answers(doc, k.record.read().starts)).toEqual(answers(doc));
+		tags();
+	});
+
+	it('G1.301 a write that puts a copy in a slot it never named, its bytes the same', () => {
+		const doc = parse(paragraphs(6));
+		const k = kept(doc);
+		k.write(() => (doc.children[3] = { ...doc.children[3] }), [{ at: 5, removed: 1, inserted: 1 }]);
+		expect(tags()).toEqual(['invariant:kept-tops-current']);
+	});
+
+	// A save is the net under every kept reading, so it reads the tree, never the kept list.
+	it('a save after a write that never named the copy it put in reads the tree, and says so', () => {
+		const doc = parse(paragraphs(6));
+		const errors: Error[] = [];
+		const record = createKeptStarts(
+			() => doc,
+			() => {},
+			(error) => errors.push(error)
+		);
+		void record.read().starts.length;
+		record.duringWrite(() => {
+			doc.children[3] = { ...doc.children[3], raw: 'changed\n' };
+			return { touched: () => [{ at: 5, removed: 1, inserted: 1 }] };
+		});
+		tags();
+		expect(record.saved()).toBe(serialize(doc));
+		expect(errors).toHaveLength(1);
 		tags();
 	});
 
@@ -301,6 +353,19 @@ describe('G1.209 a record told wrong, or read too early, is caught', () => {
 			expect(tags()).toEqual(['invariant:kept-starts-current']);
 			return { touched: () => [{ at: 0, removed: 1, inserted: 1 }] };
 		});
+		expect(tags()).toEqual([]);
+	});
+
+	it('G1.301 a list of nodes asked for inside a write is never the one kept', () => {
+		const doc = parse(paragraphs(6));
+		const k = kept(doc);
+		k.write(() => {}, null);
+		const view = k.record.read();
+		k.write(() => {
+			doc.children.splice(2, 0, ...blocks(1, 'new'));
+			void topsOf(view);
+		}, [{ at: 2, removed: 0, inserted: 1 }]);
+		expect(topsOf(k.record.read())).toEqual(doc.children);
 		expect(tags()).toEqual([]);
 	});
 
