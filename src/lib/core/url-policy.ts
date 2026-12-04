@@ -27,6 +27,13 @@ export function isAllowedHrefScheme(url: string): boolean {
 	return scheme === null || ALLOWED_HREF_SCHEMES.has(scheme);
 }
 
+/** `text` as a link's destination where it is one URL with an allowed scheme, whitespace around it
+ *  aside; null for anything else. */
+export function linkUrlOf(text: string): string | null {
+	const url = text.trim();
+	return /^[a-z][a-z0-9+.-]*:\S+$/i.test(url) && isAllowedHrefScheme(url) ? url : null;
+}
+
 /** Same rule as href over a different set: schemes that hand bytes to an `<img>`. */
 export function isAllowedImageSrcScheme(url: string): boolean {
 	const scheme = schemeOf(url);
