@@ -72,7 +72,7 @@ export function publishScopeChange(
 ): () => void {
 	if (change.op === 'noop') return () => {};
 	if (!owner) {
-		const savedIds = [...deps.blockIds];
+		const savedIds = deps.blockIds;
 		const savedRefs = [...deps.blockRefs];
 		publishDocScope(deps, change);
 		return () => {

@@ -33,7 +33,7 @@ export interface ListScrollWrites {
 export interface ListWindowingDeps {
 	oracle: HeightOracle;
 	getChildren: () => readonly NodeView[];
-	getChildIds: () => string[];
+	getChildIds: () => readonly string[];
 	/** This list's own element; its top within the scroll content converts the scroll
 	 *  container's `scrollTop` into this list's coordinates. */
 	getListEl: () => HTMLElement | null;

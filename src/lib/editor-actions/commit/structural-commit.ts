@@ -179,7 +179,7 @@ export function createStructuralCommit(
 		savedChildren: CstNode[] | undefined;
 		savedChildIds: string[] | undefined;
 		/** publishScopeView writes the mutated ids and refs before the ancestor rebuild can throw. */
-		savedStateIds: string[];
+		savedStateIds: readonly string[];
 		savedStateRefs: (BlockComponent | undefined)[];
 		/** Puts back the bytes before mutate; without it `serialize()` emits a half-applied document.
 		 *  Nothing at the document, whose rollback is its saved array, so it costs no per-block copy. */
@@ -660,12 +660,12 @@ export function createStructuralCommit(
 
 	/** Forwards top-level ids through the deps setter, so the write reaches the `$state`
 	 *  proxy; refs are the editor's own array, which every write mutates in place. */
-	function createDocScopeAdapter(): BlockListState {
+	function createDocScopeAdapter(): MultiScopeTarget['state'] & Pick<BlockListState, 'refSlots'> {
 		return {
 			get innerBlockIds() {
 				return deps.blockIds;
 			},
-			set innerBlockIds(v: string[]) {
+			set innerBlockIds(v: readonly string[]) {
 				deps.setBlockIds(v);
 			},
 			get innerBlockRefs() {

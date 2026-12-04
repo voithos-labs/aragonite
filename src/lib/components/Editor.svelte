@@ -365,7 +365,7 @@
 	const initial = initDocument(source ?? '', editorGrammar);
 	let doc: Document = $state(initial.doc);
 	// svelte-ignore state_referenced_locally
-	let blockIds = $state<string[]>(assignIds(doc.children));
+	let blockIds = $state.raw<readonly string[]>(assignIds(doc.children));
 	// Read only while the prop is set; a boolean, so a block added to a longer document leaves the
 	// policy, and every block's answer, as it was.
 	const singleBlock = $derived(doc.children.length === 1);
