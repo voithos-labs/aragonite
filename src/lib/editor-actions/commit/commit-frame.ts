@@ -137,7 +137,11 @@ export function createCommitFrame(
 			? captureChange(deps.doc, write.reach?.() ?? null)
 			: null;
 		const whole = capture && devChecksOn ? captureChange(deps.doc, null) : null;
-		const bytesBefore = devChecksOn && !perfEnabled() ? serialize(deps.doc) : null;
+		// Up to the size the other whole-document checks read, so a long note's keystrokes stay quick.
+		const bytesBefore =
+			devChecksOn && !perfEnabled() && deps.doc.children.length <= 2000
+				? serialize(deps.doc)
+				: null;
 		const announced = (): FrameOutcome => {
 			let ended = 'written' as FrameOutcome;
 			try {

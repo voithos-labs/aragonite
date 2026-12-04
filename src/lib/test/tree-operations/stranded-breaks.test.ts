@@ -15,7 +15,12 @@ const ROWS: [string, string, string, [number, number][]][] = [
 	['CRLF', `ab\\\r\ncd\r\n`, `ab\\\r\n\r\ncd\r\n`, [[0, 2]]],
 	['a list item split', `- ab${BR}  cd\n`, `- ab${BR}- cd\n`, [[0, 4]]],
 	['a quote cut below the break', `> ab${BR}> cd\n`, `> ab${BR}\ncd\n`, [[0, 4]]],
-	['a setext heading', `ab${BR}cd\n===\n`, `ab${BR}\ncd\n===\n`, [[0, 2]]],
+	[
+		'a setext heading split at its second line',
+		`ab${BR}cd${LF}===${LF}`,
+		`ab${BR}===${LF}${LF}cd${LF}`,
+		[[0, 2]]
+	],
 	['a line that stays: Shift+Enter again', `ab${BR}cd\n`, `ab${BR}${BR}cd\n`, []],
 	['a backslash already ending its block', `ab${BR}`, `ab${BR}\n\n`, []],
 	['an even run, no break', `ab\\\\\ncd\n`, `ab\\\\\n\ncd\n`, []],

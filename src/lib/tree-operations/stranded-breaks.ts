@@ -6,7 +6,7 @@
  */
 
 import type { NodeView } from '../core/node-views';
-import { lineEndingAt, trimTrailingLineEnding } from '../core/lines';
+import { lineEndingAt } from '../core/lines';
 import { endsInHardBreak, getContentRange, isProseKind } from '../core/inline';
 import { holdsHardBreak } from '../schema/block-kind-descriptor';
 import { blockByteOfLeaf, leafAtBlockByte } from './container-offsets';
@@ -57,8 +57,9 @@ export function strandedBreaks(
 function breaksEndingLeaves(block: NodeView, path: number[] = [], top = block): number[] {
 	if (block.children?.length)
 		return block.children.flatMap((child, i) => breaksEndingLeaves(child, [...path, i], top));
-	const text = trimTrailingLineEnding(block.raw);
-	if (!isProseKind(block.kind) || !endsInHardBreak(text)) return [];
+	if (!isProseKind(block.kind)) return [];
+	const text = block.raw.slice(0, getContentRange(block).end);
+	if (!endsInHardBreak(text)) return [];
 	const at = blockByteOfLeaf(top, path, text.length - 1);
 	return at === null ? [] : [at];
 }
@@ -122,7 +123,7 @@ export function checkNoStrandedBreak(
 	after: string,
 	grammar: GrammarView
 ): InvariantViolation | null {
-	if (before === after || !HARD_BREAK.test(after)) return null;
+	if (before === after || !HARD_BREAK.test(nearChange(before, after))) return null;
 	const read = (source: string) => readAsOpened(source, { grammar, scope: 'document' }).children;
 	const found = strandedBreaks(read(before), read(after));
 	if (found.length === 0) return null;
@@ -131,4 +132,16 @@ export function checkNoStrandedBreak(
 		message: 'a write left a hard break with no line after it, which a reload reads as a backslash',
 		detail: { found }
 	};
+}
+
+/** The paragraphs of `before` around the bytes a write changed: the only place it can strand one. */
+function nearChange(before: string, after: string): string {
+	const most = Math.min(before.length, after.length);
+	let head = 0;
+	while (head < most && before[head] === after[head]) head++;
+	let tail = 0;
+	while (tail < most - head && before.at(-1 - tail) === after.at(-1 - tail)) tail++;
+	const from = Math.max(before.lastIndexOf('\n\n', head), 0);
+	const to = before.indexOf('\n\n', before.length - tail);
+	return before.slice(from, to < 0 ? before.length : to + 2);
 }

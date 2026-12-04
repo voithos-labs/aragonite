@@ -89,7 +89,8 @@ const PARAGRAPH: Shape = { name: 'a paragraph', source: 'ab{B}cd\n', path: [0], 
 const SHAPES: Shape[] = [
 	PARAGRAPH,
 	{ name: 'a list item', source: '- ab{B}  cd\n', path: [0, 0, 0], at: 5 },
-	{ name: 'a quote', source: '> ab{B}> cd\n', path: [0, 0], at: 5 }
+	{ name: 'a quote', source: '> ab{B}> cd\n', path: [0, 0], at: 5 },
+	{ name: 'a setext heading', source: 'ab{B}cd\n===\n', path: [0], at: 5 }
 ];
 
 const mod = (key: string) => `ControlOrMeta+${key}`;
@@ -106,7 +107,7 @@ const typed =
 
 const GESTURES: { name: string; run: Run; everyShape?: true }[] = [
 	{ name: 'Enter', run: keys('Enter'), everyShape: true },
-	{ name: 'Enter then Backspace', run: keys('Enter', 'Backspace') },
+	{ name: 'Enter then Backspace', run: keys('Enter', 'Backspace'), everyShape: true },
 	{ name: 'a typed heading opener', run: typed('# '), everyShape: true },
 	{ name: 'a typed list opener', run: typed('- ') },
 	{ name: 'a typed quote opener', run: typed('> ') },

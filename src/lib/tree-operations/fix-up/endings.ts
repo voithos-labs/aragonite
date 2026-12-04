@@ -28,15 +28,24 @@ export function dropStrandedBreaks(work: Work, edit: ListEdit, host: Host): void
 	const { written } = edit;
 	const span = edit.span ?? (written && { at: written.index, removed: 1, added: 1 });
 	if (!span || edit.moved || span.added === 0) return;
-	const was =
-		edit.before?.slice(span.at, span.at + span.removed) ?? (written && [written.previous]);
+	// A commit with no saved list hands an empty one; its write still says what it replaced.
+	const was = edit.before?.length
+		? edit.before.slice(span.at, span.at + span.removed)
+		: written && [written.previous];
 	if (!was) return;
 	const placed = work.blocks.slice(span.at, span.at + span.added);
 	for (const { index, offset } of host.strandedBreaks(was, placed)) {
 		const at = span.at + index;
-		// Only a break on the block's last line is the block's to end; G1.303 names any other.
-		if (offset !== trimTrailingLineEnding(placed[index].raw).length - 1) continue;
-		work.blocks.set(at, rewriteLastLine(placed[index], withoutLastByte, host));
+		const block = placed[index];
+		// A leaf loses the byte where it stands (a setext heading's text ends above its underline);
+		// a container only on its last line, the one line it can rewrite down to its leaf.
+		const lastLine = offset === trimTrailingLineEnding(block.raw).length - 1;
+		if (block.children?.length && !lastLine) continue;
+		const raw = block.raw.slice(0, offset) + block.raw.slice(offset + 1);
+		work.blocks.set(
+			at,
+			lastLine ? rewriteLastLine(block, withoutLastByte, host) : { ...block, raw }
+		);
 		for (const [name, mark] of Object.entries(work.marks) as [Mark, Caret][])
 			if (mark.index === at && mark.offset > offset)
 				work.marks[name] = { index: at, offset: mark.offset - 1 };
