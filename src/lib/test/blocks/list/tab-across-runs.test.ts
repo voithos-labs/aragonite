@@ -20,6 +20,7 @@ afterEach(async () => {
 });
 
 const TAB = { key: 'Tab' };
+const SHIFT_TAB = { key: 'Tab', shiftKey: true };
 
 /** The path of the paragraph reading `text` in `source`'s tree. */
 function pathOf(source: string, text: string): number[] {
@@ -39,11 +40,11 @@ function pathOf(source: string, text: string): number[] {
 	throw new Error(`no paragraph reads ${text}`);
 }
 
-/** The bytes after Tab on the paragraph reading `text`; the tree the keys left
- *  must read back from those bytes as it stands. */
-async function tabOn(source: string, text: string): Promise<string> {
+/** The bytes after `keys` on the paragraph reading `text`, each pressed where the item then stands;
+ *  the tree the keys left must read back from those bytes as it stands. */
+async function tabOn(source: string, text: string, keys = [TAB]): Promise<string> {
 	mounted = mountEditor({ source });
-	await pressKeyAt(mounted, pathOf(source, text), 0, TAB);
+	for (const key of keys) await pressKeyAt(mounted, pathOf(mounted.source(), text), 0, key);
 	const test = mounted.instance.__test;
 	expect(parseConverges(test.getDocument(), test.getGrammar())).toBe(true);
 	const bytes = mounted.source();
@@ -63,21 +64,23 @@ const blankLinesOf = (source: string) =>
 
 // A blank line between items makes one loose list, so Tab on a run's first item does what it does
 // on the same item with no blank line: only the item's lines change, and every blank line stays.
+const LOOSE_ROWS = [
+	{ doc: 'bullet runs', source: '- a\n\n- b\n\n- c\n', at: 'b' },
+	{ doc: 'the last run', source: '- a\n\n- b\n\n- c\n', at: 'c' },
+	{ doc: 'a run of two', source: '- a\n\n- b\n- c\n', at: 'b' },
+	{ doc: 'a tight run above', source: '- a\n- b\n\n- c\n', at: 'c' },
+	{ doc: 'ordered runs', source: '1. a\n\n2. b\n\n3. c\n4. d\n', at: 'b' },
+	{ doc: 'CRLF', source: '- a\r\n\r\n- b\r\n\r\n- c\r\n', at: 'b' },
+	{ doc: 'a nested list', source: '- p\n  - a\n\n  - b\n', at: 'b' },
+	{ doc: 'task items', source: '- [ ] a\n\n- [x] b\n', at: 'b' },
+	{ doc: 'a sublist the item above holds', source: '1. a\n   1. x\n\n2. b\n\n3. c\n', at: 'b' },
+	{ doc: 'a quote', source: '> - a\n>\n> - b\n', at: 'b' },
+	{ doc: 'two blank lines', source: '- a\n\n\n- b\n', at: 'b' },
+	{ doc: 'no final line break', source: '- a\n\n- b', at: 'b' }
+];
+
 describe('Tab on the first item of a loose list’s run', () => {
-	it.each([
-		{ doc: 'bullet runs', source: '- a\n\n- b\n\n- c\n', at: 'b' },
-		{ doc: 'the last run', source: '- a\n\n- b\n\n- c\n', at: 'c' },
-		{ doc: 'a run of two', source: '- a\n\n- b\n- c\n', at: 'b' },
-		{ doc: 'a tight run above', source: '- a\n- b\n\n- c\n', at: 'c' },
-		{ doc: 'ordered runs', source: '1. a\n\n2. b\n\n3. c\n4. d\n', at: 'b' },
-		{ doc: 'CRLF', source: '- a\r\n\r\n- b\r\n\r\n- c\r\n', at: 'b' },
-		{ doc: 'a nested list', source: '- p\n  - a\n\n  - b\n', at: 'b' },
-		{ doc: 'task items', source: '- [ ] a\n\n- [x] b\n', at: 'b' },
-		{ doc: 'a sublist the item above holds', source: '1. a\n   1. x\n\n2. b\n\n3. c\n', at: 'b' },
-		{ doc: 'a quote', source: '> - a\n>\n> - b\n', at: 'b' },
-		{ doc: 'two blank lines', source: '- a\n\n\n- b\n', at: 'b' },
-		{ doc: 'no final line break', source: '- a\n\n- b', at: 'b' }
-	])('in $doc, as in its tight twin', async ({ source, at }) => {
+	it.each(LOOSE_ROWS)('in $doc, as in its tight twin', async ({ source, at }) => {
 		const loose = await tabOn(source, at);
 		const tight = await tabOn(withoutBlankLines(source), at);
 
@@ -91,5 +94,12 @@ describe('Tab on the first item of a loose list’s run', () => {
 		{ doc: 'another delimiter', source: '1. a\n\n1) b\n' }
 	])('does nothing where $doc starts a list of its own', async ({ source }) => {
 		expect(await tabOn(source, 'b')).toBe(source);
+	});
+});
+
+// Shift+Tab is Tab's mirror: the blank lines above the item stay, so it starts a run again.
+describe('Shift+Tab after Tab on a loose run’s first item', () => {
+	it.each(LOOSE_ROWS)('in $doc, gives back the bytes it had', async ({ source, at }) => {
+		expect(await tabOn(source, at, [TAB, SHIFT_TAB])).toBe(source);
 	});
 });

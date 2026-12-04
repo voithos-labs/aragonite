@@ -39,8 +39,14 @@ What the lifted item carries, and the marker and number it ends with, are pinned
   1 otherwise, so the promoted item slots into the sequence
 - In a loose parent list (a blank line between its items), the runs after it count on too:
   `1. top` / blank / `   1. i0` / blank / `2. end` / blank / `3. last`, Shift+Tab on `i0`, gives
-  `1. top` / `2. i0` / blank / `3. end` / blank / `4. last`
+  `1. top` / blank / `2. i0` / blank / `3. end` / blank / `4. last`
   - Miss-analysis: every ordered lift fixture was a tight list, one list node, so a renumber that
     stopped at its own node's end left no later run behind to see.
+- A blank line above the lifted item stays where it is, so the item starts a run of the loose list
+  and the items after its parent follow it: Shift+Tab undoes Tab byte for byte. `- a` / blank /
+  `- b` / `- c`, Tab on `b`, then Shift+Tab, gives `- a` / blank / `- b` / `- c` again. Every
+  shape is pinned in `src/lib/test/blocks/list/tab-across-runs.test.ts`
+  - Miss-analysis: every lift fixture had its sublist flush under the parent's text, so none saw
+    the blank line above it dropped and the loose list turned tight.
 - When the nested and parent lists are different types (ordered ↔ unordered), the promoted item's marker is rewritten to match the parent list's style before renumbering. The destination marker suffix (`. ` / `) ` for ordered, `- ` / `*` / `+` for unordered) is copied from an existing sibling in the parent list
 - Regression: ArrowUp immediately after Shift+Tab must move the caret into the previous outer item (out-of-date references to the outer list after a promote could leave ArrowUp doing nothing)

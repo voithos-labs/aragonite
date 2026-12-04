@@ -222,7 +222,7 @@ export function createListContext(deps: ListContextDeps): ListContext {
 				parentItemIdx,
 				nestedListNode,
 				nestedItemIdx,
-				(promotedAt) => itemAt(promotedAt, CURSOR_START)
+				(movedTo) => ({ path: docPathFrom(movedTo), offset: CURSOR_START })
 			);
 		},
 

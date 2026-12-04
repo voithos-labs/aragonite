@@ -76,11 +76,13 @@ export function enteredOut(
 			parent,
 			sharing,
 			rebuild: (node: CstNode) => void rebuildOwnedContainer(node, grammar),
-			splice: spliceBelow(outer)
+			splice: spliceBelow(outer),
+			besideOuter: (blocks: CstNode[]) =>
+				spliceFixedUp(outerParent, outerAt + 1, 0, blocks, grammar, sharing, lineEnding)
 		};
-		const lifted = liftItemOut(at, writes, grammar);
+		const [listIdx, index] = liftItemOut(at, writes, grammar);
 		carry?.(true, sharing, grammar);
-		caret = [...path.slice(0, listAt - 1), lifted];
+		caret = [...path.slice(0, listAt - 2), listIdx, index];
 	} else {
 		const body = chain[listAt - 1] ?? doc;
 		const list = chain[listAt];
