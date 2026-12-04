@@ -844,6 +844,11 @@
 	padding-bottom: 24px;
 }
 
+/* A table's first row is its header, so it reads at a heading's weight in every mode. */
+:where(.editor) .table-cell[role='columnheader'] {
+	font-weight: var(--md-heading-weight);
+}
+
 /* Source mode marks a trailing-space hard break with a dimmed return glyph, since its bytes are
    blank; where markers hide, a hard break is a line break and nothing more. */
 :where(.editor):not([data-presentation]) .md-hard-break::before {

@@ -86,3 +86,31 @@ test.describe('table block: rendering', () => {
 		expect(offenders).toEqual([]);
 	});
 });
+
+// The header reads at the theme's heading weight, a token a host may change, and body rows don't.
+for (const mode of ['source', 'live'] as const) {
+	test.describe(`table block: the header row in ${mode} mode`, () => {
+		let editor: EditorPage;
+		test.beforeEach(async ({ page }) => {
+			editor = new EditorPage(page);
+			await editor.goto(`?presentationMode=${mode}`);
+		});
+
+		test('draws at the heading weight', async ({ page }) => {
+			await editor.loadContent('# H\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n');
+			const header = page.locator('[role="columnheader"]').first();
+			const body = page.locator('.table-cell[role="cell"]').first();
+			const headingWeight = await page
+				.locator(`[data-block-path='[0]'] [contenteditable]`)
+				.evaluate((el) => getComputedStyle(el).fontWeight);
+			expect(headingWeight).not.toBe('400');
+			await expect(header).toHaveCSS('font-weight', headingWeight);
+			await expect(body).toHaveCSS('font-weight', '400');
+
+			await editor.editorContainer.evaluate((el) =>
+				el.style.setProperty('--md-heading-weight', '600')
+			);
+			await expect(header).toHaveCSS('font-weight', '600');
+		});
+	});
+}
