@@ -696,8 +696,14 @@ export const entersOpening = (doc: Doc, from: number, to: number): boolean =>
 function enteredBlocks(doc: Doc, from: number, to: number): LaidBlock[] {
 	const fence = findWithin(doc, from, to, (b) => {
 		if (!b.text || b.from <= from || to <= b.from) return false;
-		const closer = doc.host.fence(nodeAt(doc, b.path))?.closer;
-		return closer !== null && closer !== undefined && to <= byteAt(doc, b, closer);
+		const node = nodeAt(doc, b.path);
+		const fence = doc.host.fence(node);
+		if (!fence) return false;
+		if (fence.closer !== null) return to <= byteAt(doc, b, fence.closer);
+		// With no closing line the body runs to the block's end, so only a range that leaves some of it
+		// enters; a paragraph whose first line only looks like an opener holds text.
+		const end = byteAt(doc, b, node.raw.replace(/\r?\n$/, '').length);
+		return factsOf(doc, b).body === 'literal' && to < end;
 	});
 	return [
 		...containersAt(doc, to, 'end').filter(

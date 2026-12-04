@@ -5,6 +5,7 @@ import { nextRow } from './presentation/helpers';
 import type { KeybindingOverride } from '../../schema/keybinding-overrides';
 import { edgeKey, WORD_MODIFIER } from '../platform-keys';
 import { addReplaceIsland } from '../decoration-sources';
+import { keylessEdit } from '../insert-text';
 
 async function setKeybindings(editor: EditorPage, overrides: KeybindingOverride[] | undefined) {
 	await editor.page.evaluate((ov) => (window as any).__test.setKeybindings(ov), overrides);
@@ -209,4 +210,72 @@ test.describe('a binding on a delete chord wins over what the chord would take',
 			});
 		}
 	}
+});
+
+// A break key the host disabled: Chromium and WebKit send its default as a break input after the
+// keydown went unclaimed, which writes nothing at a caret or over a range, and the range stays.
+test.describe('a disabled break key writes nothing', () => {
+	type Row = [
+		string,
+		KeybindingOverride[],
+		string,
+		string,
+		[number[], number],
+		[number[], number]?
+	];
+	const ENTER: KeybindingOverride[] = [{ chord: 'Enter', command: null }];
+	const PARA_ENTER: KeybindingOverride[] = [{ chord: 'Enter', command: null, kind: 'paragraph' }];
+	const SHIFT: KeybindingOverride[] = [{ chord: 'Shift+Enter', command: null }];
+	const DOC = 'first\n\nsecond\n\nthird\n';
+	const rows: Row[] = [
+		['Enter over a range', ENTER, 'Enter', DOC, [[0], 2], [[1], 3]],
+		['Shift+Enter over a range', SHIFT, 'Shift+Enter', DOC, [[0], 2], [[1], 3]],
+		[
+			'paragraph Enter, a range from an item',
+			PARA_ENTER,
+			'Enter',
+			'- one\n\npara\n',
+			[[0, 0, 0], 1],
+			[[1], 2]
+		],
+		[
+			'paragraph Enter, a range into a heading',
+			PARA_ENTER,
+			'Enter',
+			'first\n\n## heading\n',
+			[[0], 2],
+			[[1], 6]
+		],
+		['Enter at a caret', ENTER, 'Enter', DOC, [[0], 2]],
+		['Shift+Enter at a caret', SHIFT, 'Shift+Enter', DOC, [[0], 2]]
+	];
+	for (const [name, overrides, key, doc, anchor, focus] of rows)
+		test(name, async ({ page }) => {
+			const editor = new EditorPage(page);
+			await editor.goto();
+			await editor.loadContent(doc);
+			await setKeybindings(editor, overrides);
+			await editor.clickBlockAtPath(...anchor);
+			if (focus) await editor.shiftClickBlock(...focus);
+			const held = await editor.bridge.getSelectionPaths();
+			await editor.pressDeclined(key);
+			// The break input lands after the keydown's verdict; one drained tick takes its write.
+			await page.evaluate(() => (window as any).__test.drainTick());
+			expect(await editor.bridge.getSource()).toBe(doc);
+			expect(await editor.bridge.getSelectionPaths()).toEqual(held);
+		});
+
+	test('a soft keyboard’s line break after an Enter the host swallowed', async ({ page }) => {
+		const editor = new EditorPage(page);
+		await editor.goto();
+		await editor.loadContent(DOC);
+		await setKeybindings(editor, ENTER);
+		await page.evaluate(() =>
+			document.addEventListener('keydown', (e) => e.key === 'Enter' && e.preventDefault())
+		);
+		await editor.clickBlockAtPath([0], 2);
+		await editor.pressDeclined('Enter');
+		await keylessEdit(page, 'insertLineBreak');
+		await editor.bridge.waitForSourceEquals('fi\\\nrst\n\nsecond\n\nthird\n');
+	});
 });

@@ -57,6 +57,21 @@ nothing is taken or selected.
   - `Enter` disabled on paragraphs only, over a selection from a paragraph into a heading with the caret's end in the heading: nothing happens, since the selection would land in the paragraph, and the heading doesn't split under it either
   - Miss-analysis: every kind-scoped row pressed the key in a block of the landing's kind, so none saw the block holding focus run its own Enter under the live selection
 
+## A disabled break key, real keys
+
+Chromium and WebKit send a key's default as a break input once its keydown went unclaimed; that
+input writes nothing. Every engine:
+
+- `Enter` disabled, a selection from `fi|rst` to `sec|ond`, Enter: nothing changes and the selection stays
+- `Shift+Enter` disabled, the same selection, Shift+Enter: the same
+- `Enter` disabled on paragraphs only, a selection from `- o|ne` into `pa|ra`, and one from `fi|rst` into `## hea|ding`: the same
+- `Enter` or `Shift+Enter` disabled, at a caret: nothing is written
+- Miss-analysis: the disabled-Enter rows ran in jsdom, which fires no default input, so none saw
+  Chromium's `insertParagraph` reach the range as a break
+- `Enter` disabled and a host listener preventing it, Enter, then a soft keyboard's line break:
+  the break is written, since a prevented key sends no default for it to stand for
+- Miss-analysis: every row let the key's default arrive, so none left a key that sent none
+
 ## User interactions (real keys, every leaf dispatch surface)
 
 - a rebound add-chord undoes an edit made in a paragraph (`TextEditableBlock`), a code block (`CodeBlock`) and a table cell (`TableCellBlock`)

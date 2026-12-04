@@ -278,6 +278,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.434 | Every block a caret or a whole-block focus sits on moves on Alt+ArrowUp/Down, from one default | L |
 | G4.436 | A sideways scroll is written in one place | L |
 | G4.438 | Every built-in kind binding the hard break has a row in the hard-break kinds table | L |
+| G4.443 | Every block surface takes `beforeinput` through the editable surface | L |
 
 ### The entries
 
@@ -602,7 +603,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.215 · The marker column costs what changed.** The column is sized from the list node's marker-width counts, which the parse fills and the list's rebuild keeps (G1.118). In a list of four hundred items, mounting reads no item for the column, each key (first, paused, in a burst, a marker typed in place, Enter) reads at most the item it rewrote past those its rebuild joined, and an undo reads none. `marker-column-scans.test.ts`, on the `listMarkerReads` and `joinedChildReads` counters.
 
-**G4.216 · Shift+Enter is a binding wherever Enter is.** Engines send different inputs for Shift+Enter, so a built-in kind that binds Enter binds Shift+Enter and the keydown decides it; a soft keyboard's keydown-less `insertLineBreak` runs the same command, and one arriving during the Enter keydown's handler writes nothing (`components/blocks/editable/editable-surface.ts`). Plugin kinds aren't held to it: a plugin surface without the binding gets what its own handlers do (for the editable leaf, what Enter does). `lint/shift-enter-bindings.test.ts`.
+**G4.216 · Shift+Enter is a binding wherever Enter is.** Engines send different inputs for Shift+Enter, so a built-in kind that binds Enter binds Shift+Enter and the keydown decides it; a soft keyboard's keydown-less `insertLineBreak` runs the same command, and one that follows the Enter keydown writes nothing (G4.442). Plugin kinds aren't held to it: a plugin surface without the binding gets what its own handlers do (for the editable leaf, what Enter does). `lint/shift-enter-bindings.test.ts`.
 
 **G4.218 · Catalog entries stay short.** An entry in the four group files (from its `**G<n>.<m> ·` paragraph to the next entry or heading, lists included) holds at most six text lines and 600 characters: the rule, why it holds, what to do when it fires, and its files. Mechanism buries the rule, so it goes in the guard's failure message or a code comment. An entry with several cases a reader must know goes in the scan's baseline with its reason, and the baseline only shrinks. `lint/catalog-entry-budget.test.ts`.
 
@@ -813,3 +814,5 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.436 · One home for a sideways scroll.** A reveal of a position (a caret, a find match, a byte, a table cell) scrolls each box around it that scrolls sideways, then the page, through `windowing/scroll-owner.ts :: showSideways`. A reveal that wrote `scrollLeft` itself, or none, left a match in a long code line out of sight. Only a drag's autoscroll writes it elsewhere. `file-rules.test.ts`.
 
 **G4.438 · Every kind that takes Shift+Enter says what it writes.** Each built-in kind whose keymap binds `block.hardBreak` has a row in `blocks/text/hard-break-kinds.test.ts`: one-line text writes what Enter writes, and every other kind keeps its own break. A new kind with no row would take a backslash it can't hold, unseen. The test reads the registry.
+
+**G4.443 · One entry point for a block's input.** Every block surface binds `editableSurface.onBeforeInput`, which asks G4.442's question before the block's own handlers and the range's, so no block hears a disabled key's default first. `lint/surface-beforeinput-home.test.ts`.
