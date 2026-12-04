@@ -85,6 +85,19 @@ often its rows are asked for; its one row, `Upper`, writes the captured text upp
   `menuChange` channel), and closing it brings the bar back over the selection that
   still stands
 
+## What the bar offers per block
+
+The bar offers what the block under the selection runs, and greys what would do nothing there.
+
+- a selection in a table cell keeps the marks and the "Inline code" row and drops "Set
+  heading", which a cell doesn't run
+- a selection in a code block shows no bar: none of its marks has anything to act on
+- in source mode the link button is greyed out, since no card opens there
+- in live mode the link button greys over a range that crosses bold text, where a link
+  can't be made
+- a finger's range in a code block keeps the bar for its clipboard row alone, since the
+  bar is the only menu a finger's range gets
+
 ## Edge cases
 
 - a bar with no room below the selection moves above its first rect, and one at the
@@ -92,6 +105,8 @@ often its rows are asked for; its one row, `Upper`, writes the captured text upp
   host's own toolbar ends, is as high as it can go
 - the bar is placed again on scroll and resize as well as on selection change, so it
   stays with the text it acts on
+- typing at a caret asks none of the bar's buttons anything: a caret gets no bar, and
+  every keystroke moves the caret
 
 ## Miss-analysis
 
@@ -115,6 +130,11 @@ often its rows are asked for; its one row, `Upper`, writes the captured text upp
   gave it no single block to act on (GH #324); the census over that code read the
   block vocabulary and never the published toolbar ids, so the handler was recorded
   as safe across a range for a reason that only held inside one block
+- The admissibility rows asked a stand-in paragraph that answers every command, so no
+  row asked a cell about a heading level or a code block about a mark, and the bar
+  offered both
+- No row counted what a keystroke spends on the bar, so every caret move asking every
+  button went unseen until the link button's answer got slower
 - Both shapes are source-mode only, which is why they are pinned there alone: in a
   mode that hides markers the caret stops only at visible positions, so a selection
   can open at the inner run's opening delimiter but its next stop is past the

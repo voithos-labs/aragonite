@@ -354,6 +354,7 @@
 	});
 
 	export const isCommandActive = commands.isCommandActive;
+	export const canRunCommand = commands.canRunCommand;
 	export const afterSourceCommit = commands.afterSourceCommit;
 
 	const typedInput = createTypedInput({
@@ -434,6 +435,7 @@
 			stopFrom,
 			runCommand,
 			isCommandActive,
+			canRunCommand,
 			afterSourceCommit,
 			getSelectionOffsets,
 			applyMenuClipboard,

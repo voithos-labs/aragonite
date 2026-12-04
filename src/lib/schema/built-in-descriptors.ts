@@ -9,6 +9,7 @@ import type { NodeView } from '../core/node-views';
 import { displayLength } from '../core/lines';
 import { matchHeading } from '../core/parsers/heading';
 import type { KeyBinding } from './keybindings';
+import { INLINE_COMMAND_IDS, INLINE_FORMAT_KEYMAP } from './commands';
 import { registerBuiltinBlockKind } from './block-kind-descriptor';
 import { BUILT_IN_OPENERS } from '../core/parsers/built-in-openers';
 import { QUOTE_LINES } from '../core/parsers/blockquote';
@@ -44,27 +45,7 @@ function headingContentRange(node: NodeView): { start: number; end: number } {
 
 // ── Keymaps ───────────────────────────────────────────────────────────────
 
-// Every block the caret types in binds these, so a chord means the same in a paragraph, a cell and a
-// code block (which swallows them, having no inline constructs).
-const INLINE_FORMAT_KEYMAP: readonly KeyBinding[] = [
-	{ chord: 'Mod+B', command: 'format.toggleStrong' },
-	{ chord: 'Mod+I', command: 'format.toggleEmphasis' },
-	{ chord: 'Mod+Shift+X', command: 'format.toggleStrikethrough' },
-	{ chord: 'Mod+E', command: 'format.toggleCode' },
-	// The live-mode link card. The chord is taken even where no card opens, since letting it
-	// through would trigger the browser's own Mod+K.
-	{ chord: 'Mod+K', command: 'link.openCard' }
-];
-
-const INLINE_FORMAT_COMMANDS = new Set<string>(INLINE_FORMAT_KEYMAP.map((b) => b.command));
-
-/** Whether a command is one of the format chords every typing block binds. */
-export function isInlineFormatCommand(command: string): boolean {
-	return INLINE_FORMAT_COMMANDS.has(command);
-}
-
-// Shared by every kind TextEditableBlock renders, prose and the raw-editable fallback alike, so
-// the chords that transform a block behave the same in all of them.
+// The prose kinds' keys; the raw-editable kinds bind them too, less the heading level.
 const TEXT_EDITABLE_KEYMAP: KeyBinding[] = [
 	{ chord: 'Enter', command: 'block.split' },
 	{ chord: 'Shift+Enter', command: 'block.hardBreak' },
@@ -81,6 +62,9 @@ const TEXT_EDITABLE_KEYMAP: KeyBinding[] = [
 	{ chord: 'Mod+6', command: 'heading.cycle', arg: 6 }
 ];
 
+// A raw-editable kind holds no prose, so it takes no heading level: an ATX prefix there is content.
+const RAW_EDITABLE_KEYMAP = TEXT_EDITABLE_KEYMAP.filter((b) => b.command !== 'heading.cycle');
+
 /** The keys a plugin's text block binds: a paragraph's without the heading chords, and without the
  *  format chords where its text is literal. */
 export function pluginTextKeymap(markdown: boolean, multiLine: boolean): KeyBinding[] {
@@ -89,7 +73,7 @@ export function pluginTextKeymap(markdown: boolean, multiLine: boolean): KeyBind
 		? ['heading.cycle', 'block.split', 'block.hardBreak']
 		: ['heading.cycle'];
 	return TEXT_EDITABLE_KEYMAP.filter(
-		(b) => !skipped.includes(b.command) && (markdown || !isInlineFormatCommand(b.command))
+		(b) => !skipped.includes(b.command) && (markdown || !INLINE_COMMAND_IDS.has(b.command))
 	);
 }
 
@@ -300,7 +284,7 @@ function registerBuiltIns(): void {
 		mergeRole: 'not-mergeable',
 		editable: true,
 		supportsInline: false,
-		keymap: TEXT_EDITABLE_KEYMAP,
+		keymap: RAW_EDITABLE_KEYMAP,
 		samples: ['    indented code\n']
 	});
 	registerBuiltinBlockKind('htmlBlock', {
@@ -311,7 +295,7 @@ function registerBuiltIns(): void {
 		mergeRole: 'not-mergeable',
 		editable: true,
 		supportsInline: false,
-		keymap: TEXT_EDITABLE_KEYMAP,
+		keymap: RAW_EDITABLE_KEYMAP,
 		samples: ['<div>\nhtml\n</div>\n']
 	});
 	registerBuiltinBlockKind('linkReferenceDefinition', {
@@ -323,7 +307,7 @@ function registerBuiltIns(): void {
 		editable: true,
 		supportsInline: false,
 		singleLine: true,
-		keymap: TEXT_EDITABLE_KEYMAP,
+		keymap: RAW_EDITABLE_KEYMAP,
 		samples: ['[id]: /url "title"\n']
 	});
 	registerBuiltinBlockKind('table', {
@@ -373,7 +357,7 @@ function registerBuiltIns(): void {
 		mergeRole: 'self-merge',
 		editable: true,
 		supportsInline: false,
-		keymap: TEXT_EDITABLE_KEYMAP
+		keymap: RAW_EDITABLE_KEYMAP
 		// No sample: it is the fallback for content no opener took, so a document
 		// scan never produces it on its own.
 	});

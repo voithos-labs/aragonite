@@ -401,6 +401,8 @@ test("a finger's word gets the toolbar's link button and heading picker, as a mo
 	page
 }) => {
 	const editor = await openTouch(page, DOC);
+	// Live mode, where the link button opens a card at all.
+	await editor.setPresentationMode('live');
 	await doubleTapWord(page, editor, [1], 5);
 	await expect(page.locator('[data-testid="toolbar-link.openCard"]')).toBeEnabled();
 	await expect(page.locator('[data-testid="toolbar-set-heading"]')).toBeVisible();

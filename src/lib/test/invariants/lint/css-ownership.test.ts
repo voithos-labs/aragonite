@@ -74,6 +74,22 @@ describe('G4.6 CSS ownership: every editor-owned token read is declared in its o
 	});
 });
 
+// ── G4.6e: inline links and markers are styled at the editor root ─────────────
+// Miss-analysis: no scan asked where link rules lived, so a cell, styled by no block's stylesheet,
+// drew bare links in the browser's blue.
+
+const SCOPED_INLINE_RULE =
+	/:global\([^)]*\.md-(?:marker|autolink|link-content|link-blocked)(?![\w-])/;
+
+describe('G4.6e: no editor component scopes a link or marker rule to its own block', () => {
+	it('every link and marker rule lives in editor.css', () => {
+		const scoped = EDITOR_CSS_SURFACES.filter(
+			(f) => f.rel.endsWith('.svelte') && !isPluginSource(f.rel) && SCOPED_INLINE_RULE.test(f.text)
+		).map((f) => f.rel);
+		expect(scoped, 'move these rules to editor.css under :where(.editor)').toEqual([]);
+	});
+});
+
 // ── G4.6a: app.css owns no editor rules or tokens ────────────────────────────
 const EDITOR_MARKERS: RegExp[] = [
 	/--syntax-[a-z]/,

@@ -6,6 +6,7 @@
 - The table has `role="table"`; rows have `role="row"`; header-row cells have `role="columnheader"` and body cells `role="cell"`.
 - Clicking inside a cell focuses that cell and places the cursor in it (the click-driven rows in `e2e/tests/blocks/table/navigation.spec.ts` start this way and need the focus to move).
 - Header row content shows; alignments parsed and stored in metadata (visible via `__test.dumpTree`).
+- The header row draws at the theme's heading weight (`--md-heading-weight`) in source and live mode, and body rows at the text's own weight.
 - Column alignment metadata (`left` / `center` / `right`) is applied to each cell in that column as `text-align`, including cells whose source has no leading-space padding. `none` alignment leaves the cell at its inherited default.
 
 ## Edge cases

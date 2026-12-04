@@ -9,7 +9,7 @@ import type { CommitController, MultiScopeTarget } from '../../action-contracts'
 import { ownTrailingLineEnding } from '../../core/lines';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import type { DocumentGetter } from '../../editor-keys';
-import type { CrossBlockCommandRouter } from '../../schema/block-commands';
+import { kindAnswer, type CrossBlockCommandRouter } from '../../schema/block-commands';
 import { inlineMarkForCommand, type InlineMarkKind } from '../../schema/inline-construct-policy';
 import type { Reading } from '../../schema/reading';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
@@ -29,8 +29,9 @@ import {
 	type HeadingLevelAt
 } from './format-range';
 import { headingLevelOf } from '../../tree-operations/heading-level';
-import { kindKeymap, type CommandId } from '../../schema/commands';
+import { kindBindsCommand, type CommandId } from '../../schema/commands';
 import type { AnyBlockKind } from '../../core/nodes';
+import type { AnyCommandId } from '../../schema/command-id';
 
 // ── Public API ─────────────────────────────────────────────────────────────
 
@@ -51,10 +52,11 @@ export interface CrossBlockCommandDeps {
 export function createCrossBlockCommands(deps: CrossBlockCommandDeps): CrossBlockCommandRouter {
 	const activeFormats = createActiveFormatMemo(deps);
 	return {
-		// Whether the command has a cross-block handler, not whether any block joins, which is known
-		// only once the range splits into spans; a keystroke that reaches no block writes nothing.
+		// Across blocks, whether the command has a handler, not whether any block joins, which is
+		// known only once the range splits into spans; inside one block, whether that block runs it.
 		canRun: (id) =>
-			inlineMarkForCommand(id) !== null || id === HEADING || deps.afterRemoval.canRun(id),
+			(inlineMarkForCommand(id) !== null || id === HEADING || deps.afterRemoval.canRun(id)) &&
+			oneBlockRuns(deps, id),
 		run: (id, arg) => {
 			if (id === HEADING) {
 				void headingOverRange(deps, (kind) => (takesHeading(kind) ? headingLevelOf(arg) : null));
@@ -77,8 +79,14 @@ export function createCrossBlockCommands(deps: CrossBlockCommandDeps): CrossBloc
 const HEADING: CommandId = 'heading.cycle';
 
 /** A kind whose keymap binds the heading command at all: the blocks a toolbar's level reaches. */
-const takesHeading = (kind: AnyBlockKind): boolean =>
-	kindKeymap(kind).some((binding) => binding.command === HEADING);
+const takesHeading = (kind: AnyBlockKind): boolean => kindBindsCommand(kind, HEADING);
+
+function oneBlockRuns(deps: CrossBlockCommandDeps, id: AnyCommandId): boolean {
+	const { anchor } = deps.selection;
+	if (!deps.selection.rangeInOneBlock || !anchor) return true;
+	const block = blockNodeAt(deps.getDoc(), anchor.path);
+	return !block || kindAnswer(block.kind, id) === 'runs';
+}
 
 /** What a rewrite over the range reads and commits through. */
 type RewriteDeps = Omit<CrossBlockCommandDeps, 'getContentVersion' | 'afterRemoval'>;

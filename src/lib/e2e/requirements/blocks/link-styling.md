@@ -14,12 +14,19 @@ never looks clickable.
 - An image wrapped in a link hugs the image's box instead of stretching the
   link across the full content width, which left the link's hover tooltip
   over empty space beside the image.
+- A heading, a list item, a quote and a table cell draw their links and dim
+  their markers exactly as a paragraph does.
+  Miss-analysis: every link row put its links in a paragraph, so none saw the
+  autolink and marker rules scoped to the paragraph's component.
 
 ## Edge cases
 
 - A link whose scheme is blocked (`javascript:`, for one) renders inert: no
   underline, no accent colour, no pointer cursor, and holding Ctrl/Cmd still
-  does not turn it into a pointer.
+  does not turn it into a pointer. An autolink with a blocked scheme
+  (`<javascript:x>`) draws in the same inert grey.
+  Miss-analysis: the blocked row tested `[x](javascript:…)` alone, and the
+  blocked rule matched only that form.
 
 ## User interactions
 
