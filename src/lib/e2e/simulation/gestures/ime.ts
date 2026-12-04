@@ -109,6 +109,7 @@ export async function composeBesideWidget(
 	const past = widget.side === 'after' ? widget.source.length : 0;
 	await editor.focusBlock(blockIndex, inBlock + past);
 	const drawn = await page.locator(widget.selector).count();
+	if (drawn === 0) throw new Error(`[${ctx.label}] no ${widget.selector} draws to compose beside`);
 
 	for (const update of composition.updates) {
 		await ime.compose(update);

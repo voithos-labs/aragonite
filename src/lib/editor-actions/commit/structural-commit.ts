@@ -403,7 +403,8 @@ export function createStructuralCommit(
 		// collapse recreates every block in its range, so a swallowed scope has no ref to focus.
 		const folds: AncestrySeamFold[] = [];
 		let foldLanding: FoldLanding | null = null;
-		// A fold that left its container standing: its landing serves only where the caller's is gone.
+		// A fold that left its container standing: its landing serves only where the caller's is gone
+		// and no byte maps it.
 		let spillLanding: FoldLanding | null = null;
 		// Each such fold with its container's path, which a caret in a block it moved out maps through.
 		const spills: { fold: AncestrySeamFold; path: number[] }[] = [];
@@ -425,8 +426,8 @@ export function createStructuralCommit(
 					p.writer.settledLists.size === 0 &&
 					p.writer.owned.every(({ path }) => keepsChildren(p, path))
 			);
-		// A point in a block the fold moved out of its container goes where the point's byte went.
-		// A leaf that moved whole keeps its asked offset, a content edge included.
+		// A point in a block the fold moved out of its container goes where the point's byte went;
+		// a content edge maps by its leaf's first byte and stays the edge it asked for.
 		function throughSpill<P extends CaretPosition | SelectionPoint>(point: P): P | null {
 			if (nodeAt(deps.doc, point.path)) return point;
 			if ('cellCoordinate' in point) return null;
@@ -437,7 +438,7 @@ export function createStructuralCommit(
 			const container = spill.fold.before[spill.path[depth]];
 			const byte = leafByteIn(container, point.path.slice(depth + 1), edge ? 0 : point.offset);
 			const { caret } = relandAt(deps, spill.path, byte);
-			const offset = edge && caret.offset === 0 ? point.offset : caret.offset;
+			const offset = edge ? point.offset : caret.offset;
 			return { ...point, path: caret.path, offset };
 		}
 		return __commit({

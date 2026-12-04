@@ -10,7 +10,12 @@ import {
 	mountEditor,
 	placeCaret
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { INSERTION_ROUTES, TEXT_HOSTS, insertBy } from '#lib/test/harness/insertion-routes.js';
+import {
+	INSERTION_ROUTES,
+	TEXT_HOSTS,
+	insertBy,
+	pressHardwareKey
+} from '#lib/test/harness/insertion-routes.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -37,5 +42,23 @@ describe.each(TEXT_HOSTS)('in $name, live', (host) => {
 
 			expect(host.line(editor.source())).toBe(after);
 		});
+	});
+});
+
+// Two other reads of where typed text lands: a pending mark's wrap, and a delimiter the auto-pair
+// places itself. Each lands inside the pair, as on the line with no later run.
+describe.each(TEXT_HOSTS)('in $name, live, a second key inside the pair', (host) => {
+	it.each([
+		['Mod+B, then q', { key: 'b', ctrlKey: true }, '*a *q*`b` **c***'],
+		['_, then q', { key: '_' }, '*a *_q_*`b` **c***']
+	])('%s', async (_name, second, after) => {
+		const editor = mountEditor({ source: host.source('*a `b` **c***'), presentationMode: 'live' });
+		placeCaret(host.el(editor), 3);
+		await insertBy('hardware key', host.el(editor), '*');
+
+		await pressHardwareKey(host.el(editor), second);
+		await insertBy('hardware key', host.el(editor), 'q');
+
+		expect(host.line(editor.source())).toBe(after);
 	});
 });
