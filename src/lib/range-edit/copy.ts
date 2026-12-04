@@ -16,7 +16,7 @@ import {
 	parentOf,
 	rowSpan,
 	titleAt,
-	type Doc
+	type RangeDoc
 } from './document';
 import { displayLength } from '../core/lines';
 import { byteAt } from './leaf-splice';
@@ -24,7 +24,7 @@ import { lineEnd } from './lines';
 import type { NodeView } from '../core/node-views';
 import { openingOf } from './markers';
 
-export function copyOf(doc: Doc, from: number, to: number): string {
+export function copyOf(doc: RangeDoc, from: number, to: number): string {
 	const live = doc.mode === 'live';
 	// A title row copies its own text, or, when the range leaves it, the container it titles holding
 	// the part of the title the range covers.
@@ -69,7 +69,12 @@ export function copyOf(doc: Doc, from: number, to: number): string {
 
 /** A table the range starts in below its delimiter opens with its header and delimiter, each line
  *  followed by the markers its containers below `shared` write on the range's first line. */
-function tableHead(doc: Doc, shared: LaidBlock | null, table: LaidBlock, from: number): string {
+function tableHead(
+	doc: RangeDoc,
+	shared: LaidBlock | null,
+	table: LaidBlock,
+	from: number
+): string {
 	const head: LaidLine[] = [];
 	for (const line of table.linesIn!(table.from)) {
 		head.push(line);
@@ -85,14 +90,20 @@ function tableHead(doc: Doc, shared: LaidBlock | null, table: LaidBlock, from: n
 }
 
 /** A title row the range ends in ends as its line does: a summary's closing tag follows its text. */
-function rowTail(doc: Doc, row: LaidBlock, to: number, end: number): string {
+function rowTail(doc: RangeDoc, row: LaidBlock, to: number, end: number): string {
 	const lineTo = doc.source[end - 1] === '\r' ? end - 1 : end;
 	return doc.source.slice(Math.max(to, row.text!.to), lineTo);
 }
 
 /** A fenced block the range enters and ends inside closes with its closing line, so the copy never
  *  opens a block that swallows what follows where it is pasted. */
-function fenceCloser(doc: Doc, shared: LaidBlock | null, from: number, to: number, eol: string) {
+function fenceCloser(
+	doc: RangeDoc,
+	shared: LaidBlock | null,
+	from: number,
+	to: number,
+	eol: string
+) {
 	for (const block of doc.layout.within(from, to)) {
 		if (!block.text || factsOf(doc, block).body !== 'literal') continue;
 		if (from >= block.from || to <= block.from) continue;
@@ -109,7 +120,7 @@ function fenceCloser(doc: Doc, shared: LaidBlock | null, from: number, to: numbe
 
 /** Whether the block's bytes before `to` open its fence: a range ending inside the opening marker
  *  copies text that opens nothing. */
-function opensFence(doc: Doc, block: LaidBlock, node: NodeView, to: number): boolean {
+function opensFence(doc: RangeDoc, block: LaidBlock, node: NodeView, to: number): boolean {
 	const at = doc.layout.pointAt(to);
 	const head = at && at.path.join() === block.path.join() ? node.raw.slice(0, at.offset) : node.raw;
 	return doc.host.fence({ ...node, raw: head + '\n' }) !== null;
@@ -117,7 +128,7 @@ function opensFence(doc: Doc, block: LaidBlock, node: NodeView, to: number): boo
 
 /** The deepest container both ends sit in, of those `counts` allows; null for the document. */
 function sharedContainer(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	counts: (c: LaidBlock) => boolean
@@ -130,7 +141,7 @@ function sharedContainer(
 
 /** `[from, to)` with the markers of `shared` and every container around it taken off each line
  *  after the first. */
-function withoutMarkers(doc: Doc, shared: LaidBlock | null, from: number, to: number): string {
+function withoutMarkers(doc: RangeDoc, shared: LaidBlock | null, from: number, to: number): string {
 	// A top-level list's lines carry no marker of its own (its items carry theirs), so none comes off.
 	const bare = !shared || (shared.path.length === 1 && factsOf(doc, shared).lines === 'items');
 	if (bare) return doc.source.slice(from, to);
@@ -148,7 +159,7 @@ function withoutMarkers(doc: Doc, shared: LaidBlock | null, from: number, to: nu
 
 /** In live mode the text at either end comes through the host, so a format run the range cuts
  *  arrives closed. */
-function carriedEnds(doc: Doc, from: number, to: number, bytes: string): string {
+function carriedEnds(doc: RangeDoc, from: number, to: number, bytes: string): string {
 	if (doc.mode !== 'live') return bytes;
 	const start = leafAt(doc, from);
 	const end = leafAt(doc, to);

@@ -14,19 +14,23 @@ import {
 	leafAt,
 	lineOf,
 	titleRowOf,
-	type Doc
+	type RangeDoc
 } from './document';
 
 const MARKED = ['every-line', 'first-line'];
 // A list marker and its task box, which a line after the first indents past.
 const GLYPH = /(^|[\s>])([-*+]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?(?=[ \t]|$)/g;
 
-const markerOn = (doc: Doc, line: { from: number; markerTo: number }) =>
+const markerOn = (doc: RangeDoc, line: { from: number; markerTo: number }) =>
 	doc.source.slice(line.from, line.markerTo);
 
 /** What a new line continuing the text at `byte` starts with, through the containers `keep`
  *  allows, outermost first. */
-export function continuation(doc: Doc, byte: number, keep: (c: LaidBlock) => boolean = () => true) {
+export function continuation(
+	doc: RangeDoc,
+	byte: number,
+	keep: (c: LaidBlock) => boolean = () => true
+) {
 	let prefix = '';
 	for (const container of containersHolding(doc, byte)) {
 		if (!keep(container)) break;
@@ -60,14 +64,14 @@ export function continuation(doc: Doc, byte: number, keep: (c: LaidBlock) => boo
 
 /** How far an item's first line `first` indents its later lines: its glyph and the spaces after
  *  it, a task box aside. */
-function indentOf(doc: Doc, first: LaidLine): number {
+function indentOf(doc: RangeDoc, first: LaidLine): number {
 	const glyph = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]*/.exec(markerOn(doc, first))?.[0] ?? '';
 	return columns(doc, first, first.from + glyph.length);
 }
 
 /** How many columns `line` spans from its marker's start to `to`, a tab to the next stop of four
  *  from the line's start. */
-function columns(doc: Doc, line: LaidLine, to: number): number {
+function columns(doc: RangeDoc, line: LaidLine, to: number): number {
 	const start = doc.source.lastIndexOf('\n', line.from - 1) + 1;
 	let [col, before] = [0, 0];
 	for (let i = start; i < to; i++) {
@@ -79,7 +83,7 @@ function columns(doc: Doc, line: LaidLine, to: number): number {
 
 /** The marker `line` writes, as a line with text spells it: a blank quoted line's bare `>` takes the
  *  space a typed letter there writes after it. */
-function spelledForText(doc: Doc, line: LaidLine, shape: string): string {
+function spelledForText(doc: RangeDoc, line: LaidLine, shape: string): string {
 	const marker = markerOn(doc, line);
 	const bare = shape === 'every-line' && !/[ \t]$/.test(marker);
 	return bare && isBlankText(lineRest(doc.source, line.markerTo)) ? marker + ' ' : marker;
@@ -88,7 +92,7 @@ function spelledForText(doc: Doc, line: LaidLine, shape: string): string {
 /** A line its container reads without a marker still holds the caret inside it, so a line after
  *  it takes the marker of the container's nearest marked line. */
 function lazyMarked(
-	doc: Doc,
+	doc: RangeDoc,
 	container: LaidBlock,
 	line: LaidLine,
 	shape: string
@@ -108,7 +112,7 @@ function lazyMarked(
 
 /** The lines a container opens with before its body: an alert's title line, a `:::` line, a
  *  section's opener and summary. */
-function openingLines(doc: Doc, container: LaidBlock): string {
+function openingLines(doc: RangeDoc, container: LaidBlock): string {
 	const row = titleRowOf(doc, container);
 	if (row) {
 		const line = container.lineAt!(row.from);
@@ -124,7 +128,7 @@ function openingLines(doc: Doc, container: LaidBlock): string {
 }
 
 /** What a copy starting inside `container` at `from` opens with. */
-export function openingOf(doc: Doc, container: LaidBlock, from: number): string {
+export function openingOf(doc: RangeDoc, container: LaidBlock, from: number): string {
 	const { lines } = factsOf(doc, container);
 	if (lines === 'fenced') return openingLines(doc, container);
 	if (lines === 'every-line') {
@@ -139,5 +143,5 @@ export function openingOf(doc: Doc, container: LaidBlock, from: number): string 
 }
 
 /** Whether the line starting at `at` of `text` holds container markers alone, its ending aside. */
-export const markersOnly = (doc: Doc, text: string, at: number): boolean =>
+export const markersOnly = (doc: RangeDoc, text: string, at: number): boolean =>
 	/^\r?(\n|$)/.test(text.slice(doc.host.pastMarkers(text, at)));

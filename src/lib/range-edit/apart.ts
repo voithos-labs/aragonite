@@ -6,7 +6,7 @@
  */
 
 import { isBlankText } from '../core/lines';
-import { contentEnd, nodeAt, parentOf, type Doc } from './document';
+import { contentEnd, nodeAt, parentOf, type RangeDoc } from './document';
 import type { JoinSide } from './host';
 import type { LaidBlock } from './layout';
 import type { Edit } from './leaf-splice';
@@ -41,7 +41,13 @@ interface Pair {
 
 /** `out` with a blank line opening at `at`, where the lower block's line starts, when the pair
  *  `join` leaves touching there would read as something else flush. */
-export function apartAt(doc: Doc, out: string, at: number, join: Join, placed: boolean): string {
+export function apartAt(
+	doc: RangeDoc,
+	out: string,
+	at: number,
+	join: Join,
+	placed: boolean
+): string {
 	if (at === 0) return out;
 	const line = lineRest(out, at);
 	const lineAbove = out.slice(out.lastIndexOf('\n', at - 2) + 1, at - 1).replace(/\r$/, '');
@@ -64,7 +70,7 @@ export function apartAt(doc: Doc, out: string, at: number, join: Join, placed: b
 }
 
 /** The kinds of the containers holding both sides of `join`, outermost first. */
-function holdingBoth(doc: Doc, join: Join): string[] {
+function holdingBoth(doc: RangeDoc, join: Join): string[] {
 	const { upper, lower } = join;
 	const depth = upper && lower ? sharedDepth(upper.path, lower.path) : 0;
 	return Array.from(
@@ -81,7 +87,7 @@ function sharedDepth(a: readonly number[], b: readonly number[]): number {
 
 /** `edit`, which may leave `leaf`'s first line blank: where that line opens a block under a sibling
  *  (an item's list under a paragraph), a blank line between the two where they would read as one. */
-export function openedApart(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
+export function openedApart(doc: RangeDoc, leaf: LaidBlock, edit: Edit): Edit {
 	const { source } = edit;
 	let top = leaf;
 	for (let up = parentOf(doc, top); up && top.path.at(-1) === 0; up = parentOf(doc, up)) top = up;
@@ -106,7 +112,7 @@ export function openedApart(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
 }
 
 /** The innermost block whose own bytes hold `byte`. */
-export function deepestAt(doc: Doc, byte: number): LaidBlock | undefined {
+export function deepestAt(doc: RangeDoc, byte: number): LaidBlock | undefined {
 	let found: LaidBlock | undefined;
 	for (const block of doc.layout.within(byte, byte))
 		if (block.from <= byte && byte < block.to) found = block;
@@ -115,7 +121,7 @@ export function deepestAt(doc: Doc, byte: number): LaidBlock | undefined {
 
 /** The siblings `join` leaves touching in `out`, the lower one's line starting at `at`, under the
  *  nearest parent holding both sides; null where a lower side changed inside a container. */
-function siblingsAt(doc: Doc, join: Join, out: string, at: number): Pair | null {
+function siblingsAt(doc: RangeDoc, join: Join, out: string, at: number): Pair | null {
 	const { from, to, upper, lower, rewritten } = join;
 	if (!upper || !lower) return null;
 	const k = sharedDepth(upper.path, lower.path);
@@ -146,7 +152,7 @@ function siblingsAt(doc: Doc, join: Join, out: string, at: number): Pair | null 
 /** `out` from `block`'s start to `at`, its parent's markers off each unchanged line (those starting
  *  by `last`), where a list's lines carry none; null under a table row, whose cells share a line. */
 function ownBytes(
-	doc: Doc,
+	doc: RangeDoc,
 	block: LaidBlock,
 	out: string,
 	last: number,

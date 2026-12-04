@@ -33,7 +33,7 @@ import {
 	titleAt,
 	titleOwner,
 	titleRowOf,
-	type Doc
+	type RangeDoc
 } from './document';
 import { apartAt, deepestAt, openedApart, type Join } from './apart';
 import { continuation, markersOnly } from './markers';
@@ -71,7 +71,7 @@ export interface Removal extends Edit {
 	ownLine?: LeafEdit;
 }
 
-export function removeRange(doc: Doc, start: number, end: number): Removal {
+export function removeRange(doc: RangeDoc, start: number, end: number): Removal {
 	const { from, to } = removalRange(doc, start, end);
 	if (from === to) return { source: doc.source, caret: from };
 	const unwrapped = unwrappedAt(doc, from, to);
@@ -103,7 +103,7 @@ export function removeRange(doc: Doc, start: number, end: number): Removal {
 
 /** `[from, to)` of one text block's bytes removed as that block's own write stores them: a quote's
  *  emptied line ends at its `>`, and an emptied last line takes the blank line under the block. */
-function inLeafRemoval(doc: Doc, leaf: LaidBlock, from: number, to: number): Removal {
+function inLeafRemoval(doc: RangeDoc, leaf: LaidBlock, from: number, to: number): Removal {
 	const written = writeText(doc, leaf, from, to, '');
 	const start = byteAt(doc, leaf, from);
 	const ownLine = emptiesLastLine(written.leaf) ? { ownLine: written.leaf } : {};
@@ -129,7 +129,7 @@ function inLeafRemoval(doc: Doc, leaf: LaidBlock, from: number, to: number): Rem
 
 /** `edit`'s emptied last line spelling its containers' markers whole, as their rebuild writes a
  *  lazy line once it holds no text. */
-function markedLine(doc: Doc, start: number, edit: Edit): Edit {
+function markedLine(doc: RangeDoc, start: number, edit: Edit): Edit {
 	const { source, caret } = edit;
 	const prefix = continuation(doc, start);
 	const head = caret - (source.lastIndexOf('\n', caret - 1) + 1);
@@ -152,14 +152,19 @@ function emptiesLastLine(write: LeafEdit | undefined): write is LeafEdit {
 
 /** `[start, end)` replaced by one line of `text`, where the range lies inside a `:::` opening row
  *  and breaks it: the row unwrapped round the text, as a key's write over that selection leaves it. */
-export function unwrapping(doc: Doc, start: number, end: number, text: string): Removal | null {
+export function unwrapping(
+	doc: RangeDoc,
+	start: number,
+	end: number,
+	text: string
+): Removal | null {
 	const { from, to } = removalRange(doc, start, end);
 	return from < to ? unwrappedAt(doc, from, to, text) : null;
 }
 
 /** `[from, to)` inside one title row replaced by `text`, where that breaks a `:::` container's
  *  opener: the container unwrapped where it stood, behind the markers of its lines. */
-function unwrappedAt(doc: Doc, from: number, to: number, text = ''): Removal | null {
+function unwrappedAt(doc: RangeDoc, from: number, to: number, text = ''): Removal | null {
 	const row = titleAt(doc, from);
 	const owner = row && row === titleAt(doc, to) ? titleOwner(doc, row) : undefined;
 	if (!row || !owner || !factsOf(doc, owner).titleRow!.nameNeverEntered) return null;
@@ -191,7 +196,7 @@ function unwrappedAt(doc: Doc, from: number, to: number, text = ''): Removal | n
 
 /** `removeRange` for a gesture that writes no text where the range was: a first line it leaves
  *  blank keeps its block apart from the block above (an emptied item's list under a paragraph). */
-export function removeLeavingBlank(doc: Doc, start: number, end: number): Removal {
+export function removeLeavingBlank(doc: RangeDoc, start: number, end: number): Removal {
 	const removed = removeRange(doc, start, end);
 	const { from, to } = removalRange(doc, start, end);
 	const block = leafAt(doc, from)?.leaf ?? heldAt(doc, from, to);
@@ -208,13 +213,19 @@ export function removeLeavingBlank(doc: Doc, start: number, end: number): Remova
 
 /** `out` with each ordered list the removal shortened numbered on, then a blank line at `at` where
  *  the pair `join` leaves touching needs one, so the join question reads the numbers shown. */
-function numberedApart(doc: Doc, out: string, at: number, join: Join, placed: boolean): string {
+function numberedApart(
+	doc: RangeDoc,
+	out: string,
+	at: number,
+	join: Join,
+	placed: boolean
+): string {
 	return apartAt(doc, numberedOn(doc, join.from, join.to, out), at, join, placed);
 }
 
 /** A block removed whole as the last of its parent goes with the line break and blank lines before
  *  it, so the block above ends as it did, open or closed; a blank last line above keeps its break. */
-function endingItsParent(doc: Doc, block: LaidBlock, to: number): Removal | null {
+function endingItsParent(doc: RangeDoc, block: LaidBlock, to: number): Removal | null {
 	const index = block.path.at(-1)!;
 	const sibling = (i: number) => doc.layout.block([...block.path.slice(0, -1), i]);
 	const prev = index > 0 ? sibling(index - 1) : undefined;
@@ -242,7 +253,7 @@ function endingItsParent(doc: Doc, block: LaidBlock, to: number): Removal | null
 
 /** A range from a block it holds whole: the lines it leaves go, save a paragraph's it empties, which
  *  stays where an empty paragraph reads back on it (`structural-edits.md` § Structural operations). */
-function heldAcross(doc: Doc, from: number, to: number, first: LaidBlock): Removal {
+function heldAcross(doc: RangeDoc, from: number, to: number, first: LaidBlock): Removal {
 	const left = leftLine(doc, from, to, first);
 	if (left === null && emptiesParagraph(doc, from, to)) {
 		const kept = keptLine(
@@ -259,7 +270,7 @@ function heldAcross(doc: Doc, from: number, to: number, first: LaidBlock): Remov
 
 /** `left`, the removal that keeps the line the range emptied, tidied and holding the caret where an
  *  empty paragraph reads back on or under it, or where it ends the document; null where neither. */
-function keptLine(doc: Doc, from: number, left: Removal): Removal | null {
+function keptLine(doc: RangeDoc, from: number, left: Removal): Removal | null {
 	// The emptied line is the start's, or past an opening the removal kept, where what followed begins.
 	for (const emptied of new Set([from, left.after ?? from])) {
 		const source = oneEmptyLine(doc, left.source, lineStart(left.source, emptied));
@@ -289,7 +300,7 @@ interface LinesTaken {
 /** A range across blocks: the end's tail joins the start where the start takes joined text, and
  *  stays a line of its own where it doesn't (a title row, a code block, a block the range enters). */
 function across(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	first: LaidBlock | undefined,
@@ -446,7 +457,7 @@ function across(
 
 /** Where the line `from` is on starts, markers and all, where that line goes: the range runs to the
  *  end of the container holding `first`, right under a block or the container's opening row. */
-function leftLine(doc: Doc, from: number, to: number, first: LaidBlock): number | null {
+function leftLine(doc: RangeDoc, from: number, to: number, first: LaidBlock): number | null {
 	const { source } = doc;
 	const marks = lineHead(source, from);
 	const parent = parentOf(doc, first);
@@ -467,7 +478,7 @@ function leftLine(doc: Doc, from: number, to: number, first: LaidBlock): number 
 
 /** Whether the range ends at the end of a later paragraph's text, which it empties: not a cell's,
  *  and not inside a container it holds whole. */
-function emptiesParagraph(doc: Doc, from: number, to: number): boolean {
+function emptiesParagraph(doc: RangeDoc, from: number, to: number): boolean {
 	const end = leafAt(doc, to)?.leaf;
 	if (!end?.text || end.from <= from || to < end.text.to || isCell(doc, end)) return false;
 	if (factsOf(doc, end).joins !== 'text' || heldWhole(doc, end, end.from, to)) return false;
@@ -475,7 +486,7 @@ function emptiesParagraph(doc: Doc, from: number, to: number): boolean {
 }
 
 /** Where the text of the line holding `at` starts, past the marker of each container on it. */
-function textStartAt(doc: Doc, at: number): number {
+function textStartAt(doc: RangeDoc, at: number): number {
 	let start = at;
 	for (const container of containersHolding(doc, at)) {
 		const line = lineOf(container, at);
@@ -484,14 +495,14 @@ function textStartAt(doc: Doc, at: number): number {
 	return start;
 }
 
-function siblingBefore(doc: Doc, block: LaidBlock): LaidBlock | undefined {
+function siblingBefore(doc: RangeDoc, block: LaidBlock): LaidBlock | undefined {
 	const index = block.path.at(-1)!;
 	return index > 0 ? doc.layout.block([...block.path.slice(0, -1), index - 1]) : undefined;
 }
 
 /** Whether `block` has a line past the range's end line and the start sits in a container that
  *  doesn't hold it, so a join would carry that line into the container. */
-function pulledIn(doc: Doc, from: number, to: number, block: LaidBlock): boolean {
+function pulledIn(doc: RangeDoc, from: number, to: number, block: LaidBlock): boolean {
 	const lineEnd = doc.source.indexOf('\n', to);
 	if (lineEnd < 0 || lineEnd + 1 >= contentEnd(doc, block)) return false;
 	return containersAt(doc, from, 'start').some((c) => c.from > block.from || c.to < block.to);
@@ -499,7 +510,7 @@ function pulledIn(doc: Doc, from: number, to: number, block: LaidBlock): boolean
 
 /** A text block cut through its own write, the text `after` the offset or `before` it on its line,
  *  so a run it leaves open closes; a one-line fence's body alone. Null for a fence on lines. */
-function cutLeaf(doc: Doc, leaf: LaidBlock, at: number, side: 'after' | 'before') {
+function cutLeaf(doc: RangeDoc, leaf: LaidBlock, at: number, side: 'after' | 'before') {
 	const node = nodeAt(doc, leaf.path);
 	const fence = doc.host.fence(node);
 	if (fence && !fence.oneLine) return null;
@@ -523,7 +534,7 @@ function cutLeaf(doc: Doc, leaf: LaidBlock, at: number, side: 'after' | 'before'
 
 /** Blocks taken whole go with their line (behind markers, the next line's go instead), and with the
  *  blank line after them where one stands before too and no kept closing line between. Null: stays. */
-function wholeLines(doc: Doc, from: number, to: number, closed: boolean) {
+function wholeLines(doc: RangeDoc, from: number, to: number, closed: boolean) {
 	const { source } = doc;
 	const marks = lineHead(source, from);
 	// A title row only ever empties, so a range ending in one leaves its line.
@@ -547,7 +558,7 @@ function wholeLines(doc: Doc, from: number, to: number, closed: boolean) {
 
 /** The blank line opening `below` where `above` ends in one too or is the document's start, which
  *  goes where a block went or a line emptied between them; 0 for none. */
-function blankBelowGoes(doc: Doc, above: string, below: string): number {
+function blankBelowGoes(doc: RangeDoc, above: string, below: string): number {
 	const markers = doc.host.pastMarkers(below, 0);
 	const ending = /^\r?\n/.exec(below.slice(markers))?.[0];
 	const last = above.lastIndexOf('\n', above.length - 2) + 1;
@@ -557,7 +568,7 @@ function blankBelowGoes(doc: Doc, above: string, below: string): number {
 
 /** `rest` with its first line's markers gone where no text follows them on it, with the line's
  *  ending where `ending`; as it was where text follows. */
-function markerLineGone(doc: Doc, rest: string, ending: boolean): string {
+function markerLineGone(doc: RangeDoc, rest: string, ending: boolean): string {
 	const bare = rest.slice(doc.host.pastMarkers(rest, 0));
 	const eol = /^\r?\n/.exec(bare)?.[0];
 	if (eol === undefined) return bare === '' && !ending ? bare : rest;
@@ -566,7 +577,7 @@ function markerLineGone(doc: Doc, rest: string, ending: boolean): string {
 
 /** `out` keeping one empty line where the removal emptied a line, at `line`, between blank lines:
  *  the blank line under it goes, unless it is an outer container's. */
-function oneEmptyLine(doc: Doc, out: string, line: number): string {
+function oneEmptyLine(doc: RangeDoc, out: string, line: number): string {
 	const eol = out.indexOf('\n', line);
 	const emptied = eol < 0 ? '' : out.slice(line, eol);
 	if (eol < 0 || !markersOnly(doc, out, line)) return out;
@@ -585,7 +596,7 @@ type LeafPoint = NonNullable<ReturnType<typeof leafAt>>;
 
 /** The end block's text joined onto the start block's through the host's join, so the joined line
  *  takes the start block's write rule, keeps its syntax and drops the end block's. */
-function joinedLeaves(doc: Doc, from: number, to: number, head: LeafPoint, end: LeafPoint) {
+function joinedLeaves(doc: RangeDoc, from: number, to: number, head: LeafPoint, end: LeafPoint) {
 	const { source } = doc;
 	const write = doc.host.leaf.join(
 		doc.tree,
@@ -627,7 +638,7 @@ function joinedLeaves(doc: Doc, from: number, to: number, head: LeafPoint, end: 
 /** Whether the range took a blank line right under `upper` or right over the line starting `lower`'s
  *  first byte: the pair the removal leaves touching then keeps one where flush it would read as one. */
 function stoodApart(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	upper: LaidBlock | undefined,
@@ -645,7 +656,7 @@ function stoodApart(
 }
 
 /** `joined` with the closing lines the range starts inside and leaves put back at `at`. */
-function withClosers(doc: Doc, from: number, to: number, joined: string, at: number): string {
+function withClosers(doc: RangeDoc, from: number, to: number, joined: string, at: number): string {
 	const kept = closers(doc, from, to);
 	return kept ? joined.slice(0, at) + kept + joined.slice(at) : joined;
 }
@@ -653,7 +664,7 @@ function withClosers(doc: Doc, from: number, to: number, joined: string, at: num
 /** The openings the range enters from outside, less the titles it runs past, with the blank lines
  *  before them so no closing line stands alone, and where the end's line starts; null for none. */
 function enteredOpening(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number
 ): { kept: string; endLine: number } | null {
@@ -689,11 +700,11 @@ function enteredOpening(
 }
 
 /** Whether the range enters a fenced block from outside, past an opening the removal keeps. */
-export const entersOpening = (doc: Doc, from: number, to: number): boolean =>
+export const entersOpening = (doc: RangeDoc, from: number, to: number): boolean =>
 	enteredBlocks(doc, from, to).length > 0;
 
 /** The fenced blocks the range enters from outside, past their openings. */
-function enteredBlocks(doc: Doc, from: number, to: number): LaidBlock[] {
+function enteredBlocks(doc: RangeDoc, from: number, to: number): LaidBlock[] {
 	const fence = findWithin(doc, from, to, (b) => {
 		if (!b.text || b.from <= from || to <= b.from) return false;
 		const node = nodeAt(doc, b.path);
@@ -715,14 +726,14 @@ function enteredBlocks(doc: Doc, from: number, to: number): LaidBlock[] {
 
 /** A container whose structure opens it, entered past that opening: a fenced container, or a table
  *  the range enters below its delimiter (one ending in its header takes the header's text). */
-function opensFenced(doc: Doc, c: LaidBlock, to: number): boolean {
+function opensFenced(doc: RangeDoc, c: LaidBlock, to: number): boolean {
 	const { lines } = factsOf(doc, c);
 	return lines === 'fenced' || (lines === 'rows' && to >= openingEnd(doc, c));
 }
 
 /** Where a fenced block's opening ends: a fence's at its body, a table's past its delimiter line, a
  *  container's past its opening lines and its title row. */
-function openingEnd(doc: Doc, block: LaidBlock): number {
+function openingEnd(doc: RangeDoc, block: LaidBlock): number {
 	if (!block.container) {
 		const body = doc.host.fence(nodeAt(doc, block.path))?.body;
 		return body === undefined ? block.from : byteAt(doc, block, body);
@@ -738,7 +749,7 @@ function openingEnd(doc: Doc, block: LaidBlock): number {
 
 /** The closing lines the range starts inside and leaves, innermost first: a fence's on lines (a
  *  one-line closer stays in `cutLeaf`), then each fenced container's, after the joined text. */
-function closers(doc: Doc, from: number, to: number): string {
+function closers(doc: RangeDoc, from: number, to: number): string {
 	let out = '';
 	const start = leafAt(doc, from)?.leaf;
 	const fence = start && !titleOwner(doc, start) && doc.host.fence(nodeAt(doc, start.path));
@@ -764,7 +775,7 @@ function closers(doc: Doc, from: number, to: number): string {
 
 /** A first-line marker whose line the range took moves to the container's next line from `past`
  *  in `out`; a list item's goes instead (`structural-edits.md` § Structural operations). */
-function movedMarkers(doc: Doc, from: number, to: number, out: string, past: number): string {
+function movedMarkers(doc: RangeDoc, from: number, to: number, out: string, past: number): string {
 	const end = leafAt(doc, to)?.leaf;
 	if (!end) return out;
 	const shift = out.length - doc.source.length;

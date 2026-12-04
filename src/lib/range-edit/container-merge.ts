@@ -11,20 +11,25 @@ import {
 	firstBodyLine,
 	nodeAt,
 	titleOwner,
-	type Doc
+	type RangeDoc
 } from './document';
 import { continuation } from './markers';
 import { lineHead, lineRest, lineStart } from './lines';
 
 /** What a container's type says two of it must share to merge, as `block` holds it. */
-const sharedOf = (doc: Doc, block: LaidBlock, key: string | undefined) =>
+const sharedOf = (doc: RangeDoc, block: LaidBlock, key: string | undefined) =>
 	key
 		? (nodeAt(doc, block.path).metadata as Record<string, unknown> | undefined)?.[key]
 		: undefined;
 
 /** The outermost container at `at` a pasted leading block of its type merges into, where the clipboard
  *  opens with every container from there down to the place's own (a quote in an item takes no list). */
-export function takerOf(doc: Doc, at: number, pasted: Doc, first: LaidBlock): LaidBlock | null {
+export function takerOf(
+	doc: RangeDoc,
+	at: number,
+	pasted: RangeDoc,
+	first: LaidBlock
+): LaidBlock | null {
 	// The clipboard's opening containers: its first block, then each first child that is one.
 	const opening: LaidBlock[] = [];
 	for (let b: LaidBlock | undefined = first; b?.container; b = pasted.layout.block([...b.path, 0]))
@@ -57,9 +62,9 @@ export function takerOf(doc: Doc, at: number, pasted: Doc, first: LaidBlock): La
 /** The container a pasted leading block breaks out of: the nearest of its type at `at`, where the
  *  two differ and the type says to leave, with `leaf` an item of it and not nested deeper. */
 export function leftBy(
-	doc: Doc,
+	doc: RangeDoc,
 	at: number,
-	pasted: Doc,
+	pasted: RangeDoc,
 	first: LaidBlock,
 	leaf: LaidBlock
 ): LaidBlock | null {
@@ -72,7 +77,7 @@ export function leftBy(
 
 /** A caret right after an emptied container's marker takes a pasted container opening with that
  *  marker from its first text; the line is read as written, as a bare marker can read as a setext underline. */
-export function emptiedRest(doc: Doc, at: number, pasted: Doc): string | null {
+export function emptiedRest(doc: RangeDoc, at: number, pasted: RangeDoc): string | null {
 	const blocks = [...pasted.layout.within(0, pasted.source.length)];
 	const first = blocks.find((b) => factsOf(pasted, b).lines === 'first-line');
 	const line = first && firstBodyLine(first);
@@ -84,7 +89,7 @@ export function emptiedRest(doc: Doc, at: number, pasted: Doc): string | null {
 }
 
 /** The clipboard from the pasted container's first body text on. */
-export function withoutOpening(pasted: Doc, first: LaidBlock): string {
+export function withoutOpening(pasted: RangeDoc, first: LaidBlock): string {
 	const body = (b: LaidBlock) => b.text && b.from >= first.from && !titleOwner(pasted, b);
 	const blocks = pasted.layout.within(first.from, pasted.source.length);
 	return pasted.source.slice([...blocks].find(body)?.text?.from ?? first.from);

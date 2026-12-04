@@ -36,7 +36,7 @@ import {
 	readLike,
 	titleOwner,
 	withLeafBytes,
-	type Doc,
+	type RangeDoc,
 	type Held
 } from './document';
 import { apartAt, deepestAt } from './apart';
@@ -85,8 +85,8 @@ export interface Pasted {
 }
 
 /** The paste of `pasted` over `[from, to)`: a caret, or a range inside one text block's text. */
-export function pasteAt(doc: Doc, from: number, to: number, pasted: Pasted): Edit {
-	const seen: { blocks?: Doc } = {};
+export function pasteAt(doc: RangeDoc, from: number, to: number, pasted: Pasted): Edit {
+	const seen: { blocks?: RangeDoc } = {};
 	const text = asPasted(doc, from, to, pasted.text);
 	const once = { ...pasted, text, transform: ranOnce(pasted.transform) };
 	const opened = bodyOpened(doc, from, to, once);
@@ -111,18 +111,18 @@ export function pasteAt(doc: Doc, from: number, to: number, pasted: Pasted): Edi
 }
 
 /** `read`'s top-level blocks, less the blank paragraphs between them. */
-function topsOf(read: Doc): LaidBlock[] {
+function topsOf(read: RangeDoc): LaidBlock[] {
 	return [...read.layout.within(0, read.source.length)].filter(
 		(b) =>
 			b.path.length === 1 && !(joinsAsText(read, b) && isBlankText(read.source.slice(b.from, b.to)))
 	);
 }
 
-const joinsAsText = (doc: Doc, block: LaidBlock) => factsOf(doc, block).joins === 'text';
+const joinsAsText = (doc: RangeDoc, block: LaidBlock) => factsOf(doc, block).joins === 'text';
 
 /** In a list item a clipboard's leading line endings are Enter at the caret, one each, and the rest
  *  lands where Enter left it (rulings 34 and 79); null where the caret is in no item's own text. */
-function leadEntered(doc: Doc, from: number, to: number, pasted: Pasted): Edit | null {
+function leadEntered(doc: RangeDoc, from: number, to: number, pasted: Pasted): Edit | null {
 	const lead = pasted.plain || from !== to ? null : /^(?:\r?\n)+/.exec(pasted.text);
 	const rest = lead ? pasted.text.slice(lead[0].length) : '';
 	if (!lead || isBlankText(rest) || pasted.held.holds !== 'text' || !itemHolding(doc, from, to))
@@ -138,7 +138,7 @@ function leadEntered(doc: Doc, from: number, to: number, pasted: Pasted): Edit |
 
 /** A caret in an empty block that sits on its container's own line (an alert's marker line with
  *  no line under it) pastes on the body line a typed letter opens there; null anywhere else. */
-function bodyOpened(doc: Doc, from: number, to: number, pasted: Pasted): Edit | null {
+function bodyOpened(doc: RangeDoc, from: number, to: number, pasted: Pasted): Edit | null {
 	const leaf =
 		from === to && pasted.held.holds === 'text' ? leafHolding(doc, from, to)?.leaf : null;
 	const parent = leaf && parentOf(doc, leaf);
@@ -166,7 +166,7 @@ const bytesOf = ({ source, caret }: Edit): Edit => ({ source, caret });
 
 /** The clipboard as the place `[from, to)` takes it: a trailing line of only spaces or tabs is a
  *  blank line, so a line ending, its spaces unwritten; literal text keeps every byte. */
-export function asPasted(doc: Doc, from: number, to: number, text: string): string {
+export function asPasted(doc: RangeDoc, from: number, to: number, text: string): string {
 	const held = leafHolding(doc, from, to);
 	if (held && literalLines(doc, held.leaf)) return text;
 	return text.replace(/(?:\r?\n[ \t]*)+$/, (tail) => tail.replace(/[ \t]/g, ''));
@@ -185,11 +185,11 @@ function ranOnce(transform: Pasted['transform']): Pasted['transform'] {
 /** The clipboard's last line endings, each as Enter where the one before left the caret; null where
  *  they land with the clipboard, a blank line among them a split (`landed`). */
 function entered(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	pasted: Pasted,
-	seen: { blocks?: Doc }
+	seen: { blocks?: RangeDoc }
 ): Edit | null {
 	const endings = pasted.plain ? null : /(?:\r?\n)+$/.exec(pasted.text);
 	if (!endings || pasted.held.holds !== 'text') return null;
@@ -242,7 +242,7 @@ function entered(
 /** Line endings alone over the whole text of a heading (a block keeping its type around joined text):
  *  Enter takes the heading away, its line left blank as an emptied paragraph's; null elsewhere. */
 function headingGone(
-	doc: Doc,
+	doc: RangeDoc,
 	held: NonNullable<ReturnType<typeof leafHolding>>,
 	count: number
 ): Edit | null {
@@ -269,12 +269,12 @@ function headingGone(
 /** The first of the clipboard's last line endings as Enter where what was pasted ends in a list
  *  holding the caret's item or an item of the document's; null where it opens no item. */
 function enteredInList(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	rest: Pasted,
 	host: ReturnType<typeof itemHolding>,
-	seen: { blocks?: Doc }
+	seen: { blocks?: RangeDoc }
 ): Edit | null {
 	const bare = landedAt(doc, from, to, rest, seen);
 	const path = host?.item.path;
@@ -299,11 +299,11 @@ function enteredInList(
 /** The first of the clipboard's last line endings as a line ending pasted where the paste without it
  *  left the caret, inside the container that took it in. */
 function enteredInText(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	rest: Pasted,
-	seen: { blocks?: Doc }
+	seen: { blocks?: RangeDoc }
 ): Edit {
 	const bare = landedAt(doc, from, to, rest, seen);
 	const after = readLike(doc, bare.source);
@@ -317,7 +317,7 @@ function enteredInText(
 
 /** Whether `text` is one container a container at `at` takes in, ending inside it: a blank line
  *  after it is a line that leaves it. */
-function endsTakenIn(doc: Doc, at: number, text: string): boolean {
+function endsTakenIn(doc: RangeDoc, at: number, text: string): boolean {
 	const read = readDoc(text, doc.host, doc.mode);
 	const first = soleTop(read);
 	if (!first || text.slice(contentEnd(read, first)).includes('\n')) return false;
@@ -326,7 +326,7 @@ function endsTakenIn(doc: Doc, at: number, text: string): boolean {
 
 /** `edit` with Enter where it left the caret, a block out of its container as Enter's own code takes
  *  it (`RangeHost.enterOut`); on an empty line Enter would only stack another on, nothing (§ 5.6). */
-function enteredAgain(doc: Doc, edit: Edit): Edit {
+function enteredAgain(doc: RangeDoc, edit: Edit): Edit {
 	const now = readLike(doc, edit.source);
 	const item = itemHolding(now, edit.caret, edit.caret)?.item;
 	const leaf = leafHolding(now, edit.caret, edit.caret)?.leaf;
@@ -339,36 +339,36 @@ function enteredAgain(doc: Doc, edit: Edit): Edit {
 }
 
 /** Whether `edit` left the caret on a line with nothing past its markers. */
-function onBlankLine(doc: Doc, { source, caret }: Edit): boolean {
+function onBlankLine(doc: RangeDoc, { source, caret }: Edit): boolean {
 	return isBlankText(lineRest(source, doc.host.pastMarkers(source, lineStart(source, caret))));
 }
 
 /** Where the text of the line under `edit`'s caret starts, past its markers. */
-const underCaret = (doc: Doc, { source, caret }: Edit) =>
+const underCaret = (doc: RangeDoc, { source, caret }: Edit) =>
 	doc.host.pastMarkers(source, lineEnd(source, caret) + 1);
 
 /** `edit`, where the line break it wrote left the caret on a blank line over more of the block's
  *  text: the caret goes to that text, where Enter leaves it. */
-function splitAbove(doc: Doc, edit: Edit): Edit {
+function splitAbove(doc: RangeDoc, edit: Edit): Edit {
 	if (!onBlankLine(doc, edit)) return edit;
 	return { ...edit, caret: underCaret(doc, edit), entered: true };
 }
 
 /** The last block of `read`, a clipboard read as blocks. */
-function lastTop(read: Doc): LaidBlock | undefined {
+function lastTop(read: RangeDoc): LaidBlock | undefined {
 	const index = read.tree.children.findLastIndex((b) => !isBlankText(b.raw));
 	return index < 0 ? undefined : read.layout.block([index]);
 }
 
 /** The one block of `read`, a clipboard read as blocks, blank paragraphs aside; none for several. */
-function soleTop(read: Doc): LaidBlock | undefined {
+function soleTop(read: RangeDoc): LaidBlock | undefined {
 	const tops = read.tree.children.flatMap((b, i) => (isBlankText(b.raw) ? [] : [i]));
 	return tops.length === 1 ? read.layout.block([tops[0]]) : undefined;
 }
 
 /** The container around `at` that takes in `first`, a pasted block of `read`, and how many of the
  *  caret's containers it is out from the caret; null where none takes it in. */
-function takenBy(doc: Doc, at: number, read: Doc, first: LaidBlock | undefined) {
+function takenBy(doc: RangeDoc, at: number, read: RangeDoc, first: LaidBlock | undefined) {
 	const taker = first ? takerOf(doc, at, read, first) : null;
 	if (!taker) return null;
 	const holding = containersHolding(doc, at);
@@ -376,13 +376,13 @@ function takenBy(doc: Doc, at: number, read: Doc, first: LaidBlock | undefined) 
 }
 
 /** Whether the clipboard `read` ends on text, which a last line ending goes after as a line break. */
-function endsOnText(read: Doc): boolean {
+function endsOnText(read: RangeDoc): boolean {
 	const last = lastTop(read);
 	return !last || factsOf(read, last).joins === 'text';
 }
 
 /** Whether the clipboard `read` ends on a fence nothing closes, whose body takes what follows. */
-function endsOpen(read: Doc): boolean {
+function endsOpen(read: RangeDoc): boolean {
 	const last = lastTop(read);
 	const node = last && nodeAt(read, last.path);
 	const raw = node?.raw.replace(/\n?$/, '\n');
@@ -390,14 +390,14 @@ function endsOpen(read: Doc): boolean {
 }
 
 /** Whether the last block the clipboard lands as at `at` is a list. */
-function endsOnList(doc: Doc, at: number, text: string): boolean {
+function endsOnList(doc: RangeDoc, at: number, text: string): boolean {
 	const last = landingBlocks(doc, at, readDoc(text, doc.host, doc.mode)).at(-1);
 	return !!last && doc.host.facts(last.kind).lines === 'items';
 }
 
 /** The blocks the clipboard `read` lands as at `at`, blank paragraphs aside: its own, or where it is
  *  one quote-like container the caret's takes in, the blocks that container holds. */
-function landingBlocks(doc: Doc, at: number, read: Doc): NodeView[] {
+function landingBlocks(doc: RangeDoc, at: number, read: RangeDoc): NodeView[] {
 	const tops = read.tree.children.filter((b) => !isBlankText(b.raw));
 	const taken = takenBy(doc, at, read, soleTop(read));
 	if (!taken || factsOf(doc, taken.taker).lines === 'items') return tops;
@@ -410,11 +410,11 @@ function landingBlocks(doc: Doc, at: number, read: Doc): NodeView[] {
 /** `pasteAt`, noting in `seen` the clipboard as blocks where the landing read it so; then each list
  *  it joined spells its items one way, and each container around it writes its own lines for them. */
 function landedAt(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	pasted: Pasted,
-	seen: { blocks?: Doc }
+	seen: { blocks?: RangeDoc }
 ): Edit {
 	const landing = bytesLanded(doc, from, to, pasted, seen);
 	return fencesGrown(doc, from, to, glyphsTaken(doc, from, to, landing, seen.blocks));
@@ -422,11 +422,11 @@ function landedAt(
 
 /** The paste's bytes as they land, before any container around them writes its own lines. */
 function bytesLanded(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	pasted: Pasted,
-	seen: { blocks?: Doc }
+	seen: { blocks?: RangeDoc }
 ): Edit {
 	const { plain, held } = pasted;
 	// Every container around the place writes its body by its own rule, pasted lines included.
@@ -438,7 +438,7 @@ function bytesLanded(
 	if (lf === '' && from === to) return { source: doc.source, caret: from };
 	// Where the clipboard lands as blocks it is read once, after the transforms: a landing as text
 	// (a title, a cell, literal text, plain text, one line after text) never asks.
-	let read: Doc | undefined;
+	let read: RangeDoc | undefined;
 	const blocks = () => (seen.blocks = read ??= transformed(doc, lf, pasted.transform));
 	const off = () => (plain ? doc.host.escaped(lf) : blocks().source);
 	const apart = held.holds === 'text' ? null : pasteApart(doc, from, off, held.parent, true);
@@ -495,7 +495,7 @@ function bytesLanded(
 
 /** `edit`, a block's own write into `leaf`: where `leaf` was an empty paragraph, the blank line
  *  its line was to the block flush under it comes back, as after a paste that fills it. */
-export function filledApart(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
+export function filledApart(doc: RangeDoc, leaf: LaidBlock, edit: Edit): Edit {
 	const lower = doc.layout.block([...leaf.path.slice(0, -1), leaf.path.at(-1)! + 1]);
 	const flush = lower && lower.from <= doc.host.pastMarkers(doc.source, leaf.to);
 	const empty = isBlankText(nodeAt(doc, leaf.path).raw);
@@ -506,7 +506,7 @@ export function filledApart(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
 
 /** Whether `lower`, no empty row, stands under the first line of a list item, `leaf`: a blank line
  *  between the two would turn the list loose. */
-function underItemText(doc: Doc, leaf: LaidBlock, lower: LaidBlock): boolean {
+function underItemText(doc: RangeDoc, leaf: LaidBlock, lower: LaidBlock): boolean {
 	const item = leaf.path.at(-1) === 0 ? parentOf(doc, leaf) : undefined;
 	const list = item && parentOf(doc, item);
 	if (!list || factsOf(doc, list).lines !== 'items') return false;
@@ -515,7 +515,7 @@ function underItemText(doc: Doc, leaf: LaidBlock, lower: LaidBlock): boolean {
 
 /** `edit`, a paste into the empty paragraph `leaf`: a bare marker in front of text it put on the
  *  line takes the space a line with text writes after it, as a typed letter there does. */
-function markerSpaced(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
+function markerSpaced(doc: RangeDoc, leaf: LaidBlock, edit: Edit): Edit {
 	const head = lineHead(doc.source, leaf.from);
 	const spelled = continuation(doc, leaf.from);
 	const bare = spelled !== head && spelled.trimEnd() === head;
@@ -527,7 +527,7 @@ function markerSpaced(doc: Doc, leaf: LaidBlock, edit: Edit): Edit {
 
 /** `edit` with the blank line `leaf`, the empty paragraph a paste filled, was to the block whose
  *  line starts at `below` (`syntax-tree.md`); `opens`: the caret's empty line is a row of its own. */
-function separatorKept(doc: Doc, leaf: LaidBlock, edit: Edit, below: number, opens: boolean) {
+function separatorKept(doc: RangeDoc, leaf: LaidBlock, edit: Edit, below: number, opens: boolean) {
 	if (isBlankText(lineRest(edit.source, leaf.from))) return edit;
 	// A blank line the paste left over the block parts them already; the filled line itself is none,
 	// though it reads as markers alone (a `>` with no text).
@@ -543,7 +543,7 @@ function separatorKept(doc: Doc, leaf: LaidBlock, edit: Edit, below: number, ope
 
 /** Where a paste over `[from, to)` of `doc` that left `edit` changed bytes: from `head`, to `end` in
  *  the bytes before it and `endNow` in the bytes after; it can reach past the range it landed over. */
-function changedBy(doc: Doc, from: number, to: number, edit: Edit) {
+function changedBy(doc: RangeDoc, from: number, to: number, edit: Edit) {
 	const shorter = Math.min(doc.source.length, edit.source.length);
 	const head = Math.min(from, sharedPrefixLength(doc.source, edit.source, shorter));
 	const tail = sharedSuffixLength(doc.source, edit.source, shorter - head);
@@ -553,9 +553,9 @@ function changedBy(doc: Doc, from: number, to: number, edit: Edit) {
 
 /** `edit`, a paste over `[from, to)` of `doc` reading the clipboard as `pasted`, each item it wrote
  *  into a list of the document's spelled with that list's glyph, which names no type (§ 5.4 rule 5). */
-function glyphsTaken(doc: Doc, from: number, to: number, edit: Edit, pasted?: Doc): Edit {
-	const listed = (read: Doc) => (b: LaidBlock) => factsOf(read, b).lines === 'items';
-	const glyphs = (read: Doc, lists: LaidBlock[]) =>
+function glyphsTaken(doc: RangeDoc, from: number, to: number, edit: Edit, pasted?: RangeDoc): Edit {
+	const listed = (read: RangeDoc) => (b: LaidBlock) => factsOf(read, b).lines === 'items';
+	const glyphs = (read: RangeDoc, lists: LaidBlock[]) =>
 		lists.flatMap((list) => {
 			const first = read.layout.block([...list.path, 0]);
 			return (first && glyphOf(read.source, first)) || [];
@@ -605,7 +605,7 @@ function glyphOf(source: string, item: LaidBlock) {
 
 /** `edit`, a paste over `[from, to)` of `doc`, with each fenced container around it writing its own
  *  lines for what it holds (`RangeHost.rewritten`): a `:::` fence grows past a closing line in it. */
-function fencesGrown(doc: Doc, from: number, to: number, edit: Edit): Edit {
+function fencesGrown(doc: RangeDoc, from: number, to: number, edit: Edit): Edit {
 	const { head, end } = changedBy(doc, from, to, edit);
 	// A fence its own line never closed has no closing line for the body to grow past.
 	const around = (c: LaidBlock) =>
@@ -624,7 +624,7 @@ function fencesGrown(doc: Doc, from: number, to: number, edit: Edit): Edit {
 
 /** The bytes of the container `c` of `doc` in `source`, up to `to`, as the container holds them: the
  *  markers of the containers around it off each line after its first; null where a line has none. */
-function ownBytes(doc: Doc, c: LaidBlock, source: string, to: number): string | null {
+function ownBytes(doc: RangeDoc, c: LaidBlock, source: string, to: number): string | null {
 	const outer = continuation(doc, c.from, (x) => x.path.length < c.path.length);
 	const lines = displayLines(source.slice(c.from, to)).map(({ text, ending }, i) => {
 		if (i === 0 || text.startsWith(outer)) return text.slice(i === 0 ? 0 : outer.length) + ending;
@@ -660,7 +660,7 @@ function linesWritten(edit: Edit, start: number, raw: string, written: string): 
 
 /** `edit` with the list a paste ends on joined, as items, to `lower`, a list of its own type flush
  *  under the caret's line: the empty line between the two goes. */
-function joinedBelow(doc: Doc, lower: LaidBlock, edit: Edit): Edit {
+function joinedBelow(doc: RangeDoc, lower: LaidBlock, edit: Edit): Edit {
 	const { source } = edit;
 	const line = lineStart(doc.source, lower.from) + source.length - doc.source.length;
 	const above = source.lastIndexOf('\n', line - 2) + 1;
@@ -671,7 +671,7 @@ function joinedBelow(doc: Doc, lower: LaidBlock, edit: Edit): Edit {
 
 /** `edit`, a paste into the empty paragraph `leaf`, with the list `pasted` opens with joined to a
  *  list of its own type over it: the blank line between the two goes. */
-function joinedAbove(doc: Doc, leaf: LaidBlock, edit: Edit, pasted: Doc): Edit {
+function joinedAbove(doc: RangeDoc, leaf: LaidBlock, edit: Edit, pasted: RangeDoc): Edit {
 	const first = landingBlocks(doc, leaf.from, pasted)[0];
 	const upper = doc.layout.block([...leaf.path.slice(0, -1), leaf.path.at(-1)! - 1]);
 	// A paste that joined no list is the landing as it stood, the block it names with it.
@@ -682,7 +682,7 @@ function joinedAbove(doc: Doc, leaf: LaidBlock, edit: Edit, pasted: Doc): Edit {
 }
 
 /** The last block a paste into the empty paragraph `leaf` writes, as its own bytes. */
-function lastPasted(doc: Doc, leaf: LaidBlock, clip: string, plain: boolean): string | null {
+function lastPasted(doc: RangeDoc, leaf: LaidBlock, clip: string, plain: boolean): string | null {
 	const ended = (raw: string) => withLineEnding(raw.replace(/\n?$/, '\n'), doc.ending);
 	if (plain) return ended(plainText(doc, leaf, clip));
 	const read = readDoc(clip, doc.host, doc.mode);
@@ -704,18 +704,18 @@ function lastWithin(node: NodeView | undefined, depth: number): NodeView | undef
 
 /** Plain text as `block` takes it: as written where its text is literal, escaped where it reads
  *  Markdown. */
-const plainText = (doc: Doc, block: LaidBlock, text: string) =>
+const plainText = (doc: RangeDoc, block: LaidBlock, text: string) =>
 	factsOf(doc, block).body === 'literal' ? text : doc.host.escaped(text);
 
 /** Plain text as it goes into the bytes at `at`, a place in no block's text: as the block beside
  *  it takes it. */
-function offText(doc: Doc, at: number, clip: string): string {
+function offText(doc: RangeDoc, at: number, clip: string): string {
 	const near = pointedBlock(doc, at);
 	return near?.text ? plainText(doc, near, clip) : clip;
 }
 
 /** `clip` read as blocks, after the host's paste transforms where the gesture runs them. */
-function transformed(doc: Doc, clip: string, transform: Pasted['transform']): Doc {
+function transformed(doc: RangeDoc, clip: string, transform: Pasted['transform']): RangeDoc {
 	const raw = readDoc(clip, doc.host, doc.mode);
 	const text = transform ? transform(clip, raw.tree) : clip;
 	return text === clip ? raw : readDoc(text, doc.host, doc.mode);
@@ -724,12 +724,12 @@ function transformed(doc: Doc, clip: string, transform: Pasted['transform']): Do
 /** The paste of `lf`, clipboard text with LF line endings, over `[from, to)`; `blocks` reads it as
  *  the blocks it lands as. */
 function landed(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	lf: string,
 	plain: boolean,
-	blocks: () => Doc,
+	blocks: () => RangeDoc,
 	endingOff: boolean
 ): Edit {
 	const visibleAfter = lineRest(doc.source, to) !== '';
@@ -982,7 +982,7 @@ function landed(
 /** The clipboard as blocks of their own under `leaf`, the block at `at`, set apart from it; `ended`:
  *  its last line ending opens the line under them, the caret's, as at a text's end. */
 function underBlock(
-	doc: Doc,
+	doc: RangeDoc,
 	leaf: LaidBlock,
 	at: number,
 	read: () => string,
@@ -1000,7 +1000,7 @@ function underBlock(
 
 /** The caret's list, where `first`, a pasted block, goes on its item's own line past the marker and
  *  that line reads back as no item: the item gives way to it, as to a list of the other type. */
-function unheld(doc: Doc, leaf: LaidBlock, from: number, pasted: Doc, first: LaidBlock) {
+function unheld(doc: RangeDoc, leaf: LaidBlock, from: number, pasted: RangeDoc, first: LaidBlock) {
 	const item = leaf.path.at(-1) === 0 && from === leaf.text!.from ? parentOf(doc, leaf) : undefined;
 	const list = item && parentOf(doc, item);
 	if (!list || factsOf(doc, list).lines !== 'items') return null;
@@ -1013,7 +1013,7 @@ function unheld(doc: Doc, leaf: LaidBlock, from: number, pasted: Doc, first: Lai
 
 /** The to-do box in front of `leaf`'s text, where `first`, a pasted block that is no text, holds
  *  more than one line; null for any other block. */
-function boxBefore(doc: Doc, leaf: LaidBlock, first: string): Span | null {
+function boxBefore(doc: RangeDoc, leaf: LaidBlock, first: string): Span | null {
 	const item = first.includes('\n') && leaf.path.at(-1) === 0 ? parentOf(doc, leaf) : undefined;
 	const box = item && metadataIfKind(nodeAt(doc, item.path), 'listItem')?.taskMarker;
 	const at = leaf.text!.from;
@@ -1028,7 +1028,7 @@ interface Span {
 /** The paste of `clip` at `[from, to)` of the document with `cut` taken out, bytes and caret alone;
  *  `inPlace` where `cut` was a block's line, the blank line under it still that block's separator. */
 function landedWithout(
-	doc: Doc,
+	doc: RangeDoc,
 	cut: Span,
 	from: number,
 	to: number,
@@ -1049,7 +1049,7 @@ function landedWithout(
 }
 
 /** Whether the text before `edit`'s caret reads as literal text in the document `edit` leaves. */
-function readsAsCode(doc: Doc, edit: Edit): boolean {
+function readsAsCode(doc: RangeDoc, edit: Edit): boolean {
 	const after = readDoc(edit.source, doc.host, doc.mode);
 	const at = leafAt(after, edit.caret);
 	return !!at && factsOf(after, at.leaf).body === 'literal';
@@ -1057,7 +1057,7 @@ function readsAsCode(doc: Doc, edit: Edit): boolean {
 
 /** Whether the last line of `block` holds no Markdown text: a closing line, a code block or a table,
  *  at any depth. An empty container, or a last line of markers alone, still takes text. */
-function endsWithoutText(pasted: Doc, block: LaidBlock): boolean {
+function endsWithoutText(pasted: RangeDoc, block: LaidBlock): boolean {
 	if (block.text) return factsOf(pasted, block).body !== 'markdown';
 	const end = contentEnd(pasted, block);
 	const lastLine = pasted.source.lastIndexOf('\n', end - 1) + 1;
@@ -1071,7 +1071,7 @@ function endsWithoutText(pasted: Doc, block: LaidBlock): boolean {
 
 /** Where the last line of the text `block` ends on starts, in a pasted block that is no paragraph;
  *  null where it ends on no Markdown text (a closing line, a code block). */
-function lastLineOf(pasted: Doc, block: LaidBlock): number | null {
+function lastLineOf(pasted: RangeDoc, block: LaidBlock): number | null {
 	const leaf = [...pasted.layout.within(block.from, block.to)].filter((b) => b.text).at(-1);
 	if (!leaf || contentEnd(pasted, leaf) !== contentEnd(pasted, block)) return null;
 	if (factsOf(pasted, leaf).body !== 'markdown') return null;
@@ -1079,14 +1079,14 @@ function lastLineOf(pasted: Doc, block: LaidBlock): number | null {
 }
 
 /** Where the last line of the text block `leaf` starts. */
-function lastLineStart(pasted: Doc, leaf: LaidBlock): number {
+function lastLineStart(pasted: RangeDoc, leaf: LaidBlock): number {
 	const raw = trimTrailingLineEnding(nodeAt(pasted, leaf.path).raw);
 	return pasted.layout.byteOf(leaf.path, raw.lastIndexOf('\n') + 1)!;
 }
 
 /** A pasted container's content as its taker holds it, `levels` of it taken: its first paragraph's
  *  first line, the last line of a paragraph that ends the clipboard, and the bytes between. */
-function takenIn(pasted: Doc, first: LaidBlock, levels: number, afterText: boolean) {
+function takenIn(pasted: RangeDoc, first: LaidBlock, levels: number, afterText: boolean) {
 	const { source } = pasted;
 	const texts = [...pasted.layout.within(first.from, source.length)].filter(
 		(b) => b.text && b.from >= first.from && !titleOwner(pasted, b)
@@ -1126,7 +1126,7 @@ function takenIn(pasted: Doc, first: LaidBlock, levels: number, afterText: boole
 }
 
 /** The first block under `levels` of `first` and its first containers, a title row aside. */
-function openingBlock(pasted: Doc, first: LaidBlock, levels: number): LaidBlock | undefined {
+function openingBlock(pasted: RangeDoc, first: LaidBlock, levels: number): LaidBlock | undefined {
 	let inner: LaidBlock | undefined = first;
 	for (let i = 1; i < levels && inner; i++) inner = pasted.layout.block([...inner.path, 0]);
 	for (let i = 0; inner; i++) {
@@ -1138,7 +1138,7 @@ function openingBlock(pasted: Doc, first: LaidBlock, levels: number): LaidBlock 
 }
 
 /** Whether `pasted` is one line of markers that stand on every line (a quote's `>`), holding nothing. */
-function perLineMarkersAlone(pasted: Doc): boolean {
+function perLineMarkersAlone(pasted: RangeDoc): boolean {
 	if (pasted.source.includes('\n')) return false;
 	for (const b of pasted.layout.within(0, pasted.source.length)) {
 		const bare = b.container
@@ -1150,7 +1150,7 @@ function perLineMarkersAlone(pasted: Doc): boolean {
 }
 
 /** One line pasted after text on the caret's line reads as that line reads. */
-function afterText(doc: Doc, leaf: LaidBlock, offset: number, clip: string): boolean {
+function afterText(doc: RangeDoc, leaf: LaidBlock, offset: number, clip: string): boolean {
 	if (clip.includes('\n')) return false;
 	const lineStart = lineTextStart(doc, leaf, offset);
 	return !isBlankText(doc.source.slice(lineStart, byteAt(doc, leaf, offset)));
@@ -1159,11 +1159,11 @@ function afterText(doc: Doc, leaf: LaidBlock, offset: number, clip: string): boo
 /** `edit`, blocks pasted with a last line ending at the end of a contained block's text: where the
  *  last of them takes text, the line the ending opens is the container's, as text's is. */
 function blocksOpened(
-	doc: Doc,
+	doc: RangeDoc,
 	leaf: LaidBlock,
 	to: number,
 	clip: string,
-	read: Doc | undefined,
+	read: RangeDoc | undefined,
 	edit: Edit
 ): Edit {
 	if (!read || leaf.path.length < 2 || !clip.endsWith('\n') || !onBlankLine(doc, edit)) return edit;
@@ -1177,7 +1177,7 @@ function blocksOpened(
 
 /** `edit`, whose last line ending opened the caret's line at a container's last block, with the
  *  container's own empty line under it for the caret; the top level keeps § 5.6's bytes. */
-function ownLine(doc: Doc, at: number, edit: Edit): Edit {
+function ownLine(doc: RangeDoc, at: number, edit: Edit): Edit {
 	const leaf = leafHolding(doc, at, at)?.leaf;
 	const parent = leaf && parentOf(doc, leaf);
 	// In a list item the ending is Enter's next item (`entered`); under a block with a sibling below,
@@ -1202,7 +1202,7 @@ function ownLine(doc: Doc, at: number, edit: Edit): Edit {
 
 /** `edit`, line breaks at `at`, with the line they leave blank, when `at` stood right past its line's
  *  markers, keeping those markers without their trailing spaces, as Enter leaves it. */
-function markersTrimmed(doc: Doc, at: number, edit: Edit): Edit {
+function markersTrimmed(doc: RangeDoc, at: number, edit: Edit): Edit {
 	const head = lineHead(doc.source, at);
 	const kept = head.trimEnd();
 	// The block's own line starts at `at` where all before it is its containers' (an item's marker too).
@@ -1221,7 +1221,7 @@ function markersTrimmed(doc: Doc, at: number, edit: Edit): Edit {
 /** Bytes going in over `[from, to)` as written, each later line behind the markers there and
  *  `indent`. */
 function insertBytes(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	text: string,
@@ -1238,7 +1238,7 @@ function insertBytes(
 /** A title row holds one line: the paste goes in on it as the row's own write rule puts text there,
  *  after a space of its own where the caret stands at the end of the row's name. */
 function intoTitle(
-	doc: Doc,
+	doc: RangeDoc,
 	owner: LaidBlock,
 	row: LaidBlock,
 	from: number,
