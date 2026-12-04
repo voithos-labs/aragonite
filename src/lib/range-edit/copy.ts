@@ -4,7 +4,7 @@
  * as the same blocks.
  */
 
-import type { LaidBlock, LaidLine } from './layout';
+import type { LaidBlock } from './layout';
 import {
 	containersAt,
 	contentEnd,
@@ -20,7 +20,7 @@ import {
 } from './document';
 import { displayLength } from '../core/lines';
 import { byteAt } from './leaf-splice';
-import { lineEnd } from './lines';
+import { lineEnd, lineStart } from './lines';
 import type { NodeView } from '../core/node-views';
 import { openingOf } from './markers';
 
@@ -41,14 +41,16 @@ export function copyOf(doc: RangeDoc, from: number, to: number): string {
 		c.from === from || (live && to === c.to && doc.source.endsWith('\n', c.to));
 	const shared = sharedContainer(doc, from, to, (c) => !titled.has(c) && !whole(c));
 	const depth = shared ? shared.path.length : 0;
+	const inside = pastShared(doc, shared, lineStart(doc.source, from));
 	let opening = '';
 	for (const container of containersAt(doc, from, 'start')) {
 		if (container.path.length <= depth) continue;
 		if (startRow && parentOf(doc, startRow) === container)
 			opening += doc.source.slice(container.from, Math.min(from, startRow.text!.from));
-		else if (factsOf(doc, container).lines === 'rows')
-			opening += tableHead(doc, shared, container, from);
-		else if (container.from < from) opening += openingOf(doc, container, from);
+		else if (container.from < from) {
+			const outer = doc.source.slice(inside, lineOf(container, from).from);
+			opening += openingOf(doc, container, from, outer);
+		}
 	}
 	const end = lineEnd(doc.source, to);
 	const eol = startRow || endRow ? (doc.source[end - 1] === '\r' ? '\r\n' : '\n') : doc.ending;
@@ -65,29 +67,7 @@ export function copyOf(doc: RangeDoc, from: number, to: number): string {
 
 // ── Structure lines outside the range ────────────────────────────────────────
 // A block whose shape is set by lines the range doesn't cover brings them, so the copy pasted
-// elsewhere reads as the same block: a table's header and delimiter, a fence's closing line.
-
-/** A table the range starts in below its delimiter opens with its header and delimiter, each line
- *  followed by the markers its containers below `shared` write on the range's first line. */
-function tableHead(
-	doc: RangeDoc,
-	shared: LaidBlock | null,
-	table: LaidBlock,
-	from: number
-): string {
-	const head: LaidLine[] = [];
-	for (const line of table.linesIn!(table.from)) {
-		head.push(line);
-		if (line.own) break;
-	}
-	if (!head.at(-1)?.own || from < head.at(-1)!.to) return '';
-	const lineStart = doc.source.lastIndexOf('\n', from - 1) + 1;
-	const markers = doc.source.slice(
-		shared ? Math.max(lineStart, lineOf(shared, lineStart).markerTo) : lineStart,
-		from
-	);
-	return head.map((line) => doc.source.slice(line.from, line.to) + markers).join('');
-}
+// elsewhere reads as the same block: a fence's closing line, a title row's tail.
 
 /** A title row the range ends in ends as its line does: a summary's closing tag follows its text. */
 function rowTail(doc: RangeDoc, row: LaidBlock, to: number, end: number): string {
@@ -110,10 +90,9 @@ function fenceCloser(
 		const node = nodeAt(doc, block.path);
 		const fence = doc.host.fence(node);
 		if (!fence || fence.closer === null) continue;
-		const lineStart = doc.source.lastIndexOf('\n', byteAt(doc, block, fence.closer) - 1) + 1;
-		if (to > lineStart || !opensFence(doc, block, node, to)) continue;
-		const start = shared ? Math.max(lineStart, lineOf(shared, lineStart).markerTo) : lineStart;
-		return eol + doc.source.slice(start, contentEnd(doc, block));
+		const closer = lineStart(doc.source, byteAt(doc, block, fence.closer));
+		if (to > closer || !opensFence(doc, block, node, to)) continue;
+		return eol + doc.source.slice(pastShared(doc, shared, closer), contentEnd(doc, block));
 	}
 	return '';
 }
@@ -125,6 +104,10 @@ function opensFence(doc: RangeDoc, block: LaidBlock, node: NodeView, to: number)
 	const head = at && at.path.join() === block.path.join() ? node.raw.slice(0, at.offset) : node.raw;
 	return doc.host.fence({ ...node, raw: head + '\n' }) !== null;
 }
+
+/** Where the line starting at `start` holds its bytes below `shared`, past its markers. */
+const pastShared = (doc: RangeDoc, shared: LaidBlock | null, start: number) =>
+	shared ? Math.max(start, lineOf(shared, start).markerTo) : start;
 
 /** The deepest container both ends sit in, of those `counts` allows; null for the document. */
 function sharedContainer(

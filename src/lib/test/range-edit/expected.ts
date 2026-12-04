@@ -210,9 +210,8 @@ function headLines(read: Read, container: LaidBlock, host: CheckHost): LaidLine[
 	return first < 0 ? lines : lines.slice(0, first);
 }
 
-/** What a copy starting at `from` inside `container` opens with (the spec's section 5.1): the
- *  head, when the range starts below it, each line followed by `outer`, then the container's
- *  marker on `from`'s line. */
+/** What a copy from `from` inside `container` opens with: its head when the range starts below it,
+ *  each line followed by `outer`, then its marker on `from`'s line (the spec's section 5.1). */
 function openingOf(read: Read, container: LaidBlock, from: number, outer: string, host: CheckHost) {
 	const head = headLines(read, container, host);
 	const lineStart = read.source.lastIndexOf('\n', from - 1) + 1;
