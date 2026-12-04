@@ -32,6 +32,11 @@ DOM and the commit waits for the committed bytes to reach the source.
   paste, one per seed) lands on the new line with the break written ahead of it, and one
   undo takes back both. Miss-analysis: no session pressed Shift+Enter at a block's end,
   so the break was only ever followed by a letter typed through the key route (#522)
+- in live mode, a composition with the caret right after, then right before, an inline
+  image, and right after a link whose card a click opened, leaves the source byte-stable
+  until it commits, commits at that byte beside the widget's source, and the image or the
+  open card still draws. Miss-analysis: every composition ran in plain prose at a block's
+  end, so none composed against a widget
 
 ## Edge cases
 

@@ -24,7 +24,8 @@ function placementOf(node: CstNode, mode: string, record: EdgeAffinity | null) {
 		getNode: () => node,
 		reading,
 		caretMemory: { side: () => record, noteOutside: () => {} },
-		heldSpace: () => ({ at: () => null, inside: () => null, passCloser: () => false })
+		heldSpace: () => ({ at: () => null, inside: () => null, passCloser: () => false }),
+		ownPairs: { ownPair: () => null }
 	});
 	const el = mountSurface(display, mode);
 	/** `typed` inserted at `at`, as the write passes it on: placed, or null where it stands. */

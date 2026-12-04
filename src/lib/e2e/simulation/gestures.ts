@@ -121,7 +121,13 @@ import {
 	typeGithubAlert,
 	unwrapGithubAlert
 } from './gestures/github-alert';
-import { composeAbort, composeCommit, type CompositionCase } from './gestures/ime';
+import {
+	composeAbort,
+	composeBesideWidget,
+	composeCommit,
+	type CompositionCase,
+	type WidgetBeside
+} from './gestures/ime';
 import { slashInsert } from './gestures/slash';
 import { pickSpelling } from './gestures/spelling';
 
@@ -776,6 +782,14 @@ export class Gestures {
 
 	composeAbort(blockIndex: number, composition: CompositionCase): Promise<void> {
 		return composeAbort(this.ctx, blockIndex, composition);
+	}
+
+	composeBesideWidget(
+		blockIndex: number,
+		widget: WidgetBeside,
+		composition: CompositionCase
+	): Promise<void> {
+		return composeBesideWidget(this.ctx, blockIndex, widget, composition);
 	}
 
 	/** Shift+Enter at the end of a plain paragraph, then a key, a paste or a composed run there. */

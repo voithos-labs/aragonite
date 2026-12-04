@@ -123,7 +123,8 @@ export function makeEdgeDispatch(
 		getNode: readNode,
 		reading: deps.reading,
 		caretMemory: { side: () => side, noteOutside: () => {} },
-		heldSpace: () => ({ at: () => null, inside: () => null, passCloser: () => false })
+		heldSpace: () => ({ at: () => null, inside: () => null, passCloser: () => false }),
+		ownPairs: { ownPair: () => null }
 	});
 	const dispatch = createEdgePolicyDispatch(deps);
 	// A held range reads as its start, as the block's caret read does.

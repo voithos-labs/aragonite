@@ -16,7 +16,7 @@ import { inlineTable } from '../../../core/inline/scan/inline-table';
 import { isCharacterBackspace, readInput } from '../../../browser/input';
 import type { GrammarView } from '../../../schema/block-openers';
 import type { Reading } from '../../../schema/reading';
-import type { BlockAutoPairs } from './auto-pair-record';
+import { isBetweenRuns, type BlockAutoPairs } from './auto-pair-record';
 
 export type AutoPairEdit =
 	/** `pair` is the empty pair the write leaves around the caret, which the auto-pair owns. */
@@ -155,11 +155,6 @@ export function resolveEmptyPairBackspace(
 
 const write = (text: string, caret: number, pair?: ContentRange): AutoPairEdit =>
 	pair ? { kind: 'write', text, caret, pair } : { kind: 'write', text, caret };
-
-// The caret splits the empty pair into its two equal runs.
-function isBetweenRuns(pair: ContentRange, caret: number): boolean {
-	return caret > pair.start && caret - pair.start === pair.end - caret;
-}
 
 // ── The beforeinput handler ──────────────────────────────────────────────────
 

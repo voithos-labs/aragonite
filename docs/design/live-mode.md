@@ -146,7 +146,8 @@ It doesn't matter how the text got there. A hardware key, a soft keyboard, an au
   - The closer typed across the space types over the hidden closer, byte by byte, and then the next letter lands outside, after the space: `a **two** ` then `**X` gives `a **two** X`.
   - Another mark's chord ends the hold too, and still arms its mark, so Mod+I after `a **two** ` then `x` gives `a **two** *x*`, the same bytes as with no space held. (Arming the italic inside the bold would mean a second place deciding where marked text lands, so it doesn't.)
   - It only happens where the markers are hidden. Source mode and the preview modes show the closer, so the space goes where you typed it.
-- A typed delimiter closes itself (`delimiter-autopair.ts`, the one `beforeinput` handler every prose surface runs): the keystroke lands its twin after the caret, so a new opener never pairs with a later construct's closer.
+- A typed delimiter closes itself (`delimiter-autopair.ts`, the one `beforeinput` handler every prose surface runs): the keystroke lands its twin after the caret.
+  - Text typed between the twins stays there, however it arrives, even where a later run on the line turns a twin into a hidden marker.
   - The closer typed over that twin steps past it, and a closer typed by hand completes the construct. After either, the caret means outside the construct, which is how you leave a construct without a toggle.
   - A first body byte that makes the pair no construct (`$5`) drops the twin, and Backspace between the twins takes both.
   - A backtick typed right after a code span's closer lengthens that run and pairs with nothing, since a code span closes only on a run as long as its opener. A `$` after a formula still opens the next one.

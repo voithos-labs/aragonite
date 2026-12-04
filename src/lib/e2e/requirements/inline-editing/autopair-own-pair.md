@@ -24,3 +24,8 @@ user's bytes, and a key between them touches only its own byte.
   (regression: `a _ b__`)
 - Backspace between the two leading stars of a typed `**b` takes one star, `a *b**`
   (regression: `a b**`, both taken)
+- Live, `*` typed at 3 in ``*a `b` **c***``, then `q` by a key, an IME commit or a paste, writes
+  ``*a *q*`b` **c***``, as the same keys do with no later run (regression: ``*a **q`b` **c***``,
+  the letter past the twin, which the later run had made a hidden marker)
+  - Miss-analysis: every auto-pair row typed on a line with no later run, so no twin was ever
+    hidden and the edge rule never moved a letter out past one.

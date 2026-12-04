@@ -173,7 +173,8 @@
 		getNode: () => node,
 		reading,
 		caretMemory,
-		heldSpace: () => editableSurface.heldSpace
+		heldSpace: () => editableSurface.heldSpace,
+		ownPairs
 	});
 
 	const compositionSeat = createCompositionSeat({
