@@ -136,6 +136,7 @@ describe('G1.209 the kept record answers as a fresh measure does', () => {
 		const k = kept(doc);
 		const view = k.record.read();
 		const was = answers(view.doc);
+		const list = [...view.doc.children];
 		k.record.duringWrite(() => {
 			doc.children = [...doc.children.slice(0, 2), ...blocks(3, 'new'), ...doc.children.slice(3)];
 			doc.suffix = '\n';
@@ -145,6 +146,7 @@ describe('G1.209 the kept record answers as a fresh measure does', () => {
 		expect(answers(doc, k.record.read().starts)).toEqual(answers(doc));
 		// Kept past the announcement, it still answers for its own document, and leaves the record be.
 		expect(answers(view.doc, view.starts)).toEqual(was);
+		expect(topsOf(view)).toEqual(list);
 		expect(answers(doc, k.record.read().starts)).toEqual(answers(doc));
 		expect(takeDevWarns()).toEqual([]);
 	});
@@ -351,6 +353,19 @@ describe('G1.209 a record told wrong, or read too early, is caught', () => {
 			expect(tags()).toEqual(['invariant:kept-starts-current']);
 			return { touched: () => [{ at: 0, removed: 1, inserted: 1 }] };
 		});
+		expect(tags()).toEqual([]);
+	});
+
+	it('G1.301 a list of nodes asked for inside a write is never the one kept', () => {
+		const doc = parse(paragraphs(6));
+		const k = kept(doc);
+		k.write(() => {}, null);
+		const view = k.record.read();
+		k.write(() => {
+			doc.children.splice(2, 0, ...blocks(1, 'new'));
+			void topsOf(view);
+		}, [{ at: 2, removed: 0, inserted: 1 }]);
+		expect(topsOf(k.record.read())).toEqual(doc.children);
 		expect(tags()).toEqual([]);
 	});
 
