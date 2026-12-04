@@ -83,7 +83,6 @@ export const RANGE_LAW_CASES: readonly RangeLawCase[] = [
 	{
 		name: 'a cut across two paragraphs, pasted back',
 		law: 'L3',
-		issue: '#818',
 		source: 'alpha bravo\n\ncharlie delta\n',
 		mode: 'source',
 		select: range({ path: [0], offset: 6 }, { path: [1], offset: 8 }),
@@ -108,7 +107,6 @@ export const RANGE_LAW_CASES: readonly RangeLawCase[] = [
 	{
 		name: 'a cut from one nested item into the next, pasted back',
 		law: 'L3',
-		issue: '#818',
 		source: DOC_816,
 		mode: 'source',
 		select: range({ path: [0, 0, 1, 0, 1, 0, 0], offset: 1 }, { path: [0, 0, 1, 1, 0], offset: 1 }),
@@ -143,13 +141,11 @@ export const RANGE_LAW_CASES: readonly RangeLawCase[] = [
 		mode: 'source',
 		select: range({ path: [0], offset: 1 }, { path: [1], offset: 2 }),
 		steps: [{ do: 'cut', route: 'menu' }],
-		issue: '#820',
 		expected: { source: 'oo\n', clipboard: 'ne\n\ntw' }
 	},
 	{
 		name: 'blocks pasted by insertMarkdown in the middle of a paragraph',
 		law: 'L9',
-		issue: '#818',
 		source: 'alpha bravo\n',
 		mode: 'source',
 		select: caret([0], 6),
@@ -187,7 +183,6 @@ export const RANGE_LAW_CASES: readonly RangeLawCase[] = [
 	{
 		name: 'a cut across paragraphs of a CRLF document, pasted back',
 		law: 'L3',
-		issue: '#818',
 		source: 'one\r\n\r\ntwo\r\n',
 		mode: 'source',
 		select: range({ path: [0], offset: 1 }, { path: [1], offset: 2 }),

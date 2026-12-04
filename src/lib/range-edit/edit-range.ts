@@ -684,8 +684,8 @@ function blankedOut(doc: RangeDoc, block: LaidBlock, to: number): Removal {
 	return { source: numberedOn(doc, block.from, to, source), caret };
 }
 
-/** What a copy of `range` writes, the copy gesture alone: it reads nothing but `source`, so an
- *  editor whose host answers that read with its own tree parses nothing. */
+/** What a copy of `range` writes, the copy gesture alone: it reads `source`, and for a range
+ *  reaching an open end those bytes given a final line break. */
 export function copyRange(
 	source: string,
 	range: Range,
