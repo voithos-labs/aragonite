@@ -10,7 +10,7 @@
 
 import type { CstNode } from '../core/nodes';
 import type { DocumentView, NodeView } from '../core/node-views';
-import { recordTopBlocksMeasured } from '../perf/instruments';
+import { recordTopBlocksMeasured, recordTopListCopied } from '../perf/instruments';
 import { spliceMany } from './splice-many';
 import type { StructuralChange } from './structural-change';
 
@@ -35,6 +35,8 @@ export interface TopLevelStarts {
 export interface Measured {
 	readonly doc: DocumentView;
 	readonly starts: TopLevelStarts;
+	/** The document's top-level blocks as a plain array its keeper holds, where it keeps one. */
+	readonly tops?: () => readonly NodeView[] | undefined;
 }
 
 /** Top-level blocks `[at, at + removed)`, as they stood before a write, gave way to `inserted`. */
@@ -122,12 +124,20 @@ export function sumTo(record: BlockBytes, index: number): number {
 
 const plainTops = new WeakMap<Measured, readonly NodeView[]>();
 
-/** `of`'s top-level blocks as a plain array, read off its document once: the editor's own list
- *  pays a trap per block read, so a caller that walks or copies them all takes them from here. */
+/** `of`'s top-level blocks as a plain array, read once: the editor's own list pays a trap per
+ *  block read. Use it before the next write, which may change it in place. */
 export function topsOf(of: Measured): readonly NodeView[] {
+	const kept = of.tops?.();
+	if (kept) return kept;
 	let tops = plainTops.get(of);
-	if (!tops) plainTops.set(of, (tops = [...of.doc.children]));
+	if (!tops) plainTops.set(of, (tops = copyTops(of.doc.children)));
 	return tops;
+}
+
+/** A plain copy of `tops`, which may be the editor's `$state` list. */
+export function copyTops(tops: readonly NodeView[]): NodeView[] {
+	recordTopListCopied(tops.length);
+	return [...tops];
 }
 
 /** A copy of {@link topsOf} for an undo snapshot to own, so a push after a gesture that read the
@@ -144,12 +154,9 @@ export function applyChanges(
 	changes: readonly TopLevelChange[]
 ): void {
 	const tops = doc.children;
-	let grown = 0;
-	const placed = changes.map((change) => {
-		const at = change.at + grown;
-		grown += change.inserted - change.removed;
-		recordTopBlocksMeasured(change.inserted);
-		return piecesOf(tops, at, at + change.inserted);
+	const placed = placedRuns(changes).map(({ from, to }) => {
+		recordTopBlocksMeasured(to - from);
+		return piecesOf(tops, from, to);
 	});
 	// Last run first, so each one's `at` still holds.
 	for (let i = changes.length - 1; i >= 0; i--) {
@@ -167,6 +174,31 @@ export function applyChanges(
 		kept.lengths[last] = blank.length + bytes.length;
 	}
 	kept.summed = Math.min(kept.summed, changes[0]?.at ?? last, Math.max(last, 0));
+}
+
+/** `kept`, a plain copy of a document's top-level blocks, brought up to `doc` as `changes` left it,
+ *  on the terms of {@link applyChanges}: each block they put in is read again through the tree. */
+export function applyTopChanges(
+	doc: DocumentView,
+	kept: NodeView[],
+	changes: readonly TopLevelChange[]
+): void {
+	const tops = doc.children;
+	const placed = placedRuns(changes).map(({ from, to }) => tops.slice(from, to));
+	for (let i = changes.length - 1; i >= 0; i--)
+		spliceMany(kept, changes[i].at, changes[i].removed, placed[i]);
+	const last = kept.length - 1;
+	if (last >= 0) kept[last] = tops[last];
+}
+
+/** Where each of `changes` put its blocks in the document it left: `[from, to)`. */
+function placedRuns(changes: readonly TopLevelChange[]): { from: number; to: number }[] {
+	let grown = 0;
+	return changes.map((change) => {
+		const from = change.at + grown;
+		grown += change.inserted - change.removed;
+		return { from, to: from + change.inserted };
+	});
 }
 
 /** The smallest run outside which each block is one object in `before`, in `after` and, counted

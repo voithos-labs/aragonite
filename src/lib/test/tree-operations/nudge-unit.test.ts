@@ -88,7 +88,6 @@ describe('resolveNudgeUnit over an opaque container', () => {
 			kind: 'blockquote',
 			leadingTrivia: '',
 			raw: '',
-			metadata: { quoteDepth: 1 },
 			children: body('a\n', 'b\n')
 		};
 		const doc = boxed([quote]);

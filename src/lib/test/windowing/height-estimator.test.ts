@@ -82,8 +82,7 @@ describe('createHeightOracle', () => {
 		const quote: CstNode = {
 			kind: 'blockquote',
 			leadingTrivia: '',
-			raw: 'x'.repeat(250),
-			metadata: { quoteDepth: 1 }
+			raw: 'x'.repeat(250)
 		};
 		// The wrapped-length term (3 lines) is larger than the single-child term.
 		expect(o.estimate(quote, 800)).toBe(24 * 3 + 16);

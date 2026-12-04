@@ -24,7 +24,7 @@ export function container(
 		kind,
 		leadingTrivia: '',
 		raw: '',
-		metadata: extra.metadata ?? (kind === 'list' ? { ordered: false } : { quoteDepth: 1 }),
+		metadata: extra.metadata ?? (kind === 'list' ? { ordered: false } : undefined),
 		children,
 		innerSuffix: extra.innerSuffix
 	});

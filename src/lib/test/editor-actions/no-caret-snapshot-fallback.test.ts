@@ -26,7 +26,6 @@ function quoteOf(children: CstNode[]): CstNode {
 		kind: 'blockquote',
 		leadingTrivia: '',
 		raw: children.map((c) => `> ${c.raw}`).join(''),
-		metadata: { quoteDepth: 1 },
 		children,
 		innerPrefix: '',
 		innerSuffix: ''

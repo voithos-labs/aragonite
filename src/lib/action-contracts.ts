@@ -250,7 +250,7 @@ export interface MultiScopeTarget {
 	/** The `BlockListState` fields the commit writes: ids by assignment, refs only in place,
 	 *  because the array identity is the list's and replacing it strands its teardowns. */
 	state: {
-		innerBlockIds: string[];
+		innerBlockIds: readonly string[];
 		readonly innerBlockRefs: (BlockComponent | undefined)[];
 	};
 	/** Document-absolute path of `node`; the commit copies its ancestor chain before writing. */
@@ -302,7 +302,7 @@ export interface CommitContainerStructuralArgs {
 	 *  rebuilds. */
 	path: number[];
 	state: {
-		innerBlockIds: string[];
+		innerBlockIds: readonly string[];
 		readonly innerBlockRefs: (BlockComponent | undefined)[];
 	};
 	snapshot: CommitSnapshotArg;
