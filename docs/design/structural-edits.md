@@ -237,7 +237,7 @@ One function holds the rule, `src/lib/schema/container-raw.ts :: followBytes`, a
 
 So typing in a list item's first line reads one line per keystroke, and the rare keystroke that widens the marker reads the item. Only when the wider marker pushes lines out of the item does more get read: the list, and each container around it whose shape changed. That second read matters, because a wider marker moves the item's content column, and with it how the item's other lines read. What the read finds decides what happens:
 
-1. **The same node over the same children** (a quote whose first line gained a `>`): the metadata is taken in place.
+1. **The same node over the same children** (a one-line item whose marker gained a space): the metadata is taken in place.
 2. **The same kind over other children** (`- a b\n  c` after that Backspace: `c` still continues the paragraph, which now starts at `b`): the re-read node takes the old one's place, and the caret goes back by its byte offset in the item. A child the re-read left alone keeps its id, and so does the child the edit was in, or every child when the re-read gives back as many as it took; any other child gets a new one. The children below them get new ids, where bytes written from outside the tree keep theirs ([Block identity](editor.md#block-identity)).
 3. **Something else**: `- a b\n  - sub` after the same Backspace has its nested list sitting left of the wider marker, so a reload reads it as the list's second item. The level above reads its own bytes whole, and so on up; at the top, the document's blocks take the reading as one splice the commit records, so undo and a failed commit put it back. Ids are handed out the same way as in the second case.
 

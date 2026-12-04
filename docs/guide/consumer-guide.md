@@ -522,7 +522,7 @@ What the boolean means:
 
 Two more things before you wire buttons:
 
-- **`editLink` edits what the caret would go to.** On a link that's its card, and only in `'live'` mode, since every other editable mode already shows the URL (there the call's consumed, `true`, and no card opens, same as pressing `Mod+K`). A bare URL or a `<https://...>` one opens the same card, its URL in both fields: change the URL and the autolink follows it, change the text and it becomes an ordinary bracketed link showing that text. Beside a plugin widget that goes somewhere (a footnote reference, say) it shows the widget's source, in any editable mode.
+- **`editLink` edits what the caret would go to.** On a link that's its card, and only in `'live'` mode, since every other editable mode already shows the URL (there `run` answers `false`, though `Mod+K` is still taken). A bare URL or a `<https://...>` one opens the same card, its URL in both fields: change the URL and the autolink follows it, change the text and it becomes an ordinary bracketed link showing that text. Beside a plugin widget that goes somewhere (a footnote reference, say) it shows the widget's source, in any editable mode.
 - **Over a selection spanning blocks**, a format toggle rewrites every block the range touches (the first block's tail, each middle block whole, the last block's head) as one undo entry. It applies everywhere unless every block already carries the mark, in which case it removes it everywhere. Blocks that can't hold inline syntax (a code block, a thematic break) are skipped and the rest still change. A table joins by its cells: the range covers each cell whole, so the cells it lights up are the cells it marks.
 
 `can(command: string | Command, arg?: unknown): boolean`
@@ -532,12 +532,13 @@ Tells you whether `run` would reach the command right now, which is what greys a
 - an unknown id
 - reading mode
 - a block-scoped id with nothing focused
-- a text command on a block that can't run one (a divider, a diagram, a formula)
+- a command the focused block doesn't run: a mark or Set heading in a code block, a diagram or a formula, or Set heading in a table cell
+- the link editor where it would do nothing: outside live mode or at a caret on no link (unless the caret is beside a widget whose source it would show), or over a selection that crosses another construct
 - a plugin command whose plugin this editor didn't list, or whose `when` says no
 - the link editor while the selection spans blocks (a link lives inside one block)
 - `history.undo` or `history.redo` with nothing to undo or redo (typing a letter and deleting it again counts as nothing). `run` still answers `true` for those two, since the editor always takes Mod+Z for itself rather than let the browser's own undo loose on the document
 
-`true` means reachable, not that it'll write (across blocks it may find no block that can hold the mark or the heading), so keep reading `run`'s boolean too.
+Across blocks `true` means reachable, not that it'll write (it may find no block that can hold the mark or the heading), so keep reading `run`'s boolean too.
 
 ```ts
 // with a selection spanning two paragraphs
@@ -1034,7 +1035,7 @@ The `keybindings` prop rebinds (or disables, with `command: null`) chords that g
 />
 ```
 
-An override's `kind` scope takes a plugin kind too: hand it the plugin's block type itself (`{ kind: alert, chord: 'Mod+Shift+7', command: cycle }`, both values from the plugin). A bind reaches every surface the editor owns, including the ones with no focused block for a kind scope to apply to: the caret between two blocks, a block focused as a whole (a thematic break, a plugin diagram), and the document with nothing focused inside it. A disable unbinds the command and lets the press through to the page, undo and redo aside, as [Which shortcuts the editor consumes](#which-shortcuts-the-editor-consumes) explains.
+An override's `kind` scope takes a plugin kind too: hand it the plugin's block type itself (`{ kind: alert, chord: 'Mod+Shift+7', command: cycle }`, both values from the plugin). A bind reaches every surface the editor owns, including the ones with no focused block for a kind scope to apply to: the caret between two blocks, a block focused as a whole (a thematic break, a plugin diagram), and the document with nothing focused inside it. A disable unbinds the command and lets the press through to the page, undo and redo aside, as [Which shortcuts the editor consumes](#which-shortcuts-the-editor-consumes) explains. A built-in command you bind runs only in a block that already runs it: `heading.cycle` bound in a table cell does nothing there.
 
 **Over a selection spanning blocks, a chord goes by what you bound it to.** If the key is bound to something that happens at a caret (splitting a block, a hard line break, a plugin command that asks for it), it first removes the selection, then does its thing where text typed over the selection would land: before the rest of the text the selection ended in, else on a line it emptied, else in an empty paragraph where the selection was. The binding that counts is the one in the block there, so a binding scoped to one kind works here too. A heading key and the indent keys act on each block instead and delete nothing: rebind the heading to `Mod+Alt+1` and that chord makes every paragraph in a selection a heading, while a disabled `Mod+1` leaves them alone, and a chord you bind to `list.indent` indents a selection's list items, like Tab.
 

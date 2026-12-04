@@ -75,11 +75,16 @@ export function openLinesAtEnd(text: string): { text: string; lines: number } | 
 		at -= 1 + endingLengthBefore(text, at - 1);
 		lines++;
 	}
-	let run = 0;
-	while (text[at - 1 - run] === '\\') run++;
-	// An even run is escaped backslashes, which break nothing.
-	if (run % 2 === 0) return null;
+	if (!endsInHardBreak(text.slice(0, at))) return null;
 	return { text: text.slice(0, at - 1), lines };
+}
+
+/** Whether `line` ends in a backslash a line ending after it makes a hard break: an odd run, since
+ *  an even run is escaped backslashes. */
+export function endsInHardBreak(line: string): boolean {
+	let run = 0;
+	while (line[line.length - 1 - run] === '\\') run++;
+	return run % 2 === 1;
 }
 
 function endingLengthBefore(text: string, at: number): number {

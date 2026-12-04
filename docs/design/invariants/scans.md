@@ -268,7 +268,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.397 | A fenced shape's lines are paired in one file | L |
 | G4.407 | _Retired_: `setup` plugins are gone, so no page or example can define one | none |
 | G4.413 | Every parse in the testing folder names its grammar | L |
-| G4.414 | No public name the plugin API freeze deleted is named again | L, pack |
+| G4.414 | No deleted public name is named again | L, pack |
 | G4.415 | The plugin entry publishes a pinned list of names | L |
 | G4.417 | A host that lists no `directives` ships none of the directive grammar | harness |
 | G4.426 | A removal's own line commits only through the removal's commit | L |
@@ -292,7 +292,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.5 · No synthetic keyboard events.** No synthetic `KeyboardEvent` in editor runtime source. `lint/file-rules.test.ts`.
 
-**G4.6 · CSS ownership.** `app.css` holds no editor rules or tokens. Every editor-owned token read is declared in `editor-theme.css`, except the resolved host colors (`--md-color-*`, `--md-page-text`) and the `@property` lengths (the list marker's column), which only `editor.css` declares. Every radius read carries a fallback; host-chrome defaults sit behind the opt-in theme class alone (G4.6d). Bundled and reference plugins follow the same rule and may also read tokens they declare. `lint/css-ownership.test.ts`, `lint/plugin-css-ownership.test.ts`.
+**G4.6 · CSS ownership.** `app.css` holds no editor rules or tokens. Every editor-owned token read is declared in `editor-theme.css`, except the resolved host colors (`--md-color-*`, `--md-page-text`) and the `@property` lengths, which only `editor.css` declares. Every radius read carries a fallback; host-chrome defaults sit behind the opt-in theme class alone (G4.6d). Bundled and reference plugins follow the same rule and may also read tokens they declare. Link and marker rules live in `editor.css` alone (G4.6e). `lint/css-ownership.test.ts`, `lint/plugin-css-ownership.test.ts`.
 
 **G4.7 · Render-memo completeness.** A block's render memo key includes every input its built DOM embeds; a live value (tree path, index, load policy, checkbox state) is resolved at event time or keyed on, or a shifted block acts on a stale node. A prose block's `renderKey` is `ambientPrefixText` + `raw` + the link-reference-definition epoch + the image-load policy. G4.2 is the one automated proxy; the rest is documented (`D`) with regression tests (`N`): `widget-path-restability.spec.ts`, `render-image-policy.test.ts`, `task-checkbox.test.ts`.
 
@@ -745,7 +745,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.341 · No quote markers by hand.** A regex character class holding `>` beside a space, a tab or `\s` reads a quote's markers by hand, and a plugin container's own marker never matches it. Library code asks the range-edit host's `pastMarkers` or the line helpers in `range-edit/markers.ts` instead (G1.210). Three files keep one, each with its reason: a list glyph's lead in those helpers, the byte map's fallback for a kind with no line shape, and the splice window's fence check, which only widens. `lint/file-rules.test.ts`.
 
-**G4.342 · A range edit costs its range.** `range-edit/host.ts :: rangeHost` reads the core's answer through the byte splice's windowed read and the commit takes that reading (`tree-operations/byte-splice.ts :: spliceReading`), so a range route or a copy parses and measures as much at 400 blocks as at 40. Given a tree that is the parse of its bytes, each read is what a fresh parse gives (G4.347). A removal after a write walks the top-level list once, a copy never; neither reads the tree's text. `test/perf/range-edit-window-cost.test.ts`, `test/range-edit/answer-read.property.test.ts`.
+**G4.342 · A range edit costs its range.** `range-edit/host.ts :: rangeHost` reads the core's answer through the byte splice's windowed read and the commit takes that reading (`tree-operations/byte-splice.ts :: spliceReading`), so a range route or a copy parses and measures as much at 400 blocks as at 40. Given a tree that is the parse of its bytes, each read is what a fresh parse gives (G4.347). With the plain list kept (G1.301), a removal or a copy walks no tree list or text. `test/perf/range-edit-window-cost.test.ts`, `test/range-edit/answer-read.property.test.ts`.
 
 **G4.346 · A key asks a long run once.** The look for a wait (`schema/block-openers.ts :: waitingPast`) keeps each pair's first answer while both blocks and the readings (interrupts and all) stand. A second key at the foot of 2,000 or 8,000 flush definitions asks the same few and reads each block once: 0.4 and 1.6 ms in Chromium. G1.214 skips a run past 16 KB, so a differential guards it: the kept look equals one that keeps nothing, step by drawn step. `test/perf/keystroke-wait-cost.svelte.test.ts`, `test/schema/wait-look-memo.svelte.test.ts`, `test/range-laws/wait-look-session.test.ts`.
 
@@ -795,7 +795,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.413 · The testing folder names its grammar.** Every `parse(...)` under `src/lib/testing/` passes the grammar it reads with, so a kit or a headless harness reads a plugin value's syntax as that value's editor does; a bare parse reads only the page-wide registrations, which a value never joins. `createHeadlessActions` reads a string with its reading's grammar, and the convergence helpers require one. `lint/testing-reads-name-grammar.test.ts`.
 
-**G4.414 · A deleted name stays deleted.** The names the plugin API freeze deleted with nothing behind them (`scripts/pack/deleted-names.mjs`) appear in no library code, bundled package, example or doc; a retired catalog entry's line names the deleted name on purpose and is skipped. `lint/deleted-public-names.test.ts` holds the sources, and `verify-pack.mjs` the published declarations.
+**G4.414 · A deleted name stays deleted.** The public names deleted with nothing behind them, by the plugin API freeze and since (`scripts/pack/deleted-names.mjs`), appear in no library code, bundled package, example or doc; a retired catalog entry's line names the deleted name on purpose and is skipped. `lint/deleted-public-names.test.ts` holds the sources, and `verify-pack.mjs` the published declarations.
 
 **G4.415 · The plugin entry is pinned by name.** `src/lib/plugin.ts` publishes exactly the pinned list, so a name added or dropped is a contract change made on purpose, with its upgrade note. `lint/plugin-entry-names.test.ts`.
 

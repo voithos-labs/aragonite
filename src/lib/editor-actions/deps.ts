@@ -19,13 +19,13 @@ import type { ReplacedBlocks } from './commit/emit-edit';
 
 export interface EditorActionsDeps {
 	get doc(): Document;
-	get blockIds(): string[];
+	get blockIds(): readonly string[];
 	get blockRefs(): (BlockComponent | undefined)[];
 	/** The root block list's ref slots, so the document-scope adapter reports the same
 	 *  list the editor's own BlockList writes into. */
 	blockRefSlots: RefSlots<BlockComponent>;
 	setDoc(doc: Document): void;
-	setBlockIds(ids: string[]): void;
+	setBlockIds(ids: readonly string[]): void;
 	setBlockRefs(refs: (BlockComponent | undefined)[]): void;
 	/** Where the top-level blocks start, kept across writes. Every byte writer changes the tree
 	 *  inside its `duringWrite`, which announces that the document's bytes changed (G4.52). */

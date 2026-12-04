@@ -17,7 +17,6 @@ export function plainQuote(grammar: GrammarView): RemainderBuilder {
 			kind: 'blockquote',
 			leadingTrivia: '',
 			raw: container.raw,
-			metadata: { quoteDepth: 1 },
 			children,
 			childIds: assignIds(children),
 			innerPrefix: container.innerPrefix ?? '',

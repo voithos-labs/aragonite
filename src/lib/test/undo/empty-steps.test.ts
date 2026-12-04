@@ -13,6 +13,8 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { dispatchPaste, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { endTypingBatchesForTests } from '#lib/editor-actions/commit/text-batch.js';
+import { pressInCell } from '../blocks/table/mount-table';
+import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -72,6 +74,26 @@ describe('a gesture whose net change is nothing is no undo step', () => {
 		expect(editor.source(), 'the gesture changed the bytes').toBe(STEPPED);
 
 		expect(await run(editor, 'history.undo')).toBe(SOURCE);
+		expect(editor.instance.can('history.undo')).toBe(false);
+	});
+});
+
+describe('a swap of two identical table rows is no undo step', () => {
+	it('one undo takes back the step before it', async () => {
+		const source = '| h |\n| - |\n| a |\n| a |\n\ncd\n';
+		const editor = mountEditor({ source, presentationMode: 'source' });
+		await editor.settle();
+		await press(editor, [1], 2, 'x');
+		endTypingBatchesForTests();
+		const stepped = editor.source();
+		const entries = () => (editor.instance.__test as EditorTestSurface).getUndoStack().undo.length;
+		const before = entries();
+		await pressInCell(editor, 1, 0, { key: 'ArrowDown', altKey: true });
+		await editor.settle();
+		expect(entries(), 'the swap pushed its entry').toBe(before + 1);
+		expect(editor.source(), 'the swap changed the bytes').toBe(stepped);
+
+		expect(await run(editor, 'history.undo')).toBe(source);
 		expect(editor.instance.can('history.undo')).toBe(false);
 	});
 });

@@ -89,7 +89,6 @@ describe('ensureEditableContainers', () => {
 			kind: 'blockquote',
 			leadingTrivia: '',
 			raw: '>\n',
-			metadata: { quoteDepth: 1 },
 			innerPrefix: '\n',
 			children: [],
 			innerSuffix: ''

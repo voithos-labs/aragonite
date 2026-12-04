@@ -4,7 +4,6 @@ import type {
 	HeadingMetadata,
 	FencedCodeMetadata,
 	ThematicBreakMetadata,
-	BlockquoteMetadata,
 	ListMetadata,
 	ListItemMetadata
 } from '../../core/nodes';
@@ -72,11 +71,10 @@ describe('metadata: thematic breaks', () => {
 });
 
 describe('metadata: blockquotes', () => {
-	it('extracts quote depth', () => {
-		const doc = parse('> Hello\n');
-		const node = doc.children[0];
+	it('carries none, its markers being its bytes', () => {
+		const node = parse('> > Hello\n').children[0];
 		expect(node.kind).toBe('blockquote');
-		expect((node.metadata as BlockquoteMetadata).quoteDepth).toBe(1);
+		expect(node.metadata).toBeUndefined();
 	});
 
 	it('has children', () => {

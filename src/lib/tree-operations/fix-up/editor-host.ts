@@ -18,6 +18,7 @@ import { dropChildSpans } from '../../schema/child-spans';
 import { cloneMetadata } from '../clone';
 import { fragmentReaderAt } from '../list/task-paragraph';
 import { itemsShareList } from '../list/list-runs';
+import { strandedBreaks } from '../stranded-breaks';
 import type { Host } from './types';
 import { reservedChromeKindOf } from '../../schema/reserved-chrome';
 
@@ -65,6 +66,7 @@ function createHost(grammar: GrammarView): Host {
 		},
 		listsContinue: (upper, lower) => itemsShareList(upper.children?.at(-1), lower.children?.[0]),
 		childWithLastLine: (node) => childHoldingLastLine(node),
-		endsOnOwnBlankLine
+		endsOnOwnBlankLine,
+		strandedBreaks
 	};
 }

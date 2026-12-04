@@ -97,9 +97,6 @@ function formatMetadata(node: NodeView, opts: Required<DumpTreeOptions>): string
 				if (node.metadata.marker) frags.push(`marker=${JSON.stringify(node.metadata.marker)}`);
 				if (node.metadata.taskItem) frags.push(`task=${node.metadata.taskChecked ? 'x' : ' '}`);
 				break;
-			case 'blockquote':
-				if (node.metadata.quoteDepth) frags.push(`quoteDepth=${node.metadata.quoteDepth}`);
-				break;
 			case 'linkReferenceDefinition':
 				if (node.metadata.label) frags.push(`label=${JSON.stringify(node.metadata.label)}`);
 				break;

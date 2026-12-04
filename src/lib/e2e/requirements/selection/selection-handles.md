@@ -64,8 +64,8 @@ the unit layer and on the phones (`requirements/mobile/android.md` and `ios.md`)
   puts that text in the word's place.
   - Miss-analysis: the toolbar rows only checked that Paste shows; none tapped it, so a Paste that
     left a finger's word as it was stayed green.
-- A finger's word gets the toolbar's link button and heading picker, as a mouse's word does: a
-  link and a heading level need a range inside one block, and a finger's word is one.
+- A finger's word in live mode gets the toolbar's link button and heading picker, as a mouse's
+  word does: a link and a heading level need a range inside one block, and a finger's word is one.
   - Miss-analysis: the rename audit read every `ownsRange` read as ownership; the command route's
     decline meant "spans blocks", and no row opened a command on a finger's word.
 - The toolbar's link, or Mod+K from a keyboard, on a finger's word in live mode opens the create

@@ -310,6 +310,9 @@ export interface BlockComponent {
 	 * inactive.
 	 */
 	isCommandActive?(id: AnyCommandId): boolean;
+	/** Whether a built-in this block runs would act at its caret or selection now: the read a
+	 *  toolbar greys a button from. Absent, it would. */
+	canRunCommand?(id: AnyCommandId): boolean;
 	/**
 	 * Run `run` once this block's shown widget source, which lives in the DOM only, is written
 	 * back. A block that never shows one omits it; a command from outside the block waits on it.

@@ -20,7 +20,8 @@ import {
 	AFTER_RANGE_REMOVAL_COMMAND_IDS,
 	AFTER_SELECTION_REMOVAL_COMMAND_IDS,
 	CROSS_BLOCK_RANGE_COMMAND_IDS,
-	kindKeymap,
+	INLINE_COMMAND_IDS,
+	kindBindsCommand,
 	ONE_BLOCK_COMMAND_IDS,
 	RANGE_DECLINED_COMMAND_IDS,
 	type CommandDispatchPath,
@@ -30,6 +31,7 @@ import {
 import type { KeybindingOverrideMap } from './keybinding-overrides';
 import type { KeyBinding } from './keybindings';
 import { inlineMarkForCommand } from './inline-construct-policy';
+import { tryGetBlockKindDescriptor } from './block-kind-descriptor';
 import { isReadingMode, type PresentationMode } from '../presentation-mode';
 import type { MarkActivation } from '../decorations/mark-activation';
 import type { ContributedCommand } from './editor-contributions';
@@ -99,18 +101,27 @@ export function runsAfterRangeRemoval(
 ): boolean {
 	const placed = activation.contributions?.placedAt(id, kind);
 	if (placed) return removesFirst(placed);
-	return (
-		AFTER_RANGE_REMOVAL_COMMAND_IDS.has(id) &&
-		kindKeymap(kind).some((binding) => binding.command === id)
-	);
+	return AFTER_RANGE_REMOVAL_COMMAND_IDS.has(id) && kindBindsCommand(kind, id);
+}
+
+/** What a block of `kind` does with a built-in id or a mark's toggle: runs what its keymap binds,
+ *  but an inline command only where it has inline content, else takes the key and writes nothing. */
+export function kindAnswer(kind: AnyBlockKind, id: AnyCommandId): 'runs' | 'taken' | null {
+	const bound = kindBindsCommand(kind, id);
+	const builtin = isBuiltinCommandId(id);
+	// A built-in is looked up in its own set, so a keystroke's command asks no mark registry.
+	const inline = builtin ? INLINE_COMMAND_IDS.has(id) : inlineMarkForCommand(id) !== null;
+	if (inline && !tryGetBlockKindDescriptor(kind)?.supportsInline) return bound ? 'taken' : null;
+	// A plugin's mark is in no keymap, so it runs wherever there is inline content.
+	return bound || (inline && !builtin) ? 'runs' : null;
 }
 
 // ── Dispatch ─────────────────────────────────────────────────────────────
 
 /**
  * The cross-block handler a range command routes to, injected because this schema module may not
- * import the selection code. `canRun` asks whether the handler is reachable, not whether it will
- * act: a keypress whose range reaches no block still consumes the chord and writes nothing. An
+ * import the selection code. Across blocks `canRun` asks whether the handler is reachable, not
+ * whether it will act; inside one block it asks whether that block runs the command. An
  * after-removal command is reachable only where the block text would land in runs it.
  */
 export interface CrossBlockCommandRouter {
@@ -169,6 +180,8 @@ export interface KindCommandTarget {
 	/** Whether the id is toggled on at this block's caret or selection, which a toolbar shows as
 	 *  pressed. Absent means the block has no toggle state to report, which reads as inactive. */
 	isCommandActive?(id: AnyCommandId): boolean;
+	/** Whether a built-in the block runs would act at its caret or selection now. Absent, it would. */
+	canRunCommand?(id: AnyCommandId): boolean;
 	/** The focused block's path, which `block.moveUp` and `block.moveDown` move. A container a key
 	 *  bubbles up to supplies none: the block below it already ran the move. */
 	getPath?(): number[];
@@ -198,6 +211,8 @@ export type CommandErrorSink = (report: CommandErrorReport) => void;
  *  block or `runCommand` to reach. */
 type BlockLocalResolution =
 	| { tier: 'builtin'; target: KindCommandTarget }
+	// A key bound to a command the block has nothing to run on, taken so the browser's own never runs.
+	| { tier: 'taken' }
 	// `asked`: the key's dispatch already had the command's `when` admit the target's block.
 	| { tier: 'placed'; target: KindCommandTarget; entry: ContributedCommand; asked?: true }
 	| { tier: 'move'; target: KindCommandTarget; path: () => number[]; dir: -1 | 1 }
@@ -243,10 +258,10 @@ function resolveUnplaced(
 	if (!marks && getCommand(id, activation)) return { tier: 'dead' };
 	const dir = MOVE_STEP[id];
 	if (dir && target.getPath) return { tier: 'move', target, path: target.getPath, dir };
-	if (marks || isBuiltinCommandId(id)) {
-		return target.runCommand ? { tier: 'builtin', target } : { tier: 'no-surface' };
-	}
-	return { tier: 'dead' };
+	if (!marks && !isBuiltinCommandId(id)) return { tier: 'dead' };
+	const answer = target.runCommand ? kindAnswer(target.kind, id) : null;
+	if (answer === 'runs') return { tier: 'builtin', target };
+	return answer === 'taken' ? { tier: 'taken' } : { tier: 'no-surface' };
 }
 
 /** Whether `id` is a plugin mark's toggle in this editor: its own plugins list it and a row names
@@ -322,7 +337,11 @@ function runAtCaret(
 ): boolean {
 	switch (resolved.tier) {
 		case 'builtin':
+			// Called by id, a command that would do nothing says so; a key is still taken.
+			if (path === 'door' && resolved.target.canRunCommand?.(id) === false) return false;
 			return resolved.target.runCommand?.(id, arg, run) ?? false;
+		case 'taken':
+			return path === 'chord';
 		case 'placed': {
 			const { target, entry } = resolved;
 			const runIt = (asked: boolean) => runPlaced(entry, target, arg, ctx.activation, run, asked);
@@ -445,6 +464,7 @@ export function canRunCommandById(
 	if (resolved.tier === 'global') return canRunGlobalCommand(id, gates.activation, gates, arg);
 	if (resolved.tier === 'placed')
 		return canRunPlaced(resolved.entry, resolved.target, arg, gates.activation);
+	if (resolved.tier === 'builtin') return resolved.target.canRunCommand?.(id) ?? true;
 	return reachesHandler(resolved);
 }
 

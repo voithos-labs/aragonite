@@ -23,7 +23,7 @@ export interface ContainerWindowingOpts {
 	/** This list's path. */
 	getParentPath: () => number[];
 	getChildren: () => readonly NodeView[];
-	getChildIds: () => string[];
+	getChildIds: () => readonly string[];
 	/** The element that scrolls with this list's children. Never the viewport. */
 	getListEl: () => HTMLElement | null;
 	/** True while collapsed; see `ListWindowingDeps.isCollapsed`. */
