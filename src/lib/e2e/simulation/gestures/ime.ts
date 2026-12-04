@@ -75,3 +75,55 @@ export async function composeAbort(
 	}
 	tracker.resync(before);
 }
+
+/** An inline widget a composition runs against: its source bytes, unique in the document, which
+ *  side of them the caret takes, and what draws it on screen. */
+export interface WidgetBeside {
+	readonly source: string;
+	readonly side: 'before' | 'after';
+	readonly selector: string;
+}
+
+/**
+ * A composition with the caret against an inline widget: the source holds through every update,
+ * the commit lands at the caret's byte beside the widget's source, and the widget still draws.
+ */
+export async function composeBesideWidget(
+	ctx: SimContext,
+	blockIndex: number,
+	widget: WidgetBeside,
+	composition: CompositionCase
+): Promise<void> {
+	const { editor, tracker, page } = ctx;
+	const ime = requireIme(ctx);
+	const before = await editor.bridge.getSource();
+	const raw = await page.evaluate(
+		(i) => ((window as any).__test.getDocument().children[i]?.raw ?? '') as string,
+		blockIndex
+	);
+	const inBlock = raw.indexOf(widget.source);
+	const inDoc = before.indexOf(widget.source);
+	if (inBlock < 0 || inDoc < 0) {
+		throw new Error(`[${ctx.label}] no ${JSON.stringify(widget.source)} to compose beside`);
+	}
+	const past = widget.side === 'after' ? widget.source.length : 0;
+	await editor.focusBlock(blockIndex, inBlock + past);
+	const drawn = await page.locator(widget.selector).count();
+
+	for (const update of composition.updates) {
+		await ime.compose(update);
+		if ((await editor.bridge.getSource()) !== before) {
+			throw new Error(`[${ctx.label}] the source changed mid-composition beside a widget`);
+		}
+	}
+	await ime.commit(composition.commit);
+	const at = inDoc + past;
+	const expected = before.slice(0, at) + composition.commit + before.slice(at);
+	await editor.bridge.waitForSourceEquals(expected);
+	await editor.waitForRenderFlush();
+	const after = await page.locator(widget.selector).count();
+	if (after !== drawn) {
+		throw new Error(`[${ctx.label}] ${drawn} widgets drew before the composition, ${after} after`);
+	}
+	tracker.resync(expected);
+}

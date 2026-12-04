@@ -6,6 +6,7 @@ import { attachErrorCollector } from '../../simulation/error-collector';
 import { makeRng } from '../../simulation/rng';
 import { assertCheckpoint } from '../../simulation/invariants';
 import { makeSimContext } from './helpers';
+import { attachIme } from '../../simulation/ime';
 
 // Math, run in the default gate: an inline widget with real text inside it (KaTeX renders
 // characters) and a block that shows a render rather than its source, so these checks watch their
@@ -91,6 +92,23 @@ test.describe('math-ops simulation', () => {
 
 		await g.undo();
 		await assertCheckpoint(ctx, 'block-insert-undo');
+	});
+
+	// A composition on either side of rendered inline math lands at the caret and keeps the widget.
+	test('a composition beside inline math stays corruption-free', async ({ page }) => {
+		const errors = attachErrorCollector(page);
+		await errors.start();
+		await editor.loadContent('One $x^2$ two\n');
+		await editor.waitForRenderFlush();
+		const ime = await attachIme(page);
+		const ctx = await makeSimContext(page, editor, 'math-compose', { errors, ime });
+		const g = new Gestures(ctx, makeRng(1));
+		const math = { source: '$x^2$', selector: '.math-inline-widget' };
+
+		await g.composeBesideWidget(0, { ...math, side: 'after' }, { updates: ['か'], commit: 'か' });
+		await assertCheckpoint(ctx, 'after-math');
+		await g.composeBesideWidget(0, { ...math, side: 'before' }, { updates: ['に'], commit: '日' });
+		await assertCheckpoint(ctx, 'before-math');
 	});
 
 	test('mermaid whole-block focus, two-step delete, and Enter-below stay corruption-free', async ({

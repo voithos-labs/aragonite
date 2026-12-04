@@ -8,6 +8,7 @@ import type { CompositionCase } from '../../simulation/gestures/ime';
 import type { BreakFollow } from '../../simulation/gestures/structure';
 import { assertCheckpoint } from '../../simulation/invariants';
 import { makeSimContext } from './helpers';
+import { CARD, clickLink } from '../presentation/link-card-helpers';
 
 // IME composition in a long session, run in the default gate, covering the multibyte insert path;
 // the other harnesses check composition on its own. The CDP driver comes in on the SimContext,
@@ -97,4 +98,46 @@ test.describe('ime-ops simulation', () => {
 			await assertCheckpoint(ctx, 'pending-break-undo');
 		});
 	}
+});
+
+// A composition against an inline widget, with its source hidden in live mode: an image on either
+// side, and a link whose card a click opened.
+const WIDGET_DOC = 'Lead ![a](/test-fixtures/sample.png) tail\n\nSee [Shown](u) here.\n';
+const IMAGE = '.editor img';
+
+test('a composition beside an inline widget lands at the caret and keeps the widget', async ({
+	page
+}) => {
+	const editor = new EditorPage(page);
+	await editor.goto();
+	await editor.setPresentationMode('live');
+	const errors = attachErrorCollector(page);
+	await errors.start();
+	await editor.loadContent(WIDGET_DOC);
+	await editor.waitForRenderFlush();
+	const ime = await attachIme(page);
+	const ctx = await makeSimContext(page, editor, 'ime-beside-widget', { errors, ime });
+	const g = new Gestures(ctx, makeRng(1));
+
+	await g.composeBesideWidget(
+		0,
+		{ source: '![a](/test-fixtures/sample.png)', side: 'after', selector: IMAGE },
+		COMPOSITIONS[0]
+	);
+	await assertCheckpoint(ctx, 'after-image');
+	await g.composeBesideWidget(
+		0,
+		{ source: '![a](/test-fixtures/sample.png)', side: 'before', selector: IMAGE },
+		COMPOSITIONS[1]
+	);
+	await assertCheckpoint(ctx, 'before-image');
+
+	await clickLink(editor, page, 'Shown');
+	await expect(page.locator(CARD)).toBeVisible();
+	await g.composeBesideWidget(
+		1,
+		{ source: '[Shown](u)', side: 'after', selector: CARD },
+		COMPOSITIONS[2]
+	);
+	await assertCheckpoint(ctx, 'after-link');
 });

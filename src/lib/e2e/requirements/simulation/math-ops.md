@@ -22,6 +22,10 @@ after every move, with a fixed seed so runs repeat.
 - editing the block through its revealed source and clicking away commits one undo
   entry; undo across the reveal then commit, and across the promotion, each restore
   the prior source
+- an IME composition with the caret right after, then right before, rendered inline math
+  leaves the source byte-stable until it commits, commits at that byte beside the `$…$`
+  source, and the widget still draws. Miss-analysis: every composition ran in plain prose
+  at a block's end, so none composed against a widget
 
 ## Math session: caret-entry reveal (0.9.18)
 
