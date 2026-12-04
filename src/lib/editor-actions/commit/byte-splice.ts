@@ -79,11 +79,12 @@ export function createByteSplice(
 				if (reading && !tookTreeBytes(deps, reading)) return false;
 				windows = reading?.windows ?? [];
 				if (!('eventPath' in splice.op)) op.eventPath = docPathFrom([windows[0]?.at ?? 0]);
-				// Measured in the caller's bytes, then past the closers, so a caret inside a write stays
-				// in front.
+				// Measured in the caller's bytes, then past the dropped breaks and the closers, so a caret
+				// inside a write stays in front.
 				const named =
 					splice.caret === 'keep' ? caretKept(deps, splice.changes, windows) : splice.caret;
-				caret = named && { ...named, at: offsetPastClosers(named.at, closers) };
+				const gone = (at: number) => closed.dropped.filter((byte) => byte < at).length;
+				caret = named && { ...named, at: offsetPastClosers(named.at - gone(named.at), closers) };
 				return true;
 			},
 			apply: () => {
