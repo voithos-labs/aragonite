@@ -3,10 +3,10 @@
  * answer landed in one commit. A paste that is one write of a top-level text block commits as that
  * block's own write, the one a typed letter ends in, where that write leaves the core's bytes; any
  * other lands as a byte splice. Wherever the core writes text into a block, a paste's or a key's
- * over a range, the step of the block it lands in spends it (`textHost`), before either. A kind
- * that answers a paste itself (a table cell's grid and slice) goes first, once a URL pasted over
- * text in one block is that text's link (`linkedOver`). Every paste route ends
- * here, whatever brought the clipboard.
+ * over a range, the step of the block it lands in spends it (`textHost`), before either. A URL
+ * pasted over text in one block becomes that text's link first (`linkedOver`); then a kind that
+ * answers a paste itself (a table cell's grid and slice) goes ahead of the core. Every paste route
+ * ends here, whatever brought the clipboard.
  */
 
 import type { CommitSnapshotArg, UndoGrouping } from '../../action-contracts';

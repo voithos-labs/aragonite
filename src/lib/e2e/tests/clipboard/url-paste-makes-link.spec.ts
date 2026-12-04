@@ -162,21 +162,33 @@ for (const mode of ['live', 'source'] as const) {
 			await expectSource(editor, `hello ${URL}\n`);
 		});
 
+		// `after` is the plain paste's bytes, as `next` and 0.11.5 write them.
 		const DECLINES: {
 			name: string;
 			source: string;
 			path: number[];
 			length: number;
 			clip: string;
+			after: string;
 			start?: number;
 		}[] = [
-			{ name: 'formatted text', source: 'a **bold** c\n', path: [0], length: 6, clip: URL },
+			{
+				name: 'formatted text',
+				source: 'a **bold** c\n',
+				path: [0],
+				length: 6,
+				clip: URL,
+				// Six characters from the line's end reach into the bold's text only where its
+				// markers show.
+				after: mode === 'live' ? `a **${URL}**\n` : `a **bo${URL}\n`
+			},
 			{
 				name: 'a code body',
 				source: '```\nhello world\n```\n',
 				path: [0],
 				length: 5,
 				clip: URL,
+				after: `\`\`\`\nhello ${URL}\n\`\`\`\n`,
 				start: 4
 			},
 			{
@@ -184,23 +196,33 @@ for (const mode of ['live', 'source'] as const) {
 				source: ':::note Title\nbody\n:::\n',
 				path: [0, 0],
 				length: 5,
-				clip: URL
+				clip: URL,
+				after: `:::note ${URL}\nbody\n:::\n`
 			},
 			{
 				name: 'more than a URL',
 				source: 'hello world\n',
 				path: [0],
 				length: 5,
-				clip: `see ${URL}`
+				clip: `see ${URL}`,
+				after: `hello see ${URL}\n`
 			},
 			{
 				name: 'a blocked scheme',
 				source: 'hello world\n',
 				path: [0],
 				length: 5,
-				clip: 'javascript:x'
+				clip: 'javascript:x',
+				after: 'hello javascript:x\n'
 			},
-			{ name: 'an empty selection', source: 'hello world\n', path: [0], length: 0, clip: URL }
+			{
+				name: 'an empty selection',
+				source: 'hello world\n',
+				path: [0],
+				length: 0,
+				clip: URL,
+				after: `hello world${URL}\n`
+			}
 		];
 		for (const row of DECLINES) {
 			test(`pastes as before over ${row.name}`, async () => {
@@ -208,8 +230,7 @@ for (const mode of ['live', 'source'] as const) {
 				await editor.seedClipboard(row.clip);
 				await selectLineEnd(editor, row.path, row.length, row.start);
 				await editor.paste();
-				await expect.poll(() => editor.bridge.getSource()).toContain(row.clip);
-				expect(await editor.bridge.getSource()).not.toContain('](');
+				await expectSource(editor, row.after);
 			});
 		}
 

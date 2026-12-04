@@ -217,12 +217,13 @@ describe('a block removed whole leaves the caret on the side its gesture points'
 // Miss-analysis: every row removed a block with text, so a blank row held whole, which a range up
 // to its text leaves standing, and the run of blank rows around it were never removed whole.
 describe('a blank top-level row removed whole', () => {
-	/** The blank row at `path` removed whole by `gesture`: the empty range at its start, as the
-	 *  editor names a block with no text. */
+	/** The blank row at `path` removed whole by `gesture`, over the range the editor names: its line
+	 *  up to the line ending, empty for a row with no spaces. */
 	function removed(source: string, path: number[], gesture: RemovalGesture, mode: Mode) {
 		const host = checkHost();
 		const block = host.layout(host.read(source)).block(path)!;
-		const range = { from: block.from, to: block.from };
+		const line = source.slice(block.from, block.to);
+		const range = { from: block.from, to: block.to - ownTrailingLineEnding(line).length };
 		return wholeBlocksRemovalOf(source, range, gesture, mode, host);
 	}
 
@@ -232,11 +233,26 @@ describe('a blank top-level row removed whole', () => {
 		['the first of three', '\n\n\nnext\n', [0], '\n\nnext\n'],
 		['one of two between paragraphs', 'a\n\n\n\nb\n', [1], 'a\n\n\nb\n'],
 		['the only one between paragraphs', 'a\n\n\nb\n', [1], 'a\n\nb\n'],
-		['a CRLF line', '\r\nnext\r\n', [0], 'next\r\n']
+		['a CRLF line', '\r\nnext\r\n', [0], 'next\r\n'],
+		['a line of spaces, its spaces too', '   \nnext\n', [0], 'next\n'],
+		['a line of spaces above a blank row', 'a\n\n   \n\nb\n', [1], 'a\n\n\nb\n']
 	])('takes its own line and no other: %s', (_, source, path, left) => {
 		for (const mode of ['source', 'live'] as const)
 			for (const gesture of ['delete', 'command'] as const)
 				expect(removed(source, path, gesture, mode).source).toBe(left);
+	});
+
+	// Miss-analysis: every row named one block, so a range running on past the blank row was never
+	// asked, and dropping the check that it ends there stayed green.
+	it.each([
+		['the first line and the paragraph under it', '\nnext\n\ntail\n', 0, 1, 'tail\n'],
+		['a blank row and the paragraph under it', 'a\n\n\n\nb\n\nc\n', 1, 3, 'a\n\nc\n']
+	])('run on past it, takes every block the range names: %s', (_, source, first, last, left) => {
+		const host = checkHost();
+		const layout = host.layout(host.read(source));
+		const range = { from: layout.block([first])!.from, to: layout.block([last])!.to - 1 };
+		for (const mode of ['source', 'live'] as const)
+			expect(wholeBlocksRemovalOf(source, range, 'command', mode, host).source).toBe(left);
 	});
 
 	it.each([

@@ -82,6 +82,34 @@ const ROWS: Row[] = [
 		typed: 'Q\n\nnext\n'
 	},
 	{
+		name: 'a line of spaces above a paragraph',
+		source: '   \nnext\n',
+		after: 'next\n',
+		caret: { path: [0], offset: 0 },
+		typed: 'Qnext\n'
+	},
+	{
+		name: 'a line of four spaces, whose join would indent the paragraph into code',
+		source: '    \nnext\n',
+		after: 'next\n',
+		caret: { path: [0], offset: 0 },
+		typed: 'Qnext\n'
+	},
+	{
+		name: 'a line holding a tab',
+		source: '\t\nnext\n',
+		after: 'next\n',
+		caret: { path: [0], offset: 0 },
+		typed: 'Qnext\n'
+	},
+	{
+		name: 'a line of spaces above an empty line',
+		source: ' \n\nnext\n',
+		after: '\nnext\n',
+		caret: { path: [0], offset: 0 },
+		typed: 'Q\n\nnext\n'
+	},
+	{
 		name: 'a CRLF line above a paragraph',
 		source: '\r\nnext\r\n',
 		after: 'next\r\n',

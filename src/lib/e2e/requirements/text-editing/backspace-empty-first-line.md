@@ -19,6 +19,9 @@ undo puts the line and the caret back.
 ## Edge cases
 
 - two empty lines above a paragraph: only the first goes
+- a line of spaces or a tab above a paragraph: the line goes, spaces and all, so four spaces never
+  indent the paragraph into code. Miss-analysis: every row's empty line held no byte, so joining
+  the line into the paragraph below and removing it looked the same.
 - an empty line above a divider: the line goes and the divider is focused whole, as Delete there
   focuses it
 
