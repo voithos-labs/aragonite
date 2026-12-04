@@ -113,6 +113,30 @@ for (const mode of ['live', 'source'] as const) {
 			});
 		}
 
+		// A Windows double-click selects the word and the space after it; Playwright's doesn't, so
+		// the keys select the space.
+		test('a selected trailing space stays outside the link, the next letter after it', async ({
+			page
+		}) => {
+			await editor.loadContent('hello world now\n');
+			await editor.seedClipboard(URL);
+			await editor.focusBlockAtPath([0], 6);
+			for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
+			await editor.paste();
+			await expectSource(editor, `hello [world](${URL}) now\n`);
+			await page.keyboard.type('Q');
+			await expectSource(editor, `hello [world](${URL}) Qnow\n`);
+		});
+
+		test('a selection of spaces alone pastes as before', async ({ page }) => {
+			await editor.loadContent('hello world now\n');
+			await editor.seedClipboard(URL);
+			await editor.focusBlockAtPath([0], 5);
+			await page.keyboard.press('Shift+ArrowRight');
+			await editor.paste();
+			await expectSource(editor, `hello${URL}world now\n`);
+		});
+
 		test('holds a soft line break inside the link, as the link card writes it', async () => {
 			await editor.loadContent('ab\ncd\n');
 			await editor.seedClipboard(URL);

@@ -83,6 +83,34 @@ describe('a URL pasted over selected text', () => {
 	});
 });
 
+// Miss-analysis: every row selected a word exactly, and a Windows double-click selects the space
+// after it too.
+describe('a URL pasted over a selection with spaces at its edges', () => {
+	const SPACED = 'hello world now\n';
+	it.each([
+		['a trailing space', SPACED, 6, 12, `hello [world](${URL}) now\n`, true],
+		['a leading space', SPACED, 5, 11, `hello [world](${URL}) now\n`, false],
+		['both', SPACED, 5, 12, `hello [world](${URL}) now\n`, true],
+		['a tab', 'hello world\tnow\n', 6, 12, `hello [world](${URL})\tnow\n`, true],
+		['spaces only, which declines', SPACED, 5, 6, `hello${URL}world now\n`, false]
+	])('links the text alone: %s', async (_, source, start, end, after, pastSpace) => {
+		for (const mode of ['live', 'source'] as const) {
+			const editor = mountEditor({ source, presentationMode: mode });
+			await editor.settle();
+			const [anchor, focus] = [start, end].map((offset) => ({ path: [0], offset }));
+			await editor.instance.__test.setPathSelection({ anchor, focus });
+			await editor.settle();
+			document.activeElement!.dispatchEvent(pasteEvent(URL));
+			await editor.settle();
+			expect(editor.source()).toBe(after);
+			// Read in source mode, where no hidden edge moves the caret's raw offset.
+			const caret = editor.instance.__test.getPathSelection()?.focus.offset;
+			if (mode === 'source' && pastSpace) expect(caret).toBe(after.indexOf('now'));
+			await editor.destroy();
+		}
+	});
+});
+
 // A range beside a hidden edge is the card's exact range, and the paste writes the card's bytes.
 describe('a URL pasted over text beside another construct', () => {
 	it.each([

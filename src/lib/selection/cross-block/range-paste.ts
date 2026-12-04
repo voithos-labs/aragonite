@@ -96,15 +96,22 @@ export async function pasteInBlock(
 }
 
 /** A URL pasted over a block's inline text as the link card would wrap it; null for no URL, a range
- *  the card refuses, or a paste that asks no rewrite, which the wrap is. */
+ *  the card refuses or holding only spaces, or a paste that asks no rewrite, which the wrap is. */
 function linkedOver(ctx: PasteContext, span: BlockSpan, clip: RewrittenClip): RewrittenClip | null {
 	if (clip.plain || clip.asksRewrites === false || span.start >= span.end) return null;
 	const url = linkUrlOf(clip.text);
 	const node = url && blockNodeAt(ctx.getDoc(), span.path);
 	if (!url || !node || !isProseKind(node.kind)) return null;
-	const text = visibleText(node.raw.slice(span.start, span.end), ctx.reading);
-	const bytes = buildLinkWrapBytes(node.raw, span.start, span.end, url, text, ctx.reading);
-	return bytes === null ? null : { ...clip, text: bytes };
+	// Spaces at the selection's edges (a double-click takes the one after a word) stay outside the
+	// link, written back around it, so the caret lands past them.
+	const [, before, , after] = /^([ \t]*)([\s\S]*?)([ \t]*)$/.exec(
+		node.raw.slice(span.start, span.end)
+	)!;
+	const start = span.start + before.length;
+	const end = span.end - after.length;
+	const text = visibleText(node.raw.slice(start, end), ctx.reading);
+	const bytes = buildLinkWrapBytes(node.raw, start, end, url, text, ctx.reading);
+	return bytes === null ? null : { ...clip, text: before + bytes + after };
 }
 
 /** `clip` as the kind of the text block at `path` takes text in. */

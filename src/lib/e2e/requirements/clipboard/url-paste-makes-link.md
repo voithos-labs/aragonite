@@ -27,6 +27,9 @@ title row), and as Paste as plain text.
 - a URL copied in the editor (Ctrl+C), pasted over a word elsewhere: the word links
 - a selection across a paragraph's soft line break: the link holds the line break, as the link
   card writes it
+- a word selected with the space after it, as a Windows double-click selects it: only the word
+  links, the space stays after the link, and the next letter types after the space.
+  Miss-analysis: every row selected the word exactly, and Playwright's double-click takes no space
 
 ## Error cases
 
@@ -38,5 +41,6 @@ title row), and as Paste as plain text.
 - `see https://…` on the clipboard: the plain paste
 - a `javascript:` URL: the plain paste
 - an empty selection: the URL goes in as text
+- a selection of spaces alone: the URL goes in as text over them
 - a selection across two paragraphs: the plain paste
 - Paste as plain text over a word: the URL as text
