@@ -33,8 +33,11 @@ export function strandedBreaks(
 	before: readonly NodeView[],
 	after: readonly NodeView[]
 ): StrandedBreak[] {
+	// Leaves whose text ends on no backslash strand nothing: a keystroke stops here, joining no bytes.
+	// A container goes on to the test of the bytes before, cheaper than walking its leaves.
+	if (after.every((block) => !block.children?.length && breaksEndingLeaves(block).length === 0))
+		return [];
 	const was = before.map((block) => block.leadingTrivia + block.raw).join('');
-	// Only bytes that held a backslash break can hold a stranded one.
 	if (!/\\\r?\n/.test(was)) return [];
 	const now = after.map((block) => block.leadingTrivia + block.raw).join('');
 	const shorter = Math.min(was.length, now.length);

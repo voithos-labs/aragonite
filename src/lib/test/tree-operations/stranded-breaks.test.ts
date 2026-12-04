@@ -6,6 +6,12 @@ import { changedBytes, type ByteChange } from '#lib/tree-operations/byte-changes
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { fixtureGrammar, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { docPathFrom } from '#lib/core/coordinate-spaces.js';
+import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
+import { legalizeWrite } from '#lib/tree-operations/content-write.js';
+import { documentBody } from '#lib/tree-operations/node-primitives.js';
+import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 
 const BR = '\\\n';
 const LF = '\n';
@@ -57,6 +63,18 @@ describe('closedSplice', () => {
 	it('leaves a backslash a change names to that change', () => {
 		const insert = `ab${BR}# cd${LF}`;
 		expect(spliced({ from: 0, to: before.length, insert })).toBe(insert);
+	});
+});
+
+// Miss-analysis: every in-place row emptied a paragraph's last line, which the write of its text
+// drops; a setext heading's text ends above its underline, where that write doesn't look.
+describe('a block written in place', () => {
+	it('drops a break that now ends a setext heading’s text', () => {
+		const { deps } = makeEditorActionsDeps(`ab${BR}cd${LF}===${LF}`);
+		const text = `ab${BR}===${LF}`;
+		const write = legalizeWrite(documentBody(deps.doc), 0, text, 'authored', defaultGrammarView);
+		createUndoController(deps).typeLeaf(docPathFrom([0]), write, 0);
+		expect(deps.doc.children[0].raw).toBe(`ab${LF}===${LF}`);
 	});
 });
 

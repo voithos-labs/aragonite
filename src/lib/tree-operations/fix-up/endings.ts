@@ -25,7 +25,8 @@ export const withoutLastEnding = (node: CstNode, host: Host): CstNode =>
 /** Takes off the backslash of each hard break the edit stranded at a placed block's end; a write
  *  notes each one's offset into its text, which its caret is counted in. */
 export function dropStrandedBreaks(work: Work, edit: ListEdit, host: Host): void {
-	const { span, written } = edit;
+	const { written } = edit;
+	const span = edit.span ?? (written && { at: written.index, removed: 1, added: 1 });
 	if (!span || edit.moved || span.added === 0) return;
 	// A commit with no saved list hands an empty one; its write still says what it replaced.
 	const was = edit.before?.length
