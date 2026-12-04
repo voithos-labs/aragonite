@@ -169,10 +169,10 @@ re-read keeps ids at its own level only, since its typed block can show text the
 scroll correction finds the block it holds by id, so a lost one moved the view. `reread-keeps-nodes.test.ts`.
 
 **G1.291 · An open fence keeps its opening too.** A range from text into a fenced block's body keeps the
-opening line whether or not a line closes the fence; with none, the body runs to the block's end
-(`range-edit/removal.ts :: enteredBlocks`). Counted entered only where the closer stood, a fence left
-open at the document's end lost its opening and its code joined the paragraph. A paragraph whose first
-line only reads like an opener (`:::note` with nothing closing it) is text. `open-fence-kept.test.ts`.
+opening line whether or not a line closes the fence; with none, it does so while some of the body is
+left (`range-edit/removal.ts :: enteredBlocks`). Otherwise a fence left open at the document's end lost
+its opening and its code joined the paragraph. A paragraph whose first line only reads like an opener
+(`:::note` with nothing closing it) is text. `open-fence-kept.test.ts`.
 
 **G1.292 · A pasted quote marker is never taken in empty.** One line of quote markers alone (`>`,
 `> >`) pasted in a quote goes in as text, the bytes typing it writes (`range-edit/paste.ts ::

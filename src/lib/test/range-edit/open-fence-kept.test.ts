@@ -54,14 +54,33 @@ describe('an open fence keeps what the same fence closed keeps', () => {
 			`Bef|ore\n\n${F}js\n|ab`,
 			`Bef\n\n${F}js\nab`,
 			`Bef\n\n${F}js\nab\n${F}\n`
-		],
-		['at the body end', `Bef|ore\n\n${F}js\nab|`, `Bef\n\n${F}js`, `Bef\n\n${F}js\n\n${F}\n`]
+		]
 	];
 	for (const mode of ['source', 'live'] as Mode[])
 		it.each(ends)(`a range ending %s, ${mode}`, (_, marked, open, closed) => {
 			expect(left(marked, 'backspace', mode)).toBe(open);
 			expect(left(`${marked}\n${F}\n`, 'backspace', mode)).toBe(closed);
 		});
+});
+
+// An open fence's body ends where the block does, so no line of it is left to keep the opening for;
+// a closed fence's closing line is.
+describe('a range to an open fence’s end takes the whole fence', () => {
+	const ends: [name: string, marked: string, kept: string][] = [
+		['at the body end', `Bef|ore\n\n${F}js\nab|`, 'Bef'],
+		['before a final line ending', `Bef|ore\n\n${F}\nab\ncd|\n`, 'Bef\n'],
+		['over the whole document', `|Before\n\n${F}\nab|`, ''],
+		['in a quote', `Bef|ore\n\n> ${F}\n> ab|`, 'Bef']
+	];
+	for (const mode of ['source', 'live'] as Mode[]) {
+		it.each(ends)(`%s, ${mode}`, (_, marked, kept) => {
+			expect(left(marked, 'backspace', mode)).toBe(kept);
+		});
+		it(`the same fence closed keeps its opening, ${mode}`, () => {
+			const closed = `Bef|ore\n\n${F}js\nab|\n${F}\n`;
+			expect(left(closed, 'backspace', mode)).toBe(`Bef\n\n${F}js\n\n${F}\n`);
+		});
+	}
 });
 
 describe('a paragraph whose first line only reads like an opener stays text', () => {

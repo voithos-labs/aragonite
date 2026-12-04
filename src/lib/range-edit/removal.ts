@@ -698,10 +698,12 @@ function enteredBlocks(doc: Doc, from: number, to: number): LaidBlock[] {
 		if (!b.text || b.from <= from || to <= b.from) return false;
 		const node = nodeAt(doc, b.path);
 		const fence = doc.host.fence(node);
-		// With no closing line a fenced block's body runs to its end; a paragraph whose first line
-		// only looks like an opener holds text.
-		if (!fence || (fence.closer === null && factsOf(doc, b).body !== 'literal')) return false;
-		return to <= byteAt(doc, b, fence.closer ?? node.raw.length);
+		if (!fence) return false;
+		if (fence.closer !== null) return to <= byteAt(doc, b, fence.closer);
+		// With no closing line the body runs to the block's end, so only a range that leaves some of it
+		// enters; a paragraph whose first line only looks like an opener holds text.
+		const end = byteAt(doc, b, node.raw.replace(/\r?\n$/, '').length);
+		return factsOf(doc, b).body === 'literal' && to < end;
 	});
 	return [
 		...containersAt(doc, to, 'end').filter(
