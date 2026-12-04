@@ -6,9 +6,8 @@
 // plain-text surface changes nothing, so a format id the code block didn't claim went unseen.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
-import { isInlineFormatCommand } from '#lib/schema/built-in-descriptors.js';
 import { listInlineMarks } from '#lib/schema/inline-construct-policy.js';
-import type { CommandId } from '#lib/schema/commands.js';
+import { INLINE_COMMAND_IDS, type CommandId } from '#lib/schema/commands.js';
 import {
 	canRunCommandById,
 	dispatchKeyCommand,
@@ -26,7 +25,7 @@ afterEach(async () => {
 const formatCommands = (kind: 'paragraph' | 'tableCell' | 'fencedCode'): string[] =>
 	(getBlockKindDescriptor(kind).keymap ?? [])
 		.map((binding) => binding.command)
-		.filter(isInlineFormatCommand);
+		.filter((command) => INLINE_COMMAND_IDS.has(command));
 
 describe('the code block and the format chords', () => {
 	it('binds the same format chords as a paragraph and a table cell', () => {
@@ -41,7 +40,7 @@ describe('the code block and the format chords', () => {
 		mounted = mountCode('```\ncode\n```\n');
 		const marks = listInlineMarks().map(({ mark }) => mark.command);
 		expect(marks.length).toBeGreaterThan(1);
-		expect(marks.filter((command) => !isInlineFormatCommand(command))).toEqual([]);
+		expect(marks.filter((command) => !INLINE_COMMAND_IDS.has(command))).toEqual([]);
 	});
 
 	it.each(['fencedCode', 'htmlBlock'] as const)(
@@ -49,7 +48,7 @@ describe('the code block and the format chords', () => {
 		(kind) => {
 			mounted = mountCode('```\ncode\n```\n');
 			const bindings = (getBlockKindDescriptor(kind).keymap ?? []).filter((binding) =>
-				isInlineFormatCommand(binding.command)
+				INLINE_COMMAND_IDS.has(binding.command)
 			);
 			expect(bindings.length).toBeGreaterThan(1);
 			for (const { chord, command } of bindings) {

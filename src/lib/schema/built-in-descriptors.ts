@@ -9,7 +9,7 @@ import type { NodeView } from '../core/node-views';
 import { displayLength } from '../core/lines';
 import { matchHeading } from '../core/parsers/heading';
 import type { KeyBinding } from './keybindings';
-import { INLINE_COMMAND_IDS } from './commands';
+import { INLINE_COMMAND_IDS, INLINE_FORMAT_KEYMAP } from './commands';
 import { registerBuiltinBlockKind } from './block-kind-descriptor';
 import { BUILT_IN_OPENERS } from '../core/parsers/built-in-openers';
 import { QUOTE_LINES } from '../core/parsers/blockquote';
@@ -45,23 +45,6 @@ function headingContentRange(node: NodeView): { start: number; end: number } {
 
 // ── Keymaps ───────────────────────────────────────────────────────────────
 
-// Every block the caret types in binds these, so a chord means the same in a paragraph, a cell and a
-// code block (which takes them and writes nothing, having no inline constructs).
-const INLINE_FORMAT_KEYMAP: readonly KeyBinding[] = [
-	{ chord: 'Mod+B', command: 'format.toggleStrong' },
-	{ chord: 'Mod+I', command: 'format.toggleEmphasis' },
-	{ chord: 'Mod+Shift+X', command: 'format.toggleStrikethrough' },
-	{ chord: 'Mod+E', command: 'format.toggleCode' },
-	// The live-mode link card. The chord is taken even where no card opens, since letting it
-	// through would trigger the browser's own Mod+K.
-	{ chord: 'Mod+K', command: 'link.openCard' }
-];
-
-/** Whether a command is one of the format chords every typing block binds. */
-export function isInlineFormatCommand(command: string): boolean {
-	return INLINE_COMMAND_IDS.has(command);
-}
-
 // The prose kinds' keys; the raw-editable kinds bind them too, less the heading level.
 const TEXT_EDITABLE_KEYMAP: KeyBinding[] = [
 	{ chord: 'Enter', command: 'block.split' },
@@ -90,7 +73,7 @@ export function pluginTextKeymap(markdown: boolean, multiLine: boolean): KeyBind
 		? ['heading.cycle', 'block.split', 'block.hardBreak']
 		: ['heading.cycle'];
 	return TEXT_EDITABLE_KEYMAP.filter(
-		(b) => !skipped.includes(b.command) && (markdown || !isInlineFormatCommand(b.command))
+		(b) => !skipped.includes(b.command) && (markdown || !INLINE_COMMAND_IDS.has(b.command))
 	);
 }
 

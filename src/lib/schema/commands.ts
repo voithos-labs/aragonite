@@ -78,14 +78,22 @@ export type GlobalCommandId = (typeof GLOBAL_COMMAND_IDS)[number];
 export type BlockCommandId = (typeof BLOCK_COMMAND_IDS)[number];
 export type CommandId = GlobalCommandId | BlockCommandId;
 
-/** The built-in commands that act on inline content: the format toggles and the link card. */
-export const INLINE_COMMAND_IDS: ReadonlySet<string> = new Set<CommandId>([
-	'format.toggleStrong',
-	'format.toggleEmphasis',
-	'format.toggleStrikethrough',
-	'format.toggleCode',
-	'link.openCard'
-]);
+/** The chords of the built-in commands that act on inline content: the format toggles and the
+ *  link card. A paragraph, a cell and a code block bind them alike. */
+export const INLINE_FORMAT_KEYMAP: readonly KeyBinding[] = [
+	{ chord: 'Mod+B', command: 'format.toggleStrong' },
+	{ chord: 'Mod+I', command: 'format.toggleEmphasis' },
+	{ chord: 'Mod+Shift+X', command: 'format.toggleStrikethrough' },
+	{ chord: 'Mod+E', command: 'format.toggleCode' },
+	// The live-mode link card. The chord is taken even where no card opens, since letting it
+	// through would trigger the browser's own Mod+K.
+	{ chord: 'Mod+K', command: 'link.openCard' }
+];
+
+/** The commands {@link INLINE_FORMAT_KEYMAP} binds. */
+export const INLINE_COMMAND_IDS: ReadonlySet<string> = new Set(
+	INLINE_FORMAT_KEYMAP.map((binding) => binding.command)
+);
 
 /** Commands that rewrite one block (the link card), declined over a range the editor holds
  *  unless it's text inside one block (`runsOnItsBlock`). */
