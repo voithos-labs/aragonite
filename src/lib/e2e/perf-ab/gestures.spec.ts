@@ -144,6 +144,10 @@ const ROWS = {
 	'pause-letter-1mb': {
 		label: 'main-thread ms: a letter typed after a pause, 1 MB of small blocks'
 	},
+	'pause-reload-letter-10mb': {
+		label: 'main-thread ms: a letter typed after a pause past a reload, 10 MB of small blocks',
+		key: ['pause-letter-10mb']
+	},
 	'mount-plain': { label: 'the first mount of 392k blocks citing footnotes, footnotes not listed' },
 	'mount-footnotes': { label: 'the first mount of 392k blocks citing footnotes, footnotes listed' }
 } as const;
@@ -2043,6 +2047,21 @@ const PAUSE_MS = 450;
 
 /** `TYPED_KEYS` letters at the end of the first block of `bytes` of small blocks, read on the main
  *  thread: each after a pause, so each opens an undo entry, or all in one run, which opens one. */
+/** Letters at the end of the first block of 10 MB of small blocks, each after the document is
+ *  loaded again with its own bytes and a pause: the first letter after a load, read on the main thread. */
+async function reloadRow(page: Page, id: RowId, keys: number): Promise<void> {
+	const editor = await load(page, id, generateFixture('many-small-blocks', 10 * FIXTURE_BYTES));
+	const reload = async () => {
+		await page.evaluate(() => {
+			const t = (window as any).__test;
+			return t.setSource(t.getSource());
+		});
+		await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+		await page.waitForTimeout(PAUSE_MS);
+	};
+	await letterRow(editor, id, { path: [0] }, keys, await workMeter(page), reload);
+}
+
 async function pauseRow(page: Page, id: RowId, bytes: number, paused: boolean): Promise<void> {
 	const editor = await load(page, id, generateFixture('many-small-blocks', bytes), undefined, [
 		...BRIDGE,
@@ -2070,6 +2089,10 @@ test.describe('perf a/b, main thread: a letter typed after a pause', () => {
 
 	test('pause-letter-1mb', async ({ page }) => {
 		await pauseRow(page, 'pause-letter-1mb', FIXTURE_BYTES, true);
+	});
+
+	test('pause-reload-letter-10mb', async ({ page }) => {
+		await reloadRow(page, 'pause-reload-letter-10mb', 10);
 	});
 });
 
