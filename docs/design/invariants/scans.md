@@ -278,7 +278,6 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.434 | Every block a caret or a whole-block focus sits on moves on Alt+ArrowUp/Down, from one default | L |
 | G4.436 | A sideways scroll is written in one place | L |
 | G4.438 | Every built-in kind binding the hard break has a row in the hard-break kinds table | L |
-| G4.442 | A break input after its key's keydown writes nothing, at a caret or over a range | N |
 | G4.443 | Every block surface takes `beforeinput` through the editable surface | L |
 
 ### The entries
@@ -815,7 +814,5 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.436 · One home for a sideways scroll.** A reveal of a position (a caret, a find match, a byte, a table cell) scrolls each box around it that scrolls sideways, then the page, through `windowing/scroll-owner.ts :: showSideways`. A reveal that wrote `scrollLeft` itself, or none, left a match in a long code line out of sight. Only a drag's autoscroll writes it elsewhere. `file-rules.test.ts`.
 
 **G4.438 · Every kind that takes Shift+Enter says what it writes.** Each built-in kind whose keymap binds `block.hardBreak` has a row in `blocks/text/hard-break-kinds.test.ts`: one-line text writes what Enter writes, and every other kind keeps its own break. A new kind with no row would take a backslash it can't hold, unseen. The test reads the registry.
-
-**G4.442 · A key's default break writes nothing.** A break input after its own key's keydown is that key's default, which the keymap already answered (ran it, or found it disabled), so it writes nothing at a caret or over a range (`editable-surface.ts :: isEnterDefault`). Chromium and WebKit send it after the key's handler returns, so a disabled Enter once removed a range. A soft keyboard's break has no keydown and still stands for its key. `keybinding-overrides.spec.ts`, every engine.
 
 **G4.443 · One entry point for a block's input.** Every block surface binds `editableSurface.onBeforeInput`, which asks G4.442's question before the block's own handlers and the range's, so no block hears a disabled key's default first. `lint/surface-beforeinput-home.test.ts`.

@@ -34,6 +34,7 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 | G1.290 | Outside bytes read back in place keep every block's id, at every depth       | N     |
 | G1.291 | A range into a fence keeps its opening whether a line closes the fence       | N     |
 | G1.292 | A lone quote marker pasted in a quote writes the typed marker's bytes        | N     |
+| G4.442 | A break after its own key's keydown writes nothing, at a caret or a range    | N     |
 
 ### The entries
 
@@ -179,3 +180,9 @@ its opening and its code joined the paragraph. A paragraph whose first line only
 perLineMarkersAlone`). Taken in by the quote around it, as a quote holding text is, it left no byte. A
 list's bare item marker still joins the caret's item, and a clipboard with a line ending reads as
 blocks. `paste-marker-alone.test.ts`, `clipboard/quote-marker-paste.spec.ts`.
+
+**G4.442 · A key's default break writes nothing.** A break input after its own key's keydown is that
+key's default, which the keymap already answered (ran it, or found it disabled), so it writes nothing at
+a caret or over a range (`editable-surface.ts :: isEnterDefault`). Chromium and WebKit send it after the
+key's handler returns. A prevented keydown sends no default, so a break after it, like a soft
+keyboard's with no keydown, stands for its key. `keybinding-overrides.spec.ts`, every engine.
