@@ -399,7 +399,7 @@ export function createStructuralCommit(
 		let spillLanding: FoldLanding | null = null;
 		let unwindFolds: (() => void) | null = null;
 		let topLevelBefore: CstNode[] | null = null;
-		// The document scope's list before the mutation, copied only while its starts are kept, and
+		// The document scope's list before the mutation, copied only while its runs are read, and
 		// the run of it the write changed.
 		let docBefore: CstNode[] | null = null;
 		let docRun: TopLevelChange | null = null;
@@ -452,7 +452,7 @@ export function createStructuralCommit(
 					prepared.push(prepareScopeView(s, topLevel, hasDoc));
 				}
 				if (hasDoc) prepared.unshift(prepareScopeView(scopes[0], topLevel, hasDoc));
-				if (hasDoc && deps.starts.isMeasured()) docBefore = [...prepared[0].view.children];
+				if (hasDoc && deps.starts.readsRuns()) docBefore = [...prepared[0].view.children];
 				const treeAtMutate = hasDoc && devChecksOn && !perfEnabled() ? [...topLevel] : null;
 				const changes = mutate(prepared.map((p) => p.view) as { [K in keyof S]: ContainerScope });
 				if (treeAtMutate) assertTopLevelUntouched(deps.doc.children, topLevel, treeAtMutate);

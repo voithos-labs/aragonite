@@ -64,6 +64,8 @@ export interface KeptStarts {
 	read(): Measured;
 	/** Whether a position has been asked for since the record last forgot. */
 	isMeasured(): boolean;
+	/** Whether a write's runs are read: the record is measured, or the list of nodes is kept. */
+	readsRuns(): boolean;
 	/** Whether the record holds, for top-level blocks `[from, to]`, the bytes the tree holds: asked
 	 *  before bytes read off the record leave it. When not, the record is forgotten and reported. */
 	vouch(from: number, to: number): boolean;
@@ -204,6 +206,7 @@ export function createKeptStarts(
 	return {
 		read: () => untrack(() => (inWrite() ? measured(doc()) : current())),
 		isMeasured: () => kept !== null,
+		readsRuns: () => kept !== null || tops !== null,
 		vouch: (from, to) =>
 			untrack(() => {
 				if (!kept || unannounced() || holdsBytes(kept, doc().children, from, to)) return true;
