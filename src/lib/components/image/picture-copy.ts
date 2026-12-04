@@ -9,7 +9,7 @@
  * which may wait, so it always encodes the picture full size.
  */
 
-import type { ImageFields } from '../../core/nodes';
+import type { ImageFields, InlineNode } from '../../core/nodes';
 import { cropSourceRect } from './image-crop';
 
 /** The image as the document writes it: never the URL a host resolved it to. */
@@ -17,6 +17,16 @@ export type PictureFields = Pick<
 	ImageFields,
 	'alt' | 'url' | 'title' | 'width' | 'height' | 'crop'
 >;
+
+/** The fields of an image node as the editor's parse reads them. */
+export const pictureFieldsOf = (image: InlineNode): PictureFields => ({
+	alt: image.alt ?? '',
+	url: image.url ?? '',
+	title: image.title,
+	width: image.width,
+	height: image.height,
+	crop: image.crop
+});
 
 /** Pixels the page may read, at their own size. */
 export interface PicturePixels {

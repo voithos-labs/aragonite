@@ -119,6 +119,21 @@ describe('the default context actions', () => {
 		]);
 	});
 
+	it('puts the copy rows of a picture where Copy stands', () => {
+		const node = block('![a](x)\n');
+		const copyRows = ['picture.copy', 'picture.copy-markdown'].map((id) => ({
+			id,
+			label: id,
+			run: () => {}
+		}));
+		expect(ids(blockActionsFor(node, 'image', [], [], copyRows))).toEqual([
+			'picture.copy',
+			'picture.copy-markdown',
+			'block.replace',
+			'block.remove'
+		]);
+	});
+
 	it('copies the block bytes, removes through the context, replaces from the clipboard', async () => {
 		const written = clipboard('pasted\n');
 		const node = block(FENCE);

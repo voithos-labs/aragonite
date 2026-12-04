@@ -187,6 +187,7 @@
 	import SearchBar from './SearchBar.svelte';
 	import SelectionToolbar from './menu/SelectionToolbar.svelte';
 	import type { MenuClipboard } from './menu/clipboard-actions';
+	import { blockRangeClipboard } from '../selection/range-clipboard';
 	import ImageOverlayHost from './image/ImageOverlayHost.svelte';
 	import SelectionGapFill from './overlays/SelectionGapFill.svelte';
 	import SelectionHandles from './overlays/SelectionHandles.svelte';
@@ -1120,7 +1121,8 @@
 	// Read at a row's press, when both halves exist.
 	const menuClipboard: MenuClipboard = {
 		take: () => rootClipboard.takeForMenu(),
-		pasteTarget: () => rootPaste.aim()
+		pasteTarget: () => rootPaste.aim(),
+		copyOf: (path, range) => blockRangeClipboard(bytes, path, range, reading)
 	};
 
 	setContext(EDITOR_SERVICES_KEY, {

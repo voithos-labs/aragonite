@@ -12,6 +12,8 @@ export interface ClipboardArm {
 	seed(data: ClipboardPayload): Promise<void>;
 	/** The clipboard's text of one type, or '' when the clipboard holds none. */
 	read(type?: ClipboardType): Promise<string>;
+	/** Every type the clipboard holds, an image's included. */
+	types(): Promise<string[]>;
 	paste(): Promise<void>;
 	waitForContains(expected: string, timeout: number): Promise<void>;
 }
@@ -152,6 +154,11 @@ function systemClipboard(page: Page): ClipboardArm {
 				return '';
 			}, type);
 		},
+		types(): Promise<string[]> {
+			return page.evaluate(async () =>
+				(await navigator.clipboard.read()).flatMap((item) => [...item.types])
+			);
+		},
 		async paste(): Promise<void> {
 			await page.keyboard.press('ControlOrMeta+v');
 		},
@@ -226,6 +233,11 @@ function storeClipboard(page: Page): ClipboardArm {
 			return page.evaluate(
 				(t) => (window as unknown as { __e2eClipboard?: Store }).__e2eClipboard?.[t] ?? '',
 				type
+			);
+		},
+		types(): Promise<string[]> {
+			return page.evaluate(() =>
+				Object.keys((window as unknown as { __e2eClipboard?: Store }).__e2eClipboard ?? {})
 			);
 		},
 		async paste(): Promise<void> {

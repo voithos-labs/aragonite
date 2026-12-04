@@ -16,13 +16,16 @@ export function isImageOnlyParagraph(node: NodeView, reading: InlineReading): bo
 
 /** How many images a paragraph of pictures holds; 0 for any block that is not one. */
 export function pictureImageCount(node: NodeView, reading: InlineReading): number {
+	return pictureImages(node, reading).length;
+}
+
+/** The images a paragraph of pictures holds, in order; none for any block that is not one. */
+export function pictureImages(node: NodeView, reading: InlineReading): InlineNode[] {
 	// Most paragraphs hold no image at all, and this runs for every block that renders.
-	if (node.kind !== 'paragraph' || !node.raw.includes('![')) return 0;
+	if (node.kind !== 'paragraph' || !node.raw.includes('![')) return [];
 	const nodes = resolvedInlineContent(node, reading);
-	if (!nodes.every(isPictureOrBlank)) return 0;
-	let images = 0;
-	for (const part of inlineDescendants(nodes)) if (part.kind === 'image') images++;
-	return images;
+	if (!nodes.every(isPictureOrBlank)) return [];
+	return [...inlineDescendants(nodes)].filter((part) => part.kind === 'image');
 }
 
 // A linked image is still a picture: the link is where a click on it goes.

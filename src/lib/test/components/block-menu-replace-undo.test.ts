@@ -74,7 +74,7 @@ function fenceMenu(source: string) {
 		selection: createSelectionState(),
 		finger: () => false,
 		insertBelow: async () => true,
-		clipboard: { take: () => null, pasteTarget: () => null },
+		clipboard: { take: () => null, pasteTarget: () => null, copyOf: () => null },
 		inserts: () => [],
 		activation: noPlugins,
 		reading: fixtureReading(),
