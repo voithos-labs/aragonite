@@ -189,10 +189,13 @@ function markedFor(
 	return lines.filter((l) => l.from < line.from).at(-1) ?? lines[0];
 }
 
-/** The lines a container opens with before its body: an alert's title line, a `:::` line, a
- *  details opener and its summary. */
-function openingLines(read: Read, container: LaidBlock, host: CheckHost): string {
-	const title = host.facts(container.type).titleRow;
+/** The lines a container opens with before its body: a table's header and delimiter, an alert's
+ *  title line, a `:::` line, a details opener and its summary. */
+function headLines(read: Read, container: LaidBlock, host: CheckHost): LaidLine[] {
+	const lines = linesOf(container)!;
+	const facts = host.facts(container.type);
+	if (facts.lines === 'rows') return lines.slice(0, lines.findIndex((l) => l.own) + 1);
+	const title = facts.titleRow;
 	const row =
 		title &&
 		read.blocks.find(
@@ -202,13 +205,30 @@ function openingLines(read: Read, container: LaidBlock, host: CheckHost): string
 				b.from >= container.from &&
 				b.to <= container.to
 		);
-	if (row) {
-		const line = linesOf(container)!.find((l) => l.from <= row.from && row.from < l.to);
-		return read.source.slice(container.from, line ? line.to : row.to);
+	if (row) return lines.filter((l) => l.from <= row.from);
+	const first = lines.findIndex((l) => !l.own);
+	return first < 0 ? lines : lines.slice(0, first);
+}
+
+/** What a copy from `from` inside `container` opens with: its head lines above `from`'s line, each
+ *  followed by `outer`, then its marker on `from`'s line (the spec's section 5.1). */
+function openingOf(read: Read, container: LaidBlock, from: number, outer: string, host: CheckHost) {
+	const head = headLines(read, container, host);
+	const lineStart = read.source.lastIndexOf('\n', from - 1) + 1;
+	const above = head.filter((line) => line.to <= lineStart);
+	const opening = above.map((line) => read.source.slice(line.from, line.to) + outer).join('');
+	const facts = host.facts(container.type);
+	const line = lineOf(container, from);
+	if (facts.lines === 'rows' || line.from >= from) return opening;
+	const onHead = head.slice(above.length).some((l) => l.from === line.from);
+	if (line.own || onHead || from < line.markerTo)
+		return opening + read.source.slice(line.from, from);
+	if (facts.lines === 'every-line') return opening + markerOn(read, line);
+	if (facts.lines === 'first-line') {
+		const first = firstBodyLine(container);
+		return opening + (first ? markerOn(read, first) : '');
 	}
-	const first = linesOf(container)!.findIndex((l) => !l.own);
-	const lines = first < 0 ? linesOf(container)! : linesOf(container)!.slice(0, first);
-	return lines.map((l) => read.source.slice(l.from, l.to)).join('');
+	return opening;
 }
 
 // ── Copy ─────────────────────────────────────────────────────────────────────
@@ -217,19 +237,14 @@ function openingLines(read: Read, container: LaidBlock, host: CheckHost): string
 export function expectedCopy(read: Read, from: number, to: number, host: CheckHost): string {
 	const shared = sharedContainer(read, from, to);
 	const depth = shared ? shared.path.length : 0;
+	// Where the markers of the containers below `shared` start on `from`'s line.
+	const lineStart = read.source.lastIndexOf('\n', from - 1) + 1;
+	const inside = shared ? Math.max(lineStart, lineOf(shared, lineStart).markerTo) : lineStart;
 	let opening = '';
 	for (const container of containersAt(read, from, 'start')) {
 		if (container.from >= from || container.path.length <= depth) continue;
-		const facts = host.facts(container.type);
-		if (facts.lines === 'fenced') opening += openingLines(read, container, host);
-		else if (facts.lines === 'every-line') {
-			opening += openingLines(read, container, host);
-			const line = lineOf(container, from);
-			if (!line.own) opening += markerOn(read, line);
-		} else if (facts.lines === 'first-line') {
-			const first = firstBodyLine(container);
-			if (first) opening += markerOn(read, first);
-		} else if (facts.lines === 'rows') opening += tableHeadAbove(read, container, shared, from);
+		const outer = read.source.slice(inside, Math.min(lineOf(container, from).from, from));
+		opening += openingOf(read, container, from, outer, host);
 	}
 	// A fenced block the range enters and ends inside before its closing line is closed around just
 	// what it covers, so a copy never opens a fence that swallows what follows it where it's pasted.
@@ -258,20 +273,6 @@ export function expectedCopy(read: Read, from: number, to: number, host: CheckHo
 		closing += endingOf(read.source) + closer;
 	}
 	return opening + withoutSharedMarkers(read, shared, from, to) + closing;
-}
-
-/** A table's header and delimiter lines when `from` sits in a row below them, each line followed by
- *  what `from`'s line holds before it inside `shared`: a copy of its rows still reads as a table. */
-function tableHeadAbove(read: Read, table: LaidBlock, shared: LaidBlock | null, from: number) {
-	const delimiter = linesOf(table)!.findIndex((line) => line.own);
-	if (delimiter < 0 || from < linesOf(table)![delimiter].to) return '';
-	const lineStart = read.source.lastIndexOf('\n', from - 1) + 1;
-	const inside = shared ? Math.max(lineStart, lineOf(shared, lineStart).markerTo) : lineStart;
-	const markers = read.source.slice(inside, from);
-	return linesOf(table)!
-		.slice(0, delimiter + 1)
-		.map((line) => read.source.slice(line.from, line.to) + markers)
-		.join('');
 }
 
 /** Law 3's third declared exception: a range starting in a table's rows or a container's title row

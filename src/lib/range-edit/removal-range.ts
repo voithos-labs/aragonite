@@ -18,14 +18,18 @@ import {
 	rowSpan,
 	titleAt,
 	titleOwner,
-	type Doc
+	type RangeDoc
 } from './document';
 import { byteAt } from './leaf-splice';
 import { lineStart } from './lines';
 
 /** The range narrowed to what a removal takes: hidden or one-line fences and the last line ending
  *  stay, a title row loses only its text, an emptied container keeps its markers. */
-export function removalRange(doc: Doc, start: number, end: number): { from: number; to: number } {
+export function removalRange(
+	doc: RangeDoc,
+	start: number,
+	end: number
+): { from: number; to: number } {
 	// A range from the block's first byte holds it whole, so its fences go with it.
 	const leaf = heldAt(doc, start, end) ? undefined : leafAt(doc, start)?.leaf;
 	const body = leaf && literalBody(doc, leaf);
@@ -62,7 +66,7 @@ export function removalRange(doc: Doc, start: number, end: number): { from: numb
 
 /** A start in the opening of a container the range runs into but doesn't hold whole (a `<details>`
  *  tag, the markers before it) moves to its title row's text, so the container keeps its opening. */
-function pastOpening(doc: Doc, from: number, to: number): number {
+function pastOpening(doc: RangeDoc, from: number, to: number): number {
 	if (leafAt(doc, from) || titleAt(doc, from) || heldAt(doc, from, to)) return from;
 	const row = findWithin(
 		doc,
@@ -77,12 +81,12 @@ function pastOpening(doc: Doc, from: number, to: number): number {
 }
 
 /** The first block, outermost first, that the range starting at its first byte holds whole. */
-export const heldAt = (doc: Doc, from: number, to: number): LaidBlock | undefined =>
+export const heldAt = (doc: RangeDoc, from: number, to: number): LaidBlock | undefined =>
 	findWithin(doc, from, from, (b) => heldWhole(doc, b, from, to));
 
 /** A block the range covers from its first byte through its text or its last line goes whole. A
  *  paragraph only empties, unless the range names whole blocks; a title row only ever empties. */
-export function heldWhole(doc: Doc, block: LaidBlock, from: number, to: number): boolean {
+export function heldWhole(doc: RangeDoc, block: LaidBlock, from: number, to: number): boolean {
 	if (block.from !== from || titleOwner(doc, block)) return false;
 	if (factsOf(doc, block).joins === 'text' && !doc.wholeBlocks) return false;
 	return to >= (block.text?.to ?? contentEnd(doc, block));
@@ -90,7 +94,7 @@ export function heldWhole(doc: Doc, block: LaidBlock, from: number, to: number):
 
 /** Whether some block's text lies partly inside `[from, to)`, a live code block's body alone since
  *  its fence lines are hidden. */
-export function holdsText(doc: Doc, from: number, to: number): boolean {
+export function holdsText(doc: RangeDoc, from: number, to: number): boolean {
 	const shown = (b: LaidBlock) => (doc.mode === 'live' && fenceBody(doc, b)) || b.text;
 	return (
 		findWithin(doc, from, to, (b) => {
@@ -102,13 +106,13 @@ export function holdsText(doc: Doc, from: number, to: number): boolean {
 
 /** The body of a fenced block a caret can enter, between its fence lines; null for any other block.
  *  A block drawn as a picture of its source is held whole, never entered. */
-export function fenceBody(doc: Doc, leaf: LaidBlock): LiteralBody | null {
+export function fenceBody(doc: RangeDoc, leaf: LaidBlock): LiteralBody | null {
 	return factsOf(doc, leaf).textPosition === 'always' ? literalBody(doc, leaf) : null;
 }
 
 /** The bytes between a literal block's fences, a picture of its source's too, and whether its
  *  closer shares the body's line; null for none. */
-export function literalBody(doc: Doc, leaf: LaidBlock): LiteralBody | null {
+export function literalBody(doc: RangeDoc, leaf: LaidBlock): LiteralBody | null {
 	// A `:::` title row's line reads as an opening fence too, but it has no body to stay inside.
 	if (!holdsLiteralBody(doc.host.facts, leaf.type, parentOf(doc, leaf)?.type)) return null;
 	const fence = doc.host.fence(nodeAt(doc, leaf.path));
@@ -128,13 +132,13 @@ interface LiteralBody {
 
 /** The last place a caret takes in the block ending at `at`: a fenced block's body end, a container's
  *  or a table's last text; null for text that ends there, or a block with no text place (a rule). */
-export function lastPlaceAt(doc: Doc, at: number): number | null {
+export function lastPlaceAt(doc: RangeDoc, at: number): number | null {
 	const block = [...doc.layout.within(at, at)].filter((b) => contentEnd(doc, b) === at).at(-1);
 	if (!block || (block.text && !literalBody(doc, block))) return null;
 	return lastPlaceIn(doc, block);
 }
 
-function lastPlaceIn(doc: Doc, block: LaidBlock): number | null {
+function lastPlaceIn(doc: RangeDoc, block: LaidBlock): number | null {
 	if (factsOf(doc, block).textPosition === 'never') return null;
 	if (block.text) return literalBody(doc, block)?.to ?? block.text.to;
 	const count = nodeAt(doc, block.path).children?.length ?? 0;
@@ -144,7 +148,7 @@ function lastPlaceIn(doc: Doc, block: LaidBlock): number | null {
 
 /** Whether the range sits in one block's text, between its fence lines where it has them: a paste
  *  over it is that block's one write. A block held whole gives way to the text instead. */
-export function inOneText(doc: Doc, from: number, to: number): boolean {
+export function inOneText(doc: RangeDoc, from: number, to: number): boolean {
 	const held = leafHolding(doc, from, to);
 	if (!held || heldAlone(doc, from, to)) return false;
 	const { leaf } = held;
@@ -154,7 +158,7 @@ export function inOneText(doc: Doc, from: number, to: number): boolean {
 
 /** The block the range is exactly, one other than a paragraph, from its first byte to the end of
  *  its last line. A cell's whole text is text of its table, never a block held alone. */
-export function heldAlone(doc: Doc, from: number, to: number): LaidBlock | undefined {
+export function heldAlone(doc: RangeDoc, from: number, to: number): LaidBlock | undefined {
 	const alone = (b: LaidBlock) =>
 		b.from === from &&
 		contentEnd(doc, b) === to &&

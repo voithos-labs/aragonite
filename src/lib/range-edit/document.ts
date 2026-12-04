@@ -11,7 +11,7 @@ import { blockNodeAt } from '../tree-operations/node-primitives';
 import type { Mode, RangeHost } from './host';
 import type { LaidBlock, LaidLine, Layout } from './layout';
 
-export interface Doc {
+export interface RangeDoc {
 	source: string;
 	tree: DocumentView;
 	layout: Layout;
@@ -33,7 +33,7 @@ export type Held = { holds: 'text' } | { holds: 'block' | 'boundary'; parent: re
  *  pasted last line ending opened, which a typed letter there never joins to the block below. */
 export type Place = { at: number; line?: true } & Held;
 
-export function readDoc(source: string, host: RangeHost, mode: Mode): Doc {
+export function readDoc(source: string, host: RangeHost, mode: Mode): RangeDoc {
 	const tree = host.read(source);
 	return {
 		source,
@@ -46,16 +46,16 @@ export function readDoc(source: string, host: RangeHost, mode: Mode): Doc {
 }
 
 /** `source` read as `doc` reads its own bytes: by its host, in its mode, with its line ending. */
-export const readLike = (doc: Doc, source: string): Doc => ({
+export const readLike = (doc: RangeDoc, source: string): RangeDoc => ({
 	...readDoc(source, doc.host, doc.mode),
 	ending: doc.ending
 });
 
-export const factsOf = (doc: Doc, block: LaidBlock): BlockFacts => doc.host.facts(block.type);
+export const factsOf = (doc: RangeDoc, block: LaidBlock): BlockFacts => doc.host.facts(block.type);
 
 /** The first block reaching `[from, to]` that `matches`, parents before children. */
 export function findWithin(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	matches: (block: LaidBlock) => boolean
@@ -64,7 +64,8 @@ export function findWithin(
 	return undefined;
 }
 
-export const nodeAt = (doc: Doc, path: readonly number[]): NodeView => blockNodeAt(doc.tree, path)!;
+export const nodeAt = (doc: RangeDoc, path: readonly number[]): NodeView =>
+	blockNodeAt(doc.tree, path)!;
 
 /** Whether text written at `offset` of `node` reads as its text: a prose block, inside its content. */
 export function readsAsText(node: NodeView, offset: number): boolean {
@@ -72,15 +73,15 @@ export function readsAsText(node: NodeView, offset: number): boolean {
 	return isProseKind(node.kind) && offset >= content.start && offset <= content.end;
 }
 
-export const parentOf = (doc: Doc, block: LaidBlock): LaidBlock | undefined =>
+export const parentOf = (doc: RangeDoc, block: LaidBlock): LaidBlock | undefined =>
 	doc.layout.block(block.path.slice(0, -1));
 
 /** Where a block's last line ends, before its line ending. */
-export const contentEnd = (doc: Doc, block: LaidBlock) =>
+export const contentEnd = (doc: RangeDoc, block: LaidBlock) =>
 	block.to - ownTrailingLineEnding(doc.source.slice(block.from, block.to)).length;
 
 /** The text block whose text holds `byte`, with the offset into its bytes. */
-export function leafAt(doc: Doc, byte: number): { leaf: LaidBlock; offset: number } | null {
+export function leafAt(doc: RangeDoc, byte: number): { leaf: LaidBlock; offset: number } | null {
 	const point = doc.layout.pointAt(byte);
 	const leaf = point && doc.layout.block(point.path);
 	if (!leaf?.text || byte < leaf.text.from || byte > leaf.text.to) return null;
@@ -92,7 +93,7 @@ export function leafAt(doc: Doc, byte: number): { leaf: LaidBlock; offset: numbe
 }
 
 /** The text block whose text holds both `from` and `to`, with their offsets into its bytes. */
-export function leafHolding(doc: Doc, from: number, to: number) {
+export function leafHolding(doc: RangeDoc, from: number, to: number) {
 	const head = leafAt(doc, from);
 	const tail = from === to ? head : leafAt(doc, to);
 	return head && head.leaf === tail?.leaf
@@ -101,20 +102,20 @@ export function leafHolding(doc: Doc, from: number, to: number) {
 }
 
 /** Whether `leaf` is a table cell, which holds one line. */
-export function isCell(doc: Doc, leaf: LaidBlock): boolean {
+export function isCell(doc: RangeDoc, leaf: LaidBlock): boolean {
 	const row = parentOf(doc, leaf);
 	return !!row && factsOf(doc, row).lines === 'cells';
 }
 
 /** The block a byte's text position names, in its text or past it. */
-export function pointedBlock(doc: Doc, byte: number): LaidBlock | undefined {
+export function pointedBlock(doc: RangeDoc, byte: number): LaidBlock | undefined {
 	const point = doc.layout.pointAt(byte);
 	return point ? doc.layout.block(point.path) : undefined;
 }
 
 /** The containers whose bytes hold `byte`, outermost first; at a container's last byte only the
  *  `end` side counts it. */
-export function containersAt(doc: Doc, byte: number, side: 'start' | 'end'): LaidBlock[] {
+export function containersAt(doc: RangeDoc, byte: number, side: 'start' | 'end'): LaidBlock[] {
 	return [...doc.layout.within(byte, byte)].filter(
 		(b) =>
 			b.container &&
@@ -124,7 +125,7 @@ export function containersAt(doc: Doc, byte: number, side: 'start' | 'end'): Lai
 
 /** The containers a caret at `at` sits in; a container's last byte counts where no line ending
  *  closes it (the document's last line). */
-export function containersHolding(doc: Doc, at: number): LaidBlock[] {
+export function containersHolding(doc: RangeDoc, at: number): LaidBlock[] {
 	return [...doc.layout.within(at, at)].filter(
 		(b) =>
 			b.container &&
@@ -135,7 +136,7 @@ export function containersHolding(doc: Doc, at: number): LaidBlock[] {
 
 /** The nearest container around the place `at`: it starts before it, and its marker on the
  *  place's line has ended by it. */
-export const holderAt = (doc: Doc, at: number) =>
+export const holderAt = (doc: RangeDoc, at: number) =>
 	containersHolding(doc, at).findLast((c) => c.from < at && lineOf(c, at).markerTo <= at);
 
 /** The container's line holding `byte`, or its last. */
@@ -160,14 +161,14 @@ export const multiline = (container: LaidBlock) =>
 
 /** Whether the block is a fenced container ending on its closing line (`:::`, `</details>`), a
  *  line that holds no text. */
-export const closedByOwnLine = (doc: Doc, block: LaidBlock) =>
+export const closedByOwnLine = (doc: RangeDoc, block: LaidBlock) =>
 	factsOf(doc, block).lines === 'fenced' &&
 	!!block.lineAt &&
 	multiline(block) &&
 	lastLine(block).own;
 
 /** The block that is a container's title row, when it has one. */
-export function titleRowOf(doc: Doc, container: LaidBlock): LaidBlock | undefined {
+export function titleRowOf(doc: RangeDoc, container: LaidBlock): LaidBlock | undefined {
 	const type = factsOf(doc, container).titleRow?.type;
 	if (type === undefined) return undefined;
 	const count = nodeAt(doc, container.path).children?.length ?? 0;
@@ -179,7 +180,7 @@ export function titleRowOf(doc: Doc, container: LaidBlock): LaidBlock | undefine
 }
 
 /** The title row whose line holds `byte`, when one does. */
-export function titleAt(doc: Doc, byte: number): LaidBlock | undefined {
+export function titleAt(doc: RangeDoc, byte: number): LaidBlock | undefined {
 	for (const owner of doc.layout.within(byte, byte)) {
 		const row = owner.container && titleRowOf(doc, owner);
 		if (!row) continue;
@@ -191,7 +192,7 @@ export function titleAt(doc: Doc, byte: number): LaidBlock | undefined {
 
 /** The bytes a range inside the one title row `row` takes: to the row's text end, from where the
  *  row's own write reads the range (a live range over its whole text leaves the name). */
-export function rowSpan(doc: Doc, row: LaidBlock, from: number, to: number) {
+export function rowSpan(doc: RangeDoc, row: LaidBlock, from: number, to: number) {
 	const end = Math.min(to, row.text!.to);
 	const at = doc.layout.pointAt(from);
 	if (!at || at.path.length !== row.path.length || at.path.some((i, d) => i !== row.path[d]))
@@ -202,13 +203,13 @@ export function rowSpan(doc: Doc, row: LaidBlock, from: number, to: number) {
 }
 
 /** The container whose title row is `leaf`, when it is one. */
-export function titleOwner(doc: Doc, leaf: LaidBlock): LaidBlock | undefined {
+export function titleOwner(doc: RangeDoc, leaf: LaidBlock): LaidBlock | undefined {
 	const parent = parentOf(doc, leaf);
 	return parent && factsOf(doc, parent).titleRow?.type === leaf.type ? parent : undefined;
 }
 
 /** Whether text written at byte `at` of `owner`'s title row would run on from its `:::name`. */
-export const joinsName = (doc: Doc, owner: LaidBlock, row: LaidBlock, at: number): boolean =>
+export const joinsName = (doc: RangeDoc, owner: LaidBlock, row: LaidBlock, at: number): boolean =>
 	factsOf(doc, owner).titleRow!.nameNeverEntered &&
 	at === row.text!.from &&
 	/\S/.test(doc.source[at - 1] ?? ' ');

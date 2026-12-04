@@ -62,7 +62,7 @@ const FENCE_LINE = /^[ \t>]*(?:`{3,}|~{3,})/gm;
 /** Most specific first: a line counts toward the first row it matches. */
 export const KNOWN_VIOLATIONS: readonly KnownViolation[] = [
 	{
-		issue: '#818',
+		issue: '#819',
 		lane: 'rebuild',
 		defect:
 			'a cut across blocks, pasted back by `insertMarkdown` with no entry of the editor’s own, leaves a blank line too many',

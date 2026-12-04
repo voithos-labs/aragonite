@@ -26,7 +26,7 @@ import {
 	parentOf,
 	readDoc,
 	titleOwner,
-	type Doc
+	type RangeDoc
 } from './document';
 import {
 	numberedAfterSplit,
@@ -40,20 +40,20 @@ import { lineEnd, lineHead, lineRest, lineStart } from './lines';
 
 /** The list item whose own block holds `[from, to)` in its text, with that block and its list;
  *  null elsewhere, and in literal text, where Enter adds a line. */
-export function itemHolding(doc: Doc, from: number, to: number) {
+export function itemHolding(doc: RangeDoc, from: number, to: number) {
 	const held = leafHolding(doc, from, to);
 	return held && factsOf(doc, held.leaf).body !== 'literal' ? itemAround(doc, held) : null;
 }
 
 /** The list item whose own block is `held`'s, with its list; null outside a list. */
-export function itemAround(doc: Doc, held: NonNullable<ReturnType<typeof leafHolding>>) {
+export function itemAround(doc: RangeDoc, held: NonNullable<ReturnType<typeof leafHolding>>) {
 	const item = parentOf(doc, held.leaf);
 	const list = item && parentOf(doc, item);
 	return list && factsOf(doc, list).lines === 'items' ? { held, item, list } : null;
 }
 
 /** Whether `leaf` is literal text whose lines take a pasted line, where Enter adds a line. */
-export function literalLines(doc: Doc, leaf: LaidBlock): boolean {
+export function literalLines(doc: RangeDoc, leaf: LaidBlock): boolean {
 	const facts = factsOf(doc, leaf);
 	return facts.body === 'literal' && facts.holdsLines;
 }
@@ -68,7 +68,7 @@ export interface HostItem {
 /** Enter at `caret`, where a paste ended, in a list holding an item the document had (its first byte
  *  `own`) or nested in `host`, the item pasted in; under a pasted list alone, `host`'s next item. */
 export function enteredAt(
-	doc: Doc,
+	doc: RangeDoc,
 	caret: number,
 	host: HostItem | undefined,
 	own: (byte: number) => boolean
@@ -115,7 +115,7 @@ export function enteredAt(
 
 /** `host`, the item pasted in, where the text at `caret` sits in a block the paste nested in it (a
  *  quote): the ending is the host's Enter there, not the nested block's. */
-function hostHolding(doc: Doc, caret: number, host: HostItem) {
+function hostHolding(doc: RangeDoc, caret: number, host: HostItem) {
 	const held = leafHolding(doc, caret, caret);
 	const item = held && containersHolding(doc, caret).find((c) => c.path.length === host.depth);
 	const list = item && parentOf(doc, item);
@@ -128,14 +128,14 @@ function hostHolding(doc: Doc, caret: number, host: HostItem) {
 }
 
 /** The block a paste broke the host's list around, its content ending at `caret`. */
-const brokeOut = (doc: Doc, caret: number, host: HostItem) =>
+const brokeOut = (doc: RangeDoc, caret: number, host: HostItem) =>
 	[...doc.layout.within(caret, caret)].find(
 		(b) => b.path.length === host.depth - 1 && contentEnd(doc, b) === caret
 	);
 
 /** `edit` with a caret left on its line's markers at that line's text start, where Enter leaves it:
  *  a space or tab the rest starts with becomes the new marker's padding. */
-function atTextStart(doc: Doc, edit: Edit): Edit {
+function atTextStart(doc: RangeDoc, edit: Edit): Edit {
 	const { source, caret } = edit;
 	const read = readDoc(source, doc.host, doc.mode);
 	const leaf = [...read.layout.within(caret, lineEnd(source, caret))].find(
@@ -155,7 +155,7 @@ function numberedAs(marker: string, other: string | undefined): string {
 
 /** `host`'s next item under `block`, pasted blocks that broke out of the host's list: it heads the
  *  host's items below, numbered on, apart from `block` where a reload would read its marker into it. */
-function openedUnder(doc: Doc, block: LaidBlock, host: HostItem): Edit {
+function openedUnder(doc: RangeDoc, block: LaidBlock, host: HostItem): Edit {
 	const { source } = doc;
 	const end = contentEnd(doc, block);
 	const outer = continuation(doc, end, (c) => c !== block);
@@ -183,14 +183,14 @@ function openedUnder(doc: Doc, block: LaidBlock, host: HostItem): Edit {
 
 /** `clip` with its trailing blank line, a separation, taken into the blank line under the line
  *  holding `at`, where one stands there or the document ends. */
-export function intoBlankUnder(doc: Doc, at: number, clip: string): string {
+export function intoBlankUnder(doc: RangeDoc, at: number, clip: string): string {
 	const under = Math.min(lineEnd(doc.source, at) + 1, doc.source.length);
 	const blank = isBlankText(lineRest(doc.source, doc.host.pastMarkers(doc.source, under)));
 	return blank ? clip.replace(/\n[ \t]*\n$/, '\n') : clip;
 }
 
 /** The list item whose content ends at `caret`. */
-function endedItem(doc: Doc, caret: number): LaidBlock | undefined {
+function endedItem(doc: RangeDoc, caret: number): LaidBlock | undefined {
 	const inList = (c: LaidBlock) => {
 		const list = parentOf(doc, c);
 		return !!list && factsOf(doc, list).lines === 'items';
@@ -202,7 +202,7 @@ function endedItem(doc: Doc, caret: number): LaidBlock | undefined {
 /** A pasted list of another kind than `list`, the caret's: the pasted blocks land between the
  *  list's halves, and what the caret's item holds after the cut is the second half's first item. */
 export function splitOut(
-	doc: Doc,
+	doc: RangeDoc,
 	list: LaidBlock,
 	leaf: LaidBlock,
 	at: number,
@@ -279,7 +279,7 @@ export function splitOut(
 }
 
 /** Whether a block no deeper than `depth` starts on the line of `out` that starts at `line`. */
-function startsBlock(doc: Doc, out: string, line: number, depth: number): boolean {
+function startsBlock(doc: RangeDoc, out: string, line: number, depth: number): boolean {
 	const end = lineEnd(out, line);
 	if (isBlankText(out.slice(line, end))) return true;
 	const read = readDoc(out, doc.host, doc.mode);
@@ -303,7 +303,13 @@ interface Touching {
 
 /** `out` with a blank line behind `marks` opened at `line`, where the lower block's line starts,
  *  when `pair` would read as one block without it; with no pair, wherever none stands there. */
-function parted(doc: Doc, out: string, line: number, marks: string, pair: Touching | null): string {
+function parted(
+	doc: RangeDoc,
+	out: string,
+	line: number,
+	marks: string,
+	pair: Touching | null
+): string {
 	const above = out.lastIndexOf('\n', line - 2) + 1;
 	const ended = (raw: string) => ({ raw: raw.replace(/\n?$/, '\n') });
 	// A bare upper block's line is no blank line over the lower one: with text typed in it, it takes
@@ -333,7 +339,7 @@ function parted(doc: Doc, out: string, line: number, marks: string, pair: Touchi
 /** `edit` left `last`, a pasted block that takes no text, over the second half of `cut`, or over
  *  the block flush under `leaf`: a blank line between the two where they would read as one. */
 export function restApart(
-	doc: Doc,
+	doc: RangeDoc,
 	edit: Edit,
 	leaf: LaidBlock,
 	to: number,
@@ -361,7 +367,7 @@ export function restApart(
 /** `edit` left `cut`'s second half on the line a last line ending opened under `last`, a pasted
  *  block that takes text: a blank line parts the two where `last` would read the half in. */
 export function restUnder(
-	doc: Doc,
+	doc: RangeDoc,
 	edit: Edit,
 	leaf: LaidBlock,
 	to: number,
@@ -383,7 +389,7 @@ const holding = (parent: readonly number[]) => (c: LaidBlock) =>
 	c.path.length <= parent.length && c.path.every((p, i) => p === parent[i]);
 
 /** Where the children of `holder` end: at its closing line, its own end, or the document's. */
-function bodyEnd(doc: Doc, holder: LaidBlock | undefined): number {
+function bodyEnd(doc: RangeDoc, holder: LaidBlock | undefined): number {
 	if (!holder) return doc.source.length;
 	const fenced = closedByOwnLine(doc, holder);
 	return fenced ? lastLine(holder).from : holder.to;
@@ -407,7 +413,7 @@ interface SetIn extends Edit {
 
 /** `clip` on lines of its own at `at`, a place between the children of `holder`: what follows the
  *  place on its line starts the line under, and a first line its line's markers don't reach takes them. */
-function setIn(doc: Doc, at: number, holder: LaidBlock | undefined, clip: string): SetIn {
+function setIn(doc: RangeDoc, at: number, holder: LaidBlock | undefined, clip: string): SetIn {
 	const { source } = doc;
 	const eol = doc.ending;
 	const end = bodyEnd(doc, holder);
@@ -439,7 +445,7 @@ function setIn(doc: Doc, at: number, holder: LaidBlock | undefined, clip: string
 /** The clipboard as blocks of its own at `at`, between the children of the block at `parent`: with
  *  `always` a blank line apart from the block either side, else only where two would read as one. */
 export function pasteApart(
-	doc: Doc,
+	doc: RangeDoc,
 	at: number,
 	read: () => string,
 	parent: readonly number[],
@@ -456,7 +462,7 @@ export function pasteApart(
 
 /** `clip` on the empty line at `at` that no block holds: its first and last blocks stay apart from
  *  the block either side where the two would read as one, save a list of its own type, which it joins. */
-export function onEmptyLine(doc: Doc, at: number, clip: string): Edit {
+export function onEmptyLine(doc: RangeDoc, at: number, clip: string): Edit {
 	const holder = holderAt(doc, at);
 	return setApart(doc, setIn(doc, at, holder, clip), holder, clip, true, false);
 }
@@ -464,7 +470,7 @@ export function onEmptyLine(doc: Doc, at: number, clip: string): Edit {
 /** Whether the pasted list `block` joins the list `beside` it as items once nothing parts the two:
  *  both ordered or both bullets, whatever glyph each writes (`glyphsTaken` spells them one). */
 export function joinsList(
-	doc: Doc,
+	doc: RangeDoc,
 	beside: LaidBlock | undefined,
 	block: NodeView | undefined
 ): boolean {
@@ -478,7 +484,7 @@ const isOrdered = (list: NodeView) => !!metadataIfKind(list, 'list')?.ordered;
 /** `edit` with a blank line under the last block of `clip` and, with `above`, over its first: with
  *  `always` wherever none stands, else where the two blocks there would read as one. */
 function setApart(
-	doc: Doc,
+	doc: RangeDoc,
 	edit: SetIn,
 	holder: LaidBlock | undefined,
 	clip: string,
@@ -561,7 +567,7 @@ function flushAt(tree: DocumentView, path: readonly number[], index: number): Do
 }
 
 /** Whether `byte` sits on the line that closes a container. */
-function closes(doc: Doc, byte: number): boolean {
+function closes(doc: RangeDoc, byte: number): boolean {
 	const closing = (c: LaidBlock) => {
 		if (!c.lineAt || !multiline(c)) return false;
 		const last = lastLine(c);
@@ -573,7 +579,7 @@ function closes(doc: Doc, byte: number): boolean {
 /** The pasted blocks between the halves of `cut`, the caret's block cut at `[at, to)`; `lastJoins`:
  *  the last of them, `last`, takes the text after the cut. */
 export function splitAt(
-	doc: Doc,
+	doc: RangeDoc,
 	leaf: LaidBlock,
 	at: number,
 	to: number,

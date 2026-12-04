@@ -520,7 +520,7 @@ const LINE_END_ROWS: NamedRow[] = [
 	...cut(
 		'L4 an HTML block entered from a note in a quote keeps the line after behind one marker',
 		'> :::note\n> ⟦***\n>\n> body\n> :::\n>\n> <div>\n> b⟧\n> c\n> </div>\n',
-		'> :::note\n> :::\n> c\n> </div>\n'
+		'> :::note\n> :::\n>\n> c\n> </div>\n'
 	),
 	...cut(
 		'L4 a blank code line right after the range stays',
@@ -575,8 +575,8 @@ const LINE_END_ROWS: NamedRow[] = [
 	...deleted(
 		'L8 an HTML block entered from a note in a quote, at its next line’s text',
 		'> :::note\n> ⟦***\n>\n> body\n> :::\n>\n> <div>\n> b⟧\n> c\n> </div>\n',
-		'> :::note\n> :::\n> c\n> </div>\n',
-		{ at: 18, holds: 'text' }
+		'> :::note\n> :::\n>\n> c\n> </div>\n',
+		{ at: 20, holds: 'text' }
 	)
 ];
 

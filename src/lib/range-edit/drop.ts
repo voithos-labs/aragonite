@@ -6,7 +6,7 @@
  */
 
 import { sharedPrefixLength, sharedSuffixLength } from '../core/written-span';
-import { holderAt, type Doc, type Held } from './document';
+import { holderAt, type RangeDoc, type Held } from './document';
 import type { LaidBlock } from './layout';
 import type { Edit } from './leaf-splice';
 import { restored } from './own-entry';
@@ -25,12 +25,12 @@ export interface DropCut {
 
 /** The drop of `[from, to)` of `doc` at `gesture.drop`; `read` reads bytes the cut left. */
 export function dropEdit(
-	doc: Doc,
+	doc: RangeDoc,
 	from: number,
 	to: number,
 	gesture: DropGesture,
 	cut: DropCut,
-	read: (edit: Edit) => Doc
+	read: (edit: Edit) => RangeDoc
 ): Edit {
 	const { drop, copy, ...held } = gesture;
 	const pasted = (at: Held): Pasted => ({
@@ -49,8 +49,8 @@ export function dropEdit(
 
 /** Where the drop point of `doc` stands in `after`, the bytes the cut left. */
 function droppedAt(
-	doc: Doc,
-	after: Doc,
+	doc: RangeDoc,
+	after: RangeDoc,
 	{ from, to }: { from: number; to: number },
 	caret: number,
 	{ drop, holds }: DropGesture
@@ -76,14 +76,14 @@ function droppedAt(
 /** The drop point inside the bytes the cut rewrote: the same text block, counted from the unchanged
  *  bytes on the drop point's side of the range, at the same distance from that side of its text. */
 function rewrittenAt(
-	doc: Doc,
-	after: Doc,
+	doc: RangeDoc,
+	after: RangeDoc,
 	drop: number,
 	holds: Held['holds'],
 	ahead: boolean,
 	{ head, end, nowEnd }: { head: number; end: number; nowEnd: number }
 ): number | null {
-	const texts = (d: Doc, start: number, stop: number) =>
+	const texts = (d: RangeDoc, start: number, stop: number) =>
 		[...d.layout.within(start, stop)].filter(
 			(b) => b.text && b.text.to >= start && b.text.from <= stop
 		);
@@ -98,7 +98,7 @@ function rewrittenAt(
 	let at = ahead ? index : is.length - (was.length - index);
 	if (!block || !is[at]) return null;
 	if (holds !== 'text') return block.from === drop ? is[at].from : is[at].to;
-	const offset = (d: Doc, byte: number) => d.layout.pointAt(byte)?.offset ?? null;
+	const offset = (d: RangeDoc, byte: number) => d.layout.pointAt(byte)?.offset ?? null;
 	const point = offset(doc, drop);
 	const edge = offset(doc, ahead ? block.text!.from : block.text!.to);
 	if (point === null || edge === null) return null;

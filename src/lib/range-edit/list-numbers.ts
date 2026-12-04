@@ -8,13 +8,13 @@ import { metadataIfKind } from '../core/nodes';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import { numberingOfList, type ListPlace } from '../tree-operations/list/ordered-markers';
 import { nextRun } from '../tree-operations/list/list-runs';
-import { nodeAt, readDoc, type Doc } from './document';
+import { nodeAt, readDoc, type RangeDoc } from './document';
 import type { LaidBlock } from './layout';
 import type { Edit } from './leaf-splice';
 
 /** `out`, the removal of `[from, to)` from `doc`, each ordered list it shortened numbered on. Every
  *  byte `out` changed sits before `to`'s, so the bytes after it are the source's, shifted. */
-export function numberedOn(doc: Doc, from: number, to: number, out: string): string {
+export function numberedOn(doc: RangeDoc, from: number, to: number, out: string): string {
 	const { source, layout } = doc;
 	const edits: Renumbering[] = [];
 	for (const list of layout.within(from, to)) {
@@ -43,7 +43,7 @@ export function numberedOn(doc: Doc, from: number, to: number, out: string): str
 /** `out`, where a paste split ordered `list` after byte `to` of item `index`, the items after it
  *  numbered on: first the copy of that item's marker at `copyAt` in `out`, when the split made one. */
 export function numberedAfterSplit(
-	doc: Doc,
+	doc: RangeDoc,
 	list: LaidBlock,
 	index: number,
 	to: number,
@@ -72,7 +72,12 @@ export function numberedAfterSplit(
 
 /** `edit`, a paste whose items the ordered list at `list` took in after its item `index`, with the
  *  items from there on numbered on from that item's number. */
-export function numberedAfterTaking(doc: Doc, list: LaidBlock, index: number, edit: Edit): Edit {
+export function numberedAfterTaking(
+	doc: RangeDoc,
+	list: LaidBlock,
+	index: number,
+	edit: Edit
+): Edit {
 	const after = (items: LaidBlock[], source: string, step: number) =>
 		(markerOf(source, items[index])?.number ?? 1) + step;
 	return numberedFrom(doc, list, edit, index + 1, after);
@@ -80,7 +85,7 @@ export function numberedAfterTaking(doc: Doc, list: LaidBlock, index: number, ed
 
 /** `edit`, which opened an item at the head of the ordered list at `list`, with every item
  *  numbered on from the number the list started at. */
-export function numberedFromHead(doc: Doc, list: LaidBlock, edit: Edit): Edit {
+export function numberedFromHead(doc: RangeDoc, list: LaidBlock, edit: Edit): Edit {
 	const head = doc.layout.block([...list.path, 0]);
 	const start = (head && markerOf(doc.source, head)?.number) ?? 1;
 	return numberedFrom(doc, list, edit, 0, () => start);
@@ -89,7 +94,7 @@ export function numberedFromHead(doc: Doc, list: LaidBlock, edit: Edit): Edit {
 /** `edit` with the items of the ordered list at `list` from item `from` on numbered on from the
  *  number `first` reads off the new bytes, by the step the list had before the edit. */
 function numberedFrom(
-	doc: Doc,
+	doc: RangeDoc,
 	list: LaidBlock,
 	edit: Edit,
 	from: number,
@@ -112,13 +117,13 @@ function numberedFrom(
 }
 
 /** Where the list at `path` stands in `doc`: a loose list counts across the runs beside it. */
-function placeOf(doc: Doc, path: readonly number[]): ListPlace {
+function placeOf(doc: RangeDoc, path: readonly number[]): ListPlace {
 	const parent = blockNodeAt(doc.tree, path.slice(0, -1)) ?? doc.tree;
 	return { siblings: parent.children!, index: path.at(-1)! };
 }
 
 /** The items of the later runs of the loose list at `path` in `doc`, in order. */
-function laterItems(doc: Doc, path: readonly number[]): LaidBlock[] {
+function laterItems(doc: RangeDoc, path: readonly number[]): LaidBlock[] {
 	const { siblings, index } = placeOf(doc, path);
 	const items: LaidBlock[] = [];
 	for (let j = nextRun(siblings, index); j >= 0; j = nextRun(siblings, j)) {
@@ -146,7 +151,7 @@ function carriedOn(
 /** The item the range ends inside on its first line, with its marker where it still opens a line
  *  of `out` past the range's start; null where the tail joined a line above. */
 function heldLead(
-	doc: Doc,
+	doc: RangeDoc,
 	out: string,
 	items: LaidBlock[],
 	from: number,
