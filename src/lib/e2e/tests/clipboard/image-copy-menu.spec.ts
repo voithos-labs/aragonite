@@ -79,6 +79,22 @@ test.describe("a picture's copy rows", () => {
 		expect(html).toContain('alt="pic"');
 	});
 
+	test("a held picture's Copy image writes the picture too", async ({ page }) => {
+		await load(`above
+
+${IMAGE}
+
+below
+`);
+		test.skip(!(await takesPictures(page)), 'this clipboard takes no PNG');
+		await page.locator('[data-image-widget] img').click();
+		await expect(page.locator('[data-image-overlay]')).toBeVisible();
+		await rightClickImage(page);
+		await pick(page, 'Copy image');
+		await expect.poll(() => editor.clipboard.types()).toContain('image/png');
+		expect(await editor.readClipboard('text/html')).toContain('src="data:image/png;base64,');
+	});
+
 	test('a held picture, and an image beside text, get both rows after Copy', async ({ page }) => {
 		const copyImage = (await takesPictures(page)) ? ['Copy image'] : [];
 		const rows = ['Cut', 'Copy', ...copyImage, 'Copy as Markdown', 'Paste', 'Paste as plain text'];
