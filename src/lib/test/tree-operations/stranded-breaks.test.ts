@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
 import { checkNoStrandedBreak, strandedBreaks } from '#lib/tree-operations/stranded-breaks.js';
+import { closedSplice } from '#lib/tree-operations/spliced-openers.js';
+import { changedBytes, type ByteChange } from '#lib/tree-operations/byte-changes.js';
+import { measured } from '#lib/tree-operations/top-level-starts.js';
+import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { fixtureGrammar, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 const BR = '\\\n';
@@ -34,6 +38,26 @@ describe('strandedBreaks', () => {
 			const found = strandedBreaks(parse(was).children, parse(now).children);
 			expect(found.map(({ index, offset }) => [index, offset])).toEqual(expected);
 		});
+});
+
+// Miss-analysis: every splice row handed the minimal change, as the core's routes do; a draft's
+// change can name the kept backslash, and its drop then overlapped the change.
+describe('closedSplice', () => {
+	const before = `ab${BR}cd${LF}`;
+	const was = measured(readAsOpened(before, { grammar: fixtureGrammar, scope: 'document' }));
+	const spliced = (change: ByteChange) => {
+		const { changes } = closedSplice(was, before, [change], fixtureGrammar);
+		return changedBytes(before, 0, before.length, changes);
+	};
+
+	it('drops a break the change left alone', () => {
+		expect(spliced({ from: 4, to: 4, insert: `# y${LF}` })).toBe(`ab${LF}# y${LF}cd${LF}`);
+	});
+
+	it('leaves a backslash a change names to that change', () => {
+		const insert = `ab${BR}# cd${LF}`;
+		expect(spliced({ from: 0, to: before.length, insert })).toBe(insert);
+	});
 });
 
 describe('G1.303 over a write’s bytes', () => {
