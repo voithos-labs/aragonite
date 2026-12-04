@@ -35,8 +35,9 @@ export interface PicturePixels {
 	height: number;
 }
 
-/** Pixels a copy event encodes at most: about 50 ms of PNG encoding on Chromium and Firefox. */
-export const SYNC_PIXEL_CAP = 2_000_000;
+/** Pixels a copy event encodes at most: about 50 ms of PNG encoding on Chromium and Firefox,
+ *  the first copy of a picture shown small included. */
+export const SYNC_PIXEL_CAP = 1_000_000;
 
 interface Rect {
 	x: number;
