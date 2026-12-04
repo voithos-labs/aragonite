@@ -338,9 +338,28 @@ test.describe('selection toolbar', () => {
 		await page.evaluate(() => {
 			(window as any).__test.perf.reset();
 			(window as any).__test.perf.enable();
+			(window as any).__test.startSelectionChangeCapture();
 		});
 		await page.keyboard.type('abc');
 		await editor.bridge.waitForSourceEquals('**bold** and abcplain text\n');
+		// The bar hears each selection change before the capture does, so once the capture holds
+		// the caret after `abc`, the bar has answered every keystroke.
+		let announced = false;
+		await expect
+			.poll(async () => {
+				const records = await page.evaluate(() => {
+					const bridge = (window as any).__test;
+					const taken = bridge.stopSelectionChangeCapture();
+					bridge.startSelectionChangeCapture();
+					return taken;
+				});
+				announced ||= records.some(
+					(r: { anchor: { offset: number } | null; focus: { offset: number } | null }) =>
+						r.anchor?.offset === 16 && r.focus?.offset === 16
+				);
+				return announced;
+			})
+			.toBe(true);
 
 		const parses = await page.evaluate(
 			() => (window as any).__test.perf.snapshot().formatCoverageReads
