@@ -108,12 +108,12 @@ export function runsAfterRangeRemoval(
  *  but an inline command only where it has inline content, else takes the key and writes nothing. */
 export function kindAnswer(kind: AnyBlockKind, id: AnyCommandId): 'runs' | 'taken' | null {
 	const bound = kindBindsCommand(kind, id);
+	const builtin = isBuiltinCommandId(id);
 	// A built-in is looked up in its own set, so a keystroke's command asks no mark registry.
-	const inline = isBuiltinCommandId(id)
-		? INLINE_COMMAND_IDS.has(id)
-		: inlineMarkForCommand(id) !== null;
+	const inline = builtin ? INLINE_COMMAND_IDS.has(id) : inlineMarkForCommand(id) !== null;
 	if (inline && !tryGetBlockKindDescriptor(kind)?.supportsInline) return bound ? 'taken' : null;
-	return bound || inline ? 'runs' : null;
+	// A plugin's mark is in no keymap, so it runs wherever there is inline content.
+	return bound || (inline && !builtin) ? 'runs' : null;
 }
 
 // ── Dispatch ─────────────────────────────────────────────────────────────

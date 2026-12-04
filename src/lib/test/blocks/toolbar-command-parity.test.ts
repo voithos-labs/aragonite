@@ -6,7 +6,13 @@
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { TOOLBAR_COMMANDS, type PluginsProp } from '#lib';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import type { Command } from '#lib/plugin.js';
+import { definePlugin, lineBlock, type Command } from '#lib/plugin.js';
+import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
+import {
+	getAllRegisteredKinds,
+	getBlockKindDescriptor
+} from '#lib/schema/block-kind-descriptor.js';
+import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -17,10 +23,38 @@ import {
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { details } from '#packages/details/src/index.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 import {
 	highlight,
 	highlightPlugin
 } from '../../../routes/test/plugins/highlight-mark/mark-plugin';
+
+// A plugin's one-line text blocks, one whose text is Markdown and one whose text is literal.
+const lines = definePlugin({
+	name: 'lines',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		blocks: [
+			lineBlock({
+				name: 'note',
+				label: 'Note',
+				match: /^!! (?<text>.*)$/,
+				body: 'markdown',
+				sample: '!! a',
+				insert: { none: 'a test block type' }
+			}),
+			lineBlock({
+				name: 'pin',
+				label: 'Pin',
+				match: /^~~ (?<text>.*)$/,
+				sample: '~~ a',
+				insert: { none: 'a test block type' }
+			})
+		]
+	})
+});
+const math = latex({ renderer: () => ({ dom: document.createElement('span') }) });
 
 beforeAll(() => installLayoutStubs());
 afterEach(async () => {
@@ -43,6 +77,8 @@ interface Case {
 	block: string;
 	source: string;
 	path: number[];
+	/** The block the selection sits in, where it isn't `path` (a table's first cell). */
+	blockPath?: number[];
 	/** The selection, in the surface's raw offsets. */
 	range: [number, number];
 	/** What acts there in live mode; outside it the link card never opens. */
@@ -91,6 +127,7 @@ const CASES: Case[] = [
 		block: 'table cell',
 		source: '| alpha | b |\n| - | - |\n| c | d |\n',
 		path: [0],
+		blockPath: [0, 0, 0],
 		range: [0, 5],
 		acts: INLINE
 	},
@@ -113,6 +150,22 @@ const CASES: Case[] = [
 		plugins: [admonitions]
 	},
 	{
+		block: 'Markdown line block',
+		source: '!! alpha beta\n',
+		path: [0],
+		range: [3, 8],
+		acts: INLINE,
+		plugins: [lines]
+	},
+	{
+		block: 'literal line block',
+		source: '~~ alpha beta\n',
+		path: [0],
+		range: [3, 8],
+		acts: [],
+		plugins: [lines]
+	},
+	{
 		block: 'details summary',
 		source: '<details>\n<summary>alpha beta</summary>\n\nbody\n\n</details>\n',
 		path: [0, 0],
@@ -122,12 +175,16 @@ const CASES: Case[] = [
 	}
 ];
 
-async function answers(c: Case, mode: PresentationMode, id: string | Command<void>) {
-	const editor = mountEditor({
+function mountCase(c: Case, mode: PresentationMode) {
+	return mountEditor<EditorTestSurface>({
 		source: c.source,
 		presentationMode: mode,
 		plugins: [...(c.plugins ?? []), highlightPlugin]
 	});
+}
+
+async function answers(c: Case, mode: PresentationMode, id: string | Command<void>) {
+	const editor = mountCase(c, mode);
 	await editor.settle();
 	selectRange(surfaceAt(editor, c.path), ...c.range);
 	const can = editor.instance.can(id);
@@ -153,3 +210,34 @@ for (const mode of ['live', 'source'] as const) {
 		});
 	});
 }
+
+// A new kind of editable text joins the table above or is named here, so no kind goes unasked.
+const NOT_ASKED: Record<string, string> = {
+	setextHeading: "a heading's keymap and component",
+	unrecognized: "an HTML block's keymap and component",
+	directiveLeaf: 'binds no toolbar command, as the literal line block',
+	'latex/block':
+		'drawn, its source shown on focus binds no toolbar command, as the literal line block'
+};
+
+it('asks every kind of editable text a selection can sit in', async () => {
+	const asked = new Set<string>();
+	for (const c of CASES) {
+		const editor = mountCase(c, 'source');
+		await editor.settle();
+		asked.add(blockNodeAt(editor.instance.__test.getDocument(), c.blockPath ?? c.path)!.kind);
+		await editor.destroy();
+	}
+	const editor = mountEditor({
+		source: 'a\n',
+		plugins: [...CASES.flatMap((c) => c.plugins ?? []), math]
+	});
+	await editor.settle();
+	const editable = getAllRegisteredKinds().filter((kind) => {
+		const descriptor = getBlockKindDescriptor(kind);
+		return (
+			descriptor.editable && !descriptor.isContainer && descriptor.blockFocus !== 'whole-block'
+		);
+	});
+	expect(editable.filter((kind) => !asked.has(kind) && !(kind in NOT_ASKED))).toEqual([]);
+});
