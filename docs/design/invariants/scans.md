@@ -268,7 +268,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.397 | A fenced shape's lines are paired in one file | L |
 | G4.407 | _Retired_: `setup` plugins are gone, so no page or example can define one | none |
 | G4.413 | Every parse in the testing folder names its grammar | L |
-| G4.414 | No public name the plugin API freeze deleted is named again | L, pack |
+| G4.414 | No deleted public name is named again | L, pack |
 | G4.415 | The plugin entry publishes a pinned list of names | L |
 | G4.417 | A host that lists no `directives` ships none of the directive grammar | harness |
 | G4.426 | A removal's own line commits only through the removal's commit | L |
@@ -795,7 +795,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.413 · The testing folder names its grammar.** Every `parse(...)` under `src/lib/testing/` passes the grammar it reads with, so a kit or a headless harness reads a plugin value's syntax as that value's editor does; a bare parse reads only the page-wide registrations, which a value never joins. `createHeadlessActions` reads a string with its reading's grammar, and the convergence helpers require one. `lint/testing-reads-name-grammar.test.ts`.
 
-**G4.414 · A deleted name stays deleted.** The names the plugin API freeze deleted with nothing behind them (`scripts/pack/deleted-names.mjs`) appear in no library code, bundled package, example or doc; a retired catalog entry's line names the deleted name on purpose and is skipped. `lint/deleted-public-names.test.ts` holds the sources, and `verify-pack.mjs` the published declarations.
+**G4.414 · A deleted name stays deleted.** The public names deleted with nothing behind them, by the plugin API freeze and since (`scripts/pack/deleted-names.mjs`), appear in no library code, bundled package, example or doc; a retired catalog entry's line names the deleted name on purpose and is skipped. `lint/deleted-public-names.test.ts` holds the sources, and `verify-pack.mjs` the published declarations.
 
 **G4.415 · The plugin entry is pinned by name.** `src/lib/plugin.ts` publishes exactly the pinned list, so a name added or dropped is a contract change made on purpose, with its upgrade note. `lint/plugin-entry-names.test.ts`.
 
