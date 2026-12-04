@@ -18,6 +18,8 @@ export interface BlockAutoPairs {
 	 * just past it (a stepped-over partner). A caret anywhere else ends the record.
 	 */
 	consult(text: string, caret: number): ContentRange | null;
+	/** The pair the auto-pair wrote, while it stands empty in `text`; the record is left as it is. */
+	ownPair(text: string): ContentRange | null;
 	/** Record the empty pair a write left at `pair` in `text`. */
 	remember(text: string, pair: ContentRange): void;
 	/** The key closed, deleted or dropped the pair. */
@@ -48,6 +50,11 @@ export function createAutoPairRecord(): AutoPairRecord {
 					}
 					return empty ? pair : null;
 				},
+				ownPair(text) {
+					if (written?.block !== block) return null;
+					const pair = pairIn(written, text);
+					return pair && pair.end - pair.start === 2 * written.run.length ? pair : null;
+				},
 				remember(text, pair) {
 					const k = (pair.end - pair.start) / 2;
 					written = {
@@ -63,6 +70,11 @@ export function createAutoPairRecord(): AutoPairRecord {
 			};
 		}
 	};
+}
+
+/** Whether `caret` splits `pair` into its two equal runs. */
+export function isBetweenRuns(pair: ContentRange, caret: number): boolean {
+	return caret > pair.start && caret - pair.start === pair.end - caret;
 }
 
 // Where the written pair sits in `text` now, body included, or null once the bytes differ.
