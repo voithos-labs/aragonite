@@ -66,7 +66,7 @@ describe('lifting a nested item keeps the document in order', () => {
 		[
 			'the next item of a loose list',
 			'- alpha\n\n  - beta\n\n  - gamma\n\n- delta\n',
-			'- alpha\n- beta\n\n  - gamma\n\n- delta\n'
+			'- alpha\n\n- beta\n\n  - gamma\n\n- delta\n'
 		]
 	];
 	for (const [shape, source, lifted] of AFTER_THE_SUBLIST) {

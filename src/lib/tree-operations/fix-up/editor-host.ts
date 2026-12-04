@@ -13,6 +13,7 @@ import {
 import { readAsOpened } from '../../schema/opened-reading';
 import { isGridKind, tryGetBlockKindDescriptor } from '../../schema/block-kind-descriptor';
 import { childHoldingLastLine, followBytes } from '../../schema/container-raw';
+import { endsOnOwnBlankLine } from '../../schema/container-writer';
 import { dropChildSpans } from '../../schema/child-spans';
 import { cloneMetadata } from '../clone';
 import { fragmentReaderAt } from '../list/task-paragraph';
@@ -63,6 +64,7 @@ function createHost(grammar: GrammarView): Host {
 			return { node: copy };
 		},
 		listsContinue: (upper, lower) => itemsShareList(upper.children?.at(-1), lower.children?.[0]),
-		childWithLastLine: (node) => childHoldingLastLine(node)
+		childWithLastLine: (node) => childHoldingLastLine(node),
+		endsOnOwnBlankLine
 	};
 }

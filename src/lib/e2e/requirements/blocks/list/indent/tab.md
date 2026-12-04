@@ -4,7 +4,18 @@ How Tab changes a list item's nesting level, including ordered-list numbering wh
 
 ## Tab (indent / nest)
 
-- Tab on a non-first item nests it under the previous sibling, and on the first item it does nothing (no previous sibling to nest under): pinned in `src/lib/test/blocks/list/item-tab-keydown.test.ts`
+- Tab on a non-first item nests it under the previous sibling, and on the list's first item it does nothing (no previous sibling to nest under): pinned in `src/lib/test/blocks/list/item-tab-keydown.test.ts`
+- A blank line between items makes one loose list, so Tab on the first item after the blank line
+  nests it under the item above, as in the same list with no blank line. Only that item's lines
+  change; the blank line stays where it was, and the rest of its run joins the run above:
+  `- a` / blank / `- b` / `- c`, Tab on `b`, gives `- a` / blank / `  - b` / `- c`. The caret
+  stays at the start of `b`, and one undo puts it back. A different bullet or delimiter after
+  the blank line starts a list of its own, and Tab does nothing there. Every shape is pinned in
+  `src/lib/test/blocks/list/tab-across-runs.test.ts` against its tight twin
+  - Miss-analysis: every Tab scenario nested an item of a tight list, so none reached a run's
+    first item, which the tree holds as a list node of its own.
+- In live mode the same: `1. a` / blank / `2. b` / blank / `3. c`, Tab on `b`, gives `1. a` /
+  blank / `   1. b` / blank / `2. c`, the runs below counting on
 - Tab over a selection inside one item nests the item, as at a caret (over a selection in a plain
   paragraph Tab does nothing)
 - If the previous sibling ends with a nested list of the same type, the item is appended to it
