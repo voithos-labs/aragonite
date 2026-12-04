@@ -7,7 +7,9 @@
 
 import type { CommitLanding, ContainerScope } from '../../action-contracts';
 import { metadataOf, type CstNode } from '../../core/nodes';
-import type { NodeView } from '../../core/node-views';
+import type { DocumentView, NodeView } from '../../core/node-views';
+import { blockNodeAt } from '../node-primitives';
+import { facingRun } from './list-runs';
 import type { GrammarView } from '../../schema/block-openers';
 import type { SharingState } from '../sharing';
 import { docPathFrom } from '../../core/coordinate-spaces';
@@ -16,6 +18,7 @@ import { trackChildIds } from '../structural-change';
 import { spliceChildren } from '../children';
 import { cascadeCleanupEmptyAncestors } from '../cleanup';
 import {
+	holdOrderedRun,
 	joinItemsToList,
 	numberingOf,
 	numberingOfList,
@@ -31,13 +34,16 @@ import { keepingListOrder } from './keeping-order';
 import { containerScopeState } from '../paste/parent-scope';
 import type { MultiScopeTarget, PasteCommitCoordinator } from '../paste/paste-deps';
 
-/** What a move commits through; a container that isn't mounted moves by its ids alone. */
-export type ItemMoveCommits = Pick<PasteCommitCoordinator, 'commitMultiScope' | 'resolveState'>;
+/** What a move commits through; a container that isn't mounted moves by its ids alone. The
+ *  document scope reaches the list beside a run, where a loose list's previous item stands. */
+export type ItemMoveCommits = Pick<PasteCommitCoordinator, 'commitMultiScope' | 'resolveState'> & {
+	getDocScope(): MultiScopeTarget;
+};
 
 type Landed = ReturnType<CommitLanding>;
 
-/** Nests item `itemIndex` of `list` at the end of the item above, in its last child when that's a
- *  same-kind sublist; `landing` gets the moved item's path below `list`. */
+/** Nests item `itemIndex` of `list` at the end of the item above, the run above's last for item 0;
+ *  in its last child when that's a same-kind sublist. `landing` gets the moved item's path. */
 export function nestListItem(
 	commits: ItemMoveCommits,
 	grammar: GrammarView,
@@ -46,7 +52,8 @@ export function nestListItem(
 	landing: (movedTo: number[]) => Landed = () => null
 ): Promise<boolean> {
 	const node = list.node;
-	if (!node.children || itemIndex === 0) return Promise.resolve(false);
+	if (!node.children) return Promise.resolve(false);
+	if (itemIndex === 0) return nestAcrossRuns(commits, grammar, list, landing);
 
 	const prevItem = node.children[itemIndex - 1];
 	if (!prevItem.children) return Promise.resolve(false);
@@ -119,6 +126,95 @@ export function nestListItem(
 			kind: 'replaceBlock',
 			detail: { action: 'indentItem', itemIndex },
 			eventPath: docPathFrom(list.path)
+		},
+		landing: () => landing([...list.path, ...movedTo])
+	});
+}
+
+/** Nests a loose list run's first item under the run above's last, the blank lines staying above it,
+ *  so only its own lines change indent; the rest of its run joins the run above. */
+function nestAcrossRuns(
+	commits: ItemMoveCommits,
+	grammar: GrammarView,
+	list: MultiScopeTarget,
+	landing: (movedTo: number[]) => Landed
+): Promise<boolean> {
+	const docScope = commits.getDocScope();
+	const doc = docScope.node as unknown as DocumentView;
+	const above = facingRun(doc, list.path, -1);
+	const run = above && blockNodeAt(doc, above.listPath);
+	const prevItem = run?.children?.[above!.index];
+	if (!above || !run || !prevItem?.children) return Promise.resolve(false);
+
+	const parentPath = list.path.slice(0, -1);
+	const parentNode = parentPath.length > 0 ? blockNodeAt(doc, parentPath) : null;
+	const parent: MultiScopeTarget = parentNode
+		? { node: parentNode, state: containerScopeState(commits, parentNode), path: parentPath }
+		: docScope;
+	const runAt = above.listPath[above.listPath.length - 1];
+	const at = list.path[list.path.length - 1];
+	const itemPath = [...above.listPath, above.index];
+	const scopes = [
+		parent,
+		{ node: run, state: containerScopeState(commits, run), path: above.listPath },
+		{ node: prevItem, state: containerScopeState(commits, prevItem), path: itemPath }
+	] as const;
+	const ordered = metadataOf(list.node, 'list').ordered;
+	let movedTo: number[] = [];
+	return commits.commitMultiScope({
+		scopes,
+		snapshot: { path: docPathFrom([...list.path, 0]), offset: 0 },
+		mutate: ([parentScope, runScope, itemScope]) =>
+			keepingListOrder(
+				() => [run, list.node],
+				() => {
+					const sharing = parentScope.sharing;
+					const numbering = numberingOfList(runScope.place!);
+					// The runs below count on from the run above once this one is gone.
+					const carry = holdOrderedRun(parentScope, at);
+					// The blank paragraphs between the runs, then the run itself, leave the parent.
+					const gap = parentScope.children.splice(runAt + 1, at - runAt);
+					const own = gap.pop()!;
+					const [moved, ...rest] = own.children!;
+					const shell = buildListShell(ordered, [moved]);
+					shell.leadingTrivia = own.leadingTrivia;
+					sharing.stamp(shell);
+					const held = itemScope.children.length - 1;
+					const continues = isListOfKind(itemScope.children[held], ordered);
+					for (const block of [...gap, shell]) itemScope.children.push(block);
+					const last = itemScope.children.length - 1;
+					const destList = itemScope.children[last];
+					if (continues) {
+						normalizeItemMarkerToList(
+							ensureUnsharedChild(destList, 0, sharing),
+							itemScope.children[held],
+							grammar
+						);
+					}
+					const destNumbering = continues
+						? numberingOfList({ siblings: itemScope.children, index: last })
+						: FRESH_LIST;
+					renumberOrderedList(destList, 0, destNumbering, sharing, grammar);
+					itemScope.rebuild(destList);
+					movedTo = [...itemPath, last, 0];
+
+					// The rest of the run follows the moved item's line flush, so it joins the run above.
+					const from = runScope.children.length;
+					for (const item of rest) runScope.children.push(item);
+					renumberOrderedList(runScope.node, from, numbering, sharing, grammar);
+					carry?.(true, sharing, grammar);
+					return [
+						{ op: 'delete', at: runAt + 1, count: at - runAt },
+						rest.length > 0 ? { op: 'insert', at: from, count: rest.length } : { op: 'noop' },
+						{ op: 'insert', at: held + 1, count: last - held }
+					];
+				},
+				() => [parentScope.children[runAt]]
+			),
+		op: {
+			kind: 'replaceBlock',
+			detail: { action: 'indentItem', itemIndex: 0 },
+			eventPath: docPathFrom(above.listPath)
 		},
 		landing: () => landing(movedTo)
 	});

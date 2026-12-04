@@ -11,7 +11,7 @@ import type { Document } from '../core/nodes';
 import type { NodeView } from '../core/node-views';
 import { tryGetBlockKindDescriptor } from '../schema/block-kind-descriptor';
 import { nodeAt } from './node-primitives';
-import { lastRun, nextRun, previousRun } from './list/list-runs';
+import { facingRun, firstRun, lastRun, nextRun, type ItemAt } from './list/list-runs';
 
 export interface ReorderUnit {
 	parentPath: number[];
@@ -29,12 +29,6 @@ export function resolveReorderUnit(doc: Document, path: number[]): ReorderUnit |
 		if (parent.opaque) return null;
 	}
 	return null;
-}
-
-/** An item of the list at `listPath`. */
-export interface ItemAt {
-	listPath: number[];
-	index: number;
 }
 
 /** One step of Alt+Arrow or a menu's move: `unit` goes to `to`, or, where `group` names a loose
@@ -93,22 +87,9 @@ function childrenAt(doc: Document, parentPath: number[]): readonly NodeView[] {
 /** The first and last run of the loose list `siblings[index]` belongs to, or null for one run. */
 function runGroup(siblings: readonly NodeView[], index: number) {
 	if (siblings[index]?.kind !== 'list') return null;
-	let first = index;
-	for (let j = previousRun(siblings, first); j >= 0; j = previousRun(siblings, j)) first = j;
+	const first = firstRun(siblings, index);
 	const last = lastRun(siblings, index);
 	return first === last ? null : { first, last };
-}
-
-/** The facing item of the next run of the list at `listPath` towards `dir`, if one follows. */
-function facingRun(doc: Document, listPath: number[], dir: -1 | 1): ItemAt | null {
-	if (listPath.length === 0 || nodeAt(doc, listPath)?.kind !== 'list') return null;
-	const outer = listPath.slice(0, -1);
-	const siblings = childrenAt(doc, outer);
-	const at = listPath[listPath.length - 1];
-	const run = dir > 0 ? nextRun(siblings, at) : previousRun(siblings, at);
-	if (run < 0) return null;
-	const items = siblings[run].children?.length ?? 0;
-	return { listPath: [...outer, run], index: dir > 0 ? 0 : items - 1 };
 }
 
 function unitAt(path: number[], depth: number): ReorderUnit {

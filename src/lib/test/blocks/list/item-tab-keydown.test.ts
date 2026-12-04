@@ -37,7 +37,7 @@ describe('list item Tab dispatch', () => {
 		expect(mounted.source()).toBe('- alpha\n- beta\n');
 	});
 
-	// The first item has no predecessor to nest under, so the command runs and
+	// The list's first item has no predecessor to nest under, so the command runs and
 	// changes nothing rather than corrupting the list.
 	it('leaves the first item alone on Tab', async () => {
 		mounted = mountEditor({ source: '- alpha\n- beta\n' });

@@ -56,7 +56,8 @@ export function createListContext(deps: ListContextDeps): ListContext {
 	// A neighbour item can sit outside a long list's window while the caret's own item stays pinned.
 	const itemMoves: ItemMoveCommits = {
 		commitMultiScope: (args) => deps.controller.commitMultiScope(args),
-		resolveState: getStateForNode
+		resolveState: getStateForNode,
+		getDocScope: () => deps.controller.getDocScope()
 	};
 	const ownScope = (): MultiScopeTarget => ({
 		node: deps.scope.node,
@@ -66,16 +67,11 @@ export function createListContext(deps: ListContextDeps): ListContext {
 
 	return {
 		indentItem(itemIndex: number): Promise<boolean> {
-			// The moved item's last leaf, at its start; the walk runs over this list's own items.
+			// The moved item's last leaf, at its start, wherever the move put it.
 			return nestListItem(itemMoves, deps.reading.grammar, ownScope(), itemIndex, (movedTo) => {
-				const items: DocumentView = {
-					kind: 'document',
-					prefix: '',
-					children: deps.scope.node.children ?? [],
-					suffix: ''
-				};
-				const leaf = lastCaretLeaf(items, movedTo);
-				return leaf && { path: docPathFrom([...deps.scope.path, ...leaf]), offset: CURSOR_START };
+				const doc = deps.controller.getDocScope().node as unknown as DocumentView;
+				const leaf = lastCaretLeaf(doc, movedTo);
+				return leaf && { path: docPathFrom(leaf), offset: CURSOR_START };
 			});
 		},
 

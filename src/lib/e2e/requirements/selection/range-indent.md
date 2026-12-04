@@ -20,6 +20,11 @@ keys that do delete.
     drew prose or a table, so nothing ever pressed Shift+Tab over list items and watched the
     section vanish
 - Tab over two sibling items nests both under the item above them, and one Ctrl+Z puts both back
+- Tab over the first two items of a loose list's run (`- a` / blank / `- b` / `- c`) nests both
+  under `a`, the blank line staying above them, and the selection stays over them for the next
+  press
+  - Miss-analysis: every range Tab drew items of one tight list, so none saw a nest take a run
+    away and leave the range reading top-level blocks that had moved
 - the selection is still there after Tab, so a second Tab nests the last item one level deeper
 - Shift+Tab over two items inside a nested list lifts each of them once, not the item holding the
   caret twice
