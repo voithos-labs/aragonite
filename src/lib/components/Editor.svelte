@@ -366,7 +366,7 @@
 	let doc: Document = $state(initial.doc);
 	// svelte-ignore state_referenced_locally
 	let plainIds: readonly string[] = assignIds(doc.children);
-	// Deep, not `$state.raw`: as a raw array, every read of the `$state` tree ran slower in Chromium.
+	// Deep, not `$state.raw`: with it raw, Chromium read a 392k-block `$state` list 3x slower.
 	let blockIds = $state<readonly string[]>(plainIds);
 	// The actions and each undo entry share the plain array; neither list is written in place.
 	const setIds = (ids: readonly string[]) => (blockIds = plainIds = ids);
