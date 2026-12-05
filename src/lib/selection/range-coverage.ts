@@ -98,6 +98,14 @@ export function coverRange(doc: DocumentView, a: SelectionPoint, b: SelectionPoi
 	return sealed(start, end, units);
 }
 
+/** Whether `point` reads in `doc`: a cell endpoint names a table. After a commit that moves the
+ *  table, and before the selection moves with it, one names whatever stands at its old path. */
+export function readsIn(doc: DocumentView, point: SelectionPoint): boolean {
+	if (!point.cellCoordinate) return true;
+	const node = nodeAt(doc, point.path);
+	return !!node && isBlockNode(node) && countsCells(node);
+}
+
 /** What a covered range holds, read once by the delete, the copy, the format toggle and the
  *  overlay. Built by `rangeCoverage` only, so no consumer can be handed a hand-made answer. */
 export class RangeCoverage {

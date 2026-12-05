@@ -111,6 +111,20 @@ describe('Tab and Shift+Tab over a range that holds list items', () => {
 		expect(rangeLive()).toBe(true);
 	});
 
+	// Miss-analysis: no Tab row started on a table, whose cell endpoint the paint read against the
+	// nested tree before the range moved with it, and threw.
+	it('Tab over a range from a table in an item nests it, and the paint reads no stale cell', async () => {
+		const range = {
+			anchor: { path: [0, 1, 0], offset: 0, cellCoordinate: true },
+			focus: { path: [0, 2, 0], offset: 2 }
+		};
+		await pressOver('- a\n- | a | b |\n  | - | - |\n  | c | d |\n- follow\n', range, TAB);
+		await mounted.settle();
+
+		expect(mounted.source()).toContain('  - | a | b |\n');
+		expect(mounted.instance.__test.getPathSelection()?.anchor.path).toEqual([0, 0, 1, 0, 0]);
+	});
+
 	// `e` could nest under `c` on its own, so a second move would show.
 	it('Tab moves an item with the children it holds, which move no further', async () => {
 		const range = { anchor: { path: [0, 1, 0], offset: 0 }, focus: { path: [0, 2, 0], offset: 1 } };
