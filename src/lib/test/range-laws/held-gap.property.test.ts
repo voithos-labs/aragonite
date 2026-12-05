@@ -383,8 +383,9 @@ const draw = (
 const KNOWN: Record<string, Known> = {
 	"a lone block's emptied line": {
 		cause:
-			'text, typed or composed, over a rule or a fence held alone between two lines stands on a ' +
-			'line of its own, and the line below no longer joins the line above (ruled)',
+			'a composition or Enter over a rule or a fence held alone between two lines opens its own ' +
+			'paragraph there, and the line below no longer joins the line above (ruling 27); a letter ' +
+			'at the top level does the same',
 		matches: (d, _r, line) =>
 			texts(d) &&
 			d.range === 'edge..lower' &&
@@ -477,7 +478,7 @@ const REACH: Record<string, Draw> = {
 };
 
 /** Draws whose paste lands where a letter typed over the range does: the core's one place for text,
- *  here a line of its own above the prose the range ended at the first byte of. */
+ *  here joined to the prose the range ended at the first byte of, as from a paragraph there. */
 const LANDS_AS_TYPED: Record<string, Draw> = {
 	// Miss-analysis: no fixed draw pasted where the core names a boundary the editor holds as prose,
 	// so a paste there landed as a block, and after a cut it took the cut's caret with no entry.
@@ -527,7 +528,7 @@ const LANDED: Record<string, string> = {
 	'two containers deep, out past both': 'intro\n\n- > above\n  >\n  > 汉\n\n```\nlast\n```\n',
 	'past the rows of a table': '| a |\n| - |\n\n汉\n\n```\nx\n```\n| 2 |\n\nlast\n',
 	'a paste over a rule held whole, the text under it prose':
-		'intro\n\nmore\n\n- text\n\n  ж\n\n  ===\n\nlast\n'
+		'intro\n\nmore\n\n- text\n\n  ж===\n\nlast\n'
 };
 
 describe('text and Enter over a range whose removal reads a neighbour again', () => {

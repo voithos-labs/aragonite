@@ -71,7 +71,7 @@ it('text with no entry goes where the caret is, on the text the cut left', async
 it('the cut’s text pasted as plain text declines its entry, and its caret with it', async () => {
 	const { editor, payload } = await cutRule();
 	await pastePlainGesture(editor, payload['text/plain']);
-	expect(editor.source()).toBe('intro\n\n- text\n\n  \\*\\*\\*===\n\nlast\n');
+	expect(editor.source()).toBe('intro\n\n- text\n\n  \\*\\*\\*\n  ===\n\nlast\n');
 });
 
 // Here the cut's caret is the one the editor holds, so the place is the entry's own and only the

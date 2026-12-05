@@ -53,9 +53,9 @@ describe('a range from a table held whole to the first byte of the block below',
 	it.each([
 		['a paragraph', 'plain', [1], 'жplain'],
 		['a setext heading', 'Head\n===', [1], 'жHead\n==='],
-		// The range holds the marker, which every removal over it takes.
-		["a quote's paragraph", '> q', [1, 0], 'жq'],
-		["a list item's paragraph", '- li', [1, 0, 0], 'жli']
+		// A start with no text keeps the opening of a container it enters, so the text goes in it.
+		["a quote's paragraph", '> q', [1, 0], '> жq'],
+		["a list item's paragraph", '- li', [1, 0, 0], '- жli']
 	])('joins %s', (_, block, end, landed) => {
 		expect(pasted(`${TABLE}${block}\n`, cell([0]), at(end, 0))).toBe(`${landed}\n`);
 	});

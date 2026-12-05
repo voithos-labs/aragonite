@@ -43,7 +43,7 @@
 	import { refSlotsOver, replaceRefs } from '../block-lists/child-refs';
 	import { componentAt, type ChildList } from '../block-lists/child-list';
 	import { createSelectionState } from '../selection/selection-state.svelte';
-	import { coverRange, rangeCoverage } from '../selection/range-coverage';
+	import { coverRange, rangeCoverage, readsIn } from '../selection/range-coverage';
 	import { documentBytes, rangePaint } from '../selection/range-bytes';
 	import { createKeptStarts } from '../editor-actions/commit/kept-starts';
 	import { findSurfacePathForElement } from '../selection/path-lookup';
@@ -492,6 +492,8 @@
 	const coverage = $derived.by(() => {
 		const { anchor, focus } = selectionState;
 		if (!selectionState.isCustomRendered || !anchor || !focus) return null;
+		// Until the range follows a commit that moved its table, nothing paints.
+		if (!readsIn(doc, anchor) || !readsIn(doc, focus)) return null;
 		return rangeCoverage(doc, coverRange(doc, anchor, focus));
 	});
 	// Per content version too: the layout is read again only after the bytes change.

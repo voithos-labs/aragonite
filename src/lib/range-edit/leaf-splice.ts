@@ -26,6 +26,8 @@ export interface Edit {
 	blocks?: number;
 	/** Set where a paste's last line ending was Enter: the caret is on the line it opened. */
 	entered?: true;
+	/** The open lines after a final hard break the edit dropped under its caret. */
+	openLines?: number;
 }
 
 /** One text block's finished bytes, as its own write stores them, and the caret's offset there. */
@@ -200,7 +202,8 @@ export function writeLeaf(
 					middle.length -
 					(end - start)
 				: start + text(bytes.slice(head, write.caret)).length;
-	return { source, caret };
+	const { openLines } = write;
+	return openLines ? { source, caret, openLines } : { source, caret };
 }
 
 /** A text block cut in two for a paste, as the source's bytes either side of the cut. */

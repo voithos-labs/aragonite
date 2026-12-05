@@ -36,7 +36,7 @@ import { boundaryHidden, previousCaretPath } from './path-lookup';
 import type { Landing, SelectionPoint } from './primitives';
 import { caretTargetFor } from './caret-target';
 import { CURSOR_END } from '../block-component';
-import { titleRowOwner, type RangeCoverage } from './range-coverage';
+import { startsOnAtom, titleRowOwner, type RangeCoverage } from './range-coverage';
 import { colonsBroken } from '../tree-operations/broken-openers';
 import { checkRangeHoldsWhole } from '../invariants/range-holds-whole';
 
@@ -288,7 +288,9 @@ function endBesideText(
 ): number {
 	const { start, end } = coverage.range;
 	if (start.cellCoordinate || end.cellCoordinate || layout.block(end.path)?.from !== to) return to;
-	const startKind = blockNodeAt(doc, start.path)?.kind;
+	// A start block with no text goes whole, so the end block takes its place as a paragraph's.
+	const atom = startsOnAtom(coverage) && start.path.length > 1;
+	const startKind = atom ? 'paragraph' : blockNodeAt(doc, start.path)?.kind;
 	const endKind = blockNodeAt(doc, end.path)?.kind;
 	if (!startKind || !endKind || isMergeEligible(startKind, endKind)) return to;
 	const before = previousCaretPath(doc, end.path);
@@ -388,12 +390,18 @@ function textPlace(
 ): PastePlace | null {
 	const block = bytes.layout().block(path);
 	const text = block?.text;
+	// A caret on a title row's marker pastes at the title's start, never inside the name.
+	if (text && from === to && from < text.from && titleRowOwner(bytes.doc(), path))
+		return { range: { from: text.from, to: text.from }, holds: 'text' };
 	if (!live || !block || !text) return { range: { from, to }, holds: 'text' };
 	const inText = (at: number) => Math.min(Math.max(at, text.from), text.to);
 	if (from !== to) {
 		// A paste over a selection that breaks an opening row is that removal, then the text, as a
 		// typed letter over it is (the core unwraps the box).
 		if (breaksRow(bytes.doc(), block, from, to)) return { range: { from, to }, holds: 'text' };
+		// So does one inside a title row's colons or name; one reaching into the title stands at it.
+		if (to <= text.from && titleRowOwner(bytes.doc(), path))
+			return { range: { from, to }, holds: 'text' };
 		return { range: { from: inText(from), to: inText(to) }, holds: 'text' };
 	}
 	if (from === inText(from)) return { range: { from, to }, holds: 'text' };
@@ -549,6 +557,7 @@ export function landingAt(
 	const point = { path: docPathFrom(leaf.path), offset: leaf.offset };
 	// On the line a pasted last line ending opened, the caret lands as Enter's does: types plain.
 	if (caret.line) return { ...point, fresh: true };
+	if (caret.openLines) return { ...point, openLines: caret.openLines };
 	const kind = blockNodeAt(measured.doc, leaf.path)?.kind;
 	const exact = caret.holds === 'text' && kind && blockFacts(kind).textPosition === 'always';
 	// Put down as a stored caret is, since a kind's own landing rule would move it off the byte.

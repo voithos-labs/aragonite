@@ -345,7 +345,7 @@ export function createUndoController(
 			async place() {
 				try {
 					if ('anchor' in landing || 'gapCaret' in landing)
-						await deps.caretLanding.restore(landing, opts);
+						await deps.caretLanding.restoreEdit(landing, opts);
 					else await deps.caretLanding.land(landing, opts);
 				} catch (err) {
 					reportWriteError(deps, args, err);

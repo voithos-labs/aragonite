@@ -55,8 +55,9 @@ export type CommitLanding = () => Landing | GapCaretSelection | null;
 /** Where the caret lands in a byte splice's new bytes: at byte `at`, in a block's text, on the
  *  block starting there focused whole, or between two of `parent`'s children, the block whose
  *  children the place sits between (the range-edit core's `Place`). `line` marks the line a pasted
- *  last line ending opened, where the caret lands as Enter's does. */
-export type SpliceCaret = { at: number; line?: true } & (
+ *  last line ending opened, where the caret lands as Enter's does; `openLines` the open lines of a
+ *  hard break the edit dropped under the caret, which land as the pending break. */
+export type SpliceCaret = { at: number; line?: true; openLines?: number } & (
 	{ holds: 'text' } | { holds: 'block' | 'boundary'; parent: readonly number[] }
 );
 
@@ -106,6 +107,9 @@ export interface AdmittedContentWrite {
 	/** False when the write places the caret itself (a new kind, a merge, a changed container),
 	 *  so the block must not put its own caret back. */
 	readonly keepsCaret: boolean;
+	/** The open lines after a final hard break the write dropped under its caret, which the block
+	 *  keeps open as the pending break. */
+	readonly openLines?: number;
 }
 
 /** Where the caret goes after an edit to one block, relative to it: `path` walks its children

@@ -7,6 +7,7 @@ import type { DocumentView, NodeView } from '../core/node-views';
 import { getContentRange, isProseKind } from '../core/inline';
 import { firstLineEnding, ownTrailingLineEnding, type LineEnding } from '../core/lines';
 import type { BlockFacts } from '../schema/block-facts';
+import { colonsBroken } from '../tree-operations/broken-openers';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import type { Mode, RangeHost } from './host';
 import type { LaidBlock, LaidLine, Layout } from './layout';
@@ -30,8 +31,9 @@ export interface RangeDoc {
 export type Held = { holds: 'text' } | { holds: 'block' | 'boundary'; parent: readonly number[] };
 
 /** A caret by its byte and what it holds there; `line` marks a boundary that is the empty line a
- *  pasted last line ending opened, which a typed letter there never joins to the block below. */
-export type Place = { at: number; line?: true } & Held;
+ *  pasted last line ending opened, which a typed letter there never joins to the block below, and
+ *  `openLines` the open lines of a hard break the edit dropped under the caret. */
+export type Place = { at: number; line?: true; openLines?: number } & Held;
 
 export function readDoc(source: string, host: RangeHost, mode: Mode): RangeDoc {
 	const tree = host.read(source);
@@ -92,13 +94,33 @@ export function leafAt(doc: RangeDoc, byte: number): { leaf: LaidBlock; offset: 
 	return empty || (before !== null && before < byte) ? { leaf, offset: point!.offset } : null;
 }
 
-/** The text block whose text holds both `from` and `to`, with their offsets into its bytes. */
+/** The text block holding both `from` and `to`, with their offsets into its bytes: in its text, or
+ *  for a range on one of its lines, in its own syntax too. */
 export function leafHolding(doc: RangeDoc, from: number, to: number) {
 	const head = leafAt(doc, from);
 	const tail = from === to ? head : leafAt(doc, to);
-	return head && head.leaf === tail?.leaf
-		? { leaf: head.leaf, from: head.offset, to: tail.offset }
-		: null;
+	if (head && head.leaf === tail?.leaf)
+		return { leaf: head.leaf, from: head.offset, to: tail.offset };
+	return from < to ? lineHolding(doc, from, to) : null;
+}
+
+/** A range on one line of a text block's bytes is that block's, its marker included: source mode
+ *  shows the marker as text, and live mode hands over only a range its reader names there. */
+function lineHolding(doc: RangeDoc, from: number, to: number) {
+	if (/\n/.test(doc.source.slice(from, to))) return null;
+	const head = doc.layout.pointAt(from);
+	const tail = doc.layout.pointAt(to);
+	if (!head || !tail || head.path.join() !== tail.path.join()) return null;
+	const leaf = doc.layout.block(head.path);
+	if (!leaf?.text) return null;
+	// One that leaves a `:::` row too few colons unwraps its box, which no write of the row does.
+	const marker = leaf.text.from - leaf.from;
+	if (
+		titleOwner(doc, leaf) &&
+		colonsBroken(nodeAt(doc, leaf.path).raw, marker, head.offset, tail.offset)
+	)
+		return null;
+	return { leaf, from: head.offset, to: tail.offset };
 }
 
 /** Whether `leaf` is a table cell, which holds one line. */

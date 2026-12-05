@@ -5,8 +5,9 @@
  * puts on the clipboard; the editor applies the answer. The laws it keeps are `test/range-edit/laws.ts`.
  */
 
-import { getContentRange, structuralSuffix } from '../core/inline';
+import { getContentRange, structuralSuffix, withHardBreak } from '../core/inline';
 import type { AnyBlockKind } from '../core/nodes';
+import { blockNodeAt } from '../tree-operations/node-primitives';
 import { shownKind } from '../core/parsers/heading';
 import { isBlankText, ownTrailingLineEnding, type LineEnding } from '../core/lines';
 import type { Mode, PasteHost, RangeHost } from './host';
@@ -28,6 +29,7 @@ import {
 	readLike,
 	readsAsText,
 	titleOwner,
+	withLeafBytes,
 	type RangeDoc,
 	type Held,
 	type Place
@@ -231,7 +233,7 @@ function edited(
 		const spaced = blank ? intoOpened(doc, after, place, gesture.paste) : null;
 		if (spaced) return keepLastEnding({ ...landed(spaced), blocks: 0, ...into });
 		const held = pasted(removed.inPlace ? TEXT : place, removed.inPlace);
-		const pastedOver = pasteAt(after, place.at, place.at, held);
+		const pastedOver = pasteAt(brokenOpen(after, place), place.at, place.at, held);
 		// A key's one line that a paste would read as blocks at text (a marker) is that block's own
 		// write instead, so the marker makes its kind there, as typing it does.
 		const marker =
@@ -309,6 +311,37 @@ function textPlace(doc: RangeDoc, range: Range, text: string | null) {
 	const own = ownLine(doc, after, removed, caret, to, started);
 	const place = own ? atGap(after, own) : onText(after, caret);
 	return { removed, after, place, opens: own !== null };
+}
+
+/** `doc` whose text written at `place`, on the open lines of a hard break the removal dropped, goes
+ *  in behind that break again, as the pending break's spend writes it. */
+function brokenOpen(doc: RangeDoc, place: Place): RangeDoc {
+	const lines = place.openLines;
+	const point = lines ? doc.layout.leafAt(place.at) : null;
+	if (!lines || !point) return doc;
+	const { leaf } = doc.host;
+	const atPoint = (path: readonly number[], at: number) =>
+		path.join() === point.path.join() && at === point.offset;
+	// The break goes in before the text does, so the text starts its own line and joins no
+	// construct that ends at the point (a live bold's closer).
+	const insert: RangeHost['leaf']['insert'] = (tree, path, at, text, mode) => {
+		if (!atPoint(path, at)) return leaf.insert(tree, path, at, text, mode);
+		const { raw } = blockNodeAt(tree, path)!;
+		const own = ownTrailingLineEnding(raw);
+		const body = raw.slice(0, raw.length - own.length);
+		const broken = withHardBreak(body, at, doc.ending, lines);
+		const opened = withLeafBytes(tree, path, broken.text + own);
+		return leaf.insert(opened, path, broken.lineStart, text, mode);
+	};
+	// Blocks pasted there cut the block after the text their first one joins, written as above.
+	const cut: RangeHost['leaf']['cut'] = (tree, path, from, to, joined, mode) => {
+		if (joined.before === '' || from !== to || !atPoint(path, from))
+			return leaf.cut(tree, path, from, to, joined, mode);
+		const own = insert(tree, path, from, joined.before, mode);
+		const written = withLeafBytes(tree, path, own.bytes);
+		return leaf.cut(written, path, own.caret, own.caret, { ...joined, before: '' }, mode);
+	};
+	return { ...doc, host: { ...doc.host, leaf: { ...leaf, insert, cut } } };
 }
 
 /** `text` written in an empty paragraph opened at the boundary `place` of `after`; null where no
@@ -648,14 +681,18 @@ type Beside = 'end before' | 'text after' | 'cut' | 'gap above';
 
 function besideOf(gesture: Gesture, doc: RangeDoc, range: Range): Beside {
 	if (gesture === 'backspace' || gesture === 'command') return 'end before';
-	// Typed or composed text joins the text after only where that text is the end leaf's own, and
-	// elsewhere opens its paragraph where a cut's paste would go back.
+	// Typed or composed text joins the text after only where that text is the end leaf's own or sits
+	// past an opening the range keeps, and elsewhere opens its paragraph where a cut's paste goes back.
 	if (gesture === 'type' || gesture === 'compose')
-		return entersAtEnd(doc, range) ? 'text after' : 'cut';
+		return entersAtEnd(doc, range) || keptRest(doc, range) ? 'text after' : 'cut';
 	// A cut's paste goes back above the opening the range entered, a title or a header included.
 	if (gesture === 'cut') return entersOpening(doc, range.from, range.to) ? 'gap above' : 'cut';
 	return gesture === 'delete' ? 'text after' : 'cut';
 }
+
+/** Whether the end leaf's rest stays behind an opening the range enters and keeps. */
+const keptRest = (doc: RangeDoc, { from, to }: Range): boolean =>
+	restAfter(doc, to) && entersOpening(doc, from, to);
 
 /** Whether the range ends before the end of a leaf that starts inside it, so that leaf's text
  *  follows the caret, not a block the range never reached. */
@@ -709,6 +746,20 @@ function taken(doc: RangeDoc, from: number, to: number) {
 /** The caret of a range from byte `from`, named by what the new bytes hold there: text, a block
  *  start or a boundary, or where no text stayed, the side `beside` names. */
 function caretOf(
+	edit: Removal,
+	result: RangeDoc,
+	beside: Beside,
+	started: () => LaidBlock[],
+	from: number
+): Place {
+	const place = placeOf(edit, result, beside, started, from);
+	// The caret stays on the open lines of a hard break the edit dropped under it.
+	const { openLines } = edit;
+	const kept = openLines && place.holds === 'text' && place.at === edit.caret;
+	return kept ? { ...place, openLines } : place;
+}
+
+function placeOf(
 	edit: Removal,
 	result: RangeDoc,
 	beside: Beside,

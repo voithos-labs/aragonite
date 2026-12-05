@@ -76,10 +76,10 @@ describe('classifyBlockForSelection', () => {
 		expect(classifyBlockForSelection([2, 0], s)).toBe('whole');
 	});
 
-	it('paints a rule held whole at the start as part of the quote it empties', () => {
+	it('paints a rule held whole at the start alone, not the quote it starts in', () => {
 		const s = sel({ path: [0, 0], offset: 0 }, { path: [1], offset: 2 }, '> ---\n\npara\n');
-		expect(classifyBlockForSelection([0], s)).toBe('whole');
-		expect(classifyBlockForSelection([0, 0], s)).toBe('outside');
+		expect(classifyBlockForSelection([0], s)).toBe('outside');
+		expect(classifyBlockForSelection([0, 0], s)).toBe('whole');
 		expect(classifyBlockForSelection([1], s)).toBe('end');
 	});
 });

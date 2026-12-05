@@ -178,6 +178,17 @@ describe('a drop at a task item’s text start', () => {
 	});
 });
 
+// Miss-analysis: the drop's suites never released on a `:::` row's marker, which the paste's place
+// reader read as no text.
+describe('a drop on a `:::` row’s name', () => {
+	it.each(['source', 'live'] as const)('%s: lands at the title’s start', async (mode) => {
+		const editor = mountCase(':::tip Title\nX in\n:::\n', mode);
+		await drag(editor, { path: [0, 1], start: 0, end: 1 }, [0, 0], 4, true);
+
+		expect(editor.source()).toBe(':::tip XTitle\nX in\n:::\n');
+	});
+});
+
 // Miss-analysis: the drop's suites listed no paste rewrite, so none asked whether a drag inside the
 // editor ran one.
 describe('a drag inside the editor', () => {
