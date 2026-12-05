@@ -116,6 +116,13 @@ const SHAPES: Shape[] = [
 		typed: lines('ab', '', '\n')
 	},
 	{
+		name: 'a range across blocks under a bold line',
+		source: '**ab**\\\ncd\n\nef\n',
+		range: { anchor: at([0], 8), focus: at([1], 2) },
+		removed: '**ab**\n',
+		typed: lines('**ab**', '', '\n')
+	},
+	{
 		name: 'a range across blocks, CRLF',
 		source: 'ab\\\r\ncd\r\n\r\nef\r\n',
 		range: { anchor: at([0], 5), focus: at([1], 2) },
@@ -206,6 +213,14 @@ describe('the line after a hard break, its text removed over a range', () => {
 				await pasteGesture(editor, { 'text/plain': 'x\n\ny' }, 'key');
 				expect(editor.source()).toBe(shape.typed(1, ['x', 'y']));
 			});
+
+	// A leading line ending in an item is Enter, which ends the line; the text then lands elsewhere.
+	it('a range across list items, a paste led by a line ending: no break at the text', async () => {
+		const items = SHAPES.find(({ name }) => name === 'a range across list items')!;
+		const editor = await mounted(items, 'source');
+		await pasteGesture(editor, { 'text/plain': '\nx' }, 'key');
+		expect(editor.source()).toBe('- ab\n- x\n');
+	});
 
 	for (const mode of MODES)
 		it(`a range across blocks, Backspace, ${mode}: one undo puts the line back`, async () => {

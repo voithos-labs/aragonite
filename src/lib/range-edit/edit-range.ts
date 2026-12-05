@@ -7,6 +7,7 @@
 
 import { getContentRange, structuralSuffix, withHardBreak } from '../core/inline';
 import type { AnyBlockKind } from '../core/nodes';
+import { blockNodeAt } from '../tree-operations/node-primitives';
 import { shownKind } from '../core/parsers/heading';
 import { isBlankText, ownTrailingLineEnding, type LineEnding } from '../core/lines';
 import type { Mode, PasteHost, RangeHost } from './host';
@@ -321,14 +322,16 @@ function brokenOpen(doc: RangeDoc, place: Place): RangeDoc {
 	const { leaf } = doc.host;
 	const atPoint = (path: readonly number[], at: number) =>
 		path.join() === point.path.join() && at === point.offset;
+	// The break goes in before the text does, so the text starts its own line and joins no
+	// construct that ends at the point (a live bold's closer).
 	const insert: RangeHost['leaf']['insert'] = (tree, path, at, text, mode) => {
-		const write = leaf.insert(tree, path, at, text, mode);
-		if (!atPoint(path, at)) return write;
-		const own = ownTrailingLineEnding(write.bytes);
-		const body = write.bytes.slice(0, write.bytes.length - own.length);
-		const broken = withHardBreak(body, at, doc.ending, lines).text;
-		const grown = broken.length - body.length;
-		return { bytes: broken + own, caret: write.caret + grown, after: write.after + grown };
+		if (!atPoint(path, at)) return leaf.insert(tree, path, at, text, mode);
+		const { raw } = blockNodeAt(tree, path)!;
+		const own = ownTrailingLineEnding(raw);
+		const body = raw.slice(0, raw.length - own.length);
+		const broken = withHardBreak(body, at, doc.ending, lines);
+		const opened = withLeafBytes(tree, path, broken.text + own);
+		return leaf.insert(opened, path, broken.lineStart, text, mode);
 	};
 	// Blocks pasted there cut the block after the text their first one joins, written as above.
 	const cut: RangeHost['leaf']['cut'] = (tree, path, from, to, joined, mode) => {
