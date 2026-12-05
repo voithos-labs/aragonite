@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 // A copy of one picture: the event's own write first, then the picture write, which a newer write
 // stops, and the mark that tells the editor's paste its own copy from a picture of anyone's.
+// Missed at first: the guard rows raced only a copy event, and the stub stored a picture the moment
+// its parts resolved, where Chromium spends hundreds of ms more on a big one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+	copyBlockToClipboard,
 	isEditorCopy,
+	ownEntryFor,
 	readPasteEvent,
 	writeClipboardEvent,
+	writeClipboardPayload,
 	writeClipboardPicture,
 	type PictureParts
 } from '#lib/browser/clipboard.js';
@@ -18,9 +23,14 @@ const event = (payload: Record<string, string> = {}) =>
 let landed: Record<string, string>[];
 /** The last write the page began, settled or not. */
 let writing: Promise<unknown>;
+/** Holds a write whose parts resolved, as the browser still holds it while it stores the PNG. */
+let storing: Promise<void> | null;
+/** Settles once the last write's parts resolved. */
+let partsResolved: Promise<unknown>;
 
 beforeEach(() => {
 	landed = [];
+	storing = null;
 	vi.stubGlobal(
 		'ClipboardItem',
 		Object.assign(
@@ -35,15 +45,16 @@ beforeEach(() => {
 		value: {
 			write: ([item]: { parts: Record<string, Promise<Blob> | Blob> }[]) =>
 				(writing = (async () => {
-					const parts = await Promise.all(
+					const parts = await (partsResolved = Promise.all(
 						Object.entries(item.parts).map(async ([type, part]) => [
 							type,
 							await (await part).text()
 						])
-					);
+					));
+					await storing;
 					landed.push(Object.fromEntries(parts));
 				})()),
-			writeText: async () => {}
+			writeText: async (text: string) => void landed.push({ 'text/plain': text })
 		}
 	});
 });
@@ -71,15 +82,69 @@ describe('a copy of one picture', () => {
 		expect(landed[0]['text/html']).toContain('<img data-aragonite-copy="" src="data:image/png');
 	});
 
-	it('never lands over a write begun while its PNG encoded', async () => {
+	const newerWrites: [string, () => unknown][] = [
+		['a copy event', () => writeClipboardEvent(event(), { text: 'second' })],
+		['a menu copy', () => writeClipboardPayload({ text: 'second' })],
+		['a block copy', () => copyBlockToClipboard({ text: 'second' })],
+		['"Copy image"', () => writeClipboardPicture(picture(Promise.resolve(new Blob(['PNG2']))))]
+	];
+
+	it.each(newerWrites)('never lands over %s begun while its PNG encoded', async (_, newer) => {
 		let encoded: (png: Blob) => void = () => {};
 		const slow = new Promise<Blob>((resolve) => (encoded = resolve));
 		writeClipboardEvent(event(), { text: 'first', picture: () => picture(slow) });
-		writeClipboardEvent(event(), { text: 'second' });
+		const first = writing;
+		newer();
 		encoded(new Blob(['PNG']));
+		await expect(first).rejects.toThrow('a newer copy');
+		expect(landed.some((item) => item['image/png'] === 'PNG')).toBe(false);
+	});
+
+	it('never lands over a write begun after its PNG, while its <img> encoded', async () => {
+		let drawn: (tag: string) => void = () => {};
+		const html = new Promise<string>((resolve) => (drawn = resolve));
+		const png = Promise.resolve(new Blob(['PNG']));
+		writeClipboardEvent(event(), { text: 'first', picture: () => ({ png, html }) });
+		await png;
+		writeClipboardEvent(event(), { text: 'second' });
+		drawn('<img src="data:image/png;base64,AA" alt="a">');
 		await expect(writing).rejects.toThrow('a newer copy');
 		expect(landed).toEqual([]);
 	});
+
+	const olderPictures: [string, () => unknown][] = [
+		[
+			'a copy',
+			() =>
+				writeClipboardEvent(event(), {
+					text: 'first',
+					picture: () => picture(Promise.resolve(new Blob(['PNG'])))
+				})
+		],
+		['"Copy image"', () => writeClipboardPicture(picture(Promise.resolve(new Blob(['PNG']))))]
+	];
+
+	it.each(olderPictures)(
+		'puts a newer copy back where %s, already being stored, landed over it',
+		async (_, older) => {
+			let stored = () => {};
+			storing = new Promise((resolve) => (stored = resolve));
+			older();
+			const first = writing;
+			await partsResolved;
+			storing = null;
+			const e = event();
+			writeClipboardEvent(e, { text: 'second', html: '<table></table>', own: 'entry' });
+			stored();
+			await first;
+			await vi.waitFor(() => expect(landed).toHaveLength(2));
+			expect(landed[1]).toEqual({
+				'text/plain': 'second',
+				'text/html': e.clipboardData!.getData('text/html')
+			});
+			expect(ownEntryFor('second')).toBe('entry');
+		}
+	);
 
 	it('leaves "Copy image" unmarked, so a paste of it imports the picture', async () => {
 		await writeClipboardPicture(picture(Promise.resolve(new Blob(['PNG']))));

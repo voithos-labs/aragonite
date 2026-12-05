@@ -49,15 +49,14 @@ export interface ClipboardRead {
 	files: readonly File[];
 }
 
-/** The last text the editor put on the clipboard, its line endings LF, and the entry that went
- *  with it. */
-let lastWrite: { text: string; own?: string } | null = null;
+/** The last text the editor put on the clipboard, with its HTML and the entry that went with it. */
+let lastWrite: Omit<ClipboardWrite, 'picture'> | null = null;
 
-/** Counts the writes begun, so a picture still encoding when a newer one begins is never written. */
+/** Counts the writes begun, so an older picture never stands over a newer write. */
 let writesBegun = 0;
 
 const wrote = (write: ClipboardWrite): void => {
-	lastWrite = { text: normalizeLineEndings(write.text), own: write.own };
+	lastWrite = { text: write.text, html: write.html, own: write.own };
 };
 
 /** A drag that started inside an editor on this page, as every editor reads it at a drop. */
@@ -180,10 +179,8 @@ export function writeTransfer(data: DataTransfer, write: ClipboardWrite): void {
 export async function writeClipboardPayload(write: ClipboardWrite): Promise<boolean> {
 	writesBegun++;
 	if (typeof ClipboardItem !== 'function') return writeClipboardText(write);
-	const items: Record<string, Blob> = { 'text/plain': blob(write.text, 'text/plain') };
-	if (write.html) items['text/html'] = blob(clipboardHtml(write.html), 'text/html');
 	try {
-		await navigator.clipboard.write([new ClipboardItem(items)]);
+		await writeItem(write);
 	} catch {
 		return false;
 	}
@@ -207,32 +204,41 @@ export async function writeClipboardPicture(picture: PictureParts): Promise<bool
 	return true;
 }
 
+function writeItem(write: Omit<ClipboardWrite, 'picture'>): Promise<void> {
+	const items: Record<string, Blob> = { 'text/plain': blob(write.text, 'text/plain') };
+	if (write.html) items['text/html'] = blob(clipboardHtml(write.html), 'text/html');
+	return navigator.clipboard.write([new ClipboardItem(items)]);
+}
+
 /** Whether `read` is a clipboard the editor wrote: its own entry, or the mark on its picture copy. */
 export function isEditorCopy(read: ClipboardRead): boolean {
 	return read.own !== undefined || (read.types['text/html'] ?? '').includes(`${COPY_MARK}=`);
 }
 
-/** Built at once, its parts still encoding, since Safari takes a write only while the gesture lasts;
- *  a write begun since makes the PNG fail, so the older picture never lands over it. */
+/** Whether the picture stands. Built at once, since Safari takes a write only while the gesture
+ *  lasts; a write begun since fails its parts, or is put back once the picture lands over it. */
 async function writePicture(png: Promise<Blob>, html: Promise<string>, text?: string) {
 	const begun = writesBegun;
-	const current = png.then((file) => {
-		if (writesBegun !== begun) throw new Error('a newer copy');
-		return file;
-	});
+	const current = (part: Promise<Blob>) =>
+		part.then((file) => {
+			if (writesBegun !== begun) throw new Error('a newer copy');
+			return file;
+		});
 	const parts: Record<string, Promise<Blob> | Blob> = {
-		'image/png': current,
-		'text/html': html.then((tag) => blob(clipboardHtml(tag), 'text/html'))
+		'image/png': current(png),
+		'text/html': current(html.then((tag) => blob(clipboardHtml(tag), 'text/html')))
 	};
 	if (text !== undefined) parts['text/plain'] = blob(text, 'text/plain');
 	// An engine that refuses the write may never read the parts, whose failure is then nobody's.
 	for (const part of Object.values(parts)) if (part instanceof Promise) part.catch(() => {});
 	try {
 		await navigator.clipboard.write([new ClipboardItem(parts)]);
-		return true;
 	} catch {
 		return false;
 	}
+	if (writesBegun === begun) return true;
+	if (lastWrite) writeItem(lastWrite).catch(() => {});
+	return false;
 }
 
 /** A block's text on the clipboard (its Markdown, or a fence's code) without its closing line
@@ -244,7 +250,7 @@ export function copyBlockToClipboard(write: ClipboardWrite): Promise<boolean> {
 /** The editor's own entry for clipboard text the editor wrote last, compared with LF line endings
  *  on both sides, since the system may rewrite them; undefined for any other text. */
 export function ownEntryFor(text: string): string | undefined {
-	return lastWrite?.text === text ? lastWrite.own : undefined;
+	return lastWrite && normalizeLineEndings(lastWrite.text) === text ? lastWrite.own : undefined;
 }
 
 async function writeClipboardText(write: ClipboardWrite): Promise<boolean> {
