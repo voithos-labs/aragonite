@@ -150,51 +150,14 @@ async function twinAnswer(editor: EditorPage, row: Row, key: string): Promise<Se
 	await editor.loadContent(TWIN);
 	await select(editor, inTwin(row.anchor), inTwin(row.focus));
 	const before = JSON.stringify(await editor.bridge.getSelection());
-	const xs = await offsetXs(editor, [[0, 0, 19]]);
-	const nativeBefore = await nativeSelection(editor);
 	await editor.page.keyboard.press(key);
 	await expect
 		.poll(async () => JSON.stringify(await editor.bridge.getSelection()))
 		.not.toBe(before);
 	const { offset } = (await editor.bridge.getSelection())!.focus;
-	probeTrace = `twin ${key}: before ${before} native ${nativeBefore}; after ${JSON.stringify(await editor.bridge.getSelection())} native ${await nativeSelection(editor)}; twin x ${xs}`;
 	await editor.loadContent(DOC);
-	probeTrace += `; doc x ${await offsetXs(editor, [
-		[0, 0, 3],
-		[1, 0, 9],
-		[2, 0, 5]
-	])}`;
 	const block = LINE_STARTS.findLastIndex((start) => start <= offset);
 	return at(block, offset - LINE_STARTS[block]);
-}
-
-// TEMPORARY macOS probe: the twin's selection and the caret x per offset, dropped before merge.
-let probeTrace = '';
-
-function nativeSelection(editor: EditorPage): Promise<string> {
-	return editor.page.evaluate(() => {
-		const s = getSelection();
-		return s ? `${s.anchorOffset}->${s.focusOffset} ${s.type}` : 'none';
-	});
-}
-
-function offsetXs(editor: EditorPage, spans: [number, number, number][]): Promise<string> {
-	return editor.page.evaluate((spans) => {
-		const t = (window as any).__test;
-		return spans
-			.map(([block, from, to]) => {
-				const xs: string[] = [];
-				for (let i = from; i <= to; i++) {
-					const at = (t.rects.rangeRects([block], i, i) as DOMRect[])[0];
-					const prev = i > 0 ? (t.rects.rangeRects([block], i - 1, i) as DOMRect[]).at(-1) : null;
-					const x = at ? at.left : prev ? prev.right : null;
-					const y = at ? at.top : prev ? prev.top : null;
-					xs.push(x === null ? `${i}:-` : `${i}:${x.toFixed(1)}/${y!.toFixed(0)}`);
-				}
-				return `[${block}] ${xs.join(' ')}`;
-			})
-			.join(' | ');
-	}, spans);
 }
 
 /** `DOC` with `x` typed at `point`. */
@@ -221,7 +184,7 @@ test.describe('a key over a range across blocks', () => {
 					await select(editor, row.anchor, row.focus);
 					await page.keyboard.press(key);
 					await expect
-						.poll(() => editor.bridge.getSelection(), { message: probeTrace })
+						.poll(() => editor.bridge.getSelection())
 						.toEqual({ anchor: row.anchor, focus: twin });
 					return;
 				}
@@ -239,11 +202,7 @@ test.describe('a key over a range across blocks', () => {
 				await page.keyboard.press(key);
 				await editor.waitForCrossBlock(false);
 				await editor.typeSlowly('x');
-				try {
-					await editor.bridge.waitForSourceEquals(expected);
-				} catch (err) {
-					throw new Error(`${probeTrace}\n${(err as Error).message}`, { cause: err });
-				}
+				await editor.bridge.waitForSourceEquals(expected);
 			});
 		}
 	}

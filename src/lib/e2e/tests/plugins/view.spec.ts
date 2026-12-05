@@ -3,7 +3,6 @@ import { EditorPage } from '../../editor-page';
 import { FIXTURE_BYTES } from '../perf/vr-helpers';
 import { pointAtRaw } from '../../text-runs';
 import { clickInPlace } from '../../click-in-place';
-import { armInputLog, readInputLog } from '../../probe-input-log';
 
 /**
  * `editor.view` in a browser (requirements/plugins/view.md): the byte under a point, a range's
@@ -197,11 +196,8 @@ test.describe('editor.view', () => {
 		await page.keyboard.press('Enter');
 		await expect(input).toHaveValue('ab');
 		// Undo is the input's own there, not the document's.
-		await armInputLog(page);
 		await page.keyboard.press('ControlOrMeta+z');
 		await editor.waitForRenderFlush();
-		const log = `input value=${await input.inputValue()}
-${await readInputLog(page)}`;
-		expect(await editor.bridge.getSource(), log).toBe(source);
+		expect(await editor.bridge.getSource()).toBe(source);
 	});
 });

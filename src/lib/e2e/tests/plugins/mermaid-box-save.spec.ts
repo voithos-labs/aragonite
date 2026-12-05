@@ -4,7 +4,6 @@ import { PluginsPage } from './helpers';
 import { MermaidPage, STANDARD_DIAGRAM_DOC } from './mermaid-helpers';
 import { clickInPlace, hoverInPlace } from '../../click-in-place';
 import { edgeKey } from '../../platform-keys';
-import { armInputLog, readInputLog } from '../../probe-input-log';
 
 /**
  * The text typed in the diagram's edit box and not yet written, when something other than the box
@@ -106,11 +105,8 @@ test.describe("history keys in the diagram's box", () => {
 		await page.keyboard.press(edgeKey('blockEnd'));
 		await page.keyboard.type('X');
 
-		await armInputLog(page);
 		await page.keyboard.press('ControlOrMeta+z');
-		await editor.waitForRenderFlush();
-		const log = `boxes=${await editor.textarea.count()}\n${await readInputLog(page)}`;
-		await expect(editor.textarea, log).not.toHaveValue(/X$/);
+		await expect(editor.textarea).not.toHaveValue(/X$/);
 		await page.keyboard.press('ControlOrMeta+Shift+z');
 
 		await expect(editor.textarea).toHaveValue(/X$/);
