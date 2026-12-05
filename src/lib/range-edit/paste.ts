@@ -754,9 +754,9 @@ function landed(
 		// Where a block starts on its syntax, the clipboard lands as blocks above it, never in it; one
 		// line of text goes in where the text caret is, as typing it does.
 		const onSyntax = (b: LaidBlock) => b.from === from && b.text?.from !== from;
-		const starts =
-			visibleAfter && !textLine(doc, clip, plain) && findWithin(doc, from, from, onSyntax);
-		const above = starts ? pasteApart(doc, from, text, starts.path.slice(0, -1), false) : null;
+		const starts = visibleAfter && findWithin(doc, from, from, onSyntax);
+		const lands = starts && !textLine(doc, clip, plain);
+		const above = lands ? pasteApart(doc, from, text, starts.path.slice(0, -1), false) : null;
 		if (above) return above;
 		// On an empty line no block holds, what lands stays apart from the block under it too.
 		const emptyLine =
