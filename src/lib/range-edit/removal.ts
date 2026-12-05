@@ -453,7 +453,11 @@ function across(
 	const restLine = rest !== null && rest !== '' ? end?.leaf.from : undefined;
 	const stood = joins && stoodApart(doc, from, to, upper, restLine);
 	const parted = apartAt(doc, numbered, at, { from, to, upper, lower, rewritten }, !joins || stood);
-	const gone = held && (!!lines || !joins || isBlankText(lineRest(tail, 0)));
+	// A range on past every block of the start's container leaves that container's line, emptied
+	// behind its markers, as a place of its own.
+	const cleared = !!parent && takesEvery(doc, parent, from, to);
+	const keptEmpty = cleared && !lines && to > contentEnd(doc, first!);
+	const gone = held && !keptEmpty && (!!lines || !joins || isBlankText(lineRest(tail, 0)));
 	const out = joins ? movedMarkers(doc, from, to, parted, to) : parted;
 	const caret = lines?.caret ?? start?.caret ?? lineFrom;
 	// A caret past the markers of the lower block's line stays on the blank line opened there, save
@@ -470,6 +474,15 @@ function across(
 		...(gone && { after }),
 		...(held && first && { took: lineFrom })
 	};
+}
+
+/** Whether `[from, to]` takes every block of `container`; a lone block always counts as taken. */
+function takesEvery(doc: RangeDoc, container: LaidBlock, from: number, to: number): boolean {
+	const count = nodeAt(doc, container.path).children?.length ?? 0;
+	if (count === 1) return true;
+	const first = doc.layout.block([...container.path, 0]);
+	const last = doc.layout.block([...container.path, count - 1]);
+	return !!first && !!last && first.from >= from && to >= contentEnd(doc, last);
 }
 
 /** Where the line `from` is on starts, markers and all, where that line goes: the range runs to the
@@ -557,9 +570,9 @@ function wholeLines(doc: RangeDoc, from: number, to: number, closed: boolean) {
 	// A title row only ever empties, so a range ending in one leaves its line.
 	const end = leafAt(doc, to)?.leaf;
 	if (end && titleOwner(doc, end)) return null;
-	const holder = containersAt(doc, from, 'start').at(-1);
-	// A container holding only the block keeps its line, emptied.
-	const shared = holder !== undefined && (nodeAt(doc, holder.path).children?.length ?? 0) > 1;
+	const holder = containersAt(doc, from, 'start').findLast((c) => c.from < from);
+	// A container the range takes every block of keeps its line, emptied.
+	const shared = holder !== undefined && !takesEvery(doc, holder, from, to);
 	if (marks !== '' && !shared) return null;
 	const ending = /^\r?\n/.exec(source.slice(to))?.[0];
 	const above = source.slice(0, from - marks.length);
@@ -721,7 +734,8 @@ function enteredOpening(
 export const entersOpening = (doc: RangeDoc, from: number, to: number): boolean =>
 	enteredBlocks(doc, from, to).length > 0;
 
-/** The fenced blocks the range enters from outside, past their openings. */
+/** The fenced blocks the range enters from outside, past their openings, and from a bare start
+ *  (`startsBare`) every container it enters. */
 function enteredBlocks(doc: RangeDoc, from: number, to: number): LaidBlock[] {
 	const fence = findWithin(doc, from, to, (b) => {
 		if (!b.text || b.from <= from || to <= b.from) return false;
@@ -734,12 +748,26 @@ function enteredBlocks(doc: RangeDoc, from: number, to: number): LaidBlock[] {
 		const end = byteAt(doc, b, node.raw.replace(/\r?\n$/, '').length);
 		return factsOf(doc, b).body === 'literal' && to < end;
 	});
+	const bare = startsBare(doc, from, to);
+	// A list's opening is its first item's marker, which that item keeps.
+	const opens = (c: LaidBlock) =>
+		opensFenced(doc, c, to)
+			? lastLine(c).from >= to
+			: bare && to < contentEnd(doc, c) && factsOf(doc, c).lines !== 'items';
 	return [
-		...containersAt(doc, to, 'end').filter(
-			(c) => opensFenced(doc, c, to) && c.from > from && lastLine(c).from >= to
-		),
+		...containersAt(doc, to, 'end').filter((c) => c.from > from && opens(c)),
 		...(fence ? [fence] : [])
 	];
+}
+
+/** Whether the range starts on a block with no text whose line goes whole, and leaves some of the
+ *  end leaf's text: nothing at the start takes that rest, so it stays in its containers. */
+function startsBare(doc: RangeDoc, from: number, to: number): boolean {
+	const start = heldAt(doc, from, to);
+	if (!start || (start.text && factsOf(doc, start).textPosition !== 'never')) return false;
+	const end = leafAt(doc, to)?.leaf;
+	if (lineHead(doc.source, from) !== '' || !end?.text) return false;
+	return !isBlankText(doc.source.slice(to, end.text.to));
 }
 
 /** A container whose structure opens it, entered past that opening: a fenced container, or a table
