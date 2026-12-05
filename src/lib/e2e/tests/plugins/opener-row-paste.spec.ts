@@ -11,7 +11,7 @@ import { PluginsPage } from './helpers';
 const T = ':::tip Title\nbody\n:::\n';
 const U = ':::tip\nbody\n:::\n';
 
-type Step = { at: [number[], number] } | { key: string };
+type Step = { at: [number[], number] } | { key: string } | { select: [number[], number, number] };
 
 interface Row {
 	name: string;
@@ -78,6 +78,78 @@ const ROWS: Row[] = [
 		clip: 'X',
 		bytes: ':::tip XTitle\nbody\n:::\n',
 		next: ':::tip XZTitle\nbody\n:::\n'
+	},
+	{
+		name: 'source: a paste over part of the name edits the name',
+		source: T,
+		mode: 'source',
+		steps: [{ select: [[0, 0], 4, 6] }],
+		clip: 'X',
+		bytes: ':::tX Title\nbody\n:::\n',
+		next: ':::tXZ Title\nbody\n:::\n'
+	},
+	{
+		name: 'source: a paste over the name and its gap joins the title',
+		source: T,
+		mode: 'source',
+		steps: [{ select: [[0, 0], 3, 7] }],
+		clip: 'X',
+		bytes: ':::XTitle\nbody\n:::\n',
+		next: ':::XZTitle\nbody\n:::\n'
+	},
+	{
+		name: 'source: several lines over part of the name go in as one line',
+		source: T,
+		mode: 'source',
+		steps: [{ select: [[0, 0], 4, 6] }],
+		clip: 'one\ntwo',
+		bytes: ':::tone two Title\nbody\n:::\n',
+		next: ':::tone twoZ Title\nbody\n:::\n'
+	},
+	{
+		name: 'source: a URL over part of the name goes in as text, with no link',
+		source: T,
+		mode: 'source',
+		steps: [{ select: [[0, 0], 4, 6] }],
+		clip: 'https://example.com',
+		bytes: ':::thttps://example.com Title\nbody\n:::\n',
+		next: ':::thttps://example.comZ Title\nbody\n:::\n'
+	},
+	{
+		name: 'source: a paste over part of a quoted box’s name keeps the quote',
+		source: '> :::tip Title\n> body\n> :::\n',
+		mode: 'source',
+		steps: [{ select: [[0, 0, 0], 4, 6] }],
+		clip: 'X',
+		bytes: '> :::tX Title\n> body\n> :::\n',
+		next: '> :::tXZ Title\n> body\n> :::\n'
+	},
+	{
+		name: 'source: a paste over colons and name unwraps the box, as a key does',
+		source: T,
+		mode: 'source',
+		steps: [{ select: [[0, 0], 2, 4] }],
+		clip: 'X',
+		bytes: 'XTitle\n\nbody\n',
+		next: 'XZTitle\n\nbody\n'
+	},
+	{
+		name: 'source: a paste over part of a leaf directive’s name edits the name',
+		source: '::leaf\n\nafter\n',
+		mode: 'source',
+		steps: [{ select: [[0], 3, 4] }],
+		clip: 'X',
+		bytes: '::lXaf\n\nafter\n',
+		next: '::lXZaf\n\nafter\n'
+	},
+	{
+		name: 'source: a paste over a heading’s `#` writes the line as typing does',
+		source: '## head\n\nafter\n',
+		mode: 'source',
+		steps: [{ select: [[0], 0, 1] }],
+		clip: 'X',
+		bytes: 'X# head\n\nafter\n',
+		next: 'XZ# head\n\nafter\n'
 	}
 ];
 
@@ -87,7 +159,12 @@ async function run(page: Page, editor: PluginsPage, row: Row): Promise<void> {
 	await editor.setPresentationMode(row.mode);
 	for (const step of row.steps) {
 		if ('at' in step) await editor.focusBlockAtPath(step.at[0], step.at[1]);
-		else await page.keyboard.press(step.key);
+		else if ('key' in step) await page.keyboard.press(step.key);
+		else {
+			const [path, from, to] = step.select;
+			await editor.focusBlockAtPath(path, from);
+			for (let i = from; i < to; i++) await page.keyboard.press('Shift+ArrowRight');
+		}
 		await editor.waitForRenderFlush();
 	}
 	await editor.seedClipboard(row.clip);
