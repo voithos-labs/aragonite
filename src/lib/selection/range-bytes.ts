@@ -388,12 +388,18 @@ function textPlace(
 ): PastePlace | null {
 	const block = bytes.layout().block(path);
 	const text = block?.text;
+	// A caret on a title row's marker pastes at the title's start, never inside the name.
+	if (text && from === to && from < text.from && titleRowOwner(bytes.doc(), path))
+		return { range: { from: text.from, to: text.from }, holds: 'text' };
 	if (!live || !block || !text) return { range: { from, to }, holds: 'text' };
 	const inText = (at: number) => Math.min(Math.max(at, text.from), text.to);
 	if (from !== to) {
 		// A paste over a selection that breaks an opening row is that removal, then the text, as a
 		// typed letter over it is (the core unwraps the box).
 		if (breaksRow(bytes.doc(), block, from, to)) return { range: { from, to }, holds: 'text' };
+		// So does one inside a title row's colons or name; one reaching into the title stands at it.
+		if (to <= text.from && titleRowOwner(bytes.doc(), path))
+			return { range: { from, to }, holds: 'text' };
 		return { range: { from: inText(from), to: inText(to) }, holds: 'text' };
 	}
 	if (from === inText(from)) return { range: { from, to }, holds: 'text' };

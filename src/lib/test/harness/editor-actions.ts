@@ -22,6 +22,7 @@ import type { ContainerBlockComponentDeps } from '#lib/editor-actions/container-
 import { refSlotsOver } from '#lib/block-lists/child-refs.js';
 import { componentAt, type ChildList } from '#lib/block-lists/child-list.js';
 import { caretTargetFor } from '#lib/selection/caret-target.js';
+import type { CaretLanding } from '#lib/selection/caret-landing.js';
 import {
 	delegateMoveFocus,
 	type MoveFocusScope
@@ -435,13 +436,12 @@ export function makeEditorActionsDeps(
 	return { ...headless, contentVersion: () => contentVersion, replaced };
 }
 
-/** Adds a caret put back at its byte (a byte splice's text caret) to the recorded landings, beside
- *  the ones `land` records; a range or a gap caret lands in no one leaf. */
+/** Adds a caret put back at its byte (a byte splice's text caret, a stored one) to the recorded
+ *  landings, beside the ones `land` records; a range or a gap caret lands in no one leaf. */
 function recordRestores({ deps, landings }: HeadlessActions): void {
 	const landing = deps.caretLanding;
-	const restore = landing.restore;
-	Object.assign(landing, {
-		async restore(...[selection, opts]: Parameters<typeof restore>) {
+	const recorded = (restore: CaretLanding['restore']): CaretLanding['restore'] =>
+		async function (selection, opts) {
 			const outcome = await restore(selection, opts);
 			const caret =
 				'anchor' in selection &&
@@ -453,7 +453,10 @@ function recordRestores({ deps, landings }: HeadlessActions): void {
 			// The headless restore has no block element to write into, so `outcome` reads `unplaced`.
 			if (target) (landings as RecordedLanding[]).push({ ...target, outcome });
 			return outcome;
-		}
+		};
+	Object.assign(landing, {
+		restore: recorded(landing.restore),
+		restoreEdit: recorded(landing.restoreEdit)
 	});
 }
 

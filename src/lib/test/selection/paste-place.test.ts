@@ -103,11 +103,21 @@ describe('a live range on a title row', () => {
 	);
 
 	it.each<[string, string, number, number, { from: number; to: number }]>([
+		['part of the name', ROW, 4, 6, { from: 4, to: 6 }],
+		['the name and its gap', ROW, 3, 11, { from: 3, to: 11 }],
+		['one colon of four', '::::callout Title\nbody\n::::\n', 0, 1, { from: 0, to: 1 }]
+	])(
+		'inside the colons or the name (%s) is its bytes, as a typed letter over it',
+		(_, source, a, b, bytes) => {
+			expect(place(source, [0, 0], a, b)).toEqual(bytes);
+		}
+	);
+
+	it.each<[string, string, number, number, { from: number; to: number }]>([
 		['the whole row, read as the title', ROW, 0, 16, { from: 11, to: 16 }],
-		['part of the name', ROW, 4, 6, { from: 11, to: 11 }],
-		['one colon of four', '::::callout Title\nbody\n::::\n', 0, 1, { from: 12, to: 12 }],
+		['part of the name and of the title', ROW, 4, 13, { from: 11, to: 13 }],
 		['the title', ROW, 11, 16, { from: 11, to: 16 }]
-	])('that keeps the opener (%s) stands at the text', (_, source, a, b, bytes) => {
+	])('that reaches into the title (%s) stands at the text', (_, source, a, b, bytes) => {
 		expect(place(source, [0, 0], a, b)).toEqual(bytes);
 	});
 });
