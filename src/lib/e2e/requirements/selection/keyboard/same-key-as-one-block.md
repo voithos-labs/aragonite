@@ -39,9 +39,14 @@ expected result is what the browser does over the same lines as one paragraph. D
   `three` with the caret in it, as a caret's Down on the last line does.
 - End at the document's end: Shift+Left `thre|e`, Shift+Up `two w|ords`, the word key back
   `|three`; plain Up `two w|ords`; plain Down opens a paragraph below.
+  - A column within a pixel of the midpoint between two offsets may land on either. Miss-analysis:
+    on macOS `three|` sits 0.4px from the midpoint of `two |` and `two w|`, and the twin and the
+    editor broke the tie apart.
 - A range made upward, end at `two |words`: Shift+Left `two| words`, Shift+Right `two w|ords`,
   Shift+Up `one|`; Shift+Down past the anchor leaves `thr[e]e` selected inside `three`; plain Down
   `thre|e`.
+  - Shift+Down skips on macOS, where a line or word key stops the end at the anchor rather than
+    cross it (the twin collapses to `thr|ee`), and the editor crosses it, a rare shape kept as is.
 - A range made upward to the document's start: Shift+Right `o|ne`, the word key `one|`; plain Up
   leaves the caret at `|one`, as a caret's Up on the first line does; plain Down `|two words`.
 - A range made upward, end at `o|ne`: plain Up leaves the caret at `o|ne`.
