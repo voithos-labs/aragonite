@@ -52,7 +52,9 @@ further down, still drive a real composition.
   cut: the source is `ab`, the line stays open, and `x` writes `ab\` / `x`. Source and live mode.
   An IME run composed over the same range lands on that line too: `ab\` / `か`.
   Miss-analysis: every emptied-line row stayed inside one block, and a range across blocks lands
-  through the range core, which dropped the break and never reopened the line.
+  through the range core, which dropped the break and never reopened the line. The composition
+  row first went red in WebKit and Firefox only: their hand-fired IME made its run at the start,
+  before the line reopened, which no browser does; it now makes it at the first update.
 
 ## User interactions
 
