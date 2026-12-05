@@ -60,6 +60,55 @@ const SHAPES: Shape[] = [
 		typed: lines('ab', '', '\n')
 	},
 	{
+		name: 'a finger’s range in a list item',
+		source: '- ab\\\n  cd\n- ef\n',
+		range: { anchor: at([0, 0, 0], 4), focus: at([0, 0, 0], 6) },
+		removed: '- ab\n- ef\n',
+		typed: lines('- ab', '  ', '\n', '\n- ef\n')
+	},
+	{
+		name: 'a finger’s range in a quote',
+		source: '> ab\\\n> cd\n\nzz\n',
+		range: { anchor: at([0, 0], 4), focus: at([0, 0], 6) },
+		removed: '> ab\n\nzz\n',
+		typed: lines('> ab', '> ', '\n', '\n\nzz\n')
+	},
+	{
+		name: 'a finger’s range in one block, CRLF',
+		source: 'ab\\\r\ncd\r\n\r\nzz\r\n',
+		range: { anchor: at([0], 5), focus: at([0], 7) },
+		removed: 'ab\r\n\r\nzz\r\n',
+		typed: lines('ab', '', '\r\n', '\r\n\r\nzz\r\n')
+	},
+	{
+		name: 'a finger’s range in one block at an open end',
+		source: 'zz\n\nab\\\ncd',
+		range: { anchor: at([1], 4), focus: at([1], 6) },
+		removed: 'zz\n\nab',
+		typed: lines('zz\n\nab', '', '\n', '')
+	},
+	{
+		name: 'a finger’s range over the line and the next',
+		source: 'ab\\\ncd\nef\n\nzz\n',
+		range: { anchor: at([0], 4), focus: at([0], 9) },
+		removed: 'ab\n\nzz\n',
+		typed: lines('ab', '', '\n', '\n\nzz\n')
+	},
+	{
+		name: 'a range across blocks to a rule',
+		source: 'ab\\\ncd\n\n---\n',
+		range: { anchor: at([0], 4), focus: at([1], 3) },
+		removed: 'ab\n',
+		typed: lines('ab', '', '\n')
+	},
+	{
+		name: 'a range across blocks into a code block',
+		source: 'ab\\\ncd\n\n```\nq\n```\n',
+		range: { anchor: at([0], 4), focus: at([1], 5) },
+		removed: 'ab\n\n```\n\n```\n',
+		typed: lines('ab', '', '\n', '\n\n```\n\n```\n')
+	},
+	{
 		name: 'a range across blocks',
 		source: 'ab\\\ncd\n\nef\n',
 		range: { anchor: at([0], 4), focus: at([1], 2) },
@@ -150,7 +199,7 @@ describe('the line after a hard break, its text removed over a range', () => {
 
 	for (const mode of MODES)
 		it(`a range across blocks, Backspace, ${mode}: one undo puts the line back`, async () => {
-			const [, across] = SHAPES;
+			const across = SHAPES.find(({ name }) => name === 'a range across blocks')!;
 			const editor = await mounted(across, mode);
 			await pressHardwareKey(focused(), { key: 'Backspace' });
 			await editor.settle();

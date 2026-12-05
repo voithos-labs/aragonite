@@ -462,9 +462,11 @@ function across(
 	const onRest = stood && caret >= at ? caret + parted.length - numbered.length : null;
 	// The numbering writes only past that byte; a blank line opened at or before it moves it on.
 	const after = resumes + (at <= resumes ? parted.length - numbered.length : 0);
+	const openLines = !lines && start && 'openLines' in start ? start.openLines : undefined;
 	return {
 		source: out,
 		caret: onRest ?? (opened > 0 ? at + opened - doc.ending.length : caret),
+		...(openLines && { openLines }),
 		...(gone && { after }),
 		...(held && first && { took: lineFrom })
 	};

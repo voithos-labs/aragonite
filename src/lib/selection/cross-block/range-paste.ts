@@ -457,7 +457,12 @@ function spending(host: RangeHost, spend: SpendInsertion): RangeHost {
 		const text = trimTrailingLineEnding(write.bytes);
 		const edit = once(before, { text, caretAfter: write.caret });
 		const grown = edit.text.length - text.length;
-		return { bytes: edit.text + ending, caret: edit.caretAfter, after: write.after + grown };
+		return {
+			...write,
+			bytes: edit.text + ending,
+			caret: edit.caretAfter,
+			after: write.after + grown
+		};
 	};
 	const insert: RangeHost['leaf']['insert'] = (doc, path, at, text, mode) =>
 		spent(doc, path, host.leaf.insert(doc, path, at, text, mode));
