@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-// A range that starts on a list item's only block, taken whole, keeps that item: the item stays as
-// its emptied line, as the same range from a paragraph there leaves it, so a key, a paste, a break
-// or a removal lands in it. Divider and table starts (no text) and code and math starts, each
-// against its paragraph twin, by every gesture, then a letter, at the list's first, a middle and
-// its last item, with and without some of the end item's text left.
+// A range that starts on a list item's first block and takes every block in it keeps that item:
+// the item stays as its emptied line, as the same range from a paragraph there leaves it, so a key,
+// a paste, a break or a removal lands in it. Divider and table starts (no text) and code and math
+// starts, each against its paragraph twin, by every gesture, then a letter, at the list's first, a
+// middle and its last item, with and without some of the end item's text left, and in an item
+// holding a second block.
 // Miss-analysis: the twin rows started on text, which keeps its slot; no row started on a block
-// with no text in an item, whose coverage counted the item whole and dropped its marker line.
+// with no text in an item, whose coverage counted the item whole and dropped its marker line, and
+// none had a second block in that item, where the core counted the item as kept and took the next
+// item's marker for its own.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
@@ -42,10 +45,11 @@ const SHAPES: Record<string, string> = {
 	'a middle item, the next item whole': '- a\n- ⟦@\n- # head⟧\n- last\n',
 	'a middle item, some of the next left': '- a\n- ⟦@\n- pla⟧in\n- last\n',
 	'the first item': '- ⟦@\n- # h⟧\n- last\n',
-	'the last item': '- a\n- ⟦@\n- # h⟧\n'
+	'the last item': '- a\n- ⟦@\n- # h⟧\n',
+	'a middle item holding more, the next item whole': '- a\n- ⟦@\n\n  more\n- # head⟧\n- last\n'
 };
 
-describe('a range from a list item’s only block answers as from a paragraph there', () => {
+describe('a range from a list item’s first block answers as from a paragraph there', () => {
 	for (const [start, block] of Object.entries(STARTS))
 		for (const [shape, marked] of Object.entries(SHAPES))
 			for (const gesture of GESTURES)

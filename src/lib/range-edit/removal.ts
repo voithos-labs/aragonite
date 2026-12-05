@@ -450,10 +450,10 @@ function across(
 	const restLine = rest !== null && rest !== '' ? end?.leaf.from : undefined;
 	const stood = joins && stoodApart(doc, from, to, upper, restLine);
 	const parted = apartAt(doc, numbered, at, { from, to, upper, lower, rewritten }, !joins || stood);
-	// A range on past a start block that is its container's only block leaves that container's line,
-	// emptied behind its markers, as a place of its own.
-	const sole = !!parent && nodeAt(doc, parent.path).children?.length === 1;
-	const keptEmpty = sole && !lines && joins && to > contentEnd(doc, first!);
+	// A range on past every block of the start's container leaves that container's line, emptied
+	// behind its markers, as a place of its own.
+	const cleared = !!parent && takesEvery(doc, parent, from, to);
+	const keptEmpty = cleared && !lines && joins && to > contentEnd(doc, first!);
 	const gone = held && !keptEmpty && (!!lines || !joins || isBlankText(lineRest(tail, 0)));
 	const out = joins ? movedMarkers(doc, from, to, parted, to) : parted;
 	const caret = lines?.caret ?? start?.caret ?? lineFrom;
@@ -469,6 +469,15 @@ function across(
 		...(gone && { after }),
 		...(held && first && { took: lineFrom })
 	};
+}
+
+/** Whether `[from, to]` takes every block of `container`; a lone block always counts as taken. */
+function takesEvery(doc: RangeDoc, container: LaidBlock, from: number, to: number): boolean {
+	const count = nodeAt(doc, container.path).children?.length ?? 0;
+	if (count === 1) return true;
+	const first = doc.layout.block([...container.path, 0]);
+	const last = doc.layout.block([...container.path, count - 1]);
+	return !!first && !!last && first.from >= from && to >= contentEnd(doc, last);
 }
 
 /** Where the line `from` is on starts, markers and all, where that line goes: the range runs to the
@@ -557,8 +566,8 @@ function wholeLines(doc: RangeDoc, from: number, to: number, closed: boolean) {
 	const end = leafAt(doc, to)?.leaf;
 	if (end && titleOwner(doc, end)) return null;
 	const holder = containersAt(doc, from, 'start').findLast((c) => c.from < from);
-	// A container holding only the block keeps its line, emptied.
-	const shared = holder !== undefined && (nodeAt(doc, holder.path).children?.length ?? 0) > 1;
+	// A container the range takes every block of keeps its line, emptied.
+	const shared = holder !== undefined && !takesEvery(doc, holder, from, to);
 	if (marks !== '' && !shared) return null;
 	const ending = /^\r?\n/.exec(source.slice(to))?.[0];
 	const above = source.slice(0, from - marks.length);
