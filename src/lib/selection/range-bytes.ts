@@ -36,7 +36,7 @@ import { boundaryHidden, previousCaretPath } from './path-lookup';
 import type { Landing, SelectionPoint } from './primitives';
 import { caretTargetFor } from './caret-target';
 import { CURSOR_END } from '../block-component';
-import { titleRowOwner, type RangeCoverage } from './range-coverage';
+import { startsOnAtom, titleRowOwner, type RangeCoverage } from './range-coverage';
 import { colonsBroken } from '../tree-operations/broken-openers';
 import { checkRangeHoldsWhole } from '../invariants/range-holds-whole';
 
@@ -289,8 +289,7 @@ function endBesideText(
 	const { start, end } = coverage.range;
 	if (start.cellCoordinate || end.cellCoordinate || layout.block(end.path)?.from !== to) return to;
 	// A start block with no text goes whole, so the end block takes its place as a paragraph's.
-	const atom =
-		!coverage.startEdge && !coverage.range.unitHolding(start.path) && start.path.length > 1;
+	const atom = startsOnAtom(coverage) && start.path.length > 1;
 	const startKind = atom ? 'paragraph' : blockNodeAt(doc, start.path)?.kind;
 	const endKind = blockNodeAt(doc, end.path)?.kind;
 	if (!startKind || !endKind || isMergeEligible(startKind, endKind)) return to;

@@ -195,6 +195,11 @@ export function walkBetween(
 	return result;
 }
 
+/** Whether the range starts on a block with no text that it holds whole, outside a closed unit. */
+export function startsOnAtom(coverage: RangeCoverage): boolean {
+	return !coverage.startEdge && !coverage.range.unitHolding(coverage.range.start.path);
+}
+
 /** Each leaf the range covers, with the text offsets it covers, until `visit` answers true; Tab and
  *  a block type's command both read it. A pair inside one table covers cells, so it visits none. */
 export function forEachCoveredLeaf(
