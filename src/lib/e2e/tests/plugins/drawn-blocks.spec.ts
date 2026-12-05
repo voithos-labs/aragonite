@@ -3,6 +3,7 @@ import { test, expect } from '../../fixtures';
 import { PluginsPage, activeBlockPath } from './helpers';
 import { edgeKey, extendKey } from '../../platform-keys';
 import { clickInPlace, hoverInPlace } from '../../click-in-place';
+import { armInputLog, readInputLog } from '../../probe-input-log';
 
 /**
  * Blocks a plugin draws with `draw` (requirements/plugins/drawn-blocks.md), from
@@ -212,9 +213,12 @@ test.describe("the field's unwritten text", () => {
 	test("Ctrl+Z in the field is the field's own, and the editor's undo stack stands", async ({
 		page
 	}) => {
+		await armInputLog(page);
 		await page.keyboard.press('ControlOrMeta+z');
+		await editor.waitForRenderFlush();
+		const log = `field=${JSON.stringify(await field(page).inputValue())}\n${await readInputLog(page)}`;
+		expect(await source(page), log).toContain(WRITTEN);
 		await expect(field(page)).not.toHaveValue('first line here typed\nsecond line here');
-		expect(await source(page)).toContain(WRITTEN);
 		expect(await undoDepth(page)).toBe(1);
 	});
 
