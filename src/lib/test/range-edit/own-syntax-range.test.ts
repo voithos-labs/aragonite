@@ -91,4 +91,16 @@ describe('source mode: a caret at a block’s first byte, on its syntax, pastes 
 			expect(editRange(source, range, paste, 'source', host).source).toBe(written);
 			expect(editRange(source, range, { text: 'X' }, 'source', host).source).toBe(written);
 		});
+
+	// Plain text starts the line, so it is escaped as a paragraph's is. Miss-analysis: the rows above
+	// pasted no plain text that reads as a block alone.
+	it.each([
+		['a heading', '## head\n\nafter\n', '\\# h## head\n\nafter\n'],
+		['a leaf directive', '::leaf\n\nafter\n', '\\# h::leaf\n\nafter\n']
+	])('%s: a plain `# h` stays text', (_, source, written) => {
+		const paste = { paste: '# h', plain: true, holds: 'text' } as const;
+		expect(editRange(source, { from: 0, to: 0 }, paste, 'source', checkHost()).source).toBe(
+			written
+		);
+	});
 });

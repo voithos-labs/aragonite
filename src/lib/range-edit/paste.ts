@@ -752,11 +752,11 @@ function landed(
 		// Plain text that lands as blocks lands as paragraphs, escaped as a paragraph's text is.
 		const text = () => (plain ? doc.host.escaped(clip) : blocks().source);
 		// Where a block starts on its syntax, the clipboard lands as blocks above it, never in it; one
-		// line of text goes in where the text caret is, as typing it does.
+		// line of text goes in at the caret, as typing it does, plain text escaped as the line's start.
 		const onSyntax = (b: LaidBlock) => b.from === from && b.text?.from !== from;
 		const starts = visibleAfter && findWithin(doc, from, from, onSyntax);
-		const lands = starts && !textLine(doc, clip, plain);
-		const above = lands ? pasteApart(doc, from, text, starts.path.slice(0, -1), false) : null;
+		if (starts && textLine(doc, clip, plain)) return bytes(plain ? doc.host.escaped(clip) : clip);
+		const above = starts ? pasteApart(doc, from, text, starts.path.slice(0, -1), false) : null;
 		if (above) return above;
 		// On an empty line no block holds, what lands stays apart from the block under it too.
 		const emptyLine =
