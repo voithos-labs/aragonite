@@ -136,7 +136,7 @@ function harness(options: HarnessOptions = {}) {
 
 	function fire(
 		target: EventTarget | null,
-		{ text = 'P', files = [] as File[], prevented = false } = {}
+		{ text = 'P', files = [] as File[], prevented = false, html = '' } = {}
 	) {
 		let preventCount = prevented ? 1 : 0;
 		const event = {
@@ -147,9 +147,9 @@ function harness(options: HarnessOptions = {}) {
 			},
 			preventDefault: () => void preventCount++,
 			clipboardData: {
-				types: text ? ['text/plain'] : [],
+				types: [...(text ? ['text/plain'] : []), ...(html ? ['text/html'] : [])],
 				files,
-				getData: (type: string) => (type === 'text/plain' ? text : '')
+				getData: (type: string) => (type === 'text/plain' ? text : type === 'text/html' ? html : '')
 			}
 		} as unknown as ClipboardEvent;
 		paste.onPasteEvent(event, root);
@@ -538,6 +538,29 @@ describe('a paste carrying images', () => {
 		h.fire(document.body, { text: '', files: [pngFile()] });
 		await vi.waitFor(() => expect(h.errors.map((e) => e.origin)).toEqual(['clipboard']));
 		expect(h.ranged).toEqual([]);
+	});
+
+	// The editor's picture copy carries a PNG beside its Markdown; pasted back it is that Markdown.
+	it('pastes the text of a copy the editor marked, and asks the host nothing', async () => {
+		const asked: string[] = [];
+		const h = harness({ onPasteImage: async () => (asked.push('import'), '![[shot.png]]') });
+		h.selection.enterCrossBlock({ path: [0], offset: 0 }, { path: [2], offset: 5 });
+
+		const html = '<img data-aragonite-copy="" src="data:image/png;base64,AA" alt="a">';
+		h.fire(document.body, { text: '![a](x.png)', files: [pngFile()], html });
+		await vi.waitFor(() => expect(h.ranged).toEqual(['![a](x.png)']));
+		expect(asked).toEqual([]);
+	});
+
+	it('imports a picture whose HTML only names the editor as its generator', async () => {
+		const asked: string[] = [];
+		const h = harness({ onPasteImage: async () => (asked.push('import'), '![[shot.png]]') });
+		h.selection.enterCrossBlock({ path: [0], offset: 0 }, { path: [2], offset: 5 });
+
+		const html = '<meta name="generator" content="aragonite"><img src="data:,">';
+		h.fire(document.body, { text: '', files: [pngFile()], html });
+		await vi.waitFor(() => expect(h.ranged).toEqual(['![[shot.png]]']));
+		expect(asked).toEqual(['import']);
 	});
 
 	it('pastes the text when no hook is installed', async () => {

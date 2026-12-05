@@ -24,11 +24,12 @@
 		headingWrite,
 		type TextEditResult
 	} from '../../../tree-operations/heading-level';
-	import { tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
+	import { holdsHardBreak, tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
 	import { isReservedChromeChild } from '../../../schema/reserved-chrome';
 	import { blockNodeAt } from '../../../tree-operations/node-primitives';
 	import { readAsOpened } from '../../../schema/opened-reading';
 	import { createTextClipboard } from './text-clipboard';
+	import { pictureIn } from '../../image/widget-dom';
 	import { createInlineCommands } from './inline-commands';
 	import { createTypedInput } from './typed-input';
 	import { createTextRender } from './text-render';
@@ -132,6 +133,7 @@
 
 	const {
 		resolveImageUrl,
+		imageCrossOrigin,
 		resolveLinkUrl,
 		imageLoadPolicy,
 		brokenImageUrls: brokenUrlCache,
@@ -243,6 +245,11 @@
 	});
 	const { writeText, blockEdit, pendingBreak } = editableSurface;
 	export const afterSelectionRemoved = editableSurface.afterSelectionRemoved;
+	export function openBreak(lines: number): boolean {
+		if (!holdsHardBreak(node.kind)) return false;
+		setPendingCursorOffset(editableSurface.openBreakAtEnd(lines), 'hard-break');
+		return true;
+	}
 
 	const crossBlock = editableSurface.crossBlock;
 	const sharedCtx = editableSurface.sharedCtx;
@@ -301,7 +308,8 @@
 		foldRevealBeforeMutation: () => widgetInteraction.foldRevealBeforeMutation(),
 		get reading() {
 			return reading;
-		}
+		},
+		pictureAt: (sourceStart) => pictureIn(el, sourceStart)
 	});
 
 	const commands = createInlineCommands({
@@ -410,6 +418,7 @@
 		getDisplayText: () => getDisplayText(),
 		pendingBreakLines: () => pendingBreak.lines(),
 		resolveImageUrl,
+		imageCrossOrigin,
 		resolveLinkUrl,
 		get imageLoadPolicy() {
 			return imageLoadPolicy();

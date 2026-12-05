@@ -20,6 +20,11 @@ runs on a touch screen in Chromium.
   `- one\n  x\n`, the letter on the item's second line, which keeps its break as the same removal
   over a mouse's selection keeps it.
 - Double tap `b` in `> a\n> b` (no final line break), press Backspace, type `x`: `> a\n> x\n`.
+- Double tap `omega` in `alpha\` / `omega` / (blank) / `next`, press Backspace, type `x`:
+  `alpha\` / `x`, the hard break kept with the letter on its line. With Shift+Enter instead of
+  Backspace, two breaks: `alpha\` / `\` / `x`. Source and live mode. Miss-analysis: the reopen ran
+  only in the block's own write, and the finger's removal lands through the range core, so no row
+  emptied a line under a break with a finger.
 
 Miss-analysis: the finger's rows asserted bytes after the removal alone, which a splice leaves right,
 so no row typed after it, where the splice had read the emptied line as a blank line between blocks.

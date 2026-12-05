@@ -118,8 +118,11 @@ function blankRowRemoval(doc: RangeDoc, from: number, to: number): Removal | nul
 function inLeafRemoval(doc: RangeDoc, leaf: LaidBlock, from: number, to: number): Removal {
 	const written = writeText(doc, leaf, from, to, '');
 	const start = byteAt(doc, leaf, from);
-	const ownLine = emptiesLastLine(written.leaf) ? { ownLine: written.leaf } : {};
-	const { source, caret } = ownLine.ownLine
+	const named = {
+		...(emptiesLastLine(written.leaf) && { ownLine: written.leaf }),
+		...(written.openLines && { openLines: written.openLines })
+	};
+	const { source, caret } = named.ownLine
 		? markedLine(doc, start, blankUnderTaken(doc, leaf, written))
 		: written;
 	const holder = containersHolding(doc, start).findLast((c) =>
@@ -131,11 +134,11 @@ function inLeafRemoval(doc: RangeDoc, leaf: LaidBlock, from: number, to: number)
 	// after the range are a code line's text.
 	const emptied = start === lineTextStart(doc, leaf, from) && lineRest(source, caret) === '';
 	if (!space || !emptied || !holder || factsOf(doc, holder).lines !== 'every-line')
-		return { source, caret, ...ownLine };
+		return { source, caret, ...named };
 	return {
 		source: source.slice(0, caret - space) + source.slice(caret),
 		caret: caret - space,
-		...ownLine
+		...named
 	};
 }
 
@@ -463,9 +466,11 @@ function across(
 	const onRest = stood && caret >= at ? caret + parted.length - numbered.length : null;
 	// The numbering writes only past that byte; a blank line opened at or before it moves it on.
 	const after = resumes + (at <= resumes ? parted.length - numbered.length : 0);
+	const openLines = !lines && start && 'openLines' in start ? start.openLines : undefined;
 	return {
 		source: out,
 		caret: onRest ?? (opened > 0 ? at + opened - doc.ending.length : caret),
+		...(openLines && { openLines }),
 		...(gone && { after }),
 		...(held && first && { took: lineFrom })
 	};
@@ -657,7 +662,8 @@ function joinedLeaves(doc: RangeDoc, from: number, to: number, head: LeafPoint, 
 	);
 	const closerAt = leafEnd - ownTrailingLineEnding(write.bytes).length;
 	const closed = withClosers(doc, from, to, parted, closerAt);
-	return { source: movedMarkers(doc, from, to, closed, end.leaf.to), caret: written.caret };
+	const { caret, openLines } = written;
+	return { source: movedMarkers(doc, from, to, closed, end.leaf.to), caret, openLines };
 }
 
 /** Whether the range took a blank line right under `upper` or right over the line starting `lower`'s

@@ -97,7 +97,7 @@ function harness(
 		selection,
 		finger: () => opts.finger ?? false,
 		insertBelow,
-		clipboard: { take: () => null, pasteTarget: aimInsertAtFocus },
+		clipboard: { take: () => null, pasteTarget: aimInsertAtFocus, copyOf: () => null },
 		openDraft: (spec, path) => idleDraftRegistry().open(spec, path),
 		inserts: () => insertRows(noPlugins),
 		activation: noPlugins,

@@ -83,6 +83,10 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 			if ('gapCaret' in selection) return 'unplaced';
 			await revealPath(selection.focus.path.slice());
 			return 'applied';
+		},
+		async land(pos) {
+			await revealPath([...pos.path]);
+			return 'placed';
 		}
 	};
 

@@ -83,6 +83,8 @@ export interface LeafWrite {
 	caret: number;
 	/** Where the block's bytes past the written range start. */
 	after: number;
+	/** The open lines after a final hard break the write dropped under its caret. */
+	openLines?: number;
 }
 
 export interface RangeHost {
@@ -272,10 +274,12 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 		const bytes = row && blockFacts(row.kind).lines === 'cells' ? cellText(legal.text) : legal.text;
 		const lead = legal.text.indexOf(bytes);
 		const at = (offset: number) => Math.min(Math.max(offset - lead, 0), bytes.length);
+		const openLines = legal.openLinesAt(edit.caret);
 		return {
 			bytes,
 			caret: at(legal.storedOffset(edit.caret)),
-			after: at(legal.storedOffset(edit.afterRange))
+			after: at(legal.storedOffset(edit.afterRange)),
+			...(openLines && { openLines })
 		};
 	};
 	let currentLayout: Layout | undefined;

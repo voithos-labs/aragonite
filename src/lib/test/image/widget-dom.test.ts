@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { parseInline } from '#lib/core/inline/index.js';
 import { buildImageWidget } from '#lib/components/image/widget-dom.js';
 import type { InlineNode } from '#lib/core/nodes.js';
+import { takeDevWarnsOf } from '../support/warn-gate';
 
 const raw = '![cat](https://example.com/cat.png)';
 
@@ -122,5 +123,35 @@ describe('buildImageWidget: declared dimensions', () => {
 		const img = widgetFor('![cat|300](https://example.com/cat.png)');
 		expect(img.getAttribute('height')).toBeNull();
 		expect(img.style.aspectRatio).toBe('');
+	});
+});
+
+describe("buildImageWidget: the host's CORS mode", () => {
+	const withHook = (imageCrossOrigin?: (url: string) => 'anonymous' | 'use-credentials' | null) =>
+		buildImageWidget(imageNode(), raw, {
+			resolveImageUrl: (u) => u.replace('example.com', 'cdn.example.com'),
+			imageCrossOrigin,
+			imageLoadPolicy: 'auto',
+			brokenUrlCache: new Set()
+		}).querySelector('img')!;
+
+	it('asks with the resolved URL and draws the image in the mode it answers', () => {
+		const asked: string[] = [];
+		const img = withHook((url) => (asked.push(url), 'anonymous'));
+		expect(asked).toEqual(['https://cdn.example.com/cat.png']);
+		expect(img.getAttribute('crossorigin')).toBe('anonymous');
+	});
+
+	it('draws no attribute with no hook, a null answer or a hook that throws', () => {
+		const throwing = () => {
+			throw new Error('host bug');
+		};
+		for (const img of [withHook(), withHook(() => null), withHook(throwing)]) {
+			expect(img.hasAttribute('crossorigin')).toBe(false);
+			expect(img.src).toBe('https://cdn.example.com/cat.png');
+		}
+		expect(takeDevWarnsOf('image-widget').map((w) => w.message)).toEqual([
+			'imageCrossOrigin threw'
+		]);
 	});
 });

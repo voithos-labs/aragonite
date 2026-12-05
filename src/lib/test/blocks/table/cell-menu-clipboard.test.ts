@@ -33,7 +33,9 @@ describe('a menu paste asks the clipboard and hands it to the editor’s paste e
 			pasted.push({ text: clip.text, over: mounted!.ref().getSelectionOffsets?.() });
 			return true;
 		};
-		mounted = mountCell('one', { menuClipboard: { take: () => null, pasteTarget } });
+		mounted = mountCell('one', {
+			menuClipboard: { take: () => null, pasteTarget, copyOf: () => null }
+		});
 
 		await mounted.ref().applyMenuClipboard!('paste', { start: 1, end: 3 });
 

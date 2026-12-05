@@ -6,6 +6,14 @@
 export type ResolveImageUrl = (rawUrl: string) => string;
 export type ResolveLinkUrl = (rawUrl: string) => string;
 
+/**
+ * The CORS mode of each image the editor draws, asked with the URL `resolveImageUrl` returned:
+ * an image loaded with one can be copied as a picture. Answer one only for a server that sends
+ * CORS headers, since an image whose server sends none won't load with the attribute; `null`
+ * draws it as without the hook.
+ */
+export type ImageCrossOrigin = (url: string) => 'anonymous' | 'use-credentials' | null;
+
 /** One image file lifted off an image-bearing paste, handed to the host's import
  *  hook. `suggestedName` is the clipboard's filename when it carried one. */
 export interface PastedImage {
