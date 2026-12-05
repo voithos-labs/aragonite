@@ -72,6 +72,8 @@ export interface Removal extends Edit {
 }
 
 export function removeRange(doc: RangeDoc, start: number, end: number): Removal {
+	const blank = doc.wholeBlocks ? blankRowRemoval(doc, start, end) : null;
+	if (blank) return blank;
 	const { from, to } = removalRange(doc, start, end);
 	if (from === to) return { source: doc.source, caret: from };
 	const unwrapped = unwrappedAt(doc, from, to);
@@ -99,6 +101,16 @@ export function removeRange(doc: RangeDoc, start: number, end: number): Removal 
 	} else removed = across(doc, from, to, head?.leaf, false, { lineFrom: from, lines: null });
 	const line = lineStart(doc.source, from);
 	return { ...removed, source: oneEmptyLine(doc, removed.source, line) };
+}
+
+/** A blank top-level paragraph removed whole, its text the empty range at its start: its own line
+ *  goes and nothing else, since every blank row is a line, and the one left parts the blocks. */
+function blankRowRemoval(doc: RangeDoc, from: number, to: number): Removal | null {
+	const row = findWithin(doc, from, to, (b) => b.from === from && b.path.length === 1);
+	if (row?.type !== 'paragraph' || !isBlankText(doc.source.slice(from, row.to))) return null;
+	if (to > row.to) return null;
+	const source = doc.source.slice(0, from) + doc.source.slice(row.to);
+	return { source, caret: from, after: from, parent: null };
 }
 
 /** `[from, to)` of one text block's bytes removed as that block's own write stores them: a quote's

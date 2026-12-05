@@ -38,23 +38,33 @@ const KEYLESS_INPUT_TYPE: Record<KeylessEdit, string> = {
 	insertParagraph: 'insertParagraph'
 };
 
-/** Sends `edit` with no keydown. Chromium and Firefox fire no `beforeinput` for a scripted
- *  command, so there it comes first by hand and the command runs only if the page leaves it. */
+/** Sends `edit` with no keydown, its `beforeinput` first as a soft keyboard sends it, by hand
+ *  wherever the browser's scripted command fires none. */
 export async function keylessEdit(page: Page, edit: KeylessEdit): Promise<void> {
 	await page.evaluate(
-		({ edit, inputType }) => {
-			if (inputType === null) return void document.execCommand(edit);
+		({ edit, inputType, webkit }) => {
 			let target = document.activeElement;
 			while (target?.shadowRoot?.activeElement) target = target.shadowRoot.activeElement;
 			if (!target) throw new Error('nothing is focused to take the edit');
-			const before = new InputEvent('beforeinput', {
-				bubbles: true,
-				cancelable: true,
-				composed: true,
-				inputType
-			});
-			if (target.dispatchEvent(before)) document.execCommand(edit);
+			const before = () =>
+				target!.dispatchEvent(
+					new InputEvent('beforeinput', {
+						bubbles: true,
+						cancelable: true,
+						composed: true,
+						inputType
+					})
+				);
+			// Chromium and Firefox fire none for a scripted command; the command runs if the page leaves it.
+			if (!webkit) return void (before() && document.execCommand(edit));
+			// WebKit fires its own, except at a block's start, where its command finds nothing to delete.
+			let fired = false;
+			const note = () => (fired = true);
+			document.addEventListener('beforeinput', note, true);
+			document.execCommand(edit);
+			document.removeEventListener('beforeinput', note, true);
+			if (!fired) before();
 		},
-		{ edit, inputType: isWebKit(page) ? null : KEYLESS_INPUT_TYPE[edit] }
+		{ edit, inputType: KEYLESS_INPUT_TYPE[edit], webkit: isWebKit(page) }
 	);
 }

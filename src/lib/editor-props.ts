@@ -215,10 +215,10 @@ export interface EditorInstance extends Editor {
 	edit(): Draft;
 	/**
 	 * Insert markdown as pasting it would, less its last line ending (a snippet's terminator): the
-	 * selection deleted first, one undo entry, focus at the last place it holds, one line after
-	 * text as text. False, with nothing changed, with no caret or in reading mode.
-	 * `placement: 'below'` makes it a block of its own: an empty line, item or to-do at the caret
-	 * takes it, else an empty paragraph added after the caret's top-level block.
+	 * selection deleted first (a lone URL links it), one undo entry, focus at the last place it
+	 * holds, one line after text as text. False, with nothing changed, with no caret or in reading
+	 * mode. `placement: 'below'` makes it a block of its own: an empty line, item or to-do at the
+	 * caret takes it, else an empty paragraph added after the caret's top-level block.
 	 */
 	insertMarkdown(md: string, options?: InsertMarkdownOptions): Promise<boolean>;
 	/**

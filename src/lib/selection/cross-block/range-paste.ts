@@ -3,9 +3,10 @@
  * answer landed in one commit. A paste that is one write of a top-level text block commits as that
  * block's own write, the one a typed letter ends in, where that write leaves the core's bytes; any
  * other lands as a byte splice. Wherever the core writes text into a block, a paste's or a key's
- * over a range, the step of the block it lands in spends it (`textHost`), before either. A kind
- * that answers a paste itself (a table cell's grid and slice) goes first. Every paste route ends
- * here, whatever brought the clipboard.
+ * over a range, the step of the block it lands in spends it (`textHost`), before either. A URL
+ * pasted over text in one block becomes that text's link first (`linkedOver`); then a kind that
+ * answers a paste itself (a table cell's grid and slice) goes ahead of the core. Every paste route
+ * ends here, whatever brought the clipboard.
  */
 
 import type { CommitSnapshotArg, UndoGrouping } from '../../action-contracts';
@@ -29,6 +30,9 @@ import {
 import type { PluginActivation } from '../../schema/plugin-activation';
 import type { Reading } from '../../schema/reading';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
+import { linkUrlOf } from '../../core/url-policy';
+import { isProseKind } from '../../core/inline/index';
+import { buildLinkWrapBytes, visibleText } from '../../core/inline/link-source-bytes';
 import { getPasteSurface, type ClipPasteInput } from '../../tree-operations/paste-surfaces';
 import { splicedBytes } from '../../tree-operations/spliced-openers';
 import {
@@ -83,11 +87,31 @@ export async function pasteInBlock(
 	undo: CommitSnapshotArg,
 	spend: SpendInsertion | null
 ): Promise<boolean> {
-	if (await answeredAhead(ctx, span.path, clip, null)) return true;
+	const pasted = linkedOver(ctx, span, clip) ?? clip;
+	if (await answeredAhead(ctx, span.path, pasted, null)) return true;
 	const live = modeOf(ctx) === 'live';
 	const { path, start, end } = span;
 	const aim = { named: [path], place: () => placeInBlock(ctx.bytes, path, start, end, live) };
-	return pasteThroughCore(ctx, aim, takenBy(ctx, path, clip), undo, spend);
+	return pasteThroughCore(ctx, aim, takenBy(ctx, path, pasted), undo, spend);
+}
+
+/** A URL pasted over a block's inline text as the link card would wrap it; null for no URL, a range
+ *  the card refuses or holding only spaces, or a paste that asks no rewrite, which the wrap is. */
+function linkedOver(ctx: PasteContext, span: BlockSpan, clip: RewrittenClip): RewrittenClip | null {
+	if (clip.plain || clip.asksRewrites === false || span.start >= span.end) return null;
+	const url = linkUrlOf(clip.text);
+	const node = url && blockNodeAt(ctx.getDoc(), span.path);
+	if (!url || !node || !isProseKind(node.kind)) return null;
+	// Spaces at the selection's edges (a double-click takes the one after a word) stay outside the
+	// link, written back around it, so the caret lands past them.
+	const [, before, , after] = /^([ \t]*)([\s\S]*?)([ \t]*)$/.exec(
+		node.raw.slice(span.start, span.end)
+	)!;
+	const start = span.start + before.length;
+	const end = span.end - after.length;
+	const text = visibleText(node.raw.slice(start, end), ctx.reading);
+	const bytes = buildLinkWrapBytes(node.raw, start, end, url, text, ctx.reading);
+	return bytes === null ? null : { ...clip, text: before + bytes + after };
 }
 
 /** `clip` as the kind of the text block at `path` takes text in. */
