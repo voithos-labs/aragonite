@@ -20,7 +20,7 @@ function aimed(pasted: string[]): AimedPaste {
 const menu = (
 	pasteTarget: AimedPaste | null,
 	take: MenuClipboard['take'] = () => null
-): MenuClipboard => ({ take, pasteTarget: () => pasteTarget });
+): MenuClipboard => ({ take, pasteTarget: () => pasteTarget, copyOf: () => null });
 
 describe('a menu Paste hands the clipboard text to the paste step', () => {
 	let events: Event[];

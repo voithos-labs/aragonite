@@ -20,7 +20,7 @@
 		type EditorPolicies,
 		type EditorServices
 	} from '../editor-keys';
-	import type { ResolveImageUrl, ResolveLinkUrl } from '../host-hooks';
+	import type { ImageCrossOrigin, ResolveImageUrl, ResolveLinkUrl } from '../host-hooks';
 	import { createCaretMemory } from '../caret/caret-memory';
 	import { createCaretWriter } from '../browser/caret-writer';
 	import { createDrawnCaret } from '../caret/drawn-caret.svelte';
@@ -187,6 +187,7 @@
 	import SearchBar from './SearchBar.svelte';
 	import SelectionToolbar from './menu/SelectionToolbar.svelte';
 	import type { MenuClipboard } from './menu/clipboard-actions';
+	import { blockRangeClipboard } from '../selection/range-clipboard';
 	import ImageOverlayHost from './image/ImageOverlayHost.svelte';
 	import SelectionGapFill from './overlays/SelectionGapFill.svelte';
 	import SelectionHandles from './overlays/SelectionHandles.svelte';
@@ -209,6 +210,7 @@
 	let {
 		source,
 		resolveImageUrl,
+		imageCrossOrigin,
 		resolveLinkUrl,
 		imageLoadPolicy = 'auto',
 		onLinkActivate,
@@ -344,6 +346,7 @@
 	const canReplace = $derived(effectiveMode !== 'reading');
 
 	const resolveImageUrlImpl: ResolveImageUrl = (u) => (resolveImageUrl ? resolveImageUrl(u) : u);
+	const imageCrossOriginImpl: ImageCrossOrigin = (u) => imageCrossOrigin?.(u) ?? null;
 	const resolveLinkUrlImpl: ResolveLinkUrl = (u) => (resolveLinkUrl ? resolveLinkUrl(u) : u);
 	const activateLink = (url: string, event: MouseEvent) =>
 		onLinkActivate
@@ -1122,7 +1125,8 @@
 	// Read at a row's press, when both halves exist.
 	const menuClipboard: MenuClipboard = {
 		take: () => rootClipboard.takeForMenu(),
-		pasteTarget: () => rootPaste.aim()
+		pasteTarget: () => rootPaste.aim(),
+		copyOf: (path, range) => blockRangeClipboard(bytes, path, range, reading)
 	};
 
 	setContext(EDITOR_SERVICES_KEY, {
@@ -1166,6 +1170,7 @@
 
 	setContext(EDITOR_POLICIES_KEY, {
 		resolveImageUrl: resolveImageUrlImpl,
+		imageCrossOrigin: imageCrossOriginImpl,
 		resolveLinkUrl: resolveLinkUrlImpl,
 		imageLoadPolicy: () => imageLoadPolicy,
 		// Reading mode turns the drag handles off through the prop's own getter.

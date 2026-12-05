@@ -1,8 +1,9 @@
 /**
  * What a non-prose block's context menu offers: its kind's own rows and its plugin type's, then
- * copy it (its Markdown), replace it with the clipboard, move it and remove it, the rows named for
- * what the block is ("Remove code block", "Copy image"). Plain, not red: every one is a Ctrl+Z away.
- * Prose blocks are the page's background and take the clipboard rows instead (`editor-root/menus.ts`).
+ * copy it (its Markdown; a picture's own copy rows instead), replace it with the clipboard, move it
+ * and remove it, the rows named for what the block is ("Remove code block"). Plain, not red: every
+ * one is a Ctrl+Z away. Prose blocks are the page's background and take the clipboard rows instead
+ * (`editor-root/menus.ts`).
  */
 import { blockKindLabel } from '../../a11y-strings';
 import type { LineEnding } from '../../core/lines';
@@ -47,16 +48,17 @@ export function blockNoun(node: NodeView, reading: InlineReading): string {
 }
 
 /** The rows a right-click on `node` offers, read on every open: its kind's, its plugin type's
- *  `typeRows`, Copy and Replace, `moveRows`, then Remove, always last. */
+ *  `typeRows`, Copy (or `copyRows` in its place) and Replace, `moveRows`, then Remove, always last. */
 export function blockActionsFor(
 	node: NodeView,
 	noun: string,
 	typeRows: readonly BlockContextAction[],
-	moveRows: readonly BlockContextAction[]
+	moveRows: readonly BlockContextAction[],
+	copyRows?: readonly BlockContextAction[]
 ): BlockContextAction[] {
 	const kindRows = KIND_ROWS[node.kind as BlockKind]?.(node) ?? [];
 	const [copy, replace, remove] = everyBlockRows(node, noun);
-	return [...kindRows, ...typeRows, copy, replace, ...moveRows, remove];
+	return [...kindRows, ...typeRows, ...(copyRows ?? [copy]), replace, ...moveRows, remove];
 }
 
 // ── Internal ─────────────────────────────────────────────────────────────────

@@ -9,7 +9,7 @@ import type { ActivationClick } from '../../../activation-click';
 import type { AmbientPrefix } from '../../../block-component';
 import type { NodeView } from '../../../core/node-views';
 import { tagsConstructMarkers } from '../../../presentation-mode';
-import type { ResolveImageUrl, ResolveLinkUrl } from '../../../host-hooks';
+import type { ImageCrossOrigin, ResolveImageUrl, ResolveLinkUrl } from '../../../host-hooks';
 import { buildAmbientSpan } from '../marker-prefix';
 import {
 	computeInlineContent,
@@ -70,6 +70,7 @@ export interface TextRenderDeps {
 	 *  opening or ending the break re-renders the block. */
 	pendingBreakLines: () => number;
 	resolveImageUrl: ResolveImageUrl;
+	imageCrossOrigin: ImageCrossOrigin;
 	resolveLinkUrl: ResolveLinkUrl;
 	get imageLoadPolicy(): ImageLoadPolicy;
 	/** How the editor reads its bytes. Its mode is read inside the render pass on purpose: that read
@@ -195,7 +196,11 @@ export function createTextRender(deps: TextRenderDeps): TextRender {
 				resolveLinkUrl: deps.resolveLinkUrl,
 				imageLoadPolicy: deps.imageLoadPolicy,
 				buildImageWidget: (imgNode, imgRaw, imgOpts) =>
-					buildImageWidget(imgNode, imgRaw, { ...imgOpts, brokenUrlCache: deps.brokenUrlCache }),
+					buildImageWidget(imgNode, imgRaw, {
+						...imgOpts,
+						imageCrossOrigin: deps.imageCrossOrigin,
+						brokenUrlCache: deps.brokenUrlCache
+					}),
 				acquireViewWidget,
 				followText: widgetPool.followText,
 				reportWidgetError: deps.reportRenderError,

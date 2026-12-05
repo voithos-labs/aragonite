@@ -67,6 +67,7 @@ export function makeRenderHarness(
 		getDisplayText: () => trimTrailingLineEnding(node.raw),
 		pendingBreakLines: () => 0,
 		resolveImageUrl: (u) => u,
+		imageCrossOrigin: () => null,
 		resolveLinkUrl: (u) => u,
 		get imageLoadPolicy() {
 			return policy;

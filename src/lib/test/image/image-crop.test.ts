@@ -3,6 +3,7 @@ import {
 	DEFAULT_CROP,
 	clampCrop,
 	cropImageStyle,
+	cropSourceRect,
 	paintedSize,
 	panCrop,
 	zoomCrop
@@ -51,5 +52,22 @@ describe('image crop math', () => {
 		expect(clampCrop({ x: -5, y: 120, z: 9 })).toEqual({ x: 0, y: 100, z: 4 });
 		expect(zoomCrop(DEFAULT_CROP, 1000).z).toBe(1);
 		expect(zoomCrop(DEFAULT_CROP, -500).z).toBeCloseTo(2);
+	});
+
+	it("the shown window is the part of the image's own pixels the frame shows", () => {
+		// TALL in FRAME: the cover fit shows the whole width and half the height.
+		expect(cropSourceRect(FRAME, TALL, DEFAULT_CROP)).toEqual({
+			x: 0,
+			y: 100,
+			width: 400,
+			height: 200
+		});
+		// Zoomed 2x, pinned at the bottom-right corner: a quarter of the cover window, in that corner.
+		expect(cropSourceRect(FRAME, TALL, { x: 100, y: 100, z: 2 })).toEqual({
+			x: 200,
+			y: 300,
+			width: 200,
+			height: 100
+		});
 	});
 });

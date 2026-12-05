@@ -55,6 +55,7 @@ import type {
 	CodeMenuItemsHook,
 	PasteImageHook,
 	ResolveImageUrl,
+	ImageCrossOrigin,
 	ResolveLinkUrl,
 	RunCodeHook
 } from './host-hooks';
@@ -185,6 +186,7 @@ export interface EditorServices {
 export const EDITOR_POLICIES_KEY = Symbol('editor-policies');
 export interface EditorPolicies {
 	resolveImageUrl: ResolveImageUrl;
+	imageCrossOrigin: ImageCrossOrigin;
 	resolveLinkUrl: ResolveLinkUrl;
 	imageLoadPolicy: () => ImageLoadPolicy;
 	/** Read live, so a prop change reaches built blocks: render the mouse-only hover controls,

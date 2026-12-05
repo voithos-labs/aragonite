@@ -145,7 +145,8 @@ function clipboardOver(source: string, start = IMAGE_RANGE.start) {
 		foldRevealBeforeMutation: () => null,
 		isRevealing: () => false,
 		storedAs: () => storedAsAt(actions.doc, [0], LIVE),
-		reading: LIVE
+		reading: LIVE,
+		pictureAt: () => null
 	} as unknown as TextClipboardDeps & ClipboardSurfaceParts;
 	deps.surface = clipboardSurface(deps);
 	const writes = () => vi.mocked(blockEdit.updateBlockContent).mock.calls.map((call) => call[1]);
