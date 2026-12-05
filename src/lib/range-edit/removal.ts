@@ -719,7 +719,8 @@ function enteredOpening(
 export const entersOpening = (doc: RangeDoc, from: number, to: number): boolean =>
 	enteredBlocks(doc, from, to).length > 0;
 
-/** The fenced blocks the range enters from outside, past their openings. */
+/** The fenced blocks the range enters from outside, past their openings, and from a bare start
+ *  (`startsBare`) every container it enters. */
 function enteredBlocks(doc: RangeDoc, from: number, to: number): LaidBlock[] {
 	const fence = findWithin(doc, from, to, (b) => {
 		if (!b.text || b.from <= from || to <= b.from) return false;
@@ -732,12 +733,26 @@ function enteredBlocks(doc: RangeDoc, from: number, to: number): LaidBlock[] {
 		const end = byteAt(doc, b, node.raw.replace(/\r?\n$/, '').length);
 		return factsOf(doc, b).body === 'literal' && to < end;
 	});
+	const bare = startsBare(doc, from, to);
+	// A list's opening is its first item's marker, which that item keeps.
+	const opens = (c: LaidBlock) =>
+		opensFenced(doc, c, to)
+			? lastLine(c).from >= to
+			: bare && to < contentEnd(doc, c) && factsOf(doc, c).lines !== 'items';
 	return [
-		...containersAt(doc, to, 'end').filter(
-			(c) => opensFenced(doc, c, to) && c.from > from && lastLine(c).from >= to
-		),
+		...containersAt(doc, to, 'end').filter((c) => c.from > from && opens(c)),
 		...(fence ? [fence] : [])
 	];
+}
+
+/** Whether the range starts on a block with no text whose line goes whole, and leaves some of the
+ *  end leaf's text: nothing at the start takes that rest, so it stays in its containers. */
+function startsBare(doc: RangeDoc, from: number, to: number): boolean {
+	const start = heldAt(doc, from, to);
+	if (!start || (start.text && factsOf(doc, start).textPosition !== 'never')) return false;
+	const end = leafAt(doc, to)?.leaf;
+	if (lineHead(doc.source, from) !== '' || !end?.text) return false;
+	return !isBlankText(doc.source.slice(to, end.text.to));
 }
 
 /** A container whose structure opens it, entered past that opening: a fenced container, or a table

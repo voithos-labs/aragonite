@@ -45,17 +45,17 @@ describe('a range from a table held whole to the first byte of the block below',
 		['an HTML block', '<div>\nhi\n</div>', [1]],
 		['an indented code block', '    code', [1]],
 		['a rule', '---', [1]],
-		['a fenced code block opening a list item', '- ```js\n  body\n  ```', [1, 0, 0]]
+		['a fenced code block opening a list item', '- ```js\n  body\n  ```', [1, 0, 0]],
+		// A start with no text keeps the opening of a container it enters, so nothing joins it.
+		["a quote's paragraph", '> q', [1, 0]],
+		["a list item's paragraph", '- li', [1, 0, 0]]
 	])('stands in a paragraph of its own before %s', (_, block, end) => {
 		expect(pasted(`${TABLE}${block}\n`, cell([0]), at(end, 0))).toBe(`ж\n\n${block}\n`);
 	});
 
 	it.each([
 		['a paragraph', 'plain', [1], 'жplain'],
-		['a setext heading', 'Head\n===', [1], 'жHead\n==='],
-		// The range holds the marker, which every removal over it takes.
-		["a quote's paragraph", '> q', [1, 0], 'жq'],
-		["a list item's paragraph", '- li', [1, 0, 0], 'жli']
+		['a setext heading', 'Head\n===', [1], 'жHead\n===']
 	])('joins %s', (_, block, end, landed) => {
 		expect(pasted(`${TABLE}${block}\n`, cell([0]), at(end, 0))).toBe(`${landed}\n`);
 	});
