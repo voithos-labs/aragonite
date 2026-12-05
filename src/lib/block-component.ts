@@ -325,6 +325,9 @@ export interface BlockComponent {
 	 * and the method still returns true. A block that omits it runs every command at the caret.
 	 */
 	afterSelectionRemoved?(run: (removed: boolean) => boolean): boolean;
+	/** Opens `lines` empty lines past the text's end as the pending break, the caret on the last, as
+	 *  Shift+Enter there does; false where the block holds no such line. */
+	openBreak?(lines: number): boolean;
 	/**
 	 * Current raw-offset selection in an editable leaf, a collapsed caret as
 	 * `{start: n, end: n}`. Captured before a right-click menu steals focus.

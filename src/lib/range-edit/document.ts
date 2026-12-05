@@ -31,8 +31,9 @@ export interface RangeDoc {
 export type Held = { holds: 'text' } | { holds: 'block' | 'boundary'; parent: readonly number[] };
 
 /** A caret by its byte and what it holds there; `line` marks a boundary that is the empty line a
- *  pasted last line ending opened, which a typed letter there never joins to the block below. */
-export type Place = { at: number; line?: true } & Held;
+ *  pasted last line ending opened, which a typed letter there never joins to the block below, and
+ *  `openLines` the open lines of a hard break the edit dropped under the caret. */
+export type Place = { at: number; line?: true; openLines?: number } & Held;
 
 export function readDoc(source: string, host: RangeHost, mode: Mode): RangeDoc {
 	const tree = host.read(source);

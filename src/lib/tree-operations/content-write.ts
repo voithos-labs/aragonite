@@ -69,6 +69,9 @@ export interface LegalWrite {
 	storedOffset(offset: number): number;
 	/** The selection the write replaced, in the block's bytes before it, where it replaced one. */
 	readonly selection?: { start: number; end: number };
+	/** How many open lines after a final hard break the write dropped with a caret at `offset` on
+	 *  them, which stay open as the pending break; 0 where the caret is elsewhere. */
+	openLinesAt(offset: number): number;
 	readonly [legalWrite]: true;
 }
 
@@ -113,7 +116,8 @@ export function legalizeWrite(
 		const inBody = bodyRule && bodyCtx ? bodyRule.mapOffset(own, inOwn, bodyCtx) : inOwn;
 		return Math.max(offsetPastClosers(inBody, closers) + markerShift, 0);
 	};
-	return { text: stored, unchanged: stored === node.raw, storedOffset } as LegalWrite;
+	const openLinesAt = (offset: number) => (dropped && offset === dropped.end ? dropped.lines : 0);
+	return { text: stored, unchanged: stored === node.raw, storedOffset, openLinesAt } as LegalWrite;
 }
 
 // A kind with no reading of its own (a table cell, a title row) holds no block opener.
