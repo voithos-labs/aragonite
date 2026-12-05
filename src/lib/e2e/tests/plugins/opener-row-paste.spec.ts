@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { PluginsPage } from './helpers';
+import { edgeKey, extendKey } from '../../platform-keys';
 
 /**
  * A paste on a `:::` container's opening row: with the caret on the colons or the name it lands at
@@ -95,10 +96,15 @@ const ROWS: Row[] = [
 		bytes: ':::tX Title\nbody\n:::\n'
 	},
 	{
-		name: 'live: a paste over the whole title, selected by Shift+Home, keeps the name',
+		name: 'live: a paste over the whole title, selected by Shift and the line-start key, keeps the name',
 		source: T,
 		mode: 'live',
-		steps: [{ at: [[0, 1], 0] }, { key: 'ArrowUp' }, { key: 'End' }, { key: 'Shift+Home' }],
+		steps: [
+			{ at: [[0, 1], 0] },
+			{ key: 'ArrowUp' },
+			{ key: edgeKey('lineEnd') },
+			{ key: extendKey('lineStart') }
+		],
 		clip: 'X',
 		bytes: ':::tip X\nbody\n:::\n',
 		next: ':::tip XZ\nbody\n:::\n'
