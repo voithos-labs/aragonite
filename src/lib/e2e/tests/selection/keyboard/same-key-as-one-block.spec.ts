@@ -1,7 +1,7 @@
 import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { PluginsPage } from '../../plugins/helpers';
-import { WORD_MODIFIER, extendKey } from '../../../platform-keys';
+import { WORD_MODIFIER, extendKey, isMacOS } from '../../../platform-keys';
 import type { EditorSelection, SelectionPoint } from '../../../../selection/primitives';
 
 // A key over a range across blocks does what it does inside one block
@@ -19,6 +19,8 @@ const ON_E = at(0, 2);
 const THR_EE = at(2, 3);
 const WORD_LEFT = `${WORD_MODIFIER}+Shift+ArrowLeft`;
 const WORD_RIGHT = `${WORD_MODIFIER}+Shift+ArrowRight`;
+// A word step right stops at the next word's start, or on a Mac at the end of the word it crosses.
+const PAST_TWO = at(1, isMacOS ? 3 : 4);
 
 interface Row {
 	name: string;
@@ -54,7 +56,7 @@ const ROWS: Row[] = [
 		focus: at(1, 0),
 		ends: [
 			['Shift+ArrowRight', at(1, 1)],
-			[WORD_RIGHT, at(1, 4)],
+			[WORD_RIGHT, PAST_TWO],
 			[extendKey('lineEnd'), at(1, 9)]
 		],
 		carets: [

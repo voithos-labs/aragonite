@@ -14,8 +14,10 @@ expected result is what the browser does over the same lines as one paragraph. D
   `one|`, plain Down at `thre|e`.
   - Miss-analysis (#859): the keyboard rows pressed each key once from a block's edge, where the
     block-at-a-time move and the caret's stop agree, so none saw the end skip text.
-- End at a block's start `|two`: Shift+Right `t|wo`, the word key `two |`, Shift+End `words|`;
-  plain Up `|one`, plain Down `|three`.
+- End at a block's start `|two`: Shift+Right `t|wo`, the word key `two |` (`two| words` on macOS,
+  where a word step stops at the word's end), Shift+End `words|`; plain Up `|one`, plain Down
+  `|three`.
+  - Miss-analysis: the row held the Windows word stop, and only the macOS nightly reads the Mac one.
 - End at a block's end `words|`: Shift+Left `word|s`, Shift+Up `one|`, Shift+Down `three|`, the
   word key back `|words`.
 
