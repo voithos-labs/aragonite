@@ -54,7 +54,7 @@ async function removeFenceAfterSwitchToReading() {
 		selection: createSelectionState(),
 		finger: () => false,
 		insertBelow: async () => true,
-		clipboard: { take: () => null, pasteTarget: () => null },
+		clipboard: { take: () => null, pasteTarget: () => null, copyOf: () => null },
 		openDraft: (spec, path) => idleDraftRegistry().open(spec, path),
 		inserts: () => [],
 		activation: noPlugins,

@@ -9,6 +9,7 @@ import type {
 	CodeMenuItemsHook,
 	PasteImageHook,
 	ResolveImageUrl,
+	ImageCrossOrigin,
 	ResolveLinkUrl,
 	RunCodeHook
 } from './host-hooks';
@@ -36,6 +37,7 @@ export interface EditorOptions {
 	 *  editor never writes back into it. */
 	source?: string;
 	resolveImageUrl?: ResolveImageUrl;
+	imageCrossOrigin?: ImageCrossOrigin;
 	resolveLinkUrl?: ResolveLinkUrl;
 	imageLoadPolicy?: ImageLoadPolicy;
 	onLinkActivate?: (url: string, event: MouseEvent) => void;
@@ -153,6 +155,7 @@ export const EDITOR_OPTION_SPECS = {
 	imageLoadPolicy: { timing: 'live' },
 	header: { timing: 'live' },
 	resolveImageUrl: { timing: 'live' },
+	imageCrossOrigin: { timing: 'live' },
 	resolveLinkUrl: { timing: 'live' },
 	onLinkActivate: { timing: 'live' },
 	onPasteImage: { timing: 'live' },

@@ -48,6 +48,8 @@ interface HarnessOptions {
 	crossBlockDeclines?: boolean;
 	/** Where the caret was when the widget was selected; its start unless given. */
 	preSelectOffset?: number;
+	/** The `<img>` the block draws for the selected widget, which makes it a picture. */
+	img?: HTMLImageElement;
 }
 
 function harness(source: string, sourceStart: number, options: HarnessOptions = {}) {
@@ -117,7 +119,8 @@ function harness(source: string, sourceStart: number, options: HarnessOptions = 
 		get reading() {
 			return fixtureReading();
 		},
-		storedAs: () => topLevelStore(node)
+		storedAs: () => topLevelStore(node),
+		pictureAt: () => options.img ?? null
 	} as unknown as TextClipboardDeps & ClipboardSurfaceParts;
 	deps.surface = clipboardSurface(deps);
 
@@ -132,6 +135,21 @@ describe('createTextClipboard: selected-widget copy', () => {
 		expect(e.payload()).toBe('![cat](x)');
 		expect(commits).toEqual([]);
 		expect(selection.widget).not.toBeNull();
+	});
+
+	// The picture's PNG needs pixels jsdom can't read; its write is the clipboard e2e's.
+	it('adds the <img> of a picture with a web URL, and nothing for a widget that draws none', () => {
+		const img = document.createElement('img');
+		const picture = harness('lead![cat](https://x.test/c.png)\n', 4, { img });
+		const withImg = capturingEvent();
+		picture.handlers.onCopy(withImg as never);
+		expect(withImg.clipboardData.getData('text/html')).toContain(
+			'<img src="https://x.test/c.png" alt="cat">'
+		);
+		const plain = harness('lead![cat](https://x.test/c.png)\n', 4);
+		const without = capturingEvent();
+		plain.handlers.onCopy(without as never);
+		expect(without.clipboardData.getData('text/html')).toBe('');
 	});
 
 	it('copies a widget at offset 0', () => {
@@ -299,7 +317,8 @@ function foldSettleHarness() {
 		get reading() {
 			return fixtureReading();
 		},
-		storedAs: () => topLevelStore(node)
+		storedAs: () => topLevelStore(node),
+		pictureAt: () => null
 	} as unknown as TextClipboardDeps & ClipboardSurfaceParts;
 	deps.surface = clipboardSurface(deps);
 

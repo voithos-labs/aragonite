@@ -29,6 +29,7 @@
 	import { blockNodeAt } from '../../../tree-operations/node-primitives';
 	import { readAsOpened } from '../../../schema/opened-reading';
 	import { createTextClipboard } from './text-clipboard';
+	import { pictureIn } from '../../image/widget-dom';
 	import { createInlineCommands } from './inline-commands';
 	import { createTypedInput } from './typed-input';
 	import { createTextRender } from './text-render';
@@ -132,6 +133,7 @@
 
 	const {
 		resolveImageUrl,
+		imageCrossOrigin,
 		resolveLinkUrl,
 		imageLoadPolicy,
 		brokenImageUrls: brokenUrlCache,
@@ -306,7 +308,8 @@
 		foldRevealBeforeMutation: () => widgetInteraction.foldRevealBeforeMutation(),
 		get reading() {
 			return reading;
-		}
+		},
+		pictureAt: (sourceStart) => pictureIn(el, sourceStart)
 	});
 
 	const commands = createInlineCommands({
@@ -415,6 +418,7 @@
 		getDisplayText: () => getDisplayText(),
 		pendingBreakLines: () => pendingBreak.lines(),
 		resolveImageUrl,
+		imageCrossOrigin,
 		resolveLinkUrl,
 		get imageLoadPolicy() {
 			return imageLoadPolicy();

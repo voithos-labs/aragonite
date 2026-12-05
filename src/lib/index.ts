@@ -46,6 +46,7 @@ export type {
 
 export type {
 	ResolveImageUrl,
+	ImageCrossOrigin,
 	ResolveLinkUrl,
 	PastedImage,
 	PasteImageHook,

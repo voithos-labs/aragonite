@@ -6,6 +6,7 @@
 
 import { readClipboard, writeClipboardPayload, type ClipboardWrite } from '../../browser/clipboard';
 import type { AimedPaste } from '../editor-root/paste';
+import type { RawRange } from '../../browser/offsets';
 
 export type ClipboardAction = 'cut' | 'copy' | 'paste' | 'paste-plain';
 
@@ -22,6 +23,8 @@ export interface MenuClipboard {
 	take(): MenuTake | null;
 	/** A Paste aimed now at the editor's caret or range; null with neither. */
 	pasteTarget(): AimedPaste | null;
+	/** What a copy of `range` of the text block at `path` writes, as Ctrl+C there writes it. */
+	copyOf(path: readonly number[], range: RawRange): ClipboardWrite | null;
 }
 
 export async function runClipboardAction(
