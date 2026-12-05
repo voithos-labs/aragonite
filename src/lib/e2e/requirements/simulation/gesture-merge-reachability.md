@@ -23,7 +23,11 @@ nothing can never pass as coverage inside a full session. These run on their own
   while later items stay in the list
 - blockquote U2: Backspace at the first line's start lifts it out of the quote
 
+## Happy paths: the first block
+
+- an empty first line: Backspace removes it, so the gesture sees the source change
+
 ## Error cases
 
-- Backspace at the document's first block (no predecessor) fails loudly rather than
+- Backspace at the start of a first block with text (no predecessor) fails loudly rather than
   recording an unchanged tree as a merge

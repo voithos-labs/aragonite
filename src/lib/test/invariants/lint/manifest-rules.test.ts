@@ -327,7 +327,9 @@ const MANIFESTS: ManifestRule[] = [
 		declared: {
 			[LINK_BYTES]: 'the byte writer itself',
 			'src/lib/components/link-card/link-card-commit.ts':
-				'the card’s url commit, its remove-link, and the create wrap'
+				'the card’s url commit, its remove-link, and the create wrap',
+			'src/lib/selection/cross-block/range-paste.ts':
+				'a URL pasted over text, which writes the card’s create wrap'
 		},
 		reason: 'a new name is a new link write path: add it with its reason',
 		// The card takes the writer's answer as a prop, which this file-set scan cannot see.

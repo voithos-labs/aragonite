@@ -483,7 +483,7 @@ await editor.insertMarkdown('**hi**'); // false with no caret (reading mode, or 
 
 One call runs the whole paste route:
 
-1. A live selection is deleted, then the text goes in the way a paste would pick: a table as a block, a one-liner inline at the caret, a list beside a list of its type as more of its items.
+1. A live selection is deleted (a lone URL over text in one block links that text instead), then the text goes in the way a paste would pick: a table as a block, a one-liner inline at the caret, a list beside a list of its type as more of its items.
 2. Where it lands as blocks, the listed plugins' paste rewrites rewrite it first (a plugin hook, see the [plugin guide](plugin-guide.md)).
 3. Focus lands at the last place a caret takes in what went in (a code block's body, a table's last cell), and the whole thing is one undo entry.
 
@@ -677,7 +677,7 @@ The effective mode is reflected as `data-presentation` on the editor root (absen
 
 ## Images and links
 
-Four props deal with URLs: `resolveImageUrl` and `resolveLinkUrl` rewrite a raw URL at render time (resolve a relative path, map an app-internal scheme), `imageLoadPolicy` defers image loading, and `onLinkActivate` takes over what happens when a link is activated. Two of these need more than a table row: the paste-an-image hook, and which URLs the editor will render at all.
+Four props deal with URLs: `resolveImageUrl` and `resolveLinkUrl` rewrite a raw URL at render time (resolve a relative path, map an app-internal scheme), `imageLoadPolicy` defers image loading, and `onLinkActivate` takes over what happens when a link is activated. Two of these need more than a table row: the paste-an-image hook, and which URLs the editor will render at all. Pasting a URL over selected text makes that text a link, in any mode, while Paste as plain text pastes the URL itself.
 
 ### Image paste
 
