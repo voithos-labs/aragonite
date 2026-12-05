@@ -4,23 +4,14 @@
 	import { writeClipboardPicture } from '#lib/browser/clipboard.js';
 	import {
 		pictureFile,
-		SYNC_PIXEL_CAP,
-		pictureHtml,
 		readablePixels,
 		type PictureFields
 	} from '#lib/components/image/picture-copy.js';
 
-	// A real-machine check of what other apps paste from a copied image. Each button selects an
-	// image in the editor and writes one candidate clipboard set: the editor's own copy writes the
-	// Markdown and its own entry, and the button adds what that set adds. Paste into the target
-	// app, then into the box below to see what the clipboard held.
-
-	interface CandidateSet {
-		id: string;
-		label: string;
-		image: number;
-		withHtml: boolean;
-	}
+	// A real-machine check of what other apps paste from a copied image. "Ctrl+C" selects an image
+	// and runs the editor's own copy, exactly what Ctrl+C on it writes; "Copy image" writes what the
+	// image's menu row writes. Paste into the target app, then into the box below to see what the
+	// clipboard held.
 
 	// The fields the editor's parse gives the two images in SOURCE.
 	const IMAGES: PictureFields[] = [
@@ -36,64 +27,48 @@
 		`![${IMAGES[0].alt}|300x300](${IMAGES[0].url})\n\n` +
 		`![${IMAGES[1].alt}|400x300](${IMAGES[1].url})\n`;
 
-	const COPY_SETS: CandidateSet[] = [
-		{ id: 'A', label: 'Markdown + data: <img> + own type', image: 0, withHtml: true },
-		{ id: 'B', label: 'Markdown + public-URL <img> + own type', image: 1, withHtml: true },
-		{ id: 'C', label: 'Markdown + own type only', image: 0, withHtml: false }
-	];
-
 	let host = $state<HTMLElement>();
 	let editor = $state<ReturnType<typeof Editor>>();
 	trackParityDocument(() => editor);
-	let written = $state<{ id: string; flavors: [string, number][]; ms?: number } | null>(null);
+	let written = $state<{ label: string; flavors: [string, number][] } | null>(null);
 	let pasted = $state<[string, number, string][] | null>(null);
-	let pending: CandidateSet | null = null;
+	let copying: number | null = null;
 
 	const imageEl = (index: number): HTMLImageElement | null =>
 		host?.querySelectorAll<HTMLImageElement>('.md-image-widget img')[index] ?? null;
 
-	// Runs after the editor's own copy handler, which wrote the Markdown and its own entry.
+	// Runs after the editor's own copy handler: what the copy event itself holds.
 	function onCopy(e: ClipboardEvent): void {
-		const set = pending;
-		pending = null;
-		if (!set || !e.clipboardData) return;
-		if (!e.clipboardData.getData('text/plain')) {
-			// The editor wrote nothing, so the image wasn't selected; a partial set would mislead.
-			e.preventDefault();
-			written = { id: set.id, flavors: [['nothing: click the image, then the button again', 0]] };
-			return;
-		}
-		const start = performance.now();
-		const html = set.withHtml
-			? pictureHtml(IMAGES[set.image], readablePixels(imageEl(set.image)))
-			: null;
-		const ms = Math.round(performance.now() - start);
-		if (html) e.clipboardData.setData('text/html', html);
+		const index = copying;
+		copying = null;
+		if (index === null || !e.clipboardData) return;
+		const data = e.clipboardData;
 		written = {
-			id: set.id,
-			ms: set.withHtml ? ms : undefined,
-			flavors: e.clipboardData.types.map((type) => [type, e.clipboardData!.getData(type).length])
+			label: `Ctrl+C on image ${index + 1}`,
+			flavors: data.getData('text/plain')
+				? data.types.map((type) => [type, data.getData(type).length])
+				: [['nothing: click the image, then the button again', 0]]
 		};
 	}
 
-	function writeCopySet(set: CandidateSet): void {
+	function copyAsCtrlC(index: number): void {
 		// A copy event reaches the editor only from inside it, wherever the last paste left focus.
 		host?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
-		imageEl(set.image)?.click();
-		pending = set;
+		imageEl(index)?.click();
+		copying = index;
 		document.execCommand('copy');
 	}
 
-	async function writePictureSet(): Promise<void> {
+	async function copyImage(): Promise<void> {
 		const pixels = readablePixels(imageEl(0));
 		if (!pixels) {
-			written = { id: 'D', flavors: [['unreadable image: nothing written', 0]] };
+			written = { label: 'Copy image', flavors: [['unreadable image: nothing written', 0]] };
 			return;
 		}
 		const picture = pictureFile(IMAGES[0], pixels);
 		const ok = await writeClipboardPicture(picture);
 		written = {
-			id: 'D',
+			label: 'Copy image',
 			flavors: ok
 				? [
 						['image/png', (await picture.png).size],
@@ -101,45 +76,6 @@
 					]
 				: [['the clipboard refused the write', 0]]
 		};
-	}
-
-	let capTiming = $state<string | null>(null);
-
-	// A picture of exactly the cap, shown small as a document's picture is, encoded twice the way
-	// a copy event encodes it: the first copy pays the full decode.
-	async function timeCap(): Promise<void> {
-		const side = Math.floor(Math.sqrt(SYNC_PIXEL_CAP));
-		const canvas = document.createElement('canvas');
-		canvas.width = canvas.height = side;
-		const g = canvas.getContext('2d')!;
-		for (let i = 0; i < 400; i++) {
-			g.fillStyle = `hsl(${(i * 37) % 360} 60% 50%)`;
-			g.fillRect(Math.random() * side, Math.random() * side, side / 8, side / 8);
-		}
-		// A photo's grain, which is what makes PNG slow; flat colour alone encodes in no time.
-		const pixels = g.getImageData(0, 0, side, side);
-		for (let i = 0; i < pixels.data.length; i += 4) {
-			const grain = Math.random() * 12;
-			pixels.data[i] += grain;
-			pixels.data[i + 1] += grain;
-			pixels.data[i + 2] += grain;
-			pixels.data[i + 3] = 255;
-		}
-		g.putImageData(pixels, 0, 0);
-		const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-		const img = new Image();
-		img.style.width = '300px';
-		img.src = URL.createObjectURL(blob!);
-		await img.decode();
-		document.body.append(img);
-		const fields = { alt: '', url: '/cap.png' };
-		const times = [0, 1].map(() => {
-			const start = performance.now();
-			pictureHtml(fields, readablePixels(img));
-			return Math.round(performance.now() - start);
-		});
-		img.remove();
-		capTiming = `a ${((side * side) / 1e6).toFixed(1)} MP picture: first copy ${times[0]} ms, second ${times[1]} ms`;
 	}
 
 	function onPaste(e: ClipboardEvent): void {
@@ -167,27 +103,27 @@
 <main class="aragonite-editor-theme">
 	<h1>Copy an image: what lands</h1>
 	<p>
-		Each button writes one clipboard set. Paste it into Google Docs, Word, Slack, Obsidian, Typora,
-		Notion and a plain text editor, and note what lands. A–C are what Ctrl+C on a selected image
-		could write; D is the menu's "Copy image".
+		Each button writes what the editor writes. Paste it into Google Docs, Word, Slack, Obsidian
+		(Ctrl+V and Ctrl+Shift+V), Typora, Notion and a plain text editor, and note what lands. Ctrl+C
+		writes the Markdown at once, then, where the browser takes it, replaces it with the picture, the
+		Markdown and an <code>&lt;img&gt;</code>: paste below to see which.
 	</p>
 
 	<div class="buttons">
-		{#each COPY_SETS as set (set.id)}
-			<button onmousedown={(e) => e.preventDefault()} onclick={() => writeCopySet(set)}>
-				{set.id}: {set.label}
-			</button>
-		{/each}
-		<button onmousedown={(e) => e.preventDefault()} onclick={writePictureSet}>
-			D: PNG + data: &lt;img&gt;, no text ("Copy image")
+		<button onmousedown={(e) => e.preventDefault()} onclick={() => copyAsCtrlC(0)}>
+			Ctrl+C on the first image (a picture this page can read)
 		</button>
-		<button onclick={timeCap}>Time a copy at the size cap</button>
-		{#if capTiming}<p data-testid="cap-timing">{capTiming}</p>{/if}
+		<button onmousedown={(e) => e.preventDefault()} onclick={() => copyAsCtrlC(1)}>
+			Ctrl+C on the second image (a web picture it can't)
+		</button>
+		<button onmousedown={(e) => e.preventDefault()} onclick={copyImage}>
+			"Copy image" on the first image: PNG + &lt;img&gt;, no text
+		</button>
 	</div>
 
 	{#if written}
 		<section data-testid="written">
-			<h2>Set {written.id} wrote</h2>
+			<h2>{written.label} wrote, in the copy event</h2>
 			<ul>
 				{#each written.flavors as [type, size] (type)}
 					<li>
@@ -196,7 +132,6 @@
 					</li>
 				{/each}
 			</ul>
-			{#if written.ms !== undefined}<p>Encoding the picture took {written.ms} ms.</p>{/if}
 		</section>
 	{/if}
 
