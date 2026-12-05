@@ -12,6 +12,11 @@ export interface ClipboardArm {
 	seed(data: ClipboardPayload): Promise<void>;
 	/** The clipboard's text of one type, or '' when the clipboard holds none. */
 	read(type?: ClipboardType): Promise<string>;
+	/** Every type the clipboard holds, an image's included. */
+	types(): Promise<string[]>;
+	/** The pixel size of the PNG the clipboard holds; null with none, and always in the in-page
+	 *  store, which keeps text alone. */
+	pngSize(): Promise<{ width: number; height: number } | null>;
 	paste(): Promise<void>;
 	waitForContains(expected: string, timeout: number): Promise<void>;
 }
@@ -152,6 +157,21 @@ function systemClipboard(page: Page): ClipboardArm {
 				return '';
 			}, type);
 		},
+		types(): Promise<string[]> {
+			return page.evaluate(async () =>
+				(await navigator.clipboard.read()).flatMap((item) => [...item.types])
+			);
+		},
+		pngSize() {
+			return page.evaluate(async () => {
+				for (const item of await navigator.clipboard.read()) {
+					if (!item.types.includes('image/png')) continue;
+					const bitmap = await createImageBitmap(await item.getType('image/png'));
+					return { width: bitmap.width, height: bitmap.height };
+				}
+				return null;
+			});
+		},
 		async paste(): Promise<void> {
 			await page.keyboard.press('ControlOrMeta+v');
 		},
@@ -226,6 +246,12 @@ function storeClipboard(page: Page): ClipboardArm {
 			return page.evaluate(
 				(t) => (window as unknown as { __e2eClipboard?: Store }).__e2eClipboard?.[t] ?? '',
 				type
+			);
+		},
+		pngSize: async () => null,
+		types(): Promise<string[]> {
+			return page.evaluate(() =>
+				Object.keys((window as unknown as { __e2eClipboard?: Store }).__e2eClipboard ?? {})
 			);
 		},
 		async paste(): Promise<void> {

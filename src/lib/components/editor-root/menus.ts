@@ -2,8 +2,8 @@
  * Editor-root menus: the block context menu (a right-click on a block runs its kind's actions and
  * its plugin type's rows; prose and a selection get the clipboard rows, the plugins' selection
  * action rows, and prose an insert flyout; each menu here but a selection's has Move up and Move
- * down; over a link or a widget that goes somewhere, an "Edit link" row first, and inside a plugin
- * type's block, that type's rows as one flyout).
+ * down; over a link or a widget that goes somewhere, an "Edit link" row first; over an image, its
+ * copy rows beside Copy; and inside a plugin type's block, that type's rows as one flyout).
  * The open menu is `$state` in `Editor.svelte`, written through `setMenu`; a menu takes no focus,
  * so the caret it acts on stays exactly where it is.
  */
@@ -31,6 +31,13 @@ import {
 	type BlockContextAction
 } from '../menu/default-context-actions';
 import { isProseLeaf } from '../../schema/page-role';
+import { pictureImages } from '../../core/inline/picture';
+import { copyBlockToClipboard, writeClipboardPayload } from '../../browser/clipboard';
+import { pictureFieldsOf } from '../image/picture-copy';
+import { copyablePicture, pictureCopyRows, type PictureRow } from '../menu/picture-rows';
+import { widgetNodeIn } from '../blocks/text/widget-adjacency';
+import { widgetSourceRange } from '../../core/inline/widget-shell';
+import { findSurfacePathForElement } from '../../selection/path-lookup';
 import type { Reading } from '../../schema/reading';
 import { readBlockPath } from '../../selection/path-lookup';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
@@ -164,11 +171,13 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		};
 	}
 
-	function clipboardRows(root: HTMLElement): MenuEntry[] {
+	/** Cut, Copy, the copy rows of a picture the menu is over, then the paste rows. */
+	function clipboardRows(root: HTMLElement, pictureRows: readonly PictureRow[]): MenuEntry[] {
 		const selected = holdsSelection(deps.selection, root);
 		return [
 			{ id: 'clip.cut', label: 'Cut', icon: 'scissors', disabled: !selected },
 			{ id: 'clip.copy', label: 'Copy', icon: 'copy', disabled: !selected },
+			...pictureRows.map(({ id, label, icon }) => ({ id, label, icon })),
 			{ id: 'clip.paste', label: 'Paste', icon: 'clipboard' },
 			{ id: 'clip.paste-plain', label: 'Paste as plain text', icon: 'type' }
 		];
@@ -250,6 +259,33 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		}));
 	}
 
+	/** The copy rows of the image a right-click landed on, read before the menu's caret moves;
+	 *  none off an image. */
+	function imageRowsAt(target: Element): PictureRow[] {
+		const widget = target.closest('[data-image-widget]');
+		const path = widget && findSurfacePathForElement(widget);
+		const node = path && blockNodeAt(deps.getDoc(), path);
+		const span = widget && widgetSourceRange(widget);
+		const image = node && span && widgetNodeIn(node, span.start, deps.reading);
+		if (!widget || !path || !image) return [];
+		const range = { start: image.start, end: image.end };
+		const picture = copyablePicture(pictureFieldsOf(image), widget.querySelector('img'));
+		return pictureCopyRows(picture, async () => {
+			const write = deps.clipboard.copyOf(path, range);
+			return write && writeClipboardPayload(write);
+		});
+	}
+
+	/** A picture block's copy rows in place of its Copy row; none for any other block. */
+	function pictureBlockRows(node: NodeView, host: HTMLElement): PictureRow[] | undefined {
+		const images = pictureImages(node, deps.reading);
+		if (images.length === 0) return undefined;
+		// One PNG holds one picture, so several copy as Markdown alone.
+		const img = host.querySelector<HTMLImageElement>('[data-image-widget] img');
+		const picture = images.length === 1 ? copyablePicture(pictureFieldsOf(images[0]), img) : null;
+		return pictureCopyRows(picture, () => copyBlockToClipboard({ text: node.raw }));
+	}
+
 	/** Move up and Move down for the block at `path`, disabled where nothing would move. */
 	function moveRows(path: readonly number[]): TypeRow[] {
 		return MOVES.map(({ dir, ...row }) => ({
@@ -282,7 +318,8 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		anchorEl: Element,
 		path: readonly number[],
 		withInsert: boolean,
-		withMoves: boolean
+		withMoves: boolean,
+		pictureRows: readonly PictureRow[]
 	): void {
 		const rows = deps.inserts();
 		const flyout = typeFlyout(path);
@@ -321,7 +358,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		const build = (actions: ActionRows): MenuEntry[] => [
 			...divided(actions.entries(true), 'after'),
 			...editLink,
-			...clipboardRows(root),
+			...clipboardRows(root, pictureRows),
 			...divided(actions.entries(false), 'before'),
 			...move,
 			...insert
@@ -330,6 +367,8 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		showMenu(point, anchor, deps.actions.atSelection(), BLOCK_ACTIONS_LABEL, build, (id) => {
 			if (id === EDIT_LINK) return deps.editLinkAtCaret();
 			if (runClipboardRow(id)) return;
+			const picture = pictureRows.find((r) => r.id === id);
+			if (picture) return void picture.run();
 			const typeRow = flyout?.rows.find((r) => r.id === id) ?? moves.find((r) => r.id === id);
 			if (typeRow) return void (typeRow.disabled || typeRow.run());
 			const row = rows.find((r) => r.id === id);
@@ -339,7 +378,13 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 
 	function openBlockActions(point: Point, host: HTMLElement, path: number[], node: NodeView): void {
 		const noun = blockNoun(node, deps.reading);
-		const actions = blockActionsFor(node, noun, typeRows(node, path), moveRows(path));
+		const actions = blockActionsFor(
+			node,
+			noun,
+			typeRows(node, path),
+			moveRows(path),
+			pictureBlockRows(node, host)
+		);
 		const index = path[0];
 		// A row may write after a slow clipboard read; one the block changed under, or a `source`
 		// swap outran, writes nothing.
@@ -397,6 +442,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		const path = readBlockPath(host);
 		if (!host || !path) return;
 		const point = { x: e.clientX, y: e.clientY };
+		const pictureRows = imageRowsAt(target);
 		const selected = deps.rangeAtContextPress();
 		assertInvariant('menu-over-selection', () =>
 			checkMenuOverSelection(selected, holdsSelection(deps.selection, root))
@@ -411,7 +457,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 				deps.placeMenuCaret(e.clientX, e.clientY);
 			}
 			// Top-level prose is where a sibling block makes sense.
-			openClipboardMenu(root, point, host, path, !selected && prose, !selected);
+			openClipboardMenu(root, point, host, path, !selected && prose, !selected, pictureRows);
 			return;
 		}
 		if (holdsSelection(deps.selection, root)) deps.placeMenuCaret(e.clientX, e.clientY);

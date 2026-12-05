@@ -58,6 +58,10 @@
 	// The prop is fixed at mount, so the opt-in is a URL param and the per-image response is
 	// swapped behind this stable function. Off by default, which is the case with no hook at all.
 	const onPasteImage = param('imagePaste') === 'on' ? harnessPasteImage : undefined;
+	// `?imageCrossOrigin=anonymous` draws every image in that CORS mode, so a picture served
+	// cross-origin with CORS headers can be read and copied.
+	const imageCrossOrigin =
+		param('imageCrossOrigin') === 'anonymous' ? () => 'anonymous' as const : undefined;
 
 	// Off by default because anything above the blocks shifts what the geometry specs measure. The
 	// header's toggle sits outside the scroll container, so clicking it cannot scroll the page.
@@ -286,6 +290,7 @@
 					{codeMenuItems}
 					onLinkActivate={presentationMode === 'reading' ? recordLinkActivation : undefined}
 					{onPasteImage}
+					{imageCrossOrigin}
 					header={headerOn ? documentHero : undefined}
 					theme={editorTheme}
 					searchBarAnchor={anchorAttached ? searchAnchorEl : null}

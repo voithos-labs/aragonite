@@ -1,8 +1,10 @@
 /**
  * Every write the editor makes to the system clipboard, and its reads outside a paste event. A copy
  * puts plain Markdown on the clipboard for every other app, and beside it the editor's own entry,
- * as a type of its own and as an in-memory copy matched by that text (a paste reads it back). A
- * refused call (a webview without clipboard access, a denied permission) changes nothing.
+ * as a type of its own and as an in-memory copy matched by that text (a paste reads it back). A copy
+ * of one picture then puts the picture beside its Markdown where the engine takes it, and the menu's
+ * "Copy image" puts the picture alone. A refused call (a webview without clipboard access, a denied
+ * permission) changes nothing.
  */
 
 import { tick } from 'svelte';
@@ -11,13 +13,28 @@ import { normalizeLineEndings, trimTrailingLineEnding } from '../core/lines';
 /** The clipboard type the editor's own entry travels as; other apps read the text alone. */
 export const OWN_CLIPBOARD_TYPE = 'application/x-aragonite-range';
 
+const clipboardHtml = (html: string): string =>
+	`<meta name="generator" content="aragonite">${html}`;
+
 /** What one copy writes: its text, the HTML table a rectangle of cells adds, and the editor's own
  *  entry for a copied range. */
 export interface ClipboardWrite {
 	text: string;
 	html?: string;
 	own?: string;
+	/** A copy of one picture: starts encoding it, for the write that follows the event's own. */
+	picture?: () => PictureParts;
 }
+
+/** A picture as its write takes it: the PNG and the `<img>` HTML showing it, both still encoding. */
+export interface PictureParts {
+	png: Promise<Blob>;
+	html: Promise<string>;
+}
+
+/** The attribute that marks the `<img>` of a copy the editor wrote, which carries no type of its
+ *  own: a paste that finds it takes the copy's text, never its picture. */
+const COPY_MARK = 'data-aragonite-copy';
 
 /** What one paste read: its text with LF line endings, whether it goes in as plain text, the
  *  editor's own entry where the clipboard holds one, and everything else the clipboard carried. */
@@ -32,12 +49,15 @@ export interface ClipboardRead {
 	files: readonly File[];
 }
 
-/** The last text the editor put on the clipboard, its line endings LF, and the entry that went
- *  with it. */
-let lastWrite: { text: string; own?: string } | null = null;
+/** The last text the editor put on the clipboard, with its HTML, the entry that went with it, and
+ *  the count of the write that put it there. */
+let lastWrite: (Omit<ClipboardWrite, 'picture'> & { begun: number }) | null = null;
 
-const wrote = (write: ClipboardWrite): void => {
-	lastWrite = { text: normalizeLineEndings(write.text), own: write.own };
+/** Counts the writes begun, so an older picture never stands over a newer write. */
+let writesBegun = 0;
+
+const wrote = (write: ClipboardWrite, begun: number): void => {
+	lastWrite = { text: write.text, html: write.html, own: write.own, begun };
 };
 
 /** A drag that started inside an editor on this page, as every editor reads it at a drop. */
@@ -134,33 +154,92 @@ function typesOf(data: DataTransfer | null): Record<string, string> {
 	return Object.fromEntries((data?.types ?? []).map((type) => [type, data!.getData(type)]));
 }
 
-/** Writes `write` into a copy or cut event's clipboard, the editor's own entry included. */
+/** Writes `write` into a copy or cut event's clipboard, the editor's own entry included; a picture
+ *  then replaces it where the engine takes that write, and a refusal leaves the event's own. */
 export function writeClipboardEvent(e: ClipboardEvent, write: ClipboardWrite): void {
+	const begun = ++writesBegun;
 	if (e.clipboardData) writeTransfer(e.clipboardData, write);
-	wrote(write);
+	wrote(write, begun);
+	if (write.picture && clipboardTakesPictures()) {
+		const { png, html } = write.picture();
+		const marked = html.then((tag) => tag.replace(/^<img /, `<img ${COPY_MARK}="" `));
+		void writePicture(png, marked, write.text);
+	}
 }
 
 /** Writes `write` into `data`, a copy event's clipboard or a drag's: its text, its HTML and the
  *  editor's own entry. */
 export function writeTransfer(data: DataTransfer, write: ClipboardWrite): void {
 	data.setData('text/plain', write.text);
-	if (write.html) data.setData('text/html', write.html);
+	if (write.html) data.setData('text/html', clipboardHtml(write.html));
 	if (write.own) data.setData(OWN_CLIPBOARD_TYPE, write.own);
 }
 
 /** Whether `write` reached the clipboard outside a copy event, inside the press's click. The async
  *  clipboard refuses a whole write holding a type of the editor's own, so the entry stays in memory. */
 export async function writeClipboardPayload(write: ClipboardWrite): Promise<boolean> {
+	const begun = ++writesBegun;
 	if (typeof ClipboardItem !== 'function') return writeClipboardText(write);
-	const items: Record<string, Blob> = { 'text/plain': blob(write.text, 'text/plain') };
-	if (write.html) items['text/html'] = blob(write.html, 'text/html');
 	try {
-		await navigator.clipboard.write([new ClipboardItem(items)]);
+		await writeItem(write);
 	} catch {
 		return false;
 	}
-	wrote(write);
+	wrote(write, begun);
 	return true;
+}
+
+/** Whether the clipboard takes a picture from a click: a PNG and HTML, through the async API. */
+export function clipboardTakesPictures(): boolean {
+	if (typeof ClipboardItem !== 'function') return false;
+	return ClipboardItem.supports?.('image/png') ?? true;
+}
+
+/** Whether a picture reached the clipboard inside the press's click: its PNG and its HTML, and no
+ *  text, so the apps that paste pictures take the picture. */
+export async function writeClipboardPicture(picture: PictureParts): Promise<boolean> {
+	if (!clipboardTakesPictures()) return false;
+	writesBegun++;
+	if (!(await writePicture(picture.png, picture.html))) return false;
+	lastWrite = null;
+	return true;
+}
+
+function writeItem(write: Omit<ClipboardWrite, 'picture'>): Promise<void> {
+	const items: Record<string, Blob> = { 'text/plain': blob(write.text, 'text/plain') };
+	if (write.html) items['text/html'] = blob(clipboardHtml(write.html), 'text/html');
+	return navigator.clipboard.write([new ClipboardItem(items)]);
+}
+
+/** Whether `read` is a clipboard the editor wrote: its own entry, or the mark on its picture copy. */
+export function isEditorCopy(read: ClipboardRead): boolean {
+	return read.own !== undefined || (read.types['text/html'] ?? '').includes(`${COPY_MARK}=`);
+}
+
+/** Whether the picture stands. Built at once, since Safari takes a write only while the gesture
+ *  lasts; a write begun since fails its parts, or is put back once the picture lands over it. */
+async function writePicture(png: Promise<Blob>, html: Promise<string>, text?: string) {
+	const begun = writesBegun;
+	const current = (part: Promise<Blob>) =>
+		part.then((file) => {
+			if (writesBegun !== begun) throw new Error('a newer copy');
+			return file;
+		});
+	const parts: Record<string, Promise<Blob> | Blob> = {
+		'image/png': current(png),
+		'text/html': current(html.then((tag) => blob(clipboardHtml(tag), 'text/html')))
+	};
+	if (text !== undefined) parts['text/plain'] = blob(text, 'text/plain');
+	// An engine that refuses the write may never read the parts, whose failure is then nobody's.
+	for (const part of Object.values(parts)) if (part instanceof Promise) part.catch(() => {});
+	try {
+		await navigator.clipboard.write([new ClipboardItem(parts)]);
+	} catch {
+		return false;
+	}
+	if (writesBegun === begun) return true;
+	if (lastWrite && lastWrite.begun > begun) writeItem(lastWrite).catch(() => {});
+	return false;
 }
 
 /** A block's text on the clipboard (its Markdown, or a fence's code) without its closing line
@@ -172,16 +251,17 @@ export function copyBlockToClipboard(write: ClipboardWrite): Promise<boolean> {
 /** The editor's own entry for clipboard text the editor wrote last, compared with LF line endings
  *  on both sides, since the system may rewrite them; undefined for any other text. */
 export function ownEntryFor(text: string): string | undefined {
-	return lastWrite?.text === text ? lastWrite.own : undefined;
+	return lastWrite && normalizeLineEndings(lastWrite.text) === text ? lastWrite.own : undefined;
 }
 
 async function writeClipboardText(write: ClipboardWrite): Promise<boolean> {
+	const begun = ++writesBegun;
 	try {
 		await navigator.clipboard.writeText(write.text);
 	} catch {
 		return false;
 	}
-	wrote(write);
+	wrote(write, begun);
 	return true;
 }
 
