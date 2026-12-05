@@ -64,7 +64,7 @@ export type PasteContext = CommitContext & {
 	/** The plugins this editor activated, whose paste rewrites run where a paste lands as blocks. */
 	activePlugins: PluginActivation;
 	pasteCoordinator: PasteCommitCoordinator;
-	caretLanding: Pick<CaretLanding, 'restore'>;
+	caretLanding: Pick<CaretLanding, 'restore' | 'land'>;
 };
 
 /** The step of the block text lands in (`BlockComponent.holdInsertion`): its hidden edge and what

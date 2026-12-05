@@ -123,9 +123,11 @@ export function contentUpdate(
 		const legal = legalizeWrite(scope.target(), index, text, mode, scope.reading.grammar);
 		const write = selection ? { ...legal, selection } : legal;
 		const caret = write.storedOffset(postEditFocusOffset ?? preEditOffset);
+		const open = postEditFocusOffset === undefined ? 0 : write.openLinesAt(postEditFocusOffset);
 		// Before `typeIn` pushes an entry for it: the block holds these bytes already, so the key
 		// resolves as a write that landed and the block puts its caret back without a repaint.
-		if (write.unchanged) return withStoredCaret(Promise.resolve(true), caret, write.storedOffset);
+		if (write.unchanged)
+			return withStoredCaret(Promise.resolve(true), caret, write.storedOffset, true, open);
 		// Decided before `work` first yields, which `typeIn` runs up to before it returns.
 		let keepsCaret = false;
 		const done = scope.typeIn(index, preEditOffset, history, async () => {
@@ -149,7 +151,7 @@ export function contentUpdate(
 			if (relanding) await scope.land(relanding);
 			return true;
 		});
-		return withStoredCaret(done, caret, write.storedOffset, keepsCaret);
+		return withStoredCaret(done, caret, write.storedOffset, keepsCaret, open);
 	};
 }
 

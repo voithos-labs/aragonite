@@ -185,3 +185,25 @@ for (const mode of MODES) {
 		});
 	});
 }
+
+for (const mode of MODES) {
+	test.describe(`${mode} mode: the line after a hard break, emptied across blocks`, () => {
+		for (const [name, removal] of [
+			['Backspace', 'Backspace'],
+			['a cut', 'ControlOrMeta+x']
+		] as const) {
+			test(`by ${name}, stays open for the next letter`, async ({ page }) => {
+				const ep = await enterPresentationMode(page, mode, 'ab\\ncd\n\nef\n');
+				await clickWordSettled(ep, page, 'cd');
+				await page.keyboard.press(edgeKey('lineStart'));
+				await page.keyboard.press(extendKey('docEnd'));
+				await page.keyboard.press(removal);
+				await expect.poll(() => ep.bridge.getSource()).toBe('ab\n');
+
+				await ep.typeSlowly('x');
+
+				await expect.poll(() => ep.bridge.getSource()).toBe('ab\\nx\n');
+			});
+		}
+	});
+}

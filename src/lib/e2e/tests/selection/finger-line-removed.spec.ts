@@ -54,3 +54,23 @@ for (const row of ROWS)
 			await page.keyboard.type('x');
 			await editor.bridge.waitForSourceEquals(row.typed);
 		});
+
+// The line under a hard break, emptied by a removal or by Shift+Enter over the finger's word.
+for (const [key, typed] of [
+	['Backspace', 'alpha\\nx\n\nnext\n'],
+	['Shift+Enter', 'alpha\\n\\nx\n\nnext\n']
+] as const)
+	for (const mode of ['source', 'live'] as const)
+		test(`${key} over a finger's word under a hard break keeps the break, ${mode}`, async ({
+			page
+		}) => {
+			const editor = await openTouch(page, 'alpha\\nomega\n\nnext\n');
+			await editor.setPresentationMode(mode);
+			const point = await pointAtRaw(page, [0], 9);
+			await page.touchscreen.tap(point.x, point.y);
+			await page.touchscreen.tap(point.x, point.y);
+			await expect.poll(() => editor.bridge.ownsRange()).toBe(true);
+			await page.keyboard.press(key);
+			await page.keyboard.type('x');
+			await editor.bridge.waitForSourceEquals(typed);
+		});

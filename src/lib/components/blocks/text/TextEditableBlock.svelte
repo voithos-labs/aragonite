@@ -24,7 +24,7 @@
 		headingWrite,
 		type TextEditResult
 	} from '../../../tree-operations/heading-level';
-	import { tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
+	import { holdsHardBreak, tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
 	import { isReservedChromeChild } from '../../../schema/reserved-chrome';
 	import { blockNodeAt } from '../../../tree-operations/node-primitives';
 	import { readAsOpened } from '../../../schema/opened-reading';
@@ -243,6 +243,11 @@
 	});
 	const { writeText, blockEdit, pendingBreak } = editableSurface;
 	export const afterSelectionRemoved = editableSurface.afterSelectionRemoved;
+	export function openBreak(lines: number): boolean {
+		if (!holdsHardBreak(node.kind)) return false;
+		setPendingCursorOffset(editableSurface.openBreakAtEnd(lines), 'hard-break');
+		return true;
+	}
 
 	const crossBlock = editableSurface.crossBlock;
 	const sharedCtx = editableSurface.sharedCtx;

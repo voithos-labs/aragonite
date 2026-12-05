@@ -8,9 +8,11 @@ export function withStoredCaret(
 	done: Promise<boolean>,
 	caret: number,
 	storedOffset: (offset: number) => number = (offset) => offset,
-	keepsCaret = true
+	keepsCaret = true,
+	openLines = 0
 ): Promise<boolean> & AdmittedContentWrite {
-	return Object.assign(done, { admitted: true as const, caret, storedOffset, keepsCaret });
+	const admitted = { admitted: true as const, caret, storedOffset, keepsCaret };
+	return Object.assign(done, openLines ? { ...admitted, openLines } : admitted);
 }
 
 /** A write the reading-mode check refused, or one with no block to write: no bytes, no caret. */

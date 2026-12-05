@@ -80,6 +80,9 @@ export interface CaretPosition {
 	/** A split's second half: the next letter types outside every construct at the caret's hidden
 	 *  edge until the caret moves, so Enter starts the new block plain. */
 	readonly fresh?: true;
+	/** The open lines of a final hard break the edit dropped under the caret: the block opens them
+	 *  again as the pending break, the caret on the last. */
+	readonly openLines?: number;
 }
 
 /** What an edit hands back for the caret: a position, or a stored selection to put back. */

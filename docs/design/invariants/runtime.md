@@ -158,6 +158,7 @@ These checks run in three kinds of place:
 | G1.284 | The find bar's kept matches equal a fresh scan of the document | A·N |
 | G1.301 | The plain list the editor keeps of its top-level blocks holds the tree's own nodes | A·N |
 | G1.303 | A write never leaves a hard break with no line after it | A·N |
+| G1.311 | A caret landing on a dropped break's open line opens it again | A·N |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
 ### The entries
@@ -443,5 +444,7 @@ These checks run in three kinds of place:
 **G1.301 · The kept list of top-level nodes is the tree's** (`kept-tops-current`). An undo push copies this plain list, not the `$state` one, which pays a trap per block. The list follows each write's runs; a write that can't say or announces nothing, a throw, or a list swapped in unannounced drops it. Dev compares it with the tree after each write; G1.9's pushed-list check backs it. `checkKeptTops` · `commit/kept-starts.ts` · `top-level-starts.test.ts`, `snapshot-list-routes.test.ts`, `run-start-push-cost.test.ts`.
 
 **G1.303 · A write strands no hard break** (`stranded-break`). A backslash break whose line an edit moves out of its block would end the block, and a reload reads it as a literal backslash. The list fix-up and the byte splice drop it with the edit; dev reads the document before and after each write and names any break a write left that way, so a route that skips both fails. `checkNoStrandedBreak` · `editor-actions/commit/commit-frame.ts` · `stranded-breaks.test.ts`, `hard-break-seam.spec.ts`.
+
+**G1.311 · A dropped break's open line lands open** (`open-lines-reopened`). An edit that takes the text of the line after a final hard break drops the break from the bytes, and the caret on that line lands as the pending break, so the next letter writes the break back. `legalizeWrite` names the lines a write dropped under its caret, the range core and the content write carry them on the caret, and the landing asks the block to open them; dev fails a landing whose block didn't. `checkOpenLinesReopened` · `selection/caret-landing.ts` · `break-line-removed.test.ts`, `pending-break.spec.ts`.
 
 **G4.371 · A held block reads only its node's place** (`held-block-place`). A held block moves where it was last seen through the runs each write reports and answers only where its own node stands, so a block a write replaced reads -1, never a neighbour. Dev compares each moved read with a fresh walk once per version: a read the walk disagrees with, or a block lost from a slot no run named, means a write under-reported. `checkHeldBlockPlace` · `commit/document-read.ts` · `held-block.svelte.test.ts`, `held-block-routes.svelte.test.ts`.

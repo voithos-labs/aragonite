@@ -715,6 +715,20 @@ function caretOf(
 	started: () => LaidBlock[],
 	from: number
 ): Place {
+	const place = placeOf(edit, result, beside, started, from);
+	// The caret stays on the open lines of a hard break the edit dropped under it.
+	const { openLines } = edit;
+	const kept = openLines && place.holds === 'text' && place.at === edit.caret;
+	return kept ? { ...place, openLines } : place;
+}
+
+function placeOf(
+	edit: Removal,
+	result: RangeDoc,
+	beside: Beside,
+	started: () => LaidBlock[],
+	from: number
+): Place {
 	const { after } = edit;
 	const at = edit.caret;
 	const boundary = (): Place => ({

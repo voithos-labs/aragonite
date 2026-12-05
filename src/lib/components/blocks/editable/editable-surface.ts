@@ -67,7 +67,6 @@ import {
 } from '../../../core/lines';
 import { keepLineEndingPairs, lineEndingPairBeside } from '../../../core/line-ending-pairs';
 import { getContentRange } from '../../../core/inline';
-import { droppedOpenLines } from '../../../tree-operations/content-write';
 import type { KindCue } from '../../kind-cue.svelte';
 import type { BlockAutoPairs } from '../text/auto-pair-record';
 import { createSurfaceWrite, type TextWrite } from './surface-write';
@@ -240,7 +239,7 @@ export interface EditableSurfaceDeps {
 	getBlockElByPath: BlockElLookup;
 	focusActions: FocusActions;
 	/** Where a cross-block key's caret goes: a collapse, an extended end, a command's block. */
-	caretLanding: Pick<CaretLanding, 'restore' | 'mount' | 'showSelectionEnd'>;
+	caretLanding: Pick<CaretLanding, 'restore' | 'land' | 'mount' | 'showSelectionEnd'>;
 	rootFocus: Pick<FocusActions, 'moveFocus'>;
 	getEditorRoot: () => HTMLElement | null;
 	/** Where a range this block's keys leave parks focus when neither end holds text. */
@@ -681,12 +680,11 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		for (let i = 0; i < lines; i++) pendingBreak.open(line);
 		return line.textEnd;
 	}
-	// A write that drops the empty lines after a final hard break, leaving the caret on them, keeps
-	// them open the way Shift+Enter opened them, whichever route in the block wrote it.
+	// The block's own write lands no caret through the editor's landing, so it opens the lines the
+	// write dropped under its caret itself.
 	const blockEdit: BlockEditActions = {
 		...deps.blockEdit,
 		updateBlockContent(index, text, mode, history, preEditOffset, caret, removes) {
-			const open = droppedOpenLines(deps.getNode(), text);
 			const selection = removes ?? preEditSelection ?? undefined;
 			preEditSelection = null;
 			const written = deps.blockEdit.updateBlockContent(
@@ -698,9 +696,8 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 				caret,
 				selection
 			);
-			if (open && caret === open.end && written.admitted) {
-				void written.then((wrote) => wrote && openBreakAtEnd(open.lines));
-			}
+			const lines = written.admitted ? written.openLines : undefined;
+			if (lines) void written.then((wrote) => wrote && openBreakAtEnd(lines));
 			return written;
 		}
 	};

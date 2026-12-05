@@ -2,7 +2,8 @@
  * The hard breaks an edit strands: a backslash break whose line the edit moved out of its block, so
  * the backslash now ends the block and a reload reads it as a literal backslash. The commit drops
  * each one with the edit, at both places a commit settles its bytes: the list fix-up and the byte
- * splice (`docs/design/editor.md` § Shift+Enter at the end of a block).
+ * splice (`docs/design/editor.md` § Shift+Enter at the end of a block). A caret left on the dropped
+ * line is the content write's to open again (`content-write.ts` :: `legalizeWrite`).
  */
 
 import type { NodeView } from '../core/node-views';

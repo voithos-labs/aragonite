@@ -56,7 +56,7 @@ export type CommitContext = Pick<CrossBlockDispatchContext, 'bytes' | 'reading' 
 /** What a block's own write of the core's answer goes through. */
 export type BlockWriteContext = CommitContext & {
 	pasteCoordinator: Pick<PasteCommitCoordinator, 'writeLeaf'>;
-	caretLanding: Pick<CaretLanding, 'restore'>;
+	caretLanding: Pick<CaretLanding, 'restore' | 'land'>;
 };
 
 export type RemovalContext = BlockWriteContext & Pick<CrossBlockDispatchContext, 'getDoc'>;
@@ -271,7 +271,10 @@ export async function writeAsBlock(
 	if (!wrote) return null;
 	if (!write.admitted) return leaf.caret;
 	const point = { path: docPathFrom([...leaf.path]), offset: write.caret };
-	if (write.keepsCaret) await ctx.caretLanding.restore({ anchor: point, focus: point });
+	const { openLines } = write;
+	// On a dropped break's open lines the caret lands through the block, which opens them again.
+	if (write.keepsCaret && openLines) await ctx.caretLanding.land({ ...point, openLines });
+	else if (write.keepsCaret) await ctx.caretLanding.restore({ anchor: point, focus: point });
 	return write.caret;
 }
 
