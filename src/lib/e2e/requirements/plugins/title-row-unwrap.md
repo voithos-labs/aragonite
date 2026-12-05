@@ -45,6 +45,6 @@ none removed a selection inside the row, and the closing line it left read as te
 ## Controls
 
 - The name selected (`tip`), then Backspace: `::: Title`, the closing line kept, so a name typed next re-forms the box
-- Backspace, a word delete or a soft keyboard's delete at a caret after the colons: today's bytes, the closing line kept
+- Backspace, a word delete (Ctrl+Backspace, Option+Backspace on macOS) or a soft keyboard's delete at a caret after the colons: today's bytes, the closing line kept. Miss-analysis: the row pressed Ctrl or Cmd with Backspace, a line delete on macOS, which unwraps the box since a line delete counts as a selection, and no scan read a word key's modifier
 - In live mode the titled row selected whole: the title clears and `:::tip ` stays
 - In live mode a paste over the title's whole text (End, then Shift+Home): `:::tip X`, the box kept
