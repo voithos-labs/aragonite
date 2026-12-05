@@ -42,14 +42,14 @@ interface Shape {
 	range: EditorSelection;
 	/** The bytes once the line's text is gone: the break dropped. */
 	removed: string;
-	/** The bytes once a letter follows, `breaks` hard breaks above it. */
-	typed(breaks: number): string;
+	/** The bytes once a letter follows, `breaks` hard breaks above it, or once `paragraphs` do. */
+	typed(breaks: number, paragraphs?: string[]): string;
 }
 
 const lines =
 	(head: string, prefix: string, end: string, tail = end) =>
-	(breaks: number) =>
-		`${head}${`\\${end}${prefix}`.repeat(breaks)}x${tail}`;
+	(breaks: number, paragraphs = ['x']) =>
+		`${head}${`\\${end}${prefix}`.repeat(breaks)}${paragraphs.join(`${end}${prefix.trimEnd()}${end}${prefix}`)}${tail}`;
 
 const SHAPES: Shape[] = [
 	{
@@ -196,6 +196,16 @@ describe('the line after a hard break, its text removed over a range', () => {
 					expect(editor.source()).toBe(shape.typed(1));
 				});
 			}
+
+	// Miss-analysis: the text rows pasted one line, which the core writes into the block; a clipboard
+	// of paragraphs cuts the block for them, a write no row reached.
+	for (const shape of SHAPES.filter(({ source }) => source.endsWith('\n')))
+		for (const mode of MODES)
+			it(`${shape.name}, a paste of paragraphs, ${mode}: the first lands under the break`, async () => {
+				const editor = await mounted(shape, mode);
+				await pasteGesture(editor, { 'text/plain': 'x\n\ny' }, 'key');
+				expect(editor.source()).toBe(shape.typed(1, ['x', 'y']));
+			});
 
 	for (const mode of MODES)
 		it(`a range across blocks, Backspace, ${mode}: one undo puts the line back`, async () => {

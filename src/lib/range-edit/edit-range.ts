@@ -28,6 +28,7 @@ import {
 	readLike,
 	readsAsText,
 	titleOwner,
+	withLeafBytes,
 	type RangeDoc,
 	type Held,
 	type Place
@@ -318,16 +319,26 @@ function brokenOpen(doc: RangeDoc, place: Place): RangeDoc {
 	const point = lines ? doc.layout.leafAt(place.at) : null;
 	if (!lines || !point) return doc;
 	const { leaf } = doc.host;
+	const atPoint = (path: readonly number[], at: number) =>
+		path.join() === point.path.join() && at === point.offset;
 	const insert: RangeHost['leaf']['insert'] = (tree, path, at, text, mode) => {
 		const write = leaf.insert(tree, path, at, text, mode);
-		if (path.join() !== point.path.join() || at !== point.offset) return write;
+		if (!atPoint(path, at)) return write;
 		const own = ownTrailingLineEnding(write.bytes);
 		const body = write.bytes.slice(0, write.bytes.length - own.length);
 		const broken = withHardBreak(body, at, doc.ending, lines).text;
 		const grown = broken.length - body.length;
 		return { bytes: broken + own, caret: write.caret + grown, after: write.after + grown };
 	};
-	return { ...doc, host: { ...doc.host, leaf: { ...leaf, insert } } };
+	// Blocks pasted there cut the block after the text their first one joins, written as above.
+	const cut: RangeHost['leaf']['cut'] = (tree, path, from, to, joined, mode) => {
+		if (joined.before === '' || from !== to || !atPoint(path, from))
+			return leaf.cut(tree, path, from, to, joined, mode);
+		const own = insert(tree, path, from, joined.before, mode);
+		const written = withLeafBytes(tree, path, own.bytes);
+		return leaf.cut(written, path, own.caret, own.caret, { ...joined, before: '' }, mode);
+	};
+	return { ...doc, host: { ...doc.host, leaf: { ...leaf, insert, cut } } };
 }
 
 /** `text` written in an empty paragraph opened at the boundary `place` of `after`; null where no
