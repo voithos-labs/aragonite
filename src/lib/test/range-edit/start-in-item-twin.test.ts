@@ -74,6 +74,20 @@ describe('a range from a list item’s first block answers as from a paragraph t
 		}
 	});
 
+	// Shift+Down from a divider lands here. Miss-analysis: every row ended past the next item's first
+	// byte, so none met the end stepping back onto the divider and the item going emptied.
+	for (const start of ['divider', 'table'])
+		for (const gesture of GESTURES)
+			it(`${start}, to the next item's first text byte, ${gesture}`, async () => {
+				const marked = '- a\n- ⟦@\n- ⟧follow\n- last\n';
+				const twin = await lettered(marked.replace('@', TWIN), 'source', gesture);
+				await destroyMountedEditors();
+				const atom = marked.replace('@', indented(STARTS[start]));
+				expect(await lettered(atom, 'source', gesture, start === 'table' ? 3 : undefined)).toBe(
+					twin
+				);
+			});
+
 	// Miss-analysis: every row ended in text the start could take; none ended in a code block, which
 	// takes no joined text and sent Backspace to the item above.
 	it.each(['divider', 'code'])(

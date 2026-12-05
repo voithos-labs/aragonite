@@ -288,7 +288,10 @@ function endBesideText(
 ): number {
 	const { start, end } = coverage.range;
 	if (start.cellCoordinate || end.cellCoordinate || layout.block(end.path)?.from !== to) return to;
-	const startKind = blockNodeAt(doc, start.path)?.kind;
+	// A start block with no text goes whole, so the end block takes its place as a paragraph's.
+	const atom =
+		!coverage.startEdge && !coverage.range.unitHolding(start.path) && start.path.length > 1;
+	const startKind = atom ? 'paragraph' : blockNodeAt(doc, start.path)?.kind;
 	const endKind = blockNodeAt(doc, end.path)?.kind;
 	if (!startKind || !endKind || isMergeEligible(startKind, endKind)) return to;
 	const before = previousCaretPath(doc, end.path);
