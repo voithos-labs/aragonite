@@ -123,18 +123,20 @@ describe('a paste over a selection inside a `:::` row’s marker edits the row',
 				expect(await pastedOver(source, mode, row, from, to)).toBe(bytes);
 			});
 
-	// Live mode lands the caret at the renamed row's title start, an open row of its own.
-	it('source: the caret stays after the paste in the name, so the next letter joins it', async () => {
-		const editor = mountCase(TITLED, 'source');
-		await editor.settle();
-		selectRange(surfaceAt(editor, [0, 0]), 4, 6);
-		await editor.settle();
-		await insertBy('paste', focused(), 'X');
-		await editor.settle();
-		await insertBy('hardware key', focused(), 'Z');
-		await editor.settle();
-		expect(editor.source()).toBe(':::tXZ Title\nin\n:::\n');
-	});
+	it.each(MODES)(
+		'%s: the caret stays after the paste in the name, so the next letter joins it',
+		async (mode) => {
+			const editor = mountCase(TITLED, mode);
+			await editor.settle();
+			selectRange(surfaceAt(editor, [0, 0]), 4, 6);
+			await editor.settle();
+			await insertBy('paste', focused(), 'X');
+			await editor.settle();
+			await insertBy('hardware key', focused(), 'Z');
+			await editor.settle();
+			expect(editor.source()).toBe(':::tXZ Title\nin\n:::\n');
+		}
+	);
 
 	// The live selection of a title's whole text keeps its marker, so one reaching into the title
 	// stands at the title's text.

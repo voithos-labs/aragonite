@@ -21,9 +21,8 @@ interface Row {
 	steps: Step[];
 	clip: string;
 	bytes: string;
-	/** The bytes once a `Z` is typed after the paste, where the caret came to rest; absent where
-	 *  that caret is not pinned yet. */
-	next?: string;
+	/** The bytes once a `Z` is typed after the paste, where the caret came to rest. */
+	next: string;
 }
 
 const ROWS: Row[] = [
@@ -93,7 +92,8 @@ const ROWS: Row[] = [
 			{ key: 'Shift+ArrowLeft' }
 		],
 		clip: 'X',
-		bytes: ':::tX Title\nbody\n:::\n'
+		bytes: ':::tX Title\nbody\n:::\n',
+		next: ':::tXZ Title\nbody\n:::\n'
 	},
 	{
 		name: 'live: a paste over the whole title, selected by Shift and the line-start key, keeps the name',
@@ -216,13 +216,11 @@ test.describe('a paste on a `:::` opening row', () => {
 			const editor = new PluginsPage(page);
 			await run(page, editor, row);
 			await expect.poll(() => editor.bridge.getSource()).toBe(row.bytes);
-			if (row.next) {
-				await page.keyboard.type('Z');
-				await expect.poll(() => editor.bridge.getSource()).toBe(row.next);
-				// The letter is an entry of its own, so the second undo takes the paste whole.
-				await editor.undo();
-				await expect.poll(() => editor.bridge.getSource()).toBe(row.bytes);
-			}
+			await page.keyboard.type('Z');
+			await expect.poll(() => editor.bridge.getSource()).toBe(row.next);
+			// The letter is an entry of its own, so the second undo takes the paste whole.
+			await editor.undo();
+			await expect.poll(() => editor.bridge.getSource()).toBe(row.bytes);
 			await editor.undo();
 			await expect.poll(() => editor.bridge.getSource()).toBe(row.source);
 		});

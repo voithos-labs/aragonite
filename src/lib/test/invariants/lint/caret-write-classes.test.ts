@@ -59,7 +59,7 @@ const CLASSED: Record<string, string> = {
 	['src/lib/components/editor-root/mode-flip.ts :: restoreAfterFlush']:
 		'exact: a mode switch’s caret',
 	['src/lib/editor-actions/commit/history.ts :: install']: 'exact: undo and redo',
-	['src/lib/editor-actions/commit/undo-controller.ts :: place']: 'exact: an undo step’s caret',
+	['src/lib/editor-actions/commit/undo-controller.ts :: place']: 'exact: a commit’s own caret',
 	['src/lib/caret/reveal-source.ts :: placeCaret']: 'exact: a shown source’s offset',
 	[`${BLOCKS}editable/surface-backend.ts :: setRaw`]: 'exact: the offset its caller resolved',
 	[`${BLOCKS}editable/surface-backend.ts :: clampOutOfMarkerPrefix`]:
@@ -100,6 +100,7 @@ const WRITES: CallSiteRule = {
 		'.landRestoredCaret',
 		'.caretLanding.restore',
 		'caretLanding.restore',
+		'.caretLanding.restoreEdit',
 		'.landing.restore',
 		'deps.restore'
 	],
