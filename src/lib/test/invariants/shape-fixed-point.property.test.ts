@@ -255,6 +255,8 @@ function keystrokeMovesOneLine(source: string, pick: number, offset: number): vo
  *  because the setext rule moves the underline up to follow the first half. */
 const survivingBytes = (bytes: string) => [...bytes.replace(/\r?\n/g, '')].sort().join('');
 const lineCount = (t: string) => t.split('\n').length;
+// A hard break's backslash goes with its line ending: a split on the line after it drops it.
+const withoutBreakBackslashes = (t: string) => t.replace(/(?<!\\)((?:\\\\)*)\\(?=\r?\n)/g, '$1');
 
 /** Which line endings `text` holds; an edit on a one-ending document must keep it one-ending. */
 function endingMix(text: string): 'none' | 'lf' | 'crlf' | 'mixed' {
@@ -308,10 +310,9 @@ function divergenceAfterEdit(
 	}
 	// A split that drops lines leaves halves that reload as themselves, so only a byte check sees
 	// it; a live split may duplicate a delimiter run across the halves, never lose one.
+	const [from, to] = [before, bytes].map(withoutBreakBackslashes);
 	const keptBytes =
-		mode === 'live'
-			? keepsEveryByte(before, bytes)
-			: survivingBytes(bytes) === survivingBytes(before);
+		mode === 'live' ? keepsEveryByte(from, to) : survivingBytes(to) === survivingBytes(from);
 	if (gesture.op === 'split' && !keptBytes) {
 		return `split dropped non-line-ending bytes: ${JSON.stringify(before)} → ${JSON.stringify(bytes)}`;
 	}

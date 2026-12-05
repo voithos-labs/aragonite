@@ -34,6 +34,8 @@ export interface PerfSnapshot {
 	/** Top-level blocks read to find where one starts in the document's bytes: flat per edit,
 	 *  however long the document. */
 	topBlocksMeasured: number;
+	/** Top-level blocks copied off a document's list whole, the editor's `$state` one included. */
+	topListCopied: number;
 	/** Times the document's text was read off the tree, every top-level block's strings once. */
 	textReads: number;
 	/** List items whose marker the marker-width counts read, the column's own cost. */
@@ -142,6 +144,7 @@ function emptySnapshot(): PerfSnapshot {
 		spliceReads: 0,
 		spliceReadsKept: 0,
 		topBlocksMeasured: 0,
+		topListCopied: 0,
 		textReads: 0,
 		listMarkerReads: 0,
 		parseCount: 0,
@@ -285,6 +288,11 @@ export function recordSpliceRead(kept: boolean): void {
 export function recordTopBlocksMeasured(blocks: number): void {
 	if (!enabled) return;
 	counters.topBlocksMeasured += blocks;
+}
+
+export function recordTopListCopied(blocks: number): void {
+	if (!enabled) return;
+	counters.topListCopied += blocks;
 }
 
 export function recordTextRead(): void {

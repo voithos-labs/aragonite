@@ -17,7 +17,6 @@ function makeNode(): CstNode {
 		kind: 'blockquote',
 		leadingTrivia: '',
 		raw: '',
-		metadata: { quoteDepth: 1 },
 		// One child: the list truncates its refs to the child count, so a childless node could not
 		// hold the ref this test needs.
 		children: [{ kind: 'paragraph', leadingTrivia: '', raw: 'a\n' }],

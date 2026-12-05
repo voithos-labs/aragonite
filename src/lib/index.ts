@@ -100,7 +100,6 @@ export type {
 	ThematicBreakMetadata,
 	LinkReferenceDefinitionMetadata,
 	TableMetadata,
-	BlockquoteMetadata,
 	ListMetadata,
 	ListItemMetadata,
 	InlineNodeKind,

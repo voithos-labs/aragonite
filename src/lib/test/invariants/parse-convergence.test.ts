@@ -87,7 +87,6 @@ describe('parseConverges catches live-tree-vs-raw divergence', () => {
 			kind: 'blockquote',
 			leadingTrivia: '',
 			raw: '> ## H\n',
-			metadata: { quoteDepth: 1 },
 			children: [{ kind: 'paragraph', leadingTrivia: '', raw: '## H\n' }]
 		};
 		const doc = docOf([bq]);

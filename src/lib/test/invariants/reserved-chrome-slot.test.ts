@@ -57,7 +57,6 @@ describe('checkReservedChromeSlot (G1.14)', () => {
 			kind: 'blockquote',
 			leadingTrivia: '',
 			raw: '> hi\n',
-			metadata: { quoteDepth: 1 },
 			children: [{ kind: 'paragraph', leadingTrivia: '', raw: 'hi\n' }]
 		};
 		expect(checkReservedChromeSlot(node)).toBeNull();

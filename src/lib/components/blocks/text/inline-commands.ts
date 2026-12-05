@@ -19,7 +19,11 @@ import { pathsEqual } from '../../../selection/path-math';
 import type { UndoController } from '../../../editor-actions/deps';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import type { RawRange } from '../../../browser/offsets';
-import { editTargetAt, enterLinkCardAtCaret } from '../../link-card/link-card-entry';
+import {
+	editTargetAt,
+	enterLinkCardAtCaret,
+	linkCardEntryAt
+} from '../../link-card/link-card-entry';
 import type { LinkCardState } from '../../link-card/link-card-state.svelte';
 import type { EditableSurface } from '../editable/editable-surface';
 import type { SurfaceBackend } from '../editable/surface-backend';
@@ -47,6 +51,8 @@ export interface InlineCommands {
 	/** Whether a button shows as pressed: the same text and selection the toggle itself uses, and
 	 *  for the card the same construct its own entry resolves. */
 	isCommandActive(id: CommandId): boolean;
+	/** Whether a command would act now: Edit link only where its card or a widget's source opens. */
+	canRunCommand(id: CommandId): boolean;
 	/** `range` is read before the command runs and never again: hiding a shown source collapses the
 	 *  live selection. */
 	toggleFormat(format: InlineMarkKind, range: RawRange): void;
@@ -92,6 +98,12 @@ export function createInlineCommands(deps: InlineCommandsDeps): InlineCommands {
 		const caret = deps.cursor.getRaw() ?? 0;
 		const selection = deps.cursor.getRawSelection() ?? { start: caret, end: caret };
 		return formatActive({ ...deps.formatText(), selection, reading: deps.reading }, marked.kind);
+	}
+
+	function canRunCommand(id: CommandId): boolean {
+		const el = deps.getEl();
+		if (id !== 'link.openCard' || !el) return true;
+		return linkCardEntryAt(linkCardQuery(el, deps.cursor.getRawSelection())) !== null;
 	}
 
 	function toggleFormat(format: InlineMarkKind, range: RawRange): void {
@@ -152,5 +164,12 @@ export function createInlineCommands(deps: InlineCommandsDeps): InlineCommands {
 		}, offset);
 	}
 
-	return { isCommandActive, toggleFormat, enterLinkCard, afterSourceCommit, perform };
+	return {
+		isCommandActive,
+		canRunCommand,
+		toggleFormat,
+		enterLinkCard,
+		afterSourceCommit,
+		perform
+	};
 }

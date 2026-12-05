@@ -4,7 +4,7 @@
  * wiring; these own the string math. A heading level's bytes are `tree-operations/heading-level.ts`.
  */
 
-import { withHardBreak, type ContentRange } from '../../../core/inline';
+import { endsInHardBreak, withHardBreak, type ContentRange } from '../../../core/inline';
 import type { NodeView } from '../../../core/node-views';
 import type { StoredAs } from '../../../schema/stored-as';
 import { demoteToParagraph, type TextEditResult } from '../../../tree-operations/heading-level';
@@ -67,7 +67,7 @@ function breakCut(
 	if (!isBlankText(display.slice(first.length, to))) return at;
 	// A line that already ends in a hard break, a backslash or two spaces, keeps it, and the new
 	// one opens a line under it.
-	if (/(^|[^\\])(\\\\)*\\$| {2}$/.test(first)) return { from: to, to, ownLine: true };
+	if (endsInHardBreak(first) || / {2}$/.test(first)) return { from: to, to, ownLine: true };
 	return { from: first.length, to };
 }
 

@@ -41,11 +41,13 @@ export function createFocusedSurface(deps: FocusedSurfaceDeps): FocusedSurface {
 		const component = deps.getBlockComponent(at);
 		const node = blockNodeAt(deps.getDoc(), at);
 		if (!component || !node) return null;
-		const { runCommand, isCommandActive, afterSourceCommit, afterSelectionRemoved } = component;
+		const { runCommand, isCommandActive, canRunCommand, afterSourceCommit, afterSelectionRemoved } =
+			component;
 		return {
 			kind: node.kind,
 			runCommand: runCommand && ((id, arg, run) => runCommand.call(component, id, arg, run)),
 			isCommandActive: isCommandActive && ((id) => isCommandActive.call(component, id)),
+			canRunCommand: canRunCommand && ((id) => canRunCommand.call(component, id)),
 			getPath: () => at,
 			afterSourceCommit: afterSourceCommit && ((run) => afterSourceCommit.call(component, run)),
 			afterSelectionRemoved:

@@ -56,7 +56,6 @@
 	import type { WriteIntent } from '../editable/surface-write';
 	import type { ContentWrite } from '../../../action-contracts';
 	import type { CommandRun } from '../../../schema/block-commands';
-	import { isInlineFormatCommand } from '../../../schema/built-in-descriptors';
 	import { nodeAt, emptyParagraph } from '../../../tree-operations';
 	import { type CommandId } from '../../../schema/commands';
 	import { copyBlockToClipboard } from '../../../browser/clipboard';
@@ -520,9 +519,6 @@
 
 	export const runCommand = editableSurface.command(
 		(id: CommandId, _arg?: unknown, run: CommandRun = { afterRemoval: false }): boolean => {
-			// A code block carries no inline constructs, so a format chord is swallowed to stop the
-			// browser's own bold or link.
-			if (isInlineFormatCommand(id)) return true;
 			switch (id) {
 				case 'code.newline':
 					return codeNewline(run);
@@ -841,14 +837,5 @@
 		.code-block {
 			transition: none;
 		}
-	}
-
-	.code-block :global(.md-marker) {
-		opacity: var(--syntax-marker-dim, 0.65);
-	}
-
-	.code-block :global(.md-marker.md-lang) {
-		color: var(--color-accent);
-		opacity: 0.7;
 	}
 </style>

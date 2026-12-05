@@ -32,8 +32,9 @@ function editorWithSelection(props = {}): EditorInstance {
 }
 
 describe('the admissibility read on the instance surface', () => {
+	// Live mode, the one where the link editor opens its card over a selection.
 	it('admits every published toolbar id at a live selection, and the entry point agrees', () => {
-		const editor = editorWithSelection();
+		const editor = editorWithSelection({ presentationMode: 'live' });
 		for (const id of TOOLBAR_IDS) expect(editor.can(id), id).toBe(true);
 		expect(editor.run(TOOLBAR_COMMANDS.toggleStrong)).toBe(true);
 	});

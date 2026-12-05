@@ -2,8 +2,8 @@
 // G4.342: a range edit reads the blocks its range reaches, never the document. It parses the same
 // bytes and measures the same top-level blocks at 400 blocks as at 40. One cost is recorded, not
 // A gesture after a write reads no text off the tree: its bytes come off the record the editor
-// keeps across writes. A removal walks the tree's top-level list once, for its host, its commit and
-// its undo snapshot, and a copy not at all, counted with dev checks off.
+// keeps across writes. Once the editor keeps a plain list of its blocks, a removal (its host, its
+// commit, its undo snapshot) and a copy walk the tree's own list not at all, with dev checks off.
 // Miss-analysis: the splice cost rows drove `commitSource` alone and the gate timed no range
 // edit, so nothing counted what the range-edit core reads to make its answer.
 // Miss-analysis, the walks: a walk never parses or measures, so the count rows above stayed green
@@ -207,7 +207,7 @@ const REMOVALS = RANGE_EDITS.filter((route) => /^Backspace|^a cut/.test(route.na
 
 // Miss-analysis, the one walk: the row recorded three walks (the text, the plain list, the undo
 // snapshot) as what a removal costs, so nothing held them to one.
-describe('G4.342 a removal walks the top-level list once, and a copy not at all', () => {
+describe('G4.342 a removal or a copy walks no top-level list the editor already keeps', () => {
 	it.each([...REMOVALS, COPY])('$name', async (gesture) => {
 		expect(REMOVALS).toHaveLength(3);
 		const m: Mounted = mountEditor<EditorTestSurface>({ source: gesture.source(SMALL) });
@@ -224,6 +224,6 @@ describe('G4.342 a removal walks the top-level list once, and a copy not at all'
 			await gesture.write(m, SMALL);
 			await m.settle();
 		});
-		expect(callers).toEqual(gesture === COPY ? [] : ['topsOf']);
+		expect(callers).toEqual([]);
 	});
 });

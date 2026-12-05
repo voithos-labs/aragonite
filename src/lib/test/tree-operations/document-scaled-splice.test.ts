@@ -31,7 +31,6 @@ describe('a document-scaled splice', { timeout: 30_000 }, () => {
 			kind: 'blockquote',
 			leadingTrivia: '',
 			raw: '',
-			metadata: { quoteDepth: 1 },
 			children: [para('a\n')],
 			childIds: ['id-a'],
 			innerPrefix: '',
