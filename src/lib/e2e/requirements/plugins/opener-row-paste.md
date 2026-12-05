@@ -1,6 +1,6 @@
 # Feature: a paste on a `:::` opening row
 
-A `:::` container's opening row holds its colons, its name and its title on one line. A paste with the caret on the colons or the name lands at the title's start, never inside the name (`docs/design/plugin-contract.md` § Editable chrome). A paste over a selection inside the row is an edit to the row's bytes, as typing the same text over it is. Driven on `/test/plugins?seed=admonitions` with Ctrl+V; each row types a letter after the paste and undoes the paste in one step.
+A `:::` container's opening row holds its colons, its name and its title on one line. A paste with the caret on the colons or the name lands at the title's start, never inside the name (`docs/design/plugin-contract.md` § Editable chrome). A paste over a selection inside the row is an edit to the row's bytes, as typing the same text over it is. In source mode the same holds on any block's own syntax: a selection there, or one line of text at its first byte, writes what typing it does. Driven on `/test/plugins?seed=admonitions` with Ctrl+V; each row types a letter after the paste and undoes the paste in one step.
 
 Miss-analysis (#864): the title rows pasted only at the title's start or inside the title, where the place was already text, so no row put the caret or a selection on the row's colons or name, or on any block's own syntax in source mode.
 
@@ -25,6 +25,7 @@ Miss-analysis (#864): the title rows pasted only at the title's start or inside 
 - source, the last colon and the `t` selected, paste `X`: `XTitle`, a blank line, `body`: the box unwrapped, as a key over the same selection does
 - source, the `e` of a leaf directive `::leaf` selected, paste `X`: `::lXaf`
 - source, the first `#` of `## head` selected, paste `X`: `X# head`, as typing it does
+- source, the caret before `## head`'s `#`, paste `X`: `X## head`, as typing it does
 
 ## User interactions
 

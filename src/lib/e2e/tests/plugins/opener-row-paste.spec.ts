@@ -174,6 +174,15 @@ const ROWS: Row[] = [
 		clip: 'X',
 		bytes: 'X# head\n\nafter\n',
 		next: 'XZ# head\n\nafter\n'
+	},
+	{
+		name: 'source: a paste with the caret before a heading’s `#` writes the line as typing does',
+		source: '## head\n\nafter\n',
+		mode: 'source',
+		steps: [{ at: [[0], 0] }],
+		clip: 'X',
+		bytes: 'X## head\n\nafter\n',
+		next: 'XZ## head\n\nafter\n'
 	}
 ];
 

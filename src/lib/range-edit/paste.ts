@@ -120,6 +120,15 @@ function topsOf(read: RangeDoc): LaidBlock[] {
 
 const joinsAsText = (doc: RangeDoc, block: LaidBlock) => factsOf(doc, block).joins === 'text';
 
+/** Whether `clip` is one line that reads as text alone, so no block of its own. */
+function textLine(doc: RangeDoc, clip: string, plain: boolean): boolean {
+	if (/\n/.test(clip)) return false;
+	if (plain) return true;
+	const read = readDoc(clip, doc.host, doc.mode);
+	const tops = topsOf(read);
+	return tops.length === 1 && joinsAsText(read, tops[0]);
+}
+
 /** In a list item a clipboard's leading line endings are Enter at the caret, one each, and the rest
  *  lands where Enter left it (rulings 34 and 79); null where the caret is in no item's own text. */
 function leadEntered(doc: RangeDoc, from: number, to: number, pasted: Pasted): Edit | null {
@@ -742,9 +751,11 @@ function landed(
 		if (rest !== null) return bytes(rest);
 		// Plain text that lands as blocks lands as paragraphs, escaped as a paragraph's text is.
 		const text = () => (plain ? doc.host.escaped(clip) : blocks().source);
-		// Where a block starts on its syntax, the clipboard lands as blocks above it, never in it.
+		// Where a block starts on its syntax, the clipboard lands as blocks above it, never in it; one
+		// line of text goes in where the text caret is, as typing it does.
 		const onSyntax = (b: LaidBlock) => b.from === from && b.text?.from !== from;
-		const starts = visibleAfter && findWithin(doc, from, from, onSyntax);
+		const starts =
+			visibleAfter && !textLine(doc, clip, plain) && findWithin(doc, from, from, onSyntax);
 		const above = starts ? pasteApart(doc, from, text, starts.path.slice(0, -1), false) : null;
 		if (above) return above;
 		// On an empty line no block holds, what lands stays apart from the block under it too.

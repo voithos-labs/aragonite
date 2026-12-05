@@ -75,3 +75,20 @@ describe('source mode: a range on one line of a block’s own bytes is that bloc
 		expect(editRange(source, range, paste, 'source', host).source).toBe(key);
 	});
 });
+
+// Source mode shows a block's syntax as text, so one line of text at its first byte goes in there.
+// Miss-analysis: the first-byte rows pasted several lines or a block, never one line of text.
+describe('source mode: a caret at a block’s first byte, on its syntax, pastes the bytes there', () => {
+	const ROWS: [string, string, string][] = [
+		['a heading', '## head\n\nafter\n', 'X## head\n\nafter\n'],
+		['a closed heading', '## head ##\n', 'X## head ##\n']
+	];
+	for (const [name, source, written] of ROWS)
+		it(name, () => {
+			const host = checkHost();
+			const range = { from: 0, to: 0 };
+			const paste = { paste: 'X', plain: false, holds: 'text' } as const;
+			expect(editRange(source, range, paste, 'source', host).source).toBe(written);
+			expect(editRange(source, range, { text: 'X' }, 'source', host).source).toBe(written);
+		});
+});
