@@ -123,10 +123,14 @@ describe('a paste over a selection inside a `:::` row’s marker edits the row',
 				expect(await pastedOver(source, mode, row, from, to)).toBe(bytes);
 			});
 
-	it.each(MODES)(
-		'%s: the caret stays after the paste in the name, so the next letter joins it',
-		async (mode) => {
-			const editor = mountCase(TITLED, mode);
+	const NEXT: [PresentationMode, string, string][] = MODES.flatMap((mode) => [
+		[mode, TITLED, ':::tXZ Title\nin\n:::\n'],
+		[mode, UNTITLED, ':::tXZ\nin\n:::\n']
+	]);
+	it.each(NEXT)(
+		'%s: the caret stays after the paste in the name, so the next letter joins it (%j)',
+		async (mode, source, bytes) => {
+			const editor = mountCase(source, mode);
 			await editor.settle();
 			selectRange(surfaceAt(editor, [0, 0]), 4, 6);
 			await editor.settle();
@@ -134,7 +138,7 @@ describe('a paste over a selection inside a `:::` row’s marker edits the row',
 			await editor.settle();
 			await insertBy('hardware key', focused(), 'Z');
 			await editor.settle();
-			expect(editor.source()).toBe(':::tXZ Title\nin\n:::\n');
+			expect(editor.source()).toBe(bytes);
 		}
 	);
 
