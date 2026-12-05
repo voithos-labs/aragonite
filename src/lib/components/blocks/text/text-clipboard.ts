@@ -12,7 +12,8 @@ import type { ClipboardHandlers, RevealFold } from '../editable/surface-clipboar
 import type { ClipboardTake } from '../editable/clipboard-step';
 import { replaceDrawnRange } from '../../../tree-operations/leaf-range';
 import { replaceSelectedWidget } from './widget-interaction';
-import { widgetSpanIn, type WidgetRange } from './widget-adjacency';
+import { widgetNodeIn, widgetSpanIn, type WidgetRange } from './widget-adjacency';
+import { pictureCopyOf } from '../../image/picture-copy';
 import type { RawRange } from '../../../browser/offsets';
 import type { Reading } from '../../../schema/reading';
 import type { StoredAs } from '../../../schema/stored-as';
@@ -35,6 +36,8 @@ export interface TextClipboardDeps {
 	get reading(): Reading;
 	/** Where the block's bytes are stored, read when a cut writes. */
 	storedAs: () => StoredAs;
+	/** The `<img>` of the picture whose source starts at `sourceStart`; null for any other widget. */
+	pictureAt(sourceStart: number): HTMLImageElement | null;
 }
 
 interface SelectedWidget {
@@ -58,11 +61,14 @@ export function createTextClipboard(deps: TextClipboardDeps): TextClipboard {
 		return selected && inline ? { inline, preSelectOffset: selected.preSelectOffset } : null;
 	}
 
-	// Copy never mutates, so the widget stays selected.
+	// Copy never mutates, so the widget stays selected. A picture copies as a picture too.
 	function copyWidget(): ClipboardTake<SelectedWidget> | null {
 		const widget = selectedWidgetOnThisBlock();
 		const write = widget && deps.surface.copyRange(widget.inline);
-		return write && widget && { write, held: widget };
+		if (!write || !widget) return null;
+		const img = deps.pictureAt(widget.inline.start);
+		const image = img && widgetNodeIn(deps.node, widget.inline.start, deps.reading);
+		return { write: image ? { ...write, ...pictureCopyOf(image, img) } : write, held: widget };
 	}
 
 	// The caret sat outside the text while the widget was selected, so undo returns it to where

@@ -26,6 +26,7 @@
 	import { handleEdgeStep, handleSharedKeydown } from '../../../selection/shared-keydown';
 	import { createEditableSurface, consumePendingRestore } from '../editable/editable-surface';
 	import { createTextClipboard } from '../text/text-clipboard';
+	import { pictureIn } from '../../image/widget-dom';
 	import { createInlineCommands } from '../text/inline-commands';
 	import { createTypedInput } from '../text/typed-input';
 	import { selectionRemoval } from '../editable/surface-write';
@@ -748,7 +749,8 @@
 		foldRevealBeforeMutation: () => widgetInteraction.foldRevealBeforeMutation(),
 		get reading() {
 			return reading;
-		}
+		},
+		pictureAt: (sourceStart) => pictureIn(el, sourceStart)
 	});
 	const { onCopy, onCut } = clipboard;
 

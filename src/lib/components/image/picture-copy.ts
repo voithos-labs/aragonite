@@ -1,15 +1,15 @@
 /**
- * An image copied as a picture, for the apps that paste pictures: the `<img>` HTML a copy writes
- * beside the image's Markdown, and the PNG the menu's "Copy image" writes. Its pixels come from one
+ * An image copied as a picture, for the apps that paste pictures: the PNG and `<img>` a copy of one
+ * picture adds beside its Markdown, and what the menu's "Copy image" writes. Its pixels come from one
  * place, `readablePixels`, which today reads the `<img>` the editor drew, only where the page may.
  *
- * A copy event can't wait, so its HTML is encoded on the spot and only up to `SYNC_PIXEL_CAP`;
- * past that, or with no pixels to read, the HTML carries the image's own URL when the document
- * writes an absolute `http(s)` one, and is left out otherwise. "Copy image" runs from a click,
- * which may wait, so it always encodes the picture full size.
+ * The PNG is encoded after the copy event, full size, by the write that follows it. The event itself
+ * never encodes: its `<img>` carries the image's own URL where the document writes an absolute
+ * `http(s)` one, and is left out otherwise.
  */
 
 import type { ImageFields, InlineNode } from '../../core/nodes';
+import type { ClipboardWrite, PictureParts } from '../../browser/clipboard';
 import { cropSourceRect } from './image-crop';
 
 /** The image as the document writes it: never the URL a host resolved it to. */
@@ -35,10 +35,6 @@ export interface PicturePixels {
 	height: number;
 }
 
-/** Pixels a copy event encodes at most: about 50 ms of PNG encoding on Chromium and Firefox,
- *  the first copy of a picture shown small included. */
-export const SYNC_PIXEL_CAP = 1_000_000;
-
 interface Rect {
 	x: number;
 	y: number;
@@ -46,35 +42,29 @@ interface Rect {
 	height: number;
 }
 
-/** Where a copy's `<img>` takes its `src`: the pixels drawn from `rect`, or a URL as written. */
-export type PictureSource = { draw: Rect } | { url: string };
-
-/** The `<img>` HTML a copy event writes; null where none goes. */
-export function pictureHtml(fields: PictureFields, pixels: PicturePixels | null): string | null {
-	const source = syncPictureSource(fields, pixels);
-	if (!source) return null;
-	if ('url' in source) return imgTag(fields, source.url);
-	const canvas = drawn(pixels!, source.draw);
-	return canvas && imgTag(fields, canvas.toDataURL('image/png'));
+/** What a copy of the picture `img` draws adds to its Markdown: the `<img>` the event writes, and
+ *  the picture the write after it encodes where the page may read the pixels. */
+export function pictureCopyOf(
+	image: InlineNode,
+	img: HTMLImageElement | null
+): Pick<ClipboardWrite, 'html' | 'picture'> {
+	const fields = pictureFieldsOf(image);
+	const pixels = readablePixels(img);
+	const html = pictureUrlHtml(fields);
+	return {
+		...(html && { html }),
+		...(pixels && { picture: () => pictureFile(fields, pixels) })
+	};
 }
 
-/** Where a copy event's `<img>` takes its `src`; null where it writes none. */
-export function syncPictureSource(
-	fields: PictureFields,
-	pixels: PicturePixels | null
-): PictureSource | null {
-	if (!fields.crop && /^data:image\//i.test(fields.url)) return { url: fields.url };
-	const rect = pixels && shownRect(fields, pixels);
-	if (rect && rect.width * rect.height <= SYNC_PIXEL_CAP) return { draw: rect };
-	// A URL shows the whole image, so a cropped one would paste as something it isn't.
-	return !fields.crop && /^https?:\/\//i.test(fields.url) ? { url: fields.url } : null;
+/** The `<img>` a copy event writes: the image's own absolute `http(s)` URL; null for any other, and
+ *  for a cropped picture, which the URL would show whole. */
+export function pictureUrlHtml(fields: PictureFields): string | null {
+	return !fields.crop && /^https?:\/\//i.test(fields.url) ? imgTag(fields, fields.url) : null;
 }
 
-/** The menu's "Copy image": the picture full size as a PNG, and the `<img>` HTML showing it. */
-export function pictureFile(
-	fields: PictureFields,
-	pixels: PicturePixels
-): { png: Promise<Blob>; html: Promise<string> } {
+/** The picture as shown, full size, as a PNG, and the `<img>` HTML showing it. */
+export function pictureFile(fields: PictureFields, pixels: PicturePixels): PictureParts {
 	const png = new Promise<Blob>((resolve, reject) => {
 		const canvas = drawn(pixels, shownRect(fields, pixels));
 		if (!canvas) return reject(new Error('the picture could not be drawn'));

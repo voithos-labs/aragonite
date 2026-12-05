@@ -8,7 +8,9 @@ another origin can then be read, so its menu can copy it as a picture. The harne
 
 - A picture served from another origin with a CORS header, the option on: its `<img>` carries
   `crossorigin="anonymous"`, its menu offers Copy image, and Copy image writes a `data:` `<img>`
+- Ctrl+C on that picture, the option on: the clipboard holds its PNG
 
 ## Edge cases
 
-- The same picture with the option off: no `crossorigin` attribute and no Copy image
+- The same picture with the option off: no `crossorigin` attribute and no Copy image, and Ctrl+C
+  writes no PNG, only its Markdown and an `<img>` with its URL

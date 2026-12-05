@@ -9,6 +9,7 @@ import { isAllowedImageSrcScheme } from '../../core/url-policy';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 import { applyCropToWidget } from './image-crop';
+import { widgetSourceRange } from '../../core/inline/widget-shell';
 
 export interface BuildImageWidgetOpts {
 	resolveImageUrl: (rawUrl: string) => string;
@@ -109,6 +110,16 @@ export function buildImageWidget(
 	widget.appendChild(img);
 
 	return widget;
+}
+
+/** The `<img>` of the picture whose source starts at `sourceStart` in `block`; null where none does. */
+export function pictureIn(
+	block: Element | undefined,
+	sourceStart: number
+): HTMLImageElement | null {
+	const widgets = block?.querySelectorAll('[data-image-widget]') ?? [];
+	const widget = Array.from(widgets).find((w) => widgetSourceRange(w)?.start === sourceStart);
+	return widget?.querySelector('img') ?? null;
 }
 
 /** The element a picture shows its size by: the frame of a cropped picture, else its `<img>`. */

@@ -63,4 +63,22 @@ test.describe('the host’s CORS mode for images', () => {
 		await expect(page.locator('[data-image-widget] img')).not.toHaveAttribute('crossorigin');
 		expect(await openMenu(page)).not.toContain('Copy image');
 	});
+
+	test('Ctrl+C copies the picture with the option, and its URL alone without', async ({ page }) => {
+		await open(page, '&imageCrossOrigin=anonymous', WITH_CORS);
+		await waitForAllImagesLoaded(page);
+		test.skip(!(await takesPictures(page)), 'this clipboard takes no PNG');
+		await page.locator('[data-image-widget] img').click();
+		await page.keyboard.press('ControlOrMeta+c');
+		await expect.poll(() => editor.clipboard.types()).toContain('image/png');
+
+		await open(page, '', WITH_CORS);
+		await editor.seedClipboard('');
+		await waitForAllImagesLoaded(page);
+		await page.locator('[data-image-widget] img').click();
+		await page.keyboard.press('ControlOrMeta+c');
+		await editor.waitForClipboardContains(WITH_CORS, 5000);
+		expect(await editor.clipboard.types()).not.toContain('image/png');
+		expect(await editor.readClipboard('text/html')).toContain(`src="${WITH_CORS}"`);
+	});
 });

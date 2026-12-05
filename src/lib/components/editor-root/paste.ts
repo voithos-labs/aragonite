@@ -9,7 +9,12 @@
 
 import { claimsBodyChord } from '../../active-editor';
 import type { BlockComponent, PreparedPaste } from '../../block-component';
-import { readPasteEvent, scriptedClip, type ClipboardRead } from '../../browser/clipboard';
+import {
+	isEditorCopy,
+	readPasteEvent,
+	scriptedClip,
+	type ClipboardRead
+} from '../../browser/clipboard';
 import type { BlockElLookup } from '../../caret/block-el-lookup';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import { isBlankText, trimTrailingLineEnding } from '../../core/lines';
@@ -274,10 +279,10 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		}
 	}
 
-	/** Images go to the host's import first, and its Markdown lands as the host's own insert, which
-	 *  no paste rewrite reads, where the paste was aimed. */
+	/** A clipboard the editor wrote pastes its text; any other's images go to the host's import, whose
+	 *  Markdown lands where the paste was aimed as the host's own insert, which no rewrite reads. */
 	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<boolean> {
-		const images = imageArm.filesOf(clip.files);
+		const images = isEditorCopy(clip) ? [] : imageArm.filesOf(clip.files);
 		if (images.length === 0) return aimed(clip);
 		// A snippet's last line ending ends it, as insertMarkdown reads one.
 		const answered = scriptedClip(trimTrailingLineEnding(await imageArm.run(images)), false);

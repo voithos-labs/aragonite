@@ -678,9 +678,9 @@ The effective mode is reflected as `data-presentation` on the editor root (absen
 
 ## Images and links
 
-Five props deal with URLs: `resolveImageUrl` and `resolveLinkUrl` rewrite a raw URL at render time (resolve a relative path, map an app-internal scheme), `imageLoadPolicy` defers image loading, `imageCrossOrigin` loads an image in a CORS mode, and `onLinkActivate` takes over what happens when a link is activated.
+Five props deal with URLs: `resolveImageUrl` and `resolveLinkUrl` rewrite a raw URL at render time (resolve a relative path, map an app-internal scheme), `imageLoadPolicy` defers image loading, `imageCrossOrigin` loads an image in a CORS mode, and `onLinkActivate` takes over what happens when a link is activated. Two of these need more than a table row: the paste-an-image hook, and which URLs the editor will render at all.
 
-An image's menu offers "Copy image" only for a picture the page may read: one from your own origin, or one loaded in a CORS mode. Answer `'anonymous'` from `imageCrossOrigin` for the URLs whose server sends CORS headers, and `null` for the rest: an image loaded in a CORS mode from a server that sends none doesn't load at all. Two of these need more than a table row: the paste-an-image hook, and which URLs the editor will render at all.
+A picture copies as a picture (Ctrl+C on a selected image, or its menu's "Copy image") only where the page may read it: one from your own origin, or one loaded in a CORS mode. Elsewhere Ctrl+C copies its Markdown and "Copy image" isn't offered. Answer `'anonymous'` from `imageCrossOrigin` for the URLs whose server sends CORS headers, and `null` for the rest: an image loaded in a CORS mode from a server that sends none doesn't load at all.
 
 ### Image paste
 
@@ -1022,7 +1022,7 @@ Right-clicking any cell opens the table's action menu: "Edit link" first when yo
 
 **The Editing rows assume a caret in ordinary block content.** Inside a table cell, `Enter`, `Tab`, and `Shift+Tab` mean what the Tables rows say instead (they're bound on the `tableCell` kind, which matters when you rebind them). `Alt+↑` / `Alt+↓` likewise move the caret's row rather than the block; the whole table moves among its siblings on `Mod+Alt+↑` / `Mod+Alt+↓`.
 
-**Whole-block clipboard.** A block focused as a whole (a thematic break, a plugin diagram) has no text selection, so `Mod+C` / `Mod+X` copy or cut the block's own Markdown (cut removes the block; with a range across blocks selected, they act on the range instead), and the same chords on a selected inline image act on the image's source. In reading mode copy works and cut degrades to copy.
+**Whole-block clipboard.** A block focused as a whole (a thematic break, a plugin diagram) has no text selection, so `Mod+C` / `Mod+X` copy or cut the block's own Markdown (cut removes the block; with a range across blocks selected, they act on the range instead), and the same chords on a selected inline image act on the image's source, with the picture beside it where the page can read it (see [Images and links](#images-and-links)). In reading mode copy works and cut degrades to copy.
 
 ### Rebinding chords
 
