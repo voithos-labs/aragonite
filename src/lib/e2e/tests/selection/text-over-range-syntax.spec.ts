@@ -92,9 +92,9 @@ const ROWS: Row[] = [
 		path: [0],
 		kind: 'setextHeading'
 	}),
-	// A table leaves no text for the rest to join, so the quote and the item keep their markers.
-	below('a quote', '> q', 'blockquote'),
-	below('a list', '- li', 'list')
+	// A table leaves no text, so the quote and the item keep their markers and the text goes in them.
+	joins('quote', '> q', (text) => `> ${text}q`, { path: [0, 0], kind: 'paragraph' }),
+	joins('list', '- li', (text) => `- ${text}li`, { path: [0, 0, 0], kind: 'paragraph' })
 ];
 
 const GESTURES: Gesture[] = ['type', 'paste', 'composition'];

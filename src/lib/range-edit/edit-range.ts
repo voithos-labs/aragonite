@@ -648,14 +648,18 @@ type Beside = 'end before' | 'text after' | 'cut' | 'gap above';
 
 function besideOf(gesture: Gesture, doc: RangeDoc, range: Range): Beside {
 	if (gesture === 'backspace' || gesture === 'command') return 'end before';
-	// Typed or composed text joins the text after only where that text is the end leaf's own, and
-	// elsewhere opens its paragraph where a cut's paste would go back.
+	// Typed or composed text joins the text after only where that text is the end leaf's own or sits
+	// past an opening the range keeps, and elsewhere opens its paragraph where a cut's paste goes back.
 	if (gesture === 'type' || gesture === 'compose')
-		return entersAtEnd(doc, range) ? 'text after' : 'cut';
+		return entersAtEnd(doc, range) || keptRest(doc, range) ? 'text after' : 'cut';
 	// A cut's paste goes back above the opening the range entered, a title or a header included.
 	if (gesture === 'cut') return entersOpening(doc, range.from, range.to) ? 'gap above' : 'cut';
 	return gesture === 'delete' ? 'text after' : 'cut';
 }
+
+/** Whether the end leaf's rest stays behind an opening the range enters and keeps. */
+const keptRest = (doc: RangeDoc, { from, to }: Range): boolean =>
+	restAfter(doc, to) && entersOpening(doc, from, to);
 
 /** Whether the range ends before the end of a leaf that starts inside it, so that leaf's text
  *  follows the caret, not a block the range never reached. */

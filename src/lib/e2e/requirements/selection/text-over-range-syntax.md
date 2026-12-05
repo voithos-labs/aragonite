@@ -32,8 +32,8 @@ Where the caret is on text, the text joins the block there. Every row runs in so
 - The same range down into a paragraph or a setext heading: the caret is on the block's text, so
   the text joins it there (`xplain`, `xHead` over `===`).
 - Into a quote or a list, the range ends past the quote's `> ` or the item's `- `. A table has no
-  text for the rest to join, so the quote and the item keep their markers, and the text stands in a
-  paragraph of its own above them (`x`, a blank line, `> q`; the same over `- li`).
+  text for the rest to join, so the quote and the item keep their markers, and the text goes before
+  the text in them (`> xq`, `- xli`).
   Miss-analysis: the row pinned the marker taken, the core's answer then; no row asked what a range
   from a block with no text leaves of the container it enters.
 - An abandoned composition (compose `か`, commit nothing) over the table and the heading below
