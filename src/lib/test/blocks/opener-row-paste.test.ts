@@ -100,17 +100,51 @@ const RANGES: [string, string, number[], number, number, string][] = [
 	['part of the name of a box in a quote', QUOTED, [0, 0, 0], 4, 6, '> :::tX Title\n> in\n> :::\n']
 ];
 
-describe('source: a paste over a selection inside a `:::` row edits the row', () => {
-	for (const [name, source, row, from, to, bytes] of RANGES)
-		it(name, async () => {
-			const editor = mountCase(source, 'source');
-			await editor.settle();
-			selectRange(surfaceAt(editor, row), from, to);
-			await editor.settle();
-			await insertBy('paste', focused(), 'X');
-			await editor.settle();
-			expect(editor.source()).toBe(bytes);
-		});
+async function pastedOver(
+	source: string,
+	mode: PresentationMode,
+	row: number[],
+	from: number,
+	to: number
+): Promise<string> {
+	const editor = mountCase(source, mode);
+	await editor.settle();
+	selectRange(surfaceAt(editor, row), from, to);
+	await editor.settle();
+	await insertBy('paste', focused(), 'X');
+	await editor.settle();
+	return editor.source();
+}
+
+describe('a paste over a selection inside a `:::` row’s marker edits the row', () => {
+	for (const mode of MODES)
+		for (const [name, source, row, from, to, bytes] of RANGES)
+			it(`${mode}: ${name}`, async () => {
+				expect(await pastedOver(source, mode, row, from, to)).toBe(bytes);
+			});
+
+	// Live mode lands the caret at the renamed row's title start, an open row of its own.
+	it('source: the caret stays after the paste in the name, so the next letter joins it', async () => {
+		const editor = mountCase(TITLED, 'source');
+		await editor.settle();
+		selectRange(surfaceAt(editor, [0, 0]), 4, 6);
+		await editor.settle();
+		await insertBy('paste', focused(), 'X');
+		await editor.settle();
+		await insertBy('hardware key', focused(), 'Z');
+		await editor.settle();
+		expect(editor.source()).toBe(':::tXZ Title\nin\n:::\n');
+	});
+
+	// The live selection of a title's whole text keeps its marker, so one reaching into the title
+	// stands at the title's text.
+	it('live: a selection from the name into the title stands at the title', async () => {
+		expect(await pastedOver(TITLED, 'live', [0, 0], 4, 8)).toBe(':::tip Xitle\nin\n:::\n');
+	});
+
+	it('source: a selection from the name into the title edits the row', async () => {
+		expect(await pastedOver(TITLED, 'source', [0, 0], 4, 8)).toBe(':::tXitle\nin\n:::\n');
+	});
 
 	it('a range the editor holds over part of the name, then Backspace, deletes it as text', async () => {
 		const editor = mountCase(TITLED, 'source');

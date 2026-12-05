@@ -100,11 +100,11 @@ export function leafHolding(doc: RangeDoc, from: number, to: number) {
 	const tail = from === to ? head : leafAt(doc, to);
 	if (head && head.leaf === tail?.leaf)
 		return { leaf: head.leaf, from: head.offset, to: tail.offset };
-	return from < to && doc.mode === 'source' ? lineHolding(doc, from, to) : null;
+	return from < to ? lineHolding(doc, from, to) : null;
 }
 
-/** In source mode, which shows a block's own syntax as text, a range on one line of a text block's
- *  bytes is that block's, its marker included. */
+/** A range on one line of a text block's bytes is that block's, its marker included: source mode
+ *  shows the marker as text, and live mode hands over only a range its reader names there. */
 function lineHolding(doc: RangeDoc, from: number, to: number) {
 	if (/\n/.test(doc.source.slice(from, to))) return null;
 	const head = doc.layout.pointAt(from);

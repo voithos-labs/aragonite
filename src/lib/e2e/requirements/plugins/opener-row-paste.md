@@ -11,6 +11,8 @@ Miss-analysis (#864): the title rows pasted only at the title's start or inside 
 - live, the caret walked into the name by ArrowLeft from the title's start, paste `X`: `:::tip XTitle`
 - source, `ip` of `:::tip Title` selected, paste `X`: `:::tX Title`, the box renamed, the next letter after the `X`
 - source, the name and its gap selected, paste `X`: `:::XTitle`
+- live, `ip` selected by Shift+ArrowLeft from the name's end, paste `X`: `:::tX Title`, as a key over it writes
+- live, the whole title selected by Shift+Home, paste `X`: `:::tip X`, the name kept
 
 ## Edge cases
 
