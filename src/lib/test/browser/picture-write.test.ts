@@ -146,6 +146,25 @@ describe('a copy of one picture', () => {
 		}
 	);
 
+	it('puts back only a write begun after the picture, never its own Markdown', async () => {
+		let stored = () => {};
+		storing = new Promise((resolve) => (stored = resolve));
+		writeClipboardEvent(event(), {
+			text: 'first',
+			picture: () => picture(Promise.resolve(new Blob(['PNG'])))
+		});
+		const first = writing;
+		await partsResolved;
+		let storedNewer = () => {};
+		storing = new Promise((resolve) => (storedNewer = resolve));
+		const newer = writeClipboardPicture(picture(Promise.resolve(new Blob(['PNG2']))));
+		stored();
+		await first;
+		storedNewer();
+		await newer;
+		expect(landed.filter((item) => !item['image/png'])).toEqual([]);
+	});
+
 	it('leaves "Copy image" unmarked, so a paste of it imports the picture', async () => {
 		await writeClipboardPicture(picture(Promise.resolve(new Blob(['PNG']))));
 		expect(landed[0]['text/html']).not.toContain('data-aragonite-copy');

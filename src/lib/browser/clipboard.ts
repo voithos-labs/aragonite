@@ -49,14 +49,15 @@ export interface ClipboardRead {
 	files: readonly File[];
 }
 
-/** The last text the editor put on the clipboard, with its HTML and the entry that went with it. */
-let lastWrite: Omit<ClipboardWrite, 'picture'> | null = null;
+/** The last text the editor put on the clipboard, with its HTML, the entry that went with it, and
+ *  the count of the write that put it there. */
+let lastWrite: (Omit<ClipboardWrite, 'picture'> & { begun: number }) | null = null;
 
 /** Counts the writes begun, so an older picture never stands over a newer write. */
 let writesBegun = 0;
 
-const wrote = (write: ClipboardWrite): void => {
-	lastWrite = { text: write.text, html: write.html, own: write.own };
+const wrote = (write: ClipboardWrite, begun: number): void => {
+	lastWrite = { text: write.text, html: write.html, own: write.own, begun };
 };
 
 /** A drag that started inside an editor on this page, as every editor reads it at a drop. */
@@ -156,9 +157,9 @@ function typesOf(data: DataTransfer | null): Record<string, string> {
 /** Writes `write` into a copy or cut event's clipboard, the editor's own entry included; a picture
  *  then replaces it where the engine takes that write, and a refusal leaves the event's own. */
 export function writeClipboardEvent(e: ClipboardEvent, write: ClipboardWrite): void {
-	writesBegun++;
+	const begun = ++writesBegun;
 	if (e.clipboardData) writeTransfer(e.clipboardData, write);
-	wrote(write);
+	wrote(write, begun);
 	if (write.picture && clipboardTakesPictures()) {
 		const { png, html } = write.picture();
 		const marked = html.then((tag) => tag.replace(/^<img /, `<img ${COPY_MARK}="" `));
@@ -177,14 +178,14 @@ export function writeTransfer(data: DataTransfer, write: ClipboardWrite): void {
 /** Whether `write` reached the clipboard outside a copy event, inside the press's click. The async
  *  clipboard refuses a whole write holding a type of the editor's own, so the entry stays in memory. */
 export async function writeClipboardPayload(write: ClipboardWrite): Promise<boolean> {
-	writesBegun++;
+	const begun = ++writesBegun;
 	if (typeof ClipboardItem !== 'function') return writeClipboardText(write);
 	try {
 		await writeItem(write);
 	} catch {
 		return false;
 	}
-	wrote(write);
+	wrote(write, begun);
 	return true;
 }
 
@@ -237,7 +238,7 @@ async function writePicture(png: Promise<Blob>, html: Promise<string>, text?: st
 		return false;
 	}
 	if (writesBegun === begun) return true;
-	if (lastWrite) writeItem(lastWrite).catch(() => {});
+	if (lastWrite && lastWrite.begun > begun) writeItem(lastWrite).catch(() => {});
 	return false;
 }
 
@@ -254,13 +255,13 @@ export function ownEntryFor(text: string): string | undefined {
 }
 
 async function writeClipboardText(write: ClipboardWrite): Promise<boolean> {
-	writesBegun++;
+	const begun = ++writesBegun;
 	try {
 		await navigator.clipboard.writeText(write.text);
 	} catch {
 		return false;
 	}
-	wrote(write);
+	wrote(write, begun);
 	return true;
 }
 
