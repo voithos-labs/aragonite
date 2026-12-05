@@ -16,6 +16,8 @@ const event = (payload: Record<string, string> = {}) =>
 
 /** Every item the page wrote, its parts as they resolved; a part that failed fails the write. */
 let landed: Record<string, string>[];
+/** The last write the page began, settled or not. */
+let writing: Promise<unknown>;
 
 beforeEach(() => {
 	landed = [];
@@ -31,12 +33,16 @@ beforeEach(() => {
 	Object.defineProperty(navigator, 'clipboard', {
 		configurable: true,
 		value: {
-			write: async ([item]: { parts: Record<string, Promise<Blob> | Blob> }[]) => {
-				const parts = await Promise.all(
-					Object.entries(item.parts).map(async ([type, part]) => [type, await (await part).text()])
-				);
-				landed.push(Object.fromEntries(parts));
-			},
+			write: ([item]: { parts: Record<string, Promise<Blob> | Blob> }[]) =>
+				(writing = (async () => {
+					const parts = await Promise.all(
+						Object.entries(item.parts).map(async ([type, part]) => [
+							type,
+							await (await part).text()
+						])
+					);
+					landed.push(Object.fromEntries(parts));
+				})()),
 			writeText: async () => {}
 		}
 	});
@@ -71,7 +77,7 @@ describe('a copy of one picture', () => {
 		writeClipboardEvent(event(), { text: 'first', picture: () => picture(slow) });
 		writeClipboardEvent(event(), { text: 'second' });
 		encoded(new Blob(['PNG']));
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await expect(writing).rejects.toThrow('a newer copy');
 		expect(landed).toEqual([]);
 	});
 

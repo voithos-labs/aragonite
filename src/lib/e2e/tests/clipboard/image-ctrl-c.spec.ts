@@ -23,17 +23,6 @@ async function selectImage(page: Page, index = 0): Promise<void> {
 	await expect(page.locator('[data-image-overlay]')).toBeVisible();
 }
 
-/** The PNG on the system clipboard, by its pixel size; Chromium only. */
-const pngSize = (page: Page) =>
-	page.evaluate(async () => {
-		for (const item of await navigator.clipboard.read()) {
-			if (!item.types.includes('image/png')) continue;
-			const bitmap = await createImageBitmap(await item.getType('image/png'));
-			return { width: bitmap.width, height: bitmap.height };
-		}
-		return null;
-	});
-
 test.describe('Ctrl+C on a selected picture', () => {
 	let editor: EditorPage;
 
@@ -75,7 +64,7 @@ test.describe('Ctrl+C on a selected picture', () => {
 		await open(page, `above\n\n![pic|40x30@0,0,2](/test-fixtures/sample.png)\n\nbelow\n`);
 		await selectImage(page);
 		await page.keyboard.press('ControlOrMeta+c');
-		await expect.poll(() => pngSize(page)).toEqual({ width: 16, height: 12 });
+		await expect.poll(() => editor.clipboard.pngSize()).toEqual({ width: 16, height: 12 });
 	});
 
 	test('a 4 MP picture still copies as a PNG', async ({ page }) => {
@@ -98,7 +87,7 @@ test.describe('Ctrl+C on a selected picture', () => {
 		await waitForAllImagesLoaded(page);
 		await selectImage(page);
 		await page.keyboard.press('ControlOrMeta+c');
-		await expect.poll(() => pngSize(page)).toEqual({ width: 2400, height: 1700 });
+		await expect.poll(() => editor.clipboard.pngSize()).toEqual({ width: 2400, height: 1700 });
 	});
 
 	test('where the engine refuses the picture, the Markdown and own entry stay', async ({
