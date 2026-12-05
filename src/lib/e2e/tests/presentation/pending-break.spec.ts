@@ -193,7 +193,7 @@ for (const mode of MODES) {
 			['a cut', 'ControlOrMeta+x']
 		] as const) {
 			test(`by ${name}, stays open for the next letter`, async ({ page }) => {
-				const ep = await enterPresentationMode(page, mode, 'ab\\ncd\n\nef\n');
+				const ep = await enterPresentationMode(page, mode, 'ab\\\ncd\n\nef\n');
 				await clickWordSettled(ep, page, 'cd');
 				await page.keyboard.press(edgeKey('lineStart'));
 				await page.keyboard.press(extendKey('docEnd'));
@@ -202,8 +202,21 @@ for (const mode of MODES) {
 
 				await ep.typeSlowly('x');
 
-				await expect.poll(() => ep.bridge.getSource()).toBe('ab\\nx\n');
+				await expect.poll(() => ep.bridge.getSource()).toBe('ab\\\nx\n');
 			});
 		}
+
+		test('by a composition, writes the run under the break', async ({ page }) => {
+			const ep = await enterPresentationMode(page, mode, 'ab\\\ncd\n\nef\n');
+			await clickWordSettled(ep, page, 'cd');
+			await page.keyboard.press(edgeKey('lineStart'));
+			await page.keyboard.press(extendKey('docEnd'));
+			const ime = await attachIme(page);
+
+			await ime.compose('か');
+			await ime.commit('か');
+
+			await expect.poll(() => ep.bridge.getSource()).toBe('ab\\\nか\n');
+		});
 	});
 }

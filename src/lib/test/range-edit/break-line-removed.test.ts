@@ -18,6 +18,7 @@ import { insertBy, pressHardwareKey } from '#lib/test/harness/insertion-routes.j
 import {
 	clipboardGesture,
 	mountCase,
+	pasteGesture,
 	placeOwnedRange,
 	runHistory,
 	type Editor
@@ -104,6 +105,13 @@ const REMOVALS: Removal[] = [
 	['Shift+Enter', () => pressHardwareKey(focused(), { key: 'Enter', shiftKey: true }), 2]
 ];
 
+type Insertion = [name: string, run: (editor: Editor) => Promise<unknown>];
+const INSERTIONS: Insertion[] = [
+	['a typed letter', () => insertBy('hardware key', focused(), 'x')],
+	['a soft keyboard’s letter', () => insertBy('soft key', focused(), 'x')],
+	['a paste', (editor) => pasteGesture(editor, { 'text/plain': 'x' }, 'key')]
+];
+
 const MODES: PresentationMode[] = ['source', 'live'];
 
 async function mounted(shape: Shape, mode: PresentationMode): Promise<Editor> {
@@ -125,6 +133,18 @@ describe('the line after a hard break, its text removed over a range', () => {
 					await insertBy('hardware key', focused(), 'x');
 					await editor.settle();
 					expect(editor.source()).toBe(shape.typed(breaks));
+				});
+			}
+
+	// A file's open end opens a paragraph for text over the range, break or not: its own shape.
+	for (const shape of SHAPES.filter(({ source }) => source.endsWith('\n')))
+		for (const mode of MODES)
+			for (const [name, run] of INSERTIONS) {
+				it(`${shape.name}, ${name}, ${mode}: the text lands under the break`, async () => {
+					const editor = await mounted(shape, mode);
+					await run(editor);
+					await editor.settle();
+					expect(editor.source()).toBe(shape.typed(1));
 				});
 			}
 
