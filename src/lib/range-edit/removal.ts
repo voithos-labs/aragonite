@@ -450,7 +450,11 @@ function across(
 	const restLine = rest !== null && rest !== '' ? end?.leaf.from : undefined;
 	const stood = joins && stoodApart(doc, from, to, upper, restLine);
 	const parted = apartAt(doc, numbered, at, { from, to, upper, lower, rewritten }, !joins || stood);
-	const gone = held && (!!lines || !joins || isBlankText(lineRest(tail, 0)));
+	// A range on past a start block that is its container's only block leaves that container's line,
+	// emptied behind its markers, as a place of its own.
+	const sole = !!parent && nodeAt(doc, parent.path).children?.length === 1;
+	const keptEmpty = sole && !lines && joins && to > contentEnd(doc, first!);
+	const gone = held && !keptEmpty && (!!lines || !joins || isBlankText(lineRest(tail, 0)));
 	const out = joins ? movedMarkers(doc, from, to, parted, to) : parted;
 	const caret = lines?.caret ?? start?.caret ?? lineFrom;
 	// A caret past the markers of the lower block's line stays on the blank line opened there, save
@@ -552,7 +556,7 @@ function wholeLines(doc: RangeDoc, from: number, to: number, closed: boolean) {
 	// A title row only ever empties, so a range ending in one leaves its line.
 	const end = leafAt(doc, to)?.leaf;
 	if (end && titleOwner(doc, end)) return null;
-	const holder = containersAt(doc, from, 'start').at(-1);
+	const holder = containersAt(doc, from, 'start').findLast((c) => c.from < from);
 	// A container holding only the block keeps its line, emptied.
 	const shared = holder !== undefined && (nodeAt(doc, holder.path).children?.length ?? 0) > 1;
 	if (marks !== '' && !shared) return null;

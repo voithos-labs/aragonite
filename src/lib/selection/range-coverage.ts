@@ -156,7 +156,7 @@ export function rangeCoverage(doc: DocumentView, range: CoveredRange): RangeCove
 	return new RangeCoverage(SEAL, range, {
 		startEdge: startHeld ? null : start,
 		endEdge: endHeld ? null : end,
-		wholeRoots: outermost(withWholeParents(doc, held)),
+		wholeRoots: outermost(withWholeParents(doc, held, start.path)),
 		grid: null,
 		startCells: startHeld ? null : keptTableRun(doc, start, 'start'),
 		endCells: endHeld ? null : keptTableRun(doc, end, 'end')
@@ -409,8 +409,13 @@ function lastChildDescendant(container: ChromeContainer, path: readonly number[]
 	return node;
 }
 
-/** `held` plus every container all of whose children it holds, up to the document, each once. */
-function withWholeParents(doc: DocumentView, held: readonly (readonly number[])[]): number[][] {
+/** `held` plus every container all of whose children it holds, up to the document, each once,
+ *  save those around `start`: a range keeps the containers it starts in. */
+function withWholeParents(
+	doc: DocumentView,
+	held: readonly (readonly number[])[],
+	start: readonly number[]
+): number[][] {
 	const all: number[][] = [];
 	const keys = new Set<string>();
 	const add = (path: readonly number[]): void => {
@@ -431,7 +436,7 @@ function withWholeParents(doc: DocumentView, held: readonly (readonly number[])[
 			tally = { held: 0, of: nodeAt(doc, parentPath)?.children?.length ?? 0 };
 			heldChildren.set(parentKey, tally);
 		}
-		if (++tally.held === tally.of) add(parentPath);
+		if (++tally.held === tally.of && !pathHasPrefix(start, parentPath)) add(parentPath);
 	}
 	return all;
 }
