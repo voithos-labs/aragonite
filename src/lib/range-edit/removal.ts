@@ -453,7 +453,7 @@ function across(
 	// A range on past every block of the start's container leaves that container's line, emptied
 	// behind its markers, as a place of its own.
 	const cleared = !!parent && takesEvery(doc, parent, from, to);
-	const keptEmpty = cleared && !lines && joins && to > contentEnd(doc, first!);
+	const keptEmpty = cleared && !lines && to > contentEnd(doc, first!);
 	const gone = held && !keptEmpty && (!!lines || !joins || isBlankText(lineRest(tail, 0)));
 	const out = joins ? movedMarkers(doc, from, to, parted, to) : parted;
 	const caret = lines?.caret ?? start?.caret ?? lineFrom;

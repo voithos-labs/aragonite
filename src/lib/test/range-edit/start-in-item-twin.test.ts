@@ -73,4 +73,16 @@ describe('a range from a list item’s first block answers as from a paragraph t
 			await destroyMountedEditors();
 		}
 	});
+
+	// Miss-analysis: every row ended in text the start could take; none ended in a code block, which
+	// takes no joined text and sent Backspace to the item above.
+	it.each(['divider', 'code'])(
+		'Backspace into a code block in the next item lands on the emptied %s item',
+		async (start) => {
+			const marked = `- a\n- ⟦${indented(STARTS[start])}\n- \`\`\`\n  co⟧de\n  \`\`\`\n- last\n`;
+			const left = await lettered(marked, 'source', 'Delete');
+			await destroyMountedEditors();
+			expect(await lettered(marked, 'source', 'Backspace')).toBe(left);
+		}
+	);
 });
