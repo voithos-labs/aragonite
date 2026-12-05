@@ -16,6 +16,7 @@ import { checkLandingFocusScrollsNothing } from '../invariants/landing-focus-scr
 import { checkReadingLandingLeavesNoCaret } from '../invariants/reading-landing-caret';
 import { checkNoCaretInClosedBody } from '../invariants/closed-body-caret';
 import { checkRestoredCaretFocus } from '../invariants/restored-caret-focus';
+import { checkOpenLinesReopened } from '../invariants/open-lines-landing';
 import { widgetTabStopEndingAt } from '../core/inline/inline-widgets';
 import { componentAt, descendTo, type ChildList } from '../block-lists/child-list';
 import { landsRestoredCaret } from './restored-caret';
@@ -287,6 +288,11 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		);
 		// A split's second half starts plain, whatever format the text after the cut carries.
 		if (pos.fresh) deps.caretMemory.noteOutside();
+		const lines = pos.openLines;
+		if (lines) {
+			const opened = component.openBreak?.(lines) ?? false;
+			assertInvariant('open-lines-reopened', () => checkOpenLinesReopened(lines, opened));
+		}
 		await bringIntoView(target.leafPath, reveal);
 		if (reading) {
 			assertInvariant('reading-landing-leaves-no-caret', () =>

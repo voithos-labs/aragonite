@@ -86,23 +86,8 @@ function handFiredIme(page: Page): ImeDriver {
 			// The browser drains the microtask queue before it writes, so the editor's listener work
 			// lands first; a long run of awaits does the same with no task able to run in between.
 			for (let i = 0; i < turns; i++) await Promise.resolve();
-			// The composed text replaces the selection, as the browser's own composition does, and
-			// grows inside the text node the caret is in, so a caret check sees it where the IME puts it.
-			const range = window.getSelection()!.getRangeAt(0);
-			range.deleteContents();
-			let node = range.startContainer;
-			const created = !(node instanceof Text);
-			if (created) {
-				node = document.createTextNode('');
-				range.insertNode(node);
-			}
-			const run: ImeRun = {
-				node: node as Text,
-				start: created ? 0 : range.startOffset,
-				length: 0,
-				created
-			};
-			(window as any).__imeRun = run;
+			// The first update makes the run, as a browser writes nothing at the start itself.
+			(window as any).__imeRun = null;
 		}, MICROTASK_CHECKPOINT_TURNS);
 	}
 
@@ -110,7 +95,20 @@ function handFiredIme(page: Page): ImeDriver {
 		await page.evaluate(
 			({ text, end }) => {
 				const el = document.activeElement as HTMLElement;
-				const run = (window as any).__imeRun as ImeRun;
+				// The composed text replaces the selection, as the browser's own composition does, and
+				// grows inside the text node the caret is in, so a caret check sees it where the IME puts it.
+				const opened = (): ImeRun => {
+					const range = window.getSelection()!.getRangeAt(0);
+					range.deleteContents();
+					let node = range.startContainer;
+					const created = !(node instanceof Text);
+					if (created) {
+						node = document.createTextNode('');
+						range.insertNode(node);
+					}
+					return { node: node as Text, start: created ? 0 : range.startOffset, length: 0, created };
+				};
+				const run: ImeRun = ((window as any).__imeRun ??= opened());
 				run.node.replaceData(run.start, run.length, text);
 				run.length = text.length;
 				const range = document.createRange();
@@ -163,9 +161,9 @@ function handFiredIme(page: Page): ImeDriver {
 			if (!open) return;
 			await page.evaluate(() => {
 				const el = document.activeElement as HTMLElement;
-				const run = (window as any).__imeRun as ImeRun;
-				if (run.created) run.node.remove();
-				else run.node.deleteData(run.start, run.length);
+				const run = (window as any).__imeRun as ImeRun | null;
+				if (run?.created) run.node.remove();
+				else run?.node.deleteData(run.start, run.length);
 				el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }));
 			});
 			open = false;

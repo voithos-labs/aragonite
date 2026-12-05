@@ -185,3 +185,38 @@ for (const mode of MODES) {
 		});
 	});
 }
+
+for (const mode of MODES) {
+	test.describe(`${mode} mode: the line after a hard break, emptied across blocks`, () => {
+		for (const [name, removal] of [
+			['Backspace', 'Backspace'],
+			['a cut', 'ControlOrMeta+x']
+		] as const) {
+			test(`by ${name}, stays open for the next letter`, async ({ page }) => {
+				const ep = await enterPresentationMode(page, mode, 'ab\\\ncd\n\nef\n');
+				await clickWordSettled(ep, page, 'cd');
+				await page.keyboard.press(edgeKey('lineStart'));
+				await page.keyboard.press(extendKey('docEnd'));
+				await page.keyboard.press(removal);
+				await expect.poll(() => ep.bridge.getSource()).toBe('ab\n');
+
+				await ep.typeSlowly('x');
+
+				await expect.poll(() => ep.bridge.getSource()).toBe('ab\\\nx\n');
+			});
+		}
+
+		test('by a composition, writes the run under the break', async ({ page }) => {
+			const ep = await enterPresentationMode(page, mode, 'ab\\\ncd\n\nef\n');
+			await clickWordSettled(ep, page, 'cd');
+			await page.keyboard.press(edgeKey('lineStart'));
+			await page.keyboard.press(extendKey('docEnd'));
+			const ime = await attachIme(page);
+
+			await ime.compose('か');
+			await ime.commit('か');
+
+			await expect.poll(() => ep.bridge.getSource()).toBe('ab\\\nか\n');
+		});
+	});
+}

@@ -54,7 +54,7 @@ export interface CrossBlockDispatchContext {
 	getDoc: DocumentGetter;
 	getBlockElByPath: BlockElLookup;
 	/** Where a collapse, an extended end and a command's target block are put down. */
-	caretLanding: Pick<CaretLanding, 'restore' | 'mount' | 'showSelectionEnd'>;
+	caretLanding: Pick<CaretLanding, 'restore' | 'land' | 'mount' | 'showSelectionEnd'>;
 	/** Where a plain vertical key past the document's first or last line goes, as from a caret. */
 	rootFocus: Pick<FocusActions, 'moveFocus'>;
 	getEditorRoot: () => HTMLElement | null;
