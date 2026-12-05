@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+// A paste with the caret on a `:::` row's colons or name lands at the title's start, in
+// both modes (`docs/design/plugin-contract.md` § Editable chrome).
+// Miss-analysis: the title rows pasted only at the title's start or inside the title, where the
+// place was already text, so no row put the caret on the marker the range core reads as no text.
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+	destroyMountedEditors,
+	installLayoutStubs,
+	placeCaret,
+	surfaceAt
+} from '#lib/test/harness/mount-editor.svelte.js';
+import { insertBy } from '#lib/test/harness/insertion-routes.js';
+import { installClipboardEvents } from '#lib/test/harness/clipboard-events.js';
+import { mountCase, type Editor } from '#lib/test/range-laws/gestures.js';
+import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import type { PresentationMode } from '#lib/presentation-mode.js';
+
+beforeAll(installLayoutStubs);
+beforeAll(installClipboardEvents);
+afterEach(async () => {
+	await destroyMountedEditors();
+	expect(takeDevWarns().map((w) => w.tag)).toEqual([]);
+});
+
+const MODES: PresentationMode[] = ['source', 'live'];
+const focused = () => document.activeElement as HTMLElement;
+
+/** The editor with its caret at raw `at` of the row at `row`, stepped there from `from` (the title's
+ *  start, or an untitled row's end), as ArrowLeft takes a live caret into the name. */
+async function caretOnRow(
+	source: string,
+	mode: PresentationMode,
+	row: number[],
+	from: number,
+	at: number
+): Promise<Editor> {
+	const editor = mountCase(source, mode);
+	await editor.settle();
+	for (const step of [from, at]) {
+		placeCaret(surfaceAt(editor, row), step);
+		// jsdom fires no `selectionchange` of its own.
+		document.dispatchEvent(new Event('selectionchange'));
+		await editor.settle();
+	}
+	return editor;
+}
+
+const TITLED = ':::tip Title\nin\n:::\n';
+const UNTITLED = ':::tip\nin\n:::\n';
+const QUOTED = '> :::tip Title\n> in\n> :::\n';
+
+/** [where the caret stands, the document, the row, the arrival, the caret, the bytes after `X`] */
+const CARETS: [string, string, number[], number, number, string][] = [
+	['before the colons', TITLED, [0, 0], 7, 0, ':::tip XTitle\nin\n:::\n'],
+	['between the colons', TITLED, [0, 0], 7, 1, ':::tip XTitle\nin\n:::\n'],
+	['at the name’s start', TITLED, [0, 0], 7, 3, ':::tip XTitle\nin\n:::\n'],
+	['inside the name', TITLED, [0, 0], 7, 4, ':::tip XTitle\nin\n:::\n'],
+	['at the name’s end', TITLED, [0, 0], 7, 6, ':::tip XTitle\nin\n:::\n'],
+	['inside an untitled name', UNTITLED, [0, 0], 6, 4, ':::tip X\nin\n:::\n'],
+	['before an untitled row’s colons', UNTITLED, [0, 0], 6, 0, ':::tip X\nin\n:::\n'],
+	['inside the name of a box in a quote', QUOTED, [0, 0, 0], 7, 4, '> :::tip XTitle\n> in\n> :::\n']
+];
+
+describe('a paste with the caret on a `:::` row’s marker', () => {
+	for (const mode of MODES)
+		for (const [name, source, row, from, at, bytes] of CARETS)
+			it(`${mode}: ${name}`, async () => {
+				const editor = await caretOnRow(source, mode, row, from, at);
+				const depth = editor.instance.__test.getUndoStack().undo.length;
+				await insertBy('paste', focused(), 'X');
+				await editor.settle();
+				expect(editor.source()).toBe(bytes);
+				expect(editor.instance.__test.getUndoStack().undo.length).toBe(depth + 1);
+			});
+
+	it('source: the caret follows the paste, so the next paste joins it', async () => {
+		const editor = await caretOnRow(TITLED, 'source', [0, 0], 7, 4);
+		await insertBy('paste', focused(), 'X');
+		await editor.settle();
+		await insertBy('paste', focused(), 'Y');
+		await editor.settle();
+		expect(editor.source()).toBe(':::tip XYTitle\nin\n:::\n');
+	});
+
+	it('source: several lines go in as one line of the title', async () => {
+		const editor = await caretOnRow(TITLED, 'source', [0, 0], 7, 4);
+		await insertBy('paste', focused(), 'one\ntwo');
+		await editor.settle();
+		expect(editor.source()).toBe(':::tip one twoTitle\nin\n:::\n');
+	});
+});

@@ -388,6 +388,9 @@ function textPlace(
 ): PastePlace | null {
 	const block = bytes.layout().block(path);
 	const text = block?.text;
+	// A caret on a title row's marker pastes at the title's start, never inside the name.
+	if (text && from === to && from < text.from && titleRowOwner(bytes.doc(), path))
+		return { range: { from: text.from, to: text.from }, holds: 'text' };
 	if (!live || !block || !text) return { range: { from, to }, holds: 'text' };
 	const inText = (at: number) => Math.min(Math.max(at, text.from), text.to);
 	if (from !== to) {
