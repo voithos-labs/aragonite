@@ -12,12 +12,6 @@ const PICTURE = '![x](/test-fixtures/sample.png)';
  * (`requirements/text-editing/word-line-delete.md`).
  */
 
-const escaped = (source: string) => JSON.stringify(source);
-
-async function expectSource(editor: EditorPage, expected: string): Promise<void> {
-	await expect.poll(async () => escaped(await editor.bridge.getSource())).toBe(escaped(expected));
-}
-
 /** A delete with no key in front of it, as a soft keyboard or an OS shortcut layer sends it. */
 async function sendKeylessDelete(page: Page, inputType: string): Promise<void> {
 	await page.evaluate((inputType) => {
@@ -39,9 +33,9 @@ test.describe('a word delete by key', () => {
 		await editor.loadContent('foo bar  \n');
 		await editor.focusBlockAtPath([0], 9);
 		await page.keyboard.press(`${WORD_MODIFIER}+Backspace`);
-		await expectSource(editor, 'foo \n');
+		await editor.bridge.expectSource('foo \n');
 		await editor.undo();
-		await expectSource(editor, 'foo bar  \n');
+		await editor.bridge.expectSource('foo bar  \n');
 	});
 
 	// Apple's Option+Delete keeps the space after the word; everyone else's takes it.
@@ -49,14 +43,14 @@ test.describe('a word delete by key', () => {
 		await editor.loadContent('foo bar\n');
 		await editor.focusBlockAtPath([0], 0);
 		await page.keyboard.press(`${WORD_MODIFIER}+Delete`);
-		await expectSource(editor, isMacOS ? ' bar\n' : 'bar\n');
+		await editor.bridge.expectSource(isMacOS ? ' bar\n' : 'bar\n');
 	});
 
 	test('a code block takes the word before the caret', async ({ page }) => {
 		await editor.loadContent('```\nlet value\n```\n');
 		await editor.focusBlockAtPath([0], 13);
 		await page.keyboard.press(`${WORD_MODIFIER}+Backspace`);
-		await expectSource(editor, '```\nlet \n```\n');
+		await editor.bridge.expectSource('```\nlet \n```\n');
 	});
 
 	// Firefox's and WebKit's segmenters join `foo.bar`, Chromium's cuts it.
@@ -65,10 +59,10 @@ test.describe('a word delete by key', () => {
 		await editor.loadContent(`foo.bar, baz\n\n${code}`);
 		await editor.focusBlockAtPath([0], 0);
 		await page.keyboard.press(`${WORD_MODIFIER}+Delete`);
-		await expectSource(editor, `.bar, baz\n\n${code}`);
+		await editor.bridge.expectSource(`.bar, baz\n\n${code}`);
 		await editor.focusBlockAtPath([1], 12);
 		await page.keyboard.press(`${WORD_MODIFIER}+Backspace`);
-		await expectSource(editor, `.bar, baz\n\n${code.replace('foo.bar baz', 'foo.baz')}`);
+		await editor.bridge.expectSource(`.bar, baz\n\n${code.replace('foo.bar baz', 'foo.baz')}`);
 	});
 
 	// Firefox's segmenter calls `日本語` no word here, so it ran into the full stop's run.
@@ -76,14 +70,14 @@ test.describe('a word delete by key', () => {
 		await editor.loadContent('日本語.テキスト\n');
 		await editor.focusBlockAtPath([0], 4);
 		await page.keyboard.press(`${WORD_MODIFIER}+Backspace`);
-		await expectSource(editor, '日本語テキスト\n');
+		await editor.bridge.expectSource('日本語テキスト\n');
 	});
 
 	test('an entity before the caret goes whole, as Backspace takes it', async ({ page }) => {
 		await editor.loadContent('a &copy;\n');
 		await editor.focusBlockAtPath([0], 8);
 		await page.keyboard.press(`${WORD_MODIFIER}+Backspace`);
-		await expectSource(editor, 'a \n');
+		await editor.bridge.expectSource('a \n');
 	});
 });
 
@@ -126,7 +120,7 @@ test.describe('in live mode, a word delete matches the same text selected and de
 			await editor.loadContent(row.source);
 			await editor.focusBlockAtPath([0], row.at);
 			await page.keyboard.press(`${WORD_MODIFIER}+${row.forward ? 'Delete' : 'Backspace'}`);
-			await expectSource(editor, selected);
+			await editor.bridge.expectSource(selected);
 		});
 	}
 });
@@ -143,14 +137,14 @@ test.describe('a line delete', () => {
 		await editor.loadContent('first\n\nabc def\n');
 		await editor.focusBlockAtPath([1], 7);
 		await sendKeylessDelete(page, 'deleteSoftLineBackward');
-		await expectSource(editor, 'first\n\n\n');
+		await editor.bridge.expectSource('first\n\n\n');
 	});
 
 	test('to the line end takes the code line after the caret, not the next', async ({ page }) => {
 		await editor.loadContent('```\nab\ncd\n```\n');
 		await editor.focusBlockAtPath([0], 4);
 		await sendKeylessDelete(page, 'deleteHardLineForward');
-		await expectSource(editor, '```\n\ncd\n```\n');
+		await editor.bridge.expectSource('```\n\ncd\n```\n');
 	});
 
 	test('to the line end takes a picture closing the line', async ({ page }) => {
@@ -158,7 +152,7 @@ test.describe('a line delete', () => {
 		await waitForImagesDecoded(page.locator('.editor img'));
 		await editor.focusBlockAtPath([0], 1);
 		await sendKeylessDelete(page, 'deleteSoftLineForward');
-		await expectSource(editor, 'l\n');
+		await editor.bridge.expectSource('l\n');
 	});
 
 	test('to the line end takes a replace decoration closing the line', async ({ page }) => {
@@ -167,7 +161,7 @@ test.describe('a line delete', () => {
 		await expect(page.locator('[data-decoration-island]')).toHaveCount(1);
 		await editor.focusBlockAtPath([0], 1);
 		await sendKeylessDelete(page, 'deleteSoftLineForward');
-		await expectSource(editor, 'l\n');
+		await editor.bridge.expectSource('l\n');
 	});
 
 	test('to the line start takes a picture opening the line, and stops at the break', async ({
@@ -177,7 +171,7 @@ test.describe('a line delete', () => {
 		await waitForImagesDecoded(page.locator('.editor img'));
 		await editor.focusBlockAtPath([0], `first\\\n${PICTURE} second`.length);
 		await sendKeylessDelete(page, 'deleteSoftLineBackward');
-		await expectSource(editor, 'first\\\n\\\nthird\n');
+		await editor.bridge.expectSource('first\\\n\\\nthird\n');
 	});
 
 	test('a wrapped paragraph loses only its last visual line', async ({ page }) => {

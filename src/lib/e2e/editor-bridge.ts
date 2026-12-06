@@ -22,6 +22,13 @@ export class EditorBridge {
 		return this.page.evaluate(() => (window as any).__test.undoDepth());
 	}
 
+	/** Polls until the source is exactly `expected`; a failure prints both with their line endings. */
+	async expectSource(expected: string): Promise<void> {
+		await expect
+			.poll(async () => JSON.stringify(await this.getSource()))
+			.toBe(JSON.stringify(expected));
+	}
+
 	// ── Waits on editor state ───────────────────────────────────────────
 	// Every read is guarded because Playwright rejects a wait whose predicate throws, so a page
 	// that has not installed `window.__test` yet reads as not ready.

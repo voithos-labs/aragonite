@@ -17,9 +17,6 @@ async function open(page: Page, mode: 'source' | 'live', doc: string): Promise<E
 }
 
 // Polled rather than waited on, so a red prints the bytes the editor wrote.
-const expectSource = (ep: EditorPage, expected: string) =>
-	expect.poll(() => ep.bridge.getSource(), { timeout: 5000 }).toBe(expected);
-
 async function kinds(ep: EditorPage): Promise<string[]> {
 	const count = await ep.bridge.getBlockCount();
 	return Promise.all(Array.from({ length: count }, (_, i) => ep.bridge.getBlockKind(i)));
@@ -110,11 +107,11 @@ for (const mode of ['source', 'live'] as const) {
 				await erase(ep, page);
 
 				await expect.poll(() => kinds(ep)).toEqual(left);
-				await expectSource(ep, source);
+				await ep.bridge.expectSource(source);
 				expect(await caret(ep)).toEqual({ path: caretPath ?? [0], offset: caretOffset });
 
 				await ep.undo();
-				await expectSource(ep, 'Plan\n---\n\nnext\n');
+				await ep.bridge.expectSource('Plan\n---\n\nnext\n');
 				expect(await ep.bridge.getBlockKind(0)).toBe('setextHeading');
 			});
 		}
@@ -126,7 +123,7 @@ for (const mode of ['source', 'live'] as const) {
 			await backspace(page, 4);
 
 			await expect.poll(() => kinds(ep)).toEqual(['paragraph']);
-			await expectSource(ep, 'Plan\n\n');
+			await ep.bridge.expectSource('Plan\n\n');
 		});
 	});
 }

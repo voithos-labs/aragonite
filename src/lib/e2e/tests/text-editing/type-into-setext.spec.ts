@@ -19,9 +19,6 @@ const kindAt = (page: Page, path: number[]) =>
 	page.locator(`[data-block-path='${JSON.stringify(path)}']`).getAttribute('data-block-kind');
 
 // Polled rather than waited on, so a red prints the bytes the editor wrote.
-const expectSource = (ep: EditorPage, expected: string) =>
-	expect.poll(() => ep.bridge.getSource(), { timeout: 5000 }).toBe(expected);
-
 for (const mode of ['source', 'live'] as const) {
 	test.describe(`${mode} mode: typing into a setext heading`, () => {
 		// Only the source row: the live End row below the larger document walks the same keys, and the
@@ -33,7 +30,7 @@ for (const mode of ['source', 'live'] as const) {
 				await page.keyboard.press(edgeKey('lineEnd'));
 				await page.keyboard.type('s');
 
-				await expectSource(ep, 'Plans\n---\n');
+				await ep.bridge.expectSource('Plans\n---\n');
 				expect(await ep.bridge.getBlockKind(0)).toBe('setextHeading');
 			});
 		}
@@ -44,7 +41,7 @@ for (const mode of ['source', 'live'] as const) {
 			await page.keyboard.press(edgeKey('lineStart'));
 			await page.keyboard.type('s');
 
-			await expectSource(ep, 'sPlan\n---\n');
+			await ep.bridge.expectSource('sPlan\n---\n');
 		});
 
 		test('a heading inside a larger document keeps its underline and its neighbours', async ({
@@ -55,7 +52,7 @@ for (const mode of ['source', 'live'] as const) {
 			await page.keyboard.press(edgeKey('lineEnd'));
 			await page.keyboard.type('s');
 
-			await expectSource(ep, 'intro\n\nPlans\n===\n\nafter\n');
+			await ep.bridge.expectSource('intro\n\nPlans\n===\n\nafter\n');
 		});
 	});
 }
@@ -72,7 +69,7 @@ test.describe('typing into a setext heading: other shapes and routes', () => {
 			await page.keyboard.press(edgeKey('lineEnd'));
 			await page.keyboard.type('s');
 
-			await expectSource(ep, typed);
+			await ep.bridge.expectSource(typed);
 		});
 	}
 
@@ -83,7 +80,7 @@ test.describe('typing into a setext heading: other shapes and routes', () => {
 		await page.keyboard.press(edgeKey('lineEnd'));
 		await ep.paste();
 
-		await expectSource(ep, 'Planned\n---\n');
+		await ep.bridge.expectSource('Planned\n---\n');
 	});
 
 	test('an IME composition at the title end keeps the underline', async ({ page }) => {
@@ -94,7 +91,7 @@ test.describe('typing into a setext heading: other shapes and routes', () => {
 		await ime.compose('か');
 		await ime.commit('か');
 
-		await expectSource(ep, 'Planか\n---\n');
+		await ep.bridge.expectSource('Planか\n---\n');
 	});
 
 	test('one undo after typing puts the title back and keeps the underline', async ({ page }) => {
@@ -102,9 +99,9 @@ test.describe('typing into a setext heading: other shapes and routes', () => {
 		await ep.clickBlockAtPath([0], 1);
 		await page.keyboard.press(edgeKey('lineEnd'));
 		await page.keyboard.type('s');
-		await expectSource(ep, 'Plans\n---\n');
+		await ep.bridge.expectSource('Plans\n---\n');
 
 		await ep.undo();
-		await expectSource(ep, 'Plan\n---\n');
+		await ep.bridge.expectSource('Plan\n---\n');
 	});
 });

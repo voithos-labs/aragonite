@@ -1,10 +1,9 @@
 import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { edgeKey } from '../../../platform-keys';
+import { EDITING_MODES as MODES } from '../../../mode-switch';
 
 // Requirements: `e2e/requirements/blocks/list/indented-list-typing.md`.
-
-const MODES = ['source', 'live'] as const;
 
 test.describe('typing in an indented list', () => {
 	let editor: EditorPage;

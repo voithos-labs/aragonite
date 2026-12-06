@@ -2,12 +2,11 @@ import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { nextRow } from '../presentation/helpers';
 import { edgeKey } from '../../platform-keys';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 // A block added after a last line with no line break gets a line of its own, and a move keeps the
 // file's missing final break (`requirements/text-editing/open-last-line.md`). The fixture fails
 // on any dev warning, so a tree the reload reads differently fails the test too.
-
-const MODES = ['source', 'live'] as const;
 
 // Typing into the new block may give it an ending of its own, so the typed rows trim it.
 const trimEnding = (source: string) => source.replace(/\r?\n$/, '');

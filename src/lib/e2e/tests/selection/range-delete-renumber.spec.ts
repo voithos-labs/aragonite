@@ -1,11 +1,11 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { edgeKey } from '../../platform-keys';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 // Requirements: `e2e/requirements/selection/range-delete-renumber.md`.
 
 const LIST = '8. aa\n9. bb\n10. cc\n11. dd\n';
-const MODES = ['source', 'live'] as const;
 
 const GESTURES: { name: string; run: (editor: EditorPage) => Promise<void>; source: string }[] = [
 	{

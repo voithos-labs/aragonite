@@ -6,6 +6,7 @@ import { insertText } from '../../insert-text';
 import { edgeKey } from '../../platform-keys';
 import { addReplaceIsland, addWidgetIsland } from '../../decoration-sources';
 import { waitForAllImagesLoaded } from '../blocks/image/helpers';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 /**
  * A collapsed typed insert lands at the editor's caret on every engine, by key or by a soft
@@ -15,7 +16,6 @@ import { waitForAllImagesLoaded } from '../blocks/image/helpers';
 
 const IMAGE = '![x](/test-fixtures/sample.png)';
 const LEAD_IMAGE = `lead ${IMAGE}\n`;
-const MODES = ['source', 'live'] as const;
 type Mode = (typeof MODES)[number];
 type Route = 'key' | 'soft keyboard';
 

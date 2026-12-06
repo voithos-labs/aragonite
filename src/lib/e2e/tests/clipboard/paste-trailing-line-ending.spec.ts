@@ -1,9 +1,9 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { edgeKey } from '../../platform-keys';
+import { asLf } from '../../test-content';
 
 // Windows clipboard writes CRLF, so every source read normalizes before comparing.
-const asLf = (src: string) => src.replace(/\r\n/g, '\n');
 
 test.describe('a one-line clipboard ending in a line ending', () => {
 	let editor: EditorPage;

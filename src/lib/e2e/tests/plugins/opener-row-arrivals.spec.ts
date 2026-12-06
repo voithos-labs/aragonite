@@ -6,6 +6,7 @@ import { multiClick } from '../../multi-click';
 import { skipUnlessSupported } from '../../browser-engine';
 import { pointAtRaw, textRunCenter, textRunStart } from '../../text-runs';
 import { attachIme } from '../../simulation/ime';
+import { EditorBridge } from '../../editor-bridge';
 
 /**
  * Where a caret arriving on a `:::` container's opener row rests in live mode: at the title's
@@ -976,9 +977,6 @@ test.describe('a tap on a :::tip row not showing its name', () => {
 
 // ── Where an arrival meets a write ───────────────────────────────────────────
 
-const undoDepth = (page: Page): Promise<number> =>
-	page.evaluate(() => (window as any).__test.undoDepth() as number);
-
 const undo = (page: Page) => page.keyboard.press('ControlOrMeta+z');
 
 /** Each arrival onto an untitled `:::tip` row from its body, which rests at the row's end. */
@@ -1007,11 +1005,11 @@ test.describe('an arrival on an untitled :::tip row, then a character', () => {
 			await loadWithCaretInBody(page, U, [0, 1]);
 			await arrive(page);
 			await expect.poll(() => caretText(page)).toBe('[0,0]:6');
-			const depth = await undoDepth(page);
+			const depth = await new EditorBridge(page).getUndoDepth();
 			await page.keyboard.type(typed);
 			await expect.poll(() => sourceOf(page)).toBe(`:::tip ${typed}\nbody\n:::\n`);
 			await expect.poll(() => caretText(page)).toBe('[0,0]:8');
-			expect(await undoDepth(page)).toBe(depth + 1);
+			expect(await new EditorBridge(page).getUndoDepth()).toBe(depth + 1);
 			await undo(page);
 			await expect.poll(() => sourceOf(page)).toBe(U);
 			await expect.poll(() => caretText(page)).toBe('[0,0]:6');
@@ -1065,11 +1063,15 @@ test.describe('a held press on a :::tip row meets a write', () => {
 		await page.mouse.move(at.x, at.y);
 		await page.mouse.down();
 		await expect.poll(() => caretText(page)).toBe('[0,0]:14');
-		const depth = await undoDepth(page);
+		const depth = await new EditorBridge(page).getUndoDepth();
 		await page.keyboard.press('Shift+Enter');
 		await page.mouse.up();
 		await expect.poll(() => markerDisplay(page)).toBe('inline');
-		const after = [await sourceOf(page), await caretText(page), await undoDepth(page)];
+		const after = [
+			await sourceOf(page),
+			await caretText(page),
+			await new EditorBridge(page).getUndoDepth()
+		];
 		expect(after).toEqual([WORDS, '[0,0]:14', depth]);
 		expect(await typeX(page, editor)).toBe(':::tip Title wxords\nbody\n:::\n');
 	});
@@ -1081,10 +1083,14 @@ test.describe('a write right after an arrival on a :::tip row', () => {
 			const editor = new PluginsPage(page);
 			await run(page, editor, { name: '', source: T, mode, steps: ARRIVE, caret: '' });
 			const at = await caretText(page);
-			const depth = await undoDepth(page);
+			const depth = await new EditorBridge(page).getUndoDepth();
 			await page.keyboard.press('Shift+Enter');
 			await editor.waitForRenderFlush();
-			const after = [await sourceOf(page), await caretText(page), await undoDepth(page)];
+			const after = [
+				await sourceOf(page),
+				await caretText(page),
+				await new EditorBridge(page).getUndoDepth()
+			];
 			expect(after).toEqual([T, at, depth]);
 		});
 	}

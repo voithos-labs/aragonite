@@ -4,12 +4,11 @@ import type { EditorPage } from '../../editor-page';
 import { attachIme } from '../../simulation/ime';
 import { clickBlockSettled, clickWordSettled, enterPresentationMode, focusPath } from './helpers';
 import { edgeKey, extendKey } from '../../platform-keys';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 // Shift+Enter at a block's end opens a line and writes nothing; whatever is inserted next writes
 // the break in front of itself, and anything else drops the line without leaving a byte.
 // Requirements: e2e/requirements/presentation/pending-break.md.
-
-const MODES = ['source', 'live'] as const;
 
 /** The block's end, then Shift+Enter `times` over. */
 async function openBreak(ep: EditorPage, page: Page, times = 1): Promise<void> {

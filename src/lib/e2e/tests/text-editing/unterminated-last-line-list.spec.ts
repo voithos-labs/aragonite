@@ -1,5 +1,6 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 // A bullet marker typed at the start of a last paragraph with no final line break turns it into
 // one list item, and the commit's dev checks stay quiet (the fixture fails on any warning).
@@ -19,8 +20,6 @@ const SEEDS = [
 		expected: 'a\r\n\r\n- xpara'
 	}
 ];
-
-const MODES = ['source', 'live'] as const;
 
 // Typing on an unterminated last line adds a line ending, so the checks trim it.
 const trimEnding = (source: string) => source.replace(/\r?\n$/, '');

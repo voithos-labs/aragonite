@@ -139,12 +139,6 @@ async function backspace(page: Page, route: Route): Promise<void> {
 	await keylessEdit(page, 'delete');
 }
 
-const escaped = (source: string) => JSON.stringify(source);
-
-async function expectSource(editor: EditorPage, source: string): Promise<void> {
-	await expect.poll(async () => escaped(await editor.bridge.getSource())).toBe(escaped(source));
-}
-
 async function expectCaret(editor: EditorPage, caret: Row['caret']): Promise<void> {
 	await expect.poll(async () => (await editor.bridge.getSelectionPaths())?.focus).toEqual(caret);
 }
@@ -165,20 +159,20 @@ for (const mode of ['live', 'source'] as const) {
 					await editor.loadContent(row.source);
 					await editor.focusBlockAtPath([0], 0);
 					await backspace(page, route);
-					await expectSource(editor, row.after);
+					await editor.bridge.expectSource(row.after);
 					await expectCaret(editor, row.caret);
 					await page.keyboard.type('Q');
-					await expectSource(editor, row.typed);
+					await editor.bridge.expectSource(row.typed);
 
 					await editor.loadContent(row.source);
 					await editor.focusBlockAtPath([0], 0);
 					await backspace(page, route);
-					await expectSource(editor, row.after);
+					await editor.bridge.expectSource(row.after);
 					await editor.undo();
-					await expectSource(editor, row.source);
+					await editor.bridge.expectSource(row.source);
 					await expectCaret(editor, { path: [0], offset: 0 });
 					await editor.redo();
-					await expectSource(editor, row.after);
+					await editor.bridge.expectSource(row.after);
 					await expectCaret(editor, row.caret);
 				});
 			}
@@ -194,15 +188,15 @@ for (const mode of ['live', 'source'] as const) {
 			await expect(page.locator('.vr-spacer').first()).toBeAttached();
 			await editor.focusBlockAtPath([0], 0);
 			await page.keyboard.press('Backspace');
-			await expectSource(editor, body);
+			await editor.bridge.expectSource(body);
 			await expectCaret(editor, { path: [0], offset: 0 });
 			await editor.undo();
-			await expectSource(editor, `\n${body}`);
+			await editor.bridge.expectSource(`\n${body}`);
 			await editor.redo();
-			await expectSource(editor, body);
+			await editor.bridge.expectSource(body);
 			await expectCaret(editor, { path: [0], offset: 0 });
 			await page.keyboard.type('Q');
-			await expectSource(editor, `Q${body}`);
+			await editor.bridge.expectSource(`Q${body}`);
 		});
 
 		test('the only block stays', async ({ page }) => {

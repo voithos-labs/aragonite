@@ -4,11 +4,11 @@ import { EditorPage } from '../../editor-page';
 import { gotoReady } from '../../goto-ready';
 import { attachIme } from '../../simulation/ime';
 import { waitForAllImagesLoaded } from '../blocks/image/helpers';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 // A composition started over a widget selected whole removes the widget first, and the composed
 // run takes its place (requirements/selection/composition-over-widget.md).
 
-const MODES = ['source', 'live'] as const;
 type Mode = (typeof MODES)[number];
 
 const IMAGE = '![x](/test-fixtures/sample.png)';

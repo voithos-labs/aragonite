@@ -1,10 +1,9 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { edgeKey } from '../../platform-keys';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 // Requirements: `e2e/requirements/text-editing/container-untouched-lines.md`.
-
-const MODES = ['source', 'live'] as const;
 
 test.describe('text editing, an edit inside a quote or list leaves its other lines alone', () => {
 	let editor: EditorPage;

@@ -4,6 +4,7 @@ import { PluginsPage } from './helpers';
 import { MermaidPage, STANDARD_DIAGRAM_DOC } from './mermaid-helpers';
 import { clickInPlace, hoverInPlace } from '../../click-in-place';
 import { edgeKey } from '../../platform-keys';
+import { EditorBridge } from '../../editor-bridge';
 
 /**
  * The text typed in the diagram's edit box and not yet written, when something other than the box
@@ -14,7 +15,6 @@ import { edgeKey } from '../../platform-keys';
 const source = (page: Page) => page.evaluate(() => (window as any).__test.getSource() as string);
 const run = (page: Page, id: string) =>
 	page.evaluate((id) => (window as any).__test.runCommand(id) as boolean, id);
-const undoDepth = (page: Page) => page.evaluate(() => (window as any).__test.undoDepth() as number);
 const caret = (page: Page) =>
 	page.evaluate(() => {
 		const focus = (window as any).__test.getSelection()?.focus;
@@ -52,7 +52,7 @@ test.describe("the diagram box's unwritten text", () => {
 		expect(await run(page, 'history.undo')).toBe(true);
 		await expect(editor.textarea).toHaveCount(0);
 		await expect.poll(() => source(page)).toBe(WRITTEN);
-		expect(await undoDepth(page)).toBe(1);
+		expect(await new EditorBridge(page).getUndoDepth()).toBe(1);
 		await run(page, 'history.redo');
 		await expect.poll(() => source(page)).toBe(TYPED);
 	});
@@ -62,7 +62,7 @@ test.describe("the diagram box's unwritten text", () => {
 	}) => {
 		await editor.setPresentationMode('live');
 		await expect.poll(() => source(page)).toBe(TYPED);
-		expect(await undoDepth(page)).toBe(2);
+		expect(await new EditorBridge(page).getUndoDepth()).toBe(2);
 		await run(page, 'history.undo');
 		await expect.poll(() => source(page)).toBe(WRITTEN);
 	});
@@ -70,7 +70,7 @@ test.describe("the diagram box's unwritten text", () => {
 	test('a new document drops it', async ({ page }) => {
 		await editor.loadContent('Other doc\n');
 		await expect.poll(() => source(page)).toBe('Other doc\n');
-		expect(await undoDepth(page)).toBe(0);
+		expect(await new EditorBridge(page).getUndoDepth()).toBe(0);
 	});
 });
 
@@ -87,7 +87,7 @@ test.describe('a diagram box scrolled out of the window', () => {
 		await editor.scrollEditorTo(1_000_000);
 		await expect(editor.textarea).toHaveCount(0);
 		await expect.poll(() => source(page)).toMatch(/^```mermaid\ngraph TD\nA --> B\n```\n/);
-		expect(await undoDepth(page)).toBe(1);
+		expect(await new EditorBridge(page).getUndoDepth()).toBe(1);
 	});
 });
 
@@ -111,7 +111,7 @@ test.describe("history keys in the diagram's box", () => {
 
 		await expect(editor.textarea).toHaveValue(/X$/);
 		expect(await source(page)).toBe(WRITTEN);
-		expect(await undoDepth(page)).toBe(1);
+		expect(await new EditorBridge(page).getUndoDepth()).toBe(1);
 	});
 });
 

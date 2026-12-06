@@ -8,9 +8,6 @@ import { edgeKey } from '../../platform-keys';
 // past a blank line (`requirements/text-editing/html-block-join.md`).
 
 // Polled rather than waited on, so a red prints the bytes the editor wrote.
-const expectSource = (ep: EditorPage, expected: string) =>
-	expect.poll(() => ep.bridge.getSource(), { timeout: 5000 }).toBe(expected);
-
 async function open(page: Page, doc: string): Promise<EditorPage> {
 	const editor = new EditorPage(page);
 	await editor.goto();
@@ -41,7 +38,7 @@ test.describe('an HTML block joining its neighbour', () => {
 		await selectTagName(page, editor, [1]);
 		await page.keyboard.type('span');
 
-		await expectSource(editor, 'foo\n<span>\n');
+		await editor.bridge.expectSource('foo\n<span>\n');
 		await expectOneBlock(editor, 'paragraph');
 	});
 
@@ -51,7 +48,7 @@ test.describe('an HTML block joining its neighbour', () => {
 		await page.keyboard.press(edgeKey('lineEnd'));
 		await page.keyboard.press('Backspace');
 
-		await expectSource(editor, '<!-- note --\n\nText\n');
+		await editor.bridge.expectSource('<!-- note --\n\nText\n');
 		await expectOneBlock(editor, 'htmlBlock');
 	});
 
@@ -60,7 +57,7 @@ test.describe('an HTML block joining its neighbour', () => {
 		await selectTagName(page, editor, [0]);
 		await page.keyboard.type('pre');
 
-		await expectSource(editor, '<pre>\n\nfoo\n');
+		await editor.bridge.expectSource('<pre>\n\nfoo\n');
 		await expectOneBlock(editor, 'htmlBlock');
 	});
 });
@@ -73,7 +70,7 @@ test('a comment inside a list item that loses its closer reads on past the blank
 	await page.keyboard.press(edgeKey('lineEnd'));
 	await page.keyboard.press('Backspace');
 
-	await expectSource(editor, '- a\n\n  <!-- x --\n\n  b\n');
+	await editor.bridge.expectSource('- a\n\n  <!-- x --\n\n  b\n');
 	expect(await editor.parseConverged()).toBe(true);
 });
 
@@ -84,7 +81,7 @@ test.describe('a paste into an HTML block', () => {
 		await editor.seedClipboard('pre');
 		await editor.paste();
 
-		await expectSource(editor, '<pre>\n\nfoo\n');
+		await editor.bridge.expectSource('<pre>\n\nfoo\n');
 		await expectOneBlock(editor, 'htmlBlock');
 	});
 });

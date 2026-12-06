@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { PluginsPage } from './helpers';
 import { edgeKey, WORD_MODIFIER } from '../../platform-keys';
+import { EditorBridge } from '../../editor-bridge';
 
 /**
  * A word or line delete on a `:::` container's opener row: in live mode one from a title set apart
@@ -110,7 +111,7 @@ async function run(page: Page, editor: PluginsPage, row: Row): Promise<number> {
 	await editor.setPresentationMode(row.mode);
 	let depth = 0;
 	for (const [i, step] of row.steps.entries()) {
-		if (i === row.steps.length - 1) depth = await undoDepth(page);
+		if (i === row.steps.length - 1) depth = await new EditorBridge(page).getUndoDepth();
 		if ('at' in step) await editor.focusBlockAtPath(step.at[0], step.at[1]);
 		else if ('key' in step) await page.keyboard.press(step.key);
 		else if ('type' in step) await page.keyboard.type(step.type);
@@ -119,9 +120,6 @@ async function run(page: Page, editor: PluginsPage, row: Row): Promise<number> {
 	}
 	return depth;
 }
-
-const undoDepth = (page: Page): Promise<number> =>
-	page.evaluate(() => (window as any).__test.undoDepth() as number);
 
 async function keylessDelete(page: Page, inputType: string): Promise<void> {
 	await page.evaluate((type) => {
@@ -137,7 +135,7 @@ test.describe('a word or line delete on a `:::` opening row', () => {
 			const editor = new PluginsPage(page);
 			const before = await run(page, editor, row);
 			await expect.poll(() => editor.bridge.getSource()).toBe(row.bytes);
-			if (row.nothing) expect(await undoDepth(page)).toBe(before);
+			if (row.nothing) expect(await new EditorBridge(page).getUndoDepth()).toBe(before);
 		});
 	}
 });

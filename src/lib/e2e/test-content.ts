@@ -257,3 +257,6 @@ Comments are preserved as styled-literal source: <!-- like this -->. Disallowed 
 
 End of showcase.
 `;
+
+/** `source` with CRLF line endings read as LF. */
+export const asLf = (source: string) => source.replace(/\r\n/g, '\n');

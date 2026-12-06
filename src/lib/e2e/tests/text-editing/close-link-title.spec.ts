@@ -6,9 +6,6 @@ import { edgeKey } from '../../platform-keys';
 // definition, as a reload would (`requirements/text-editing/close-link-title.md`).
 
 // Polled rather than waited on, so a red prints the bytes the editor wrote.
-const expectSource = (ep: EditorPage, expected: string) =>
-	expect.poll(() => ep.bridge.getSource(), { timeout: 5000 }).toBe(expected);
-
 test.describe('typing a link title’s closing quote', () => {
 	let editor: EditorPage;
 
@@ -27,13 +24,13 @@ test.describe('typing a link title’s closing quote', () => {
 			await page.keyboard.press(edgeKey('blockEnd'));
 			await page.keyboard.type('"');
 
-			await expectSource(editor, closed);
+			await editor.bridge.expectSource(closed);
 			expect(await editor.bridge.getBlockCount()).toBe(1);
 			expect(await editor.parseConverged()).toBe(true);
 
 			// The caret moved into the definition with its text, so the next key lands after the quote.
 			await page.keyboard.type('Z');
-			await expectSource(editor, closed.replace(/"\n$/, '"Z\n'));
+			await editor.bridge.expectSource(closed.replace(/"\n$/, '"Z\n'));
 			expect(await editor.parseConverged()).toBe(true);
 		});
 	}

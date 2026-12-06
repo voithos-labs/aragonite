@@ -3,13 +3,13 @@ import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { insertText, keylessEdit, type KeylessEdit } from '../../insert-text';
 import { waitForAllImagesLoaded } from '../blocks/image/helpers';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 /**
  * Input that arrives with no key while the editor holds a selection goes to the selection, as the
  * key would (`requirements/text-editing/keyless-input-over-selection.md`).
  */
 
-const MODES = ['source', 'live'] as const;
 type Mode = (typeof MODES)[number];
 
 const IMAGE = '![x](/test-fixtures/sample.png)';

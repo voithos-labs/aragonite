@@ -5,16 +5,13 @@ import { skipUnlessSupported } from '../../browser-engine';
 import { multiClick } from '../../multi-click';
 import { pointAtRaw } from '../../text-runs';
 import { keylessEdit } from '../../insert-text';
-import type { Page } from '@playwright/test';
+import { EditorBridge } from '../../editor-bridge';
 
 // The pins harness's `@@ ` and `%% ` types bind keys that run over a selection in both ways a block
 // type's command can: on each selected block, or after the removal where typed text lands
 // (requirements/plugins/placed-chord-over-range.md).
 
 const SEED = '@@ one\n\nbeta\n\n@@ two\n\ngamma\n';
-
-const undoDepth = (page: Page): Promise<number> =>
-	page.evaluate(() => (window as any).__test.undoDepth() as number);
 
 test.describe("a block type's key over a selection", () => {
 	let editor: PluginsPage;
@@ -236,13 +233,13 @@ test.describe("a block type's key over a selection", () => {
 			const after = async (send: () => Promise<void>) => {
 				await editor.loadContent('%% one\n\nbeta\n');
 				await selectFrom('Note#0', [DOWN, DOWN, extendKey('lineEnd')]);
-				const depth = await undoDepth(page);
+				const depth = await new EditorBridge(page).getUndoDepth();
 				await send();
 				await expect.poll(() => editor.bridge.getSource()).not.toBe('%% one\n\nbeta\n');
 				return {
 					source: await editor.bridge.getSource(),
 					selection: await editor.bridge.getSelection(),
-					steps: (await undoDepth(page)) - depth
+					steps: (await new EditorBridge(page).getUndoDepth()) - depth
 				};
 			};
 			const byKey = await after(() => page.keyboard.press(key));

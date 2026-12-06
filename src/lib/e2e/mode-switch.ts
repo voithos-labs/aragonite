@@ -14,6 +14,9 @@ const MODE_TOGGLE_TESTIDS = {
 
 export type ToggledMode = keyof typeof MODE_TOGGLE_TESTIDS;
 
+/** The two modes most specs run every row in. */
+export const EDITING_MODES = ['source', 'live'] as const;
+
 export async function expectPresentationMode(root: Locator, mode: PresentationMode): Promise<void> {
 	if (mode === 'source') await expect(root).not.toHaveAttribute('data-presentation');
 	else await expect(root).toHaveAttribute('data-presentation', mode);
