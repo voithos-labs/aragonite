@@ -28,5 +28,5 @@ page error. Driven by real keyboard input only.
 ## Error cases
 
 - A command that throws is caught: pressing its chord reports exactly one `error` event of origin
-  `subscriber` naming the plugin, no uncaught `pageerror` fires, and the editor stays usable, so
+  `command` naming the command and the plugin, no uncaught `pageerror` fires, and the editor stays usable, so
   the next keystroke still commits

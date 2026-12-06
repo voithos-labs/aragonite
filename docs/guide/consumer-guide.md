@@ -606,10 +606,10 @@ editor.on('error', (err) => err);
 | --- | --- |
 | `render` | `path` of the block |
 | `commit` | `op` and `path`; `op: 'input'` for a keystroke the editor rolled back, whose typed character it took off the screen too |
-| `command` | `kind` and `command`, when a built-in step a key runs threw; a plugin's command reports as `subscriber` |
+| `command` | `command` and `kind` when a built-in step a key runs threw; `command`, `plugin` and the block's `kind`, if it ran on one, when a plugin's command or its `when` threw or rejected |
 | `clipboard` | `path` the paste was aimed at, when it was aimed at a range |
 | `link` | `url` the editor refused |
-| `subscriber` | nothing when one of your own handlers threw; `plugin` when a plugin's `setup`, paint, mark handler, command, menu or listener threw |
+| `subscriber` | nothing when one of your own handlers threw; `plugin` when a plugin's `setup`, paint, mark handler, menu or listener threw |
 
 A plugin error raised while the editor mounts fires before a Svelte parent's `onMount` runs (the editor mounts first), so a listener added there misses it. Pass `onError` to hear those.
 

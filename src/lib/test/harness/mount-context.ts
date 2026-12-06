@@ -38,7 +38,7 @@ import { createReadingFocus } from '#lib/components/editor-root/reading-focus.sv
 import { idleDraftRegistry } from './drafts';
 import { createShownSourceState } from '#lib/components/blocks/text/shown-source.svelte.js';
 import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
-import { createEditorEvents, emitCommandError } from '#lib/editor-events.js';
+import { createEditorEvents } from '#lib/editor-events.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
 import { rangePaint } from '#lib/selection/range-bytes.js';
@@ -316,7 +316,6 @@ export function editorMountContext(overrides: MountContextOverrides = {}): Map<s
 		// Answers yes, as a mounted editor does once something has been edited.
 		undoStack: { canUndo: true, canRedo: true },
 		keybindingOverrides: () => ({ global: new Map(), byKind: new Map(), chords: new Set() }),
-		onCommandError: (report) => emitCommandError(services.events, report),
 		reorder: services.reorder,
 		...overrides.commands
 	};

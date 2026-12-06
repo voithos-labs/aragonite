@@ -164,7 +164,6 @@ export interface BlockMover {
 export interface CommandDispatchContext extends CommandGates {
 	history: GlobalCommandContext['history'];
 	keybindingOverrides(): KeybindingOverrideMap | undefined;
-	onCommandError: CommandErrorSink;
 	/** Runs `block.moveUp` and `block.moveDown` for every block, against the target's path. */
 	reorder: BlockMover;
 }
@@ -192,20 +191,6 @@ export interface KindCommandTarget {
 	 *  with the removal; with nothing selected it returns `run`'s answer. Absent runs it at once. */
 	afterSelectionRemoved?(run: (removed: boolean) => boolean): boolean;
 }
-
-/**
- * A caught plugin command failure, naming the plugin that registered the command; a block command
- * also reports its `kind`. Dispatch hands it to the caller's callback, which routes it to the
- * editor's error event (`origin: 'command'`, `editor-events.ts`), injected so this schema module
- * imports nothing from the editor shell.
- */
-export interface CommandErrorReport {
-	kind?: AnyBlockKind;
-	command: AnyCommandId;
-	plugin?: string;
-	error: unknown;
-}
-export type CommandErrorSink = (report: CommandErrorReport) => void;
 
 /** Which level answers an id: `'dead'` is bound but unanswered (and warns), `'no-surface'` has no
  *  block or `runCommand` to reach. */

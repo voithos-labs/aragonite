@@ -11,6 +11,7 @@
  * (`tree-operations/paste/paste-rewrites.ts`).
  */
 import type { Contribution, Editor, InstalledPlugin, PluginError } from './plugin-unit';
+import type { AnyBlockKind } from '../core/nodes';
 import {
 	AT_CARET,
 	claimCommand,
@@ -38,6 +39,14 @@ import { nonObjectData } from './container-writer';
 import { firstDisplayLine } from '../core/lines';
 import type { ContributedAction } from './selection-action';
 import type { CodeHighlighter, CodeLanguage, CodeToken } from './code-highlighter';
+
+/** A plugin command's throw or rejection: the command, its plugin and the block it ran on. */
+export interface CommandErrorReport {
+	kind?: AnyBlockKind;
+	command: string;
+	plugin: string;
+	error: unknown;
+}
 
 export interface ContributedCommand {
 	readonly plugin: string;
@@ -149,7 +158,8 @@ export interface ContributedHighlighter {
 
 export function createEditorContributions(deps: {
 	editorFor(plugin: string): Editor | undefined;
-	report(error: PluginError): void;
+	/** Hears a plugin's failure; a command's throw or rejection also names the command. */
+	report(error: PluginError, command?: CommandErrorReport): void;
 	/** The nearest block holding the caret whose type is one of `kinds`, or over a selection across
 	 *  blocks each covered block's outermost such block, with the step their runs share. */
 	blocksAround(kinds: ReadonlySet<string>): PlacingBlocks;
@@ -173,11 +183,24 @@ export function createEditorContributions(deps: {
 	let pasteRewrites: readonly ContributedPasteRewrite[] = [];
 	let highlighters: readonly ContributedHighlighter[] = [];
 
-	function guarded<T>(entry: ContributedCommand, fallback: T, call: () => T): T {
+	function failed(entry: ContributedCommand, arg: unknown, error: unknown): void {
+		const { plugin, id: command } = entry;
+		deps.report(
+			{ plugin, doing: `run ${command}`, cause: error },
+			{
+				kind: kindOfBlock(arg),
+				command,
+				plugin,
+				error
+			}
+		);
+	}
+
+	function guarded<T>(entry: ContributedCommand, arg: unknown, fallback: T, call: () => T): T {
 		try {
 			return call();
 		} catch (cause) {
-			deps.report({ plugin: entry.plugin, doing: `run ${entry.id}`, cause });
+			failed(entry, arg, cause);
 			return fallback;
 		}
 	}
@@ -280,7 +303,7 @@ export function createEditorContributions(deps: {
 		const { when } = entry.spec;
 		return (
 			!!editor &&
-			(!when || guarded(entry, false, () => deps.asking.asking(() => when(editor, arg))))
+			(!when || guarded(entry, arg, false, () => deps.asking.asking(() => when(editor, arg))))
 		);
 	}
 
@@ -326,13 +349,9 @@ export function createEditorContributions(deps: {
 		const kind = kindOfBlock(arg);
 		const controls =
 			kind !== undefined && entry.placedBy.has(kind) ? deps.controlsOf(arg as Block) : undefined;
-		return guarded(entry, true, () => {
+		return guarded(entry, arg, true, () => {
 			const answer = entry.spec.run(editor, arg, controls, how);
-			if (isThenable(answer)) {
-				answer.then(undefined, (cause: unknown) =>
-					deps.report({ plugin: entry.plugin, doing: `run ${entry.id}`, cause })
-				);
-			}
+			if (isThenable(answer)) answer.then(undefined, (cause: unknown) => failed(entry, arg, cause));
 			return answer !== false;
 		});
 	}
@@ -624,7 +643,7 @@ function installError(plugin: string, problem: string): PluginError {
 	return { plugin, doing: 'install', cause: new Error(`plugin '${plugin}' ${problem}`) };
 }
 
-const kindOfBlock = (value: unknown): string | undefined =>
+const kindOfBlock = (value: unknown): AnyBlockKind | undefined =>
 	typeof value === 'object' && value !== null ? nodeOfBlock(value as Block)?.kind : undefined;
 
 export function isThenable(value: unknown): value is PromiseLike<unknown> {

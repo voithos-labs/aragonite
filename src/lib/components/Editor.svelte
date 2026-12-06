@@ -72,9 +72,10 @@
 	import { createSharingState } from '../tree-operations/sharing';
 	import {
 		createEditorEvents,
+		commandError,
 		emitBlockedLinkError,
-		emitCommandError,
-		emitCommitError
+		emitCommitError,
+		type EditorError
 	} from '../editor-events';
 	import { createEditorActions, type EditorActionsDeps } from '../editor-actions';
 	import { createReorderAction } from '../editor-actions/reorder-action';
@@ -149,14 +150,17 @@
 		dispatchKeyCommand,
 		isCommandActiveById,
 		runCommandById,
-		type CommandDispatchContext,
-		type CommandErrorSink
+		type CommandDispatchContext
 	} from '../schema/block-commands';
 	import type { AnyCommandId } from '../schema/command-id';
 	import { resolveNudgeUnit } from '../tree-operations/reorder-unit';
 	import type { PluginsProp } from '../schema/plugin-unit';
 	import { createEditorActivation } from '../schema/plugin-activation';
-	import { createEditorContributions, type PlacingBlocks } from '../schema/editor-contributions';
+	import {
+		createEditorContributions,
+		type CommandErrorReport,
+		type PlacingBlocks
+	} from '../schema/editor-contributions';
 	import { drawnControlsOf } from '../schema/drawing';
 	import type { Command } from '../schema/plugin-command';
 	import type { CaretMenu } from '../schema/caret-menu';
@@ -250,23 +254,22 @@
 	});
 
 	// Mount-time errors reach `onError` at once, and the `error` event once the editor has mounted.
-	const heldErrors: PluginError[] = [];
+	const heldErrors: [PluginError, EditorError][] = [];
 	let errorsOpen = false;
 	// What a `use` in flight has to report, said once its list is settled, so no handler finds it
 	// half changed.
 	let afterUse: UseFailure[] | null = null;
-	function reportPluginError(error: PluginError): void {
+	function reportPluginError(error: PluginError, command?: CommandErrorReport): void {
 		if (afterUse) return void afterUse.push(error);
 		onError?.(error);
-		if (errorsOpen) emitPluginError(error);
-		else heldErrors.push(error);
+		const said: EditorError = command
+			? commandError(command)
+			: { origin: 'subscriber', error: error.cause, context: { plugin: error.plugin } };
+		if (errorsOpen) emitPluginError(error, said);
+		else heldErrors.push([error, said]);
 	}
-	function emitPluginError(error: PluginError): void {
-		const heard = events.emit('error', {
-			origin: 'subscriber',
-			error: error.cause,
-			context: { plugin: error.plugin }
-		});
+	function emitPluginError(error: PluginError, said: EditorError): void {
+		const heard = events.emit('error', said);
 		// A dev build says so once when nothing hears it; production stays silent.
 		if (devChecksOn && !heard && !onError) {
 			devWarn('plugin-error', `${reportWords(error)}; nothing heard it: pass onError`, error.cause);
@@ -985,15 +988,13 @@
 		report: reportPluginError
 	});
 
-	const commandErrorSink: CommandErrorSink = (report) => emitCommandError(events, report);
-
 	// onMount, not $effect: plugin callbacks read reactive state, and an effect would tear
 	// every subscription down on the first structural edit.
 	onMount(() => {
 		const root = editorEl;
 		if (root) assertInvariant('host-colors-resolve', () => checkHostColorsResolve(root));
 		errorsOpen = true;
-		for (const error of heldErrors.splice(0)) emitPluginError(error);
+		for (const [error, said] of heldErrors.splice(0)) emitPluginError(error, said);
 		pluginContexts.attachAll();
 		return () => pluginContexts.dispose();
 	});
@@ -1104,7 +1105,6 @@
 		markActivation,
 		undoStack: undoManager,
 		keybindingOverrides: () => overridesMap,
-		onCommandError: commandErrorSink,
 		reorder
 	};
 
