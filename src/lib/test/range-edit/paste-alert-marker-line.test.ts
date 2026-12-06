@@ -24,10 +24,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** The source after `act` at `‸`, then after `Z` is typed; no dev check may fire. */
 async function after(

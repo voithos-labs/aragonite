@@ -28,10 +28,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** `clip` pasted at `‸`, then `enters` presses of Enter, then a typed letter. */
 async function pasted(marked: string, mode: PresentationMode, clip: string, enters = 0) {

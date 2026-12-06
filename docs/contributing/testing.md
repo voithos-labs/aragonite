@@ -80,7 +80,7 @@ Four ways, narrowest first. Use the first that fits. The helpers are in `src/lib
 3. **The fixture provokes a fire the test isn't about.** Allow the tag for the file, as in `afterEach(() => allowDevWarns(['block-host']))`, with the reason on the line above.
 4. **The run-wide list**, `src/lib/test/support/warn-allowlist.json`. It's empty. A first entry needs a maintainer to agree, and a guard fire never qualifies. It's that strict because an entry hides every fire of that tag at that site, the real ones included.
 
-A fire deferred by a tick still belongs to its test: claim it there (`await tick()`, then take it), not with a file-level allowance. Two more things are red: a file-level allowance whose tag never fires, and a fire that arrives after the file's last test has its verdict.
+A fire deferred by a tick still belongs to its test: claim it there (`await tick()`, then take it), not with a file-level allowance. Three more things are red: a bare `takeDevWarns()` or `drainDevWarns()` in an `afterEach` (it empties the gate for the whole file), a file-level allowance whose tag never fires, and a fire that arrives after the file's last test has its verdict.
 
 In e2e, declare a fire you intend with `test.use`, as in `test.use({ expectInvariants: ['host-colors-resolve'] })`. There's one option per kind (`expectInvariants`, `expectWarns`, `expectSvelteWarns`, `expectPageErrors`), all in `src/lib/e2e/fixtures.ts`. A declared fire that never comes is red too.
 

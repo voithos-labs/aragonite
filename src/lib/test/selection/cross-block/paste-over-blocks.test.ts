@@ -11,7 +11,6 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { mountCase, placeRange, runHistory, type Editor } from '../../range-laws/gestures';
 
 /** Set to make the core's answer for a paste throw, as a defect in it would. */
@@ -37,7 +36,6 @@ beforeEach(() => {
 afterEach(async () => {
 	fault.paste = false;
 	await destroyMountedEditors();
-	takeDevWarns();
 });
 
 /** The editor holding a range from `alpha`'s third letter to `gamma`'s fourth, and the ops each

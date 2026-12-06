@@ -28,10 +28,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 type Route = 'key' | 'caret' | 'below';
 const ROUTES: readonly Route[] = ['key', 'caret', 'below'];

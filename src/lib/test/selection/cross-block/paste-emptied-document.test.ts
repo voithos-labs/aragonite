@@ -12,7 +12,6 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { mountCase, pasteGesture, placeRange, runHistory } from '../../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
@@ -20,10 +19,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 it.each([
 	['one\n\nthree', 'x', 'x'],

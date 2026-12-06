@@ -37,10 +37,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** A paste by the key, the menu's plain row, Ctrl+Shift+V or `insertMarkdown`, or a typed key. */
 type Gesture = 'paste' | 'plain' | 'shift' | 'markdown' | 'type';

@@ -29,10 +29,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 const PAYLOADS: [name: string, md: string][] = [
 	['a rule', '---\n'],

@@ -27,10 +27,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** A key paste of `clip` over `⟦…⟧`: the bytes, then the bytes once `Z` is typed, no dev check. */
 async function landed(marked: string, mode: PresentationMode, clip: string) {

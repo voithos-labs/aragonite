@@ -17,7 +17,6 @@ import {
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
 import { insertBy, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import {
 	clipboardGesture,
@@ -36,10 +35,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** A rule held whole in an item, above a line its removal leaves as prose: the core names the cut's
  *  caret inside that line's indent, and the editor holds the caret on its text. */

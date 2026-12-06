@@ -25,10 +25,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 // [contract, source with `‸` for the caret or `⟦…⟧` for a range, clipboard, the bytes after]
 const ROWS: [string, string, string, string][] = [

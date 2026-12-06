@@ -21,10 +21,7 @@ import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixt
 import { admonitions } from '#packages/admonitions/src/index.js';
 
 beforeAll(installLayoutStubs);
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 describe('a replace that dissolves a container', () => {
 	beforeEach(() => useFixturePlugins([admonitions]));

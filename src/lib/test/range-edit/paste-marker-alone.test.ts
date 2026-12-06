@@ -24,10 +24,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** `text` pasted, or typed, at `‸` or over `⟦ ⟧`: the bytes it leaves; no dev check may fire. */
 async function put(marked: string, mode: PresentationMode, text: string, typed: boolean) {

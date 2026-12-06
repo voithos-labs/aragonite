@@ -31,10 +31,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 // The bundled plugins with syntax and no paste rewrite: admonitions' alert rewrite is left out.
 const NO_REWRITES = [details, footnotes, latex, toc, emoji];

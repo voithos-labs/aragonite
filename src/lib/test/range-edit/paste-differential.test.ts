@@ -18,7 +18,6 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { syntaxGrammar } from '../support/syntax-grammar';
 import { arbClipboardText, arbLawDocument } from '../range-laws/shapes';
 import { arbEnd, arbRangeSeed, resolveCaret, resolveRange } from '../range-laws/ranges';
@@ -34,10 +33,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 const crlf = (text: string) => text.replace(/\r?\n/g, '\r\n');
 

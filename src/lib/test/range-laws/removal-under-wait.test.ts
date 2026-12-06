@@ -16,7 +16,6 @@ import {
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	blocksIn,
 	clipboardGesture,
@@ -31,10 +30,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 const MODES: PresentationMode[] = ['source', 'live'];
 

@@ -25,10 +25,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** The `edit` events a paste of `clip` at `‸` or over `⟦ ⟧` fires, by op and detail. */
 async function edits(marked: string, mode: PresentationMode, clip: string) {

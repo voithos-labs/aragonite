@@ -193,6 +193,12 @@ function loadTimeRegistration(code: string): boolean {
 }
 const hookCall = (hook: string, body: string) => `${hook}(() => ${body});`;
 
+// A drain called as a statement throws away what it took; one passed as the hook itself does too.
+const BARE_DRAIN = /(?:^|[{;]|=>)\s*(?:takeDevWarns|drainDevWarns)\(\)\s*(?:;|\}|$)/;
+const inUnitTest = (code: string) => at('src/lib/test/x.test.ts', code);
+const drainsUnread = (hookArgs: string): boolean =>
+	/^\s*(?:takeDevWarns|drainDevWarns)\s*$/.test(hookArgs) || BARE_DRAIN.test(hookArgs);
+
 const TREE_WALKERS = ['collectEditorSources', 'collectFiles'];
 // A member or spread call (`scan.collectFiles(`, `...collectFiles(`) walks as much as a bare one.
 const TREE_WALK = new RegExp(`(?<![\\w$])(?:${TREE_WALKERS.join('|')})\\s*\\(`);
@@ -267,6 +273,28 @@ const RULES: FileRule[] = [
 			'const mine = takeDevWarnsOf(TAG);',
 			'expect(takeDevWarns()).toEqual([]);\nconst tags = takeDevWarns().map((w) => w.tag);',
 			'expect(takeDevWarns().every((w) => w.tag === TAG)).toBe(true);'
+		]
+	},
+	{
+		id: 'G4.357 a file-wide claim names its tags: no bare drain in an afterEach',
+		population: under(SOURCE_DIR.unitTests),
+		matches: (file) => callsTo(file.code, 'afterEach').some(drainsUnread),
+		allowed: {
+			'src/lib/test/range-laws/report/law-report.test.ts':
+				'the law report tallies outcomes for a reader and runs outside the gate'
+		},
+		reason:
+			'an afterEach runs before the warn gate’s verdict, so a drain there empties the gate for every test in the file: claim the fixture’s tags with allowDevWarns([tags]), or drop the drain',
+		reaches: [SOURCE.unitSettle],
+		hits: [
+			inUnitTest(hookCall('afterEach', `{\n\t${'take'}DevWarns();\n\tdestroy();\n}`)),
+			inUnitTest(hookCall('afterEach', `${'drain'}DevWarns()`)),
+			inUnitTest(`afterEach(${'drain'}DevWarns);`)
+		],
+		misses: [
+			inUnitTest(hookCall('afterEach', `${'allow'}DevWarns(['block-host'])`)),
+			inUnitTest(hookCall('afterEach', `{\n\texpect(${'take'}DevWarns()).toEqual([]);\n}`)),
+			inUnitTest(`it('x', () => {\n\t${'drain'}DevWarns();\n});`)
 		]
 	},
 	{

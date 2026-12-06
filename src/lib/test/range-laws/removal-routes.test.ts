@@ -42,7 +42,6 @@ import {
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { deleteRange } from '#lib/test/harness/range-delete.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	CLIPBOARD_ROUTES,
 	blocksIn,
@@ -62,10 +61,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 interface Shape {
 	source: string;

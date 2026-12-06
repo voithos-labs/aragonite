@@ -38,10 +38,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 describe('the range-edit laws hold, save the known violations', () => {
 	for (const spec of LAW_SPECS) {

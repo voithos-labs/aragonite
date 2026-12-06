@@ -27,10 +27,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** `clip` pasted by `route` at `‸` or over `⟦ ⟧`: the bytes, then the bytes once `Z` is typed. */
 async function pasted(marked: string, mode: PresentationMode, clip: string, route: PasteRoute) {

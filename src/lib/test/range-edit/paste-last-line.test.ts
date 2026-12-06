@@ -25,10 +25,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** What a paste of `clip` leaves at `‸` (a range at `⟦…⟧`), then `enters` presses of Enter, then a
  *  typed letter; no dev check may fire on the way. */

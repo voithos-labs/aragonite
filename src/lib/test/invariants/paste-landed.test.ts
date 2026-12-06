@@ -100,7 +100,6 @@ describe('in a running editor', () => {
 		arm.forced = false;
 		arm.blankKept = false;
 		await destroyMountedEditors();
-		takeDevWarns();
 	});
 
 	/** `xy` pasted at `offset` of the block at `path`: the guard fires with the leaf write forced only. */

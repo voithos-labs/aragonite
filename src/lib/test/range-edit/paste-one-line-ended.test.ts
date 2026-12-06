@@ -27,10 +27,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** The bytes a paste leaves, then the bytes after a typed `Z`, which pins the caret. */
 type Left = [pasted: string, typed: string];

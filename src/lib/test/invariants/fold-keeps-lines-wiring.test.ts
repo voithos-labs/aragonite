@@ -21,10 +21,7 @@ vi.mock('#lib/invariants/fold-keeps-lines.js', async (importOriginal) => {
 });
 
 beforeAll(installLayoutStubs);
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 it('reads the list before and after the fold a dissolved container makes', async () => {
 	const editor = mountEditor({ source: 'x\n:::tip\nner\n:::\n\n# h\n', plugins: SYNTAX_PLUGINS });

@@ -18,7 +18,6 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { GESTURES, lettered } from './atom-start';
 
 beforeAll(installLayoutStubs);
@@ -26,10 +25,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 const indented = (block: string) => block.replace(/\n/g, '\n  ');
 const STARTS: Record<string, string> = {

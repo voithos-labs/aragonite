@@ -26,10 +26,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** What a paste of `clip` at `‸` leaves, then that with `Z` typed; no dev check may fire. */
 async function pasted(marked: string, mode: PresentationMode, clip: string) {
