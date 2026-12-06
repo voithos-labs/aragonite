@@ -2,6 +2,8 @@
 // in every container kind, and rebuilds that container's bytes once rather than once per leaf.
 // Miss-analysis: the replace suites asserted bytes in quotes and lists only, and never counted the
 // container rebuilds, so a rebuild per replaced leaf (537 in one big quote) ran unseen.
+// Miss-analysis, the empty rows: no row emptied a title over a nested list, where a chain walked
+// after another chain's rebuild re-read its ancestor found it gone and threw, or wrote nowhere.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
@@ -72,19 +74,29 @@ const ROWS: { name: string; source: string; xyzw: string; multi: string; empty?:
 		name: 'an alert inside a list item',
 		source: '- > [!TIP] foo\n  > foo body\n  > - foo deep\n',
 		xyzw: '- > [!TIP] xyzw\n  > xyzw body\n  > - xyzw deep\n',
-		multi: '- > [!TIP] p\n  >\n  > q\n  > p\n  >\n  > q body\n  > - p\n  >\n  >   q deep\n'
+		multi: '- > [!TIP] p\n  >\n  > q\n  > p\n  >\n  > q body\n  > - p\n  >\n  >   q deep\n',
+		empty: '- > [!TIP] \n  >  body\n  > -  deep\n'
+	},
+	{
+		name: 'an alert, its title row and a nested list among the matches',
+		source: '> [!NOTE] foo\n> - a\n>   - foo b\n>     > foo c\n',
+		xyzw: '> [!NOTE] xyzw\n> - a\n>   - xyzw b\n>     > xyzw c\n',
+		multi: '> [!NOTE] p\n>\n> q\n> - a\n>   - p\n>\n>     q b\n>     > p\n>     >\n>     > q c\n',
+		empty: '> [!NOTE] \n> - a\n>   -  b\n>     >  c\n'
 	},
 	{
 		name: 'an admonition box',
 		source: ':::note foo title\nfoo body\n\n- foo item\n  - foo nested\n:::\n',
 		xyzw: ':::note xyzw title\nxyzw body\n\n- xyzw item\n  - xyzw nested\n:::\n',
-		multi: ':::note p q title\np\n\nq body\n\n- p\n\n  q item\n  - p\n\n    q nested\n:::\n'
+		multi: ':::note p q title\np\n\nq body\n\n- p\n\n  q item\n  - p\n\n    q nested\n:::\n',
+		empty: ':::note  title\n body\n\n-  item\n  -  nested\n:::\n'
 	},
 	{
 		name: 'a box inside a list item',
 		source: '- :::note foo\n  - foo a\n    - foo b\n  :::\n',
 		xyzw: '- :::note xyzw\n  - xyzw a\n    - xyzw b\n  :::\n',
-		multi: '- :::note p q\n  - p\n\n    q a\n    - p\n\n      q b\n  :::\n'
+		multi: '- :::note p q\n  - p\n\n    q a\n    - p\n\n      q b\n  :::\n',
+		empty: '- :::note \n  -  a\n    -  b\n  :::\n'
 	},
 	{
 		name: 'a directive',
@@ -113,7 +125,8 @@ const ROWS: { name: string; source: string; xyzw: string; multi: string; empty?:
 			'<details>\n<summary>foo title</summary>\n\nfoo body\n\n- foo item\n  - foo nested\n\n</details>\n',
 		xyzw: '<details>\n<summary>xyzw title</summary>\n\nxyzw body\n\n- xyzw item\n  - xyzw nested\n\n</details>\n',
 		multi:
-			'<details>\n<summary>p q title</summary>\n\np\n\nq body\n\n- p\n\n  q item\n  - p\n\n    q nested\n\n</details>\n'
+			'<details>\n<summary>p q title</summary>\n\np\n\nq body\n\n- p\n\n  q item\n  - p\n\n    q nested\n\n</details>\n',
+		empty: '<details>\n<summary> title</summary>\n\n body\n\n-  item\n  -  nested\n\n</details>\n'
 	},
 	{
 		name: 'a footnote definition',
@@ -195,7 +208,7 @@ describe('Replace All over a container writes every leaf and undoes as one entry
 		const h = replaceAllOver(source);
 		const matches = scanCompiled(h.deps.doc, 'foo');
 
-		await h.sr.replaceAll(matches, template);
+		expect(await h.sr.replaceAll(matches, template)).toBe(matches.length);
 
 		expect(serialize(h.deps.doc)).toBe(expected);
 		const stack = h.deps.undoManager.getStacks().undo;
