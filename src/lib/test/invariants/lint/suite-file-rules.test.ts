@@ -198,6 +198,8 @@ const BARE_DRAIN = /(?:^|[{;}]|=>)\s*(?:takeDevWarns|drainDevWarns)\(\)\s*(?:;|\
 const inUnitTest = (code: string) => at('src/lib/test/x.test.ts', code);
 const drainsUnread = (hookArgs: string): boolean =>
 	/^\s*(?:takeDevWarns|drainDevWarns)\s*$/.test(hookArgs) || BARE_DRAIN.test(hookArgs);
+// A drain imported under another name would pass every check above unread.
+const ALIASED_DRAIN = /\b(?:takeDevWarns|drainDevWarns)\s+as\s/;
 const finallyBlocks = (code: string): string[] =>
 	[...code.matchAll(/\bfinally\s*\{/g)].map(
 		(m) => balancedBlock(code, m.index + m[0].length) ?? ''
@@ -285,6 +287,7 @@ const RULES: FileRule[] = [
 		id: 'G4.357 a file-wide claim names its tags: no bare drain in an afterEach or a finally',
 		population: under(SOURCE_DIR.unitTests),
 		matches: (file) =>
+			ALIASED_DRAIN.test(file.code) ||
 			[...callsTo(file.code, 'afterEach'), ...finallyBlocks(file.code)].some(drainsUnread),
 		allowed: {
 			'src/lib/test/range-laws/report/law-report.test.ts':
@@ -297,6 +300,7 @@ const RULES: FileRule[] = [
 			inUnitTest(hookCall('afterEach', `{\n\t${'take'}DevWarns();\n\tdestroy();\n}`)),
 			inUnitTest(hookCall('afterEach', `${'drain'}DevWarns()`)),
 			inUnitTest(`afterEach(${'drain'}DevWarns);`),
+			inUnitTest(`import { ${'take'}DevWarns as clear } from './warn-gate';`),
 			inUnitTest(`try {\n\trun();\n} finally {\n\tdestroy();\n\t${'take'}DevWarns();\n}`),
 			inUnitTest(
 				`try {\n\trun();\n} finally {\n\tif (x) {\n\t\tdestroy();\n\t}\n\t${'take'}DevWarns();\n}`
