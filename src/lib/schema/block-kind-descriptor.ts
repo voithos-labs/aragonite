@@ -474,7 +474,7 @@ export type StandaloneBuiltinKind = Exclude<BlockKind, 'listItem'>;
 /**
  * The augment shape: top-level fields replace; a partial `container` group merges into the
  * existing group, and is refused outright for a kind registered as a leaf. Fields another field
- * depends on are fixed at registration, and don't type.
+ * depends on are fixed at registration, and naming one fails to compile.
  */
 export type BlockKindAugmentation = Partial<RegistrationBase> & {
 	[Key in FixedTopKey]?: never;

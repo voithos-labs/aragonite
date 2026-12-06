@@ -26,6 +26,7 @@ While the caret is on a `:::tip Title` row, live mode shows its `:::tip` dimmed,
 - PageUp twice from the body, then `x`: the title's start, `:::tip xTitle`.
 - PageUp held from far down a long page: the title's start.
   - Both skip on macOS, where the page keys scroll and leave the caret where it is. Miss-analysis: the rows pressed the Windows page step, and the editor leaves the page keys to a Mac browser, as `page-keys.spec.ts` already skips
+- ArrowUp over a range begun below the callout, collapsing a line up onto the row, then `x`: the title's start, `:::tip xTitle`.
 
 ## Left as they were
 

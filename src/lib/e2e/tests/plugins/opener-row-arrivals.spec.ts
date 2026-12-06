@@ -190,6 +190,18 @@ const ARRIVALS: Row[] = [
 		steps: [{ at: [[40], 3] }, { key: 'PageUp', times: 14 }],
 		pageKeys: true,
 		caret: '[0,0]:7'
+	},
+	{
+		name: 'ArrowUp over a range from below, collapsing onto the row',
+		source: ':::tip Title\nbody\n:::\n\nbelow\n',
+		steps: [
+			{ at: [[1], 1] },
+			{ key: 'Shift+ArrowUp', times: 2 },
+			{ key: 'ArrowUp' },
+			{ type: 'x' }
+		],
+		caret: '[0,0]:8',
+		bytes: ':::tip xTitle\nbody\n:::\n\nbelow\n'
 	}
 ];
 

@@ -20,7 +20,6 @@ import { run, withDeps } from './smoke-steps.mjs';
 const PACKS = path.resolve('tmp/plugin-packs');
 // The folder the stranger names, so the package's name; `plugins.yml` finds its tarball by it.
 const NAME = 'my-plugin';
-// `--with-deps` installs OS libraries and only works on Linux (CI).
 const PORT = process.env.E2E_PORT ?? '5180';
 const STRICT_HOST = {
 	compilerOptions: {
