@@ -233,7 +233,6 @@ const EDITOR_GETTERS = [
 	'placeholder',
 	'getDocument',
 	'getContentVersion',
-	'navigateTo',
 	'computeInlineContent'
 ];
 
@@ -1324,12 +1323,10 @@ const RULES: FileRule[] = [
 			"const isReading = (getPresentationMode?.() ?? 'source') === 'reading';",
 			'const on = $derived(getDragHandles?.() ?? false);',
 			'const doc = getDocument?.();',
-			'if (path) void navigateTo?.(path);',
 			"const mode = reading.mode() || 'source';"
 		],
 		misses: [
 			"const isReading = getPresentationMode() === 'reading';",
-			'navigateTo: (path) => rects?.navigateTo(path) ?? Promise.resolve(false),',
 			"if (mode === 'reading') return;"
 		]
 	},

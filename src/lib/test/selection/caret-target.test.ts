@@ -10,8 +10,8 @@ import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 const CLOSED = '<details>\n<summary>Sum</summary>\n\nHidden\n\n</details>\n';
 
-function target(doc: Document, path: number[], offset: number, openCollapsed = false) {
-	return caretTargetFor(doc, { path: docPathFrom(path), offset }, { openCollapsed });
+function target(doc: Document, path: number[], offset: number) {
+	return caretTargetFor(doc, { path: docPathFrom(path), offset });
 }
 
 beforeEach(registerChromePluginsForTests);
@@ -66,11 +66,6 @@ describe('caretTargetFor', () => {
 		const doc = parse('Above\n\n' + CLOSED);
 		expect(target(doc, [1, 1], 3)).toEqual({ leafPath: [1, 0], offset: CURSOR_END });
 		expect(target(doc, [1], CURSOR_END)).toEqual({ leafPath: [1, 0], offset: CURSOR_END });
-	});
-
-	it('a navigation that opens the container goes into the body as asked', () => {
-		const doc = parse('Above\n\n' + CLOSED);
-		expect(target(doc, [1, 1], 3, true)).toEqual({ leafPath: [1, 1], offset: 3 });
 	});
 
 	it('the outermost closed container wins when two are nested', () => {

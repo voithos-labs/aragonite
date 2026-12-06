@@ -178,7 +178,7 @@ describe('a fold with no title row', () => {
 describe('a reveal into a folded body', () => {
 	it('opens the fold as one undo step', async () => {
 		const { m, ctx } = await mounted(AROUND(FOLD_SAMPLE));
-		await m.instance.__test.getEditorRects().navigateTo([1, 1], 2);
+		await m.instance.__test.getEditorRects().reveal([1, 1]);
 		await m.settle();
 		expect(m.source()).toBe(AROUND(OPEN));
 		expect(ctx().closed).toBe(false);
@@ -274,7 +274,7 @@ describe('a colon type that folds by its name', () => {
 
 	it('opens on a reveal into its folded body', async () => {
 		const { m, ctx } = await mountedSpoiler(AROUND(SPOILER));
-		await m.instance.__test.getEditorRects().navigateTo([1, 1], 2);
+		await m.instance.__test.getEditorRects().reveal([1, 1]);
 		await m.settle();
 		expect(m.source()).toBe(AROUND(SHOWN));
 		expect(ctx().closed).toBe(false);

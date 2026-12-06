@@ -6,7 +6,6 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createEditorRects } from '../editor-rects';
-import { CURSOR_START } from '../block-component';
 import type { PlaceOptions } from '../windowing/scroll-owner';
 import { headless } from '#lib/testing.js';
 import { caretRectAt } from '../browser/visual-lines';
@@ -25,7 +24,6 @@ function makeRects(over: Partial<Parameters<typeof createEditorRects>[0]> = {}) 
 			}
 		};
 	});
-	const landCaretAt = vi.fn(async (_path: number[], _offset: number) => true);
 	const rects = createEditorRects({
 		getBlockBoxByPath: () => null,
 		getBlockElByPath: () => null,
@@ -39,12 +37,11 @@ function makeRects(over: Partial<Parameters<typeof createEditorRects>[0]> = {}) 
 		ownsRange: () => false,
 		holdsWidget: () => false,
 		isHostChrome: () => false,
-		landCaretAt,
 		caretRectAt,
 		readSelection: readNativeSelection,
 		...over
 	});
-	return { rects, order, place, landCaretAt };
+	return { rects, order, place };
 }
 
 describe('EditorRects.scrollTo', () => {
@@ -66,30 +63,6 @@ describe('EditorRects.scrollTo', () => {
 		const { rects, place } = makeRects();
 		await rects.scrollTo([4], { block: 'center', hold: false });
 		expect(place).toHaveBeenCalledWith([4], { block: 'center', hold: false, show: 'block' });
-	});
-});
-
-describe('EditorRects.navigateTo', () => {
-	// With no offset the landing gets the start code, which a `:::` row resolves to its title's start.
-	it('lands the caret at the target, at its arrival start', async () => {
-		const { rects, landCaretAt } = makeRects();
-		expect(await rects.navigateTo([4, 1])).toBe(true);
-		expect(landCaretAt).toHaveBeenCalledWith([4, 1], CURSOR_START);
-	});
-
-	it('carries an offset to the landing, for a caller aiming past the block start', async () => {
-		const { rects, landCaretAt } = makeRects();
-		expect(await rects.navigateTo([4, 1], 13)).toBe(true);
-		expect(landCaretAt).toHaveBeenCalledWith([4, 1], 13);
-	});
-
-	it('copies the path so a caller mutating its array cannot re-aim the landing', async () => {
-		const { rects, landCaretAt } = makeRects();
-		const path = [4, 1];
-		const done = rects.navigateTo(path);
-		path[1] = 7;
-		await done;
-		expect(landCaretAt).toHaveBeenCalledWith([4, 1], CURSOR_START);
 	});
 });
 

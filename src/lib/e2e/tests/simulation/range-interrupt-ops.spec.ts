@@ -88,7 +88,7 @@ const PROBES: Record<RangeInterruptGesture, Probe> = {
 		doc: BLOCK_MATH_DOC,
 		ready: '.math-block-render'
 	},
-	// A table-of-contents entry places its caret through `rects.navigateTo`, not a pointer path, so
+	// A table-of-contents entry places its caret through `editor.select`, not a pointer path, so
 	// the caret-placement scan (G2.12) cannot see it.
 	'toc-entry-click': {
 		route: 'plugins',

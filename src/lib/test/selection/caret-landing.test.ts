@@ -62,7 +62,7 @@ function mountingList(
 
 function recordingScroll(visible: boolean) {
 	const calls: string[] = [];
-	const scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'showSideways' | 'place' | 'port'> = {
+	const scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'showSideways' | 'port'> = {
 		port: () => null,
 		shows: () => visible,
 		// Each records a write only when the landing's read asks for one.
@@ -71,15 +71,6 @@ function recordingScroll(visible: boolean) {
 		},
 		showRect: (read) => {
 			if (read()) calls.push('showRect');
-		},
-		place: (_path, { hold }) => {
-			calls.push(hold ? 'place, held' : 'place');
-			return {
-				scroll: async () => {
-					calls.push('scroll');
-					return true;
-				}
-			};
 		}
 	};
 	return { scroll, calls };
@@ -208,13 +199,6 @@ describe('bringing a landing into view', () => {
 		await landing.land(at([0], 0), { reveal: 'mount' });
 		expect(calls).toEqual([]);
 		expect(placements).toHaveLength(1);
-	});
-
-	it('a navigation holds its block, even one already in view', async () => {
-		const { scroll, calls } = recordingScroll(true);
-		const { landing } = landingOver('a\n', { scroll });
-		await landing.navigate(at([0], 0));
-		expect(calls).toEqual(['place, held', 'scroll']);
 	});
 
 	// Miss-analysis: the landing's focus call scrolled natively, and no test watched the scroll
@@ -385,18 +369,18 @@ describe('a landing in reading mode', () => {
 	// which Firefox starts Tab from, had nothing to fail.
 	it('focuses the widget ending at the landing point, else the block, and leaves no caret', async () => {
 		const { landing, el, sup } = readingBlock();
-		expect(await landing.navigate(at([0], 8))).toEqual([0]);
+		expect(await landing.land(at([0], 8))).toBe('placed');
 		expect(document.activeElement).toBe(sup);
 		expect(getSelection()!.rangeCount).toBe(0);
 
-		await landing.navigate(at([0], 4));
+		await landing.land(at([0], 4));
 		expect(document.activeElement).toBe(el);
 		expect(getSelection()!.rangeCount).toBe(0);
 	});
 
 	it('a caret still there after the landing fails the reading-landing check', async () => {
 		const { landing } = readingBlock(() => {});
-		await landing.navigate(at([0], 0));
+		await landing.land(at([0], 0));
 		expect(takeDevWarns().map((w) => w.tag)).toEqual(['invariant:reading-landing-leaves-no-caret']);
 	});
 
@@ -409,7 +393,7 @@ describe('a landing in reading mode', () => {
 			document.body.append(other);
 			getSelection()!.collapse(other.firstChild!, 2);
 		});
-		await landing.navigate(at([0], 0));
+		await landing.land(at([0], 0));
 		expect(takeDevWarns()).toEqual([]);
 	});
 });
@@ -419,7 +403,7 @@ export function compileTimePins(landing: CaretLanding): void {
 	// Miss-analysis: any landing could ask to be held, and the menus and the link card did, which
 	// is how a slash pick came to drag its line to the top of the page.
 	const held: LandOptions = {
-		// @ts-expect-error a held landing is `navigate`'s alone; widening `RevealPolicy` fails check.
+		// @ts-expect-error a landing is never held; widening `RevealPolicy` fails check.
 		reveal: 'into-view-held'
 	};
 	void landing.land(at([0], 0), held);

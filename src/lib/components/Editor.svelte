@@ -913,7 +913,6 @@
 		ownsRange: () => selectionState.ownsRange,
 		holdsWidget: () => selectionState.widget !== null,
 		isHostChrome,
-		landCaretAt: navigateCaret,
 		caretRectAt,
 		caretRectAtRaw,
 		readSelection: readNativeSelection
@@ -1673,12 +1672,6 @@
 		const active = effectiveMode === 'reading' ? document.activeElement : null;
 		const path = active && findSurfacePathForElement(active);
 		return !!path && scrollOwner.isInView(path);
-	}
-
-	// Asks of the leaf the landing placed in: reading mode leaves no selection to read it off.
-	async function navigateCaret(path: number[], offset: number): Promise<boolean> {
-		const leaf = await caretLanding.navigate({ path: docPathFrom(path), offset });
-		return !!leaf && scrollOwner.isInView(leaf);
 	}
 
 	/** True only if the selection was placed and its focus block is in view; a programmatic

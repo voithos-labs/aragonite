@@ -10,8 +10,7 @@ import { attachIme } from '../../simulation/ime';
 /**
  * Where a caret arriving on a `:::` container's opener row rests in live mode: at the title's
  * start (the row's end when untitled), for the arrivals that read `browser/offsets.ts ::
- * arrivalRawStart` (a landing from another line, Home, a click, a page step, a host's
- * `navigateTo`). One row per route, then the routes left as they were: a step, source mode, a
+ * arrivalRawStart` (a landing from another line, Home, a click, a page step). One row per route, then the routes left as they were: a step, source mode, a
  * restore, a `<details>` summary. Then an arrow over a selection on the row, which ArrowLeft
  * collapses by how its start got there: by steps, or by an arrival. Then the carets the browser leaves
  * (Tab, a script's `focus()`, a line step), which the caret writer moves unless they are steps.
@@ -36,7 +35,6 @@ type Step =
 	| { type: string }
 	| { click: 'left' | 'shift-left' | 'far-left' | 'padding' | 'right-click'; row?: number[] }
 	| { tripleClick: string }
-	| { navigateTo: [number[]] | [number[], number] }
 	| { mode: 'source' | 'live' };
 
 interface Row {
@@ -192,19 +190,6 @@ const ARRIVALS: Row[] = [
 		steps: [{ at: [[40], 3] }, { key: 'PageUp', times: 14 }],
 		pageKeys: true,
 		caret: '[0,0]:7'
-	},
-	{
-		name: "the host's navigateTo on the row with no offset",
-		source: T,
-		steps: [{ at: [[0, 1], 2] }, { navigateTo: [[0, 0]] }, { type: 'x' }],
-		caret: '[0,0]:8',
-		bytes: ':::tip xTitle\nbody\n:::\n'
-	},
-	{
-		name: "the host's navigateTo on the callout with no offset",
-		source: T,
-		steps: [{ at: [[0, 1], 2] }, { navigateTo: [[0]] }],
-		caret: '[0,0]:7'
 	}
 ];
 
@@ -214,12 +199,6 @@ const LEFT_ALONE: Row[] = [
 		source: T,
 		mode: 'source',
 		steps: [...arrowBack(2), { key: extendKey('lineStart') }, { key: 'ArrowLeft' }],
-		caret: '[0,0]:0'
-	},
-	{
-		name: "the host's navigateTo on the row at offset 0",
-		source: T,
-		steps: [{ at: [[0, 1], 2] }, { navigateTo: [[0, 0], 0] }],
 		caret: '[0,0]:0'
 	},
 	{
@@ -321,11 +300,6 @@ async function run(page: Page, editor: PluginsPage, row: Row): Promise<void> {
 		else if ('mode' in step) await editor.setPresentationMode(step.mode);
 		else if ('tripleClick' in step) {
 			await multiClick(page, await textRunCenter(page, step.tripleClick, { path: [0, 0] }), 3);
-		} else if ('navigateTo' in step) {
-			await page.evaluate(
-				(args) => (window as any).__test.rects.navigateTo(...args),
-				step.navigateTo
-			);
 		} else await clickRow(page, step.click, step.row ?? [0, 0]);
 		await editor.waitForRenderFlush();
 	}

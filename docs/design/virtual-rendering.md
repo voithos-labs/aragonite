@@ -118,7 +118,7 @@ Example: undo lands the caret five thousand blocks away, search jumps to the nex
 
 Sometimes the block can never mount: it lives inside a collapsed `<details>` block, or a guess was off and the scroll missed. Reveal gives up instead of hanging, and that's fine. The document and the selection are data (paths and offsets, remember), the operation already did its real work on them, and only the very last step, putting the browser's caret in a DOM node, needed the block to exist. The caret shows up the next time the block mounts.
 
-The collapsed `<details>` has one way out: a navigation (an outline click, a search match, `navigateTo`) opens it first, as one undoable edit. A caret never opens one, though, whether it's an edit's, an undo's or a collapsing range's; it lands at the end of the `<details>` title row instead.
+The collapsed `<details>` has one way out: a reveal (`view.reveal`, a search match) opens it first, as one undoable edit. A caret never opens one, though, whether it's an edit's, an undo's or a collapsing range's; it lands at the end of the `<details>` title row instead.
 
 Three more things about revealing, for the curious:
 

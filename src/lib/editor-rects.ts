@@ -4,7 +4,7 @@
  * offsets on prose, cell coordinates in a grid). jsdom reports boxes of about zero size, so e2e covers
  * the geometry and a unit test covers the answers that are not geometry.
  */
-import { CURSOR_START, type BlockComponent } from './block-component';
+import type { BlockComponent } from './block-component';
 import type { PlaceBlock, PositionRead, ScrollOwner } from './windowing/scroll-owner';
 import type { NativeSelectionRead } from './browser/selection-read';
 
@@ -28,9 +28,6 @@ export interface EditorRects {
 		path: readonly number[],
 		opts?: { block?: PlaceBlock; hold?: boolean; at?: TextSpan }
 	): Promise<boolean>;
-	/** Mount `path` (opening a closed `<details>`), scroll and land the caret at `offset`, by default
-	 *  where an arrival at its start rests; reading mode moves focus there. True once in view. */
-	navigateTo(path: readonly number[], offset?: number): Promise<boolean>;
 }
 
 /** Raw offsets `[start, end)` in the text block at `path`, the scrolled block itself when absent. */
@@ -58,12 +55,10 @@ export function createEditorRects(deps: {
 	/** True for nodes in the host's `header` snippet: inside the root, but not this
 	 *  editor's content. */
 	isHostChrome: (node: Node | null) => boolean;
-	/** Put a caret at a raw offset in `path` through the caret landing, as a navigation. Injected
-	 *  because this file owns geometry, not the selection model. */
-	landCaretAt: (path: number[], offset: number) => Promise<boolean>;
-	/** The editor's one measure of a collapsed caret, injected as `landCaretAt` is. */
+	/** The editor's one measure of a collapsed caret, injected because this file owns geometry,
+	 *  not the selection model. */
 	caretRectAt: (root: ParentNode, node: Node, offset: number) => DOMRect | null;
-	/** The editor's reader of the browser's selection, injected as `landCaretAt` is. */
+	/** The editor's reader of the browser's selection, injected as `caretRectAt` is. */
 	readSelection: () => NativeSelectionRead | null;
 }): EditorRects {
 	const rangeRects = (path: number[], start: number, end: number): DOMRect[] =>
@@ -114,9 +109,6 @@ export function createEditorRects(deps: {
 			const placement = deps.scroll.place(p, { block, hold: opts?.hold !== false, show });
 			await deps.revealPath(p);
 			return placement.scroll();
-		},
-		navigateTo(path, offset = CURSOR_START) {
-			return deps.landCaretAt([...path], offset);
 		}
 	};
 }

@@ -688,9 +688,7 @@ export function installTestProbes({
 			caretRect: (): DOMRect | null => editor.__test.getEditorRects().caretRect(),
 			reveal: (path: number[]): Promise<boolean> => editor.__test.getEditorRects().reveal(path),
 			scrollTo: (path: number[], opts?: { block?: 'nearest' | 'center' }): Promise<boolean> =>
-				editor.__test.getEditorRects().scrollTo(path, opts),
-			navigateTo: (path: number[], offset?: number): Promise<boolean> =>
-				editor.__test.getEditorRects().navigateTo(path, offset)
+				editor.__test.getEditorRects().scrollTo(path, opts)
 		},
 		// ── What a host's key handler reads, beside what the editor's own key commands read ──
 		keyReads: {

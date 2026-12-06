@@ -95,7 +95,7 @@ document's start the only gap boundary this family arrives at by click.
   must end the range by its own route
 - Escape: collapses the range to its anchor and the key inserts there
 - TOC entry click: the range ends, the caret lands at the target heading, and the key
-  inserts there. The landing goes through `rects.navigateTo`, not through any pointer
+  inserts there. The landing goes through the plugin editor's `select`, not through any pointer
   entry point, so it is outside the handlers the caret-gesture lint can see
 - inline reveal click: the range ends, the reveal opens, and the typed key is written
   inside the formula as it lands; the caret escaping the reveal draws the widget again
