@@ -25,7 +25,7 @@ test.describe('preview-inline, editing stays live', () => {
 
 	test.beforeEach(async ({ page }) => {
 		ep = new EditorPage(page);
-		await ep.open(DOC);
+		await ep.openDocument(DOC);
 		await clickModeToggle(page, 'preview-inline');
 	});
 

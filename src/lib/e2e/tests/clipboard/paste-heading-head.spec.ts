@@ -3,8 +3,6 @@ import { EditorPage } from '../../editor-page';
 import { edgeKey } from '../../platform-keys';
 import { asLf } from '../../test-content';
 
-// Windows clipboard writes CRLF, so every source read normalizes before comparing.
-
 test.describe('a multi-block paste at the start of a heading’s text', () => {
 	let editor: EditorPage;
 

@@ -13,7 +13,7 @@ test.describe('a body row wider than the header', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(WIDE);
+		await editor.openDocument(WIDE);
 	});
 
 	test('shows the header’s column count', async ({ page }) => {

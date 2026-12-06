@@ -9,7 +9,7 @@ test.describe('emptying the first item of a list under a paragraph', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('para\n- x\n');
+		await editor.openDocument('para\n- x\n');
 	});
 
 	test('Backspace keeps the list, and a typed character lands in the item', async ({ page }) => {

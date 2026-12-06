@@ -77,7 +77,7 @@ test.describe('keybinding-override prop', () => {
 test.describe('override fires where no block holds focus', () => {
 	test('Mod+Alt+U undo fires at the gap caret between two blocks', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open('| a | b |\n| - | - |\n| c | d |\n\n```\ncode\n```\n');
+		await editor.openDocument('| a | b |\n| - | - |\n| c | d |\n\n```\ncode\n```\n');
 		await setKeybindings(editor, [{ chord: 'Mod+Alt+U', command: 'history.undo' }]);
 
 		await editor.page.locator('.table-cell').nth(3).click();
@@ -251,7 +251,7 @@ test.describe('a disabled break key writes nothing', () => {
 	for (const [name, overrides, key, doc, anchor, focus] of rows)
 		test(name, async ({ page }) => {
 			const editor = new EditorPage(page);
-			await editor.open(doc);
+			await editor.openDocument(doc);
 			await setKeybindings(editor, overrides);
 			await editor.clickBlockAtPath(...anchor);
 			if (focus) await editor.shiftClickBlock(...focus);
@@ -265,7 +265,7 @@ test.describe('a disabled break key writes nothing', () => {
 
 	test('a soft keyboard’s line break after an Enter the host swallowed', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open(DOC);
+		await editor.openDocument(DOC);
 		await setKeybindings(editor, ENTER);
 		await page.evaluate(() =>
 			document.addEventListener('keydown', (e) => e.key === 'Enter' && e.preventDefault())

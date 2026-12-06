@@ -104,7 +104,7 @@ async function measure(page: Page, editor: EditorPage, row: string, passes: Pass
 test.describe('scroll hitch: a wheel tick in live mode over heavy blocks', () => {
 	test('code and prose on the editor route', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open(CODE_PROSE, '?presentationMode=live');
+		await editor.openDocument(CODE_PROSE, '?presentationMode=live');
 		await measure(page, editor, 'code-prose', DOWN_UP);
 	});
 
@@ -112,7 +112,7 @@ test.describe('scroll hitch: a wheel tick in live mode over heavy blocks', () =>
 	// how far that reaches, and then it is all dropped in one go.
 	test('code and prose with the caret resting near the top', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open(CODE_PROSE, '?presentationMode=live');
+		await editor.openDocument(CODE_PROSE, '?presentationMode=live');
 		await editor.clickBlock(1);
 		await measure(page, editor, 'code-prose-focused', [
 			{ name: 'down', ticks: 150, px: NOTCH_PX },
@@ -122,7 +122,7 @@ test.describe('scroll hitch: a wheel tick in live mode over heavy blocks', () =>
 
 	test('code and prose under a fling', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open(CODE_PROSE, '?presentationMode=live');
+		await editor.openDocument(CODE_PROSE, '?presentationMode=live');
 		await measure(page, editor, 'code-prose-fling', FLING);
 	});
 

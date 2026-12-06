@@ -22,7 +22,7 @@ const WRITING_MODES = ['live', 'preview-inline', 'preview-block'] as const;
 
 async function loadIn(page: Page, mode: string, doc = SOURCE): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.open(doc, `?presentationMode=${mode}`);
+	await editor.openDocument(doc, `?presentationMode=${mode}`);
 	// An unrecognized query param falls back to source, where the fence paints and no
 	// scenario below means what it says.
 	await expect(editor.editorContainer).toHaveAttribute('data-presentation', mode);
@@ -41,7 +41,7 @@ async function openChip(editor: EditorPage): Promise<void> {
 test.describe('code language chip: when it shows', () => {
 	test('source mode renders no chip: the fence is on screen already', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open(SOURCE);
+		await editor.openDocument(SOURCE);
 		await editor.getBlock(0).hover();
 
 		// The fixture is the block the chip belongs to: an absence assertion over a document
@@ -123,7 +123,7 @@ test.describe('code language chip: when it shows', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.open(SOURCE, '?presentationMode=reading');
+		await editor.openDocument(SOURCE, '?presentationMode=reading');
 		await expect(editor.editorContainer).toHaveAttribute('data-presentation', 'reading');
 
 		await editor.getBlock(0).hover();

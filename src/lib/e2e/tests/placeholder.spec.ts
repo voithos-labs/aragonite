@@ -139,7 +139,7 @@ for (const mode of ['source', 'live'] as const) {
 				page
 			}) => {
 				const editor = new EditorPage(page);
-				await editor.open(shape.source, `?presentationMode=${mode}`);
+				await editor.openDocument(shape.source, `?presentationMode=${mode}`);
 				await page.evaluate((path) => (window as any).__test.placeCaret(path, 'start'), shape.path);
 				const bare = await caretPoint(page);
 
@@ -183,7 +183,7 @@ for (const mode of ['source', 'preview-block', 'live'] as const) {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.open('```\n\n```\n', `?presentationMode=${mode}`);
+		await editor.openDocument('```\n\n```\n', `?presentationMode=${mode}`);
 		await setPlaceholder(page, 'kind');
 		await page.evaluate(() => (window as any).__test.placeCaret([0], 'start'));
 		const el = surfaceAt(page, [0]);

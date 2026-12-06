@@ -7,7 +7,7 @@ test.describe('clipboard: inline formatting preservation', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(DEFAULT_CONTENT);
+		await editor.openDocument(DEFAULT_CONTENT);
 	});
 
 	test('copy across formatted + link paragraphs preserves all markers', async () => {

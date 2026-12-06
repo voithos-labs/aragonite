@@ -128,7 +128,7 @@ test('mounted set stays bounded as document size grows (O(viewport), not O(doc))
 
 test('a small document renders fully with no windowing', async ({ page }) => {
 	const editor = new EditorPage(page);
-	await editor.open('# Hi\n\nWorld.\n');
+	await editor.openDocument('# Hi\n\nWorld.\n');
 
 	expect(await spacerCount(page)).toBe(0);
 	expect(await editor.getDomBlockCount()).toBe(await editor.bridge.getBlockCount());

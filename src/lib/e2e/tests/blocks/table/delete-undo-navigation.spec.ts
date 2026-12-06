@@ -18,7 +18,7 @@ test.describe('table block: delete + undo + arrow navigation', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(FIXTURE);
+		await editor.openDocument(FIXTURE);
 	});
 
 	test('after delete-table-then-undo, ArrowDown from above can enter the table', async ({

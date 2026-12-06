@@ -30,7 +30,7 @@ test.describe('the caret a held drag shows', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(TWO);
+		await editor.openDocument(TWO);
 	});
 
 	async function doubleClickOn(needle: string): Promise<Point> {

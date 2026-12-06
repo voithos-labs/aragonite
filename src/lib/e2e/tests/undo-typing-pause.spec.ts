@@ -8,7 +8,7 @@ test.describe('where a test splits undo steps', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('x\n');
+		await editor.openDocument('x\n');
 		await editor.focusBlockEnd(0);
 	});
 

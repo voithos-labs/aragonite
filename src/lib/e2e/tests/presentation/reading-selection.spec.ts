@@ -13,7 +13,7 @@ const MODES = ['reading', 'source'] as const;
 
 async function load(page: Page, mode: string, md = DOC): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.open(md, `?presentationMode=${mode}`);
+	await editor.openDocument(md, `?presentationMode=${mode}`);
 	return editor;
 }
 

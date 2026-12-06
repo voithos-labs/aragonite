@@ -18,7 +18,7 @@ const tokens = (editor: EditorPage, block: number) =>
 
 async function load(page: Page, query: '' | '?languages=all', doc: string): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.open(doc, query);
+	await editor.openDocument(doc, query);
 	return editor;
 }
 

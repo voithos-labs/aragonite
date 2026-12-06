@@ -149,7 +149,7 @@ test('a header resize compensates rather than re-places a reveal the anchor is n
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.open(`${UNWINDOWED_PROSE}\n`, '?header=on');
+	await editor.openDocument(`${UNWINDOWED_PROSE}\n`, '?header=on');
 	await editor.scrollEditorTo(300);
 	await editor.waitForRenderFlush();
 

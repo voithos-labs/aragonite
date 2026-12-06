@@ -4,8 +4,6 @@ import { asLf } from '../../test-content';
 
 // Requirements: `e2e/requirements/clipboard/paste-task-start.md`.
 
-// Windows clipboard writes CRLF, so every source read normalizes before comparing.
-
 test.describe('a block pasted at the start of a to-do’s text', () => {
 	let editor: EditorPage;
 

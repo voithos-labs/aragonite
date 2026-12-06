@@ -12,7 +12,7 @@ test.describe('a cell edit in a table not spelled the editor’s way', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(TIGHT);
+		await editor.openDocument(TIGHT);
 	});
 
 	/** Types `Q` at the end of the `index`th cell, counting across the rows. */

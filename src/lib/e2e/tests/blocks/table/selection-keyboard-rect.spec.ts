@@ -10,7 +10,7 @@ test.describe('table block: rectangular selection by keyboard', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(DOC);
+		await editor.openDocument(DOC);
 	});
 
 	test('Shift+ArrowDown extends the rectangle one row per press, then exits', async ({ page }) => {

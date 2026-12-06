@@ -21,7 +21,7 @@ for (const mode of ['live', 'preview-block']) {
 			page
 		}) => {
 			const editor = new EditorPage(page);
-			await editor.open(DOC, `?presentationMode=${mode}`);
+			await editor.openDocument(DOC, `?presentationMode=${mode}`);
 			await editor.focusBlockEnd(0);
 
 			// The column comes from where the editor put that character; the row is the strip the

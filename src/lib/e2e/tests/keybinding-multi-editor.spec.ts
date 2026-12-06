@@ -71,7 +71,7 @@ test.describe('single-editor document-chord claim', () => {
 	// one of those would strand the shortcut, as after a click on the reading-mode toggle.
 	test('the sole editor claims Ctrl+F while an outside control holds focus', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open('# Title\n\nAlpha paragraph\n');
+		await editor.openDocument('# Title\n\nAlpha paragraph\n');
 
 		// Focuses a header control without clicking, since a click would switch the mode: focus rests
 		// on an element neither <body> nor inside the editor, as a toggle click leaves it.
@@ -92,7 +92,7 @@ test.describe('single-editor document-chord claim', () => {
 
 	test('the sole editor yields Ctrl+F to a foreign text-entry focus', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open('# Title\n\nAlpha paragraph\n');
+		await editor.openDocument('# Title\n\nAlpha paragraph\n');
 
 		// The app's own <textarea>, mounted outside the editor. Its counterpart, a checkbox of
 		// the app's, is taken in the case above; a text field must not be.
@@ -116,7 +116,7 @@ test.describe('single-editor document-chord claim', () => {
 
 	test('the sole editor claims Ctrl+F when focus is inside it', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open('# Title\n\nAlpha paragraph\n');
+		await editor.openDocument('# Title\n\nAlpha paragraph\n');
 		await editor.focusBlockEnd(1);
 
 		await page.keyboard.press('ControlOrMeta+f');

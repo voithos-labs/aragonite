@@ -10,7 +10,7 @@ export async function enterPresentationMode(
 	doc: string
 ): Promise<EditorPage> {
 	const ep = new EditorPage(page);
-	await ep.open(doc, `?presentationMode=${mode}`);
+	await ep.openDocument(doc, `?presentationMode=${mode}`);
 	return ep;
 }
 

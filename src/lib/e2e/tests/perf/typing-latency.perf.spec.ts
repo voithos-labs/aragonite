@@ -349,7 +349,7 @@ test('perf bridge: a keystroke drives the inline-refresh sweep', async ({ page }
 	// The bridge's counters run only in dev, so the production route has nothing to read.
 	test.skip(!!process.env.PERF_PROD, 'dev-only instruments');
 	const editor = new EditorPage(page);
-	await editor.open('hello world\n');
+	await editor.openDocument('hello world\n');
 	await page.evaluate(() => {
 		(window as any).__test.perf.enable();
 		(window as any).__test.perf.reset();

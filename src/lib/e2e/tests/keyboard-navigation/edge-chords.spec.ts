@@ -13,7 +13,7 @@ const IMAGE = '![pic](/test-fixtures/sample.png)';
 
 async function open(page: Page, doc: string): Promise<EditorPage> {
 	const ep = new EditorPage(page);
-	await ep.open(doc);
+	await ep.openDocument(doc);
 	return ep;
 }
 

@@ -22,7 +22,7 @@ test.describe('caret at a shared adjacent-widget boundary', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(TWO_IMAGES);
+		await editor.openDocument(TWO_IMAGES);
 		await expect(page.locator('[data-image-widget]')).toHaveCount(2);
 		// An undecoded `<img>` lays out 0x0, so a click point measured early lands inside A once it
 		// decodes, selecting it instead of snapping past; B follows A.

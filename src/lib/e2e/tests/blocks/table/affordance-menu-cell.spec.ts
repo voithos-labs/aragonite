@@ -13,7 +13,7 @@ test.describe('table block: cell right-click menu', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(TABLE);
+		await editor.openDocument(TABLE);
 	});
 
 	test('right-click a cell opens the menu with both row and column actions', async ({ page }) => {

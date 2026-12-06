@@ -16,7 +16,7 @@ test.describe('whole-block atomic copy/cut: thematic break', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(DOC);
+		await editor.openDocument(DOC);
 	});
 
 	const breakBlock = () => editor.page.locator('.thematic-break-block');

@@ -13,7 +13,7 @@ test.describe('a paste into a CRLF document', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('abc\r\nAfter\r\n');
+		await editor.openDocument('abc\r\nAfter\r\n');
 		await editor.focusBlockAtPath([0], 0);
 		await editor.page.keyboard.press(edgeKey('lineEnd'));
 	});

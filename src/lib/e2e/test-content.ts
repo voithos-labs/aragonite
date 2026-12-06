@@ -258,5 +258,5 @@ Comments are preserved as styled-literal source: <!-- like this -->. Disallowed 
 End of showcase.
 `;
 
-/** `source` with CRLF line endings read as LF. */
+/** `source` with CRLF line endings read as LF, as the Windows clipboard writes them. */
 export const asLf = (source: string) => source.replace(/\r\n/g, '\n');

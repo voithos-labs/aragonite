@@ -52,7 +52,7 @@ test.describe('block decorations on table rows and cells', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('| a | b |\n| - | - |\n| c | d |\n');
+		await editor.openDocument('| a | b |\n| - | - |\n| c | d |\n');
 	});
 
 	test('class and attrs land on the addressed row and cell, and leave on dispose', async ({

@@ -31,7 +31,7 @@ test.describe('single-block paste over a construct edge', () => {
 		page
 	}) => {
 		const ep = new EditorPage(page);
-		await ep.open(DOC, '?presentationMode=live');
+		await ep.openDocument(DOC, '?presentationMode=live');
 		await ep.waitForRenderFlush();
 
 		await copyPayload(ep, page);
@@ -48,7 +48,7 @@ test.describe('single-block paste over a construct edge', () => {
 
 	test('source: the same paste stays byte-literal', async ({ page }) => {
 		const ep = new EditorPage(page);
-		await ep.open(DOC);
+		await ep.openDocument(DOC);
 		await ep.waitForRenderFlush();
 
 		await copyPayload(ep, page);
@@ -78,14 +78,14 @@ test.describe('live paste over a whole bold word', () => {
 	for (const place of PLACES) {
 		test(`${place.name}: keeps the bold, as typing does`, async ({ page }) => {
 			const ep = new EditorPage(page);
-			await ep.open(place.doc, '?presentationMode=live');
+			await ep.openDocument(place.doc, '?presentationMode=live');
 			await ep.waitForRenderFlush();
 			await selectTheWord(ep, page, place.leaf);
 			await page.keyboard.type('X');
 			await ep.bridge.waitForSourceNotContains('bold');
 			const typed = await ep.bridge.getSource();
 
-			await ep.open(place.doc, '?presentationMode=live');
+			await ep.openDocument(place.doc, '?presentationMode=live');
 			await ep.waitForRenderFlush();
 			await copyPayload(ep, page);
 			await selectTheWord(ep, page, place.leaf);
@@ -115,7 +115,7 @@ test.describe('table-cell paste over a construct edge', () => {
 
 	test('live: the cell closes the bold its cut went through', async ({ page }) => {
 		const ep = new EditorPage(page);
-		await ep.open(CELL_DOC, '?presentationMode=live');
+		await ep.openDocument(CELL_DOC, '?presentationMode=live');
 		await ep.waitForRenderFlush();
 
 		await copyPayload(ep, page);
@@ -131,7 +131,7 @@ test.describe('table-cell paste over a construct edge', () => {
 
 	test('source: the cell paste stays byte-literal', async ({ page }) => {
 		const ep = new EditorPage(page);
-		await ep.open(CELL_DOC);
+		await ep.openDocument(CELL_DOC);
 		await ep.waitForRenderFlush();
 
 		await copyPayload(ep, page);
@@ -150,7 +150,7 @@ test.describe('table-cell paste over a construct edge', () => {
 	// escapes what it wrote, and the `|` inside the cell stays escaped.
 	test('live: the escape survives the join the cut crossed', async ({ page }) => {
 		const ep = new EditorPage(page);
-		await ep.open(
+		await ep.openDocument(
 			'| a\\|b **z** c | y |\n| --- | --- |\n| p | q |\n\nX\n',
 			'?presentationMode=live'
 		);

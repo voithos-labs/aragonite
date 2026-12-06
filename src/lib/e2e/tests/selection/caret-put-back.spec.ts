@@ -17,7 +17,7 @@ for (const mode of ['source', 'live'] as const) {
 
 		test.beforeEach(async ({ page }) => {
 			editor = new EditorPage(page);
-			await editor.open(DOC, mode === 'live' ? '?presentationMode=live' : '');
+			await editor.openDocument(DOC, mode === 'live' ? '?presentationMode=live' : '');
 		});
 
 		for (const key of ['ArrowLeft', 'ArrowRight', 'Escape']) {

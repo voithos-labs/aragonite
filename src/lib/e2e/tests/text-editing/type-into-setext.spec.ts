@@ -10,14 +10,13 @@ import { edgeKey } from '../../platform-keys';
 
 async function open(page: Page, mode: 'source' | 'live', doc: string): Promise<EditorPage> {
 	const ep = new EditorPage(page);
-	await ep.open(doc, mode === 'live' ? '?presentationMode=live' : '');
+	await ep.openDocument(doc, mode === 'live' ? '?presentationMode=live' : '');
 	return ep;
 }
 
 const kindAt = (page: Page, path: number[]) =>
 	page.locator(`[data-block-path='${JSON.stringify(path)}']`).getAttribute('data-block-kind');
 
-// Polled rather than waited on, so a red prints the bytes the editor wrote.
 for (const mode of ['source', 'live'] as const) {
 	test.describe(`${mode} mode: typing into a setext heading`, () => {
 		// Only the source row: the live End row below the larger document walks the same keys, and the

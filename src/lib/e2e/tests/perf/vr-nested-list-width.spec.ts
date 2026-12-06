@@ -69,7 +69,7 @@ test.describe('a nested list estimates at its own width', () => {
 	// and the guesses carried from the first table were made at the editor's width.
 	test('the items below the window keep heights guessed at the list width', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open(LONG_DOC);
+		await editor.openDocument(LONG_DOC);
 		await editor.waitForRenderFlush();
 
 		const heights = await page.evaluate((path) => {
@@ -107,7 +107,7 @@ test.describe('a nested list estimates at its own width', () => {
 
 	test('ten keystrokes in a nested item build no height table', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open(DOC);
+		await editor.openDocument(DOC);
 		await editor.waitForRenderFlush();
 		await editor.clickBlockAtPath([...LIST_PATH, 0, 0], 4);
 		// The first edit in a chain rebuilds each enclosing list once; the count starts after it.
@@ -123,7 +123,7 @@ test.describe('a nested list estimates at its own width', () => {
 
 	test('a wheel scroll over the nested list builds no height table', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open(DOC);
+		await editor.openDocument(DOC);
 		await editor.waitForRenderFlush();
 		const box = (await page.locator('.editor').boundingBox())!;
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

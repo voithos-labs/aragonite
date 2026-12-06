@@ -260,7 +260,7 @@ for (const theme of ['light', 'dark'] as const) {
 	test(`live mode: each look draws its shape in the ${theme} theme`, async ({ page }) => {
 		const DOC = 'plain **bold** *slant* ~~gone~~ ***both*** `code` end';
 		const ep = new EditorPage(page);
-		await ep.open(
+		await ep.openDocument(
 			DOC,
 			theme === 'light' ? '?presentationMode=live&theme=light' : '?presentationMode=live'
 		);

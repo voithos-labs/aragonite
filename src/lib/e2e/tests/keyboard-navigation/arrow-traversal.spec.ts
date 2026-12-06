@@ -126,7 +126,7 @@ test.describe('keyboard navigation: leaving a code block into a hidden closer, l
 	for (const { where, source, from, typed } of CLOSER_SIDE_ROUTES) {
 		test(`Backspace out of a code body types into the bold above, ${where}`, async ({ page }) => {
 			const editor = new EditorPage(page);
-			await editor.open(source, '?presentationMode=live');
+			await editor.openDocument(source, '?presentationMode=live');
 			await expect(editor.editorContainer).toHaveAttribute('data-presentation', 'live');
 
 			// Raw offset 4 is the body's start, just past the opening fence line.

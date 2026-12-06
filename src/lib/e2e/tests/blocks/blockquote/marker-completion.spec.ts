@@ -77,7 +77,7 @@ test.describe('blockquote: the space that completes the `> ` marker', () => {
 
 	test('the empty child an Enter makes completes the same way', async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('> Line one\n');
+		await editor.openDocument('> Line one\n');
 		const inner = editor.getBlock(0).locator('[contenteditable="true"]').first();
 		await inner.click();
 		await page.keyboard.press(edgeKey('lineEnd'));
@@ -93,7 +93,7 @@ test.describe('blockquote: the space that completes the `> ` marker', () => {
 
 	test('a space at offset 0 of a non-empty quote child is ordinary content', async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('> abc\n');
+		await editor.openDocument('> abc\n');
 		const inner = editor.getBlock(0).locator('[contenteditable="true"]').first();
 		await inner.click();
 		await page.keyboard.press(edgeKey('lineStart'));

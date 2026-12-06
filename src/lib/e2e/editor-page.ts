@@ -41,7 +41,7 @@ export class EditorPage {
 	}
 
 	/** The editor route at `query`, holding `md`. */
-	async open(md: string, query: '' | `?${string}` = '') {
+	async openDocument(md: string, query: '' | `?${string}` = '') {
 		await this.goto(query);
 		await this.loadContent(md);
 	}

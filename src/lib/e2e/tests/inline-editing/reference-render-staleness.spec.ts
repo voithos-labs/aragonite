@@ -12,7 +12,7 @@ test.describe('inline editing: reference render staleness', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(SOURCE);
+		await editor.openDocument(SOURCE);
 	});
 
 	test('reference block renders the LRD target on load', async () => {

@@ -111,7 +111,7 @@ test.describe('image paste: no host hook', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.open(PARAGRAPH);
+		await editor.openDocument(PARAGRAPH);
 		await caretMidParagraph(editor, page);
 		await pasteFiles(page, [PNG], 'PLAIN');
 

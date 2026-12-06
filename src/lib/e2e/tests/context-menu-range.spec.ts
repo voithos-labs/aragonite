@@ -70,7 +70,7 @@ test.describe('the right-click menu over a range the editor holds', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(DOC);
+		await editor.openDocument(DOC);
 		await editor.seedClipboard('');
 	});
 
@@ -204,7 +204,7 @@ test("the cell menu's Paste of copied cells over the range replaces it, as Ctrl+
 
 test("the menu's Paste over a rule held whole replaces it, as Ctrl+V does", async ({ page }) => {
 	const editor = new EditorPage(page);
-	await editor.open('above\n\n---\n\nbelow\n');
+	await editor.openDocument('above\n\n---\n\nbelow\n');
 	await editor.seedClipboard('pasted');
 	const rule = await box(page, '.thematic-break-block');
 	const y = rule.y + rule.height / 2;

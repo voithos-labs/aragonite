@@ -48,7 +48,7 @@ test.describe('code block: a press on the side gutter keeps the keyboard in the 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
 		// The run and overflow buttons show only where the host supplies their hooks.
-		await editor.open(SOURCE, '?codeActions=on&presentationMode=live');
+		await editor.openDocument(SOURCE, '?codeActions=on&presentationMode=live');
 		await editor.focusBlockEnd(0);
 		await editor.typeText('abc');
 		await editor.bridge.waitForSourceEquals(TYPED);

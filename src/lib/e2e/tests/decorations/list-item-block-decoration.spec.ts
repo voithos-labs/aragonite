@@ -12,7 +12,7 @@ test.describe('block decorations on a list item', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('- one\n- two\n');
+		await editor.openDocument('- one\n- two\n');
 	});
 
 	test('class, attrs and badge land on the addressed item box', async ({ page }) => {

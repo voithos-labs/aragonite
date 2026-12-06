@@ -31,7 +31,7 @@ test.describe('reading mode: markers', () => {
 
 	test.beforeEach(async ({ page }) => {
 		ep = new EditorPage(page);
-		await ep.open(DOC);
+		await ep.openDocument(DOC);
 	});
 
 	test('root attribute present only in reading mode', async ({ page }) => {
@@ -70,7 +70,7 @@ test.describe('reading mode: inertness', () => {
 
 	test.beforeEach(async ({ page }) => {
 		ep = new EditorPage(page);
-		await ep.open(DOC);
+		await ep.openDocument(DOC);
 		baseline = await ep.bridge.getSource();
 		await clickModeToggle(page, 'reading');
 	});
@@ -162,7 +162,7 @@ test.describe('reading mode: what stays live', () => {
 
 	test.beforeEach(async ({ page }) => {
 		ep = new EditorPage(page);
-		await ep.open(DOC);
+		await ep.openDocument(DOC);
 		await clickModeToggle(page, 'reading');
 	});
 

@@ -237,7 +237,7 @@ for (const mode of ['source', 'live'] as const) {
 			for (const sequence of SEQUENCES) {
 				test(`${route.name}: ${sequence.name} commits once`, async ({ page }) => {
 					const editor = new EditorPage(page);
-					await editor.open(route.source, mode === 'live' ? '?presentationMode=live' : '');
+					await editor.openDocument(route.source, mode === 'live' ? '?presentationMode=live' : '');
 					await route.reach(editor);
 					const ime = await attachIme(page);
 

@@ -8,7 +8,7 @@ test.describe('clipboard: code block boundary and direction', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(DEFAULT_CONTENT);
+		await editor.openDocument(DEFAULT_CONTENT);
 	});
 
 	test('Ctrl+Shift+End from inside a code block extends to the final paragraph', async () => {

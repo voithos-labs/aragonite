@@ -13,7 +13,7 @@ test.describe('table block: the cell menu’s Row flyout', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(TABLE);
+		await editor.openDocument(TABLE);
 	});
 
 	test('Insert row above adds a body row before the clicked row', async ({ page }) => {

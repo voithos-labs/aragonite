@@ -28,7 +28,7 @@ test.describe("a block's clipboard text", () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(DOC, '?presentationMode=live');
+		await editor.openDocument(DOC, '?presentationMode=live');
 	});
 
 	test("the menu's Copy writes what Mod+C writes for the same block", async ({ page }) => {
@@ -70,7 +70,7 @@ test.describe('a refused clipboard write changes nothing', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(DOC, '?presentationMode=live');
+		await editor.openDocument(DOC, '?presentationMode=live');
 		await refuseClipboardWrites(page);
 	});
 

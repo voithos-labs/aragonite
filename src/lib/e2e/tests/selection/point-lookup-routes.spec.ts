@@ -20,7 +20,7 @@ test.describe('a point resolves to one block whichever gesture asks', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(DOC);
+		await editor.openDocument(DOC);
 	});
 
 	// Drags with the button held, then waits for the range to settle on `expected`: the editor

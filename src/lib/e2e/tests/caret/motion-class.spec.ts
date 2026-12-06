@@ -473,7 +473,7 @@ interface SpanCase {
 
 async function editorWith(page: Page, source: string): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.open(source);
+	await editor.openDocument(source);
 	return editor;
 }
 
@@ -830,7 +830,7 @@ const EDGE_ROWS: EdgeRow[] = [
 
 async function openDoc(page: Page, doc: string, live = false): Promise<EditorPage> {
 	const ep = new EditorPage(page);
-	await ep.open(doc, live ? '?presentationMode=live' : '');
+	await ep.openDocument(doc, live ? '?presentationMode=live' : '');
 	return ep;
 }
 

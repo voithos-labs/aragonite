@@ -15,7 +15,7 @@ test.describe('table block: pointer selection', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(TABLE_3x3);
+		await editor.openDocument(TABLE_3x3);
 	});
 
 	test('drag cell A → cell B enters cross-block selection on the table', async ({ page }) => {

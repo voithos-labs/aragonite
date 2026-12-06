@@ -13,7 +13,7 @@ test.describe('search: an open find bar across a source swap', () => {
 	let editor: EditorPage;
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('alpha one\n\nalpha two\n\nalpha three\n');
+		await editor.openDocument('alpha one\n\nalpha two\n\nalpha three\n');
 		await openFind(editor);
 		await typeQuery(editor, 'alpha');
 		await expect(count(page)).toHaveText(/1\s+of\s+3/);

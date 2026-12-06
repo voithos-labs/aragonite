@@ -7,10 +7,9 @@ import { edgeKey } from '../../platform-keys';
 // reload would: one that stops interrupting joins the paragraph above, and one left open reads on
 // past a blank line (`requirements/text-editing/html-block-join.md`).
 
-// Polled rather than waited on, so a red prints the bytes the editor wrote.
 async function open(page: Page, doc: string): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.open(doc);
+	await editor.openDocument(doc);
 	return editor;
 }
 

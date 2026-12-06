@@ -248,7 +248,7 @@ function typedState(page: Page) {
 test.describe('block math: typed formation without the plugin', () => {
 	test('$$ plus Enter splits like any other paragraph', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open('\n');
+		await editor.openDocument('\n');
 
 		await typeAndEnter(editor, 0, '$$');
 

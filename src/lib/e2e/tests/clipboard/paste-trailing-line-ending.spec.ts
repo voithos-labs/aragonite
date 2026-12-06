@@ -3,14 +3,12 @@ import { EditorPage } from '../../editor-page';
 import { edgeKey } from '../../platform-keys';
 import { asLf } from '../../test-content';
 
-// Windows clipboard writes CRLF, so every source read normalizes before comparing.
-
 test.describe('a one-line clipboard ending in a line ending', () => {
 	let editor: EditorPage;
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('abc\n\nAfter\n');
+		await editor.openDocument('abc\n\nAfter\n');
 		await editor.seedClipboard('x\n');
 	});
 

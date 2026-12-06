@@ -141,7 +141,7 @@ test.describe('every popover closes without its opener holding focus', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(DOC + '\n', '?codeActions=on&presentationMode=live&slash=on');
+		await editor.openDocument(DOC + '\n', '?codeActions=on&presentationMode=live&slash=on');
 	});
 
 	for (const popover of POPOVERS) {
@@ -186,7 +186,7 @@ test("the toolbar's heading flyout stays open under a click, and Escape closes i
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.open('select some words\n\nother text\n', '?presentationMode=live');
+	await editor.openDocument('select some words\n\nother text\n', '?presentationMode=live');
 	await editor.focusBlock(0, 0);
 	for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
 	const setHeading = page.locator('[data-testid="toolbar-set-heading"]');

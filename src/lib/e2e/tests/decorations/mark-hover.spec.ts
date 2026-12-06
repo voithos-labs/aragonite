@@ -508,7 +508,7 @@ test.describe('mark hover under touch', () => {
 	test('a touch tap on a hover mark places the caret and starts no hover', async ({ page }) => {
 		skipUnlessSupported(page, 'touch');
 		const editor = new EditorPage(page);
-		await editor.open('hello world\n\nsecond\n');
+		await editor.openDocument('hello world\n\nsecond\n');
 		await addHoverSource(page, 'tap', [{ path: [0], start: 0, end: 5, cls: 'hv-tap' }]);
 		await editor.focusBlockEnd(1);
 		// Inside the mark's last glyph, where a click's nearest boundary and WebKit's tap, which

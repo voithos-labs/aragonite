@@ -72,7 +72,7 @@ test.describe('the right-click menu reads the selection from the press', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(DOC, '?presentationMode=live');
+		await editor.openDocument(DOC, '?presentationMode=live');
 		await editor.focusBlockEnd(0);
 	});
 
@@ -157,7 +157,7 @@ interface Target {
 
 const inEditor = async (page: Page) => {
 	const editor = new EditorPage(page);
-	await editor.open(TARGETS_DOC, '?presentationMode=live');
+	await editor.openDocument(TARGETS_DOC, '?presentationMode=live');
 	return editor;
 };
 
@@ -358,7 +358,7 @@ test.describe('a menu Paste reads the clipboard once the menu is gone', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(DOC, '?presentationMode=live');
+		await editor.openDocument(DOC, '?presentationMode=live');
 		await editor.seedClipboard('pasted');
 		await watchClipboardRead(page);
 	});

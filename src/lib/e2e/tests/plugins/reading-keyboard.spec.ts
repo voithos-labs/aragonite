@@ -113,7 +113,7 @@ test.describe('reading mode: the stop follows focus', () => {
 
 	test('Tab from a host button lands on the block last clicked', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open(PLAIN, '?presentationMode=reading');
+		await editor.openDocument(PLAIN, '?presentationMode=reading');
 		await addHostButtons(page);
 
 		await clickInPlace(editor.getBlock(1));
@@ -127,7 +127,7 @@ test.describe('reading mode: the stop follows focus', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.open(PLAIN);
+		await editor.openDocument(PLAIN);
 		await addHostButtons(page);
 
 		await clickInPlace(editor.getBlock(1));
@@ -158,7 +158,10 @@ test.describe('reading mode: the stop follows focus', () => {
 
 	test('Enter on a focused link still follows it', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open('Go [there](https://example.com/there) now.\n', '?presentationMode=reading');
+		await editor.openDocument(
+			'Go [there](https://example.com/there) now.\n',
+			'?presentationMode=reading'
+		);
 
 		await page.locator('a.md-link-content').focus();
 		await page.keyboard.press('Enter');

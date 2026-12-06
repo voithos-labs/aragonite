@@ -11,11 +11,10 @@ import { edgeKey, extendKey } from '../../platform-keys';
 
 async function open(page: Page, mode: 'source' | 'live', doc: string): Promise<EditorPage> {
 	const ep = new EditorPage(page);
-	await ep.open(doc, mode === 'live' ? '?presentationMode=live' : '');
+	await ep.openDocument(doc, mode === 'live' ? '?presentationMode=live' : '');
 	return ep;
 }
 
-// Polled rather than waited on, so a red prints the bytes the editor wrote.
 async function kinds(ep: EditorPage): Promise<string[]> {
 	const count = await ep.bridge.getBlockCount();
 	return Promise.all(Array.from({ length: count }, (_, i) => ep.bridge.getBlockKind(i)));

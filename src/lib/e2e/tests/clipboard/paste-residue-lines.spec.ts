@@ -3,14 +3,12 @@ import { EditorPage } from '../../editor-page';
 import { edgeKey } from '../../platform-keys';
 import { asLf } from '../../test-content';
 
-// Windows clipboard writes CRLF, so every source read normalizes before comparing.
-
 test.describe('a multi-block paste keeps the lines after the caret', () => {
 	let editor: EditorPage;
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('abc\nAfter\n');
+		await editor.openDocument('abc\nAfter\n');
 		await editor.focusBlockAtPath([0], 0);
 		await editor.page.keyboard.press(edgeKey('lineEnd'));
 	});

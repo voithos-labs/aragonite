@@ -81,7 +81,7 @@ test.describe('what the press skips and what it costs', () => {
 
 	test('one undo restores both blocks', async ({ page }) => {
 		const ep = new EditorPage(page);
-		await ep.open(TWO);
+		await ep.openDocument(TWO);
 		await ep.waitForRenderFlush();
 		await selectWholeDocument(ep, page);
 		await page.keyboard.press('ControlOrMeta+b');
@@ -97,7 +97,7 @@ test.describe('what the press skips and what it costs', () => {
 		page
 	}) => {
 		const ep = new EditorPage(page);
-		await ep.open(TWO);
+		await ep.openDocument(TWO);
 		await ep.waitForRenderFlush();
 		await page.evaluate(() =>
 			(window as any).__test.setKeybindings([
@@ -117,7 +117,7 @@ test.describe('the sibling that stays declined: Mod+K over a cross-block range',
 
 	test('opens no card and edits no bytes while the range is painted', async ({ page }) => {
 		const ep = new EditorPage(page);
-		await ep.open(LINKED, '?presentationMode=live');
+		await ep.openDocument(LINKED, '?presentationMode=live');
 		await ep.waitForRenderFlush();
 		const before = await ep.bridge.getSource();
 
@@ -147,7 +147,7 @@ test.describe('a toggle over a list item’s first slot', () => {
 		page
 	}) => {
 		const ep = new EditorPage(page);
-		await ep.open('- **[ ] a**\n\n**b**\n', '?presentationMode=live');
+		await ep.openDocument('- **[ ] a**\n\n**b**\n', '?presentationMode=live');
 		await ep.waitForRenderFlush();
 		await ep.focusBlockAtPath([1], 1);
 		await page.keyboard.press('ControlOrMeta+a');

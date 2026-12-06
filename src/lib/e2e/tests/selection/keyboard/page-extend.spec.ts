@@ -83,7 +83,7 @@ async function endOnScreen(page: Page): Promise<MovingEnd> {
 
 async function open(page: Page, doc: string): Promise<EditorPage> {
 	const ep = new EditorPage(page);
-	await ep.open(doc);
+	await ep.openDocument(doc);
 	return ep;
 }
 

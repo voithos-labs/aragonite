@@ -24,7 +24,7 @@ test.describe('a keystroke inside a container whose rebuild throws', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('- ab\n');
+		await editor.openDocument('- ab\n');
 		await page.evaluate(() => (window as any).__test.startErrorCapture());
 		await editor.focusBlockAtPath([0, 0, 0], 2);
 	});

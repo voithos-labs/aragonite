@@ -17,7 +17,7 @@ for (const { name, file, recording } of recordingFixtures()) {
 	test(`${name} replays to the bytes and selection it recorded`, async ({ page, browserName }) => {
 		test.skip(!enginesOf(recording).includes(browserName), `not replayed in ${browserName}`);
 		const editor = new EditorPage(page);
-		await editor.open(
+		await editor.openDocument(
 			recording.initial.source ?? '',
 			`?presentationMode=${recording.editor.presentationMode}`
 		);

@@ -10,7 +10,7 @@ test.describe('inline editing: entity references', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('');
+		await editor.openDocument('');
 		await editor.focusBlockAtPath([0], 0);
 	});
 

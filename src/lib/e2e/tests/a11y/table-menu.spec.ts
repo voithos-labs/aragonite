@@ -11,7 +11,7 @@ test.describe('table action menu: keyboard + announcements', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(TABLE);
+		await editor.openDocument(TABLE);
 	});
 
 	test('Shift+F10 opens the menu at the focused cell and focuses an enabled item', async ({

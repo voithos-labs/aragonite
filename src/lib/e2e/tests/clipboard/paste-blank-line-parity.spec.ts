@@ -85,7 +85,7 @@ test.describe('a pasted blank line is the block a typed or loaded one is', () =>
 test.describe('a paste keeps the joins between the clipboard’s own blocks', () => {
 	test('a heading over a paragraph lands flush, as the clipboard held it', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open('hello world\n');
+		await editor.openDocument('hello world\n');
 		await editor.seedClipboard('# T\nbody');
 		await editor.focusBlockAtPath([0], 5);
 		await editor.paste();

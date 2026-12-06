@@ -225,7 +225,7 @@ test.describe('gap caret in reading mode', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(LEADING_TABLE, '?presentationMode=reading');
+		await editor.openDocument(LEADING_TABLE, '?presentationMode=reading');
 	});
 
 	// Reading mode focuses no block, so no traversal runs and the click tells the cases apart; that

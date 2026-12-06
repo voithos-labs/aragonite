@@ -5,7 +5,6 @@ import { edgeKey } from '../../platform-keys';
 // Typing the closing quote of a title under a link definition hands the paragraph to the
 // definition, as a reload would (`requirements/text-editing/close-link-title.md`).
 
-// Polled rather than waited on, so a red prints the bytes the editor wrote.
 test.describe('typing a link title’s closing quote', () => {
 	let editor: EditorPage;
 

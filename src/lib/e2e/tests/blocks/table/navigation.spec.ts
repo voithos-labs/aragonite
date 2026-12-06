@@ -6,7 +6,7 @@ test.describe('table block: navigation', () => {
 	let editor: EditorPage;
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('| A | B |\n| --- | --- |\n| 1 | 2 |\n');
+		await editor.openDocument('| A | B |\n| --- | --- |\n| 1 | 2 |\n');
 	});
 
 	test('Tab moves to next cell within the row', async ({ page }) => {

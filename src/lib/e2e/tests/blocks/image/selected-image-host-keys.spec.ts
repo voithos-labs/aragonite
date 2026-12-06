@@ -13,7 +13,7 @@ const overlay = (page: Page) => page.locator('[data-image-overlay]');
 
 async function selectImage(page: Page): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.open(DOC, '?presentationMode=live');
+	await editor.openDocument(DOC, '?presentationMode=live');
 	await waitForFirstImageLoaded(page);
 	await page.locator('[data-image-widget]').first().click();
 	await expect(overlay(page)).toBeVisible();

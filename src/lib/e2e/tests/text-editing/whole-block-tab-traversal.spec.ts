@@ -18,7 +18,7 @@ test.describe('whole-block focus: the block is one tab stop', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(RULE_DOC);
+		await editor.openDocument(RULE_DOC);
 	});
 
 	test('Shift+Tab leaves the block in one press', async ({ page }) => {

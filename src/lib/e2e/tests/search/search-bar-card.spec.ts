@@ -9,7 +9,7 @@ const barHeight = (page: Page) => bar(page).evaluate((el) => el.getBoundingClien
 test.describe('search bar card: layout', () => {
 	test('an invalid regex keeps the card at its one-line height', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open('alpha beta\n');
+		await editor.openDocument('alpha beta\n');
 		await openFind(editor);
 		await page.getByRole('button', { name: 'Regex' }).click();
 		await findInput(page).click();
@@ -41,7 +41,7 @@ test.describe('search bar card: focus', () => {
 	for (const theme of ['dark', 'light'] as const) {
 		test(`the focus ring holds 3:1 against the card and the page (${theme})`, async ({ page }) => {
 			const editor = new EditorPage(page);
-			await editor.open('alpha\n', theme === 'light' ? '?theme=light' : '');
+			await editor.openDocument('alpha\n', theme === 'light' ? '?theme=light' : '');
 			await openFind(editor);
 
 			// The page is the first painted background behind the bar.
@@ -81,7 +81,7 @@ test.describe('search bar card: focus', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.open('alpha beta alpha\n');
+		await editor.openDocument('alpha beta alpha\n');
 		await openFind(editor);
 		await typeQuery(editor, 'alpha');
 		await expect(count(page)).toHaveText(/1\s+of\s+2/);

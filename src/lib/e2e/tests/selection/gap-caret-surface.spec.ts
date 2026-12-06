@@ -12,7 +12,7 @@ test.describe('the gap caret draws a bar across the boundary', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(TABLE_THEN_FENCE);
+		await editor.openDocument(TABLE_THEN_FENCE);
 	});
 
 	test('no bar crosses a boundary while no gap is live', async ({ page }) => {
@@ -82,7 +82,7 @@ test.describe('a presentation-mode flip ends the gap', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.open(TABLE_THEN_FENCE);
+		await editor.openDocument(TABLE_THEN_FENCE);
 		await arriveAtBoundary(editor);
 
 		// Change mode without moving DOM focus: a toggle click blurs the proxy, and `onFocusOut`
@@ -105,7 +105,7 @@ test.describe('leaving the gap without creating', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(TABLE_THEN_FENCE);
+		await editor.openDocument(TABLE_THEN_FENCE);
 	});
 
 	// Extending out of a gap would need a "whole block selected" state that cannot be represented, so

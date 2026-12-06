@@ -26,7 +26,7 @@ test.describe('preview-inline: markers by caret proximity', () => {
 
 	test.beforeEach(async ({ page }) => {
 		ep = new EditorPage(page);
-		await ep.open(DOC);
+		await ep.openDocument(DOC);
 		await clickModeToggle(page, 'preview-inline');
 	});
 

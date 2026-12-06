@@ -11,7 +11,7 @@ test.describe('code block: content the fence cannot hold', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open(SOURCE);
+		await editor.openDocument(SOURCE);
 		await editor.getBlock(0).click();
 	});
 
@@ -90,7 +90,7 @@ test.describe('code block, authoring a fence by typing', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.open('\n');
+		await editor.openDocument('\n');
 		await editor.focusBlockStart(0);
 		await editor.typeSlowly('```');
 		await editor.bridge.waitForSourceContains('```');
@@ -117,7 +117,7 @@ test.describe('code block: the tilde variant', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.open('~~~yaml\nkey: 1\n~~~\n\n# Heading\n');
+		await editor.openDocument('~~~yaml\nkey: 1\n~~~\n\n# Heading\n');
 		await editor.getBlock(0).click();
 	});
 

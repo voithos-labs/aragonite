@@ -11,7 +11,7 @@ test.describe('reading the selection while an image is selected', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.open(`abc ${IMAGE} tail\n`);
+		await editor.openDocument(`abc ${IMAGE} tail\n`);
 		await editor.focusBlock(0, 2);
 		await page.locator('[data-image-widget]').first().click();
 		await expect(page.locator('[data-image-overlay]')).toBeVisible();
@@ -39,7 +39,7 @@ test.describe('reading the selection while an image is selected', () => {
 	// A resize rewrites the image's bytes while it stays selected, so its end moves under the read.
 	test('after a resize the read follows the image to its new end', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open('abc ![c|100x60](/test-fixtures/sample.png)\n');
+		await editor.openDocument('abc ![c|100x60](/test-fixtures/sample.png)\n');
 		await page.locator('[data-image-widget]').first().click();
 		const handle = (await page.locator('.md-resize-handle-right').first().boundingBox())!;
 		await page.mouse.move(handle.x + 4, handle.y + 4);

@@ -25,7 +25,7 @@ const EDITS: { edit: KeylessEdit; key: string }[] = [
 ];
 
 async function open(editor: EditorPage, mode: Mode, source: string): Promise<void> {
-	await editor.open(source, mode === 'live' ? '?presentationMode=live' : '');
+	await editor.openDocument(source, mode === 'live' ? '?presentationMode=live' : '');
 }
 
 async function selectAcrossBlocks(editor: EditorPage, page: Page): Promise<void> {

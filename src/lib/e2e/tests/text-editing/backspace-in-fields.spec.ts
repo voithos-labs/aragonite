@@ -91,7 +91,7 @@ const FIELDS: Field[] = [
 for (const field of FIELDS) {
 	test(`${field.name}: Backspace deletes a character`, async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.open(field.doc, `?presentationMode=${field.mode}`);
+		await editor.openDocument(field.doc, `?presentationMode=${field.mode}`);
 
 		const input = await field.reach(editor, page);
 		await expect(input).toBeFocused();

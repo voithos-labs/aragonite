@@ -3,8 +3,6 @@ import { EditorPage } from '../../editor-page';
 import { nextRow } from '../presentation/helpers';
 import { EDITING_MODES as MODES } from '../../mode-switch';
 
-const escaped = (source: string) => JSON.stringify(source);
-
 // A file with no final line break keeps that through being emptied: the next letter stands with
 // no break after it (`requirements/text-editing/emptied-open-document.md`). The fixture fails on
 // any dev warning, so the last-line check warning about an emptied document fails the test.
@@ -15,6 +13,7 @@ const SOURCES = [
 ];
 
 /** The source with `\r` and `\n` spelled out, so a diff shows a final break. */
+const escaped = (source: string) => JSON.stringify(source);
 
 /** The source's lines, whatever ends them. */
 const textOf = (source: string) => source.split(/\r?\n/).join('\n').replace(/\n$/, '');
