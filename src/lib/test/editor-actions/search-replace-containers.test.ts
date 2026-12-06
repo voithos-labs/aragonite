@@ -178,21 +178,30 @@ const CASES = ROWS.flatMap(({ name, source, xyzw, multi, empty }) => [
 			])
 ]);
 
-// A cell takes a pipe escaped, wherever its table sits.
-const PIPED = [
-	{
-		name: 'a table, a template holding a pipe',
-		source: '| foo | b |\n| --- | --- |\n| foo | x foo |\n',
-		template: 'a|b',
-		expected: '| a\\|b | b |\n| --- | --- |\n| a\\|b | x a\\|b |\n'
-	},
-	{
-		name: 'a table in a quote, a template holding a pipe',
-		source: '> | foo | b |\n> | --- | --- |\n> | foo | x foo |\n',
-		template: 'a|b',
-		expected: '> | a\\|b | b |\n> | --- | --- |\n> | a\\|b | x a\\|b |\n'
-	}
+// A cell takes a pipe escaped and a line break folded, wherever its table sits: the top-level
+// table's bytes, inside whatever lines the container adds.
+const TABLE = '| foo | b |\n| --- | --- |\n| foo | x foo |\n';
+const CELL_WRITES = [
+	{ template: 'a|b', table: '| a\\|b | b |\n| --- | --- |\n| a\\|b | x a\\|b |\n' },
+	{ template: 'p\nq', table: '| p q | b |\n| --- | --- |\n| p q | x p q |\n' }
 ];
+const quoted = (prefix: string) => (table: string) =>
+	table.replace(/^(?=.)/gm, '> ').replace(/^/, prefix);
+const AROUND_TABLES: Record<string, (table: string) => string> = {
+	'at the top level': (table) => table,
+	'in a quote': quoted(''),
+	'in an alert': quoted('> [!NOTE]\n'),
+	'in a box': (table) => `:::note\n${table}:::\n`,
+	'in details': (table) => `<details>\n<summary>s</summary>\n\n${table}\n</details>\n`
+};
+const PIPED = Object.entries(AROUND_TABLES).flatMap(([where, wrap]) =>
+	CELL_WRITES.map(({ template, table }) => ({
+		name: `a table ${where}, ${JSON.stringify(template)}`,
+		source: wrap(TABLE),
+		template,
+		expected: wrap(table)
+	}))
+);
 
 describe('Replace All over a container writes every leaf and undoes as one entry', () => {
 	it.each([
