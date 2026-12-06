@@ -272,7 +272,7 @@ export function createDevice(out) {
 	};
 }
 
-function openPage(url) {
+export function openPage(url) {
 	const ws = new WebSocket(url);
 	let id = 0;
 	let closed = false;
