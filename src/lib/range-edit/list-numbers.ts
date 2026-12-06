@@ -124,7 +124,7 @@ function laterItems(doc: RangeDoc, path: readonly number[]): NumberedItem[] {
 	const { siblings, index } = placeOf(doc, path);
 	const items: NumberedItem[] = [];
 	for (let j = nextRun(siblings, index); j >= 0; j = nextRun(siblings, j))
-		items.push(...itemsOf(doc, [...path.slice(0, -1), j], 0));
+		for (const item of itemsOf(doc, [...path.slice(0, -1), j], 0)) items.push(item);
 	return items;
 }
 
