@@ -16,7 +16,6 @@ import {
 import type { BlockListState } from '../block-lists/block-list-state.svelte';
 import type { NestedActionsDeps } from './nested/nested-actions';
 import { removeEmptiedContainer } from './nested/emptied-container';
-import { mergedElsePrevious } from './merge-fallback';
 import { docPathFrom, extendDocPath } from '../core/coordinate-spaces';
 import type { CaretPosition } from '../selection/primitives';
 import type { RemovalGesture } from '../selection/caret-target';
@@ -148,10 +147,9 @@ async function listItemCascadeMiddle(
 			detail: { direction: 'prev' },
 			eventPath: extendDocPath(deps.path, itemIndex)
 		},
+		// Nothing merged (no reachable text, or a refused join): the caret goes beside the item above.
 		landing: () =>
-			mergedElsePrevious(joinedAt(), () =>
-				deps.parent.containerEdit.beside(extendDocPath(deps.path, itemIndex), -1)
-			),
+			joinedAt() ?? deps.parent.containerEdit.beside(extendDocPath(deps.path, itemIndex), -1),
 		// A merge with no target changes nothing; discard the undo entry, and the landing still
 		// moves the caret.
 		discardIfNoop: true

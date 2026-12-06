@@ -60,10 +60,9 @@ import {
 	type LegalWrite,
 	type FixedUpWrite
 } from '../tree-operations/content-write';
-import { createPathScope, type CommitScope } from './block-edit-scope';
+import { createPathScope, type CommitScope, type ScopeCommitArgs } from './block-edit-scope';
 import type { EditorRoot } from './deps';
 import { docPathFrom } from '../core/coordinate-spaces';
-import { mergedElseNext, mergedElsePrevious } from './merge-fallback';
 import { previewContentReparse, unlessFocusMoved } from './replacement-focus';
 import type { CaretPosition, Landing } from '../selection/primitives';
 import type { RevealPolicy } from '../selection/caret-landing';
@@ -73,6 +72,25 @@ import { refusedWrite, withStoredCaret } from './stored-caret';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkCaretInWrittenText } from '../invariants/write-caret';
 import { holdOrderedRun } from '../tree-operations/list/ordered-markers';
+
+/** A commit at child `i` that may join it with its neighbour on `dir`'s side: the caret lands where
+ *  `joined` says, else beside the neighbour; one that changed nothing leaves no undo entry. */
+function commitJoin(
+	scope: CommitScope,
+	i: number,
+	dir: -1 | 1,
+	args: Omit<ScopeCommitArgs, 'eventTarget' | 'landing' | 'discardIfNoop'> & {
+		joined?: () => CaretPosition | null;
+	}
+): Promise<boolean> {
+	const { joined, ...commit } = args;
+	return scope.commit({
+		...commit,
+		eventTarget: i,
+		landing: () => joined?.() ?? scope.beside(i, dir),
+		discardIfNoop: true
+	});
+}
 
 /** What both merge directions do when the neighbour cannot merge; `dir` names its side. */
 async function handleIneligibleNeighbor(
@@ -90,13 +108,10 @@ async function handleIneligibleNeighbor(
 	}
 	// Joins nothing: the commit changes no byte and only lands the caret beside the neighbour.
 	if (isBlockEditable(neighborKind))
-		return scope.commit({
+		return commitJoin(scope, i, dir, {
 			snapshot: { index: i, offset: dir < 0 ? 0 : CURSOR_END },
-			eventTarget: i,
 			op: { kind: 'merge', detail: { direction: dir < 0 ? 'prev' : 'next' } },
-			mutate: () => ({ op: 'noop' }),
-			landing: () => scope.beside(i, dir),
-			discardIfNoop: true
+			mutate: () => ({ op: 'noop' })
 		});
 	// The caret stays in the block the key was pressed in, on the removed block's far side.
 	return scope.removeWhole(neighbor, dir < 0 ? 'Delete' : 'Backspace', {
@@ -373,13 +388,10 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 			const children = scope.children();
 			// A body child already exists: the caret goes on as Delete at the row's end lands, no undo entry.
 			if (i + 1 < children.length)
-				return scope.commit({
+				return commitJoin(scope, i, 1, {
 					snapshot: { index: i, offset: CURSOR_END },
-					eventTarget: i,
 					op: { kind: 'appendBlock' },
-					mutate: () => ({ op: 'noop' }),
-					landing: () => scope.beside(i, 1),
-					discardIfNoop: true
+					mutate: () => ({ op: 'noop' })
 				});
 			return scope.commit({
 				snapshot: { index: i, offset: 0 },
@@ -424,9 +436,8 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 				const join = mergeResult.landing(scope.children());
 				return scope.at(join.index, join.targetPath, join.joinOffset);
 			};
-			return scope.commit({
+			return commitJoin(scope, i, -1, {
 				snapshot: { index: i, offset: 0 },
-				eventTarget: i,
 				op: { kind: 'merge', detail: { direction: 'prev' } },
 				mutate: (view) => {
 					mergeResult = mergeIntoPrevDeepLeaf(view.body, i, view.sharing, view.reading, tracked);
@@ -437,10 +448,7 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 				trackCaret: tracked,
 				// The primitive's answer, since the fix-up after the delete can merge the joined
 				// block into the one above it.
-				landing: () => mergedElsePrevious(joinedAt(), () => scope.beside(i, -1)),
-				// A merge with no target changes nothing; discard the undo entry, and the landing
-				// still moves the caret.
-				discardIfNoop: true
+				joined: joinedAt
 			});
 		},
 
@@ -454,20 +462,16 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 			// The caret offset is the primitive's answer, not `displayLength` read beforehand: live
 			// mode's clean-up at the join can drop marker runs and move where the two blocks met.
 			let merged: MergeResult = { change: { op: 'noop' }, joinOffset: 0 };
-			return scope.commit({
+			return commitJoin(scope, i, 1, {
 				snapshot: { index: i, offset: CURSOR_END },
-				eventTarget: i,
 				op: { kind: 'merge', detail: { direction: 'next' } },
 				mutate: (view) => {
 					merged = performMergeNext(view.body, i, view.reading, view.sharing);
 					stampStructuralChange(view.body.children, merged.change, view.sharing);
 					return merged.change;
 				},
-				landing: () =>
-					mergedElseNext(merged.change, scope.at(i, [], merged.joinOffset), () =>
-						scope.beside(i, 1)
-					),
-				discardIfNoop: true
+				// A refused join (the joined bytes read as several blocks) changes nothing.
+				joined: () => (merged.change.op !== 'noop' ? scope.at(i, [], merged.joinOffset) : null)
 			});
 		},
 
