@@ -113,9 +113,10 @@ function cost(source: string, named: (typeof GESTURES)[number], atLineEnd = fals
 	enablePerfInstruments();
 	resetPerfInstruments();
 	editRange(source, { from, to }, gesture, 'source', noTransforms(host));
-	const { parseBytes: parsed, linesPaired: paired, linesLaid: lines } = perfSnapshot();
+	const snap = perfSnapshot();
+	const { parseBytes: parsed, linesPaired: paired, linesLaid: lines, byteMapReads: maps } = snap;
 	disablePerfInstruments();
-	return { ...work, parsed, paired, lines };
+	return { ...work, parsed, paired, lines, maps };
 }
 
 /** What a shape is known to read in proportion to it, and why; the row holds that it still does,
@@ -182,6 +183,34 @@ describe('work per gesture', () => {
 		// The top-level read of the two lists and the line between parses the list's bytes once.
 		expect(committedCost(source, from, gesture).commit).toBeLessThanOrEqual(source.length * 1.5);
 	});
+});
+
+// Miss-analysis: the costed lists were bullets, which number nothing, so an ordered list's renumber
+// laying out every item after the edit went uncounted.
+describe('an ordered list numbered on after an edit', () => {
+	const ordered = (n: number) =>
+		Array.from({ length: n }, (_, i) => `${i + 1}. item ${i} with words\n`).join('');
+	const lineEnd = (source: string): Range => {
+		const at = source.indexOf('\n', source.indexOf('with', Math.floor(source.length / 2)));
+		return { from: at, to: at };
+	};
+	const ROWS: [string, Gesture, ((source: string) => Range) | undefined][] = [
+		['Enter pasted at an item end', { paste: 'x\n', plain: false, holds: 'text' }, lineEnd],
+		['a bullet list split in', { paste: '- p\n- q', plain: false, holds: 'text' }, undefined],
+		['a removal across two items', 'delete', undefined]
+	];
+	for (const [name, gesture, over] of ROWS)
+		it(`${name} lays out and maps only the items near it`, () => {
+			const [small, large] = [500, 2000].map((n) => {
+				const source = ordered(n);
+				return cost(source, gesture, false, over?.(source));
+			});
+			expect(large.laid, `blocks laid out: ${small.laid}, ${large.laid}`).toBeLessThanOrEqual(
+				small.laid * 1.5 + 64
+			);
+			holds('container maps read', small.maps, large.maps, 64);
+			holds('container lines laid out', small.lines, large.lines, 64);
+		});
 });
 
 // Miss-analysis: every costed range crossed two paragraphs, so the read-back that decides whether a
