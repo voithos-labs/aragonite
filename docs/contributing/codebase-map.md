@@ -147,8 +147,7 @@ Windowing mounts only the blocks near the viewport, and focusing a block synchro
 
 | You are | Call |
 | --- | --- |
-| A navigation (an outline click) | `navigate`. It mounts, scrolls once, and keeps the block still while heights catch up. |
-| A reveal with no caret (a search match, a host's `view.reveal`) | `mount`, with `openCollapsed`. Only it and `navigate` open a collapsed container. |
+| A reveal with no caret (a search match, a host's `view.reveal`) | `mount`, with `openCollapsed`. Only it opens a collapsed container. |
 | The caret of an edit | `land` |
 | A selection being restored (undo, redo, `select`) | `restore` |
 | The moving end of a Shift+Arrow range | `showSelectionEnd` |

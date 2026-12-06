@@ -45,7 +45,7 @@ export function createEditorRects(deps: {
 	/** The caret's box at raw `offset` of `el`, injected as `caretRectAt` is. */
 	caretRectAtRaw: (el: HTMLElement, offset: number) => DOMRect | null;
 	getBlockComponent: (path: number[]) => BlockComponent | null;
-	/** Mounts `path`, opening a collapsed body on the way: every caller here is a navigation. */
+	/** Mounts `path`, opening a collapsed body on the way: every caller here is a reveal. */
 	revealPath: (path: number[]) => Promise<unknown>;
 	getEditorRoot: () => HTMLElement | null;
 	scroll: Pick<ScrollOwner, 'place'>;

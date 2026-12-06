@@ -228,8 +228,8 @@ export interface ContainerScope {
 	/** Rebuilds `node`'s raw as the commit does, for a node the commit won't rebuild whose bytes
 	 *  the mutation reads before it returns; never the scope, which the commit rebuilds once. */
 	rebuild(node: CstNode): void;
-	/** Tells the commit's fix-up what the mutation did beyond its splice (a content write, a move, a
-	 *  removal); the reader returns the fix-up's result for this list once the commit has run. */
+	/** Tells the commit's fix-up what the mutation did beyond its splice (a move, a removal); the
+	 *  reader returns the fix-up's result for this list once the commit has run. */
 	describeEdit(edit: EditKind): () => FixedUpEdit | null;
 	/** Copies the path `rel` below `node` and returns its nodes, `node`'s child first; the commit
 	 *  rebuilds every container on it once the mutation returns. */
