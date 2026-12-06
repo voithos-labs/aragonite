@@ -467,6 +467,16 @@ describe('the landing law', () => {
 		);
 	}, 600_000);
 
+	// `land()` asserts no dev check warned; this property draws every gesture over every draw.
+	it('P9: no gesture warns in development', async () => {
+		await fc.assert(
+			fc.asyncProperty(arbDraw, fc.constantFrom(...GESTURES), async (d, g) => {
+				await land(marked(d, STARTS[d.start]), d.mode, g);
+			}),
+			params(1.5)
+		);
+	}, 600_000);
+
 	it('P10: a heading key lands nowhere: every leaf keeps its text and the range stays', async () => {
 		await fc.assert(
 			fc.asyncProperty(arbDraw, async (d) => {

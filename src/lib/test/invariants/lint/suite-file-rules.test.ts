@@ -194,7 +194,7 @@ function loadTimeRegistration(code: string): boolean {
 const hookCall = (hook: string, body: string) => `${hook}(() => ${body});`;
 
 // A drain called as a statement throws away what it took; one passed as the hook itself does too.
-const BARE_DRAIN = /(?:^|[{;]|=>)\s*(?:takeDevWarns|drainDevWarns)\(\)\s*(?:;|\}|$)/;
+const BARE_DRAIN = /(?:^|[{;}]|=>)\s*(?:takeDevWarns|drainDevWarns)\(\)\s*(?:;|\}|$)/;
 const inUnitTest = (code: string) => at('src/lib/test/x.test.ts', code);
 const drainsUnread = (hookArgs: string): boolean =>
 	/^\s*(?:takeDevWarns|drainDevWarns)\s*$/.test(hookArgs) || BARE_DRAIN.test(hookArgs);
@@ -297,7 +297,10 @@ const RULES: FileRule[] = [
 			inUnitTest(hookCall('afterEach', `{\n\t${'take'}DevWarns();\n\tdestroy();\n}`)),
 			inUnitTest(hookCall('afterEach', `${'drain'}DevWarns()`)),
 			inUnitTest(`afterEach(${'drain'}DevWarns);`),
-			inUnitTest(`try {\n\trun();\n} finally {\n\tdestroy();\n\t${'take'}DevWarns();\n}`)
+			inUnitTest(`try {\n\trun();\n} finally {\n\tdestroy();\n\t${'take'}DevWarns();\n}`),
+			inUnitTest(
+				`try {\n\trun();\n} finally {\n\tif (x) {\n\t\tdestroy();\n\t}\n\t${'take'}DevWarns();\n}`
+			)
 		],
 		misses: [
 			inUnitTest(hookCall('afterEach', `${'allow'}DevWarns(['block-host'])`)),
