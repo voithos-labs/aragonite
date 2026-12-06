@@ -44,11 +44,20 @@ export function libraryVersionDrift(root, libraryVersion) {
 }
 
 /** Each file outside the template's manifest that names the editor version, with the pattern that
- *  captures it: the plugin check's workflow tag and the peer range the template's README quotes. */
+ *  captures it: the plugin check's workflow tag, the peer range the template's README quotes, and
+ *  the `editor` range a plugin example in the template or the docs asks for. */
+const EXAMPLE_RANGE = /editor: '\^(\d[\w.-]*)'/g;
 export const TEMPLATE_VERSION_SITES = /** @type {const} */ ([
 	[`${TEMPLATE_DIR}/.github/workflows/ci.yml`, /plugin-check\.yml@v(\d[\w.-]*)/g],
 	[`${TEMPLATE_DIR}/README.md`, /`\^(\d[\w.-]*)`/g],
-	['docs/guide/plugin-testing.md', /plugin-check\.yml@v(\d[\w.-]*)/g]
+	[`${TEMPLATE_DIR}/src/parrot-plugin.ts`, EXAMPLE_RANGE],
+	['docs/guide/plugin-testing.md', /plugin-check\.yml@v(\d[\w.-]*)/g],
+	['docs/guide/plugin-guide.md', EXAMPLE_RANGE],
+	['docs/guide/plugin-guide/container-walkthrough.md', EXAMPLE_RANGE],
+	['docs/guide/plugin-guide/decorations.md', EXAMPLE_RANGE],
+	['docs/guide/plugin-guide/inline-kinds.md', EXAMPLE_RANGE],
+	['docs/guide/plugin-guide/reading-the-document.md', EXAMPLE_RANGE],
+	['docs/design/plugin-contract.md', EXAMPLE_RANGE]
 ]);
 
 /** Each first-party plugin value's source, with the pattern that captures the version and the

@@ -89,8 +89,8 @@ export function codeBodyRange(node: NodeView): { start: number; end: number } | 
 }
 
 /**
- * The shape of a fenced block that keeps no fence metadata, read off its own opener line. A
- * plugin kind declares its rule as `fenceRawWrite(fenceShapeOfRaw)`.
+ * The shape of a fenced block that keeps no fence metadata, read off its own opener line: an
+ * info fence's write rule is `fenceRawWrite(fenceShapeOfRaw)` (`fence-shape.ts`).
  */
 export function fenceShapeOfRaw(node: NodeView): FenceShape {
 	const anatomy = fenceAnatomy(node.raw);

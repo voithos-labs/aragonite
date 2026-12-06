@@ -1,8 +1,8 @@
 /**
- * What a plugin's container component builds on: the built-in container wiring in one
- * factory, so a plugin never touches an editor context key. Call synchronously during
- * component init: `getContext` reads the ancestor contexts and `useContainerWindowing`
- * sets its own.
+ * The wiring a container's component builds on (the quote, the generic `:::` box, a plugin
+ * type's drawn container), in one factory, so no component touches an editor context key. Call
+ * synchronously during component init: `getContext` reads the ancestor contexts and
+ * `useContainerWindowing` sets its own.
  */
 
 import { neverACommand } from '../../browser/composition';
@@ -115,9 +115,6 @@ type _ContractCovers =
 		? true
 		: never;
 const _conforms: [_BlockListAccepts, _ContractCovers] = [true, true];
-
-// Re-exported so the plugin barrel exports it from the module an author actually calls.
-export type { ContainerBlockComponent };
 
 export interface ContainerBlock {
 	/** Spread onto `<BlockList {...blockListProps} />` inside the block's box. */

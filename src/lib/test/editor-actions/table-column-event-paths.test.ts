@@ -15,7 +15,7 @@ import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 // A column is not a child node, so column edits address the table and carry the column
 // index in the event detail. Two sites share the contract: the alignment edits
 // (editor-actions/table-context) and the coverage-driven column delete
-// (selection/range-delete-table-coverage).
+// (selection/cross-block/grid-removal).
 
 const TABLE = '| a | b |\n| --- | --- |\n| c | d |\n';
 
@@ -51,7 +51,7 @@ describe('alignment ops emit the table path with colIdx in the detail', () => {
 	});
 });
 
-// ── Coverage-driven column delete (range-delete-table-coverage) ───────────────
+// ── Coverage-driven column delete (grid-removal) ──────────────────────────────
 
 function makeColumnCoverageEnv(source = TABLE) {
 	const { deps, events } = makeEditorActionsDeps([parse(source).children[0]]);

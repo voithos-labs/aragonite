@@ -28,7 +28,7 @@ function headingsIn(block: Block): string {
 export const contents = definePlugin({
 	name: 'contents',
 	version: '1.0.0',
-	editor: '^0.11.6',
+	editor: '^0.11.5',
 	contributes: () => ({
 		blocks: [
 			lineBlock({
@@ -104,7 +104,7 @@ function numbering(depends: readonly string[]): Map<string, number> {
 export const noteNumbers = definePlugin({
 	name: 'note-numbers',
 	version: '1.0.0',
-	editor: '^0.11.6',
+	editor: '^0.11.5',
 	contributes: () => ({
 		paintDepends: referencesIn,
 		paint(block, ctx) {
