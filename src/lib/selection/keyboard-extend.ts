@@ -46,9 +46,8 @@ import {
 	previousCaretPath,
 	findCellPathForElement
 } from './path-lookup';
-import { nodeAt } from '../tree-operations/node-primitives';
+import { displayEndAt } from '../tree-operations/node-primitives';
 import { comparePaths, pathsEqual } from './path-math';
-import { displayLength } from '../core/lines';
 
 // ── Enter / Collapse ───────────────────────────────────────────────────────
 
@@ -72,37 +71,25 @@ function enterCrossBlockFromKeyboard(
 	return true;
 }
 
-/** Collapses a cross-block range to its start or end and puts the caret back there as a stored
- *  byte, brought into view, mounting a windowed-out target and never opening a closed body. */
-export async function collapseCrossBlock(
-	selection: SelectionState,
-	writer: CaretWriter,
-	to: 'start' | 'end',
-	doc: Document,
-	{
-		restore,
-		toStop
-	}: {
-		restore: CaretLanding['restore'];
-		/** The end moved onto its block's nearest stop: an end on a code fence goes into the body. */
-		toStop(point: SelectionPoint): Promise<SelectionPoint>;
-	}
-): Promise<void> {
+/** Collapses a cross-block range to its start or end, on its block's nearest stop (a fence's end
+ *  goes into the body), shown; it mounts a windowed-out target and never opens a closed body. */
+export async function collapseCrossBlock(ctx: RangeKeyContext, to: 'start' | 'end'): Promise<void> {
+	const { selection } = ctx;
 	const target = to === 'start' ? selection.start : selection.end;
 	if (!target) return;
 	selection.collapse();
-	writer.clear();
+	ctx.caretWriter.clear();
 
 	// A cell target takes the text-leaf caret path: the cell's own `focus` skips the collapse
 	// steps, and a byte typed there would join the construct the cell opens with.
 	const landing = selection.cellLandingFor(target);
 	const point: SelectionPoint =
 		to === 'end' && !pathsEqual(landing.path, target.path)
-			? { path: landing.path, offset: leafOffsetEnd(doc, landing.path) }
+			? { path: landing.path, offset: displayEndAt(ctx.getDoc(), landing.path) }
 			: landing.cellCoordinate || target.cellCoordinate
 				? landing
-				: await toStop(landing);
-	await restore({ anchor: point, focus: point }, { reveal: 'into-view' });
+				: await clampToStops(ctx, landing.path, landing.offset);
+	await ctx.caretLanding.restore({ anchor: point, focus: point }, { reveal: 'into-view' });
 }
 
 // ── Keyboard Extension ─────────────────────────────────────────────────────
@@ -238,25 +225,10 @@ export function collapseByLine(
 		// A focus on a cell steps by row: inside the table the range collapses to its start or end,
 		// as before; from its first or last row the key moves on as the caret's does from there.
 		const row = tableFocusExtension(ctx.getDoc(), null, focus, up ? 'ArrowUp' : 'ArrowDown');
-		if (row?.kind === 'cell') {
-			return collapseCrossBlock(
-				ctx.selection,
-				ctx.caretWriter,
-				up ? 'start' : 'end',
-				ctx.getDoc(),
-				{
-					restore: ctx.caretLanding.restore,
-					toStop: (point) => clampToStops(ctx, point.path, point.offset)
-				}
-			);
-		}
+		if (row?.kind === 'cell') return collapseCrossBlock(ctx, up ? 'start' : 'end');
 		const from = row ? { path: row.fromCellPath, offset: 0 } : ctx.selection.cellLandingFor(focus);
 		const line = await lineStop(ctx, from, direction);
-		const lineEl = line && ctx.getBlockElByPath(line.path);
-		const target =
-			line && lineEl
-				? { ...line, offset: Math.max(line.offset, arrivalRawStart(lineEl)) }
-				: (line ?? from);
+		const target = line ? arrivalPoint(ctx, line) : from;
 		ctx.selection.collapse();
 		ctx.caretWriter.clear();
 		await keepingColumn(ctx, () =>
@@ -357,7 +329,7 @@ export function moveByPage(
 	direction: 'up' | 'down'
 ): Promise<void> {
 	return queuePageStep(ctx, async (from) => {
-		const target = pageArrival(ctx, (await pageTarget(ctx, from, direction)) ?? from);
+		const target = arrivalPoint(ctx, (await pageTarget(ctx, from, direction)) ?? from);
 		ctx.selection.collapse();
 		ctx.caretWriter.clear();
 		await keepingColumn(ctx, () =>
@@ -366,8 +338,12 @@ export function moveByPage(
 	});
 }
 
-/** A page step's hit is an arrival, so on a `:::` row it rests no earlier than the title's start. */
-function pageArrival(ctx: PageExtendContext, hit: SelectionPoint): SelectionPoint {
+/** A line or page step's hit is an arrival, so on a `:::` row it rests no earlier than the
+ *  title's start. */
+function arrivalPoint(
+	ctx: Pick<PageExtendContext, 'getBlockElByPath'>,
+	hit: SelectionPoint
+): SelectionPoint {
 	const el = ctx.getBlockElByPath(hit.path);
 	return el ? { ...hit, offset: Math.max(hit.offset, arrivalRawStart(el)) } : hit;
 }
@@ -440,13 +416,13 @@ export function extendFocusToDocEdge(
 
 	const target = passesOver(doc, reading, edge)
 		? to === 'start'
-			? firstNonTransparentLeafFrom(doc, reading, edge)
-			: lastNonTransparentLeafFrom(doc, reading, edge)
+			? firstOpaqueLeafAfter(doc, reading, edge)
+			: lastOpaqueLeafBefore(doc, reading, edge)
 		: edge;
 	if (!target) return false;
 	if (!enterFromCaret(ctx, currentBlockEl, currentBlockPath)) return false;
 
-	const offset = to === 'end' ? leafOffsetEnd(doc, target) : 0;
+	const offset = to === 'end' ? displayEndAt(doc, target) : 0;
 	void moveFocusTo(ctx, { path: target, offset });
 	return true;
 }
@@ -462,7 +438,7 @@ export function selectWholeDocument(
 	const first = firstPath(doc);
 	const last = lastPath(doc);
 	if (!first || !last) return false;
-	const lastOffset = leafOffsetEnd(doc, last);
+	const lastOffset = displayEndAt(doc, last);
 	selection.enterCrossBlock({ path: first, offset: 0 }, { path: last, offset: lastOffset });
 
 	// A one-block document has no cross-block range to paint and `enterCrossBlock` refuses it,
@@ -571,31 +547,4 @@ function widgetShiftAnchor(widget: SelectedWidgetRange, press: SelectionPoint): 
 function readCaretOfBlock(blockEl: HTMLElement, path: number[] | null): SelectionPoint | null {
 	const anchorPath = findCellPathForElement(blockEl) ?? path;
 	return anchorPath && readNativeCaretInBlock(blockEl, anchorPath);
-}
-
-/** Starts at the edge leaf itself and steps inward, unlike `nextCaretPath` and
- *  `previousCaretPath`, which step away from their start. */
-function firstNonTransparentLeafFrom(
-	doc: Document,
-	reading: ArrivalReading,
-	startPath: number[]
-): number[] | null {
-	if (!passesOver(doc, reading, startPath)) return startPath;
-	return firstOpaqueLeafAfter(doc, reading, startPath);
-}
-
-function lastNonTransparentLeafFrom(
-	doc: Document,
-	reading: ArrivalReading,
-	startPath: number[]
-): number[] | null {
-	if (!passesOver(doc, reading, startPath)) return startPath;
-	return lastOpaqueLeafBefore(doc, reading, startPath);
-}
-
-function leafOffsetEnd(doc: Document, path: number[]): number {
-	const node = nodeAt(doc, path);
-	if (!node || !('raw' in node) || typeof node.raw !== 'string') return 0;
-	// raw includes a trailing newline; the cursor works in display space.
-	return displayLength(node.raw);
 }

@@ -58,7 +58,6 @@ import {
 	selectWholeDocument
 } from '../keyboard-extend';
 import type { ArrowKey } from '../table-rect-extend';
-import { clampToStops } from '../range-end-stops';
 import { applySurfaceContentRange } from '../native-bridge';
 import { rawSelectionIn, readNativeSelection } from '../../browser/selection-read';
 import type { RawRange } from '../../browser/offsets';
@@ -236,10 +235,7 @@ async function runRangeKey(
 				return;
 			}
 			const to = e.key === 'ArrowRight' ? 'end' : 'start';
-			await collapseCrossBlock(ctx.selection, ctx.caretWriter, to, doc, {
-				restore: ctx.caretLanding.restore,
-				toStop: (point) => clampToStops(ctx, point.path, point.offset)
-			});
+			await collapseCrossBlock(ctx, to);
 			return;
 		}
 		case 'selectAll':

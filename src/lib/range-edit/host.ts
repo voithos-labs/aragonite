@@ -48,6 +48,7 @@ import { changesBetween } from '../tree-operations/byte-changes';
 import { applied, runsOf, spliceReading } from '../tree-operations/byte-splice';
 import { measured, topsOf, type Measured } from '../tree-operations/top-level-starts';
 import { documentLayout, type Layout } from './layout';
+import { withLeafBytes } from './document';
 
 export type Mode = 'source' | 'live';
 
@@ -240,6 +241,27 @@ function readOff(reading: Reading, now: CurrentDocument, source: string): Measur
 	// Off the plain list, so the blocks the bytes leave alone are copied without a read each.
 	const doc = applied({ ...now.measured.doc, children: topsOf(now.measured) }, read);
 	return { doc, starts: now.measured.starts.after(doc, runsOf(read.windows)) };
+}
+
+/** The leaf `cut` of a host wrapper that writes text its own way: `write` puts the joined text in
+ *  (null keeps the base cut), and the block is cut where that write left the caret. */
+export function cutAfterOwnWrite(
+	base: RangeHost['leaf']['cut'],
+	write: (
+		doc: DocumentView,
+		path: readonly number[],
+		from: number,
+		to: number,
+		before: string,
+		mode: Mode
+	) => LeafWrite | null
+): RangeHost['leaf']['cut'] {
+	return (doc, path, from, to, joined, mode) => {
+		const own = joined.before === '' ? null : write(doc, path, from, to, joined.before, mode);
+		if (!own) return base(doc, path, from, to, joined, mode);
+		const written = withLeafBytes(doc, path, own.bytes);
+		return base(written, path, own.caret, own.caret, { ...joined, before: '' }, mode);
+	};
 }
 
 /** The host over `reading`. With `current`, the editor's own tree answers a read of its own bytes,

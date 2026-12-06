@@ -13,10 +13,9 @@ import type { EditorX } from '../core/coordinate-spaces';
 import { caretLineBox, lineBoxNearest, type LineBox, type LineRead } from '../browser/visual-lines';
 import { offsetUnderChrome } from '../browser/point';
 import { arrivalRawStart } from '../browser/offsets';
-import { displayLength } from '../core/lines';
 import type { Document } from '../core/nodes';
 import { isVerticallyTransparentNode, type ArrivalReading } from '../core/inline/transparency';
-import { blockNodeAt, nodeAt } from '../tree-operations/node-primitives';
+import { blockNodeAt, displayEndAt, nodeAt } from '../tree-operations/node-primitives';
 import { isWholeBlockUnit } from '../schema/whole-block-unit';
 import type { CaretLanding } from './caret-landing';
 import { firstCaretLeaf, lastCaretLeaf, nextCaretPath, previousCaretPath } from './path-lookup';
@@ -166,7 +165,7 @@ function edgeOf(
 	side: Direction
 ): number {
 	const own = component?.stopFrom?.(0, 'edge', side) ?? null;
-	return own ?? (side === 'backward' ? 0 : leafEnd(doc, path));
+	return own ?? (side === 'backward' ? 0 : displayEndAt(doc, path));
 }
 
 /** The block's own answer, or for one with no stops of its own its two edges. */
@@ -179,7 +178,7 @@ async function stopIn(
 ): Promise<number | null> {
 	const component = await ctx.caretLanding.mount(path);
 	if (component?.stopFrom) return component.stopFrom(offset, unit, direction);
-	const end = leafEnd(ctx.getDoc(), path);
+	const end = displayEndAt(ctx.getDoc(), path);
 	if (unit === 'edge') return direction === 'forward' ? end : 0;
 	if (unit === 'line-edge') return null;
 	if (direction === 'forward') return offset < end ? end : null;
@@ -195,11 +194,6 @@ function offsetAtColumn(el: HTMLElement, line: LineBox, column: EditorX): number
 
 function middle(line: { top: number; bottom: number }): number {
 	return (line.top + line.bottom) / 2;
-}
-
-function leafEnd(doc: Document, path: number[]): number {
-	const node = nodeAt(doc, path);
-	return node && 'raw' in node && typeof node.raw === 'string' ? displayLength(node.raw) : 0;
 }
 
 export function passesOver(doc: Document, reading: ArrivalReading, path: number[]): boolean {

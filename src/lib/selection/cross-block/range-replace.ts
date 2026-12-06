@@ -228,7 +228,7 @@ async function replaceInStep(
 	insertion: KeyedInsertion
 ): Promise<RangeReplaceOutcome> {
 	const family = familyOf(insertion);
-	const removal = REMOVAL[family][reachOf(coverage)];
+	const removal = family === 'structural' ? STRUCTURAL_REMOVAL[reachOf(coverage)] : 'delete';
 	const inCell = family === 'content' ? await replaceInCell(ctx, coverage, insertion) : null;
 	if (inCell !== null) return inCell;
 	// A table's cells are the grid's to clear first; anything else takes text as the core answers it.
@@ -475,12 +475,6 @@ const STRUCTURAL_REMOVAL: Record<Reach, RangeRemoval> = {
 	lines: 'remove-lines',
 	cells: 'delete',
 	other: 'delete'
-};
-
-const REMOVAL: Record<Family, Record<Reach, RangeRemoval>> = {
-	structural: STRUCTURAL_REMOVAL,
-	content: { unit: 'delete', lines: 'delete', cells: 'delete', other: 'delete' },
-	composition: { unit: 'delete', lines: 'delete', cells: 'delete', other: 'delete' }
 };
 
 /** Typing nothing is a keyless delete. */
