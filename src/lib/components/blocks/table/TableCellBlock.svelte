@@ -556,8 +556,14 @@
 		// read an ArrowUp or ArrowDown inside a shown source as cell navigation.
 		if ((await widgetInteraction.handleRevealingKeydown(e)) || editableSurface.isDetached()) return;
 		// Enter is a cell's exception: prose splits, a cell moves a row, and inside a shown source
-		// Enter only leaves it, so the caret stays in the cell.
-		if (widgetInteraction.isRevealing() && e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+		// Enter only leaves it, so the caret stays in the cell. Shift+Enter still breaks the line.
+		if (
+			widgetInteraction.isRevealing() &&
+			e.key === 'Enter' &&
+			!e.shiftKey &&
+			!e.ctrlKey &&
+			!e.metaKey
+		) {
 			e.preventDefault();
 			widgetInteraction.foldRevealBeforeMutation();
 			return;
