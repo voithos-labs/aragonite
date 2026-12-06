@@ -8,10 +8,9 @@ import type { ContainerDescriptorGroup } from '#lib/schema/block-kind-descriptor
 import { defaultCheckContext } from '#lib/testing/check-context.js';
 import {
 	CONTAINER_CONFORMANCE_CELLS,
-	assertUntouchedLinesKept,
-	checkDeclarationSanity,
-	type BuiltinContainerProfile
+	assertUntouchedLinesKept
 } from '#lib/testing/container-conformance.js';
+import { checkDeclarationSanity, type BuiltinContainerProfile } from './builtin-container-cells';
 import { testContainer, testLeaf } from '#lib/test/harness/test-kinds.js';
 
 const EXCUSED = 'the kind in this suite exists only to probe the cell it asserts';

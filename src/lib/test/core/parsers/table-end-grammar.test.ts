@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
-import { activationFor } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { parseFixture as parse, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
 import { latex } from '#packages/latex/src/index.js';
@@ -46,7 +46,7 @@ describe('a table under the editor’s grammar', () => {
 	});
 
 	it('keeps a plugin kind the editor did not list out of the check', () => {
-		const withoutMath = createEditorGrammar({ plugins: activationFor([]) });
+		const withoutMath = createEditorGrammar({ plugins: noPlugins });
 
 		expect(kinds(TABLE + '$$\nx\n$$\n', withoutMath)).toEqual(['table']);
 	});

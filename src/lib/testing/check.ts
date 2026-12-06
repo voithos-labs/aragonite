@@ -36,7 +36,8 @@ import {
 	mount
 } from './command-check';
 import { assertReasonDocumented, settleCells, show, type SettledCell } from './conformance-core';
-import { CONTAINER_CONFORMANCE_CELLS } from './container-conformance';
+import { CONTAINER_CONFORMANCE_CELLS, type ConformanceCell } from './container-conformance';
+import { CONTRACT_ANCHOR } from './cell-contracts';
 import { CONTAINER_DECLARED, derivedProfile } from './container-shape';
 import { inlineOutcomes, inlineSubjects, type Outcome } from './inline-check';
 import { paintOutcomes } from './paint-check';
@@ -386,47 +387,22 @@ function sampleProblem(context: CheckContext, kind: AnyBlockKind, sample: string
 	return `${show(sample)} reads as ${first ? `a "${first.kind}"` : 'nothing'} first, not as "${kind}"`;
 }
 
-type ContainerCell =
-	| 'localIndex'
-	| 'ancestry'
-	| 'focusBubble'
-	| 'openerLine'
-	| 'copyMarkers'
-	| 'terminatorCollision'
-	| 'titleRow';
-const CONTAINER_CELLS = new Set<string>([
-	'localIndex',
-	'ancestry',
-	'focusBubble',
-	'openerLine',
-	'copyMarkers',
-	'terminatorCollision',
-	'titleRow'
-]);
-
 /** The container cells a maker's type takes, over fixtures derived from `sample`. */
 async function containerCells(
 	context: CheckContext,
 	kind: AnyBlockKind,
 	sample: string
-): Promise<SettledCell<ContainerCell | 'containerDeclared'>[]> {
+): Promise<SettledCell<ConformanceCell | 'containerDeclared'>[]> {
+	const cells = [...CONTAINER_CONFORMANCE_CELLS, CONTAINER_DECLARED];
 	let profile;
 	try {
 		profile = derivedProfile(context, kind, sample);
 	} catch (error) {
 		const detail = `its fixtures can't be made from the sample: ${(error as Error).message}`;
-		return [...CONTAINER_CELLS, 'containerDeclared'].map((cell) => ({
-			cell: cell as ContainerCell,
-			status: 'failed',
-			detail
-		}));
+		return cells.map(({ cell }) => ({ cell, status: 'failed', detail }));
 	}
-	const cells = [
-		...CONTAINER_CONFORMANCE_CELLS.filter((cell) => CONTAINER_CELLS.has(cell.cell)),
-		CONTAINER_DECLARED
-	];
 	return settleCells(cells, { context, kind, profile, sample }, kind) as Promise<
-		SettledCell<ContainerCell | 'containerDeclared'>[]
+		SettledCell<ConformanceCell | 'containerDeclared'>[]
 	>;
 }
 
@@ -575,7 +551,7 @@ function failureMessage(report: CheckReport): string {
 		.map(({ of, subject, check, detail }) => {
 			const contract = contractOf(check, of);
 			const breaks = contract
-				? `\n    breaks: ${contract.promise} (plugin-testing.md#${contract.anchor})`
+				? `\n    breaks: ${contract} (plugin-testing.md#${CONTRACT_ANCHOR})`
 				: '';
 			return `${of} ${subject} ${check}: ${detail}${breaks}`;
 		});

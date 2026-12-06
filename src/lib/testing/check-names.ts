@@ -5,7 +5,7 @@
  * release only reports carries `advisory`; its failure reads `advisory` until it does fail.
  */
 
-import { CONTAINER_CELL_CONTRACTS, KIND_CELL_CONTRACTS, type CellContract } from './cell-contracts';
+import { CONTAINER_CELL_CONTRACTS, KIND_CELL_CONTRACTS } from './cell-contracts';
 
 type PluginCheck = 'install' | 'setup' | 'paintRanges' | 'codeTokens';
 type BlockCheck =
@@ -82,99 +82,82 @@ export type {
 	RewriteCheck
 };
 
-/** The guide's section every check's failure points to. */
-const ANCHOR = 'checking-a-plugin-value-check';
-
 interface CheckSpec<C extends CheckName> {
 	excusable: C extends ExcusableCheck ? true : false;
 	advisory?: true;
 	/** What it holds a plugin to, by the kind of subject a row names; a container's rows are a
 	 *  block's. */
 	contract: {
-		readonly plugin?: CellContract;
-		readonly block?: CellContract;
-		readonly inline?: CellContract;
-		readonly command?: CellContract;
-		readonly menu?: CellContract;
-		readonly pasteRewrite?: CellContract;
-		readonly blockRewrite?: CellContract;
+		readonly plugin?: string;
+		readonly block?: string;
+		readonly inline?: string;
+		readonly command?: string;
+		readonly menu?: string;
+		readonly pasteRewrite?: string;
+		readonly blockRewrite?: string;
 	};
 }
 
-// Each helper the table calls is marked pure: a host importing `configureEditorEnv` from `/testing`
-// would otherwise ship the table (G4.375).
+// A kit's sentence is borrowed where it holds for a plugin value, else worded in its own terms.
+// Each helper the table calls is marked pure, or `configureEditorEnv` would ship the table (G4.375).
 /* @__NO_SIDE_EFFECTS__ */
-function promise(text: string): CellContract {
-	return { promise: text, anchor: ANCHOR };
+function kind(cell: keyof typeof KIND_CELL_CONTRACTS) {
+	return { block: KIND_CELL_CONTRACTS[cell] };
 }
-
 /* @__NO_SIDE_EFFECTS__ */
-function kitPromise<C extends string>(table: Record<C, CellContract>, cell: C): CellContract {
-	return promise(table[cell].promise);
+function box(cell: keyof typeof CONTAINER_CELL_CONTRACTS) {
+	return { block: CONTAINER_CELL_CONTRACTS[cell] };
 }
-// A kit's sentence is borrowed where it holds for a plugin value; one naming what only a `setup`
-// plugin writes (a fixture, a merge role) is worded here in the plugin value's own terms.
-const kind = (cell: keyof typeof KIND_CELL_CONTRACTS) => ({
-	block: kitPromise(KIND_CELL_CONTRACTS, cell)
-});
-const box = (cell: keyof typeof CONTAINER_CELL_CONTRACTS) => ({
-	block: kitPromise(CONTAINER_CELL_CONTRACTS, cell)
-});
-const inline = (text: string) => ({ inline: promise(text) });
+/* @__NO_SIDE_EFFECTS__ */
+function inline(text: string) {
+	return { inline: text };
+}
 
 export const CHECKS: { readonly [C in CheckName]: CheckSpec<C> } = {
 	install: {
 		excusable: false,
 		contract: {
-			plugin: promise(
+			plugin:
 				'your plugin installs with its defaults and with your options, with no problem and no dev warning; where you hand options, its defaults may fail its own validate'
-			)
 		}
 	},
 	setup: {
 		excusable: false,
 		contract: {
-			plugin: promise('your setup runs against an editor, and so does the function it returns')
+			plugin: 'your setup runs against an editor, and so does the function it returns'
 		}
 	},
 	paintRanges: {
 		excusable: false,
 		contract: {
-			plugin: promise(
-				'each paint you answer for a block lands inside it, where the editor can draw it'
-			)
+			plugin: 'each paint you answer for a block lands inside it, where the editor can draw it'
 		}
 	},
 	codeTokens: {
 		excusable: false,
 		contract: {
-			plugin: promise(
-				'your tokens for a language you list nest inside the body, none crossing another'
-			)
+			plugin: 'your tokens for a language you list nest inside the body, none crossing another'
 		}
 	},
 	sample: {
 		excusable: false,
 		contract: {
-			block: promise('each block type has a sample, and each reads as that type first'),
-			inline: promise('each inline construct has a sample')
+			block: 'each block type has a sample, and each reads as that type first',
+			inline: 'each inline construct has a sample'
 		}
 	},
 	roundTrip: {
 		excusable: false,
 		contract: {
-			block: promise('your samples read back to their exact bytes'),
-			inline: promise(
+			block: 'your samples read back to their exact bytes',
+			inline:
 				'your samples, and each line holding a claim beside any neighbour, read back to their bytes'
-			)
 		}
 	},
 	mergeBackspace: {
 		excusable: true,
 		contract: {
-			block: promise(
-				'Backspace merges into your block only as its `role`, or a container’s `joins`, says'
-			)
+			block: 'Backspace merges into your block only as its `role`, or a container’s `joins`, says'
 		}
 	},
 	clipboard: { excusable: true, contract: kind('clipboard') },
@@ -182,15 +165,14 @@ export const CHECKS: { readonly [C in CheckName]: CheckSpec<C> } = {
 	search: { excusable: false, contract: kind('searchPaint') },
 	searchPaint: {
 		excusable: false,
-		contract: { block: promise('a search match in your block is painted where it is') }
+		contract: { block: 'a search match in your block is painted where it is' }
 	},
 	rawWrite: { excusable: false, contract: kind('rawWrite') },
 	unfinishedReading: {
 		excusable: false,
 		contract: {
-			block: promise(
+			block:
 				'your block, typed with no closing line yet, gives the rest of the document back once it closes'
-			)
 		}
 	},
 	focus: { excusable: false, contract: kind('focus') },
@@ -203,47 +185,43 @@ export const CHECKS: { readonly [C in CheckName]: CheckSpec<C> } = {
 	openerLine: {
 		excusable: true,
 		contract: {
-			block: promise(
+			block:
 				'typing your sample’s first line above a block, a character at a time, keeps the caret on a line it can type in'
-			)
 		}
 	},
 	containerCopy: { excusable: false, contract: box('copyMarkers') },
 	terminatorCollision: { excusable: false, contract: box('terminatorCollision') },
 	titleRow: {
 		excusable: false,
-		contract: { block: promise('typing in your title row leaves your data true') }
+		contract: { block: 'typing in your title row leaves your data true' }
 	},
 	closable: {
 		excusable: false,
 		contract: {
-			block: promise(
+			block:
 				'closing your container writes data that reads closed, opening it open, in bytes it can spell'
-			)
 		}
 	},
 	containerDeclared: {
 		excusable: false,
-		contract: { block: promise('your line shape reads back every marker and line it writes') }
+		contract: { block: 'your line shape reads back every marker and line it writes' }
 	},
 	completion: {
 		excusable: true,
 		contract: {
-			block: promise(
+			block:
 				'a prefix of your sample completes into lines that read as your type, the caret inside them'
-			)
 		}
 	},
 	dataWriteback: {
 		excusable: false,
-		contract: { block: promise('the data read from a block writes back to the same bytes') }
+		contract: { block: 'the data read from a block writes back to the same bytes' }
 	},
 	docPositions: {
 		excusable: false,
 		contract: {
-			block: promise(
+			block:
 				'each block of your type sits at the bytes it reads, its text inside its line, its pieces inside it'
-			)
 		}
 	},
 	claims: {
@@ -289,33 +267,30 @@ export const CHECKS: { readonly [C in CheckName]: CheckSpec<C> } = {
 	waitingWrite: {
 		excusable: true,
 		contract: {
-			command: promise('a command that waits writes nothing once the host loads another note'),
-			menu: promise('a pick that waits writes nothing once the host loads another note')
+			command: 'a command that waits writes nothing once the host loads another note',
+			menu: 'a pick that waits writes nothing once the host loads another note'
 		}
 	},
 	actionTarget: {
 		excusable: true,
 		contract: {
-			command: promise('a block command writes the block it is handed, not the one at the caret')
+			command: 'a block command writes the block it is handed, not the one at the caret'
 		}
 	},
 	drawnCommand: {
 		excusable: false,
 		contract: {
-			command: promise(
+			command:
 				'a command your block type places runs on a drawn block, handed what its drawing declares, and throws nothing'
-			)
 		}
 	},
 	rewriteLands: {
 		excusable: false,
 		contract: {
-			pasteRewrite: promise(
-				'a whole-paste rewrite answers its own sample at the top and inside a quote, and a paste of its answer is not rewritten again'
-			),
-			blockRewrite: promise(
+			pasteRewrite:
+				'a whole-paste rewrite answers its own sample at the top and inside a quote, and a paste of its answer is not rewritten again',
+			blockRewrite:
 				'a rewrite’s answer lands as blocks of its own, leaving the blocks above and after it and the container around it, and a paste of it is not rewritten again'
-			)
 		}
 	}
 };
@@ -324,5 +299,5 @@ export const CHECKS: { readonly [C in CheckName]: CheckSpec<C> } = {
 export const isCheckName = (name: string): name is CheckName => Object.hasOwn(CHECKS, name);
 
 /** What `check` holds a plugin to on a subject of kind `of`. */
-export const contractOf = (check: CheckName, of: string): CellContract | undefined =>
-	(CHECKS[check]?.contract as Partial<Record<string, CellContract>> | undefined)?.[of];
+export const contractOf = (check: CheckName, of: string): string | undefined =>
+	(CHECKS[check]?.contract as Partial<Record<string, string>> | undefined)?.[of];

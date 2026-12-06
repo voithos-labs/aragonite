@@ -7,7 +7,7 @@
  */
 
 import type { BlockKind } from '#lib/core/nodes.js';
-import type { BuiltinContainerProfile } from '#lib/testing/container-conformance.js';
+import type { BuiltinContainerProfile } from './builtin-container-cells';
 import {
 	checkListIndentOneUndo,
 	checkTableColumnOneUndo,

@@ -7,7 +7,6 @@ import type { AnyBlockKind, CstNode, Document } from '../core/nodes';
 import { ancestorsOf, walkBlocks } from '../core/paths';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import { showValue as show } from '../core/metadata-parity';
-import { cellFailure, type CellContract } from './cell-contracts';
 import type { CheckContext } from './check-context';
 import type { SelectionPoint } from '../selection/primitives';
 import { createSelectionState } from '../selection/selection-state.svelte';
@@ -95,28 +94,6 @@ export async function settleCells<Cell extends string, Ctx>(
 		}
 	}
 	return settled;
-}
-
-/** Runs every cell; throws one `Error` under `heading` naming each failure and its contract,
- *  `earlier` ones (already in `cellFailure` form) first, and carrying the settled `cells`. */
-export async function runCells<Cell extends string, Ctx>(
-	cells: readonly KitCell<Cell, Ctx>[],
-	ctx: Ctx,
-	names: { subject: string; heading: string; contracts: Record<Cell, CellContract> },
-	earlier: readonly string[] = []
-): Promise<CellReport<Cell>[]> {
-	const settled = await settleCells(cells, ctx, names.subject);
-	const failures = [
-		...earlier,
-		...settled.flatMap((s) =>
-			s.status === 'failed' ? [cellFailure(s.cell, s.detail, names.contracts[s.cell])] : []
-		)
-	];
-	if (failures.length > 0) {
-		const message = `${names.heading}:\n  - ${failures.join('\n  - ')}`;
-		throw Object.assign(new Error(message), { cells: settled });
-	}
-	return settled as CellReport<Cell>[];
 }
 
 // ── Assertion kit ────────────────────────────────────────────────────────────

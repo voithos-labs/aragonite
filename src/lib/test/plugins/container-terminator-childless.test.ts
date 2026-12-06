@@ -81,7 +81,6 @@ const profileFor = (
 	},
 	localIndex: { mode: 'exempt', reason: 'childless: the whole body is one metadata field' },
 	ancestry: { mode: 'exempt', reason: 'childless: the kind can never be an ancestor of a leaf' },
-	multiScope: { mode: 'exempt', reason: 'childless: no ≥2-scope op reaches inside the block' },
 	focusBubble: { mode: 'exempt', reason: 'childless: focus is whole-block, not inner-index' },
 	terminatorCollision: { mode: 'assert' }
 });

@@ -23,11 +23,6 @@ export interface EditorActivation extends PluginActivation {
 /** The activation with no plugin on: a read outside any editor, which sees the built-ins alone. */
 export const noPlugins: PluginActivation = { isActive: () => false };
 
-export function activationFor(pluginNames: readonly string[]): PluginActivation {
-	const active = new Set(pluginNames);
-	return { isActive: (name) => active.has(name) };
-}
-
 export function createEditorActivation(
 	names: readonly string[],
 	contributions?: EditorContributions

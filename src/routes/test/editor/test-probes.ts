@@ -11,7 +11,7 @@ import { readBlocks } from '#lib/core/parser.js';
 import { hashSource } from '#lib/core/string-hash.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 import { serialize } from '#lib/core/serializer.js';
-import { parseConverges } from '#lib/testing/parse-convergence.js';
+import { describeConvergence } from '#lib/testing/parse-convergence.js';
 import { nodeAt } from '#lib/tree-operations/node-primitives.js';
 import { spliceChildren } from '#lib/tree-operations/children.js';
 import { getStateForNode, isUnmountedBlockListState } from '#lib/block-lists/state-registry.js';
@@ -648,7 +648,7 @@ export function installTestProbes({
 		// Unlike roundTripStable, compares the live CST with a reparse of its serialization, so
 		// it catches a tree that has drifted from its raw.
 		parseConverged: (): boolean =>
-			parseConverges(editor.__test.getDocument(), editor.__test.getGrammar()),
+			describeConvergence(editor.__test.getDocument(), editor.__test.getGrammar()) === null,
 		// The bar shows a match count instead of "N replaced" whenever matches survive a
 		// replace (skipped container matches), so specs read the replaced count here.
 		getSearchReplacedCount: (): number | null => editor.getSearch().replacedCount,

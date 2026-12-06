@@ -11,7 +11,7 @@ import { QUOTE_LINES } from '#lib/core/parsers/blockquote.js';
 import { LIST_ITEM_LINES } from '#lib/core/parsers/list.js';
 import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
-import { activationFor } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { memoPlugin } from '../../../../routes/test/plugins/memo/memo-plugin';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 import {
@@ -336,7 +336,7 @@ describe('the editor’s grammar', () => {
 		['a memo-listing', true]
 	])('reads a kept lazy line under %s grammar as it is handed', (_, rereads) => {
 		const quote = parse('> a\n%% m\n', {
-			grammar: createEditorGrammar({ plugins: activationFor([]) })
+			grammar: createEditorGrammar({ plugins: noPlugins })
 		}).children[0];
 		quote.children![0].raw = 'ab\n%% m\n';
 		useFixturePlugins(rereads ? [memoPlugin] : []);

@@ -6,10 +6,8 @@ import {
 	getBlockKindDescriptor
 } from '#lib/schema/block-kind-descriptor.js';
 import { assertReasonDocumented, runCell } from '#lib/testing/conformance-core.js';
-import {
-	CONTAINER_CONFORMANCE_CELLS,
-	reversedAncestryLeavesRootStale
-} from '#lib/testing/container-conformance.js';
+import { reversedAncestryLeavesRootStale } from '#lib/testing/container-conformance.js';
+import { BUILTIN_CONTAINER_CELLS } from './builtin-container-cells';
 import { assertProfileCoverageFloor } from './assert-profile-coverage-floor';
 import { CONTAINER_PROFILES } from './builtin-container-profiles';
 import {
@@ -78,7 +76,7 @@ describe.each(registeredContainerKinds)('G4.3 conformance kit — %s', (kind) =>
 	// An excused cell runs nothing, so it is listed as skipped with its reason; one with a falsifier
 	// still runs it.
 	const excuses: [string, string][] = [];
-	for (const cell of CONTAINER_CONFORMANCE_CELLS) {
+	for (const cell of BUILTIN_CONTAINER_CELLS) {
 		const coverage = cell.coverage?.({ kind, profile }) ?? { mode: 'assert' as const };
 		if (coverage.mode !== 'assert') excuses.push([cell.cell, coverage.reason]);
 		if (coverage.mode !== 'assert' && !cell.falsify) {

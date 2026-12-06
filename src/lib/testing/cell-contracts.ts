@@ -1,75 +1,35 @@
 /**
- * What each block and container cell holds a block to, in one sentence, with the plugin-testing
- * guide's section that explains it. A failed cell's message names the broken contract from here.
+ * What each block and container cell holds a block to, in one sentence. A failed cell's message
+ * names the broken contract from here and sends its author to the testing guide's one section.
  */
 
 import type { ConformanceCell } from './container-conformance';
 import type { KindCell } from './kind-conformance';
 
-export interface CellContract {
-	promise: string;
-	/** A heading anchor in `docs/guide/plugin-testing.md`. */
-	anchor: string;
-}
+/** The heading in `docs/guide/plugin-testing.md` every failure points to. */
+export const CONTRACT_ANCHOR = 'checking-a-plugin-value-check';
 
-const KIND = 'checking-a-plugin-value-check';
-const CONTAINER = KIND;
-
-export const KIND_CELL_CONTRACTS: Record<KindCell, CellContract> = {
-	roundTrip: { promise: 'your fixture serializes back to its exact bytes', anchor: KIND },
-	focus: { promise: 'a caret can enter and leave your block', anchor: KIND },
-	mergeBackspace: {
-		promise: 'Backspace merges into your block only as its mergeRole says',
-		anchor: KIND
-	},
-	selectionPaint: { promise: 'a selection across your block paints what it covers', anchor: KIND },
-	searchPaint: { promise: 'search skips your block only if it is not editable', anchor: KIND },
-	reorder: { promise: 'moving your block moves its bytes whole', anchor: KIND },
-	undo: { promise: 'one edit to your block is one undo step', anchor: KIND },
-	clipboard: { promise: 'copying your block copies its bytes and nothing else', anchor: KIND },
-	simOracle: { promise: "your block answers the editor's simulation", anchor: KIND },
-	rawWrite: {
-		promise: 'any bytes written into your block leave the blocks around it alone',
-		anchor: KIND
-	},
-	unfinishedReading: {
-		promise: 'an opener still waiting for its closer gives the document back when it closes',
-		anchor: KIND
-	}
+export const KIND_CELL_CONTRACTS: Record<KindCell, string> = {
+	roundTrip: 'your fixture serializes back to its exact bytes',
+	focus: 'a caret can enter and leave your block',
+	mergeBackspace: 'Backspace merges into your block only as its mergeRole says',
+	selectionPaint: 'a selection across your block paints what it covers',
+	searchPaint: 'search skips your block only if it is not editable',
+	reorder: 'moving your block moves its bytes whole',
+	undo: 'one edit to your block is one undo step',
+	clipboard: 'copying your block copies its bytes and nothing else',
+	simOracle: "your block answers the editor's simulation",
+	rawWrite: 'any bytes written into your block leave the blocks around it alone',
+	unfinishedReading: 'an opener still waiting for its closer gives the document back when it closes'
 };
 
-export const CONTAINER_CELL_CONTRACTS: Record<ConformanceCell | 'coverageFloor', CellContract> = {
-	coverageFloor: { promise: 'your profile asserts at least one cell', anchor: CONTAINER },
-	localIndex: { promise: 'children are addressed by their index inside you', anchor: CONTAINER },
-	ancestry: { promise: 'an edit deep inside rebuilds every container above it', anchor: CONTAINER },
-	multiScope: {
-		promise: 'one operation over two nesting levels is one undo step',
-		anchor: CONTAINER
-	},
-	focusBubble: {
-		promise: 'a caret leaving your top edge reaches the document once',
-		anchor: CONTAINER
-	},
-	terminatorCollision: {
-		promise: 'a body line spelled like your closing line stays inside you',
-		anchor: CONTAINER
-	},
-	titleRow: { promise: 'typing in your title row leaves your metadata true', anchor: CONTAINER },
-	openerLine: {
-		promise: 'typing your opener above a block keeps the caret on a line it can type in',
-		anchor: CONTAINER
-	},
-	copyMarkers: {
-		promise: 'a copy into or out of you reads back inside you, your markers on every line it holds',
-		anchor: CONTAINER
-	},
-	declarations: {
-		promise: 'your container declarations match what your parse and rebuild do',
-		anchor: CONTAINER
-	}
+export const CONTAINER_CELL_CONTRACTS: Record<ConformanceCell, string> = {
+	localIndex: 'children are addressed by their index inside you',
+	ancestry: 'an edit deep inside rebuilds every container above it',
+	focusBubble: 'a caret leaving your top edge reaches the document once',
+	terminatorCollision: 'a body line spelled like your closing line stays inside you',
+	titleRow: 'typing in your title row leaves your metadata true',
+	openerLine: 'typing your opener above a block keeps the caret on a line it can type in',
+	copyMarkers:
+		'a copy into or out of you reads back inside you, your markers on every line it holds'
 };
-
-/** One failed cell as a kit reports it: the cell, what went wrong, and the contract it breaks. */
-export function cellFailure(cell: string, message: string, contract: CellContract): string {
-	return `${cell}: ${message}\n    breaks: ${contract.promise} (plugin-testing.md#${contract.anchor})`;
-}
