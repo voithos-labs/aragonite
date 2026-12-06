@@ -5,7 +5,7 @@ import type { MarkedLines } from '../strip-lines';
 import type { BlockOpener } from '../../schema/block-openers';
 import { stripOpener } from './strip-container';
 
-export function matchBlockquote(text: string): boolean {
+function matchBlockquote(text: string): boolean {
 	return /^ {0,3}>/.test(text);
 }
 

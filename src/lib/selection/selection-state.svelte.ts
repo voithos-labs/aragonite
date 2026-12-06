@@ -51,7 +51,7 @@ export function createSelectionState(options?: SelectionStateOptions): Selection
 
 // ── Interface ───────────────────────────────────────────────────────────────
 
-export type RestoreRoute = 'collapsed' | 'single-block' | 'whole-block' | 'custom';
+type RestoreRoute = 'collapsed' | 'single-block' | 'whole-block' | 'custom';
 
 export interface SelectionState {
 	readonly anchor: SelectionPoint | null;

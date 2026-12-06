@@ -475,7 +475,7 @@ function placeBeside(
 
 /** The boundary a place names among `parent`'s children, or a child's own where `at` falls ahead
  *  of them: before the first starting at or past `at`, else after the last. */
-export function gapOfPlace(
+function gapOfPlace(
 	measured: Measured,
 	place: { at: number; parent: readonly number[] }
 ): GapCaretPosition {
@@ -526,7 +526,7 @@ export function heldGapOf(
 
 /** The gap a key that removed nothing holds at a boundary place, beside prose too, where giving
  *  way to that text would leave the key doing nothing; null where no caret can stand. */
-export function keyGapOf(
+function keyGapOf(
 	measured: Measured,
 	place: { at: number; parent: readonly number[] }
 ): GapCaretPosition | null {

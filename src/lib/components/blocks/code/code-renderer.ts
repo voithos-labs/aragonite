@@ -30,7 +30,7 @@ export interface FencedSource {
 }
 
 /** `text` split where {@link fenceAnatomy} reads its fence lines; null when it opens no fence. */
-export function sliceFencedSource(text: string, fence?: FenceRun): FencedSource | null {
+function sliceFencedSource(text: string, fence?: FenceRun): FencedSource | null {
 	const anatomy = fenceAnatomy(text, fence);
 	if (!anatomy) return null;
 	return {

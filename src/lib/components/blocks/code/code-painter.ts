@@ -40,7 +40,7 @@ const plain = (body: string): Node => document.createTextNode(body);
 
 /** Each token as a span around its slice of `body`, nested as the tokens nest; every character of
  *  `body` is drawn once, so a token `nestedTokens` drops is dropped here with a dev warning. */
-export function drawTokens(body: string, tokens: readonly CodeToken[]): DocumentFragment {
+function drawTokens(body: string, tokens: readonly CodeToken[]): DocumentFragment {
 	const frag = document.createDocumentFragment();
 	const open: { el: ParentNode; to: number }[] = [{ el: frag, to: body.length }];
 	let at = 0;

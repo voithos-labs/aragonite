@@ -114,7 +114,7 @@ export function offsetFromViewportPoint(
 
 /** Set on an editor root while a point the editor computed is read; `editor.css` lets the pointer
  *  through the toolbar and the handles floating over the text then. */
-export const CHROME_THROUGH_ATTR = 'data-chrome-through';
+const CHROME_THROUGH_ATTR = 'data-chrome-through';
 
 /** `offsetFromViewportPoint` for a point the editor computed, not one a pointer pressed: the text
  *  under the selection toolbar is still the text there. */

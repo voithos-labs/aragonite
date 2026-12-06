@@ -7,11 +7,7 @@ import type { Mark, Work } from './work';
 import { bodyStart } from './reading';
 
 /** `node` with its last line ended by `ending`, or `node` itself when it already ends. */
-export function endLastLine(
-	node: CstNode | undefined,
-	ending: string,
-	host: Host
-): CstNode | undefined {
+function endLastLine(node: CstNode | undefined, ending: string, host: Host): CstNode | undefined {
 	if (!node || ownTrailingLineEnding(node.raw) !== '') return node;
 	// A container's bytes can lag its children, whose last line may end already.
 	const end = (text: string) => (ownTrailingLineEnding(text) === '' ? text + ending : text);

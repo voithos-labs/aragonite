@@ -74,7 +74,7 @@ export interface CheckContext {
 	converged(doc: Document, label: string): void;
 }
 
-export function checkContext(grammar: EditorGrammar): CheckContext {
+function checkContext(grammar: EditorGrammar): CheckContext {
 	const reading: CheckContext['reading'] = (mode) => ({ ...kitReading(mode), grammar });
 	const read = (text: string) => parse(text, { grammar });
 	let builtIns: CheckContext | undefined;

@@ -175,7 +175,7 @@ export function closeWrittenOpeners(
 
 /** The empty lines after a final hard break that a write of `text` over prose block `node` drops,
  *  since a reload reads that break as a backslash; `end` is where they end in `text`. */
-export function droppedOpenLines(
+function droppedOpenLines(
 	node: NodeView,
 	text: string
 ): { text: string; lines: number; end: number } | null {

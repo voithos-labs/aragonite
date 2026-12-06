@@ -23,11 +23,7 @@ const markerOf = (item: NodeView | undefined): string =>
 
 /** Whether the list nodes `siblings[upper]` and `siblings[lower]` read as one Markdown list: the same
  *  bullet or ordered delimiter, with only blank lines between them. */
-export function readsAsOneList(
-	siblings: readonly NodeView[],
-	upper: number,
-	lower: number
-): boolean {
+function readsAsOneList(siblings: readonly NodeView[], upper: number, lower: number): boolean {
 	const [a, b] = [siblings[upper], siblings[lower]];
 	if (a?.kind !== 'list' || b?.kind !== 'list' || upper >= lower) return false;
 	for (let j = upper + 1; j < lower; j++) if (!isBlankParagraph(siblings[j])) return false;

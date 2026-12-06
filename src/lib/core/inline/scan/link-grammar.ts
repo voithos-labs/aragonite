@@ -7,7 +7,7 @@ import { unescape } from './entities';
 import { encodeUrl } from './url';
 
 export const STILL_OPEN = -1;
-export const NO_MATCH = -2;
+const NO_MATCH = -2;
 
 const MAX_LABEL = 999;
 const TITLE_CLOSER: Record<string, string> = { '"': '"', "'": "'", '(': ')' };
