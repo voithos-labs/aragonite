@@ -44,6 +44,8 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
   the list cut to the part on screen, no taller than the window
   - Miss-analysis: the drag image was read from the code, never measured, and the rows dragged
     short paragraphs
+  - The row waits for the item to mount: the range paints before its end reaches the document's
+    end, so a slow macOS runner once aimed at an item not yet drawn
 - a drop inside the range itself: nothing is written and no undo step is added
 - a drop onto a table cell: nothing is written
 - a drop onto block math or a table of contents, drawn in place of its source: no drop caret, and

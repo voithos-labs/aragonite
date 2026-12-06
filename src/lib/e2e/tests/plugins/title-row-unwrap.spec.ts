@@ -4,7 +4,7 @@ import { attachIme } from '../../simulation/ime';
 import { keylessEdit } from '../../insert-text';
 import { pointAtRaw, textRunEnd } from '../../text-runs';
 import { dragSelection } from '../../selection-drag';
-import { extendKey } from '../../platform-keys';
+import { extendKey, WORD_MODIFIER } from '../../platform-keys';
 import { PluginsPage } from './helpers';
 
 // A selection removed from a `:::` opening row that leaves it fewer than three colons unwraps the
@@ -285,7 +285,7 @@ test.describe('What stays as it was', () => {
 
 		const keys: [string, string, string][] = [
 			['Backspace', 'Backspace', HALF_OPEN],
-			['a word delete', 'ControlOrMeta+Backspace', 'tip Title\nbody\n:::\n']
+			['a word delete', `${WORD_MODIFIER}+Backspace`, 'tip Title\nbody\n:::\n']
 		];
 		for (const [name, key, bytes] of keys)
 			test(`(${mode}) ${name} at a caret after the colons`, async ({ page }) => {

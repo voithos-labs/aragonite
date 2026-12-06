@@ -60,6 +60,32 @@ describe("a plugin leaf's beforeinput runs the shared step", () => {
 		expect(history.requestUndo).toHaveBeenCalledTimes(1);
 	});
 
+	// Miss-analysis: every row sent the browser's Undo with the block focused, and macOS WebKit sends
+	// one more at a block holding native typing after a field's own Undo, with the field focused.
+	it.each(['historyUndo', 'historyRedo'])(
+		"the browser's %s at a leaf while a field holds focus runs nothing",
+		async (inputType) => {
+			const kind = registerRevealLeafKind(`shared-step-unfocused-${inputType}`);
+			const history = { requestUndo: vi.fn(), requestRedo: vi.fn() };
+			const plain = mountBlock(PlainOneLineLeafBlock, {
+				doc: leafDocument(kind, '@@ one\n'),
+				overrides: { history }
+			});
+			unmounts.push(plain.dispose);
+			const el = plain.target.querySelector<HTMLElement>('.plain-one-line-source')!;
+			const field = document.body.appendChild(document.createElement('textarea'));
+			field.focus();
+
+			const input = beforeInput(inputType);
+			el.dispatchEvent(input);
+			await settleEditor();
+
+			expect(input.defaultPrevented).toBe(true);
+			expect(history.requestUndo).not.toHaveBeenCalled();
+			expect(history.requestRedo).not.toHaveBeenCalled();
+		}
+	);
+
 	it("the browser's Undo inside a shown painted source steps through the source's own edits", async () => {
 		const kind = registerRevealLeafKind('shared-step-painted');
 		const history = { requestUndo: vi.fn(), requestRedo: vi.fn() };
