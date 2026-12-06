@@ -1,51 +1,99 @@
 // Runs every Android row, then the probes, each on a freshly loaded harness page, and writes
-// `result.json` to the out dir. Exits 1 when any row fails; a probe never fails the run.
-// Usage: node android-run.mjs <out dir>, with Chrome open and port 9222 forwarded.
+// `result.json` to the out dir. Exits 1 when any row fails; a probe never fails the run. A row the
+// device dropped during runs once more, and says so; a second drop fails it.
+// Usage: node android-run.mjs <out dir>, on a booted emulator with Chrome's flags set.
+// `ANDROID_DROP_ROW=<row name>` drops the device's connection once during that row, to test that.
 import { appendFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { createDevice, HARNESS_URL, sleep } from './android-device.mjs';
+import { createDevice, HARNESS_URL, retryOnDrop, sleep } from './android-device.mjs';
 import { probes, rows } from './android-rows.mjs';
 
 const out = process.argv[2];
 const device = createDevice(out);
-const page = await device.connect();
+const ctx = { device, out, page: await device.launch() };
 
 // A page load (the harness, or `url`), then the document: every row starts from a page no earlier
 // row touched. A seed that didn't take is tried once more on a new load, then fails the row.
-async function fresh(source, url = HARNESS_URL) {
+ctx.fresh = async (source, url = HARNESS_URL) => {
+	// A failed call reads as `fallback` while the page loads; a closed connection ends the row.
+	const ask = (expression, fallback) =>
+		ctx.page.evaluate(expression).catch((error) => {
+			if (ctx.page.closed) throw error;
+			return fallback;
+		});
 	for (let attempt = 1; attempt <= 2; attempt++) {
-		await page.evaluate(`location.assign(${JSON.stringify(url)})`).catch(() => {});
+		await ask(`location.assign(${JSON.stringify(url)})`);
 		await sleep(1000);
 		for (let i = 0; i < 120; i++) {
-			if (await page.evaluate('!!window.__test').catch(() => false)) break;
+			if (await ask('!!window.__test', false)) break;
 			await sleep(500);
 		}
-		await page.evaluate(`window.__test.setSource(${JSON.stringify(source)})`).catch(() => {});
+		await ask(`window.__test.setSource(${JSON.stringify(source)})`);
 		for (let i = 0; i < 20; i++) {
-			if ((await page.evaluate('window.__test.getSource()').catch(() => null)) === source) return;
+			if ((await ask('window.__test.getSource()', null)) === source) return;
 			await sleep(250);
 		}
 	}
 	throw new Error('the seeded document never applied, after two page loads');
+};
+
+let dropTest = process.env.ANDROID_DROP_ROW;
+// The named row's first run kicks adb's connection to the device once its page is seeded.
+const withDropTest = (name) =>
+	dropTest !== name
+		? ctx
+		: {
+				...ctx,
+				fresh: async (...args) => {
+					await ctx.fresh(...args);
+					dropTest = null;
+					console.log(`drop test: kicking the device during "${name}"`);
+					device.adb('reconnect');
+				}
+			};
+
+// Runs each row or probe through `retryOnDrop`; a device that never comes back fails the one it
+// dropped during and every one after it.
+let gone = null;
+async function runEach(entries, onError) {
+	const outcomes = [];
+	for (const [name, run] of Object.entries(entries)) {
+		const started = Date.now();
+		let outcome;
+		let drops = [];
+		if (gone) outcome = onError(`not run: ${gone}`);
+		else {
+			try {
+				({ outcome, drops } = await retryOnDrop(
+					() => run(withDropTest(name)).catch((error) => onError(String(error?.stack ?? error))),
+					ctx
+				));
+			} catch (error) {
+				gone = `the device dropped and never came back (${error.message})`;
+				outcome = onError(gone);
+			}
+		}
+		if (drops.length === 2)
+			outcome = onError(`the device dropped on both runs: ${drops.join('; ')}`);
+		const retried = drops.length === 1 ? { retried: drops[0] } : {};
+		outcomes.push({ ...outcome, ...retried, name, ms: Date.now() - started });
+	}
+	return outcomes;
 }
 
-const ctx = { device, page, out, fresh };
 const result = { platform: 'android', rows: [], probes: [] };
-for (const [name, run] of Object.entries(rows)) {
-	const started = Date.now();
-	const row = await run(ctx).catch((error) => ({ reasons: [String(error?.stack ?? error)] }));
-	result.rows.push({ ...row, name, pass: row.reasons.length === 0, ms: Date.now() - started });
-}
-for (const [name, run] of Object.entries(probes)) {
-	const outcome = await run(ctx).catch((error) => ({ error: String(error?.stack ?? error) }));
-	result.probes.push({ ...outcome, name });
-}
-page.close();
+result.rows = (await runEach(rows, (reason) => ({ reasons: [reason] }))).map((row) => ({
+	...row,
+	pass: row.reasons.length === 0
+}));
+result.probes = await runEach(probes, (error) => ({ error }));
+ctx.page.close();
 
 writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 2));
 const lines = result.rows.map(
 	(row) =>
-		`- ${row.pass ? 'PASS' : 'FAIL'} ${row.name}${row.pass ? '' : `: ${row.reasons.join('; ')}`}`
+		`- ${row.pass ? 'PASS' : 'FAIL'} ${row.name}${row.pass ? '' : `: ${row.reasons.join('; ')}`}` +
+		(row.retried ? ` (run again after the device dropped: ${row.retried})` : '')
 );
 const summary = `### Android rows\n\n${lines.join('\n')}\n\n`;
 console.log(summary);
