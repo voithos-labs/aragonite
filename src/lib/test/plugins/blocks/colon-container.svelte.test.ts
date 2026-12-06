@@ -6,7 +6,6 @@
 // turned directives on itself, and no row held a value that brings them.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { colonLines, container, definePlugin, grammar, type Block } from '#lib/plugin.js';
-import { parseDirectiveAttributes } from '#lib/core/directive/grammar.js';
 import { type CstNode } from '#lib/core/nodes.js';
 import {
 	destroyMountedEditors,
@@ -121,7 +120,7 @@ describe('a colon type’s data and attributes', () => {
 			insert: { none: 'a test block type' },
 			draw: (block, ctx) => {
 				const see = (b: Block<ColonData>) => {
-					attrs = parseDirectiveAttributes(b.title!.text).classes;
+					attrs = [...b.title!.text.matchAll(/\.([\w-]+)/g)].map((found) => found[1]);
 				};
 				see(block);
 				const dom = document.createElement('div');

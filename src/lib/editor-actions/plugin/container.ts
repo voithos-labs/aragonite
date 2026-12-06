@@ -116,9 +116,6 @@ type _ContractCovers =
 		: never;
 const _conforms: [_BlockListAccepts, _ContractCovers] = [true, true];
 
-// Re-exported so the plugin barrel exports it from the module an author actually calls.
-export type { ContainerBlockComponent };
-
 export interface ContainerBlock {
 	/** Spread onto `<BlockList {...blockListProps} />` inside the block's box. */
 	blockListProps: ContainerBlockListProps;

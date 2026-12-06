@@ -1,11 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { parse } from '#lib/core/parser.js';
-import type { CstNode, Document } from '#lib/core/nodes.js';
+import type { CstNode, Document, ListItemMetadata } from '#lib/core/nodes.js';
 import { rebuildContainerRaw } from '#lib/schema/container-raw.js';
-import {
-	assembleListHalf,
-	buildListItemWithContent
-} from '#lib/tree-operations/list/list-builders.js';
+import { assembleListHalf, buildListItem } from '#lib/tree-operations/list/list-builders.js';
 import {
 	expectParseConverged,
 	parseConverges,
@@ -22,6 +19,13 @@ function docOf(children: CstNode[]): Document {
 	return { kind: 'document', prefix: '', children, suffix: '' };
 }
 
+const bullet = (): ListItemMetadata => ({
+	marker: '- ',
+	taskItem: false,
+	taskChecked: false,
+	taskMarker: null
+});
+
 function emptyParagraph(): CstNode {
 	return { kind: 'paragraph', leadingTrivia: '', raw: '\n' };
 }
@@ -31,11 +35,7 @@ function emptyParagraph(): CstNode {
 describe('parseConverges on the empty-paragraph shapes the editor reaches', () => {
 	it('an empty list item holding an empty-paragraph placeholder', () => {
 		const listTemplate = parse('- a\n').children[0];
-		const emptyItem = buildListItemWithContent(
-			listTemplate.children![0],
-			[emptyParagraph()],
-			fixtureGrammar
-		);
+		const emptyItem = buildListItem(bullet(), [emptyParagraph()], fixtureGrammar);
 		const list = assembleListHalf(listTemplate, [emptyItem], null, defaultGrammarView);
 		expect(list.raw).toBe('- \n');
 		expect(parseConverges(docOf([list]))).toBe(true);

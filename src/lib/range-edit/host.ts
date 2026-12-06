@@ -458,18 +458,18 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 				text[at - 1] === '\n' &&
 				!reading.grammar.interruptsParagraph(rest) &&
 				parsedAsText(text, at + offset);
-			return at + pastMarkerRun(lineFrom(text, at), () => shapes, lazy).at;
+			return at + pastMarkerRun(lineFrom(text, at), () => shapes, lazy);
 		},
 		blankIn(kinds, line) {
 			const own = kinds.flatMap((kind) => {
 				const lines = tryGetBlockKindDescriptor(kind as AnyBlockKind)?.lines;
 				return lines?.shape === 'marked' ? [lines] : [];
 			});
-			const rest = line.slice(pastMarkerRun(line, (n) => own.slice(n, n + 1)).at);
+			const rest = line.slice(pastMarkerRun(line, (n) => own.slice(n, n + 1)));
 			if (rest === '') return true;
 			const shapes = reading.grammar.markedLines();
 			return (
-				pastMarkerRun(rest, () => shapes).at === rest.length &&
+				pastMarkerRun(rest, () => shapes) === rest.length &&
 				reading.grammar.interruptsParagraph(rest)
 			);
 		},
@@ -626,15 +626,14 @@ function lineFrom(text: string, at: number): string {
 	return text.slice(at, end < 0 ? text.length : end).replace(/\r$/, '');
 }
 
-/** Where `line`'s text starts past its markers (the `n`th read by `shapes(n)`), how many, and where
- *  the last one ends; a marker `lazy` calls text, at its offset in `line`, ends the run. */
+/** Where `line`'s text starts past its markers (the `n`th read by `shapes(n)`); a marker `lazy`
+ *  calls text, at its offset in `line`, ends the run. */
 function pastMarkerRun(
 	line: string,
 	shapes: (n: number) => readonly MarkedLines[],
 	lazy?: (at: number, rest: string) => boolean
-): { at: number; markers: number; marked: number } {
+): number {
 	let at = 0;
-	let marked = 0;
 	for (let n = 0; ; n++) {
 		while (line[at] === ' ' || line[at] === '\t') at++;
 		const rest = line.slice(at);
@@ -646,8 +645,7 @@ function pastMarkerRun(
 				break;
 			}
 		}
-		if (width === 0 || lazy?.(at, rest)) return { at, markers: n, marked };
+		if (width === 0 || lazy?.(at, rest)) return at;
 		at += width;
-		marked = at;
 	}
 }

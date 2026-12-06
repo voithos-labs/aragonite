@@ -89,7 +89,7 @@
 		const root = editorDoc.editorRoot();
 		if (!range || !root || e.button !== 0) return;
 		e.preventDefault();
-		startHandleDrag(e, spot, range, {
+		startHandleDrag(e, spot, {
 			editorRoot: root,
 			scrollContainer: editorDoc.scrollHost() ?? root,
 			selection: services.selection,

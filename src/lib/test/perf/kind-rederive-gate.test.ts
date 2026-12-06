@@ -18,11 +18,10 @@ import { createUndoController } from '#lib/editor-actions/commit/undo-controller
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { chromeChild } from '#lib/editor-actions/plugin/chrome-leaf.js';
 import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
 import { parseContainerBody } from '#lib/core/parser.js';
 import { concatChildren } from '#lib/core/serializer.js';
-import { setPluginMetadata } from '#lib/core/nodes.js';
+import { makeBlockNode, setPluginMetadata } from '#lib/core/nodes.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import { describeConvergence } from '#lib/testing/parse-convergence.js';
 import { testContainer, testTitleRow } from '#lib/test/harness/test-kinds.js';
@@ -75,7 +74,12 @@ function registerTally(name: string, titled: boolean): void {
 					kind,
 					leadingTrivia: ctx.leadingTrivia,
 					raw: lines.map((l) => l.raw).join(''),
-					children: chrome ? [chromeChild(chrome, open[2]), ...body.children] : body.children
+					children: chrome
+						? [
+								makeBlockNode({ kind: chrome, leadingTrivia: '', raw: `${open[2]}\n` }),
+								...body.children
+							]
+						: body.children
 				};
 				setPluginMetadata<TallyMetadata>(node, { size: Number(open[1]) });
 				return { node, consumed: lines.length };

@@ -589,7 +589,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.207 · Newer CSS stays behind `@supports`.** Safari 15 can't parse `color-mix`, container queries or container units, and a rule it can't parse loses its whole declaration. Each use sits in an `@supports` block after a plain fallback, as the selection tints in `editor-theme.css` do. `lint/safari-floor-css.test.ts` reads every shipped stylesheet and component `<style>` block and names the `path:line` of any use outside one.
 
-**G4.208 · Ops whose fix-up is reported.** The ops whose fix-up runs a step of its own (`writeNodeContent`, `deleteNode`, the join and the move) are named only by the mutations that report that kind through `describeEdit`, since the commit skips a step nobody reported. A new caller is a fix-up dropped in the making. `lint/separator-write-doors.test.ts`.
+**G4.208 · Ops whose fix-up is reported.** The ops whose fix-up runs a step of its own (`deleteNode`, the join and the move) are named only by the mutations that report that kind through `describeEdit`, since the commit skips a step nobody reported. A new caller is a fix-up dropped in the making. `lint/separator-write-doors.test.ts`.
 
 **G4.209 · The list item's marker stays in its cell.** A prefix handed to a child block paints only on text, so an item that opened with a code block, a table or another list once drew no marker and hid its bytes. `ambientPrefixForFirst` is named only where a plugin container offers its prefix and where `BlockList` hands it on. `lint/file-rules.test.ts`.
 
@@ -765,7 +765,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.357 · One guard's warnings, taken alone.** A test about one guard reads its fires through `takeDevWarnsOf(tag)` (`test/support/warn-gate.ts`), which leaves every other tag for the gate. A `takeDevWarns()` narrowed to one tag (a `filter`, a `some`) drops the rest unseen: a property did, and hid a check that fired on its every run. `lint/suite-file-rules.test.ts`.
 
-**G4.365 · A parse names its grammar.** Inside `src/lib`, every call of `parse`, `parseInline` or `blockquoteExtent` passes a grammar. Without one they read every installed plugin's syntax and none of an editor's own `inline()` constructs, so a construct would read as text on that path. The published kits and the three entry points are excluded. `lint/call-site-rules.test.ts`; the runtime half is the `everyPluginTableReads` counter row in `test/plugins/inline/inline-widget.svelte.test.ts`.
+**G4.365 · A parse names its grammar.** Inside `src/lib`, every call of `parse` or `parseInline` passes a grammar. Without one they read every installed plugin's syntax and none of an editor's own `inline()` constructs, so a construct would read as text on that path. The published kits and the two entry points are excluded. `lint/call-site-rules.test.ts`; the runtime half is the `everyPluginTableReads` counter row in `test/plugins/inline/inline-widget.svelte.test.ts`.
 
 **G4.366 · Marker sides pair in one place.** Which side of a `markerPair()` opens or closes which pair, by its `key` or by nesting order, decides what a live removal puts back and what a range carries off. Only `core/inline/live-edit/live-join.ts` reads a side's `pair` from its policy row, so the removal and the clipboard can't disagree; `testing/inline-check.ts` asks a side's key of both sides' data and pairs nothing. `lint/marker-pair-home.test.ts`; the behaviour rows are `test/plugins/inline/marker-pair-removal.svelte.test.ts`.
 

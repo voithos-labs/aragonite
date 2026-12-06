@@ -80,7 +80,6 @@ export interface HandleDragDeps {
 export function startHandleDrag(
 	down: PointerEvent,
 	grabbed: HandleSpot,
-	range: HandleRange,
 	deps: HandleDragDeps
 ): void {
 	const fixed = fixedEnd(grabbed.end, deps.selection, fingerPress(down));

@@ -13,7 +13,7 @@ import {
 } from '#lib/core/lines.js';
 import { concatChildren } from '#lib/core/serializer.js';
 import type { LineCodec } from '#lib/core/strip-lines.js';
-import { matchDirectiveOpener, serializeDirective } from '#lib/core/directive/grammar.js';
+import { escalatedColonCount, matchDirectiveOpener } from '#lib/core/directive/grammar.js';
 import { lineStartsOuterBlock } from '#lib/schema/block-openers.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { rebuildStripRaw } from '#lib/schema/strip-rebuild.js';
@@ -211,30 +211,17 @@ function rebuildDirectiveContainerRaw(node: CstNode): void {
 	const [row, ...body] = node.children ?? [];
 	const line = row ? trimTrailingLineEnding(row.raw) : '';
 	const fence = matchDirectiveOpener(line);
-	const innerPrefix = node.innerPrefix ?? '';
-	const innerSuffix = node.innerSuffix ?? '';
+	const inner = (node.innerPrefix ?? '') + concatChildren(body) + (node.innerSuffix ?? '');
 	// The closing line as the parse once stored it, read off the bytes it replaces.
 	const last = trimTrailingLineEnding(node.raw).split('\n').pop() ?? '';
 	const closerColonCount = /^:+$/.test(last) ? last.length : (fence?.colonCount ?? 3);
-	const closerNewline = ownTrailingLineEnding(node.raw) !== '';
-	const closerLineEnding = ownTrailingLineEnding(node.raw) || undefined;
+	const closerLineEnding = ownTrailingLineEnding(node.raw);
 	const lineEnding = (row && ownTrailingLineEnding(row.raw)) || '\n';
-	node.raw = fence
-		? serializeDirective({
-				colonCount: fence.colonCount,
-				name: fence.name,
-				info: fence.info,
-				innerPrefix,
-				body: concatChildren(body),
-				innerSuffix,
-				closerColonCount,
-				closerNewline,
-				lineEnding,
-				closerLineEnding
-			})
-		: `${line}${lineEnding}${innerPrefix}${concatChildren(body)}${innerSuffix}` +
-			':'.repeat(closerColonCount) +
-			(closerNewline ? (closerLineEnding ?? lineEnding) : '');
+	// The opener's colons grow past every whole-line colon run in the body.
+	const colons = fence ? escalatedColonCount(inner, fence.colonCount) : 0;
+	const opener = fence ? ':'.repeat(colons) + fence.name + fence.info : line;
+	const closer = ':'.repeat(Math.max(colons, closerColonCount));
+	node.raw = `${opener}${lineEnding}${inner}${closer}${closerLineEnding}`;
 }
 
 function rebuildDetailsRaw(node: CstNode): void {
