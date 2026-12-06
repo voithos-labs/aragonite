@@ -1,7 +1,8 @@
 // Fails when a workspace package drifts from the core: each carries the root's version, and each
 // that runs beside the editor (a wrapper or a plugin) peers the core at exactly that version, since
-// every package releases together. The library's version constant (`src/lib/version.ts`) and every
-// version the plugin template names (its editor pins, its workflow tag) match too.
+// every package releases together. The library's version constant (`src/lib/version.ts`), every
+// version the plugin template names, each plugin example's `editor` range, and the version and
+// editor each first-party plugin value states match too.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { TEMPLATE_DIR, isInitializer, workspacePackages } from '../workspace.mjs';
@@ -43,10 +44,12 @@ export function libraryVersionDrift(root, libraryVersion) {
 	return [`src/lib/version.ts says ${libraryVersion ?? 'nothing'}, the core is at ${root.version}`];
 }
 
+const EXAMPLE_RANGE = /editor: '\^(\d[\w.-]*)'/g;
+const VALUE_PINS = /(?:version|editor): '(\d[\w.-]*)'/g;
+
 /** Each file outside the template's manifest that names the editor version, with the pattern that
  *  captures it: the plugin check's workflow tag, the peer range the template's README quotes, and
  *  the `editor` range each plugin example asks for (the template's, the parrot's, the docs'). */
-const EXAMPLE_RANGE = /editor: '\^(\d[\w.-]*)'/g;
 export const TEMPLATE_VERSION_SITES = /** @type {const} */ ([
 	[`${TEMPLATE_DIR}/.github/workflows/ci.yml`, /plugin-check\.yml@v(\d[\w.-]*)/g],
 	[`${TEMPLATE_DIR}/README.md`, /`\^(\d[\w.-]*)`/g],
@@ -64,7 +67,6 @@ export const TEMPLATE_VERSION_SITES = /** @type {const} */ ([
 
 /** Each first-party plugin value's source, with the pattern that captures the version and the
  *  editor it states. The parrot states a caret range, as a template, so it's a template site. */
-const VALUE_PINS = /(?:version|editor): '(\d[\w.-]*)'/g;
 export const PLUGIN_VALUE_SITES = /** @type {const} */ ([
 	['packages/admonitions/src/admonitions-plugin.ts', VALUE_PINS],
 	['packages/details/src/details-plugin.ts', VALUE_PINS],
@@ -110,7 +112,7 @@ export function siteDrift(root, sites) {
 	for (const [file, text, pattern] of sites) {
 		const found = [...text.matchAll(pattern)].map((match) => match[1]);
 		if (found.length === 0) problems.push(`${file} names no editor version`);
-		for (const version of found.filter((v) => v !== root.version)) {
+		for (const version of new Set(found.filter((v) => v !== root.version))) {
 			problems.push(`${file} names ${version}, the core is at ${root.version}`);
 		}
 	}

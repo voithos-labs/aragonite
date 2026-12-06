@@ -15,8 +15,17 @@ import {
 	readSites,
 	readTemplate,
 	siteDrift,
+	TEMPLATE_VERSION_SITES,
 	templateDrift
 } from '../../../../../scripts/release/check-lockstep.mjs';
+
+/** Every file under `roots` whose text matches `pattern`, so a new one can't miss the check. */
+function filesStating(roots: string[], extensions: string[], pattern: RegExp): string[] {
+	const skip = ['node_modules', 'dist', '.svelte-kit', 'changelog'];
+	return roots
+		.flatMap((root) => collectFiles(root, { extensions, skip }))
+		.filter((file) => pattern.test(readFileSync(file, 'utf8')));
+}
 
 const ROOT = { version: '1.2.0' };
 const wrapper = (version: string, peer?: string) => ({
@@ -27,10 +36,7 @@ const wrapper = (version: string, peer?: string) => ({
 });
 
 describe('lockstep versions', () => {
-	const pins = collectFiles('packages', {
-		extensions: ['.ts'],
-		skip: ['node_modules', 'dist', '.svelte-kit']
-	}).filter((file) => /editor: '\d/.test(readFileSync(file, 'utf8')));
+	const pins = filesStating(['packages'], ['.ts'], /editor: '\d/);
 	it('holds on this tree: wrappers, plugin packages and the plugin starter', () => {
 		const { root, packages, libraryVersion } = readManifests();
 		const names = packages.map((pkg) => pkg.name);
@@ -91,6 +97,16 @@ describe('G4.278 the plugin template names the editor it ships with', () => {
 		const { manifest, sites } = readTemplate();
 		expect(sites).toHaveLength(12);
 		expect(templateDrift(root, manifest, sites)).toEqual([]);
+	});
+
+	it('lists every plugin example that asks for an editor range', () => {
+		const listed = new Set<string>(TEMPLATE_VERSION_SITES.map(([file]) => file));
+		const examples = filesStating(
+			['docs', 'packages', 'src/routes'],
+			['.md', '.ts', '.svelte'],
+			/editor: '\^\d/
+		);
+		expect(examples.filter((file) => !listed.has(file))).toEqual([]);
 	});
 
 	it.each([
