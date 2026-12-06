@@ -79,7 +79,7 @@ describe('G4.278 the plugin template names the editor it ships with', () => {
 	it('holds on this tree', () => {
 		const { root } = readManifests();
 		const { manifest, sites } = readTemplate();
-		expect(sites).toHaveLength(10);
+		expect(sites).toHaveLength(12);
 		expect(templateDrift(root, manifest, sites)).toEqual([]);
 	});
 
