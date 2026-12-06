@@ -9,7 +9,7 @@ import {
 	releaseImport,
 	setResponses
 } from './image-paste-harness';
-import { edgeKey } from '../../platform-keys';
+import { edgeKey, extendKey } from '../../platform-keys';
 
 // The cross-block path owns the delete and the insert as one undo entry and addresses by path,
 // so which element received the event does not change where it lands. See
@@ -24,11 +24,12 @@ test.describe('image paste: cross-block replacement', () => {
 		editor = await gotoWithHook(page);
 	});
 
-	/** Anchor at the end of block 0, focus two blocks down. */
+	/** Anchor at the end of block 0, focus at the start of block 2. */
 	async function selectThreeBlocks(page: import('@playwright/test').Page): Promise<void> {
 		await editor.focusBlockEnd(0);
 		await page.keyboard.press('Shift+ArrowDown');
 		await page.keyboard.press('Shift+ArrowDown');
+		await page.keyboard.press(extendKey('lineStart'));
 		await editor.waitForCrossBlock(true);
 	}
 
@@ -46,7 +47,7 @@ test.describe('image paste: cross-block replacement', () => {
 
 		// The delete has to have collapsed the selection: otherwise the next gesture
 		// acts on a range whose offsets shifted by the inserted length.
-		expect(await editor.bridge.isCrossBlockActive()).toBe(false);
+		expect(await editor.bridge.ownsRange()).toBe(false);
 		await page.keyboard.type('X');
 		await editor.bridge.waitForSourceContains('![[shot.png]]Xthird');
 		expect(await editor.parseConverged()).toBe(true);
@@ -74,9 +75,8 @@ test.describe('image paste: cross-block replacement', () => {
 		await editor.bridge.waitForBlockCount(3);
 	});
 
-	// `isCrossBlock` is read when the import arrives, so what gets replaced is whatever is
-	// selected then. The within-block branch is deliberately different: it anchors at paste time.
-	test('a selection made while the import is in flight is the one replaced', async ({ page }) => {
+	// The host answers the paste it was asked about, so a selection made while it uploads keeps its text.
+	test('a selection made while the import is in flight keeps its text', async ({ page }) => {
 		await editor.loadContent(THREE_PARAGRAPHS);
 		await setResponses(page, [{ markdown: '![[held.png]]', hold: true }]);
 		await editor.focusBlockEnd(0);
@@ -91,8 +91,7 @@ test.describe('image paste: cross-block replacement', () => {
 
 		await editor.bridge.waitForSourceContains('held.png');
 		const source = await editor.bridge.getSource();
-		expect(source).not.toContain('second');
-		expect(source.trim()).toBe('AB![[held.png]]third');
+		expect(source).toBe(`${PARAGRAPH.trimEnd()}![[held.png]]\n\nsecond\n\nthird\n`);
 		expect(await editor.parseConverged()).toBe(true);
 	});
 
@@ -141,7 +140,7 @@ test.describe('image paste: cross-block replacement', () => {
 		const viaHook = await editor.bridge.getSource();
 		// The covered body row is gone; the range really was deleted.
 		expect(viaHook).not.toContain('| 1 | 2 |');
-		expect(await editor.bridge.isCrossBlockActive()).toBe(false);
+		expect(await editor.bridge.ownsRange()).toBe(false);
 		expect(await editor.parseConverged()).toBe(true);
 
 		await editor.loadContent(TABLE);

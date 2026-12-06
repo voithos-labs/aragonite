@@ -6,9 +6,9 @@ import { pointAtRaw } from '../../text-runs';
 
 /**
  * A drag the diagram takes for its own panning starts no block selection, and a drag it has not
- * taken still belongs to the editor (requirements/plugins/mermaid-pan-gesture.md). The editor's
- * margin-drag handling reads pointer-down before the plugin's handler runs, so only an element the
- * plugin declares can decline it, and the diagram declares one only while panning is ready.
+ * taken still belongs to the editor (requirements/plugins/mermaid-pan-gesture.md). The diagram
+ * claims a press through its drawing's `keep`, which the editor's margin-drag handling reads, and on
+ * its viewport only while panning is ready; it stops none, so every press reaches the editor.
  */
 
 const BROKEN_DOC = 'Above text\n\n```mermaid\nnotadiagram broken\n```\n\ntail text\n';
@@ -21,11 +21,11 @@ interface PressAftermath {
 
 async function pressAftermath(editor: MermaidPage): Promise<PressAftermath> {
 	return {
-		crossBlock: await editor.bridge.isCrossBlockActive(),
+		crossBlock: await editor.bridge.ownsRange(),
 		...(await editor.page.evaluate(() => ({
 			overlays: document.querySelectorAll('.selection-overlay-middle, .selection-overlay-endpoint')
 				.length,
-			focusInsideBlock: !!document.activeElement?.closest('.mermaid-block')
+			focusInsideBlock: !!document.activeElement?.closest('[data-block-kind="mermaid/diagram"]')
 		})))
 	};
 }
@@ -84,7 +84,7 @@ test.describe('a diagram pan claims its own drag', () => {
 			y: 20,
 			scale: 1
 		});
-		expect(await editor.bridge.isCrossBlockActive()).toBe(false);
+		expect(await editor.bridge.ownsRange()).toBe(false);
 	});
 
 	// An unfocused diagram has no pan to protect, so pointer-down on it is still the editor's and a
@@ -97,7 +97,7 @@ test.describe('a diagram pan claims its own drag', () => {
 		await dragBetweenPoints(page, from, await pointAtRaw(editor.page, [2], 4));
 
 		await editor.waitForCrossBlock(true);
-		expect(await editor.bridge.isCrossBlockActive()).toBe(true);
+		expect(await editor.bridge.ownsRange()).toBe(true);
 		// Nothing panned: a drag the plugin did not take is not one it also ran.
 		expect(await canvasTransform(page, '.mermaid-viewport .mermaid-canvas')).toEqual({
 			x: 0,
@@ -106,8 +106,8 @@ test.describe('a diagram pan claims its own drag', () => {
 		});
 	});
 
-	// What decides is the element the plugin declares, not the kind: the error box declares no
-	// gesture, so a drag on it still takes the block whole, as a drag on any rendered block does.
+	// What decides is the press the drawing claims, not the kind: the error card claims none, so a
+	// drag on it still takes the block whole, as a drag on any rendered block does.
 	test('a drag on the error card still takes the block whole', async () => {
 		await editor.loadContent(BROKEN_DOC);
 		await editor.settleDiagram('error');
@@ -115,6 +115,6 @@ test.describe('a diagram pan claims its own drag', () => {
 		await dragAcross(editor, '.mermaid-surface');
 
 		await editor.waitForCrossBlock(true);
-		expect(await editor.bridge.isCrossBlockActive()).toBe(true);
+		expect(await editor.bridge.ownsRange()).toBe(true);
 	});
 });

@@ -1,23 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
-import { checkLateOpenerRegistration } from '#lib/invariants/registry.js';
 import {
 	flushPendingRegistrationChecks,
 	hasPendingRegistrationChecks
 } from '#lib/schema/registration-checks.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import {
-	registerBlockKind,
+	registerKindWithView,
 	type BlockKindRegistration
 } from '#lib/schema/block-kind-descriptor.js';
-import { registerBlockCommand } from '#lib/schema/block-commands.js';
-import { getOrderedOpeners, type BlockOpener } from '#lib/schema/block-openers.js';
-import { registerChromeLeaf } from '#lib/plugin.js';
+import type { AnyCommandId } from '#lib/schema/command-id.js';
+import type { BlockOpener } from '#lib/schema/block-openers.js';
+import { kindNamed, testTitleRow } from '#lib/test/harness/test-kinds.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
-import { testClosure } from '#lib/test/support/closure.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { collector } from '#lib/test/harness/violation-collector.js';
-import { testView } from '#lib/test/support/test-view.js';
+import { testView } from '#lib/test/harness/test-view.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 
 const containerGroup = { contract: 'opaque', rebuildRaw: () => {} } as const;
 
@@ -27,7 +24,6 @@ const container: BlockKindRegistration = {
 	mergeRole: 'container',
 	editable: true,
 	supportsInline: false,
-	closure: testClosure,
 	container: containerGroup
 };
 
@@ -36,8 +32,7 @@ const leaf: BlockKindRegistration = {
 	gapEdges: 'none',
 	mergeRole: 'not-mergeable',
 	editable: true,
-	supportsInline: false,
-	closure: testClosure
+	supportsInline: false
 };
 
 const withChrome = (title: AnyBlockKind, opener?: BlockOpener): BlockKindRegistration => ({
@@ -52,54 +47,15 @@ const opener = (priority: number): BlockOpener => ({
 	interruptsParagraph: false
 });
 
-describe('checkLateOpenerRegistration', () => {
-	it('passes while the grammar is unconsumed', () => {
-		expect(checkLateOpenerRegistration('x' as AnyBlockKind, false)).toBeNull();
-	});
-
-	it('fires once documents have parsed, naming the kind', () => {
-		const violation = checkLateOpenerRegistration('x' as AnyBlockKind, true);
-		expect(violation?.message).toContain('opener for "x" registered after documents were parsed');
-	});
-});
-
 describe('flushPendingRegistrationChecks', () => {
-	it('reports a late opener exactly once, only at the flush', () => {
-		flushPendingRegistrationChecks();
-		getOrderedOpeners();
-		const kind = declarePluginKind('late-kind');
-		registerBlockKind(kind, { ...leaf, opener: opener(101) });
-
-		const { report, byTag } = collector();
-		flushPendingRegistrationChecks(report);
-		expect(byTag('late-opener-registration')).toHaveLength(1);
-		expect(byTag('late-opener-registration')[0].violation.message).toContain('late-kind');
-
-		flushPendingRegistrationChecks(report);
-		expect(byTag('late-opener-registration')).toHaveLength(1);
-	});
-
-	it('reports an opener registered pre-flush after an editorless grammar read', () => {
-		// A `parse()` with no editor marks the grammar used without running the checks, so
-		// `didFirstFlush` stays false and a late opener must still warn (G1.17).
-		getOrderedOpeners();
-		const kind = declarePluginKind('pre-flush-late');
-		registerBlockKind(kind, { ...leaf, opener: opener(9108) });
-
-		const { report, byTag } = collector();
-		flushPendingRegistrationChecks(report);
-		expect(byTag('late-opener-registration')).toHaveLength(1);
-		expect(byTag('late-opener-registration')[0].violation.message).toContain('pre-flush-late');
-	});
-
 	it('tolerates forward references in a coherent callout-shaped batch', () => {
 		flushPendingRegistrationChecks();
-		const calloutKind = declarePluginKind('fwd-container');
-		const title = declarePluginKind('fwd-title');
+		const calloutKind = kindNamed('fwd-container');
+		const title = kindNamed('fwd-title');
 		// Every reference here resolves only once the batch completes, so a check that
 		// fires mid-batch reports a gap that never existed.
-		registerBlockKind(calloutKind, withChrome(title, opener(9102)));
-		registerChromeLeaf(title);
+		registerKindWithView(calloutKind, withChrome(title, opener(9102)));
+		testTitleRow(title);
 
 		const { violations, report } = collector();
 		flushPendingRegistrationChecks(report);
@@ -108,12 +64,12 @@ describe('flushPendingRegistrationChecks', () => {
 
 	it('re-checks opener coherence across batches (duplicate priority)', () => {
 		flushPendingRegistrationChecks();
-		const first = declarePluginKind('pri-a');
-		registerBlockKind(first, { ...leaf, opener: opener(103) });
+		const first = kindNamed('pri-a');
+		registerKindWithView(first, { ...leaf, opener: opener(103) });
 		flushPendingRegistrationChecks();
 
-		const second = declarePluginKind('pri-b');
-		registerBlockKind(second, { ...leaf, opener: opener(103) });
+		const second = kindNamed('pri-b');
+		registerKindWithView(second, { ...leaf, opener: opener(103) });
 
 		const { report, byTag } = collector();
 		flushPendingRegistrationChecks(report);
@@ -122,35 +78,26 @@ describe('flushPendingRegistrationChecks', () => {
 
 	it('drains pending checks on the next grammar read', () => {
 		flushPendingRegistrationChecks();
-		getOrderedOpeners();
-		const kind = declarePluginKind('parse-flushed');
-		registerBlockKind(kind, { ...leaf, opener: opener(104) });
+		const kind = kindNamed('parse-flushed');
+		registerKindWithView(kind, { ...leaf, opener: opener(104) });
+		expect(hasPendingRegistrationChecks()).toBe(true);
 
-		getOrderedOpeners();
+		defaultGrammarView.orderedOpeners();
 
-		const { violations, report } = collector();
-		flushPendingRegistrationChecks(report);
-		expect(violations).toEqual([]);
-		expect(takeDevWarns().map((w) => w.tag)).toContain('invariant:late-opener-registration');
+		expect(hasPendingRegistrationChecks()).toBe(false);
 	});
 
-	it('resets both latches and the pending set via the schema reset', () => {
+	it('resets the latch and the pending set via the schema reset', () => {
 		flushPendingRegistrationChecks();
-		getOrderedOpeners();
-		const stale = declarePluginKind('stale-kind');
-		registerBlockKind(stale, { ...leaf, opener: opener(9105) });
+		const stale = kindNamed('stale-kind');
+		registerKindWithView(stale, { ...leaf, opener: opener(9105) });
 
 		__resetSchemaRegistriesForTests();
 
-		// Registrations after a reset count as startup again: both flags are cleared, so they queue
-		// nothing and the opener must not warn about being late.
-		const fresh = declarePluginKind('post-reset');
-		registerBlockKind(fresh, { ...leaf, opener: opener(9106) });
+		// Registrations after a reset count as startup again, so they queue nothing.
+		const fresh = kindNamed('post-reset');
+		registerKindWithView(fresh, { ...leaf, opener: opener(9106) });
 		expect(hasPendingRegistrationChecks()).toBe(false);
-
-		const { report, byTag } = collector();
-		flushPendingRegistrationChecks(report);
-		expect(byTag('late-opener-registration')).toEqual([]);
 	});
 });
 
@@ -158,8 +105,8 @@ describe('flushPendingRegistrationChecks', () => {
 // plugin registered before the first mount is validated like any other.
 describe('registry-derived first-flush sweep', () => {
 	it('flags a pre-mount plugin keymap binding an unknown command', () => {
-		const kind = declarePluginKind('pre-mount-keymap');
-		registerBlockKind(kind, {
+		const kind = kindNamed('pre-mount-keymap');
+		registerKindWithView(kind, {
 			...leaf,
 			keymap: [{ chord: 'Mod+B', command: 'no.such.command' as never }]
 		});
@@ -170,10 +117,10 @@ describe('registry-derived first-flush sweep', () => {
 		expect(byTag('keymap-coherence')[0].violation.message).toContain('pre-mount-keymap');
 	});
 
-	it('accepts a pre-mount plugin keymap binding its own created command', () => {
-		const kind = declarePluginKind('pre-mount-command');
-		const command = registerBlockCommand(kind, 'toggleThing', () => true);
-		registerBlockKind(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
+	it('accepts a pre-mount plugin keymap binding its own plugin command', () => {
+		const kind = kindNamed('pre-mount-command');
+		const command = 'pre-mount/toggle-thing' as AnyCommandId;
+		registerKindWithView(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
 
 		const { report, byTag } = collector();
 		flushPendingRegistrationChecks(report);
@@ -181,10 +128,10 @@ describe('registry-derived first-flush sweep', () => {
 	});
 
 	it('accepts a coherent pre-mount callout-shaped batch', () => {
-		const title = declarePluginKind('boot-title');
-		registerChromeLeaf(title);
-		const calloutKind = declarePluginKind('boot-container');
-		registerBlockKind(calloutKind, withChrome(title, opener(9107)));
+		const title = kindNamed('boot-title');
+		testTitleRow(title);
+		const calloutKind = kindNamed('boot-container');
+		registerKindWithView(calloutKind, withChrome(title, opener(9107)));
 
 		const { violations, report } = collector();
 		flushPendingRegistrationChecks(report);
@@ -195,11 +142,11 @@ describe('registry-derived first-flush sweep', () => {
 // The same keymap cases on the later, incremental path: the sibling path a first-run-only check,
 // or a known-command set holding only built-ins, would leave unguarded.
 describe('keymap coherence at the incremental flush', () => {
-	it('accepts a plugin keymap binding its own created command', () => {
+	it('accepts a plugin keymap binding its own plugin command', () => {
 		flushPendingRegistrationChecks();
-		const kind = declarePluginKind('inc-minted');
-		const command = registerBlockCommand(kind, 'toggleIncThing', () => true);
-		registerBlockKind(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
+		const kind = kindNamed('inc-minted');
+		const command = 'inc-minted/toggle' as AnyCommandId;
+		registerKindWithView(kind, { ...leaf, keymap: [{ chord: 'Mod+K', command }] });
 
 		const { violations, report } = collector();
 		flushPendingRegistrationChecks(report);
@@ -208,8 +155,8 @@ describe('keymap coherence at the incremental flush', () => {
 
 	it('flags a keymap naming an unminted plugin-shaped id', () => {
 		flushPendingRegistrationChecks();
-		const kind = declarePluginKind('inc-unminted');
-		registerBlockKind(kind, {
+		const kind = kindNamed('inc-unminted');
+		registerKindWithView(kind, {
 			...leaf,
 			keymap: [{ chord: 'Mod+K', command: 'plugin.never-minted' as never }]
 		});
@@ -227,9 +174,9 @@ describe('keymap coherence at the incremental flush', () => {
 // checks that the flush actually runs it (G1.18).
 describe('reservedChrome coherence at the flush', () => {
 	it('flags a chrome kind that was declared but never registered (first-flush sweep)', () => {
-		const title = declarePluginKind('rc-declared-only');
-		const calloutKind = declarePluginKind('rc-container');
-		registerBlockKind(calloutKind, withChrome(title));
+		const title = kindNamed('rc-declared-only');
+		const calloutKind = kindNamed('rc-container');
+		registerKindWithView(calloutKind, withChrome(title));
 
 		const { report, byTag } = collector();
 		flushPendingRegistrationChecks(report);
@@ -237,27 +184,6 @@ describe('reservedChrome coherence at the flush', () => {
 		expect(byTag('reserved-chrome-coherence')[0].violation.detail).toMatchObject({
 			chromeKind: 'rc-declared-only',
 			missing: 'descriptor'
-		});
-	});
-});
-
-// The predicate is unit-tested in test/invariants/closure-coherence.test.ts; these cases check
-// that the flush actually runs it (G1.24).
-describe('closure coherence at the flush', () => {
-	it('flags a registered kind whose closure is incoherent with its descriptor', () => {
-		const kind = declarePluginKind('incoherent-closure');
-		// A not-mergeable kind has no default merge for `mergeBackspace` to inherit (G1.24).
-		registerBlockKind(kind, {
-			...leaf,
-			closure: { ...testClosure, mergeBackspace: { mode: 'inherit-default' } }
-		});
-
-		const { report, byTag } = collector();
-		flushPendingRegistrationChecks(report);
-		expect(byTag('closure-coherence')).toHaveLength(1);
-		expect(byTag('closure-coherence')[0].violation.detail).toMatchObject({
-			kind: 'incoherent-closure',
-			column: 'mergeBackspace'
 		});
 	});
 });

@@ -1,13 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { normalizeKeybindingOverrides } from '#lib/schema/keybinding-overrides.js';
-import {
-	dispatchKeyCommand,
-	registerBlockCommand,
-	runCommandById
-} from '#lib/schema/block-commands.js';
+import { dispatchKeyCommand, runCommandById } from '#lib/schema/block-commands.js';
+import type { AnyCommandId } from '#lib/schema/command-id.js';
 import { runGlobalChord, runGlobalChordOnKind } from '#lib/schema/commands.js';
 import { takeDevWarns } from '../support/warn-gate';
-import { commandContext, commandContextWith } from '../support/command-context';
+import { commandContext, commandContextWith } from '../harness/command-context';
 
 describe('leaf-path dispatch of an unresolved plugin command', () => {
 	afterEach(() => {
@@ -15,9 +12,8 @@ describe('leaf-path dispatch of an unresolved plugin command', () => {
 	});
 
 	it('dead-keys and dev-warns exactly once per id, never reaching runCommand', () => {
-		// The leaf path resolves a plugin command only against a supplied command context; this
-		// target omits `getCommandContext`, so the command cannot be reached.
-		const id = registerBlockCommand('paragraph', 'demo.leafOnly', () => true);
+		// A host binds a plugin's id that no plugin this editor lists answers.
+		const id = 'demo/leaf-only' as AnyCommandId;
 		const overrides = normalizeKeybindingOverrides([
 			{ chord: 'Mod+Shift+K', command: id, kind: 'paragraph' }
 		]);
@@ -35,7 +31,7 @@ describe('leaf-path dispatch of an unresolved plugin command', () => {
 
 	// Miss-analysis: the one test drove one path, so a direct call could use up the chord's warning.
 	it('warns per dispatch path: an entry point no-op does not spend the chord path diagnostic', () => {
-		const id = registerBlockCommand('paragraph', 'demo.bothPaths', () => true);
+		const id = 'demo/both-paths' as AnyCommandId;
 		const overrides = normalizeKeybindingOverrides([
 			{ chord: 'Mod+Shift+K', command: id, kind: 'paragraph' }
 		]);

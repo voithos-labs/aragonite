@@ -6,7 +6,6 @@ import type { NestedActionsBundle } from '#lib/editor-actions/nested/nested-acti
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { assignChildIdsDeep } from '#lib/block-id.js';
-import { buildPastedReplacement } from '#lib/tree-operations/index.js';
 import {
 	stubBlockComponent,
 	makeEditorActionsDeps,
@@ -18,8 +17,6 @@ import type { BlockComponent } from '#lib/block-component.js';
 import type { BlockListState } from '#lib/block-lists/block-list-state.svelte.js';
 import { replaceRefs } from '#lib/block-lists/child-refs.js';
 import type { CstNode } from '#lib/core/nodes.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
-import { TOP_SLOT } from '#lib/test/harness/fixture-grammar.js';
 
 /**
  * After every structural op, `children`, the keyed-id array and the ref array stay the same length
@@ -229,18 +226,6 @@ describe('G2.8 container id↔ref↔children alignment', () => {
 		expect(h.state.innerBlockIds).not.toContain(id1);
 	});
 
-	it('inner delete keeps arrays aligned and drops the right slot', async () => {
-		const h = makeContainer(BQ_THREE);
-		const [id0, , id2] = h.state.innerBlockIds;
-		const ref0 = h.state.innerBlockRefs[0];
-
-		await h.bundle.blockEdit.deleteBlock(1, 'keyless');
-
-		assertContainerAligned(h);
-		expect(h.state.innerBlockIds).toEqual([id0, id2]);
-		expect(h.state.innerBlockRefs[0]).toBe(ref0);
-	});
-
 	it('inner replace (paste live path) keeps arrays aligned and pins the host id to the first piece', async () => {
 		const h = makeContainer(BQ_TWO);
 		const [id0, id1] = h.state.innerBlockIds;
@@ -279,7 +264,9 @@ describe('G2.8 container id↔ref↔children alignment', () => {
 
 		// Without rebuildRaw the container's stale raw still carries "aaaa", so the
 		// round-trip + content pair below is non-vacuous.
-		await h.bundle.blockEdit.deleteBlock(0, 'keyless');
+		await h.bundle.blockEdit.replaceBlock(0, [makeNode('paragraph', 'zzzz\n')], undefined, {
+			snapshotOffset: 0
+		});
 		stable();
 		assertContainerAligned(h);
 		expect(serialize(h.doc)).not.toContain('aaaa');
@@ -327,16 +314,9 @@ describe('G2.8 deep childIds backfill on reparse-into-container (#4 class)', () 
 		const h = makeTop(['head\n', 'tail\n']);
 		const nested = parse(NESTED_LIST).children;
 
-		// The live paste path merges the clipboard and splices it through replaceBlock
-		// (defaultStructuralHook → buildPastedReplacement), a second route to the fill-in.
-		const { nodes: replacement } = buildPastedReplacement(
-			h.doc.children[0],
-			4,
-			nested,
-			'\n',
-			defaultGrammarView,
-			TOP_SLOT
-		);
+		// A replace landing blocks that hold children (a table sliced around pasted blocks, a drop)
+		// is a second route to the fill-in.
+		const replacement = [makeNode('paragraph', 'head\n'), ...nested];
 		await h.actions.replaceBlock(0, replacement, undefined, { snapshotOffset: 0 });
 
 		assertAligned(h);

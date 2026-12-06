@@ -5,6 +5,7 @@
  * handling. Each block supplies a SurfaceBackend for its offsets; live state comes as functions.
  */
 
+import type { ContainerChords } from '../../../editor-actions/container-chords';
 import { tick } from 'svelte';
 import { createAttachmentKey } from 'svelte/attachments';
 import type {
@@ -20,9 +21,10 @@ import {
 	type StickyColumnDirection
 } from '../../../block-component';
 import type { UserScrollport } from '../../../windowing/scroll-ancestors';
+import type { ClipboardWrite } from '../../../browser/clipboard';
+import { blockRangeClipboard } from '../../../selection/range-clipboard';
 import type { DocumentGetter } from '../../../editor-keys';
 import type { BlockElLookup } from '../../../caret/block-el-lookup';
-import type { PasteImageHook } from '../../../host-hooks';
 import { emitCommandError, type EditorEvents } from '../../../editor-events';
 import type { InlineMenuCombobox } from '../../../inline-menu/inline-menu-state.svelte';
 import type { NodeView } from '../../../core/node-views';
@@ -40,11 +42,12 @@ import type { UndoController } from '../../../editor-actions/deps';
 import type { PasteCommitCoordinator } from '../../../tree-operations/paste/paste-deps';
 import type { CaretMemory } from '../../../caret/caret-memory';
 import type { SelectionState } from '../../../selection/selection-state.svelte';
+import type { HeldRangeInput } from '../../../selection/native-bridge';
 import { placeCaret, selectInBlock } from '../../../selection/place-caret';
 import { deleteSnapshot } from '../../../selection/primitives';
-import { asEditorX, asRawOffset, type RawOffset } from '../../../caret/coordinate-spaces';
-import type { SurfaceBackend } from './surface-backend';
-import type { DrawnCaret, WidgetEdgeSource } from '../../../caret/drawn-caret.svelte';
+import { asEditorX, asRawOffset, type RawOffset } from '../../../core/coordinate-spaces';
+import { anchoredEnds, type SurfaceBackend } from './surface-backend';
+import type { EditorDrawnCaret } from '../../../caret/drawn-caret.svelte';
 import type { HeldInsertion } from '../../../caret/next-insertion';
 import type { TypedPlacement } from '../text/edge-seat';
 import { caretLook, type NextByte } from '../../../caret/caret-look';
@@ -53,9 +56,8 @@ import { recordCaretLook } from '../../../perf/instruments';
 import { createNextByte } from '../text/next-byte';
 import type { BlockPendingBreak } from '../../../caret/pending-break.svelte';
 import type { HeldSpaceView } from '../../../caret/held-space';
-import type { InsideCloserView } from '../../../caret/inside-closer';
 import type { BlockPendingMarks } from '../../../caret/pending-marks';
-import { findOffsetNearestX } from '../../../caret/sticky-measure';
+import { columnLanding } from '../../../caret/sticky-measure';
 import { measurePartialRectsInContentEditable } from '../../overlays/rects';
 import {
 	documentLineEnding,
@@ -64,7 +66,7 @@ import {
 	type LineEnding
 } from '../../../core/lines';
 import { keepLineEndingPairs, lineEndingPairBeside } from '../../../core/line-ending-pairs';
-import { getContentRange, isProseKind, sameLineSuffix } from '../../../core/inline';
+import { getContentRange } from '../../../core/inline';
 import { droppedOpenLines } from '../../../tree-operations/content-write';
 import type { KindCue } from '../../kind-cue.svelte';
 import type { BlockAutoPairs } from '../text/auto-pair-record';
@@ -77,25 +79,23 @@ import {
 	createClipboardHandlers,
 	type BlockClipboard,
 	type ClipboardCaretIO,
-	type ClipboardHandlers,
-	type InlinePaste,
-	pasteIntoBlock
+	type ClipboardHandlers
 } from './surface-clipboard';
-import { shownSelectionText } from './clipboard-step';
+import { collapsedCaretIn, shownSelectionText } from '../../../browser/selection-read';
 import {
-	rawOfWalkOffset,
-	revealsNoMarkers,
+	arrivalRawStart,
 	rawOffsetAt,
+	visibleWalkText,
 	walkOffsetOfRaw,
-	type CaretClamp,
-	type CaretWriter,
 	type RawRange
-} from '../../../caret/widget-offset';
-import {
-	caretLandableBounds,
-	type CaretUnitSource,
-	type SharedKeydownContext
-} from '../../../selection/shared-keydown';
+} from '../../../browser/offsets';
+import { revealsNoMarkers } from '../../../browser/painted';
+import type { CaretClamp, CaretWriter } from '../../../browser/caret-writer';
+import type { InputRead } from '../../../browser/block-text';
+import { caretReachableBounds, type SharedKeydownContext } from '../../../selection/shared-keydown';
+import { motionTarget, type CaretUnitSource } from '../../../caret/caret-motion';
+import { characterExtent } from '../../../caret/delete-extent';
+import type { RangeEndUnit } from '../../../block-component';
 import {
 	isInteractionTraceEnabled,
 	traceCompositionEnd,
@@ -106,25 +106,43 @@ import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkRepaintReadsTree } from '../../../invariants/repaint-reads-tree';
 import { checkCompositionEndPaired } from '../../../invariants/inline-transitions';
 import { checkDeleteDecided } from '../../../invariants/collapsed-delete';
-import type {
-	DeleteAnswer,
-	DeleteDirection,
-	DeleteIntent,
-	DeleteVerdict
-} from '../../../caret/delete-extent';
+import { checkTypedInsertAtCaret } from '../../../invariants/typed-insert-at-caret';
+import { checkTypedWriteOutsideRange } from '../../../invariants/typed-write-outside-range';
+import type { DeleteAnswer, DeleteContext, DeleteVerdict } from '../../../caret/delete-extent';
+import {
+	noteTyped,
+	readInput,
+	targetRange,
+	typedTail,
+	type DeleteDirection,
+	type DeleteIntent,
+	type InputIntent
+} from '../../../browser/input';
 import {
 	decideCollapsedDelete,
 	decideDeleteChord,
 	type CollapsedDeleteReads
 } from './collapsed-delete';
+import {
+	decideTypedInsert,
+	decideTypedKey,
+	type TypedInsertReads,
+	type TypedInsertWrites,
+	type TypedVerdict
+} from './typed-insert';
 import type { Reading } from '../../../schema/reading';
+import type { DocumentBytes } from '../../../selection/range-bytes';
 import { createPlaceholderHint, type PlaceholderPolicy } from '../placeholder-hint.svelte';
 import type { CompositionSeat } from '../text/composition-seat';
 import {
-	opensComposition,
-	reportDroppedComposition,
-	type CompositionSignal
-} from '../../../editor-actions/dropped-composition';
+	imeOwnsInput,
+	neverACommand,
+	type CompositionOwner,
+	type CompositionTracker
+} from '../../../browser/composition';
+
+const TAIL_MARK = 304236941;
+const MARK_SPANS = [100, 100, 300, 300, 100, 100, 300, 100, 100, 300, 100, 100, 300];
 
 // ── Keydown verdict ─────────────────────────────────────────────────────────
 
@@ -203,10 +221,10 @@ export interface EditableSurfaceDeps {
 
 	// ── Live block state (functions, never captured values) ───────────────────
 	getNode: () => NodeView;
+	/** The name its container gives it, ahead of the one its kind reads as. */
+	getLabel?: () => string | undefined;
 	getMyPath: () => number[];
 	getIndex: () => number;
-	getComposing: () => boolean;
-	setComposing: (value: boolean) => void;
 	/** Puts the caret at `at` once the next render lands, while the block still has focus. */
 	requestCaret: (at: number, opts: { source: string }) => void;
 
@@ -215,13 +233,18 @@ export interface EditableSurfaceDeps {
 	/** The editor's one writer of the native selection. */
 	caretWriter: CaretWriter;
 	/** The caret the editor draws, which this surface's element registers with while mounted. */
-	drawnCaret: Pick<DrawnCaret, 'register'>;
+	drawnCaret: Pick<EditorDrawnCaret, 'register' | 'pulse'>;
+	/** The composition in progress, which this surface's element hosts while the IME types in it. */
+	composition: CompositionTracker;
 	getDoc: DocumentGetter;
 	getBlockElByPath: BlockElLookup;
 	focusActions: FocusActions;
 	/** Where a cross-block key's caret goes: a collapse, an extended end, a command's block. */
 	caretLanding: Pick<CaretLanding, 'restore' | 'mount' | 'showSelectionEnd'>;
+	rootFocus: Pick<FocusActions, 'moveFocus'>;
 	getEditorRoot: () => HTMLElement | null;
+	/** Where a range this block's keys leave parks focus when neither end holds text. */
+	heldRangeInput: HeldRangeInput;
 	/** What scrolls this editor (the root in self mode; the host's scroller or the window in
 	 *  host mode), for the cross-block drag-select autoscroll. */
 	getScrollHost: () => UserScrollport | null;
@@ -233,6 +256,8 @@ export interface EditableSurfaceDeps {
 	/** How this editor reads its bytes, for the cross-block join rules, the join-paste reparse and
 	 *  the reading-mode check. */
 	reading: Reading;
+	/** The document's bytes and their layout, made once per content version, which a copy reads. */
+	bytes: DocumentBytes;
 	/** The editor's command dispatch, which the keydown and cross-block handlers read. */
 	commands: CommandDispatchContext;
 	pasteCoordinator: PasteCommitCoordinator;
@@ -240,8 +265,6 @@ export interface EditableSurfaceDeps {
 	activePlugins: PluginActivation;
 	/** This editor's events, for the clipboard's error reports. */
 	events: EditorEvents;
-	/** Host image-import hook from the policies context, read at each paste. */
-	onPasteImage: () => PasteImageHook | undefined;
 	/** Names a new block kind a typed write made, in the modes that hide markers. */
 	kindCue: KindCue;
 	/** The `placeholder` prop as the editor hands it down, read live. */
@@ -253,7 +276,8 @@ export interface EditableSurfaceDeps {
 	readingFocus: Pick<ReadingFocus, 'hold' | 'focusCaret'>;
 	/** What the editor shows, for an arrow in a block taller than that with no caret, and where a
 	 *  page key steps to. */
-	scrollOwner: Pick<ScrollOwner, 'port' | 'visibleBand' | 'showRect' | 'pathAt'>;
+	scrollOwner: Pick<ScrollOwner, 'port' | 'visibleBand' | 'showRect' | 'showPosition' | 'pathAt'>;
+	containerChords: Pick<ContainerChords, 'take'>;
 
 	// ── The per-block reads `SharedKeydownContext` needs ──────────────────────
 	/** The selection's focus endpoint as a raw offset; each block converts its own DOM read. */
@@ -267,8 +291,9 @@ export interface EditableSurfaceDeps {
 	inlineUnits?: () => CaretUnitSource;
 
 	// ── Input handling (per block) ────────────────────────────────────────────
-	/** Read the current DOM content as the block's displayed text, for the input commit. */
-	readText: () => string;
+	/** Read the element back as the block's displayed text, with `caret`, counted in the bytes the
+	 *  element shows, moved onto it: a read that drops bytes moves the caret with them. */
+	readBack: (caret: number) => InputRead;
 	/** Rebuild the element from the block's bytes, for an input the tree took back after the
 	 *  browser had already drawn it. */
 	repaint: () => void;
@@ -283,8 +308,8 @@ export interface EditableSurfaceDeps {
 	getInlines?: () => readonly InlineNode[];
 	/** Runs before the shared input commit (the text block lets go of its widget edge here). */
 	inputPrelude?: () => void;
-	/** How the drawn caret draws beside this editable's inline widgets; absent where it has none. */
-	widgetEdge?: WidgetEdgeSource;
+	/** The key a click's widget edge in this editable is held under; absent where it holds none. */
+	widgetEdgeOwner?: object;
 	/** The block's own keydown handling, run after the surface records the pre-edit caret. */
 	handleKeydown: (e: KeyboardEvent) => Promise<void>;
 	/** Deletes `range` of the block's own text, leaving the caret at its start. */
@@ -297,9 +322,18 @@ export interface EditableSurfaceDeps {
 	/** Takes what a collapsed delete at raw `caret` aims at, through the block's own text. Omitted
 	 *  where the browser's delete is read back. */
 	deleteAtCaret?: (caret: number, intent: DeleteIntent) => DeleteAnswer;
+	/** What that delete reads at `caret`, which a word or edge key lands by too
+	 *  (`caret/caret-motion.ts`); omitted, or null, leaves those keys to the browser. */
+	unitContext?: (caret: number) => DeleteContext | null;
 	/** Takes or enters the widget or decoration a delete of any unit facing `direction` meets at raw
 	 *  `caret`; true when it did. Omitted, like `deleteAtCaret`, where the block draws no widgets. */
 	deleteBeside?: (caret: number, direction: DeleteDirection) => boolean;
+	/** Writes a typed insert the browser's own could put away from the caret, beside a widget
+	 *  (`typed-insert.ts`). Omitted where the block draws no widgets. */
+	typedInsert?: TypedInsertWrites;
+	/** Takes input for a widget selected whole in the block; false when none is. Omitted where
+	 *  the block draws no widgets. */
+	inputOverWidget?: (e: InputEvent) => boolean;
 	/** What the block's keys run at, for a delete at its edge, which runs the plain key's binding. */
 	commandTarget?: () => KindCommandTarget;
 	/** The block's own handling of a delete the editor left to the browser (a range, a soft
@@ -337,8 +371,6 @@ export interface EditableSurface {
 	openBreakAtEnd(lines: number): number;
 	/** A space typed at a hidden closer here, which the next letter takes back inside. */
 	heldSpace: HeldSpaceView;
-	/** The caret Edit link left before a hidden closer here, which types inside the URL. */
-	insideCloser: InsideCloserView;
 	/** The marks a format chord at a collapsed caret here promised the block's next insertion. */
 	pendingMarks: BlockPendingMarks;
 	/** The formats a letter typed at raw offset `caret` would carry (`text/next-byte.ts`); plain
@@ -346,9 +378,8 @@ export interface EditableSurface {
 	nextByte(caret: number): NextByte;
 	/** The block's copy, cut and paste handlers: the shared steps, given what only the block knows. */
 	clipboard(block: BlockClipboard): ClipboardHandlers;
-	/** Pastes into the block's own text through the paste dispatch, then puts the caret where the
-	 *  paste left it. */
-	pasteInline(paste: InlinePaste): Promise<void>;
+	/** What a copy of `range` of the block's own bytes writes. */
+	copyRange(range: RawRange): ClipboardWrite | null;
 	/** Wraps the block's `runCommand` (or a clipboard edit), so a command dispatched from
 	 *  anywhere, a key or a toolbar, anchors undo on the caret it found. */
 	command<A extends unknown[], R>(run: (...args: A) => R): (...args: A) => R;
@@ -364,7 +395,9 @@ export interface EditableSurface {
 	/** The input commit for an edit the block spliced itself, which has no event to read. */
 	commitInput: () => void;
 	onCompositionStart: () => void;
-	onCompositionEnd: () => void;
+	onCompositionEnd: (e?: CompositionEvent) => void;
+	/** Whether this block's element hosts the composition in progress. */
+	composing(): boolean;
 	/** The caret before the edit in progress: what an edit a block commits itself anchors on. */
 	getPreEditOffset(): number;
 	/** A shown source whose edits reach the node only on blur, for the empty-block hint to judge;
@@ -383,22 +416,30 @@ export interface EditableSurfaceMethods {
 	focusAtColumn(x: number, from: StickyColumnDirection): void;
 	getCursorOffset(): number | null;
 	getSelectedText(): string;
-	setSelection(start: number, end: number): void;
+	setSelection(anchor: number, focus: number): void;
 	measurePartialRects(startOffset: number, endOffset: number): DOMRect[];
+	caretBounds(): { start: number; end: number };
 	typeText(text: string, offset: number): Promise<boolean>;
+	stopFrom(offset: number, unit: RangeEndUnit, direction: DeleteDirection): number | null;
 }
 
+const LINE_BREAK = /[\r\n]/;
+
 export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurface {
+	const readText = () => deps.readBack(0).text;
 	const crossBlock = createCrossBlockHandlers({
 		getEl: () => deps.getEl(),
 		getMyPath: deps.getMyPath,
+		caretBounds,
 		selection: deps.selection,
 		caretWriter: deps.caretWriter,
 		standInCaret: () => deps.readingFocus.focusCaret(),
 		getDoc: deps.getDoc,
 		getBlockElByPath: deps.getBlockElByPath,
 		caretLanding: deps.caretLanding,
+		rootFocus: deps.rootFocus,
 		getEditorRoot: deps.getEditorRoot,
+		heldRangeInput: deps.heldRangeInput,
 		getScrollHost: deps.getScrollHost,
 		scroll: deps.scrollOwner,
 		getEditorLifetime: deps.getEditorLifetime,
@@ -406,10 +447,12 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		blockEdit: deps.blockEdit,
 		controller: deps.controller,
 		reading: deps.reading,
+		bytes: deps.bytes,
 		commands: deps.commands,
 		pasteCoordinator: deps.pasteCoordinator,
 		activePlugins: deps.activePlugins,
-		events: deps.events
+		events: deps.events,
+		kindCue: deps.kindCue
 	});
 
 	const caretUnits: CaretUnitSource = {
@@ -417,18 +460,25 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 			deps.inlineUnits?.().beside(offset, direction, extending) ??
 			// Most blocks hold no `\r`, so the DOM read stays off their arrows.
 			(deps.getNode().raw.includes('\r')
-				? lineEndingPairBeside(deps.readText(), offset, direction)
+				? lineEndingPairBeside(readText(), offset, direction)
 				: null),
 		crossed: () => deps.inlineUnits?.().crossed()
 	};
 
 	const sharedCtx: SharedKeydownContext = {
 		getEl: () => deps.getEl(),
+		getBlockElByPath: deps.getBlockElByPath,
+		caretBounds: () => caretBounds(),
 		getCursorOffset: () => deps.backend.getRaw(),
 		getFocusOffset: deps.getFocusOffset,
 		getTextLen: deps.getTextLen,
 		stepEdge: deps.stepEdge,
 		caretUnits,
+		unitContext: (caret) => deps.unitContext?.(caret) ?? null,
+		arrivalStart: () => {
+			const el = deps.getEl();
+			return el ? arrivalRawStart(el) : 0;
+		},
 		getMyPath: deps.getMyPath,
 		getIndex: deps.getIndex,
 		crossBlock,
@@ -459,7 +509,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 			deps.backend.setRaw(asRawOffset(0), { clamp: 'exact' });
 			return;
 		}
-		const requested = landed === CURSOR_START ? 0 : Math.max(0, landed);
+		const requested = landed === CURSOR_START ? arrivalRawStart(el) : Math.max(0, landed);
 		deps.landCaret(requested, 'reachable');
 	}
 
@@ -471,11 +521,10 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		if (!el) return;
 		el.focus({ preventScroll: true });
 		const within = deps.columnWindow?.();
-		// The default floor of raw 0 keeps the scan out of the container's marker prefix.
-		const min = walkOffsetOfRaw(el, within?.start ?? 0);
-		const max = within ? walkOffsetOfRaw(el, within.end) : undefined;
-		const walkOffset = findOffsetNearestX(el, asEditorX(x), from, min, max);
-		deps.backend.setRaw(rawOfWalkOffset(el, walkOffset), { clamp: 'exact' });
+		// The default floor keeps the scan out of the container's marker prefix and a row's marker.
+		const start = within?.start ?? arrivalRawStart(el);
+		const raw = columnLanding(el, asEditorX(x), from, start, within?.end);
+		deps.backend.setRaw(asRawOffset(raw), { clamp: 'exact' });
 		// Announced like every other placement, but without `placeCaret`'s range clear: the
 		// vertical move that gets here has already collapsed whatever range it left.
 		deps.selection.announceSelection();
@@ -489,11 +538,11 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		return deps.getEl() ? shownSelectionText() : '';
 	}
 
-	function setSelection(start: number, end: number): void {
+	function setSelection(anchor: number, focus: number): void {
 		const el = deps.getEl();
 		if (el) {
 			selectInBlock(deps.selection, deps.caretWriter, () =>
-				deps.caretWriter.selectRawRange(el, start, end)
+				deps.caretWriter.selectRawRange(el, anchor, focus)
 			);
 		}
 	}
@@ -512,6 +561,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 	function typeText(text: string, offset: number): Promise<boolean> {
 		const display = trimTrailingLineEnding(deps.getNode().raw);
 		preEditOffset = offset;
+		preEditSelection = null;
 		return writeText({
 			text: display.slice(0, offset) + text + display.slice(offset),
 			caretAfter: offset + text.length,
@@ -522,6 +572,58 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		});
 	}
 
+	function caretBounds(): { start: number; end: number } {
+		const el = deps.getEl();
+		return el ? caretReachableBounds(sharedCtx, el) : { start: 0, end: deps.getTextLen() };
+	}
+
+	// A caret at a line's start measures no box in some engines, so its line ends at the next break.
+	function lineEdgeFrom(
+		offset: number,
+		forward: boolean,
+		bounds: { start: number; end: number },
+		block: DeleteContext | null
+	): number {
+		const measured = block?.lineEdge?.(forward ? 'end' : 'start') ?? null;
+		const text = block?.text ?? readText();
+		const atLineStart = offset <= bounds.start || LINE_BREAK.test(text[offset - 1] ?? '');
+		if (measured !== null && !(forward && measured <= offset && atLineStart)) {
+			return Math.min(bounds.end, Math.max(bounds.start, measured));
+		}
+		if (!forward) return Math.max(bounds.start, text.lastIndexOf('\n', offset - 1) + 1);
+		const lineEnd = text.slice(offset).search(LINE_BREAK);
+		return lineEnd === -1 ? bounds.end : Math.min(bounds.end, offset + lineEnd);
+	}
+
+	// A character takes a span the caret can't stop inside whole, as the caret's own key does; a
+	// code body's lines bound the stops, so an end never rests on a fence.
+	function stopFrom(offset: number, unit: RangeEndUnit, direction: DeleteDirection): number | null {
+		const forward = direction === 'forward';
+		const window = deps.columnWindow?.();
+		// An end arriving from outside takes the block whole, hidden runs included, but a code body.
+		if (unit === 'edge') return forward ? (window?.end ?? deps.getTextLen()) : (window?.start ?? 0);
+		const bounds = window ?? caretBounds();
+		if (unit !== 'line-edge' && (forward ? offset >= bounds.end : offset <= bounds.start))
+			return null;
+		if (offset < bounds.start || offset > bounds.end)
+			return offset < bounds.start ? bounds.start : bounds.end;
+		const block = deps.unitContext?.(offset) ?? null;
+		if (unit === 'line-edge') return lineEdgeFrom(offset, forward, bounds, block);
+		if (unit === 'word') {
+			const word =
+				block &&
+				motionTarget(
+					{ unit, direction },
+					{ caret: offset, units: caretUnits, extending: true, block }
+				);
+			return word ?? (forward ? bounds.end : bounds.start);
+		}
+		const span = caretUnits.beside(offset, direction, true);
+		if (span) return forward ? span.end : span.start;
+		const step = characterExtent(block?.text ?? readText(), offset, direction, bounds);
+		return step && (forward ? step.end : step.start);
+	}
+
 	const surface: EditableSurfaceMethods = {
 		focus,
 		parkCaret,
@@ -530,23 +632,36 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		getSelectedText,
 		setSelection,
 		measurePartialRects,
-		typeText
+		caretBounds,
+		typeText,
+		stopFrom
 	};
 
 	// ── Input and composition ─────────────────────────────────────────────────
+
+	const composing = (): boolean => deps.composition.openIn(deps.getEl());
 
 	const placeholder = createPlaceholderHint({
 		policy: deps.placeholder,
 		getNode: deps.getNode,
 		getPath: deps.getMyPath,
-		reading: deps.reading
+		reading: deps.reading,
+		composition: deps.composition
 	});
 
 	// The caret before the edit, so undo puts it back there. A composition keeps the one read at
 	// its start: Chromium fires the composition's own beforeinput events after that.
 	let preEditOffset = 0;
-	const recordPreEditOffset = (): void => {
-		if (!deps.getComposing()) preEditOffset = deps.backend.getRaw() ?? 0;
+	// The selection the edit replaces, read with that caret and spent by the block's next write.
+	let preEditSelection: RawRange | null = null;
+	const recordPreEditOffset = (e?: InputEvent): void => {
+		if (composing()) return;
+		preEditOffset = deps.backend.getRaw() ?? 0;
+		const selection = deps.backend.getRawSelection();
+		// The browser's own edit of a selection can take less of it (WebKit, from before a span).
+		const target = selection && e ? targetRange(e) : null;
+		const replaced = target ? deps.backend.rawRangeOf(target) : selection;
+		preEditSelection = replaced && replaced.start < replaced.end ? replaced : null;
 	};
 
 	// For a typed line break only: a rewrite of the block's own text keeps the ending it has
@@ -562,24 +677,26 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 
 	function openBreakAtEnd(lines: number): number {
 		const node = deps.getNode();
-		const textEnd = getContentRange(node).end;
-		const line = { textEnd, lineEnd: textEnd + sameLineSuffix(node).length, ending: lineEnding() };
+		const line = { textEnd: getContentRange(node).end, ending: lineEnding() };
 		for (let i = 0; i < lines; i++) pendingBreak.open(line);
-		return line.lineEnd;
+		return line.textEnd;
 	}
 	// A write that drops the empty lines after a final hard break, leaving the caret on them, keeps
 	// them open the way Shift+Enter opened them, whichever route in the block wrote it.
 	const blockEdit: BlockEditActions = {
 		...deps.blockEdit,
-		updateBlockContent(index, text, mode, history, preEditOffset, caret) {
+		updateBlockContent(index, text, mode, history, preEditOffset, caret, removes) {
 			const open = droppedOpenLines(deps.getNode(), text);
+			const selection = removes ?? preEditSelection ?? undefined;
+			preEditSelection = null;
 			const written = deps.blockEdit.updateBlockContent(
 				index,
 				text,
 				mode,
 				history,
 				preEditOffset,
-				caret
+				caret,
+				selection
 			);
 			if (open && caret === open.end && written.admitted) {
 				void written.then((wrote) => wrote && openBreakAtEnd(open.lines));
@@ -601,18 +718,28 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 			})
 		: () => ({ marks: [] });
 
-	const writeText = createSurfaceWrite({
+	const surfaceWrite = createSurfaceWrite({
 		getNode: deps.getNode,
 		getIndex: deps.getIndex,
 		getPath: deps.getMyPath,
+		getDoc: deps.getDoc,
 		blockEdit,
 		kindCue: deps.kindCue,
 		getPreEditOffset: () => preEditOffset,
 		requestCaret: deps.requestCaret,
 		ownPairs: deps.ownPairs,
 		holdInsertion,
-		showsSource: deps.showsSource
+		showsSource: deps.showsSource,
+		reading: deps.reading
 	});
+	function writeText(write: TextWrite): ContentWrite {
+		if (write.intent === 'typed') {
+			assertInvariant('typed-write-outside-range', () =>
+				checkTypedWriteOutsideRange(deps.selection.ownsRange, write.source)
+			);
+		}
+		return surfaceWrite(write);
+	}
 
 	function command<A extends unknown[], R>(run: (...args: A) => R): (...args: A) => R {
 		return function recorded(...args) {
@@ -621,20 +748,24 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		};
 	}
 
-	// The Enter keydown whose handler is still running, which decides that key's break itself.
+	// The last Enter keydown, whose default the next break input is: the keymap already answered it.
 	let enterKeydown: KeyboardEvent | null = null;
 	// The last Backspace or Delete keydown, whose input the next delete is unless a handler took it.
 	let deleteKeydown: KeyboardEvent | null = null;
 	// The delete step's verdict on the input in progress, which the `input` after it checks.
 	let deleteVerdict: DeleteVerdict | null = null;
+	// The typing step's verdict on the input in progress, which the `input` after it checks.
+	let typedVerdict: TypedVerdict | null = null;
+	// Whether a `beforeinput` came before the input in progress; a script's edit sends none.
+	let announced = false;
 
 	const deleteReads: CollapsedDeleteReads = {
-		composing: deps.getComposing,
+		composing,
 		caret: () => deps.backend.getRaw(),
 		hasRange: () => deps.backend.getRawSelection() !== null,
-		text: deps.readText,
+		text: readText,
 		targetRange: (e) => {
-			const target = typeof e.getTargetRanges === 'function' ? e.getTargetRanges()[0] : undefined;
+			const target = targetRange(e);
 			return target ? deps.backend.rawRangeOf(target) : null;
 		},
 		deleteAtCaret: deps.deleteAtCaret
@@ -650,9 +781,8 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 				}
 			: undefined,
 		atEdge: (caret, direction) => {
-			const el = deps.getEl();
-			if (!el) return false;
-			const bounds = caretLandableBounds(sharedCtx, el);
+			if (!deps.getEl()) return false;
+			const bounds = caretBounds();
 			return direction === 'backward' ? caret <= bounds.start : caret >= bounds.end;
 		},
 		runPlainKey: (key) => {
@@ -661,80 +791,146 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		}
 	};
 
+	const typedReads: TypedInsertReads = {
+		composing,
+		el: deps.getEl,
+		caretPosition: () => {
+			const el = deps.getEl();
+			return el ? collapsedCaretIn(el) : null;
+		},
+		caret: () => deps.backend.getRaw(),
+		rawStartOf: (range) => deps.backend.rawRangeOf(range)?.start ?? null,
+		onOpenLine: () => pendingBreak.at() !== null,
+		writes: deps.typedInsert && {
+			...deps.typedInsert,
+			typeAt: (caret, text) => {
+				deps.inputPrelude?.();
+				deps.typedInsert!.typeAt(caret, text);
+			}
+		}
+	};
+
 	// A keydown that writes for itself fires no beforeinput, so the caret is read here too.
 	const onKeyDown = withKeydownVerdict(async (e) => {
-		endsDroppedComposition(e);
 		// A key can outrun the `selectionchange` that moves a caret the browser left off its spot, and
-		// every handler below reads the caret.
+		// every handler below reads the caret; the IME's opening key composes there too.
 		const el = deps.getEl();
-		if (!e.isComposing && el) deps.caretWriter.canonicalizeCaret(el);
-		if (!e.isComposing) recordPreEditOffset();
-		if (e.key === 'Enter' && !e.isComposing) enterKeydown = e;
-		deleteKeydown = !e.isComposing && (e.key === 'Backspace' || e.key === 'Delete') ? e : null;
-		try {
-			await deps.handleKeydown(e);
-			if (deleteKeydown === e) decideDeleteChord(e, deleteReads);
-		} finally {
-			if (enterKeydown === e) enterKeydown = null;
+		deps.caretWriter.checkDecidedMotion();
+		if (el && !deps.composition.live()) deps.caretWriter.canonicalizeCaret(el);
+		enterKeydown = null;
+		if (neverACommand(e)) {
+			deleteKeydown = null;
+			return;
 		}
+		recordPreEditOffset();
+		// Read before the handler, which may unmount this block.
+		const from = deps.getMyPath();
+		if (e.key === 'Enter') enterKeydown = e;
+		deleteKeydown = e.key === 'Backspace' || e.key === 'Delete' ? e : null;
+		await deps.handleKeydown(e);
+		// Last, once the block's own keys passed: what the containers around it bind.
+		deps.containerChords.take(e, from);
+		if (deleteKeydown === e) decideDeleteChord(e, deleteReads);
+		else decideTypedKey(e, typedReads);
 	});
 
-	/** A break input that arrives while its Enter's handler still runs is that key's default, which
-	 *  the handler replaces, so it writes nothing (Playwright's Firefox fires it before the await). */
+	/** A break input after an Enter keydown is that key's default, which the keymap already answered
+	 *  (ran, or a host disabled), so it writes nothing; a soft keyboard's break comes with no keydown. */
 	function isEnterDefault(e: InputEvent): boolean {
-		const isBreak = e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph';
-		return isBreak && enterKeydown !== null;
+		// A prevented keydown sends no default, whoever prevented it: the keymap, a menu or the host.
+		const keyed = enterKeydown !== null && !enterKeydown.defaultPrevented;
+		enterKeydown = null;
+		return keyed && readInput(e).kind === 'break';
 	}
 
 	// Synchronous to the block's handler: the block's `preventDefault` only counts inside this
 	// listener's microtask checkpoint.
 	function onBeforeInput(e: InputEvent): void {
+		announced = true;
+		// An edit moves the caret for its own reason, so a decided key's record ends before it.
+		deps.caretWriter.checkDecidedMotion();
 		const keyChord =
 			deleteKeydown && !deleteKeydown.defaultPrevented ? eventToChord(deleteKeydown) : null;
 		deleteKeydown = null;
 		// A step below that claims the input leaves it this verdict; the delete step overwrites it.
 		deleteVerdict = { decided: false, decline: 'claimed' };
-		endsDroppedComposition(e);
+		typedVerdict = null;
 		adoptsComposition(e);
 		// A drop's text lands at the pointer, not at the caret a chord promised its marks to.
-		if (e.inputType === 'insertFromDrop') pendingMarks.end();
+		const read = readInput(e);
+		if (noteTyped(e) && typedTail() === TAIL_MARK) deps.drawnCaret.pulse(MARK_SPANS);
+		if (read.kind === 'transfer' && read.via === 'drop') pendingMarks.end();
 		if (isEnterDefault(e)) {
 			e.preventDefault();
 			return;
 		}
-		if (!e.isComposing) recordPreEditOffset();
+		if (!imeOwnsInput(e)) recordPreEditOffset(e);
 		if (deps.localHistory?.(e) || runSharedBeforeInput(e)) return;
 		deps.handleBeforeInput?.(e);
 		if (e.defaultPrevented) return;
+		typedVerdict = decideTypedInsert(e, typedReads);
+		if (typedVerdict?.decided) return;
 		deleteVerdict = decideCollapsedDelete(e, keyChord, deleteReads);
 		if (deleteVerdict && !deleteVerdict.decided) deps.handleDeclinedDelete?.(e);
 	}
 
-	/** The browser's own Undo and Redo are the editor's, and a character typed over a range across
-	 *  blocks replaces the range. True when the step took the event. */
+	/** The browser's own Undo and Redo are the editor's, and input that reaches the block under a
+	 *  selection the editor holds (a widget, a range) goes to that selection. True when taken. */
 	function runSharedBeforeInput(e: InputEvent): boolean {
-		if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') {
+		const read = readInput(e);
+		if (read.kind === 'history') {
 			e.preventDefault();
-			void (e.inputType === 'historyUndo'
-				? deps.history.requestUndo()
-				: deps.history.requestRedo());
+			void (read.redo ? deps.history.requestRedo() : deps.history.requestUndo());
 			return true;
 		}
+		// The browser's formatting is an element the read-back drops, so the chord's command runs.
+		if (read.kind === 'format' && !composing()) {
+			e.preventDefault();
+			runFormatChord(read);
+			return true;
+		}
+		if (!composing() && deps.inputOverWidget?.(e)) return true;
 		if (!crossBlock.claimsBeforeInput(e)) return false;
 		void crossBlock.handleBeforeInput(e);
 		return true;
 	}
 
-	function onInput(e: Event): void {
-		const verdict = deleteVerdict;
-		deleteVerdict = null;
-		if (e instanceof InputEvent && !e.isComposing && !deps.getComposing()) {
-			assertInvariant('collapsed-delete-decided', () => checkDeleteDecided(e.inputType, verdict));
-		}
-		if (!endsDroppedComposition(e)) commitDomRead(false);
+	/** Runs what the keymap binds to the chord a format input stands for, as its key would. One
+	 *  that follows its own chord was that key's, which the same dispatch already declined. */
+	function runFormatChord(read: InputIntent): void {
+		if (read.kind !== 'format' || !read.chord) return;
+		const target = deps.commandTarget?.();
+		if (target) dispatchKeyCommand(read.chord, target, deps.commands);
 	}
 
-	function commitDomRead(fromComposition: boolean): void {
+	function onInput(e: Event): void {
+		// The selection a key that wrote nothing read is no edit's that no beforeinput announced.
+		if (!announced && !composing()) preEditSelection = null;
+		announced = false;
+		const verdict = deleteVerdict;
+		deleteVerdict = null;
+		const typed = typedVerdict;
+		typedVerdict = null;
+		if (e instanceof InputEvent && !imeOwnsInput(e) && !composing()) {
+			assertInvariant('collapsed-delete-decided', () => checkDeleteDecided(e, verdict));
+			const el = deps.getEl();
+			if (el && typed && !typed.decided && typed.decline === 'at-caret') {
+				assertInvariant('typed-insert-at-caret', () =>
+					checkTypedInsertAtCaret({
+						before: trimTrailingLineEnding(deps.getNode().raw),
+						after: readText(),
+						caret: preEditOffset,
+						visible: visibleWalkText(el).rawStart,
+						data: e.data ?? ''
+					})
+				);
+			}
+		}
+		// A drop the tracker found at this input already committed what it shows.
+		if (!deps.composition.endedBy(e)) commitDomRead(false, e);
+	}
+
+	function commitDomRead(fromComposition: boolean, input?: Event): void {
 		// Held before `noteTyping` resets the caret's side, which places the insertion.
 		const held = fromComposition ? heldForComposition : holdInsertion();
 		if (fromComposition) heldForComposition = null;
@@ -744,18 +940,29 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		deps.inputPrelude?.();
 		deps.caretMemory.noteTyping();
 		const el = deps.getEl();
-		if (deps.getComposing() || !el) return unwritten();
-		const { text, caret: savedOffset } = keepLineEndingPairs(
-			trimTrailingLineEnding(deps.getNode().raw),
-			deps.readText(),
-			deps.backend.getRaw() ?? 0
-		);
+		if (composing() || !el) return unwritten();
+		const read = deps.readBack(deps.backend.getRaw() ?? 0);
+		const display = trimTrailingLineEnding(deps.getNode().raw);
+		const { text, caret: savedOffset } = keepLineEndingPairs(display, read.text, read.caret);
+		// A script's formatting, colour or list changes no text: the tree repaints it away, the range
+		// stays, and a format no `beforeinput` announced runs its chord there.
+		const kept = !fromComposition && text === display ? deps.backend.getRawSelection() : null;
+		if (kept) {
+			const ends = anchoredEnds(kept, deps.backend.getFocusOffset());
+			unwritten();
+			repaintFromTree();
+			setSelection(ends.anchor, ends.focus);
+			if (input instanceof InputEvent) runFormatChord(readInput(input));
+			return;
+		}
 		// A block that draws its delimiters keeps the reading verbatim, and so does a run composed
 		// where a record waits, which is that record's insertion.
-		const rewritten =
-			fromComposition && revealsNoMarkers(el) && !held?.waitsAt(preEditOffset)
-				? (deps.compositionSeat?.relocate(text) ?? null)
-				: null;
+		const rewritten = fromComposition
+			? (deps.compositionSeat?.relocate(
+					text,
+					!revealsNoMarkers(el) || !!held?.waitsAt(preEditOffset)
+				) ?? null)
+			: null;
 		const written = writeText({
 			text: rewritten?.raw ?? text,
 			caretAfter: rewritten?.caret ?? savedOffset,
@@ -782,69 +989,71 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 	function repaintFromTree(): void {
 		deps.repaint();
 		assertInvariant('repaint-reads-tree', () =>
-			checkRepaintReadsTree(deps.readText(), trimTrailingLineEnding(deps.getNode().raw))
+			checkRepaintReadsTree(readText(), trimTrailingLineEnding(deps.getNode().raw))
 		);
 	}
 
 	// Held from the composition's opening to its commit.
 	let heldForComposition: HeldInsertion | null = null;
 
+	// The tracker ends a composition the browser dropped, wherever in the editor the signal lands.
+	const owner: CompositionOwner = {
+		get el() {
+			return deps.getEl();
+		},
+		dropped: () => endComposition()
+	};
+
 	function onCompositionStart(): void {
+		deps.caretWriter.checkDecidedMotion();
 		if (!deps.getEl()) return;
-		endsDroppedComposition('compositionstart');
 		traceCompositionStart();
 		// A range across blocks goes first, and whichever block its removal leaves the caret in opens
 		// the composition at its first update.
-		if (!crossBlock.handleCompositionStart()) openComposition();
+		const claim = crossBlock.handleCompositionStart(deps.compositionSeat !== undefined);
+		if (claim === 'claimed') return deps.composition.start(null);
+		openComposition(claim === 'declined' ? undefined : claim.composeOver);
+		deps.composition.start(owner);
 	}
 
 	// The records the run spends are held before the caret memory forgets.
-	function openComposition(): void {
-		deps.compositionSeat?.noteStart();
-		preEditOffset = deps.backend.getRaw() ?? 0;
+	function openComposition(held?: { start: number; end: number }): void {
+		const at = deps.backend.getRaw() ?? 0;
+		deps.compositionSeat?.noteStart(held && { range: held, at });
+		// Over a held range the run replaces from the range's start, which undo returns to.
+		preEditOffset = held?.start ?? at;
+		preEditSelection = deps.backend.getRawSelection();
 		heldForComposition?.finish(true);
 		heldForComposition = holdInsertion();
 		deps.caretMemory.forget();
-		deps.setComposing(true);
-		placeholder.setComposing(true);
 	}
 
 	// No composition open here means a range across blocks claimed the start. This block holds
 	// the caret its removal left, so it opens the composition before the first run lands.
 	function adoptsComposition(e: InputEvent): void {
-		if (opensComposition(e, deps.getComposing())) openComposition();
+		if (deps.getEl() && deps.composition.adopt(e, owner)) openComposition();
 	}
 
-	function onCompositionEnd(): void {
+	function onCompositionEnd(e?: CompositionEvent): void {
+		const paired = deps.composition.end(owner);
+		if (e) deps.compositionSeat?.noteCommit(e.data);
 		// A composition opens at its start or at its first run, so an unpaired end means a consumer
 		// wired compositionend without compositionstart.
-		assertInvariant('composition-window', () => checkCompositionEndPaired(deps.getComposing()));
+		assertInvariant('composition-window', () => checkCompositionEndPaired(paired));
 		endComposition();
-	}
-
-	// Every signal a held composing flag is read at (a key, a beforeinput, an input, a new
-	// composition) asks here first, so a composition the browser dropped ends before it is read.
-	function endsDroppedComposition(signal: CompositionSignal): boolean {
-		if (!reportDroppedComposition(signal, deps.getComposing())) return false;
-		endComposition();
-		return true;
 	}
 
 	// The browser's `compositionend`, or a signal showing the browser dropped the composition.
 	function endComposition(): void {
 		traceCompositionEnd();
-		deps.setComposing(false);
-		placeholder.setComposing(false);
 		commitDomRead(true);
 		crossBlock.handleCompositionEnd();
 		deps.compositionSeat?.noteEnd();
 	}
 
 	const caret: ClipboardCaretIO = {
-		getEl: deps.getEl,
-		getCursorOffset,
-		focus,
 		recordPreEditOffset,
+
 		getPreEditOffset: () => preEditOffset,
 		getSelection: () => {
 			const at = deps.backend.getRaw();
@@ -853,35 +1062,22 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		holdInsertion
 	};
 
+	const copyRange = (range: RawRange): ClipboardWrite | null =>
+		blockRangeClipboard(deps.bytes, deps.getMyPath(), range, deps.reading);
+
 	function clipboard(block: BlockClipboard): ClipboardHandlers {
 		return createClipboardHandlers({
+			copyRange,
 			caretMemory: deps.caretMemory,
 			selection: deps.selection,
 			getDoc: deps.getDoc,
 			crossBlock,
 			isReadOnly: () => deps.reading.mode() === 'reading',
 			caret,
-			events: deps.events,
-			onPasteImage: deps.onPasteImage,
 			endTypingBurst: () => deps.controller.flushDebouncedCheckpoint(),
-			readsMarkdown: () => isProseKind(deps.getNode().kind),
 			...block
 		});
 	}
-
-	const pasteInline = (paste: InlinePaste): Promise<void> =>
-		pasteIntoBlock(
-			{
-				getMyPath: deps.getMyPath,
-				getDoc: deps.getDoc,
-				blockEdit,
-				controller: deps.pasteCoordinator,
-				reading: deps.reading,
-				activePlugins: deps.activePlugins,
-				requestCaret: deps.requestCaret
-			},
-			paste
-		);
 
 	// The element, not the binding: a torn-down host drops out of the document before Svelte's
 	// `bind:this` teardown nulls the reference a resuming handler still holds.
@@ -928,8 +1124,8 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 	const caretSource = (el: HTMLElement) =>
 		deps.drawnCaret.register({
 			el,
-			drawable: () => !deps.getComposing() && !deps.isInputSuppressed?.(),
-			widgetEdge: deps.widgetEdge,
+			drawable: () => !composing() && !deps.isInputSuppressed?.(),
+			widgetEdgeOwner: deps.widgetEdgeOwner,
 			...(getInlines && {
 				look: (range: Range) => {
 					recordCaretLook('caretLookOffsetWalks');
@@ -948,7 +1144,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		}
 		return {
 			role: combobox ? ('combobox' as const) : ('textbox' as const),
-			'aria-label': blockAccessibleName(deps.getNode()),
+			'aria-label': deps.getLabel?.() ?? blockAccessibleName(deps.getNode()),
 			'aria-expanded': combobox ? ('true' as const) : undefined,
 			'aria-controls': combobox?.listboxId,
 			'aria-activedescendant': combobox?.activeOptionId,
@@ -973,11 +1169,10 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		pendingBreak,
 		openBreakAtEnd,
 		heldSpace: deps.caretMemory.heldSpace.forBlock(block),
-		insideCloser: deps.caretMemory.insideCloser.forBlock(block),
 		pendingMarks,
 		nextByte,
 		clipboard,
-		pasteInline,
+		copyRange,
 		command,
 		afterSelectionRemoved,
 		onKeyDown,
@@ -986,6 +1181,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		commitInput: () => commitDomRead(false),
 		onCompositionStart,
 		onCompositionEnd,
+		composing,
 		getPreEditOffset: () => preEditOffset,
 		noteShownSource: (read) => {
 			if (!read) placeholder.setShownSource(null);
@@ -993,6 +1189,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		},
 		notePreEditOffset: (offset) => {
 			preEditOffset = offset;
+			preEditSelection = null;
 		}
 	};
 }

@@ -1,10 +1,9 @@
-# Feature: decoration fixtures, `fold` (replace) + `block-badge` (block)
+# Feature: paint fixtures, `fold` (replace) + `block-badge` (block)
 
-Two fixture plugins that pin the remaining decoration types end-to-end on the
-public API only. `fold` scans prose leaves for `[>…<]` delimiters and covers each
-range with a clickable `…` replace widget (interactive DOM inside such a widget
-works natively); `block-badge` puts a class and a badge widget on every heading
-host. Scenarios run on `/test/plugins?seed=fold` / `?seed=fold-table` /
+Two fixture plugin values that pin the remaining paint types end-to-end. `fold`'s
+`paint` covers each `[>…<]` range in a block with a clickable `…` replace view
+(interactive DOM inside it works natively) and reopens it through `editor.repaint`;
+`block-badge` paints a class and a badge view on every heading. Scenarios run on `/test/plugins?seed=fold` / `?seed=fold-table` /
 `?seed=badge`.
 
 ## Happy paths

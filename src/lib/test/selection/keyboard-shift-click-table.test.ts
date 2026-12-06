@@ -7,15 +7,15 @@ vi.mock('../../selection/native-bridge', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../../selection/native-bridge')>()),
 	readNativeCaretInBlock: vi.fn()
 }));
-vi.mock('../../caret/point-offset', async (importOriginal) => ({
-	...(await importOriginal<typeof import('../../caret/point-offset')>()),
+vi.mock('../../browser/point', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../browser/point')>()),
 	offsetFromViewportPoint: vi.fn()
 }));
 
 import { createSelectionState } from '../../selection/selection-state.svelte';
 import { handleShiftClick } from '../../selection/keyboard-extend';
 import { readNativeCaretInBlock } from '../../selection/native-bridge';
-import { offsetFromViewportPoint } from '../../caret/point-offset';
+import { offsetFromViewportPoint } from '../../browser/point';
 import { parse } from '../../core/parser';
 import type { Document } from '../../core/nodes';
 import { mountTableGrid } from './table-grid';
@@ -110,7 +110,7 @@ describe('handleShiftClick out of a table cell', () => {
 		expect(
 			handleShiftClick(s, testCaretWriter, cells[1][2], [0, 1, 2], 0, 0, cells[1][2], [0], null)
 		).toBe(false);
-		expect(s.isCrossBlock).toBe(false);
+		expect(s.ownsRange).toBe(false);
 	});
 
 	it('leaves a non-table anchor element on its own block path', () => {

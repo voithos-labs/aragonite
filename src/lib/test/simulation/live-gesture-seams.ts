@@ -5,12 +5,12 @@
  * that calls them is what this tests.
  */
 
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { EdgeAffinity } from '#lib/caret/edge-affinity.js';
 import type { BlockEditActions } from '#lib/action-contracts.js';
-import { parse } from '#lib/core/parser.js';
+import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { serialize } from '#lib/core/serializer.js';
 import { getContentRange, isProseKind, parseInline } from '#lib/core/inline/index.js';
 import {
@@ -25,8 +25,9 @@ import {
 	CONTENT_EMPTY_ATTR,
 	holdsOnlyMarkerChrome,
 	isHiddenMarkerText
-} from '#lib/caret/widget-offset.js';
-import { asRawOffset, type RawOffset } from '#lib/caret/coordinate-spaces.js';
+} from '#lib/browser/painted.js';
+import { asRawOffset, type RawOffset } from '#lib/core/coordinate-spaces.js';
+import { splitsLineEndingPair } from '#lib/core/line-ending-pairs.js';
 import { createEdgePolicyDispatch } from '#lib/components/blocks/text/edge-policy-dispatch.js';
 import { createSurfaceWrite } from '#lib/components/blocks/editable/surface-write.js';
 import { keepsKindAt } from '#lib/core/inline/live-edit/read-back.js';
@@ -37,7 +38,7 @@ import {
 	type TypedPlacement
 } from '#lib/components/blocks/text/edge-seat.js';
 import { resolveLiveRangeEdit } from '#lib/components/blocks/text/live-selection-edit.js';
-import { replaceRangeInLeaf } from '#lib/tree-operations/leaf-range.js';
+import { replaceDrawnRange } from '#lib/tree-operations/leaf-range.js';
 import { blockNodeAt, nodeAt } from '#lib/tree-operations/node-primitives.js';
 import { coverRange } from '#lib/selection/range-coverage.js';
 import {
@@ -151,9 +152,14 @@ interface Harness {
 	blockEditAt(path: readonly number[]): BlockEditActions;
 }
 
+/** `source` opened as the editor opens it, so an emptied container holds the blank block a reload
+ *  gives it. */
+const openedDoc = (source: string) =>
+	readAsOpened(source, { grammar: defaultGrammarView, scope: 'document' }) as Document;
+
 function harnessFor(source: string, mode: PresentationMode | undefined): Harness {
 	const { deps } = makeEditorActionsDeps(
-		parse(source),
+		openedDoc(source),
 		mode ? { reading: fixtureReading({}, mode) } : {}
 	);
 	const controller = createUndoController(deps);
@@ -227,8 +233,28 @@ function drawnSites(doc: Document, gesture: Gesture): { node: CstNode; offset: n
 	if (gesture.kind === 'type' || gesture.kind === 'backspace' || gesture.kind === 'delete') {
 		return [site];
 	}
-	const end = targets[gesture.endLeaf % targets.length].node;
+	// A range inside one block takes both ends from the start leaf, as `drawnRange` does.
+	const inOneLeaf = ['type-over', 'word-delete', 'format-toggle'].includes(gesture.kind);
+	const end = inOneLeaf ? start : targets[gesture.endLeaf % targets.length].node;
 	return [site, { node: end, offset: contentOffset(end, gesture.endOffset) }];
+}
+
+/** The leaf whose whole text the span the applier hands over covers, or null: live-mode.md § 4.5
+ *  makes it a paragraph when the span is deleted or typed over with a space. */
+export function drawnWholeText(doc: Document, gesture: Gesture): CstNode | null {
+	const targets = gestureTargets(doc, gesture.kind);
+	if (targets.length === 0) return null;
+	let node: CstNode | null = targets[gesture.leaf % targets.length].node;
+	let span = drawnRange(node, gesture);
+	if (spansLeaves(gesture.kind)) {
+		const range = drawnLeafRange(doc, gesture);
+		const oneLeaf = range !== null && comparePaths(range.start.path, range.end.path) === 0;
+		node = oneLeaf ? (nodeAt(doc, range.start.path) as CstNode) : null;
+		span = oneLeaf ? { start: range.start.offset, end: range.end.offset } : null;
+	}
+	if (!node || !span) return null;
+	const { start, end } = getContentRange(node);
+	return start < end && span.start <= start && span.end >= end ? node : null;
 }
 
 function contentOffset(node: CstNode, offset: number): number {
@@ -236,13 +262,15 @@ function contentOffset(node: CstNode, offset: number): number {
 	return start + (offset % Math.max(1, end - start + 1));
 }
 
-/** The browser never reports an offset inside a surrogate pair, so keypresses and selections snap;
+/** Keypresses and selections snap off a surrogate pair and a CRLF pair, as the DOM walk reads them;
  *  the split and the range gestures take raw offsets, which production code has to catch. */
 function throughDoor(node: CstNode, offset: number, kind: GestureKind): number {
-	return kind === 'enter' || spansLeaves(kind) ? offset : snapToScalarBoundary(node.raw, offset);
+	if (kind === 'enter' || spansLeaves(kind)) return offset;
+	const snapped = snapToScalarBoundary(node.raw, offset);
+	return splitsLineEndingPair(node.raw, snapped) ? snapped - 1 : snapped;
 }
 
-const drawnOffset = (node: CstNode, gesture: Gesture, offset: number): number =>
+export const drawnOffset = (node: CstNode, gesture: Gesture, offset: number): number =>
 	throughDoor(node, contentOffset(node, offset), gesture.kind);
 
 // ── The gestures ─────────────────────────────────────────────────────────────
@@ -275,7 +303,7 @@ async function writeInsideContainer(
 	gesture: Gesture,
 	mode: PresentationMode | undefined
 ): Promise<Applied | null> {
-	const doc = parse(source);
+	const doc = openedDoc(source);
 	const targets = containerLeaves(doc);
 	if (targets.length === 0) return null;
 	const seed = targets[gesture.leaf % targets.length];
@@ -394,14 +422,15 @@ async function pressEdgeKey(
 		getNode: node,
 		reading: fixtureReading(),
 		caretMemory: { side: () => gesture.affinity, noteOutside: () => {} },
-		heldSpace: () => ({ at: () => null, inside: () => null, passCloser: () => false }),
-		insideCloser: () => ({ at: () => null, open: () => {} })
+		heldSpace: () => ({ at: () => null, inside: () => null, passCloser: () => false })
 	});
 	// The block anchors a key's write at the caret it recorded when the key arrived.
 	const writeText = createSurfaceWrite({
+		reading: fixtureReading({}, mode),
 		getNode: node,
 		getIndex: () => leaf.index,
 		getPath: () => leaf.path,
+		getDoc: () => h.doc,
 		blockEdit: leaf.blockEdit,
 		kindCue: { afterTypedWrite: async () => {}, labelAt: () => undefined, dismiss: () => {} },
 		getPreEditOffset: () => offset,
@@ -410,7 +439,6 @@ async function pressEdgeKey(
 	});
 	const dispatch = createEdgePolicyDispatch({
 		caretWriter: testCaretWriter,
-		insideCloser: () => ({ at: () => null, open: () => {} }),
 		get node() {
 			return nodeAt(h.doc, leaf.path) as CstNode;
 		},
@@ -557,7 +585,9 @@ function wordDelete(
 		inputType: 'deleteWordBackward',
 		cancelable: true
 	});
-	Object.defineProperty(event, 'getTargetRanges', { value: () => [document.createRange()] });
+	// The word's span, as the stubbed raw read below answers for it.
+	const target = { collapsed: false } as StaticRange;
+	Object.defineProperty(event, 'getTargetRanges', { value: () => [target] });
 	const edit = resolveLiveRangeEdit(
 		event,
 		node,
@@ -581,15 +611,15 @@ function wordDelete(
 			edit.raw,
 			'authored',
 			'join-typing',
-			edit.range.start,
+			range.start,
 			edit.caret
 		);
 	}
 	return true;
 }
 
-/** Typing over a selection inside one block: the browser's replace, re-expressed as a join of what
- *  survives on either side (live-mode.md § 4.5). A refusal leaves the browser's own splice. */
+/** Typing over a selection inside one block: in live mode the editor's replace, re-expressed as a
+ *  join of what survives on either side (live-mode.md § 4.5); elsewhere the browser's own splice. */
 function replaceSelection(
 	h: Harness,
 	leaf: LeafAt,
@@ -599,8 +629,9 @@ function replaceSelection(
 	const { node, index, blockEdit } = leaf;
 	const range = drawnRange(node, gesture);
 	if (range === null) return false;
-	const edit = replaceRangeInLeaf(node, range, gesture.char, storeOf(h, leaf, mode));
-	if (!edit.matchesBrowserEdit) {
+	const store = storeOf(h, leaf, mode);
+	if (store.reading.hidesDelimitersAtCaret()) {
+		const edit = replaceDrawnRange(node, range, gesture.char, store);
 		void blockEdit.updateBlockContent(
 			index,
 			edit.raw,

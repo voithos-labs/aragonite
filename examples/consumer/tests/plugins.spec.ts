@@ -24,14 +24,18 @@ test('toc lists the document headings from the document prop', async ({ page }) 
 	expect(await getSource(page)).toContain('[[toc]]');
 });
 
-test('callout mounts as a container and round-trips an edit', async ({ page }) => {
-	await expect(page.locator('.callout-block')).toBeVisible();
-	const body = page.locator('[contenteditable="true"]', { hasText: 'Callout body' });
+test("the guide's conspiracy mounts as a box, round-trips an edit and takes its chord", async ({
+	page
+}) => {
+	await expect(page.locator('.conspiracy-block')).toBeVisible();
+	const body = page.locator('[contenteditable="true"]', { hasText: 'Conspiracy body' });
 	await body.click();
 	await body.press('End');
 	await page.keyboard.type('!');
-	await expect.poll(() => getSource(page)).toContain('Callout body!');
-	expect(await getSource(page)).toContain(':::callout Title');
+	await expect.poll(() => getSource(page)).toContain('Conspiracy body!');
+	await page.keyboard.press('ControlOrMeta+8');
+	await expect.poll(() => getSource(page)).toContain(':::debunked Birds are government drones');
+	await expect(page.locator('.conspiracy-block.debunked')).toBeVisible();
 });
 
 test('details renders its summary chrome and body', async ({ page }) => {
@@ -49,7 +53,7 @@ test('inline math renders as a widget, not literal dollars', async ({ page }) =>
 });
 
 test('math paints once — katex.min.css rides the packaged renderer adapter', async ({ page }) => {
-	// The stylesheet rides `@voithos-labs/aragonite/plugins/latex/renderer` as a bare side-effect import.
+	// The stylesheet rides `@voithos-labs/aragonite-latex/renderer` as a bare side-effect import.
 	// Without it KaTeX's `.katex-mathml` a11y half lays out at glyph size beside the render.
 	const widget = page.locator('.math-inline-widget').first();
 	await expect(widget.locator('.katex-html')).toHaveCount(1);
@@ -99,9 +103,9 @@ test('unregistered directive round-trips byte-for-byte through the generic fallb
 });
 
 // The two below assert resolution, not emoji/footnote behavior (the in-repo plugin e2e suites
-// own that): the packaged subpath installs and paints from outside the repo.
+// own that): the published package installs and paints from outside the repo.
 
-test('emoji paints the glyph from the packaged subpath while the shortcode stays in the source', async ({
+test('emoji paints the glyph from its package while the shortcode stays in the source', async ({
 	page
 }) => {
 	await expect(page.locator('.md-emoji-widget')).toHaveText('✨');

@@ -7,18 +7,22 @@
 import type { SelectionState } from '../../../selection/selection-state.svelte';
 import {
 	cellPoint,
+	isWholeBlockEndpoint,
 	type CellSelectionPoint,
-	type SelectionEndpoint
+	type SelectionEndpoint,
+	type SelectionPoint
 } from '../../../selection/primitives';
-import { rowMajorCellIndex } from '../../../caret/coordinate-spaces';
-import { createPointerDragSession } from '../../../selection/pointer-session';
+import { rowMajorCellIndex } from '../../../core/coordinate-spaces';
+import { createPointerDragSession, type PointerPosition } from '../../../selection/pointer-session';
 import { blockNearPoint } from '../../../selection/nearest-block';
+import { collapseNativeRangeOnTakeover, reachesBlockAt } from '../../../selection/drag-pointer';
 import { firstScrollableDescendant } from '../../../windowing/scroll-ancestors';
 import { TABLE_CELL_SELECTOR } from '../../../caret/block-content-selector';
-import { caretOffsetAtPoint } from '../../../caret/point-offset';
+import { caretOffsetAtPoint, elementAtPoint } from '../../../browser/point';
 import { applySingleBlockRange } from '../../../selection/native-bridge';
-import type { CaretWriter } from '../../../caret/widget-offset';
+import type { CaretWriter } from '../../../browser/caret-writer';
 import type { PaddingPress } from '../../../selection/cross-block/pointer';
+import { fingerPress, type FingerPress } from '../../../selection/pointer-gesture';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -32,6 +36,10 @@ export interface CellAnchor {
 
 export interface CellDragContext {
 	editorRoot: HTMLElement;
+	/** Who drags for a finger (`PointerDragSessionOptions.touch`). */
+	touch: 'own' | 'browser';
+	/** The press's distance from the point it drags (`PointerDragSessionOptions.offset`). */
+	offset?: PointerPosition;
 	selection: SelectionState;
 	caretWriter: CaretWriter;
 	lifetimeSignal?: AbortSignal;
@@ -61,14 +69,17 @@ export function installCellDragListener(
 	// `anchor.tableEl` is `[role="table"]`; the scrollable element is its first
 	// scrollable descendant (the `.table-block` grid).
 	const tableScrollEl = firstScrollableDescendant(anchor.tableEl) ?? anchor.tableEl;
+	// A drag the editor owns under a finger: a selection handle's.
+	const finger = ctx.touch === 'own' ? fingerPress(down) : null;
 
 	function processMove(clientX: number, clientY: number): void {
 		const cellHit = cellAtPoint(clientX, clientY, anchor.tableEl);
 
 		if (cellHit) {
 			if (cellHit.rowIdx === anchor.rowIdx && cellHit.colIdx === anchor.colIdx) {
+				if (finger && padding) return ownInAnchorCell(finger, padding, clientX, clientY);
 				// Back in the anchor cell: collapse so the browser resumes selecting inside it.
-				if (ctx.selection.isCrossBlock) {
+				if (ctx.selection.ownsRange) {
 					ctx.selection.collapse();
 				}
 				paintInAnchorCell(clientX, clientY);
@@ -80,10 +91,28 @@ export function installCellDragListener(
 
 		// Inside the table but not over a cell (a padding gap): hold the current focus,
 		// so crossing a cell border doesn't flicker.
-		const target = document.elementFromPoint(clientX, clientY);
+		const target = elementAtPoint(anchor.tableEl.ownerDocument, clientX, clientY);
 		if (target && anchor.tableEl.contains(target)) return;
 
 		extendToForeignBlock(clientX, clientY);
+	}
+
+	// A finger's handle back in its cell: no browser drag runs underneath, so the range inside the
+	// cell stays the editor's, as one inside any other block does.
+	function ownInAnchorCell(
+		press: FingerPress,
+		from: CellPaddingPress,
+		clientX: number,
+		clientY: number
+	): void {
+		const focus = caretOffsetAtPoint(from.surface, clientX, clientY);
+		if (focus === null || focus === from.press.offset) return;
+		const path = [...anchor.tablePath, anchor.rowIdx, anchor.colIdx];
+		ctx.selection.ownBlockRange(
+			{ path, offset: from.press.offset },
+			{ path, offset: focus },
+			press
+		);
 	}
 
 	function paintInAnchorCell(clientX: number, clientY: number): void {
@@ -99,7 +128,18 @@ export function installCellDragListener(
 			anchor.tablePath,
 			rowMajorCellIndex(rowIdx, colIdx, anchor.columnCount)
 		);
+		extendTo(focus);
+	}
+
+	function extendTo(focus: SelectionEndpoint): void {
+		const painted = ctx.selection.isCustomRendered;
 		enterOrExtend(ctx.selection, anchorPoint, focus);
+		collapseNativeRangeOnTakeover(ctx, painted, () => {
+			if (padding)
+				ctx.caretWriter.placeCaretAtRaw(padding.surface, padding.press.offset, {
+					clamp: 'reachable'
+				});
+		});
 	}
 
 	function extendToForeignBlock(clientX: number, clientY: number): void {
@@ -111,14 +151,44 @@ export function installCellDragListener(
 		// whole-row snap just as the anchor does, and a kind with no editable element is skipped.
 		const focusPoint = near.endpointHere();
 		if (!focusPoint) return;
-		enterOrExtend(ctx.selection, anchorPoint, focusPoint);
+		if (isWholeBlockEndpoint(focusPoint)) {
+			if (!reachesBlockAt(ctx.editorRoot, anchor.tablePath, near.path, clientY, finger !== null))
+				return;
+		}
+		extendTo(focusPoint);
 	}
 
 	return createPointerDragSession(down, {
+		touch: ctx.touch,
+		offset: ctx.offset,
 		onMove: (p) => processMove(p.clientX, p.clientY),
 		autoScroll: { getTargets: () => [tableScrollEl] },
 		lifetimeSignal: ctx.lifetimeSignal
 	});
+}
+
+/** The cell drag a selection handle starts from a text point in a cell: the cell anchors it, and a
+ *  drag back into the cell selects from the point. Null outside every table. */
+export function cellDragFrom(
+	el: HTMLElement,
+	point: SelectionPoint
+): { anchor: CellAnchor; padding: CellPaddingPress } | null {
+	const cellEl = el.closest<HTMLElement>(TABLE_CELL_SELECTOR);
+	const tableEl = cellEl?.closest<HTMLElement>('[role="table"]');
+	const coords = tableEl ? cellCoordsOfElement(cellEl!, tableEl) : null;
+	const rowEl = cellEl?.closest('[data-table-row-idx]');
+	if (!cellEl || !tableEl || !coords || !rowEl) return null;
+	const anchor = {
+		tableEl,
+		tablePath: point.path.slice(0, -2),
+		rowIdx: coords.rowIdx,
+		colIdx: coords.colIdx,
+		columnCount: rowCellEls(rowEl).length
+	};
+	return {
+		anchor,
+		padding: { surface: cellEl, press: { offset: point.offset, placed: () => true } }
+	};
 }
 
 /** Shift+click on a cell when the previous focus was another cell of the same table. */
@@ -177,7 +247,7 @@ export function cellAtPoint(
 	clientY: number,
 	tableEl: HTMLElement
 ): { rowIdx: number; colIdx: number; cellEl: HTMLElement } | null {
-	return cellCoordsOfElement(document.elementFromPoint(clientX, clientY), tableEl);
+	return cellCoordsOfElement(elementAtPoint(tableEl.ownerDocument, clientX, clientY), tableEl);
 }
 
 /** The cell of `tableEl` an element sits in; the owning table is compared by identity, so a

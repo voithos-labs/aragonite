@@ -11,7 +11,7 @@ import {
 	surfaceAt,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { landableRawBounds } from '#lib/caret/widget-offset.js';
+import { reachableRawBounds } from '#lib/browser/offsets.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -28,7 +28,7 @@ describe('the closing run is on the page', () => {
 
 	it('keeps the caret out of the closing run where markers hide', () => {
 		const live = mountEditor({ source: '# Hi #\n', presentationMode: 'live' });
-		expect(landableRawBounds(surfaceAt(live, [0]))).toEqual({ start: 2, end: 4 });
+		expect(reachableRawBounds(surfaceAt(live, [0]))).toEqual({ start: 2, end: 4 });
 	});
 });
 
@@ -49,12 +49,12 @@ describe.each(['source', 'live'] as const)('%s mode: keys at the text', (mode) =
 		expect(mounted.source()).toBe('# Hix #\n');
 	});
 
-	it('a heading level chord rewrites the marker and drops the closing run', async () => {
+	it('a heading level chord rewrites the marker and keeps the closing run', async () => {
 		const mounted = mountEditor({ source: '# Hi #\n', presentationMode: mode });
 
 		await pressKeyAt(mounted, [0], 3, { key: '2', ctrlKey: true });
 		await mounted.settle();
-		expect(mounted.source()).toBe('## Hi\n');
+		expect(mounted.source()).toBe('## Hi #\n');
 	});
 });
 

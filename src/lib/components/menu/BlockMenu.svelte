@@ -5,12 +5,13 @@
 	 * flyout (rows insert Markdown into a new paragraph). Pointer- and keyboard-driven without
 	 * ever taking focus, so the caret it acts on stays exactly where it is.
 	 */
-	import type { MenuIconName } from '../../menu-icons';
+	import type { Icon } from '../../menu-icons';
+	import { neverACommand } from '../../browser/composition';
 
 	export interface MenuEntry {
 		id: string;
 		label: string;
-		icon?: MenuIconName;
+		icon?: Icon;
 		danger?: boolean;
 		disabled?: boolean;
 		/** A separator row; nothing else on the entry is read. */
@@ -34,6 +35,7 @@
 		items,
 		label = BLOCK_MENU_LABEL,
 		onPick,
+		onPointer,
 		onClose,
 		menuPresence
 	}: {
@@ -44,6 +46,7 @@
 		items: MenuEntry[];
 		label?: string;
 		onPick: (id: string) => void;
+		onPointer?: (inside: boolean) => void;
 		onClose: () => void;
 		menuPresence: MenuPresence;
 	} = $props();
@@ -120,6 +123,7 @@
 			e.stopImmediatePropagation();
 		};
 		const onKeyDown = (e: KeyboardEvent) => {
+			if (neverACommand(e)) return;
 			if (e.altKey || e.ctrlKey || e.metaKey) return;
 			const open = flyout;
 			const children = open ? (items[open.row].children ?? []) : [];
@@ -147,7 +151,7 @@
 					return;
 				case 'Enter':
 					claim(e);
-					if (open) onPick(children[open.child].id);
+					if (open) pick(children[open.child]);
 					else pick(items[activeIndex]);
 					return;
 			}
@@ -157,6 +161,8 @@
 	});
 </script>
 
+<!-- No tabindex: the menu never takes focus, and its keys are read at the document above. -->
+<!-- svelte-ignore a11y_interactive_supports_focus -->
 <div
 	bind:this={menuEl}
 	class="md-menu block-menu"
@@ -165,6 +171,8 @@
 	{@attach menuPresence.track(dismiss, { edits: true })}
 	style:left="{left}px"
 	style:top="{top}px"
+	onpointerenter={() => onPointer?.(true)}
+	onpointerleave={() => onPointer?.(false)}
 >
 	{#each items as item, i (item.id)}
 		{#if item.divider}
@@ -208,11 +216,12 @@
 								role="menuitem"
 								tabindex="-1"
 								class="md-menu-item block-menu-item"
+								disabled={child.disabled}
 								data-active={flyout.child === j ? 'true' : undefined}
 								data-testid="block-menu-{child.id}"
 								onmousedown={(e) => e.preventDefault()}
 								onpointerenter={() => (flyout = { row: i, child: j })}
-								onclick={() => onPick(child.id)}
+								onclick={() => pick(child)}
 							>
 								{#if child.icon}<span class="md-menu-icon"><MenuIcon name={child.icon} /></span
 									>{/if}

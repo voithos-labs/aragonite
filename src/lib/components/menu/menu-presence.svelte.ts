@@ -5,6 +5,7 @@
  * it without the menu or its opener ever holding focus (Safari never focuses a clicked button).
  */
 
+import { neverACommand } from '../../browser/composition';
 import { tick, untrack } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
 import { assertInvariant, devWarn } from '@voithos-labs/aragonite/dev-checks';
@@ -13,6 +14,12 @@ import { checkMenuClosed } from '../../invariants/menu-closes';
 /** Why a menu is closing. A swap runs once the new document is in place, so a menu holding a draft
  *  must drop it then; a mode change can still save it. */
 export type MenuCloseCause = 'mode-change' | 'document-swap' | 'escape-key' | 'outside-press';
+
+/** Whether a close keeps what was typed in a menu's field: every close does but Escape, which
+ *  discards it, and a document swap, which lands once the new document is in. */
+export function keepsDraft(cause: MenuCloseCause): boolean {
+	return cause !== 'escape-key' && cause !== 'document-swap';
+}
 
 /** A menu's own close. It returns whether the menu takes the key that closed it: only Escape reads
  *  the answer, and a taken Escape reaches nothing else. */
@@ -29,6 +36,8 @@ export interface MenuTrackOptions {
 export interface MenuPresence {
 	/** A getter, so a reader re-runs when a menu opens or closes. */
 	readonly isOpen: boolean;
+	/** Whether a press of Escape now goes to a menu, an uncounted one included. */
+	readonly takesEscape: boolean;
 	/** Attach to a menu's root element with the menu's own close. */
 	track(close: MenuClose, opts?: MenuTrackOptions): Attachment;
 	/** As `track`, for a popover that hangs off chrome which itself steps aside on `menuChange`:
@@ -78,7 +87,7 @@ export function createMenuPresence(deps: MenuPresenceDeps): MenuPresence {
 	};
 	const onKeyDown = (e: KeyboardEvent) => {
 		// A composing Escape cancels the IME's conversion, not a menu.
-		if (e.key !== 'Escape' || e.isComposing) return;
+		if (e.key !== 'Escape' || neverACommand(e)) return;
 		const newest = open.at(-1);
 		if (!newest || !closeMenu(newest, 'escape-key')) return;
 		e.preventDefault();
@@ -121,6 +130,9 @@ export function createMenuPresence(deps: MenuPresenceDeps): MenuPresence {
 	return {
 		get isOpen() {
 			return count > 0;
+		},
+		get takesEscape() {
+			return open.length > 0;
 		},
 		track: (close, opts) => attach(close, opts, true),
 		trackUncounted: (close, opts) => attach(close, opts, false),

@@ -5,16 +5,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { Document } from '#lib/core/nodes.js';
 import { serialize } from '#lib/core/serializer.js';
-import { docPathFrom } from '#lib/caret/coordinate-spaces.js';
+import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createTopLevelScope } from '#lib/editor-actions/block-edit-scope.js';
 import { commitLeafText } from '#lib/editor-actions/block-edit-core.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { nodeAt } from '#lib/tree-operations/node-primitives.js';
-import { registerFootnoteDefinition } from '#lib/plugins/footnotes/footnote-definition.js';
 import { makeContainerHarness, makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { describeConvergence, describeRunDivergence } from '#lib/test/harness/parse-converged.js';
-import { testView } from '#lib/test/support/test-view.js';
+import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 const reloadsAsItself = (doc: Document) => {
 	expect(describeConvergence(doc)).toBeNull();
@@ -33,7 +33,7 @@ const ROUTES: [string, (source: string) => { doc: Document; write: Write }][] = 
 			const { deps } = makeEditorActionsDeps(source);
 			const scope = createTopLevelScope(deps, createUndoController(deps));
 			const write: Write = async (index, text, caret) => {
-				const legal = legalizeWrite(scope.target(), index, text, 'authored');
+				const legal = legalizeWrite(scope.target(), index, text, 'authored', fixtureGrammar);
 				await commitLeafText(scope, index, legal, { snapshotOffset: caret, caret });
 			};
 			return { doc: deps.doc, write };
@@ -47,7 +47,7 @@ const ROUTES: [string, (source: string) => { doc: Document; write: Write }][] = 
 			const write: Write = async (index, text, caret) => {
 				typing.typeLeaf(
 					docPathFrom([index]),
-					legalizeWrite(deps.doc, index, text, 'authored'),
+					legalizeWrite(deps.doc, index, text, 'authored', fixtureGrammar),
 					caret
 				);
 			};
@@ -126,7 +126,7 @@ const CONTAINERS = [
 
 beforeEach(() => {
 	vi.useFakeTimers();
-	registerFootnoteDefinition(testView());
+	useFixturePlugins([footnotes]);
 });
 
 afterEach(() => {

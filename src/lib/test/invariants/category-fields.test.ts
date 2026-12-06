@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
 import { checkCategoryFields } from '../../invariants/node-shape';
 import { checkMergeRoleVocabulary } from '../../invariants/registry';
 import { MERGE_ROLES, isKnownMergeRole } from '../../schema/block-kind-descriptor';
-import { parse } from '../../core/parser';
 import { ALL_BLOCK_KINDS, type CstNode } from '../../core/nodes';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 function leaf(source: string): CstNode {
 	return parse(source).children[0];
@@ -14,7 +14,7 @@ function leaf(source: string): CstNode {
 // The only kinds that legally carry a non-empty `innerPrefix` are wrapped containers, and every
 // one of them ships as a plugin.
 beforeEach(() => {
-	installPlugins([admonitionsPlugin()]);
+	useFixturePlugins([admonitions]);
 });
 
 describe('checkCategoryFields (G1.5)', () => {
@@ -103,4 +103,9 @@ describe('G1.30 merge-role vocabulary', () => {
 		expect(violation?.message).toContain('blockquote');
 		expect(violation?.message).toContain('absorbs-everything');
 	});
+});
+
+// The suite's rows read the plugins it lists; a list lost on the way would leave them green.
+it('reads with the plugins it lists', () => {
+	expect(parseFixture(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
 });

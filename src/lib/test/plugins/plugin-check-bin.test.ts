@@ -1,0 +1,80 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import path from 'node:path';
+import { command, definePlugin } from '#lib/plugin.js';
+import { parrot } from '#packages/parrot/src/index.js';
+import {
+	manifestAbove,
+	resolveTarget,
+	rowLines,
+	runSuite,
+	suiteProblem
+} from '../../../../bin/aragonite-plugin-check.mjs';
+
+// The bin's own logic; `verify-plugin-package.mjs` runs it whole over every packed plugin.
+describe('aragonite-plugin-check', () => {
+	it('accepts a plugin value, and refuses anything else', () => {
+		expect(suiteProblem({ plugin: parrot })).toBeNull();
+		expect(suiteProblem(undefined)).toMatch(/not an object/);
+		expect(suiteProblem({ plugin: { name: 'parrot' } })).toMatch(/holds no plugin value/);
+		expect(suiteProblem({ plugins: [{ name: 'parrot' }] })).toMatch(/holds no plugin value/);
+	});
+
+	it('prints a line per row, its detail where it did not pass, then a count of each status', () => {
+		const row = (status: string, check: string) => ({
+			of: 'block',
+			subject: 'parrot/parrot',
+			check,
+			status,
+			detail: 'why'
+		});
+		expect(rowLines([row('passed', 'roundTrip'), row('unchecked', 'focus')])).toEqual([
+			'passed parrot/parrot roundTrip',
+			'unchecked parrot/parrot focus: why',
+			'2 rows: 1 passed, 1 unchecked'
+		]);
+	});
+
+	it('runs a plugin value through check', async () => {
+		const value = await runSuite({ plugin: parrot });
+		expect(value.result).toBe('pass');
+		expect(value.rows.map((r) => `${r.subject} ${r.check}`)).toContain('parrot/parrot roundTrip');
+	});
+
+	afterEach(() => void vi.useRealTimers());
+
+	// Miss: every suite the bin ran settled; one whose command never did ended Node with no row.
+	it('answers a failed row, not a hang, for a suite whose command never settles', async () => {
+		vi.useFakeTimers();
+		const stuck = definePlugin({
+			name: 'bin-stuck',
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({
+				commands: [command({ id: 'go', title: 'Go', run: () => new Promise<never>(() => {}) })]
+			})
+		});
+		const run = runSuite({ plugin: stuck });
+		await vi.advanceTimersByTimeAsync(2000);
+		const outcome = await run;
+		expect(outcome.result).toBe('fail');
+		expect(outcome.rows.find((row) => row.check === 'waitingWrite')).toMatchObject({
+			subject: 'bin-stuck/go',
+			status: 'failed'
+		});
+	});
+
+	it('checks the package a directory holds, or a name resolved from the working directory', () => {
+		expect(resolveTarget('packages/parrot', path.resolve('.'))).toEqual({
+			name: '@voithos-labs/aragonite-parrot',
+			from: path.resolve('packages/parrot/package.json')
+		});
+		expect(resolveTarget('aragonite-thing', path.resolve('.')).name).toBe('aragonite-thing');
+	});
+
+	it("finds a plugin's manifest above any of its files, by name", () => {
+		const file = path.resolve('packages/parrot/src/conformance.ts');
+		expect(manifestAbove(file, '@voithos-labs/aragonite-parrot').version).toMatch(/^\d/);
+		expect(() => manifestAbove(file, 'nobody')).toThrow(/no package.json named nobody/);
+	});
+});

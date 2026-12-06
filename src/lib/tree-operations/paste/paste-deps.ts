@@ -5,14 +5,16 @@
  */
 
 import type {
+	ContentWrite,
 	CommitMultiScopeArgs,
 	LeafTextOptions,
 	LeafWriteResult,
 	MultiScopeTarget,
 	ReplaceFocus,
-	ReplaceSource
+	ReplaceOptions
 } from '../../action-contracts';
 import type { CstNode } from '../../core/nodes';
+import type { OpDescriptor } from '../../schema/operations';
 import type { NodeView } from '../../core/node-views';
 
 export type { CommitMultiScopeArgs, MultiScopeTarget };
@@ -21,19 +23,29 @@ export interface PasteCommitCoordinator {
 	commitMultiScope<const S extends readonly MultiScopeTarget[]>(
 		args: CommitMultiScopeArgs<S>
 	): Promise<boolean>;
-	getDocScope(): MultiScopeTarget;
 	/** Resolve a container node to its mounted reactive state. */
 	resolveState(node: NodeView): MultiScopeTarget['state'] | undefined;
 	/** Write `text` into the leaf at `leafPath` as one commit at its parent list, through the write
 	 *  every keystroke takes. */
 	commitLeafText(leafPath: number[], text: string, opts: LeafTextOptions): Promise<LeafWriteResult>;
+	/** Write `text` as the leaf's bytes through the write a keystroke ends in, as edit `op`: in place
+	 *  while the block keeps its kind, else a commit at its list. Offsets are the leaf's. */
+	writeLeaf(
+		leafPath: readonly number[],
+		text: string,
+		preEditOffset: number,
+		caret: number,
+		op: OpDescriptor
+	): ContentWrite;
+	/** Whether `writeLeaf` of `text` at `leafPath` leaves those bytes and no others. */
+	landsAsWritten(leafPath: readonly number[], text: string): boolean;
 	/** Replace the block at `blockPath` as one commit at its parent list, resolving to how many blocks
 	 *  landed or null; `snapshotOffset` is undo's caret in the block when nothing is focused. */
 	replaceBlock(
 		blockPath: number[],
 		replacement: CstNode[],
 		focus: ReplaceFocus,
-		opts: { source: ReplaceSource; trailingBlank?: boolean; snapshotOffset: number }
+		opts: ReplaceOptions
 	): Promise<number | null>;
 	/** Create a paragraph holding `text` before the child `boundaryPath` names, or after the last
 	 *  child when it names one past the end, as one commit at that list; caret after the text. */

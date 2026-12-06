@@ -1,15 +1,17 @@
 /**
- * What a browser range edit writes in live mode, read off the `beforeinput` event. The range can
- * span delimiter runs the user never saw, which contenteditable would take literally, so the edit
- * goes through `replaceRangeInLeaf` (`docs/design/live-mode.md` § 4.5). Every prose block routes
- * its `beforeinput` through {@link resolveLiveRangeEdit}.
+ * What a browser range edit writes in live mode, read off the `beforeinput` event. The editor
+ * writes every one itself through `replaceDrawnRange` (`docs/design/live-mode.md` § 4.5): the
+ * browser edits the selection as the DOM holds it, whose ends can sit on either side of a hidden
+ * run. Every prose block routes its `beforeinput` through {@link resolveLiveRangeEdit}.
  */
 
+import { imeOwnsInput } from '../../../browser/composition';
 import type { NodeView } from '../../../core/node-views';
 import type { StoredAs } from '../../../schema/stored-as';
-import { replaceRangeInLeaf } from '../../../tree-operations/leaf-range';
-import { readNativeSelection } from '../../../selection/native-bridge';
-import { decidedDelete, isDeleteInput } from '../../../caret/delete-extent';
+import { replaceDrawnRange } from '../../../tree-operations/leaf-range';
+import { decidedDelete, isDeleteInput, readInput, targetRange } from '../../../browser/input';
+import { checkLiveRangeWritten } from '../../../invariants/live-range-written';
+import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 
 /** The raw-offset lookups a browser range edit needs from the block. */
 export interface LiveEditCursor {
@@ -23,13 +25,12 @@ export type LiveRangeEdit = LiveRangeRewrite | { kind: 'swallow' };
 
 export interface LiveRangeRewrite {
 	kind: 'rewrite';
-	range: { start: number; end: number };
 	raw: string;
 	caret: number;
 }
 
-/** What a prose block does with a `beforeinput` in live mode. Null where there is nothing to clean,
- *  so the browser keeps its own edit and its grapheme and IME behavior. */
+/** What a prose block does with a `beforeinput` in live mode. Null where the input is no range
+ *  edit, which leaves it to the steps after this one. */
 export function resolveLiveRangeEdit(
 	e: InputEvent,
 	node: NodeView,
@@ -38,36 +39,14 @@ export function resolveLiveRangeEdit(
 ): LiveRangeEdit | null {
 	if (!store.reading.hidesDelimitersAtCaret() || !rewritesTargetRange(e)) return null;
 	// A delete at a caret is the editor's own delete step's, which decides it after this one.
-	if (decidedDelete(e.inputType) && cursor.getRawSelection() === null) return null;
+	if (decidedDelete(e) && cursor.getRawSelection() === null) return null;
+	// A collapsed insert is the typed-insert decision's, which runs after this step.
 	const target = pendingEditRange(e, cursor);
-	if (!target) return null;
+	if (!target || target.start === target.end) return null;
 	const insert = replacementText(e);
-	if (target.start === target.end) {
-		return parkedCaretInsertion(node, cursor, target.start, insert, store);
-	}
-	const edit = replaceRangeInLeaf(node, target, insert ?? '', store);
-	if (edit.matchesBrowserEdit) return null;
-	return insert === null
-		? { kind: 'swallow' }
-		: { kind: 'rewrite', range: edit.range, raw: edit.raw, caret: edit.caret };
-}
-
-/** A collapsed insertion Chromium aimed back across a hidden run (just after a typed `)`) goes where
- *  the caret is. A target at or past the caret stands, since a split's reopened run relies on it. */
-function parkedCaretInsertion(
-	node: NodeView,
-	cursor: LiveEditCursor,
-	engineTarget: number,
-	insert: string | null,
-	store: StoredAs
-): LiveRangeEdit | null {
-	if (!insert) return null;
-	const live = readNativeSelection();
-	if (!live?.collapsed) return null;
-	const caret = cursor.rawRangeOf(live.range)?.start ?? null;
-	if (caret === null || engineTarget >= caret) return null;
-	const edit = replaceRangeInLeaf(node, { start: caret, end: caret }, insert, store);
-	return { kind: 'rewrite', range: edit.range, raw: edit.raw, caret: edit.caret };
+	if (insert === null) return { kind: 'swallow' };
+	const edit = replaceDrawnRange(node, target, insert, store);
+	return { kind: 'rewrite', raw: edit.raw, caret: edit.caret };
 }
 
 /** The wrapper every block runs around {@link resolveLiveRangeEdit}, shared so a new precondition
@@ -82,7 +61,18 @@ export function applyLiveRangeEdit(
 ): boolean {
 	if (isRevealing()) return false;
 	const edit = resolveLiveRangeEdit(e, node, cursor, store);
-	if (!edit) return false;
+	if (!edit) {
+		assertInvariant('live-range-written', () => {
+			const selection = cursor.getRawSelection();
+			return checkLiveRangeWritten(
+				store.reading.hidesDelimitersAtCaret() &&
+					rewritesTargetRange(e) &&
+					selection !== null &&
+					selection.start < selection.end
+			);
+		});
+		return false;
+	}
 	e.preventDefault();
 	if (edit.kind === 'rewrite') commit(edit);
 	return true;
@@ -90,29 +80,28 @@ export function applyLiveRangeEdit(
 
 // ── Reading the event ────────────────────────────────────────────────────────
 
-/** The range the pending edit will rewrite, from `getTargetRanges()`, since a word delete reports
- *  the run rather than the caret. Feature-detected because jsdom has no such method. */
+/** The range a ranged edit will rewrite: the browser's target, since a word delete reports the run
+ *  rather than the caret, else the selection; null for a collapsed target, read no further. */
 function pendingEditRange(
 	e: InputEvent,
 	cursor: LiveEditCursor
 ): { start: number; end: number } | null {
-	const targets = typeof e.getTargetRanges === 'function' ? e.getTargetRanges() : [];
-	return targets.length > 0 ? cursor.rawRangeOf(targets[0]) : cursor.getRawSelection();
+	const target = targetRange(e);
+	if (target?.collapsed) return null;
+	return target ? cursor.rawRangeOf(target) : cursor.getRawSelection();
 }
 
-/** The inputs that rewrite the range they target. Composition is excluded by name and flag, since
+/** The inputs that rewrite the range they target. Composition is excluded by kind and flag, since
  *  `composition-seat.ts` handles it start to finish and a second write here would double it. */
 function rewritesTargetRange(e: InputEvent): boolean {
-	if (e.isComposing || /composition/i.test(e.inputType)) return false;
-	return (
-		isDeleteInput(e.inputType) ||
-		e.inputType === 'insertText' ||
-		e.inputType === 'insertReplacementText'
-	);
+	const read = readInput(e);
+	if (imeOwnsInput(e) || read.kind === 'compose') return false;
+	if (read.kind === 'delete') return read.source !== 'ime';
+	return read.kind === 'insert' || read.kind === 'replace';
 }
 
 /** What an input writes over its range, or null for `dataTransfer` text, which would skip the paste
  *  transforms (G4.11); consuming the key beats turning a replacement into a delete. */
 function replacementText(e: InputEvent): string | null {
-	return isDeleteInput(e.inputType) ? '' : e.data;
+	return isDeleteInput(e) ? '' : e.data;
 }

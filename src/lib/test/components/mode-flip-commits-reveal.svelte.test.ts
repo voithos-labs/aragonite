@@ -8,11 +8,11 @@ import {
 	installLayoutStubs,
 	mountEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { latexPlugin } from '#lib/plugins/latex/index.js';
-import type { MathRenderer } from '#lib/plugins/latex/math-renderer.js';
+import { latex } from '#packages/latex/src/index.js';
+import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';
-import { takeDevWarns } from '../support/warn-gate';
+import { takeDevWarnsOf } from '../support/warn-gate';
 
 const stubRenderer: MathRenderer = () => ({ dom: document.createElement('span') });
 
@@ -30,7 +30,7 @@ afterEach(async () => {
 async function flipWithOpenDraft(to: PresentationMode): Promise<string> {
 	const mounted = mountEditor<{
 		getBlockComponent(path: number[]): { parkCaret?(offset: number): void } | null;
-	}>({ source: OPENED, plugins: [latexPlugin({ renderer: stubRenderer })] });
+	}>({ source: OPENED, plugins: [latex({ renderer: stubRenderer })] });
 	mounted.instance.__test.getBlockComponent([0])!.parkCaret!(0);
 	await mounted.settle();
 	const source = mounted.target.querySelector<HTMLElement>('.math-block-source');
@@ -49,7 +49,7 @@ describe('a mode switch commits the edit an open source view was holding', () =>
 		'switching to %s keeps the edit, written in the mode it was typed in',
 		async (to) => {
 			expect(await flipWithOpenDraft(to)).toBe('$$\nnew\n$$\n');
-			expect(takeDevWarns().filter((w) => w.tag === READING_WRITE_TAG)).toEqual([]);
+			expect(takeDevWarnsOf(READING_WRITE_TAG)).toEqual([]);
 		}
 	);
 });

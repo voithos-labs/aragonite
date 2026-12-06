@@ -1,14 +1,14 @@
 // A plugin kind that holds its own fence keeps its fence through a replace, as a code block does:
-// a body line turned into the closer grows the fence, and an opener replaced away leaves its
-// closer, which a reload reads as an open fence.
+// a body line turned into the closer grows the fence. A replace that would read the formula back as
+// another block is declined, since math is drawn as a picture of its source.
 // Miss-analysis (GH #566): every fence replace test drove the built-in code block alone.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse, serialize } from '#lib';
-import { registerMathBlock } from '#lib/plugins/latex/latex-kind.js';
+import { serialize } from '#lib';
 import type { Document } from '#lib/core/nodes.js';
 import { expectParseConverged } from '#lib/test/harness/parse-converged.js';
 import { makeSearchReplace, scanCompiled } from '#lib/test/harness/search-replace.js';
-import { testView } from '#lib/test/support/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 const scan = (doc: Document, query: string) => scanCompiled(doc, query, { caseSensitive: true });
 
@@ -16,7 +16,7 @@ const scan = (doc: Document, query: string) => scanCompiled(doc, query, { caseSe
 const reloadKinds = (doc: Document) => parse(serialize(doc)).children.map((c) => c.kind);
 
 beforeEach(() => {
-	registerMathBlock(testView());
+	useFixturePlugins([latex]);
 });
 
 describe('search/replace into a math fence', () => {
@@ -30,17 +30,16 @@ describe('search/replace into a math fence', () => {
 
 		const grown = run + run[0];
 		expect(serialize(deps.doc)).toBe(`${grown}math\n${run}\ny\n${grown}\n\npara B\n`);
-		expect(reloadKinds(deps.doc)).toEqual(['mathFence', 'paragraph']);
+		expect(reloadKinds(deps.doc)).toEqual(['latex/block', 'paragraph']);
 		expectParseConverged(deps.doc);
 	});
 
-	it('keeps the closer a replace over the opener line stranded', async () => {
+	it('declines a replace over the opener line, which would strand its closer', async () => {
 		const { deps, sr } = makeSearchReplace('```math\nx\n```\n\npara B\n');
 
-		await sr.replaceAll(scan(deps.doc, '```math\n'), '');
+		expect(await sr.replaceAll(scan(deps.doc, '```math\n'), '')).toBe(0);
 
-		expect(serialize(deps.doc)).toBe('x\n```\n\npara B\n');
-		expect(reloadKinds(deps.doc)).toEqual(['paragraph', 'fencedCode']);
-		expectParseConverged(deps.doc);
+		expect(serialize(deps.doc)).toBe('```math\nx\n```\n\npara B\n');
+		expect(reloadKinds(deps.doc)).toEqual(['latex/block', 'paragraph']);
 	});
 });

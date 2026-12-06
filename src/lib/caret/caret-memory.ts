@@ -6,13 +6,12 @@
  * move calls `forget`, which drops them all at once.
  */
 
-import type { EditorX } from './coordinate-spaces';
+import type { EditorX } from '../core/coordinate-spaces';
 import { classifyStickyKey } from './sticky-column';
 import { classifyCaretKey, type EdgeAffinity } from './edge-affinity';
 import { createPendingMarks, type BlockPendingMarks } from './pending-marks';
 import { createPendingBreak, type BlockPendingBreak } from './pending-break.svelte';
 import { createHeldSpace, type HeldSpaceView } from './held-space';
-import { createInsideCloser, type InsideCloserView } from './inside-closer';
 import {
 	createInsertionRecords,
 	type HeldInsertion,
@@ -28,8 +27,9 @@ import {
 	traceStickyReset
 } from '../debug/interaction-trace';
 
-/** The part of a keydown the classifiers read. */
-export type CaretKey = EdgeKeys;
+/** The part of a keydown the classifiers read: one past its handler's `neverACommand`, so it
+ *  names its key. */
+export type CaretKey = EdgeKeys & Pick<KeyboardEvent, 'key'>;
 
 export interface CaretMemory {
 	/** The editor-relative x a vertical move aims for, or null outside an Up/Down run. */
@@ -39,6 +39,8 @@ export interface CaretMemory {
 	/** Whether the caret's last move was a navigation key (an arrow, Page, Home, End), not a click,
 	 *  a write or a command. */
 	arrivedByKey(): boolean;
+	/** Whether the caret's last move was a removal's landing, where the removed bytes left it. */
+	arrivedByRemoval(): boolean;
 	/** The marks a toggle at a collapsed caret promised the next insertion in a block; a toggle
 	 *  ends a held space instead when it is that space's own construct's chord. */
 	readonly pendingMarks: { forBlock(block: object): BlockPendingMarks };
@@ -48,9 +50,6 @@ export interface CaretMemory {
 	/** The space typed at a hidden closer while the caret still means inside; anything that names
 	 *  a side ends it, a format toggle included, which leaves the construct. */
 	readonly heldSpace: { forBlock(block: object): HeldSpaceView };
-	/** The caret Edit link left before a URL's hidden closer, which types inside the URL until the
-	 *  caret moves another way; anything that names a side ends it. */
-	readonly insideCloser: { forBlock(block: object): InsideCloserView };
 	/** Takes what the next insertion in `block` spends, with the caret's side and what the block does
 	 *  to an insertion (`placement`), so a route that forgets the memory can spend them. */
 	holdInsertion(block: object, placement?: InsertionPlacement): HeldInsertion;
@@ -65,6 +64,8 @@ export interface CaretMemory {
 	noteKey(e: CaretKey, command: AnyCommandId | null, measureX?: () => EditorX | null): void;
 	/** A committed keystroke: the next byte follows the one just typed. */
 	noteTyping(): void;
+	/** The caret was put down where a removal left it, after the landing forgot the rest. */
+	noteRemovalLanding(): void;
 	/** The next letter types outside every construct at the caret's hidden edge, until the caret
 	 *  moves: a fresh start (Enter, a click past a line's end) or a typed closer. */
 	noteOutside(): void;
@@ -91,15 +92,14 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 	let column: EditorX | null = null;
 	let changes = 0;
 	let side: EdgeAffinity | null = null;
-	let arrivedByKey = false;
+	let arrival: 'key' | 'removal' | null = null;
 	let arriving: { key: CaretKey; offset: number } | null = null;
 	const pendingMarks = createPendingMarks();
 	const pendingBreak = createPendingBreak();
 	const heldSpace = createHeldSpace();
-	const insideCloser = createInsideCloser();
 	// Everything the next insertion spends, in the order each applies: the marks wrap the inserted
 	// text before the open line's break goes in ahead of it. A new kind of record is one more entry.
-	const records = createInsertionRecords([pendingMarks, pendingBreak, heldSpace, insideCloser]);
+	const records = createInsertionRecords([pendingMarks, pendingBreak, heldSpace]);
 
 	function dropColumn(): void {
 		// Runs on nearly every keystroke, so the enabled check short-circuits first.
@@ -118,23 +118,19 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 		deps.onChange?.();
 	}
 
-	// Promised marks, a held space and the caret inside a closer belong to one side of the caret;
-	// a key that edits leaves the last to its write, which ends it unless the caret stays inside.
-	function settleSide(next: EdgeAffinity | null, editing = false): void {
+	// Promised marks and a held space belong to one side of the caret.
+	function settleSide(next: EdgeAffinity | null): void {
 		const moved = !sameSide(side, next);
 		side = next;
-		const ended = [
-			records.end(pendingMarks),
-			records.end(heldSpace),
-			!editing && records.end(insideCloser)
-		].includes(true);
+		const ended = [records.end(pendingMarks), records.end(heldSpace)].includes(true);
 		if (ended || moved) changed();
 	}
 
 	return {
 		column: () => column,
 		side: () => side,
-		arrivedByKey: () => arrivedByKey,
+		arrivedByKey: () => arrival === 'key',
+		arrivedByRemoval: () => arrival === 'removal',
 		pendingMarks: {
 			forBlock: (block) => ({
 				toggle: (kind) => {
@@ -179,18 +175,6 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 				};
 			}
 		},
-		insideCloser: {
-			forBlock: (block) => {
-				const view = insideCloser.forBlock(block);
-				return {
-					at: view.at,
-					open: (at) => {
-						view.open(at);
-						changed();
-					}
-				};
-			}
-		},
 		holdInsertion: (block, placement) => records.hold(block, side, placement),
 		previewInsertion: (block, placement) => records.preview(block, side, placement),
 		changeCount: () => changes + records.holdChanges(),
@@ -219,29 +203,29 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 			// A preserved key left the caret where it was: the chord that pends a mark and the
 			// character that spends it both preserve, so neither may clear the marks.
 			if (keyAction === 'preserve') return;
-			arrivedByKey = keyAction === 'navigate';
-			settleSide(
-				keyAction === 'navigate' && landing !== null ? { offset: landing } : null,
-				keyAction === 'reset'
-			);
+			arrival = keyAction === 'navigate' ? 'key' : null;
+			settleSide(keyAction === 'navigate' && landing !== null ? { offset: landing } : null);
 		},
 		noteTyping: () => {
 			dropColumn();
-			arrivedByKey = false;
+			arrival = null;
 			settleSide(null);
 		},
+		noteRemovalLanding: () => {
+			arrival = 'removal';
+		},
 		noteOutside: () => {
-			arrivedByKey = false;
+			arrival = null;
 			settleSide('outside');
 		},
 		pin: (offset) => {
-			arrivedByKey = true;
+			arrival = 'key';
 			settleSide({ offset });
 		},
 		captureColumn,
 		forget: () => {
 			dropColumn();
-			arrivedByKey = false;
+			arrival = null;
 			settleSide(null);
 			if (records.end()) changed();
 		}

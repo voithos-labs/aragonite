@@ -27,7 +27,6 @@ const state = (over: Partial<CellKeyState> = {}): CellKeyState => ({
 	contentStart: 0,
 	contentEnd: 3,
 	collapsed: true,
-	selectAllCount: 0,
 	...over
 });
 
@@ -44,16 +43,9 @@ const cell = (
 
 // The structural chords are keymap bindings, so an arrow that reaches the plan was taken by
 // nothing and must navigate; `native` hands it to the prose path, which moves by sibling index.
-describe('cellKeydownPlan: an unclaimed modified arrow still navigates', () => {
+describe('cellKeydownPlan: an unclaimed caret-key chord still navigates', () => {
 	const cases: Array<[string, ChordKeys, Partial<CellKeyState>, CellKeyPlan]> = [
-		['Alt+ArrowUp', key('ArrowUp', { altKey: true }), {}, cell(0, 1, 'start')],
 		['Mod+ArrowDown', key('ArrowDown', { ctrlKey: true }), {}, cell(2, 1, 'start')],
-		[
-			'Alt+ArrowLeft at the left edge',
-			key('ArrowLeft', { altKey: true }),
-			{ offset: 0 },
-			cell(1, 0, 'end')
-		],
 		[
 			'Mod+ArrowRight at the right edge',
 			key('ArrowRight', { ctrlKey: true }),
@@ -68,28 +60,19 @@ describe('cellKeydownPlan: an unclaimed modified arrow still navigates', () => {
 	}
 });
 
-describe('cellKeydownPlan: ctrl+a select-all stepping', () => {
-	const steps: Array<[number, 'native' | 'document']> = [
-		[0, 'native'],
-		[1, 'document'],
-		[2, 'document'],
-		[5, 'document']
-	];
-	for (const [selectAllCount, step] of steps) {
-		it(`count ${selectAllCount} → ${step}`, () => {
-			expect(cellKeydownPlan(key('a', { ctrlKey: true }), state({ selectAllCount }))).toEqual({
-				kind: 'select-all-step',
-				step
-			});
+// Miss-analysis: the rows above read any modified arrow as navigation, and none asked what a
+// host's Alt+← (Back, off a Mac) does with the caret at a cell's edge or in reading mode.
+describe('cellKeydownPlan: a sideways step takes only a caret key', () => {
+	// Alt+ArrowUp and Down are the row move's, so a disabled one leaves the caret where it is.
+	it('leaves Alt+ArrowUp to the row move', () => {
+		expect(cellKeydownPlan(key('ArrowUp', { altKey: true }), state({}))).toEqual({
+			kind: 'native'
 		});
-	}
+	});
 
-	// CapsLock reports the letter uppercased, so testing only `'a'` would miss the staged
-	// select-all entirely: the plan falls through to 'native' and the counter never moves.
-	it('starts the run with CapsLock on', () => {
-		expect(cellKeydownPlan(key('A', { ctrlKey: true }), state({ selectAllCount: 1 }))).toEqual({
-			kind: 'select-all-step',
-			step: 'document'
+	it('leaves Alt+ArrowLeft at the left edge to the page', () => {
+		expect(cellKeydownPlan(key('ArrowLeft', { altKey: true }), state({ offset: 0 }))).toEqual({
+			kind: 'native'
 		});
 	});
 });
@@ -126,13 +109,13 @@ describe('cellKeydownPlan: arrow boundary moves', () => {
 		// A cell that opens or closes with a run the mode draws nothing for: the move fires at
 		// the offsets the caret can reach, not at raw 0 and the raw length.
 		[
-			'ArrowLeft at a landable start short of 0',
+			'ArrowLeft at a reachable start short of 0',
 			key('ArrowLeft'),
 			{ offset: 1, contentStart: 1 },
 			cell(1, 0, 'end')
 		],
 		[
-			'ArrowRight at a landable end short of the raw length',
+			'ArrowRight at a reachable end short of the raw length',
 			key('ArrowRight'),
 			{ offset: 5, contentEnd: 5 },
 			cell(1, 2, 'start')
@@ -168,6 +151,7 @@ describe('cellKeydownPlan: a cell with no caret', () => {
 describe('cellCommandPlan: the keymap moves', () => {
 	const cases: Array<[string, CellMoveCommand, Partial<CellKeyState>, CellKeyPlan]> = [
 		['Tab mid-table', 'cell.tab', {}, cell(1, 2, 'start')],
+		['Tab at a row end wraps to the next row', 'cell.tab', { colIdx: 2 }, cell(2, 0, 'start')],
 		['Tab last cell', 'cell.tab', { rowIdx: 2, colIdx: 2 }, { kind: 'insert-row-below' }],
 		['Shift+Tab mid-table', 'cell.shiftTab', {}, cell(1, 0, 'end')],
 		[
@@ -208,13 +192,13 @@ describe('cellKeydownPlan: backspace, delete, and native fallthrough', () => {
 		],
 		['Backspace mid-text', key('Backspace'), {}, { kind: 'native' }],
 		[
-			'Backspace at a landable start short of 0',
+			'Backspace at a reachable start short of 0',
 			key('Backspace'),
 			{ offset: 1, contentStart: 1 },
 			cell(1, 0, 'end')
 		],
 		[
-			'Delete at a landable end short of the raw length',
+			'Delete at a reachable end short of the raw length',
 			key('Delete'),
 			{ offset: 5, contentEnd: 5 },
 			cell(1, 2, 'start')

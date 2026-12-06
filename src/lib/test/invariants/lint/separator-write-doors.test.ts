@@ -15,9 +15,9 @@ import { SOURCE } from './source-paths';
  * being created is a fresh node, not a separator anybody relied on, so it is not a write.
  */
 const TRIVIA_WRITERS: Record<string, string> = {
+	'src/lib/tree-operations/paste/paste-rewrites.ts':
+		'a rewrite’s answer, in a copy of the clipboard no document holds, takes the line the range-edit core’s join question asks for',
 	'src/lib/tree-operations/separator-writes.ts': 'the one separator write lives here',
-	'src/lib/tree-operations/neighbour-merge.ts':
-		'a merge gives the block it builds from the joined bytes the line the window’s head had',
 	'src/lib/tree-operations/node-ops.ts':
 		'the merge-installed leaf and the reparsed halves carry the slot’s own line',
 	'src/lib/tree-operations/content-write.ts':
@@ -35,9 +35,6 @@ const TRIVIA_WRITERS: Record<string, string> = {
 		'same head normalization, per promoted item and the item’s first block, plus the lines a dissolving item’s blocks take where no splice probe can infer them: above each list it leaves, which the paragraph above decides, and above a paragraph under the items before it',
 	'src/lib/tree-operations/list/item-moves.ts':
 		'a block carried in after a lifted item’s sublist takes the line it needs to read back where it now stands',
-	'src/lib/tree-operations/paste/list-break-out.ts': 'head normalization inside the built halves',
-	'src/lib/tree-operations/paste/paste-replacement.ts':
-		'positional: the before/after slots around an inline paste each answer for their own line',
 	'src/lib/editor-actions/list-context.ts': 'head normalization of a split item’s second half',
 	'src/lib/tree-operations/chain-rebuild.ts':
 		'a node whose bytes read as several blocks carries its line onto the first of them'
@@ -45,15 +42,13 @@ const TRIVIA_WRITERS: Record<string, string> = {
 
 /** Files that may name one of those functions directly rather than the shared one. */
 const HAND_SETTLE_CALLERS: Record<string, string> = {
-	'src/lib/tree-operations/settle.ts': 'defines them, and `settleEdit`, the one fix-up beside them',
-	'src/lib/tree-operations/blank-runs.ts': 'defines the run layout every fix-up ends with',
 	'src/lib/tree-operations/index.ts': 're-exports the one the gap-caret mint still needs',
 	'src/lib/tree-operations/separator-writes.ts':
-		'defines the fill step beside the separator write it makes, for the fix-up and the gap-caret mint',
+		'defines the fill step beside the separator write it makes, for the gap-caret mint',
 	'src/lib/tree-operations/list/sublist-separator.ts': 'defines the empty-marker sublist door',
 	'src/lib/tree-operations/chain-rebuild.ts':
 		'the chain rebuild is where a list rebuilt down to an empty marker becomes visible',
-	'src/lib/editor-actions/block-edit-core.ts':
+	'src/lib/tree-operations/opened-paragraph.ts':
 		'the gap-caret paragraph is a block of its own on both sides, which a splice window cannot say: the displaced follower’s line is the join rule’s placed row',
 	'src/lib/tree-operations/list/item-moves.ts':
 		'the nesting move settles the sublist it creates, and a lift the blocks it carries in'
@@ -67,16 +62,13 @@ const KIND_REPORTING_CALLERS: Record<string, string> = {
 		'defines `deleteNode`, and the join whose delete its caller reports',
 	'src/lib/tree-operations/reorder.ts': 'defines the move',
 	'src/lib/tree-operations/index.ts': 're-exports the delete and the join',
-	'src/lib/editor-actions/block-edit-core.ts':
-		'the delete, the join and the neighbour delete report `removed`',
-	'src/lib/editor-actions/unwrap-strategies.ts': 'the emptied item’s delete reports `removed`',
+	'src/lib/editor-actions/block-edit-core.ts': 'the join reports `removed`',
 	'src/lib/editor-actions/reorder-action.ts': 'both moves report `moved`'
 };
 
 const writesTrivia = /\.leadingTrivia\s*\+?=(?!=)/;
 
-const namesHandSettle =
-	/(?<![\w'"])(normalizeBlankRuns|restoreSeparatorOnFill|restoreSeparatorAfterBlank|settleSublistSeparator|joinListsMadeBeside)\b/;
+const namesHandSettle = /(?<![\w'"])(restoreSeparatorOnFill|settleSublistSeparator)\b/;
 
 describeManifests(
 	[
@@ -101,9 +93,9 @@ describeManifests(
 				'a file names a settle function directly: use the shared one, or declare why it cannot',
 			hits: [
 				'restoreSeparatorOnFill(parent, i + 1, sharing);',
-				"import { normalizeBlankRuns } from '../tree-operations/blank-runs';"
+				"import { settleSublistSeparator } from './list/sublist-separator';"
 			],
-			misses: ['// normalizeBlankRuns lays out the run']
+			misses: ['// restoreSeparatorOnFill gives the line back']
 		},
 		{
 			id: 'G4.208 an op whose fix-up runs a step of its own is called where its kind is reported',
@@ -131,8 +123,6 @@ const DOORS_FILE = SOURCE.separatorWrites;
 
 /** The other files writing separators, held to the same rule. */
 const CARRY_FILES = [
-	SOURCE.settle,
-	SOURCE.neighbourMerge,
 	SOURCE.nodeOps,
 	SOURCE.contentWrite,
 	SOURCE.nodePrimitives,
@@ -160,9 +150,9 @@ describe('every separator entry point retires the child spans it invalidates', (
 		.flatMap((file) => functionBodies(readSource(file).code))
 		.filter((fn) => WRITES_SEPARATOR_BYTES.test(fn.body));
 
-	/** The two writers in the shared file, each of which drops the spans first, since a drop below
-	 *  an early return is skipped on the paths that take it. */
-	const DOORS = ['writeSeparator', 'writeWrapSlot'];
+	/** The writer in the shared file, which drops the spans first, since a drop below an early
+	 *  return is skipped on the paths that take it. */
+	const DOORS = ['writeSeparator'];
 
 	it('every named entry point retires the spans first, one red per entry point', () => {
 		const bodies = new Map(
@@ -186,16 +176,15 @@ describe('every separator entry point retires the child spans it invalidates', (
 	 *  or a splice changes the child count, refusing a region rewrite. */
 	const ANSWERED_ELSEWHERE: Record<string, string> = {
 		installMergedLeaf: 'writes the survivor’s line inside a merge splice; the count moves',
-		installReading: 'writes a fresh block’s line, then splices; the count moves',
 		writeParsedContent: 'carries the target’s line onto its own fresh reparse',
 		installReplacement: 'carries the line onto the replacement, byte for byte',
-		spliceSpill: 'carries the line onto the first block of a splice; the count moves',
+		writeSpill: 'carries the line onto the first block of a splice; the count moves',
 		normalizeReplacementTrivia: 'the same carry, for a replacement built elsewhere'
 	};
 
 	// A second writer in the shared file could write a shared node or skip the span drop, which the
-	// one writer does for every fix-up.
-	it('the shared file writes an existing node’s separator through its two writers alone', () => {
+	// one writer does for every write.
+	it('the shared file writes an existing node’s separator through its one writer alone', () => {
 		const writers = functionBodies(readSource(DOORS_FILE).code)
 			.filter((fn) => WRITES_SEPARATOR_BYTES.test(fn.body))
 			.map((fn) => fn.name)

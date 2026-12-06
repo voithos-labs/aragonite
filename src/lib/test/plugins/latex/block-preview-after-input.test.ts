@@ -3,9 +3,9 @@
 // IME commit whatever order its events arrive in, and the document's undo filling it.
 // Miss-analysis: Chromium ends a commit on a composing input, and no row composed in a shown math source.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { installEditorDomStubsForTests } from '#lib/testing.js';
-import { latexPlugin } from '#lib/plugins/latex/index.js';
-import type { MathRenderer } from '#lib/plugins/latex/math-renderer.js';
+import { headless } from '#lib/testing.js';
+import { latex } from '#packages/latex/src/index.js';
+import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
 import {
 	destroyMountedEditors,
 	mountEditor,
@@ -22,7 +22,7 @@ const preview = (editor: MountedEditor) =>
 	editor.target.querySelector<HTMLElement>('.math-block-render')?.textContent;
 
 async function openSource(): Promise<{ editor: MountedEditor; el: HTMLElement }> {
-	const editor = mountEditor({ source: '$$\nx\n$$\n', plugins: [latexPlugin({ renderer })] });
+	const editor = mountEditor({ source: '$$\nx\n$$\n', plugins: [latex({ renderer })] });
 	await editor.settle();
 	return reveal(editor);
 }
@@ -47,9 +47,7 @@ const input = (inputType: string, isComposing = false) =>
 	new InputEvent('input', { bubbles: true, inputType, isComposing });
 
 beforeEach(() => {
-	installEditorDomStubsForTests();
-	// A press runs the editor root's hit test, which jsdom lacks.
-	document.elementFromPoint ??= () => null;
+	headless();
 });
 afterEach(async () => {
 	await destroyMountedEditors();
@@ -77,6 +75,7 @@ describe('block math’s preview while its source is shown', () => {
 	});
 
 	// Miss-analysis: every row edited inside the source, and none let the document's undo refill it.
+	// The edit the source still held lands as a step of its own first, which the undo takes back.
 	it('draws the restored formula when the document’s undo fills the shown source', async () => {
 		const { editor, el } = await openSource();
 		edit(el, 'xy');
@@ -88,7 +87,7 @@ describe('block math’s preview while its source is shown', () => {
 		reopened.dispatchEvent(input('insertFromDrop'));
 		await pressKey(reopened, { key: 'z', ctrlKey: true });
 
-		expect(reopened.textContent).toBe('$$\nx\n$$');
-		expect(preview(editor)).toBe('x');
+		expect(reopened.textContent).toBe('$$\nxy\n$$');
+		expect(preview(editor)).toBe('xy');
 	});
 });

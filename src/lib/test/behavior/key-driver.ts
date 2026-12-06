@@ -4,7 +4,6 @@
 
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { CstNode } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import { getContentRange } from '#lib/core/inline/index.js';
 import {
@@ -16,9 +15,15 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import {
+	holdTypingPausesForTests,
+	releaseTypingPausesForTests
+} from '#lib/editor-actions/commit/text-batch.js';
 import { makeRng } from '#lib/e2e/simulation/rng.js';
-import { KEYS, SYNTAX_PLUGINS, type Key } from './corpus';
+import { KEYS, EDITOR_SYNTAX_PLUGINS, type Key, type ScriptedKey } from './corpus';
 import { caretField, textField, undoField, warnsField, type Row } from './rows';
+import { syntaxGrammar } from '../support/syntax-grammar';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** Where a caret goes: a leaf block by its CST path, or one cell of the table at that path. */
 export interface Site {
@@ -33,13 +38,16 @@ const siteName = ({ path, cell }: Site) =>
 	`[${path.join(',')}]${cell ? ` r${cell[0]}c${cell[1]}` : ''}`;
 
 function mount(source: string, mode: PresentationMode): MountedEditor {
-	return mountEditor({ source, presentationMode: mode, plugins: SYNTAX_PLUGINS });
+	return mountEditor({ source, presentationMode: mode, plugins: EDITOR_SYNTAX_PLUGINS });
 }
+
+const blocksOf = (source: string) =>
+	parse(source, { grammar: syntaxGrammar(EDITOR_SYNTAX_PLUGINS) }).children;
 
 /** Every leaf block of `source`, and each cell of each table, read off a mount only where a table
  *  needs it, since a cell's text length is what the cell renders. */
 export async function sitesOf(source: string, mode: PresentationMode): Promise<Site[]> {
-	const blocks = leaves(parse(source).children, []);
+	const blocks = leaves(blocksOf(source), []);
 	if (!blocks.some(({ node }) => node.kind === 'table')) {
 		return blocks.map(({ path, node }) => leafSite(path, node));
 	}
@@ -132,7 +140,7 @@ export async function keyRows(
 		}
 		const took = await pressHardwareKey(el, key.init);
 		const edited = editor.source();
-		const caret = caretField(editor.instance.getSelection());
+		const caret = caretField(editor.instance.__test.getPathSelection());
 		const { undone, redone } = await undoThenRedo(editor);
 		await editor.destroy();
 		rows.push({
@@ -148,10 +156,10 @@ export async function keyRows(
 }
 
 async function undoThenRedo(editor: MountedEditor) {
-	editor.instance.runCommand('history.undo');
+	editor.instance.run('history.undo');
 	await editor.settle();
 	const undone = editor.source();
-	editor.instance.runCommand('history.redo');
+	editor.instance.run('history.redo');
 	await editor.settle();
 	return { undone, redone: editor.source() };
 }
@@ -175,7 +183,7 @@ export async function sequenceRows(
 	const rows: Row[] = [];
 	for (let step = 0; step < steps; step++) {
 		const before = editor.source();
-		const sites = sitesIn(editor, leaves(parse(before).children, []));
+		const sites = sitesIn(editor, leaves(blocksOf(before), []));
 		const site = rng.pick(sites);
 		const offset = rng.int(0, site.end + 1);
 		const key = rng.pick(KEYS);
@@ -186,38 +194,83 @@ export async function sequenceRows(
 			do: `${siteName(site)}@${offset} ${key.name}`,
 			took,
 			bytes: textField(before, editor.source()),
-			caret: caretField(editor.instance.getSelection()),
+			caret: caretField(editor.instance.__test.getPathSelection()),
 			warns: warnsField(tagsTaken())
 		});
 	}
 	const edited = editor.source();
 	// The undo command needs a focused block, and the last key may have left none.
-	placeAt(editor, { path: leaves(parse(edited).children, [])[0].path, start: 0, end: 0 }, 0);
+	placeAt(editor, { path: leaves(blocksOf(edited), [])[0].path, start: 0, end: 0 }, 0);
 	// A key makes one undo entry at most, so a count past `steps` shows a key that made more.
 	const runs = steps + 5;
-	const undo = await repeat(editor, 'history.undo', runs);
+	const undo = await repeatWhileRunnable(editor, 'history.undo', runs);
 	const undone = editor.source();
-	const redo = await repeat(editor, 'history.redo', runs);
+	const redo = await repeatWhileRunnable(editor, 'history.redo', runs);
 	const redone = editor.source();
 	await editor.destroy();
 	rows.push({
 		in: `${label} unwind`,
-		do: `undo changed the bytes ${undo} times, redo ${redo}`,
+		do: `undo changed the bytes ${undo.changed} times, redo ${redo.changed}`,
 		undo: undoField(source, edited, undone, redone),
 		warns: warnsField(tagsTaken())
 	});
 	return rows;
 }
 
-/** How many of `runs` runs of `command` changed the bytes. A fixed count, since the command stays
- *  enabled on an empty stack and an undo step may leave the bytes alone. */
-async function repeat(editor: MountedEditor, command: string, runs: number): Promise<number> {
-	let changed = 0;
-	for (let run = 0; run < runs; run++) {
+/** `keys` pressed in order into one mount of `source`, a row per key, then a row for undoing and
+ *  redoing for as long as each command says it can run. */
+export async function scriptedRows(
+	label: string,
+	source: string,
+	keys: readonly ScriptedKey[],
+	mode: PresentationMode
+): Promise<Row[]> {
+	const editor = mount(source, mode);
+	await editor.settle();
+	const rows: Row[] = [];
+	// Keys in one leaf share a typing run however slow the machine; one in another leaf starts its own.
+	holdTypingPausesForTests();
+	for (const [step, { path, offset, key }] of keys.entries()) {
 		const before = editor.source();
-		editor.instance.runCommand(command);
+		const el = placeAt(editor, { path, start: 0, end: offset }, offset);
+		const took = el ? await pressHardwareKey(el, { key }) : 'no caret';
+		rows.push({
+			in: `${label} step ${String(step).padStart(2, '0')}`,
+			do: `[${path.join(',')}]@${offset} ${key}`,
+			took,
+			bytes: textField(before, editor.source()),
+			caret: caretField(editor.instance.__test.getPathSelection()),
+			warns: warnsField(tagsTaken())
+		});
+	}
+	releaseTypingPausesForTests();
+	const edited = editor.source();
+	const runs = keys.length + 5;
+	const undo = await repeatWhileRunnable(editor, 'history.undo', runs);
+	const undone = editor.source();
+	const redo = await repeatWhileRunnable(editor, 'history.redo', runs);
+	const redone = editor.source();
+	await editor.destroy();
+	rows.push({
+		in: `${label} unwind`,
+		do: `undo ran ${undo.runs} times and changed the bytes ${undo.changed}, redo ${redo.runs} and ${redo.changed}`,
+		undo: undoField(source, edited, undone, redone),
+		warns: warnsField(tagsTaken())
+	});
+	return rows;
+}
+
+/** Runs `command` while `canRunCommand` admits it, up to `cap` times, and counts the runs that
+ *  changed the bytes. */
+async function repeatWhileRunnable(editor: MountedEditor, command: string, cap: number) {
+	let runs = 0;
+	let changed = 0;
+	while (runs < cap && editor.instance.can(command)) {
+		const before = editor.source();
+		editor.instance.run(command);
 		await editor.settle();
+		runs++;
 		if (editor.source() !== before) changed++;
 	}
-	return changed;
+	return { runs, changed };
 }

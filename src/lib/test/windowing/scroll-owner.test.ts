@@ -9,7 +9,7 @@ import { flushSync, tick } from 'svelte';
 import { installHeaderSlotCompensation } from '../../components/editor-root/geometry';
 import { parse } from '../../core/parser';
 import { createCaretMemory } from '../../caret/caret-memory';
-import { docPathFrom } from '../../caret/coordinate-spaces';
+import { docPathFrom } from '../../core/coordinate-spaces';
 import { createEditorRects } from '../../editor-rects';
 import type { EditorDoc, EditorServices } from '../../editor-keys';
 import type { ScrollOwner } from '../../windowing/scroll-owner';
@@ -26,8 +26,9 @@ import {
 } from '../harness/list-windowing.svelte';
 import { stubScrollOwner, stubScrollport } from '../harness/stub-scrollport';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
-import { caretRectAt } from '../../caret/visual-lines';
-import { readNativeSelection } from '../../selection/native-bridge';
+import { caretRectAt } from '../../browser/visual-lines';
+import { readNativeSelection } from '../../browser/selection-read';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 const COLUMNS = ['host anchoring holds', 'a held placement is live', 'free'] as const;
 type Column = (typeof COLUMNS)[number];
@@ -90,7 +91,7 @@ function fixture(
 	box.port = scope.port;
 	scope.port.setScrollTop(opts.scrollTop ?? START);
 	if (column === 'a held placement is live') {
-		scope.owner.place([HELD], { block: 'nearest', hold: true });
+		scope.owner.place([HELD], { block: 'nearest', hold: true, show: 'block' });
 	}
 	const growHeaderBy = (px: number) => (box.header += px);
 	return { ...scope, live, scrolled, blockEl, growHeaderBy };
@@ -122,9 +123,8 @@ class FakeResizeObserver {
 	}
 	observe(): void {}
 	disconnect(): void {}
-	grow(to: number): void {
-		const entries = [{ borderBoxSize: [{ blockSize: to, inlineSize: 0 }] }];
-		this.callback(entries as unknown as ResizeObserverEntry[], this as unknown as ResizeObserver);
+	report(): void {
+		this.callback([], this as unknown as ResizeObserver);
 	}
 }
 
@@ -138,7 +138,8 @@ afterEach(() => {
 
 function growHeader(f: Fixture): void {
 	const el = document.createElement('div');
-	el.getBoundingClientRect = () => ({ height: 40 }) as DOMRect;
+	let height = 40;
+	el.getBoundingClientRect = () => ({ height }) as DOMRect;
 	const uninstall = installHeaderSlotCompensation({
 		el,
 		port: f.owner.port,
@@ -146,18 +147,22 @@ function growHeader(f: Fixture): void {
 	});
 	// The observer reports after layout, when the list below has already moved down.
 	f.growHeaderBy(GROWTH);
-	FakeResizeObserver.last!.grow(40 + GROWTH);
+	height += GROWTH;
+	FakeResizeObserver.last!.report();
 	uninstall();
 }
 
 function scrollToB4(f: Fixture): Promise<boolean> {
 	const rects = createEditorRects({
 		getBlockBoxByPath: () => null,
+		getBlockElByPath: () => null,
+		caretRectAtRaw: () => null,
 		getBlockComponent: () => null,
 		revealPath: async () => {},
 		getEditorRoot: () => null,
 		scroll: f.owner,
-		isCrossBlock: () => false,
+		ownsRange: () => false,
+		holdsWidget: () => false,
 		isHostChrome: () => false,
 		landCaretAt: async () => true,
 		caretRectAt,
@@ -188,6 +193,7 @@ async function landOnB4(f: Fixture, as: 'edit' | 'navigation'): Promise<void> {
 		},
 		getBlockBoxByPath: (path) => f.blockEl(path),
 		getEditorRoot: () => null,
+		heldRangeInput: unmountedRangeInput,
 		scroll: f.owner,
 		isReading: () => false
 	});
@@ -394,6 +400,24 @@ const ROWS: Record<keyof ScrollWrites, Row[]> = {
 			}
 		}
 	],
+	showPosition: [
+		{
+			name: 'a match whose line sits just below the viewport',
+			run: (f) =>
+				f.owner.showPosition(() => ({
+					el: document.body,
+					rect: () => ({ left: 0, right: 10, top: 520, bottom: 540 }) as DOMRect
+				})),
+			expect: {
+				'host anchoring holds': scrollTopIs(START + 40),
+				'a held placement is live': async (f) => {
+					scrollTopIs(START + 40)(f);
+					await holdsNothing(f);
+				},
+				free: scrollTopIs(START + 40)
+			}
+		}
+	],
 	keep: [
 		{
 			name: 'a view swap the browser clamped',
@@ -430,7 +454,9 @@ const NON_WRITES = [
 	'release',
 	'watchSize',
 	'roundOpen',
-	'pathAt'
+	'pathAt',
+	// Scrolls a box inside the document sideways; the editor's own position stays.
+	'showSideways'
 ] as const;
 type ScrollWrites = Omit<ScrollOwner, (typeof NON_WRITES)[number]>;
 
@@ -466,7 +492,7 @@ describe('scroll owner: every write has a row under every owner of the position'
 describe('scroll owner: the edges', () => {
 	it('host anchoring wins over a held placement', async () => {
 		const f = fixture('host anchoring holds');
-		f.owner.place([HELD], { block: 'nearest', hold: true });
+		f.owner.place([HELD], { block: 'nearest', hold: true, show: 'block' });
 		measureB2Taller(f);
 		await tick();
 		expect(f.port.scrollTop()).toBe(START);
@@ -478,7 +504,7 @@ describe('scroll owner: the edges', () => {
 	it('a held target mid-viewport stays where it landed when a block below it measures', async () => {
 		const f = fixture('free', { scrollTop: 40 });
 		// b4's top is 100, so the scroll leaves it 60px below the viewport's top.
-		await f.owner.place([4], { block: 'nearest', hold: true }).scroll();
+		await f.owner.place([4], { block: 'nearest', hold: true, show: 'block' }).scroll();
 		measureTaller(f, 5);
 		await tick();
 		expect(f.port.scrollTop()).toBe(40);
@@ -499,7 +525,7 @@ describe('scroll owner: the edges', () => {
 
 	it('a held target the root list cannot place falls through to the held block', async () => {
 		const f = fixture('free');
-		f.owner.place([9], { block: 'nearest', hold: true });
+		f.owner.place([9], { block: 'nearest', hold: true, show: 'block' });
 		measureB2Taller(f);
 		await tick();
 		expect(f.port.scrollTop()).toBe(START + GROWTH);
@@ -517,7 +543,7 @@ describe('scroll owner: the edges', () => {
 			pathAt: () => null,
 			syncScrollTop
 		});
-		owner.place([4], { block: 'center', hold: true });
+		owner.place([4], { block: 'center', hold: true, show: 'block' });
 		root.compensate(
 			() => {},
 			() => 0
@@ -587,6 +613,7 @@ describe('scroll owner: the edges', () => {
 			getBlockElByPath: () => el,
 			getBlockBoxByPath: () => el,
 			getEditorRoot: () => null,
+			heldRangeInput: unmountedRangeInput,
 			scroll: f.owner,
 			isReading: () => false
 		});
@@ -640,7 +667,7 @@ describe('scroll owner: the edges', () => {
 		// b2 is mounted at 60px, its measure still queued, so every box below it sits 30px lower.
 		const f = fixture('free', { domTop: (index) => OFFSETS[index] + (index > 2 ? GROWTH : 0) });
 		f.windowing.registerChild('b2', { index: 2, readHeight: () => HEIGHTS.b2 + GROWTH });
-		await f.owner.place([4], { block: 'nearest', hold: true }).scroll();
+		await f.owner.place([4], { block: 'nearest', hold: true, show: 'block' }).scroll();
 		await tick();
 		// b4 stays where it landed: at the viewport's top, where the measured table puts it.
 		expect(f.port.scrollTop()).toBe(OFFSETS[4] + GROWTH);
@@ -672,16 +699,13 @@ describe('scroll owner: the edges', () => {
 	});
 });
 
-describe('scroll owner: the port every other module holds', () => {
-	it('has no write method, so a write outside the owner fails to type-check', () => {
-		const tryToWrite = (doc: EditorDoc, services: EditorServices) => {
-			// @ts-expect-error `EditorDoc.scrollport` reads; widening it to the writer fails `npm run check`.
-			doc.scrollport()?.setScrollTop(0);
-			// @ts-expect-error the relative write is the owner's too.
-			doc.scrollport()?.scrollBy(1);
-			// @ts-expect-error the owner hands out the same read-only view.
-			services.scrollOwner.port()?.setScrollTop(0);
-		};
-		expect(tryToWrite).toBeTypeOf('function');
-	});
-});
+/** Never called: the port every other module holds has no write method, and `npm run check`
+ *  fails once a directive inside goes unused. */
+export function compileTimePins(doc: EditorDoc, services: EditorServices): void {
+	// @ts-expect-error `EditorDoc.scrollport` reads; widening it to the writer fails `npm run check`.
+	doc.scrollport()?.setScrollTop(0);
+	// @ts-expect-error the relative write is the owner's too.
+	doc.scrollport()?.scrollBy(1);
+	// @ts-expect-error the owner hands out the same read-only view.
+	services.scrollOwner.port()?.setScrollTop(0);
+}

@@ -16,7 +16,7 @@ import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
 
 beforeAll(installLayoutStubs);
 
-type Seam = { getUndoStack(): { undo: UndoEntry[] }; isCrossBlockActive(): boolean };
+type Seam = { getUndoStack(): { undo: UndoEntry[] }; ownsRange(): boolean };
 let mounted: MountedEditor<Seam>;
 afterEach(async () => {
 	if (mounted) await mounted.destroy();
@@ -43,16 +43,16 @@ async function pressOver(
 		...(presentationMode ? { presentationMode } : {}),
 		...(keybindings ? { keybindings } : {})
 	});
-	await mounted.instance.setSelection(selection);
+	await mounted.instance.__test.setPathSelection(selection);
 	await mounted.settle();
 	for (let i = 0; i < presses; i++) {
-		const focus = mounted.instance.getSelection()?.focus.path ?? selection.focus.path;
+		const focus = mounted.instance.__test.getPathSelection()?.focus.path ?? selection.focus.path;
 		await pressKey(surfaceAt(mounted, focus), key);
 	}
 }
 
 const undoDepth = () => mounted.instance.__test.getUndoStack().undo.length;
-const rangeLive = () => mounted.instance.__test.isCrossBlockActive();
+const rangeLive = () => mounted.instance.__test.ownsRange();
 
 const SECTION = 'intro\n\nAgreed work\n- alpha\n- beta\n- gamma\n\nLoose ends\n';
 // From the end of the last item up to the start of the line above the list, drawn upward.
@@ -81,12 +81,12 @@ describe('Tab and Shift+Tab over a range that holds list items', () => {
 
 		expect(mounted.source()).toBe('- alpha\n  - beta\n  - gamma\n');
 		expect(undoDepth()).toBe(1);
-		expect(mounted.instance.getSelection()).toEqual({
+		expect(mounted.instance.__test.getPathSelection()).toEqual({
 			anchor: { path: [0, 0, 1, 0, 0], offset: 1 },
 			focus: { path: [0, 0, 1, 1, 0], offset: 2 }
 		});
 
-		mounted.instance.runCommand('history.undo');
+		mounted.instance.run('history.undo');
 		await mounted.settle();
 		expect(mounted.source()).toBe(source);
 	});

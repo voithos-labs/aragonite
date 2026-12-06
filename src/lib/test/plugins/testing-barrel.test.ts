@@ -1,182 +1,39 @@
 import { describe, it, expect } from 'vitest';
-import python from 'highlight.js/lib/languages/python';
 import {
-	applyPasteTransforms,
+	check,
+	CheckFailure,
+	isCheckFailure,
 	configureEditorEnv,
-	installEditorDomStubsForTests,
+	headless,
 	resetEditorEnv,
-	resetPluginPlatformForTests,
-	runContainerConformance,
-	runKindConformance,
-	checkCopyIsRawByteSlice,
-	setDevWarnSink
+	rewritePaste,
+	tabOrder
 } from '#lib/testing.js';
-import {
-	declarePluginKind,
-	declarePluginInlineKind,
-	registerBlockKind,
-	registerBlockCompleter,
-	registerBlockCommand,
-	registerRangeIndent,
-	registerBlockContextActions,
-	registerChromeLeaf,
-	registerGlobalCommand,
-	registerInlineSyntax,
-	registerInlineWidgetKind,
-	registerInsertEntry,
-	registerLanguage,
-	registerPasteTransform,
-	registerDirective,
-	isDirectiveRegistered,
-	listLanguages,
-	definePlugin,
-	isPluginInstalled,
-	textBlockView,
-	type NodeView,
-	type PluginBlockKind,
-	type PluginInlineKind
-} from '#lib/plugin.js';
-import { devWarn } from '@voithos-labs/aragonite/dev-checks';
-import { installPlugins, onEditorCallbacks } from '#lib/schema/plugin-install.js';
-import { pluginGlobalBinding } from '#lib/schema/commands.js';
-import { getBlockCommand } from '#lib/schema/block-commands.js';
-import { rangeIndentForm } from '#lib/schema/range-indent-forms.js';
-import { blockContextActionsFor } from '#lib/schema/context-actions.js';
-import { insertCatalogue } from '#lib/schema/insert-catalogue.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
-import { isInlineWidget } from '#lib/core/inline/inline-widgets.js';
-import { handlersFor } from '#lib/core/inline/scan/plugin-syntax.js';
+import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
+import { textBlockView } from '#lib/components/blocks/text/text-block-view.js';
+import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
+import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { isBlockKindRegistered } from '#lib/schema/block-kind-descriptor.js';
-import { declaredPluginKind, isInlineKindDeclared } from '#lib/schema/plugin-kind.js';
-import { completeTypedLine } from '#lib/schema/block-completions.js';
 import { collectFiles, importSpecifiers, readSource } from '../invariants/lint/scan-source';
-import { testClosure } from '#lib/test/support/closure.js';
 
-// ── One probe per public registration ────────────────────────────────────────
-// Each check registers through an exported register or declare function and reports whether it
-// survives; the list is held to the barrel's exports, and a reset that misses one reds.
+// ── The test reset ───────────────────────────────────────────────────────────
+// Each probe registers through one of the process-wide registries and reports whether it survives
+// the reset every unit test starts from; a reset that misses one reds. No plugin reaches them.
 
-let block: PluginBlockKind;
-let chrome: PluginBlockKind;
-let inline: PluginInlineKind;
-const blockNode = () => ({ kind: block, raw: 'x\n' }) as unknown as NodeView;
+const block = 'probe-block' as PluginBlockKind;
 
 const PROBES: { entry: string; register(): void; registered(): boolean }[] = [
 	{
-		entry: 'declarePluginKind',
-		register: () => {
-			block = declarePluginKind('probe-block');
-			chrome = declarePluginKind('probe-chrome');
-		},
-		registered: () => {
-			try {
-				declaredPluginKind('probe-block');
-				return true;
-			} catch {
-				return false;
-			}
-		}
-	},
-	{
-		entry: 'declarePluginInlineKind',
-		register: () => void (inline = declarePluginInlineKind('probe-inline')),
-		registered: () => isInlineKindDeclared('probe-inline')
-	},
-	{
-		entry: 'registerBlockKind',
+		entry: 'registerKindWithView',
 		register: () =>
-			registerBlockKind(block, {
+			registerKindWithView(block, {
 				gapEdges: 'none',
 				mergeRole: 'not-mergeable',
 				editable: false,
 				supportsInline: false,
-				closure: testClosure,
 				view: textBlockView()
 			}),
 		registered: () => isBlockKindRegistered('probe-block')
-	},
-	{
-		entry: 'registerBlockCompleter',
-		register: () =>
-			registerBlockCompleter(block, {
-				tryComplete: (line) =>
-					line === '¤probe' ? { lines: ['x', 'y'], caret: { path: [], line: 1, column: 0 } } : null
-			}),
-		registered: () => completeTypedLine('¤probe', defaultGrammarView) !== null
-	},
-	{
-		entry: 'registerBlockCommand',
-		register: () => void registerBlockCommand(block, 'probe.cmd', () => true),
-		registered: () =>
-			getBlockCommand(block, 'probe.cmd' as never, everyInstalledPlugin) !== undefined
-	},
-	{
-		entry: 'registerRangeIndent',
-		register: () => registerRangeIndent(block, 'probe.indent' as never, () => null),
-		registered: () => rangeIndentForm(block, 'probe.indent' as never, everyInstalledPlugin) !== null
-	},
-	{
-		entry: 'registerBlockContextActions',
-		register: () =>
-			registerBlockContextActions('probe-block', 'probe', () => [
-				{ id: 'probe.row', label: 'Probe', run: () => {} }
-			]),
-		registered: () =>
-			blockContextActionsFor(blockNode(), [0], everyInstalledPlugin, 'block').length > 0
-	},
-	{
-		entry: 'registerChromeLeaf',
-		register: () => registerChromeLeaf(chrome),
-		registered: () => isBlockKindRegistered('probe-chrome')
-	},
-	{
-		entry: 'registerGlobalCommand',
-		register: () =>
-			void registerGlobalCommand('probe.global', () => true, { chord: 'Mod+Shift+1' }),
-		registered: () => pluginGlobalBinding('Mod+Shift+1', everyInstalledPlugin) !== null
-	},
-	{
-		entry: 'registerInlineSyntax',
-		register: () => registerInlineSyntax('⌘', () => null),
-		registered: () => handlersFor('⌘').length > 0
-	},
-	{
-		entry: 'registerInlineWidgetKind',
-		register: () => registerInlineWidgetKind(inline, { isWidget: () => true, view: () => ({}) }),
-		registered: () =>
-			isInlineWidget({ kind: inline, start: 0, end: 1 } as never, 'x', defaultGrammarView)
-	},
-	{
-		entry: 'registerInsertEntry',
-		register: () =>
-			registerInsertEntry({
-				id: 'probe-entry',
-				label: 'Probe',
-				icon: 'plus',
-				keywords: [],
-				markdown: 'probe\n'
-			}),
-		registered: () => insertCatalogue(everyInstalledPlugin).some((e) => e.id === 'probe-entry')
-	},
-	{
-		entry: 'registerLanguage',
-		register: () => registerLanguage('probe-lang', python),
-		registered: () => listLanguages().includes('probe-lang')
-	},
-	{
-		entry: 'registerPasteTransform',
-		register: () =>
-			registerPasteTransform({
-				name: 'probe-transform',
-				transform: (text) => (text === 'probe' ? 'probed' : null)
-			}),
-		registered: () => applyPasteTransforms('probe') === 'probed'
-	},
-	{
-		entry: 'registerDirective',
-		register: () => registerDirective('text', 'probe-dir', { kind: inline }),
-		registered: () => isDirectiveRegistered('text', 'probe-dir')
 	}
 ];
 
@@ -194,44 +51,28 @@ function publicRegistrations(): string[] {
 		),
 		...[...code.matchAll(/export\s+function\s+(\w+)/g)].map((m) => m[1])
 	];
-	return names.filter((name) => /^(register|declare)[A-Z]/.test(name)).sort();
+	return names.filter((name) => /^(register|declare)[A-Z]/.test(name));
 }
 
-function installProbePlugin(): void {
+function registerProbes(): void {
 	for (const probe of PROBES) probe.register();
-	installPlugins([definePlugin({ name: 'probeplugin', setup: (ctx) => ctx.onEditor(() => {}) })]);
 }
 
-describe('resetPluginPlatformForTests aggregate', () => {
-	it('probes every registration the plugin barrel exports', () => {
-		expect(PROBES.map((p) => p.entry).sort()).toEqual(publicRegistrations());
+describe('the test reset', () => {
+	it('leaves a plugin no registration to make: the plugin barrel exports none', () => {
+		expect(publicRegistrations()).toEqual([]);
 	});
 
 	it('clears every public registration so a re-install never throws a dup', () => {
-		installProbePlugin();
+		registerProbes();
 		const still = () => PROBES.filter((p) => p.registered()).map((p) => p.entry);
 		expect(still()).toEqual(PROBES.map((p) => p.entry));
-		expect(isPluginInstalled('probeplugin')).toBe(true);
-		expect(onEditorCallbacks('probeplugin')).toHaveLength(1);
 
-		resetPluginPlatformForTests();
+		__resetSchemaRegistriesForTests();
 
 		expect(still()).toEqual([]);
-		expect(isPluginInstalled('probeplugin')).toBe(false);
-		expect(onEditorCallbacks('probeplugin')).toHaveLength(0);
-
-		// The duplicate-registration throw is exactly what a third-party suite hits without
-		// the supported reset; re-running the whole setup must be clean.
-		expect(() => installProbePlugin()).not.toThrow();
-	});
-
-	it('throws when called outside a detected test environment', () => {
-		configureEditorEnv({ isTest: false });
-		try {
-			expect(() => resetPluginPlatformForTests()).toThrow(/test-only/);
-		} finally {
-			resetEditorEnv();
-		}
+		// Re-registering after the reset must not meet the duplicate throw.
+		expect(() => registerProbes()).not.toThrow();
 	});
 });
 
@@ -240,15 +81,18 @@ describe('resetPluginPlatformForTests aggregate', () => {
 // dropped re-export fails to resolve here rather than in a downstream author's suite.
 
 describe('@voithos-labs/aragonite/testing conformance surface', () => {
-	it('publishes both conformance runners and the byte-slice guard', () => {
-		expect(typeof runContainerConformance).toBe('function');
-		expect(typeof runKindConformance).toBe('function');
-		expect(typeof checkCopyIsRawByteSlice).toBe('function');
+	it('publishes check, its failure and the guard that narrows one', () => {
+		expect(typeof check).toBe('function');
+		expect(typeof isCheckFailure).toBe('function');
+		expect(
+			new CheckFailure({ plugin: 'p', version: '1', editor: '1', rows: [], warnings: [] })
+		).toBeInstanceOf(Error);
 	});
 
-	it('publishes the paste-pipeline driver and the mount stubs', () => {
-		expect(typeof applyPasteTransforms).toBe('function');
-		expect(typeof installEditorDomStubsForTests).toBe('function');
+	it('publishes the three helpers', () => {
+		expect(typeof headless).toBe('function');
+		expect(typeof rewritePaste).toBe('function');
+		expect(typeof tabOrder).toBe('function');
 	});
 
 	// The reset's own error tells a non-Vitest runner to opt in through this function, so it
@@ -257,16 +101,60 @@ describe('@voithos-labs/aragonite/testing conformance surface', () => {
 		expect(typeof configureEditorEnv).toBe('function');
 		expect(typeof resetEditorEnv).toBe('function');
 	});
+});
 
-	// An author's own fail-on-warn gate needs the same channel this repo's gate reads.
-	it('publishes the dev-warning sink, which hands back the sink it replaced', () => {
-		const seen: unknown[] = [];
-		const gate = setDevWarnSink((entry) => seen.push(entry));
-		devWarn('probe', 'through the published sink');
-		expect(setDevWarnSink(gate)).not.toBe(gate);
-		expect(seen).toEqual([
-			{ tag: 'probe', message: 'through the published sink', details: undefined }
-		]);
+// ── The names that leave with `setup` plugins ────────────────────────────────
+// Miss-analysis: nothing listed the entry's names, so one more name for `setup` plugins would
+// have joined the ones that leave with them, unseen.
+
+/** What stays on the entry: `check`, its result, its helpers, and the environment switch it asks
+ *  for with the way back. */
+const STAYS = [
+	'check',
+	'CheckFailure',
+	'isCheckFailure',
+	'CheckName',
+	'CheckOptions',
+	'CheckReport',
+	'CheckRow',
+	'CheckStatus',
+	'Conformance',
+	'Excuses',
+	'configureEditorEnv',
+	'resetEditorEnv',
+	'headless',
+	'tabOrder',
+	'rewritePaste'
+];
+
+/** Every name `code` exports, by a list or a declaration. */
+function exportedNames(code: string): string[] {
+	const listed = [...code.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)].flatMap(([, body]) =>
+		body.split(',').map((name) =>
+			name
+				.trim()
+				.split(/\s+as\s+/)
+				.pop()!
+		)
+	);
+	const declared = [...code.matchAll(/export\s+(?:async\s+)?(?:function|const|class)\s+(\w+)/g)];
+	return [...listed, ...declared.map(([, name]) => name)].filter((name) => name !== '');
+}
+
+describe('@voithos-labs/aragonite/testing names', () => {
+	const names = exportedNames(readSource('src/lib/testing.ts').code);
+
+	it('gain no member: a new name stays, or the entry does not take it', () => {
+		const reason = 'a new name joins STAYS, and a name that left the entry leaves it';
+		const unlisted = names.filter((name) => !STAYS.includes(name));
+		const gone = STAYS.filter((name) => !names.includes(name));
+		expect({ unlisted, gone }, reason).toEqual({ unlisted: [], gone: [] });
+	});
+
+	it('reads a name from a list, an alias and a declaration', () => {
+		const code =
+			"export { a, b as c } from './x';\nexport type { T } from './y';\nexport function f() {}";
+		expect(exportedNames(code)).toEqual(['a', 'c', 'T', 'f']);
 	});
 });
 

@@ -2,11 +2,10 @@
 // standalone parse of a fragment that happens to start at line 0. Position is
 // composed from it plus `index`/`depth`, so the flag itself stays constant while nesting.
 import { describe, it, expect } from 'vitest';
-import { parse } from '../../core/parser';
 import type { OpenContext } from '../../schema/block-openers';
-import { activateDirectiveGrammar } from '../../core/directive/activate';
-import { FRONT_MATTER, registerDocumentTopKind } from '../support/position-scoped-kind';
-import { testDirectiveViews } from '#lib/test/support/test-view.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import { parseFixture as parse, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { FRONT_MATTER, registerDocumentTopKind } from '../harness/position-scoped-kind';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 
 /** Every context the parser offers, in dispatch order; the probe declines them all. */
@@ -56,7 +55,7 @@ describe('parse scope', () => {
 		{
 			label: 'directive container',
 			source: ':::note\nbody\n:::\n',
-			activate: () => activateDirectiveGrammar(testDirectiveViews())
+			activate: () => useFixturePlugins([directives])
 		}
 	];
 

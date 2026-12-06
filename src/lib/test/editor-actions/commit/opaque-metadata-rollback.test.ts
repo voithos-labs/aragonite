@@ -1,20 +1,20 @@
 // Miss-analysis: the multi-scope rollback tests wrote bytes a rebuild reads no metadata from, so
 // none checked that a rollback puts back metadata re-read from the bytes.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
-import { parse } from '#lib/core/parser.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createBlockListState } from '#lib/block-lists/block-list-state.svelte.js';
-import { asDocPath } from '#lib/selection/path-math.js';
+import { asDocPath } from '#lib/core/coordinate-spaces.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
 import { testContainer } from '#lib/test/harness/test-kinds.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 let THROWING: AnyBlockKind;
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin()]);
+	useFixturePlugins([admonitions]);
 	THROWING = testContainer('spec-throwing-rebuild-opaque-meta', {
 		rebuildRaw: () => {
 			throw new Error('rebuildRaw exploded');
@@ -42,7 +42,7 @@ async function seedUndoUnit(h: ReturnType<typeof makeDoc>): Promise<void> {
 		scopes: [{ node: h.directive(), path: [0], state: createBlockListState(h.directive) }],
 		snapshot: { path: asDocPath([0, 0]), offset: 0 },
 		mutate: ([scope]) => {
-			scope.children[0].raw = 'hidden\n';
+			scope.children[1].raw = 'hidden\n';
 			return [{ op: 'noop' }];
 		}
 	});
@@ -64,7 +64,7 @@ describe('a commit that unwinds after a fence was lengthened (#640)', () => {
 				],
 				snapshot: { path: asDocPath([0, 0]), offset: 0 },
 				mutate: ([scope]) => {
-					scope.children[0].raw = 'hidden\n:::\n';
+					scope.children[1].raw = 'hidden\n:::\n';
 					return [{ op: 'noop' }, { op: 'noop' }];
 				}
 			})
@@ -74,4 +74,9 @@ describe('a commit that unwinds after a fence was lengthened (#640)', () => {
 		expect(directive.raw).toBe(':::spoiler\nhidden\n:::\n');
 		expect(directive.metadata).toEqual(parse(directive.raw).children[0].metadata);
 	});
+});
+
+// The suite's rows read the plugins it lists; a list lost on the way would leave them green.
+it('reads with the plugins it lists', () => {
+	expect(parseFixture(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
 });

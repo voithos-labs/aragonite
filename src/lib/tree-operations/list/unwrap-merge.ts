@@ -8,7 +8,7 @@ import type { CstNode } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import type { Reading } from '../../schema/reading';
 import { metadataOf } from '../../core/nodes';
-import { splitLines, trailingLineEnding } from '../../core/lines';
+import { trailingLineEnding } from '../../core/lines';
 import { joinIntoLeaf } from '../node-ops';
 import type { SharingState } from '../sharing';
 import { cloneNode } from '../clone';
@@ -16,10 +16,10 @@ import { parseContainerRaw } from '../../schema/container-raw';
 import type { GrammarView } from '../../schema/block-openers';
 import { rebuildListRaw } from '../../schema/container-rebuilders';
 import { walkToDeepestMergeLeaf } from '../../schema/merge-rules';
-import { renumberOrderedList } from './ordered-markers';
+import { numberingOfList, placeAlone, renumberOrderedList } from './ordered-markers';
 import { dissolveItem } from './item-partition';
-import { keepingListOrder } from '../../invariants/list-move-keeps-order';
-import { leafTextAround, leafTexts } from '../../invariants/leaf-text';
+import { bytesWithoutMarkerLine } from './marker-line';
+import { keepingTextAround } from './keeping-order';
 import { assignChildIdsDeep } from '../../block-id';
 import { replacePreservingFirst, type StructuralChange } from '../structural-change';
 
@@ -27,7 +27,7 @@ import { replacePreservingFirst, type StructuralChange } from '../structural-cha
  * Unwrap a list's first item without mutating the input: its children in the order they read, then
  * the rest of the list, which joins the sublist items when they come last.
  */
-export function unwrapFirstItemFromList(list: NodeView): CstNode[] {
+export function unwrapFirstItemFromList(list: NodeView, grammar: GrammarView): CstNode[] {
 	if (list.kind !== 'list' || !list.children || list.children.length === 0) {
 		return [];
 	}
@@ -45,7 +45,7 @@ export function unwrapFirstItemFromList(list: NodeView): CstNode[] {
 		return [clonedList];
 	}
 
-	return dissolveItem(list, 0).blocks;
+	return dissolveItem(list, 0, grammar).blocks;
 }
 
 /** The merge target's path; null when no prose leaf is reachable. */
@@ -82,14 +82,8 @@ export function mergeListItemIntoPrevious(
 	const absorbed = children[currentIndex].children?.[0] ?? null;
 	// The join rewrites the lines it joins (a live-mode join can drop markers, a line below can
 	// continue the joined paragraph), so the order check reads the text around them.
-	let around: readonly string[] = [];
-	return keepingListOrder(
-		() => (around = leafTextAround([list], target, absorbed)),
-		() => mergeMarkerLine(list, children, currentIndex, targetPath, sharing, reading),
-		() => {
-			const text = leafTexts([list]).join('');
-			return [text.slice(0, around[0].length), text.slice(text.length - around[1].length)];
-		}
+	return keepingTextAround([list], target, absorbed, () =>
+		mergeMarkerLine(list, children, currentIndex, targetPath, sharing, reading)
 	);
 }
 
@@ -107,6 +101,8 @@ function mergeMarkerLine(
 	reading: Reading
 ): MergeResult | null {
 	if (!targetPath || !list.children) return null;
+	// A merge joins two items of one run and renumbers below them, which that run's numbers decide.
+	const numbering = numberingOfList(placeAlone(list));
 	const currentItem = children[currentIndex];
 	const absorbed = currentItem.children?.[0];
 	if (absorbed?.kind !== 'paragraph') return null;
@@ -135,30 +131,10 @@ function mergeMarkerLine(
 	// So the reads below see the new shape; idempotent with the commit's final write to state.
 	list.children = children;
 
-	if (metadataOf(list, 'list')?.ordered) {
-		// The merge only removes a non-first item, so children[0] keeps the list's starting number;
-		// renumber from 1 to continue it rather than resetting the sequence.
-		renumberOrderedList(list, 1, sharing);
-	}
+	// Numbered from the merged item's own index on: the items above it keep the author's numbers.
+	renumberOrderedList(list, currentIndex, numbering, sharing, reading.grammar);
 
 	return { mergePoint: { targetPath, offset: joined.joinOffset }, change };
-}
-
-/** The list's bytes with item `index`'s marker line and its own text gone, the lines under it as
- *  they stood; its blank line above goes with the marker line. */
-function bytesWithoutMarkerLine(items: readonly NodeView[], index: number): string {
-	let bytes = '';
-	for (let i = 0; i < items.length; i++) {
-		bytes += i === index ? linesBelowOwnText(items[i]) : items[i].leadingTrivia + items[i].raw;
-	}
-	return bytes;
-}
-
-/** An item's lines below its own first block, as they stand in the list. */
-function linesBelowOwnText(item: NodeView): string {
-	const own = splitLines(item.children![0].raw).length;
-	const lines = splitLines(item.raw);
-	return lines.length > own ? item.raw.slice(lines[own - 1].end) : '';
 }
 
 /** The list `bytes` read as, when they still read as one list of `list`'s kind. */

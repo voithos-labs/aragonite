@@ -7,3 +7,11 @@ Copy + paste across container boundaries. Catches asymmetries between the copy-s
 - Copy from blockquote inner paragraph → paste into top-level paragraph: content concatenates, blockquote stays intact.
 - Copy top-level paragraph → paste into blockquote inner paragraph: content lands inside the blockquote.
 - Copy cross-container range (blockquote → top-level paragraph) → paste into fresh document: both selected pieces arrive.
+
+## Cut pasted back in place
+
+A cut, then a paste at the caret it left, gives the document back: two paragraphs, a paragraph
+into a nested quote, a quote out to a paragraph, a list item out to a paragraph (#818).
+
+Miss-analysis: each paste route had its own bytes, and no row pasted a cut back where it was cut
+from until #818 reported the paragraphs split.

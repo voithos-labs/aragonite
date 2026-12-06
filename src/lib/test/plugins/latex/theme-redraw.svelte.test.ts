@@ -2,9 +2,9 @@
 // Miss-analysis (#243): every math mount test ran under one theme, so no cache key ever missed it.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flushSync } from 'svelte';
-import { installEditorDomStubsForTests } from '#lib/testing.js';
-import { latexPlugin } from '#lib/plugins/latex/index.js';
-import type { MathRenderer } from '#lib/plugins/latex/math-renderer.js';
+import { headless } from '#lib/testing.js';
+import { latex } from '#packages/latex/src/index.js';
+import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
 import { destroyMountedEditors, mountEditor } from '#lib/test/harness/mount-editor.svelte.js';
 
 interface RenderCall {
@@ -25,7 +25,7 @@ const themedRenderer: MathRenderer = (source, { display, theme }) => {
 
 beforeEach(() => {
 	calls = [];
-	installEditorDomStubsForTests();
+	headless();
 });
 
 afterEach(async () => {
@@ -36,7 +36,7 @@ describe('an injected math renderer on a theme switch', () => {
 	it('redraws block and inline math for the new theme (#243)', async () => {
 		const mounted = mountEditor({
 			source: '$$\nx\n$$\n\nSee $y$ here\n',
-			plugins: [latexPlugin({ renderer: themedRenderer })],
+			plugins: [latex({ renderer: themedRenderer })],
 			theme: 'dark',
 			scrollMode: 'host'
 		});

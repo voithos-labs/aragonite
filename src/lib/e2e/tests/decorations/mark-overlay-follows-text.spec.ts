@@ -25,7 +25,7 @@ async function paint(editor: EditorPage, page: Page, kind: Paint): Promise<void>
 	if (kind === 'plain mark') {
 		// Raw 9..14 is `hello`, past the bold's four marker bytes.
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-follow',
 				provide: () => [{ type: 'mark', path: [0], start: 9, end: 14, class: 'e2e-follow' }]
 			});
@@ -199,7 +199,7 @@ test.describe('mark overlay follows its text', () => {
 		await editor.setPresentationMode('live');
 		await editor.loadContent('[]()\n\nother line\n');
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-follow',
 				provide: () => [{ type: 'mark', path: [0], start: 0, end: 4, class: 'e2e-follow' }]
 			});
@@ -252,7 +252,7 @@ test.describe('mark overlay follows its text across a widget showing its source'
 		await editor.gotoPlugins('math');
 		await editor.loadContent(MATH_DOC);
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-follow',
 				provide: () => [{ type: 'mark', path: [0], start: 19, end: 24, class: 'e2e-follow' }]
 			});

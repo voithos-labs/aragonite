@@ -1,7 +1,7 @@
 // A scope `path` that does not address its `node` must bail, not fall back to the caller's
 // never-copied node: the splice would land on the node the snapshot shares and silently
 // corrupt the newest undo entry, which the dev warnings don't catch in production. The
-// keystroke's in-place write (`leaf-write.ts`) likewise writes nothing on a too-short path.
+// keystroke's in-place write (`editor-actions/commit/leaf-commit.ts`) likewise writes nothing on a too-short path.
 import { describe, it, expect } from 'vitest';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { parse } from '#lib/core/parser.js';
@@ -11,7 +11,7 @@ import type { MultiScopeTarget } from '#lib/action-contracts.js';
 import { makeBlockListState, makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { makeListItem } from '#lib/test/harness/list-fixtures.js';
-import { asDocPath } from '#lib/selection/path-math.js';
+import { asDocPath } from '#lib/core/coordinate-spaces.js';
 
 function harness(scopePath: number[]) {
 	const { deps, events } = makeEditorActionsDeps(parse('- a\n- b\n').children);

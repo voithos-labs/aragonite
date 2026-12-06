@@ -1,39 +1,28 @@
-// The bundled plugin kinds' `gapEdges` declarations, read through the eligibility check
-// rather than off the descriptor: what a declaration is for is the boundary it opens, and
-// asserting the field would survive the check forgetting to consult it. Deleting any bundled
-// declaration fails a row here; the strip rows pin the kinds that stay undeclared.
+// The bundled plugin types' gap edges, read through the eligibility check rather than off the
+// descriptor: what an edge is for is the boundary it opens, and asserting the field would survive
+// the check forgetting to consult it. The strip rows pin the kinds that open none.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { registerBuiltInBlocks } from '#lib/components/built-in-blocks.js';
 import { tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
-import { registerMathBlock } from '#lib/plugins/latex/latex-kind.js';
-import { registerMermaidKind } from '#lib/plugins/mermaid/mermaid-kind.js';
-import { registerAdmonitions } from '#lib/plugins/admonitions/admonition-kind.js';
-import { registerDetailsKind } from '#lib/plugins/details/details-kind.js';
-import { registerTocBlock } from '#lib/plugins/toc/toc-plugin.js';
 import { gapEligibleAt } from '#lib/selection/gap-caret.js';
-import { testView } from '#lib/test/support/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
+import { mermaid } from '#packages/mermaid/src/index.js';
 
 const TABLE = '| a | b |\n| - | - |\n';
 const MATH_BLOCK = '$$\nx^2\n$$\n';
-const MATH_FENCE = '```math\nx^2\n```\n';
 const MERMAID = '```mermaid\ngraph TD\n```\n';
 const CALLOUT = ':::note Title\nbody\n:::\n';
 const DETAILS = '<details>\n<summary>S</summary>\n\nbody\n\n</details>\n';
 const GENERIC_DIRECTIVE = ':::mystery\nbody\n:::\n';
-const TOC = '[[toc]]\n';
 const QUOTE = '> quoted\n';
 const ALERT = '> [!NOTE]\n> alert body\n';
 
 beforeEach(() => {
 	registerBuiltInBlocks();
-	// One install adds both math forms; admonitions also registers githubAlert and turns
-	// on the directive grammar, which registers the generic container.
-	registerMathBlock(testView());
-	registerMermaidKind(testView());
-	registerAdmonitions(testView());
-	registerDetailsKind(testView());
-	registerTocBlock(testView());
+	useFixturePlugins([admonitions, details, latex, mermaid]);
 });
 
 /** The boundary between the two sources, with each parsed as its own top-level block. */
@@ -51,20 +40,19 @@ describe('gapEdges declarations of the bundled plugin kinds', () => {
 	});
 
 	it('pins the fixture kinds the pairings assume', () => {
-		expect(parse(MATH_BLOCK).children[0].kind).toBe('mathBlock');
-		expect(parse(MATH_FENCE).children[0].kind).toBe('mathFence');
-		expect(parse(MERMAID).children[0].kind).toBe('mermaid');
-		expect(parse(CALLOUT).children[0].kind).toBe('admonition');
-		expect(parse(DETAILS).children[0].kind).toBe('details');
+		expect(parse(MATH_BLOCK).children[0].kind).toBe('latex/block');
+		expect(parse(MERMAID).children[0].kind).toBe('mermaid/diagram');
+		expect(parse(CALLOUT).children[0].kind).toBe('admonitions/admonition');
+		expect(parse(DETAILS).children[0].kind).toBe('details/details');
 		expect(parse(GENERIC_DIRECTIVE).children[0].kind).toBe('directiveContainer');
 		expect(parse(QUOTE).children[0].kind).toBe('blockquote');
-		expect(parse(ALERT).children[0].kind).toBe('githubAlert');
+		expect(parse(ALERT).children[0].kind).toBe('admonitions/alert');
 	});
 
 	// Both orders, which is what separates 'both' from a single edge on each kind.
-	it('opens the boundary between the two math forms in either order', () => {
-		expect(eligibleBetween(MATH_BLOCK, MATH_FENCE)).toBe(true);
-		expect(eligibleBetween(MATH_FENCE, MATH_BLOCK)).toBe(true);
+	it('opens the boundary between a math block and a table in either order', () => {
+		expect(eligibleBetween(MATH_BLOCK, TABLE)).toBe(true);
+		expect(eligibleBetween(TABLE, MATH_BLOCK)).toBe(true);
 	});
 
 	// mermaid declares 'before' only: its focused Enter already grows a sibling below it,
@@ -79,14 +67,6 @@ describe('gapEdges declarations of the bundled plugin kinds', () => {
 		expect(tryGetBlockKindDescriptor('paragraph')?.gapEdges).toBe('none');
 		expect(eligibleBetween(TABLE, 'prose\n')).toBe(false);
 		expect(eligibleBetween('prose\n', TABLE)).toBe(false);
-	});
-
-	// The toc's rendered view gives the caret nowhere to sit at either edge, like the math forms.
-	// Miss-analysis: the declared set was pinned kind by kind, so an undeclared kind had no row.
-	it('opens the toc boundary against another trapped kind in either order', () => {
-		expect(eligibleBetween(MATH_BLOCK, TOC)).toBe(true);
-		expect(eligibleBetween(TOC, MATH_BLOCK)).toBe(true);
-		expect(eligibleBetween(TOC, TOC)).toBe(true);
 	});
 });
 

@@ -2,7 +2,7 @@
 // Miss-analysis: every follow case wrote a paragraph, never a kind whose write rule changes bytes.
 import { describe, expect, it } from 'vitest';
 import { tick } from 'svelte';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { createImageEditCommitter } from '../../components/image/image-edit-commit';
 import { imageFieldsFromInline } from '../../core/inline/image-source-bytes';
 import { selectWidgetWhole } from '../../selection/place-caret';
@@ -42,11 +42,16 @@ function secondImageSelected(kind: string) {
 		events: createEditorEvents(),
 		reading: fixtureReading()
 	});
-	selectWidgetWhole(selection, testCaretWriter, {
-		paragraphPath: [0],
-		sourceStart: 12,
-		preSelectOffset: 0
-	});
+	selectWidgetWhole(
+		selection,
+		testCaretWriter,
+		{
+			paragraphPath: [0],
+			sourceStart: 12,
+			preSelectOffset: 0
+		},
+		() => null
+	);
 	const first = getInlineContent(
 		doc.children[0] as CstNode,
 		undefined,

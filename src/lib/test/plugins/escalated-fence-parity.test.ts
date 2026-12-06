@@ -1,28 +1,27 @@
 // Miss-analysis: every escalation test checked the bytes of one bare rebuild and never edited the
 // block again, so no test compared a live session with a reload of the escalated bytes.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { installPlugins, serialize } from '#lib';
-import {
-	declarePluginKind,
-	documentLineEnding,
-	escalatedFenceLength,
-	getPluginMetadata,
-	matchFenceInfo,
-	OPENER_PRIORITIES,
-	registerBlockKind,
-	scanFence,
-	setPluginMetadata,
-	type CstNode
-} from '#lib/plugin.js';
-import { docPathFrom } from '#lib/caret/coordinate-spaces.js';
+import { serialize } from '#lib';
+import { documentLineEnding } from '#lib/core/lines.js';
+import { escalatedFenceLength, matchFenceInfo } from '#lib/core/parsers/fence-syntax.js';
+import { getPluginMetadata, setPluginMetadata, type CstNode } from '#lib/core/nodes.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
+import { scanFence } from '#lib/core/parsers/fenced-code.js';
+import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
+import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createSearchReplace } from '#lib/editor-actions/search-replace.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
-import { registerMermaidKind } from '#lib/plugins/mermaid/mermaid-kind.js';
+import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { makeTopHarness, type TopHarness } from '#lib/test/harness/editor-actions.js';
 import { scanCompiled } from '#lib/test/harness/search-replace.js';
-import { testClosure } from '#lib/test/support/closure.js';
-import { testView } from '#lib/test/support/test-view.js';
+import { testView } from '#lib/test/harness/test-view.js';
+import {
+	useFixturePlugins,
+	fixtureGrammar,
+	parseFixture
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 // ── A third-party kind following the guide's "Code in metadata" recipe ──────
 
@@ -46,9 +45,9 @@ function rebuildSketchRaw(node: CstNode): void {
 
 // Declines an indented, unterminated or decorated fence, which the code block keeps.
 function registerSketchKind(): void {
-	const sketch = declarePluginKind('sketch');
+	const sketch = kindNamed('sketch');
 	const matchSketch = matchFenceInfo('sketch');
-	registerBlockKind(sketch, {
+	registerKindWithView(sketch, {
 		opener: {
 			priority: OPENER_PRIORITIES.fencedCode - 6,
 			interruptsParagraph: (line) => matchSketch(line) !== null,
@@ -84,8 +83,7 @@ function registerSketchKind(): void {
 		supportsInline: false,
 		// A container with no children has no caret target inside it, so it is focused whole.
 		blockFocus: 'whole-block',
-		container: { contract: 'opaque', rebuildRaw: rebuildSketchRaw },
-		closure: testClosure
+		container: { contract: 'opaque', rebuildRaw: rebuildSketchRaw }
 	});
 }
 
@@ -105,7 +103,7 @@ const typeInBody =
 	(h) => {
 		const owner = h.deps.doc.children[0];
 		const body = { children: owner.children!, owner, lineEnding: documentLineEnding(h.deps.doc) };
-		const write = legalizeWrite(body, index, raw, 'authored');
+		const write = legalizeWrite(body, index, raw, 'authored', fixtureGrammar);
 		const typing = h.controller;
 		expect(typing.typeLeaf(docPathFrom([0, index]), write, 0).wrote).toBe(true);
 	};
@@ -137,8 +135,8 @@ const ROWS: Row[] = [
 	{
 		name: 'a directive with no title, by typing in its body',
 		source: ':::spoiler\nhidden\n:::\n',
-		collide: typeInBody(0, 'hidden\n:::\n'),
-		plain: typeInBody(0, 'shown\n')
+		collide: typeInBody(1, 'hidden\n:::\n'),
+		plain: typeInBody(1, 'shown\n')
 	},
 	{
 		name: 'a directive with a title, by typing in its body',
@@ -150,7 +148,7 @@ const ROWS: Row[] = [
 		name: 'a directive with no title, joined into by Backspace',
 		source: ':::spoiler\n::\n:::\n:\n',
 		collide: joinBelow,
-		plain: typeInBody(0, 'shown\n')
+		plain: typeInBody(1, 'shown\n')
 	},
 	{
 		name: 'a directive with a title, joined into by Backspace',
@@ -162,7 +160,7 @@ const ROWS: Row[] = [
 		name: 'a directive with no title, by replace-all, which reparses the bytes it writes',
 		source: ':::spoiler\nhidden\nX\n:::\n',
 		collide: replaceAll('X', ':::'),
-		plain: typeInBody(0, 'shown\n')
+		plain: typeInBody(1, 'shown\n')
 	},
 	{
 		name: 'a plugin kind with its code in metadata, by a code commit',
@@ -174,9 +172,14 @@ const ROWS: Row[] = [
 
 describe('an edit after a lengthened fence gives the bytes a reload would (#640)', () => {
 	beforeEach(() => {
-		installPlugins([admonitionsPlugin()]);
+		useFixturePlugins([admonitions]);
 		registerMermaidKind(testView());
 		registerSketchKind();
+	});
+
+	// The rows read the plugins listed above; a list lost on the way would leave them green.
+	it('reads with the plugins it lists', () => {
+		expect(parseFixture(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
 	});
 
 	for (const row of ROWS) {

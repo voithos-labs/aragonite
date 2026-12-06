@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { registerBuiltInDescriptors } from '#lib/schema/built-in-descriptors.js';
 import { collectReservedChords } from '#lib/schema/reserved-chords.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 
 registerBuiltInDescriptors();
 
@@ -33,7 +33,7 @@ function bareKeysClaimed(section: string): string[] {
 const section = consumedSection();
 const sampled = sampledChords(section);
 const bareKeys = bareKeysClaimed(section);
-const reserved = collectReservedChords({ searchBar: true, activation: everyInstalledPlugin });
+const reserved = collectReservedChords({ searchBar: true, activation: noPlugins });
 
 describe('consumer-guide § Which shortcuts the editor consumes ↔ reservedChords()', () => {
 	it('every chord the pasted sample names is in the live set', () => {

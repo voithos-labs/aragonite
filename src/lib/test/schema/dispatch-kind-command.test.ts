@@ -1,60 +1,17 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { dispatchKindCommand, registerBlockCommand } from '#lib/schema/block-commands.js';
-import { mintCommandId } from '#lib/schema/command-id.js';
+import { dispatchKindCommand } from '#lib/schema/block-commands.js';
+import type { AnyCommandId } from '#lib/schema/command-id.js';
 import { normalizeKeybindingOverrides } from '#lib/schema/keybinding-overrides.js';
 import { takeDevWarns } from '../support/warn-gate';
-import { commandContext, commandContextWith } from '../support/command-context';
-import type { CstNode } from '#lib/core/nodes.js';
+import { commandContext, commandContextWith } from '../harness/command-context';
 
-// No cross-block range in these cases; the dispatch's range decline has its own suite.
-const listItemNode = (): CstNode => ({
-	kind: 'listItem',
-	leadingTrivia: '',
-	raw: '',
-	metadata: { marker: '- ', taskItem: false, taskChecked: false, taskMarker: null }
-});
-
-describe('container-bubble dispatch over the block-command registry', () => {
+describe('container-bubble dispatch', () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 	});
 
-	it('runs the registered handler with the command context and the binding arg', () => {
-		const updateMetadata = vi.fn();
-		const replaceRaw = vi.fn();
-		const handler = vi.fn(() => true);
-		const id = registerBlockCommand('listItem', 'demo.setFoo', handler);
-		const overrides = normalizeKeybindingOverrides([
-			{ chord: 'Mod+Shift+K', command: id, kind: 'listItem', arg: 42 }
-		]);
-		const node = listItemNode();
-		const runCommand = vi.fn(() => false);
-
-		const handled = dispatchKindCommand(
-			'Mod+Shift+K',
-			{
-				kind: 'listItem',
-				runCommand,
-				getCommandContext: () => ({ node, updateMetadata, replaceRaw })
-			},
-			commandContextWith(overrides)
-		);
-
-		expect(handled).toBe(true);
-		expect(handler).toHaveBeenCalledTimes(1);
-		expect(handler).toHaveBeenCalledWith({
-			node,
-			updateMetadata,
-			replaceRaw,
-			arg: 42,
-			afterRemoval: false
-		});
-		expect(runCommand).not.toHaveBeenCalled();
-	});
-
-	it('dead-keys and warns once when a bound plugin id has no registered handler', () => {
-		// Created but never registered on any kind, so getBlockCommand misses.
-		const id = mintCommandId('demo.ghost');
+	it('dead-keys and warns once when a bound plugin id has no command here', () => {
+		const id = 'demo/ghost' as AnyCommandId;
 		const overrides = normalizeKeybindingOverrides([
 			{ chord: 'Mod+Shift+K', command: id, kind: 'listItem' }
 		]);
@@ -77,7 +34,7 @@ describe('container-bubble dispatch over the block-command registry', () => {
 		expect(takeDevWarns().map((w) => w.tag)).toEqual(['commands']);
 	});
 
-	it('falls through to runCommand for a built-in kind command with no command context', () => {
+	it('falls through to runCommand for a built-in kind command', () => {
 		const runCommand = vi.fn(() => true);
 
 		// The built-in listItem keymap binds Tab → list.indent.

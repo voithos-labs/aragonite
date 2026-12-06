@@ -2,18 +2,19 @@
 // A cross-block gesture is one undo entry holding the document and the range as they stood
 // before it.
 // Miss-analysis: each gesture's suite counted commits, and none read what the undo entry recorded.
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import type { UndoEntry } from '#lib/undo/types.js';
 import type { SelectionEndpoint, SelectionPoint } from '#lib/selection/primitives.js';
 import { createBlockEditActions } from '#lib/editor-actions/block-edit.js';
 import { stubBlockComponent } from '../../harness/editor-actions';
-import { makeEnv, makeHandlers, makeBeforeInputEvent, makePasteEvent } from './typed-char-env';
+import { makeEnv, makeHandlers, makeBeforeInputEvent } from './typed-char-env';
 import { makeKeydownEnv, press } from './keydown-env';
 import { settleEditor } from '../../harness/settle';
 import { makeSurface } from '../../harness/editable-surface';
 import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 
 const SOURCE = 'alpha\n\nbeta\n\ngamma\n';
 const ANCHOR: SelectionPoint = { path: [0], offset: 2 };
@@ -50,7 +51,8 @@ describe('a cross-block gesture is one undo entry holding the state before it', 
 			else env.selectionState.enterCrossBlock(anchor, focus);
 			const handlers = makeHandlers(env, [0]);
 
-			if (gesture === 'paste') await handlers.handlePaste(makePasteEvent('X'));
+			if (gesture === 'paste')
+				await pasteHeld(handlers, { text: 'X', plain: false, asksRewrites: 'blocks' });
 			else await handlers.handleBeforeInput(makeBeforeInputEvent('X'));
 
 			expect(serialize(env.doc)).not.toBe(SOURCE);
@@ -62,7 +64,7 @@ describe('a cross-block gesture is one undo entry holding the state before it', 
 	it('a composition over a range: the removal and the composed text are one entry', async () => {
 		const env = makeEnv(SOURCE);
 		env.selectionState.enterCrossBlock(ANCHOR, FOCUS);
-		makeHandlers(env, [0]).handleCompositionStart();
+		makeHandlers(env, [0]).handleCompositionStart(true);
 		await settleEditor();
 
 		// The composed text arrives as the block's own typing write.
@@ -93,7 +95,7 @@ describe('a cross-block gesture is one undo entry holding the state before it', 
 					events: env.events,
 					reading: env.deps.reading,
 					pasteCoordinator: createPasteCoordinator(env.deps, env.controller),
-					activePlugins: everyInstalledPlugin
+					activePlugins: noPlugins
 				}
 			});
 			surface.onCompositionStart();
@@ -111,7 +113,7 @@ describe('a cross-block gesture is one undo entry holding the state before it', 
 			[
 				'typing after the batch ends, before compositionend',
 				async (env: Env) => {
-					makeHandlers(env, [0]).handleCompositionStart();
+					makeHandlers(env, [0]).handleCompositionStart(true);
 					await settleEditor();
 					env.controller.flushDebouncedCheckpoint();
 				},

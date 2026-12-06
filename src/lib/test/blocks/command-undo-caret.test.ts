@@ -12,7 +12,7 @@ import {
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { cellAt, installTableLayoutStubs } from './table/mount-table';
-import { rangeSelectionOf } from '../support/undo-entry';
+import { rangeSelectionOf } from '../harness/undo-entry';
 
 beforeAll(() => {
 	installLayoutStubs();
@@ -97,7 +97,7 @@ describe('a command’s undo entry records where its selection began', () => {
 			const editor = mountEditor({ source: route.source, presentationMode: 'source' });
 			selectRange(route.surface(editor), ...route.selection);
 
-			expect(editor.instance.runCommand(route.command)).toBe(true);
+			expect(editor.instance.run(route.command)).toBe(true);
 			await editor.settle();
 
 			expect(editor.source()).toBe(route.after);

@@ -1,39 +1,34 @@
 /**
- * Tags inside the text, limestone's own integration reproduced here: a bare `#` trigger declares
- * a plugin inline kind whose widget paints the tag and whose source shows for editing. The
- * registration matches limestone's value for value (`revealSource`, `claimsActivationClick`), so
- * what these tests hold is what that app gets.
+ * Tags inside the text, limestone's own integration reproduced here as an `inline()` widget: a bare
+ * `#` claim whose widget paints the tag, shows its source when the caret arrows in, and follows on
+ * the click the host picked. The harness records each follow, so a spec can check the gesture
+ * reached the widget.
  */
-import {
-	definePlugin,
-	declarePluginInlineKind,
-	registerInlineSyntax,
-	registerInlineWidgetKind,
-	type EditorPlugin,
-	type InlineNode
-} from '#lib/plugin.js';
+import { definePlugin, inline } from '#lib/plugin.js';
 import { svelteView } from '#lib/svelte.js';
 import BodyTag from './BodyTag.svelte';
 import { recognizeTag } from '../../../../../examples/showcase/tag-scan';
 
-export const BODY_TAG_KIND = 'harness-tag';
+export const BODY_TAG_KIND = 'harness-tags/tag';
 
-export function tagsPlugin(): EditorPlugin {
-	return definePlugin({
-		name: 'harness-tags',
-		setup() {
-			const tag = declarePluginInlineKind(BODY_TAG_KIND);
-			// No built-in takes `#`, so this registers at the default plugin priority with no
-			// prefix of its own.
-			registerInlineSyntax('#', (raw, pos, end): InlineNode | null => {
-				const span = recognizeTag(raw, pos, end);
-				return span ? { kind: tag, start: span.start, end: span.end, text: span.name } : null;
-			});
-			registerInlineWidgetKind(tag, {
-				isWidget: () => true,
-				view: svelteView(BodyTag),
-				editing: { revealSource: true, claimsActivationClick: true }
-			});
-		}
-	});
-}
+const tag = inline({
+	name: 'tag',
+	label: 'Tag',
+	prefix: '#',
+	match: (text, at, end) => recognizeTag(text, at, end)?.end ?? -1,
+	read: (claim) => ({ name: claim.slice(1) }),
+	sample: '#tag',
+	widget: { delete: 'select-first', arrows: 'into', click: 'follow' },
+	draw: svelteView(BodyTag),
+	follow(data) {
+		const probe = window as Window & { __tagActivations?: string[] };
+		(probe.__tagActivations ??= []).push(data.name);
+	}
+});
+
+export const tagsPlugin = definePlugin({
+	name: 'harness-tags',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({ inlines: [tag] })
+});

@@ -6,14 +6,11 @@ import { warnTagOfLine } from '../warn-tags';
  * Svelte runtime warning that fired during server rendering, which no page-side watcher can see
  * because it happened before the browser existed. With `reuseExistingServer` a server Playwright
  * did not launch has no output to read, so this binds only runs that start their own server (CI
- * always does). Which lines count is `docs/contributing/warnings.md`.
+ * always does). Which lines count is `docs/contributing/testing.md` § A dev warning fails its test.
  */
 
 // Browser-side warnings vite copies into the server output; the page watcher already covers them.
 const CLIENT_RELAY = '[vite] (client)';
-
-// Expected from the shared demo server process: registration order, not a defect.
-const EXEMPT_TAGS = ['invariant:late-opener-registration', 'plugin-install'];
 
 class ServerWarnReporter implements Reporter {
 	private readonly fires: string[] = [];
@@ -43,7 +40,7 @@ class ServerWarnReporter implements Reporter {
 			// eslint-disable-next-line no-control-regex -- vite colors its relay marker
 			const line = raw.replace(/\x1b\[[0-9;]*m/g, '');
 			const tag = warnTagOfLine(line);
-			if (tag === null || EXEMPT_TAGS.includes(tag)) continue;
+			if (tag === null) continue;
 			if (line.includes(CLIENT_RELAY)) continue;
 			this.fires.push(line.trimEnd());
 		}

@@ -15,12 +15,25 @@ import {
 } from '../index';
 import { CONTENT_VISIBILITY, paintsOnlyChrome, renderedText } from '../visibility';
 import { readBack, shownOf } from './read-back';
+import type { Reading } from '../../../schema/reading';
 import type { StoredAs } from '../../../schema/stored-as';
 import type { AnyInlineKind, InlineNode } from '../../nodes';
 import type { NodeView } from '../../node-views';
-import { isBlankText, readsAsBlankLine } from '../../lines';
-import { closeBefore, closesAndReopens, reopenAfter, type CutConstruct } from './close-reopen';
-import { getInlineConstructPolicy } from '../../../schema/inline-construct-policy';
+import { isBlankText, readsAsBlankLine, trimTrailingLineEnding } from '../../lines';
+import {
+	chordSpelling,
+	closeBefore,
+	closesAndReopens,
+	reopenAfter,
+	type CutConstruct
+} from './close-reopen';
+import {
+	getInlineConstructPolicy,
+	markerSideEdge,
+	type SplitBehavior
+} from '../../../schema/inline-construct-policy';
+import type { GrammarView } from '../../../schema/block-openers';
+import { isInlineWidget } from '../inline-widgets';
 
 // ── The rewrite ──────────────────────────────────────────────────────────────
 
@@ -29,6 +42,9 @@ import { getInlineConstructPolicy } from '../../../schema/inline-construct-polic
 export interface SplitStores {
 	first: StoredAs;
 	second: StoredAs;
+	/** Text the second half lands behind on its line (a paste's last line): the half reads there
+	 *  as it reads alone, in its chord's marker where its own can't open after that text. */
+	behind?: string;
 }
 
 /** The two halves with the cut's constructs closed and reopened, or null to keep the literal cut. */
@@ -52,7 +68,8 @@ export function rebalanceLiveSplit(
 	// Markers standing over nothing are all on screen (live-mode.md § 4.1), so closing and
 	// reopening them would move delimiters the user is looking at: the literal cut stands.
 	if (paintsOnlyChrome(inlines, read.raw, { grammar: reading.grammar })) return null;
-	const moved = wholeConstructEdge(inlines, offset);
+	const whole = wholeConstructEdge(inlines, offset, read.raw, reading.grammar);
+	const moved = sideOuterEdge(inlines, whole ?? offset) ?? whole;
 	const at = moved ?? offset;
 	const bytes = moved === null ? read : { ...read, cut: moved };
 	const chain = splittableChainAt(inlines, at);
@@ -63,7 +80,8 @@ export function rebalanceLiveSplit(
 	const candidates = [
 		assemble(bytes, seam),
 		assembleSpaceOutside(bytes, seam),
-		assembleDroppingTerminalTrivia(bytes, seam)
+		assembleDroppingTerminalTrivia(bytes, seam),
+		stores.behind ? assembleInChordMarkers(bytes, seam, chain) : null
 	];
 	for (const candidate of candidates) {
 		// The dropped bytes are the check's business, not the caller's: what the caller gets back
@@ -73,6 +91,15 @@ export function rebalanceLiveSplit(
 		}
 	}
 	return null;
+}
+
+/** Where a cut at `offset` of `node` lands: the nearer edge of a construct that splits whole and
+ *  holds it, `offset` itself anywhere else. */
+export function cutOutsideWhole(node: NodeView, offset: number, reading: Reading): number {
+	if (!isProseKind(node.kind)) return offset;
+	const { start, end } = getContentRange(node);
+	const inlines = readInline(node.raw, start, end, reading.resolver, reading.grammar);
+	return wholeConstructEdge(inlines, offset, node.raw, reading.grammar) ?? offset;
 }
 
 // ── What the caller already decided ──────────────────────────────────────────
@@ -121,17 +148,80 @@ function readSplitBytes(
 
 // ── The chain ────────────────────────────────────────────────────────────────
 
-/** Where a cut inside a construct split whole (a URL, an escape) moves to: the edge the caret was
- *  nearer, so the construct goes whole to one half (`docs/design/live-mode.md` § 4.4). */
-function wholeConstructEdge(inlines: readonly InlineNode[], offset: number): number | null {
+/** What a cut inside `node` does: an `inline()` construct's `split`, else its kind's row, else
+ *  `whole` for a widget, no part of which stands alone. Undefined for a node with no say. */
+export function splitBehaviorOf(
+	node: InlineNode,
+	raw: string,
+	grammar: GrammarView
+): SplitBehavior | undefined {
+	const declared =
+		node.syntaxClaim?.split ??
+		getInlineConstructPolicy(node.kind)?.splitBehavior ??
+		grammar.inlines?.().get(node.kind)?.split;
+	if (declared) return declared;
+	return isInlineWidget(node, raw, grammar) ? 'whole' : undefined;
+}
+
+/** Where a cut inside a construct split whole (a URL, an escape, a widget) moves to: the edge the
+ *  caret was nearer, so the construct goes whole to one half (`docs/design/live-mode.md` § 4.4). */
+function wholeConstructEdge(
+	inlines: readonly InlineNode[],
+	offset: number,
+	raw: string,
+	grammar: GrammarView
+): number | null {
 	let found: number | null = null;
+	let claimed: InlineNode | null = null;
 	for (const node of inlineDescendants(inlines)) {
-		const takesWhole = getInlineConstructPolicy(node.kind)?.splitBehavior === 'whole';
+		const within = claimed !== null && node !== claimed && node.syntaxClaim === claimed.syntaxClaim;
+		if (node.syntaxClaim && !within) claimed = node;
+		const takesWhole = splitBehaviorOf(node, raw, grammar) === 'whole';
 		if (takesWhole && offset > node.start && offset < node.end) {
-			found = offset - node.start <= node.end - offset ? node.start : node.end;
+			// An own-syntax link's text carries its claim's `split`: the text says which side the
+			// caret is nearer, and the cut leaves the claim there, never at the text's own edge.
+			const whole = within && claimed!.syntaxClaim?.split === 'whole' ? claimed! : node;
+			found = offset - node.start <= node.end - offset ? whole.start : whole.end;
 		}
 	}
 	return found;
+}
+
+/** Where a cut that would part a marker side from its text moves to: past every such side, so each
+ *  stays on the half holding its text, as a fresh start lands outside it (`live-mode.md` § 4.2). */
+function sideOuterEdge(inlines: readonly InlineNode[], offset: number): number | null {
+	const sides: { node: InlineNode; textAfter: boolean }[] = [];
+	for (const node of inlineDescendants(inlines)) {
+		const edge = markerSideEdge(node);
+		if (edge) sides.push({ node, textAfter: edge.start === node.end });
+	}
+	if (sides.length === 0) return null;
+	const nodes = [...inlineDescendants(inlines)];
+	let at = offset;
+	for (let hops = 0; hops < sides.length; hops++) {
+		const { before, after } = halfEdges(nodes, at);
+		const parted = sides.find(({ node, textAfter }) =>
+			textAfter ? node.end === before : node.start === after
+		);
+		if (!parted) break;
+		at = parted.textAfter ? parted.node.start : parted.node.end;
+	}
+	return at === offset ? null : at;
+}
+
+/** Where each half of a cut at `at` really ends and starts: a construct with none of its content
+ *  on one side of the cut goes whole to the other half, its hidden run with it. */
+function halfEdges(nodes: readonly InlineNode[], at: number): { before: number; after: number } {
+	let [before, after] = [at, at];
+	for (let grew = true; grew;) {
+		grew = false;
+		for (const node of nodes) {
+			const content = constructContentRange(node);
+			if (content?.start === before && node.start < before) [before, grew] = [node.start, true];
+			if (content?.end === after && node.end > after) [after, grew] = [node.end, true];
+		}
+	}
+	return { before, after };
 }
 
 /** Every construct holding `offset`, outermost first, or null when one cannot be cut open, since
@@ -183,11 +273,14 @@ interface RebalancedHalves {
 function seamParts(bytes: SplitBytes, chain: readonly CutConstruct[], offset: number): SeamParts {
 	const left = closeBefore(bytes.raw, chain, offset);
 	const right = reopenAfter(bytes.raw, chain, bytes.cut);
+	const tail = bytes.raw.slice(right.start, bytes.contentEnd);
+	// A line ending right past the closers ends the first half, as a cut on a line ending does.
+	const ended = right.openers === '' ? (/^\r?\n/.exec(tail)?.[0] ?? '') : '';
 	return {
 		head: bytes.raw.slice(0, left.end),
 		closers: left.closers,
 		openers: right.openers,
-		tail: bytes.raw.slice(right.start, bytes.contentEnd),
+		tail: tail.slice(ended.length),
 		closed: left.closed.map((link) => link.kind),
 		reopened: right.reopened.map((link) => link.kind)
 	};
@@ -201,18 +294,22 @@ const assemble = (bytes: SplitBytes, seam: SeamParts): RebalancedHalves => ({
 /** The same cut with a boundary space handed to the plain text beside it: a run cannot open or close
  *  against whitespace, and a space's formatting is invisible anyway. */
 function assembleSpaceOutside(bytes: SplitBytes, seam: SeamParts): RebalancedHalves | null {
-	const trailing = seam.closers !== '' && seam.head.endsWith(' ');
 	const leading = seam.openers !== '' && seam.tail.startsWith(' ');
-	if (!trailing && !leading) return null;
+	if (!closesPastSpace(seam) && !leading) return null;
 	return {
-		firstRaw:
-			(trailing ? seam.head.slice(0, -1) + seam.closers + ' ' : seam.head + seam.closers) +
-			bytes.firstResidue,
+		firstRaw: firstSpaceOutside(bytes, seam),
 		secondRaw:
 			(leading ? ' ' + seam.openers + seam.tail.slice(1) : seam.openers + seam.tail) +
 			bytes.secondResidue
 	};
 }
+
+const closesPastSpace = (seam: SeamParts) => seam.closers !== '' && seam.head.endsWith(' ');
+
+/** The first half closed, a space before the cut left outside its closers. */
+const firstSpaceOutside = (bytes: SplitBytes, seam: SeamParts) =>
+	(closesPastSpace(seam) ? seam.head.slice(0, -1) + seam.closers + ' ' : seam.head + seam.closers) +
+	bytes.firstResidue;
 
 /** The cut with a whitespace-only tail dropped: trailing whitespace draws nothing, and live mode
  *  may drop what it never showed (`docs/design/live-mode.md` § 4.5). */
@@ -225,6 +322,29 @@ function assembleDroppingTerminalTrivia(
 		firstRaw: seam.head + seam.closers + bytes.firstResidue,
 		secondRaw: bytes.secondResidue,
 		droppedTail: seam.tail
+	};
+}
+
+/** The cut with the reopened runs in their chords' markers, which open after a word character
+ *  where `__` can't: the first half closes in its own bytes, past a space before the cut. */
+function assembleInChordMarkers(
+	bytes: SplitBytes,
+	seam: SeamParts,
+	chain: readonly CutConstruct[]
+): RebalancedHalves | null {
+	const right = reopenAfter(bytes.raw, chain, bytes.cut);
+	let [openers, tail, at] = ['', '', right.start];
+	// Innermost first, the order the closers stand in.
+	for (const link of right.reopened) {
+		const { opener, closer } = chordSpelling(bytes.raw, link);
+		openers = opener + openers;
+		tail += bytes.raw.slice(at, link.contentEnd) + closer;
+		at = link.end;
+	}
+	if (openers === seam.openers) return null;
+	return {
+		firstRaw: firstSpaceOutside(bytes, seam),
+		secondRaw: openers + tail + bytes.raw.slice(at, bytes.contentEnd) + bytes.secondResidue
 	};
 }
 
@@ -252,6 +372,7 @@ export function parsesBack(
 	if (readsAsBlankLine(candidate.firstRaw) || readsAsBlankLine(candidate.secondRaw)) return false;
 	if (!seam.closed.every((kind) => first.kinds.has(kind))) return false;
 	if (!seam.reopened.every((kind) => second.kinds.has(kind))) return false;
+	if (stores.behind && !readsAloneBehind(stores.behind, candidate.secondRaw, reading)) return false;
 	// The render check below counts characters while CSS collapses a trailing run to nothing, so
 	// the "the screen never showed it" rule is tested here rather than taken on trust.
 	if (candidate.droppedTail !== undefined && !isBlankText(candidate.droppedTail)) return false;
@@ -267,6 +388,19 @@ export function parsesBack(
 	const rest = whole.slice(first.visible.length);
 	const tail = second.visible + (candidate.droppedTail ?? '');
 	return rest === tail || rest === '\n' + tail || rest === '\r\n' + tail;
+}
+
+/** Whether `half` shows behind `text` on one line what each shows alone. */
+function readsAloneBehind(text: string, half: string, reading: Reading): boolean {
+	const shown = (raw: string) =>
+		renderedText(
+			readInline(raw, 0, raw.length, reading.resolver, reading.grammar),
+			raw,
+			CONTENT_VISIBILITY,
+			{ grammar: reading.grammar }
+		);
+	const line = trimTrailingLineEnding(half);
+	return shown(text + line) === shown(text) + shown(line);
 }
 
 /** A half read where `store` keeps it: exactly one prose block, or null. */

@@ -4,8 +4,8 @@
  */
 
 import type { CstNode, Document } from '../core/nodes';
-import type { GrammarView } from '../schema/block-openers';
-import type { DocPath } from '../selection/path-math';
+import type { BlockOpener, GrammarView } from '../schema/block-openers';
+import type { DocPath } from '../core/coordinate-spaces';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
 import { checkCommitPathAddressable } from './commit-paths';
 import {
@@ -24,9 +24,16 @@ import { checkContentRange } from './descriptor';
 import { checkChildIdParity } from './child-id-parity';
 import { checkChildSpansLockstep, checkIdsChildrenLockstep } from './structural-descriptor';
 import { checkSnapshotIntegrity, type SnapshotEntry } from './snapshot-integrity';
-import { checkLastLineKept } from './open-tail';
+import { checkChangeInReach, checkDraftBytesKept } from './change-record';
+import { checkLastLineKept, type LastLine } from './open-tail';
 import { checkKeepsABlock } from './keeps-a-block';
-import { checkReadsBack, READ_BACK_LIMIT } from './reads-back';
+import {
+	checkReadsBack,
+	checkRestoredUnderGrammar,
+	checkRunReadsBack,
+	READ_BACK_LIMIT,
+	spliceRuns
+} from './reads-back';
 import { checkListMarkerWidths } from './list-marker-widths';
 import { perfEnabled } from '../perf/instruments';
 import { checkTopLevelUntouched } from './top-level-untouched';
@@ -34,17 +41,21 @@ import { checkLineEndingPairsKept, type LineEndingCounts } from './line-ending-p
 import { lineEndingCounts } from '../core/line-ending-pairs';
 import { concatChildren } from '../core/serializer';
 import { checkWrittenUnshared } from './written-unshared';
+import { checkDefinitionsKept } from './definitions-kept';
+import { checkPasteLanded } from './paste-landed';
 import type { SharingState } from '../tree-operations/sharing';
 
-/** Checks only the nodes a commit touched. Call it after the commit's `rebuildRaw`, so a strip
- *  container's raw is that rebuild's output. */
+/** Checks only the nodes a commit touched. Call it after the commit writes its containers, so a
+ *  strip container's raw is that write's output. */
 export function assertCommittedNodes(nodes: CstNode[], grammar: GrammarView): void {
 	// Off under the perf instruments, as G1.55 is: the stale-raw check re-reads each container.
 	if (perfEnabled()) return;
 	for (const node of nodes) {
 		assertInvariant('stale-raw', () => checkStaleRaw(node, grammar));
 		assertInvariant('opaque-stale-raw', () => checkOpaqueStaleRaw(node, grammar));
-		assertInvariant('opaque-rebuild-determinism', () => checkOpaqueRebuildDeterminism(node));
+		assertInvariant('opaque-rebuild-determinism', () =>
+			checkOpaqueRebuildDeterminism(node, grammar)
+		);
 		assertInvariant('reserved-chrome-slot', () => checkReservedChromeSlot(node));
 		assertInvariant('category-fields', () => checkCategoryFields(node));
 		assertInvariant('content-range', () => checkContentRange(node));
@@ -110,9 +121,16 @@ export function documentLineEndings(doc: Document): LineEndingCounts | null {
 	return lineEndingCounts(doc.prefix + concatChildren(doc.children) + doc.suffix);
 }
 
-/** G1.41, after every structural commit publishes: `wasOpen` is `endsOpen` read before it mutated. */
-export function assertLastLineKept(doc: Document, wasOpen: boolean): void {
-	assertInvariant('last-line-kept', () => checkLastLineKept(doc, wasOpen));
+/** G1.41, after every commit publishes: `before` is `lastLineOf` read before it mutated. */
+export function assertLastLineKept(doc: Document, before: LastLine): void {
+	assertInvariant('last-line-kept', () => checkLastLineKept(doc, before));
+}
+
+/** G1.218, after a paste commits: `expected` writes the core's answer as the byte splice does,
+ *  `after` reads the document. Off under the perf instruments, since both read the whole document. */
+export function assertPasteLanded(expected: () => string, after: () => string): void {
+	if (!devChecksOn || perfEnabled()) return;
+	assertInvariant('paste-lands-core-answer', () => checkPasteLanded(expected(), after()));
 }
 
 /** G1.55, after a keystroke's or a commit's rebuild: each top-level block in `tops`, the ones now
@@ -120,6 +138,56 @@ export function assertLastLineKept(doc: Document, wasOpen: boolean): void {
 export function assertReadsBack(tops: readonly CstNode[], grammar: GrammarView): void {
 	if (!devChecksOn || perfEnabled()) return;
 	for (const top of tops) assertInvariant('reads-back', () => checkReadsBack(top, grammar));
+}
+
+/** G1.190 after a write the open drafts heard: its record holds every part it changed. */
+export function assertChangeInReach(
+	whole: Parameters<typeof checkChangeInReach>[0],
+	recorded: Parameters<typeof checkChangeInReach>[1]
+): void {
+	assertInvariant('change-record', () => checkChangeInReach(whole, recorded));
+}
+
+/** G1.190 at a draft's commit: a range the record kept still holds the bytes it opened on. */
+export function assertDraftBytesKept(
+	opened: string,
+	now: string,
+	ranges: Parameters<typeof checkDraftBytesKept>[2]
+): void {
+	assertInvariant('change-record', () => checkDraftBytesKept(opened, now, ranges));
+}
+
+/** G1.189 after an undo or redo: each block it put back that read as itself under its entry's
+ *  grammar still does under the editor's. */
+export function assertRestoredUnderGrammar(
+	tops: readonly CstNode[],
+	grammar: GrammarView,
+	entry: { readonly openers: readonly unknown[]; readonly setextHeading: boolean }
+): void {
+	if (!devChecksOn || perfEnabled()) return;
+	// The entry's grammar stamp: the opener list its grammar returned, untyped on the undo side.
+	const openers = entry.openers as readonly BlockOpener[];
+	const was: GrammarView = {
+		orderedOpeners: () => openers,
+		interruptsParagraph: (line) =>
+			openers.some((o) => o.interruptsParagraph && o.interruptsParagraph(line)),
+		setextHeading: entry.setextHeading,
+		activation: grammar.activation,
+		markedLines: () => grammar.markedLines(),
+		colonTypes: () => grammar.colonTypes()
+	};
+	assertInvariant('restore-grammar', () => checkRestoredUnderGrammar(tops, grammar, was));
+}
+
+/** G1.55 after a byte splice: each window of `top`, read with what could change it, reads as itself. */
+export function assertSpliceReadsBack(
+	top: readonly CstNode[],
+	windows: readonly { at: number; count: number }[],
+	grammar: GrammarView
+): void {
+	if (!devChecksOn || perfEnabled()) return;
+	for (const run of spliceRuns(top, windows, grammar))
+		assertInvariant('reads-back', () => checkRunReadsBack(run, grammar));
 }
 
 /** G1.118, at the same moments as G1.55 and under the same size limit: each list in `tops` keeps
@@ -145,6 +213,13 @@ export function assertTopLevelUntouched(
 	before: readonly CstNode[]
 ): void {
 	assertInvariant('top-level-untouched', () => checkTopLevelUntouched(live, tree, before));
+}
+
+/** G1.206, after a write the editor kept its link definitions for; off under the perf instruments,
+ *  since it walks the document. */
+export function assertDefinitionsKept(children: readonly CstNode[], signature: string): void {
+	if (perfEnabled()) return;
+	assertInvariant('definitions-kept', () => checkDefinitionsKept(children, signature));
 }
 
 /** G1.36, the reading half, run wherever ids are written to state: an id array that is too short

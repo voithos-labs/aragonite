@@ -5,8 +5,9 @@
 	 * block, so it adds nothing to any block's text content. Text and Enter create a paragraph at
 	 * the boundary; every other input is refused at `beforeinput`.
 	 */
+	import { neverACommand } from '../browser/composition';
 	import { getContext } from 'svelte';
-	import type { BlockEditActions, FocusActions } from '../action-contracts';
+	import type { BlockEditActions, FocusActions, MoveFocusOptions } from '../action-contracts';
 	import { GAP_CARET_LABEL } from '../a11y-strings';
 	import {
 		EDITOR_DOC_KEY,
@@ -54,8 +55,8 @@
 	// The move that leaves must not be re-captured by the boundary it is leaving.
 	const EXIT = { skipGapStop: true } as const;
 
-	function leaveForward(): void {
-		void focusActions?.moveFocus(index, 'start', EXIT);
+	function leaveForward(more?: MoveFocusOptions): void {
+		void focusActions?.moveFocus(index, 'start', { ...EXIT, ...more });
 	}
 
 	function leaveBackward(): void {
@@ -63,8 +64,8 @@
 	}
 
 	/** `insertParagraph`'s own landing focuses the new block, and that focus ends the gap. */
-	function mint(text: string): void {
-		void blockEdit?.insertParagraph(index, text);
+	function mint(text: string, at = index): Promise<boolean> | undefined {
+		return blockEdit?.insertParagraph(at, text);
 	}
 
 	/** Undo, redo and plugin-global chords run here, since no block has focus and the root answers
@@ -77,20 +78,31 @@
 	}
 
 	function onKeyDown(event: KeyboardEvent): void {
+		if (neverACommand(event)) return;
+		// The composed text's paragraph sits at this gap, so Enter opens the one after it.
+		const after = composedAt + 1;
+		if (hostInput.takesKey(event, () => mint('', after))) return;
 		if (handleGlobalChord(event)) return;
+		// The gap sits in its container's list, so the chords that container binds apply here too.
+		const gap = selection?.gapCaret;
+		if (gap && services?.containerChords.take(event, gap.parentPath)) return;
 		// Any other modified chord belongs to whatever the root or the host does with it.
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		// A key added here goes in `gap-caret-keys.ts` too, which `claimsChord` reads.
 		switch (event.key) {
 			case 'Enter':
 				event.preventDefault();
-				return mint('');
+				return void mint('');
 			// Shift+Arrow is deliberately the plain arrow here: a single block selected whole
 			// is not a representable cross-block state (docs/design/selection.md § The gap caret).
 			case 'ArrowDown':
 			case 'ArrowRight':
-			case 'Delete':
 				event.preventDefault();
 				return leaveForward();
+			case 'Delete':
+				event.preventDefault();
+				// Delete writes nothing, so past the document's last block the caret stays.
+				return leaveForward({ append: false });
 			case 'ArrowUp':
 			case 'ArrowLeft':
 			case 'Backspace':
@@ -102,7 +114,16 @@
 		}
 	}
 
-	const hostInput = createCaretHostInput(() => proxyEl, mint);
+	// Where the composed text's paragraph went, read before the commit moves this gap past it.
+	let composedAt = 0;
+	const hostInput = createCaretHostInput(
+		() => proxyEl,
+		(text) => {
+			composedAt = index;
+			return mint(text);
+		},
+		services!.composition
+	);
 
 	function onFocusOut(event: FocusEvent): void {
 		const next = event.relatedTarget;

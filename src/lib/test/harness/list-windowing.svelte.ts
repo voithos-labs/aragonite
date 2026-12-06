@@ -25,6 +25,7 @@ export function fixedOracle(px: number): HeightOracle {
 	return {
 		estimate: () => px,
 		measured: () => undefined,
+		forgetMeasured: () => {},
 		recordMeasured: () => {}
 	};
 }
@@ -35,6 +36,7 @@ export function heightsOracle(heights: Record<string, number>, estimate = 10): H
 	return {
 		estimate: () => estimate,
 		measured: (id: string) => heights[id],
+		forgetMeasured: () => {},
 		recordMeasured: () => {}
 	};
 }

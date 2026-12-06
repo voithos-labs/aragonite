@@ -1,12 +1,11 @@
 import { beforeEach, describe, it, expect } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import { parseFixture as parse, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { DIRECTIVE_CONTAINER } from '#lib/core/directive/kinds.js';
 import { expectBoundedGrowth, measureScanGrowth } from '../../harness/scan-growth';
-import { testDirectiveViews } from '#lib/test/support/test-view.js';
 
-beforeEach(() => activateDirectiveGrammar(testDirectiveViews()));
+beforeEach(() => useFixturePlugins([directives]));
 
 const parseOnly = (source: string) => void parse(source);
 

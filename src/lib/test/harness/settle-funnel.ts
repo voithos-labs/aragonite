@@ -1,6 +1,6 @@
 /**
  * The steps every structural commit runs, for suites driving the primitives directly: the edit
- * against a body, then the commit's one fix-up (`settleEdit`), and at the document the step that
+ * against a body, then the commit's one fix-up (`fixUpEdit`), and at the document the step that
  * keeps an open last line open. The primitives leave their fix-up to the commit, so the edit alone
  * proves little.
  */
@@ -20,23 +20,24 @@ import {
 	type ScopeWriter
 } from '#lib/editor-actions/commit/scope-writes.js';
 import {
-	settleEdit,
+	endsOpen,
+	keepOpenTail,
+	fixUpEdit,
 	type BodyEdit,
 	type EditKind,
-	type SettledEdit
-} from '#lib/tree-operations/settle.js';
+	type FixedUpEdit,
+	type TrackedPosition
+} from '#lib/tree-operations/fix-up/apply.js';
 import {
 	mergeIntoPrevDeepLeaf,
 	type JoinLanding,
 	type MergeIntoPrevResult
 } from '#lib/tree-operations/node-ops.js';
 import { reorderChildrenWithTrivia } from '#lib/tree-operations/reorder.js';
-import { endsOpen, keepOpenTail } from '#lib/tree-operations/open-tail.js';
-import type { TrackedPosition } from '#lib/tree-operations/neighbour-merge.js';
 import type { StructuralChange } from '#lib/tree-operations/structural-change.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 import type { Reading } from '#lib/schema/reading.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 import { createSharingState, type SharingState } from '#lib/tree-operations/sharing.js';
 
 /** What a test's edit reports: its change, plus what it did beyond the splice. */
@@ -50,12 +51,12 @@ function commitSteps(
 	grammar: GrammarView,
 	sharing: SharingState,
 	tracked?: TrackedPosition
-): SettledEdit {
+): FixedUpEdit {
 	const doc = 'owner' in parent ? null : parent;
 	const body = asBody(parent);
 	const wasOpen = doc ? endsOpen(doc) : false;
 	const before: CstNode[] = [...body.children];
-	const settled = settleEdit(body, { ...edit(body), before }, grammar, sharing, tracked);
+	const settled = fixUpEdit(body, { ...edit(body), before }, grammar, sharing, tracked);
 	if (doc) keepOpenTail(doc, wasOpen, sharing, grammar);
 	return settled;
 }
@@ -64,7 +65,7 @@ function commitSteps(
 export function settledIn(
 	parent: BodyParentArg,
 	edit: (body: BodyParent) => ReportedEdit,
-	grammar: GrammarView = defaultGrammarView,
+	grammar: GrammarView = fixtureGrammar,
 	sharing: SharingState = createSharingState(),
 	tracked?: TrackedPosition
 ): StructuralChange {
@@ -80,7 +81,7 @@ export function settledIn(
 export function settled(
 	doc: Document,
 	mutate: (parent: BodyParent) => ReportedEdit,
-	grammar: GrammarView = defaultGrammarView
+	grammar: GrammarView = fixtureGrammar
 ): StructuralChange {
 	return settledIn(doc, mutate, grammar);
 }
@@ -89,11 +90,11 @@ export function settled(
 export function deleteSettled(
 	parent: BodyParentArg,
 	index: number,
-	grammar: GrammarView = defaultGrammarView,
+	grammar: GrammarView = fixtureGrammar,
 	sharing: SharingState = createSharingState()
 ): StructuralChange {
 	const removal = (body: BodyParent) => ({
-		change: deleteNode(body, index, sharing),
+		change: deleteNode(body, index, sharing, fixtureGrammar),
 		removed: true as const
 	});
 	return settledIn(parent, removal, grammar, sharing);
@@ -134,7 +135,7 @@ export function reorderSettled(
 	const settled = commitSteps(
 		body,
 		() => {
-			const reordered = reorderChildrenWithTrivia(body, from, to, sharing);
+			const reordered = reorderChildrenWithTrivia(body, from, to, sharing, grammar);
 			landing = reordered.landing;
 			return {
 				change: reordered.change,
@@ -152,7 +153,7 @@ export function reorderSettled(
 export function writtenBelow<T>(
 	doc: Document,
 	write: (scope: ScopeWriter & { sharing: SharingState }) => T,
-	grammar: GrammarView = defaultGrammarView,
+	grammar: GrammarView = fixtureGrammar,
 	sharing: SharingState = createSharingState()
 ): T {
 	const writer = createScopeWriter(documentBody(doc), sharing, grammar, documentLineEnding(doc));

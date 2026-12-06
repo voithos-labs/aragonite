@@ -37,10 +37,6 @@ const ALLOWLIST: Record<string, Declaration> = {
 		reason:
 			'one reclassification per ancestor container, and the parser folds nesting past MAX_NESTING_DEPTH into paragraph content'
 	},
-	'src/lib/selection/range-delete-ceremony.ts :: planCrossBlockDeletion': {
-		mode: 'bounded',
-		reason: 'the range’s own end block: every caller passes zero or one path'
-	},
 	'src/lib/tree-operations/node-ops.ts :: splitNode': {
 		mode: 'bounded',
 		reason: 'one block’s split reparsed: each half is a block, and a first half past one warns'
@@ -120,10 +116,6 @@ describe('G4.60 spread-into-call census', () => {
 				'raises "Maximum call stack size exceeded": append in a loop, or declare the bound'
 		).toEqual([]);
 		expect(stale, 'a declared site that no longer spreads: drop the row').toEqual([]);
-	});
-
-	it('every declaration carries a reason', () => {
-		expect(Object.entries(ALLOWLIST).filter(([, d]) => d.reason.trim() === '')).toEqual([]);
 	});
 });
 

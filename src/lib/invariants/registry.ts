@@ -81,32 +81,21 @@ export function checkKeymapCoherence(
 	return null;
 }
 
-/** G1.17: an opener registered after the grammar was read. Parsed documents never reparse, so the
- *  new kind misses every document already open. */
-export function checkLateOpenerRegistration(
-	kind: AnyBlockKind,
-	grammarConsumed: boolean
-): InvariantViolation | null {
-	if (!grammarConsumed) return null;
-	return {
-		code: 'late-opener-registration',
-		message: `opener for "${kind}" registered after documents were parsed: already-parsed documents will not re-parse; register plugins before first mount`,
-		detail: { kind }
-	};
-}
-
 export interface ReservedChromeCoherenceEntry {
 	kind: AnyBlockKind;
+	/** The row kind the container's `reservedChrome` declares. */
 	reservedChromeKind?: AnyBlockKind;
+	/** The row kind its child 0 holds: the declared one, or a `:::` container's opener line. */
+	rowKind?: AnyBlockKind;
 }
 
 /** G1.18: the title-row kind a container's `reservedChrome` names is registered, which brings its
- *  view with it. G1.14 checks the child itself on every commit. */
+ *  view with it, and is the row its child 0 holds. G1.14 checks the child itself on every commit. */
 export function checkReservedChromeCoherence(
 	entries: readonly ReservedChromeCoherenceEntry[],
 	hasDescriptor: (kind: AnyBlockKind) => boolean
 ): InvariantViolation | null {
-	for (const { kind, reservedChromeKind } of entries) {
+	for (const { kind, reservedChromeKind, rowKind } of entries) {
 		if (reservedChromeKind === undefined) continue;
 		if (!hasDescriptor(reservedChromeKind)) {
 			return {
@@ -115,73 +104,11 @@ export function checkReservedChromeCoherence(
 				detail: { kind, chromeKind: reservedChromeKind, missing: 'descriptor' }
 			};
 		}
-	}
-	return null;
-}
-
-type ClosureCellMode = 'implemented' | 'inherit-default' | 'not-supported';
-
-export interface ClosureCoherenceEntry {
-	kind: AnyBlockKind;
-	notMergeable: boolean;
-	hasContainerContract: boolean;
-	roundTripMode: ClosureCellMode;
-	mergeBackspaceMode: ClosureCellMode;
-	/** The descriptor declares `blockFocus: 'whole-block'`. */
-	declaresWholeBlockFocus: boolean;
-	/** `via` prose of an `implemented` cell; undefined for the other two modes. */
-	focusVia: string | undefined;
-	mergeBackspaceVia: string | undefined;
-	declaresReservedChrome: boolean;
-	clipboardMode: ClosureCellMode;
-}
-
-/** Fixed phrases, not a pattern: plugin authors copy them from the shipped descriptors, and
- *  "moves focus" (an ordinary leaf's edge) must stay outside the set. */
-const FOCUS_THEN_DELETE_CLAIMS = ['focus-then-delete', 'a second press deletes'] as const;
-
-const claimsFocusThenDelete = (via: string | undefined): boolean =>
-	via !== undefined && FOCUS_THEN_DELETE_CLAIMS.some((phrase) => via.includes(phrase));
-
-/** G1.24: cross-checks between a kind's closure cells and the rest of its descriptor that the
- *  compiler cannot reach. The fixture-parse check is in the unit suite, which avoids a cycle. */
-export function checkClosureCoherence(
-	entries: readonly ClosureCoherenceEntry[]
-): InvariantViolation | null {
-	for (const entry of entries) {
-		if (entry.hasContainerContract && entry.roundTripMode === 'inherit-default') {
+		if (rowKind !== undefined && rowKind !== reservedChromeKind) {
 			return {
-				code: 'closure-coherence',
-				message: `kind "${entry.kind}" declares a container contract but its closure roundTrip is inherit-default: the container's rebuildRaw is the round-trip mechanism; declare roundTrip: implemented`,
-				detail: { kind: entry.kind, column: 'roundTrip' }
-			};
-		}
-		if (entry.notMergeable && entry.mergeBackspaceMode === 'inherit-default') {
-			return {
-				code: 'closure-coherence',
-				message: `kind "${entry.kind}" is not-mergeable but its closure mergeBackspace is inherit-default: a not-mergeable kind has no default merge to inherit; name the non-merge mechanism (implemented) or mark it not-supported`,
-				detail: { kind: entry.kind, column: 'mergeBackspace' }
-			};
-		}
-		if (!entry.declaresWholeBlockFocus) {
-			const column = claimsFocusThenDelete(entry.focusVia)
-				? 'focus'
-				: claimsFocusThenDelete(entry.mergeBackspaceVia)
-					? 'mergeBackspace'
-					: undefined;
-			if (column !== undefined) {
-				return {
-					code: 'closure-coherence',
-					message: `kind "${entry.kind}" claims the focus-then-delete model in its closure ${column} cell but declares no blockFocus: 'whole-block'; without it the caret-adjacent merge fallback deletes on the first press; declare the field or rewrite the cell to say what the kind actually does`,
-					detail: { kind: entry.kind, column }
-				};
-			}
-		}
-		if (entry.declaresReservedChrome && entry.clipboardMode === 'inherit-default') {
-			return {
-				code: 'closure-coherence',
-				message: `kind "${entry.kind}" declares reservedChrome but its closure clipboard is inherit-default: the chrome bytes live in the container's own opener line, so a slice crossing that boundary has no default semantics; name what a copy produces (implemented) or mark it not-supported`,
-				detail: { kind: entry.kind, column: 'clipboard' }
+				code: 'reserved-chrome-coherence',
+				message: `reservedChrome kind "${reservedChromeKind}" (declared by "${kind}") is never built: a \`:::\` container's title row is its opener line, so declare kind "${rowKind}" there`,
+				detail: { kind, chromeKind: reservedChromeKind, built: rowKind }
 			};
 		}
 	}

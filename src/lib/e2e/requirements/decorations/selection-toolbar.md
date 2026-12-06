@@ -22,6 +22,19 @@ right of the selection.
 - a cross-block selection that ends in a table cell hangs the toolbar below and right of
   that cell, so no selected cell sits under it
 
+## A plugin's selection action
+
+With `?actions=on` the harness lists a plugin value whose selection action, `Shout`, counts how
+often its rows are asked for; its one row, `Upper`, writes the captured text upper-cased.
+
+- Selecting text shows a `Shout` row in the bar. Moving the selection twice redraws the bar and
+  asks for no rows; clicking `Shout` asks once and lists `Upper` beside it, and picking `Upper`
+  writes the selection upper-cased as one undo step.
+- The `Shout` row's flyout behaves like Set heading's: a hover opens it inside the bar, hovering
+  Set heading swaps one flyout for the other, and Escape closes it with the bar left up.
+  Miss-analysis: the first row asserted only that `Upper` showed somewhere, so a click that hid
+  the bar and opened the block menu in its place passed.
+
 ## Happy paths (state paint)
 
 - a selection inside a bold run paints the bold button pressed (`aria-pressed`, set
@@ -41,16 +54,17 @@ right of the selection.
 - clicking the bold button wraps the selected word: the button cancels its own
   mousedown default, so the caret never leaves the document and the command has a
   focused block to run on
-- a selection starting mid-line in a wrapped paragraph places the toolbar at the
-  left of rect[0]: the first visual line's geometry, not the union of every line
+- a selection that starts mid-line and wraps onto later lines hangs the toolbar where
+  it ends: at the end of its last line, not off its first line (rect[0]) and not off
+  the union of every line, whose right edge is the paragraph's
 - a cross-block selection leaves the format toggles live and greys out only the
   link editor: the toggles have a cross-block handler behind them, while the link
   editor works from one block's offsets and a range across blocks gives it none
-- a cross-block selection drops the "Set heading" row entirely, and a single-block
-  one still offers it: a heading level belongs to one block, so the command declines
-  to run across a range, and a labelled row the command declines leaves the bar
-  rather than sitting there greyed out (a mark button only dims, which keeps the
-  icon bar's shape)
+- a cross-block selection offers the "Set heading" row as a single-block one does,
+  and its Heading 2 makes every text block the selection reaches a level-2 heading,
+  keeping the selection; a labelled row the command declines would leave the bar
+  rather than sit there greyed out (a mark button only dims, which keeps the icon
+  bar's shape)
 - the "Inline code" row survives the same selection and wraps each block's covered
   run on its own: it has the cross-block handler the other toggles have, so the bar
   offers exactly what the commands accept
@@ -81,6 +95,9 @@ right of the selection.
 
 ## Miss-analysis
 
+- The wrapped-selection row was loosened to "below the first line" when the bar moved to
+  the last line, which a bar hung off the first line or off the union also passed, so no
+  row held where a wrapped range puts it
 - The only cross-block placement row ended in a paragraph, so a range ending in a table
   fell back to the start block's rects and put the bar over the rows it had selected,
   and no row placed it there

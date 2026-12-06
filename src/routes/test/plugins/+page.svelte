@@ -1,10 +1,14 @@
 <script module lang="ts">
-	import { calloutPlugin } from './callout/register';
+	import { highlight } from '@voithos-labs/aragonite-highlight';
+	import { highlightJs } from '@voithos-labs/aragonite-highlight/renderer';
+	import { allLanguages } from '@voithos-labs/aragonite-highlight/languages';
+	import { calloutPlugin } from './callout/callout-plugin';
 	import {
 		DEMO_ADMONITIONS,
 		DEMO_DETAILS,
 		DEMO_EMOJI,
 		DEMO_FOOTNOTES,
+		DEMO_HIGHLIGHT,
 		DEMO_HIGHLIGHT_OCCURRENCES,
 		DEMO_LATEX,
 		DEMO_MERMAID,
@@ -12,9 +16,9 @@
 		DEMO_SLASH_COMMANDS,
 		DEMO_TOC
 	} from '../../demo-plugins';
-	import { memoPlugin } from './memo/register';
+	import { memoPlugin } from './memo/memo-plugin';
 	import { docStatsPlugin } from './doc-stats/doc-stats-plugin';
-	import { hloccurScanProbePlugin } from './hloccur-scan/hloccur-scan-plugin';
+	import { chordCountPlugin } from './chord-count/chord-count-plugin';
 	import { ghostTextPlugin } from './ghost-text/ghost-text-plugin';
 	import { foldPlugin } from './fold/fold-plugin';
 	import { blockBadgePlugin } from './block-badge/block-badge-plugin';
@@ -23,67 +27,122 @@
 	import { wikiEmbedPlugin } from './wiki-embed/wiki-embed-plugin';
 	import { tagsPlugin } from './tags/tag-plugin';
 	import { wikiLinksPlugin } from './wikilinks/link-plugin';
+	import { inlineLinkPlugin } from './inline-link/link-plugin';
+	import { inlineKeyPlugin } from './inline-key/key-plugin';
+	import { highlightPlugin } from './highlight-mark/mark-plugin';
+	import { anchorPlugin } from './comment-anchor/anchor-plugin';
 	import { chipsPlugin } from './chips/chip-plugin';
-	import { tagMarksPlugin, TAG_MENU } from '../../demo-tags/tag-marks-plugin';
-	import { docLinkMenuPlugin, DOC_LINK_MENU } from './inline-menu/doc-link-menu-plugin';
+	import { tagMarks, tagMenu } from '../../../../examples/showcase/tag-marks';
+	import { docLinkMenu, docLinkMenuPlugin } from './inline-menu/doc-link-menu-plugin';
 	import { heldCommitMenuPlugin } from './inline-menu/held-commit-menu-plugin';
-	import { domViewPlugin } from './dom-view/dom-view-plugin';
+	import { drawnPlugin } from './drawn/drawn-plugin';
+	import { foldsPlugin } from './folds/folds-plugin';
+	import { shrinkPlugin } from './shrink/shrink-plugin';
+	import { fenceLinesPlugin } from './fence-lines/fence-lines-plugin';
+	import { outlinePlugin } from './outline/outline-plugin';
+	import { noteNumbersPlugin } from './note-numbers/note-numbers-plugin';
+	import { noteRefsPlugin } from './note-refs/note-refs-plugin';
+	import { followKeysPlugin } from './follow-keys/follow-keys-plugin';
+	import { draftWriterPlugin } from './draft-writer/draft-writer-plugin';
+	import { alertsPlugin } from './alerts/alerts-plugin';
+	import { pinsPlugin } from './pins/pins-plugin';
+	import { asidesPlugin } from './asides/asides-plugin';
+	import { admonitions } from '@voithos-labs/aragonite-admonitions';
+	import './asides/asides.css';
 	import '../../../../examples/showcase/tag-marks.css';
-	import type { EditorPluginEntry } from '#lib';
+	import type { PluginsProp } from '#lib';
 
-	// docStatsPlugin is a bare entry (no options), so it runs on its defaults.
-	const basePlugins = [
-		calloutPlugin(),
+	// docStatsPlugin and chordCountPlugin are bare entries, so they run on their defaults.
+	const basePlugins: PluginsProp = [
+		calloutPlugin,
 		DEMO_DETAILS,
 		DEMO_LATEX,
 		DEMO_ADMONITIONS,
 		DEMO_MERMAID,
-		memoPlugin(),
+		memoPlugin,
 		docStatsPlugin,
+		chordCountPlugin,
 		DEMO_TOC
 	];
 
-	// One instance across the two seeds that want it: a second call would define the same plugin
-	// name twice in the process-global registry, which warns on every page load.
-	const tagMarks = tagMarksPlugin();
+	// Seeds that run on their own plugins alone; under `asides` and `admonitions-alone` the value is
+	// the one thing that turns the directive grammar on.
+	const SEEDS_WITHOUT_BASE = ['fence-lines', 'asides', 'admonitions-alone', 'pins'];
 
 	// The decoration examples annotate whatever text is there, so each installs only under its
 	// own seed: leaking into the others, their decorations would disturb those suites.
-	const seedPlugins: Record<string, EditorPluginEntry[]> = {
+	const seedPlugins: Record<string, PluginsProp> = {
 		// Kept to its own seed so the `[^…]:` opener takes lines only in the footnotes
 		// suite, leaving the other seeds to parse as they did.
 		footnotes: [DEMO_FOOTNOTES],
 		'footnotes-ref': [DEMO_FOOTNOTES],
-		// Emoji takes the bare `:` trigger process-wide once installed, so it is kept to its own
-		// seed and never disturbs prose containing a `:` in another suite.
+		// Emoji takes `:smile:` in whatever editor lists it, so it is kept to its own seed and never
+		// disturbs prose holding a shortcode in another suite.
 		emoji: [DEMO_EMOJI],
 		// The `![[…]]` handler creates a built-in `image`, so once installed it would take `!`
 		// in every other seed's prose; kept to its own.
 		'wiki-embed': [wikiEmbedPlugin],
 		// The bare `#` trigger would take `#` in every other seed's prose once installed,
 		// so it is kept to its own seed.
-		tags: [tagsPlugin()],
+		tags: [tagsPlugin],
 		// `[[` takes `[` ahead of the built-in link in every other seed's prose; kept to its own.
 		wikilinks: [wikiLinksPlugin()],
+		// `[[` again, read as a built-in link in its own syntax; kept to its own seed.
+		'inline-link': [inlineLinkPlugin],
+		// `{{` as a widget that takes a key of its own; kept to its own seed, as `chips` is.
+		'inline-key': [inlineKeyPlugin],
+		// `==` pairs as a mark wherever it's installed; kept to its own seed.
+		'highlight-mark': [highlightPlugin],
+		// `{>>` and `{<<` would take `{` in every other seed's prose; kept to its own.
+		'comment-anchor': [anchorPlugin],
 		// `{{` would take `{` in every other seed's prose; kept to its own.
-		chips: [chipsPlugin()],
+		chips: [chipsPlugin],
 		// The same tags as mark decorations over plain text: no widget, no source to show.
 		'tags-marks': [tagMarks],
 		// Every inline-menu source at once: `#`, `[[`, `@` and `/` must not take each other's keys.
-		'inline-menu': [tagMarks, docLinkMenuPlugin(), heldCommitMenuPlugin(), DEMO_SLASH_COMMANDS],
+		'inline-menu': [tagMarks, docLinkMenuPlugin, heldCommitMenuPlugin, DEMO_SLASH_COMMANDS],
 		// `%%parrot` is a narrower form of the base memo fixture's `%%`, and the bird animates on
 		// an interval; kept to its own seed so neither reaches another suite.
 		parrot: [DEMO_PARROT],
 		hloccur: [DEMO_HIGHLIGHT_OCCURRENCES],
-		// A counting wrapper around the same shipped createOccurrenceSource, so the suite can
-		// read off `window` how often the index rebuilds.
-		'hloccur-memo': [hloccurScanProbePlugin],
+		// The multi-line block math with the highlight package listed, for a grammar that lands while the
+		// source is selected. Kept to its own seed: the package's languages fill every code picker.
+		'mathblock-highlight': [DEMO_HIGHLIGHT],
+		// Every highlight.js grammar beside latex, for the picker's `math` row; kept to its own seed.
+		'math-picker-all': [highlight({ renderer: highlightJs({ languages: allLanguages }) })],
+		// The same plugin over a document with a table cell and a code block.
+		'hloccur-memo': [DEMO_HIGHLIGHT_OCCURRENCES],
 		ghost: [ghostTextPlugin],
 		fold: [foldPlugin],
 		'fold-table': [foldPlugin],
 		badge: [blockBadgePlugin],
-		// Blocks drawn by `defineBlockView`, one per surface; their kinds open only in this seed.
-		'dom-view': [domViewPlugin],
+		// Blocks drawn by a block type's `draw`; their types open only in this seed.
+		drawn: [drawnPlugin],
+		// A container on fenced lines that folds; its type opens only in this seed.
+		folds: [foldsPlugin],
+		// A folding container whose drawing is a moment shorter on every update; its own seed.
+		shrink: [shrinkPlugin],
+		// Fenced blocks whose fence lines the editor draws; without the base plugins, whose math block
+		// would take the ```math fence.
+		'fence-lines': [fenceLinesPlugin],
+		// A container whose type takes a key and offers a menu row of its own.
+		alerts: [alertsPlugin],
+		// One-line types whose keys run over a selection; without the base plugins, whose memo takes `%%`.
+		pins: [pinsPlugin],
+		// Two `:::` types a plugin value makes on `colonLines`; nothing else turns directives on here.
+		asides: [asidesPlugin],
+		// The admonitions alone, a pasted alert landing as a `:::` box.
+		'admonitions-alone': [admonitions({ convertAlertsOnPaste: true })],
+		// A table of contents on `depends`; its type opens only in this seed.
+		outline: [outlinePlugin],
+		// Footnote numbers as a paint on `paintDepends`; its references paint only in this seed.
+		'note-numbers': [noteNumbersPlugin],
+		// Footnote references as inline widgets on `depends`; they draw only in this seed.
+		'note-refs': [noteRefsPlugin],
+		// A chip that follows, with a tab stop and a button of its own; it draws only in this seed.
+		'follow-keys': [followKeysPlugin],
+		// A command that writes through `edit()`; the openers suite runs on this seed.
+		math: [draftWriterPlugin],
 		// `?seed=sim` puts long-lived decoration sources under the simulation's corruption
 		// checks; the widget source keys on markers only the simulation's own document holds.
 		sim: [simMarkPlugin, simIslandPlugin]
@@ -98,7 +157,10 @@
 	import { installTestProbes } from '../editor/test-probes';
 	import { HarnessSource } from '../editor/harness-source.svelte';
 	import { trackParityDocument } from '../../parity-documents.svelte';
-	import { convertGithubAlertsInDocument, hasGithubAlert } from '#lib/plugins/admonitions/index.js';
+	import {
+		convertGithubAlertsInDocument,
+		hasGithubAlert
+	} from '@voithos-labs/aragonite-admonitions';
 
 	let { data }: { data: PageData } = $props();
 
@@ -164,6 +226,7 @@
 		callout: ':::callout Title\nFirst\n:::\n',
 		details: '<details open>\n<summary>Summary</summary>\n\nBody\n\n</details>\n',
 		admonitions: ADMONITIONS_SEED,
+		'admonitions-alone': ADMONITIONS_SEED,
 		math: 'Before $x^2$ after\n\nNext\n',
 		// Two inline equations in one paragraph: a click elsewhere in the block collapses the
 		// shown source, and a click on the second widget switches to it.
@@ -173,12 +236,13 @@
 		'math-multiline': '$x^2$ first line padding\nsecond visual line here\n\nNext\n',
 		// Paragraphs either side, so the block-math e2e can drive arrow nav in and out.
 		mathblock: 'Before\n\n$$x^2$$\n\nAfter\n',
-		// GitHub's third math form: a distinct `mathFence` kind that still renders through the
-		// shared BlockMath component.
+		// GitHub's third math form, the same block type as `$$`.
 		mathfence: 'Before\n\n```math\nx^2\n```\n\nAfter\n',
 		// A multi-line `aligned` fence: the render must survive the `\n`s inside it (A7), and
 		// the shown source must stay one text node so the offset walk is exact.
 		'mathblock-multiline':
+			'Before\n\n$$\n\\begin{aligned}\na &= b \\\\\nc &= d\n\\end{aligned}\n$$\n\nAfter\n',
+		'mathblock-highlight':
 			'Before\n\n$$\n\\begin{aligned}\na &= b \\\\\nc &= d\n\\end{aligned}\n$$\n\nAfter\n',
 		// Inline math inside a table cell: the cell's render reuses component widgets, so the
 		// mount id stays the same while typing.
@@ -210,8 +274,36 @@
 		'fold-table': '| a [>SECRET<] b | c |\n| --- | --- |\n| d | e |\n',
 		// Two headings among paragraphs for the badge predicate's positive and negative.
 		badge: '# Title\n\nfirst para\n\n## Sub\n\nsecond para\n',
-		// One block per DOM view surface, between paragraphs to walk in from and out to.
-		'dom-view': 'Before\n\n@@ memo text\n\n[[dom-badge]]\n\n:::dombox Box\nInside\n:::\n\nAfter\n',
+		// A field box between two lines to walk in from and out to, a fence drawn as a preview, and
+		// a container drawn as a box.
+		alerts: 'intro\n\n%> [!NOTE]\n%> inside\n\nafter\n',
+		pins: '@@ one\n\nbeta\n\n@@ two\n\ngamma\n',
+		// A code block and a `%%%` block between paragraphs, then a `%%plain` block with no `draw`.
+		'fence-lines':
+			'before\n\n```js\nfirst line\nsecond line\n```\n\nbetween\n\n%%%\nfirst line\nsecond line\n%%%\n\nafter\n\n%%plain\nplain body\n%%\n',
+		drawn:
+			'above the field, a line\n\n```field\nfirst line here\nsecond line here\n```\n\nbelow the field, a line\n\n```shown\nhello\n```\n\n%> aside text\n',
+		// A titled `:::aside` and an untitled one between paragraphs.
+		asides: 'before\n\n:::aside T\nbody\n:::\n\nbetween\n\n:::aside\nbody\n:::\n\nafter\n',
+		// A paragraph above a fold, open, and a paragraph below.
+		folds: 'above\n\n[fold open]\ntitle: T\n\nbody\n\n[/fold]\n\nbelow\n',
+		// Three headings under an outline, the last far enough down that the outline leaves the
+		// window when the editor scrolls to its end.
+		outline:
+			[
+				'[[outline]]',
+				'# Alpha',
+				'para one',
+				'## Beta',
+				'para two',
+				...Array.from({ length: 200 }, (_, i) => `filler ${i}`),
+				'## Omega'
+			].join('\n\n') + '\n',
+		// References to number: `b` first, then `a`, then `b` again; the last paragraph says none.
+		'note-numbers': 'A first[^b] reference.\n\nA second[^a] and[^b] again.\n\nPlain paragraph.\n',
+		// The same references, drawn as widgets, then a tag that follows a click.
+		'note-refs':
+			'A first[^b] reference.\n\nA second[^a] and[^b] again.\n\nPlain paragraph.\n\nFiled under #work today.\n',
 		// A footnote definition whose body is one editable paragraph: the container's editing,
 		// Backspace and undo case.
 		footnotes: 'A note reference [^a] in prose.\n\n[^a]: The note body.\n',
@@ -224,6 +316,18 @@
 		// The handler creates a built-in image; the explicit size makes one resize step visible
 		// in the bytes, with prose either side to click away to and to put the caret in.
 		'wiki-embed': 'Before\n\n![[/test-fixtures/sample.png|400]]\n\nAfter\n',
+		// A link in its own syntax mid-prose (block 0) and a block to click away to.
+		'inline-link': 'See [[note|Shown]] here\n\nAfter\n',
+		// The widget under a block of its own, so its document bytes aren't its block's.
+		'inline-key': 'Before\n\nan {{chip}} here\n',
+		// A chip mid-prose and a block to click away to.
+		'follow-keys': 'Go to @home now\n\nAfter\n',
+		// A highlight mid-prose (block 0), plain words to toggle one on (block 1).
+		'highlight-mark': 'A ==bright== word\n\nplain words here\n\n| a |\n| - |\n| cell words |\n',
+		// Anchors in one block (0), across two (1 and 2), around a bold (3), at a line's start and
+		// end (4), around nothing (5), and a side with no partner (6).
+		'comment-anchor':
+			'A {>>a}noted{<<a} word\n\nAcross {>>b}two\n\nblocks{<<b} end\n\nSome {>>c}**bold**{<<c} text\n\n{>>d}whole line{<<d}\n\nAn {>>e}{<<e} empty pair\n\nA lone {<<x} side\n',
 		// The caption is the bytes after the marker, so block 0 is the caption to edit and
 		// block 1 is there to click away to.
 		parrot: '%%parrot party responsibly\n\nAfter\n',
@@ -244,7 +348,10 @@
 			'Filed under #project and #work/admin and #project\n\n#inbox leads\n\nType here\n\n- item\n\nIn `code` span\n\nSee [the docs](https://example.com/) here\n'
 	};
 	// svelte-ignore state_referenced_locally
-	const plugins = [...basePlugins, ...(seedPlugins[data.seed ?? ''] ?? [])];
+	const plugins = [
+		...(SEEDS_WITHOUT_BASE.includes(data.seed ?? '') ? [] : basePlugins),
+		...(seedPlugins[data.seed ?? ''] ?? [])
+	];
 	// svelte-ignore state_referenced_locally
 	const source = new HarnessSource(SEEDS[data.seed ?? ''] ?? SEEDS.callout);
 	let keybindings = $state<KeybindingOverride[] | undefined>(undefined);
@@ -252,10 +359,12 @@
 	// The seeds whose suites switch mode or theme for real through the header controls. Kept
 	// per seed, so no other suite's DOM gains extra buttons.
 	const MODE_TOGGLE_SEEDS = ['mathblock', 'details'];
-	const THEME_TOGGLE_SEEDS = ['mermaid'];
+	const THEME_TOGGLE_SEEDS = ['mermaid', 'fence-lines', 'shrink'];
+	// Its controls stay on screen while the page box scrolls to the document's end.
+	const PINNED_CONTROLS_SEEDS = ['shrink'];
 	// The seeds whose links follow on a plain click, as a host that opts in, with a toggle to
 	// switch the gesture back after mount.
-	const PLAIN_LINK_CLICK_SEEDS = ['wikilinks'];
+	const PLAIN_LINK_CLICK_SEEDS = ['wikilinks', 'follow-keys'];
 	// svelte-ignore state_referenced_locally
 	let linkClick = $state<LinkClick>(
 		PLAIN_LINK_CLICK_SEEDS.includes(data.seed ?? '') ? 'plain' : 'modifier'
@@ -270,6 +379,7 @@
 		installTestProbes({
 			editor,
 			source,
+			plugins,
 			setKeybindings: (overrides) => {
 				keybindings = overrides;
 			},
@@ -283,7 +393,7 @@
 	// through the `source` prop. One whole-document swap, so undo history and caret do not survive.
 	function convertAlerts() {
 		if (!editor) return;
-		const { converted, changed } = convertGithubAlertsInDocument(editor.getSource());
+		const { converted, changed } = convertGithubAlertsInDocument(editor.doc.text);
 		if (changed) source.load(converted);
 	}
 
@@ -300,9 +410,10 @@
 		canConvert = canConvertSource(source.text);
 	});
 	$effect(() => {
-		if (!editor) return;
-		return editor.getEvents().on('edit', () => {
-			canConvert = canConvertSource(editor!.getSource());
+		// Only the seed that shows the Convert button reads the document again on every edit.
+		if (!editor || data.seed !== 'admonitions') return;
+		return editor.on('edit', () => {
+			canConvert = canConvertSource(editor!.doc.text);
 		});
 	});
 </script>
@@ -321,14 +432,14 @@
 			<button
 				data-testid="open-tag-menu"
 				onmousedown={(e) => e.preventDefault()}
-				onclick={() => editor?.getInlineMenus().open(TAG_MENU)}
+				onclick={() => editor?.openMenu(tagMenu)}
 			>
 				Insert tag
 			</button>
 			<button
 				data-testid="open-doc-link-menu"
 				onmousedown={(e) => e.preventDefault()}
-				onclick={() => editor?.getInlineMenus().open(DOC_LINK_MENU)}
+				onclick={() => editor?.openMenu(docLinkMenu)}
 			>
 				Link document
 			</button>
@@ -359,7 +470,7 @@
 		</div>
 	{/if}
 	{#if THEME_TOGGLE_SEEDS.includes(data.seed ?? '')}
-		<div class="harness-controls">
+		<div class="harness-controls" class:pinned={PINNED_CONTROLS_SEEDS.includes(data.seed ?? '')}>
 			<button
 				data-testid="theme-toggle"
 				onmousedown={(e) => e.preventDefault()}
@@ -398,6 +509,13 @@
 		display: flex;
 		gap: 0.5rem;
 		padding: 0.4rem;
+	}
+
+	.harness-controls.pinned {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: Canvas;
 	}
 
 	.plugins-harness :global(.decoration-overlay.hl-occurrence) {

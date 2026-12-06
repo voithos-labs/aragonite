@@ -1,7 +1,7 @@
 /**
- * Rebuilds container `raw` up a node's ancestors, looking up `descriptor.rebuildRaw`, so a
- * plugin container joins in by declaring one. A container's metadata follows its rebuilt bytes
- * (`docs/design/structural-edits.md` § The container `raw` contract).
+ * Rebuilds container `raw` up a node's ancestors through the container writer, then reads the
+ * metadata a reload of the rebuilt bytes gives (`docs/design/structural-edits.md` § The container
+ * `raw` contract).
  */
 
 import type { AnyBlockKind, CstNode } from '../core/nodes';
@@ -9,7 +9,7 @@ import type { NodeView } from '../core/node-views';
 import { describeMetadataDivergence } from '../core/metadata-parity';
 import { readBlocks } from '../core/parser';
 import { ownTrailingLineEnding, trimTrailingLineEnding } from '../core/lines';
-import { assignChildIdsDeep, idsAcrossReread } from '../block-id';
+import { assignChildIdsDeep, keepUnchanged } from '../block-id';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { perfEnabled, recordContainerKindReparse, recordOpenerLineRead } from '../perf/instruments';
 import {
@@ -21,8 +21,8 @@ import {
 } from './block-kind-descriptor';
 import type { GrammarView } from './block-openers';
 import { readAsOpened } from './opened-reading';
-import type { ChildRawChange } from './child-spans';
-import type { StripRebuild } from './strip-rebuild';
+import { writeContainerRaw } from './container-writer';
+import { reservedChromeKindOf, rowIsOpenerLine } from './reserved-chrome';
 
 /**
  * Rebuild `raw` for every container along `path`, innermost first. The leaf at the end of `path`
@@ -47,19 +47,14 @@ export function rebuildAncestryRaw(root: CstNode, path: number[], grammar: Gramm
 	rebuildContainerRaw(root, grammar);
 }
 
-/**
- * Calls the `rebuildRaw` on the kind's descriptor, then re-reads the metadata a moved outer line
- * may carry; throws on a leaf.
- */
+/** Writes the container's bytes, then re-reads the metadata a moved outer line may carry; throws
+ *  on a leaf. */
 export function rebuildContainerRaw(node: CstNode, grammar: GrammarView): void {
-	const rebuild = tryGetBlockKindDescriptor(node.kind)?.rebuildRaw;
-	if (!rebuild) {
-		throw new Error(
-			`rebuildContainerRaw: kind "${node.kind}" has no rebuildRaw; only container kinds are valid`
-		);
+	if (!tryGetBlockKindDescriptor(node.kind)?.isContainer) {
+		throw new Error(`rebuildContainerRaw: kind "${node.kind}" is no container`);
 	}
 	const rawBefore = node.raw;
-	const whole = rebuild(node)?.rereads ?? false;
+	const whole = writeContainerRaw(node, grammar)?.rereads ?? false;
 	const reading = followBytes(node, rawBefore, grammar, { whole });
 	// No position to put a new node at, so the node takes its reading in place.
 	if (reading.outcome === 'reread') takeReread(node, reading.node);
@@ -71,17 +66,6 @@ export function adoptOwnReading(node: CstNode, grammar: GrammarView): boolean {
 	const reading = followBytes(node, node.raw, grammar, { whole: true });
 	if (reading.outcome === 'reread') takeReread(node, reading.node);
 	return reading.outcome !== 'diverged';
-}
-
-/**
- * The chain rebuild's step, which re-derives kind and metadata itself once it knows whether an
- * outer line moved; a rebuild outside the chain uses {@link rebuildContainerRaw}.
- */
-export function rebuildContainerRawIfContainer(
-	node: CstNode,
-	changed?: ChildRawChange
-): StripRebuild | undefined {
-	return tryGetBlockKindDescriptor(node.kind)?.rebuildRaw?.(node, changed) ?? undefined;
 }
 
 // ── Metadata that follows the bytes ──────────────────────────────────────────
@@ -96,7 +80,7 @@ export type BytesReading =
 	| { outcome: 'diverged'; blocks: CstNode[]; filled: readonly CstNode[] };
 
 export interface FollowOptions {
-	/** Only the title row changed, which no metadata comes from (`ReservedChrome`). */
+	/** Only the title on the title row changed, which no metadata comes from (`ReservedChrome`). */
 	titleRowOnly?: boolean;
 	/** A child's bytes stopped reading as one node where they stand, so the whole node is read. */
 	whole?: boolean;
@@ -120,7 +104,8 @@ export function followBytes(
 	if (contract === 'opaque' && (closerMoved || (openerMoved && !options.titleRowOnly))) {
 		return rereadWhole(node, contract, grammar);
 	}
-	if (!openerMoved) return KEPT;
+	// A title is no kind's metadata, so the opener line it changed reads as it stood.
+	if (!openerMoved || options.titleRowOnly) return KEPT;
 	const strip = contract === 'strip';
 	if (!strip && !hasOwnOpener(node.kind)) return KEPT;
 	const opened = soleNodeOfKind(readOpenerLine(node.raw, grammar), node.kind);
@@ -166,11 +151,16 @@ function rereadWhole(
 	const blocks = parseContainerRaw(node.raw, grammar, filled);
 	const reread = soleNodeOfKind(blocks, node.kind);
 	if (!reread) return { outcome: 'diverged', blocks, filled };
-	// A strip container's metadata is its line prefix, which decides how every child line reads.
-	if (contract === 'strip' && !sameChildren(node, reread))
+	// A strip container's metadata is its line prefix, which decides how every child line reads; an
+	// opener line the rebuild widened for its body is a child too.
+	if (contract === 'strip' ? !sameChildren(node, reread) : openerLineMoved(node, reread))
 		return { outcome: 'reread', node: reread, filled };
 	takeMetadata(node, reread);
 	return KEPT;
+}
+
+function openerLineMoved(live: CstNode, reread: CstNode): boolean {
+	return rowIsOpenerLine(live.kind) && live.children?.[0]?.raw !== reread.children?.[0]?.raw;
 }
 
 function sameChildren(live: CstNode, reread: CstNode): boolean {
@@ -207,12 +197,12 @@ function takeMetadata(node: CstNode, reread: CstNode): void {
 	node.metadata = reread.metadata;
 }
 
-/** A node's reading taken into the node itself: a child the re-read left alone keeps its id. */
+/** A node's reading taken into the node itself: a child the re-read left alone stays as it was. */
 function takeReread(node: CstNode, reread: CstNode): void {
-	const children = reread.children ?? [];
-	node.childIds = idsAcrossReread(node.children ?? [], node.childIds, children);
+	keepUnchanged(node, reread);
+	node.childIds = reread.childIds;
 	node.metadata = reread.metadata;
-	node.children = children;
+	node.children = reread.children ?? [];
 	node.innerPrefix = reread.innerPrefix;
 	node.innerSuffix = reread.innerSuffix;
 	node.childSpans = undefined;
@@ -261,7 +251,7 @@ export function lineChildren(node: NodeView): readonly NodeView[] {
 	if (descriptor?.containerContract === 'strip') return children;
 	if (isGridDescriptor(descriptor)) return isGridKind(children.at(-1)!.kind) ? children : [];
 	if (!descriptor?.bodyWrap?.beforeCloserLine) return [];
-	return descriptor.reservedChrome ? children.slice(1) : children;
+	return reservedChromeKindOf(node.kind) !== undefined ? children.slice(1) : children;
 }
 
 export function firstLine(raw: string): string {

@@ -6,11 +6,11 @@
 
 import type { BlockEditActions, FocusActions, ListContext } from '../action-contracts';
 import { CURSOR_START } from '../block-component';
-import type { CstNode, ListItemMetadata } from '../core/nodes';
+import type { CstNode } from '../core/nodes';
 import type { DocumentView, NodeView } from '../core/node-views';
 import { metadataOf } from '../core/nodes';
 import type { LineEnding } from '../core/lines';
-import { extendDocPath, docPathFrom } from '../caret/coordinate-spaces';
+import { extendDocPath, docPathFrom } from '../core/coordinate-spaces';
 import type { Reading } from '../schema/reading';
 import type { MultiScopeTarget } from '../action-contracts';
 import type { UndoController } from './deps';
@@ -20,8 +20,8 @@ import {
 } from '../tree-operations/structural-change';
 import { splitNode, emptyParagraph, type SplitResult } from '../tree-operations';
 import { lastCaretLeaf } from '../selection/path-lookup';
-import { renumberOrderedList, bumpOrderedMarker } from '../tree-operations/list/ordered-markers';
-import { buildListItem } from '../tree-operations/list/list-builders';
+import { numberingOfList, renumberOrderedList } from '../tree-operations/list/ordered-markers';
+import { buildListItem, followerMetadata } from '../tree-operations/list/list-builders';
 import { storedAsIn } from '../tree-operations/stored-as';
 import { buildExitReplacement } from '../tree-operations/list/exit-replacement';
 import {
@@ -46,18 +46,6 @@ export interface ListContextDeps {
 	reading: Reading;
 }
 
-/** The marker and checkbox of the item Enter creates: the previous item's marker bumped, its
- *  task checkbox inherited unchecked. */
-function followerMetadata(prevMeta: ListItemMetadata | undefined): ListItemMetadata {
-	const inheritTask = prevMeta?.taskItem === true;
-	return {
-		marker: bumpOrderedMarker(prevMeta?.marker ?? '- '),
-		taskItem: inheritTask,
-		taskChecked: false,
-		taskMarker: inheritTask ? '[ ] ' : null
-	};
-}
-
 export function createListContext(deps: ListContextDeps): ListContext {
 	/** Item `index` of this list, at `offset`; a container position the landing resolves to a leaf. */
 	const itemAt = (index: number, offset: number) => ({
@@ -79,7 +67,7 @@ export function createListContext(deps: ListContextDeps): ListContext {
 	return {
 		indentItem(itemIndex: number): Promise<boolean> {
 			// The moved item's last leaf, at its start; the walk runs over this list's own items.
-			return nestListItem(itemMoves, ownScope(), itemIndex, (movedTo) => {
+			return nestListItem(itemMoves, deps.reading.grammar, ownScope(), itemIndex, (movedTo) => {
 				const items: DocumentView = {
 					kind: 'document',
 					prefix: '',
@@ -104,26 +92,26 @@ export function createListContext(deps: ListContextDeps): ListContext {
 			const node = deps.scope.node;
 			if (!node.children) return false;
 
-			if (!newItem) {
-				const prevItem = node.children[itemIndex];
-				// The new item starts from `prevItem`'s bytes, so its marker line takes the indent.
-				newItem = buildListItem(
-					followerMetadata(prevItem ? metadataOf(prevItem, 'listItem') : undefined),
-					// rebuildListItemRaw derives the item's raw from its body's line ending.
-					[emptyParagraph('', deps.getLineEnding())],
-					deps.reading.grammar,
-					prevItem
-				);
-			}
-
 			return deps.controller.commitMultiScope({
 				scopes: [{ node, state: deps.state, path: deps.scope.path }],
 				snapshot: { path: docPathFrom(deps.scope.path), offset: 0 },
 				mutate: ([scope]) => {
 					const sharing = scope.sharing;
-					sharing.stamp(newItem!);
-					scope.children.splice(itemIndex + 1, 0, newItem!);
-					renumberOrderedList(scope.node, itemIndex + 1, sharing);
+					const numbering = numberingOfList(scope.place!);
+					if (!newItem) {
+						const prevItem = scope.children[itemIndex];
+						// The new item starts from `prevItem`'s bytes, so its marker line takes the indent.
+						newItem = buildListItem(
+							followerMetadata(prevItem ? metadataOf(prevItem, 'listItem') : undefined, numbering),
+							// The container writer takes the item's line ending from its body.
+							[emptyParagraph('', deps.getLineEnding())],
+							deps.reading.grammar,
+							prevItem
+						);
+					}
+					sharing.stamp(newItem);
+					scope.children.splice(itemIndex + 1, 0, newItem);
+					renumberOrderedList(scope.node, itemIndex + 1, numbering, sharing, deps.reading.grammar);
 					return [{ op: 'insert', at: itemIndex + 1, count: 1 }];
 				},
 				op: {
@@ -159,6 +147,7 @@ export function createListContext(deps: ListContextDeps): ListContext {
 				snapshot: { path: docPathFrom([...deps.scope.path, itemIndex, innerIndex]), offset },
 				mutate: ([outerScope, itemScope]) => {
 					const sharing = outerScope.sharing;
+					const numbering = numberingOfList(outerScope.place!);
 					const itemChildren = itemScope.children;
 
 					// The change must report everything removed from innerIndex onward, not just
@@ -166,7 +155,7 @@ export function createListContext(deps: ListContextDeps): ListContext {
 					const preSpliceLen = itemChildren.length;
 
 					// The second half is stored as the new item's first block, behind its marker line.
-					const metadata = followerMetadata(metadataOf(itemScope.node, 'listItem'));
+					const metadata = followerMetadata(metadataOf(itemScope.node, 'listItem'), numbering);
 					const follower: NodeView = { kind: 'listItem', leadingTrivia: '', raw: '', metadata };
 					const secondHalfAt = storedAsIn(
 						{ owner: follower, children: [], lineEnding: itemScope.body.lineEnding },
@@ -196,7 +185,13 @@ export function createListContext(deps: ListContextDeps): ListContext {
 					sharing.stamp(newItem);
 
 					outerScope.children.splice(itemIndex + 1, 0, newItem);
-					renumberOrderedList(outerScope.node, itemIndex + 1, sharing);
+					renumberOrderedList(
+						outerScope.node,
+						itemIndex + 1,
+						numbering,
+						sharing,
+						deps.reading.grammar
+					);
 
 					// Net item change: [innerIndex .. preSpliceLen) replaced by the first half's
 					// blocks, several when the cut bytes reparse to more than one.
@@ -210,7 +205,12 @@ export function createListContext(deps: ListContextDeps): ListContext {
 					detail: { at: offset, itemIndex, innerIndex },
 					eventPath: docPathFrom(deps.scope.path)
 				},
-				landing: () => ({ ...itemAt(itemIndex + 1, secondHalfLanding), fresh: true })
+				// In the second half's first block, whose bytes the split's offset counts.
+				landing: () => ({
+					path: extendDocPath(extendDocPath(deps.scope.path, itemIndex + 1), 0),
+					offset: secondHalfLanding,
+					fresh: true
+				})
 			});
 		},
 
@@ -221,6 +221,7 @@ export function createListContext(deps: ListContextDeps): ListContext {
 		): Promise<boolean> {
 			return liftNestedItem(
 				itemMoves,
+				deps.reading.grammar,
 				ownScope(),
 				parentItemIdx,
 				nestedListNode,
@@ -248,7 +249,12 @@ export function createListContext(deps: ListContextDeps): ListContext {
 				);
 			}
 
-			const replacement = buildExitReplacement(node, itemIndex, deps.getLineEnding());
+			const replacement = buildExitReplacement(
+				node,
+				itemIndex,
+				deps.getLineEnding(),
+				deps.reading.grammar
+			);
 			// The caret sat in an item, which an offset into the list can't name; the live read
 			// records it.
 			return deps.parentBlockEdit.replaceBlock(

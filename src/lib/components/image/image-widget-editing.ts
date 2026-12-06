@@ -5,13 +5,12 @@
  */
 
 import type { InlineWidgetEditingContext } from '../../core/inline/inline-widgets';
-import type { ImageFields } from '../../core/nodes';
-import { buildImageEditBytes } from '../../core/inline/image-source-bytes';
-import { keyboardResizeWidth } from './image-resize';
+import { buildImageEditBytes, resizedImageFields } from '../../core/inline/image-source-bytes';
+import { keyboardResizeWidth, MIN_WIDTH } from './image-resize';
+import { shownImageEl } from './widget-dom';
 import { caretEdgeKey } from '../../schema/keybindings';
 
 const KEYBOARD_STEP = 20;
-const FALLBACK_DEFAULT_WIDTH = 400;
 
 export function imageWidgetOnSelectedKey(
 	e: KeyboardEvent,
@@ -25,25 +24,14 @@ export function imageWidgetOnSelectedKey(
 	}
 	e.preventDefault();
 
+	// The step starts from the width on screen, as a drag does; a picture with no layout has none.
+	const shown = ctx.widgetEl && shownImageEl(ctx.widgetEl);
+	const width = shown?.getBoundingClientRect().width ?? 0;
+	if (width < MIN_WIDTH) return true;
 	const { inline, node } = ctx;
 	const delta = e.key === 'ArrowRight' ? KEYBOARD_STEP : -KEYBOARD_STEP;
-	const currentWidth = inline.width ?? FALLBACK_DEFAULT_WIDTH;
-	const newWidth = keyboardResizeWidth(currentWidth, delta, ctx.editorContentWidth);
-
-	// The url and title are untouched, so keep the label and the `![alt][label]` form
-	// rather than writing the resolved url inline.
-	const newFields: ImageFields = {
-		alt: inline.alt ?? '',
-		url: inline.url ?? '',
-		...(inline.title !== undefined ? { title: inline.title } : {}),
-		width: newWidth,
-		...(inline.height !== undefined
-			? { height: Math.round((newWidth / currentWidth) * inline.height) }
-			: {}),
-		...(inline.crop !== undefined ? { crop: inline.crop } : {}),
-		...(inline.label !== undefined ? { label: inline.label } : {})
-	};
-	const newBytes = buildImageEditBytes(inline, node.raw, newFields);
+	const newWidth = keyboardResizeWidth(width, delta, ctx.editorContentWidth);
+	const newBytes = buildImageEditBytes(inline, node.raw, resizedImageFields(inline, newWidth));
 	// The inline syntax handler that owns these bytes cannot express the resize, but take
 	// the key anyway: passing a Shift+Arrow on would extend the selection out of the image.
 	if (newBytes === null) return true;

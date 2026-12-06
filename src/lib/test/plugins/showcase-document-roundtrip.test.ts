@@ -1,17 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
-import { installPlugins } from '#lib';
+import type { GrammarView } from '#lib/schema/block-openers.js';
 import { isBlockKindRegistered } from '#lib/schema/block-kind-descriptor.js';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
-import { detailsPlugin, DETAILS } from '#lib/plugins/details/index.js';
-import { tocPlugin } from '#lib/plugins/toc/index.js';
-import { footnotesPlugin, FOOTNOTE_DEF_KIND } from '#lib/plugins/footnotes/index.js';
-import { emojiPlugin } from '#lib/plugins/emoji/index.js';
-import { highlightOccurrencesPlugin } from '#lib/plugins/highlight-occurrences/index.js';
-import { latexPlugin, MATH_BLOCK } from '#lib/plugins/latex/index.js';
-import { mermaidPlugin } from '#lib/plugins/mermaid/index.js';
-import { parrotPlugin } from '#lib/plugins/parrot/index.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { syntaxGrammar } from '../support/syntax-grammar';
 import SHOWCASE_DOCUMENT from '../../../../examples/showcase/showcase-content.md?raw';
 
 /**
@@ -21,36 +16,35 @@ import SHOWCASE_DOCUMENT from '../../../../examples/showcase/showcase-content.md
  * page load installs all the bundled plugins.
  */
 
+const KINDS = [
+	'footnotes/definition',
+	'details/details',
+	'admonitions/admonition',
+	'admonitions/alert'
+];
+
+let grammar: GrammarView;
 beforeEach(() => {
-	installPlugins([
-		admonitionsPlugin(),
-		detailsPlugin(),
-		tocPlugin(),
-		footnotesPlugin(),
-		emojiPlugin(),
-		highlightOccurrencesPlugin(),
-		latexPlugin(),
-		mermaidPlugin(),
-		parrotPlugin()
-	]);
+	grammar = syntaxGrammar([admonitions, details, footnotes]);
 });
 
 describe('showcase document', () => {
 	// Without this the round trip below would pass with every install having silently failed:
 	// the plain grammar round-trips most of these bytes as prose.
 	it('installed the plugin grammar the document is written against', () => {
-		for (const kind of [FOOTNOTE_DEF_KIND, MATH_BLOCK, DETAILS, 'admonition', 'githubAlert']) {
+		for (const kind of KINDS) {
 			expect(isBlockKindRegistered(kind), `plugin kind not registered: ${kind}`).toBe(true);
 		}
 	});
 
 	it('round-trips byte-for-byte under the showcase plugin set', () => {
-		expect(serialize(parse(SHOWCASE_DOCUMENT))).toBe(SHOWCASE_DOCUMENT);
+		expect(serialize(parse(SHOWCASE_DOCUMENT, { grammar }))).toBe(SHOWCASE_DOCUMENT);
 	});
 
 	it('resolves the plugin constructs to plugin kinds, not fallback prose', () => {
-		const kinds = new Set<string>(parse(SHOWCASE_DOCUMENT).children.map((block) => block.kind));
-		for (const kind of [DETAILS, 'admonition', 'githubAlert', FOOTNOTE_DEF_KIND]) {
+		const doc = parse(SHOWCASE_DOCUMENT, { grammar });
+		const kinds = new Set<string>(doc.children.map((block) => block.kind));
+		for (const kind of KINDS) {
 			expect(kinds.has(kind), `showcase construct fell back to prose: ${kind}`).toBe(true);
 		}
 	});

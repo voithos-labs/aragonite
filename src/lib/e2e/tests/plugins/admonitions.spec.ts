@@ -36,28 +36,31 @@ test.describe('plugin admonitions', () => {
 	test('a titled admonition shows its title; an untitled one shows the kind placeholder', async ({
 		page
 	}) => {
-		// Titled: the title row renders the opener line's title verbatim.
-		await expect(page.locator(".admonition[data-kind='tip'] .admonition-title")).toHaveText(
-			'Pro tip'
+		// Titled: the opener line holds the title after its `:::tip` (the page is in source mode).
+		await expect(page.locator(".admonition[data-kind='tip'] .directive-opener-line")).toHaveText(
+			':::tip Pro tip'
 		);
-		expect((await readContainer(page, 2)).childTexts[0]).toBe('Pro tip');
+		expect((await readContainer(page, 2)).childTexts[0]).toBe(':::tip Pro tip');
 
-		// Untitled: the title leaf is empty and the box flags it, so the capitalized
-		// kind name stands in as a placeholder (a CSS ::after, not real title bytes).
+		// Untitled: the box flags it, and where the line's `:::important` is hidden the capitalized
+		// kind name stands in (a CSS ::after, not real title bytes); source mode shows the line.
 		const box = page.locator(".admonition[data-kind='important']");
 		await expect(box).toHaveAttribute('data-title-empty', 'true');
-		expect((await readContainer(page, 1)).childTexts[0]).toBe('');
-		const placeholder = await box
-			.locator('.admonition-title')
-			.evaluate((el) => getComputedStyle(el, '::after').content);
-		expect(placeholder).toContain('Important');
+		expect((await readContainer(page, 1)).childTexts[0]).toBe(':::important');
+		const placeholder = () =>
+			box
+				.locator('.directive-opener-line')
+				.evaluate((el) => getComputedStyle(el, '::after').content);
+		expect(await placeholder()).toBe('none');
+		await editor.setPresentationMode('reading');
+		expect(await placeholder()).toContain('Important');
 	});
 
 	test('typing into the untitled title fills the placeholder and rewrites the opener', async ({
 		page
 	}) => {
-		await editor.focusBlockAtPath([1, 0], 0);
-		await editor.typeText('Read me');
+		await editor.focusBlockAtPath([1, 0], 12);
+		await editor.typeText(' Read me');
 
 		await editor.bridge.waitForSourceContains(':::important Read me');
 		// Once titled, the box stops flagging the title empty.
@@ -65,7 +68,7 @@ test.describe('plugin admonitions', () => {
 			'data-title-empty',
 			'false'
 		);
-		expect((await readContainer(page, 1)).childTexts[0]).toBe('Read me');
+		expect((await readContainer(page, 1)).childTexts[0]).toBe(':::important Read me');
 		expect(await roundTripStable(page)).toBe(true);
 	});
 
@@ -77,9 +80,9 @@ test.describe('plugin admonitions', () => {
 
 		await editor.bridge.waitForSourceContains(':::important Pro tip');
 		await editor.bridge.waitForSourceNotContains(':::tip');
-		// Exactly one metadata commit per keypress: no split, no input op.
+		// Exactly one write per keypress, the box's data written as one block: no split, no second op.
 		const ops = await page.evaluate(() => (window as any).__test.stopEditOpCapture());
-		expect(ops).toEqual(['metadataUpdate']);
+		expect(ops).toEqual(['replaceBlock']);
 		expect(await roundTripStable(page)).toBe(true);
 
 		await editor.undo();
@@ -91,14 +94,14 @@ test.describe('plugin admonitions', () => {
 		page
 	}) => {
 		const convert = page.getByTestId('convert-alerts');
-		// Precondition: a native alert exists (a `githubAlert`, not a plain blockquote) → enabled.
+		// Precondition: a native alert exists (an `admonitions/alert`, not a plain blockquote) → enabled.
 		await expect(convert).toBeEnabled();
-		expect((await readDoc(page)).kinds[5]).toBe('githubAlert');
+		expect((await readDoc(page)).kinds[5]).toBe('admonitions/alert');
 
 		await convert.click();
 
 		await editor.bridge.waitForSourceContains(':::caution\nStill a blockquote alert.\n:::');
-		expect((await readDoc(page)).kinds[5]).toBe('admonition');
+		expect((await readDoc(page)).kinds[5]).toBe('admonitions/admonition');
 		await expect(page.locator(".admonition[data-alert-source='directive']")).toHaveCount(4);
 		await expect(page.locator(".admonition[data-alert-source='github']")).toHaveCount(0);
 
@@ -113,4 +116,57 @@ test.describe('plugin admonitions', () => {
 		await expect(convert).toBeDisabled();
 		expect(await roundTripStable(page)).toBe(true);
 	});
+
+	// An admonition flush under a paragraph, which its opener line joins once it stops opening.
+	const FLUSH = 'x\n:::tip\nner\n:::\n\n# h\n';
+	/** The document still holds five lines, none twice, and the four the edit left alone. */
+	const expectNoLineDoubled = async () => {
+		const lines = (await editor.bridge.getSource()).match(/[^\r\n]+/g) ?? [];
+		expect(lines).toHaveLength(5);
+		expect(new Set(lines).size).toBe(5);
+		expect(lines).toEqual(expect.arrayContaining(['x', 'ner', ':::', '# h']));
+	};
+
+	for (const mode of ['source', 'live'] as const) {
+		test(`${mode}: letters typed where ArrowDown lands on an opener line double no line`, async ({
+			page
+		}) => {
+			await editor.loadContent(FLUSH);
+			await editor.setPresentationMode(mode);
+			await editor.focusBlockAtPath([0], 0);
+			await page.keyboard.press('ArrowDown');
+
+			// The second letter proves where the caret stands after the first.
+			await page.keyboard.type('qw');
+
+			await editor.bridge.waitForSourceContains('qw');
+			// Source mode shows the line as text, so the letters land where they were typed.
+			if (mode === 'source')
+				await editor.bridge.waitForSourceEquals('x\nqw:::tip\nner\n:::\n\n# h\n');
+			await expectNoLineDoubled();
+			expect(await editor.parseConverged()).toBe(true);
+
+			await editor.undo();
+			await editor.undo();
+			await editor.bridge.waitForSourceEquals(FLUSH);
+		});
+
+		for (const [key, offset] of [
+			['Backspace', 1],
+			['Delete', 0]
+		] as const) {
+			test(`${mode}: ${key} inside an opener line's marker doubles no line`, async ({ page }) => {
+				await editor.loadContent(FLUSH);
+				await editor.setPresentationMode(mode);
+				await editor.focusBlockAtPath([1, 0], offset);
+
+				await page.keyboard.press(key);
+
+				if (mode === 'source')
+					await editor.bridge.waitForSourceEquals('x\n::tip\nner\n:::\n\n# h\n');
+				await expectNoLineDoubled();
+				expect(await editor.parseConverged()).toBe(true);
+			});
+		}
+	}
 });

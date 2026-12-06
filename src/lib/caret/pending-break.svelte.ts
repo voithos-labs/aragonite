@@ -29,11 +29,9 @@ export interface BlockPendingBreak extends OpenLines {
 	end(): void;
 }
 
-/** Where a break's bytes go: the backslash after the text, its line ending past whatever the text's
- *  line keeps after it (a heading's closing run). */
+/** Where a break's bytes go: the backslash and its line ending after the text. */
 export interface BreakLine {
 	textEnd: number;
-	lineEnd: number;
 	ending: LineEnding;
 }
 
@@ -48,9 +46,9 @@ export function createPendingBreak(): PendingBreak {
 	return {
 		forBlock: (block) => ({
 			lines: () => (open?.block === block ? open.count : 0),
-			at: () => (open?.block === block ? open.lineEnd : null),
+			at: () => (open?.block === block ? open.textEnd : null),
 			open: (line) => {
-				const more = open?.block === block && open.lineEnd === line.lineEnd;
+				const more = open?.block === block && open.textEnd === line.textEnd;
 				open = { ...line, block, count: more ? open!.count + 1 : 1 };
 			}
 		}),
@@ -58,9 +56,9 @@ export function createPendingBreak(): PendingBreak {
 			const taken = open;
 			if (taken?.block !== block) return null;
 			return {
-				at: taken.lineEnd,
+				at: taken.textEnd,
 				apply: (before, edit) =>
-					insertsAt(before, edit.text, taken.lineEnd) ? spent(taken, edit) : null,
+					insertsAt(before, edit.text, taken.textEnd) ? spent(taken, edit) : null,
 				release: (waiting) => {
 					if (open === taken && !waiting) open = null;
 				}
@@ -78,11 +76,11 @@ export function createPendingBreak(): PendingBreak {
 
 /** `edit` with the break's backslash after the text and one line ending per open line before the
  *  insertion; a second line's own break is a lone backslash on it. */
-function spent({ textEnd, lineEnd, ending, count }: OpenBreak, edit: TextEdit): TextEdit {
-	const broken = withHardBreak(edit.text, textEnd, { start: textEnd, end: lineEnd }, ending, count);
-	// The bytes the break put past the line's end, less the backslash ahead of its suffix.
-	const lines = broken.lineStart - lineEnd - 1;
+function spent({ textEnd, ending, count }: OpenBreak, edit: TextEdit): TextEdit {
+	const broken = withHardBreak(edit.text, textEnd, ending, count);
+	// The line endings the break put after its backslash.
+	const lines = broken.lineStart - textEnd - 1;
 	const shift = (offset: number) =>
-		offset + (offset > textEnd ? 1 : 0) + (offset >= lineEnd ? lines : 0);
+		offset + (offset > textEnd ? 1 : 0) + (offset >= textEnd ? lines : 0);
 	return { text: broken.text, caretAfter: shift(edit.caretAfter) };
 }

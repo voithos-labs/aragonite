@@ -6,20 +6,28 @@
 
 import type { CstNode, Document } from '../core/nodes';
 import { firstLineEnding } from '../core/lines';
-import { assignChildIdsDeep, idsAcrossReread } from '../block-id';
+import { assignChildIdsDeep, keepUnchanged } from '../block-id';
 import type { SharingState } from './sharing';
 import { documentBody, spliceList, type BodyParent, type NodeParent } from './node-primitives';
 import { ensureEditableContainers } from '../schema/opened-reading';
 import { replacePreservingFirst, type StructuralChange } from './structural-change';
 import { dropChildSpans, type ChildRawChange } from '../schema/child-spans';
-import type { GrammarView } from '../schema/block-openers';
+import { unfinishedReadings, type GrammarView } from '../schema/block-openers';
+import { blockFacts } from '../schema/block-facts';
 import { firstLine, followBytes, lastLine } from '../schema/container-raw';
-import { reservedChromeKindOf } from '../schema/reserved-chrome';
+import { reservedChromeKindOf, rowIsOpenerLine, rowMarker } from '../schema/reserved-chrome';
 import { perfEnabled, recordRebuildDepth } from '../perf/instruments';
+import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
+import { checkFoldKeepsLines, foldedBytes } from '../invariants/fold-keeps-lines';
+import { checkWrittenInPlaceReadsBack } from '../invariants/settled-window-reads-back';
 import { rebuildOwnedContainer, walkUnsharing } from './unshare';
-import { absorbWindowSeams, type TrackedPosition } from './neighbour-merge';
-import { installReading } from './content-write';
+import { fixUpWrite, mergeJoinsAt, rereadWaitAt, type TrackedPosition } from './fix-up/apply';
+import { waitsInto } from './container-window';
+import { installReading, settledCaretPosition } from './content-write';
 import { settleSublistSeparator } from './list/sublist-separator';
+import { breaksOpener, cutOf, unwrappedContainer } from './broken-openers';
+import { blankLineBelongs } from './fix-up/joins';
+import { editorHost } from './fix-up/editor-host';
 
 /**
  * One container position a rebuild gave a new kind. `previous` is what a rollback restores: a
@@ -46,6 +54,8 @@ export interface AncestrySeamFold {
 	change: StructuralChange;
 	before: CstNode[];
 	landing: TrackedPosition;
+	/** The container stands at its index as the same kind, so a path into it still holds. */
+	keepsPaths: boolean;
 }
 
 /**
@@ -55,6 +65,8 @@ export interface AncestrySeamFold {
 export interface ChainWriteHint {
 	path: number[];
 	leafPreviousRaw: string;
+	/** The selection the write replaced, in the leaf's bytes before it, where it replaced one. */
+	selection?: { start: number; end: number };
 }
 
 /**
@@ -101,8 +113,8 @@ export function rebuildUnsharedChain(
 	// The bytes chain[i + 1] held before this pass, known only when the caller named the leaf's
 	// own; with no hint, every level re-derives its whole raw.
 	let childPreviousRaw: string | undefined;
-	// The level below read as blocks its own position cannot hold, so this level reads whole.
-	let spilled: Spill | null = null;
+	// The level below read as blocks its list cannot hold, so this level reads whole.
+	let spilled = false;
 	for (let i = chain.length - 1; i >= floor; i--) {
 		const node = chain[i];
 		const rawBefore = node.raw;
@@ -111,92 +123,173 @@ export function rebuildUnsharedChain(
 			child && childPreviousRaw !== undefined
 				? childRawChange(node, child, childPreviousRaw, hint?.path[i + 1])
 				: undefined;
-		const rereads = rebuildOwnedContainer(node, changed)?.rereads ?? false;
+		const rereads = rebuildOwnedContainer(node, grammar, changed)?.rereads ?? false;
+		const unwrapped =
+			folds && hint?.selection && i === chain.length - 2
+				? brokenOpener(root, chain, i, rawBefore, hint, grammar)
+				: null;
+		if (unwrapped) node.raw = unwrapped.bytes;
 		if (hint) childPreviousRaw = i === chain.length - 1 ? hint.leafPreviousRaw : rawBefore;
 
 		const openerMoved = firstLine(rawBefore) !== firstLine(node.raw);
 		const closerMoved = lastLine(rawBefore) !== lastLine(node.raw);
-		const whole = rereads || spilled !== null || (shared?.readsWhole.has(node) ?? false);
-		spilled = null;
-		if (!openerMoved && !closerMoved && !whole) continue;
-
+		const whole = rereads || spilled || (shared?.readsWhole.has(node) ?? false);
+		spilled = false;
+		const moved = openerMoved || closerMoved;
 		const owner = i === 0 ? null : chain[i - 1];
+		// A blank line above ends every wait, so only a container flush under a block is asked.
+		const mayBeWaitedOn =
+			folds !== null && node.leadingTrivia === '' && rawBefore !== node.raw && holdsBlocks(owner);
+		if (!moved && !whole && !mayBeWaitedOn) continue;
+
 		const siblings = (owner ?? root).children;
 		const index = siblings ? childIndexOf(siblings, node, hint?.path[i]) : -1;
 		if (!siblings || index < 0) continue;
 
-		const reading = followBytes(node, rawBefore, grammar, {
-			titleRowOnly: changed !== undefined && isChromeSlot(node, changed.index),
-			whole
-		});
-		const replacement = installReading({ children: siblings }, index, reading, grammar);
-		if (replacement) {
-			sharing.stamp(replacement);
-			reclassified.push({ siblings, index, previous: node, replacement });
-		} else if (reading.outcome === 'diverged' && reading.blocks.length > 0) {
-			spilled = { siblings, index, node, blocks: reading.blocks };
+		// The position took a block of another kind, so the join on either side can read otherwise.
+		let rekinded = false;
+		if (moved || whole) {
+			const reading = followBytes(node, rawBefore, grammar, {
+				titleRowOnly: changed !== undefined && onlyTitleChanged(node, changed),
+				whole
+			});
+			const replacement = installReading({ children: siblings }, index, reading, grammar);
+			if (replacement) {
+				sharing.stamp(replacement);
+				reclassified.push({ siblings, index, previous: node, replacement });
+				rekinded = replacement.kind !== node.kind;
+			} else if (reading.outcome === 'diverged' && reading.blocks.length > 0) {
+				const spill = { index, node, rawBefore, blocks: reading.blocks, shift: unwrapped?.shift };
+				// A list of blocks takes them as it takes a typed write's; an item or a row is no block.
+				if (
+					folds &&
+					holdsBlocks(owner) &&
+					writeSpill(
+						spill,
+						{ body: slotBody(root, owner), owner, depth: i },
+						sharing,
+						folds,
+						grammar
+					)
+				) {
+					if (owner) dropChildSpans(owner);
+					continue;
+				}
+				// A node whose bytes read otherwise has no join of its own to ask.
+				if (openerMoved) settleSublistSeparator(siblings, index);
+				spilled = true;
+				continue;
+			}
 		}
-		if (!openerMoved && !closerMoved) continue;
 		// Before the join check, which then reads the fixed-up bytes: a list rebuilt down to an
 		// empty marker must give the paragraph above it a separating line.
 		if (openerMoved) settleSublistSeparator(siblings, index);
+		if (!folds) continue;
+		const above = openerMoved || rekinded;
+		const below = closerMoved || rekinded;
+		const slot = { body: slotBody(root, owner), owner, depth: i, index };
+		const here = siblings[index];
+		const before = folds.length;
 		// After the kind re-derive: the join check reads whatever occupies the position now.
-		if (folds) {
-			const before = folds.length;
-			settleSlotSeams(
-				{ body: slotBody(root, owner), owner, depth: i, index, openerMoved, closerMoved },
-				sharing,
-				folds,
-				grammar
-			);
-			// A merge re-divided the owner's children, so its child spans describe a shape that
-			// is gone.
-			if (folds.length > before && owner) dropChildSpans(owner);
+		if (above || below) settleSlotSeams({ ...slot, above, below }, sharing, folds, grammar);
+		if (mayBeWaitedOn && siblings[index] === here) {
+			settleSlotWait(slot, openerMoved, sharing, folds, grammar);
+			// Not while the perf rows count a keystroke's parses, since the check reads the run around.
+			if (!perfEnabled())
+				assertInvariant('settled-window-reads-back', () =>
+					checkWrittenInPlaceReadsBack(slot.body, index, grammar)
+				);
 		}
+		// A merge re-divided the owner's children, so its child spans describe a shape that is gone.
+		if (folds.length > before && owner) dropChildSpans(owner);
 	}
 	if (spilled && floor > 0) shared!.readsWhole.add(chain[floor - 1]);
-	else if (spilled && folds) spliceSpill(spilled, sharing, folds);
 	if (perfEnabled() && chain.length > floor) recordRebuildDepth(chain.length - floor);
 	return reclassified;
 }
 
-/** A chain node whose bytes read as blocks its position cannot hold as one node. */
+/** A chain node whose new bytes read as blocks its position cannot hold as one node. */
 interface Spill {
-	siblings: CstNode[];
 	index: number;
 	node: CstNode;
+	rawBefore: string;
 	blocks: CstNode[];
+	/** How far the caret moves from the leaf's own offset, which the relanding adds to the landing. */
+	shift?: number;
 }
 
 /**
- * The root's children take the blocks a top-level node's bytes read as, one fold the caller
- * publishes: the first block keeps the node's id, the rest are new.
+ * The slot's list takes the blocks a node's new bytes read as, fixed up as a typed write of those
+ * bytes is, in one fold the caller publishes. False when the blocks don't spell the node's bytes.
  */
-function spliceSpill(spill: Spill, sharing: SharingState, folds: AncestrySeamFold[]): void {
-	const { siblings, index, node, blocks } = spill;
+function writeSpill(
+	spill: Spill,
+	slot: Pick<ChainSlot, 'body' | 'owner' | 'depth'>,
+	sharing: SharingState,
+	folds: AncestrySeamFold[],
+	grammar: GrammarView
+): boolean {
+	const { index, node, blocks } = spill;
+	const { body } = slot;
 	// A blank tail the parse set aside has no block to hold it, so such bytes stay as they stand.
-	if (blocks.map((block) => block.leadingTrivia + block.raw).join('') !== node.raw) return;
+	if (blocks.map((block) => block.leadingTrivia + block.raw).join('') !== node.raw) return false;
 	const lineEnding = firstLineEnding(node.raw) ?? '\n';
-	// The first block keeps the node's id, so its children the re-read left alone keep theirs.
-	if (blocks[0].kind === node.kind && blocks[0].children) {
-		blocks[0].childIds = idsAcrossReread(node.children ?? [], node.childIds, blocks[0].children);
-	}
+	// The first block keeps the node's id, so its children the re-read left alone stay as they were.
+	keepUnchanged(node, blocks[0]);
 	for (const block of blocks) {
 		ensureEditableContainers(block, lineEnding);
 		assignChildIdsDeep(block);
 	}
 	blocks[0].leadingTrivia = node.leadingTrivia;
-	const before = siblings.slice();
-	spliceList({ children: siblings }, index, 1, blocks);
-	for (let k = 0; k < blocks.length; k++) sharing.stamp(siblings[index + k]);
-	folds.push({
-		depth: 0,
-		siblings,
-		owner: null,
-		change: replacePreservingFirst(index, 1, blocks.length),
-		before,
-		landing: { index, offset: 0 }
-	});
+	const fold = foldWrite(slot, folds);
+	fold.capture();
+	spliceList(body, index, 1, blocks);
+	for (let k = 0; k < blocks.length; k++) sharing.stamp(body.children[index + k]);
+	// Before the fix-up, which then reads the fixed-up bytes.
+	settleSublistSeparator(body.children, index);
+	const settled = fixUpWrite(
+		body,
+		{ index, previous: { ...node, raw: spill.rawBefore }, text: node.raw },
+		replacePreservingFirst(index, 1, blocks.length),
+		grammar,
+		sharing
+	);
+	const { change } = settled;
+	const stands =
+		change.op === 'replace' && change.at === index && body.children[index].kind === node.kind;
+	const landing = settledCaretPosition(settled, index, 0, body.children);
+	fold.push(change, { ...landing, offset: landing.offset + (spill.shift ?? 0) }, stands);
+	return true;
+}
+
+/**
+ * One fold of `slot`'s list: `capture` keeps the list as it stood, for rollback, and `push` is the
+ * one place a fold is reported, held there to the lines the list spelled before it.
+ */
+function foldWrite(slot: Pick<ChainSlot, 'body' | 'owner' | 'depth'>, folds: AncestrySeamFold[]) {
+	const { body } = slot;
+	let before: CstNode[] | null = null;
+	let held: string | null = null;
+	return {
+		capture(): void {
+			if (before) return;
+			before = body.children.slice();
+			if (devChecksOn) held = foldedBytes(body);
+		},
+		push(change: StructuralChange, landing: TrackedPosition, keepsPaths = false): void {
+			// A fold follows a write, so the capture ran first.
+			folds.push({
+				depth: slot.depth,
+				siblings: body.children,
+				owner: slot.owner,
+				change,
+				before: before!,
+				landing,
+				keepsPaths
+			});
+			assertInvariant('fold-keeps-lines', () => checkFoldKeepsLines(held, foldedBytes(body)));
+		}
+	};
 }
 
 /**
@@ -215,10 +308,48 @@ function childRawChange(
 	return index < 0 ? undefined : { index, previousRaw };
 }
 
-/** Whether child `index` is the container's title row, which no metadata comes from. */
-function isChromeSlot(node: CstNode, index: number): boolean {
+/** Container `chain[i]`'s bytes unwrapped where the selection the write replaced on its opening
+ *  row, `chain[i + 1]`, broke it (`broken-openers.ts`); null where the row still opens. */
+function brokenOpener(
+	root: NodeParent | CstNode,
+	chain: CstNode[],
+	i: number,
+	rawBefore: string,
+	hint: ChainWriteHint,
+	grammar: GrammarView
+): { bytes: string; shift: number } | null {
+	const [node, row] = [chain[i], chain[i + 1]];
+	const owner = i === 0 ? null : chain[i - 1];
+	const siblings = (owner ?? root).children;
+	const index = siblings ? childIndexOf(siblings, node, hint.path[i]) : -1;
+	const { selection, leafPreviousRaw: before } = hint;
+	if (!selection || index < 0 || !rowIsOpenerLine(node.kind) || node.children?.[0] !== row)
+		return null;
+	const markerEnd = rowMarker(node, { ...row, raw: before }).length;
+	const cut = cutOf(before, row.raw, selection.start, selection.end);
+	if (!cut || !breaksOpener(before, row.raw, markerEnd, cut)) return null;
+	const host = editorHost(grammar);
+	const body = slotBody(root, owner);
+	const slot = { owner: body.owner, index, lineEnding: body.lineEnding };
+	const first = (text: string) => {
+		const block = host.readInSlot(slot.owner, index, text).children[0];
+		return block && { ...block, leadingTrivia: '' };
+	};
+	const { bytes, caret } = unwrappedContainer(rawBefore, before, markerEnd, cut, (title, body) => {
+		const [upper, lower] = [first(title), first(body)];
+		return !!upper && !!lower && blankLineBelongs(host, slot, upper, lower, 'placed', false);
+	});
+	// The leaf's caret stood after the inserted text, at its byte in the row.
+	return { bytes, shift: caret - (cut.start + cut.inserted.length) };
+}
+
+/** Whether the write changed only the title on the container's title row, which no metadata comes
+ *  from; a change to the row's marker (the `:::name` of an opener line) can change the kind. */
+function onlyTitleChanged(node: CstNode, changed: ChildRawChange): boolean {
 	const chromeKind = reservedChromeKindOf(node.kind);
-	return index === 0 && chromeKind !== undefined && node.children?.[0]?.kind === chromeKind;
+	const row = node.children?.[0];
+	if (changed.index !== 0 || chromeKind === undefined || row?.kind !== chromeKind) return false;
+	return rowMarker(node, row) === rowMarker(node, { ...row, raw: changed.previousRaw });
 }
 
 /** `indexOf` with a guess first: the scan is O(children) through the `$state` proxy. */
@@ -249,14 +380,14 @@ interface ChainSlot {
 	depth: number;
 	index: number;
 	/** The join above depends on the opener line and the one below on the closer, so each is
-	 *  checked only when its own line moved. */
-	openerMoved: boolean;
-	closerMoved: boolean;
+	 *  asked when its own line moved, and both when the position took another kind. */
+	above: boolean;
+	below: boolean;
 }
 
 /**
  * Check the joins at a rebuilt container's position, since its new bytes can stop interrupting
- * a neighbour; the window passed below covers exactly the sides whose line moved.
+ * a neighbour; the window passed below covers exactly the sides the slot names.
  */
 function settleSlotSeams(
 	slot: ChainSlot,
@@ -264,36 +395,46 @@ function settleSlotSeams(
 	folds: AncestrySeamFold[],
 	grammar: GrammarView
 ): void {
-	const { body, index, openerMoved, closerMoved } = slot;
-	const siblings = body.children;
+	const { body, index, above, below } = slot;
 	// The rollback snapshot is captured only once a merge is certain, since a copy costs
 	// O(children) reactive reads on every keystroke inside a large container.
-	let before: CstNode[] | null = null;
+	const fold = foldWrite(slot, folds);
 	const landing: TrackedPosition = { index, offset: 0 };
-	const settled = absorbWindowSeams(
+	const change = mergeJoinsAt(
 		body,
-		openerMoved ? index : index + 1,
-		openerMoved && closerMoved ? 1 : 0,
-		index,
-		{ op: 'noop' },
+		above ? index : index + 1,
+		above && below ? 1 : 0,
 		grammar,
 		sharing,
 		landing,
-		index,
-		() => {
-			before ??= siblings.slice();
-		}
+		fold.capture
 	);
-	if (settled.change.op === 'noop') return;
-	folds.push({
-		depth: slot.depth,
-		siblings,
-		owner: slot.owner,
-		change: settled.change,
-		// A non-noop change means a splice ran, so the capture ran first.
-		before: before!,
-		landing
-	});
+	if (change.op !== 'noop') fold.push(change, landing);
+}
+
+/** Whether `owner`'s children are blocks: an item or a row is none, so no wait runs into one. */
+function holdsBlocks(owner: CstNode | null): boolean {
+	const lines = owner && blockFacts(owner.kind).lines;
+	return lines !== 'items' && lines !== 'rows';
+}
+
+/** Reads again from a block above the rebuilt container that waits where it starts, under a
+ *  reading no line closes: the container's new bytes can change that block. */
+function settleSlotWait(
+	slot: Pick<ChainSlot, 'body' | 'owner' | 'depth' | 'index'>,
+	openerMoved: boolean,
+	sharing: SharingState,
+	folds: AncestrySeamFold[],
+	grammar: GrammarView
+): void {
+	const { body, index } = slot;
+	const siblings = body.children;
+	// A first line that moved can end a wait itself; below it, only a wait that ran past it matters.
+	if (!openerMoved && !waitsInto(siblings, index, unfinishedReadings(grammar))) return;
+	const fold = foldWrite(slot, folds);
+	const landing: TrackedPosition = { index, offset: 0 };
+	const change = rereadWaitAt(body, index, grammar, sharing, landing, fold.capture);
+	if (change.op !== 'noop') fold.push(change, landing);
 }
 
 /**

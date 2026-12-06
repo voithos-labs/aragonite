@@ -15,27 +15,26 @@ import type {
 	UndoGrouping
 } from '../action-contracts';
 import { blockNodeAt, type BodyParent } from '../tree-operations/node-primitives';
-import type { CstNode } from '../core/nodes';
 import type { NodeView } from '../core/node-views';
 import type { StructuralChange } from '../tree-operations/structural-change';
 import type { SharingState } from '../tree-operations/sharing';
-import type { TrackedPosition } from '../tree-operations/neighbour-merge';
+import type { TrackedPosition } from '../tree-operations/fix-up/apply';
 import type { LegalWrite, WriteTarget } from '../tree-operations/content-write';
 import type { Reading } from '../schema/reading';
 import type { DocumentStamps } from './commit/document-stamp';
 import type { CaretMemory } from '../caret/caret-memory';
-import { ensureUnsharedPath, ensureUnsharedChild } from '../tree-operations';
 import { containerScopeState } from '../tree-operations/paste/parent-scope';
-import { asDocPath, type DocPath } from '../selection/path-math';
-import type { CaretPosition } from '../selection/primitives';
+import { asDocPath, type DocPath, docPathFrom, extendDocPath } from '../core/coordinate-spaces';
+import type { CaretPosition, Landing } from '../selection/primitives';
+import type { GapCaretSelection } from '../selection/gap-caret';
 import type { LandingOutcome, RevealPolicy } from '../selection/caret-landing';
-import { survivorAfterRemoval, type RemovalGesture } from '../selection/caret-target';
-import { docPathFrom, extendDocPath } from '../caret/coordinate-spaces';
+import type { RemovalGesture } from '../selection/caret-target';
+import { removeWholeBlock } from '../selection/cross-block/range-removal';
 import { getStateForNode } from '../block-lists/state-registry';
 import type { EditorActionsDeps, EditorRoot, UndoController } from './deps';
 import type { NestedActionsDeps } from './nested/nested-actions';
 import type { BlockListState } from '../block-lists/block-list-state.svelte';
-import { createContainerEditActions } from './container-edit';
+import { createContainerEditActions, landingBeside } from './container-edit';
 
 /** The copied children the core's `mutate` writes through, the same shape at both levels. */
 export interface MutationView {
@@ -44,8 +43,6 @@ export interface MutationView {
 	readonly sharing: SharingState;
 	/** The editor's reading, for mutations that re-parse and joins that clean up after themselves. */
 	readonly reading: Reading;
-	/** Copy the child at `i` out of the undo snapshot before an in-place write; returns the copy. */
-	unshareChild(i: number): CstNode;
 	/** Tells the commit's fix-up what the mutation did beyond its splice; see `ContainerScope`. */
 	describeEdit: ContainerScope['describeEdit'];
 	own: ContainerScope['own'];
@@ -88,10 +85,17 @@ export interface CommitScope {
 	target(): WriteTarget;
 	/** The id the typing batch keys on for child `i`. */
 	idAt(i: number): string;
-	/** Where the caret goes once child `i` is gone, read after the commit that removed it. */
-	survivor(i: number, gesture: RemovalGesture): CaretPosition | null;
+	/** Removes child `i` whole through the range-edit core, in one commit that names its snapshot
+	 *  and edit event as `commit` does; the caret lands on the side `gesture` points. */
+	removeWhole(
+		i: number,
+		gesture: RemovalGesture,
+		args: Pick<ScopeCommitArgs, 'snapshot' | 'op'>
+	): Promise<boolean>;
 	/** An empty replaceBlock emits `delete` (container) or `replaceBlock{count:0}` (top-level). */
 	collapseEmptyReplaceToDelete: boolean;
+	/** Whether a blank line or the document's end stands under this list's container. */
+	partedBelow(): boolean;
 	/** Resolves to whether bytes landed. */
 	commit(args: ScopeCommitArgs): Promise<boolean>;
 	/** One keystroke into child `i`: its undo entry (`history` says whose) is pushed before `work`
@@ -103,11 +107,14 @@ export interface CommitScope {
 		work: () => Promise<T>
 	): Promise<T>;
 	/** The keystroke's in-place write, for a write the trial reparse keeps in its block. */
-	typeLeaf(i: number, write: LegalWrite, caret: number): InPlaceResult;
+	typeLeaf(i: number, write: LegalWrite, caret: number, op?: OpDescriptor): InPlaceResult;
 	/** A position below child `i`. */
 	at(i: number, subPath: readonly number[], offset: number): CaretPosition;
 	/** Put the caret at `pos` through the editor's caret landing, for an edit with no commit. */
 	land(pos: CaretPosition): Promise<LandingOutcome>;
+	/** Where Backspace at child `i`'s start (`dir` -1), or Delete at its end (1), lands when it joins
+	 *  nothing, read when asked (`ContainerEditActions.beside`). */
+	beside(i: number, dir: -1 | 1): Landing | GapCaretSelection | null;
 	/** Report a write to child `i` that was refused before its commit to the `error` event. */
 	reportCommitError(error: unknown, op: OperationKind, i: number): void;
 }
@@ -128,8 +135,13 @@ export function createTopLevelScope(
 		children: () => deps.doc.children,
 		target: () => deps.doc,
 		idAt: (i) => deps.blockIds[i],
-		survivor: (i, gesture) => survivorAfterRemoval(deps.doc, [i], gesture),
+		removeWhole: (i, gesture, { snapshot, op }) =>
+			removeWholeBlock({ bytes: deps.bytes, reading: deps.reading, controller }, [i], gesture, {
+				snapshot: { path: asDocPath([snapshot.index]), offset: snapshot.offset },
+				op: { ...op, eventPath: asDocPath([i]) }
+			}),
 		collapseEmptyReplaceToDelete: false,
+		partedBelow: () => true,
 		commit({
 			snapshot,
 			eventTarget,
@@ -143,12 +155,11 @@ export function createTopLevelScope(
 		}): Promise<boolean> {
 			return controller.commitStructural({
 				snapshot: { path: asDocPath([snapshot.index]), offset: snapshot.offset },
-				mutate: (children, docScope) =>
+				mutate: (_, docScope) =>
 					mutate({
 						body: docScope.body,
 						sharing: deps.sharing,
 						reading: deps.reading,
-						unshareChild: (i) => ensureUnsharedPath({ children }, [i], deps.sharing)[0],
 						describeEdit: docScope.describeEdit,
 						own: docScope.own,
 						writeLeaf: docScope.writeLeaf
@@ -163,9 +174,10 @@ export function createTopLevelScope(
 		},
 		typeIn: (i, preEditOffset, history, work) =>
 			controller.typingKeystroke(docPathFrom([i]), preEditOffset, deps.blockIds[i], history, work),
-		typeLeaf: (i, write, caret) => controller.typeLeaf(docPathFrom([i]), write, caret),
+		typeLeaf: (i, write, caret, op) => controller.typeLeaf(docPathFrom([i]), write, caret, op),
 		at: (i, subPath, offset) => ({ path: docPathFrom([i, ...subPath]), offset }),
 		land: (pos) => deps.caretLanding.land(pos),
+		beside: (i, dir) => landingBeside(deps, [i], dir),
 		reportCommitError: (error, op, i) => emitCommitError(deps.events, { error, op, path: [i] })
 	};
 }
@@ -233,9 +245,13 @@ function containerScope(parts: ContainerParts): CommitScope {
 			lineEnding: parts.containerEdit.lineEnding()
 		}),
 		idAt: (i) => parts.state.innerBlockIds[i],
-		survivor: (i, gesture) =>
-			parts.containerEdit.survivorAfterRemoval(extendDocPath(parts.path(), i), gesture),
+		removeWhole: (i, gesture, { snapshot, op }) =>
+			parts.containerEdit.removeWhole(extendDocPath(parts.path(), i), gesture, {
+				snapshot: { path: extendDocPath(parts.path(), snapshot.index), offset: snapshot.offset },
+				op: { ...op, eventPath: extendDocPath(parts.path(), i) }
+			}),
 		collapseEmptyReplaceToDelete: true,
+		partedBelow: () => parts.containerEdit.partedBelow(parts.path()),
 		commit({
 			snapshot,
 			eventTarget,
@@ -257,7 +273,6 @@ function containerScope(parts: ContainerParts): CommitScope {
 						body: view.body,
 						sharing: view.sharing,
 						reading: parts.reading(),
-						unshareChild: (i) => ensureUnsharedChild(view.node, i, view.sharing),
 						describeEdit: view.describeEdit,
 						own: view.own,
 						writeLeaf: view.writeLeaf
@@ -278,12 +293,13 @@ function containerScope(parts: ContainerParts): CommitScope {
 				history,
 				work
 			),
-		typeLeaf: (i, write, caret) =>
-			parts.containerEdit.typeLeaf(extendDocPath(parts.path(), i), write, caret),
+		typeLeaf: (i, write, caret, op) =>
+			parts.containerEdit.typeLeaf(extendDocPath(parts.path(), i), write, caret, op),
 		at: (i, subPath, offset) => ({ path: docPathFrom([...parts.path(), i, ...subPath]), offset }),
 		// Through the editor root rather than this list's refs: a write that changed this
 		// container's kind replaced its component, and its refs with it.
 		land: (pos) => parts.containerEdit.land(pos),
+		beside: (i, dir) => parts.containerEdit.beside(extendDocPath(parts.path(), i), dir),
 		reportCommitError: (error, op, i) =>
 			parts.containerEdit.reportCommitError(error, op, extendDocPath(parts.path(), i))
 	};

@@ -6,23 +6,25 @@
  */
 
 import { CURSOR_END, type BlockComponent } from '../block-component';
-import { blockAtPoint, holdsOwnText, type BlockHit } from './block-hit-test';
+import { holdsOwnText, type BlockHit } from './block-hit-test';
 import type { CaretTarget } from '../schema/block-kind-descriptor';
 import {
-	descendToLevelChild,
+	hitAtDocumentPoint,
+	lastMountedTopLevel,
 	measureBlocks,
-	nearestBand,
-	probePointIn,
+	nearestBlockOf,
+	UNMOUNTED_TAIL,
 	type MeasuredBlock,
+	type NearestBlock,
 	type ProbedHit
 } from './nearest-block';
 import { placeGapCaret } from './place-caret';
-import { holdsNativeRange } from './native-bridge';
+import { rangeHolder } from './held-selection';
 import { canGapStop, type GapStopScope } from './gap-caret';
-import { caretOffsetAtPoint } from '../caret/point-offset';
+import { caretOffsetAtPoint, elementAtPoint } from '../browser/point';
 import type { CaretPosition, SelectionEndpoint } from './primitives';
 import type { LandingOutcome } from './caret-landing';
-import { docPathFrom } from '../caret/coordinate-spaces';
+import { docPathFrom } from '../core/coordinate-spaces';
 
 // ── Public API ─────────────────────────────────────────────────────────────
 
@@ -51,14 +53,26 @@ export interface DeadSpaceCaret {
 	/** {@link placeAtPoint} read now and placed when the returned call runs, for a gesture that
 	 *  places later than its press; null where the point places nothing. */
 	planAtPoint(root: HTMLElement, x: number, y: number): (() => void) | null;
+	/** Where {@link placeAtPoint} would put the caret, placing nothing: the start of the block
+	 *  below a gap; null where it places nothing, or only once an unmounted tail mounts. */
+	positionAt(root: HTMLElement, x: number, y: number): CaretTarget | null;
+	/** A drop at the point: the caret {@link positionAt} names, where its drop caret is drawn, and
+	 *  the call that puts it there, without a click's snap into a widget's source. */
+	dropAt(root: HTMLElement, x: number, y: number): DropPoint | null;
 	/** Whether a click target is the editor's dead space (the root, or a block list inside it). */
 	isDeadSpaceTarget(root: HTMLElement, target: EventTarget | null): boolean;
 	/** Where a click at the point would land, as a drag anchor: a text offset, or the whole block
 	 *  (a table, an equation) so the range takes all of it whichever way the drag goes. */
 	anchorAtPoint(root: HTMLElement, x: number, y: number): SelectionEndpoint | null;
-	/** The path of the block nearest a click, the point clamped into its box: what a click on
-	 *  the margin or on a block's own box selects in. */
-	blockPathNearPoint(root: HTMLElement, x: number, y: number): number[] | null;
+	/** The block nearest a press, the point clamped into its box: what a click run on the margin
+	 *  or on a block's own box selects in. */
+	blockNearPress(root: HTMLElement, x: number, y: number): NearestBlock | null;
+}
+
+/** Where a drop lands, read once for its drop caret and its landing. */
+export interface DropPoint {
+	target: CaretTarget;
+	place(): void;
 }
 
 export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
@@ -84,37 +98,15 @@ export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
 		return place !== null;
 	}
 
-	// Every read happens before the returned call places anything: placing a caret can close a
-	// shown source, which redraws the line the point was read against.
-	function planAtPoint(root: HTMLElement, x: number, y: number): (() => void) | null {
-		// One measuring pass: the gap check and the nearest-block clamp read the same layout, and
-		// a second query would force layout again inside one click.
+	/** What a click at the point lands on, read and nothing placed: a root-level gap, the
+	 *  unmounted tail, or a block and the caret target in it. */
+	function targetAt(root: HTMLElement, x: number, y: number): PointTarget | null {
+		// One measuring pass, so the gap check and the nearest-block clamp read the same boxes.
 		const blocks = measureBlocks(root);
 		const boundary = rootBoundaryOutsideBands(blocks, y);
-		if (boundary !== null && canGapStop(deps.gapScope, [], boundary)) {
-			return () => {
-				// The reset runs first, as for a block below: it clears the gap caret, so nothing may
-				// run between it and `placeGapCaret`, which also ends a live range (G2.12).
-				deps.resetSelectionForClick();
-				placeGapCaret(deps.gapScope.selection, deps.gapScope.caretWriter, {
-					parentPath: [],
-					index: boundary
-				});
-			};
-		}
-		const band = nearestBand(
-			blocks.map((b) => b.rect),
-			y
-		);
-		if (!band) return null;
-
-		// Below the last mounted block is not below the document while a tail is windowed out,
-		// and the real last block has no box to hit-test until it mounts.
-		if (band.belowAll && lastMountedTopLevel(blocks) !== deps.lastBlockIndex()) {
-			return () => void landAtDocumentEnd(root, x);
-		}
-
-		const near = hitInBand(root, blocks, band, x, y);
+		if (boundary !== null && canGapStop(deps.gapScope, [], boundary)) return { gap: boundary };
+		const near = hitAtDocumentPoint(root, blocks, x, y, deps.lastBlockIndex());
+		if (near === UNMOUNTED_TAIL) return { tail: true };
 		if (!near) return null;
 		const { hit, x: probeX, y: probeY } = near;
 		// A block with no text line (an equation, a table, source shown only while editing) takes
@@ -123,20 +115,48 @@ export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
 		if ((!hit.charSurface || transient) && !pressedOnBlockContent(root, x, y)) return null;
 		const landing = landingFor(hit, probeX, probeY);
 		if (!landing) return null;
-
 		const component = deps.getBlockComponent(hit.path);
 		if (!component?.focusable) return null;
 		// A caret target inside a grid needs `focusByPath`; declining a block that lacks it keeps
 		// the selection intact.
 		if (landing.path.length > 0 && !component.focusByPath) return null;
+		return { path: hit.path, landing, component, probeX, probeY };
+	}
+
+	// Every read happens before the returned call places anything: placing a caret can close a
+	// shown source, which redraws the line the point was read against.
+	function planAtPoint(root: HTMLElement, x: number, y: number): (() => void) | null {
+		const target = targetAt(root, x, y);
+		if (!target) return null;
+		if ('tail' in target) return () => void landAtDocumentEnd(root, x);
+		const place = placing(target);
+		if ('gap' in target) return place;
+		const { path, landing, component, probeX, probeY } = target;
 		const leaf =
-			landing.path.length === 0
-				? component
-				: deps.getBlockComponent([...hit.path, ...landing.path]);
+			landing.path.length === 0 ? component : deps.getBlockComponent([...path, ...landing.path]);
 		// The block's own snap answers the clamped point as a click there, so a caret beside a
 		// non-editable widget is painted rather than showing nothing.
 		const snap = leaf?.readSnapAtPoint?.(probeX, probeY);
+		return () => {
+			place();
+			snap?.();
+		};
+	}
 
+	/** The caret at `target`, put down when the returned call runs. */
+	function placing(target: Exclude<PointTarget, { tail: true }>): () => void {
+		if ('gap' in target) {
+			return () => {
+				// The reset runs first, as for a block below: it clears the gap caret, so nothing may
+				// run between it and `placeGapCaret`, which also ends a live range (G2.12).
+				deps.resetSelectionForClick();
+				placeGapCaret(deps.gapScope.selection, deps.gapScope.caretWriter, {
+					parentPath: [],
+					index: target.gap
+				});
+			};
+		}
+		const { landing, component } = target;
 		return () => {
 			// The reset waits for a known caret target, so a declined point ends no range here; a
 			// click's press ends one wherever a block is near (`editor-root/gestures.ts`).
@@ -145,24 +165,30 @@ export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
 			// leaf's own `focus`.
 			if (landing.path.length === 0) component.focus(landing.offset);
 			else component.focusByPath!(landing.path, landing.offset);
-			snap?.();
 		};
 	}
 
-	/** The nearest block's hit for a click, with the point clamped into its box. */
-	function hitNearPoint(root: HTMLElement, x: number, y: number): ProbedHit | null {
-		const blocks = measureBlocks(root);
-		const band = nearestBand(
-			blocks.map((b) => b.rect),
-			y
-		);
-		if (!band) return null;
-		if (band.belowAll && lastMountedTopLevel(blocks) !== deps.lastBlockIndex()) return null;
-		return hitInBand(root, blocks, band, x, y);
+	function dropAt(root: HTMLElement, x: number, y: number): DropPoint | null {
+		const target = targetAt(root, x, y);
+		if (!target || 'tail' in target) return null;
+		const at =
+			'gap' in target
+				? { path: [target.gap], offset: 0 }
+				: { path: [...target.path, ...target.landing.path], offset: target.landing.offset };
+		return { target: at, place: placing(target) };
+	}
+
+	const positionAt = (root: HTMLElement, x: number, y: number) =>
+		dropAt(root, x, y)?.target ?? null;
+
+	/** The nearest block's hit for a press; a point below an unmounted tail names none. */
+	function pressHit(root: HTMLElement, x: number, y: number): ProbedHit | null {
+		const near = hitAtDocumentPoint(root, measureBlocks(root), x, y, deps.lastBlockIndex());
+		return near === UNMOUNTED_TAIL ? null : near;
 	}
 
 	function anchorAtPoint(root: HTMLElement, x: number, y: number): SelectionEndpoint | null {
-		const near = hitNearPoint(root, x, y);
+		const near = pressHit(root, x, y);
 		if (!near) return null;
 		const { hit, x: probeX, y: probeY } = near;
 		// No text to measure against: an offset would put a range end at the block's start and
@@ -174,14 +200,15 @@ export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
 		return { path: hit.path.slice(), offset: landing.offset };
 	}
 
-	function blockPathNearPoint(root: HTMLElement, x: number, y: number): number[] | null {
-		return hitNearPoint(root, x, y)?.hit.path.slice() ?? null;
+	function blockNearPress(root: HTMLElement, x: number, y: number): NearestBlock | null {
+		const near = pressHit(root, x, y);
+		return near && nearestBlockOf(near);
 	}
 
 	return {
 		isDeadSpaceTarget: isDeadSpace,
 		anchorAtPoint,
-		blockPathNearPoint,
+		blockNearPress,
 		notePress(root, event) {
 			const plain =
 				isDeadSpace(root, event.target) &&
@@ -195,28 +222,32 @@ export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
 			const place = pressPlan;
 			pressPlan = null;
 			if (!place || !isDeadSpace(root, event.target)) return false;
-			// A drag that ended in the margin leaves a native range the user just selected. A
-			// cross-block range leaves the native selection empty, so it is ended below instead.
-			if (holdsNativeRange()) return false;
+			// A drag that ended in the margin leaves the browser's range the user just selected; one
+			// the editor holds is ended below instead.
+			if (rangeHolder(deps.gapScope.selection) === 'browser') return false;
 			place();
 			return true;
 		},
 
 		placeAtPoint,
-		planAtPoint
+		planAtPoint,
+		positionAt,
+		dropAt
 	};
 }
 
 // ── Internal ───────────────────────────────────────────────────────────────
 
-/** The last mounted top-level index; -1 when none is mounted. */
-function lastMountedTopLevel(blocks: MeasuredBlock[]): number {
-	for (let i = blocks.length - 1; i >= 0; i--) {
-		const path = blocks[i].path;
-		if (path?.length === 1) return path[0];
-	}
-	return -1;
-}
+type PointTarget =
+	| { gap: number }
+	| { tail: true }
+	| {
+			path: number[];
+			landing: CaretTarget;
+			component: BlockComponent;
+			probeX: number;
+			probeY: number;
+	  };
 
 /** The root-level gap a `y` outside every block's box names. Below the last block is excluded:
  *  that click means end of document, and the last mounted block may not be the last block. */
@@ -236,20 +267,6 @@ function rootBoundaryOutsideBands(blocks: MeasuredBlock[], y: number): number | 
 	return null;
 }
 
-/** The block a band answers for a point: the point clamped into the band's box, then handed
- *  down to the child level with it when the box is a container's. */
-function hitInBand(
-	root: HTMLElement,
-	blocks: MeasuredBlock[],
-	band: { index: number; belowAll: boolean },
-	x: number,
-	y: number
-): ProbedHit | null {
-	const probe = probePointIn(blocks[band.index].rect, x, y, band.belowAll);
-	const hit = blockAtPoint(root, probe.x, probe.y);
-	return hit && descendToLevelChild(root, { hit, ...probe }, band.belowAll);
-}
-
 /** The root and any block list inside it: a host that pads `.block-list` moves the side gutter
  *  onto the list, which then reports itself as the click target. */
 function isDeadSpace(root: HTMLElement, target: EventTarget | null): boolean {
@@ -260,7 +277,7 @@ function isDeadSpace(root: HTMLElement, target: EventTarget | null): boolean {
 /** Whether the original point (not the clamped one) sits inside some block's content: on a
  *  descendant of a block host, not on the host's own box or the dead space around it. */
 function pressedOnBlockContent(root: HTMLElement, x: number, y: number): boolean {
-	const direct = document.elementFromPoint(x, y);
+	const direct = elementAtPoint(root.ownerDocument, x, y);
 	if (!(direct instanceof Element) || isDeadSpace(root, direct)) return false;
 	const host = direct.closest('[data-block-path]');
 	return host !== null && host !== direct;

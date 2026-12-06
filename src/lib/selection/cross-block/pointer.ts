@@ -5,12 +5,16 @@ import type { SelectionState } from '../selection-state.svelte';
 import type { CaretMemory } from '../../caret/caret-memory';
 import { handleShiftClick } from '../keyboard-extend';
 import { findBlockPathForElement } from '../path-lookup';
-import { applyCollapsedCaret, nativeRangeIn, readNativeSelection } from '../native-bridge';
-import type { CaretWriter } from '../../caret/widget-offset';
-import { isInPaddingRow, offsetFromViewportPoint } from '../../caret/point-offset';
+import { applyCollapsedCaret } from '../native-bridge';
+import type { CaretWriter } from '../../browser/caret-writer';
+import { isInPaddingRow, offsetFromViewportPoint } from '../../browser/point';
 import { installDragListener } from '../drag-pointer';
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
-import { isWholeBlockInputProxy } from '../../editor-actions/whole-block-focus-surface';
+import { isWholeBlockInputProxy } from '../whole-block-input';
+import { clearOnPress } from '../pointer-gesture';
+import { takeOverBrowserRange } from '../finger-takeover';
+import { isContextPress } from '../held-selection';
+import type { BlockElLookup } from '../../caret/block-el-lookup';
 
 // ── Public API ─────────────────────────────────────────────────────────────
 
@@ -32,15 +36,53 @@ export function resetForPointerDown(
 	caretMemory: Pick<CaretMemory, 'forget'>,
 	isShift: boolean
 ): void {
+	const ending = !isShift && selection.ownsRange;
+	resetSelectionForPress(selection, caretMemory, isShift);
+	if (ending) writer.clear();
+}
+
+/** What a press resets, and what a finger's press needs to take the browser's range over. */
+export interface PressReset {
+	selection: SelectionState;
+	caretWriter: CaretWriter;
+	caretMemory: Pick<CaretMemory, 'forget'>;
+	/** Null in a harness with no editor root, where nothing is taken over. */
+	editorRoot: HTMLElement | null;
+	getBlockElByPath: BlockElLookup;
+	lifetimeSignal: AbortSignal | null;
+}
+
+/** `resetForPointerDown` at a press, a finger's at its tap (`clearOnPress`), whose selection the
+ *  editor takes over once the press ends. A Shift press resets at once, ahead of its shift-click. */
+export function resetForPress(reset: PressReset, e: PointerEvent): void {
+	const { selection, caretWriter, caretMemory } = reset;
+	if (e.shiftKey) {
+		resetForPointerDown(selection, caretWriter, caretMemory, true);
+		return;
+	}
+	clearOnPress(e, reset.lifetimeSignal, {
+		nativeCaret: () => {
+			if (selection.ownsRange) caretWriter.clear();
+		},
+		selection: () => resetSelectionForPress(selection, caretMemory, false),
+		takeOver: (press) => {
+			const { editorRoot } = reset;
+			if (editorRoot) takeOverBrowserRange({ ...reset, editorRoot }, press);
+		}
+	});
+}
+
+function resetSelectionForPress(
+	selection: SelectionState,
+	caretMemory: Pick<CaretMemory, 'forget'>,
+	isShift: boolean
+): void {
 	caretMemory.forget();
 	selection.resetSelectAllCount();
 	// Unconditional, unlike the range branch: a gap caret is always collapsed, so a shift-click
 	// has no range to grow from it. Silent when no gap caret is live.
 	selection.clearGapCaret();
-	if (!isShift && selection.isCrossBlock) {
-		selection.clear();
-		writer.clear();
-	}
+	if (!isShift && selection.ownsRange) selection.clear();
 }
 
 // ── Pointer ────────────────────────────────────────────────────────────────
@@ -55,7 +97,21 @@ function handlePointerDown(
 	const { selection } = ctx;
 	const myPath = ctx.getMyPath();
 
-	resetForPointerDown(selection, ctx.caretWriter, ctx.caretMemory, e.shiftKey);
+	// The editor root keeps or ends the selection under a context press (`editor-root/gestures.ts`),
+	// which starts no drag or shift-click.
+	if (isContextPress(e)) return false;
+
+	resetForPress(
+		{
+			selection,
+			caretWriter: ctx.caretWriter,
+			caretMemory: ctx.caretMemory,
+			editorRoot: ctx.getEditorRoot(),
+			getBlockElByPath: ctx.getBlockElByPath,
+			lifetimeSignal: ctx.getEditorLifetime()
+		},
+		e
+	);
 	const padding = armPaddingPress(ctx.caretWriter, el, myPath, e);
 
 	if (e.shiftKey) {
@@ -106,12 +162,14 @@ function handlePointerDown(
 		installDragListener(
 			{
 				editorRoot: root,
+				touch: 'browser',
 				// The root is the hit-test boundary; what scrolls may be an ancestor in host-scroll
 				// mode, so the two resolve separately.
 				scrollContainer: ctx.getScrollHost() ?? root,
 				selection,
 				caretWriter: ctx.caretWriter,
 				getBlockElByPath: ctx.getBlockElByPath,
+				heldRangeInput: ctx.heldRangeInput,
 				lifetimeSignal,
 				paintSameBlock: () => press.paintSameBlock === true || padding?.placed() === true
 			},
@@ -173,15 +231,6 @@ export function planPaddingPress(writer: CaretWriter, e: MouseEvent): (() => voi
 	const path = findBlockPathForElement(surface);
 	if (offset === null || !path) return null;
 	return () => applyCollapsedCaret(writer, surface, { path, offset });
-}
-
-/** Whether the browser's selected range inside `root` covers the viewport point. */
-export function rangeCoversPoint(root: HTMLElement, x: number, y: number): boolean {
-	const live = readNativeSelection();
-	if (!live || !nativeRangeIn(root)) return false;
-	return Array.from(live.range.getClientRects()).some(
-		(r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
-	);
 }
 
 function editingHostOf(target: EventTarget | null): HTMLElement | null {

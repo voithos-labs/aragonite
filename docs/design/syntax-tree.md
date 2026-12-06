@@ -93,27 +93,27 @@ Two rules keep the union honest:
 
 The fields, by category:
 
-| Field                  | On                                                            | Meaning                                                                                                                                                                                                                                               |
-| ---------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`                 | every node                                                    | `AnyBlockKind`: the built-in union plus branded plugin kinds. Every registry lookup keys off it.                                                                                                                                                      |
-| `raw`, `leadingTrivia` | every node                                                    | What serialization reads.                                                                                                                                                                                                                             |
-| `metadata`             | most kinds                                                    | Derived from `raw`; never part of the round trip. Typed to the kind once `switch (node.kind)` narrows; `metadataOf` reads it without narrowing.                                                                                                       |
-| `children`             | containers                                                    | The decomposition of the inner content.                                                                                                                                                                                                               |
-| `innerPrefix`          | containers whose body opens under an opener line of their own | The blank line the parse strips off between that opener line and the body (the `:::` / `<details>` family). A container with no such line (blockquote, list, list item) parses it empty, and a dev check on the node's shape fails one that fills it. |
-| `innerSuffix`          | containers                                                    | Whitespace inside the container, after its last child.                                                                                                                                                                                                |
-| `childIds`             | containers                                                    | Stable per-child IDs for keyed rendering (so Svelte reuses each child's component by ID, not by position). Carried on the node, so undo restores them with `children`.                                                                                |
-| `childSpans`           | containers                                                    | Where each child's bytes sit inside the container's own `raw`, so rewriting one child re-emits one region. Derived; dropped whenever the children change shape.                                                                                       |
-| `markerWidths`         | lists                                                         | How many items open with a marker of each width, which sizes the list's marker column without reading every item. Derived; the parse fills it and the list's rebuild keeps it.                                                                        |
-| `ownerEpoch`           | every node                                                    | Whether an undo snapshot still shares this node, so a write copies it first. See `commit-and-undo.md` § Undo / redo.                                                                                                                                  |
+| Field | On | Meaning |
+| --- | --- | --- |
+| `kind` | every node | `AnyBlockKind`: the built-in union plus branded plugin kinds. Every registry lookup keys off it. |
+| `raw`, `leadingTrivia` | every node | What serialization reads. |
+| `metadata` | most kinds | Derived from `raw`; never part of the round trip. Typed to the kind once `switch (node.kind)` narrows; `metadataOf` reads it without narrowing. |
+| `children` | containers | The decomposition of the inner content. |
+| `innerPrefix` | containers whose body opens under an opener line of their own | The blank line the parse strips off between that opener line and the body (the `:::` / `<details>` family). A container with no such line (blockquote, list, list item) parses it empty, and a dev check on the node's shape fails one that fills it. |
+| `innerSuffix` | containers | Whitespace inside the container, after its last child. |
+| `childIds` | containers | Stable per-child IDs for keyed rendering (so Svelte reuses each child's component by ID, not by position). Carried on the node, so undo restores them with `children`. |
+| `childSpans` | containers | Where each child's bytes sit inside the container's own `raw`, so rewriting one child re-emits one region. Derived; dropped whenever the children change shape. |
+| `markerWidths` | lists | How many items open with a marker of each width, which sizes the list's marker column without reading every item. Derived; the parse fills it and the list's rebuild keeps it. |
+| `ownerEpoch` | every node | Whether an undo snapshot still shares this node, so a write copies it first. See `commit-and-undo.md` § Undo / redo. |
 
-`innerPrefix` is the one field you won't see on a built-in. With the bundled admonitions plugin installed:
+`innerPrefix` is the one field you won't see on a built-in. A `:::note` box, read with the grammar of an editor listing the bundled admonitions plugin:
 
 ```ts
-parse(':::note My title\n\nbody\n:::\n').children[0];
+parse(':::note My title\n\nbody\n:::\n', { grammar }).children[0];
 // {
-//   kind: 'admonition', raw: ':::note My title\n\nbody\n:::\n', innerPrefix: '\n',
+//   kind: 'admonitions/admonition', raw: ':::note My title\n\nbody\n:::\n', innerPrefix: '\n',
 //   children: [
-//     { kind: 'admonition-title', leadingTrivia: '', raw: 'My title\n' },
+//     { kind: 'directiveOpenerLine', leadingTrivia: '', raw: ':::note My title\n' },
 //     { kind: 'paragraph', leadingTrivia: '', raw: 'body\n' }
 //   ],
 //   innerSuffix: '', ...
@@ -128,11 +128,11 @@ parse(':::note My title\n\nbody\n:::\n').children[0];
 
 Containers don't all relate to their children the same way, so each declares a `containerContract` on its block-kind descriptor. **There are three**, and a new container kind has to pick one:
 
-| Contract   | `raw` vs children                                                                                                                         | Kinds                                 |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `'strip'`  | `strip(raw) === serialize(children)`: the container syntax is a strippable prefix on each line                                            | blockquote, list, listItem            |
-| `'grid'`   | Cells parse straight from `raw`; there is no strippable prefix. Children are addressed by coordinate (row, cell)                          | table, tableRow                       |
-| `'opaque'` | `raw` is authoritative and is _not_ a strip decomposition: some bytes live only in the container's own `raw` (a title on the opener line) | directive containers, plugin callouts |
+| Contract | `raw` vs children | Kinds |
+| --- | --- | --- |
+| `'strip'` | `strip(raw) === serialize(children)`: the container syntax is a strippable prefix on each line | blockquote, list, listItem |
+| `'grid'` | Cells parse straight from `raw`; there is no strippable prefix. Children are addressed by coordinate (row, cell) | table, tableRow |
+| `'opaque'` | `raw` is authoritative and is _not_ a strip decomposition: some bytes live only in the container's own `raw` (a `:::` closing line) | directive containers, plugin callouts |
 
 The strip equation, on a quote holding a paragraph and a list:
 
@@ -183,7 +183,7 @@ Only `'strip'` carries that equation as a checked invariant. `'grid'` and `'opaq
 
   The row's rebuild writes its surplus back after its rendered cells, so an edit anywhere in the row or the table keeps those bytes (padding too, unless the edit gives a pipe-less row its pipes). A row that becomes the header (the header row deleted, a table split) takes its surplus as columns and the table widens, since a header wider than its delimiter row is no table at all.
 
-- **Opaque.** Chrome (the parts of a block that are furniture, not content, like a callout's title) lives in the container's own bytes: the title on a `:::note My title` opener line appears in no child at all. So `rebuildRaw` is the only way the container's bytes get rebuilt, and two dev-mode checks stand in for the equation. One runs the rebuild twice and compares the two outputs to each other (never to `raw`, which a faithful parse of unusual spelling may legally differ from). The other reparses `raw` to catch children changed without a rebuild, or metadata that no longer matches the bytes.
+- **Opaque.** Some of the container's bytes live in no child at all: a `:::note` container's closing `:::` line is its own (its opener line is child 0, the title row). So `rebuildRaw` is the only way the container's bytes get rebuilt, and two dev-mode checks stand in for the equation. One runs the rebuild twice and compares the two outputs to each other (never to `raw`, which a faithful parse of unusual spelling may legally differ from). The other reparses `raw` to catch children changed without a rebuild, or metadata that no longer matches the bytes.
 
 Why a plugin author should care, rather than skim: get the contract wrong and the editor will helpfully "fix" your container in ways that destroy it. An opaque container declared `'strip'` gets its chrome bytes checked against a decomposition that doesn't exist.
 
@@ -256,34 +256,37 @@ That means a blank block does two jobs at once: it's a block, and it's the separ
 
 - **The two hold exactly one separator between them, on the first block of the run.** That's where a load puts it (the snippet above), and every edit leaves it there too, so the tree after an edit matches a reload line for line, not just block for block. Carrying it twice would reload as a second empty paragraph, and carrying it nowhere would swallow the blank block.
 - **A line you erase to nothing stays the block's own.** Backspace through `b` in `a\nb\n\nc` leaves `a` with an empty line and the caret on it, and that empty line is the run's separator now, so `c` gives its own up: `a\n\nc`, which reloads as the same two blocks. Erase the empty line too and the separator goes back to `c`.
-- **When a blank block gets text, its slot and its follower each need a separator of their own**, since the one line was doing both jobs. The exception is text that makes it a list item right next to a list of the same type: the separator on that side goes and the two lists become one, so a to-do typed on a new line over a to-do list lands in that list. "Same type" is what GitHub reads as one list: the same bullet (`-`, `*`, `+`) or the same ordered delimiter (`.`, `)`), and a to-do counts as a bullet. It's the same when a paste or an inserted block fills the line, or when you turn a line that already has text into a list item.
+- **When a blank block gets text, its slot and its follower each need a separator of their own**, since the one line was doing both jobs. The exception is text that makes it a list item right next to a list of the same type: the separator on that side goes and the two lists become one, so a to-do typed on a new line over a to-do list lands in that list. "Same type" is what GitHub reads as one list: the same bullet (`-`, `*`, `+`) or the same ordered delimiter (`.`, `)`), and a to-do counts as a bullet. It's the same when you turn a line that already has text into a list item. A paste or an inserted block reads the type more loosely: any bullet joins a bullet list and any ordered list an ordered one, its items rewritten in the list's glyph.
 - **When a block turns blank, the run it joins gives one separator back.** The count belongs to the whole run, not to one pair: a run of blank blocks and the block below it hold exactly one separator between them.
 - A run at the top of the document, or at the top of a plain container's body, holds none, because there's nothing above it to separate from. A title or fence line above a body counts as something, so under one the run keeps its separator.
 
 #### The last line
 
-The last line is the one line allowed to have no line ending, and a file saved without a final line break keeps it that way through any structural edit and through typing (an inline paste still adds one, for now). The commit ends the lines of every block an edit places, then takes the break back off whichever block ends up last (`docs/design/commit-and-undo.md` § The commit primitive).
+The last line is the one line allowed to have no line ending, and a file saved without a final line break keeps it that way through any structural edit, typing and pasting (a paste over a range that takes the last line from a line's start still adds one, for now). The commit ends the lines of every block an edit places, then takes the break back off whichever block ends up last (`docs/design/commit-and-undo.md` § The commit primitive).
 
-One exception, on purpose: when the new last line is blank, it keeps its break, since a blank line is nothing but its break and dropping it would drop the block too. That covers Enter at the very end, ArrowDown past the last block, an empty inserted paragraph, and the empty line Enter leaves in a last quote or list item.
+One exception, on purpose: when the new last line is blank, it keeps its break, since a blank line is nothing but its break and dropping it would drop the block too. That covers Enter at the very end and a clipboard's last line ending pasted there (it lands as Enter does), ArrowDown past the last block, an empty inserted paragraph, the empty line Enter leaves in a last quote, list item or code block, and a last line you empty, whole paragraph or one line of several, so the next letter lands there instead of joining the line above. Put shortly: an edit at an open end does what it does in the same file with a final line break, then the break comes off unless the line left last is blank.
+
+An emptied file has no last line, so nothing is kept or lost: a file that had no final break types its next letter, or takes a paste over all of it, with none.
 
 #### Where the separators get fixed up
 
-One function does the counting: `tree-operations/blank-runs.ts :: normalizeBlankRuns` takes every run an edit touched and lays it out the way a reload would. It keeps what you can see (the run's blank blocks, and a block's own erased last line) and rewrites the rest: each separator, the lines a container's fence lines take (below), and the document's trailing blank line, which becomes a blank block once one stands above it. The layout it writes is the parser's own, `core/parser.ts :: layoutBlankRun`, so the two can't drift apart.
+The fix-up after an edit does the counting, and it lives in `tree-operations/fix-up/`. Its run layout (`tree-operations/fix-up/runs.ts :: layOutRun`) takes every run an edit touched and lays it out the way a reload would. It keeps what you can see (the run's blank blocks, and a block's own erased last line) and rewrites the rest: each separator, the lines a container's fence lines take (below), and the document's trailing blank line, which goes once a blank block stands above it, as the separator under any blank block does. A unit row holds its layout to the parser's own reading of every run (`blank-run-layout.test.ts`), so the two can't drift apart.
 
-Around it, `tree-operations/settle.ts` keeps the steps a count can't infer, since they depend on what the edit did rather than what's left:
+Around it sit the steps a count can't infer, since they depend on what the edit did rather than what's left:
 
 - give a slot its own separator back when a blank block in it gets text
 - give the follower its separator back after a blank line took it, whether a blank block or a block's own erased line
 - take the separator back off a list an edit made next to a list of the same type
 - give back the line a blank last block borrowed from a closing fence line, once that block is filled or removed
 
-An edit splices and writes, and then the commit runs one fix-up, `settleEdit`, over each child list it wrote: it calls these steps around the edited stretch and finishes with the run layout. A few edits still call a step themselves (the gap-caret insert, and the list moves that leave an empty-marker sublist), and `docs/contributing/codebase-map.md` § Blank lines and separators says why for each. A write, a move or a removal tells the commit what it did first, since each asks a step of its own before the separators get recomputed (a removed block's separator going to the block that takes its place, for one). A write that no commit follows, like the keystroke written in place, runs the write's part of that fix-up itself.
+An edit splices and writes, and then the commit runs one fix-up, `fixUpEdit`, over each child list it wrote: these steps around the edited stretch, then the run layout, then the merges. The fix-up itself never writes the tree. It returns the list's new stretch, and `tree-operations/fix-up/apply.ts` splices that in. A few edits still call a step themselves (the gap-caret insert, and the list moves that leave an empty-marker sublist), and `docs/contributing/codebase-map.md` § Blank lines and separators says why for each. A write, a move or a removal tells the commit what it did first, since each asks a step of its own before the separators get recomputed (a removed block's separator going to the block that takes its place, for one). A write that no commit follows, like the keystroke written in place, runs the write's part of that fix-up itself.
 
-Three separators have nothing to re-derive from, so the edits that need them write them on purpose:
+Four separators have nothing to re-derive from, so the edits that need them write them on purpose:
 
 1. **A list whose first item is empty, right under a paragraph.** A list marker with nothing after it can't interrupt a paragraph (GFM § 5.2), so an item reading `- x` followed by an indented bare `- ` reloads as `x` with a `-` underline, which is a setext heading; `para` over an emptied `- ` reloads the same way. The marker is the only evidence the item ever existed, and there's no neighbouring line to merge it into. So every path that reaches that shape (the Enter-then-Tab nesting move, emptying the first item, a replace or splice that lands such a list) writes a blank line above the list. That's why nesting an empty item leaves a loose list (a list whose items render with paragraph spacing, because a blank line sits inside it).
 2. **A block an edit turns into text right under a table.** A table takes any line below it that opens no other block as one more row (GFM example 201). It decides that in the editor's grammar: a `$$` block with its closing line opens one, an indented line with indented code switched off opens none. So unwrapping a quote there, turning a heading into text, or deleting the block in between would hand the text to the table. Instead, the merge that joins the neighbours writes a blank line above the block: the edit made a paragraph, and your next key belongs in it.
 3. **The line between the two blocks a move leaves side by side.** If a blank line separated either of them from the block that moved, the move writes one between them whenever the two, flush, would reload as something else: an HTML block reading every line below it as its own, a table or a rule under a paragraph read as its continuation or its setext underline, two quotes read as one. Two blocks that were flush against both sides of the moved block end up flush against each other, same as deleting it would leave them, unless being flush would change one of their kinds (a table read as paragraph text, a rule as a setext underline). Then they get the line too, and a delete writes it the same way.
+4. **The line under a title that has started.** A link definition's title can start on a later line and run on over every line a paragraph would take. A move or a removal that leaves two blocks flush under it writes a blank line between them wherever the title, read on, would take them in, so they stay the blocks they were. A key there reads the way its bytes do instead.
 
 #### Inside containers
 
@@ -318,21 +321,21 @@ parseInline('**bold *and italic***', 0, 21);
 
 The built-in kinds:
 
-| Kind                  | Fields                                               | Syntax                                                                                                                                                                                                                                         |
-| --------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `text`                | `text`                                               | Plain text, no markup                                                                                                                                                                                                                          |
-| `emphasis`            | `children`                                           | `*text*` or `_text_`                                                                                                                                                                                                                           |
-| `strong`              | `children`                                           | `**text**` or `__text__`                                                                                                                                                                                                                       |
-| `strikethrough`       | `children`                                           | `~~text~~` (GFM)                                                                                                                                                                                                                               |
-| `inlineCode`          | `text`                                               | `` `code` ``; never has children                                                                                                                                                                                                               |
-| `link`                | `children`, `url`, `title?`                          | `[text](url "title")` or `[text][ref]`; the reference form reuses the kind                                                                                                                                                                     |
-| `image`               | `alt`, `url`, `title?`, `width?`, `height?`, `crop?` | `![alt](url)` or `![alt][ref]`. Size is read from a `\|WxH` hint in the alt (an Obsidian extension, not GFM) and sizes the rendered widget; a `@X,Y[,Z]` tail on the `WxH` form (this editor's own) pans and zooms the image inside that frame |
-| `autolink`            | `url`                                                | `<url>` or a GFM bare URL                                                                                                                                                                                                                      |
-| `hardLineBreak`       | none                                                 | A trailing `\` or two spaces before `\n`                                                                                                                                                                                                       |
-| `escape`              | none                                                 | `\<punct>`: a backslash neutralizing the next ASCII-punctuation character                                                                                                                                                                      |
-| `entityReference`     | `decoded`                                            | `&name;`, `&#dec;`, `&#xhex;`                                                                                                                                                                                                                  |
-| `unresolvedReference` | `label`, `refKind`                                   | `[text][ref]` / `![alt][ref]` with no matching definition; `refKind` says which form it would have been                                                                                                                                        |
-| `rawHtml`             | none                                                 | An inline raw HTML tag. Allowlisted tags (`<br>`) render as atomic widgets (non-editable spans; `inline-parsing.md` § Widget render paths)                                                                                                     |
+| Kind | Fields | Syntax |
+| --- | --- | --- |
+| `text` | `text` | Plain text, no markup |
+| `emphasis` | `children` | `*text*` or `_text_` |
+| `strong` | `children` | `**text**` or `__text__` |
+| `strikethrough` | `children` | `~~text~~` (GFM) |
+| `inlineCode` | `text` | `` `code` ``; never has children |
+| `link` | `children`, `url`, `title?` | `[text](url "title")` or `[text][ref]`; the reference form reuses the kind |
+| `image` | `alt`, `url`, `title?`, `width?`, `height?`, `crop?` | `![alt](url)` or `![alt][ref]`. Size is read from a `\|WxH` hint in the alt (an Obsidian extension, not GFM) and sizes the rendered widget; a `@X,Y[,Z]` tail on the `WxH` form (this editor's own) pans and zooms the image inside that frame |
+| `autolink` | `url` | `<url>` or a GFM bare URL |
+| `hardLineBreak` | none | A trailing `\` or two spaces before `\n` |
+| `escape` | none | `\<punct>`: a backslash neutralizing the next ASCII-punctuation character |
+| `entityReference` | `decoded` | `&name;`, `&#dec;`, `&#xhex;` |
+| `unresolvedReference` | `label`, `refKind` | `[text][ref]` / `![alt][ref]` with no matching definition; `refKind` says which form it would have been |
+| `rawHtml` | none | An inline raw HTML tag. Allowlisted tags (`<br>`) render as atomic widgets (non-editable spans; `inline-parsing.md` § Widget render paths) |
 
 **The set is open.** A plugin registers its own inline kind (`PluginInlineKind`, the inline mirror of `PluginBlockKind`) and hooks the scanner on a trigger character; that's how inline math ships. `AnyInlineKind` spans both. An inline kind nobody recognizes falls back to its verbatim source, so bytes survive a plugin being uninstalled.
 
@@ -342,20 +345,20 @@ The built-in kinds:
 
 Every GFM block type is implemented with its own kind:
 
-| Block type                 | Kind                      | Notes                                                                                                                                                                                             |
-| -------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ATX headings               | `heading`                 | `# ` through `###### ` (a tab after the `#`s works too). A closing run (`# Hi #`) isn't content, so it's drawn dimmed like the opening `#`s and hides with them in live mode                      |
-| Setext headings            | `setextHeading`           | Underline-style `===` / `---`; an editor can switch it off (`syntax` prop)                                                                                                                        |
-| Paragraphs                 | `paragraph`               | The fallback for unstructured text                                                                                                                                                                |
-| Fenced code                | `fencedCode`              | ` ``` ` and `~~~`; the info string is the text after the opening fence                                                                                                                            |
-| Indented code              | `indentedCode`            | 4-space indent; an editor can switch it off (`syntax` prop)                                                                                                                                       |
-| Blockquotes                | `blockquote`              | Strip container, recursive                                                                                                                                                                        |
-| Lists / list items         | `list` / `listItem`       | Ordered, unordered, task checkboxes (the rest of a task marker's line is paragraph text). Strip containers                                                                                        |
-| Thematic breaks            | `thematicBreak`           | `---`, `***`, `___`                                                                                                                                                                               |
-| HTML blocks                | `htmlBlock`               | Raw `<div>`, `<table>`, ...                                                                                                                                                                       |
+| Block type | Kind | Notes |
+| --- | --- | --- |
+| ATX headings | `heading` | `# ` through `###### ` (a tab after the `#`s works too). A closing run (`# Hi #`) isn't content, so it's drawn dimmed like the opening `#`s and hides with them in live mode |
+| Setext headings | `setextHeading` | Underline-style `===` / `---`; an editor can switch it off (`syntax` prop) |
+| Paragraphs | `paragraph` | The fallback for unstructured text |
+| Fenced code | `fencedCode` | ` ``` ` and `~~~`; the info string is the text after the opening fence |
+| Indented code | `indentedCode` | 4-space indent; an editor can switch it off (`syntax` prop) |
+| Blockquotes | `blockquote` | Strip container, recursive |
+| Lists / list items | `list` / `listItem` | Ordered, unordered, task checkboxes (the rest of a task marker's line is paragraph text). Strip containers |
+| Thematic breaks | `thematicBreak` | `---`, `***`, `___` |
+| HTML blocks | `htmlBlock` | Raw `<div>`, `<table>`, ... |
 | Link reference definitions | `linkReferenceDefinition` | `[ref]: url "title"`. The label and title may span lines, and all three parts read with the inline link grammar (`inline-parsing.md` § One grammar per construct), processed values in `metadata` |
-| Tables                     | `table`                   | GFM pipe syntax. A header/delimiter cell-count mismatch is not a table                                                                                                                            |
-| Unrecognized               | `unrecognized`            | Reserved; not parser-emitted (see § 2)                                                                                                                                                            |
+| Tables | `table` | GFM pipe syntax. A header/delimiter cell-count mismatch is not a table |
+| Unrecognized | `unrecognized` | Reserved; not parser-emitted (see § 2) |
 
 Inline: emphasis and strong (`*`, `_`, `**`, `__`), strikethrough, inline code, links, images, autolinks (bare URLs and emails), hard line breaks, and reference-style links and images.
 
@@ -371,11 +374,11 @@ parse('| a | b |\n| - |\n').children.map((c) => c.kind); // ['paragraph']
 
 Coverage is by block type; agreement with the reference implementation is close but not total. These three differences are pinned, not accidental, and each is byte-safe (the round trip holds either way):
 
-| Source                                  | Here                                   | cmark-gfm                         |
-| --------------------------------------- | -------------------------------------- | --------------------------------- |
+| Source | Here | cmark-gfm |
+| --- | --- | --- |
 | `-` followed by five spaces and content | a list item whose content is that text | a list item holding indented code |
-| A bare `-` on its own line              | a paragraph                            | an empty list item                |
-| `- a`, blank line, `- b`                | two sibling `list` nodes               | one loose list of two items       |
+| A bare `-` on its own line | a paragraph | an empty list item |
+| `- a`, blank line, `- b` | two sibling `list` nodes | one loose list of two items |
 
 ```ts
 parse('-     text\n').children[0].children[0].children[0].raw; // 'text\n'
@@ -383,11 +386,11 @@ parse('-\n').children.map((c) => c.kind); // ['paragraph']
 parse('- a\n\n- b\n').children.map((c) => c.kind); // ['list', 'list']
 ```
 
-The last one falls out of the design rather than being a preference: the blank-line rule above is universal, so a blank line between two top-level blocks is the follower's separator wherever it appears. Folding the two items into one loose list would put that separator inside a node whose reload splits it again, and the tree's shape would stop surviving a save and reload.
+The last one falls out of the design rather than being a preference: the blank-line rule above is universal, so a blank line between two top-level blocks is the follower's separator wherever it appears. Folding the two items into one loose list would put that separator inside a node whose reload splits it again, and the tree's shape would stop surviving a save and reload. An edit that must read the runs as the one list GFM sees, such as an ordered list's renumber, asks `tree-operations/list/list-runs.ts` :: `readsAsOneList`.
 
 ## 6. Extending the tree
 
-The tree itself doesn't care about kind strings: the parser, the serializer, and the node model treat a kind registered this morning like a built-in. A new block kind is one registration, `registerBlockKind`: its descriptor, its view and, when a line opens it, its opener. The built-ins register on the first read of the grammar, so a `parse` finds them whichever module a host imported first. `docs/design/plugin-contract.md` specifies the API, and `docs/contributing/adding-a-block.md` walks the steps. That's the whole section; the detail lives there.
+The tree itself doesn't care about kind strings: the parser, the serializer, and the node model treat a kind registered this morning like a built-in. A new block kind brings its descriptor, its view and, when a line opens it, its opener, in one place: a built-in's registration (`registerBuiltinBlockKind`), or a plugin's maker call, which derives all three from the type's spec. The built-ins register on the first read of the grammar, so a `parse` finds them whichever module a host imported first. `docs/design/plugin-contract.md` specifies the API, and `docs/contributing/adding-a-block.md` walks the steps. That's the whole section; the detail lives there.
 
 ## Appendix: the architecture that was rejected
 

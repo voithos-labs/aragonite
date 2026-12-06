@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createHeightOracle } from '../../windowing/height-estimator';
 import { getPluginMetadata, setPluginMetadata, type CstNode } from '../../core/nodes';
-import { declarePluginKind } from '../../schema/plugin-kind';
-import { testLeaf, testContainer } from '#lib/test/harness/test-kinds.js';
+import { kindNamed, testContainer, testLeaf } from '#lib/test/harness/test-kinds.js';
 
 const opts = {
 	lineHeight: 24,
@@ -118,7 +117,7 @@ describe('createHeightOracle', () => {
 	it('estimates an unknown plugin kind via the default wrapped branch', () => {
 		const o = createHeightOracle(opts);
 		const plugin: CstNode = {
-			kind: declarePluginKind('oracle-unknown-kind'),
+			kind: kindNamed('oracle-unknown-kind'),
 			leadingTrivia: '',
 			raw: 'x'.repeat(250)
 		};
@@ -179,14 +178,14 @@ describe('createHeightOracle', () => {
 		expect(o.estimate(ref, 800)).toBe(200);
 	});
 
-	it('sums the floor across multiple images in one paragraph', () => {
+	// Pictures lay out inline, so a source line of them stands as tall as its tallest, and each
+	// source line starts a line of its own.
+	it('takes the tallest picture on each source line, and sums the lines', () => {
 		const o = createHeightOracle(opts);
-		const three: CstNode = {
-			kind: 'paragraph',
-			leadingTrivia: '',
-			raw: '![one][a] ![two][b] ![three][c]'
-		};
-		expect(o.estimate(three, 800)).toBe(3 * 200); // image count, not a single floor
+		const oneLine = para('![one][a] ![two|100x300][b] ![three][c]');
+		expect(o.estimate(oneLine, 800)).toBe(300);
+		const twoLines = para('![one][a]\n![two|100x300][b]');
+		expect(o.estimate(twoLines, 800)).toBe(200 + 300);
 	});
 
 	it('uses an explicit `|WxH` height hint over the floor; width-only falls back', () => {
@@ -213,7 +212,7 @@ describe('createHeightOracle', () => {
 	// still holds the hidden body, over-counts several times over; open, the full-raw case applies.
 	it('estimates a collapsed container at one chrome row, open at its full raw', () => {
 		const o = createHeightOracle(opts);
-		const summary = declarePluginKind('oracle-collapsible-chrome');
+		const summary = kindNamed('oracle-collapsible-chrome');
 		const collapsible = testContainer('oracle-collapsible', {
 			contract: 'strip',
 			rebuildRaw: () => {},
@@ -249,7 +248,7 @@ describe('createHeightOracle', () => {
 	// container mounts one title row. Swapping them would return 320 plus margins here.
 	it('a collapsed container ignores estimateHeight (one chrome row wins)', () => {
 		const o = createHeightOracle(opts);
-		const summary = declarePluginKind('oracle-estimate-chrome');
+		const summary = kindNamed('oracle-estimate-chrome');
 		const collapsible = testContainer(
 			'oracle-estimate-collapsed',
 			{

@@ -1,20 +1,20 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib/core/parser.js';
-import { chromeChild, declaredPluginKind } from '#lib/plugin.js';
+import { chromeChild } from '#lib/editor-actions/plugin/chrome-leaf.js';
+import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
+import { writeContainerRaw } from '#lib/schema/container-writer.js';
 import {
-	registerCalloutKind,
-	rebuildCalloutRaw,
-	CALLOUT_TITLE
-} from '../../../routes/test/plugins/callout/callout-kind';
-import { testView } from '#lib/test/support/test-view.js';
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
-// `createDirectiveRebuild` is the shared body behind both callout and admonitions (the
-// only per-kind difference is the name resolver), so its byte-assembly is pinned once
-// here, through the callout instance that binds it.
+// The colon writer is the one every `:::` container uses, so its byte assembly is pinned once
+// here, through the callout that declares it.
 
-describe('createDirectiveRebuild threads the authored line ending', () => {
+describe('the colon writer threads the authored line ending', () => {
 	beforeEach(() => {
-		registerCalloutKind(testView());
+		useFixturePlugins([calloutPlugin]);
 	});
 
 	// What the factory exists to prevent: a hand-written copy that forgot `lineEnding`
@@ -22,41 +22,38 @@ describe('createDirectiveRebuild threads the authored line ending', () => {
 	it('reproduces CRLF on the opener and closer when a child edit rebuilds', () => {
 		const callout = parse(':::callout My Title\r\nBody\r\n:::\r\n').children[0];
 		callout.children![1].raw = 'edited\r\n';
-		rebuildCalloutRaw(callout);
+		writeContainerRaw(callout, fixtureGrammar);
 		expect(callout.raw).toBe(':::callout My Title\r\nedited\r\n:::\r\n');
 	});
 
 	it('keeps LF chrome lines for an LF-authored directive', () => {
 		const callout = parse(':::callout My Title\nBody\n:::\n').children[0];
 		callout.children![1].raw = 'edited\n';
-		rebuildCalloutRaw(callout);
+		writeContainerRaw(callout, fixtureGrammar);
 		expect(callout.raw).toBe(':::callout My Title\nedited\n:::\n');
 	});
 
-	it('re-emits the title from child 0 and the variant name from metadata', () => {
+	it('re-emits the opener line from child 0, variant name and title included', () => {
 		const callout = parse(':::aside Watch out\r\nBody\r\n:::\r\n').children[0];
-		rebuildCalloutRaw(callout);
+		writeContainerRaw(callout, fixtureGrammar);
 		expect(callout.raw).toBe(':::aside Watch out\r\nBody\r\n:::\r\n');
 	});
 
-	it('drops the opener info when child 0 is empty', () => {
+	it('keeps a bare opener line bare', () => {
 		const callout = parse(':::callout\nBody\n:::\n').children[0];
-		rebuildCalloutRaw(callout);
+		writeContainerRaw(callout, fixtureGrammar);
 		expect(callout.raw).toBe(':::callout\nBody\n:::\n');
 	});
 });
 
 describe('chromeChild builds the reserved child-0 node', () => {
-	beforeEach(() => {
-		registerCalloutKind(testView());
-	});
-
 	it('appends a trailing newline to non-empty title text', () => {
-		const child = chromeChild(declaredPluginKind(CALLOUT_TITLE), 'Heads up');
-		expect(child).toMatchObject({ kind: CALLOUT_TITLE, leadingTrivia: '', raw: 'Heads up\n' });
+		const summary = kindNamed('summary-row');
+		const child = chromeChild(summary, 'Heads up');
+		expect(child).toMatchObject({ kind: summary, leadingTrivia: '', raw: 'Heads up\n' });
 	});
 
 	it('collapses empty text to a bare newline so the leaf still holds a line', () => {
-		expect(chromeChild(declaredPluginKind(CALLOUT_TITLE), '').raw).toBe('\n');
+		expect(chromeChild(kindNamed('summary-row'), '').raw).toBe('\n');
 	});
 });

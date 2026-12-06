@@ -16,6 +16,17 @@
 			"options": {
 				"embeddedLanguageFormatting": "off"
 			}
+		},
+		{
+			"files": "docs/**/*.md",
+			"excludeFiles": [
+				"docs/changelog.md",
+				"docs/changelog/**",
+				"docs/design/invariants/tested.md"
+			],
+			"options": {
+				"proseWrap": "never"
+			}
 		}
 	]
 }

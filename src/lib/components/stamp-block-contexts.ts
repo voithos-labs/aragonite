@@ -32,5 +32,6 @@ export function stampBlockContexts(services: EditorServices): void {
 	blockServices.controller = stamped(services.controller);
 	blockServices.pasteCoordinator = stamped(services.pasteCoordinator);
 	blockServices.reorder = stamped(services.reorder);
+	blockServices.rootFocus = stamped(services.rootFocus);
 	setContext(EDITOR_SERVICES_KEY, blockServices);
 }

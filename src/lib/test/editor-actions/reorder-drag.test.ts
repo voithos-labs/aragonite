@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { registerMathBlock } from '#lib/plugins/latex/latex-kind.js';
-import { registerMermaidKind } from '#lib/plugins/mermaid/mermaid-kind.js';
-import { registerDetailsKind } from '#lib/plugins/details/details-kind.js';
+import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { installReorderDrag } from '#lib/editor-actions/reorder-drag.js';
-import { parse } from '#lib/core/parser.js';
 import { fixtureReading } from '../harness/fixture-grammar';
-import { testView } from '#lib/test/support/test-view.js';
+import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 
 // Checks the root pointerdown listener's lifecycle: the unmount-mid-drag leak e2e cannot
 // reach. The per-drag document listeners are covered by the Escape and no-op e2e.
@@ -81,9 +81,9 @@ describe('installReorderDrag: root listener lifecycle', () => {
 // Miss-analysis: only the table's label had a test, so renaming the rest never went red.
 describe('the drag ghost names what it carries', () => {
 	beforeEach(() => {
-		registerMathBlock(testView());
+		useFixturePlugins([latex]);
 		registerMermaidKind(testView());
-		registerDetailsKind(testView());
+		useFixturePlugins([details]);
 	});
 
 	function ghostFor(source: string, text: string, rows = 0): string | undefined {

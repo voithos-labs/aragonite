@@ -26,25 +26,29 @@ every scenario typed headings without one (GH #568).
 - live mode: Backspace over the text's last character leaves the empty paragraph a heading with
   no closing run leaves, and so does a setext heading; the next key writes a plain paragraph
 - live mode: selecting the whole text and pressing Backspace leaves an empty paragraph too
-- live mode: Shift+Enter inside the text keeps the run on the heading's line (`# H\ #` over `wi`),
-  as a heading with no run gives `# H\` over `wi`
-- live mode: pasting two paragraphs at the text's end keeps the run on the heading
-  (`# Hi #`, then `abc`, `def`), and a setext heading keeps its underline the same way
+- live mode: Shift+Enter inside the text splits the heading as Enter does, the run staying on the
+  heading (`# H #` over `wi`); a heading's one line holds no hard break
+- live mode: pasting two paragraphs at the text's end joins the first to the heading's text and
+  keeps the run on the heading (`# Hiabc #`, then `def`), and a setext heading keeps its
+  underline the same way (`Hiabc`, `===`, then `def`)
 
 Miss-analysis for the last four: the Backspace case deleted one of two characters, so the text
 never emptied, and no scenario broke or pasted into a heading with structure past its text.
 
-- live mode: Shift+Enter at the text's end, then a key, keeps the run on the heading's line too
-  (`# Hi\ #` over `w`), the way `# Hi` gives `# Hi\` over `w`; the caret starts the new line
-  first, and a setext heading and a plain paragraph write what they always did
-- preview-block: Shift+Enter at the text's end shows the run on the heading's line, not on the
-  new line under it, and writes nothing until the next key
+- live mode: Shift+Enter at the text's end, then a key, opens a paragraph under the heading as
+  Enter does (`# Hi #`, then `w`); a setext heading and a plain paragraph still take a hard break
+  (`Hi\` over `w`), the caret starting the new line first
+- preview-block: Shift+Enter at the text's end leaves the run on the heading's line
 
 Miss-analysis for the last two: the break at the text's end was only tried on blocks with
 nothing past their text, so no scenario saw the run drawn, and then written, on the new line.
 
-- preview-block: after Shift+Enter at the text's end, a key starts the new line (`# Hi\ #` over
-  `w`), and a key typed between the shown run's space and its `#` lands there (`# Hi\ x#`)
+- preview-block: after Shift+Enter at the text's end, a key starts the paragraph below
+  (`# Hi #`, then `w`), and in a heading saved as `# Hi\ #` a key typed between the shown run's
+  space and its `#` lands there (`# Hi\ x#`)
+
+Miss-analysis for the Shift+Enter rows: they pinned where a heading's break put the run, and no
+row asked whether a heading's one line can hold a hard break at all (it can't).
 
 Miss-analysis: every preview-block scenario left the caret where Shift+Enter put it, so none
 typed with the caret inside a run the page shows.
@@ -55,11 +59,16 @@ typed with the caret inside a run the page shows.
 - live mode: End in an empty heading with a closing run (`#  #`), then a key: the focused heading
   paints both markers, so the key goes past the run (`#  #k`), as in source mode
 - live mode: selecting the whole text and typing a space leaves a paragraph holding the space,
-  the way a heading with no run does; the run goes with the `#` (` x` after the next key)
+  the way a heading with no run does; the run goes with the `#` (` x` after the next key), and
+  the caret stays after the space whether or not the browser kept the hidden `#`, inside a list
+  item and a quote too (`-  x`, `>  x`)
 
 Miss-analysis for the last three: the emptying scenarios ran at the top level only, where the
 browser drops the `#` span, so no scenario kept the markers of an empty heading or replaced the
 whole text with a key.
+
+Miss-analysis for the caret after the space: Firefox keeps the hidden `#`, so the read dropped two
+bytes the caret still counted; the merge gate ran Chromium only, where the browser drops the `#`.
 
 - source mode: selecting `# Hi` and typing `x` keeps the run the selection left (`x #`, a
   paragraph), inside a list item too (`- x #`)
@@ -75,6 +84,13 @@ markers hidden only, so none deleted a shown `# ` on its own.
 
 Miss-analysis: the blank-text row replaced the text with a space, and no scenario typed a space
 into a heading that was already empty.
+
+- live mode: the whole text selected with Ctrl+A or with End then Shift+Home, then a key or a
+  paste of `x`, keeps the heading (`# x #`); a cut or Backspace leaves an empty paragraph either
+  way, and Enter leaves two with the caret in the second
+
+Miss-analysis: the whole-text rows selected one way and wrote one way, so none saw a paste over
+Ctrl+A take the `#` while a key kept it, or a cut over Shift+Home keep an empty heading.
 
 ## User interactions
 

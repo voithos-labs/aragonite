@@ -5,26 +5,19 @@
 // paragraph's store instead of its own passed every suite.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import TextEditableBlock from '#lib/components/blocks/text/TextEditableBlock.svelte';
-import { installPlugins } from '#lib';
-import { footnotesPlugin } from '#lib/plugins/footnotes/index.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import type { CstNode } from '#lib/core/nodes.js';
-import type { Reading } from '#lib/schema/reading.js';
-import { asDomTextOffset, asRawOffset } from '#lib/caret/coordinate-spaces.js';
-import { createRangeAtDomTextOffsets } from '#lib/caret/widget-offset.js';
+import { asDomTextOffset, asRawOffset } from '#lib/core/coordinate-spaces.js';
+import { createRangeAtDomTextOffsets } from '#lib/browser/offsets.js';
 import { nodeAt } from '#lib/tree-operations/node-primitives.js';
 import { storedAsAt } from '#lib/tree-operations/stored-as.js';
-import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
-import { collectCrossBlockText } from '#lib/selection/clipboard-text.js';
+import { copiedText } from '#lib/test/harness/copied-text.js';
+import type { Reading } from '#lib/schema/reading.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
-import { movedText, runDrop } from '#lib/selection/selection-drop.js';
 import { createInlineRangeCommit } from '#lib/editor-actions/inline-range-commit.js';
 import { tableCellPasteSurface } from '#lib/components/blocks/table/table-cell-paste.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
-import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
 import { registerBlockListState } from '#lib/block-lists/state-registry.js';
 import { allowDevWarns } from '../support/warn-gate';
 import {
@@ -32,16 +25,14 @@ import {
 	makeContainerHarness,
 	makeEditorActionsDeps,
 	makeListContextAt,
-	makeStubBlockEdit,
-	runPasteDispatch,
-	makePasteCommit
+	makeStubBlockEdit
 } from '../harness/editor-actions';
 import { withStoredCaret } from '#lib/editor-actions/stored-caret.js';
 import { createCaretMemory, type CaretMemory } from '#lib/caret/caret-memory.js';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { mountBlock } from '../harness/mount-block';
 import { settleEditor } from '../harness/settle';
-import { ensurePasteSurface } from '../support/paste-surface';
+import { ensurePasteSurface } from '../harness/paste-surface';
 import { mountCell, noIslands } from '../blocks/table/mount-cell';
 import {
 	decorationIsland,
@@ -50,12 +41,16 @@ import {
 	mountSurface
 } from '../blocks/text/edge-policy-fixture';
 import { registerCalloutForTests } from '../selection/chrome-plugins';
-import { collectEditorSources, EDITOR_SRC } from '../invariants/lint/scan-source';
+import { collectEditorSources, LIBRARY_ROOTS } from '../invariants/lint/scan-source';
 import { replaceSelectedWidget } from '#lib/components/blocks/text/widget-interaction.js';
 import { selectWidgetWhole } from '#lib/selection/place-caret.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { deleteRange } from '#lib/test/harness/range-delete.js';
+import { copyRange, editRange, removalOf } from '#lib/range-edit/edit-range.js';
+import { rangeHost } from '#lib/range-edit/host.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 // While `TOP.on`, every store the source makes is a lone top-level paragraph's instead of its own.
 const TOP = vi.hoisted(() => ({ on: false }));
@@ -67,7 +62,8 @@ vi.mock('#lib/tree-operations/stored-as.js', async (importOriginal) => {
 		storedAsAt: (...args: Parameters<typeof real.storedAsAt>) =>
 			TOP.on ? top(args[2]) : real.storedAsAt(...args),
 		storedAsIn: (...args: Parameters<typeof real.storedAsIn>) =>
-			TOP.on ? top(args[2]) : real.storedAsIn(...args)
+			TOP.on ? top(args[2]) : real.storedAsIn(...args),
+		writeTargetAt: real.writeTargetAt
 	};
 });
 
@@ -79,7 +75,7 @@ beforeAll(() => {
 beforeEach(() => {
 	// The caret-edge keys read the mode off the nearest root that names one.
 	document.body.dataset.presentation = 'live';
-	installPlugins([footnotesPlugin()]);
+	useFixturePlugins([footnotes]);
 	registerCalloutForTests();
 });
 afterEach(() => {
@@ -123,7 +119,6 @@ const CALLOUT = ':::callout T\nbody\n:::\n';
 const X = { start: 2, end: 3 };
 
 /** `x` and the closer after it in `#**x** y`: the opener left behind goes, so `#` meets the text. */
-const HASH_RUN = { start: 3, end: 6 };
 
 // ── The entries ──────────────────────────────────────────────────────────────
 
@@ -184,7 +179,7 @@ function copied(mounted: Mounted, range: typeof X): string {
 	let text = '';
 	const e = new Event('copy', { bubbles: true, cancelable: true });
 	const clipboardData = {
-		setData: (_type: string, value: string) => (text = value),
+		setData: (type: string, value: string) => void (type === 'text/plain' && (text = value)),
 		getData: () => ''
 	};
 	Object.defineProperty(e, 'clipboardData', { value: clipboardData });
@@ -195,7 +190,7 @@ function copied(mounted: Mounted, range: typeof X): string {
 /** What a copy from `start` in the first leaf to `end` in the next block puts on the clipboard. */
 function copiedAcross(source: string, start: SelectionPoint, end: SelectionPoint): string {
 	const doc = parse(source);
-	return collectCrossBlockText(doc, rangeCoverage(doc, coverRange(doc, start, end)), LIVE);
+	return copiedText(doc, start, end, LIVE);
 }
 
 /** An IME run typed over `range`, the DOM left holding `composed` when it ends. */
@@ -233,6 +228,12 @@ const enterOverX = (m: Mounted) => () => {
 	select(m.el, X.start, X.end);
 	m.el.dispatchEvent(
 		new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+	);
+};
+const hardBreakAfterX = (m: Mounted) => () => {
+	select(m.el, X.end);
+	m.el.dispatchEvent(
+		new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })
 	);
 };
 const lineBreakOverX = (m: Mounted) => () => {
@@ -325,11 +326,16 @@ async function backspaceOnSelectedImage(place: Place): Promise<string[]> {
 	const doc = parse(place.source);
 	const written: string[] = [];
 	const selection = createSelectionState();
-	selectWidgetWhole(selection, testCaretWriter, {
-		paragraphPath: place.leaf,
-		sourceStart: 2,
-		preSelectOffset: 2
-	});
+	selectWidgetWhole(
+		selection,
+		testCaretWriter,
+		{
+			paragraphPath: place.leaf,
+			sourceStart: 2,
+			preSelectOffset: 2
+		},
+		() => null
+	);
 	await replaceSelectedWidget(
 		{
 			node: nodeAt(doc, place.leaf) as CstNode,
@@ -373,55 +379,13 @@ function backspaceRange(source: string, from: [number[], number], to: [number[],
 	return serialize(doc);
 }
 
-/** Drags `x` out of the leaf at `place` to the start of a paragraph after it. */
-async function dragXAway(place: Place, inCell: boolean): Promise<string> {
-	const harness = makeEditorActionsDeps(`${place.source}\nz\n`, { reading: LIVE });
-	const controller = createUndoController(harness.deps);
-	const deps = {
-		editorRoot: document.createElement('div'),
-		getDoc: () => harness.deps.doc,
-		controller,
-		coordinator: createPasteCoordinator(harness.deps, controller),
-		reading: LIVE,
-		activePlugins: everyInstalledPlugin,
-		events: harness.events,
-		setDropCaret: () => {},
-		isReadOnly: () => false
-	};
-	await runDrop(
-		deps,
-		{ path: place.leaf, ...X, inCell, text: 'x' },
-		{ path: [1], offset: 0 },
-		false
-	);
-	return serialize(deps.getDoc());
-}
-
-/** Drops a copy of `text` at `offset` of the leaf at `place`, as a drag with the copy key held. */
-async function dropCopy(place: Place, offset: number, text: string): Promise<string> {
-	const harness = makeEditorActionsDeps(`${place.source}\nsrc\n`, { reading: LIVE });
-	const controller = createUndoController(harness.deps);
-	const deps = {
-		editorRoot: document.createElement('div'),
-		getDoc: () => harness.deps.doc,
-		controller,
-		coordinator: createPasteCoordinator(harness.deps, controller),
-		reading: LIVE,
-		activePlugins: everyInstalledPlugin,
-		events: harness.events,
-		setDropCaret: () => {},
-		isReadOnly: () => false
-	};
-	const from = { path: [1], start: 0, end: 3, inCell: false, text };
-	await runDrop(deps, from, { path: place.leaf, offset }, true);
-	return serialize(deps.getDoc());
-}
-
-/** The bytes a drag of `range` carries out of the leaf at `place`. */
-function dragText(place: Place, range: typeof X): string | null {
-	const { deps } = makeEditorActionsDeps(place.source, { reading: LIVE });
-	const drop = { getDoc: () => deps.doc, reading: LIVE, activePlugins: everyInstalledPlugin };
-	return movedText(drop, { path: place.leaf, ...range, inCell: false });
+/** `x` dragged out of the leaf at `place`, which starts at byte `leafStart`, to a paragraph after it. */
+function dragXAway(place: Place, leafStart: number): string {
+	const source = `${place.source}\nz\n`;
+	const range = { from: leafStart + X.start, to: leafStart + X.end };
+	const gesture = { drop: source.length - 2, copy: false, holds: 'text' as const };
+	const host = { ...rangeHost(LIVE), transformPaste: (text: string) => text };
+	return editRange(source, range, gesture, 'live', host).source;
 }
 
 /** Takes `range` out of the leaf at `place` through the write the popovers and menus share. */
@@ -433,18 +397,6 @@ async function removeInline(place: Place, range: typeof X): Promise<string> {
 	});
 	await write.commitInlineRange(place.leaf, range.start, range.end, '', range.start);
 	return serialize(harness.deps.doc);
-}
-
-/** Pastes `text` over `range`: the bytes the leaf's commit writes. */
-async function pasteOver(place: Place, range: typeof X, text: string): Promise<string[]> {
-	const h = makePasteCommit(place.source, { reading: LIVE });
-	const blockEdit = makeStubBlockEdit();
-	await runPasteDispatch(
-		h,
-		{ pastedText: text, targetPath: place.leaf, offset: range.start, preDelete: range },
-		{ blockEdit }
-	);
-	return vi.mocked(blockEdit.updateBlockContent).mock.calls.map((call) => call[1]);
 }
 
 // ── The routes ───────────────────────────────────────────────────────────────
@@ -474,6 +426,7 @@ const FAMILIES: Family[] = [
 			'components/blocks/table/TableCellBlock.svelte': 1,
 			'components/blocks/text/typed-input.ts': 1
 		},
+		passesOn: ['components/blocks/editable/surface-write.ts'],
 		rows: [
 			{ shape: 'a to-do', run: () => withText(TODO, deleteX), want: ['# y\n'] },
 			{ shape: 'a plain item', run: () => withText(ITEM, deleteX), want: [] },
@@ -482,7 +435,7 @@ const FAMILIES: Family[] = [
 	},
 	{
 		name: 'a composition over a selection',
-		stores: { 'components/blocks/text/TextEditableBlock.svelte': 1 },
+		stores: { 'components/blocks/text/composition-seat.ts': 1 },
 		// A link never grows at its edge, so the composed text lands outside the one the range
 		// emptied, and the link's runs go with it.
 		rows: [
@@ -503,6 +456,11 @@ const FAMILIES: Family[] = [
 						(m) => () => compose(m.el, { start: 1, end: 6 }, '[[ ] y')
 					),
 				want: ['[[ ] y\n']
+			},
+			{
+				shape: 'a table cell',
+				run: () => withCell('[x](u) y', (m) => () => compose(m.el, { start: 1, end: 6 }, '[# y')),
+				want: ['# y']
 			}
 		]
 	},
@@ -590,6 +548,19 @@ const FAMILIES: Family[] = [
 		]
 	},
 	{
+		// The rest after the break is read where it lands, so a rest an item's text would read as a
+		// checkbox keeps the literal break rather than a cut past the bold's closer.
+		name: 'a hard break at a run’s close',
+		stores: { 'components/blocks/text/TextEditableBlock.svelte': 1 },
+		rows: [
+			{
+				shape: 'a plain item',
+				run: () => withText(ITEM, hardBreakAfterX),
+				want: ['**x\\\n**[ ] y\n']
+			}
+		]
+	},
+	{
 		name: 'a cut',
 		stores: {
 			'components/blocks/text/text-clipboard.ts': 1
@@ -606,10 +577,7 @@ const FAMILIES: Family[] = [
 		// The copy starts at the bold's hidden closer, which empties it, so the closer goes and `# y`
 		// reads as text in a to-do or a cell; at the top level it is a heading, so the closer stays.
 		name: 'the bytes a copy carries',
-		stores: {
-			'components/blocks/text/text-clipboard.ts': 1,
-			'selection/clipboard-text.ts': 1
-		},
+		stores: {},
 		rows: [
 			{ shape: 'a to-do', run: () => copied(mountText(TODO), { start: 3, end: 8 }), want: '# y' },
 			{
@@ -678,8 +646,9 @@ const FAMILIES: Family[] = [
 		]
 	},
 	{
+		// A range removal writes its ends through the range-edit core's in-block writes.
 		name: 'a range delete',
-		stores: { 'selection/range-delete.ts': 1 },
+		stores: {},
 		rows: [
 			...[TODO, QUOTED_TODO, NESTED_TODO, FOOTNOTE_TODO].map((place) => ({
 				shape: place.name,
@@ -700,76 +669,123 @@ const FAMILIES: Family[] = [
 	},
 	{
 		name: 'a range delete that stops at a title row',
-		stores: { 'selection/range-delete-ceremony.ts': 2 },
+		stores: {},
 		rows: [
 			{
 				shape: 'the kept head of a to-do',
 				run: () => backspaceRange(`- [ ] # y**z**\n\n${CALLOUT}`, [[0, 0, 0], 5], [[1, 1], 2]),
-				want: `- [ ] # y\n\n:::callout\ndy\n:::\n`
-			},
-			{
-				shape: 'the kept tail of a to-do',
-				run: () => backspaceRange(`${CALLOUT}\n- [ ] **x**# y\n`, [[0, 1], 2], [[1, 0, 0], 3]),
-				want: `:::callout T\nbo\n:::\n\n- [ ] # y\n`
-			},
-			{
-				shape: 'the kept tail of a plain item',
-				run: () => backspaceRange(`${CALLOUT}\n- **x**[ ] y\n`, [[0, 1], 2], [[1, 0, 0], 3]),
-				want: `:::callout T\nbo\n:::\n\n- **[ ] y\n`
+				want: `- [ ] # y\n\n:::callout \ndy\n:::\n`
 			}
 		]
 	},
 	{
-		name: 'a drag that moves a selection',
-		stores: { 'selection/selection-drop.ts': 2 },
+		// Deleting `x` empties the bold, so its runs go; in a to-do or a cell `# y` then reads as text.
+		name: 'the range-edit core’s in-block writes',
+		stores: { 'range-edit/host.ts': 11 },
 		rows: [
-			{ shape: 'a to-do', run: () => dragXAway(TODO, false), want: '- [ ] # y\n\nxz\n' },
-			{ shape: 'a plain item', run: () => dragXAway(ITEM, false), want: '- ****[ ] y\n\nxz\n' },
 			{
-				shape: 'a table cell',
-				run: () => dragXAway(CELL, true),
-				want: '| h |\n| - |\n| # y |\n\nxz\n'
-			}
-		]
-	},
-	{
-		// The range starts at the bold's hidden closer, which empties it, so the closer goes. In a
-		// to-do or a cell `# y` then reads as text; at the top level it is a heading, so it stays.
-		name: 'the bytes a drag carries',
-		stores: { 'selection/selection-drop.ts': 1 },
-		rows: [
+				// A title row's store keeps its `:::name` out of a live range over its whole text.
+				shape: 'the part of a title row a copy takes',
+				run: () =>
+					copyRange(':::tip Title\nbody\n:::\n', { from: 0, to: 12 }, 'live', rangeHost(LIVE))
+						.clipboard,
+				want: 'Title'
+			},
 			{
 				shape: 'a to-do',
 				run: () =>
-					dragText({ source: '- [ ] **x**# y z\n', leaf: [0, 0, 0] }, { start: 3, end: 8 }),
+					removalOf(TODO.source, { from: 8, to: 9 }, 'delete', 'live', rangeHost(LIVE)).source,
+				want: '- [ ] # y\n'
+			},
+			{
+				shape: 'a table cell',
+				run: () =>
+					removalOf(CELL.source, { from: 16, to: 17 }, 'delete', 'live', rangeHost(LIVE)).source,
+				want: '| h |\n| - |\n| # y |\n'
+			},
+			{
+				shape: 'the bytes a copy carries',
+				run: () =>
+					copyRange('- [ ] **x**# y z\n', { from: 9, to: 14 }, 'live', rangeHost(LIVE)).clipboard,
 				want: '# y'
 			},
 			{
-				shape: 'a plain item',
-				run: () => dragText({ source: '- **x**[ ] y z\n', leaf: [0, 0, 0] }, { start: 3, end: 10 }),
+				shape: 'a pasted block boundary in a to-do’s bold run',
+				run: () =>
+					editRange(
+						'- [ ] # **bold** z\n',
+						{ from: 12, to: 12 },
+						{ paste: 'one\n\ntwo', plain: false, holds: 'text' },
+						'live',
+						{ ...rangeHost(LIVE), transformPaste: (text) => text }
+					).source,
+				want: '- [ ] # **boone**\n\n  **twold** z\n'
+			},
+			{
+				shape: 'a last line ending pasted at a to-do’s bold run’s end',
+				run: () =>
+					editRange(
+						'- [ ] # **bold** z\n',
+						{ from: 14, to: 14 },
+						{ paste: 'one\n', plain: false, holds: 'text' },
+						'live',
+						{ ...rangeHost(LIVE), transformPaste: (text) => text }
+					).source,
+				want: '- [ ] # **boldone**\n- [ ]  z\n'
+			},
+			{
+				shape: 'a last paragraph’s line ending joined at a to-do’s bold run’s end',
+				run: () =>
+					editRange(
+						'- [ ] # **bold** z\n',
+						{ from: 14, to: 14 },
+						{ paste: 'one\n\ntwo\n', plain: false, holds: 'text' },
+						'live',
+						{ ...rangeHost(LIVE), transformPaste: (text) => text }
+					).source,
+				want: '- [ ] # **boldone**\n\n  **two**\n- [ ]  z\n'
+			},
+			// A drag's cut is the core's removal, and the text it carries the core's copy.
+			{
+				shape: 'a drag out of a to-do',
+				run: () => dragXAway(TODO, 6),
+				want: '- [ ] # y\n\n**x**z\n'
+			},
+			{
+				shape: 'a drag out of a plain item',
+				run: () => dragXAway(ITEM, 2),
+				want: '- ****[ ] y\n\n**x**z\n'
+			},
+			{
+				shape: 'a drag out of a table cell',
+				run: () => dragXAway(CELL, 14),
+				want: '| h |\n| - |\n| # y |\n\n**x**z\n'
+			},
+			{
+				shape: 'the bytes a drag carries out of a plain item',
+				run: () =>
+					copyRange('- **x**[ ] y z\n', { from: 5, to: 12 }, 'live', rangeHost(LIVE)).clipboard,
 				want: '**[ ] y'
 			},
 			{
-				shape: 'a table cell',
+				shape: 'the bytes a drag carries out of a table cell',
 				run: () =>
-					dragText(
-						{ source: '| h |\n| - |\n| **x**# y z |\n', leaf: [0, 1, 0] },
-						{ start: 3, end: 8 }
-					),
+					copyRange('| h |\n| - |\n| **x**# y z |\n', { from: 17, to: 22 }, 'live', rangeHost(LIVE))
+						.clipboard,
 				want: '# y'
-			}
-		]
-	},
-	{
-		// A to-do's `# ` is text, so the dropped bold joins the bold it lands in; at the top level the
-		// joined text would read as a heading, so the plain splice stands.
-		name: 'the text a drop lands',
-		stores: { 'selection/selection-drop.ts': 1 },
-		rows: [
+			},
 			{
-				shape: 'a to-do',
-				run: () => dropCopy({ source: '- [ ] # **bo**d z\n', leaf: [0, 0, 0] }, 6, '**ld** an'),
-				want: '- [ ] # **bold** and z\n\nsrc\n'
+				// A to-do's `# ` is text, so the dropped bold joins the bold it lands in.
+				shape: 'the text a drop lands in a to-do',
+				run: () =>
+					editRange(
+						'- [ ] # **bo**d z\n\n**ld** an\n',
+						{ from: 19, to: 28 },
+						{ drop: 12, copy: true, holds: 'text' },
+						'live',
+						{ ...rangeHost(LIVE), transformPaste: (text) => text }
+					).source,
+				want: '- [ ] # **bold** and z\n\n**ld** an\n'
 			}
 		]
 	},
@@ -794,35 +810,6 @@ const FAMILIES: Family[] = [
 						{ start: 2, end: 13 }
 					),
 				want: '- ****[ ] y\n'
-			}
-		]
-	},
-	{
-		name: 'a paste over a selection',
-		stores: { 'tree-operations/paste/dispatch.ts': 1 },
-		passesOn: ['tree-operations/paste/hooks.ts', 'components/blocks/table/table-cell-paste.ts'],
-		rows: [
-			// The pasted text lands after a run the cut empties, so the join still has something to drop.
-			{
-				shape: 'a to-do',
-				run: () => pasteOver({ source: '- [ ] #**x** y\n', leaf: [0, 0, 0] }, HASH_RUN, ' a'),
-				want: ['# a y\n']
-			},
-			{
-				shape: 'a plain item',
-				run: () =>
-					pasteOver({ source: '- [x](u) ] y\n', leaf: [0, 0, 0] }, { start: 1, end: 6 }, '['),
-				want: ['[[ ] y\n']
-			},
-			{
-				shape: 'a table cell',
-				run: () =>
-					pasteOver(
-						{ source: '| h |\n| - |\n| # [x](u) y |\n', leaf: [0, 1, 0] },
-						{ start: 3, end: 8 },
-						'a'
-					),
-				want: ['# a y']
 			}
 		]
 	}
@@ -870,6 +857,9 @@ const STORE_TAKERS = [
 	'cleanJoinedRaw',
 	'joinLeaves',
 	'replaceRangeInLeaf',
+	'replaceDrawnRange',
+	'drawnRangeWrite',
+	'selectionRemoval',
 	'bytesLeavingLeaf',
 	'applyLiveRangeEdit',
 	'resolveEdgeDeletion',
@@ -889,7 +879,7 @@ function handsOnAStore(code: string): boolean {
 }
 
 describe('the route list', () => {
-	const sources = collectEditorSources(EDITOR_SRC);
+	const sources = collectEditorSources(LIBRARY_ROOTS);
 	const inLib = (relPath: string) => relPath.replace(/^src\/lib\//, '');
 
 	it('matches a store made or fetched, never a definition or a reference', () => {

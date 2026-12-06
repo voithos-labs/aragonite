@@ -17,8 +17,8 @@ import { createLinkCardState } from '#lib/components/link-card/link-card-state.s
 import { enterLinkCardAtCaret } from '#lib/components/link-card/link-card-entry.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { createTextRender } from '#lib/components/blocks/text/text-render.js';
-import { asDomTextOffset } from '#lib/caret/coordinate-spaces.js';
-import { createRangeAtDomTextOffsets } from '#lib/caret/widget-offset.js';
+import { asDomTextOffset } from '#lib/core/coordinate-spaces.js';
+import { createRangeAtDomTextOffsets } from '#lib/browser/offsets.js';
 import { makeRenderHarness } from '#lib/test/harness/text-render.js';
 import type { Reading } from '#lib/schema/reading.js';
 
@@ -26,7 +26,7 @@ describe('commit', () => {
 	// What the card decides on top of the byte writer: which fields survive a URL edit, and when the
 	// reference form is kept. The bytes themselves are the writer's business.
 
-	function makeCard(source: string) {
+	function makeCard(source: string, linkStart = source.indexOf('[')) {
 		const harness = makeEditorActionsDeps(parse(source).children);
 		const map = definitionsOf(harness.doc.children);
 		const controller = createUndoController(harness.deps);
@@ -45,29 +45,42 @@ describe('commit', () => {
 		return {
 			committer,
 			raw,
+			harness,
+			undoDepth: () => harness.deps.undoManager.getStacks().undo.length,
 			landings: harness.landings,
-			target: { path: [0], sourceStart: raw().indexOf('[') } as LinkTarget
+			target: { path: [0], sourceStart: linkStart } as LinkTarget
 		};
+	}
+
+	/** The card's Enter with the text field as it opened: a url edit alone. */
+	function commitUrl(card: ReturnType<typeof makeCard>, url: string): void {
+		card.committer.commit(card.target, url, card.committer.resolve(card.target)!.text);
+	}
+
+	/** The card's Enter after the text field changed, the url as it opened unless given. */
+	function commitText(card: ReturnType<typeof makeCard>, text: string, url?: string): void {
+		const resolved = card.committer.resolve(card.target)!;
+		card.committer.commit(card.target, url ?? resolved.url, text);
 	}
 
 	describe('link card commit: which fields survive a url edit', () => {
 		it('keeps a title the card never showed', async () => {
 			const card = makeCard('Visit [x](old "Ti") now\n');
-			card.committer.commitUrl(card.target, 'new');
+			commitUrl(card, 'new');
 			await settleEditor();
 			expect(card.raw()).toBe('Visit [x](new "Ti") now\n');
 		});
 
 		it('keeps the link text bytes, nested constructs and all', async () => {
 			const card = makeCard('Visit [**b** c](old) now\n');
-			card.committer.commitUrl(card.target, 'new');
+			commitUrl(card, 'new');
 			await settleEditor();
 			expect(card.raw()).toBe('Visit [**b** c](new) now\n');
 		});
 
 		it('an unchanged url writes nothing at all', async () => {
 			const card = makeCard('Visit [x](old) now\n');
-			card.committer.commitUrl(card.target, 'old');
+			commitUrl(card, 'old');
 			await settleEditor();
 			expect(card.raw()).toBe('Visit [x](old) now\n');
 		});
@@ -77,7 +90,7 @@ describe('commit', () => {
 			const card = makeCard('Visit [x](<a b>) now\n');
 			// What the field shows for the angle form, committed back untouched.
 			expect(card.committer.resolve(card.target)?.url).toBe('a%20b');
-			card.committer.commitUrl(card.target, 'a%20b');
+			commitUrl(card, 'a%20b');
 			await settleEditor();
 			expect(card.raw()).toBe('Visit [x](<a b>) now\n');
 		});
@@ -86,7 +99,7 @@ describe('commit', () => {
 	describe('link card commit: the create half', () => {
 		it('creates the wrap over the range and lands the caret at the construct start', async () => {
 			const card = makeCard('Alpha bravo charlie\n');
-			card.committer.commitCreate({ path: [0], start: 6, end: 11 }, 'https://n.test/x');
+			card.committer.commitCreate({ path: [0], start: 6, end: 11 }, 'https://n.test/x', 'bravo');
 			await settleEditor();
 			await settleEditor();
 			expect(card.raw()).toBe('Alpha [bravo](https://n.test/x) charlie\n');
@@ -95,7 +108,7 @@ describe('commit', () => {
 
 		it('a range the join declines writes nothing', async () => {
 			const card = makeCard('Visit [x](old) now\n');
-			card.committer.commitCreate({ path: [0], start: 2, end: 9 }, 'https://n.test/x');
+			card.committer.commitCreate({ path: [0], start: 2, end: 9 }, 'https://n.test/x', 'sit [x');
 			await settleEditor();
 			expect(card.raw()).toBe('Visit [x](old) now\n');
 			expect(card.landings).toEqual([]);
@@ -112,7 +125,7 @@ describe('commit', () => {
 
 		it('a new url inlines the form and leaves the definition alone', async () => {
 			const card = makeCard(DOC);
-			card.committer.commitUrl(card.target, 'https://example.com/new');
+			commitUrl(card, 'https://example.com/new');
 			await settleEditor();
 			expect(card.raw()).toBe('Read [docs](https://example.com/new) later\n');
 		});
@@ -123,6 +136,135 @@ describe('commit', () => {
 			await settleEditor();
 			expect(card.raw()).toBe('Read docs later\n');
 		});
+	});
+
+	// Miss-analysis: #807, the committer took a url alone, so nothing wrote a link's text.
+	describe('link card commit: the text field', () => {
+		it('writes a new text and a new url together as one undo step', async () => {
+			const card = makeCard('Visit [x](old) now\n');
+			commitText(card, 'new text', 'https://n.test/');
+			await settleEditor();
+			expect(card.raw()).toBe('Visit [new text](https://n.test/) now\n');
+			expect(card.undoDepth()).toBe(1);
+		});
+
+		it('keeps a shortcut reference’s destination, its definition untouched', async () => {
+			const card = makeCard('Read [ref] later\n\n[ref]: https://example.com/d\n');
+			commitText(card, 'the docs');
+			await settleEditor();
+			expect(card.raw()).toBe('Read [the docs][ref] later\n');
+			expect(card.harness.doc.children[1].raw).toBe('[ref]: https://example.com/d\n');
+		});
+
+		it('writes nothing for text the field may not change', async () => {
+			const card = makeCard('Visit [**b** c](u) now\n');
+			expect(card.committer.resolve(card.target)).toMatchObject({
+				text: 'b c',
+				textEditable: false
+			});
+			commitText(card, 'other');
+			await settleEditor();
+			expect(card.raw()).toBe('Visit [**b** c](u) now\n');
+		});
+
+		it('creates a link over a selection showing the field’s text', async () => {
+			const card = makeCard('Alpha bravo charlie\n');
+			const range = { path: [0], start: 6, end: 11 };
+			expect(card.committer.createText(range)).toBe('bravo');
+			card.committer.commitCreate(range, 'https://n.test/x', 'delta');
+			await settleEditor();
+			expect(card.raw()).toBe('Alpha [delta](https://n.test/x) charlie\n');
+		});
+	});
+});
+
+// Miss-analysis (#814): an autolink opened no card, so every commit row edited a bracketed link.
+describe('commit on an autolink, whose text is its URL', () => {
+	const BARE = 'See https://a.test/x now\n';
+	const ANGLE = 'See <https://a.test/x> now\n';
+
+	function makeAutolinkCard(source: string) {
+		const harness = makeEditorActionsDeps(parse(source).children);
+		const controller = createUndoController(harness.deps);
+		const committer = createLinkCardCommitter({
+			getDoc: () => harness.doc,
+			getEditorEl: () => null,
+			getTarget: () => null,
+			getCreateTarget: () => null,
+			inlineRange: createInlineRangeCommit({ deps: harness.deps, controller }),
+			events: harness.events,
+			measureRange: () => [],
+			reading: fixtureReading(),
+			textMoves: createTextMoves()
+		});
+		const target: LinkTarget = { path: [0], sourceStart: 4 };
+		return { committer, target, raw: () => harness.doc.children[0].raw };
+	}
+
+	async function commit(source: string, url: string, text?: string): Promise<string> {
+		const card = makeAutolinkCard(source);
+		const resolved = card.committer.resolve(card.target)!;
+		card.committer.commit(card.target, url, text ?? resolved.text);
+		await settleEditor();
+		return card.raw();
+	}
+
+	it('shows the URL in both fields', () => {
+		const card = makeAutolinkCard(BARE);
+		expect(card.committer.resolve(card.target)).toMatchObject({
+			text: 'https://a.test/x',
+			url: 'https://a.test/x',
+			textEditable: true
+		});
+	});
+
+	it('a new URL with the text untouched rewrites the autolink in its own form', async () => {
+		expect(await commit(BARE, 'https://b.test/y')).toBe('See https://b.test/y now\n');
+		expect(await commit(ANGLE, 'https://b.test/y')).toBe('See <https://b.test/y> now\n');
+	});
+
+	it('a www. URL shows its own text, and a new URL replaces both', async () => {
+		const card = makeAutolinkCard('See www.a.test now\n');
+		expect(card.committer.resolve(card.target)).toMatchObject({
+			text: 'www.a.test',
+			url: 'http://www.a.test'
+		});
+		expect(await commit('See www.a.test now\n', 'https://b.test')).toBe('See https://b.test now\n');
+	});
+
+	// Miss-analysis: every URL edit started from an autolink whose text is its whole URL, never an
+	// email or `www.` one, whose text leaves out the scheme the URL has.
+	it.each([
+		['See <foo@bar.test> now\n', 'mailto:zz@bar.test', 'See <zz@bar.test> now\n'],
+		['See foo@bar.test now\n', 'mailto:zz@bar.test', 'See zz@bar.test now\n'],
+		['See www.a.test now\n', 'http://www.zz.test', 'See www.zz.test now\n'],
+		['See <foo@bar.test> now\n', 'mailto:www.zz.test', 'See <mailto:www.zz.test> now\n']
+	])('%s with the URL %s keeps the spelling that leaves out its scheme', async (doc, url, out) => {
+		expect(await commit(doc, url)).toBe(out);
+	});
+
+	it('an email given its own address as text stays an autolink', async () => {
+		expect(await commit('See <foo@bar.test> now\n', 'mailto:zz@bar.test', 'zz@bar.test')).toBe(
+			'See <zz@bar.test> now\n'
+		);
+	});
+
+	it('a URL no autolink form holds takes the brackets, showing that URL', async () => {
+		expect(await commit(BARE, 'mailto:x@y.test?subject=a b')).toBe(
+			'See [mailto:x@y.test?subject=a b](mailto:x@y.test?subject=a%20b) now\n'
+		);
+	});
+
+	it('a new text writes a bracketed link to the same URL', async () => {
+		expect(await commit(BARE, 'https://a.test/x', 'the site')).toBe(
+			'See [the site](https://a.test/x) now\n'
+		);
+	});
+
+	it('a text set to the new URL keeps it an autolink', async () => {
+		expect(await commit(ANGLE, 'https://b.test/y', 'https://b.test/y')).toBe(
+			'See <https://b.test/y> now\n'
+		);
 	});
 });
 
@@ -177,17 +319,17 @@ describe('create entry', () => {
 			source: string,
 			selection: { start: number; end: number } | null,
 			mode: 'live' | 'source' = 'live',
-			crossBlockRange = false
+			spansBlocks = false
 		): void {
 			enterLinkCardAtCaret({
+				holdsWidget: false,
 				contentEl: document.createElement('div'),
 				block: parse(source).children[0] as NodeView,
 				path: [0],
 				card,
 				enterWidget: () => {},
-				placeCaretInText: () => {},
 				selection,
-				crossBlockRange,
+				spansBlocks,
 				reading: fixtureReading({}, mode)
 			});
 		}
@@ -267,21 +409,21 @@ describe('range entry', () => {
 		source: string,
 		start: number,
 		end: number,
-		crossBlockRange = false
+		spansBlocks = false
 	): ReturnType<typeof makeCard> {
 		const { el, node, reading } = mount(source);
 		seat(el, start, end);
-		const card = makeCard(crossBlockRange);
+		const card = makeCard(spansBlocks);
 		enterLinkCardAtCaret({
+			holdsWidget: false,
 			contentEl: el,
 			block: node,
 			path: [0],
 			reading: fixtureReading(reading, 'live'),
 			card,
 			enterWidget: () => {},
-			placeCaretInText: () => {},
 			selection: start === end ? null : { start, end },
-			crossBlockRange
+			spansBlocks
 		});
 		return card;
 	}
@@ -315,6 +457,13 @@ describe('range entry', () => {
 
 		it('a collapsed caret inside the link enters it, as it always did', () => {
 			expect(press(LINKED, 10, 10).getTarget()).toEqual({ path: [0], sourceStart: 6 });
+		});
+
+		it('a collapsed caret inside a bare URL enters its card', () => {
+			expect(press('Visit https://x.com now\n', 10, 10).getTarget()).toEqual({
+				path: [0],
+				sourceStart: 6
+			});
 		});
 
 		// The one check the entry cannot make for itself: block-local offsets are invented there.

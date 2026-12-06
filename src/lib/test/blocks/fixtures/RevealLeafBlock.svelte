@@ -1,8 +1,8 @@
 <script lang="ts">
 	// A render-primary editable leaf whose `singleLine`, painter and source-change callback are
 	// props, so one fixture drives both Enter contracts and the painted source.
-	import { type NodeView } from '#lib/plugin.js';
-	import { createEditableLeaf } from '#lib/svelte.js';
+	import { type NodeView } from '#lib/core/node-views.js';
+	import { createEditableLeaf } from '#lib/components/blocks/editable/editable-leaf.js';
 
 	let {
 		node,

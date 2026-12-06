@@ -1,154 +1,18 @@
 /**
- * Plugin inline syntax handlers: a trigger character plus an optional longer prefix, consulted
- * lowest priority first at every position the parse reads. A handler on a built-in trigger runs
- * before the built-in reading there, so it must decline the built-in construct it also opens.
+ * A claim an editor's inline construct makes on one character: what the parse asks at a trigger
+ * before its own reading. An editor's inline table (`inline-table.ts`) holds them in order.
  */
-import type { ImageSyntaxRewriter, InlineNode } from '../../nodes';
-import type { GrammarView } from '../../../schema/block-openers';
-import { resolvesIn } from '../../../schema/plugin-activation';
-import { createPluginRegistry } from '../../../schema/plugin-registry';
+import type { InlineNode } from '../../nodes';
 
-/**
- * Inspect `raw` at `pos` (the trigger) within `[pos, end)`. Return a node with `start === pos`
- * and `pos < node.end <= end` to claim that span (`node.end` is the scan advance), or `null` to
- * leave the trigger literal. `end` bounds the search too: `raw` is the whole block while the
- * range may be a slice of it, so a terminator past `end` must decline. Claiming past it throws.
- */
-export type InlineSyntaxRecognizer = (raw: string, pos: number, end: number) => InlineNode | null;
-
-/** The priority numbers registrations use; lower is consulted first. */
-export const INLINE_PRIORITIES = {
-	/** Handlers consulted before a reserved trigger's built-in handling. */
-	prefixOverride: 40,
-	/** The built-in handler's own place in the order; not registerable. */
-	builtin: 50,
-	/** Default for bare-trigger registrations. */
-	plugin: 100
-} as const;
-
-export interface InlineSyntaxOptions {
-	/** Two or more characters starting with the trigger; required for a reserved trigger, where it
-	 *  runs before the built-in handler, so decline a built-in construct it also opens. */
-	prefix?: string;
-	/** Lower is consulted first. Defaults to `INLINE_PRIORITIES.plugin`. */
-	priority?: number;
-	/** Re-serializes the `image` nodes this recognizer creates; without it the editor refuses
-	 *  their edits rather than write GFM over your syntax. Return `null` for what it can't hold. */
-	rewriteImage?: ImageSyntaxRewriter;
-	/** Typing the trigger (`$…$`) inserts its closer after the caret, so the opener pairs with it
-	 *  rather than a later formula's delimiter. Bare triggers only. */
-	autoPair?: boolean;
-}
-
-/** The parse hands its grammar on as a fourth argument, which only the core text directive reads. */
-type ScopedRecognizer = (
-	raw: string,
-	pos: number,
-	end: number,
-	grammar: GrammarView
-) => InlineNode | null;
-
+/** Inspect `raw` at `pos` (the trigger) within `[pos, end)`. Return a node with `start === pos`
+ *  and `pos < node.end <= end` to claim that span, or `null` to leave the trigger literal. */
 export interface InlineHandler {
+	/** The characters a claim starts with; the first is the trigger. */
 	prefix: string;
-	priority: number;
-	recognizer: ScopedRecognizer;
-	rewriteImage?: ImageSyntaxRewriter;
-	/** The plugin whose setup registered the handler; null for a core one. */
-	owner: string | null;
-}
-
-interface Registration extends Omit<InlineHandler, 'owner'> {
-	trigger: string;
-	autoPair: boolean;
+	recognizer(raw: string, pos: number, end: number): InlineNode | null;
 }
 
 const BUILT_IN_TRIGGERS = new Set(['\\', '`', '&', '\n', '*', '_', '~', '[', ']', '!', '<']);
 
-const registrations = createPluginRegistry<string, Registration>({
-	label: 'registerInlineSyntax',
-	isBuiltin: () => false,
-	onChange: rebuild
-});
-
-// Derived from the registrations on every change, in the order the parse consults them.
-const handlers = new Map<string, InlineHandler[]>();
-const autoPairOwners = new Map<string, (string | null)[]>();
-let version = 0;
-
-function rebuild(): void {
-	handlers.clear();
-	autoPairOwners.clear();
-	for (const { value, owner } of registrations.records()) {
-		const { trigger, autoPair, ...handler } = value;
-		handlers.set(trigger, [...(handlers.get(trigger) ?? []), { ...handler, owner }]);
-		if (autoPair) autoPairOwners.set(trigger, [...(autoPairOwners.get(trigger) ?? []), owner]);
-	}
-	for (const list of handlers.values()) {
-		list.sort(
-			(a, b) =>
-				a.priority - b.priority ||
-				b.prefix.length - a.prefix.length ||
-				(a.prefix < b.prefix ? -1 : a.prefix > b.prefix ? 1 : 0)
-		);
-	}
-	version++;
-}
-
-export function registerInlineSyntax(
-	trigger: string,
-	recognizer: InlineSyntaxRecognizer,
-	options?: InlineSyntaxOptions
-): void {
-	const { prefix, priority = INLINE_PRIORITIES.plugin, rewriteImage, autoPair } = options ?? {};
-	const refuse = (why: string) => {
-		throw new Error(`registerInlineSyntax: ${why}`);
-	};
-	const quoted = JSON.stringify;
-	if (trigger.length !== 1) refuse(`trigger ${quoted(trigger)} is not one UTF-16 unit`);
-	if (prefix !== undefined && (prefix.length < 2 || !prefix.startsWith(trigger))) {
-		refuse(`prefix ${quoted(prefix)} is not ${quoted(trigger)} plus more`);
-	}
-	if (trigger === ']') refuse(`trigger "]" can never be reached`);
-	if (isBuiltInTrigger(trigger)) {
-		if (prefix === undefined) refuse(`trigger ${quoted(trigger)} is built in and needs a prefix`);
-		if (priority >= INLINE_PRIORITIES.builtin) {
-			refuse(
-				`priority ${priority} on built-in trigger ${quoted(trigger)} is not below the built-in reading`
-			);
-		}
-	}
-	if (autoPair && prefix !== undefined) refuse(`autoPair cannot go with prefix ${quoted(prefix)}`);
-	const effectivePrefix = prefix ?? trigger;
-	registrations.register(
-		quoted([trigger, effectivePrefix, priority]),
-		{
-			trigger,
-			prefix: effectivePrefix,
-			priority,
-			recognizer: recognizer as ScopedRecognizer,
-			...(rewriteImage ? { rewriteImage } : {}),
-			autoPair: autoPair ?? false
-		},
-		`registerInlineSyntax: ${quoted(effectivePrefix)} at priority ${priority} is already registered`
-	);
-}
-
-const NO_HANDLERS: readonly InlineHandler[] = [];
-
-export const handlersFor = (trigger: string): readonly InlineHandler[] =>
-	handlers.get(trigger) ?? NO_HANDLERS;
-
-export const registeredTriggers = () => handlers.keys();
-
-/** Bumped on every registry change, so the parse can cache what it derives from the registry. */
-export const registryVersion = () => version;
-
+/** Whether the parse reads `char` itself, so a claim on it needs a longer prefix. */
 export const isBuiltInTrigger = (char: string) => BUILT_IN_TRIGGERS.has(char);
-
-/** Whether the parse visits a bare handler's own character in plain prose. */
-export const isWatchedTrigger = (char: string) =>
-	!isBuiltInTrigger(char) && handlersFor(char).some((h) => h.prefix === char);
-
-/** Whether a plugin the grammar lists asked for `char` to close itself as it is typed. */
-export const pairsItself = (char: string, grammar: GrammarView) =>
-	(autoPairOwners.get(char) ?? []).some((owner) => resolvesIn(grammar.activation, owner));

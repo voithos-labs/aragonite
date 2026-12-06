@@ -56,11 +56,11 @@ test.describe('inline math: horizontal caret entry reveals the source', () => {
 		await expect(editor.mathWidget).toHaveCount(0);
 		// Entering only changes the view: no edit to the CST, no undo entry.
 		expect(await editor.bridge.getSource()).toContain('Before $x^2$ after');
-		// Caret at the trailing edge: a typed character lands after the closing `$`.
+		// Caret at the trailing edge: a typed character lands after the closing `$`, past the
+		// formula, which draws again.
 		await page.keyboard.type('Z');
-		const revealed = await editor.getBlockText(0);
-		expect(revealed).toContain('$x^2$Z');
-		expect(revealed).not.toContain('Z$x^2$');
+		await editor.bridge.waitForSourceContains('Before $x^2$Z after');
+		await expect(editor.mathWidget).toHaveCount(1);
 	});
 
 	test('ArrowRight left of the widget reveals at the leading edge', async ({ page }) => {
@@ -165,6 +165,6 @@ test.describe('inline math: cross-block edge entry reveals the near-edge widget'
 
 		await expect(editor.mathWidget).toHaveCount(0);
 		await page.keyboard.type('Z');
-		expect(await editor.getBlockText(0)).toContain('$x^2$Z');
+		await editor.bridge.waitForSourceContains('lead $x^2$Z');
 	});
 });

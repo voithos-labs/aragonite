@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"sync-plugins": "node ../../scripts/sync-consumer-plugins.mjs",
+		"sync-plugins": "node ../../scripts/smoke/sync-consumer-plugins.mjs",
 		"predev": "npm run sync-plugins",
 		"prebuild": "npm run sync-plugins",
 		"precheck": "npm run sync-plugins",
@@ -17,8 +17,9 @@
 	"devDependencies": {
 		"@playwright/test": "^1.60.0",
 		"@sveltejs/adapter-node": "^6.0.0",
-		"@sveltejs/kit": "^3.0.1",
+		"@sveltejs/kit": "^3.1.1",
 		"@sveltejs/vite-plugin-svelte": "^7.3.0",
+		"highlight.js": "^11.12.0",
 		"katex": "^0.19.0",
 		"svelte": "^5.57.1",
 		"svelte-check": "^4.7.6",
@@ -26,6 +27,15 @@
 		"vite": "^8.2.2"
 	},
 	"dependencies": {
-		"@voithos-labs/aragonite": "file:../.."
+		"@voithos-labs/aragonite": "file:../..",
+		"@voithos-labs/aragonite-admonitions": "file:../../packages/admonitions",
+		"@voithos-labs/aragonite-details": "file:../../packages/details",
+		"@voithos-labs/aragonite-emoji": "file:../../packages/emoji",
+		"@voithos-labs/aragonite-footnotes": "file:../../packages/footnotes",
+		"@voithos-labs/aragonite-highlight": "file:../../packages/highlight",
+		"@voithos-labs/aragonite-highlight-occurrences": "file:../../packages/highlight-occurrences",
+		"@voithos-labs/aragonite-latex": "file:../../packages/latex",
+		"@voithos-labs/aragonite-mermaid": "file:../../packages/mermaid",
+		"@voithos-labs/aragonite-toc": "file:../../packages/toc"
 	}
 }

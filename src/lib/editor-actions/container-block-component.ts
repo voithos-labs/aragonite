@@ -18,21 +18,24 @@ import {
 	type KindCommandTarget
 } from '../schema/block-commands';
 import type { Reading } from '../schema/reading';
-import { eventToChord, isCharacterKey } from '../schema/keybindings';
+import { eventToChord, isCharacterKey, isSelectAllChord } from '../schema/keybindings';
 import { displayLength } from '../core/lines';
-import { copyBlockToClipboard } from './system-clipboard';
+import { copyBlockToClipboard } from '../browser/clipboard';
+import type { DocumentBytes } from '../selection/range-bytes';
+import { wholeBlockClipboard } from '../selection/range-clipboard';
 import { isVerticallyTransparentNode } from '../core/inline/transparency';
 import type { CaretMemory } from '../caret/caret-memory';
 import type { AnyCommandId } from '../schema/command-id';
 import type { SelectionState } from '../selection/selection-state.svelte';
-import type { CaretWriter } from '../caret/widget-offset';
+import type { CaretWriter } from '../browser/caret-writer';
 import { placeCaret } from '../selection/place-caret';
-import { rangeOwnsKey, type RangeKeyReads } from '../selection/cross-block/keydown';
+import type { ContainerChords } from './container-chords';
 import {
 	focusWholeBlockEl,
 	holdsWholeBlockFocus,
 	type WholeBlockInputProxy
-} from './whole-block-focus-surface';
+} from './whole-block-focus-surface.svelte';
+import type { CaretHostInput } from './caret-host-input';
 
 /** Undo, redo and plugin-global chords for a block focused as a whole, which neither an inner leaf
  *  nor the editor root runs. Consumed in reading mode too, or the browser runs its own undo. */
@@ -47,20 +50,24 @@ export function dispatchWholeBlockGlobalChord(
 	return true;
 }
 
-/** A chord at a container, against its own kind only: a key bubbling from a leaf met the global
- *  chords there, and one a live range owns is the range's. Null `range`: the container has focus. */
-export function dispatchContainerChord(
+/** A chord at a block focused as a whole, against its own kind's keymap. */
+export function dispatchOwnKindChord(
 	e: KeyboardEvent,
 	target: KindCommandTarget,
-	commands: CommandDispatchContext,
-	range: Omit<RangeKeyReads, 'commands'> | null
+	commands: CommandDispatchContext
 ): boolean {
-	if (e.defaultPrevented) return false;
-	if (range?.selection.isCrossBlock && rangeOwnsKey(e, { ...range, commands })) return true;
 	const chord = eventToChord(e);
 	if (!chord || !dispatchKindCommand(chord, target, commands)) return false;
 	e.preventDefault();
 	return true;
+}
+
+/** The chords a block focused whole takes itself: Mod+C and Mod+X copy its Markdown (a keydown
+ *  carries no ClipboardEvent), Mod+A selects the document. `claimsChord` asks the same. */
+export function wholeBlockChord(e: KeyboardEvent): 'copy' | 'cut' | 'selectAll' | null {
+	if (isSelectAllChord(e)) return 'selectAll';
+	const chord = eventToChord(e);
+	return chord === 'Mod+C' ? 'copy' : chord === 'Mod+X' ? 'cut' : null;
 }
 
 export interface BlockEdgeExitDeps {
@@ -80,14 +87,37 @@ export function focusAcrossBlockEdge(key: string, deps: BlockEdgeExitDeps): bool
 	return true;
 }
 
+/** A plain arrow pressed in a block's own editor or controls, a plugin container's or a
+ *  hand-built view's, hands the caret to the neighbour it points at. False for any other key. */
+export function moveFocusOutByArrow(
+	e: KeyboardEvent,
+	deps: Pick<WholeBlockKeyDeps, 'getIndex' | 'focus' | 'caretMemory' | 'commandOf'>
+): boolean {
+	if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return false;
+	// The block exposes no caret x to measure, so a vertical exit keeps the column it arrived
+	// with, exactly as a whole-block pass-through does.
+	deps.caretMemory.noteKey(e, deps.commandOf(e));
+	return focusAcrossBlockEdge(e.key, deps);
+}
+
 export interface WholeBlockKeyDeps extends BlockEdgeExitDeps {
 	getRaw: () => string;
+	/** The document's bytes and how the editor reads them, which a copy of the block reads. */
+	bytes: DocumentBytes;
+	reading: Reading;
 	blockEdit: Pick<BlockEditActions, 'splitBlock' | 'deleteBlock' | 'insertParagraph'>;
 	isReading: () => boolean;
-	selection: Pick<SelectionState, 'isCrossBlock'>;
+	selection: Pick<SelectionState, 'ownsRange'>;
 	caretMemory: Pick<CaretMemory, 'noteKey'>;
 	/** What the keypress resolves to at this block's kind, overrides included. */
 	commandOf: (e: KeyboardEvent) => AnyCommandId | null;
+	/** Whether the key ended a composition the browser dropped in the block's hidden host, which
+	 *  spends it (`CaretHostInput.takesKey`). */
+	takesKey: CaretHostInput['takesKey'];
+	getPath: () => number[];
+	containerChords: Pick<ContainerChords, 'take'>;
+	/** Selects the whole document, what Mod+A does on a block focused whole. */
+	selectDocument: () => void;
 }
 
 /**
@@ -98,6 +128,9 @@ export function handleWholeBlockKeys(e: KeyboardEvent, deps: WholeBlockKeyDeps):
 	// Before any branch, or a column captured elsewhere survives a horizontal move through this
 	// block. No `measureX`: a block focused whole has no caret to measure.
 	deps.caretMemory.noteKey(e, deps.commandOf(e));
+	// The composed text is the paragraph below, so Enter opens the one after it.
+	const below = deps.getIndex() + 1;
+	if (deps.takesKey(e, () => deps.blockEdit.insertParagraph(below + 1, ''))) return;
 
 	if (e.key === 'Enter') {
 		e.preventDefault();
@@ -111,18 +144,23 @@ export function handleWholeBlockKeys(e: KeyboardEvent, deps: WholeBlockKeyDeps):
 		return;
 	}
 
-	// Mod+C and Mod+X copy the block's own Markdown through writeText, since a keydown carries no
-	// ClipboardEvent; a range across blocks is left to the copy event the editor's handlers take.
-	if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'c' || e.key === 'x')) {
-		if (deps.selection.isCrossBlock) return;
+	const own = wholeBlockChord(e);
+	if (own === 'selectAll') {
 		e.preventDefault();
-		void copyFocusedWholeBlock(deps, e.key === 'x');
+		deps.selectDocument();
+		return;
+	}
+	// A range the editor holds is left to the copy event the editor's handlers take.
+	if (own) {
+		if (deps.selection.ownsRange) return;
+		e.preventDefault();
+		void copyFocusedWholeBlock(deps, own === 'cut');
 		return;
 	}
 
 	// A typed character has nowhere to land on a block focused as a whole, so it creates the
 	// paragraph below carrying it (`editor-actions/block-edit-core.ts :: insertParagraph`).
-	if (isCharacterKey(e.key) && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+	if (isCharacterKey(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
 		e.preventDefault();
 		if (!deps.isReading()) void deps.blockEdit.insertParagraph(deps.getIndex() + 1, e.key);
 		return;
@@ -130,12 +168,14 @@ export function handleWholeBlockKeys(e: KeyboardEvent, deps: WholeBlockKeyDeps):
 
 	const plainArrow = !e.altKey && !e.ctrlKey && !e.metaKey;
 	if (plainArrow && focusAcrossBlockEdge(e.key, deps)) e.preventDefault();
+	else deps.containerChords.take(e, deps.getPath());
 }
 
 // Copy is a read, so it is never blocked; cut's delete is blocked in reading mode and only
 // runs once the clipboard write lands, so a refused write leaves the block in place.
 async function copyFocusedWholeBlock(deps: WholeBlockKeyDeps, cut: boolean): Promise<void> {
-	if (!(await copyBlockToClipboard(deps.getRaw()))) return;
+	const write = wholeBlockClipboard(deps.bytes, deps.getPath(), deps.reading);
+	if (!write || !(await copyBlockToClipboard(write))) return;
 	if (cut && !deps.isReading()) void deps.blockEdit.deleteBlock(deps.getIndex(), 'cut');
 }
 
@@ -164,6 +204,8 @@ export interface ContainerBlockComponentDeps {
 	readonly getBoxEl?: () => HTMLElement | null | undefined;
 	/** The hidden editing host beside the declared element, where whole-block focus lands. */
 	readonly inputProxy?: WholeBlockInputProxy;
+	/** What this container's kind chords run against, published as `containerChordTarget`. */
+	readonly containerChordTarget?: (from: readonly number[]) => KindCommandTarget | null;
 }
 
 export function createContainerBlockComponent(
@@ -202,6 +244,7 @@ export function createContainerBlockComponent(
 		get editable() {
 			return deps.editable ?? true;
 		},
+		containerChordTarget: deps.containerChordTarget,
 		focusable: true,
 		focus: placeCaret(deps.selection, deps.caretWriter, (offset) =>
 			walkInto(offset, (child, at) => child.focus(at))

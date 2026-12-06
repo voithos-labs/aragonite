@@ -11,7 +11,7 @@ import {
 import { pointAtRaw } from '../../text-runs';
 
 /**
- * The `:::callout` callout reserves child 0 as an editable `callout-title` row (see
+ * The `:::callout` callout holds its opener line as child 0, an editable title row (see
  * src/routes/test/plugins/callout). Part 6, that boundary inside a table: `involvesTable` is
  * checked before `involvesReservedChrome`, so a range with a table endpoint takes the table path,
  * and the boundary must hold there too: a covered title is emptied, a title at an endpoint
@@ -44,27 +44,24 @@ test.describe('reserved child-0 chrome: wall × table branch', () => {
 		return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 	}
 
-	test('Gate 6a: prose above → into a body table cell; the title clears, never node-deletes', async ({
+	test('Gate 6a: prose above → into the header cell; the table goes whole, the opening stays', async ({
 		page
 	}) => {
 		await editor.loadContent(TBL_FIXTURE);
-		// Dropping in header cell "a" snaps to row 0, promoting "1|2", while the title between is
-		// emptied in place; removing it would pull the table into the opener line.
+		// Dropping in header cell "a" enters the table by its first row, which takes it whole; the title
+		// the range runs past clears and the marker stays, so the closer is never left alone.
 		await editor.dragFromTo([0], 2, [1, 1], 0);
 		await editor.waitForCrossBlock(true);
 		await page.keyboard.press('Delete');
 		await editor.waitForCrossBlock(false);
-		await editor.bridge.waitForSourceContains(':::callout\n');
+		await editor.bridge.waitForSourceContains(':::callout \n:::');
 
 		const callout = await readCallout(page, 1);
-		expect(callout.childKinds).toEqual(['callout-title', 'table']);
-		expect(callout.childTexts[0]).toBe('');
-		expect(callout.raw).toBe(':::callout\n| 1 | 2 |\n| --- | --- |\n:::\n');
+		expect(callout.childKinds).toEqual(['directiveOpenerLine']);
+		expect(callout.childTexts[0]).toBe(':::callout ');
 		// The truncated start of the prose keeps its line ending, so the blank line the source had
-		// between it and the container survives, matching the case below that starts in the title.
-		expect(await editor.bridge.getSource()).toBe(
-			'Ab\n\n:::callout\n| 1 | 2 |\n| --- | --- |\n:::\n\nBelow\n'
-		);
+		// between it and the container survives.
+		expect(await editor.bridge.getSource()).toBe('Ab\n\n:::callout \n:::\n\nBelow\n');
 		expect(await stateConsistencyViolations(page)).toEqual([]);
 		expect(await capturedErrors(page)).toEqual([]);
 
@@ -73,40 +70,38 @@ test.describe('reserved child-0 chrome: wall × table branch', () => {
 		await editor.undo();
 		await expect
 			.poll(() => readCallout(page, 1).then((n) => n.childKinds))
-			.toEqual(['callout-title', 'table']);
+			.toEqual(['directiveOpenerLine', 'table']);
 		expect((await readCallout(page, 1)).childTexts).toEqual([
-			'Title',
+			':::callout Title',
 			'| a | b |\n| --- | --- |\n| 1 | 2 |'
 		]);
 		expect(await editor.bridge.getSource()).toBe(TBL_FIXTURE);
 	});
 
-	test('Gate 6b: mid-title → body table cell; the title truncates in place, kind kept', async ({
+	test('Gate 6b: mid-title → the header cell; the title truncates in place, the table goes whole', async ({
 		page
 	}) => {
 		await editor.loadContent(TBL_FIXTURE);
 		// Starting in the title of the same container: the boundary truncates by writing raw, so the
 		// title keeps its kind rather than reparsing as a paragraph.
-		await editor.dragFromTo([1, 0], 3, [1, 1], 0);
+		await editor.dragFromTo([1, 0], 14, [1, 1], 0);
 		await editor.waitForCrossBlock(true);
 		await page.keyboard.press('Delete');
 		await editor.waitForCrossBlock(false);
 		await editor.bridge.waitForSourceContains(':::callout Tit\n');
 
 		const callout = await readCallout(page, 1);
-		expect(callout.childKinds).toEqual(['callout-title', 'table']);
-		expect(callout.childTexts[0]).toBe('Tit');
-		expect(await editor.bridge.getSource()).toBe(
-			'Above\n\n:::callout Tit\n| 1 | 2 |\n| --- | --- |\n:::\n\nBelow\n'
-		);
+		expect(callout.childKinds).toEqual(['directiveOpenerLine']);
+		expect(callout.childTexts[0]).toBe(':::callout Tit');
+		expect(await editor.bridge.getSource()).toBe('Above\n\n:::callout Tit\n:::\n\nBelow\n');
 		expect(await activeBlockPath(page)).toEqual([1, 0]);
 		expect(await capturedErrors(page)).toEqual([]);
 
 		await editor.undo();
 		await expect
 			.poll(() => readCallout(page, 1).then((n) => n.childKinds))
-			.toEqual(['callout-title', 'table']);
-		expect((await readCallout(page, 1)).childTexts[0]).toBe('Title');
+			.toEqual(['directiveOpenerLine', 'table']);
+		expect((await readCallout(page, 1)).childTexts[0]).toBe(':::callout Title');
 		expect(await editor.bridge.getSource()).toBe(TBL_FIXTURE);
 	});
 
@@ -114,50 +109,47 @@ test.describe('reserved child-0 chrome: wall × table branch', () => {
 		page
 	}) => {
 		await editor.loadContent(TBL_ABOVE_FIXTURE);
-		// Anchor in body cell "1", row 1: snapping to whole rows removes that row and the header
-		// survives, and the end in the title must keep "le" in the title row.
+		// Anchor in body cell "1", the table's last row: the range takes the whole table, and the end in
+		// the title must keep "le" in the title row.
 		await dragBetweenPoints(
 			page,
 			await cellCenter(page, 2),
-			await pointAtRaw(editor.page, [1, 0], 3)
+			await pointAtRaw(editor.page, [1, 0], 14)
 		);
 		await editor.waitForCrossBlock(true);
 		await page.keyboard.press('Delete');
 		await editor.waitForCrossBlock(false);
 		await editor.bridge.waitForSourceContains(':::callout le');
 
-		const callout = await readCallout(page, 1);
-		expect(callout.childKinds).toEqual(['callout-title', 'paragraph']);
-		expect(callout.childTexts).toEqual(['le', 'Body']);
-		expect(await editor.bridge.getSource()).toBe(
-			'| a | b |\n| --- | --- |\n\n:::callout le\nBody\n:::\n\nBelow\n'
-		);
+		const callout = await readCallout(page, 0);
+		expect(callout.childKinds).toEqual(['directiveOpenerLine', 'paragraph']);
+		expect(callout.childTexts).toEqual([':::callout le', 'Body']);
+		expect(await editor.bridge.getSource()).toBe(':::callout le\nBody\n:::\n\nBelow\n');
 		expect(await capturedErrors(page)).toEqual([]);
 	});
 
-	test('Gate 6d: table → table across the wall; the between chrome clears, never deletes', async ({
+	test('Gate 6d: table → table across the wall; both tables go whole, the opening stays', async ({
 		page
 	}) => {
 		await editor.loadContent(TBL_BOTH_FIXTURE);
-		// Outer body cell "1" to inner header cell "c": both endpoints are in tables and the title
-		// sits between them, which covers the shared helper.
+		// Outer body cell "1" (its last row) to inner header cell "c" (its first): each table goes whole,
+		// and the marker between them stays, its title cleared.
 		await dragBetweenPoints(page, await cellCenter(page, 2), await cellCenter(page, 4));
 		await editor.waitForCrossBlock(true);
 		await page.keyboard.press('Delete');
 		await editor.waitForCrossBlock(false);
-		await editor.bridge.waitForSourceContains(':::callout\n');
+		await editor.bridge.waitForSourceEquals(':::callout \n:::\n\nBelow\n');
 
-		const callout = await readCallout(page, 1);
-		expect(callout.childKinds).toEqual(['callout-title', 'table']);
-		expect(callout.childTexts[0]).toBe('');
-		expect(await editor.bridge.getSource()).toBe(
-			'| a | b |\n| --- | --- |\n\n:::callout\n| 3 | 4 |\n| --- | --- |\n:::\n\nBelow\n'
-		);
+		const callout = await readCallout(page, 0);
+		expect(callout.childKinds).toEqual(['directiveOpenerLine']);
+		expect(callout.childTexts[0]).toBe(':::callout ');
 		expect(await stateConsistencyViolations(page)).toEqual([]);
 		expect(await capturedErrors(page)).toEqual([]);
 
 		await editor.undo();
-		await expect.poll(() => readCallout(page, 1).then((n) => n.childTexts[0])).toBe('Title');
+		await expect
+			.poll(() => readCallout(page, 1).then((n) => n.childTexts[0]))
+			.toBe(':::callout Title');
 		expect(await editor.bridge.getSource()).toBe(TBL_BOTH_FIXTURE);
 	});
 
@@ -177,7 +169,8 @@ test.describe('reserved child-0 chrome: wall × table branch', () => {
 		await editor.waitForCrossBlock(false);
 		await editor.bridge.waitForSourceNotContains(':::callout');
 
-		expect(await editor.bridge.getSource()).toBe('| a | b |\n| --- | --- |\n\nBelow\n');
+		// The range starts in the table's last row, which takes the table whole too.
+		expect(await editor.bridge.getSource()).toBe('Below\n');
 		expect(await stateConsistencyViolations(page)).toEqual([]);
 		expect(await capturedErrors(page)).toEqual([]);
 
@@ -185,8 +178,8 @@ test.describe('reserved child-0 chrome: wall × table branch', () => {
 		await editor.undo();
 		await expect
 			.poll(() => readCallout(page, 1).then((n) => n.childKinds))
-			.toEqual(['callout-title', 'paragraph']);
-		expect((await readCallout(page, 1)).childTexts).toEqual(['Title', 'Body']);
+			.toEqual(['directiveOpenerLine', 'paragraph']);
+		expect((await readCallout(page, 1)).childTexts).toEqual([':::callout Title', 'Body']);
 		expect(await editor.bridge.getSource()).toBe(TBL_ABOVE_FIXTURE);
 	});
 });

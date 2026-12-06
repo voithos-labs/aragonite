@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
 	buildImageSourceBytes,
-	imageFieldsFromInline
+	imageFieldsFromInline,
+	resizedImageFields
 } from '#lib/core/inline/image-source-bytes.js';
+import type { InlineNode } from '#lib/core/nodes.js';
 import { parseInline } from '#lib/core/inline/index.js';
 
 describe('buildImageSourceBytes', () => {
@@ -206,5 +208,47 @@ describe('buildImageSourceBytes: output re-parses as an image', () => {
 	it('keeps balanced parens and escapes an unbalanced one', () => {
 		expect(buildImageSourceBytes({ alt: 'a', url: 'http://x/(y)' })).toBe('![a](http://x/(y))');
 		expect(buildImageSourceBytes({ alt: 'a', url: 'http://x/y)' })).toBe('![a](http://x/y\\))');
+	});
+});
+
+// Miss-analysis: the drag and the keyboard each built their own fields, so no row compared the
+// height they wrote for one picture, and the drag dropped a `|WxH` box's height its preview kept.
+describe('resizedImageFields', () => {
+	const image = (fields: Partial<InlineNode>): InlineNode => ({
+		kind: 'image',
+		start: 0,
+		end: 0,
+		alt: 'a',
+		url: 'u',
+		...fields
+	});
+	it.each([
+		['a width alone stays a width', {}, undefined, { alt: 'a', url: 'u', width: 300 }],
+		[
+			'a box keeps its shape',
+			{ width: 400, height: 100 },
+			undefined,
+			{ alt: 'a', url: 'u', width: 300, height: 75 }
+		],
+		[
+			'a crop keeps its frame',
+			{ width: 400, height: 200, crop: { x: 10, y: 10, z: 1 } },
+			undefined,
+			{ alt: 'a', url: 'u', width: 300, height: 150, crop: { x: 10, y: 10, z: 1 } }
+		],
+		[
+			'an unlocked drag writes the height it showed',
+			{ width: 400, height: 100 },
+			100,
+			{ alt: 'a', url: 'u', width: 300, height: 100 }
+		],
+		[
+			'the label and title stay',
+			{ label: 'r', title: 't' },
+			undefined,
+			{ alt: 'a', url: 'u', label: 'r', title: 't', width: 300 }
+		]
+	] as const)('%s', (_name, fields, dragged, resized) => {
+		expect(resizedImageFields(image(fields), 300, dragged)).toEqual(resized);
 	});
 });

@@ -4,21 +4,26 @@
 // Miss-analysis: GH #587, one LF fixture never checked the reload, and every draw ended in a break.
 import { describe, it, expect, beforeEach } from 'vitest';
 import fc from 'fast-check';
-import { parse, isBlankParagraph } from '#lib/core/parser.js';
+import { isBlankParagraph } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { describeConvergence } from '#lib/testing/parse-convergence.js';
-import { MATH_BLOCK, registerMathBlock } from '#lib/plugins/latex/latex-kind.js';
 import { createReorderAction } from '#lib/editor-actions/reorder-action.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
-import { testView } from '#lib/test/support/test-view.js';
+import {
+	useFixturePlugins,
+	fixtureGrammar,
+	parseFixture as parse
+} from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
+import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
 
 const PARAMS = { numRuns: 100, seed: freshOrFixedSeed(414141) } as const;
 
 beforeEach(() => {
-	registerMathBlock(testView());
+	useFixturePlugins([latex]);
 });
 
 // The blocks a user moves, and the prose they land beside; what each becomes flush against a
@@ -134,7 +139,10 @@ describe('a reorder lands its block whole beside any neighbour', () => {
 							contentPreserved(before, from, doc.children),
 							`${label}: a block folded; before ${JSON.stringify(contentOf(before))}, after ${JSON.stringify(contentOf(doc.children))}`
 						).toBe(true);
-						expect(describeConvergence(doc), `${label}: reload diverges`).toBeNull();
+						expect(
+							describeConvergence(doc, fixtureGrammar),
+							`${label}: reload diverges`
+						).toBeNull();
 						const out = serialize(doc);
 						const bare = shape.eol === '\r\n' ? /(^|[^\r])\n/.test(out) : /\r/.test(out);
 						expect(bare, `${label}: a separator carries the wrong line ending`).toBe(false);

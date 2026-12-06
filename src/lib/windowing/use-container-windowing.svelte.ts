@@ -1,4 +1,4 @@
-import { getContext, onDestroy, setContext, tick } from 'svelte';
+import { getContext, onDestroy, setContext } from 'svelte';
 import {
 	CHILD_MEASURE_KEY,
 	EDITOR_DOC_KEY,
@@ -8,12 +8,13 @@ import {
 	type EditorServices
 } from '../editor-keys';
 import type { NodeView } from '../core/node-views';
-import type { RootListScroll } from './scroll-owner';
-import { observeResize } from './observe-resize';
+import { measureAfterTick, type RootListScroll } from './scroll-owner';
+import { laidOutBox, observeResize } from './observe-resize';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
-import { checkMeasuresInOwnList } from '../invariants/measures-in-own-list';
+import { foreignMeasureViolation } from '../invariants/measures-in-own-list';
 import {
 	createListWindowing,
+	type FollowWrites,
 	type ListScrollWrites,
 	type ListWindowing
 } from './list-windowing.svelte';
@@ -27,6 +28,7 @@ export interface ContainerWindowingOpts {
 	getListEl: () => HTMLElement | null;
 	/** True while collapsed; see `ListWindowingDeps.isCollapsed`. */
 	isCollapsed?: () => boolean;
+	follow?: FollowWrites;
 }
 
 /** One windowing unit per nested container, whether it renders a `BlockList` or its own
@@ -41,8 +43,8 @@ export function useRootWindowing(
 	opts: Pick<ContainerWindowingOpts, 'getChildren' | 'getChildIds' | 'getListEl'>
 ): { windowing: ListWindowing; scroll: RootListScroll | null } {
 	const scrollOwner = getContext<EditorServices | undefined>(EDITOR_SERVICES_KEY)?.scrollOwner;
-	const { listTree } = getContext<EditorDoc>(EDITOR_DOC_KEY);
-	const windowing = windowingUnit({ ...opts, getParentPath: () => [] });
+	const { listTree, followWrites } = getContext<EditorDoc>(EDITOR_DOC_KEY);
+	const windowing = windowingUnit({ ...opts, getParentPath: () => [], follow: followWrites });
 	let scroll: RootListScroll | null = null;
 	if (scrollOwner && listTree) {
 		scroll = scrollOwner.resolveTargetsWith({
@@ -78,7 +80,7 @@ function windowingUnit(opts: ContainerWindowingOpts): ListWindowing {
 		: {
 				beginRound: () => {},
 				roundOpen: () => false,
-				measureSoon: (run) => void tick().then(run),
+				measureSoon: measureAfterTick,
 				scrollToMount: () => {}
 			};
 
@@ -94,6 +96,7 @@ function windowingUnit(opts: ContainerWindowingOpts): ListWindowing {
 		getViewportHeightVersion: () => getViewportHeightVersion?.() ?? 0,
 		getParentPath: opts.getParentPath,
 		isCollapsed: opts.isCollapsed,
+		follow: opts.follow,
 		// Wide enough that a fast scroll rarely outruns the window recompute and paints an empty
 		// spacer (VR-8), narrow enough to keep the count of mounted blocks low.
 		overscan: 6,
@@ -106,9 +109,9 @@ function windowingUnit(opts: ContainerWindowingOpts): ListWindowing {
 	// A child that isn't this list's own would write a slot that indexes something else.
 	setContext(CHILD_MEASURE_KEY, {
 		register(path, id, readHeight) {
-			const foreign = checkMeasuresInOwnList(path, opts.getParentPath());
-			if (foreign) {
-				assertInvariant('measures-in-own-list', () => foreign);
+			const listPath = opts.getParentPath();
+			if (!isOwnChild(path, listPath)) {
+				assertInvariant('measures-in-own-list', () => foreignMeasureViolation(path, listPath));
 				return () => {};
 			}
 			return windowing.registerChild(id, { index: path[path.length - 1], readHeight });
@@ -117,8 +120,13 @@ function windowingUnit(opts: ContainerWindowingOpts): ListWindowing {
 		measureOnResize: windowing.measureChildOnResize,
 		watchSize: scrollOwner
 			? scrollOwner.watchSize
-			: (el, onResize) => observeResize(el, (entries) => entries[0] && onResize(entries[0]))
+			: (el, onHeight) => observeResize(el, () => onHeight(laidOutBox(el).height))
 	} satisfies ChildMeasureChannel);
 
 	return windowing;
+}
+
+/** Whether `childPath` names a direct child of the list at `listPath`. */
+function isOwnChild(childPath: readonly number[], listPath: readonly number[]): boolean {
+	return childPath.length === listPath.length + 1 && listPath.every((at, i) => childPath[i] === at);
 }

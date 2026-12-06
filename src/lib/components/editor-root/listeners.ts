@@ -6,9 +6,16 @@
 import { tick } from 'svelte';
 import { isModifiedClick, type PressTracker } from '../../activation-click';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
-import { readNativeSelection } from '../../selection/native-bridge';
+import { readNativeSelection } from '../../browser/selection-read';
+import { writeWidgetCaret } from '../../selection/widget-caret';
+import { blockContentElAt } from '../../caret/block-el-lookup';
+import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
+import { checkWidgetKeepsCaret } from '../../invariants/widget-keeps-caret';
+import { checkRangeCaretInFocus } from '../../invariants/range-caret-in-focus';
+import type { HeldRangeInput } from '../../selection/native-bridge';
 import type { SelectionState } from '../../selection/selection-state.svelte';
-import type { CaretWriter } from '../../caret/widget-offset';
+import type { CaretWriter } from '../../browser/caret-writer';
+import type { CompositionTracker } from '../../browser/composition';
 import { TEXT_SURFACE_SELECTOR } from '../../caret/block-content-selector';
 import { BARE_MODIFIER_KEYS } from '../../schema/keybindings';
 
@@ -109,34 +116,62 @@ export interface SelectionChangeBridgeDeps {
 	/** Announces this editor's current selection, and does nothing when it is the one
 	 *  subscribers were already told about. */
 	announceIfMoved(): void;
-	/** Read for an inline widget selected whole, which owns the keys while it is. */
-	selection: Pick<SelectionState, 'widget'>;
+	/** A key arrived, so a selection read now reads the caret again rather than the last report. */
+	keyArrived(): void;
+	/** Read for an inline widget selected whole, which owns the keys while it is, and for a range. */
+	selection: Pick<SelectionState, 'widget' | 'widgetCaret' | 'ownsRange'>;
+	heldRangeInput: Pick<HeldRangeInput, 'el'>;
+	/** Reading mode holds no caret, a selected widget's included. */
+	isReading(): boolean;
 	caretWriter: CaretWriter;
+	/** A caret moved mid-composition ends the IME's run. */
+	composition: Pick<CompositionTracker, 'live'>;
 }
 
 /** Announces caret motion the editor did not make, after moving a caret the browser left off its
- *  spot onto it, and drops a caret that appears while an inline widget is selected whole. */
+ *  spot onto it, and puts back the caret a widget selected whole keeps at its edge. */
 export function installSelectionChangeBridge(deps: SelectionChangeBridgeDeps): () => void {
-	// A caret moved mid-composition ends the IME's run.
-	let composing = false;
+	const blockElAt = (path: number[]) => blockContentElAt(deps.root, path);
+	const keepWidgetCaret = () => {
+		if (!deps.caretWriter.holdsWrittenCaret()) {
+			writeWidgetCaret(deps.selection, deps.caretWriter, blockElAt);
+		}
+		assertInvariant('widget-keeps-caret', () => {
+			const at = deps.selection.widgetCaret();
+			const el = at && blockElAt(at.path);
+			return checkWidgetKeepsCaret(el ?? null, deps.isReading());
+		});
+	};
 	const handler = () => {
+		deps.caretWriter.checkDecidedMotion();
 		const live = readNativeSelection();
+		const held = deps.selection.widget !== null;
+		// A long press, or a rebuild of the widget's element, drops the selection outright.
+		if (!live && held) keepWidgetCaret();
 		if (!live) return;
 		const anchorNode = live.anchor.node;
 		if (!deps.root.contains(anchorNode)) return;
 		// A selection in the host's header is not a document selection: announcing there
 		// reports this editor's own unchanged selection on every header caret move.
 		if (deps.isHostChrome(anchorNode)) return;
+		assertInvariant('range-caret-in-focus', () =>
+			checkRangeCaretInFocus(
+				deps.root,
+				deps.heldRangeInput.el(),
+				deps.selection.ownsRange,
+				deps.isReading()
+			)
+		);
 		// The paragraph keeps focus while its widget is selected, and the browser puts a caret at
 		// its start on any mouse input. A drag's range and a caret in a popover field stay.
-		if (live.collapsed && deps.selection.widget !== null && inBlockSurface(anchorNode)) {
-			deps.caretWriter.clear();
+		if (live.collapsed && held && inBlockSurface(anchorNode)) {
+			keepWidgetCaret();
 			return;
 		}
-		// Focus can sit on the editor root or a whole-block proxy, which hold no text to move along.
+		// Focus can sit on the editor root or a hidden editing host, which hold no text to move along.
 		const surface = document.activeElement;
 		if (
-			!composing &&
+			!deps.composition.live() &&
 			surface instanceof HTMLElement &&
 			surface.matches(TEXT_SURFACE_SELECTOR) &&
 			surface.contains(anchorNode)
@@ -146,14 +181,14 @@ export function installSelectionChangeBridge(deps: SelectionChangeBridgeDeps): (
 		deps.announceIfMoved();
 	};
 	return removeAll(
-		onRoot(deps.root, 'compositionstart', () => (composing = true)),
-		onRoot(deps.root, 'compositionend', () => (composing = false)),
-		// A browser can drop a composition with no compositionend; the next plain key shows it ended.
-		onRoot<KeyboardEvent>(deps.root, 'keydown', (e) => (composing &&= e.isComposing)),
 		onRoot(document, 'selectionchange', handler),
 		// The browser reports a click's caret on a later task, which a byte typed straight after
 		// beats. On `document` so the block's own click handling refines the caret first.
-		onRoot(document, 'click', handler)
+		onRoot(document, 'click', handler),
+		// Ahead of any host's listener: a key outruns the browser's report of the last key's caret.
+		onRoot(document, 'keydown', () => deps.keyArrived(), { capture: true }),
+		// A press moves the caret itself, which no caret key's record is about.
+		onRoot(document, 'pointerdown', () => deps.caretWriter.forgetDecidedMotion())
 	);
 }
 
@@ -162,14 +197,21 @@ function inBlockSurface(node: Node): boolean {
 	return findSurfacePathForElement(el) !== null;
 }
 
-/** Announces losing focus, a selection change no browser event reports; decided after the
- *  flush, since a structural commit refocuses its block a tick later. */
-export function installEditorBlurAnnouncer(deps: {
+/** Announces focus coming into the root and leaving it, a leave also as a selection change; decided
+ *  after the flush, since a structural commit refocuses its block a tick later. */
+export function installEditorFocusAnnouncer(deps: {
 	root: HTMLElement;
 	announce: () => void;
+	focus: (focused: boolean) => void;
 }): () => void {
 	let pending = false;
-	const handler = (event: FocusEvent) => {
+	let focused = false;
+	const arrived = () => {
+		if (focused) return;
+		focused = true;
+		deps.focus(true);
+	};
+	const departed = (event: FocusEvent) => {
 		const to = event.relatedTarget;
 		if ((to instanceof Node && deps.root.contains(to)) || pending) return;
 		pending = true;
@@ -178,7 +220,10 @@ export function installEditorBlurAnnouncer(deps: {
 			const active = document.activeElement;
 			if (active instanceof Node && deps.root.contains(active)) return;
 			deps.announce();
+			if (!focused) return;
+			focused = false;
+			deps.focus(false);
 		});
 	};
-	return onRoot(deps.root, 'focusout', handler);
+	return removeAll(onRoot(deps.root, 'focusin', arrived), onRoot(deps.root, 'focusout', departed));
 }

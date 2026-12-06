@@ -34,11 +34,13 @@ and the bytes from the source bridge.
   in a block with a marker prefix
 
 - stepping with an arrow is not the only path that says "the block's start": a
-  landing after a structural change (`Alt+ArrowUp` reorder, and its siblings, an
-  interior delete, a descent into a container body, an unwrap, a promotion) puts
-  the caret on a block it did not create, so it takes the same sentinel. On a
-  heading whose `## ` is hidden, a literal 0 puts the next byte in front of the
-  marker run and dissolves the construct into a paragraph
+  landing after a structural change (an interior delete, a descent into a
+  container body, an unwrap, a promotion) puts the caret on a block it did not
+  create, so it takes the same sentinel. On a heading whose `## ` is hidden, a
+  literal 0 puts the next byte in front of the marker run and dissolves the
+  construct into a paragraph
+- an `Alt+ArrowUp` reorder keeps the caret at its place in the heading's text, so
+  a character typed at the end of `## Beta` after the move lands after `Beta`
 
 ## Edge cases
 

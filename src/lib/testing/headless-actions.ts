@@ -1,5 +1,5 @@
 /**
- * The one headless `EditorActionsDeps` builder, behind the published conformance kits and the
+ * The one headless `EditorActionsDeps` builder, behind `check`'s block and container cells and the
  * in-repo test harness alike. Nothing here may import a test runner, since an author's own suite
  * imports this subpath; a runner's mock enters through the `spy` option.
  */
@@ -10,24 +10,29 @@ import type { CstNode, Document } from '../core/nodes';
 import { parse } from '../core/parser';
 import type { CaretMemory } from '../caret/caret-memory';
 import { createInsertionRecords } from '../caret/next-insertion';
-import { createCaretWriter } from '../caret/widget-offset';
+import { createCaretWriter } from '../browser/caret-writer';
 import type { EditorActionsDeps } from '../editor-actions/deps';
-import { withStoredCaret } from '../editor-actions/stored-caret';
+import { refusedWrite, withStoredCaret } from '../editor-actions/stored-caret';
 import { kitReading } from './kit-reading';
 import type { Reading } from '../schema/reading';
-import { createEditorEvents, type EditorEvents } from '../editor-events';
+import type { GrammarView } from '../schema/block-openers';
+import { createEditorEvents, emitCommitError, type EditorEvents } from '../editor-events';
 import { refSlotsOver, replaceRefs } from '../block-lists/child-refs';
 import type { ChildList } from '../block-lists/child-list';
 import { createSelectionState } from '../selection/selection-state.svelte';
+import { documentBytes } from '../selection/range-bytes';
+import { createKeptStarts } from '../editor-actions/commit/kept-starts';
 import {
 	createCaretLanding,
 	type CaretLanding,
 	type LandingOutcome
 } from '../selection/caret-landing';
 import { caretTargetFor, type CaretTarget } from '../selection/caret-target';
+import type { SelectionRestoreOutcome } from '../selection/selection-restore';
 import { createSharingState } from '../tree-operations/sharing';
 import { createUndoManager } from '../undo/manager';
 import { createDocumentStamps } from '../editor-actions/commit/document-stamp';
+import type { ReplacedBlocks } from '../editor-actions/commit/emit-edit';
 
 // ── Stubs ────────────────────────────────────────────────────────────────────
 
@@ -47,6 +52,7 @@ export function stubCaretMemory(): CaretMemory {
 		column: () => null,
 		side: () => null,
 		arrivedByKey: () => false,
+		arrivedByRemoval: () => false,
 		pendingMarks: { forBlock: () => ({ toggle: () => {}, end: () => {} }) },
 		pendingBreak: {
 			forBlock: () => ({ lines: () => 0, at: () => null, open: () => {}, end: () => {} })
@@ -54,13 +60,13 @@ export function stubCaretMemory(): CaretMemory {
 		heldSpace: {
 			forBlock: () => ({ at: () => null, inside: () => null, passCloser: () => false })
 		},
-		insideCloser: { forBlock: () => ({ at: () => null, open: () => {} }) },
 		holdInsertion: (block, placement) => createInsertionRecords([]).hold(block, null, placement),
 		previewInsertion: (block, placement) =>
 			createInsertionRecords([]).preview(block, null, placement),
 		changeCount: () => 0,
 		noteKey: () => {},
 		noteTyping: () => {},
+		noteRemovalLanding: () => {},
 		noteOutside: () => {},
 		pin: () => {},
 		pinOnArrival: () => {},
@@ -82,7 +88,7 @@ export function stubBlockEdit(): BlockEditActions {
 		deleteBlock: wroteNothing,
 		updateBlockContent: (_index, _text, _mode, _history, preEditOffset, postEditFocusOffset) =>
 			withStoredCaret(Promise.resolve(false), postEditFocusOffset ?? preEditOffset),
-		completeLineOnType: wroteNothing,
+		completeLineOnType: () => refusedWrite(),
 		completeMarker: wroteNothing,
 		updateBlockMetadata: wroteNothing,
 		replaceRaw: wroteNothing,
@@ -118,15 +124,18 @@ export interface HeadlessActionsOptions {
 	spy?: <T extends object>(stub: T) => T;
 	/** A construction option because `SelectionState` cannot take one later. */
 	onSelectionChange?: () => void;
-	/** The editor's reading, for a suite whose editor is in another mode or switched a syntax off.
-	 *  Absent, every installed plugin in styled source. */
+	/** The editor's reading, whose grammar also reads text handed in as the source. Absent, every
+	 *  installed plugin in styled source. */
 	reading?: Reading;
 	bumpContentVersion?: () => void;
+	/** Hears what each write that emits `edit` said it replaced. */
+	onReplaced?: (replaced: ReplacedBlocks) => void;
 }
 
-/** A leaf a caret landing resolved to, and whether a mounted block took the caret. */
+/** A leaf a caret landing resolved to, and whether a mounted block took the caret, or the outcome
+ *  of a stored caret put back at its byte. */
 export interface RecordedLanding extends CaretTarget {
-	readonly outcome: LandingOutcome;
+	readonly outcome: LandingOutcome | SelectionRestoreOutcome;
 }
 
 export interface HeadlessActions {
@@ -145,7 +154,8 @@ export function createHeadlessActions(
 	source: string | Document | CstNode[],
 	options: HeadlessActionsOptions = {}
 ): HeadlessActions {
-	const whole = documentOf(source);
+	const reading = options.reading ?? kitReading();
+	const whole = documentOf(source, reading.grammar);
 	const doc: Document = {
 		kind: 'document',
 		prefix: whole.prefix,
@@ -159,6 +169,16 @@ export function createHeadlessActions(
 	);
 	const events = createEditorEvents();
 	const landings: RecordedLanding[] = [];
+	let contentVersion = 0;
+	const starts = createKeptStarts(
+		() => doc,
+		() => {
+			contentVersion++;
+			options.bumpContentVersion?.();
+		},
+		(error) => emitCommitError(events, { error })
+	);
+	const stamps = createDocumentStamps();
 	const deps: EditorActionsDeps = {
 		get doc() {
 			return doc;
@@ -180,8 +200,17 @@ export function createHeadlessActions(
 		setBlockRefs: (next: (BlockComponent | undefined)[]) => {
 			replaceRefs(blockRefs, next);
 		},
-		bumpContentVersion: options.bumpContentVersion ?? (() => {}),
-		undoManager: createUndoManager(),
+		starts,
+		bytes: documentBytes({
+			version: () => contentVersion,
+			doc: () => doc,
+			source: starts.source,
+			measured: starts.read,
+			vouch: starts.vouch
+		}),
+		// Nothing here draws a reference link, so the blocks a write replaced reach only a listener.
+		refreshDefinitions: (replaced) => options.onReplaced?.(replaced),
+		undoManager: createUndoManager({ doc: () => doc, version: () => contentVersion }),
 		sharing: createSharingState(),
 		caretMemory: spy(stubCaretMemory()),
 		// Document-aware, as the editor's own is: without the document a deep table endpoint is
@@ -200,9 +229,10 @@ export function createHeadlessActions(
 			return caretLanding;
 		},
 		events,
-		// An author's suite runs with no editor, so every installed plugin is in the grammar.
-		reading: options.reading ?? kitReading(),
-		stamps: createDocumentStamps()
+		reading,
+		stamps,
+		// Nothing opens a draft without an editor, so no write records what it changed.
+		drafts: { closeAll() {}, watching: () => false, record() {} }
 	};
 	// No render window: nothing mounts later, so an empty entry counts as out of range.
 	const rootList: ChildList = {
@@ -219,11 +249,13 @@ export function createHeadlessActions(
 			// Read live: a suite may swap in its own caret memory after building the deps.
 			caretMemory: {
 				forget: () => deps.caretMemory.forget(),
-				noteOutside: () => deps.caretMemory.noteOutside()
+				noteOutside: () => deps.caretMemory.noteOutside(),
+				noteRemovalLanding: () => deps.caretMemory.noteRemovalLanding()
 			},
 			getBlockElByPath: (path) => deps.getBlockElByPath(path),
 			getBlockBoxByPath: (path) => deps.getBlockElByPath(path),
 			getEditorRoot: () => null,
+			heldRangeInput: { el: () => null, park: () => null },
 			scroll: null,
 			isReading: () => deps.reading.mode() === 'reading'
 		}),
@@ -257,8 +289,8 @@ function recordingLanding(
 	};
 }
 
-function documentOf(source: string | Document | CstNode[]): Document {
-	if (typeof source === 'string') return parse(source);
+function documentOf(source: string | Document | CstNode[], grammar: GrammarView): Document {
+	if (typeof source === 'string') return parse(source, { grammar });
 	if (Array.isArray(source)) return { kind: 'document', prefix: '', children: source, suffix: '' };
 	return source;
 }

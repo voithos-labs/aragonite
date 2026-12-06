@@ -1,15 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
-import { GITHUB_ALERT } from '#lib/plugins/admonitions/kinds.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createBlockListState } from '#lib/block-lists/block-list-state.svelte.js';
-import { asDocPath } from '#lib/selection/path-math.js';
+import { asDocPath } from '#lib/core/coordinate-spaces.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
 import { testContainer } from '#lib/test/harness/test-kinds.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { ALERT as GITHUB_ALERT } from '#lib/test/support/admonitions-grammar.js';
 
 // A commit that unwinds after its chain rebuild changed a container's kind has written a
 // replacement into a live nested children array, which no other rollback step reaches:
@@ -19,7 +18,7 @@ import { testContainer } from '#lib/test/harness/test-kinds.js';
 let THROWING: AnyBlockKind;
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin()]);
+	useFixturePlugins([admonitions]);
 	THROWING = testContainer('spec-throwing-rebuild', {
 		rebuildRaw: () => {
 			throw new Error('rebuildRaw exploded');

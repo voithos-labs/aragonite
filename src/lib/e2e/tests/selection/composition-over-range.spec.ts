@@ -81,7 +81,7 @@ const ROUTES: RangeRoute[] = [
 			await editor.focusBlockAtPath([0, 1], 3);
 			await drawIntoPrevious(editor, 'ArrowUp');
 		},
-		after: (text) => (text ? `> ${text}\n\nafter\n` : '>\n\nafter\n')
+		after: (text) => `> ${text}\n\nafter\n`
 	},
 	{
 		name: 'both items of a list',
@@ -103,6 +103,16 @@ const ROUTES: RangeRoute[] = [
 			await editor.page.keyboard.press('Shift+ArrowRight');
 		},
 		after: (text) => `| a | b |\n| - | - |\n| ${text} |  |\n`
+	},
+	{
+		name: 'a code block’s body into the paragraph after it',
+		source: '```\ncode\n```\n\nafter\n',
+		async draw(editor) {
+			await editor.focusBlock(0, '```\nco'.length);
+			await editor.page.keyboard.press(extendKey('docEnd'));
+		},
+		// The paragraph the range empties keeps its line after the closing fence.
+		after: (text) => `\`\`\`\nco${text}\n\`\`\`\n\n`
 	}
 ];
 

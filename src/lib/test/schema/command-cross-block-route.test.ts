@@ -12,7 +12,7 @@ import {
 } from '#lib/schema/block-commands.js';
 import { TOOLBAR_COMMANDS } from '#lib/schema/commands.js';
 import { normalizeKeybindingOverrides } from '#lib/schema/keybinding-overrides.js';
-import { commandContext, INERT_RANGE_ROUTER } from '../support/command-context';
+import { commandContext, INERT_RANGE_ROUTER } from '../harness/command-context';
 
 const TOGGLES = [
 	TOOLBAR_COMMANDS.toggleStrong,
@@ -23,7 +23,7 @@ const TOGGLES = [
 
 // Every case has a painted range unless it says otherwise.
 const context = (over: Parameters<typeof commandContext>[0] = {}) =>
-	commandContext({ isCrossBlockRange: () => true, ...over });
+	commandContext({ ownsRange: () => true, ...over });
 
 function router(over: Partial<CrossBlockCommandRouter> = {}): CrossBlockCommandRouter {
 	return { canRun: () => true, run: () => true, isActive: () => true, ...over };
@@ -58,10 +58,34 @@ describe('a range command with the branch wired', () => {
 		expect(run).not.toHaveBeenCalled();
 	});
 
-	it('a range-safe id still runs on the focused surface', () => {
+	it('an id with no range form still runs on the focused surface', () => {
 		const run = vi.fn(() => true);
-		expect(runCommandById('block.split', undefined, surface(run), ctx)).toBe(true);
+		expect(runCommandById('block.insertTab', undefined, surface(run), ctx)).toBe(true);
 		expect(run).toHaveBeenCalled();
+	});
+
+	// The editor's range inside one block keeps the block's own route, the range kept.
+	it('a line break over a range inside one block runs on the focused surface', () => {
+		const run = vi.fn(() => true);
+		const routed = vi.fn(() => true);
+		const inOne = context({
+			ownsRange: () => true,
+			rangeInOneBlock: () => true,
+			crossBlockCommands: router({ run: routed })
+		});
+		expect(runCommandById('block.split', undefined, surface(run), inOne)).toBe(true);
+		expect(run).toHaveBeenCalled();
+		expect(routed).not.toHaveBeenCalled();
+	});
+
+	// As its key does: the range's handler removes the range, then breaks where text lands.
+	it('a line break goes to the range handler, not the focused surface', () => {
+		const run = vi.fn(() => true);
+		const routed = vi.fn(() => true);
+		const wired = context({ crossBlockCommands: router({ run: routed }) });
+		expect(runCommandById('block.split', undefined, surface(run), wired)).toBe(true);
+		expect(routed).toHaveBeenCalledWith('block.split', undefined);
+		expect(run).not.toHaveBeenCalled();
 	});
 });
 
@@ -80,7 +104,7 @@ describe('the pressed-state read follows the same route', () => {
 	it('the branch answers over a range, and the surface answers at a caret', () => {
 		const armed = context({ crossBlockCommands: router({ isActive: () => false }) });
 		expect(isCommandActiveById(TOGGLES[0], surface(), armed)).toBe(false);
-		const collapsed = context({ isCrossBlockRange: () => false });
+		const collapsed = context({ ownsRange: () => false });
 		expect(isCommandActiveById(TOGGLES[0], surface(), collapsed)).toBe(true);
 	});
 

@@ -1,6 +1,7 @@
 import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { edgeKey } from '../../../platform-keys';
+import { clickInPlace } from '../../../click-in-place';
 
 const FIXTURE = `Above paragraph.
 
@@ -29,7 +30,7 @@ test.describe('table block: delete + undo + arrow navigation', () => {
 		await page.locator('.table-cell').nth(4).click();
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.press('ControlOrMeta+a');
-		expect(await editor.bridge.isCrossBlockActive()).toBe(true);
+		expect(await editor.bridge.ownsRange()).toBe(true);
 
 		await page.keyboard.press('Backspace');
 		await editor.bridge.waitForSourceNotContains('| A | B | C |');
@@ -37,7 +38,8 @@ test.describe('table block: delete + undo + arrow navigation', () => {
 		await editor.undo();
 		await editor.bridge.waitForSourceContains('| A | B | C |');
 
-		await page.locator('[contenteditable="true"]', { hasText: 'Above paragraph' }).click();
+		// The undo puts the document-wide range back, whose paint takes the click.
+		await clickInPlace(page.locator('[contenteditable="true"]', { hasText: 'Above paragraph' }));
 		await page.keyboard.press(edgeKey('lineEnd'));
 		await page.keyboard.press('ArrowDown');
 		await page.keyboard.type('X');

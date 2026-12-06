@@ -3,12 +3,12 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { parse } from '#lib/core/parser.js';
-import { spliceChildrenSettled } from '#lib/tree-operations/settle.js';
+import { spliceFixedUp } from '#lib/tree-operations/fix-up/apply.js';
 import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 
 /** Past V8's argument limit (~125k), so one spread would raise a RangeError. */
@@ -24,7 +24,8 @@ const clipboard = (): CstNode[] => pasted.children.slice();
 
 const para = (raw: string): CstNode => ({ kind: 'paragraph', leadingTrivia: '', raw });
 
-describe('a document-scaled splice', () => {
+// A 200k-block splice takes seconds on a CI runner; the rows ask whether it lands, not how fast.
+describe('a document-scaled splice', { timeout: 30_000 }, () => {
 	it('lands through the childIds entry point', () => {
 		const container: CstNode = {
 			kind: 'blockquote',
@@ -37,7 +38,7 @@ describe('a document-scaled splice', () => {
 			innerSuffix: ''
 		};
 		const sharing = createSharingState();
-		spliceChildrenSettled(container, 0, 1, clipboard(), defaultGrammarView, sharing, '\n');
+		spliceFixedUp(container, 0, 1, clipboard(), defaultGrammarView, sharing, '\n');
 		expect(container.children).toHaveLength(OVER_LIMIT);
 		expect(container.childIds).toHaveLength(OVER_LIMIT);
 	});
@@ -50,7 +51,7 @@ describe('a document-scaled splice', () => {
 			[0],
 			clipboard(),
 			{ replacementIndex: 0, offset: 0 },
-			{ source: 'paste-dispatch', snapshotOffset: 0 }
+			{ snapshotOffset: 0 }
 		);
 
 		expect(harness.doc.children).toHaveLength(OVER_LIMIT);

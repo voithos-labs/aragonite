@@ -22,25 +22,10 @@ export interface OperationDetailMap {
 				parentItemIdx?: number;
 				nestedItemIdx?: number;
 		  }
-		| {
-				source:
-					| 'paste-dispatch'
-					| 'paste-dispatch-table-cell'
-					| 'cross-block-covered-block'
-					| 'selection-drop';
-		  };
-	paste:
-		| { count: number }
-		| {
-				source:
-					| 'list-absorb'
-					| 'list-break-out'
-					| 'container-matching'
-					| 'container-matching-merge'
-					| 'container-matching-merge-singleton';
-				listPath?: number[];
-				outerPath?: number[];
-		  };
+		| { source: 'cross-block-covered-block' | 'draft' };
+	/** `drop` marks a selection dragged and dropped inside this editor. A drop from outside or another
+	 *  editor reports its landing's plain op; the editor it was dragged from reports a `delete`. */
+	paste: { count: number; drop?: 'move' | 'copy' };
 	appendBlock: { itemIndex?: number } | undefined;
 	/** Insert at an index inside the list; `appendBlock`'s sibling for a block created between two. */
 	insertBlock: undefined;
@@ -59,7 +44,7 @@ export interface OperationDetailMap {
 	tableSetAlignment: { colIdx: number };
 }
 
-import type { DocPath } from '../selection/path-math';
+import type { DocPath } from '../core/coordinate-spaces';
 
 export type OperationKind = keyof OperationDetailMap;
 

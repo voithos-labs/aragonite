@@ -1,16 +1,15 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { footnotesPlugin } from '#lib/plugins/footnotes/index.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { layoutOf, triviaRawOf } from '#lib/test/harness/parse-converged.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 // A whitespace-only line indented to a body's content column belongs to that body; a bare blank
 // line still ends it. The second test file for the class is
 // `tree-operations/indented-body-tail-blank.test.ts`, which blanks a body's last block.
 
 beforeEach(() => {
-	installPlugins([footnotesPlugin()]);
+	useFixturePlugins([footnotes]);
 });
 
 describe('an indented blank line inside a list item', () => {

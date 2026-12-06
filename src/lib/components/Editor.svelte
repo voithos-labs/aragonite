@@ -5,7 +5,8 @@
 	import type { AnyBlockKind, Document } from '../core/nodes';
 	import type { EditorProps } from './editor-component-props';
 	import type { EditorInstance, EditorDiagnostics, InsertMarkdownOptions } from '../editor-props';
-	import type { EditorEvents } from '../editor-events';
+	import type { Draft } from '../schema/drafts';
+	import { onPluginEvent, type Events, type PluginEventReads } from '../editor-events';
 	import {
 		BLOCK_EDIT_KEY,
 		CONTAINER_EDIT_KEY,
@@ -17,19 +18,23 @@
 		type DocumentGetter,
 		type EditorDoc,
 		type EditorPolicies,
-		type EditorServices,
-		type PluginEditorLookup
+		type EditorServices
 	} from '../editor-keys';
 	import type { ResolveImageUrl, ResolveLinkUrl } from '../host-hooks';
 	import { createCaretMemory } from '../caret/caret-memory';
-	import { createCaretWriter } from '../caret/widget-offset';
+	import { createCaretWriter } from '../browser/caret-writer';
 	import { createDrawnCaret } from '../caret/drawn-caret.svelte';
-	import { caretRectAt } from '../caret/visual-lines';
-	import { docPathFrom } from '../caret/coordinate-spaces';
+	import { createCompositionTracker } from '../browser/composition';
+	import { caretRectAt, caretRectAtRaw } from '../browser/visual-lines';
+	import { docPathFrom } from '../core/coordinate-spaces';
+	import { changesBetween } from '../tree-operations/byte-changes';
 	import { createAutoPairRecord } from './blocks/text/auto-pair-record';
 	import { createScrollOwner } from '../windowing/scroll-owner';
 	import { createScrollHostResolution } from './editor-root/scroll-host';
 	import { installSelectionDrop, type DropCaretRect } from '../selection/selection-drop';
+	import { dragsAsRange, installRangeDrag, paintedRangeAt } from '../selection/range-drag';
+	import { countDragPaint } from '../browser/point';
+	import type { PasteContext } from '../selection/cross-block/range-paste';
 	import { createContentVersion } from '../editor-actions/commit/content-version.svelte';
 	import { createCurrentSource } from '../editor-actions/commit/current-source';
 	import { useRootWindowing } from '../windowing/use-container-windowing.svelte';
@@ -39,48 +44,57 @@
 	import { componentAt, type ChildList } from '../block-lists/child-list';
 	import { createSelectionState } from '../selection/selection-state.svelte';
 	import { coverRange, rangeCoverage } from '../selection/range-coverage';
+	import { documentBytes, rangePaint } from '../selection/range-bytes';
+	import { createKeptStarts } from '../editor-actions/commit/kept-starts';
 	import { findSurfacePathForElement } from '../selection/path-lookup';
 	import { createSelectionDescription } from '../selection/selection-description';
-	import { EDITOR_LABEL } from '../a11y-strings';
+	import { EDITOR_LABEL, blockAccessibleName } from '../a11y-strings';
 	import TailInsert from './TailInsert.svelte';
 	import BlockMenu from './menu/BlockMenu.svelte';
 	import { createMenuPresence } from './menu/menu-presence.svelte';
 	import { createReadingFocus } from './editor-root/reading-focus.svelte';
-	import { createDraftRegistry } from './draft-registry';
+	import { createDraftRegistry } from '../editor-actions/commit/draft-registry.svelte';
 	import { createShownSourceState } from './blocks/text/shown-source.svelte';
 	import { createDocumentStamps } from '../editor-actions/commit/document-stamp';
-	import { selectionsEqual, type EditorSelection } from '../selection/primitives';
+	import { failWrite, startsAlone } from '../editor-actions/commit/reading-write-gate';
+	import { createPluginAsking } from '../schema/plugin-asking';
+	import { isCollapsed, selectionsEqual, type EditorSelection } from '../selection/primitives';
 	import { widgetSpanAt } from './blocks/text/widget-adjacency';
 	import { assignIds } from '../block-id';
 	import { createDocumentSwap, initDocument } from './editor-root/document-swap';
+	import { blockTypeIn } from './editor-root/headless-grammar';
 	import { blockNodeAt } from '../tree-operations/node-primitives';
 	import { defaultLinkActivation } from '../core/url-policy';
-	import { bindActivationClick, createPressTracker } from '../activation-click';
-	import { advanceSignatureEpoch, lrdMapCouldChange } from './link-reference-map';
-	import { definitionsOf, type LinkReferenceResolver } from '../core/inline/scan/definitions';
+	import { bindActivationClick, createPressTracker, PLAIN_CLICK } from '../activation-click';
+	import { advanceSignatureEpoch, definitionsAfter } from './link-reference-map';
+	import type { LinkReferenceResolver } from '../core/inline/scan/definitions';
 	import { createUndoManager } from '../undo/manager';
 	import { createSharingState } from '../tree-operations/sharing';
-	import { createEditorEvents, emitBlockedLinkError, emitCommandError } from '../editor-events';
+	import {
+		createEditorEvents,
+		emitBlockedLinkError,
+		emitCommandError,
+		emitCommitError
+	} from '../editor-events';
 	import { createEditorActions, type EditorActionsDeps } from '../editor-actions';
 	import { createReorderAction } from '../editor-actions/reorder-action';
 	import { createSearchReplace } from '../editor-actions/search-replace';
 	import { createSearchState, type SearchState } from '../search/search-state.svelte';
 	import { createDecorationEngine } from '../decorations/decoration-state.svelte';
 	import { createMarkActivation } from '../decorations/mark-activation';
-	import { paintedMarkRects } from '../decorations/mark-interactions';
-	import type { DecorationRegistry } from '../decorations/types';
-	import { createEditorRects, type EditorRects } from '../editor-rects';
+	import { paintedMarkRects, passPointerThrough } from '../decorations/mark-interactions';
+	import { createEditorRects } from '../editor-rects';
+	import { createEditorView } from '../editor-view';
+	import { observeResize } from '../windowing/observe-resize';
 	import { createCaretLanding } from '../selection/caret-landing';
+	import { createHeldRangeInput } from '../editor-actions/whole-block-focus-surface.svelte';
 	import { installReorderDrag } from '../editor-actions/reorder-drag';
 	import { createPasteCoordinator } from '../editor-actions/paste-coordinator';
 	import { createOperationsLog } from '../debug/operations-log';
 	import { createEditorDiagnostics } from '../debug/editor-diagnostics';
-	import {
-		holdsNativeRange,
-		readCurrentSelection,
-		readDomPoint,
-		readNativeSelection
-	} from '../selection/native-bridge';
+	import { readNativeSelection } from '../browser/selection-read';
+	import { rangeHolder } from '../selection/held-selection';
+	import { readCurrentSelection, readDomPoint } from '../selection/native-bridge';
 	import { createCaretRestore, type CaretRestoreDeps } from '../selection/caret-restore';
 	import { createRoundTripRestore } from '../selection/round-trip-restore';
 	import { createCrossBlockHandlers } from '../selection/cross-block/dispatch';
@@ -88,11 +102,15 @@
 	import { normalizeKeybindingOverrides } from '../schema/keybinding-overrides';
 	import { createEditorRootKeydown } from './editor-root/keydown';
 	import { createEditorRootClipboard } from './editor-root/clipboard';
+	import { createRootPaste } from './editor-root/paste';
+	import { scriptedClip } from '../browser/clipboard';
 	import { createModeFlip } from './editor-root/mode-flip';
 	import { aroundRender } from '../around-render.svelte';
 	import { createFocusAttribution } from './editor-root/focus';
 	import { createRootGestures } from './editor-root/gestures';
-	import { createRootMenus, type BlockMenuModel } from './editor-root/menus';
+	import { createRootMenus, type BlockMenuModel, type OpenRows } from './editor-root/menus';
+	import { createSelectionActions } from './editor-root/selection-actions';
+	import type { SelectionAction } from '../schema/selection-action';
 	import { createFocusedSurface } from './editor-root/focused-surface';
 	import type { EditorTestSurface } from './editor-root/test-surface';
 	import {
@@ -105,7 +123,7 @@
 	import { createKindCue } from './kind-cue.svelte';
 	import { createTextMoves } from './overlays/text-moves';
 	import {
-		installEditorBlurAnnouncer,
+		installEditorFocusAnnouncer,
 		installModActiveTracker,
 		installPressTracker,
 		installRevealAnchorRelease,
@@ -115,7 +133,10 @@
 		removeAll
 	} from './editor-root/listeners';
 	import { createRootEffect } from './editor-root/root-effect.svelte';
-	import { collectReservedChords, chordIsClaimed } from '../schema/reserved-chords';
+	import { collectReservedChords } from '../schema/reserved-chords';
+	import { createKeyClaims } from './editor-root/key-claims';
+	import { createContainerChords } from '../editor-actions/container-chords';
+	import { opensLinkCard } from './link-card/opens-card';
 	import { portalInto } from './portal';
 	import {
 		registerEditor,
@@ -125,32 +146,58 @@
 	} from '../active-editor';
 	import {
 		canRunCommandById,
+		dispatchKeyCommand,
 		isCommandActiveById,
 		runCommandById,
 		type CommandDispatchContext,
 		type CommandErrorSink
 	} from '../schema/block-commands';
 	import type { AnyCommandId } from '../schema/command-id';
-	import { installPlugins, normalizePluginEntries } from '../schema/plugin-install';
-	import { activationFor, everyInstalledPlugin } from '../schema/plugin-activation';
+	import { resolveNudgeUnit } from '../tree-operations/reorder-unit';
+	import type { PluginsProp } from '../schema/plugin-unit';
+	import { createEditorActivation } from '../schema/plugin-activation';
+	import { createEditorContributions, type PlacingBlocks } from '../schema/editor-contributions';
+	import { drawnControlsOf } from '../schema/drawing';
+	import type { Command } from '../schema/plugin-command';
+	import type { CaretMenu } from '../schema/caret-menu';
+	import {
+		installPluginList,
+		reportWords,
+		type BlockType,
+		type InstalledPlugin,
+		type PluginError,
+		type PluginList
+	} from '../schema/plugin-unit';
+	import { nodeOfBlock, type Block, type Doc } from '../schema/doc-view';
+	import { createPaintSources } from '../decorations/plugin-paint.svelte';
+	import { createDocumentRead } from '../editor-actions/commit/document-read';
+	import { measured } from '../tree-operations/top-level-starts';
+	import { placingPaths } from '../selection/placing-blocks';
+	import { serialize } from '../core/serializer';
 	import { createEditorPluginContexts, mintEditorId } from '../schema/plugin-editor-context';
-	import { insertCatalogue, type InsertEntry } from '../schema/insert-catalogue';
-	import { createRegistryView, type KindEnablement } from '../schema/registry-view';
+	import { insertRows } from '../schema/insert-catalogue';
+	import { createEditorGrammar } from '../schema/editor-grammar';
+	import { installOwnSyntax, readsAlike } from '../schema/own-syntax';
 	import type { Reading } from '../schema/reading';
-	import { hidesDelimitersAtCaret, type PresentationMode } from '../presentation-mode';
+	import { hidesDelimitersAtCaret, modeOf, type PresentationMode } from '../presentation-mode';
+	import { selectionOf, selectionTarget } from '../editor-actions/commit/plugin-selection';
+	import type { Selection, SelectionInput } from '../schema/selection-read';
+	import type { NodeView } from '../core/node-views';
 	import BlockList from './BlockList.svelte';
 	import SearchBar from './SearchBar.svelte';
 	import SelectionToolbar from './menu/SelectionToolbar.svelte';
+	import type { MenuClipboard } from './menu/clipboard-actions';
 	import ImageOverlayHost from './image/ImageOverlayHost.svelte';
 	import SelectionGapFill from './overlays/SelectionGapFill.svelte';
+	import SelectionHandles from './overlays/SelectionHandles.svelte';
+	import { coarsePointer, finePointer, watchPressKind } from '../selection/pointer-gesture';
 	import LinkCardHost from './link-card/LinkCardHost.svelte';
 	import InlineMenuHost from './menu/InlineMenuHost.svelte';
 	import { createInlineMenuState } from '../inline-menu/inline-menu-state.svelte';
-	import type { InlineMenuRegistry } from '../inline-menu/types';
 	import { createInlineRangeCommit } from '../editor-actions/inline-range-commit';
-	import { createLinkCardState } from './link-card/link-card-state.svelte';
+	import { createLinkCardState, linkCardGates } from './link-card/link-card-state.svelte';
 	import { runStartupInvariantChecks } from '../invariants/install';
-	import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
+	import { assertInvariant, devChecksOn, devWarn } from '@voithos-labs/aragonite/dev-checks';
 	import { checkMarkerCssParity } from '../invariants/marker-css-parity';
 	import { checkHostColorsResolve } from '../invariants/theme-stylesheet';
 	import { registerEditorBuiltIns } from './editor-built-ins';
@@ -159,8 +206,6 @@
 	registerEditorBuiltIns();
 	runStartupInvariantChecks();
 
-	// `__registryEnablement` is for tests only; the intersection type keeps it off the
-	// public EditorProps.
 	let {
 		source,
 		resolveImageUrl,
@@ -172,6 +217,7 @@
 		codeMenuItems,
 		header,
 		blockDragHandles = true,
+		spellcheck = true,
 		placeholder,
 		searchBar = true,
 		searchBarAnchor,
@@ -183,10 +229,10 @@
 		caret = 'auto',
 		scrollMode = 'self',
 		plugins,
+		onError,
 		syntax,
-		__registryEnablement,
 		..._unlisted
-	}: EditorProps & { __registryEnablement?: KindEnablement } = $props();
+	}: EditorProps = $props();
 	// Every option is named above: an option missing from that list fails to compile here.
 	void ({} satisfies { [K in keyof typeof _unlisted]-?: never });
 
@@ -201,18 +247,93 @@
 		hostScroll
 	});
 
-	// Installed before the first parse of `source`; a later change to `plugins` is ignored.
+	// Mount-time errors reach `onError` at once, and the `error` event once the editor has mounted.
+	const heldErrors: PluginError[] = [];
+	let errorsOpen = false;
+	// What a `use` in flight has to report, said once its list is settled, so no handler finds it
+	// half changed.
+	let afterUse: UseFailure[] | null = null;
+	function reportPluginError(error: PluginError): void {
+		if (afterUse) return void afterUse.push(error);
+		onError?.(error);
+		if (errorsOpen) emitPluginError(error);
+		else heldErrors.push(error);
+	}
+	function emitPluginError(error: PluginError): void {
+		const heard = events.emit('error', {
+			origin: 'subscriber',
+			error: error.cause,
+			context: { plugin: error.plugin }
+		});
+		// A dev build says so once when nothing hears it; production stays silent.
+		if (devChecksOn && !heard && !onError) {
+			devWarn('plugin-error', `${reportWords(error)}; nothing heard it: pass onError`, error.cause);
+		}
+	}
+
+	// Read before the first parse of `source`; `use` changes them, a new prop value doesn't.
 	// svelte-ignore state_referenced_locally
-	const pluginEntries = plugins?.length ? normalizePluginEntries(plugins) : undefined;
-	if (pluginEntries) installPlugins(pluginEntries.plugins);
+	let pluginEntries: PluginsProp = plugins ?? [];
+	// Commands reach their plugin's scoped editor, which exists once the plugin contexts below do.
+	// Shut while the editor asks a plugin for an answer mid-gesture: every call that writes is refused.
+	const asking = createPluginAsking();
+	const contributions = createEditorContributions({
+		asking,
+		editorFor: (plugin) => pluginContexts.scoped(plugin),
+		report: reportPluginError,
+		blocksAround: (kinds) => placingBlocks(kinds),
+		blockOf: (node, path) => documentRead.blockOf(node, path),
+		controlsOf: (block) => {
+			const path = documentRead.pathOf(block);
+			return path ? drawnControlsOf(getBlockBoxByPath([...path])) : undefined;
+		},
+		pastedReader: (clip) => {
+			const of = measured(clip);
+			return createDocumentRead({
+				getDoc: () => clip,
+				measured: () => of,
+				typeOf: blockTypeOf,
+				reading,
+				version: () => 0,
+				source: () => serialize(clip)
+			});
+		}
+	});
+	const installList = (values: PluginList, previous?: readonly InstalledPlugin[]) =>
+		contributions.read(installPluginList(values, reportPluginError, previous));
+	const firstUnits = installList(pluginEntries);
+	let units = $state.raw<readonly InstalledPlugin[]>(firstUnits);
+	// The block types and inline constructs a list's plugins contribute, held until it stops running.
+	const installOwn = (kept: readonly InstalledPlugin[]) =>
+		installOwnSyntax(kept, reportPluginError);
+	let ownBlocks = installOwn(firstUnits);
+	onDestroy(() => ownBlocks.release());
 
-	// The editor activates exactly the plugins it lists; with no `plugins` prop, every installed
-	// plugin stays active.
-	const activePlugins = pluginEntries
-		? activationFor(pluginEntries.plugins.map((p) => p.name))
-		: everyInstalledPlugin;
+	// The editor runs exactly the plugins it lists, with any one of them needs ahead of it.
+	const runningNames = (kept: readonly InstalledPlugin[]) => kept.map((unit) => unit.name);
+	const activePlugins = createEditorActivation(runningNames(firstUnits), contributions);
+	let pluginNames = $state<readonly string[]>(activePlugins.names);
 
-	const overridesMap = $derived(normalizeKeybindingOverrides(keybindings));
+	// The one place the prose surfaces' `spellcheck` attribute is decided: the host's prop, off
+	// while a running plugin checks spelling itself.
+	const browserSpellcheck = $derived.by(() => {
+		if (devChecksOn) warnSpellcheckOption(spellcheck);
+		return spellcheck && !units.some((unit) => unit.contribution.checksSpelling);
+	});
+	let spellcheckWarned = false;
+	// `{ spellcheck }` shorthand in a plain-JS host hands the option the plugin, which reads as on.
+	function warnSpellcheckOption(value: unknown): void {
+		if (typeof value === 'boolean' || spellcheckWarned) return;
+		spellcheckWarned = true;
+		devWarn(
+			'spellcheck-option',
+			'the spellcheck option takes true or false; list the spellcheck plugin in `plugins` instead'
+		);
+	}
+
+	// Compiled again when `use` changes the list: an entry naming a block type or a command by value
+	// reads its qualified name once the editor runs its plugin.
+	const overridesMap = $derived((void units, normalizeKeybindingOverrides(keybindings)));
 
 	// The one mode every reader reports, and the one place effective and requested could differ.
 	const effectiveMode = $derived(presentationMode);
@@ -231,17 +352,17 @@
 
 	// ── State ───────────────────────────────────────────────────────────
 
-	// This editor's view of the global registries; `__registryEnablement` narrows it in tests.
 	// svelte-ignore state_referenced_locally
-	const registryView = createRegistryView({
-		plugins: pluginEntries ? activePlugins : undefined,
-		isEnabled: __registryEnablement,
-		syntax
+	const editorGrammar = createEditorGrammar({
+		plugins: activePlugins,
+		syntax,
+		blocks: () => ownBlocks.blocks,
+		inlines: () => ownBlocks.inlines
 	});
 
 	// Plain state, not $derived: structural edits write `doc` and `blockIds` directly.
 	// svelte-ignore state_referenced_locally
-	const initial = initDocument(source ?? '', registryView.grammar);
+	const initial = initDocument(source ?? '', editorGrammar);
 	let doc: Document = $state(initial.doc);
 	// svelte-ignore state_referenced_locally
 	let blockIds = $state<string[]>(assignIds(doc.children));
@@ -251,10 +372,27 @@
 	const placeholderPolicy = $derived(
 		placeholder === undefined ? null : { hint: placeholder, singleBlock }
 	);
-	// Bumped by every path that writes bytes. Inline widgets derive on it directly, and the
-	// decoration engine's `editEpoch` follows it a tick later.
+	// Bumped by every path that writes bytes; inline widgets derive on it directly.
 	const contentVersion = createContentVersion();
-	const currentSource = createCurrentSource({ version: contentVersion.read, doc: () => doc });
+	const starts = createKeptStarts(
+		() => doc,
+		contentVersion.bump,
+		// Read when a record is found stale, long after `events` is made below.
+		(error) => emitCommitError(events, { error })
+	);
+	const currentSource = createCurrentSource({
+		version: contentVersion.read,
+		doc: () => doc,
+		saved: starts.saved,
+		unannounced: starts.unannounced
+	});
+	const bytes = documentBytes({
+		version: contentVersion.read,
+		doc: () => doc,
+		source: starts.source,
+		measured: starts.read,
+		vouch: starts.vouch
+	});
 	let currentResolver = $state<LinkReferenceResolver>(initial.resolver);
 	let currentSignature = $state<string>(initial.signature);
 	// Reference-bearing render memos key on this instead of the whole (~MB) signature.
@@ -262,7 +400,7 @@
 	/** This editor's one reading context, shared by the block components (through context) and
 	 *  the action bundles (through their deps), so a post-commit rebuild reaches both. */
 	const reading: Reading = {
-		grammar: registryView.grammar,
+		grammar: editorGrammar,
 		get resolver(): LinkReferenceResolver {
 			return currentResolver;
 		},
@@ -279,30 +417,42 @@
 	const presses = createPressTracker();
 	const activationClick = bindActivationClick(reading.mode, () => linkClick, presses);
 	// The pointer cursor on links shows where a plain click follows them.
-	const plainClickFollows = $derived(activationClick({ ctrlKey: false, metaKey: false }));
+	const plainClickFollows = $derived(activationClick(PLAIN_CLICK));
 	// The root list's child component refs, plain rather than `$state` (see `refSlotsOver`).
 	const blockRefs: (BlockComponent | undefined)[] = [];
 	const blockRefSlots = refSlotsOver(blockRefs);
 	let editorEl: HTMLDivElement | undefined = $state();
 	const rootEffect = createRootEffect(() => editorEl);
+	// The root as plugins and the handle read it: kept past unmount, when `bind:this` clears `editorEl`.
+	let rootElement = $state.raw<HTMLDivElement>()!;
+	rootEffect((root) => void (rootElement = root));
+	// Whether the last press here was a finger: what decides the selection handles and the toolbar's side.
+	let fingerPress = $state(coarsePointer());
+	rootEffect((root) => watchPressKind(root, (finger) => (fingerPress = finger)));
 	// A portaled search bar inside a themed host skips the theme class, whose defaults would
 	// shadow the host's tokens.
 	const inThemedScope = $derived(!!editorEl?.closest('.aragonite-editor-theme'));
 	let headerEl: HTMLDivElement | undefined = $state();
+	let overlayLayerEl: HTMLDivElement | undefined = $state();
 	let findBarEl: HTMLDivElement | undefined = $state();
 	let typeScaleProbeEl: HTMLDivElement | undefined = $state();
 	let widthProbeEl: HTMLDivElement | undefined = $state();
-	const undoManager = createUndoManager();
+	const undoManager = createUndoManager({ doc: () => doc, version: contentVersion.read });
 	const sharing = createSharingState();
 	// Each change to what the memory answers repaints the drawn caret's look; it's built below.
 	const caretMemory = createCaretMemory({ onChange: () => drawnCaret.request() });
 	const autoPairs = createAutoPairRecord();
 	const operationsLog = createOperationsLog();
 	const events = createEditorEvents();
+	// Counts announced selection changes and keys, so the handle's `selection` reads again after one.
+	let selectionMoves = $state(0);
 	// getSelection is function-hoisted below, so every read here is a fresh snapshot.
 	const selectionAnnouncer = createSelectionAnnouncer({
 		read: () => getSelection(),
-		emit: (selection) => events.emit('selectionChange', selection)
+		emit: (selection) => {
+			selectionMoves++;
+			events.emit('selectionChange', selection);
+		}
 	});
 	const selectionState = createSelectionState({
 		onChange: ({ placementOnly }) => {
@@ -313,13 +463,16 @@
 		// Read off the live document, since a widget's own commits move its end byte.
 		widgetSpan: (target) => widgetSpanAt(doc, target, reading)
 	});
+	const composition = createCompositionTracker();
 	// `scrollOwner` is built further down; the drawn caret watches sizes only after init.
 	const drawnCaret = createDrawnCaret({
 		getRoot: () => editorEl ?? null,
 		caretMode: () => caret,
 		isReading: () => effectiveMode === 'reading',
 		selection: selectionState,
-		watchSize: (el, onResize) => scrollOwner.watchSize(el, onResize)
+		watchSize: (el, onResize) => scrollOwner.watchSize(el, onResize),
+		composition,
+		finePointer: finePointer()
 	});
 	// Reading mode has no caret; one the editor asks for there marks where leaving puts it.
 	const caretWriter = createCaretWriter(drawnCaret.request, (el, raw) => {
@@ -334,9 +487,15 @@
 		if (!selectionState.isCustomRendered || !anchor || !focus) return null;
 		return rangeCoverage(doc, coverRange(doc, anchor, focus));
 	});
+	// Per content version too: the layout is read again only after the bytes change.
+	const paint = $derived(coverage && rangePaint(doc, coverage, bytes.layout()));
+	// While it is painted, every point read looks through the paint (`browser/point.ts`).
+	$effect(() =>
+		editorEl && paint && dragsAsRange(paint.coverage) ? countDragPaint(editorEl) : undefined
+	);
 
 	let selectionDescription = $derived(
-		selectionState.isCrossBlock && selectionState.anchor && selectionState.focus
+		selectionState.ownsRange && selectionState.anchor && selectionState.focus
 			? createSelectionDescription({ anchor: selectionState.anchor, focus: selectionState.focus })
 			: ''
 	);
@@ -364,29 +523,20 @@
 				path: e.path,
 				detail: ('detail' in e ? e.detail : undefined) ?? {}
 			});
-			// A fresh resolver only on a real signature change: one per edit would re-render
-			// every block that read it.
-			if (lrdMapCouldChange(doc, e)) {
-				const newMap = definitionsOf(doc.children);
-				const next = advanceSignatureEpoch(currentSignature, signatureEpoch, newMap.signature);
-				if (next.epoch !== signatureEpoch) {
-					currentResolver = newMap.resolve;
-					currentSignature = next.signature;
-					signatureEpoch = next.epoch;
-				}
-			}
 		});
 		return () => dispose();
 	});
 
-	// The one place `editEpoch` is bumped: off the content version, since a swap changes bytes with
-	// no `edit`; the tick keeps decoration sources off a half-applied tree.
+	// Off the content version, since a swap changes bytes with no `edit`; the tick keeps the find
+	// bar's rescan off a half-applied tree.
 	let notifiedVersion = contentVersion.read();
 	$effect(() => {
 		const version = contentVersion.read();
 		if (version === notifiedVersion) return; // the mount run announces nothing
 		notifiedVersion = version;
-		if (decorationEngine.sourceCount > 0) void tick().then(() => decorationEngine.notifyEdit());
+		void tick().then(() => {
+			searchState.documentChanged();
+		});
 	});
 
 	// ── Open menus ──────────────────────────────────────────────────────
@@ -408,7 +558,25 @@
 		caretLanding.noteTreeSwap();
 	});
 	// Apart from the menus, so a shown source fires no `menuChange`.
-	const drafts = createDraftRegistry(stamps);
+	const drafts = createDraftRegistry({
+		asking,
+		stamps,
+		starts,
+		events,
+		doc: () => doc,
+		measured: starts.read,
+		source: bytes.source,
+		isReading: () => reading.mode() === 'reading',
+		isOn: (plugin) => activePlugins.isActive(plugin),
+		grammar: editorGrammar,
+		// Built below; a draft commits post-init.
+		writes: () => ({
+			commitSource: controller.commitSource,
+			undoStep: (seed, run) => controller.undoStep(seed, run),
+			insert: (md, below, asksRewrites) =>
+				rootPaste.paste(scriptedClip(md, asksRewrites), { below })
+		})
+	});
 	const shownSource = createShownSourceState();
 	// Emits on open/close transitions only, so a subscriber's first event is a real menu.
 	let menuWasOpen = false;
@@ -420,8 +588,9 @@
 	});
 
 	const documentSwap = createDocumentSwap({
-		grammar: registryView.grammar,
+		grammar: editorGrammar,
 		currentSource: currentSource.readUnchecked,
+		doc: () => doc,
 		// Built below; a swap runs post-init, so the closures read past the TDZ.
 		flushDebouncedCheckpoint: () => controller.flushDebouncedCheckpoint(),
 		noteTreeSwap: () => caretLanding.noteTreeSwap(),
@@ -429,7 +598,7 @@
 			doc = next;
 			blockIds = assignIds(doc.children);
 		},
-		bumpContentVersion: contentVersion.bump,
+		starts,
 		clearBlockRefs: () => {
 			blockRefs.length = 0;
 		},
@@ -468,10 +637,14 @@
 		untrack(() => documentSwap.swapTo(next));
 	});
 
-	/** Whether `node` is in the host's header; every "is this editor content" check asks here.
-	 *  Focus tracking uses `contains` instead, since the header counts as part of the editor. */
+	/** Whether `node` is in the host's header or a view overlay; every "is this editor content"
+	 *  check asks here. Focus tracking uses `contains` instead, since both count as the editor. */
 	function isHostChrome(node: Node | null): boolean {
-		return !!node && !!headerEl && headerEl.contains(node);
+		return !!node && (!!headerEl?.contains(node) || !!overlayLayerEl?.contains(node));
+	}
+
+	function isFindBar(node: Node | null): boolean {
+		return !!node && !!findBarEl?.contains(node);
 	}
 
 	// ── Block menu ──────────────────────────────────────────────────────
@@ -483,13 +656,10 @@
 	// ── Link card ───────────────────────────────────────────────────────
 
 	// The caret snapshot and entry checks live on the link card state so no entry path skips
-	// them. Each refuses a cross-block range; a click also refuses a selection, which create needs.
-	const linkCard = createLinkCardState({
-		onOpen: () => linkCardCaret.saveCurrent(),
-		canOpen: () => !selectionState.isCrossBlock && !holdsNativeRange(),
-		canEnter: () => !selectionState.isCrossBlock,
-		canOpenCreate: () => !selectionState.isCrossBlock && holdsNativeRange()
-	});
+	// them. Each refuses a range across blocks; a click also refuses a selection, which create needs.
+	const linkCard = createLinkCardState(
+		linkCardGates(selectionState, () => linkCardCaret.saveCurrent())
+	);
 
 	// ── Hidden-run class check ──────────────────────────────────────────
 
@@ -576,6 +746,24 @@
 		getClipBounds
 	});
 
+	// Text typed there goes over the range through the root's handlers, built further down.
+	const heldRangeInput = createHeldRangeInput({
+		isReading: () => reading.mode() === 'reading',
+		holdsRange: () => selectionState.ownsRange,
+		heldBox: () => (selectionState.focus ? getBlockBoxByPath(selectionState.focus.path) : null),
+		getLabel: () => {
+			const node = selectionState.focus && blockNodeAt(doc, selectionState.focus.path);
+			return node ? blockAccessibleName(node) : EDITOR_LABEL;
+		},
+		insert: (text) => editorCrossBlock.textOver(text),
+		enterAfter: () => {
+			const target = focusedSurface.commandTarget();
+			return target && dispatchKeyCommand('Enter', target, commands);
+		},
+		composition
+	});
+	rootEffect((root) => heldRangeInput.mountIn(root));
+
 	const caretLanding = createCaretLanding({
 		getDoc: () => doc,
 		root: rootList,
@@ -585,6 +773,7 @@
 		getBlockElByPath,
 		getBlockBoxByPath,
 		getEditorRoot: () => editorEl ?? null,
+		heldRangeInput,
 		scroll: scrollOwner,
 		isReading: () => reading.mode() === 'reading'
 	});
@@ -603,7 +792,19 @@
 		setDoc: (v) => {
 			doc = v;
 		},
-		bumpContentVersion: contentVersion.bump,
+		starts,
+		bytes,
+		refreshDefinitions: (replaced) => {
+			const map = definitionsAfter(doc, replaced, currentSignature);
+			if (!map) return;
+			// A fresh resolver only on a real signature change: one per write would re-render every
+			// block that read it.
+			const next = advanceSignatureEpoch(currentSignature, signatureEpoch, map.signature);
+			if (next.epoch === signatureEpoch) return;
+			currentResolver = map.resolve;
+			currentSignature = next.signature;
+			signatureEpoch = next.epoch;
+		},
 		setBlockIds: (v) => {
 			blockIds = v;
 		},
@@ -617,7 +818,8 @@
 		caretLanding,
 		events,
 		reading,
-		stamps
+		stamps,
+		drafts
 	};
 	const { blockEdit, focus, history, containerEdit, controller } = createEditorActions(
 		editorActionsDeps,
@@ -629,82 +831,153 @@
 
 	const decorationEngine = createDecorationEngine({
 		getDoc,
-		onSourceError: (source, error) =>
-			events.emit('error', { origin: 'decoration', error, context: { source } }),
-		onMarkError: (path, error) =>
-			events.emit('error', { origin: 'decoration', error, context: { path } })
+		blockSources: () => blockSources,
+		landClick: (event) =>
+			passPointerThrough(event, () => placeCaretAtPoint(event.clientX, event.clientY))
 	});
-	const decorations: DecorationRegistry = { addSource: decorationEngine.addSource };
+	const documentRead = createDocumentRead({
+		getDoc,
+		measured: starts.read,
+		typeOf: blockTypeOf,
+		reading,
+		version: () => untrack(contentVersion.read),
+		// The tree's text, vouched, never the kept record: `doc.text` is what a host saves.
+		source: currentSource.readUnchecked,
+		follow: starts.follow
+	});
+
+	const piecesVersion = () => (contentVersion.read(), signatureEpoch);
+	const paints = createPaintSources({
+		// Read again whenever `use` changes the list.
+		paints: () => (void pluginNames, contributions.paints),
+		blockOf: documentRead.blockOf,
+		blockAt: (path) => {
+			const node = blockNodeAt(doc, path);
+			return node ? documentRead.blockOf(node, path) : null;
+		},
+		rectsOf: (dec) => paintedMarkRects(dec, getBlockComponent),
+		report: reportPluginError,
+		keys: documentRead.keys,
+		piecesVersion
+	});
+	const paintSources = $derived(paints.list);
+	// The find bar's highlights come first while it's open.
+	const blockSources = $derived.by(() => {
+		const highlights = searchState.highlights;
+		return highlights ? [highlights, ...paintSources] : paintSources;
+	});
+
+	function repaintPlugin(plugin: string | null, blocks?: readonly Block[]): void {
+		paints.repaint(
+			plugin,
+			blocks?.flatMap((block) => nodeOfBlock(block) ?? [])
+		);
+	}
+
+	function blockTypeOf(kind: AnyBlockKind): BlockType<unknown> {
+		return blockTypeIn(units, kind);
+	}
 	const markActivation = createMarkActivation({
 		caret: () => {
 			const focus = getSelection()?.focus;
-			return focus && !focus.cellCoordinate ? { path: focus.path, offset: focus.offset } : null;
+			if (!focus?.cellCoordinate) return focus ? { path: focus.path, offset: focus.offset } : null;
+			// A caret in a cell is a point in cell space; the table knows the offset inside the cell.
+			const inCell = getBlockComponent(focus.path)?.getCursorPosition?.();
+			return inCell ? { path: [...focus.path, ...inCell.path], offset: inCell.offset } : null;
 		},
-		marksForPath: (path) => decorationEngine.marksForPath(path),
+		marksForPath: (path) => {
+			const node = blockNodeAt(doc, path);
+			return node ? decorationEngine.paintOf(node, path).marks : [];
+		},
 		paintedRects: (dec) => paintedMarkRects(dec, getBlockComponent),
-		caretRect: () => rects.caretRect(),
-		runMarkHandler: decorationEngine.runMarkHandler
+		caretRect: () => rects.caretRect()
 	});
 
 	const rects = createEditorRects({
 		getBlockBoxByPath,
+		getBlockElByPath,
 		getBlockComponent,
 		revealPath: (path) => caretLanding.mount(path, { openCollapsed: true }),
 		getEditorRoot: () => editorEl ?? null,
 		scroll: scrollOwner,
-		isCrossBlock: () => selectionState.isCrossBlock,
+		ownsRange: () => selectionState.ownsRange,
+		holdsWidget: () => selectionState.widget !== null,
 		isHostChrome,
 		landCaretAt: navigateCaret,
 		caretRectAt,
+		caretRectAtRaw,
 		readSelection: readNativeSelection
 	});
 
+	const editorView = createEditorView({
+		rects,
+		read: documentRead,
+		root: () => editorEl ?? null,
+		layer: () => overlayLayerEl ?? null,
+		caretTargetAt: (root, x, y) => rootGestures.caretTargetAtPoint(root, x, y),
+		resized(listen) {
+			const list = editorEl?.querySelector(':scope > .block-list');
+			return list ? observeResize(list, listen) : () => {};
+		},
+		events
+	});
+	onDestroy(editorView.dispose);
+
 	const editorId = mintEditorId();
+	/** The id a plugin's `Editor.id` reads, the same value. */
+	export const id = editorId;
 
 	// The typed-trigger menus (`#tag`, `[[link`); a pick commits as one undo step, like the
 	// link card's edits.
 	const inlineRange = createInlineRangeCommit({ deps: editorActionsDeps, controller });
 	const inlineMenu = createInlineMenuState({
+		asking,
 		getDoc,
+		measured: starts.read,
 		getSelection,
 		getMode: reading.mode,
 		events,
+		report: reportPluginError,
 		editorId,
 		reading,
 		commitRange: (path, start, end, bytes, caretAfter) =>
 			inlineRange.commitInlineRange(path, start, end, bytes, caretAfter, { landCaret: true }),
 		undoStep: (path, offset, run) => controller.undoStep({ path: docPathFrom(path), offset }, run),
-		// A source added outside any plugin's `onEditor` is the editor's own: the base context.
-		ownerOfNewSource: () => pluginContexts.attaching() ?? pluginContexts.get('')!,
-		drafts,
-		showsSource: shownSource.holds
+		showsSource: shownSource.holds,
+		editorFor: (plugin) => pluginContexts.scoped(plugin),
+		pickDraft: (plugin, watch) => drafts.edit(plugin, watch),
+		endBurst: () => controller.flushDebouncedCheckpoint()
 	});
-	const inlineMenus: InlineMenuRegistry = inlineMenu.registry;
+	inlineMenu.setMenus(contributions.menus);
 	$effect(() => () => inlineMenu.dispose());
 
 	const pluginContexts = createEditorPluginContexts({
 		editorId,
-		getDoc,
+		// Plugin code runs from the first flush on, once the root is bound.
+		element: () => rootElement,
 		events,
-		optionsFor: (name) => pluginEntries?.optionsByName.get(name),
-		decorations,
-		rects,
-		inlineMenus,
-		getDocumentGeneration: documentSwap.generation,
-		// The one place the mode enters command dispatch, read back through `pluginEditor`.
 		getPresentationMode: reading.mode,
 		getTheme: () => theme,
-		activationClick,
 		activation: activePlugins,
-		// Called at use, never here: both read state declared further down this component.
-		insertMarkdown: (md, options) => insertMarkdown(md, options),
-		runCommand: (commandId, arg) => runCommand(commandId, arg),
-		openDraft: drafts.open,
-		reading
+		// Called at use, never here: these read state declared further down this component.
+		runCommand: (command, arg) => run(command, arg),
+		canRunCommand: (command, arg) => can(command, arg),
+		claims: (event) => claimsChord(event),
+		openMenu: (menu, query) => openMenu(menu, query),
+		openRows: (action, range, anchor, pointer) => openRows(action, range, anchor, pointer),
+		doc: () => documentRead.doc(),
+		selection: () => pluginSelection(),
+		select: (input) => select(input),
+		view: editorView,
+		pluginEvents: () => pluginEvents,
+		blockAt: (at) => blockAt(at),
+		repaint: (plugin, blocks) => repaintPlugin(plugin, blocks),
+		edit: (plugin) => drafts.edit(plugin),
+		units: () => units,
+		pluginNames: () => pluginNames,
+		report: reportPluginError
 	});
 
-	// One lookup for every dispatch level, so block, cross-block and root route plugins alike.
-	const pluginEditorLookup: PluginEditorLookup = (name) => pluginContexts.get(name);
 	const commandErrorSink: CommandErrorSink = (report) => emitCommandError(events, report);
 
 	// onMount, not $effect: plugin callbacks read reactive state, and an effect would tear
@@ -712,9 +985,9 @@
 	onMount(() => {
 		const root = editorEl;
 		if (root) assertInvariant('host-colors-resolve', () => checkHostColorsResolve(root));
-		pluginContexts.attachAll(({ plugin, error }) =>
-			events.emit('error', { origin: 'subscriber', error, context: { plugin } })
-		);
+		errorsOpen = true;
+		for (const error of heldErrors.splice(0)) emitPluginError(error);
+		pluginContexts.attachAll();
 		return () => pluginContexts.dispose();
 	});
 
@@ -762,10 +1035,10 @@
 	const searchState = createSearchState({
 		getDoc,
 		getDocumentGeneration: documentSwap.generation,
-		decorations,
+		follow: starts.follow,
 		replace: searchReplace,
 		// The public scroll call holds the match in place, so a late image decode cannot move it.
-		reveal: (p) => rects.scrollTo(p),
+		reveal: (m) => rects.scrollTo(m.path, { at: m }),
 		onClose: () => void searchCaret.restore()
 	});
 	// One fire per flush that changed what the find bar shows; a regex scan or a replace fires once
@@ -803,19 +1076,26 @@
 		getDoc,
 		controller,
 		reading,
-		getContentVersion: contentVersion.read
+		getContentVersion: contentVersion.read,
+		// Read at call time: the root's range handlers are made below, from this router's context.
+		afterRemoval: {
+			canRun: (id) => editorCrossBlock.afterRemoval.canRun(id),
+			run: (id, arg) => editorCrossBlock.afterRemoval.run(id, arg)
+		}
 	});
 
 	// Every chord and `runCommand` dispatches against this one context, so all share one history,
 	// mode, overrides, range handling and error channel.
 	const commands: CommandDispatchContext = {
 		history,
-		pluginEditor: pluginEditorLookup,
 		activation: activePlugins,
 		getPresentationMode: reading.mode,
-		isCrossBlockRange: () => selectionState.isCrossBlock,
+		ownsRange: () => selectionState.ownsRange,
+		rangeInOneBlock: () => selectionState.rangeInOneBlock,
+		holdsRange: () => rangeHolder(selectionState) !== null,
 		crossBlockCommands,
 		markActivation,
+		undoStack: undoManager,
 		keybindingOverrides: () => overridesMap,
 		onCommandError: commandErrorSink,
 		reorder
@@ -828,35 +1108,58 @@
 	setContext(HISTORY_KEY, history);
 	setContext(CONTAINER_EDIT_KEY, containerEdit);
 
+	const containerChords = createContainerChords({
+		commands,
+		getBlockComponent,
+		selection: selectionState,
+		getDoc,
+		bytes,
+		reading
+	});
+
+	// Read at a row's press, when both halves exist.
+	const menuClipboard: MenuClipboard = {
+		take: () => rootClipboard.takeForMenu(),
+		pasteTarget: () => rootPaste.aim()
+	};
+
 	setContext(EDITOR_SERVICES_KEY, {
 		events,
 		decorations: decorationEngine,
+		read: documentRead,
 		selection: selectionState,
 		rangeCoverage: () => coverage,
+		rangePaint: () => paint,
 		search: searchState,
 		caretMemory,
 		caretWriter,
+		heldRangeInput,
 		presses,
+		finger: () => fingerPress,
 		drawnCaret,
+		composition,
 		autoPairs,
 		scrollOwner,
 		linkCard,
 		inlineMenuCombobox: inlineMenu.comboboxFor,
 		controller,
 		caretLanding,
+		rootFocus: focus,
 		pasteCoordinator,
 		reorder,
-		registryView,
+		grammar: editorGrammar,
 		activePlugins,
 		rects,
 		commands,
 		menuPresence,
+		menuClipboard,
 		drafts,
 		shownSource,
 		stamps,
 		kindCue,
 		textMoves,
-		readingFocus
+		readingFocus,
+		containerChords
 	} satisfies EditorServices);
 
 	setContext(EDITOR_POLICIES_KEY, {
@@ -871,6 +1174,7 @@
 		onPasteImage: () => onPasteImage,
 		onRunCode: () => onRunCode,
 		codeMenuItems: () => codeMenuItems,
+		browserSpellcheck: () => browserSpellcheck,
 		brokenImageUrls
 	} satisfies EditorPolicies);
 
@@ -890,6 +1194,7 @@
 		announceSelection: selectionAnnouncer.announce,
 		getBlockElByPath,
 		isHostChrome,
+		caretWriter,
 		takeReadingCaret: readingFocus.takeExitCaret,
 		caretMemory,
 		// Built below; a mode switch runs after init, so the getter reads past the TDZ.
@@ -916,6 +1221,7 @@
 		caretWriter,
 		caretMemory,
 		getBlockElByPath,
+		heldRangeInput,
 		getBlockComponent,
 		land: caretLanding.land,
 		getScrollHost,
@@ -928,27 +1234,72 @@
 		reading,
 		readingFocus
 	});
+	// What a paste and a drop read and commit through.
+	const pasteContext: PasteContext = {
+		bytes,
+		reading,
+		controller,
+		selection: selectionState,
+		getDoc,
+		activePlugins,
+		pasteCoordinator,
+		caretLanding
+	};
 	rootEffect((root) => {
 		return removeAll(
 			rootGestures.install(root),
 			installSelectionDrop({
 				editorRoot: root,
-				getDoc,
-				controller,
-				coordinator: pasteCoordinator,
-				reading,
-				activePlugins,
+				paste: pasteContext,
 				events,
 				setDropCaret: (rect) => (dropCaret = rect),
-				isReadOnly: () => effectiveMode === 'reading'
+				isReadOnly: () => effectiveMode === 'reading',
+				paintedRangeAt: (target) => paintedRangeAt(target, coverage),
+				dropPointAt: (x, y) => rootGestures.dropPointAt(root, x, y),
+				pasteEntry: rootPaste
+			}),
+			installRangeDrag({
+				editorRoot: root,
+				planCaretAt: (x, y) => rootGestures.planCaretAtPoint(root, x, y)
 			})
 		);
 	});
+
+	const selectionActions = createSelectionActions({
+		asking,
+		actions: () => contributions.selectionActions,
+		editorFor: (plugin) => pluginContexts.scoped(plugin),
+		measured: starts.read,
+		source: bytes.source,
+		// A range with a cell at either end offers no rows: the actions read text, not a grid.
+		selection: () => {
+			const at = getSelection();
+			if (!at || at.anchor.cellCoordinate || at.focus.cellCoordinate) return null;
+			const now = pluginSelection();
+			return now && { from: now.from, to: now.to };
+		},
+		hasRange: () => {
+			const selection = getSelection();
+			return !!selection && !isCollapsed(selection);
+		},
+		editable: () => reading.mode() !== 'reading',
+		rangeRects: (path, start, end) => rects.rangeRects(path, start, end),
+		edit: (plugin) => drafts.edit(plugin),
+		report: reportPluginError
+	});
+
+	// A menu told it closed, unless the next one is the same menu redrawn.
+	function swapMenu(next: BlockMenuModel | null): void {
+		const was = blockMenu;
+		blockMenu = next;
+		if (was && was.closed !== next?.closed) was.closed?.();
+	}
 
 	const rootMenus = createRootMenus({
 		get editorEl() {
 			return editorEl;
 		},
+		finger: () => fingerPress,
 		get mode() {
 			return reading.mode();
 		},
@@ -958,17 +1309,31 @@
 		placeMenuCaret: (x: number, y: number) =>
 			editorEl ? rootGestures.placeMenuCaret(editorEl, x, y) : false,
 		rangeAtContextPress: () => (editorEl ? rootGestures.rangeAtContextPress(editorEl) : false),
-		holdsWidget: () => selectionState.widget !== null,
-		insertMarkdown,
-		aimInsertAtFocus: () => focusedSurface.aimInsertAtFocus(),
-		insertCatalogue: getInsertCatalogue,
+		selection: selectionState,
+		insertBelow: async (md) => (await drafts.edit().insertBelow(md).commit()).ok,
+		clipboard: menuClipboard,
+		openDraft: (spec, path) => drafts.open(spec, path),
+		inserts: () => inserts,
 		activation: activePlugins,
 		reading,
 		stamps,
 		// The row does what Mod+K does at the caret the right-click just placed.
 		canEditLinkAtCaret: () => isCommandActive('link.openCard'),
 		editLinkAtCaret: () => void runCommand('link.openCard'),
-		setMenu: (menu) => (blockMenu = menu)
+		setMenu: swapMenu,
+		currentMenu: () => blockMenu,
+		actions: selectionActions,
+		blockTypes: contributions,
+		move: {
+			can: (path, dir) => resolveNudgeUnit(getDoc(), [...path], dir) !== null,
+			run: (path, dir) =>
+				void runCommandById(
+					dir < 0 ? 'block.moveUp' : 'block.moveDown',
+					undefined,
+					focusedSurface.targetAt([...path]),
+					commands
+				)
+		}
 	});
 
 	// Announced for plugins that paint their own colors and cannot see a theme change in CSS.
@@ -987,9 +1352,9 @@
 	// test, so a range it does not paint keeps the native one.
 	rootEffect((root) => {
 		if (selectionState.isCustomRendered) {
-			root.setAttribute('data-cross-block', '');
+			root.setAttribute('data-painted-range', '');
 		} else {
-			root.removeAttribute('data-cross-block');
+			root.removeAttribute('data-painted-range');
 		}
 	});
 
@@ -1014,20 +1379,27 @@
 		return () => handle.dispose();
 	});
 
+	rootEffect((root) => composition.install(root));
+
 	rootEffect((root) => {
 		return installSelectionChangeBridge({
 			root,
 			isHostChrome,
 			announceIfMoved: selectionAnnouncer.announceIfMoved,
+			keyArrived: () => selectionMoves++,
 			selection: selectionState,
-			caretWriter
+			isReading: () => reading.mode() === 'reading',
+			caretWriter,
+			composition,
+			heldRangeInput
 		});
 	});
 
 	rootEffect((root) => {
-		return installEditorBlurAnnouncer({
+		return installEditorFocusAnnouncer({
 			root,
-			announce: selectionAnnouncer.announce
+			announce: selectionAnnouncer.announce,
+			focus: (focused) => events.emit('focusChange', focused)
 		});
 	});
 
@@ -1036,13 +1408,16 @@
 	const editorCrossBlock = createCrossBlockHandlers({
 		getEl: () => editorEl ?? null,
 		getMyPath: () => selectionState.focus?.path ?? [],
+		caretBounds: () => null,
 		selection: selectionState,
 		caretWriter,
 		standInCaret: readingFocus.focusCaret,
 		getDoc,
 		getBlockElByPath,
 		caretLanding,
+		rootFocus: focus,
 		getEditorRoot: () => editorEl ?? null,
+		heldRangeInput,
 		getScrollHost,
 		scroll: scrollOwner,
 		getEditorLifetime: () => lifetimeController.signal,
@@ -1050,10 +1425,12 @@
 		blockEdit,
 		controller,
 		reading,
+		bytes,
 		commands,
 		pasteCoordinator,
 		activePlugins,
-		events
+		events,
+		kindCue
 	});
 
 	// Every handler checks for this instance: the document listener sees every editor's keys,
@@ -1065,33 +1442,62 @@
 		get canReplace() {
 			return canReplace;
 		},
-		get isCrossBlock() {
-			return selectionState.isCrossBlock;
+		get ownsRange() {
+			return selectionState.ownsRange;
 		},
 		search: searchState,
 		commands,
 		crossBlock: editorCrossBlock,
 		isHostChrome,
-		isFindBar: (node) => !!node && !!findBarEl?.contains(node),
+		isFindBar,
+		heldRangeInput,
 		saveSearchCaret: searchCaret.saveCurrent,
-		setReplaceExpanded: (expanded) => (replaceExpanded = expanded)
+		setReplaceExpanded: (expanded) => (replaceExpanded = expanded),
+		takeContainerChord: (e) => {
+			if (!containerChords.mayTake(e)) return;
+			const focus = keyClaims.readKeyFocus(e);
+			if ((focus.at === 'control' || focus.at === 'field') && focus.path) {
+				containerChords.take(e, focus.path);
+			}
+		}
 	});
 
 	rootEffect((root) => {
-		return onRoot(root.ownerDocument, 'keydown', (e: KeyboardEvent) =>
-			rootKeydown.handleKeyDown(e, root)
+		return removeAll(
+			onRoot(root.ownerDocument, 'keydown', (e: KeyboardEvent) => {
+				if (!heldRangeInput.takesKey(e)) rootKeydown.handleKeyDown(e, root);
+			}),
+			onRoot(root.ownerDocument, 'keyup', rootKeydown.handleKeyUp)
 		);
 	});
 
+	// ── The paste entry ──────────────────────────────────────────────────
+	const rootPaste = createRootPaste({
+		asking,
+		get editorEl() {
+			return editorEl;
+		},
+		selection: selectionState,
+		context: pasteContext,
+		holdRange: editorCrossBlock.holdRange,
+		pasteOverRange: editorCrossBlock.pasteOverRange,
+		insertParagraph: (boundary, text) => blockEdit.insertParagraph(boundary, text),
+		getBlockComponent,
+		getBlockElByPath,
+		plainPaste: rootKeydown.plainPaste,
+		onPasteImage: () => onPasteImage,
+		events,
+		isHostChrome,
+		stamps
+	});
+
 	// ── Editor-root clipboard routing ────────────────────────────────────
-	// Copy, cut and paste that no block handled: an engine aims them at <body> or a block element
-	// when the selection's end has no text position.
+	// Copy and cut that no block handled: an engine aims them at <body> or a block element when the
+	// selection's end has no text position. Every paste arrives here.
 	const rootClipboard = createEditorRootClipboard({
 		selection: selectionState,
 		getDoc,
 		crossBlock: editorCrossBlock,
-		onPasteImage: () => onPasteImage,
-		events,
 		getBlockComponent,
 		isHostChrome
 	});
@@ -1101,7 +1507,7 @@
 		return removeAll(
 			onRoot(doc, 'copy', (e: ClipboardEvent) => rootClipboard.handleCopy(e, root)),
 			onRoot(doc, 'cut', (e: ClipboardEvent) => rootClipboard.handleCut(e, root)),
-			onRoot(doc, 'paste', (e: ClipboardEvent) => rootClipboard.handlePaste(e, root))
+			onRoot(doc, 'paste', (e: ClipboardEvent) => rootPaste.onPasteEvent(e, root))
 		);
 	});
 
@@ -1175,8 +1581,10 @@
 	setContext(EDITOR_DOC_KEY, {
 		doc: getDoc,
 		contentVersion: contentVersion.read,
+		piecesVersion,
 		reading,
-		pluginEditor: pluginEditorLookup,
+		bytes,
+		scopedEditor: (name: string) => pluginContexts.editor(name),
 		lifetime: lifetimeController.signal,
 		editorRoot: () => editorEl ?? null,
 		scrollHost: getScrollHost,
@@ -1184,6 +1592,7 @@
 		blockElLookup: getBlockElByPath,
 		focusedPath: focusAttribution.getFocusedPath,
 		heightOracle,
+		followWrites: starts.follow,
 		listTree,
 		widthVersion: layout.widthVersion,
 		viewportHeightVersion: layout.viewportHeightVersion
@@ -1212,10 +1621,6 @@
 
 	// ── Public API ──────────────────────────────────────────────────────
 
-	export function getSource(): string {
-		return currentSource.read();
-	}
-
 	// The kind alone, never the node, so a host holds no handle into the tree.
 	export function getBlockKindAt(path: number[]): AnyBlockKind | null {
 		return blockNodeAt(doc, path)?.kind ?? null;
@@ -1223,12 +1628,28 @@
 
 	/** A snapshot of the current selection with copied paths, or null when nothing is focused.
 	 *  Reading mode has no caret, so a collapsed one the browser holds for a moment reads as null. */
-	export function getSelection(): EditorSelection | null {
+	function getSelection(): EditorSelection | null {
 		const selection = readCurrentSelection(selectionState, blockRefs);
 		if (!selection || reading.mode() !== 'reading') return selection;
-		const { focus } = selection;
-		const isCaret = !focus.cellCoordinate && selectionsEqual(selection, { anchor: focus, focus });
-		return isCaret ? null : selection;
+		return !selection.focus.cellCoordinate && isCollapsed(selection) ? null : selection;
+	}
+
+	/** The blocks a block type's command runs on with none given, and over a selection across blocks
+	 *  the step their runs share. */
+	function placingBlocks(kinds: ReadonlySet<string>): PlacingBlocks {
+		const selection = getSelection();
+		if (!selection) return { blocks: [] };
+		const { paths, across } = placingPaths(doc, selection, kinds);
+		const blocks = paths.map((at) => documentRead.blockOf(blockNodeAt(doc, at)!, at));
+		if (!across) return { blocks };
+		// The selection the step opened over comes back once its writes land, as Mod+B's does.
+		const step = (run: () => void) => {
+			const { path, offset } = selection.focus;
+			void controller
+				.undoStep({ path: docPathFrom(path), offset }, async () => run())
+				.then(() => caretLanding.restore(selection));
+		};
+		return { blocks, step };
 	}
 
 	function caretAt(path: number[], offset = 0): EditorSelection {
@@ -1253,12 +1674,13 @@
 
 	/** True only if the selection was placed and its focus block is in view; a programmatic
 	 *  scroll before it finishes makes it false, a user scroll does not. */
-	export async function setSelection(selection: EditorSelection): Promise<boolean> {
+	async function setSelection(selection: EditorSelection): Promise<boolean> {
+		if (asking.refuses('select')) return false;
 		return (await caretLanding.restore(selection)) === 'applied' && focusInView();
 	}
 
 	// The caret search a click on empty space runs, minus the event checks a host has done.
-	export function placeCaretAtPoint(x: number, y: number): boolean {
+	function placeCaretAtPoint(x: number, y: number): boolean {
 		return editorEl ? rootGestures.placeCaretAtPoint(editorEl, x, y) : false;
 	}
 
@@ -1269,24 +1691,29 @@
 		},
 		selection: selectionState,
 		getDoc,
-		getBlockComponent,
-		isReading: () => effectiveMode === 'reading',
-		insertParagraph: (boundary, text) => blockEdit.insertParagraph(boundary, text),
-		undoStep: (path, offset, run) => controller.undoStep({ path: docPathFrom(path), offset }, run),
-		contentVersion: contentVersion.read,
-		stamps
+		getBlockComponent
 	});
 
-	export function insertMarkdown(md: string, options?: InsertMarkdownOptions): Promise<boolean> {
-		return focusedSurface.insertMarkdown(md, options);
+	export function edit(): Draft {
+		return drafts.edit();
 	}
 
-	export function runCommand(commandId: string, arg?: unknown): boolean {
+	export async function insertMarkdown(
+		md: string,
+		options?: InsertMarkdownOptions
+	): Promise<boolean> {
+		const draft = drafts.edit().insertAsPaste(md, options?.placement === 'below');
+		return (await draft.commit()).ok;
+	}
+
+	function runCommand(commandId: string, arg?: unknown): boolean {
+		if (asking.refuses('run')) return false;
+		if (!startsAlone({ starts, events })) return false;
 		return runCommandById(commandId as AnyCommandId, arg, focusedSurface.commandTarget(), commands);
 	}
 
-	// Asks through `runCommand`'s own dispatch, so a host greys out exactly what a click refuses.
-	export function canRunCommand(commandId: string): boolean {
+	// Asks through `runCommand`'s own dispatch, so a toolbar greys out exactly what a click refuses.
+	function canRunCommand(commandId: string): boolean {
 		return canRunCommandById(commandId as AnyCommandId, focusedSurface.commandTarget(), commands);
 	}
 
@@ -1295,28 +1722,8 @@
 		return isCommandActiveById(commandId as AnyCommandId, focusedSurface.commandTarget(), commands);
 	}
 
-	export function getEvents(): EditorEvents {
-		return events;
-	}
-
 	export function getSearch(): SearchState {
 		return searchState;
-	}
-
-	export function getDecorations(): DecorationRegistry {
-		return decorations;
-	}
-
-	export function getInlineMenus(): InlineMenuRegistry {
-		return inlineMenus;
-	}
-
-	export function getInsertCatalogue(): readonly InsertEntry[] {
-		return insertCatalogue(activePlugins);
-	}
-
-	export function getRects(): EditorRects {
-		return rects;
 	}
 
 	// Recomposed per call: the registries are process-global and not reactive.
@@ -1328,19 +1735,289 @@
 		});
 	}
 
-	export function claimsChord(event: KeyboardEvent): boolean {
-		const chords = collectReservedChords({
-			searchBar,
-			keybindings: overridesMap,
-			activation: activePlugins,
-			cmdEdgeChords: false
-		});
-		return chordIsClaimed(event, chords);
+	const keyClaims = createKeyClaims({
+		root: () => editorEl,
+		searchBarEnabled: () => searchBar,
+		searchOpen: () => searchState.isOpen,
+		menusOpen: () => menuPresence.isOpen,
+		menuTakesEscape: () => menuPresence.takesEscape,
+		inlineMenu,
+		opensLinkCard: (e) => opensLinkCard(e, linkCard, getDoc(), commands),
+		containerChords,
+		selection: selectionState,
+		getDoc,
+		bytes,
+		reading,
+		commands,
+		isHostChrome,
+		isFindBar,
+		heldRangeInput
+	});
+
+	function claimsChord(event: KeyboardEvent): boolean {
+		return keyClaims.claims(event);
 	}
 
+	// ── The editor object a plugin's `setup` also gets ────────────────────
+
+	const pluginList = $derived(pluginNames);
+	const mode = $derived(modeOf(effectiveMode));
+	const themeName = $derived(theme);
+	// Read again whenever `use` changes the list.
+	const inserts = $derived.by(() => (void pluginNames, insertRows(activePlugins)));
+	// A new `Doc` at each write; the read keeps one per version.
+	const currentDoc = $derived.by(() => (void contentVersion.read(), documentRead.doc()));
+	const currentSelection = $derived.by(
+		() => (void contentVersion.read(), void selectionMoves, pluginSelection())
+	);
+	export {
+		pluginList as plugins,
+		mode,
+		themeName as theme,
+		inserts,
+		currentDoc as doc,
+		currentSelection as selection,
+		rootElement as element
+	};
+
+	const pluginEvents: PluginEventReads = {
+		edit: (event) => documentRead.editInfo(event),
+		selection: () => pluginSelection(),
+		doc: () => documentRead.doc(),
+		listenForEdits: () => documentRead.listenForEdits()
+	};
+
+	export function on<K extends keyof Events>(
+		event: K,
+		listen: (payload: Events[K]) => void
+	): () => void {
+		return onPluginEvent(events, pluginEvents, event, listen);
+	}
+
+	const selectionReads = {
+		byteOf: (path: readonly number[], offset: number) => documentRead.byteOf(path, offset),
+		leafAt: (at: number) => documentRead.leafAt(at),
+		blockOf: (node: NodeView, path: readonly number[]) => documentRead.blockOf(node, path),
+		pathOf: (block: Block) => documentRead.pathOf(block),
+		nodeAt: (path: readonly number[]) => blockNodeAt(doc, path)
+	};
+	let selectionRead: {
+		version: number;
+		at: EditorSelection | null;
+		read: Selection | null;
+	} | null = null;
+
+	// One object until the next write or selection change.
+	function pluginSelection(): Selection | null {
+		const at = getSelection();
+		const version = untrack(contentVersion.read);
+		if (selectionRead?.version !== version || !selectionsEqual(selectionRead.at, at)) {
+			selectionRead = { version, at, read: selectionOf(selectionReads, at) };
+		}
+		return selectionRead.read;
+	}
+
+	export function select(input: SelectionInput): Promise<boolean> {
+		const target = selectionTarget(selectionReads, input);
+		return target ? setSelection(target) : Promise.resolve(false);
+	}
+
+	export const view = editorView.view;
+
+	export function load(text: string): Doc {
+		documentSwap.load(text);
+		return documentRead.doc();
+	}
+
+	// A local write the prop's next change replaces.
+	export function setMode(next: PresentationMode): void {
+		presentationMode = next;
+	}
+
+	export function setTheme(next: string): void {
+		theme = next;
+	}
+
+	// A command value runs by the id this editor gave it; one this editor doesn't run, nowhere.
+	const commandIdOf = (command: Command<unknown, never> | string) =>
+		typeof command === 'string' ? command : contributions.command(command)?.id;
+
+	export function run(command: Command<unknown, never> | string, arg?: unknown): boolean {
+		const id = commandIdOf(command);
+		return id !== undefined && runCommand(id, arg);
+	}
+
+	export function can(command: Command<unknown, never> | string, arg?: unknown): boolean {
+		const id = commandIdOf(command);
+		return (
+			id !== undefined &&
+			canRunCommandById(id as AnyCommandId, focusedSurface.commandTarget(), commands, arg)
+		);
+	}
+
+	export function claims(event: KeyboardEvent): boolean {
+		return claimsChord(event);
+	}
+
+	export function openMenu<R>(menu: CaretMenu<R>, query?: string): boolean {
+		if (asking.refuses('openMenu')) return false;
+		return inlineMenu.openMenu(menu as CaretMenu<unknown>, query);
+	}
+
+	export function blockAt(at: number): Block | null {
+		return documentRead.blockAt(at);
+	}
+
+	export function repaint(blocks?: readonly Block[]): void {
+		repaintPlugin(null, blocks);
+	}
+
+	export function openRows(
+		action: SelectionAction,
+		range: { readonly from: number; readonly to: number },
+		anchor: DOMRect | { readonly x: number; readonly y: number },
+		pointer?: (inside: boolean) => void
+	): OpenRows {
+		if (asking.refuses('openRows')) return { isOpen: false, close() {} };
+		const group = selectionActions.over(action, { from: range.from, to: range.to });
+		if (!group) return { isOpen: false, close() {} };
+		// Just under a rect, clear of a mark drawn along its bottom edge.
+		const point =
+			'bottom' in anchor ? { x: anchor.left, y: anchor.bottom + 4 } : { x: anchor.x, y: anchor.y };
+		// Pinned to the block holding the range, so the rows follow it through a scroll.
+		const path = documentRead.pathAt(group.captured.range.from);
+		const block = (path && getBlockElByPath(path)) ?? editorEl ?? document.body;
+		return rootMenus.openGroup(group, point, block, pointer);
+	}
+
+	/** The plugins the editor runs: the list as written, its plugin values with their definitions
+	 *  read, the block types they hold, and the names turned on. */
+	interface RunningList {
+		entries: typeof pluginEntries;
+		units: readonly InstalledPlugin[];
+		blocks: typeof ownBlocks;
+		names: readonly string[];
+	}
+
+	/** Makes `list` the one the editor runs; its definitions are read already. */
+	function runList(list: RunningList): void {
+		pluginEntries = list.entries;
+		units = list.units;
+		ownBlocks = list.blocks;
+		inlineMenu.setMenus(contributions.menus);
+		activePlugins.set(list.names);
+		pluginNames = activePlugins.names;
+	}
+
+	/** A plugin's own throw, or one naming no plugin: the re-read's, or a `use` refused. */
+	type UseFailure = PluginError | { cause: unknown };
+
+	const hearFailure = (said: UseFailure) =>
+		'plugin' in said ? reportPluginError(said) : emitCommitError(events, { error: said.cause });
+
+	/** Installs `entries` (block types to `held`), detaches what leaves `was` into `detached`, runs
+	 *  the new list, reads the document again where it reads differently, attaches what joins. */
+	function changeList(
+		entries: PluginsProp,
+		was: RunningList,
+		detached: string[],
+		held: (blocks: typeof ownBlocks) => void
+	): UseFailure | null {
+		const kept = installList(entries, was.units);
+		// A list that reads the text as the last one did keeps the tree, the selection and its types.
+		const rereads = !readsAlike(was.units, kept);
+		// Both lists' block types are held until the call lands, so one in both keeps its facts.
+		const blocks = rereads ? installOwn(kept) : was.blocks;
+		held(blocks);
+		const names = runningNames(kept);
+		// A plugin listed again with other options starts over on them.
+		const replaced = (name: string) =>
+			was.units.find((u) => u.name === name)?.contribution !==
+			kept.find((u) => u.name === name)?.contribution;
+		const leaving = was.names.filter((name) => !names.includes(name) || replaced(name));
+		const joining = names.filter((name) => !was.names.includes(name) || replaced(name));
+		// Before the new list runs: a plugin cleans up still turned on, so what it writes lands.
+		for (const name of leaving) {
+			detached.push(name);
+			pluginContexts.detach(name);
+		}
+		runList({ entries, units: kept, blocks, names });
+		try {
+			if (rereads) documentSwap.reparse();
+		} catch (cause) {
+			return { cause };
+		}
+		return pluginContexts.attach(joining);
+	}
+
+	/** Turns plugins on and off, reading the document again where the new list reads it otherwise.
+	 *  A call that fails part way leaves the editor running the list it ran and says so on `error`. */
+	export function use(next: PluginsProp): void {
+		// Started from a plugin's `setup` or cleanup while the list changes: refused as a write inside a
+		// write is. A dev build throws into that plugin, whose report says it; production says it after.
+		if (afterUse) {
+			const error = new Error('aragonite: `use` called while the plugin list is changing');
+			if (devChecksOn) throw error;
+			return void afterUse.push({ cause: error });
+		}
+		// Before the list changes: the re-read below is a write, refused inside another.
+		if (!startsAlone({ starts, events })) return;
+		const was: RunningList = {
+			entries: pluginEntries,
+			units,
+			blocks: ownBlocks,
+			names: activePlugins.names
+		};
+		const tree = doc;
+		const entries = next;
+		let failure = null as UseFailure | null;
+		const waiting: UseFailure[] = [];
+		// One selection change for the whole call, announced once the list is settled.
+		selectionState.batch(() => {
+			afterUse = waiting;
+			try {
+				let blocks: typeof ownBlocks | null = null;
+				// Until the new list is installed, every report waiting is its install's.
+				let installSaid = Infinity;
+				const detached: string[] = [];
+				try {
+					failure = changeList(entries, was, detached, (held) => {
+						blocks = held;
+						installSaid = waiting.length;
+					});
+				} catch (cause) {
+					failure = { cause };
+				}
+				const own = blocks as typeof ownBlocks | null;
+				if (!failure) return void (own !== was.blocks && was.blocks.release());
+				// A list that never ran left nothing out, so what its install said is dropped.
+				waiting.splice(0, installSaid);
+				contributions.read(was.units);
+				runList(was);
+				if (own !== was.blocks) own?.release();
+				try {
+					if (doc !== tree) documentSwap.reparse();
+				} catch (cause) {
+					waiting.push({ cause });
+				}
+				pluginContexts.attachAgain(detached);
+			} finally {
+				// Settled before the batch announces, so a handler of that selection change may `use`.
+				afterUse = null;
+			}
+		});
+		waiting.forEach(hearFailure);
+		if (!failure) return;
+		// Last: a dev build throws the re-read's failure back to the caller.
+		if ('plugin' in failure) reportPluginError(failure);
+		else failWrite({ events }, failure.cause);
+	}
+
+	// The text checked against the tree, for a bug report and the test surface.
+	const checkedText = currentSource.read;
 	const diagnostics = createEditorDiagnostics({
 		getSelection,
-		getSource,
+		getSource: checkedText,
 		operationsLog,
 		recorder: {
 			root: () => editorEl ?? null,
@@ -1358,37 +2035,63 @@
 
 	// Compile-time conformance: the published handle can't drift from the exports.
 	void ({
-		getSource,
+		id,
 		getBlockKindAt,
-		getSelection,
-		setSelection,
-		placeCaretAtPoint,
+		edit,
 		insertMarkdown,
-		runCommand,
-		canRunCommand,
 		isCommandActive,
-		getEvents,
 		getSearch,
-		getDecorations,
-		getInlineMenus,
-		getInsertCatalogue,
-		getRects,
 		getDiagnostics,
 		reservedChords,
-		claimsChord
+		use,
+		get plugins() {
+			return pluginList;
+		},
+		get mode() {
+			return mode;
+		},
+		get theme() {
+			return themeName;
+		},
+		get inserts() {
+			return inserts;
+		},
+		get doc() {
+			return documentRead.doc();
+		},
+		get selection() {
+			return pluginSelection();
+		},
+		get element() {
+			return rootElement;
+		},
+		view,
+		load,
+		setMode,
+		setTheme,
+		on,
+		run,
+		can,
+		claims,
+		openMenu,
+		openRows,
+		blockAt,
+		select,
+		repaint
 	} satisfies EditorInstance);
 
 	// ── Test-only hooks ─────────────────────────────────────────────────
 
 	export const __test: EditorTestSurface = {
 		getDocument: () => doc,
-		getGrammar: () => registryView.grammar,
+		getGrammar: () => editorGrammar,
 		getContentVersion: contentVersion.read,
 		getBlockComponent,
 		getUndoStack: () => undoManager.getStacks(),
 		getOperationsLog: () => operationsLog,
-		isCrossBlockActive: () => selectionState.isCrossBlock,
+		ownsRange: () => selectionState.ownsRange,
 		getGapCaret: () => selectionState.gapCaret,
+		getKeyFocus: (e) => keyClaims.readKeyFocus(e),
 		getDecorationEngine: () => decorationEngine,
 		getHeightOracle: () => heightOracle,
 		getBlockIds: () => blockIds,
@@ -1397,7 +2100,22 @@
 		getWidthVersion: layout.widthVersion,
 		setBlockRefSlot: blockRefSlots.set,
 		getDrawnCaret: () => drawnCaret,
-		getCaretWriter: () => caretWriter
+		getCaretWriter: () => caretWriter,
+		spliceSource: (source, caret, op) =>
+			controller.commitSource({
+				changes: changesBetween(bytes.source(), source),
+				caret,
+				op,
+				snapshot: { path: docPathFrom([0]), offset: 0 }
+			}),
+		byteOf: (path, offset) => bytes.layout().byteOf(path, offset),
+		keptSource: bytes.source,
+		readSource: checkedText,
+		getPathSelection: getSelection,
+		setPathSelection: setSelection,
+		placeCaretAtPoint,
+		getEventChannel: () => events,
+		getEditorRects: () => rects
 	};
 </script>
 
@@ -1452,7 +2170,12 @@
 		window={topWindowing.window}
 		reorderable={true}
 	/>
+	<!-- Where `view.overlay` puts a plugin's element: in the scroll content, outside the blocks. -->
+	<div class="editor-overlays" data-host-content bind:this={overlayLayerEl}></div>
 	<SelectionGapFill getEditorEl={() => editorEl ?? null} />
+	{#if effectiveMode !== 'reading'}
+		<SelectionHandles finger={() => fingerPress} {getBlockComponent} />
+	{/if}
 	<!-- A sibling of the block list, like the header. -->
 	<TailInsert {blockEdit} childCount={doc.children.length} readOnly={effectiveMode === 'reading'} />
 	{#if blockMenu}
@@ -1463,23 +2186,28 @@
 			items={blockMenu.items}
 			label={blockMenu.label}
 			onPick={blockMenu.pick}
-			onClose={() => (blockMenu = null)}
+			onPointer={blockMenu.pointer}
+			onClose={() => swapMenu(null)}
 			{menuPresence}
 		/>
 	{/if}
-	{#if selectionToolbar && effectiveMode !== 'reading'}
+	{#if (selectionToolbar || fingerPress) && effectiveMode !== 'reading'}
 		<SelectionToolbar
 			editor={{
 				getSelection,
-				getRects,
+				getRects: () => rects,
 				getBlockKindAt,
 				runCommand,
 				canRunCommand,
 				isCommandActive,
-				getEvents
+				getEvents: () => events
 			}}
 			root={editorEl}
+			finger={() => fingerPress}
+			formatting={() => selectionToolbar}
+			clipboard={menuClipboard}
 			{menuPresence}
+			actions={selectionActions}
 		/>
 	{/if}
 	<ImageOverlayHost
@@ -1579,6 +2307,16 @@
 	   anchor candidates (VR-2). */
 	.editor[data-scroll-mode='host'][data-windowing='active'] {
 		overflow-anchor: none;
+	}
+
+	/* A zero-height origin at the scroll content's corner, which each overlay is placed from. Root
+	   wide, so an overlay sizes to its content rather than to a zero-width box. */
+	.editor-overlays {
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		z-index: 4;
 	}
 
 	/* Out of layout, but never `display: none`, which stops a ResizeObserver reporting. */

@@ -1,19 +1,16 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { firstLineEnding, trailingLineEnding } from '#lib/core/lines.js';
 import { rebuildAncestryRaw } from '#lib/schema/container-raw.js';
-import { installPlugins } from '#lib';
-import { detailsPlugin } from '#lib/plugins/details/index.js';
 import { makeNestedHarness } from '#lib/test/harness/editor-actions.js';
-import { registerCalloutKind } from '../../../routes/test/plugins/callout/callout-kind';
+import { calloutPlugin } from '../../../routes/test/plugins/callout/callout-plugin';
 import { expectParseConverged } from '../harness/parse-converged';
 import type { CstNode } from '#lib/core/nodes.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
-import { testView } from '#lib/test/support/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 // A blank run reaching a body's tail borrows a line into `innerSuffix` so the reload keeps the
 // block, and a tail that stops being blank gives it back.
@@ -28,7 +25,7 @@ function writeBody(container: CstNode, at: number, text: string): void {
 		},
 		at,
 		text,
-		defaultGrammarView,
+		fixtureGrammar,
 		createSharingState()
 	);
 	rebuildAncestryRaw(container, [], fixtureGrammar);
@@ -39,7 +36,7 @@ const emptyBodyChild = (container: CstNode, at: number) =>
 
 describe('the closer strip a blank tail borrowed', () => {
 	beforeEach(() => {
-		registerCalloutKind(testView());
+		useFixturePlugins([calloutPlugin]);
 	});
 
 	it('comes back when the emptied last body block is filled again', () => {
@@ -83,8 +80,8 @@ describe('the closer strip a blank tail borrowed', () => {
 // inside the commit, so only a bundle-driven case reaches it.
 describe('a tail split then typed, through the container bundle', () => {
 	beforeEach(() => {
-		registerCalloutKind(testView());
-		installPlugins([detailsPlugin()]);
+		useFixturePlugins([calloutPlugin]);
+		useFixturePlugins([details]);
 	});
 
 	it('leaves no stray line before the closing fence', async () => {

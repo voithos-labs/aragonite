@@ -3,7 +3,7 @@ import { EditorPage } from '../../editor-page';
 import { blockCenter } from './multi-click-helpers';
 import { textRunCenter, textRunStart, pointAtRaw } from '../../text-runs';
 import { multiClick } from '../../multi-click';
-import { holdSelectionDrag } from '../../selection-drag';
+import { holdSelectionDrag, outsideEditor } from '../../selection-drag';
 import { COPY_DRAG_MODIFIERS } from '../../platform-keys';
 import { skipUnlessSupported } from '../../browser-engine';
 
@@ -16,17 +16,6 @@ const RULE_DOC = 'alpha beta gamma\n\n---\n\nsecond para here\n';
 const SOFT_BREAK_DOC = 'alpha\nbeta gamma\n\nsecond para here\n';
 
 type Point = { x: number; y: number };
-
-/** A point above the editor's own box, the one side of it the page has room on: where a
- *  `dragleave` means the drag has left the editor rather than crossed a block inside it. */
-async function outsideEditor(page: import('@playwright/test').Page): Promise<Point> {
-	const at = await page.evaluate(() => {
-		const box = document.querySelector('.editor')!.getBoundingClientRect();
-		return box.top > 24 ? { x: box.left + box.width / 2, y: box.top - 16 } : null;
-	});
-	if (!at) throw new Error('the editor reaches the top of the viewport: no point above its box');
-	return at;
-}
 
 function caretLeft(page: import('@playwright/test').Page): Promise<number> {
 	return page.evaluate(() => {
@@ -119,23 +108,24 @@ test.describe('the caret a held drag shows', () => {
 		expect(await page.evaluate(() => (window as any).__test.getSource())).toBe(TWO);
 	});
 
-	test('a payload carrying a line break shows none', async ({ page }) => {
+	test('a payload carrying a line break shows one, where the release lands it', async ({
+		page
+	}) => {
 		await editor.loadContent(SOFT_BREAK_DOC);
 		await editor.clickBlockAtPath([0], 0);
-		// "alpha\nbet": the break makes it a payload this handler does not move. A count that
-		// stopped short of the break would move the bytes and change the document below.
+		// "alpha\nbet", a payload holding a line break, which moves like any other.
 		for (let i = 0; i < 9; i++) await page.keyboard.press('Shift+ArrowRight');
 		const drag = await holdSelectionDrag(
 			page,
 			await textRunCenter(page, 'bet'),
-			await textRunCenter(page, 'gamma')
+			await textRunStart(page, 'second para here')
 		);
 
-		await expect(page.locator('.drop-caret')).toHaveCount(0);
+		await expect(page.locator('.drop-caret')).toHaveCount(1);
 
 		await drag.release();
-		await editor.waitForNoSourceMutation();
-		expect(await page.evaluate(() => (window as any).__test.getSource())).toBe(SOFT_BREAK_DOC);
+		await editor.bridge.waitForSourceEquals('a gamma\n\nalpha\nbetsecond para here\n');
+		await expect(page.locator('.drop-caret')).toHaveCount(0);
 	});
 
 	test('a landing inside the dragged range shows none', async ({ page }) => {

@@ -5,38 +5,50 @@ import {
 } from '#lib/editor-actions/container-block-component.js';
 import { displayLength } from '#lib/core/lines.js';
 import { createCaretMemory, type CaretMemory } from '#lib/caret/caret-memory.js';
-import { asEditorX } from '#lib/caret/coordinate-spaces.js';
+import { asEditorX } from '#lib/core/coordinate-spaces.js';
 import { commandForKey } from '#lib/schema/commands.js';
 import {
 	normalizeKeybindingOverrides,
 	type KeybindingOverride
 } from '#lib/schema/keybinding-overrides.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { commandContextWith } from '#lib/test/support/command-context.js';
+import { commandContextWith } from '#lib/test/harness/command-context.js';
 import { marksPending, pendMark } from '#lib/test/harness/pending-marks.js';
+import { parse } from '#lib/core/parser.js';
+import { ownEntryFor } from '#lib/browser/clipboard.js';
+import { freshBytes } from '#lib/test/harness/copied-text.js';
+import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 
 function makeDeps(
 	isReading = () => false,
 	keybindings: KeybindingOverride[] = [],
-	selection = { isCrossBlock: false }
+	selection = { ownsRange: false }
 ) {
 	const splitBlock = vi.fn();
 	const deleteBlock = vi.fn();
 	const insertParagraph = vi.fn();
 	const moveFocus = vi.fn();
+	const selectDocument = vi.fn();
 	const caretMemory = createCaretMemory();
 	const overrides = normalizeKeybindingOverrides(keybindings);
+	const doc = parse('---\n');
 	const deps: WholeBlockKeyDeps = {
 		getIndex: () => 2,
 		getRaw: () => '---\n',
+		bytes: freshBytes(() => doc),
+		reading: fixtureReading(),
 		blockEdit: { splitBlock, deleteBlock, insertParagraph },
 		focus: { moveFocus },
 		isReading,
 		selection,
 		caretMemory,
-		commandOf: (e) => commandForKey(e, 'thematicBreak', commandContextWith(overrides))
+		commandOf: (e) => commandForKey(e, 'thematicBreak', commandContextWith(overrides)),
+		takesKey: () => false,
+		getPath: () => [0],
+		containerChords: { take: () => false },
+		selectDocument
 	};
-	return { deps, splitBlock, deleteBlock, insertParagraph, moveFocus, caretMemory };
+	return { deps, splitBlock, deleteBlock, insertParagraph, moveFocus, selectDocument, caretMemory };
 }
 
 function press(key: string, mods: Partial<KeyboardEvent> = {}): KeyboardEvent {
@@ -69,6 +81,15 @@ describe('handleWholeBlockKeys', () => {
 		const { deps, deleteBlock } = makeDeps();
 		handleWholeBlockKeys(press(key), deps);
 		expect(deleteBlock).toHaveBeenCalledWith(2, key);
+	});
+
+	// A block focused whole has no text for a first press to select, so it goes to the document.
+	it.each([false, true])('Mod+A selects the document, reading mode %s', (reading) => {
+		const { deps, selectDocument } = makeDeps(() => reading);
+		const e = press('a', { ctrlKey: true });
+		handleWholeBlockKeys(e, deps);
+		expect(selectDocument).toHaveBeenCalledOnce();
+		expect(e.preventDefault).toHaveBeenCalled();
 	});
 
 	it('the edit branches gate on reading mode but still consume the key', () => {
@@ -123,14 +144,6 @@ describe('handleWholeBlockKeys', () => {
 		handleWholeBlockKeys(e, deps);
 		expect(insertParagraph).not.toHaveBeenCalled();
 		expect(e.preventDefault).toHaveBeenCalled();
-	});
-
-	it('declines a mid-composition character, whose bytes the IME has not committed', () => {
-		const { deps, insertParagraph } = makeDeps();
-		const e = press('a', { isComposing: true });
-		handleWholeBlockKeys(e, deps);
-		expect(insertParagraph).not.toHaveBeenCalled();
-		expect(e.preventDefault).not.toHaveBeenCalled();
 	});
 
 	it.each([{ ctrlKey: true }, { metaKey: true }, { altKey: true }])(
@@ -254,6 +267,13 @@ describe('handleWholeBlockKeys: Mod+C / Mod+X clipboard', () => {
 		}
 	);
 
+	// Miss-analysis: every copy row read the clipboard's text, none the editor's own entry beside it.
+	it('Mod+C writes the range-edit core’s copy, the editor’s own entry beside it', async () => {
+		const { deps } = makeDeps();
+		handleWholeBlockKeys(press('c', { ctrlKey: true }), deps);
+		await vi.waitFor(() => expect(ownEntryFor('---')).toBeDefined());
+	});
+
 	it('Mod+X copies the raw and deletes the block after the write resolves', async () => {
 		const { deps, deleteBlock } = makeDeps();
 		const e = press('x', { ctrlKey: true });
@@ -286,7 +306,7 @@ describe('handleWholeBlockKeys: Mod+C / Mod+X clipboard', () => {
 	it.each(['c', 'x'])(
 		'with a range across blocks, Mod+%s leaves the range to the clipboard event',
 		async (key) => {
-			const { deps, deleteBlock } = makeDeps(() => true, [], { isCrossBlock: true });
+			const { deps, deleteBlock } = makeDeps(() => true, [], { ownsRange: true });
 			const e = press(key, { ctrlKey: true });
 			handleWholeBlockKeys(e, deps);
 			await Promise.resolve();

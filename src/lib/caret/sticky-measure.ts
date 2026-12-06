@@ -11,14 +11,16 @@ import {
 	toViewportX,
 	type DomTextOffset,
 	type EditorX
-} from './coordinate-spaces';
+} from '../core/coordinate-spaces';
 import {
 	containerDomTextLength,
 	domTextOffsetAtNode,
 	findDomTextLanding,
 	holdsTextPast,
+	rawOfWalkOffset,
+	walkOffsetOfRaw,
 	widgetSpanContainingOffset
-} from './widget-offset';
+} from '../browser/offsets';
 import {
 	caretRectAt,
 	focusCaretAtWrap,
@@ -27,15 +29,14 @@ import {
 	sameLineTolerance,
 	type CaretRect,
 	type LineRead
-} from './visual-lines';
+} from '../browser/visual-lines';
 
 export function getCurrentCursorEditorRelativeX(
 	el: HTMLElement,
 	lineRead: LineRead
 ): EditorX | null {
-	const sel = window.getSelection();
-	if (!sel || sel.rangeCount === 0) return null;
-	const range = movingEnd(sel);
+	const range = movingEnd();
+	if (!range) return null;
 
 	const rect =
 		focusCaretAtWrap(el, range, lineRead) ??
@@ -144,6 +145,19 @@ export function findOffsetNearestX(
 	}
 
 	return bestOffset;
+}
+
+/** Where a vertical move arriving at column `x` lands in `el`: on its first line coming from above,
+ *  its last from below, at a raw offset from `start` to `end`. */
+export function columnLanding(
+	el: HTMLElement,
+	x: EditorX,
+	from: StickyColumnDirection,
+	start: number,
+	end?: number
+): number {
+	const max = end === undefined ? undefined : walkOffsetOfRaw(el, end);
+	return rawOfWalkOffset(el, findOffsetNearestX(el, x, from, walkOffsetOfRaw(el, start), max));
 }
 
 // ── Internal ─────────────────────────────────────────────────────────────────

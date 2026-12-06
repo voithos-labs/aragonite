@@ -6,7 +6,7 @@ import { createMarkActivation, type MarkActivationDeps } from '#lib/decorations/
 import type { IndexedDecoration } from '#lib/decorations/buckets.js';
 import type { MarkDecoration } from '#lib/decorations/types.js';
 import { canRunCommandById, runCommandById } from '#lib/schema/block-commands.js';
-import { commandContext } from '../support/command-context';
+import { commandContext } from '../harness/command-context';
 
 type Call = { cls: string; anchor: DOMRect };
 
@@ -35,7 +35,6 @@ function activation(
 			new DOMRect(0, 26, dec.end * 8, 20)
 		],
 		caretRect: () => new DOMRect(16, 28, 1, 16),
-		runMarkHandler: (_dec, call) => call(),
 		...over
 	});
 }
@@ -75,33 +74,6 @@ describe('createMarkActivation', () => {
 			expect(run.activate()).toBe(false);
 		}
 		expect(calls).toHaveLength(0);
-	});
-
-	it('hands the handler to the guarded runner, so a throw is reported, not raised', () => {
-		const reported = vi.fn();
-		const boom: MarkDecoration = {
-			type: 'mark',
-			path: [0],
-			start: 0,
-			end: 3,
-			class: 'boom',
-			interactive: {
-				onActivate: () => {
-					throw new Error('plugin onActivate blew up');
-				}
-			}
-		};
-		const run = activation([{ dec: boom, index: 0 }], 1, {
-			runMarkHandler: (_dec, call) => {
-				try {
-					call();
-				} catch (error) {
-					reported(error);
-				}
-			}
-		});
-		expect(run.activate()).toBe(true);
-		expect(reported).toHaveBeenCalledOnce();
 	});
 });
 

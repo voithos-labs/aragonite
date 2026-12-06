@@ -3,20 +3,20 @@
 // Miss-analysis: the alert and footnote rebuild rows edited canonically spelled bodies, where a
 // whole-body respell writes the same bytes, so the respell of untouched lines never showed.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
 import { serialize } from '#lib/core/serializer.js';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
-import { footnotesPlugin } from '#lib/plugins/footnotes/index.js';
 import { makeNestedHarness } from '#lib/test/harness/editor-actions.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin(), footnotesPlugin()]);
+	useFixturePlugins([admonitions, footnotes]);
 });
 
 describe('a keystroke in a line-prefixed container keeps the lines it did not touch', () => {
 	it.each([
 		{ kind: 'blockquote', source: '>a\n>b\n', typed: '>ax\n>b\n' },
-		{ kind: 'githubAlert', source: '> [!NOTE]\n>a\n>b\n', typed: '> [!NOTE]\n>ax\n>b\n' },
+		{ kind: 'admonitions/alert', source: '> [!NOTE]\n>a\n>b\n', typed: '> [!NOTE]\n>ax\n>b\n' },
 		{
 			kind: 'githubAlert, its blank first line',
 			source: '> [!TIP]\n>  \n>a\n',

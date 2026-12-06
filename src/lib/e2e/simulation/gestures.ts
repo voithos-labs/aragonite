@@ -21,7 +21,7 @@ import {
 	outdent,
 	outdentEmptyItem,
 	reorder,
-	reorderInContainer,
+	moveContainerFromBody,
 	softEnter,
 	startQuote,
 	toggleTask,
@@ -59,12 +59,7 @@ import {
 	backspaceTwoStepDeleteUndoMermaid,
 	enterBelowUndoMermaid
 } from './gestures/mermaid';
-import {
-	pasteGithubAlert,
-	publishDocStats,
-	setCalloutKind,
-	toggleCollapse
-} from './gestures/plugin';
+import { pasteGithubAlert, countChord, setCalloutKind, toggleCollapse } from './gestures/plugin';
 import {
 	editContainerBody,
 	editLeafInfo,
@@ -90,6 +85,7 @@ import {
 	liveRichTextEdge,
 	liveExtendIntoTablePark,
 	liveLinkCardEdit,
+	liveLinkRetitle,
 	liveListHomeSeat,
 	liveMergeLanding,
 	liveSplitInsideConstruct,
@@ -127,6 +123,7 @@ import {
 } from './gestures/github-alert';
 import { composeAbort, composeCommit, type CompositionCase } from './gestures/ime';
 import { slashInsert } from './gestures/slash';
+import { pickSpelling } from './gestures/spelling';
 
 /**
  * The vocabulary of human gestures on top of EditorPage. Each gesture makes a real keyboard or
@@ -292,9 +289,9 @@ export class Gestures {
 		return reorder(this.ctx, blockIndex, dir);
 	}
 
-	/** The edge of an opaque container refuses the move, so a changed source throws. */
-	reorderInContainer(bodyPath: number[]): Promise<void> {
-		return reorderInContainer(this.ctx, bodyPath);
+	/** A key in an opaque container's body moves the container whole, up and back. */
+	moveContainerFromBody(bodyPath: number[]): Promise<void> {
+		return moveContainerFromBody(this.ctx, bodyPath);
 	}
 
 	/** Waits for the focused item's path to get shorter; the next `typeFreshItem` brings its
@@ -305,6 +302,11 @@ export class Gestures {
 
 	startQuote(text: string): Promise<void> {
 		return startQuote(this.ctx, text);
+	}
+
+	/** Needs the spellcheck plugin: `/test/editor?spell=on`. Returns the word the pick wrote. */
+	pickSpelling(word: string): Promise<string> {
+		return pickSpelling(this.ctx, word);
 	}
 
 	/** Needs the slash-commands plugin: `/test/editor?slash=on`. */
@@ -464,16 +466,16 @@ export class Gestures {
 		return setCalloutKind(this.ctx);
 	}
 
-	// A real paste (Mod+V) of a GitHub alert, which stays GitHub syntax and parses as a
-	// `githubAlert`; resyncs after the reparse.
+	// A real paste (Mod+V) of a GitHub alert, which stays GitHub syntax and parses as an
+	// `admonitions/alert`; resyncs after the reparse.
 	pasteGithubAlert(): Promise<void> {
 		return pasteGithubAlert(this.ctx);
 	}
 
-	// A global shortcut that only reads: it rewrites `window.__docStats` and commits nothing, so
-	// the bytes are unchanged. Needs the doc-stats plugin installed.
-	publishDocStats(): Promise<void> {
-		return publishDocStats(this.ctx);
+	// A plugin command's chord that writes nothing to the document, so the bytes are unchanged.
+	// Needs the chord-count plugin installed.
+	countChord(): Promise<void> {
+		return countChord(this.ctx);
 	}
 
 	// ── Directives (`:::name` primitive, plugins route) ──────────────────────────
@@ -644,6 +646,11 @@ export class Gestures {
 	/** Click a rendered link, rewrite its destination in the card, Enter to commit. */
 	liveLinkCardEdit(linkText: string, url: string): Promise<void> {
 		return liveLinkCardEdit(this.ctx, linkText, url);
+	}
+
+	/** Click a rendered link, give it a new text in the card's Text field, Enter to commit. */
+	liveLinkRetitle(linkText: string, text: string): Promise<void> {
+		return liveLinkRetitle(this.ctx, linkText, text);
 	}
 
 	/** Backspace to merge a block into the one above, then type one byte where the caret landed

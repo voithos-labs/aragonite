@@ -5,21 +5,22 @@ import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import { registerBuiltInBlocks } from '#lib/components/built-in-blocks.js';
 import { svelteBlockView } from '#lib/components/svelte-block-view.js';
-import { createRegistryView } from '#lib/schema/registry-view.js';
+import { listGrammar } from '#lib/schema/own-syntax.js';
+import type { PluginList } from '#lib/schema/plugin-unit.js';
+import { MEMO_KIND, memoPlugin } from '../../../routes/test/plugins/memo/memo-plugin';
 import RecordingBlock from './fixtures/RecordingBlock.svelte';
 import { mountBlockHost } from './mount-host';
 import type { MountedHost } from './mount-host';
-import { installEditorDomStubsForTests } from '#lib/testing.js';
+import { headless } from '#lib/testing.js';
 import { allowDevWarns } from '#lib/test/support/warn-gate.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
-import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 
 // The harness mounts BlockHost without the component layer, so unregistered kinds render raw.
 afterEach(() => allowDevWarns(['block-host']));
 
 beforeAll(() => {
-	installEditorDomStubsForTests();
+	headless();
 	registerBuiltInBlocks();
 });
 
@@ -90,39 +91,29 @@ describe('BlockHost dispatches each kind class to its registered component', () 
 });
 
 describe('BlockHost falls back to a raw-editable surface when no component resolves', () => {
-	it('renders a kind whose plugin threw during setup, with its view registered', () => {
-		let kind: PluginBlockKind | undefined;
-		const broken = definePlugin({
-			name: 'host-broken',
-			setup() {
-				kind = testLeaf('host-orphan', { view: svelteBlockView(RecordingBlock) });
-				throw new Error('setup fails after registering');
-			}
-		});
-		expect(() => installPlugins([broken])).toThrow(/setup fails/);
-		const doc = parse('orphan text\n');
-		doc.children[0].kind = kind!;
+	// An editor's plugin list reaches BlockHost through that editor's own grammar: a host reading
+	// the one another editor installed the plugin into would still draw it.
+	it.each([
+		['does not list', [], null],
+		['lists', [memoPlugin], '.memo-block']
+	] as [string, PluginList, string | null][])(
+		'renders a kind as its own drawing only where this instance %s its plugin',
+		(_, plugins, drawn) => {
+			const read = (list: PluginList) =>
+				listGrammar(list, ({ cause }) => {
+					throw cause;
+				}).grammar;
+			read([memoPlugin]);
+			const grammar = read(plugins);
+			const doc = parse('%%a memo\n');
+			doc.children[0].kind = MEMO_KIND as PluginBlockKind;
 
-		mounted = mountBlockHost(doc);
+			mounted = mountBlockHost(doc, {}, { services: { grammar } });
 
-		expect(mounted.el.querySelector('.recording-block')).toBeNull();
-		expect(mounted.el.querySelector('.raw-block')?.textContent).toBe('orphan text');
-	});
-
-	it('renders a kind whose component this instance’s registry view disables', () => {
-		// Turning a kind off reaches BlockHost through this editor's own registry
-		// view: a host reading the global registry instead would still render it.
-		const kind = testLeaf('host-disabled', { view: svelteBlockView(RecordingBlock) });
-		const doc = parse('disabled text\n');
-		doc.children[0].kind = kind;
-
-		mounted = mountBlockHost(
-			doc,
-			{},
-			{ services: { registryView: createRegistryView({ isEnabled: (k) => k !== kind }) } }
-		);
-
-		expect(mounted.el.querySelector('.recording-block')).toBeNull();
-		expect(mounted.el.querySelector('.raw-block')?.textContent).toBe('disabled text');
-	});
+			if (drawn) expect(mounted.el.querySelector(drawn)).not.toBeNull();
+			expect(mounted.el.querySelector('.raw-block')?.textContent ?? null).toBe(
+				drawn ? null : '%%a memo'
+			);
+		}
+	);
 });

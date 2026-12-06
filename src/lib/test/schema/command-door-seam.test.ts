@@ -5,16 +5,15 @@ import { describe, it, expect } from 'vitest';
 import {
 	runCommandById,
 	dispatchKeyCommand,
-	registerBlockCommand,
 	type CommandDispatchContext,
 	type KindCommandTarget
 } from '#lib/schema/block-commands.js';
-import { registerCommand, type CommandId } from '#lib/schema/commands.js';
+import type { CommandId } from '#lib/schema/commands.js';
 import { normalizeKeybindingOverrides } from '#lib/schema/keybinding-overrides.js';
 import type { AnyCommandId } from '#lib/schema/command-id.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { takeDevWarns } from '../support/warn-gate';
-import { commandContext, commandContextWith } from '../support/command-context';
+import { commandContext, commandContextWith } from '../harness/command-context';
 
 let undos = 0;
 const context = (over: Parameters<typeof commandContext>[0] = {}) =>
@@ -32,38 +31,6 @@ function target(ran: string[]): KindCommandTarget {
 const reading = (): PresentationMode => 'reading';
 
 describe('runCommandById level order', () => {
-	it('the global table wins over a block command registered under the same id', () => {
-		const ranBlock: string[] = [];
-		const id = registerBlockCommand('paragraph', 'demo.dual', () => {
-			ranBlock.push('block');
-			return true;
-		});
-		let globals = 0;
-		registerCommand(id, () => {
-			globals++;
-			return true;
-		});
-		const surface: KindCommandTarget = {
-			kind: 'paragraph',
-			runCommand: () => false,
-			getCommandContext: () => ({
-				node: { raw: '' } as never,
-				updateMetadata: () => {},
-				replaceRaw: () => {}
-			})
-		};
-
-		expect(runCommandById(id, undefined, surface, context())).toBe(true);
-		// The same answer by chord: a direct call enters the dispatch the chord path resolves into.
-		const overrides = normalizeKeybindingOverrides([
-			{ chord: 'Mod+Shift+K', command: id, kind: 'paragraph' }
-		]);
-		expect(dispatchKeyCommand('Mod+Shift+K', surface, commandContextWith(overrides))).toBe(true);
-
-		expect(globals).toBe(2);
-		expect(ranBlock).toEqual([]);
-	});
-
 	it('a global command runs with no focused surface; a block-local one declines', () => {
 		const before = undos;
 		expect(runCommandById('history.undo', undefined, null, context())).toBe(true);
@@ -97,7 +64,7 @@ describe('runCommandById gates', () => {
 	// Miss-analysis: the scan guarding the set matched only the `format.` prefix, missing other ids.
 	it('a painted cross-block range declines every single-block rewrite and nothing else', () => {
 		const ran: string[] = [];
-		const ctx = context({ isCrossBlockRange: () => true });
+		const ctx = context({ ownsRange: () => true });
 		const rewrites: CommandId[] = [
 			'format.toggleStrong',
 			'format.toggleEmphasis',
@@ -109,9 +76,11 @@ describe('runCommandById gates', () => {
 		for (const id of rewrites) expect(runCommandById(id, undefined, target(ran), ctx)).toBe(false);
 		expect(ran).toEqual([]);
 
-		expect(runCommandById('block.split', undefined, target(ran), ctx)).toBe(true);
+		// A line break runs after the range's removal, which only the range's handler makes.
+		expect(runCommandById('block.split', undefined, target(ran), ctx)).toBe(false);
+		expect(runCommandById('block.insertTab', undefined, target(ran), ctx)).toBe(true);
 		expect(runCommandById('history.undo', undefined, null, ctx)).toBe(true);
-		expect(ran).toEqual(['block.split']);
+		expect(ran).toEqual(['block.insertTab']);
 	});
 
 	// A JavaScript caller can omit the required range getter, so a missing one must throw rather
@@ -128,7 +97,7 @@ describe('runCommandById gates', () => {
 			{ chord: 'Mod+Alt+G', command: 'format.toggleStrong', kind: 'paragraph' },
 			{ chord: 'Mod+Alt+L', command: 'link.openCard', kind: 'paragraph' }
 		]);
-		const ctx = commandContextWith(overrides, { isCrossBlockRange: () => true });
+		const ctx = commandContextWith(overrides, { ownsRange: () => true });
 		expect(dispatchKeyCommand('Mod+Alt+G', target(ran), ctx)).toBe(false);
 		expect(dispatchKeyCommand('Mod+Alt+L', target(ran), ctx)).toBe(false);
 		expect(ran).toEqual([]);

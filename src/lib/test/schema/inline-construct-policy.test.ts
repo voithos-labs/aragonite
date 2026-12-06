@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { INLINE_KIND_TABLE, type AnyInlineKind } from '#lib/core/nodes.js';
-import { declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
 import {
+	holdInlineConstructPolicy,
 	registerInlineConstructPolicy,
 	getInlineConstructPolicy,
 	getInlineMarkPolicy,
@@ -16,9 +16,10 @@ import {
 	flushPendingRegistrationChecks,
 	checkInlineConstructPoliciesAtMount
 } from '#lib/schema/registration-checks.js';
-import { mintCommandId } from '#lib/schema/command-id.js';
+import type { PluginCommandId } from '#lib/schema/command-id.js';
 import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { collector } from '#lib/test/harness/violation-collector.js';
+import { inlineKindNamed } from '#lib/test/harness/test-kinds.js';
 
 const atomic: InlineConstructPolicy = {
 	edgeAffinity: 'never-extend',
@@ -75,8 +76,8 @@ describe('built-in rows', () => {
 		expect(getInlineMarkPolicy('link')).toBeUndefined();
 	});
 
-	// An image's destination has its own editor, and an autolink's is the text on screen.
-	it('a click follows a link, edited in its card, and an autolink, edited as its text', () => {
+	// An image's destination has its own editor; a link and an autolink share the card.
+	it('a click follows a link and an autolink, both edited in the link card', () => {
 		const kinds = Object.keys(INLINE_KIND_TABLE) as AnyInlineKind[];
 		const followed = kinds.flatMap((kind) => {
 			const edit = followEditOf(kind);
@@ -84,7 +85,7 @@ describe('built-in rows', () => {
 		});
 		expect(followed).toEqual([
 			['link', 'card'],
-			['autolink', 'text']
+			['autolink', 'card']
 		]);
 	});
 
@@ -144,21 +145,21 @@ describe('revealable membership', () => {
 
 describe('registration lifecycle', () => {
 	it('a registered kind reads back its row; an unregistered one reads undefined', () => {
-		const kind = declarePluginInlineKind('policy-roundtrip');
+		const kind = inlineKindNamed('policy-roundtrip');
 		registerInlineConstructPolicy(kind, atomic);
 		expect(getInlineConstructPolicy(kind)).toEqual(atomic);
-		expect(getInlineConstructPolicy(declarePluginInlineKind('policy-absent'))).toBeUndefined();
+		expect(getInlineConstructPolicy(inlineKindNamed('policy-absent'))).toBeUndefined();
 	});
 
 	it('throws on a duplicate registration under test', () => {
-		const kind = declarePluginInlineKind('policy-dup');
+		const kind = inlineKindNamed('policy-dup');
 		registerInlineConstructPolicy(kind, atomic);
 		expect(() => registerInlineConstructPolicy(kind, atomic)).toThrow(/already registered/i);
 	});
 
 	// Miss-analysis: the reset's own test lists only plugin-barrel registries, and this is off it.
 	it('drops its plugin rows through the schema registry reset', () => {
-		const kind = declarePluginInlineKind('policy-schema-reset');
+		const kind = inlineKindNamed('policy-schema-reset');
 		registerInlineConstructPolicy(kind, atomic);
 		__resetSchemaRegistriesForTests();
 		expect(getInlineConstructPolicy(kind)).toBeUndefined();
@@ -167,7 +168,7 @@ describe('registration lifecycle', () => {
 
 	// Registration refuses an invalid row rather than leaving it to the mount warning (G1.31).
 	const claimsCard = (name: string) => () =>
-		registerInlineConstructPolicy(declarePluginInlineKind(name), {
+		registerInlineConstructPolicy(inlineKindNamed(name), {
 			...atomic,
 			revealable: true,
 			mark: { nestingRank: 99, markerBytes: '++', command: 'link.openCard' }
@@ -180,12 +181,12 @@ describe('registration lifecycle', () => {
 
 describe('coherence check scope', () => {
 	const incoherent = (name: string) => {
-		const kind = declarePluginInlineKind(name);
+		const kind = inlineKindNamed(name);
 		registerInlineConstructPolicy(kind, { ...atomic, splitBehavior: 'close-and-reopen' });
 		return kind;
 	};
 
-	// The parser's getOrderedOpeners empties the same queue inside parse-only unit tests, where no
+	// The parser's opener read empties the same queue inside parse-only unit tests, where no
 	// editor mounts.
 	it('stays out of the registration flush the parser also drains', () => {
 		incoherent('scope-parser');
@@ -217,14 +218,14 @@ describe('coherence check scope', () => {
 		revealable: true,
 		mark
 	});
-	// Created properly rather than cast: a mark row's command is an `AnyCommandId`, and
-	// `mintCommandId` is the only way to get the plugin half of it.
-	const tiedCommand = mintCommandId('spec.toggleTied');
-	const sharedCommand = mintCommandId('spec.toggleShared');
+	// A mark row's command is an `AnyCommandId`; a plugin's is `plugin/id`.
+	const tiedCommand = 'spec/toggle-tied' as PluginCommandId;
+	const sharedCommand = 'spec/toggle-shared' as PluginCommandId;
 
+	// Held as an editor holds its own marks' rows, which makes the kind one the check knows.
 	it('fires when a plugin row ties a built-in mark on its nesting rank', () => {
-		registerInlineConstructPolicy(
-			declarePluginInlineKind('mark-tie-rank'),
+		holdInlineConstructPolicy(
+			inlineKindNamed('mark-tie-rank'),
 			markRow({ nestingRank: 0, markerBytes: '++', command: tiedCommand })
 		);
 		const { report, byTag } = collector();
@@ -240,8 +241,8 @@ describe('coherence check scope', () => {
 			['mark-tie-first', 98],
 			['mark-tie-second', 99]
 		] as const) {
-			registerInlineConstructPolicy(
-				declarePluginInlineKind(name),
+			holdInlineConstructPolicy(
+				inlineKindNamed(name),
 				markRow({ nestingRank, markerBytes: '++', command: sharedCommand })
 			);
 		}

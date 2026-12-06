@@ -12,7 +12,7 @@ import {
 	createConstructReveal,
 	type ConstructReveal
 } from '#lib/components/blocks/text/construct-reveal.js';
-import { CONSTRUCT_REVEAL_CLASS } from '#lib/caret/widget-offset.js';
+import { CONSTRUCT_REVEAL_CLASS } from '#lib/browser/painted.js';
 import {
 	enableInteractionTrace,
 	disableInteractionTrace,
@@ -21,6 +21,7 @@ import {
 } from '#lib/debug/interaction-trace.js';
 import { placeCaretAt } from './math-widget-fixture';
 import { makeRenderHarness, type RenderHarness } from '#lib/test/harness/text-render.js';
+import { rawSelectionFocus } from '#lib/browser/selection-read.js';
 
 // 'alpha **bold** tail': strong spans [6,14), and its two `**` spans carry the attribute.
 const RAW = 'alpha **bold** tail\n';
@@ -52,7 +53,8 @@ describe('createConstructReveal: trigger', () => {
 				return harness.deps.reading;
 			},
 			getEl: () => el,
-			isCrossBlock: () => crossBlock,
+			caretFocus: () => rawSelectionFocus(el),
+			ownsRange: () => crossBlock,
 			textMoves: { movedWithin: (block) => moved.push(block) },
 			caretWriter: { rewriteCaret: (block) => rewritten.push(block) > 0 }
 		});

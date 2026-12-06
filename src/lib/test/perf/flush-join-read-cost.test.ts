@@ -3,21 +3,21 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { CstNode } from '#lib/core/nodes.js';
 import { documentLineEnding } from '#lib/core/lines.js';
-import { docPathFrom } from '#lib/caret/coordinate-spaces.js';
+import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { legalizeWrite, type WriteTarget } from '#lib/tree-operations/content-write.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
-import { installPlugins } from '#lib';
-import { latexPlugin } from '#lib/plugins/latex/index.js';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
-import { detailsPlugin } from '#lib/plugins/details/index.js';
 import {
 	disablePerfInstruments,
 	enablePerfInstruments,
 	perfSnapshot,
 	resetPerfInstruments
 } from '#lib/perf/instruments.js';
+import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 
 const lines = (line: (i: number) => string): string =>
 	Array.from({ length: 5000 }, (_, i) => line(i)).join('');
@@ -40,7 +40,7 @@ function bytesPerKeystroke(source: string, leaf: number[], raws: string[]): numb
 		const target: WriteTarget = owner
 			? { children: owner.children!, owner, lineEnding: documentLineEnding(deps.doc) }
 			: deps.doc;
-		const write = legalizeWrite(target, leaf[leaf.length - 1], raw, 'authored');
+		const write = legalizeWrite(target, leaf[leaf.length - 1], raw, 'authored', fixtureGrammar);
 		resetPerfInstruments();
 		expect(typing.typeLeaf(docPathFrom(leaf), write, 0).wrote).toBe(true);
 		return perfSnapshot().parseBytes;
@@ -103,7 +103,7 @@ const BODY = lines((i) => `line ${i}\n`);
 // block's own bytes, never a parse of them.
 describe('a block above that only looks unfinished costs the same one line', () => {
 	beforeEach(() => {
-		installPlugins([latexPlugin(), admonitionsPlugin(), detailsPlugin()]);
+		useFixturePlugins([latex, admonitions, details]);
 	});
 
 	it.each([

@@ -1,7 +1,6 @@
 import { beforeEach, describe, it, expect } from 'vitest';
 import { bundledPluginDirs } from '../invariants/lint/scan-source';
 import { parse } from '#lib/core/parser.js';
-import { installPlugins } from '#lib';
 import { getAllRegisteredKinds } from '#lib/schema/block-kind-descriptor.js';
 import {
 	ALL_BLOCK_KINDS,
@@ -10,15 +9,13 @@ import {
 	type Document,
 	type InlineNode
 } from '#lib/core/nodes.js';
-import { computeInlineContent, isProseKind } from '#lib/plugin.js';
-import { ADMONITION, GITHUB_ALERT } from '#lib/plugins/admonitions/kinds.js';
-import { DETAILS } from '#lib/plugins/details/index.js';
-import { EMOJI_KIND } from '#lib/plugins/emoji/index.js';
-import { FOOTNOTE_DEF_KIND, FOOTNOTE_REF_KIND } from '#lib/plugins/footnotes/index.js';
-import { MATH_BLOCK, MATH_INLINE } from '#lib/plugins/latex/index.js';
-import { MERMAID } from '#lib/plugins/mermaid/index.js';
-import { PARROT } from '#lib/plugins/parrot/index.js';
-import { TOC_BLOCK } from '#lib/plugins/toc/index.js';
+import { grammar, type Piece } from '#lib/plugin.js';
+import { computeInlineContent, isProseKind } from '#lib/core/inline/index.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { ADMONITION, ALERT } from '#lib/test/support/admonitions-grammar.js';
+import { listGrammar } from '#lib/schema/own-syntax.js';
+import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
+import { DEFINITION, REFERENCE } from '#lib/test/support/footnotes-grammar.js';
 import { DEMO_PLUGINS } from '../../../routes/demo-plugins';
 import SHOWCASE_DOCUMENT from '../../../../examples/showcase/showcase-content.md?raw';
 
@@ -28,11 +25,13 @@ import SHOWCASE_DOCUMENT from '../../../../examples/showcase/showcase-content.md
  * pins its sentences reds on every rewrite while saying nothing about coverage.
  */
 
+const EMOJI = 'emoji/emoji';
+const MATH = 'latex/math';
+
 /** A kind the tour does not reach today. Both directions are asserted, so an entry
  *  whose kind is demonstrated, or names nothing expected, fails. */
 const NOT_YET_DEMONSTRATED: Record<string, string> = {
 	// Gaps the owner can close by editing the document.
-	mathFence: 'GAP: block math is written as `$$…$$` only; the ```math fence form is unshown',
 	setextHeading: 'GAP: every heading is ATX; the underlined form is unshown',
 	indentedCode: 'GAP: code is fenced throughout; the four-space form is unshown',
 	linkReferenceDefinition: 'GAP: every link is inline; the reference form is unshown',
@@ -48,24 +47,32 @@ const NOT_YET_DEMONSTRATED: Record<string, string> = {
 /** Bundled plugin directory → a kind whose presence proves its syntax is on the tour, checked
  *  against the directory listing so a plugin dropped from the demo set fails here. */
 const PLUGIN_DEMONSTRATED_BY: Record<string, string[]> = {
-	admonitions: [ADMONITION, GITHUB_ALERT],
-	details: [DETAILS],
-	emoji: [EMOJI_KIND],
-	footnotes: [FOOTNOTE_DEF_KIND, FOOTNOTE_REF_KIND],
-	latex: [MATH_BLOCK, MATH_INLINE],
-	mermaid: [MERMAID],
-	parrot: [PARROT],
-	toc: [TOC_BLOCK],
+	admonitions: [ADMONITION, ALERT],
+	details: ['details/details'],
+	emoji: [EMOJI],
+	footnotes: [DEFINITION, REFERENCE],
+	mermaid: ['mermaid/diagram'],
+	// Inline math reads through the demo's plugin values, as emoji does; its block is a block type.
+	latex: [MATH],
+	// Block types, read only by an editor running their plugin, so no page-wide parse holds them;
+	// `plugins/showcase-route.spec.ts` sees them on the page.
+	parrot: [],
+	toc: [],
 	// Declares no kind at all: its demonstration is a paragraph repeating a word, asserted
 	// on its own below and chosen the same way by `plugins/showcase-occurrences.spec.ts`.
 	'highlight-occurrences': [],
 	// Declares no kind either: typing `/` opens it, which a document's bytes cannot show.
-	'slash-commands': []
+	'slash-commands': [],
+	// Declares no kind: its marks paint over any prose, which a document's bytes cannot show.
+	spellcheck: [],
+	// Declares no kind: it paints the tour's code fences, which a document's bytes cannot show.
+	highlight: []
 };
 
-/** The inline kinds the bundled plugins add. No registry lists them, so the plugin
- *  packages' own exported constants stand in. */
-const PLUGIN_INLINE_KINDS = [EMOJI_KIND, FOOTNOTE_REF_KIND, MATH_INLINE];
+/** The inline kinds the bundled plugins add. No registry lists them, so their names stand in. */
+const PLUGIN_INLINE_KINDS = [EMOJI, REFERENCE, MATH];
+
+const PLUGIN_VALUES = DEMO_PLUGINS;
 
 function kindsIn(document: Document): Set<string> {
 	const found = new Set<string>();
@@ -78,7 +85,8 @@ function kindsIn(document: Document): Set<string> {
 	const walk = (nodes: readonly CstNode[]): void => {
 		for (const node of nodes) {
 			found.add(node.kind);
-			if (isProseKind(node.kind)) collectInline(computeInlineContent(node));
+			if (isProseKind(node.kind))
+				collectInline(computeInlineContent(node, undefined, defaultGrammarView));
 			if (node.children) walk(node.children);
 		}
 	};
@@ -86,12 +94,42 @@ function kindsIn(document: Document): Set<string> {
 	return found;
 }
 
+/** The kinds the demo's plugin values read in `source`, which no page-wide parse sees; each is
+ *  named after its plugin (`emoji/emoji`). */
+function valueKindsIn(source: string): Set<string> {
+	const found = new Set<string>();
+	const add = (kind: string) => kind.includes('/') && found.add(kind);
+	const collect = (pieces: readonly Piece[]): void => {
+		for (const piece of pieces) {
+			add(piece.kind);
+			collect(piece.children);
+		}
+	};
+	for (const top of grammar(PLUGIN_VALUES).parse(source).blocks) {
+		for (const block of top.walk()) {
+			add(block.type.name);
+			collect(block.pieces);
+		}
+	}
+	return found;
+}
+
 let demonstrated: Set<string>;
 let expected: Set<string>;
 
 beforeEach(() => {
-	installPlugins(DEMO_PLUGINS);
-	demonstrated = kindsIn(parse(SHOWCASE_DOCUMENT));
+	// The demo editor's reading: every page-wide kind beside its plugin values' block types.
+	const values = listGrammar(PLUGIN_VALUES, ({ cause }) => {
+		throw cause;
+	});
+	const grammar = createEditorGrammar({
+		blocks: () => values.blocks,
+		inlines: () => values.inlines
+	});
+	demonstrated = new Set([
+		...kindsIn(parse(SHOWCASE_DOCUMENT, { grammar })),
+		...valueKindsIn(SHOWCASE_DOCUMENT)
+	]);
 	expected = new Set([
 		...ALL_BLOCK_KINDS,
 		...getAllRegisteredKinds().filter((kind) => !isBuiltinBlockKind(kind)),

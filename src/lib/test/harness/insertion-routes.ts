@@ -1,10 +1,12 @@
 // Every way text reaches a prose block's caret, driven the way a browser delivers it: a hardware key
 // (keydown, then beforeinput, then the browser's own insert), a soft keyboard (beforeinput with no
 // keydown, or after one that names no key, as Android sends), an autocorrect replacement, an IME
-// commit, and a paste; plus any other hardware key, sent the same way. jsdom inserts nothing
-// itself, so the insert is done here at the DOM caret.
+// commit, a paste, and a paste the browser inserts itself with no paste event (a soft keyboard's
+// clipboard row); plus any other hardware key, sent the same way. jsdom inserts nothing itself, so
+// the insert is done here, replacing the DOM selection as a browser does.
 
 import { settleEditor } from './settle';
+import { microtaskCheckpoint } from './microtask-settle';
 import { surfaceAt, type MountedEditor } from './mount-editor.svelte';
 import { cellAt } from '../blocks/table/mount-table';
 
@@ -14,7 +16,8 @@ export type InsertionRoute =
 	| 'soft key after an unnamed keydown'
 	| 'replacement'
 	| 'composition'
-	| 'paste';
+	| 'paste'
+	| 'browser paste';
 
 export const INSERTION_ROUTES: readonly InsertionRoute[] = [
 	'hardware key',
@@ -22,7 +25,8 @@ export const INSERTION_ROUTES: readonly InsertionRoute[] = [
 	'soft key after an unnamed keydown',
 	'replacement',
 	'composition',
-	'paste'
+	'paste',
+	'browser paste'
 ];
 
 /** Insert `text` at `el`'s caret by `route`, one character at a time where the route types, and
@@ -34,6 +38,7 @@ export async function insertBy(
 ): Promise<void> {
 	if (route === 'composition') return compose(el, text);
 	if (route === 'paste') return paste(el, text);
+	if (route === 'browser paste') return void (await inputEvent(el, 'insertFromPaste', text));
 	for (const ch of text) {
 		if (route === 'hardware key') {
 			await pressHardwareKey(el, { key: ch });
@@ -67,6 +72,32 @@ export async function pressHardwareKey(
 	const before = dispatchBeforeInput(el, inputType);
 	await settleEditor();
 	return before.defaultPrevented ? 'beforeinput' : 'browser';
+}
+
+/** A Backspace or Delete the way a browser delivers it: where the editor takes neither the keydown
+ *  nor `beforeinput`, the browser's own removal and its `input`, which jsdom doesn't perform. */
+export async function deleteBy(el: HTMLElement, key: 'Backspace' | 'Delete'): Promise<void> {
+	if ((await pressHardwareKey(el, { key })) !== 'browser') return;
+	await browserDelete(el, key);
+}
+
+/** A soft keyboard's Backspace: `beforeinput` with no keydown, then the browser's own removal
+ *  where the editor leaves it. */
+export async function softBackspace(el: HTMLElement): Promise<void> {
+	const before = dispatchBeforeInput(el, 'deleteContentBackward');
+	await settleEditor();
+	if (!before.defaultPrevented) await browserDelete(el, 'Backspace');
+}
+
+async function browserDelete(el: HTMLElement, key: 'Backspace' | 'Delete'): Promise<void> {
+	const range = window.getSelection()!.getRangeAt(0);
+	if (range.collapsed && key === 'Backspace')
+		range.setStart(range.startContainer, range.startOffset - 1);
+	else if (range.collapsed) range.setEnd(range.endContainer, range.endOffset + 1);
+	range.deleteContents();
+	const inputType = key === 'Backspace' ? 'deleteContentBackward' : 'deleteContentForward';
+	el.dispatchEvent(new InputEvent('input', { inputType, bubbles: true }));
+	await settleEditor();
 }
 
 async function keydownTaken(el: HTMLElement, init: KeyboardEventInit): Promise<boolean> {
@@ -149,10 +180,22 @@ async function inputEvent(el: HTMLElement, inputType: string, data: string): Pro
 	return before.defaultPrevented;
 }
 
+/** An IME run: the person types after `compositionstart` has done its work, and the browser sends
+ *  the rest to whatever holds focus by then, which a range's removal may have moved. */
 async function compose(el: HTMLElement, text: string): Promise<void> {
 	el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+	await microtaskCheckpoint();
+	const at = document.activeElement instanceof HTMLElement ? document.activeElement : el;
 	insertAtCaret(text);
-	el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: text }));
+	at.dispatchEvent(
+		new InputEvent('input', {
+			inputType: 'insertCompositionText',
+			data: text,
+			isComposing: true,
+			bubbles: true
+		})
+	);
+	at.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: text }));
 	await settleEditor();
 }
 
@@ -161,11 +204,12 @@ async function paste(el: HTMLElement, text: string): Promise<void> {
 	await settleEditor();
 }
 
-/** The browser's insert: `text` at the collapsed DOM caret, the caret left after it. */
+/** The browser's insert: `text` in place of the DOM selection, the caret left after it. */
 function insertAtCaret(text: string): void {
 	const selection = window.getSelection();
 	if (!selection || selection.rangeCount === 0) throw new Error('no caret to insert at');
 	const range = selection.getRangeAt(0);
+	if (!range.collapsed) range.deleteContents();
 	const { startContainer, startOffset } = range;
 	const node =
 		startContainer instanceof Text ? startContainer : insertTextNode(startContainer, startOffset);

@@ -339,7 +339,7 @@ export async function liveExtendIntoTablePark(ctx: SimContext): Promise<void> {
 			await editor.waitForRenderFlush();
 			entered = (await editor.bridge.getSelectionPaths())?.focus.path[0] === tableIndex;
 		}
-		if (!entered || !(await editor.bridge.isCrossBlockActive())) {
+		if (!entered || !(await editor.bridge.ownsRange())) {
 			throw new Error(`[${ctx.label}] the extend never reached the table's cell endpoint`);
 		}
 
@@ -384,7 +384,7 @@ export async function liveLinkCardEdit(
 
 		await clickText(ctx, linkText);
 		await page.locator(CARD).waitFor({ state: 'visible', timeout: 5000 });
-		const field = page.locator(`${CARD} input`);
+		const field = page.locator(`${CARD} input[aria-label="Link URL"]`);
 		await field.click();
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.type(url);
@@ -392,6 +392,30 @@ export async function liveLinkCardEdit(
 		await editor.bridge.waitForSourceContains(url);
 
 		await undoOnceTo(ctx, before, 'live link-card commit');
+	});
+}
+
+/** A click on a rendered link opens its card, and Enter in the Text field gives the link a new
+ *  text, spaces and all, keeping its destination, as one undo entry. */
+export async function liveLinkRetitle(
+	ctx: SimContext,
+	linkText: string,
+	text: string
+): Promise<void> {
+	await inLiveMode(ctx, async () => {
+		const { page, editor } = ctx;
+		const before = await editor.bridge.getSource();
+
+		await clickText(ctx, linkText);
+		await page.locator(CARD).waitFor({ state: 'visible', timeout: 5000 });
+		const field = page.locator(`${CARD} input[aria-label="Link text"]`);
+		await field.click();
+		await page.keyboard.press('ControlOrMeta+a');
+		await page.keyboard.type(text);
+		await page.keyboard.press('Enter');
+		await editor.bridge.waitForSourceContains(`[${text}](`);
+
+		await undoOnceTo(ctx, before, 'live link retitle');
 	});
 }
 
@@ -409,6 +433,7 @@ async function typedOpener(
 	await inLiveMode(ctx, async () => {
 		const { page, editor, tracker } = ctx;
 		const depth = await ctx.editor.bridge.getUndoDepth();
+		const before = await editor.bridge.getSource();
 		await editor.clickBlock(blockIndex);
 		await page.keyboard.press(edgeKey('lineEnd'));
 		await editor.waitForRenderFlush();
@@ -419,7 +444,9 @@ async function typedOpener(
 
 		await run();
 
-		for (let spent = (await ctx.editor.bridge.getUndoDepth()) - depth; spent > 0; spent--) {
+		// An entry the typing left with no net change is no undo step, so the bytes can come back early.
+		let spent = (await ctx.editor.bridge.getUndoDepth()) - depth;
+		for (; spent > 0 && (await editor.bridge.getSource()) !== before; spent--) {
 			await editor.undo();
 			await editor.waitForRenderFlush();
 		}

@@ -3,12 +3,13 @@
 // Expected shapes follow the paragraph's reading of the same lines, which asks the whole grammar.
 // Miss-analysis: every table-boundary case used a one-line built-in opener and the default grammar.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
-import { createRegistryView } from '#lib/schema/registry-view.js';
-import { registerMathBlock } from '#lib/plugins/latex/latex-kind.js';
-import { testView } from '#lib/test/support/test-view.js';
+import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
+import { activationFor } from '#lib/schema/plugin-activation.js';
+import { parseFixture as parse, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 const TABLE = '| a | b |\n| --- | --- |\n| 1 | 2 |\n';
 
@@ -20,12 +21,12 @@ function kinds(source: string, grammar?: GrammarView): string[] {
 
 describe('a table under the editor’s grammar', () => {
 	beforeEach(() => {
-		registerMathBlock(testView());
+		useFixturePlugins([latex]);
 	});
 
 	it('ends at a `$$` block that closes below, as a paragraph does', () => {
-		expect(kinds('para\n$$\nx\n$$\n')).toEqual(['paragraph', 'mathBlock']);
-		expect(kinds(TABLE + '$$\nx\n$$\n')).toEqual(['table', 'mathBlock']);
+		expect(kinds('para\n$$\nx\n$$\n')).toEqual(['paragraph', MATH_BLOCK]);
+		expect(kinds(TABLE + '$$\nx\n$$\n')).toEqual(['table', MATH_BLOCK]);
 	});
 
 	it('takes an unclosed `$$` as a row, since it opens nothing', () => {
@@ -36,7 +37,7 @@ describe('a table under the editor’s grammar', () => {
 	});
 
 	it('takes an indented line as a row when indented code is switched off', () => {
-		const off = createRegistryView({ syntax: { indentedCode: false } }).grammar;
+		const off = createEditorGrammar({ syntax: { indentedCode: false } });
 		const doc = parse(TABLE + '    code\n', { grammar: off });
 
 		expect(doc.children.map((c) => c.kind)).toEqual(['table']);
@@ -45,7 +46,7 @@ describe('a table under the editor’s grammar', () => {
 	});
 
 	it('keeps a plugin kind the editor did not list out of the check', () => {
-		const withoutMath = createRegistryView({ isEnabled: (kind) => kind !== 'mathBlock' }).grammar;
+		const withoutMath = createEditorGrammar({ plugins: activationFor([]) });
 
 		expect(kinds(TABLE + '$$\nx\n$$\n', withoutMath)).toEqual(['table']);
 	});

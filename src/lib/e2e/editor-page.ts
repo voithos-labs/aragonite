@@ -93,6 +93,9 @@ export class EditorPage {
 	/** The editor scrolls inside its own box, not the page, so `page.mouse.wheel` would miss it;
 	 *  writing scrollTop fires the passive listener windowing subscribes with. */
 	async scrollEditorTo(scrollTop: number): Promise<void> {
+		// The browser reveals a keystroke's caret at its next frame, which would undo a write made
+		// before it; no user's scroll lands that early.
+		await this.waitForRenderFlush();
 		await this.page.evaluate((top) => {
 			const el = document.querySelector('.editor') as HTMLElement | null;
 			if (el) el.scrollTop = top;
@@ -133,9 +136,9 @@ export class EditorPage {
 	// Every harness wait defaults to 5s, like expect(): a wait is a ceiling, not a measurement.
 	async waitForCrossBlock(active: boolean): Promise<void> {
 		if (active) {
-			await this.page.waitForSelector('[data-cross-block]', { state: 'attached', timeout: 5000 });
+			await this.page.waitForSelector('[data-painted-range]', { state: 'attached', timeout: 5000 });
 		} else {
-			await this.page.waitForSelector('[data-cross-block]', { state: 'detached', timeout: 5000 });
+			await this.page.waitForSelector('[data-painted-range]', { state: 'detached', timeout: 5000 });
 		}
 	}
 
@@ -269,6 +272,19 @@ export class EditorPage {
 			const t = i / steps;
 			await this.page.mouse.move(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
 		}
+	}
+
+	/** A held drag across the middle of a block with no caret position (a divider, an equation)
+	 *  holds it whole as a range. */
+	async holdBlockWhole(selector: string): Promise<void> {
+		const box = await this.page.locator(selector).boundingBox();
+		if (!box) throw new Error(`no box for ${selector}`);
+		const y = box.y + box.height / 2;
+		await this.page.mouse.move(box.x + 8, y);
+		await this.page.mouse.down();
+		await this.page.mouse.move(box.x + box.width - 8, y, { steps: 8 });
+		await this.page.mouse.up();
+		await this.waitForCrossBlock(true);
 	}
 
 	async shiftClickBlock(path: number[], offset: number): Promise<void> {

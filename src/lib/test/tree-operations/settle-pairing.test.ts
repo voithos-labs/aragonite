@@ -4,9 +4,8 @@
 // re-pairing ever reached a second fence further down.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
-import { registerMathBlock } from '#lib/plugins/latex/latex-kind.js';
-import { registerMermaidKind } from '#lib/plugins/mermaid/mermaid-kind.js';
-import { testView } from '#lib/test/support/test-view.js';
+import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
+import { testView } from '#lib/test/harness/test-view.js';
 import { typingOver } from '#lib/test/harness/typing.js';
 import { makeReorderHarness } from '#lib/test/editor-actions/reorder-harness.js';
 import { expectParseConverged } from '#lib/test/harness/parse-converged.js';
@@ -16,9 +15,11 @@ import {
 	perfSnapshot,
 	resetPerfInstruments
 } from '#lib/perf/instruments.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 beforeEach(() => {
-	registerMathBlock(testView());
+	useFixturePlugins([latex]);
 	registerMermaidKind(testView());
 });
 afterEach(() => disablePerfInstruments());
@@ -38,9 +39,14 @@ const KINDS: Array<{ kind: string; raw: string; later: string; bare: string }> =
 		later: '~~~py\nx\n~~~\n',
 		bare: '~~~\nx\n~~~\n'
 	},
-	{ kind: 'mathFence', raw: '```math\nx\n```\n', later: '```py\nx\n```\n', bare: '```\nx\n```\n' },
+	{
+		kind: 'latex/block',
+		raw: '```math\nx\n```\n',
+		later: '```py\nx\n```\n',
+		bare: '```\nx\n```\n'
+	},
 	{ kind: 'mermaid', raw: '```mermaid\nA\n```\n', later: '```py\nx\n```\n', bare: '```\nx\n```\n' },
-	{ kind: 'mathBlock', raw: '$$\nx\n$$\n', later: '$$\ny\n$$\n', bare: '$$\ny\n$$\n' },
+	{ kind: 'latex/block', raw: '$$\nx\n$$\n', later: '$$\ny\n$$\n', bare: '$$\ny\n$$\n' },
 	{ kind: 'htmlBlock', raw: '<!--\nx\n-->\n', later: '<!--\ny\n-->\n', bare: '<!--\ny\n-->\n' }
 ];
 

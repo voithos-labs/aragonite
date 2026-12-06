@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
-import { asDocPath } from '#lib/selection/path-math.js';
+import { asDocPath } from '#lib/core/coordinate-spaces.js';
 import { selectWidgetWhole } from '#lib/selection/place-caret.js';
 import { makeEditorActionsDeps, stubBlockComponent } from '#lib/test/harness/editor-actions.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
@@ -22,11 +22,16 @@ const BESIDE_IMAGE: EditorSelection = {
 function harness(imageSelected: boolean) {
 	const h = makeEditorActionsDeps(parse(PARAGRAPHS));
 	if (imageSelected) {
-		selectWidgetWhole(h.deps.selectionState, testCaretWriter, {
-			paragraphPath: [0],
-			sourceStart: 4,
-			preSelectOffset: BESIDE_IMAGE.focus.offset
-		});
+		selectWidgetWhole(
+			h.deps.selectionState,
+			testCaretWriter,
+			{
+				paragraphPath: [0],
+				sourceStart: 4,
+				preSelectOffset: BESIDE_IMAGE.focus.offset
+			},
+			() => null
+		);
 	}
 	return { ...h, controller: createUndoController(h.deps) };
 }

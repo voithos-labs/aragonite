@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Miss-analysis: no test edited under a selected image, so an undo that moved it went unchecked.
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { describe, it, expect } from 'vitest';
 import { tick } from 'svelte';
 import { createImageEditCommitter } from '../../components/image/image-edit-commit';
@@ -29,11 +29,16 @@ function selectedAt(raw: string, sourceStart: number) {
 		events: createEditorEvents(),
 		reading: fixtureReading()
 	});
-	selectWidgetWhole(selection, testCaretWriter, {
-		paragraphPath: [0],
-		sourceStart,
-		preSelectOffset: 0
-	});
+	selectWidgetWhole(
+		selection,
+		testCaretWriter,
+		{
+			paragraphPath: [0],
+			sourceStart,
+			preSelectOffset: 0
+		},
+		() => null
+	);
 	const editTo = (next: string) => {
 		doc = parse(next);
 		committer.clearStaleSelection();

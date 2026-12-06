@@ -1,20 +1,15 @@
 <script module lang="ts">
-	import { parrotPlugin } from '#lib/plugins/parrot/index.js';
-	import { emojiPlugin } from '#lib/plugins/emoji/index.js';
-	import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
+	import { parrot } from '@voithos-labs/aragonite-parrot';
+	import { emoji } from '@voithos-labs/aragonite-emoji';
+	import { admonitions } from '@voithos-labs/aragonite-admonitions';
 	import { DEMO_FOOTNOTES, DEMO_LATEX, DEMO_TOC } from '../../../demo-plugins';
 	import { blockBadgePlugin } from '../block-badge/block-badge-plugin';
 	import { docStatsPlugin } from '../doc-stats/doc-stats-plugin';
+	import { chordCountPlugin } from '../chord-count/chord-count-plugin';
 
 	// Module scope so the entry arrays stay identity-stable across (SSR) renders.
-	const listedPlugins = [
-		parrotPlugin(),
-		blockBadgePlugin,
-		emojiPlugin(),
-		admonitionsPlugin(),
-		DEMO_LATEX
-	];
-	const unlistedPlugins = [docStatsPlugin];
+	const listedPlugins = [parrot, blockBadgePlugin, emoji, admonitions, DEMO_LATEX];
+	const unlistedPlugins = [docStatsPlugin, chordCountPlugin];
 
 	// The `?reads` variant: live mode, so the link card and pending marks run, and the toc and
 	// footnotes in both editors, so their labels and numbers show which inline syntax each reads.
@@ -54,8 +49,8 @@
 	$effect(() => {
 		const record = (event: KeyboardEvent) => {
 			claims.push({
-				listing: listing?.claimsChord(event) ?? false,
-				notListing: notListing?.claimsChord(event) ?? false
+				listing: listing?.claims(event) ?? false,
+				notListing: notListing?.claims(event) ?? false
 			});
 		};
 		document.addEventListener('keydown', record, true);

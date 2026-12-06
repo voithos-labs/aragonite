@@ -10,7 +10,7 @@ import {
 	type InlineMarkKind
 } from '#lib/schema/inline-construct-policy.js';
 import { configureEditorEnv } from '@voithos-labs/aragonite/dev-checks';
-import { registerAsCore } from '#lib/schema/plugin-install.js';
+import { registerAsCore } from '#lib/schema/plugin-registry.js';
 import { takeDevWarns } from '../../support/warn-gate';
 import type { InlineNode } from '#lib/core/nodes.js';
 import { renderOptions } from '../../harness/fixture-grammar';

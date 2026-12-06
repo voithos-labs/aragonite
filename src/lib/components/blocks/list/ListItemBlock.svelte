@@ -14,7 +14,7 @@
 	} from '../../../editor-keys';
 	import { headingLevel, metadataOf } from '../../../core/nodes';
 	import { shownKind } from '../../../core/parsers/heading';
-	import { buildAmbientSpan } from '../../../ambient/ambient-dom';
+	import { buildAmbientSpan } from '../marker-prefix';
 	import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 	import { checkItemMarkerBytes } from '../../../invariants/item-marker-bytes';
 	import { hidesMarkers } from '../../../presentation-mode';
@@ -23,10 +23,9 @@
 	import { useMountGauge } from '../../../perf/use-mount-gauge.svelte';
 	import { createContainerActions } from '../../../editor-actions/nested/container-actions';
 	import { createListItemOverrides } from '../../../editor-actions/list-overrides';
-	import {
-		createContainerBlockComponent,
-		dispatchContainerChord
-	} from '../../../editor-actions/container-block-component';
+	import { createContainerBlockComponent } from '../../../editor-actions/container-block-component';
+	import type { KindCommandTarget } from '../../../schema/block-commands';
+	import { blockNodeAt } from '../../../tree-operations/node-primitives';
 	import { buildTaskItemAmbient } from './task-checkbox';
 	import BlockList from '../../BlockList.svelte';
 	import { publishRefSlot, type RefSlots } from '../../../block-lists/child-refs';
@@ -54,7 +53,7 @@
 		slots?: RefSlots<BlockComponent>;
 	} = $props();
 
-	const { selection, caretWriter, decorations, events, commands } =
+	const { selection, caretWriter, decorations, events } =
 		getContext<EditorServices>(EDITOR_SERVICES_KEY);
 	const { blockDragHandles: getDragHandles } = getContext<EditorPolicies>(EDITOR_POLICIES_KEY);
 	const { doc: getDoc } = getContext<EditorDoc>(EDITOR_DOC_KEY);
@@ -106,6 +105,7 @@
 
 	// The item renders no block host, so its own box carries the decorations addressed to it.
 	const blockDecorations = useBlockDecorations({
+		getNode: () => node,
 		getPath: () => myPath,
 		getEl: () => boxEl ?? null,
 		engine: decorations,
@@ -120,7 +120,7 @@
 		const meta = metadataOf(node, 'listItem');
 		if (!meta?.taskItem) return false;
 
-		if (selection?.isCrossBlock) {
+		if (selection?.ownsRange) {
 			selection.clear();
 		}
 
@@ -192,6 +192,7 @@
 	// ── BlockComponent interface ────────────────────────────────────────
 
 	export const containerApi = createContainerBlockComponent({
+		containerChordTarget: (from) => chordTargetFor(from),
 		selection,
 		caretWriter,
 		reading,
@@ -228,13 +229,13 @@
 		}
 	}
 
-	// Tab, Shift+Tab and Mod+Enter bubble up from the inner paragraph. Only kind commands run here:
-	// the paragraph has already dispatched the global ones, so undo would otherwise fire twice.
-	function handleKeydown(e: KeyboardEvent): void {
-		// A key a nested item declined is still that item's: the task toggle must not reach the
-		// task it sits in.
-		if (!(e.target instanceof Element) || e.target.closest('.list-item-block') !== boxEl) return;
-		dispatchContainerChord(e, { kind: node.kind, runCommand }, commands, { selection, getDoc });
+	// Tab, Shift+Tab and Mod+Enter from the inner paragraph. A key a nested item declined is still
+	// that item's: the task toggle must not reach the task it sits in.
+	function chordTargetFor(from: readonly number[]): KindCommandTarget | null {
+		for (let depth = myPath.length + 1; depth < from.length; depth++) {
+			if (blockNodeAt(getDoc(), from.slice(0, depth))?.kind === 'listItem') return null;
+		}
+		return { kind: node.kind, runCommand };
 	}
 </script>
 
@@ -251,8 +252,7 @@
 	bind:this={boxEl}
 >
 	<span class="list-item-marker" data-heading={firstHeadingLevel} {@attach drawMarker}></span>
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="list-item-content" onkeydown={handleKeydown} bind:this={contentEl}>
+	<div class="list-item-content" bind:this={contentEl}>
 		<BlockList
 			children={node.children ?? []}
 			blockIds={listState.innerBlockIds}

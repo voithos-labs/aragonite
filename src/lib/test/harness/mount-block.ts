@@ -3,10 +3,10 @@
 // node it was handed: a commit replaces it and nothing above re-renders, so ask read-only
 // questions or single gestures, and mount the Editor (`mount-editor.svelte.ts`) for more.
 
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { mount, unmount, flushSync, type Component } from 'svelte';
 import type { BlockEditActions } from '#lib/action-contracts.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { nodeAt } from '#lib/tree-operations/node-primitives.js';
 import { makeStubBlockEdit } from './editor-actions';
 import { editorMountContext, type MountContextOverrides } from './mount-context';

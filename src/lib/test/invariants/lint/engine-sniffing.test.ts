@@ -32,11 +32,12 @@ const inLibrary = (code: string): Probe => ({ relPath: `${SOURCE_DIR.library}pro
 
 const ENGINE_SNIFFING: FileRule = {
 	id: 'G4.223 the library names no browser engine in code',
-	population: (file) => under(SOURCE_DIR.library)(file) && notUnder(SOURCE_DIR.debug)(file),
+	population: (file) =>
+		under(SOURCE_DIR.library, SOURCE_DIR.plugins)(file) && notUnder(SOURCE_DIR.debug)(file),
 	matches: namesAnEngine,
 	allowed: {},
 	reason:
-		'a branch for one engine fixes that engine and hides the rule the others break later: canonicalize at the home that reads or decides (selection/native-bridge.ts, caret/widget-offset.ts, the keydown), the same way on every engine, and pin it with a row that runs on all three (`docs/design/editor.md` § Browser engines)',
+		'a branch for one engine fixes that engine and hides the rule the others break later: canonicalize at the home that reads or decides (browser/, the keydown), the same way on every engine, and pin it with a row that runs on all three (`docs/design/editor.md` § Browser engines)',
 	hits: [
 		...[
 			'const isFirefox = /firefox/i.test(ua);',

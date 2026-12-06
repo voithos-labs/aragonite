@@ -13,16 +13,16 @@ test.describe('cross-block destructive-key dispatch (A1)', () => {
 		await editor.goto();
 	});
 
-	// A selection starting in a table must reach the cell's `runCommand`, not the `TableBlock`
-	// wrapper: the target is resolved from the caret the delete leaves, a deep cell path.
-	test('Enter with a table-start cross-block selection reaches the cell, not the wrapper', async ({
+	// A line break over a selection starting in a table goes where text over it would, as one
+	// answer of the range-edit core: no row of the table takes it, and the wrapper drops nothing.
+	test('Enter with a table-start cross-block selection lands where text would', async ({
 		page
 	}) => {
 		await editor.loadContent(
-			'| h1 | h2 | h3 |\n| --- | --- | --- |\n| aaa | bbb | ccc |\n| ddd | eee | fff |\n\nAfter.\n'
+			'| h1 | h2 | h3 |\n| --- | --- | --- |\n| aaa | bbb | ccc |\n| ddd | eee | fff |\n\n# After.\n'
 		);
-		// Drag from body cell "bbb" (mid-row, mid-col) out to the paragraph below so
-		// the table is the start endpoint of the cross-block range.
+		// Drag from body cell "bbb" (mid-row, mid-col) out to the heading below so the table is
+		// the start endpoint; a paragraph there would keep its emptied line, which takes the key.
 		const from = page.locator('.table-cell').nth(4);
 		const to = page.getByText('After.');
 		const fromBox = await from.boundingBox();
@@ -43,16 +43,10 @@ test.describe('cross-block destructive-key dispatch (A1)', () => {
 
 		await page.keyboard.press('Enter');
 		await editor.waitForCrossBlock(false);
-		// The inserted empty body row is the observable proof the command reached the cell: a
-		// command dropped at the table wrapper leaves only the header row.
-		await editor.bridge.waitForSourceContains('| --- | --- | --- |\n|  |  |  |');
-
-		// The caret lands in the new cell: the next keystroke writes into the grid,
-		// and the table stays well-formed.
 		await editor.typeText('Z');
-		await editor.bridge.waitForSourceContains('| Z |');
-		const source = await editor.bridge.getSource();
-		expect(source).toContain('| h1 | h2 | h3 |');
+		// The letter stands in the empty paragraph under the header row the removal kept.
+		await editor.bridge.waitForSourceContains('| h1 | h2 | h3 |\n| --- | --- | --- |\n\nZ');
+		expect(await editor.parseConverged()).toBe(true);
 	});
 });
 
@@ -85,12 +79,8 @@ test.describe('a command key over a whole table, row or column', () => {
 		return editor.bridge.getSource();
 	}
 
-	// The caret a row or column removal leaves is a cell, which binds no Mod+2, so that key is no
-	// command key there; Enter is the cell's own, and past a whole table the caret is in prose.
-	const COMMAND_KEYS: [string, (typeof COVERAGES)[number][]][] = [
-		['Enter', COVERAGES],
-		['ControlOrMeta+2', COVERAGES.slice(2)]
-	];
+	// Enter is the cell's own, and past a whole table the caret is in prose.
+	const COMMAND_KEYS: [string, (typeof COVERAGES)[number][]][] = [['Enter', COVERAGES]];
 
 	for (const [key, coverages] of COMMAND_KEYS) {
 		for (const [coverage, select] of coverages) {
@@ -106,11 +96,11 @@ test.describe('a command key over a whole table, row or column', () => {
 		}
 	}
 
-	// A key that is no command key there, or a table with nothing to indent, deletes nothing and
-	// keeps the range. One step per key and coverage, each on a freshly loaded document.
+	// A heading key over cells, which take no heading, or a table with nothing to indent, deletes
+	// nothing and keeps the range. One step per key and coverage, each on a freshly loaded document.
 	test('a key that is no command key over a grid changes nothing', async () => {
 		const CASES: [key: string, coverages: typeof COVERAGES][] = [
-			['ControlOrMeta+2', COVERAGES.slice(0, 2)],
+			['ControlOrMeta+2', COVERAGES],
 			['Tab', COVERAGES]
 		];
 		for (const [key, coverages] of CASES) {
@@ -123,7 +113,7 @@ test.describe('a command key over a whole table, row or column', () => {
 					await editor.pressDeclined(key);
 
 					expect(await editor.bridge.getSource()).toBe(SOURCE);
-					expect(await editor.bridge.isCrossBlockActive()).toBe(true);
+					expect(await editor.bridge.ownsRange()).toBe(true);
 				});
 			}
 		}

@@ -8,8 +8,8 @@ vi.mock('../../selection/native-bridge', async (importOriginal) => ({
 	readNativeCaretInBlock: vi.fn(),
 	applySingleBlockRange: vi.fn()
 }));
-vi.mock('../../caret/point-offset', async (importOriginal) => ({
-	...(await importOriginal<typeof import('../../caret/point-offset')>()),
+vi.mock('../../browser/point', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../browser/point')>()),
 	offsetFromViewportPoint: vi.fn()
 }));
 
@@ -17,7 +17,7 @@ import { createSelectionState } from '../../selection/selection-state.svelte';
 import { handleShiftClick } from '../../selection/keyboard-extend';
 import { applySingleBlockRange, readNativeCaretInBlock } from '../../selection/native-bridge';
 import { selectWidgetWhole } from '../../selection/place-caret';
-import { offsetFromViewportPoint } from '../../caret/point-offset';
+import { offsetFromViewportPoint } from '../../browser/point';
 import { parse } from '../../core/parser';
 import type { Document } from '../../core/nodes';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
@@ -53,7 +53,7 @@ describe('handleShiftClick', () => {
 		clickOffset.mockReturnValue(3);
 
 		expect(handleShiftClick(s, testCaretWriter, el(), [0], 0, 0, el(), [2], null)).toBe(true);
-		expect(s.isCrossBlock).toBe(false);
+		expect(s.ownsRange).toBe(false);
 		expect(s.focus).toBeNull();
 	});
 
@@ -63,7 +63,7 @@ describe('handleShiftClick', () => {
 		anchorCaret.mockReturnValue({ path: [1], offset: 0 });
 
 		expect(handleShiftClick(s, testCaretWriter, el(), [1], 0, 0, el(), [1], null)).toBe(false);
-		expect(s.isCrossBlock).toBe(false);
+		expect(s.ownsRange).toBe(false);
 	});
 
 	it('enters cross-block from the previous caret when the click crosses blocks', () => {
@@ -72,7 +72,7 @@ describe('handleShiftClick', () => {
 		anchorCaret.mockReturnValue({ path: [0], offset: 2 });
 
 		expect(handleShiftClick(s, testCaretWriter, el(), [2], 0, 0, el(), [0], null)).toBe(true);
-		expect(s.isCrossBlock).toBe(true);
+		expect(s.ownsRange).toBe(true);
 		expect(s.anchor).toEqual({ path: [0], offset: 2 });
 		expect(s.focus).toEqual({ path: [2], offset: 1 });
 	});
@@ -87,11 +87,16 @@ describe('handleShiftClick with an image selected whole', () => {
 			getDoc: () => doc,
 			widgetSpan: () => ({ start: 7, end: 18 })
 		});
-		selectWidgetWhole(s, testCaretWriter, {
-			paragraphPath: [0],
-			sourceStart: 7,
-			preSelectOffset: 7
-		});
+		selectWidgetWhole(
+			s,
+			testCaretWriter,
+			{
+				paragraphPath: [0],
+				sourceStart: 7,
+				preSelectOffset: 7
+			},
+			() => null
+		);
 		return s;
 	}
 
@@ -106,7 +111,7 @@ describe('handleShiftClick with an image selected whole', () => {
 		expect(handleShiftClick(s, testCaretWriter, block, [0], 0, 0, null, null, null)).toBe(true);
 		expect(sameBlockRange).toHaveBeenCalledWith(testCaretWriter, block, anchorAt, pressAt);
 		expect(s.widget).toBeNull();
-		expect(s.isCrossBlock).toBe(false);
+		expect(s.ownsRange).toBe(false);
 	});
 
 	it('a press in a later block enters a cross-block range from the image start', () => {

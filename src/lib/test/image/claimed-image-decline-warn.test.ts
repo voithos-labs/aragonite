@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { committerFor } from './committer-harness';
-import { registerWikiRung, rewriteWikiImage } from './wiki-image-rung';
+import { useWikiRung, rewriteWikiImage } from './wiki-image-rung';
 import { takeDevWarns } from '../support/warn-gate';
 
 const SOURCE = '![[cat.png|300]]\n';
@@ -15,7 +15,7 @@ const warnings = (): string[] => takeDevWarns().map((w) => `[${w.tag}] ${w.messa
 
 describe('a declined image edit says which inline syntax handler declined and why', () => {
 	it('names the inline syntax handler and the missing hook when none was registered', () => {
-		registerWikiRung();
+		useWikiRung();
 		const { committer, controller, target, seen } = committerFor(SOURCE);
 		committer.commitImageEdit(target, seen, RESIZED);
 		expect(controller.commitStructural).not.toHaveBeenCalled();
@@ -29,7 +29,7 @@ describe('a declined image edit says which inline syntax handler declined and wh
 	// Telling them apart matters: "you forgot a hook" and "your hook has no way to write
 	// this edit" send a plugin author to different places.
 	it('distinguishes a hook that declined this particular edit', () => {
-		registerWikiRung(rewriteWikiImage);
+		useWikiRung(rewriteWikiImage);
 		const { committer, controller, target, seen } = committerFor(SOURCE);
 		committer.commitImageEdit(target, seen, { ...RESIZED, title: 'Cat' });
 		expect(controller.commitStructural).not.toHaveBeenCalled();
@@ -41,7 +41,7 @@ describe('a declined image edit says which inline syntax handler declined and wh
 	// The quiet failure a consumer hits first: a hook that ignores the edited field returns the
 	// source unchanged, so nothing refuses and the equality check drops it in silence.
 	it('says nothing when a hook returns the bytes it was given', () => {
-		registerWikiRung(() => '![[cat.png|300]]');
+		useWikiRung(() => '![[cat.png|300]]');
 		const { committer, controller, target, seen } = committerFor(SOURCE);
 		committer.commitImageEdit(target, seen, RESIZED);
 		expect(controller.commitStructural).not.toHaveBeenCalled();

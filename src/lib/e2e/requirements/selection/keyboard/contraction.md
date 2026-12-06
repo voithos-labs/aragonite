@@ -9,5 +9,5 @@ Shift+ArrowLeft/Right on a non-collapsed single-block selection contracts the se
 
 ## Post-entry contraction (E-F1)
 
-- Enter cross-block (Shift+ArrowDown from a block end), then Shift+ArrowUp back into the anchor block: cross-block goes inactive and the native single-block range is restored (visible, non-collapsed)
+- Enter cross-block (Shift+ArrowDown twice from `Hello |world`: the line's end, then the next block), then Shift+ArrowLeft back past the second block's start into the anchor block: cross-block goes inactive and the native single-block range `world` is restored (visible, non-collapsed). A Shift+ArrowUp back would keep the column and land where the range started.
 - Copy after such a contraction reproduces the restored single-block range, not an empty/garbage payload

@@ -9,7 +9,7 @@ import {
 	balancedBlock,
 	callsTo,
 	collectEditorSources,
-	EDITOR_SRC,
+	LIBRARY_ROOTS,
 	handRolledLexing,
 	balancedRegion,
 	literalSpans,
@@ -36,15 +36,19 @@ const mockCall = (spec: string) => `vi.${'mock'}(${quoted("'", spec)}, () => ({}
 const spyCall = (mark: string, channel: string) =>
 	`vi.spyOn(console, ${quoted(mark, channel)}).mockImplementation(() => {});`;
 const clockRead = (host: string) => `const t = ${host}.now();`;
+const narrowedTake = (chain: string) =>
+	`const mine = ${'take'}DevWarns()${chain}((w) => w.tag === TAG);`;
 const depsField = (name: string) => `const deps = { ${name}: refSlotsOver(refs) };`;
 const timerWait = (timer: string) => `await new Promise((r) => ${timer}(r));`;
+const rune = (name: string, arg: string) => `const x = ${'$'}${name}(${arg});`;
+const environment = (name: string) => `// ${'@vitest-environment'} ${name}`;
 const lexCall = (verb: 'lexical' | 'strip', args: string) =>
 	`${verb}${verb === 'lexical' ? 'Classes' : 'Comments'}(${args})`;
 
 const HOOKS = ['beforeEach', 'afterEach', 'beforeAll', 'afterAll'];
 const PUBLIC_RESET = ['reset', 'PluginPlatformForTests'].join('');
 const SCHEMA_RESET = ['__reset', 'SchemaRegistriesForTests'].join('');
-const SOURCES = collectEditorSources(EDITOR_SRC, { includeTests: true });
+const SOURCES = collectEditorSources(LIBRARY_ROOTS, { includeTests: true });
 
 /** The resets library modules enroll by name into the plugin platform reset, so one enrolled
  *  later joins the scan below with no edit here. */
@@ -118,7 +122,7 @@ function platformResetHooks(code: string): string[] {
 
 // Built-in registrations survive the reset, so they are not plugin registrations.
 const PLUGIN_REGISTRATION = new RegExp(
-	`(?<!function\\s+)\\b(?:${['install', 'Plugins'].join('')}|activateDirective\\w*|declarePlugin\\w*|register(?!Built[Ii]n)[A-Z]\\w*)\\s*\\(`
+	`(?<!function\\s+)\\b(?:${['install', 'Plugins'].join('')}|activateDirective\\w*|test(?:Leaf|Container|TitleRow|ChromeContainer)|register(?!Built[Ii]n)[A-Z]\\w*)\\s*\\(`
 );
 // A body opens after a parameter list and its return type, which may be one flat object type.
 const FUNCTION_BODY = /\)\s*(?::\s*(?:\{[^{}]*\}|[^{=;]*))?\s*\{/g;
@@ -200,11 +204,18 @@ const walksInsideATest = (code: string): boolean =>
 	);
 
 const SUITE_DIRS = [SOURCE_DIR.unitTests, SOURCE_DIR.e2e];
-const PERF_DIRS = [SOURCE_DIR.unitPerfTests, SOURCE_DIR.e2ePerfTests];
+const PERF_DIRS = [SOURCE_DIR.unitPerfTests, SOURCE_DIR.e2ePerfTests, SOURCE_DIR.e2ePerfAb];
 const LINT_DIRS = [SOURCE_DIR.unitLint, SOURCE_DIR.e2eLint];
 
 /** One test file and one library file, so a walk that lost either half reads as unreached. */
 const BOTH_HALVES = [SOURCE.publicBarrel, SOURCE.scanSource];
+
+const isTestFile = (file: SourceFile) => file.relPath.endsWith('.test.ts');
+const RUNE_CALL = /\$(?:state|derived|effect)\b(?:\.\w+)?\s*[(<]/;
+// Vitest's own reading: the first environment tag anywhere in the file's text, strings included.
+const VITEST_ENVIRONMENT = /@(?:vitest|jest)-environment\s+([\w-]+)\b/;
+const runsInDom = (file: SourceFile) =>
+	['jsdom', 'happy-dom'].includes(file.text.match(VITEST_ENVIRONMENT)?.[1] ?? 'node');
 
 const RULES: FileRule[] = [
 	{
@@ -236,6 +247,27 @@ const RULES: FileRule[] = [
 			'a registered sink takes reporting over, so a console spy sees nothing a dev warning wrote, and one that swallows the call hides every Svelte runtime warning from the gate',
 		hits: [spyCall("'", 'warn'), spyCall('`', 'warn')],
 		misses: [spyCall("'", 'error')]
+	},
+	// Miss-analysis: the row matched `.filter(` alone, so five reads narrowed by `.some(` or a map of
+	// tags passed, and one of them hid a fixture's fire.
+	{
+		id: 'G4.357 a test reads one guard’s warnings through the one-tag take',
+		matches:
+			/takeDevWarns\(\)\s*(?:\.map\(\(?\w+\)?\s*=>\s*\w+\.tag\)\s*)?\.(?:filter|some|find)\(/,
+		reason:
+			'a takeDevWarns() narrowed to one tag drains every other guard’s fire unseen, so the gate cannot fail the test on it: takeDevWarnsOf(tag) takes one tag and leaves the rest',
+		reaches: BOTH_HALVES,
+		hits: [
+			narrowedTake('.filter'),
+			narrowedTake('\n\t\t.filter'),
+			narrowedTake('.some'),
+			narrowedTake('\n\t\t.map((w) => w.tag)\n\t\t.filter')
+		],
+		misses: [
+			'const mine = takeDevWarnsOf(TAG);',
+			'expect(takeDevWarns()).toEqual([]);\nconst tags = takeDevWarns().map((w) => w.tag);',
+			'expect(takeDevWarns().every((w) => w.tag === TAG)).toBe(true);'
+		]
 	},
 	{
 		id: 'G4.48 wall-clock budgets outside the perf projects go through the growth harness',
@@ -274,6 +306,10 @@ const RULES: FileRule[] = [
 				'walks the classes fileClasses returns, so every character it tests is code',
 			'src/lib/test/core/inline/adversarial-scan-bounds.test.ts':
 				'floods the inline parse with unclosed `<!--` openers; it reads no source',
+			'src/lib/test/plugins/inline/inline-reads.test.ts':
+				'its function matchers read document text; it reads no source',
+			'src/lib/test/range-laws/shapes.ts':
+				'draws HTML comment blocks (`<!--`) as document text; it reads no source',
 			'src/lib/test/invariants/lint/consumer-guide-reserved-set.test.ts':
 				'reads a printed `// Set {…}` line out of the guide’s example output, not a comment'
 		},
@@ -357,7 +393,9 @@ const RULES: FileRule[] = [
 		matches: /\b(?:setTimeout|setInterval|queueMicrotask|requestAnimationFrame)\s*\(/,
 		allowed: {
 			'src/lib/test/invariants/lint/file-rules.test.ts':
-				'the editor-side G4.4 row: its probe snippets are timer calls on purpose'
+				'the editor-side G4.4 row: its probe snippets are timer calls on purpose',
+			'src/lib/test/editor-actions/commit/history-install.test.ts':
+				'presses a key in its own task on purpose, to prove an undo finishes putting its entry back before the next task runs'
 		},
 		reason:
 			'wait with settleEditor (test/harness/settle.ts), move a wall-clock timer with vi.useFakeTimers, or wait for real I/O with vi.waitFor; a macrotask flush also runs whatever unrelated timer is due, so a test can pass for the wrong reason',
@@ -418,7 +456,9 @@ const RULES: FileRule[] = [
 			'src/lib/e2e/tests/blocks/list/marker-column.spec.ts':
 				'measures the painted width of a list marker’s glyphs, which sit outside the editable text the offset mapping addresses',
 			'src/lib/e2e/tests/blocks/list/item-marker.spec.ts':
-				'finds the first painted glyph of whatever block an item opens with (a fence, a cell, a nested item), to set the marker beside it'
+				'finds the first painted glyph of whatever block an item opens with (a fence, a cell, a nested item), to set the marker beside it',
+			'src/lib/e2e/tests/selection/finger-word-typed.spec.ts':
+				'moves the page’s selection by DOM text offsets, as a soft keyboard does before its own edit, in a plain source line where they equal raw offsets'
 		},
 		reason:
 			'a text walk in a spec counts widget glyphs and hidden marker text its own way, so its aim point drifts from the offset the editor means: use pointAtRaw or textRunRect from e2e/text-runs.ts',
@@ -436,9 +476,7 @@ const RULES: FileRule[] = [
 		population: under(SOURCE_DIR.unitTests),
 		matches: (file) => platformResetHooks(file.code).length > 0,
 		allowed: {
-			'src/lib/test/support/plugin-platform.ts': 'the unit setup’s own reset, before every test',
-			'src/lib/test/plugins/plugin-reset-isolation.test.ts':
-				'a plugin author’s suite on the published testing API, whose `beforeEach` reset is the recipe under test'
+			'src/lib/test/support/plugin-platform.ts': 'the unit setup’s own reset, before every test'
 		},
 		reason:
 			'test/support/plugin-platform.ts resets the plugin platform before every test, so a hook of a file’s own, whole or partial, is a second copy that drifts; a test asserting what a reset does calls it inside the test',
@@ -500,27 +538,25 @@ const RULES: FileRule[] = [
 		matches: (file) => loadTimeRegistration(file.code),
 		allowed: {
 			'src/lib/test/plugin-platform-reset.test.ts':
-				'registers at load and in `beforeAll` on purpose, to pin that the unit setup wipes both',
-			'src/lib/test/invariants/lint/consumer-guide-chords.test.ts':
-				'installs at load too, so its row tables can name the bundled kinds; each test installs again'
+				'registers at load and in `beforeAll` on purpose, to pin that the unit setup wipes both'
 		},
 		reason:
 			'the unit setup resets the plugin platform before every test, so a registration made at load (a file’s or a describe’s own statements) or in `beforeAll` is gone before the first test runs, and a suite built on it passes on the bare grammar: register in `beforeEach` or in the test',
 		hits: [
 			at('src/lib/test/a.test.ts', hookCall('beforeAll', 'registerMathBlock()')),
 			at('src/lib/test/b.test.ts', `${['install', 'Plugins'].join('')}([footnotesPlugin()]);`),
-			at('src/lib/test/c.test.ts', "const note = declarePluginKind('note');"),
+			at('src/lib/test/c.test.ts', "const note = testLeaf('note');"),
 			at(
 				'src/lib/test/d.test.ts',
 				"describe('x', () => {\n\tregisterMathBlock();\n\tit('y', () => {});\n});"
 			),
 			at(
 				'src/lib/test/e.test.ts',
-				"describe('x', () => {\n\tconst K = declarePluginKind('k');\n\tit('y', () => {});\n});"
+				"describe('x', () => {\n\tconst K = testLeaf('k');\n\tit('y', () => {});\n});"
 			),
 			at(
 				'src/lib/test/k.test.ts',
-				"describe.each([1, 2])('x %i', (n) => {\n\tconst K = declarePluginKind(`k${n}`);\n\tit('y', () => {});\n});"
+				"describe.each([1, 2])('x %i', (n) => {\n\tconst K = testLeaf(`k${n}`);\n\tit('y', () => {});\n});"
 			)
 		],
 		misses: [
@@ -532,12 +568,37 @@ const RULES: FileRule[] = [
 			),
 			at(
 				'src/lib/test/i.test.ts',
-				"const p = definePlugin({\n\tsetup() {\n\t\tregisterLanguage('x', g);\n\t}\n});"
+				'const p = definePlugin({\n\tsetup() {\n\t\tregisterPasteTransform(t);\n\t}\n});'
 			),
 			at(
 				'src/lib/test/j.test.ts',
 				"describe('x', () => {\n\tit('y', () => {\n\t\tregisterMathBlock();\n\t});\n});"
 			)
+		]
+	},
+	{
+		id: 'G4.289 a test file that writes a rune runs in a DOM environment',
+		population: (file) => file.relPath.startsWith(SOURCE_DIR.unitTests) && isTestFile(file),
+		matches: (file) => RUNE_CALL.test(blankLiterals(file.code)) && !runsInDom(file),
+		reason:
+			"a test file runs in Node unless it names an environment, and there Svelte's server build makes `$state` a plain value and never runs an `$effect.root` body, so nothing reactive is tested; name jsdom in a `@vitest-environment` comment on its first line",
+		reaches: [SOURCE.contentVersionTest],
+		hits: [
+			at('src/lib/test/a.svelte.test.ts', rune('state', '[0, 1]')),
+			at('src/lib/test/b.svelte.test.ts', rune('effect.root', '() => {}')),
+			at(
+				'src/lib/test/f.svelte.test.ts',
+				`${environment('node')}\n${environment('jsdom')}\n${rune('state', '1')}`
+			)
+		],
+		misses: [
+			at('src/lib/test/c.svelte.test.ts', `${environment('jsdom')}\n${rune('state', '1')}`),
+			at(
+				'src/lib/test/g.svelte.test.ts',
+				`import { it } from 'vitest';\n${environment('happy-dom')}\n${rune('state', '1')}`
+			),
+			at('src/lib/test/d.test.ts', `const name = '${rune('derived', 'x')}';`),
+			at('src/lib/test/harness/e.svelte.ts', rune('state', '1'))
 		]
 	}
 ];
@@ -550,7 +611,6 @@ describe('the reset names the platform scans read off the source', () => {
 		expect(enrolledResets([probe])).toEqual(['__resetProbeForTests']);
 		expect(enrolledResets(SOURCES).sort()).toEqual([
 			['__reset', 'CommandWarningsForTests'].join(''),
-			['__reset', 'InstalledPluginsForTests'].join(''),
 			['__reset', 'RegistrationChecksForTests'].join('')
 		]);
 	});

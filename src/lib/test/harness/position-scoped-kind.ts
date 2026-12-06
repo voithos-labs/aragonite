@@ -1,0 +1,44 @@
+/**
+ * A test kind that only opens at one position: `---` front matter, recognized at the top of the
+ * document and nowhere else. No shipped kind has this shape, so the suites need one that does.
+ */
+
+import type { PluginBlockKind } from '#lib/core/nodes.js';
+import { joinRaw } from '#lib/core/parser.js';
+import { type BlockOpenerResult, type OpenContext } from '#lib/schema/block-openers.js';
+import { testLeaf } from '#lib/test/harness/test-kinds.js';
+
+export const FRONT_MATTER = '---\ntitle: x\n---\n';
+
+/** `!== false` so the opener still fires where the parser omits the field, which is the case the
+ *  regression suites need to see fail. */
+function atDocumentTop(ctx: OpenContext): boolean {
+	return (
+		ctx.isDocumentParse !== false && ctx.index === 0 && ctx.depth === 0 && ctx.leadingTrivia === ''
+	);
+}
+
+function openFrontMatter(ctx: OpenContext, kind: PluginBlockKind): BlockOpenerResult | null {
+	if (!atDocumentTop(ctx) || ctx.line.text !== '---') return null;
+	for (let i = ctx.index + 1; i < ctx.end; i++) {
+		if (ctx.lines[i].text !== '---') continue;
+		return {
+			node: { kind, leadingTrivia: ctx.leadingTrivia, raw: joinRaw(ctx.lines, ctx.index, i + 1) },
+			consumed: i - ctx.index + 1
+		};
+	}
+	return null;
+}
+
+/** Register the kind and its opener into the freshly-reset registries; returns the kind. */
+export function registerDocumentTopKind(): PluginBlockKind {
+	const kind = testLeaf('test-front-matter', (kind) => ({
+		opener: {
+			priority: 1,
+			interruptsParagraph: false,
+			tryOpen: (ctx) => openFrontMatter(ctx, kind)
+		},
+		editable: false
+	}));
+	return kind;
+}

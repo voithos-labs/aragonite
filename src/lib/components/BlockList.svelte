@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import type { AmbientPrefix, BlockComponent } from '../block-component';
+	import type { AmbientPrefix, BlockComponent, TitleRowLook } from '../block-component';
 	import type { BlockEditActions, FocusActions } from '../action-contracts';
 	import type { NodeView } from '../core/node-views';
 	import {
@@ -14,7 +14,7 @@
 	import { isProseKind } from '../core/inline';
 	import { gapEligibleAmong } from '../selection/gap-caret';
 	import { pathsEqual } from '../selection/path-math';
-	import { sliceWindow } from '../windowing/window-slice';
+	import { windowSlicer } from '../windowing/window-slice';
 	import { useWindowFloor } from '../windowing/use-window-floor.svelte';
 	import BlockHost from './BlockHost.svelte';
 	import GapCaret from './GapCaret.svelte';
@@ -27,6 +27,7 @@
 		slots,
 		parentPath = [],
 		ambientPrefixForFirst = '',
+		titleRowForFirst = undefined,
 		window: win = undefined,
 		reorderable = false
 	}: {
@@ -35,15 +36,16 @@
 		slots: RefSlots<BlockComponent>;
 		parentPath?: number[];
 		ambientPrefixForFirst?: AmbientPrefix;
+		titleRowForFirst?: TitleRowLook;
 		window?: WindowResult;
 		reorderable?: boolean;
 	} = $props();
 
 	let active = $derived(win?.active ?? false);
-	let bounds = $derived(sliceWindow(children.length, win));
-	let start = $derived(bounds.start);
-	let end = $derived(bounds.end);
-	let slice = $derived(children.slice(start, end));
+	const sliceWindow = windowSlicer<NodeView>();
+	let slice = $derived(sliceWindow(children, blockIds, win));
+	let start = $derived(slice.start);
+	let end = $derived(slice.end);
 
 	let listEl: HTMLElement | undefined = $state();
 	useWindowFloor(
@@ -62,13 +64,14 @@
 		return isProseKind(node.kind) ? ambientPrefixForFirst : '';
 	}
 
-	// The gap caret's index in this list, re-checked against the current children, since an
-	// edit can change the kinds either side of a stored gap.
+	// A gap an arrow, a click or an undo stored draws only while the kinds now beside it still open
+	// it, since a write can change them under it; one a removal held stands whatever faces it.
 	let gapIndex = $derived.by(() => {
 		const gap = selection?.gapCaret;
 		if (!gap || !pathsEqual(gap.parentPath, parentPath)) return null;
 		if (gap.index < start || gap.index > end) return null;
-		return gapEligibleAmong(children, gap.index, parentPath.length > 0) ? gap.index : null;
+		const open = gap.held || gapEligibleAmong(children, gap.index, parentPath.length > 0);
+		return open ? gap.index : null;
 	});
 </script>
 
@@ -81,18 +84,17 @@
 	{#if active}
 		<div class="vr-spacer" style="height: {win!.topSpacerPx}px"></div>
 	{/if}
-	{#each slice as node, localIndex (blockIds[start + localIndex])}
-		{@const absoluteIndex = start + localIndex}
-		<!-- Paths and structural edits key off the absolute index, never the loop index. -->
-		{#if gapIndex === absoluteIndex}
-			<GapCaret index={absoluteIndex} {focusActions} {blockEdit} />
+	{#each slice.entries as entry (entry.id)}
+		{#if gapIndex === entry.index}
+			<GapCaret index={entry.index} {focusActions} {blockEdit} />
 		{/if}
 		<BlockHost
-			{node}
-			index={absoluteIndex}
-			id={blockIds[absoluteIndex]}
+			node={entry.node}
+			index={entry.index}
+			id={entry.id}
 			{parentPath}
-			ambientPrefix={absoluteIndex === 0 ? ambientFor(node) : ''}
+			ambientPrefix={entry.index === 0 ? ambientFor(entry.node) : ''}
+			titleRow={entry.index === 0 ? titleRowForFirst : undefined}
 			{slots}
 			{reorderable}
 		/>

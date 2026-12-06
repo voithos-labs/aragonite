@@ -1,13 +1,25 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
-import { makeEditorActionsDeps, makeNode } from '#lib/test/harness/editor-actions.js';
-import { docPathFrom } from '#lib/caret/coordinate-spaces.js';
+import { makeEditorActionsDeps, makeNode, writeBytes } from '#lib/test/harness/editor-actions.js';
+import { docPathFrom } from '#lib/core/coordinate-spaces.js';
+import { grammarStamp } from '#lib/editor-actions/commit/grammar-stamp.js';
 
 function makeSetup() {
 	const { deps, events } = makeEditorActionsDeps([makeNode('paragraph', 'aaa\n')]);
 	const controller = createUndoController(deps);
 	return { deps, events, controller, history: createHistoryActions(deps, controller) };
+}
+
+type Deps = ReturnType<typeof makeSetup>['deps'];
+
+/** The live document with its first block's text changed: an entry the undo stack takes as a step,
+ *  where one equal to the live bytes would be passed over. */
+function differentDoc(deps: Deps) {
+	return {
+		...deps.doc,
+		children: [makeNode('paragraph', 'pushed\n'), ...deps.doc.children.slice(1)]
+	};
 }
 
 // captureCurrentState marks the whole tree as shared with a snapshot, forcing the next
@@ -34,19 +46,20 @@ describe('history swap: a snapshot whose selection no longer resolves', () => {
 		const { deps, history } = makeSetup();
 		const pastEnd = deps.doc.children.length;
 		deps.undoManager.push({
-			snapshot: { ...deps.doc, children: [...deps.doc.children] },
+			snapshot: differentDoc(deps),
 			blockIds: [...deps.blockIds],
+			grammar: grammarStamp(deps.reading.grammar),
 			selection: {
 				anchor: { path: [pastEnd], offset: 0 },
 				focus: { path: [pastEnd], offset: 0 }
 			}
 		});
 		deps.selectionState.enterCrossBlock({ path: [0], offset: 0 }, { path: [1], offset: 1 });
-		expect(deps.selectionState.isCrossBlock).toBe(true);
+		expect(deps.selectionState.ownsRange).toBe(true);
 
 		await history.requestUndo();
 
-		expect(deps.selectionState.isCrossBlock).toBe(false);
+		expect(deps.selectionState.ownsRange).toBe(false);
 	});
 });
 
@@ -55,8 +68,9 @@ describe('history swap: the outgoing selection never meets the incoming tree', (
 	it('drops the standing range before the document swaps', async () => {
 		const { deps, history } = makeSetup();
 		deps.undoManager.push({
-			snapshot: { ...deps.doc, children: [...deps.doc.children] },
+			snapshot: differentDoc(deps),
 			blockIds: [...deps.blockIds],
+			grammar: grammarStamp(deps.reading.grammar),
 			selection: { anchor: { path: [0], offset: 1 }, focus: { path: [0], offset: 1 } }
 		});
 		deps.selectionState.enterCrossBlock({ path: [0], offset: 0 }, { path: [1], offset: 1 });
@@ -88,8 +102,9 @@ describe('history swap: the restored selection notifies once, after the placemen
 		};
 		const history = createHistoryActions(deps, createUndoController(deps));
 		deps.undoManager.push({
-			snapshot: { ...deps.doc, children: [...deps.doc.children] },
+			snapshot: differentDoc(deps),
 			blockIds: [...deps.blockIds],
+			grammar: grammarStamp(deps.reading.grammar),
 			selection: { anchor: { path: [1], offset: 2 }, focus: { path: [1], offset: 2 } }
 		});
 
@@ -112,8 +127,9 @@ describe('history swap: the restored selection notifies once, after the placemen
 		};
 		const history = createHistoryActions(deps, createUndoController(deps));
 		deps.undoManager.push({
-			snapshot: { ...deps.doc, children: [...deps.doc.children] },
+			snapshot: differentDoc(deps),
 			blockIds: [...deps.blockIds],
+			grammar: grammarStamp(deps.reading.grammar),
 			selection: { anchor: { path: [1], offset: 2 }, focus: { path: [1], offset: 2 } }
 		});
 		deps.selectionState.enterCrossBlock({ path: [0], offset: 0 }, { path: [1], offset: 1 });
@@ -131,8 +147,9 @@ describe('history swap: the restored selection notifies once, after the placemen
 		});
 		const history = createHistoryActions(deps, createUndoController(deps));
 		deps.undoManager.push({
-			snapshot: { ...deps.doc, children: [...deps.doc.children] },
+			snapshot: differentDoc(deps),
 			blockIds: [...deps.blockIds],
+			grammar: grammarStamp(deps.reading.grammar),
 			selection: { anchor: { path: [5], offset: 0 }, focus: { path: [5], offset: 0 } }
 		});
 		deps.selectionState.enterCrossBlock({ path: [0], offset: 0 }, { path: [1], offset: 1 });
@@ -141,7 +158,7 @@ describe('history swap: the restored selection notifies once, after the placemen
 		await history.requestUndo();
 
 		expect(log).toEqual(['notify']);
-		expect(deps.selectionState.isCrossBlock).toBe(false);
+		expect(deps.selectionState.ownsRange).toBe(false);
 	});
 });
 
@@ -160,10 +177,12 @@ describe('history swap: the typing batch ends', () => {
 				'join-typing',
 				async () => undefined
 			);
+			// Stands in for the keystroke's own write, so the entry is a step to undo.
+			writeBytes(deps, () => (deps.doc.children[0] = makeNode('paragraph', 'aaab\n')));
 			await history.requestUndo();
 			vi.advanceTimersByTime(1000);
 			expect(ops).toEqual(['undo']);
-			expect(deps.undoManager.canUndo).toBe(false);
+			expect(deps.undoManager.getStacks().undo).toHaveLength(0);
 
 			void controller.typingKeystroke(
 				docPathFrom([0]),
@@ -172,7 +191,7 @@ describe('history swap: the typing batch ends', () => {
 				'join-typing',
 				async () => undefined
 			);
-			expect(deps.undoManager.canUndo).toBe(true);
+			expect(deps.undoManager.getStacks().undo).toHaveLength(1);
 		} finally {
 			vi.useRealTimers();
 		}

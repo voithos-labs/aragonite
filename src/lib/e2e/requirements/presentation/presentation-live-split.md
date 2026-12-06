@@ -25,7 +25,7 @@ identical on screen.
   split call, so the split reads the construct the render path drew instead of a pair of brackets
 - one `Mod+Z` restores the single original block, bytes identical, with the caret back inside it
 
-Four more are covered by unit tests, in `src/lib/test/core/inline/live-split.test.ts`
+Four more are covered by unit tests, in `src/lib/test/core/inline/live-edit/live-split.test.ts`
 (the rewrite) and `src/lib/test/tree-operations/live-split.test.ts` (the split, and the merge that
 carries it):
 
@@ -41,6 +41,10 @@ carries it):
 
 ## Edge cases
 
+- Enter at a run's close with a line break after it (`*oneo*` then `two` on the next line): the run
+  closes above the cut, the second block starts at `two`, and a letter there types plain, for
+  emphasis, bold, a link, a code span and strikethrough, in a quote, after text, and before a hard
+  break
 - Enter at a construct's content end hands the construct over whole: it stays balanced above and
   the text after it opens the second block, with no `****` residue written at any point
 - the content-start mirror is pinned by the unit suite, not here: the offset traversal resolves
@@ -55,9 +59,7 @@ carries it):
   them: they are a hard break with no line after them, so they paint nothing. Carried along, the
   pair reloads as a different shape (#106), and falling back to the byte-literal cut prints the
   delimiters the user never saw. The screen after the split and the screen after a reload both
-  show none. The join and delete path carries the same rule (#113, pinned by its own unit suite);
-  the fresh-seed property lane can still go red on that signature through #129, the
-  suffix-materialization hole, which is independent of the mode and is no one path's to close
+  show none. The join and delete path carries the same rule (#113, pinned by its own unit suite)
 - a cut that would leave a delimiter run against whitespace moves the space outside the run rather
   than killing the construct: `**a *|ital* b**` gives `**a** ` and `***ital* b**`, which read
   identically on screen and parse back, where the literal `**a **` would print its stars
@@ -93,6 +95,9 @@ leaves the block boundary where it was. A gesture that moves the boundary was th
 The list item row: every split here cut a top-level paragraph, where both halves read the same as
 a fragment, so nothing split inside a list item, where the second half becomes a new item's first
 line and a leading space widens its marker.
+
+Miss-analysis (the line break): every split row cut a paragraph of one line, so none had a soft
+line break right after the run, where the closer stayed behind on the next line.
 
 Miss-analysis (real Firefox): these scenarios ran on Chromium alone, which never leaves a caret on
 a hidden run's far side, where Firefox's ArrowLeft and a click beside the run do.

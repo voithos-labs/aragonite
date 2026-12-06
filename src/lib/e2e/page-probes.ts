@@ -1,5 +1,5 @@
 import { type ConsoleMessage, type Page, type Request, type Response } from '@playwright/test';
-import { TYPING_PAUSE_MS } from '../plugins/highlight-occurrences/typing-pause';
+import { TYPING_PAUSE_MS } from '../../../packages/highlight-occurrences/src/typing-pause';
 
 // Page-level checks shared across the e2e suites. Whether a spec asserts on what a probe
 // collected is its own decision: this module hands it back and never asserts.
@@ -64,12 +64,43 @@ export async function freezeInPageClock(page: Page): Promise<void> {
 /** Advance a frozen clock by this to elapse the occurrence plugin's typing pause, with a margin. */
 export const PAST_OCCURRENCE_PAUSE_MS = TYPING_PAUSE_MS + 50;
 
+/** Lists a paint through the bridge that counts each time a block asks for it, and returns how
+ *  many asks it has seen so far. */
+export async function watchPaintAsks(page: Page): Promise<() => Promise<number>> {
+	await page.evaluate(() => {
+		const host = window as unknown as { __asks: number; __test: any };
+		host.__asks = 0;
+		host.__test.docPaint.add({
+			name: 'ask-probe',
+			provide: () => (host.__asks++, [])
+		});
+	});
+	return () => page.evaluate(() => (window as unknown as { __asks: number }).__asks);
+}
+
 // Whether the top-level block at `index` has a mounted host: false once windowing unmounts it.
 export function topLevelHostPresent(page: Page, index: number): Promise<boolean> {
 	return page.evaluate(
 		(i) => !!document.querySelector(`[data-block-path='${JSON.stringify([i])}']`),
 		index
 	);
+}
+
+/** Each mounted block's path, kind and text, in document order. */
+export function renderedBlocks(page: Page): Promise<string[]> {
+	return page.evaluate(() =>
+		[...document.querySelectorAll('.editor [data-block-path]')].map((el) =>
+			[el.getAttribute('data-block-path'), el.getAttribute('data-block-kind'), el.textContent].join(
+				' '
+			)
+		)
+	);
+}
+
+/** The lines of `live` that differ from `fresh`, each as a pair; empty when they match. */
+export function blockDifferences(live: string[], fresh: string[]): string[][] {
+	if (live.length !== fresh.length) return [[live.join(' / '), fresh.join(' / ')]];
+	return live.flatMap((line, i) => (line === fresh[i] ? [] : [[line, fresh[i]]]));
 }
 
 // Where keyboard focus sits: the block holding it, and whether it is that block's editable element
@@ -85,6 +116,28 @@ export function focusedBlockSurface(
 			isSurface: active?.getAttribute('contenteditable') === 'true'
 		};
 	});
+}
+
+/** Leaves every request for `static/test-fixtures/photos/` unanswered, so those images never
+ *  decode; call it before the navigation, and assert the returned count of held requests. */
+export async function holdFixturePhotos(page: Page): Promise<() => number> {
+	let held = 0;
+	await page.route('**/test-fixtures/photos/**', () => {
+		held++;
+	});
+	return () => held;
+}
+
+/** Holds every request for `static/test-fixtures/photos/` until the returned call opens the gate,
+ *  then lets them all through, so those images decode at a moment the spec picks. */
+export async function gateFixturePhotos(page: Page): Promise<() => void> {
+	let open!: () => void;
+	const gate = new Promise<void>((resolve) => (open = resolve));
+	await page.route('**/test-fixtures/photos/**', async (route) => {
+		await gate;
+		await route.fallback();
+	});
+	return open;
 }
 
 /** Holds every image under `https://e2e-deferred.test/` until the returned call, then serves

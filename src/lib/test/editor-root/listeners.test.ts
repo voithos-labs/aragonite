@@ -2,15 +2,18 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { tick } from 'svelte';
 import {
-	installEditorBlurAnnouncer,
+	installEditorFocusAnnouncer,
 	installModActiveTracker,
 	installPressTracker,
 	installRevealAnchorRelease,
 	installSelectionChangeBridge
 } from '#lib/components/editor-root/listeners.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
-import { createCaretWriter } from '#lib/caret/widget-offset.js';
+import { createCaretWriter } from '#lib/browser/caret-writer.js';
 import { createPressTracker } from '#lib/activation-click.js';
+import { createCompositionTracker } from '#lib/browser/composition.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
+import { takeDevWarnsOf } from '../support/warn-gate';
 
 // Teardowns collect here so no test leaks a document-level listener into the next.
 const teardowns: (() => void)[] = [];
@@ -34,7 +37,9 @@ describe('editor-root listeners: blur announcer', () => {
 		const outside = document.createElement('button');
 		document.body.append(root, outside);
 		let emitted = 0;
-		teardowns.push(installEditorBlurAnnouncer({ root, announce: () => emitted++ }));
+		teardowns.push(
+			installEditorFocusAnnouncer({ root, announce: () => emitted++, focus: () => {} })
+		);
 		return { root, inside, outside, count: () => emitted };
 	}
 
@@ -132,14 +137,17 @@ describe('editor-root listeners: selectionchange bridge', () => {
 		const headerField = document.createElement('span');
 		headerField.textContent = 'title';
 		header.append(headerField);
+		const block = document.createElement('div');
+		block.setAttribute('data-block-path', '[0]');
 		const content = document.createElement('p');
-		content.setAttribute('data-block-path', '[0]');
+		content.tabIndex = 0;
 		content.textContent = 'body text';
+		block.append(content);
 		// The image popover mounts inside the root but outside every block.
 		const popover = document.createElement('div');
 		const popoverField = document.createElement('input');
 		popover.append(popoverField);
-		root.append(header, content, popover);
+		root.append(header, block, popover);
 		const outside = document.createElement('p');
 		outside.textContent = 'elsewhere';
 		document.body.append(root, outside);
@@ -147,12 +155,18 @@ describe('editor-root listeners: selectionchange bridge', () => {
 		let emits = 0;
 		const teardown = installSelectionChangeBridge({
 			caretWriter: testCaretWriter,
+			composition: { live: () => false },
 			root,
 			isHostChrome: (node) => !!node && header.contains(node),
 			announceIfMoved: () => emits++,
+			keyArrived: () => {},
 			selection: {
-				widget: widgetSelected ? { paragraphPath: [0], sourceStart: 0, preSelectOffset: 0 } : null
-			}
+				widget: widgetSelected ? { paragraphPath: [0], sourceStart: 0, preSelectOffset: 4 } : null,
+				widgetCaret: () => (widgetSelected ? { path: [0], offset: 4 } : null),
+				ownsRange: false
+			},
+			isReading: () => false,
+			heldRangeInput: unmountedRangeInput
 		});
 		teardowns.push(teardown);
 		return { headerField, content, popover, outside, teardown, emits: () => emits };
@@ -216,12 +230,36 @@ describe('editor-root listeners: selectionchange bridge', () => {
 		window.getSelection()?.collapse(el.firstChild, 0);
 	}
 
-	// Miss-analysis: the image-selection specs read the selected text, which a caret leaves empty.
-	it('drops, and never announces, a caret the browser puts beside a selected widget', () => {
+	const caretAt = () => {
+		const sel = window.getSelection();
+		return sel?.rangeCount ? [sel.isCollapsed, sel.focusNode, sel.focusOffset] : null;
+	};
+
+	// Miss-analysis: every held-widget row pinned an empty selection, the state in which text sent
+	// with no key has nowhere to arrive, so no row could see the letter lost.
+	it('moves a caret the browser put in a selected widget’s block to the widget’s edge, unannounced', () => {
+		const b = bridge(true);
+		b.content.focus();
+		caretInside(b.content);
+		fire();
+		expect(caretAt()).toEqual([true, b.content.firstChild, 4]);
+		expect(b.emits()).toBe(0);
+	});
+
+	it('puts the caret back when the browser dropped the selection under a selected widget', () => {
+		const b = bridge(true);
+		b.content.focus();
+		window.getSelection()?.removeAllRanges();
+		fire();
+		expect(caretAt()).toEqual([true, b.content.firstChild, 4]);
+		expect(b.emits()).toBe(0);
+	});
+
+	it('holds no caret in a selected widget’s block that lost focus', () => {
 		const b = bridge(true);
 		caretInside(b.content);
 		fire();
-		expect(window.getSelection()?.rangeCount).toBe(0);
+		expect(caretAt()).toBeNull();
 		expect(b.emits()).toBe(0);
 	});
 
@@ -261,16 +299,22 @@ describe('editor-root listeners: selectionchange bridge', () => {
 			document.body.append(root);
 			surface.focus();
 			let emits = 0;
+			const composition = createCompositionTracker();
+			teardowns.push(composition.install(root));
 			teardowns.push(
 				installSelectionChangeBridge({
 					caretWriter: createCaretWriter(
 						() => {},
 						() => false
 					),
+					composition,
 					root,
 					isHostChrome: () => false,
 					announceIfMoved: () => emits++,
-					selection: { widget: null }
+					keyArrived: () => {},
+					selection: { widget: null, widgetCaret: () => null, ownsRange: false },
+					isReading: () => false,
+					heldRangeInput: unmountedRangeInput
 				})
 			);
 			window.getSelection()!.collapse(surface.querySelector('sup')!.firstChild, 1);
@@ -291,6 +335,18 @@ describe('editor-root listeners: selectionchange bridge', () => {
 		it('stays put during a composition', () => {
 			const b = surfaceBridge();
 			b.surface.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+			fire();
+			expect(window.getSelection()!.focusNode?.textContent).toBe('2');
+		});
+
+		// Miss-analysis: the bridge kept its own flag and cleared it on any key saying it wasn't
+		// composing, and no row sent the key an IME feeds with code 229 and `isComposing: false`.
+		it('stays put through a key the IME feeds with isComposing false', () => {
+			const b = surfaceBridge();
+			b.surface.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+			const feed = new KeyboardEvent('keydown', { key: 'a', bubbles: true });
+			Object.defineProperty(feed, 'keyCode', { value: 229 });
+			b.surface.dispatchEvent(feed);
 			fire();
 			expect(window.getSelection()!.focusNode?.textContent).toBe('2');
 		});
@@ -319,10 +375,14 @@ describe('editor-root listeners: selectionchange bridge', () => {
 					() => {},
 					() => false
 				),
+				composition: { live: () => false },
 				root,
 				isHostChrome: () => false,
 				announceIfMoved: () => {},
-				selection: { widget: null }
+				keyArrived: () => {},
+				selection: { widget: null, widgetCaret: () => null, ownsRange: false },
+				isReading: () => false,
+				heldRangeInput: unmountedRangeInput
 			})
 		);
 		const two = root.lastElementChild!.firstChild!;
@@ -330,6 +390,32 @@ describe('editor-root listeners: selectionchange bridge', () => {
 		fire();
 		const sel = window.getSelection()!;
 		expect([sel.focusNode?.textContent, sel.focusOffset]).toEqual(['two', 0]);
+	});
+
+	// Miss-analysis: the G1.279 predicate had its own tests and nothing showed the selection
+	// bridge asks it, so removing the call left every suite green.
+	it('fails G1.279 when a held range leaves the caret outside the focused text', () => {
+		const root = document.createElement('div');
+		root.innerHTML = '<div contenteditable="true">alpha</div><div><hr></div>';
+		document.body.append(root);
+		const [text, rule] = Array.from(root.children) as HTMLElement[];
+		text.focus();
+		teardowns.push(
+			installSelectionChangeBridge({
+				caretWriter: testCaretWriter,
+				composition: { live: () => false },
+				root,
+				isHostChrome: () => false,
+				announceIfMoved: () => {},
+				keyArrived: () => {},
+				selection: { widget: null, widgetCaret: () => null, ownsRange: true },
+				isReading: () => false,
+				heldRangeInput: unmountedRangeInput
+			})
+		);
+		window.getSelection()!.collapse(rule, 0);
+		fire();
+		expect(takeDevWarnsOf('invariant:range-caret-in-focus')).toHaveLength(1);
 	});
 
 	it('teardown detaches both listeners', () => {

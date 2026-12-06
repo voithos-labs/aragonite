@@ -5,14 +5,15 @@
  * it no construct. Every prose block runs `applyDelimiterAutoPair` on `beforeinput` (G4.65).
  */
 
+import { imeOwnsInput } from '../../../browser/composition';
 import {
 	constructContentRange,
 	inlineDescendants,
 	readInline,
 	type ContentRange
 } from '../../../core/inline';
-import { pairsItself } from '../../../core/inline/scan/plugin-syntax';
-import { isCharacterBackspace } from '../../../caret/delete-extent';
+import { inlineTable } from '../../../core/inline/scan/inline-table';
+import { isCharacterBackspace, readInput } from '../../../browser/input';
 import type { GrammarView } from '../../../schema/block-openers';
 import type { Reading } from '../../../schema/reading';
 import type { BlockAutoPairs } from './auto-pair-record';
@@ -56,9 +57,13 @@ const BUILTIN: Record<string, PairPolicy> = {
 
 const isWordByte = (ch: string | undefined) => ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
 
-// A plugin's delimiter pairs only in an editor that lists the plugin.
+// A plugin's delimiter pairs only in an editor that lists the plugin; a mark's grows as `~` does.
 function policyOf(ch: string, grammar: GrammarView): PairPolicy | null {
-	return BUILTIN[ch] ?? (pairsItself(ch, grammar) ? STEP : null);
+	if (BUILTIN[ch]) return BUILTIN[ch];
+	const table = inlineTable(grammar);
+	const mark = table.mark(ch);
+	if (mark) return { single: mark.length === 1, inside: 'grow' };
+	return table.pairs(ch) ? STEP : null;
 }
 
 // ── The resolver ─────────────────────────────────────────────────────────────
@@ -112,6 +117,8 @@ export function resolveDelimiterAutoPair(
 		}
 		return null;
 	}
+	// A byte that leaves its span's closer a run that cannot close the span pairs with nothing.
+	if (before === typed && !closerEndsAt(paired, pairedContent, caret, typed, reading)) return null;
 	if (!policy.single || (policy.notAfterWord && isWordByte(before))) return null;
 	const opened = text.slice(0, caret) + typed + typed + text.slice(caret);
 	return pair(opened, { start: caret, end: caret + 2 });
@@ -194,9 +201,10 @@ export interface AutoPairSurface {
  * block has written bytes, moved the caret, or changed the caret memory's record.
  */
 export function applyDelimiterAutoPair(e: InputEvent, surface: AutoPairSurface): boolean {
-	const typing = e.inputType === 'insertText';
-	if (!typing && !isCharacterBackspace(e.inputType)) return false;
-	if (e.isComposing || surface.hasSelection()) return false;
+	const typing = readInput(e).kind === 'insert';
+	if (!typing && !isCharacterBackspace(e)) return false;
+
+	if (imeOwnsInput(e) || surface.hasSelection()) return false;
 	const at = surface.caret();
 	if (at === null) return false;
 	const text = surface.text();

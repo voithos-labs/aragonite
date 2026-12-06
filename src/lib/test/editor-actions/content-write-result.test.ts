@@ -3,22 +3,22 @@
 // Miss-analysis: the write returned its caret before asking the check, and every caller parked it;
 // only each route's own reading-mode check kept a refused write from parking a caret.
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
-import { GITHUB_ALERT } from '#lib/plugins/admonitions/kinds.js';
 import type { ContentWrite } from '#lib/action-contracts.js';
 import { serialize } from '#lib/core/serializer.js';
 import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { makeNestedHarness, makeTopHarness } from '../harness/editor-actions';
-import { takeDevWarns } from '../support/warn-gate';
+import { takeDevWarnsOf } from '../support/warn-gate';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { ALERT as GITHUB_ALERT } from '#lib/test/support/admonitions-grammar.js';
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin()]);
+	useFixturePlugins([admonitions]);
 });
 
 function readingWrites(): number {
-	return takeDevWarns().filter((w) => w.tag === READING_WRITE_TAG).length;
+	return takeDevWarnsOf(READING_WRITE_TAG).length;
 }
 
 describe('a keystroke refused in reading mode', () => {
@@ -48,16 +48,14 @@ describe('a keystroke refused in reading mode', () => {
 		expect(serialize(h.deps.doc)).toBe('> quoted\n');
 		expect(readingWrites()).toBe(1);
 	});
-
-	it('has no caret to read until the write is narrowed to an admitted one', () => {
-		const caretOf = (write: ContentWrite): number | null => {
-			// @ts-expect-error a refused write has no caret
-			void write.caret;
-			return write.admitted ? write.caret : null;
-		};
-		expect(caretOf).toBeTypeOf('function');
-	});
 });
+
+/** Never called: `npm run check` fails once a directive inside goes unused. */
+export function compileTimePins(write: ContentWrite): number | null {
+	// @ts-expect-error a refused write has no caret
+	void write.caret;
+	return write.admitted ? write.caret : null;
+}
 
 describe('whether an admitted keystroke keeps the block’s caret', () => {
 	it('keeps it for a same-kind write in place, which resolves true', async () => {

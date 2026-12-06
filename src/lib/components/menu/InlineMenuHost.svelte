@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { neverACommand } from '../../browser/composition';
 	import { tick } from 'svelte';
 	import { INLINE_MENU_LABEL } from '../../a11y-strings';
 	import type { EditorEvents } from '../../editor-events';
@@ -8,7 +9,6 @@
 	import MenuIcon from './MenuIcon.svelte';
 	import InlineMenuRowView from './InlineMenuRowView.svelte';
 	import type { MenuPresence } from './menu-presence.svelte';
-	import { eventToChord } from '../../schema/keybindings';
 	import type { BlockElLookup } from '../../caret/block-el-lookup';
 
 	// Mounted unconditionally by Editor: the key handling and the anchoring must observe the session
@@ -81,13 +81,11 @@
 		if (!showing || !root) return;
 		const onKeyDown = (e: KeyboardEvent) => {
 			// A composing Enter belongs to the IME's candidate window.
-			if (e.isComposing) return;
-			// The bare key alone: a chorded arrow (Shift to extend, Mod to jump) stays the document's.
-			const chord = eventToChord(e);
-			if (chord === 'ArrowDown') menu.move(1);
-			else if (chord === 'ArrowUp') menu.move(-1);
-			else if (chord === 'Enter' || chord === 'Tab') menu.commit();
-			else return;
+			if (neverACommand(e)) return;
+			const key = menu.listKey(e);
+			if (key === null) return;
+			if (key === 'commit') menu.commit();
+			else menu.move(key === 'down' ? 1 : -1);
 			e.preventDefault();
 			e.stopPropagation();
 		};
@@ -163,7 +161,7 @@
 		role="listbox"
 		{@attach menuPresence.track(dismiss, { edits: true, inside: () => [openBlockEl()] })}
 		tabindex="-1"
-		aria-label={INLINE_MENU_LABEL}
+		aria-label={view.source.label ?? INLINE_MENU_LABEL}
 		data-inline-menu={sourceName}
 		style:left="{position?.left ?? 0}px"
 		style:top="{position?.top ?? 0}px"
@@ -192,6 +190,7 @@
 						<InlineMenuRowView
 							view={row}
 							{item}
+							row={view.rowOf(item)}
 							{active}
 							{query}
 							report={rowReporter(sourceName)}

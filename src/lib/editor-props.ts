@@ -3,6 +3,7 @@
  * snippet `header` to these, and `createEditor`'s add an element one. Editor.svelte annotates its
  * props and methods against these, so neither can drift from the component.
  */
+import type { Draft } from './schema/drafts';
 import type { AnyBlockKind } from './core/nodes';
 import type {
 	CodeMenuItemsHook,
@@ -15,20 +16,15 @@ import type { ImageLoadPolicy } from './core/inline-render';
 import type { PresentationMode } from './presentation-mode';
 import type { LinkClick } from './activation-click';
 import type { KeybindingOverride } from './schema/keybinding-overrides';
-import type { EditorSelection } from './selection/primitives';
-import type { EditorEvents } from './editor-events';
 import type { SearchState } from './search/search-state.svelte';
-import type { DecorationRegistry } from './decorations/types';
-import type { EditorRects } from './editor-rects';
-import type { InlineMenuRegistry } from './inline-menu/types';
-import type { InsertEntry } from './schema/insert-catalogue';
-import type { EditorPluginEntry } from './schema/plugin-install';
-import type { SyntaxOptions } from './schema/registry-view';
+import type { PluginsProp } from './schema/plugin-unit';
+import type { Editor, PluginError } from './schema/plugin-unit';
+import type { Doc } from './schema/doc-view';
+import type { SyntaxOptions } from './schema/editor-grammar';
 import type { InteractionTraceEntry } from './debug/interaction-trace';
 import type { InputRecordingHandle, InputRecordingOptions } from './debug/input-recorder';
 
-export type { EditorPluginEntry } from './schema/plugin-install';
-export type { SyntaxOptions } from './schema/registry-view';
+export type { SyntaxOptions } from './schema/editor-grammar';
 export type { InteractionTraceEntry } from './debug/interaction-trace';
 export type { InputRecordingHandle, InputRecordingOptions } from './debug/input-recorder';
 export type { InputRecording } from './debug/input-recording';
@@ -36,16 +32,16 @@ export type { InputRecording } from './debug/input-recording';
 /** Every editor prop but `header`, whose type depends on how the editor is mounted. */
 export interface EditorOptions {
 	/** The Markdown the editor mounts with. A later write replaces the document, clearing undo,
-	 *  when it differs from `getSource()`, and does nothing when it doesn't or is `undefined`. The
+	 *  when it differs from `doc.text`, and does nothing when it doesn't or is `undefined`. The
 	 *  editor never writes back into it. */
 	source?: string;
 	resolveImageUrl?: ResolveImageUrl;
 	resolveLinkUrl?: ResolveLinkUrl;
 	imageLoadPolicy?: ImageLoadPolicy;
 	onLinkActivate?: (url: string, event: MouseEvent) => void;
-	/** Import hook for image-bearing pastes. Each image file is offered in order and the
-	 *  markdown returned is inserted at the caret; `null` skips it. Installing it takes the
-	 *  whole paste: the clipboard's `text/plain` is not pasted. */
+	/** Import hook for image-bearing pastes and dropped image files. Each image is offered in
+	 *  order and the markdown returned is inserted at the caret (a drop's, for a drop); `null`
+	 *  skips it. Installing it takes the whole paste: the clipboard's `text/plain` is not pasted. */
 	onPasteImage?: PasteImageHook;
 	/** Execution hook for code blocks. The editor runs nothing itself: installing this is what
 	 *  puts the run button in a code block's side gutter, and the host owns the runtime, the
@@ -60,6 +56,9 @@ export interface EditorOptions {
 	 *  pictures, list items, dividers, cards), never prose. `false` removes them, except on a
 	 *  picture, whose handle is its only pointer move. Alt+Arrow reorder always works. */
 	blockDragHandles?: boolean;
+	/** The browser's own spell checker on prose (default on). `false` turns it off; a plugin that
+	 *  checks spelling itself turns it off on its own while it runs. */
+	spellcheck?: boolean;
 	/** Faint text an empty block shows until something is typed, read live. A string shows only in
 	 *  an empty document, never in reading mode; a function is asked for each empty block on screen
 	 *  and returns the text or null. Painted in `--md-placeholder-color` and announced as
@@ -67,7 +66,9 @@ export interface EditorOptions {
 	placeholder?: string | ((block: PlaceholderBlock) => string | null);
 	searchBar?: boolean;
 	/** The editor's own formatting popover beside a prose selection (default on; reading mode
-	 *  never shows it). A host with its own bar over `runCommand` passes false. */
+	 *  never shows it). A host with its own bar over `run` passes false. A finger's selection
+	 *  on a touch screen still gets a small Cut, Copy and Paste bar then, since the editor replaced
+	 *  the phone's own menu. */
 	selectionToolbar?: boolean;
 	/** Where the editor's own find/replace bar renders. Absent, it stays fixed inside the editor
 	 *  root; an element moves that same bar into it, theme styling included, so an embed that
@@ -102,12 +103,13 @@ export interface EditorOptions {
 	linkClick?: LinkClick;
 	/** Per-instance keymap overrides over the built-in command vocabulary. */
 	keybindings?: KeybindingOverride[];
-	/** Plugins installed once, in array order, at mount. Set-once: a later change to this
-	 *  prop is ignored, because installation is process-global and cannot re-run. An entry
-	 *  may be a plugin on its own or `{ plugin, options }` for per-instance options. The
-	 *  array also says which plugins are enabled: this editor activates exactly what it
-	 *  lists, and no prop at all activates everything installed. */
-	plugins?: readonly EditorPluginEntry[];
+	/** The plugins this editor runs, read at mount; `use` changes them later, a new value here
+	 *  doesn't. Each is read for this editor alone: call it with options for per-editor ones. */
+	plugins?: PluginsProp;
+	/** Hears what a plugin throws installing, reading its options, setting up or in a listener, the
+	 *  errors raised while the editor mounts included. Its commands, views and decorations still
+	 *  report on the `error` event alone. */
+	onError?: (error: PluginError) => void;
 	/** GFM syntaxes to switch off in this editor, each on by default and read once at mount:
 	 *  `indentedCode: false` reads a line indented by a tab or four spaces as prose, and
 	 *  `setextHeading: false` reads `===` or `---` under text as prose or a divider. Only the
@@ -147,6 +149,7 @@ export const EDITOR_OPTION_SPECS = {
 	searchBarAnchor: { timing: 'live' },
 	selectionToolbar: { timing: 'live', boolean: true },
 	blockDragHandles: { timing: 'live', boolean: true },
+	spellcheck: { timing: 'live', boolean: true },
 	imageLoadPolicy: { timing: 'live' },
 	header: { timing: 'live' },
 	resolveImageUrl: { timing: 'live' },
@@ -156,6 +159,7 @@ export const EDITOR_OPTION_SPECS = {
 	onRunCode: { timing: 'live' },
 	codeMenuItems: { timing: 'live' },
 	plugins: { timing: 'once' },
+	onError: { timing: 'live' },
 	syntax: { timing: 'once' },
 	scrollMode: { timing: 'once' }
 } as const satisfies EditorOptionSpecs;
@@ -174,14 +178,25 @@ export interface PlaceholderBlock {
 }
 
 export interface InsertMarkdownOptions {
-	/** `caret` (the default) inserts where the caret is; `below` inserts into a new paragraph
-	 *  after the top-level block that holds it. */
+	/** `caret` (the default) inserts where the caret is; `below` inserts a block of its own: at the
+	 *  caret on an empty line, item or to-do, else in a new paragraph after the top-level block. */
 	placement?: 'caret' | 'below';
 }
 
 /** The `bind:this` handle a consumer can name and hold a ref to. */
-export interface EditorInstance {
-	getSource(): string;
+export interface EditorInstance extends Editor {
+	/** Replaces the document with `text`, even text it already holds, clearing undo; heard as
+	 *  `load`, never `edit`. Returns the new document. */
+	load(text: string): Doc;
+	/** Switches the presentation mode until the `presentationMode` prop next changes. */
+	setMode(mode: PresentationMode): void;
+	/** Switches the theme until the `theme` prop next changes. */
+	setTheme(theme: string): void;
+	/** Turns plugins on and off in this editor; undo history stays. A list that reads the text
+	 *  differently reads the document again and drops the selection; one that doesn't keeps both.
+	 *  What a plugin turned off added goes away with it. A call that fails part way leaves the
+	 *  editor running the list it ran and says so on `error`. */
+	use(plugins: PluginsProp): void;
 	/**
 	 * The block kind at `path` (child indices from the document root), or null when the path
 	 * addresses no block: an out-of-range index, and the empty root path, which is the document
@@ -190,50 +205,19 @@ export interface EditorInstance {
 	 */
 	getBlockKindAt(path: number[]): AnyBlockKind | null;
 	/**
-	 * The live selection, or null when nothing is focused. While an image is selected whole it is
-	 * a caret at the image's edge its selection came from (its end after a click). Reading mode
-	 * has no caret, so there it's null unless a range is selected.
+	 * An edit against the document as it is now, in byte offsets of its text: `replace` ranges,
+	 * `insert` Markdown at the caret, then `commit` them as one undo step, now or after a wait. A
+	 * write that landed in a range since makes the commit refuse, with the reason, rather than throw.
 	 */
-	getSelection(): EditorSelection | null;
+	edit(): Draft;
 	/**
-	 * Restore a `getSelection()` snapshot. Async because the target is scrolled into view first,
-	 * and true means it got there, not merely that it mounted. Never throws: an out-of-range
-	 * offset clamps in its own coordinate space, and an unresolvable path, or a scroll that never
-	 * arrives, resolves false. A caret at a list's start lands in its first item, one inside a
-	 * closed body on its title row, and in reading mode one lands as focus on its block.
-	 */
-	setSelection(selection: EditorSelection): Promise<boolean>;
-	/**
-	 * Put the caret at a viewport point exactly as a click there would: the point clamps into the
-	 * nearest block's box, the block under it picks the spot, and a live cross-block range ends
-	 * first, and in reading mode the block takes focus instead. A host decides which of its clicks
-	 * come here. False when no focusable position resolves; a point past an unmounted tail lands
-	 * there once that mounts.
-	 */
-	placeCaretAtPoint(x: number, y: number): boolean;
-	/**
-	 * Insert markdown exactly as pasting it would, minus the clipboard: paste transforms,
-	 * delete-selection-first, one undo entry, focus at the end. Resolves true once the insert has
-	 * landed; false, with nothing changed, with no caret, in reading mode, or at a gap caret.
-	 * `placement: 'below'` first adds an empty paragraph after the caret's top-level block.
+	 * Insert markdown as pasting it would, less its last line ending (a snippet's terminator): the
+	 * selection deleted first, one undo entry, focus at the last place it holds, one line after
+	 * text as text. False, with nothing changed, with no caret or in reading mode.
+	 * `placement: 'below'` makes it a block of its own: an empty line, item or to-do at the caret
+	 * takes it, else an empty paragraph added after the caret's top-level block.
 	 */
 	insertMarkdown(md: string, options?: InsertMarkdownOptions): Promise<boolean>;
-	/**
-	 * Run a command by id at the focused element, or across a painted range where the id has a
-	 * cross-block handler (a format toggle marks every block it touches, a table works by its
-	 * cells). False, and nothing mutates, on an unknown id, in reading mode, with nothing focused,
-	 * and on the link editor over a range. `arg` reaches the handler as a keybinding's argument
-	 * would (`heading.cycle` takes the level, 0 for plain text); a handler that takes none ignores it.
-	 */
-	runCommand(commandId: string, arg?: unknown): boolean;
-	/**
-	 * Whether `runCommand(id)` would reach that command's handler right now, so a host can grey a
-	 * toolbar button out instead of hiding it. False wherever dispatch declines before it starts:
-	 * an unknown id, reading mode, a block-local id with nothing focused (a gap caret included,
-	 * where only the global ids stay live), and the link editor while a cross-block range is
-	 * painted. True means reachable, not successful: the handler still decides whether it writes.
-	 */
-	canRunCommand(commandId: string): boolean;
 	/**
 	 * Whether the command's toggle reads on where a keypress would land: a toolbar's pressed
 	 * state, from the same bytes the toggle would rewrite. State, not permission, so a disabled
@@ -241,30 +225,16 @@ export interface EditorInstance {
 	 * has the mark. False for an id with no state, and with nothing focused.
 	 */
 	isCommandActive(commandId: string): boolean;
-	getEvents(): EditorEvents;
 	getSearch(): SearchState;
-	getDecorations(): DecorationRegistry;
-	/** The same registry a plugin reaches as `editor.inlineMenus`, for a host that owns the menu's
-	 *  data (its document index, its tag list) rather than shipping a plugin for it. */
-	getInlineMenus(): InlineMenuRegistry;
-	/**
-	 * The blocks the insert menus offer, in menu order: the built-ins, then each block a plugin this
-	 * editor activated registered. The list the right-click flyout draws, for a host building its own
-	 * insert button; each entry's `markdown` is what to hand `insertMarkdown`. A fresh frozen list per call.
-	 */
-	getInsertCatalogue(): readonly InsertEntry[];
-	getRects(): EditorRects;
 	getDiagnostics(): EditorDiagnostics;
 	/**
-	 * Every modifier chord this instance consumes, normalized (`Mod` covers Ctrl and Cmd), composed
-	 * live from the kind keymaps, command tables, active plugins, `keybindings` overrides and search,
-	 * so a host's accelerator table is derived. Bare keys aren't listed, nor is a chord turned off
-	 * with `command: null`, which the editor still swallows so it can't bypass the undo stack.
+	 * Every modifier chord `claims` can answer true for somewhere, normalized (`Mod` covers Ctrl
+	 * and Cmd): every block kind's keymap, the text keys, active plugins, `keybindings` and search,
+	 * composed live, for a host's accelerator table. Bare keys aren't listed, nor is a keymap chord
+	 * turned off with `command: null`, unless it's also a text key (undo, redo), which stays. For the
+	 * keystroke in hand, ask `claims`.
 	 */
 	reservedChords(): ReadonlySet<string>;
-	/** Whether this instance consumes that keystroke, answered with the editor's own chord
-	 *  normalization so a host never re-implements the Ctrl-equals-Cmd rule. */
-	claimsChord(event: KeyboardEvent): boolean;
 }
 
 /**

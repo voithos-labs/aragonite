@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-// Under a dev server's flags the entries load and every bundled plugin installs without tripping
-// the setup-only registration guard (G1.104), so no module in the package registers at load.
+// Under a dev server's flags the entries load and every bundled plugin reads a document without
+// a registration throwing, so no module in the package registers twice at load.
 // Miss-analysis: unit runs carry the test flag, so a module-scope registration failed only in an
 // app's dev server.
 import { it, expect, vi } from 'vitest';
 
 it(
-	'loads, bootstraps and installs every bundled plugin with dev on and no test flag',
+	'loads, bootstraps and reads with every bundled plugin with dev on and no test flag',
 	{ timeout: 60_000 },
 	async () => {
 		vi.resetModules();
@@ -14,35 +14,31 @@ it(
 		configureEditorEnv({ isDev: true, isTest: false });
 		await import('#lib/index.js');
 		await import('#lib/svelte.js');
-		const { activateDirectives, declarePluginKind, parse } = await import('#lib/plugin.js');
+		const { grammar } = await import('#lib/plugin.js');
 		const { registerEditorBuiltIns } = await import('#lib/components/editor-built-ins.js');
-		const { installPlugins } = await import('#lib/schema/plugin-install.js');
+		const { admonitions } = await import('#packages/admonitions/src/index.js');
 		const plugins = await Promise.all([
-			import('#lib/plugins/admonitions/index.js').then((m) => m.admonitionsPlugin()),
-			import('#lib/plugins/details/index.js').then((m) => m.detailsPlugin()),
-			import('#lib/plugins/emoji/index.js').then((m) => m.emojiPlugin()),
-			import('#lib/plugins/footnotes/index.js').then((m) => m.footnotesPlugin()),
-			import('#lib/plugins/highlight-occurrences/index.js').then((m) =>
-				m.highlightOccurrencesPlugin()
-			),
-			import('#lib/plugins/latex/index.js').then((m) => m.latexPlugin()),
-			import('#lib/plugins/mermaid/index.js').then((m) => m.mermaidPlugin()),
-			import('#lib/plugins/parrot/index.js').then((m) => m.parrotPlugin()),
-			import('#lib/plugins/slash-commands/index.js').then((m) => m.slashCommandsPlugin()),
-			import('#lib/plugins/toc/index.js').then((m) => m.tocPlugin())
+			admonitions,
+			import('#packages/details/src/index.js').then((m) => m.details),
+			import('#packages/emoji/src/index.js').then((m) => m.emoji),
+			import('#packages/footnotes/src/index.js').then((m) => m.footnotes),
+			import('#packages/highlight-occurrences/src/index.js').then((m) => m.highlightOccurrences),
+			import('#packages/latex/src/index.js').then((m) => m.latex),
+			import('#packages/mermaid/src/index.js').then((m) => m.mermaid),
+			import('#packages/parrot/src/index.js').then((m) => m.parrot),
+			import('#packages/slash-commands/src/index.js').then((m) => m.slashCommands),
+			import('#packages/toc/src/index.js').then((m) => m.toc)
 		]);
 
 		expect(() => {
 			registerEditorBuiltIns();
-			activateDirectives();
-			installPlugins(plugins);
+			grammar(plugins).parse(':::note\nx\n:::\n\n[[toc]]\n');
 		}).not.toThrow();
-		expect(parse('%%parrot hi\n\n:::note\nx\n:::\n').children.map((c) => c.kind)).toEqual([
-			'parrot',
-			'admonition'
-		]);
-		// The guard is live in this module graph, so the silence above is the package's own.
-		expect(() => declarePluginKind('dev-load-bare')).toThrow(/outside a plugin's setup/);
+		expect(
+			grammar([admonitions])
+				.parse(':::note\nx\n:::\n')
+				.blocks.map((b) => b.type.name)
+		).toEqual(['admonitions/admonition']);
 	}
 );
 

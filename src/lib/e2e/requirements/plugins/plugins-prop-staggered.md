@@ -1,20 +1,20 @@
 # Feature: Plugins Prop, staggered second-editor mount
 
 A second editor can mount _after_ the first has already parsed, carrying a plugin the first
-never had (`/test/plugins/staggered`: editor 1 is `[calloutPlugin()]`, editor 2 is
-`[calloutPlugin(), detailsPlugin()]`, both on a seed holding a `:::callout` and a `<details>`
-block, with editor 2 mounted on a button click). This pins what the design rests on: a `plugins`
-prop on a later mount adds to what is registered. Editor 2's document is read through its own
+never had (`/test/plugins/staggered`: editor 1 lists the callout value, editor 2 the callout and
+memo values, both on a seed holding a `:::callout` and a `%%a memo` line, with editor 2 mounted
+on a button click). A plugin's grammar lives in the editor that lists it, so the late mount reads
+the memo and the first editor never does. Editor 2's document is read through its own
 `window.__test2` handle, because the install check handles one editor only.
 
 ## Happy paths
 
-- a grammar registered late is live for the late mount's own first parse: editor 2's `<details>` resolves to the `details` plugin kind, with child 0 a `details-summary`, so the grammar detailsPlugin registered when editor 2 mounted serves editor 2's parse
-- the shared plugin renders in both editors: `callout` resolves `:::callout` to a `callout` container, with child 0 a `callout-title`, in editor 1 _and_ editor 2, which proves a registration global to the process serves a later mount
+- the late mount reads its own plugin on its first parse: editor 2's `%%a memo` resolves to the `memo/memo` block type
+- the shared plugin renders in both editors: `:::callout` resolves to a `callout/callout` container, with child 0 its `directiveOpenerLine` row, in editor 1 _and_ editor 2
 
 ## Edge cases
 
-- a document already parsed is not parsed again against a later grammar: editor 1, parsed before detailsPlugin existed, keeps its `<details>` seed as the built-in `htmlBlock` and never as `details`, and its `:::callout` stays `callout`; the only invariant message is the expected `[invariant:late-opener-registration]`, because details' opener registered after editor 1 had read the grammar
+- a later editor's plugin never reaches an earlier one: editor 1, which doesn't list the memo, keeps its `%%a memo` seed as a `paragraph` after editor 2 mounts, its `:::callout` stays `callout/callout`, and no invariant message fires. Miss: none; the row was a page-wide registration's until the harness listed values.
 
 ## User interactions
 

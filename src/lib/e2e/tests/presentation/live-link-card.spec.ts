@@ -2,7 +2,7 @@ import { test, expect } from '../../fixtures';
 import type { Page } from '@playwright/test';
 import type { EditorPage } from '../../editor-page';
 import { enterPresentationMode, landAt } from './helpers';
-import { CARD, URL_FIELD, clickLink, editUrl, openCardOn } from './link-card-helpers';
+import { CARD, TEXT_FIELD, URL_FIELD, clickLink, editUrl, openCardOn } from './link-card-helpers';
 import { findInput } from '../search/helpers';
 import { textRunEnd, textRunStart } from '../../text-runs';
 import { freezeInPageClock, deferImage } from '../../page-probes';
@@ -86,12 +86,11 @@ test.describe('live-mode link card', () => {
 		await expect(page.locator(URL_FIELD)).toHaveValue('javascript:alert(1)');
 	});
 
-	test('an autolink opens no card: its destination is the text already on screen', async ({
-		page
-	}) => {
+	test('an autolink opens its card, its URL in both fields', async ({ page }) => {
 		await expect(page.locator('a.md-autolink')).toHaveCount(1);
-		await clickLink(ep, page, 'commonmark');
-		await expect(page.locator(CARD)).toHaveCount(0);
+		await openCardOn(ep, page, 'commonmark');
+		await expect(page.locator(URL_FIELD)).toHaveValue('https://commonmark.org');
+		await expect(page.locator(TEXT_FIELD)).toHaveValue('https://commonmark.org');
 	});
 
 	test('the opening click leaves the caret in the document, so link text stays editable', async ({
@@ -385,7 +384,7 @@ test.describe('live-mode link card', () => {
 		await page.keyboard.press('Tab');
 		await expect(page.getByRole('button', { name: 'Remove link' })).toBeFocused();
 		await page.keyboard.press('Tab');
-		await expect(page.locator(URL_FIELD)).toBeFocused();
+		await expect(page.locator(TEXT_FIELD)).toBeFocused();
 		await page.keyboard.press('Shift+Tab');
 		await expect(page.getByRole('button', { name: 'Remove link' })).toBeFocused();
 	});

@@ -1,6 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { installPlugins, parse, serialize } from '#lib';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
+import { serialize } from '#lib';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import { configureEditorEnv } from '@voithos-labs/aragonite/dev-checks';
@@ -11,8 +10,10 @@ import {
 	makeTopHarness,
 	mountEveryBlock
 } from '#lib/test/harness/editor-actions.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
-// rebuildListItemRaw no-ops without `children`, so raw-assertion cases need a child.
+// The container writer writes nothing without `children`, so raw-assertion cases need a child.
 function makeTaskListItem(text: string, taskMarker: string): any {
 	const checked = taskMarker.trim().toLowerCase() === '[x]';
 	return {
@@ -36,7 +37,7 @@ const ALERT = '> [!NOTE]\n> body\n';
 const TIP = { alertType: 'TIP' };
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin()]);
+	useFixturePlugins([admonitions]);
 });
 
 describe('updateBlockMetadata', () => {
@@ -132,7 +133,8 @@ function makeContainerSetup(containerIndex: number, container: keyof typeof CONT
 	const spec = CONTAINERS[container]();
 	const containerNode: any = {
 		kind: spec.kind,
-		leadingTrivia: '',
+		// A blank line above, as a list under paragraph text needs to stand as one.
+		leadingTrivia: '\n',
 		raw: spec.raw,
 		...('metadata' in spec ? { metadata: spec.metadata } : {}),
 		children: [spec.inner],

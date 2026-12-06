@@ -11,7 +11,7 @@ import type { CstNode } from '#lib/core/nodes.js';
 import { fixtureReading, topLevelStore } from '../../harness/fixture-grammar';
 import { storedAsAt } from '#lib/tree-operations/stored-as.js';
 import { mountBodyRow } from '../../harness/editor-actions';
-import { withStoredCaret } from '#lib/editor-actions/stored-caret.js';
+import { refusedWrite, withStoredCaret } from '#lib/editor-actions/stored-caret.js';
 import { createSurfaceWrite, rangeWrite } from '#lib/components/blocks/editable/surface-write.js';
 import type { BlockEditActions } from '#lib/action-contracts.js';
 import type { LeafRangeEdit } from '#lib/tree-operations/leaf-range.js';
@@ -29,9 +29,11 @@ function keyWrite(
 	anchor: number
 ) {
 	const writeText = createSurfaceWrite({
+		reading: fixtureReading(),
 		getNode,
 		getIndex: () => 0,
 		getPath: () => [0],
+		getDoc: () => parse(''),
 		blockEdit,
 		kindCue: NO_CUE,
 		getPreEditOffset: () => -1,
@@ -57,11 +59,16 @@ function fixture() {
 	const log: string[] = [];
 	let finishWrite = () => {};
 	const selection = createSelectionState();
-	selectWidgetWhole(selection, testCaretWriter, {
-		paragraphPath: [0],
-		sourceStart: WIDGET.start,
-		preSelectOffset: 2
-	});
+	selectWidgetWhole(
+		selection,
+		testCaretWriter,
+		{
+			paragraphPath: [0],
+			sourceStart: WIDGET.start,
+			preSelectOffset: 2
+		},
+		() => null
+	);
 	const deps = {
 		get node() {
 			return node;
@@ -73,7 +80,7 @@ function fixture() {
 			return [0];
 		},
 		blockEdit: {
-			completeLineOnType: async () => false,
+			completeLineOnType: () => refusedWrite(),
 			updateBlockContent: (
 				_: number,
 				raw: string,
@@ -123,11 +130,16 @@ describe('replacing a selected widget', () => {
 		const cell = () => row.deps.doc.children[0].children![1].children![0];
 		const parked: (number | null)[] = [];
 		const selection = createSelectionState();
-		selectWidgetWhole(selection, testCaretWriter, {
-			paragraphPath: [0, 1, 0],
-			sourceStart: 1,
-			preSelectOffset: 1
-		});
+		selectWidgetWhole(
+			selection,
+			testCaretWriter,
+			{
+				paragraphPath: [0, 1, 0],
+				sourceStart: 1,
+				preSelectOffset: 1
+			},
+			() => null
+		);
 		const deps = {
 			get node() {
 				return cell();

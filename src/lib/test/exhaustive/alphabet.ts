@@ -2,10 +2,10 @@
 // that change how Markdown reads (block and inline markers, a letter, a space, a newline). The
 // lengths `npm test` runs keep each suite to seconds; `npm run test:exhaustive` raises them.
 
-import type { EditorPlugin } from '#lib/plugin.js';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
-import { footnotesPlugin } from '#lib/plugins/footnotes/index.js';
-import { latexPlugin } from '#lib/plugins/latex/index.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 
 export const EXHAUSTIVE_ALPHABET = [
 	'#',
@@ -34,13 +34,11 @@ export const INLINE_LENGTH = FULL ? 6 : 5;
 /** A release raises it to 4 (about 14 minutes); past that the count outgrows any run. */
 export const EDIT_LENGTH = Number(process.env.EXHAUSTIVE_EDIT_LENGTH ?? (FULL ? 3 : 2));
 
-/** The bundled plugins whose syntax these characters spell: `$` math, `:::` and `> [!` boxes,
- *  `[^` footnotes. Installed in each test body, since the platform resets between tests. */
-export const ALPHABET_PLUGINS = (): EditorPlugin[] => [
-	admonitionsPlugin(),
-	footnotesPlugin(),
-	latexPlugin({ renderer: () => ({ dom: document.createElement('span') }) })
-];
+/** Lists the bundled plugins whose syntax these characters spell on the fixture editor: `$` math,
+ *  `:::` and `> [!` boxes, `[^` footnotes. Called in each test, since the list clears between tests. */
+export function useAlphabetPlugins(): void {
+	useFixturePlugins([admonitions, footnotes, latex]);
+}
 
 /** Failures past this many are counted, not listed. */
 export const LISTED_FAILURES = Number(process.env.EXHAUSTIVE_LISTED ?? 20);

@@ -1,8 +1,7 @@
 /**
- * Bridges the browser's Selection API and `SelectionPoint`, and holds the readers every file
- * outside the caret and selection modules reads the live selection through (G4.222). Callers
- * provide the elements and paths; nothing here walks the tree. A `SelectionPoint` offset counts
- * raw bytes, and every conversion goes through `caret/widget-offset.ts`.
+ * Bridges the browser's selection and `SelectionPoint`: the caret read as a raw-offset point, and
+ * an `EditorSelection` restored through the caret writer. Callers provide the elements and paths;
+ * nothing here walks the tree, and every offset conversion goes through `browser/offsets.ts`.
  */
 
 import { cellPoint, type SelectionPoint, type EditorSelection } from './primitives';
@@ -10,57 +9,12 @@ import type { SelectionState } from './selection-state.svelte';
 import type { BlockComponent } from '../block-component';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkPlacementEndsWidget } from '../invariants/placement-ends-widget';
-import { rawOffsetAt, type CaretWriter, type DomPosition } from '../caret/widget-offset';
-import type { RawOffset } from '../caret/coordinate-spaces';
-import { blockContentElAt } from '../caret/block-el-lookup';
+import { rawOffsetAt } from '../browser/offsets';
+import type { CaretWriter } from '../browser/caret-writer';
+import { readNativeSelection } from '../browser/selection-read';
+import { blockContentElAt, type BlockElLookup } from '../caret/block-el-lookup';
+import { BLOCK_TEXT_SELECTOR } from '../caret/block-content-selector';
 import { findBlockPathForElement, findCellPathForElement } from './path-lookup';
-
-// ── Read the live selection ─────────────────────────────────────────────────
-
-/** One read of the browser's selection; `range` is its first range, still live. */
-export interface NativeSelectionRead {
-	anchor: DomPosition;
-	focus: DomPosition;
-	collapsed: boolean;
-	range: Range;
-}
-
-/** The live selection, or null when the browser holds no range. */
-export function readNativeSelection(): NativeSelectionRead | null {
-	const sel = window.getSelection();
-	if (!sel || sel.rangeCount === 0 || !sel.anchorNode || !sel.focusNode) return null;
-	return {
-		anchor: { node: sel.anchorNode, offset: sel.anchorOffset },
-		focus: { node: sel.focusNode, offset: sel.focusOffset },
-		collapsed: sel.isCollapsed,
-		range: sel.getRangeAt(0)
-	};
-}
-
-/** The live selection's range ends in raw offsets inside `el`, in document order, each null where
- *  that end sits outside `el`; null only when the browser holds no range. */
-export function rawSelectionIn(
-	el: HTMLElement
-): { start: RawOffset | null; end: RawOffset | null; collapsed: boolean } | null {
-	const live = readNativeSelection();
-	if (!live) return null;
-	const { range, collapsed } = live;
-	const rawAt = (node: Node, offset: number) =>
-		el.contains(node) ? rawOffsetAt(el, node, offset) : null;
-	const start = rawAt(range.startContainer, range.startOffset);
-	return { start, end: collapsed ? start : rawAt(range.endContainer, range.endOffset), collapsed };
-}
-
-/** Whether the browser holds a selected range anywhere in the document. */
-export function holdsNativeRange(): boolean {
-	return window.getSelection()?.isCollapsed === false;
-}
-
-/** Whether the browser holds a selected range that starts inside `root`. */
-export function nativeRangeIn(root: HTMLElement): boolean {
-	const live = readNativeSelection();
-	return !!live && !live.collapsed && root.contains(live.anchor.node);
-}
 
 // ── Read native → SelectionPoint ────────────────────────────────────────────
 
@@ -70,14 +24,13 @@ export function readNativeCaretInBlock(
 	path: number[]
 ): SelectionPoint | null {
 	if (document.activeElement !== blockEl) return null;
-	const sel = window.getSelection();
-	if (!sel || sel.rangeCount === 0) return null;
-	const range = sel.getRangeAt(0);
+	const live = readNativeSelection();
+	if (!live) return null;
 	// In a backward selection the anchor sits at the range's end, so the range start would be the
 	// moving focus; the real anchor is used whenever it lies inside the block.
-	const useAnchor = !sel.isCollapsed && sel.anchorNode !== null && blockEl.contains(sel.anchorNode);
-	const node = useAnchor ? sel.anchorNode! : range.startContainer;
-	const nodeOffset = useAnchor ? sel.anchorOffset : range.startOffset;
+	const useAnchor = !live.collapsed && blockEl.contains(live.anchor.node);
+	const node = useAnchor ? live.anchor.node : live.range.startContainer;
+	const nodeOffset = useAnchor ? live.anchor.offset : live.range.startOffset;
 	return { path: path.slice(), offset: rawOffsetAt(blockEl, node, nodeOffset) };
 }
 
@@ -132,16 +85,51 @@ export function applySingleBlockRange(
 	writer.selectRawRange(blockEl, anchorOffset, focusOffset);
 }
 
-/** Keeps focus in the editor when a focused block is windowed out, or it would fall to <body>.
- *  The root is non-editable, so focusing it creates no native range to sync. */
+/** The editor's one hidden input, outside every block, which takes focus and typed text for a
+ *  held range neither of whose ends holds text. */
+export interface HeldRangeInput {
+	/** The mounted input, or null before the root mounts. */
+	el(): HTMLElement | null;
+	/** Moves focus into the input, over the range's end block; null while it isn't mounted. */
+	park(): HTMLElement | null;
+}
+
+/** What parks the page's caret for a range the editor holds. */
+export interface RangeCaretDeps {
+	getBlockElByPath: BlockElLookup;
+	caretWriter: CaretWriter;
+	heldRangeInput: HeldRangeInput;
+}
+
+/** Parks the page's caret for a held range in its focus end if that holds text, else its anchor end,
+ *  else in the hidden input: a phone's keyboard closes on a caret outside every editable. */
+export function parkRangeCaret(
+	selection: Pick<SelectionState, 'anchor' | 'focus'>,
+	caretAt: (point: SelectionPoint) => SelectionPoint,
+	deps: RangeCaretDeps
+): boolean {
+	for (const end of [selection.focus, selection.anchor]) {
+		const point = end && caretAt(end);
+		const el = point && deps.getBlockElByPath(point.path);
+		if (!point || !el?.matches(BLOCK_TEXT_SELECTOR)) continue;
+		applyCollapsedCaret(deps.caretWriter, el, point);
+		el.focus({ preventScroll: true });
+		return true;
+	}
+	deps.caretWriter.clear();
+	return deps.heldRangeInput.park() !== null;
+}
+
+/** Keeps focus in the editor when its holder goes (a block windowed out, the hidden input left
+ *  with no range), or it falls to <body>; the non-editable root syncs no native range. */
 export function parkFocusOnEditorRoot(
-	blockEl: HTMLElement | null,
+	holder: HTMLElement | null,
 	editorRoot: HTMLElement | null
 ): void {
-	if (!blockEl || !editorRoot?.isConnected) return;
+	if (!holder || !editorRoot?.isConnected) return;
 	// `preventScroll`: the focus call's own scroll would fight the scroll-into-view that mounts
 	// the block.
-	if (document.activeElement === blockEl) editorRoot.focus({ preventScroll: true });
+	if (document.activeElement === holder) editorRoot.focus({ preventScroll: true });
 }
 
 // ── Selection read/restore ───────────────────────────────────────────────────
@@ -154,7 +142,7 @@ export function readCurrentSelection(
 ): EditorSelection | null {
 	const widget = selectionState.widgetCaret();
 	if (widget) return collapsedSelectionAt(widget.path, widget.offset);
-	if (selectionState.isCrossBlock && selectionState.anchor && selectionState.focus) {
+	if (selectionState.ownsRange && selectionState.anchor && selectionState.focus) {
 		return {
 			anchor: copySelectionPoint(selectionState.anchor),
 			focus: copySelectionPoint(selectionState.focus)
@@ -187,12 +175,13 @@ function nativeRangeInFocusedBlock(path: number[]): EditorSelection | null {
 	if (typeof document === 'undefined' || typeof window === 'undefined') return null;
 	const active = document.activeElement;
 	if (!(active instanceof HTMLElement)) return null;
-	const sel = window.getSelection();
-	if (!sel || sel.isCollapsed || sel.anchorNode === null || sel.focusNode === null) return null;
-	if (!active.contains(sel.anchorNode) || !active.contains(sel.focusNode)) return null;
+	const live = readNativeSelection();
+	if (!live || live.collapsed) return null;
+	const { anchor, focus } = live;
+	if (!active.contains(anchor.node) || !active.contains(focus.node)) return null;
 	return {
-		anchor: { path: path.slice(), offset: rawOffsetAt(active, sel.anchorNode, sel.anchorOffset) },
-		focus: { path: path.slice(), offset: rawOffsetAt(active, sel.focusNode, sel.focusOffset) }
+		anchor: { path: path.slice(), offset: rawOffsetAt(active, anchor.node, anchor.offset) },
+		focus: { path: path.slice(), offset: rawOffsetAt(active, focus.node, focus.offset) }
 	};
 }
 
@@ -211,8 +200,7 @@ export interface RestoreTarget {
 	getBlockElByPath: (path: number[]) => HTMLElement | null;
 	/** Where the caret goes for an endpoint: the leaf a caret can sit in, never a hidden one. */
 	caretAt: (point: SelectionPoint) => SelectionPoint;
-	/** Takes focus for a block held whole, which has no text for a caret, as a drag leaves it. */
-	getEditorRoot: () => HTMLElement | null;
+	heldRangeInput: HeldRangeInput;
 	caretWriter: CaretWriter;
 	/** Puts a caret down through its block's own landing, which opens the source of a widget the
 	 *  offset falls inside; false where the block has none, leaving it to the caret write. */
@@ -252,10 +240,7 @@ function placeRestoredSelection(selection: EditorSelection, target: RestoreTarge
 	if (route === 'whole-block') {
 		const whole = { path: selection.anchor.path.slice(), wholeBlock: true as const };
 		selectionState.enterCrossBlock(whole, whole);
-		writer.clear();
-		const root = target.getEditorRoot();
-		root?.focus({ preventScroll: true });
-		return root !== null;
+		return parkRangeCaret(selectionState, target.caretAt, target);
 	}
 
 	// No cell translation here: a same-path pair inside a table routes to the overlay, so every
@@ -269,17 +254,8 @@ function placeRestoredSelection(selection: EditorSelection, target: RestoreTarge
 		return true;
 	}
 
-	// The overlay paints the range; a collapsed caret in the focus block (or its cell) gives paste
-	// and key events a target, since Chromium otherwise routes paste to <body>.
+	// The overlay paints the range; the parked caret gives paste and key events a target, since
+	// Chromium otherwise routes paste to <body>, and opens no source around it.
 	selectionState.enterCrossBlock(selection.anchor, selection.focus);
-	// The stored focus, which normalization may have turned into a cell index.
-	const focus = target.caretAt(selectionState.focus ?? selection.focus);
-	// That caret is an event target under the painted range, so no source opens around it.
-	if (
-		restoreCollapsedCaret(target, focus, (blockEl) => applyCollapsedCaret(writer, blockEl, focus))
-	) {
-		return true;
-	}
-	writer.clear();
-	return false;
+	return parkRangeCaret(selectionState, target.caretAt, target);
 }

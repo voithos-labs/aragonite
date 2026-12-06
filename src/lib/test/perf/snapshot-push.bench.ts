@@ -5,12 +5,12 @@
 // costs rather than what the first push costs.
 import { describe, test } from 'vitest';
 import { BENCH_TIMEOUT } from './fixtures/bench-timeout';
-import { parse } from '../../core/parser';
 import { createUndoController } from '../../editor-actions/commit/undo-controller';
 import { digestDoc } from '../../invariants/snapshot-integrity';
 import { makeEditorActionsDeps } from '../harness/editor-actions';
 import { generateFixture, type FixtureShape } from './fixtures/generate';
-import { docPathFrom } from '#lib/caret/coordinate-spaces.js';
+import { docPathFrom } from '#lib/core/coordinate-spaces.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 const SHAPES: FixtureShape[] = ['nested-containers', 'flat-prose'];
 

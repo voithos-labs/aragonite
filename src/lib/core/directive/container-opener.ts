@@ -1,19 +1,12 @@
 /**
- * The one block opener owning `:::`/`::` directive syntax, dispatching by name through the
- * registry: a registered name delegates to its `fromDirective` factory, an unregistered one
- * falls back to the lossless generic kinds. Imports stay core-relative because the
+ * The one block opener owning `:::`/`::` directive syntax: a `:::` name the editor holds as a colon
+ * type builds that type's node, any other fence the lossless generic kinds. Imports stay core-relative because the
  * plugin barrel (`plugin.ts`) pulls in a Svelte component and would cycle.
  */
 
 import type { BlockOpener } from '../../schema/block-openers';
-import { OPENER_PRIORITIES } from '../../schema/opener-priorities';
-import {
-	makeBlockNode,
-	setPluginMetadata,
-	type AnyBlockKind,
-	type CstNode,
-	type PluginBlockKind
-} from '../nodes';
+import { FALLBACK_PRIORITY } from '../../schema/opener-priorities';
+import { makeBlockNode, setPluginMetadata, type CstNode, type PluginBlockKind } from '../nodes';
 import { parseContainerBody, joinRaw } from '../parser';
 import {
 	firstDisplayLine,
@@ -23,8 +16,12 @@ import {
 	type ParsedLine
 } from '../lines';
 import { matchDirectiveOpener, isDirectiveCloser } from './grammar';
-import { resolveBlockDirectiveFactory, resolveDirective, type ParsedDirective } from './registry';
-import { DIRECTIVE_BODY_WRAP, type DirectiveContainerMetadata } from './container-shape';
+import { resolveDirective, type ParsedDirective } from './registry';
+import {
+	DIRECTIVE_BODY_WRAP,
+	DIRECTIVE_OPENER_LINE,
+	type DirectiveContainerMetadata
+} from './container-shape';
 
 /** The opener the generic directive container registers with; it opens leaves too. */
 export function directiveContainerOpener(
@@ -32,14 +29,14 @@ export function directiveContainerOpener(
 	leaf: PluginBlockKind
 ): BlockOpener {
 	return {
-		// Derived from the built-in priorities, never a bare integer, so renumbering a built-in
-		// moves this with it. A colon fence collides with no built-in matcher; it only needs a gap.
-		priority: OPENER_PRIORITIES.blockquote + 5,
+		// Behind every listed type, so a type claiming a `::name` line takes it with no ordering.
+		priority: FALLBACK_PRIORITY,
 		interruptsParagraph: (line) => matchDirectiveOpener(line) !== null,
 		// A run of colons alone could be the closer of a container left open above.
 		readingNotFinal: {
 			notFinal: directiveReadingNotFinal,
-			mayClose: (line) => isDirectiveCloser(line, 3)
+			mayClose: (line) => isDirectiveCloser(line, 3),
+			closer: (raw) => ':'.repeat(matchDirectiveOpener(firstDisplayLine(raw).text)?.colonCount ?? 3)
 		},
 		tryOpen(ctx) {
 			const fence = matchDirectiveOpener(ctx.line.text);
@@ -50,23 +47,9 @@ export function directiveContainerOpener(
 			const lineEnding = trailingLineEnding(ctx.line.raw, sourceEnding);
 
 			if (fence.tier === 'leaf') {
-				const def = resolveDirective('leaf', fence.name, ctx.grammar);
-				const factory = resolveBlockDirectiveFactory('leaf', fence.name, ctx.grammar);
-				if (factory) {
-					const parsed: ParsedDirective = {
-						fence,
-						body: undefined,
-						leadingTrivia: ctx.leadingTrivia,
-						raw: ctx.line.raw,
-						closerColonCount: 0,
-						closerNewline: false,
-						lineEnding
-					};
-					return { node: factory(parsed), consumed: 1 };
-				}
 				// A leaf re-derives its content range from `node.raw`, so it needs no metadata.
 				const node = makeBlockNode({
-					kind: (def?.kind ?? leaf) as AnyBlockKind,
+					kind: leaf,
 					leadingTrivia: ctx.leadingTrivia,
 					raw: ctx.line.raw
 				});
@@ -77,7 +60,6 @@ export function directiveContainerOpener(
 			const closerIdx = findDirectiveCloser(ctx.lines, ctx.index, ctx.end, fence.colonCount);
 			if (closerIdx === -1) return null; // unterminated declines to paragraph
 
-			const closerLine = ctx.lines[closerIdx];
 			const bodyText = joinRaw(ctx.lines, ctx.index + 1, closerIdx);
 			const raw = joinRaw(ctx.lines, ctx.index, closerIdx + 1);
 			// One nesting level deeper, so nested directives share the container-depth cap; the
@@ -87,22 +69,23 @@ export function directiveContainerOpener(
 				depth: ctx.depth + 1,
 				grammar: ctx.grammar
 			});
-			// isDirectiveCloser guarantees an all-colon line, so its length is the colon count.
-			const closerColonCount = closerLine.text.length;
-			const closerNewline = closerLine.raw.endsWith('\n');
-
-			const factory = resolveBlockDirectiveFactory('container', fence.name, ctx.grammar);
+			const openerLine = makeBlockNode({
+				kind: DIRECTIVE_OPENER_LINE,
+				leadingTrivia: '',
+				raw: ctx.line.raw
+			});
+			const factory = resolveDirective(fence.name, ctx.grammar);
 			if (factory) {
 				const parsed: ParsedDirective = {
 					fence,
 					body,
 					leadingTrivia: ctx.leadingTrivia,
 					raw,
-					closerColonCount,
-					closerNewline,
 					lineEnding
 				};
-				return { node: factory(parsed), consumed: closerIdx + 1 - ctx.index };
+				const node = factory(parsed);
+				node.children = [openerLine, ...(node.children ?? [])];
+				return { node, consumed: closerIdx + 1 - ctx.index };
 			}
 
 			const node: CstNode = {
@@ -110,16 +93,11 @@ export function directiveContainerOpener(
 				leadingTrivia: ctx.leadingTrivia,
 				raw,
 				innerPrefix: body.prefix,
-				children: body.children,
+				children: [openerLine, ...body.children],
 				innerSuffix: body.suffix
 			};
 			setPluginMetadata<DirectiveContainerMetadata>(node, {
-				name: fence.name,
-				colonCount: fence.colonCount,
-				info: fence.info,
-				closerColonCount,
-				closerNewline,
-				lineEnding
+				name: fence.name
 			});
 			return { node, consumed: closerIdx + 1 - ctx.index };
 		}

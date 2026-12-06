@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { ALL_BLOCK_KINDS, type AnyBlockKind, type CstNode } from '#lib/core/nodes.js';
 import {
 	getBlockKindDescriptor,
 	tryGetBlockKindDescriptor
 } from '#lib/schema/block-kind-descriptor.js';
-import { activateDirectives } from '#lib/components/blocks/directive/activate-directives.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
 import { DIRECTIVE_CONTAINER, DIRECTIVE_LEAF } from '#lib/core/directive/kinds.js';
-import { registerMathBlock, MATH_BLOCK, MATH_FENCE } from '#lib/plugins/latex/latex-kind.js';
-import { registerMermaidKind, MERMAID } from '#lib/plugins/mermaid/mermaid-kind.js';
-import { registerDetailsKind, DETAILS } from '#lib/plugins/details/details-kind.js';
-import { registerAdmonitions } from '#lib/plugins/admonitions/admonition-kind.js';
-import { ADMONITION } from '#lib/plugins/admonitions/kinds.js';
-import { registerTocBlock, TOC_BLOCK } from '#lib/plugins/toc/toc-plugin.js';
-import { testView } from '#lib/test/support/test-view.js';
+import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js';
+import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
+import { ADMONITION } from '#lib/test/support/admonitions-grammar.js';
+import { DETAILS } from '#lib/test/support/details-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
+import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
 
-// Every declared `conformanceFixture` parses to a tree containing the kind that declared it
+// Every declared `sample` parses to a tree containing the kind that declared it
 // (G1.24 rule c). Checked here rather than at registration, because a `parse` import there would
 // close a schema → core/parser → schema cycle. It covers kinds that live in the library only.
 
@@ -30,8 +31,8 @@ function treeContainsKind(
 function checkFixture(kind: string): void {
 	const descriptor = tryGetBlockKindDescriptor(kind as AnyBlockKind);
 	expect(descriptor, `${kind} is not registered`).toBeDefined();
-	const fixture = descriptor!.conformanceFixture;
-	expect(fixture, `${kind} declares no conformanceFixture`).toBeDefined();
+	const fixture = descriptor!.samples?.[0];
+	expect(fixture, `${kind} declares no sample`).toBeDefined();
 	const doc = parse(fixture!);
 	expect(
 		treeContainsKind(doc, kind),
@@ -41,7 +42,7 @@ function checkFixture(kind: string): void {
 
 describe('built-in conformance fixtures parse to their kind', () => {
 	const withFixture = ALL_BLOCK_KINDS.filter(
-		(kind) => getBlockKindDescriptor(kind).conformanceFixture !== undefined
+		(kind) => getBlockKindDescriptor(kind).samples?.[0] !== undefined
 	);
 
 	it('is not vacuous: the parser-reachable built-ins carry fixtures', () => {
@@ -53,26 +54,21 @@ describe('built-in conformance fixtures parse to their kind', () => {
 	}
 
 	it('leaves context-dependent and reserved kinds fixture-less', () => {
-		expect(getBlockKindDescriptor('tableCell').conformanceFixture).toBeUndefined();
-		expect(getBlockKindDescriptor('unrecognized').conformanceFixture).toBeUndefined();
+		expect(getBlockKindDescriptor('tableCell').samples?.[0]).toBeUndefined();
+		expect(getBlockKindDescriptor('unrecognized').samples?.[0]).toBeUndefined();
 	});
 });
 
 describe('directive + bundled-plugin conformance fixtures parse to their kind', () => {
 	it('generic directive fallback (container + leaf)', () => {
-		activateDirectives();
+		useFixturePlugins([directives]);
 		checkFixture(DIRECTIVE_CONTAINER);
 		checkFixture(DIRECTIVE_LEAF);
 	});
 
-	it('latex mathBlock', () => {
-		registerMathBlock(testView());
+	it('latex block', () => {
+		useFixturePlugins([latex]);
 		checkFixture(MATH_BLOCK);
-	});
-
-	it('latex mathFence (co-registered by registerMathBlock)', () => {
-		registerMathBlock(testView());
-		checkFixture(MATH_FENCE);
 	});
 
 	it('mermaid', () => {
@@ -80,19 +76,14 @@ describe('directive + bundled-plugin conformance fixtures parse to their kind', 
 		checkFixture(MERMAID);
 	});
 
-	it('details', () => {
-		registerDetailsKind(testView());
+	it('details/details', () => {
+		useFixturePlugins([details]);
 		checkFixture(DETAILS);
 	});
 
-	it('admonition', () => {
-		activateDirectives();
-		registerAdmonitions(testView());
+	it('admonitions/admonition', () => {
+		useFixturePlugins([directives]);
+		useFixturePlugins([admonitions]);
 		checkFixture(ADMONITION);
-	});
-
-	it('toc', () => {
-		registerTocBlock(testView());
-		checkFixture(TOC_BLOCK);
 	});
 });

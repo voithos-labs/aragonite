@@ -11,7 +11,8 @@ import {
 	pressKeyAt,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { hiddenSuffixLength, rawTextOfContent } from '#lib/caret/widget-offset.js';
+import { hiddenSuffixLength } from '#lib/browser/painted.js';
+import { readContent } from '#lib/browser/block-text.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -40,12 +41,6 @@ describe.each(['source', 'live'] as const)('%s mode: the line a pending break op
 		expect(shape(el)).toEqual(['abc', '<br break>', '<br break>']);
 	});
 
-	it('draws a heading’s closing run before the new line', async () => {
-		const { el } = await openBreakAt('# Hi #\n', 6, mode);
-
-		expect(shape(el).slice(1)).toEqual(['Hi', 'suffix: #', '<br break>', '<br break>']);
-	});
-
 	it('draws a setext underline after the new line, on a line of its own', async () => {
 		const { el } = await openBreakAt('Hi\n===\n', 2, mode);
 
@@ -53,16 +48,16 @@ describe.each(['source', 'live'] as const)('%s mode: the line a pending break op
 	});
 
 	it('reads back from the DOM as the stored bytes', async () => {
-		const { editor, el } = await openBreakAt('# Hi #\n', 6, mode);
+		const { editor, el } = await openBreakAt('Hi\n===\n', 2, mode);
 
-		expect(rawTextOfContent(el, editor.source(), ' #')).toBe('# Hi #');
+		expect(readContent(el, editor.source(), '\n===', 0).text).toBe('Hi\n===');
 	});
 });
 
-describe('live mode: a pending break after a hidden closing run', () => {
-	it('still reads the run’s length with the line after it', async () => {
-		const { el } = await openBreakAt('# Hi #\n', 6, 'live');
+describe('live mode: a pending break above a hidden underline', () => {
+	it('still reads the underline’s length with the line before it', async () => {
+		const { el } = await openBreakAt('Hi\n===\n', 2, 'live');
 
-		expect(hiddenSuffixLength(el)).toBe(2);
+		expect(hiddenSuffixLength(el)).toBe(4);
 	});
 });

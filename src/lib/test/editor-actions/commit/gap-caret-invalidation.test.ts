@@ -2,7 +2,7 @@
 // insert or removal ahead of it would silently point it at a different boundary.
 // Miss-analysis: gap tests drove only the gap's own gestures, never an edit from elsewhere.
 import { describe, it, expect } from 'vitest';
-import { isGapSelection } from '#lib/undo/types.js';
+import { isGapSelection } from '#lib/selection/gap-caret.js';
 import { makeTopHarness } from '#lib/test/harness/editor-actions.js';
 
 const TABLE = '| a | b |\n| - | - |\n| c | d |\n';
@@ -25,6 +25,15 @@ describe('a structural commit invalidates the gap caret it edits under', () => {
 
 		// Index 2 now names the boundary before the fence's predecessor: one off, with the
 		// caret still drawn at it and Enter inserting at the wrong boundary.
+		expect(h.selection.gapCaret).toBeNull();
+	});
+
+	it('ends a gap a removal held, as any other', async () => {
+		const h = makeTop(TABLE_THEN_FENCE);
+		h.selection.setGapCaret({ parentPath: [], index: 4, held: true });
+
+		await h.actions.insertParagraph(0, 'x');
+
 		expect(h.selection.gapCaret).toBeNull();
 	});
 

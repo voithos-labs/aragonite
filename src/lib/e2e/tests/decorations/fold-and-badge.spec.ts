@@ -6,8 +6,8 @@ import { clickInPlace } from '../../click-in-place';
 
 /**
  * The `fold` and `block-badge` fixtures (requirements/decorations/fold-and-badge.md). `fold` pins
- * `ReplaceDecoration.widget` with a clickable element inside it, `block-badge` pins
- * `BlockDecoration.badge` including survival across windowing, and the `fold-table` seed pins a
+ * a replace paint's view with a clickable element inside it, `block-badge` pins
+ * a block paint's badge including survival across windowing, and the `fold-table` seed pins a
  * widget rendered inside a table cell.
  */
 

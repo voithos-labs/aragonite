@@ -1,6 +1,7 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { extendKey } from '../../platform-keys';
+import { blockDifferences, renderedBlocks } from '../../page-probes';
 
 test.describe('cross-block paste over selection: undo / redo', () => {
 	let editor: EditorPage;
@@ -87,4 +88,42 @@ test.describe('cross-block paste over selection: undo / redo', () => {
 		await editor.page.keyboard.press('ControlOrMeta+z');
 		await editor.bridge.waitForSourceWith((s, b) => s.trim() === b.trim(), before);
 	});
+});
+
+// Out of the describe: the fresh editor beside it navigates a second page.
+test('paste read back block for block in a quote shows each state as a fresh load does', async ({
+	page
+}) => {
+	const original = '> aX\n>\n> bX\n\nc\n';
+	const pasted = '> aY\n>\n> ```\n> bY\n> ```\n\nc\n';
+	const editor = new EditorPage(page);
+	await editor.goto();
+	await editor.loadContent(original);
+	const fresh = new EditorPage(await page.context().newPage());
+	await fresh.goto();
+	await fresh.loadContent(pasted);
+	const before = await renderedBlocks(page);
+
+	await editor.focusBlockAtPath([0, 0], 1);
+	await editor.shiftClickBlock([0, 1], 2);
+	await editor.waitForCrossBlock(true);
+	await editor.seedClipboard('Y\n\n```\nbY\n```');
+	await editor.paste();
+	await editor.bridge.waitForSourceContains('bY');
+	expect(await editor.bridge.getSource()).toBe(pasted);
+	await expect
+		.poll(async () =>
+			blockDifferences(await renderedBlocks(page), await renderedBlocks(fresh.page))
+		)
+		.toEqual([]);
+	const after = await renderedBlocks(page);
+
+	await editor.undo();
+	await editor.bridge.waitForSourceContains('bX');
+	expect(await editor.bridge.getSource()).toBe(original);
+	await expect.poll(() => renderedBlocks(page)).toEqual(before);
+
+	await editor.redo();
+	await editor.bridge.waitForSourceContains('bY');
+	await expect.poll(() => renderedBlocks(page)).toEqual(after);
 });

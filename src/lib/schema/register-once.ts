@@ -1,7 +1,7 @@
 /**
- * Register-once: a duplicate is an error (`docs/design/plugin-contract.md` § The registries: global,
- * register-once). A plugin's setup runs once per process, so only the editor's own entries meet a
- * duplicate, when a dev server re-evaluates an editor module; there the entry is replaced and warned.
+ * Register-once: a duplicate is an error (`docs/design/plugin-contract.md` § The registries: the
+ * editor's own, register-once). Only the editor's own entries meet a duplicate outside a test, when a
+ * dev server re-evaluates an editor module; there the entry is replaced and warned.
  */
 import { devChecksOn, devWarn, isTestProcess } from '@voithos-labs/aragonite/dev-checks';
 

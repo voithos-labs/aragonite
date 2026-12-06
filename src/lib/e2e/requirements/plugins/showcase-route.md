@@ -4,9 +4,9 @@ Every expectation here is derived from `examples/showcase/showcase-content.md` a
 its prose. The owner rewrites that document by hand, and the suite that pinned its sentences
 went red on the rewrite while proving nothing about whether the tour still works.
 
-The root route `/` is the showcase for developers: it mounts `<Editor>` with all nine bundled
-plugins installed the way a consumer installs them, each imported from its
-`#lib/plugins/<name>/index.js` entry, with the latex and mermaid renderers injected. Unlike the
+The root route `/` is the showcase for developers: it mounts `<Editor>` with the bundled plugins
+installed the way a consumer installs them, each imported from its package
+(`@voithos-labs/aragonite-<name>`), with the latex and mermaid renderers injected. Unlike the
 `/test/*` routes, which exist for the tests, it exposes no `window.__test` bridge and no debug
 panel, since a real consumer's page has neither, so this smoke test asserts through the rendered DOM
 only. It is also a deployed page: a plugin that fails to register there degrades in front of
@@ -33,8 +33,7 @@ with its list of gaps in `src/lib/test/plugins/showcase-coverage.test.ts`.
 - every `$$…$$` display and ` ```math ` fence the document holds mounts a math widget with
   KaTeX painted inside it, so the injected renderer ran rather than the component merely
   mounting
-- every ` ```mermaid ` fence the document holds mounts a mermaid widget. The document carries
-  none today, so this passes on zero, and the gap is recorded in the coverage unit test
+- every ` ```mermaid ` fence the document holds mounts a mermaid widget
 - the outline renders exactly when the document holds a `[[toc]]` line, with one entry per
   heading
 - the parrot dances exactly when the document holds a `%%parrot` line: a `.parrot-block` with

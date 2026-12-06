@@ -38,18 +38,16 @@ const at = (relPath: string, code: string): Probe => ({ relPath, code });
 // ── G4.15 coordinate brands ──────────────────────────────────────────────────
 
 const COORDINATE_HOME = SOURCE.coordinateBrands;
-const DOCPATH_HOME = SOURCE.docPathBrand;
 const BRANDS = ['RawOffset', 'DomTextOffset', 'EditorX', 'ViewportX', 'CellIndex', 'DocPath'];
 
-/** Where each brand's bare `as <Brand>` cast may live. `DocPath` composes in the neutral
- *  coordinate module too, which `tree-operations` can reach without importing `selection/`. */
+/** Where each brand's bare `as <Brand>` cast may live. */
 const BRAND_CAST_HOME: Record<string, string[]> = {
 	RawOffset: [COORDINATE_HOME],
 	DomTextOffset: [COORDINATE_HOME],
 	EditorX: [COORDINATE_HOME],
 	ViewportX: [COORDINATE_HOME],
 	CellIndex: [COORDINATE_HOME],
-	DocPath: [DOCPATH_HOME, COORDINATE_HOME]
+	DocPath: [COORDINATE_HOME]
 };
 
 const BRAND_CAST_RE = /\bas\s+(RawOffset|DomTextOffset|EditorX|ViewportX|CellIndex|DocPath)\b/g;
@@ -306,13 +304,15 @@ const MOUNTS_PLUGIN_VIEW =
 
 const PLUGIN_VIEW_FALLBACK: FileRule = {
 	id: 'G4.178 every route that mounts a plugin view contains its failure',
-	population: under(SOURCE_DIR.library),
+	population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
 	matches: (file) =>
 		MOUNTS_PLUGIN_VIEW.test(file.code) && !/\bwarnIfForeignRuntime\(/.test(file.code),
 	allowed: {
 		'src/lib/create-editor.ts': 'mounts the editor itself, which no plugin supplies',
 		'src/lib/svelte-view.svelte.ts':
-			'its views mount only through `plugin-view.ts :: mountPluginView`, which contains their throws'
+			'its views mount only through `plugin-view.ts :: mountPluginView`, which contains their throws',
+		'src/lib/components/drawn-block/svelte-block.svelte.ts':
+			"its component mounts only inside a block type's `draw`, which `DrawnBody.svelte` contains and reports"
 	},
 	reason:
 		'a plugin view that throws must fall back, report on the `error` event and name a foreign Svelte runtime in dev: catch it and call `warnIfForeignRuntime` with the reporter, as `plugin-view.ts` does',
@@ -340,7 +340,7 @@ const CALLS_PLUGIN_VIEW =
 
 const ONE_VIEW_WRAPPER: FileRule = {
 	id: 'G4.186 a plugin view is drawn only through mountPluginView',
-	population: under(SOURCE_DIR.library),
+	population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
 	matches: CALLS_PLUGIN_VIEW,
 	allowed: {
 		'src/lib/plugin-view.ts': 'the wrapper itself, the one place a view is called'
@@ -363,6 +363,60 @@ const ONE_VIEW_WRAPPER: FileRule = {
 	]
 };
 
+// ── G4.317 the one write ─────────────────────────────────────────────────────
+
+const ONE_WRITE: FileRule = {
+	id: 'G4.317 bytes are handed to the byte splice by a draft, or by a caller the list names',
+	population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
+	matches: /\.commitSource\(\s*\{/,
+	allowed: {
+		[SOURCE.draftRegistry]: 'the draft, the one write a plugin or a host makes',
+		[SOURCE.rangeRemoval]:
+			"a range's removal, which reads the selection as bytes and lands the range-edit core's answer",
+		'src/lib/components/Editor.svelte':
+			"the test bridge's splice, which tests the splice commit itself"
+	},
+	reason:
+		'a plugin or a host writes bytes through a `Draft`, which maps its ranges past the writes since it opened and refuses with a reason; an editor route that knows its bytes joins this list with why',
+	reaches: [SOURCE.draftRegistry],
+	hits: [
+		at('src/lib/x.ts', 'await controller.commitSource({ changes, caret, op, snapshot });'),
+		at('src/lib/x.ts', 'return deps.controller.commitSource({\n\tchanges: [change],')
+	],
+	misses: [
+		at('src/lib/x.ts', 'await draft.replace(range, text).commit();'),
+		at('src/lib/x.ts', 'commitSource: (text) => leaf.commitSource(text),'),
+		at('src/lib/x.ts', 'if (open && !open.stale) void commitSource(edited);')
+	]
+};
+
+// ── G4.329 bytes read into the tree get their closers ─────────────────────────
+
+const SPLICE_READS: FileRule = {
+	id: 'G4.329 bytes are read into the tree by the byte splice, which closes the openers they write',
+	population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
+	matches: /(?<!function )\bspliceReading\(/,
+	allowed: {
+		[SOURCE.splicedOpeners]:
+			'the byte splice’s read, which gives an opener its changes write a closer first',
+		[SOURCE.historyActions]:
+			"an undo puts back its entry's exact bytes, which were legal when written",
+		[SOURCE.rangeHost]:
+			'a range edit’s read of its own answer, held for the gesture and never put in the tree'
+	},
+	reason:
+		'a route that reads bytes into the tree itself skips the closer every write gives an opener it puts above a block that would close it; hand the bytes to `commitSource` instead',
+	reaches: [SOURCE.splicedOpeners, SOURCE.historyActions, SOURCE.rangeHost],
+	hits: [
+		at('src/lib/x.ts', 'const reading = spliceReading(deps.doc, before, changes, grammar);'),
+		at('src/lib/x.ts', 'installReading(deps, spliceReading(doc, text, [change], grammar)!);')
+	],
+	misses: [
+		at('src/lib/x.ts', 'export function spliceReading(\n\tdoc: DocumentView,'),
+		at('src/lib/x.ts', 'import { spliceReading } from "./byte-splice";')
+	]
+};
+
 // ── G4.221 the selection's shown text ────────────────────────────────────────
 
 const SELECTION_STRING_RE = /(?:\bgetSelection\(\)|\bsel(?:ection)?)\s*[!?]?\.toString\s*\(/;
@@ -382,6 +436,16 @@ function readsSelectionString(file: SourceFile): boolean {
 /** A file the G4.80 population holds, for its probes. */
 const SELECTION_PROBE = `${SOURCE_DIR.selection}probe.ts`;
 
+// A read of what kind of pointer this is: a press's `pointerType`, or the page's fine or coarse media.
+const POINTER_KIND =
+	/\.pointerType\b|\{[^}]*\bpointerType\b[^}]*\}\s*=|\(\s*pointer\s*:\s*(?:fine|coarse)\s*\)/;
+
+function withoutStyles(file: SourceFile): string {
+	return file.relPath.endsWith('.svelte')
+		? file.code.replace(/<style[\s\S]*?<\/style>/g, '')
+		: file.code;
+}
+
 const RULES: FileRule[] = [
 	{
 		id: 'G4.4 no timing hacks for sequencing',
@@ -398,10 +462,16 @@ const RULES: FileRule[] = [
 				'rAF pointermove coalescing: the one place every drag lifecycle runs',
 			'src/lib/editor-actions/commit/text-batch.ts':
 				'setTimeout wall-clock undo debounce, a pause detection tick() cannot express',
-			'src/lib/plugins/highlight-occurrences/highlight-occurrences-plugin.ts':
+			'packages/spellcheck/src/hover.ts':
+				"setTimeout rest before a hovered word's spelling menu opens and grace before it closes: how long the pointer stays, which tick() cannot time",
+			'packages/highlight-occurrences/src/highlight-occurrences-plugin.ts':
 				'setTimeout typing pause before the occurrence marks return, a pause detection tick() cannot express',
 			'src/lib/search/regex-executor.ts':
-				'setTimeout regex-scan cancellation deadline: nothing waits on the timer, and no main-thread budget can interrupt one RegExp.exec'
+				'setTimeout regex-scan cancellation deadline: nothing waits on the timer, and no main-thread budget can interrupt one RegExp.exec',
+			'src/lib/testing/check-context.ts':
+				"setTimeout deadline on a plugin's own promise under `check`: a row fails once it passes, and nothing is ordered by it",
+			'src/lib/testing/command-check.ts':
+				"setTimeout turn after a plugin's call under `check`, so a write or a report the call left running lands on its own row: it orders no editor step"
 		},
 		reason:
 			'`await tick()` is the only sequencing primitive; a timing primitive that is a cadence or a wall-clock deadline joins the allowlist with why',
@@ -414,6 +484,20 @@ const RULES: FileRule[] = [
 		misses: [
 			'clearTimeout(id);\ncancelAnimationFrame(raf);\nlet t: ReturnType<typeof setTimeout> | null = null;'
 		]
+	},
+	{
+		id: 'G4.436 a sideways scroll is written in one place',
+		matches: /\.scrollLeft\s*[-+]?=(?!=)/,
+		allowed: {
+			'src/lib/windowing/scroll-owner.ts':
+				'`showSideways`, which every reveal of a position passes: a caret, a match, a byte, a cell',
+			'src/lib/selection/autoscroll.ts':
+				"a drag's autoscroll cadence, which follows the pointer, not a position"
+		},
+		reason:
+			'a position revealed by hand misses the boxes around it that scroll sideways; show it through `showSideways` or the scroll owner',
+		hits: ['box.scrollLeft += 10;', 'el.scrollLeft = 0', 'el.scrollLeft -= dx'],
+		misses: ['const x = el.scrollLeft;', 'if (el.scrollLeft === 0) return;']
 	},
 	{
 		id: 'G4.240 every ResizeObserver is made in observe-resize.ts',
@@ -454,42 +538,40 @@ const RULES: FileRule[] = [
 		]
 	},
 	{
-		id: 'G4.245 a kind’s write rule runs through kindWriteRule',
-		matches: /\.rawWrite\b|\{[^}=]*\brawWrite\b[^}=]*\}\s*=[^=>]/,
+		id: 'G4.245 a write rule runs through kindWriteRule or writeRuleAt',
+		matches: /\.rawWrite\b|\{[^}=]*\brawWrite\b[^}=]*\}\s*=[^=>]|(?<!const\s)\btitleRowWrite\b/,
 		allowed: {
 			'src/lib/tree-operations/node-primitives.ts':
-				'`kindWriteRule`: the one reader, which checks that a rule deletes no byte the write left alone',
+				'`kindWriteRule` and `writeRuleAt` (a title row’s one line by position): the readers, which check that a rule deletes no byte the write left alone',
 			'src/lib/invariants/leaf-text.ts': 'reads the rule’s `text`, a block’s text, not a write',
 			'src/lib/testing/kind-conformance.ts':
 				'the conformance kit drives a plugin kind’s rule directly against its fixture'
 		},
 		reason:
-			'a rule run outside `kindWriteRule` skips the dev check that it deletes no byte outside the written span (G1.143); read it through `kindWriteRule`',
+			'a rule run outside `kindWriteRule` skips the dev check that it deletes no byte outside the written span (G1.143), and a title row run outside `writeRuleAt` misses its one-line rule or its kind’s; read a rule through one of them',
 		hits: [
 			'const rule = tryGetBlockKindDescriptor(node.kind)?.rawWrite;',
 			'getBlockKindDescriptor(kind).rawWrite!.normalize(raw, ctx)',
-			'const { rawWrite } = descriptor;'
+			'const { rawWrite } = descriptor;',
+			'const stored = titleRowWrite.normalize(raw, ctx);'
 		],
-		misses: ['registerBlockKind(kind, { rawWrite: fencedCodeWrite });', 'rawWrite: mathBlockWrite,']
+		misses: [
+			'registerKindWithView(kind, { rawWrite: fencedCodeWrite });',
+			'rawWrite: mathBlockWrite,',
+			'export const titleRowWrite: WriteRule = {'
+		]
 	},
 	{
-		id: 'G4.194 a block reaches the clipboard steps and the inline paste through its surface',
-		matches: /(?<!function\s)\b(?:createClipboardHandlers|pasteDispatch)\s*\(/,
+		id: 'G4.194 a block reaches the clipboard steps through its surface',
+		matches: /(?<!function\s)\bcreateClipboardHandlers\s*\(/,
 		allowed: {
 			'src/lib/components/blocks/editable/editable-surface.ts':
-				'`clipboard`: the surface fills in the editor-wide half for every block',
-			'src/lib/components/blocks/editable/surface-clipboard.ts':
-				'`pasteIntoBlock`: the one paste into a block’s own text, which the surface’s `pasteInline` calls',
-			'src/lib/selection/cross-block/range-replace.ts':
-				'a paste over a range across blocks, which lands where the range’s delete left the caret'
+				'`clipboard`: the surface fills in the editor-wide half for every block'
 		},
 		reason:
-			'a block that builds its own clipboard or dispatches its own paste copies the editor-wide fields and the caret park, and a copy drifts: go through `editableSurface.clipboard` and `pasteInline`',
-		hits: ['const c = createClipboardHandlers({ rangeArm });', 'await pasteDispatch(input, ctx);'],
-		misses: [
-			'export function createClipboardHandlers(deps) {}',
-			'export async function pasteDispatch(\n\tinput,'
-		]
+			'a block that builds its own clipboard copies the editor-wide fields and the caret park, and a copy drifts: go through `editableSurface.clipboard`; a paste goes through the editor’s one entry (`editor-root/paste.ts`), where the block only answers `preparePaste`',
+		hits: ['const c = createClipboardHandlers({ rangeArm });'],
+		misses: ['export function createClipboardHandlers(deps) {}']
 	},
 	{
 		id: 'G4.201 one painter puts the selection wash on a widget',
@@ -532,17 +614,17 @@ const RULES: FileRule[] = [
 		matches:
 			/(?:\b\w*[rR]ange\??|\bgetRangeAt\([^)]*\))\.get(?:ClientRects|BoundingClientRect)\s*\(/,
 		allowed: {
-			'src/lib/caret/visual-lines.ts':
+			'src/lib/browser/visual-lines.ts':
 				'`caretRectAt`, the one measure of a caret, and the character and line boxes it reads',
 			'src/lib/components/overlays/rects.ts': 'the boxes of a span between two offsets',
 			'src/lib/components/blocks/text/widget-interaction.ts':
 				'a shown source’s whole box, for a double-click’s hit test',
 			'src/lib/editor-rects.ts': 'a selection’s box; a collapsed one goes through `caretRectAt`',
-			'src/lib/selection/cross-block/pointer.ts':
-				'whether a selected range covers a right-click; a collapsed one is never measured'
+			'src/lib/selection/held-selection.ts':
+				'whether the browser’s selected range covers a right-click; a collapsed one is never measured'
 		},
 		reason:
-			'WebKit and Firefox measure a caret right after a `\\n` on the line the `\\n` ends, so a caret measured anywhere else reads the wrong line at every line start: call `caretRectAt`, or `charRect` for one character',
+			'WebKit and Firefox measure a caret right after a `\\n` on the line the `\\n` ends, so a caret measured anywhere else reads the wrong line at every line start: call `caretRectAt`',
 		hits: [
 			'const rects = range.getClientRects();',
 			'return sel.getRangeAt(0).getBoundingClientRect();',
@@ -551,25 +633,48 @@ const RULES: FileRule[] = [
 		misses: ['const box = el.getBoundingClientRect();', 'const rects = block.getClientRects();']
 	},
 	{
-		id: 'G4.243 the browser moves a selection in one place, the caret writer',
-		matches: /\.modify\s*\(/,
+		id: 'G4.275 words are cut by one rule',
+		matches: /\bIntl\s*\.\s*Segmenter\b|\bgranularity\s*:\s*['"]word['"]/,
 		allowed: {
-			'src/lib/caret/widget-offset.ts':
-				'the caret writer: its line-edge moves, and the read of which line a caret at a soft wrap shows on'
+			'src/lib/core/text-units.ts':
+				'`wordSegments`, which cuts a full stop or colon between letters the same on every engine'
 		},
 		reason:
-			'a `Selection.modify` moves the caret where the writer never recorded it, so the drawn caret and `canonicalizeCaret` misread it: move through `moveCaretToLineEdge` or `extendToLineEdge`, or ask `focusEndsLine`',
+			'engines’ word segmenters disagree (Chromium cuts `foo.bar`, Firefox and WebKit join it), so a word read straight off `Intl.Segmenter` takes different text on each: read words through `wordSegments` in `core/text-units.ts`',
 		hits: [
-			"sel.modify('move', 'forward', 'line');",
-			"window.getSelection()!.modify ('extend', 'left', 'lineboundary');"
+			"const s = new Intl.Segmenter(undefined, { granularity: 'word' });",
+			'if (typeof Intl.Segmenter === "function") {}',
+			"create('word', { granularity: 'word' })"
 		],
-		misses: ['const modified = view.modifiedAt;', 'modify(node);']
+		misses: ['const segments = wordSegments(text);', 'const unit = graphemeSegmenter();']
+	},
+	{
+		id: 'G4.276 a widget’s raw span is read only through `widgetSourceRange`',
+		matches:
+			/\bdataset\.source(?:Start|End)\b(?!\s*=[^=])|\{[^{}]*\bsource(?:Start|End)\b[^{}]*\}\s*=[^;]*\.dataset\b|getAttribute\(\s*['"]data-source-(?:start|end)['"]/,
+		allowed: {
+			'src/lib/core/inline/widget-shell.ts': '`widgetSourceRange` itself'
+		},
+		reason:
+			'a widget or decoration names its raw span in `data-source-start` and `data-source-end`, and a reader that parses them by hand drifts on a missing or partial span: read it through `widgetSourceRange` in `core/inline/widget-shell.ts`',
+		hits: [
+			'const start = Number(shell.dataset.sourceStart);',
+			"const end = el.getAttribute('data-source-end');",
+			'if (a.dataset.sourceEnd === b) {}',
+			'const { sourceStart, sourceEnd } = (widget as HTMLElement).dataset;'
+		],
+		misses: [
+			'shell.dataset.sourceStart = String(node.start);',
+			'const span = widgetSourceRange(shell);',
+			"el.querySelector('[data-source-start]')",
+			'function f(el: HTMLElement, sourceStart: number) {\n\tconst { id } = el.dataset;\n}'
+		]
 	},
 	{
 		id: 'G4.243 the caret’s line is decided through the soft-wrap read',
 		matches: /\bcaretRectAt(?:Raw)?\s*\(/,
 		allowed: {
-			'src/lib/caret/visual-lines.ts':
+			'src/lib/browser/visual-lines.ts':
 				'`caretRectAt` itself, and the line decisions, which ask the browser at a soft wrap first',
 			'src/lib/caret/sticky-measure.ts':
 				'the column: the caret’s own x after the soft-wrap read, and the column search over offsets that are no caret',
@@ -577,6 +682,8 @@ const RULES: FileRule[] = [
 				'the drawn caret’s box, which steps aside for the browser’s own caret at a soft wrap',
 			'src/lib/selection/caret-landing.ts':
 				'the box scrolled into view, where a line off at a soft wrap still shows the caret',
+			'src/lib/selection/show-caret.ts':
+				'the box a caret key the editor landed is scrolled into view by, where a line off at a soft wrap still shows the caret',
 			'src/lib/selection/selection-drop.ts':
 				'the drop caret, at a point the pointer chose, not the caret',
 			'src/lib/selection/page-step.ts':
@@ -591,14 +698,31 @@ const RULES: FileRule[] = [
 			'const box = caretRectAtRaw(el, raw);',
 			'deps.caretRectAt(root, n, o)'
 		],
-		misses: ['import { caretRectAt } from "./visual-lines";', 'caretRectAt,']
+		misses: ['import { caretRectAt } from "./lines";', 'caretRectAt,']
+	},
+	{
+		id: 'G4.344 a paste makes one clipboard read, in one module',
+		matches: /[!?]?\.\s*getData\s*\(|clipboard\s*[!?]?\s*\.\s*read(?:Text)?\s*\(/,
+		allowed: {
+			'src/lib/browser/clipboard.ts':
+				'`readPasteEvent` and `readClipboard`: every type of a paste event’s data and the system clipboard’s text, read once and handed on whole',
+			'src/lib/debug/input-recorder.ts':
+				'copies a paste or drop payload into an input recording; nothing is written'
+		},
+		reason:
+			'a second read of the clipboard sees less than the first (the editor’s own entry, the plain-paste chord, the files) and a later read may find another clipboard: take the `ClipboardRead` the one read returns',
+		hits: [
+			"const text = e.clipboardData?.getData('text/plain') ?? '';",
+			'raw = await navigator.clipboard.readText();'
+		],
+		misses: ['const clip = readPasteEvent(event, plain);', 'const clip = await readClipboard();']
 	},
 	{
 		id: 'G4.221 a paste with no paste event calls the paste step, never a constructed event',
 		matches: /\bnew\s+(?:\w+\.)?ClipboardEvent\s*\(/,
 		allowed: {},
 		reason:
-			'Firefox empties `clipboardData` on a constructed `ClipboardEvent`, so a paste dispatched as one pastes nothing: hand the text to the focused block’s `insertMarkdown`',
+			'Firefox empties `clipboardData` on a constructed `ClipboardEvent`, so a paste dispatched as one pastes nothing: read the clipboard (`browser/clipboard.ts :: readClipboard`) and hand the read to the editor’s paste entry',
 		hits: [
 			"el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }));",
 			"const e = new ClipboardEvent ('copy');",
@@ -610,10 +734,10 @@ const RULES: FileRule[] = [
 		id: 'G4.221 the shown text of a selection is read in one place',
 		matches: readsSelectionString,
 		allowed: {
-			[SOURCE.clipboardStep]:
+			[SOURCE.selectionRead]:
 				'`shownSelectionText`: LF line breaks, and nothing for an empty block’s placeholder `<br>`'
 		},
-		reaches: [SOURCE.clipboardStep],
+		reaches: [SOURCE.selectionRead],
 		reason:
 			'Firefox on Windows writes a selection’s line breaks as CRLF and an empty block’s placeholder `<br>` as one, so the text read straight off the selection differs by engine: call `shownSelectionText`',
 		hits: [
@@ -744,7 +868,7 @@ const RULES: FileRule[] = [
 	},
 	{
 		id: 'G4.175 every library component compiles in runes mode',
-		population: (file) => svelteOnly(file) && file.relPath.startsWith(SOURCE_DIR.library),
+		population: (file) => svelteOnly(file) && under(SOURCE_DIR.library, SOURCE_DIR.plugins)(file),
 		matches: (file) => !RUNES_MODE_RE.test(file.code),
 		reason:
 			'a component with no rune compiles in legacy mode in a Svelte host, which turns on the legacy flag in the Svelte runtime of that app: add `<svelte:options runes />`',
@@ -814,10 +938,9 @@ const RULES: FileRule[] = [
 		id: 'G4.15 every `as<Brand>()` conversion lives in a declared home or boundary file',
 		matches: MINT_CALL_RE,
 		allowed: {
-			[COORDINATE_HOME]: 'the numeric-space conversions themselves',
-			[DOCPATH_HOME]: 'the DocPath brand and its base conversion (asDocPath)',
+			[COORDINATE_HOME]: 'the conversions themselves, asDocPath included',
 			// Modules that own a coordinate space.
-			'src/lib/caret/widget-offset.ts': 'DomTextOffset home: the walk brands its returns',
+			'src/lib/browser/offsets.ts': 'DomTextOffset home: the walk brands its returns',
 			'src/lib/caret/sticky-measure.ts': 'EditorX/ViewportX home + walk-offset candidate scan',
 			'src/lib/components/blocks/editable/surface-backend.ts':
 				'RawOffset home for the caret intent a block records as a plain number (the snap target)',
@@ -840,14 +963,12 @@ const RULES: FileRule[] = [
 				'zero-prefix cell: a widget edge offset brands across the identity',
 			'src/lib/components/blocks/table/TableBlock.svelte':
 				'table sticky-X exit re-enters the editor column state',
+			'src/lib/components/drawn-block/drawn-box.svelte.ts':
+				'a sticky column arriving at a drawn box becomes the viewport x its drawing reads',
 			'src/lib/components/blocks/text/widget-interaction.ts':
 				'CST inline offsets (unbranded model values) enter cursor IO',
-			'src/lib/components/blocks/text/inline-commands.ts':
-				'Edit link puts the caret at a construct’s text end, a CST offset (unbranded model value)',
 			'src/lib/components/blocks/text/typed-input.ts':
-				'the auto-pair’s caret, counted in the block’s displayed text, enters cursor IO',
-			'src/lib/selection/multi-click.ts':
-				'the point probe’s raw offsets and the segmenter’s walk-text indices (both unbranded) cross the walk in each direction'
+				'the auto-pair’s caret, counted in the block’s displayed text, enters cursor IO'
 		},
 		reason:
 			'a boundary conversion is a new declared entry into a coordinate space: add the file with the reason its plain value cannot be branded yet',
@@ -871,33 +992,14 @@ const RULES: FileRule[] = [
 		]
 	},
 	{
-		id: 'the browser is asked for a caret at a point in one module',
-		matches: /\bcaret(Range|Position)FromPoint\b/,
-		allowed: {
-			'src/lib/caret/point-offset.ts':
-				'caretSeatFromPoint, behind the offset lookups that move a padding point level with a line'
-		},
-		reason:
-			'Mac and Linux Chromium answer a point in an element’s top or bottom padding with the line’s start or end: resolve a point through offsetFromViewportPoint or caretOffsetAtPoint',
-		hits: [
-			'const r = document.caretRangeFromPoint(x, y);',
-			'const p = (doc as any).caretPositionFromPoint?.(x, y);'
-		],
-		misses: [
-			'const offset = offsetFromViewportPoint(el, x, y);',
-			'const seat = caretSeatFromPoint(document, x, y);',
-			'// never call caretRangeFromPoint here\nconst a = 1;'
-		]
-	},
-	{
 		id: 'every editable surface hands each press to the shared press handler once',
 		matches: skipsSharedPress,
 		allowed: {
 			'src/lib/components/GapCaret.svelte':
 				'the caret between blocks holds no text, so a press there has no line to land on',
-			'src/lib/editor-actions/whole-block-focus-surface.ts':
+			'src/lib/editor-actions/whole-block-focus-surface.svelte.ts':
 				'the hidden editing host behind a whole block takes focus, never a press',
-			'src/lib/plugins/mermaid/MermaidBlock.svelte':
+			'packages/mermaid/src/MermaidBlock.svelte':
 				'the diagram source is a textarea, a form control that places its own caret, with no DOM text for the probe',
 			'src/lib/invariants/marker-css-parity.ts':
 				'the dev check measures a detached probe element nobody presses'
@@ -1031,7 +1133,7 @@ const RULES: FileRule[] = [
 		population: (file) => svelteOnly(file) && COMMAND_SURFACE_RE.test(file.code),
 		matches: (file) => !PUBLISHES_RUN_COMMAND_RE.test(file.code),
 		reason:
-			'without an instance export of runCommand, editor.runCommand() declines every built-in text command on that block',
+			'without an instance export of runCommand, editor.run() declines every built-in text command on that block',
 		reaches: [SOURCE.tableCell],
 		atLeast: 3,
 		hits: [
@@ -1056,7 +1158,7 @@ const RULES: FileRule[] = [
 		matches: (file) => !HOST_AWARE_RE.test(file.code),
 		allowed: {
 			'src/lib/active-editor.ts': 'the host IS a text-entry surface: a focus move must yield to it',
-			'src/lib/invariants/landable-caret.ts':
+			'src/lib/invariants/caret-can-land.ts':
 				'G1.33 resolves the host as the focused editable and does nothing on its emptiness'
 		},
 		reason:
@@ -1077,6 +1179,8 @@ const RULES: FileRule[] = [
 		population: (file) => ACTIVE_IDENTITY_RE.test(file.code),
 		matches: (file) => !HOST_AWARE_RE.test(file.code),
 		allowed: {
+			'packages/mermaid/src/MermaidBlock.svelte':
+				'where the edit box’s caret is: its own textarea, which the whole-block host never is',
 			'src/lib/components/blocks/editable/surface-backend.ts':
 				'the editable surface this backend was built over; a whole-block kind builds none',
 			'src/lib/components/blocks/editable/editable-surface.ts':
@@ -1084,7 +1188,11 @@ const RULES: FileRule[] = [
 			'src/lib/caret/reveal-source.ts':
 				'the reveal target is a text surface; the host paints no source',
 			'src/lib/selection/native-bridge.ts':
-				'blockEl is an editable leaf surface; neither entry is reachable from whole-block focus'
+				'blockEl is an editable leaf surface; neither entry is reachable from whole-block focus',
+			'src/lib/selection/widget-caret.ts':
+				'the block a selected widget sits in is an editable leaf; a block held whole selects none',
+			'src/lib/invariants/widget-keeps-caret.ts':
+				'the same block, asked whether it holds focus; a block held whole selects no widget'
 		},
 		reason:
 			'route through isEditableEventTarget/isWholeBlockInputProxy, or declare what this reader answers for the whole-block host',
@@ -1110,9 +1218,7 @@ const RULES: FileRule[] = [
 			'src/lib/components/link-card/LinkCard.svelte': 'a URL typed into the link card',
 			'src/lib/components/link-card/LinkCardHost.svelte': 'a URL typed into the link card',
 			'src/lib/core/inline/link-source-bytes.ts': 'the URL the link command was given',
-			'src/lib/plugins/latex/BlockMath.svelte':
-				'whether the render shows ink, not whether the Markdown is blank',
-			'src/lib/plugins/mermaid/MermaidBlock.svelte':
+			'packages/mermaid/src/MermaidBlock.svelte':
 				'whether the render shows ink, not whether the Markdown is blank'
 		},
 		reason:
@@ -1138,14 +1244,13 @@ const RULES: FileRule[] = [
 			PLUGIN_GRAMMAR_DIRS.some((dir) => under(dir)(file)),
 		matches: /\\[sS]|\.trim(?:Start|End)?\(/,
 		allowed: {
-			'src/lib/plugins/latex/flanking.ts':
-				'the `$` flanking rule reads Unicode whitespace, as emphasis does',
-			'src/lib/plugins/latex/renderer.ts': 'the text of a KaTeX error message',
-			'src/lib/plugins/latex/BlockMath.svelte': SHOWS_INK,
-			'src/lib/plugins/mermaid/MermaidBlock.svelte': SHOWS_INK,
-			'src/lib/plugins/slash-commands/slash-source.ts':
-				'where a typed `/` opens the command menu: a word boundary in typing, not Markdown',
-			'src/lib/plugins/slash-commands/filter.ts': 'the words of a menu query the user typed'
+			'packages/latex/src/renderer.ts': 'the text of a KaTeX error message',
+			'packages/mermaid/src/MermaidBlock.svelte': SHOWS_INK,
+			'packages/slash-commands/src/filter.ts': 'the words of a menu query the user typed',
+			'packages/spellcheck/src/english/hunspell.ts':
+				'the fields of a Hunspell affix file, which any whitespace separates: not Markdown',
+			'packages/spellcheck/src/spelling-action.ts':
+				'the text of a selection, where any space, a non-breaking one too, ends a word'
 		},
 		reaches: [...GRAMMAR_FILES, SOURCE.directiveGrammar],
 		reason:
@@ -1158,7 +1263,7 @@ const RULES: FileRule[] = [
 			at(PARSER_PROBE, 'const tail = text.trimEnd();'),
 			at(SOURCE.autolinkGrammar, 'const m = s.match(/^(\\S+)/);'),
 			at(
-				`${SOURCE_DIR.latexPlugin}latex-kind.ts`,
+				`${SOURCE_DIR.latexPlugin}math-inline.ts`,
 				'const isSpace = (ch: string) => /\\s/.test(ch);'
 			),
 			at(SOURCE.directiveGrammar, 'const title = info.trim();')
@@ -1168,7 +1273,7 @@ const RULES: FileRule[] = [
 			at(PARSER_PROBE, 'isWhitespaceChar(ch); // JS \\s is too wide'),
 			at(PARSER_PROBE, 'const info = trimWhitespace(raw);'),
 			at('src/lib/core/inline/scan/emphasis.ts', 'return /\\s/.test(ch);'),
-			at('src/lib/plugins/mermaid/mermaid-kind.ts', 'const match = /^([`~]+)(.*)$/s.exec(raw);')
+			at('packages/mermaid/src/mermaid-kind.ts', 'const match = /^([`~]+)(.*)$/s.exec(raw);')
 		]
 	},
 	{
@@ -1201,7 +1306,7 @@ const RULES: FileRule[] = [
 			),
 		reason:
 			're-emitting a link’s fields as GFM replaces an author’s own syntax: call the byte writer',
-		hits: [at(SOURCE.openTail, 'buildLinkSourceBytes(fields);')],
+		hits: [at(SOURCE.fixUpApply, 'buildLinkSourceBytes(fields);')],
 		misses: [at(SOURCE.linkSourceBytes, 'return buildLinkSourceBytes(fields);')]
 	},
 	{
@@ -1210,7 +1315,7 @@ const RULES: FileRule[] = [
 			`\\b(?:${EDITOR_GETTERS.join('|')})\\?\\.\\(|(?:\\?\\?|\\|\\|)\\s*'(?:source|reading)'`
 		),
 		allowed: {
-			'src/lib/caret/widget-offset.ts':
+			'src/lib/browser/painted.ts':
 				'the mode a mounted block wears in the DOM, where no hiding attribute means source'
 		},
 		reason:
@@ -1229,38 +1334,6 @@ const RULES: FileRule[] = [
 		]
 	},
 	{
-		id: 'G4.77 only the editor’s own registrations run on behalf of no plugin',
-		// The bare name, so an aliased import is flagged at its import line.
-		matches: /\bregisterAsCore\b/,
-		allowed: {
-			'src/lib/schema/plugin-install.ts':
-				'the function itself, which runs its callback with no plugin installing',
-			'src/lib/components/editor-built-ins.ts':
-				'the editor’s own bootstraps (blocks, code languages, context-menu rows), which the reset keeps',
-			'src/lib/schema/plugin-registry.ts':
-				'`registerCore`, which also flags a key the registry can’t tell is built-in so the reset keeps it',
-			'src/lib/schema/built-in-descriptors.ts':
-				'the built-in kinds, whose first registration can fall inside a plugin’s setup (the first grammar read)',
-			'src/lib/components/blocks/directive/activate-directives.ts':
-				'the directive grammar and its components, which a consumer may turn on from a plugin’s setup and the reset drops',
-			'src/lib/schema/commands.ts':
-				'the editor’s own global commands, registered as the module loads',
-			'src/lib/tree-operations/paste/hooks.ts':
-				'the built-in kinds’ default paste surfaces, registered as the module loads',
-			'src/lib/core/parsers/table-completion.ts':
-				'the table’s Enter completer, registered as the parser loads',
-			'src/lib/core/inline/inline-widgets.ts':
-				'`registerCoreInlineWidget`, the inline widgets the editor draws itself'
-		},
-		reason:
-			'an entry belongs to no plugin only through one of these routes: an editor built-in goes in `registerEditorBuiltIns` or registers as its module loads, a built-in key the reset can’t recognize goes through `registerCore`, and a kind a plugin declared already answers to that plugin',
-		hits: [
-			'registerAsCore(() => registerLanguage(name, grammar));',
-			"import { registerAsCore as runUnowned } from './plugin-install';"
-		],
-		misses: ['grammars.registerCore(key, language);', 'registerAsCoreLater();']
-	},
-	{
 		id: 'G4.249 a measured height enters the height table and the estimator only through applyMeasured',
 		matches: /\.(?:recordMeasured|setHeight)\s*\(/,
 		allowed: {
@@ -1273,29 +1346,39 @@ const RULES: FileRule[] = [
 		misses: ['recordMeasured(id: string, height: number): void;', 'oracle.measured(id);']
 	},
 	{
-		id: 'G4.78 the editor’s built-in bootstraps run only through registerEditorBuiltIns',
-		matches:
-			/\b(?:registerBuiltInBlocks|bootstrapCodeLanguages|registerDefaultContextActions)\s*\(/,
+		id: 'G4.78 the editor’s built-in blocks register only through registerEditorBuiltIns',
+		matches: /\bregisterBuiltInBlocks\s*\(/,
 		allowed: {
 			'src/lib/components/editor-built-ins.ts':
-				'`registerEditorBuiltIns`, which runs the three bootstraps as no plugin',
-			'src/lib/components/built-in-blocks.ts': 'the definition of `registerBuiltInBlocks`',
-			'src/lib/components/blocks/code/code-bootstrap.ts':
-				'the definition of `bootstrapCodeLanguages`',
-			'src/lib/components/menu/default-context-actions.ts':
-				'the definition of `registerDefaultContextActions`'
+				'`registerEditorBuiltIns`, which runs the bootstrap as no plugin',
+			'src/lib/components/built-in-blocks.ts': 'the definition of `registerBuiltInBlocks`'
 		},
 		reason:
-			'a bootstrap called anywhere else registers the editor’s built-ins as whichever plugin’s setup reached it first, so they resolve only where that plugin is listed and the test reset drops them: call `registerEditorBuiltIns()` instead',
-		hits: [
-			'bootstrapCodeLanguages();',
-			'registerBuiltInBlocks ();',
-			'registerDefaultContextActions();'
-		],
+			'the bootstrap called anywhere else registers the editor’s built-ins as whichever plugin’s setup reached it first, so they resolve only where that plugin is listed and the test reset drops them: call `registerEditorBuiltIns()` instead',
+		hits: ['registerBuiltInBlocks();', 'registerBuiltInBlocks ();'],
 		misses: [
 			'registerEditorBuiltIns();',
 			'registerBuiltInDescriptors();',
-			'import { bootstrapCodeLanguages } from "./code-bootstrap";'
+			'import { registerBuiltInBlocks } from "./built-in-blocks";'
+		]
+	},
+	// Miss-analysis: the core held its own grammars until the highlight package took them, and no
+	// rule kept a core-only editor's first load free of highlight.js.
+	{
+		id: 'G4.373 the core imports no highlight.js',
+		population: under(SOURCE_DIR.library),
+		matches: /\b(?:from|import)\s*\(?\s*['"]highlight\.js(?:\/[^'"]*)?['"]/,
+		reason:
+			'the core paints a fence plain and draws the tokens a plugin’s `code` highlighter answers; highlight.js belongs to the highlight package an editor lists',
+		reaches: [SOURCE.pluginBarrel],
+		hits: [
+			at('src/lib/x.ts', "import hljs from 'highlight.js/lib/core';"),
+			at('src/lib/x.ts', "import type { LanguageFn } from 'highlight.js';"),
+			at('src/lib/x.ts', "const go = await import('highlight.js/lib/languages/go');")
+		],
+		misses: [
+			at('src/lib/x.ts', "import { highlight } from '@voithos-labs/aragonite-highlight';"),
+			at('src/lib/x.ts', "// highlight.js's own scopes, read as the theme's classes")
 		]
 	},
 	// Miss-analysis: `isGridKind` had no scan behind it, so a site holding a descriptor kept
@@ -1384,7 +1467,7 @@ const RULES: FileRule[] = [
 			'src/lib/selection/range-coverage.ts':
 				'decides once what a range covers: the blocks between, the units, the edges, the cells, the rectangle',
 			'src/lib/selection/path-math.ts': 'defines the two path predicates',
-			'src/lib/caret/coordinate-spaces.ts': 'defines the rectangle two cells span',
+			'src/lib/core/coordinate-spaces.ts': 'defines the rectangle two cells span',
 			'src/lib/selection/primitives.ts': 'defines the cell index read of a table endpoint',
 			'src/lib/schema/block-kind-descriptor.ts':
 				"defines a table's cell count and the clamp every cell index takes",
@@ -1394,7 +1477,7 @@ const RULES: FileRule[] = [
 				"checks a stored cell endpoint lies inside its table's cells",
 			'src/lib/selection/table-rect-extend.ts':
 				"moves a rectangle's focus cell one step on Shift+arrow, an edit of the selection",
-			'src/lib/selection/range-delete-table.ts':
+			[SOURCE.gridRemoval]:
 				'puts the caret in the start cell once the coverage has said which cells clear'
 		},
 		reason:
@@ -1417,20 +1500,6 @@ const RULES: FileRule[] = [
 			'const { from, to } = endpointMeasureSpan(classification, live);',
 			'const run = coverage.endCells;'
 		]
-	},
-	{
-		id: 'a removed block lands the caret by its gesture; only a range running on past it skips that',
-		matches: /(?<![\w.])(?:survivorWhereRangeResumes|caretWhereRangeResumes)\s*\(/,
-		allowed: {
-			'src/lib/selection/caret-target.ts': 'defines the survivor read',
-			'src/lib/selection/range-delete-chrome.ts':
-				'defines the caret read, and a range that took its start container whole and runs on',
-			'src/lib/selection/range-delete-table.ts': 'the same range, ending in a table'
-		},
-		reason:
-			'`survivorAfterRemoval` is the one place a gesture picks the side; a removal that asks for the next block itself lands Backspace below',
-		hits: ['caret: (committed) => caretWhereRangeResumes(committed, path),'],
-		misses: ["import { caretWhereRangeResumes } from './range-delete-chrome';"]
 	},
 	{
 		id: 'G4.84 a StoredAs is made only from the tree, in one place',
@@ -1467,12 +1536,12 @@ const RULES: FileRule[] = [
 		id: 'G4.86 a list item’s marker is read where the list is built, drawn or dumped',
 		matches: LIST_MARKER_READ,
 		allowed: {
-			'src/lib/schema/container-rebuilders.ts': 'writes the marker back in front of the item',
-			'src/lib/tree-operations/list/ordered-markers.ts':
-				'renumbers an ordered list, and asks whether two items read as one list',
+			'src/lib/tree-operations/list/ordered-markers.ts': 'renumbers an ordered list',
+			'src/lib/tree-operations/list/list-runs.ts':
+				'asks whether two items, or two list nodes, read as one list',
 			'src/lib/tree-operations/list/task-paragraph.ts':
 				'measures how far a new item’s first line widens its marker, for the item to take it',
-			'src/lib/editor-actions/list-context.ts': 'gives a new item the next marker',
+			'src/lib/tree-operations/list/list-builders.ts': 'gives the item Enter opens the next marker',
 			'src/lib/components/blocks/list/ListItemBlock.svelte': 'draws a bullet or a number',
 			'src/lib/components/blocks/list/task-checkbox.ts': 'paints the marker before the checkbox',
 			'src/lib/debug/dump-tree.ts': 'prints it in the tree dump'
@@ -1499,14 +1568,14 @@ const RULES: FileRule[] = [
 				'a modified Enter or arrow is a shortcut, not the plain key the cell handles',
 			'src/lib/components/menu/BlockMenu.svelte':
 				'a modified key is left to the editor, not read as menu navigation',
-			'src/lib/plugins/mermaid/MermaidBlock.svelte':
+			'packages/mermaid/src/MermaidBlock.svelte':
 				'Ctrl/Cmd+wheel zooms the diagram and Mod+Enter commits its edit: shortcuts, not a click that follows',
 			'src/lib/selection/dead-space-caret.ts': 'a modified click places no caret in empty space',
 			'src/lib/selection/multi-click.ts': 'a modified press is not a multi-click select'
 		},
-		reaches: [SOURCE.editorRootGestures, SOURCE.footnoteReference],
+		reaches: [SOURCE.editorRootGestures, SOURCE.noteRefsHarness],
 		reason:
-			'whether a click follows a link or a widget depends on the mode and the host’s `linkClick`, so a hand Ctrl/Cmd read answers for one host only: call `EditorContext.isActivationClick(e)` in a block, the `isActivationClick` prop in an inline widget, or `EditorPolicies.activationClick` inside the editor',
+			'whether a click follows a link or a widget depends on the mode and the host’s `linkClick`, so a hand Ctrl/Cmd read answers for one host only: call `ctx.follows(e)` in a drawing, `EditorContext.isActivationClick(e)` in a block, the `isActivationClick` prop in an inline widget, or `EditorPolicies.activationClick` inside the editor',
 		hits: [
 			at(
 				'src/routes/test/plugins/x/Link.svelte',
@@ -1550,9 +1619,11 @@ const RULES: FileRule[] = [
 			'src/lib/components/blocks/table/cell-pointer.ts':
 				'a pointer drag across cells, whose end is under the pointer',
 			'src/lib/selection/native-bridge.ts': 'the restore, whose landing shows the caret itself',
+			'src/lib/components/overlays/selection-handles.ts':
+				'a selection handle trading the anchor for the focus before its drag, which moves no end',
 			'src/lib/selection/cross-block/range-indent.ts':
 				'an indent keeping a block held whole, which moves no end',
-			'src/lib/testing/kind-conformance.ts': 'the conformance kit, which sets up a range'
+			'src/lib/testing/conformance-core.ts': 'the conformance kits, which set up a range to copy'
 		},
 		reaches: [SOURCE.keyboardExtend],
 		reason:
@@ -1565,9 +1636,102 @@ const RULES: FileRule[] = [
 		],
 		misses: [
 			'extendWithinBlock(deps.extend, el, bounds.start);',
-			'extendFocusToNextBlock(ctx, el, path);',
+			'extendSidewaysFromCaret(ctx, el, path, direction);',
 			'extendFocus(point: SelectionEndpoint): void;'
 		]
+	},
+	{
+		id: 'G4.279 what a finger means is read in one place',
+		// A Svelte file's style block is styling, so a CSS media query there is not a read.
+		matches: (file) => POINTER_KIND.test(withoutStyles(file)),
+		allowed: {
+			[`${SOURCE_DIR.selection}pointer-gesture.ts`]:
+				'`isTouchPointer`, `coarsePointer` and `finePointer`: what kind of pointer this is',
+			[`${SOURCE_DIR.decorations}mark-hover.ts`]:
+				'a finger never hovers; a hover is not a selection',
+			[`${SOURCE_DIR.debug}input-recorder.ts`]:
+				'the recorder keeps each event’s pointer type and the page’s pointer media'
+		},
+		reason:
+			'a press read as a finger here and a mouse there drags a selection the browser is scrolling, or draws a caret the phone never shows: ask `pointer-gesture.ts` (`isTouchPointer`, `coarsePointer`, `finePointer`), and give a drag session its `touch` owner',
+		hits: [
+			"if (e.pointerType === 'touch') return;",
+			'const { pointerType } = event;',
+			"onpointerdown={(e) => e.pointerType !== 'mouse' && start(e)}",
+			"const fine = new MediaQuery('(pointer: fine)');",
+			"if (matchMedia('(pointer: coarse)').matches) return;"
+		],
+		misses: [
+			'pointerType?: string;',
+			'export interface P { pointerType: string }',
+			{
+				relPath: 'probe.svelte',
+				code: '<style>\n\t@media (pointer: coarse) { .a { b: c; } }\n</style>'
+			}
+		]
+	},
+	{
+		id: 'G4.281 the overlays draw the editor’s selection, never the browser’s',
+		population: under(SOURCE_DIR.overlays),
+		matches: /\bgetSelection\(|\breadNativeSelection\b|\breadCurrentSelection\b/,
+		allowed: {},
+		reason:
+			'a handle or a highlight standing on a native range is one a phone already draws its own on; the overlays read `SelectionState`, which holds every range a finger makes',
+		reaches: [`${SOURCE_DIR.overlays}selection-handles.ts`],
+		hits: [
+			at(`${SOURCE_DIR.overlays}rogue.ts`, 'const live = document.getSelection();'),
+			at(`${SOURCE_DIR.overlays}rogue.ts`, 'const range = readNativeSelection();')
+		],
+		misses: [at(`${SOURCE_DIR.overlays}rogue.ts`, 'const range = handleRange(services.selection);')]
+	},
+	{
+		id: 'G4.282 an ownership read asks the ownership predicate',
+		matches: /\bisCrossBlock(?:Active)?\b/,
+		allowed: {},
+		reason:
+			'whether the editor holds the range is `SelectionState.ownsRange`, whatever it spans, since a finger’s range inside one block is the editor’s too; a read that means two blocks compares paths (`rangeSpansBlocks`)',
+		hits: [
+			'if (selection.isCrossBlock) return;',
+			'isCrossBlock: () => state.isCrossBlock,',
+			'expect(await editor.bridge.isCrossBlockActive()).toBe(true);'
+		],
+		misses: ['if (selection.ownsRange) return;', 'if (rangeSpansBlocks(coverage)) paint();']
+	},
+	{
+		id: 'G4.296 whether a selection is held is asked of the editor’s selection first',
+		matches: /\b(?:holdsNativeRange|nativeRangeIn|rangeCoversPoint)\b/,
+		allowed: {
+			[SOURCE.selectionRead]: 'the reads themselves',
+			'src/lib/selection/held-selection.ts':
+				'the one module that asks the browser, once the editor holds no range or widget'
+		},
+		reason:
+			'while the editor holds a range or a widget the browser’s selection is a caret, so a read of the browser’s alone takes the user’s selection for none: ask `selection/held-selection.ts` (`holdsSelection`, `rangeHolder`, `pressLandsOnSelection`, `selectionCoversPoint`, `browserRangeIn`)',
+		hits: [
+			"import { holdsNativeRange } from '../browser/selection-read';",
+			'const selected = !!focused && holdsNativeRange();',
+			'if (nativeRangeIn(root)) place();',
+			'return rangeCoversPoint(root, x, y);'
+		],
+		misses: [
+			'const selected = holdsSelection(deps.selection, root);',
+			'function nativeRangeInFocusedBlock(path: number[]) {}'
+		]
+	},
+	{
+		id: 'G4.284 Mod+A is read where its steps are decided',
+		matches: /\bisSelectAllChord\s*\(|['"]Mod\+A['"]/,
+		allowed: {
+			'src/lib/schema/keybindings.ts': 'the chord itself, and the chords that read text',
+			'src/lib/selection/cross-block/keydown.ts':
+				'the steps: the block’s text, unless selecting it would change nothing, then the document',
+			'src/lib/editor-actions/container-block-component.ts':
+				'a block focused whole, which has no text step, so the document'
+		},
+		reason:
+			'a block that plans its own Mod+A skips the rule that a step changing nothing goes on to the next one: let the press reach the shared keydown, which takes it',
+		hits: ["if (isSelectAllChord(e)) return { kind: 'select-all-step' };", "chord === 'Mod+A'"],
+		misses: ['if (endsSelectAllRun(e)) selection.resetSelectAllCount();', "chord === 'Mod+C'"]
 	},
 	{
 		id: 'G4.225 the drag session hears a release before anything else on the page',
@@ -1604,12 +1768,12 @@ const RULES: FileRule[] = [
 		matches:
 			/['"`]delete(?:Content|Word|SoftLine|HardLine|EntireSoftLine|By|Composition)\w*['"`]|\.startsWith\(\s*['"`]delete['"`]|\/\^delete/,
 		allowed: {
-			[SOURCE.deleteExtent]:
-				'the one list of delete input types, which says what each takes and which the editor writes'
+			[SOURCE.inputRead]:
+				'the one table of input types, which says what each delete takes and which the editor writes'
 		},
-		reaches: [SOURCE.deleteExtent],
+		reaches: [SOURCE.inputRead],
 		reason:
-			'a branch on a delete input type is a second opinion on which deletes the editor writes: ask `caret/delete-extent.ts` (`decidedDelete`, `isDeleteInput`, `isMoveDelete`)',
+			'a branch on a delete input type is a second opinion on which deletes the editor writes: ask `browser/input.ts` (`readInput`, `decidedDelete`, `isDeleteInput`, `isMoveDelete`)',
 		hits: [
 			"if (e.inputType !== 'deleteContentBackward') return false;",
 			"case 'deleteWordForward':",
@@ -1618,7 +1782,7 @@ const RULES: FileRule[] = [
 			'const cut = inputType === "deleteByCut";'
 		],
 		misses: [
-			'if (!isCharacterBackspace(e.inputType)) return false;',
+			'if (!isCharacterBackspace(e)) return false;',
 			"blockEdit.deleteBlock(index, 'Backspace');",
 			"case 'table.deleteRow':",
 			"['deleteRow', 'Delete row', canDeleteRow(rowIdx, rowCount)]"
@@ -1636,7 +1800,7 @@ const RULES: FileRule[] = [
 			'a delete at a block’s edge runs what plain Backspace or Delete binds, through `collapsed-delete.ts` and the keymap; a merge run by its id skips the host’s `keybindings`',
 		hits: [
 			"void runCommand(direction === 'backward' ? 'block.mergePrev' : 'block.mergeNext');",
-			"editor.runCommand('block.mergeNext');"
+			"editor.run('block.mergeNext');"
 		],
 		misses: [
 			"{ chord: 'Backspace', command: 'block.mergePrev' },",
@@ -1655,7 +1819,7 @@ const RULES: FileRule[] = [
 				'a capture listener on the root that ends the undo step and writes nothing',
 			'src/lib/components/GapCaret.svelte':
 				'the gap caret, which is no block’s text and refuses every input but its one character',
-			'src/lib/editor-actions/whole-block-focus-surface.ts':
+			'src/lib/editor-actions/whole-block-focus-surface.svelte.ts':
 				'the proxy a block focused whole types into, which refuses every input but its one character'
 		},
 		reason:
@@ -1678,7 +1842,7 @@ const RULES: FileRule[] = [
 	}
 ];
 
-// ── G4.89, G4.90 one in-leaf range replace ─────────────────────────────────
+// ── G4.89 one in-leaf range replace ──────────────────────────────────────────
 
 /** The directories and files holding live editing paths; a fenced code body has no inline constructs. */
 const SPLICE_PATHS = [
@@ -1696,10 +1860,6 @@ const SPLICE_PROBE = `${SOURCE_DIR.textBlock}probe.ts`;
 
 /** One variable's bytes before a cut joined to the same variable's bytes after it. */
 const SAME_SOURCE_SPLICE = /\b([\w.]+)\.slice\(\s*0\s*,[^;]{0,200}?\+[^;]{0,200}?\b\1\.slice\(/s;
-
-/** A file naming the paste's selection that cuts nothing through the in-leaf range replace. */
-const namesPasteRangeWithoutReplace = (file: SourceFile): boolean =>
-	/(?<![\w.'"])preDelete\b/.test(file.code) && !/(?<![\w.])replaceRangeInLeaf\s*\(/.test(file.code);
 
 const LEAF_RANGE_RULES: FileRule[] = [
 	{
@@ -1727,7 +1887,9 @@ const LEAF_RANGE_RULES: FileRule[] = [
 		matches: /(?<![\w.])joinLeaves\s*\(/,
 		allowed: {
 			'src/lib/tree-operations/leaf-range.ts': 'defines it',
-			'src/lib/tree-operations/node-ops.ts': "`joinIntoLeaf`, the merge's one join into a leaf"
+			'src/lib/tree-operations/node-ops.ts': "`joinIntoLeaf`, the merge's one join into a leaf",
+			'src/lib/range-edit/host.ts':
+				"the range removal's join of the end block's text onto the start's"
 		},
 		reason:
 			'a join of two leaves runs the tail kind’s write rule and the live cleanup once, here; declare a new caller with what it joins',
@@ -1744,6 +1906,8 @@ const LEAF_RANGE_RULES: FileRule[] = [
 			'src/lib/core/inline/live-edit/live-join.ts':
 				'the join cleanup, which the range replace calls',
 			'src/lib/tree-operations/structural-suffix.ts': "a split's two halves, which remove nothing",
+			'src/lib/tree-operations/container-window.ts':
+				'a container’s bytes over a run of its whole children, never a leaf’s',
 			'src/lib/components/blocks/text/construct-edge-delete.ts':
 				'the edge delete, which reads its own candidate back where it is stored',
 			'src/lib/components/blocks/text/text-keydown.ts': 'a tab inserted, which deletes nothing',
@@ -1765,18 +1929,17 @@ const LEAF_RANGE_RULES: FileRule[] = [
 				'a shown source’s own text, where every marker is on screen',
 			'src/lib/components/blocks/editable/editable-surface.ts':
 				'text typed at an offset once a range is gone, which deletes nothing',
+			'src/lib/components/blocks/editable/surface-write.ts':
+				'a reference label spelled around bytes a caret keystroke already wrote',
+			'src/lib/components/blocks/text/widget-adjacency.ts':
+				'a copy with one character added, parsed to ask a widget and never written',
 			'src/lib/components/image/image-widget-editing.ts':
 				'an image replaced by its own edited bytes, one whole construct for another',
-			'src/lib/core/inline/index.ts': 'a hard break inserted, which deletes nothing',
 			'src/lib/core/inline/format-toggle.ts':
 				'the format toggle writes delimiters and checks its candidate against the screen',
 			'src/lib/core/inline/link-source-bytes.ts':
 				'the link writer rewrites one whole link and checks its candidate against the screen',
-			'src/lib/inline-menu/inline-menu-session.ts': 'compares two texts and writes nothing',
-			'src/lib/selection/range-delete.ts':
-				'the range delete’s own join, a known gap until it calls `joinLeaves` (T18 slice 5)',
-			'src/lib/selection/cross-block/range-replace.ts':
-				'a key typed over a range into a block with no typing write lands after its removal, a known gap until the text rides into the join (T18 slice 5)'
+			'src/lib/inline-menu/inline-menu-session.ts': 'compares two texts and writes nothing'
 		},
 		reason:
 			'a splice of a leaf’s own bytes that cuts a range can strand the delimiter runs around it; call `replaceRangeInLeaf`, or declare why the splice cuts nothing',
@@ -1788,27 +1951,6 @@ const LEAF_RANGE_RULES: FileRule[] = [
 			at(SPLICE_PROBE, 'const out = head.slice(0, a) + tail.slice(b);'),
 			at(SPLICE_PROBE, 'const edit = replaceRangeInLeaf(node, range, text, store);'),
 			at(`${SOURCE_DIR.codeBlock}probe.ts`, 'const out = raw.slice(0, a) + raw.slice(b);')
-		]
-	},
-	{
-		id: 'G4.90 a paste’s selection is cut through the in-leaf range replace',
-		matches: namesPasteRangeWithoutReplace,
-		allowed: {
-			'src/lib/tree-operations/paste-surfaces.ts': 'declares the parameter and cuts nothing',
-			'src/lib/components/blocks/code/CodeBlock.svelte':
-				'makes the range from its selection and hands it to the dispatch',
-			'src/lib/components/blocks/code/code-paste-surface.ts':
-				'the one literal splice: a fence body has no inline constructs to clean'
-		},
-		reason:
-			'a paste writes what typing writes over the same selection, so its cut is `replaceRangeInLeaf` with the pasted text; a cut of its own strands the runs typing keeps',
-		hits: [
-			'return display.slice(0, preDelete.start) + text + display.slice(preDelete.end);',
-			'const cut = cutRange(node, preDelete, store);'
-		],
-		misses: [
-			'const edit = replaceRangeInLeaf(node, preDelete, text, store);',
-			'// preDelete is the range the paste cuts first'
 		]
 	}
 ];
@@ -2078,21 +2220,21 @@ const MEASURE_CHANNEL: ManifestRule = {
 	]
 };
 
-/** A mark's handlers are plugin code: called from one place per gesture, each through the
- *  engine's guarded runner, so a new route cannot skip the hover lifecycle or the error event. */
+/** A mark's handlers are called from one place per gesture, so a new route cannot skip the hover
+ *  lifecycle. */
 const MARK_HANDLER_CALLERS: ManifestRule = {
-	id: 'G4.163 a mark’s interactive handlers are called only by the hover lifecycle, the activate command and the overlay’s click',
+	id: 'G4.163 a mark’s interactive handlers are called only by the hover lifecycle, the activate command and the engine’s click',
 	matches: /\binteractive\s*\??\.\s*on(?:Click|Hover|Activate)\s*(?:\?\.)?\s*\(/,
 	declared: {
 		'src/lib/decorations/mark-hover.ts':
 			'`onHover`, started and ended by the one lifecycle keyed on the decoration',
 		'src/lib/decorations/mark-activation.ts':
 			'`onActivate`, run by `decorations.activateAtCaret` on the mark the precedence rule picks',
-		'src/lib/components/overlays/DecorationOverlay.svelte':
-			'`onClick`, on the rect the click landed on'
+		'src/lib/decorations/decoration-state.svelte.ts':
+			'`onClick`, for the rect the click landed on, before the caret lands there'
 	},
 	reason:
-		'a mark handler called from anywhere else skips the hover lifecycle’s one-end rule or the `error` event: route the gesture through `DecorationEngine.markHover` or `runMarkHandler`',
+		'a mark handler called from anywhere else skips the hover lifecycle’s one-end rule: route the gesture through `DecorationEngine.markHover` or `clickMark`',
 	reaches: [SOURCE.markHover],
 	hits: [
 		'dec.interactive?.onHover?.(dec, null);',
@@ -2300,7 +2442,7 @@ const SELECTION_WRITERS: ManifestRule[] = [
 			'state.setGapCaret (pos)'
 		],
 		misses: [
-			'placeGapCaret(selection, pos);\nselectWidgetWhole(selection, target);',
+			'placeGapCaret(selection, pos);\nselectWidgetWhole(selection, target, () => null);',
 			'setGapCaret(pos: GapCaretPosition): void {\nselectWidget(target: WidgetTarget): void {',
 			'// `selection.setGapCaret(pos)` skips the door.\nconst a = 1;',
 			'view.select(target);\nselection.clearGapCaret();'
@@ -2335,11 +2477,18 @@ const ROGUE_WRITER = `${SOURCE_DIR.blocks}x/rogue-writer.ts`;
 const TYPED_WRITE_ASKS: ManifestRule[] = [
 	{
 		id: 'G4.101 only the surface write names a typed kind change or completes a typed line',
-		population: under(SOURCE_DIR.components, SOURCE_DIR.caret, SOURCE_DIR.selection),
+		population: under(
+			SOURCE_DIR.components,
+			SOURCE_DIR.browser,
+			SOURCE_DIR.caret,
+			SOURCE_DIR.selection
+		),
 		matches: /\.(?:afterTypedWrite|completeLineOnType)\s*\(/,
 		declared: {
 			'src/lib/components/blocks/editable/surface-write.ts':
-				'`writeText`, which asks both for a `typed` write and for no other'
+				'`writeText`, which asks both for a `typed` write and for no other',
+			'src/lib/selection/cross-block/range-replace.ts':
+				'`textOverRange`, the one write a key’s text over a range across blocks makes, where no block’s surface write runs; it asks the kind cue for that text alone'
 		},
 		reason:
 			'a surface route that asks the kind cue or the on-type completer itself gets them for a command, a paste or a repair too, or misses them for a key: write through `writeText` with the typed intent',
@@ -2355,43 +2504,104 @@ const TYPED_WRITE_ASKS: ManifestRule[] = [
 	}
 ];
 
-// ── G4.251 the bundled reveal blocks still drawn by Svelte ─────────────────
+// ── G4.251 no bundled block builds its rendered view in Svelte ─────────────
 
-const REVEAL_BLOCKS_IN_SVELTE: ManifestRule[] = [
-	{
-		id: 'G4.251 the bundled blocks that build a render-primary leaf in Svelte are listed',
-		population: under(SOURCE_DIR.plugins),
-		matches: /\bmode:\s*['"]render-primary['"]/,
-		declared: {
-			[SOURCE.latexBlockMath]: 'block math, with its layout toggle and live preview',
-			'src/lib/plugins/toc/TocBlock.svelte': 'the outline, whose list follows the headings',
-			'src/lib/plugins/parrot/ParrotBlock.svelte': 'the plugin guide’s quickstart block'
-		},
-		reason:
-			'a bundled block that shows a rendered view until clicked can be a `defineBlockView({ surface: "render-primary" })` view; this list is where moving them starts, and it guards nothing inside a listed file',
-		hits: [at('src/lib/plugins/x/XBlock.svelte', "mode: 'render-primary',")],
-		misses: [
-			at(
-				'src/lib/plugins/x/x-kind.ts',
-				"focus: { mode: 'implemented', via: 'render-primary reveal' },"
-			),
-			at('src/lib/plugins/x/x-view.ts', "surface: 'render-primary',")
-		]
+const REVEAL_IN_SVELTE: FileRule = {
+	id: 'G4.251 no bundled plugin builds a render-primary leaf in Svelte',
+	population: under(SOURCE_DIR.plugins),
+	matches: /\bmode:\s*['"]render-primary['"]/,
+	allowed: {},
+	reason:
+		"a bundled block that shows a rendered view until clicked draws it with a block type's `draw` and `edit: 'source'`, the way a plugin author would",
+	hits: [at('packages/x/src/XBlock.svelte', "mode: 'render-primary',")],
+	misses: [
+		at('packages/x/src/x-kind.ts', "focus: { mode: 'implemented', via: 'render-primary reveal' },"),
+		at('packages/x/src/x-block.ts', "edit: 'source',")
+	]
+};
+
+// ── G4.320 a marked line shape reads its marker in the container reader ─────
+
+const MARKER_READS: FileRule = {
+	id: 'G4.320 a marked line shape reads its marker in the container reader',
+	population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
+	matches: /\.reads\.exec\(/,
+	allowed: {
+		'src/lib/core/parsers/strip-container.ts':
+			'the container reader, which every marked container and the quote read their lines through',
+		'src/lib/schema/headed-lines.ts':
+			'the head writer, which reads the marker a head line was spelled with so a write keeps it',
+		'src/lib/schema/block-kind-descriptor.ts':
+			"the registration check that a shape's `reads` takes its own markers whole",
+		'src/lib/core/strip-lines.ts':
+			'the alert and footnote strippers, until both are `container` block types'
+	},
+	reason:
+		"a marked container's lines are read by `core/parsers/strip-container.ts :: stripOpener`, so the parser and the writer read one line syntax: open the container through it rather than matching the marker yourself",
+	hits: [at('src/lib/x.ts', 'const marker = shape.reads.exec(line)?.[0];')],
+	misses: [at('src/lib/x.ts', 'const reads = shape.reads;')]
+};
+
+// ── G4.341 a container line's markers are read through the line shapes ──────
+
+const REGEX = LEXICAL_CLASSES.indexOf('regex');
+const CHARACTER_CLASS = /\[\^?(?:\\.|[^\]\\\n])*\]/g;
+
+/** Whether a regex literal in `file` holds a character class with `>` beside a space, a tab or
+ *  `\s`: a quote's markers read by hand. */
+function readsQuoteMarkers(file: SourceFile): boolean {
+	const classes = fileClasses(file);
+	for (const { index, 0: span } of file.code.matchAll(CHARACTER_CLASS)) {
+		if (classes[index] !== REGEX) continue;
+		const plain = span.replace(/\\(.)/g, (_, c: string) => (c === 's' || c === 't' ? ' ' : c));
+		if (plain.includes('>') && plain.includes(' ')) return true;
 	}
-];
+	return false;
+}
+
+const MARKER_RUNS: FileRule = {
+	id: 'G4.341 a container line’s markers are read through the line shapes',
+	population: under(SOURCE_DIR.library),
+	matches: readsQuoteMarkers,
+	allowed: {
+		'src/lib/range-edit/markers.ts':
+			'a list glyph inside a marker the layout already read, after the space or quote marker before it',
+		'src/lib/tree-operations/container-offsets.ts':
+			'the byte map’s fallback for a kind that states no line shape, which only built-in markers spell',
+		'src/lib/tree-operations/container-window.ts':
+			'a written line asked whether it opens a fence with quote markers off too, which only widens the window'
+	},
+	reason:
+		'a container line’s markers are read through the line shapes the parser and the writer read, so a plugin container’s own marker counts as a quote’s does: ask `RangeHost.pastMarkers` or the line helpers in `src/lib/range-edit/markers.ts` rather than a class of quote markers',
+	hits: [
+		at('src/lib/x.ts', 'const run = /^[ \\t>]*/.exec(line)![0];'),
+		at('src/lib/x.ts', 'const apart = /[^\\s>]/.test(above);'),
+		at('src/lib/x.ts', "const rest = next.replace(/^[\\s>]*/, '');"),
+		at('src/lib/x.ts', 'const gone = /^[> ]*\\r?\\n/;')
+	],
+	misses: [
+		at('src/lib/x.ts', 'const pair = [a, (b) => b > c];'),
+		at('src/lib/x.ts', 'const quote = /^ {0,3}>/;'),
+		at('src/lib/x.ts', 'const space = /[ \\t]+/;'),
+		at('src/lib/x.ts', "const tag = /[<>]/; const text = '[ >]';"),
+		at('src/lib/x.ts', '// const run = /^[ \\t>]*/;')
+	]
+};
 
 // ── G4.108 one replace for every destructive gesture over a range ──────────
 
 const ROGUE_RANGE_ROUTE = `${SOURCE_DIR.crossBlock}rogue.ts`;
 const RANGE_REPLACE_HOME = SOURCE.rangeReplace;
-/** `range-delete.ts` and its `range-delete-*.ts` siblings, which define the removals. */
-const RANGE_DELETE_FAMILY = SOURCE.rangeDelete.slice(0, -'.ts'.length);
+const REMOVAL_HOMES = new Set<string>([SOURCE.rangeRemoval, SOURCE.gridRemoval]);
+
+const WHOLE_REMOVAL_REASON =
+	'a block removed outside the core skips its blank-line rule (a block taken whole goes with its line and one blank line beside it), the join question and the renumber: remove it through the scope’s `removeWhole` or `blockEdit.deleteBlock`';
 
 const RANGE_REPLACE: ManifestRule[] = [
 	{
 		id: 'G4.108 only the range replace removes a live range',
-		population: notUnder(RANGE_DELETE_FAMILY),
-		matches: /(?<![\w.])(?:rangeDelete|removeHeldWhole|commitGridLineDelete)\s*\(/,
+		population: (file) => !REMOVAL_HOMES.has(file.relPath),
+		matches: /(?<![\w.])(?:removeThroughCore|commitGridLineDelete|commitGridClear)\s*\(/,
 		declared: {
 			[RANGE_REPLACE_HOME]:
 				'picks the removal from what the range covers, for every destructive gesture over it'
@@ -2399,13 +2609,13 @@ const RANGE_REPLACE: ManifestRule[] = [
 		reason:
 			'a gesture that removes a range itself skips what every other one gets: the removal picked by what the range covers, one undo entry and one caret landing; call `replaceRange` with the gesture’s insertion',
 		hits: [
-			at(ROGUE_RANGE_ROUTE, 'const removed = rangeDelete(doc, coverage, sharing, reading, "cut");'),
-			at(ROGUE_RANGE_ROUTE, 'remove: (sharing) => removeHeldWhole(doc, coverage, sharing, r, g),'),
-			at(ROGUE_RANGE_ROUTE, 'const caret = await commitGridLineDelete(ctx, grid);')
+			at(ROGUE_RANGE_ROUTE, "const removed = await removeThroughCore(ctx, coverage, 'cut');"),
+			at(ROGUE_RANGE_ROUTE, 'const caret = await commitGridLineDelete(ctx, grid);'),
+			at(ROGUE_RANGE_ROUTE, 'await commitGridClear(ctx, coverage, grid);')
 		],
 		misses: [
-			at(ROGUE_RANGE_ROUTE, "import { rangeDelete, removeHeldWhole } from '../range-delete';"),
-			at(ROGUE_RANGE_ROUTE, 'return tableAwareRangeDelete(doc, coverage, sharing, reading);')
+			at(ROGUE_RANGE_ROUTE, "import { removeThroughCore } from './range-removal';"),
+			at(ROGUE_RANGE_ROUTE, 'return removal.removeThroughCore;')
 		]
 	},
 	{
@@ -2423,6 +2633,29 @@ const RANGE_REPLACE: ManifestRule[] = [
 		misses: [
 			at(ROGUE_RANGE_ROUTE, 'undoStep(seed: CommitSnapshotArg, run: () => Promise<unknown>);')
 		]
+	},
+	{
+		id: 'G4.108 a block removed whole goes through the range-edit core',
+		population: () => true,
+		matches: /(?<![\w.])(?:deleteNode|performDelete)\s*\(/,
+		declared: {
+			[SOURCE.nodeOps]: 'defines the tree removal, and a merge drops the block it joined'
+		},
+		reason: WHOLE_REMOVAL_REASON,
+		hits: [at(ROGUE_RANGE_ROUTE, 'return performDelete(view.body, i, view.sharing);')],
+		misses: [at(ROGUE_RANGE_ROUTE, "import { deleteNode as performDelete } from './node-ops';")]
+	},
+	{
+		id: 'G4.108 a commit takes no block out of its list by hand',
+		population: under(SOURCE_DIR.editorActions),
+		matches: /\.children!?\.splice\([^,()]+,\s*1\s*\)/,
+		declared: {},
+		reason: WHOLE_REMOVAL_REASON,
+		hits: [at(`${SOURCE_DIR.editorActions}rogue.ts`, 'view.body.children.splice(i, 1);')],
+		misses: [
+			at(`${SOURCE_DIR.editorActions}rogue.ts`, 'view.body.children.splice(i, 0, node);'),
+			at(`${SOURCE_DIR.editorActions}rogue.ts`, 'children.splice(i, 1, replacement);')
+		]
 	}
 ];
 
@@ -2434,17 +2667,20 @@ const ITEM_MOVES_HOME = SOURCE.listItemMoves;
 const RANGE_INDENT: ManifestRule[] = [
 	{
 		id: 'G4.112 a list item nests or lifts through the shared item moves only',
-		matches: /(?<![\w.'])(?:nestListItem|liftNestedItem)\s*\(/,
+		matches: /(?<![\w.'])(?:nestListItem|liftNestedItem|liftItemOut)\s*\(/,
 		declared: {
-			[ITEM_MOVES_HOME]: 'defines the two moves',
+			[ITEM_MOVES_HOME]: 'defines the two moves, and the lift’s moves that one makes',
 			'src/lib/editor-actions/list-context.ts': 'one item, from a caret’s own Tab or Shift+Tab',
-			'src/lib/selection/cross-block/range-indent.ts': 'every item a range touches, from its Tab'
+			'src/lib/selection/cross-block/range-indent.ts': 'every item a range touches, from its Tab',
+			'src/lib/tree-operations/list/enter-out.ts':
+				'Enter on an empty nested item, on a copy, for a paste’s later line endings'
 		},
 		reason:
-			'a route that moves list items itself splits what Tab means: a range’s items would nest one way and a caret’s another; call `nestListItem` or `liftNestedItem`',
+			'a route that moves list items itself splits what Tab means: a range’s items would nest one way and a caret’s another; call `nestListItem` or `liftNestedItem`, or `liftItemOut` off to the side',
 		hits: [
 			at(ROGUE_INDENT_ROUTE, 'await nestListItem(commits, list, 1);'),
-			at(ROGUE_INDENT_ROUTE, 'void liftNestedItem(commits, outer, 0, nested, 1, grammar);')
+			at(ROGUE_INDENT_ROUTE, 'void liftNestedItem(commits, outer, 0, nested, 1, grammar);'),
+			at(ROGUE_INDENT_ROUTE, 'const at = liftItemOut(nested, writes);')
 		],
 		misses: [
 			at(ROGUE_INDENT_ROUTE, 'await listContext.promoteNestedItem(0, nested, 1);'),
@@ -2456,8 +2692,12 @@ const RANGE_INDENT: ManifestRule[] = [
 		population: notUnder(SOURCE_DIR.schema),
 		matches: /(?<![\w.])(?:dispatchKindCommand|dispatchKeyCommand|commandForKey)\s*\(/,
 		declared: {
+			'src/lib/components/Editor.svelte':
+				'the Enter that showed a composition dropped over the held-range input, which the block the text landed in runs as its own Enter',
+			'src/lib/editor-actions/container-chords.ts':
+				'the containers around a block, which leave a key a live range owns to the range, whose handler claims it only after an await',
 			'src/lib/editor-actions/container-block-component.ts':
-				'the container dispatch, which leaves a key a live range owns to the range, whose handler claims it only after an await',
+				'a block focused as a whole, against its own kind',
 			'src/lib/components/blocks/editable/surface-wiring.svelte.ts':
 				'a leaf’s own chords, which the leaf runs once the range’s handler has passed on the key',
 			'src/lib/components/blocks/editable/editable-surface.ts':
@@ -2470,30 +2710,78 @@ const RANGE_INDENT: ManifestRule[] = [
 				'a command key, run at the caret the range’s removal leaves',
 			'src/lib/editor-actions/plugin/container.ts':
 				'reads what a key means for the caret memory, and never runs it',
-			'src/lib/components/link-card/LinkCardHost.svelte':
+			'src/lib/components/link-card/opens-card.ts':
 				'asks only whether the key is the one that opens the link card'
 		},
 		reason:
-			'a container that resolves a chord itself runs Tab on its own item while the range below indents every item: call `dispatchContainerChord`',
+			'a container that resolves a chord itself runs Tab on its own item while the range below indents every item: let `editor-actions/container-chords.ts` run it',
 		hits: [
 			at(ROGUE_INDENT_ROUTE, 'dispatchKindCommand(chord, target, commands);'),
 			at(ROGUE_INDENT_ROUTE, 'if (dispatchKeyCommand(chord, target, commands)) return;'),
 			at(ROGUE_INDENT_ROUTE, "if (commandForKey(e, kind, commands) === 'list.indent') indent();")
 		],
-		misses: [at(ROGUE_INDENT_ROUTE, 'dispatchContainerChord(e, target, commands, range);')]
+		misses: [at(ROGUE_INDENT_ROUTE, 'containerChords.take(e, from);')]
 	},
 	{
 		id: 'G4.112 a command key over a range is pressed from the keydown handler only',
-		population: under(SOURCE_DIR.library),
+		population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
 		matches: /\{\s*kind:\s*'command',/,
 		declared: {
 			'src/lib/selection/cross-block/keydown.ts':
-				'Enter and Mod+digit, whose candidate test leaves Tab to the range indent'
+				'Enter and Mod+digit, whose candidate test leaves Tab to the range indent',
+			'src/lib/selection/cross-block/dispatch.ts':
+				'`run` of a command that runs after the removal, read where text lands; no Tab command is one'
 		},
 		reason:
 			'a range replace with a command insertion removes the range before the key runs, which Tab must never do: Tab over a range goes to `indentRange`',
-		hits: [at(ROGUE_INDENT_ROUTE, "await replaceRange(ctx, { kind: 'command', chord: 'Tab' });")],
-		misses: [at(ROGUE_INDENT_ROUTE, "| { kind: 'command'; chord: string };")]
+		hits: [
+			at(ROGUE_INDENT_ROUTE, "await replaceRange(ctx, { kind: 'command', run: { chord: 'Tab' } });")
+		],
+		misses: [at(ROGUE_INDENT_ROUTE, "| { kind: 'command'; run: LandingCommand };")]
+	}
+];
+
+// ── G4.416 A block type's key over a range runs per block from the range's handler ──
+
+const ROGUE_COVER_ROUTE = `${SOURCE_DIR.crossBlock}rogue.ts`;
+
+const PER_BLOCK_KEY: ManifestRule[] = [
+	{
+		id: "G4.416 a block type's per-block commands run over a range from the range's handler only",
+		population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
+		matches: /\.runEach\s*\(/,
+		declared: {
+			'src/lib/selection/cross-block/keydown.ts':
+				'the range’s own handler, which claims the key before any await, wherever it landed'
+		},
+		reason:
+			'a key a block type binds per block, run from a later step (a container’s chords), runs nothing where an earlier step passed on the key, and lets the browser’s line break run first: claim it in `readRangeKeyRole`',
+		hits: [at(ROGUE_COVER_ROUTE, 'contributions.runEach(found, undefined);')],
+		misses: [at(ROGUE_COVER_ROUTE, 'contributions.run(entry, undefined);')]
+	}
+];
+
+// ── G4.429 A drop lands through one set of listeners ────────────────────────
+
+const ROGUE_DROP_ROUTE = `${SOURCE_DIR.library}rogue.ts`;
+
+const DROP_LISTENERS: ManifestRule[] = [
+	{
+		id: 'G4.429 the editor’s drag and drop listeners have one home',
+		population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
+		matches:
+			/addEventListener\(\s*['"](?:drop|dragover|dragenter)['"]|\bon(?:drop|dragover|dragenter)\s*=/,
+		declared: {
+			'src/lib/selection/selection-drop.ts':
+				'the drag of the editor’s selection and the drop from outside, which lands as a paste'
+		},
+		reason:
+			'a second drop listener splits the gesture: a drop from outside the editor is the paste of its data where a click there puts the caret, and the editor’s own drag is one core commit; add the case to `installSelectionDrop`',
+		hits: [
+			at(ROGUE_DROP_ROUTE, "root.addEventListener('drop', onDrop);"),
+			at(ROGUE_DROP_ROUTE, '<div ondragover={over}></div>')
+		],
+		misses: [at(ROGUE_DROP_ROUTE, "root.addEventListener('dragstart', onDragStart);")]
 	}
 ];
 
@@ -2532,8 +2820,8 @@ const ROGUE_MATH_READER = `${SOURCE_DIR.latexPlugin}rogue.ts`;
 const DOLLAR_FENCE = String.raw`\b(?:BLOCK_FENCE|FENCE)\b|['"\x60]\$\$|\$\$['"\x60]`;
 // A regex for the fence spells it escaped: `\$\$` in a literal, `\\$\\$` in a string.
 const ESCAPED_FENCE = String.raw`\\\$\\\$|\\\\\$\\\\\$`;
-// A source split into lines, or a fence test handed a line read off one: a closer search by hand.
-const MATH_LINE_SEARCH = String.raw`\b(?:displayLines|firstDisplayLine|splitLines)\s*\(|\b(?:isMathFenceLine|opensMathBlock)\s*\(\s*[\w$.[\]]*\.text\s*\)`;
+// A source split into lines: a closer search by hand, which the editor's own reading does.
+const MATH_LINE_SEARCH = String.raw`\b(?:displayLines|firstDisplayLine|splitLines)\s*\(`;
 
 const TABLE_LINE_HOME = SOURCE.tableLine;
 const ROGUE_TABLE_WRITER = `${SOURCE_DIR.schema}rogue.ts`;
@@ -2552,16 +2840,16 @@ const DELIMITER_CELL = String.raw`(?<!(?:[=!]==?|(?:startsWith|endsWith|includes
 /** One row per block syntax: the module its bytes are read and written in, and what a copy looks like. */
 const SYNTAX_MODULES: FileRule[] = [
 	{
-		id: 'G4.131 a `$$` block’s opener, body and closer are read and written in `math-shape.ts` only',
+		id: 'G4.131 a `$$` block’s fence is spelled in `math-shape.ts` only',
 		population: under(SOURCE_DIR.latexPlugin),
 		matches: new RegExp(`${DOLLAR_FENCE}|${ESCAPED_FENCE}|${MATH_LINE_SEARCH}`),
 		allowed: {
 			[MATH_SHAPE_HOME]:
-				'the closer search, the split and the block lines the parser, the write rule, the painter and the completer all ask'
+				'the fence the block type declares, the line its completion takes, and the lines every new block is written with'
 		},
 		reaches: [MATH_SHAPE_HOME],
 		reason:
-			'a second copy of the `$$` shape drifts from the first, so the painted source, the bytes its blur writes and a reload stop agreeing on one edit: ask `readMathSource`, `mathCloserLine` over a line array, or `mathBlockLines` to write a block',
+			'a second spelling of the `$$` fence drifts from the first, so the block type, its completion and its insert row stop agreeing, and the editor reads the fence itself: use `DOLLAR_FENCE`, `LONE_FENCE` or `mathBlockLines`',
 		hits: [
 			at(ROGUE_MATH_READER, "if (text.startsWith('$$')) return null;"),
 			at(ROGUE_MATH_READER, 'return line.text === BLOCK_FENCE;'),
@@ -2571,8 +2859,6 @@ const SYNTAX_MODULES: FileRule[] = [
 			at(ROGUE_MATH_READER, 'if (line.includes(BLOCK_FENCE)) return null;'),
 			at(ROGUE_MATH_READER, 'if (/^\\$\\$/.test(text)) return null;'),
 			at(ROGUE_MATH_READER, "const opener = new RegExp('^\\\\$\\\\$');"),
-			at(ROGUE_MATH_READER, 'while (i < ctx.end && !isMathFenceLine(ctx.lines[i].text)) i++;'),
-			at(ROGUE_MATH_READER, 'return rest.some((line) => isMathFenceLine(line.text));'),
 			at(ROGUE_MATH_READER, 'const [openerLine] = displayLines(opener);'),
 			at(ROGUE_MATH_READER, "return { lines: [BLOCK_FENCE, '', BLOCK_FENCE] };"),
 			at(ROGUE_MATH_READER, "registerInsertEntry({ markdown: '$$\\n\\n$$\\n' });"),
@@ -2584,16 +2870,16 @@ const SYNTAX_MODULES: FileRule[] = [
 				ROGUE_MATH_READER,
 				"registerInsertEntry({ markdown: `${mathBlockLines('').join('\\n')}\\n` });"
 			),
-			at(ROGUE_MATH_READER, 'if (!isMathFenceLine(trimWhitespace(line))) return null;'),
-			at(ROGUE_MATH_READER, 'const closer = mathCloserLine(ctx.lines, ctx.index, ctx.end);'),
+			at(ROGUE_MATH_READER, "fence: [DOLLAR_FENCE, { info: 'math' }],"),
+			at(ROGUE_MATH_READER, 'complete: { on: "both", line: LONE_FENCE, complete },'),
 			at(ROGUE_MATH_READER, "if (opener === '$') return null;"),
 			at(ROGUE_MATH_READER, "const price = '$' + amount;"),
-			at('src/lib/plugins/mermaid/x.ts', "if (text.startsWith('$$')) return null;")
+			at('packages/mermaid/src/x.ts', "if (text.startsWith('$$')) return null;")
 		]
 	},
 	{
 		id: 'G4.131 a table row’s pipes are read and written in `table-line.ts` only',
-		population: under(SOURCE_DIR.library),
+		population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
 		matches: new RegExp(`${PADDED_PIPE}|${TEMPLATE_ROW}|${EDGE_PIPE_READ}|${DELIMITER_CELL}`),
 		allowed: {
 			[TABLE_LINE_HOME]:
@@ -2642,7 +2928,7 @@ const SYNTAX_MODULES: FileRule[] = [
 	},
 	{
 		id: 'G4.131 whether two lines open a table is decided in `matchTableOpening` only',
-		population: under(SOURCE_DIR.library),
+		population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
 		matches: OPENING_ARITY,
 		allowed: {
 			[SOURCE.tableParser]: '`matchTableOpening`, which the parser and the grid paste both ask'
@@ -2668,7 +2954,7 @@ const SYNTAX_MODULES: FileRule[] = [
 // ── G4.114 one paint decision for a block under a range ─────────────────────
 
 const ROGUE_PAINTER = `${SOURCE_DIR.components}RoguePaint.svelte`;
-const COVERAGE_FIELD = String.raw`\b(?:wholeRoots|coveredWhole|startEdge|endEdge|startCells|endCells)\b`;
+const COVERAGE_FIELD = String.raw`\b(?:wholeRoots|startEdge|endEdge|startCells|endCells)\b`;
 const END_PATH = (end: string) => String.raw`[\w.?]*\b${end}\??\.path\s*`;
 const ENDS_COMPARED = String.raw`pathsEqual\(\s*(?:${END_PATH('start')},\s*${END_PATH('end')}|${END_PATH('end')},\s*${END_PATH('start')})\)`;
 
@@ -2678,25 +2964,25 @@ const RANGE_PAINT: FileRule = {
 	// A dotted read, or an object pattern naming a field, assigned or typed as the coverage; or a
 	// range's two ends compared, which is `rangeSpansBlocks` worked out again.
 	matches: new RegExp(
-		String.raw`\.(?:coveredRootHolding|rootHolding)\s*\(|\.${COVERAGE_FIELD}|\{[^{}]*${COVERAGE_FIELD}[^{}]*\}\s*(?:=(?!=)|:\s*RangeCoverage\b)|${ENDS_COMPARED}`
+		String.raw`\.(?:boxHolding|rootHolding)\s*\(|\.${COVERAGE_FIELD}|\{[^{}]*${COVERAGE_FIELD}[^{}]*\}\s*(?:=(?!=)|:\s*RangeCoverage\b)|${ENDS_COMPARED}`
 	),
 	reaches: [SOURCE.selectionOverlay],
 	reason:
 		'a painter that reads the coverage itself, or compares the range ends, keeps its own copy of which block a range covers whole or whether it spans blocks, and the painters disagree on the shape: ask `classifyBlockForSelection`, `blockPaintsWholeBox` or `rangeSpansBlocks`',
 	hits: [
 		at(ROGUE_PAINTER, 'const boxed = coverage.rootHolding(path) !== null;'),
-		at(ROGUE_PAINTER, 'if (coverage.coveredRootHolding(path)) return;'),
+		at(ROGUE_PAINTER, 'if (paint.boxHolding(path)) return;'),
 		at(ROGUE_PAINTER, 'const roots = live.wholeRoots;'),
 		at(ROGUE_PAINTER, 'const from = coverage.startEdge?.offset ?? 0;'),
 		at(ROGUE_PAINTER, 'const run = coverage.endCells;'),
 		at(ROGUE_PAINTER, 'const { wholeRoots, startEdge } = coverage;'),
-		at(ROGUE_PAINTER, 'const {\n\tstartCells,\n\tcoveredWhole\n} = live;'),
+		at(ROGUE_PAINTER, 'const {\n\tstartCells,\n\twholeRoots\n} = live;'),
 		at(ROGUE_PAINTER, 'function paint({ endEdge }: RangeCoverage): void {}'),
 		at(ROGUE_PAINTER, 'const across = !pathsEqual(start.path, end.path);'),
 		at(ROGUE_PAINTER, 'if (pathsEqual(selection.end?.path, selection.start?.path)) return;')
 	],
 	misses: [
-		at(ROGUE_PAINTER, 'const box = blockPaintsWholeBox(path, coverage, null);'),
+		at(ROGUE_PAINTER, 'const box = blockPaintsWholeBox(path, paint, null);'),
 		at(ROGUE_PAINTER, 'const grid = rangeCoverage()?.grid;'),
 		at(ROGUE_PAINTER, 'const { start, end } = coverage.range;'),
 		at(ROGUE_PAINTER, 'if (a == { startEdge }) return;'),
@@ -2739,12 +3025,10 @@ const ITEM_PIECES: ManifestRule[] = [
 	},
 	{
 		id: 'G4.123 a list is rebuilt around a dissolved item in the dissolve module only',
-		population: under(SOURCE_DIR.library),
+		population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
 		matches: /(?<![\w.])(?<!function\s+)assembleListHalf\s*\(/,
 		declared: {
-			[DISSOLVE_HOME]: '`dissolveItem`, the list halves around a dissolving item',
-			'src/lib/tree-operations/paste/list-break-out.ts':
-				'a paste splits the list around the pasted blocks, and no item dissolves'
+			[DISSOLVE_HOME]: '`dissolveItem`, the list halves around a dissolving item'
 		},
 		reason:
 			'a route that dissolves an item has to rebuild the list around it, and one that does so outside `dissolveItem` splits the item’s children its own way: call `dissolveItem`',
@@ -2761,7 +3045,7 @@ const ITEM_PIECES: ManifestRule[] = [
 
 const PIECES_UNDER_ORDER_CHECK: FileRule = {
 	id: 'G4.123 an item’s children are split inside the list order check only',
-	population: under(SOURCE_DIR.library),
+	population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
 	matches: splitsOutsideOrderCheck,
 	reaches: [DISSOLVE_HOME],
 	reason:
@@ -2776,7 +3060,7 @@ const PIECES_UNDER_ORDER_CHECK: FileRule = {
 	misses: [
 		at(
 			ROGUE_DISSOLVE,
-			'return keepingListOrder(\n\t() => leafTexts([list]),\n\t() => assemble(itemPiecesInOrder(children, ordered))\n);'
+			'return keepingListOrder(\n\t() => [list],\n\t() => assemble(itemPiecesInOrder(children, ordered))\n);'
 		),
 		at(ROGUE_DISSOLVE, 'function itemPiecesInOrder(children, ordered) {}')
 	]
@@ -2789,7 +3073,12 @@ const ROGUE_WIDGET_READER = `${SOURCE_DIR.textBlock}RogueWidgets.svelte`;
 
 const WIDGET_LIST: FileRule = {
 	id: 'G4.125 a component asks which inlines are widgets only in `widget-adjacency.ts`',
-	population: under(SOURCE_DIR.components, SOURCE_DIR.caret, SOURCE_DIR.plugins),
+	population: under(
+		SOURCE_DIR.components,
+		SOURCE_DIR.browser,
+		SOURCE_DIR.caret,
+		SOURCE_DIR.plugins
+	),
 	matches: /\b(?:isInlineWidget|flattenInlineWidgets)\s*\(/,
 	allowed: {
 		[WIDGET_LIST_HOME]:
@@ -2838,18 +3127,25 @@ const DOM_PRESENCE: Record<string, { branches: number; reason: string }> = {
 		reason:
 			'with no document there is no focus or selection a landing could move, so nothing to compare'
 	},
-	'src/lib/schema/commands.ts :: warnSelectionKept': {
-		branches: 1,
-		reason: 'with no DOM a block holds no selection, so no command runs beside one'
-	},
 	'src/lib/editor-actions/replacement-focus.ts :: focusMovedOutsideReplacement': {
 		branches: 1,
 		reason: 'with no document nothing holds focus, so the caret goes back where the write left it'
 	},
-	'src/lib/selection/caret-landing.ts :: caretBox': {
+	'src/lib/components/drawn-block/DrawnBody.svelte :: <module>': {
 		branches: 1,
-		reason:
-			'with no window there is no selection to measure, so the caret’s box is the element’s own'
+		reason: 'a server render draws nothing, so the text element a drawing places is never made'
+	},
+	'src/lib/selection/pointer-gesture.ts :: coarsePointer': {
+		branches: 1,
+		reason: 'with no media queries there is no pointer to ask about, so no finger is assumed'
+	},
+	'src/lib/selection/pointer-gesture.ts :: finePointer': {
+		branches: 1,
+		reason: 'with no media queries there is no pointer to watch, so the caller gets none'
+	},
+	'src/lib/selection/caret-landing.ts :: caretLine': {
+		branches: 1,
+		reason: 'with no window there is no selection to measure, so there is no caret line'
 	},
 	'src/lib/selection/native-bridge.ts :: nativeRangeInFocusedBlock': {
 		branches: 2,
@@ -2864,9 +3160,19 @@ const DOM_PRESENCE: Record<string, { branches: number; reason: string }> = {
 		branches: 1,
 		reason: 'with no media queries (jsdom) a recording names its pointer `none`'
 	},
-	'src/lib/testing/mount-dom-stubs.ts :: installEditorDomStubsForTests': {
-		branches: 3,
-		reason: 'with no DOM there is no element, range prototype or document to fill in'
+	'src/lib/testing/command-check.ts :: drawnCommand': {
+		branches: 1,
+		reason:
+			'with no DOM no block can be drawn, so the row that runs its command with the drawing’s controls reads unchecked'
+	},
+	'src/lib/testing/command-check.ts :: mount': {
+		branches: 1,
+		reason:
+			'with no DOM a plugin’s setup may not get the mounted editor it was promised, so it and the rows that drive its code read unchecked'
+	},
+	'src/lib/testing/mount-dom-stubs.ts :: headless': {
+		branches: 2,
+		reason: 'with no DOM there is no element or range prototype to fill in'
 	}
 };
 
@@ -2975,7 +3281,7 @@ function readsFenceLinesByHand(file: SourceFile): boolean {
 const CODE_EDIT_SPAN: FileRule[] = [
 	{
 		id: 'G4.130 a code block range is clamped to its body in `code-fence-boundary.ts` only',
-		population: under(SOURCE_DIR.library),
+		population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
 		matches: /(?<![\w.])(?<!function\s+)clampRangeToBody\s*\(/,
 		allowed: {
 			[EDIT_SPAN_HOME]: '`editSpan` and the caret clamp',
@@ -3074,10 +3380,10 @@ const CONSTRUCT_REVEAL = `${SOURCE_DIR.textBlock}construct-reveal.ts`;
 const TEXT_MOVES: FileRule = {
 	id: 'G4.165 every write of a marker-visibility hook reports the moved text',
 	matches:
-		/\b(?:set|remove|toggle)Attribute\(\s*['"`]data-(?:focused|presentation|editor-theme)['"`]|\bdataset\.(?:focused|presentation|editorTheme)\s*=(?!=)|(?<![[\w-])data-(?:focused|presentation|editor-theme)=\{|\bclassList\.(?:add|remove|toggle|replace)\([^)]*(?:CONSTRUCT_REVEAL_CLASS\b|['"`]md-construct-reveal['"`])|\bclass(?:Name)?\s*=(?!=)[^;\n]*(?:md-construct-reveal|CONSTRUCT_REVEAL_CLASS)|\bclass:md-construct-reveal\b/,
+		/\b(?:set|remove|toggle)Attribute\(\s*(?:['"`]data-(?:focused|presentation|editor-theme|press-held)['"`]|PRESS_HELD_ATTR\b)|\bdataset\.(?:focused|presentation|editorTheme)\s*=(?!=)|(?<![[\w-])data-(?:focused|presentation|editor-theme)=\{|\bclassList\.(?:add|remove|toggle|replace)\([^)]*(?:CONSTRUCT_REVEAL_CLASS\b|['"`]md-construct-reveal['"`])|\bclass(?:Name)?\s*=(?!=)[^;\n]*(?:md-construct-reveal|CONSTRUCT_REVEAL_CLASS)|\bclass:md-construct-reveal\b/,
 	allowed: {
 		[FOCUS_ATTRIBUTION]:
-			'moves `data-focused` between hosts and reports both through `textMoves.movedWithin`, as it does a block of bare markers focus enters or leaves',
+			'moves `data-focused` between hosts and reports both through `textMoves.movedWithin`, as it does a block of bare markers focus enters or leaves; its held-press mark on the root shows or hides nothing until the release moves `data-focused`',
 		[CONSTRUCT_REVEAL]:
 			'toggles the reveal class on marker spans and reports the block through `textMoves.movedWithin`',
 		[`${SOURCE_DIR.components}Editor.svelte`]:
@@ -3096,7 +3402,8 @@ const TEXT_MOVES: FileRule = {
 		at(`${SOURCE_DIR.blocks}X.svelte`, '<div data-focused={focused ? "" : undefined}>'),
 		at(`${SOURCE_DIR.textBlock}X.svelte`, '<span class:md-construct-reveal={shown}>'),
 		at(`${SOURCE_DIR.textBlock}x.ts`, 'span.className = `md-marker ${CONSTRUCT_REVEAL_CLASS}`;'),
-		at(`${SOURCE_DIR.blocks}x.ts`, "host.dataset.focused = '';")
+		at(`${SOURCE_DIR.blocks}x.ts`, "host.dataset.focused = '';"),
+		at(`${SOURCE_DIR.components}x.ts`, 'root.toggleAttribute(PRESS_HELD_ATTR, held);')
 	],
 	misses: [
 		at(
@@ -3109,6 +3416,58 @@ const TEXT_MOVES: FileRule = {
 		at(`${SOURCE_DIR.components}X.svelte`, '<div class="host" data-editor-theme="light">'),
 		at(`${SOURCE_DIR.caret}x.ts`, "const shown = span.className === 'md-construct-reveal';")
 	]
+};
+
+// ── G4.335 the engine asks every paint ───────────────────────────────────────
+
+const PAINT_ENGINE = `${SOURCE_DIR.decorations}decoration-state.svelte.ts`;
+const PLUGIN_PAINT = `${SOURCE_DIR.decorations}plugin-paint.svelte.ts`;
+
+const PAINT_CALLERS: FileRule = {
+	id: 'G4.335 a paint or a block source is asked only by the engine that keeps its answer',
+	population: under(SOURCE_DIR.library, SOURCE_DIR.plugins),
+	// The hover tracker's own `paint` records what an overlay drew; it asks no source.
+	matches: /(?<!markHover)\.(?:paint|paintContainer|decorationsOf)\s*(?:\?\.\s*)?\(/,
+	allowed: {
+		[PAINT_ENGINE]: 'asks each block source as a block reads its paint',
+		[PLUGIN_PAINT]:
+			"asks a plugin's `paint` or `paintContainer` for a block whose kept answer no longer holds",
+		'src/lib/testing/paint-check.ts':
+			'the published checks ask a plugin’s paint source once a sample block, with no editor to keep it'
+	},
+	reaches: [PAINT_ENGINE, PLUGIN_PAINT],
+	reason:
+		"a paint asked anywhere else skips the cache that keeps a block's answer while its bytes hold, and runs plugin code inside a reactive read: read `DecorationEngine.paintOf` instead",
+	hits: [
+		at(`${SOURCE_DIR.overlays}x.ts`, 'const marks = contribution.paint?.(block) ?? [];'),
+		at(`${SOURCE_DIR.blocks}x.ts`, 'const classes = contribution.paintContainer(block);'),
+		at(`${SOURCE_DIR.blocks}x.ts`, 'const own = highlights.decorationsOf(node, path);')
+	],
+	misses: [
+		at(`${SOURCE_DIR.overlays}x.ts`, 'untrack(() => engine?.markHover.paint(owner, el, targets));'),
+		at(`${SOURCE_DIR.blocks}x.ts`, 'const { marks } = engine.paintOf(node, path);'),
+		at(`${SOURCE_DIR.blocks}x.ts`, 'if (!contribution.paint) return;')
+	]
+};
+
+// ── G4.367 a plugin's read of the document walks nothing ─────────────────────
+
+const DOC_VIEW = `${SOURCE_DIR.schema}doc-view.ts`;
+const DOCUMENT_READ = `${SOURCE_DIR.editorActions}commit/document-read.ts`;
+
+const READS_WALK_NOTHING: FileRule = {
+	id: 'G4.367 a plugin’s read of the document walks no block it was not asked for',
+	population: (file) => file.relPath === DOC_VIEW || file.relPath === DOCUMENT_READ,
+	matches: /\b(?:walkBlocks|pathOfNode)\b/,
+	reaches: [DOC_VIEW, DOCUMENT_READ],
+	atLeast: 2,
+	reason:
+		'a held block finds its node through the runs each write reports, and reads -1 where they lose it: a walk there costs the whole document on every read of a block a write moved',
+	hits: [
+		at(DOC_VIEW, 'walkBlocks(doc, (node, path) => (node === held ? "stop" : undefined));'),
+		at(DOCUMENT_READ, 'return path ?? pathOfNode(doc, node);')
+	],
+	misses: [at(DOCUMENT_READ, 'return walkFrom(this.#reads.blocks);')]
 };
 
 const SOURCES = collectEditorSources();
@@ -3125,18 +3484,23 @@ describeFileRules(
 		...CODE_EDIT_SPAN,
 		...SYNTAX_MODULES,
 		PLUGIN_VIEW_FALLBACK,
-		ONE_VIEW_WRAPPER
+		ONE_VIEW_WRAPPER,
+		ONE_WRITE,
+		SPLICE_READS,
+		PAINT_CALLERS,
+		READS_WALK_NOTHING
 	],
 	SOURCES
 );
 describeManifests(ITEM_PIECES, SOURCES);
 describeManifests(RANGE_REPLACE, SOURCES);
 describeManifests(RANGE_INDENT, SOURCES);
+describeManifests(PER_BLOCK_KEY, SOURCES);
+describeManifests(DROP_LISTENERS, SOURCES);
 describeManifests(TYPED_WRITE_ASKS, SOURCES);
-describeManifests(REVEAL_BLOCKS_IN_SVELTE, SOURCES);
 describeManifests(SCROLL_WRITERS, SOURCES);
 describeManifests(BARE_FOCUSES, SOURCES);
-describeFileRules([HELD_BRANDS], SOURCES);
+describeFileRules([HELD_BRANDS, REVEAL_IN_SVELTE, MARKER_READS, MARKER_RUNS], SOURCES);
 describeCorrections(SOURCES);
 describeOwnerWrites(SOURCES);
 describeKeyboardEndWrites(SOURCES);

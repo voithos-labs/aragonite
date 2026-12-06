@@ -1,14 +1,22 @@
 /**
- * The cell runner, assertion helpers and tree traversals the conformance kits share. A failure is
- * a plain thrown `Error`, so using one never forces a suite to load a test runner.
+ * The cell runner, assertion helpers and tree traversals the block and container cells share. A
+ * failure is a plain thrown `Error`, so using one never forces a suite to load a test runner.
  */
 
 import type { AnyBlockKind, CstNode, Document } from '../core/nodes';
-import { parse } from '../core/parser';
 import { ancestorsOf, walkBlocks } from '../core/paths';
 import { blockNodeAt } from '../tree-operations/node-primitives';
-import type { BlockKindDescriptor } from '../schema/block-kind-descriptor';
 import { showValue as show } from '../core/metadata-parity';
+import { cellFailure, type CellContract } from './cell-contracts';
+import type { CheckContext } from './check-context';
+import type { SelectionPoint } from '../selection/primitives';
+import { createSelectionState } from '../selection/selection-state.svelte';
+import { rangeClipboard } from '../selection/range-clipboard';
+import { documentBytes } from '../selection/range-bytes';
+import { measured } from '../tree-operations/top-level-starts';
+import { serialize } from '../core/serializer';
+import { coverRange, rangeCoverage } from '../selection/range-coverage';
+import { writeContainerRaw } from '../schema/container-writer';
 
 export { show };
 
@@ -40,7 +48,7 @@ export type CellOutcome = void | string | { status: CellStatus; detail: string }
 export interface KitCell<Cell extends string, Ctx> {
 	cell: Cell;
 	/** The profile's declaration for the cell; a cell without one always runs. */
-	coverage?: (ctx: Ctx) => ConformanceCoverage;
+	coverage?: (declared: Omit<Ctx, 'context'>) => ConformanceCoverage;
 	run: (ctx: Ctx) => CellOutcome | Promise<CellOutcome>;
 	/** Throws when the declared excuse can be disproved. */
 	falsify?: (ctx: Ctx) => void;
@@ -68,25 +76,47 @@ export async function runCell<Cell extends string, Ctx>(
 	return { cell, ...outcome };
 }
 
-/** Runs every cell and throws one `Error` under `heading` naming each failure, `earlier` ones
- *  (found before any cell ran) first. */
+/** A cell as a run left it: its report, or what it threw. */
+export type SettledCell<Cell extends string = string> =
+	CellReport<Cell> | { cell: Cell; status: 'failed'; detail: string };
+
+/** Runs every cell, keeping each failure as a settled cell instead of throwing it. */
+export async function settleCells<Cell extends string, Ctx>(
+	cells: readonly KitCell<Cell, Ctx>[],
+	ctx: Ctx,
+	subject: string
+): Promise<SettledCell<Cell>[]> {
+	const settled: SettledCell<Cell>[] = [];
+	for (const kitCell of cells) {
+		try {
+			settled.push(await runCell(kitCell, ctx, subject));
+		} catch (error) {
+			settled.push({ cell: kitCell.cell, status: 'failed', detail: (error as Error).message });
+		}
+	}
+	return settled;
+}
+
+/** Runs every cell; throws one `Error` under `heading` naming each failure and its contract,
+ *  `earlier` ones (already in `cellFailure` form) first, and carrying the settled `cells`. */
 export async function runCells<Cell extends string, Ctx>(
 	cells: readonly KitCell<Cell, Ctx>[],
 	ctx: Ctx,
-	names: { subject: string; heading: string },
+	names: { subject: string; heading: string; contracts: Record<Cell, CellContract> },
 	earlier: readonly string[] = []
 ): Promise<CellReport<Cell>[]> {
-	const reports: CellReport<Cell>[] = [];
-	const failures = [...earlier];
-	for (const kitCell of cells) {
-		try {
-			reports.push(await runCell(kitCell, ctx, names.subject));
-		} catch (error) {
-			failures.push(`${kitCell.cell}: ${(error as Error).message}`);
-		}
+	const settled = await settleCells(cells, ctx, names.subject);
+	const failures = [
+		...earlier,
+		...settled.flatMap((s) =>
+			s.status === 'failed' ? [cellFailure(s.cell, s.detail, names.contracts[s.cell])] : []
+		)
+	];
+	if (failures.length > 0) {
+		const message = `${names.heading}:\n  - ${failures.join('\n  - ')}`;
+		throw Object.assign(new Error(message), { cells: settled });
 	}
-	if (failures.length > 0) fail(`${names.heading}:\n  - ${failures.join('\n  - ')}`);
-	return reports;
+	return settled as CellReport<Cell>[];
 }
 
 // ── Assertion kit ────────────────────────────────────────────────────────────
@@ -131,17 +161,17 @@ function assertExemptionDocumented(cell: ConformanceCoverage, label: string): vo
 /** A rebuild of a freshly parsed node keeps the parsed bytes. Writes `node.raw` in place: pass a
  *  fresh parse, never a node a cell shares. */
 export function assertRebuildKeepsParsedBytes(
-	descriptor: BlockKindDescriptor,
+	context: CheckContext,
 	node: CstNode,
 	label: string
 ): void {
 	const before = node.raw;
 	try {
-		descriptor.rebuildRaw!(node);
+		writeContainerRaw(node, context.grammar);
 	} catch (error) {
-		fail(`${label} rebuildRaw throws over a parsed fixture: ${(error as Error).message}`);
+		fail(`${label}'s writer throws over a parsed fixture: ${(error as Error).message}`);
 	}
-	assertIs(node.raw, before, `${label} rebuildRaw keeps the bytes it was parsed from`);
+	assertIs(node.raw, before, `${label}'s writer keeps the bytes it was parsed from`);
 }
 
 // ── Cell subjects ────────────────────────────────────────────────────────────
@@ -178,8 +208,12 @@ export function subjectNode(
 
 // ── Tree walks ───────────────────────────────────────────────────────────────
 
-export function firstChildOfKind(source: string, kind: AnyBlockKind): CstNode {
-	const node = subjectNode(parse(source), kind, [0], 'the sample');
+export function firstChildOfKind(
+	context: CheckContext,
+	source: string,
+	kind: AnyBlockKind
+): CstNode {
+	const node = subjectNode(context.parse(source), kind, [0], 'the sample');
 	assert(node.children, 'sample container has children');
 	return node;
 }
@@ -218,4 +252,29 @@ export function pathPassesThroughKind(
 	kind: AnyBlockKind
 ): boolean {
 	return ancestorsOf(doc, leafPath).some((node) => node.kind === kind);
+}
+
+/** Copies through the production selection code, so a kind whose endpoints `SelectionState`
+ *  normalizes is copied the way the editor copies it. */
+export function copyThroughFunnel(
+	context: CheckContext,
+	doc: Document,
+	anchor: SelectionPoint,
+	focus: SelectionPoint
+): string {
+	const selection = createSelectionState({ getDoc: () => doc });
+	selection.enterCrossBlock(anchor, focus);
+	const { start, end } = selection;
+	if (!start || !end) fail('the selection funnel refused the cross-block endpoint pair');
+	const laid = measured(doc);
+	const bytes = documentBytes({
+		version: () => 0,
+		doc: () => doc,
+		source: () => serialize(doc),
+		measured: () => laid,
+		// A document measured for this one read keeps nothing a write could leave wrong.
+		vouch: () => true
+	});
+	const coverage = rangeCoverage(doc, coverRange(doc, start, end));
+	return rangeClipboard(bytes, coverage, context.reading())?.text ?? '';
 }

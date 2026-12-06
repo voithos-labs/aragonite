@@ -95,6 +95,7 @@ export const MENU_GLYPHS = {
 		'M3 6v4c0 1.1.9 2 2 2h3',
 		'M3 10v6c0 1.1.9 2 2 2h3'
 	],
+	'list-collapse': ['M10 5h11', 'M10 12h11', 'M10 19h11', 'm3 10 3-3-3-3', 'm3 20 3-3-3-3'],
 	'chevron-right': ['m9 18 6-6-6-6'],
 	'chevron-down': ['m6 9 6 6 6-6'],
 	'case-sensitive': [
@@ -161,4 +162,15 @@ export type MenuIconName = keyof typeof MENU_GLYPHS;
 
 export function isMenuIconName(name: string): name is MenuIconName {
 	return Object.hasOwn(MENU_GLYPHS, name);
+}
+
+/** A menu glyph by name, or your own SVG markup, drawn as given at the menu's icon size. */
+export type Icon = MenuIconName | { readonly svg: string };
+
+/** A sentence when the icon can't be drawn, or null. */
+export function iconProblem(icon: Icon | undefined): string | null {
+	if (icon === undefined || (typeof icon === 'object' && typeof icon.svg === 'string')) return null;
+	return typeof icon === 'string' && isMenuIconName(icon)
+		? null
+		: `names icon '${String(icon)}', which the menu cannot draw`;
 }

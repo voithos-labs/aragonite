@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse, serialize } from '#lib';
-import { declaredPluginKind } from '#lib/plugin.js';
+import { serialize } from '#lib';
+import { htmlBlockTagLineMatcher } from '#lib/plugin/grammar.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createContainerEditActions } from '#lib/editor-actions/container-edit.js';
 import { createStandardNestedActions } from '#lib/editor-actions/nested/nested-actions.js';
@@ -12,11 +12,12 @@ import {
 	makeStubFocus
 } from '#lib/test/harness/editor-actions.js';
 import { checkOpaqueStaleRaw } from '#lib/invariants/node-shape.js';
-import { registerDetailsKind, DETAILS } from '#lib/plugins/details/details-kind.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 import { admittedCaret } from '#lib/test/harness/editor-actions.js';
-import { testView } from '#lib/test/support/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
+import { DETAILS } from '#lib/test/support/details-grammar.js';
 
 /**
  * `</details>` is a fixed terminator with no fence length to grow, so the fix happens on the
@@ -26,7 +27,7 @@ import { testView } from '#lib/test/support/test-view.js';
  * structural paths live in terminator-collision-structural.test.ts.
  */
 beforeEach(() => {
-	registerDetailsKind(testView());
+	useFixturePlugins([details]);
 });
 
 const OPEN_DETAILS = '<details>\n<summary>T</summary>\n\nbody\n\n</details>\n';
@@ -63,14 +64,14 @@ describe('details terminator collision through the real commit path', () => {
 		expect(details.children?.[1].raw).toBe('&lt;/details>\n');
 		// Ahead of the child's reparse: the kind follows the escaped bytes, so the child
 		// stays prose instead of becoming the htmlBlock the raw tag would have parsed to.
-		expect(details.children?.map((c) => c.kind)).toEqual(['details-summary', 'paragraph']);
+		expect(details.children?.map((c) => c.kind)).toEqual(['details/details.title', 'paragraph']);
 	});
 
 	it('converges with a fresh parse of its own bytes after the escape', async () => {
 		const h = mountDetails(OPEN_DETAILS);
 		await h.bundle.blockEdit.updateBlockContent(1, '</details>\n', 'authored', 'join-typing', 0);
 
-		expect(parse(serialize(h.deps.doc)).children.map((c) => c.kind)).toEqual(['details']);
+		expect(parse(serialize(h.deps.doc)).children.map((c) => c.kind)).toEqual(['details/details']);
 		expect(checkOpaqueStaleRaw(h.deps.doc.children[0], fixtureGrammar)).toBeNull();
 	});
 
@@ -127,7 +128,7 @@ describe('details terminator collision through the real commit path', () => {
 
 		expect(h.deps.doc.children[0].children?.[1].raw).toBe(`${escaped}\n`);
 		expect(checkOpaqueStaleRaw(h.deps.doc.children[0], fixtureGrammar)).toBeNull();
-		expect(parse(serialize(h.deps.doc)).children.map((c) => c.kind)).toEqual(['details']);
+		expect(parse(serialize(h.deps.doc)).children.map((c) => c.kind)).toEqual(['details/details']);
 	});
 
 	// A balanced nested pair is legal markup the container's depth scan already
@@ -192,7 +193,7 @@ describe('details terminator escape caret image', () => {
 	// The contract names `normalize` as the idempotent member; assert it directly
 	// rather than through its caret image, which shares the same scan.
 	it('normalize is idempotent over every shape the escape touches', () => {
-		const normalize = getBlockKindDescriptor(declaredPluginKind(DETAILS)).bodyWrite!.normalize;
+		const normalize = getBlockKindDescriptor(DETAILS).bodyWrite!.normalize;
 		const inputs = [
 			'</details>\n',
 			'<details>\n',
@@ -212,7 +213,7 @@ describe('details terminator escape caret image', () => {
 	// Checked at every offset, not a hand-picked one: a per-line predicate with
 	// multi-byte insertions is exactly where an off-by-one hides.
 	it('mapOffset is the exact image of normalize at every offset', () => {
-		const bodyWrite = getBlockKindDescriptor(declaredPluginKind(DETAILS)).bodyWrite!;
+		const bodyWrite = getBlockKindDescriptor(DETAILS).bodyWrite!;
 		const inputs = ['</details>\n', ' </details>\nx\n', '</details>\n<details>\n', 'plain\n'];
 
 		for (const raw of inputs) {
@@ -224,6 +225,34 @@ describe('details terminator escape caret image', () => {
 				expect(mapped.replaceAll('&lt;', '<')).toBe(raw.slice(0, offset));
 			}
 		}
+	});
+
+	// The editor pairs only the written tags and a browser every spelling, so a body write escapes a
+	// tag line either reading leaves unpaired and keeps the rest.
+	it.each([
+		['a pair only a browser reads', '<details class="x">\nin\n</DETAILS>\n', null],
+		['a written opener closed in another spelling', '<details>\n</DETAILS>\n', 'both'],
+		['another spelling closed by the written closer', '<details class="x">\n</details>\n', 'both']
+	])('normalize, %s', (_name, raw, escaped) => {
+		const normalize = getBlockKindDescriptor(DETAILS).bodyWrite!.normalize;
+		const both = raw.replaceAll('\n<', '\n&lt;').replace(/^</, '&lt;');
+		expect(normalize(raw, bodyCtx())).toBe(escaped ? both : raw);
+	});
+
+	// details spells the HTML block's tag-line pattern itself, since `fencedLines` takes a pattern
+	// and the published matcher is a predicate: the two must read the same lines.
+	it('escapes a lone tag line exactly where the HTML block reads a details tag', () => {
+		const normalize = getBlockKindDescriptor(DETAILS).bodyWrite!.normalize;
+		const isTag = htmlBlockTagLineMatcher('details');
+		const ends = ['', '>', ' ', '\t', '\v', '\f', '/', '/>', ' open>', 'x>', '-x>', ' >'];
+		for (const indent of ['', ' ', '   ', '    '])
+			for (const name of ['details', 'DETAILS', 'Details'])
+				for (const slash of ['', '/'])
+					for (const end of ends) {
+						const line = `${indent}<${slash}${name}${end}`;
+						const escaped = normalize(`${line}\n`, bodyCtx()) !== `${line}\n`;
+						expect([line, escaped]).toEqual([line, isTag(line) !== null]);
+					}
 	});
 
 	// `</details` with no `>` is already a type-6 line that swallows what follows in a browser;

@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import { createCaretMemory, type CaretMemory } from '#lib/caret/caret-memory.js';
-import { asEditorX } from '#lib/caret/coordinate-spaces.js';
+import { asEditorX } from '#lib/core/coordinate-spaces.js';
 import type { UndoController } from '#lib/editor-actions/deps.js';
 import { createBlockEditActions } from '#lib/editor-actions/block-edit.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
@@ -13,7 +13,7 @@ import { previewContentReparse } from '#lib/editor-actions/replacement-focus.js'
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { makeEditorActionsDeps, makeNestedHarness } from '#lib/test/harness/editor-actions.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { takeDevWarnsOf } from '#lib/test/support/warn-gate.js';
 import { marksPending, pendMark } from '#lib/test/harness/pending-marks.js';
 
 vi.mock('#lib/editor-actions/replacement-focus.js', async (importOriginal) => {
@@ -71,7 +71,7 @@ function rememberedCaret(): CaretMemory {
 }
 
 function refusedKeys(): number {
-	return takeDevWarns().filter((w) => w.tag === READING_WRITE_TAG).length;
+	return takeDevWarnsOf(READING_WRITE_TAG).length;
 }
 
 beforeEach(() => {

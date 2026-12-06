@@ -1,7 +1,7 @@
 import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { dispatchPaste } from '../../../clipboard-arm';
-import { clickPastImageRightEdge, dropNativeCaret, waitForFirstImageLoaded } from './helpers';
+import { clickPastImageRightEdge, waitForFirstImageLoaded } from './helpers';
 
 const LIST_IMAGE_DOC = '- ![pic|300x200](/test-fixtures/sample.png)\n';
 
@@ -13,9 +13,8 @@ test.describe('typing and paste after click-snap', () => {
 		await editor.goto();
 	});
 
-	// Chromium puts the caret at the image's end offset when clicking at the wrap boundary, so the
-	// fallback keydown intercept must fire only where Chromium dropped the caret: routing typing
-	// through the CST here moves it somewhere else.
+	// Chromium puts the caret at the image's end offset on a click at the wrap boundary, so typing
+	// there stays native: routing it through the CST would move the caret somewhere else.
 	test('typing at the wrap boundary after an inline image inserts natively (no teleport)', async ({
 		page
 	}) => {
@@ -130,24 +129,6 @@ test.describe('typing and paste after click-snap', () => {
 		const src = await editor.bridge.getSource();
 		// The hard-break marker belongs after the image source, not at the start of the inner
 		// paragraph.
-		expect(src).toMatch(/!\[pic\|300x200\]\(\/test-fixtures\/sample\.png\)\\/);
-		expect(src).not.toMatch(/^- \\\n {2}!/m);
-	});
-
-	// The keydown's fallback: with the caret dropped there is nothing to read the offset from but
-	// the armed snap target, and clearing that target on `rangeCount === 0` puts the break at 0.
-	test('Shift+Enter lands after the image when the browser has dropped the caret', async ({
-		page
-	}) => {
-		await editor.loadContent('- ![pic|300x200](/test-fixtures/sample.png)\n- text\n');
-		await waitForFirstImageLoaded(page);
-		await clickPastImageRightEdge(page);
-		await dropNativeCaret(page);
-
-		await page.keyboard.press('Shift+Enter');
-		await page.keyboard.press('x');
-		await editor.bridge.waitForSourceContains(')\\');
-		const src = await editor.bridge.getSource();
 		expect(src).toMatch(/!\[pic\|300x200\]\(\/test-fixtures\/sample\.png\)\\/);
 		expect(src).not.toMatch(/^- \\\n {2}!/m);
 	});

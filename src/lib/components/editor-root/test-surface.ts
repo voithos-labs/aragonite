@@ -12,10 +12,16 @@ import type { OperationsLog } from '../../debug/operations-log';
 import type { DecorationEngine } from '../../decorations/decoration-state.svelte';
 import type { RefSlots } from '../../block-lists/child-refs';
 import type { GapCaretPosition } from '../../selection/gap-caret';
+import type { KeyFocus } from './key-claims';
 import type { GrammarView } from '../../schema/block-openers';
 import type { UndoManager } from '../../undo/types';
 import type { DrawnCaret } from '../../caret/drawn-caret.svelte';
-import type { CaretWriter } from '../../caret/widget-offset';
+import type { CaretWriter } from '../../browser/caret-writer';
+import type { SpliceCaret } from '../../action-contracts';
+import type { OpDescriptor } from '../../schema/operations';
+import type { EditorSelection } from '../../selection/primitives';
+import type { EditorEvents } from '../../editor-events';
+import type { EditorRects } from '../../editor-rects';
 
 export interface EditorTestSurface {
 	/** The live CST; read-only by contract, since a write bypasses the undo pipeline. */
@@ -27,14 +33,17 @@ export interface EditorTestSurface {
 	getBlockComponent(path: number[]): BlockComponent | null;
 	getUndoStack(): ReturnType<UndoManager['getStacks']>;
 	getOperationsLog(): OperationsLog;
-	/** The state, not the `data-cross-block` mirror: a deferred `$effect` writes the attribute,
-	 *  and an intra-table rectangle keeps one path on both endpoints. */
-	isCrossBlockActive(): boolean;
+	/** Whether the editor holds the range, read off the state, not the `data-painted-range`
+	 *  mirror a deferred `$effect` writes. */
+	ownsRange(): boolean;
 	/** The gap caret has no public selection shape and no paint, so arrival is observable
 	 *  only here. */
 	getGapCaret(): GapCaretPosition | null;
-	/** The decoration engine, not the `addSource`-only registry: its per-path buckets are the
-	 *  only place a stale bucket shows, since jsdom measures every range at zero width. */
+	/** Where `claimsChord` reads a keystroke as landing, for the rows that hold it to where the
+	 *  handler that takes the key stands. */
+	getKeyFocus(e: KeyboardEvent): KeyFocus;
+	/** The paint engine: its per-block paint is the only place a stale paint shows, since jsdom
+	 *  measures every range at zero width. */
 	getDecorationEngine(): DecorationEngine;
 	/** Root-constructed and handed down through context, so its lifetime against a document
 	 *  swap cannot be checked headlessly. */
@@ -53,4 +62,24 @@ export interface EditorTestSurface {
 	getDrawnCaret(): DrawnCaret;
 	/** This editor's caret writer, whose writes request that paint. */
 	getCaretWriter(): CaretWriter;
+	/** Writes `source` through the byte splice, the commit the range gestures move onto, until a
+	 *  gesture calls it: the range laws' twin editor and the perf rows reach it here. */
+	spliceSource(source: string, caret: SpliceCaret, op: OpDescriptor): Promise<boolean>;
+	/** The document byte offset `offset` of the text block at `path` sits at, read as a range
+	 *  gesture reads it: what a listener asking where the caret is on every edit costs. */
+	byteOf(path: readonly number[], offset: number): number | null;
+	/** The text a gesture works its bytes out from, read off what the editor keeps across writes. */
+	keptSource(): string;
+	/** The document's bytes, checked against the tree in a dev build: every test's read of them. */
+	readSource(): string;
+	/** The live selection by block path and offset, the coordinates a test places and asserts in. */
+	getPathSelection(): EditorSelection | null;
+	/** Places a `getPathSelection()` value, scrolling it into view; true once placed and in view. */
+	setPathSelection(selection: EditorSelection): Promise<boolean>;
+	/** Puts the caret where a click at a viewport point would. */
+	placeCaretAtPoint(x: number, y: number): boolean;
+	/** The editor's event channel, whose payloads carry block paths. */
+	getEventChannel(): EditorEvents;
+	/** Geometry by block path, which `view` answers in bytes. */
+	getEditorRects(): EditorRects;
 }

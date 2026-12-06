@@ -4,24 +4,25 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Shift+Arrow boundary detection reads the focus offset, not the anchor, so a forward selection
 // anchored mid-block still crosses once the focus reaches the edge.
 vi.mock('../../selection/keyboard-extend', () => ({
-	extendFocusToNextBlock: vi.fn(),
-	extendFocusToPreviousBlock: vi.fn(),
-	extendWithinBlock: vi.fn()
+	extendSidewaysFromCaret: vi.fn(),
+	extendLineFromCaret: vi.fn()
 }));
 
-import { handleSharedKeydown, type SharedKeydownContext } from '../../selection/shared-keydown';
 import {
-	extendFocusToNextBlock,
-	extendFocusToPreviousBlock
-} from '../../selection/keyboard-extend';
+	handleSharedKeydown,
+	type SharedKeydownContext,
+	caretReachableBounds
+} from '../../selection/shared-keydown';
+import { extendSidewaysFromCaret } from '../../selection/keyboard-extend';
 import { parse } from '../../core/parser';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { createCaretMemory } from '#lib/caret/caret-memory.js';
-import { commandContext } from '#lib/test/support/command-context.js';
+import { commandContext } from '#lib/test/harness/command-context.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 
-const toPrev = vi.mocked(extendFocusToPreviousBlock);
-const toNext = vi.mocked(extendFocusToNextBlock);
+const toSide = vi.mocked(extendSidewaysFromCaret);
+const crossed = (direction: 'backward' | 'forward') =>
+	toSide.mock.calls.filter((call) => call[3] === direction).length;
 
 function makeCtx(over: {
 	cursorOffset: number | null;
@@ -33,16 +34,25 @@ function makeCtx(over: {
 	// required reader fails to type-check here.
 	return {
 		caretWriter: testCaretWriter,
-		caretLanding: { restore: async () => 'applied' as const, showSelectionEnd: async () => {} },
+		caretLanding: {
+			restore: async () => 'applied' as const,
+			showSelectionEnd: async () => {},
+			mount: async () => null
+		},
+		getBlockElByPath: () => null,
 		// No plugins stood up here, so every installed one is active.
 		commands: commandContext(),
 		reading: fixtureReading(),
-		scroll: { visibleBand: () => null, showRect: () => {} },
+		scroll: { visibleBand: () => null, showRect: () => {}, showPosition: () => {} },
 		getEl: () => document.createElement('div'),
 		getCursorOffset: () => over.cursorOffset,
 		getFocusOffset: () => over.focusOffset,
 		// A detached element reads as no presentation root, so the bounds never walk it.
 		getTextLen: () => over.textLen,
+		caretBounds() {
+			const el = this.getEl();
+			return el ? caretReachableBounds(this, el) : { start: 0, end: this.getTextLen() };
+		},
 		getMyPath: () => [1],
 		getIndex: () => 1,
 		crossBlock: {
@@ -56,6 +66,7 @@ function makeCtx(over: {
 		history: {} as SharedKeydownContext['history'],
 		focus: {} as SharedKeydownContext['focus'],
 		getDoc: () => doc,
+		unitContext: () => null,
 		caretUnits: { beside: () => null, crossed: () => {} }
 	};
 }
@@ -65,8 +76,7 @@ function keydown(key: string): KeyboardEvent {
 }
 
 beforeEach(() => {
-	toPrev.mockReset();
-	toNext.mockReset();
+	toSide.mockReset();
 });
 
 describe('handleSharedKeydown boundary detection', () => {
@@ -75,7 +85,7 @@ describe('handleSharedKeydown boundary detection', () => {
 		const e = keydown('ArrowLeft');
 		expect(await handleSharedKeydown(e, ctx)).toBe(true);
 		expect(e.defaultPrevented).toBe(true);
-		expect(toPrev).toHaveBeenCalledTimes(1);
+		expect(crossed('backward')).toBe(1);
 	});
 
 	it('Shift+ArrowLeft does not cross while the focus is still mid-block', async () => {
@@ -83,7 +93,7 @@ describe('handleSharedKeydown boundary detection', () => {
 		const e = keydown('ArrowLeft');
 		expect(await handleSharedKeydown(e, ctx)).toBe(false);
 		expect(e.defaultPrevented).toBe(false);
-		expect(toPrev).not.toHaveBeenCalled();
+		expect(crossed('backward')).toBe(0);
 	});
 
 	it('Shift+ArrowRight crosses forward once the focus reaches the block end', async () => {
@@ -91,6 +101,6 @@ describe('handleSharedKeydown boundary detection', () => {
 		const e = keydown('ArrowRight');
 		expect(await handleSharedKeydown(e, ctx)).toBe(true);
 		expect(e.defaultPrevented).toBe(true);
-		expect(toNext).toHaveBeenCalledTimes(1);
+		expect(crossed('forward')).toBe(1);
 	});
 });

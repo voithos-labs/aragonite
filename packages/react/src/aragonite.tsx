@@ -51,7 +51,7 @@ export const Aragonite = forwardRef<EditorHandle, AragoniteProps>(function Arago
 		const options = editorOptions(latest.current, holder);
 		const { value, defaultValue } = latest.current;
 		const handle = createEditor(target.current!, { ...options, source: value ?? defaultValue });
-		handle.getEvents().on('edit', () => latest.current.onChange?.(handle.getSource()));
+		handle.on('edit', () => latest.current.onChange?.(handle.doc.text));
 		editor.current = handle;
 		sentKeys.current = Object.keys(options);
 		setHeaderHolder(holder);

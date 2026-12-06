@@ -14,7 +14,7 @@ export interface PastedImage {
 	suggestedName?: string;
 }
 
-/** Host import hook for pasted images: resolves to the markdown to insert, or null
+/** Host import hook for pasted and dropped images: resolves to the markdown to insert, or null
  *  to skip that image. Called once per image file, in clipboard order. */
 export type PasteImageHook = (image: PastedImage) => Promise<string | null>;
 

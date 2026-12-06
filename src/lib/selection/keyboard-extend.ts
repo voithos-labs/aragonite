@@ -3,19 +3,38 @@
 import type { SelectionState } from './selection-state.svelte';
 import type { SelectedWidgetRange, SelectionPoint } from './primitives';
 import type { Document } from '../core/nodes';
-import { isVerticallyTransparentNode, type ArrivalReading } from '../core/inline/transparency';
+import type { ArrivalReading } from '../core/inline/transparency';
 import type { CaretLanding } from './caret-landing';
+import type { FocusActions } from '../action-contracts';
+import type { CaretMemory } from '../caret/caret-memory';
+import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
+import { checkEndCrossesFromEdge } from '../invariants/end-crosses-from-edge';
 import {
 	readNativeCaretInBlock,
-	readNativeSelection,
 	readDomPoint,
 	applyCollapsedCaret,
-	applySingleBlockRange
+	applySingleBlockRange,
+	parkRangeCaret,
+	type RangeCaretDeps
 } from './native-bridge';
-import type { CaretWriter } from '../caret/widget-offset';
+import { readNativeSelection } from '../browser/selection-read';
+import { arrivalRawStart } from '../browser/offsets';
+import type { CaretWriter } from '../browser/caret-writer';
 import { pageTarget, type PageStepContext } from './page-step';
-import { lineEdgeOffset } from '../caret/visual-lines';
-import { offsetFromViewportPoint } from '../caret/point-offset';
+import {
+	arrivalAt,
+	atBlockEdge,
+	clampToStops,
+	documentEdge,
+	firstOpaqueLeafAfter,
+	lastOpaqueLeafBefore,
+	lineEdgeStop,
+	lineStop,
+	passesOver,
+	sidewaysStop,
+	type EndStopContext
+} from './range-end-stops';
+import { offsetFromViewportPoint } from '../browser/point';
 import { tableFocusExtension, type ArrowKey } from './table-rect-extend';
 import { cellPoint } from './primitives';
 import {
@@ -60,7 +79,14 @@ export async function collapseCrossBlock(
 	writer: CaretWriter,
 	to: 'start' | 'end',
 	doc: Document,
-	restore: CaretLanding['restore']
+	{
+		restore,
+		toStop
+	}: {
+		restore: CaretLanding['restore'];
+		/** The end moved onto its block's nearest stop: an end on a code fence goes into the body. */
+		toStop(point: SelectionPoint): Promise<SelectionPoint>;
+	}
 ): Promise<void> {
 	const target = to === 'start' ? selection.start : selection.end;
 	if (!target) return;
@@ -73,7 +99,9 @@ export async function collapseCrossBlock(
 	const point: SelectionPoint =
 		to === 'end' && !pathsEqual(landing.path, target.path)
 			? { path: landing.path, offset: leafOffsetEnd(doc, landing.path) }
-			: landing;
+			: landing.cellCoordinate || target.cellCoordinate
+				? landing
+				: await toStop(landing);
 	await restore({ anchor: point, focus: point }, { reveal: 'into-view' });
 }
 
@@ -88,53 +116,183 @@ export interface KeyboardExtendContext {
 	reading: ArrivalReading;
 	/** Shows each end a key moves; a range folded back into one block goes down through `restore`. */
 	caretLanding: Pick<CaretLanding, 'restore' | 'showSelectionEnd'>;
+	caretMemory: Pick<CaretMemory, 'column' | 'captureColumn'>;
 }
 
 /** Every key that moves a cross-block focus moves it here, so the end it reaches is shown. A focus
  *  back on the anchor's block is a range inside it, restored with its direction. */
-function moveFocusTo(ctx: KeyboardExtendContext, point: SelectionPoint): void {
+function moveFocusTo(ctx: KeyboardExtendContext, point: SelectionPoint): Promise<void> {
 	const { selection } = ctx;
 	const anchor = selection.anchor;
 	selection.extendFocus(point);
-	if (selection.isCrossBlock || !anchor) {
+	if (selection.ownsRange || !anchor) {
 		void ctx.caretLanding.showSelectionEnd();
-		return;
+		return Promise.resolve();
 	}
-	void ctx.caretLanding.restore({ anchor, focus: point }, { reveal: 'into-view' });
+	return keepingColumn(ctx, () =>
+		ctx.caretLanding.restore({ anchor, focus: point }, { reveal: 'into-view' })
+	);
+}
+
+/** Runs `land`, a key's `restore`, which forgets the caret memory, keeping the column the next
+ *  vertical key aims at. */
+async function keepingColumn(ctx: KeyboardExtendContext, land: () => Promise<unknown>) {
+	const column = ctx.caretMemory.column();
+	await land();
+	if (column !== null) ctx.caretMemory.captureColumn(column);
 }
 
 /** Enters cross-block mode from the native caret unless a range is already live. */
 function enterFromCaret(ctx: KeyboardExtendContext, el: HTMLElement, path: number[]): boolean {
-	if (ctx.selection.isCrossBlock) return true;
+	if (ctx.selection.ownsRange) return true;
 	return enterCrossBlockFromKeyboard(ctx.selection, ctx.caretWriter, el, path);
 }
 
-/** Shift+Arrow over a live range moves its focus. A focus on a cell steps by row, or by cell inside
- *  a rectangle; any other walk starts from the leaf the focus sits in, a cell's own path. */
+/** What a key over a range across blocks reads to find its end's next stop. */
+export type RangeKeyContext = KeyboardExtendContext &
+	EndStopContext & { caretLanding: Pick<CaretLanding, 'restore' | 'showSelectionEnd' | 'mount'> };
+
+/** Shift+Arrow or a word key over a live range moves its focus one stop (`range-end-stops.ts`); a
+ *  focus on a cell steps by row, or by cell inside a rectangle. */
 export function extendRangeByArrow(
-	ctx: KeyboardExtendContext,
+	ctx: RangeKeyContext,
 	el: HTMLElement,
-	key: ArrowKey
-): void {
-	const { selection } = ctx;
-	const focus = selection.focus;
-	if (!focus) return;
-	const ext = tableFocusExtension(ctx.getDoc(), selection.anchor, focus, key);
-	if (ext?.kind === 'cell') {
-		moveFocusTo(ctx, cellPoint(focus.path, ext.offset));
-		return;
-	}
-	if (ext) {
-		if (ext.direction === 'forward') extendFocusToNextBlock(ctx, el, ext.fromCellPath, 'vertical');
-		else extendFocusToPreviousBlock(ctx, el, ext.fromCellPath, 'start');
-		return;
-	}
-	const from = selection.cellLandingFor(focus).path;
-	if (key === 'ArrowDown' || key === 'ArrowRight') {
-		extendFocusToNextBlock(ctx, el, from, key === 'ArrowDown' ? 'vertical' : 'horizontal');
-	} else {
-		extendFocusToPreviousBlock(ctx, el, from, key === 'ArrowUp' ? 'start' : 'end');
-	}
+	key: ArrowKey,
+	unit: 'character' | 'word'
+): Promise<void> {
+	return queueEndStep(ctx, async () => {
+		const { selection } = ctx;
+		const focus = selection.focus;
+		if (!focus) return;
+		const ext = tableFocusExtension(ctx.getDoc(), selection.anchor, focus, key);
+		if (ext?.kind === 'cell') {
+			await moveFocusTo(ctx, cellPoint(focus.path, ext.offset));
+			return;
+		}
+		if (ext) {
+			extendOutOfTable(ctx, el, ext.fromCellPath, ext.direction);
+			return;
+		}
+		const from = selection.cellLandingFor(focus);
+		if (key === 'ArrowUp' || key === 'ArrowDown') {
+			const target = await lineOrEdge(ctx, from, key === 'ArrowUp' ? 'up' : 'down');
+			if (target) await moveFocusTo(ctx, target);
+			return;
+		}
+		const direction = key === 'ArrowRight' ? 'forward' : 'backward';
+		const target = await sidewaysStop(ctx, from, unit, direction);
+		if (!target) return;
+		if (devChecksOn) {
+			const atEdge = await atBlockEdge(ctx, from, direction);
+			assertInvariant('end-crosses-from-edge', () => checkEndCrossesFromEdge(from, target, atEdge));
+		}
+		await moveFocusTo(ctx, target);
+	});
+}
+
+/** Shift+ArrowLeft or Right, or a word key, with the moving end at its block's edge: a range to
+ *  the neighbour's nearest stop, as inside one block. False at the document's edge. */
+export function extendSidewaysFromCaret(
+	ctx: RangeKeyContext,
+	el: HTMLElement,
+	path: number[],
+	direction: 'backward' | 'forward'
+): boolean {
+	const doc = ctx.getDoc();
+	const forward = direction === 'forward';
+	const beside = forward ? nextCaretPath(doc, path) : previousCaretPath(doc, path);
+	if (!beside || !enterFromCaret(ctx, el, path)) return false;
+	void queueEndStep(ctx, async () => {
+		await moveFocusTo(ctx, await arrivalAt(ctx, beside, forward ? 'backward' : 'forward'));
+	});
+	return true;
+}
+
+/** Shift+ArrowUp or Down with the moving end at raw `offset` on its block's first or last line: a
+ *  range to the line above or below at the kept column, as inside one block. */
+export function extendLineFromCaret(
+	ctx: RangeKeyContext,
+	el: HTMLElement,
+	path: number[],
+	offset: number,
+	direction: 'up' | 'down'
+): boolean {
+	if (!enterFromCaret(ctx, el, path)) return false;
+	void queueEndStep(ctx, async () => {
+		const target = await lineOrEdge(ctx, { path, offset }, direction);
+		if (target) await moveFocusTo(ctx, target);
+	});
+	return true;
+}
+
+/** Plain ArrowUp or Down over a range across blocks collapses it and moves a line from the moving
+ *  end, as inside one block; past the document's first or last line, as a caret's key there. */
+export function collapseByLine(
+	ctx: RangeKeyContext & { rootFocus: Pick<FocusActions, 'moveFocus'> },
+	direction: 'up' | 'down'
+): Promise<void> {
+	return queueEndStep(ctx, async () => {
+		const focus = ctx.selection.focus;
+		if (!focus) return;
+		const up = direction === 'up';
+		// A focus on a cell steps by row: inside the table the range collapses to its start or end,
+		// as before; from its first or last row the key moves on as the caret's does from there.
+		const row = tableFocusExtension(ctx.getDoc(), null, focus, up ? 'ArrowUp' : 'ArrowDown');
+		if (row?.kind === 'cell') {
+			return collapseCrossBlock(
+				ctx.selection,
+				ctx.caretWriter,
+				up ? 'start' : 'end',
+				ctx.getDoc(),
+				{
+					restore: ctx.caretLanding.restore,
+					toStop: (point) => clampToStops(ctx, point.path, point.offset)
+				}
+			);
+		}
+		const from = row ? { path: row.fromCellPath, offset: 0 } : ctx.selection.cellLandingFor(focus);
+		const line = await lineStop(ctx, from, direction);
+		const lineEl = line && ctx.getBlockElByPath(line.path);
+		const target =
+			line && lineEl
+				? { ...line, offset: Math.max(line.offset, arrivalRawStart(lineEl)) }
+				: (line ?? from);
+		ctx.selection.collapse();
+		ctx.caretWriter.clear();
+		await keepingColumn(ctx, () =>
+			ctx.caretLanding.restore({ anchor: target, focus: target }, { reveal: 'into-view' })
+		);
+		if (line) return;
+		await ctx.rootFocus.moveFocus(up ? -1 : ctx.getDoc().children.length, {
+			stickyColumnFrom: up ? 'below' : 'above'
+		});
+	});
+}
+
+/** A line key past the document's first or last line takes the end to that line's edge. */
+async function lineOrEdge(
+	ctx: RangeKeyContext,
+	from: SelectionPoint,
+	direction: 'up' | 'down'
+): Promise<SelectionPoint | null> {
+	return (
+		(await lineStop(ctx, from, direction)) ??
+		documentEdge(ctx, direction === 'up' ? 'start' : 'end')
+	);
+}
+
+// Each key, a page key too, reads the end the key before it wrote, so a held key never steps twice
+// from one place.
+const endSteps = new WeakMap<SelectionState, Promise<void>>();
+
+function queueEndStep(ctx: KeyboardExtendContext, step: () => Promise<void>): Promise<void> {
+	const queued = (endSteps.get(ctx.selection) ?? Promise.resolve()).then(step);
+	// A step that failed still lets the next one run; its caller hears the failure.
+	endSteps.set(
+		ctx.selection,
+		queued.catch(() => {})
+	);
+	return queued;
 }
 
 /** The first Shift+ArrowUp or Down at a cell's vertical edge: a range from that cell to the one a
@@ -152,36 +310,28 @@ export function extendFromCell(
 	// it back: left behind, the next Backspace would delete a whole cell through it.
 	selection.enterCrossBlock(anchor, anchor);
 	if (ext.kind === 'cell') {
-		moveFocusTo(ctx, cellPoint(anchor.path, ext.offset));
+		void moveFocusTo(ctx, cellPoint(anchor.path, ext.offset));
 		return true;
 	}
-	const extended =
-		ext.direction === 'forward'
-			? extendFocusToNextBlock(ctx, el, ext.fromCellPath, 'vertical')
-			: extendFocusToPreviousBlock(ctx, el, ext.fromCellPath, 'start');
+	const extended = extendOutOfTable(ctx, el, ext.fromCellPath, ext.direction);
 	if (!extended) selection.collapse();
 	return extended;
 }
 
-/** Shift+Home or Shift+End over a range across blocks: the focus goes to the edge of its visual line
- *  in `blockEl`, the block it sits in. A focus with no text line (a cell, a rule) stays. */
-export function extendToLineEdge(
-	ctx: KeyboardExtendContext,
-	blockEl: HTMLElement,
-	side: 'start' | 'end'
-): void {
-	const focus = ctx.selection.focus;
-	if (!focus || focus.cellCoordinate) return;
-	const offset = lineEdgeOffset(blockEl, focus.offset, side, ctx.caretWriter);
-	if (offset !== null) moveFocusTo(ctx, { path: focus.path, offset });
+/** Shift+Home or Shift+End over a range across blocks: the focus goes to the edge of its visual
+ *  line. A focus with no text line (a cell, a rule) stays. */
+export function extendToLineEdge(ctx: RangeKeyContext, side: 'start' | 'end'): Promise<void> {
+	return queueEndStep(ctx, async () => {
+		const focus = ctx.selection.focus;
+		if (!focus || focus.cellCoordinate) return;
+		const target = await lineEdgeStop(ctx, focus, side);
+		if (target) await moveFocusTo(ctx, target);
+	});
 }
 
 /** What a page step reads on top of every extend's context. */
 export type PageExtendContext = KeyboardExtendContext &
 	PageStepContext & { caretLanding: Pick<CaretLanding, 'showSelectionEnd' | 'restore'> };
-
-// Each step reads the end the step before it wrote, so a held key never steps twice from one place.
-const pageSteps = new WeakMap<SelectionState, Promise<void>>();
 
 /** Shift+PageUp or Shift+PageDown: the moving end goes a page up or down at its column, from a
  *  caret, a range inside the block `el` at `path`, or a range across blocks. */
@@ -194,7 +344,7 @@ export function extendByPage(
 	return queuePageStep(ctx, async (from) => {
 		// Entered before the step's mounts, which can window out the block holding the anchor.
 		if (!enterFromCaret(ctx, el, path)) return;
-		moveFocusTo(ctx, (await pageTarget(ctx, from, direction)) ?? from);
+		await moveFocusTo(ctx, (await pageTarget(ctx, from, direction)) ?? from);
 	});
 }
 
@@ -207,14 +357,19 @@ export function moveByPage(
 	direction: 'up' | 'down'
 ): Promise<void> {
 	return queuePageStep(ctx, async (from) => {
-		const target = (await pageTarget(ctx, from, direction)) ?? from;
-		// The landing forgets the caret memory, and with it the column the next page key aims at.
-		const column = ctx.caretMemory.column();
+		const target = pageArrival(ctx, (await pageTarget(ctx, from, direction)) ?? from);
 		ctx.selection.collapse();
 		ctx.caretWriter.clear();
-		await ctx.caretLanding.restore({ anchor: target, focus: target }, { reveal: 'into-view' });
-		if (column !== null) ctx.caretMemory.captureColumn(column);
+		await keepingColumn(ctx, () =>
+			ctx.caretLanding.restore({ anchor: target, focus: target }, { reveal: 'into-view' })
+		);
 	});
+}
+
+/** A page step's hit is an arrival, so on a `:::` row it rests no earlier than the title's start. */
+function pageArrival(ctx: PageExtendContext, hit: SelectionPoint): SelectionPoint {
+	const el = ctx.getBlockElByPath(hit.path);
+	return el ? { ...hit, offset: Math.max(hit.offset, arrivalRawStart(el)) } : hit;
 }
 
 /** Runs `step` from the moving end once the step before it is done, the end shown first: a wheel
@@ -226,18 +381,12 @@ function queuePageStep(
 	const run = async () => {
 		await ctx.caretLanding.showSelectionEnd();
 		const { selection } = ctx;
-		const from = selection.isCrossBlock
+		const from = selection.ownsRange
 			? selection.focus && selection.cellLandingFor(selection.focus)
 			: nativeFocus(ctx);
 		if (from) await step(from);
 	};
-	const queued = (pageSteps.get(ctx.selection) ?? Promise.resolve()).then(run);
-	// A step that failed still lets the next one run; its caller hears the failure.
-	pageSteps.set(
-		ctx.selection,
-		queued.catch(() => {})
-	);
-	return queued;
+	return queueEndStep(ctx, run);
 }
 
 /** The browser selection's moving end, in whichever block the step before left it. */
@@ -257,42 +406,21 @@ export function extendWithinBlock(
 	if (ctx.caretWriter.extendSelectionToRaw(el, raw)) void ctx.caretLanding.showSelectionEnd();
 }
 
-/** Extends focus to the next leaf a caret can reach. The vertical axis skips leaves the caret
- *  passes over (an image-only paragraph); the horizontal stops on each, so it stays selectable. */
-export function extendFocusToNextBlock(
+/** A row step out of a table: the focus goes to the start of the first line after it or the last
+ *  line before it, past the leaves a vertical move passes over. */
+function extendOutOfTable(
 	ctx: KeyboardExtendContext,
-	currentBlockEl: HTMLElement,
-	currentBlockPath: number[],
-	axis: 'horizontal' | 'vertical' = 'horizontal'
+	el: HTMLElement,
+	cellPath: number[],
+	direction: 'backward' | 'forward'
 ): boolean {
 	const doc = ctx.getDoc();
-	const leafTarget =
-		axis === 'vertical'
-			? firstNonTransparentLeafAfter(doc, ctx.reading, currentBlockPath)
-			: nextCaretPath(doc, currentBlockPath);
-	if (!leafTarget) return false;
-	if (!enterFromCaret(ctx, currentBlockEl, currentBlockPath)) return false;
-	moveFocusTo(ctx, { path: leafTarget, offset: 0 });
-	return true;
-}
-
-/** Extends focus to the previous leaf: `'end'` crosses the boundary by one character, `'start'`
- *  takes the whole previous line as native ArrowUp does, skipping leaves the caret passes over. */
-export function extendFocusToPreviousBlock(
-	ctx: KeyboardExtendContext,
-	currentBlockEl: HTMLElement,
-	currentBlockPath: number[],
-	side: 'start' | 'end' = 'end'
-): boolean {
-	const doc = ctx.getDoc();
-	const leafTarget =
-		side === 'start'
-			? lastNonTransparentLeafBefore(doc, ctx.reading, currentBlockPath)
-			: previousCaretPath(doc, currentBlockPath);
-	if (!leafTarget) return false;
-	if (!enterFromCaret(ctx, currentBlockEl, currentBlockPath)) return false;
-	const offset = side === 'start' ? 0 : leafOffsetEnd(doc, leafTarget);
-	moveFocusTo(ctx, { path: leafTarget, offset });
+	const leaf =
+		direction === 'forward'
+			? firstOpaqueLeafAfter(doc, ctx.reading, cellPath)
+			: lastOpaqueLeafBefore(doc, ctx.reading, cellPath);
+	if (!leaf || !enterFromCaret(ctx, el, cellPath)) return false;
+	void moveFocusTo(ctx, { path: leaf, offset: 0 });
 	return true;
 }
 
@@ -310,7 +438,7 @@ export function extendFocusToDocEdge(
 		to === 'start' ? firstCaretLeaf(doc, [0]) : lastCaretLeaf(doc, [doc.children.length - 1]);
 	if (!edge) return false;
 
-	const target = isTransparent(doc, reading, edge)
+	const target = passesOver(doc, reading, edge)
 		? to === 'start'
 			? firstNonTransparentLeafFrom(doc, reading, edge)
 			: lastNonTransparentLeafFrom(doc, reading, edge)
@@ -319,16 +447,15 @@ export function extendFocusToDocEdge(
 	if (!enterFromCaret(ctx, currentBlockEl, currentBlockPath)) return false;
 
 	const offset = to === 'end' ? leafOffsetEnd(doc, target) : 0;
-	moveFocusTo(ctx, { path: target, offset });
+	void moveFocusTo(ctx, { path: target, offset });
 	return true;
 }
 
 /** Selects the entire document as a cross-block range (the second Ctrl+A). */
 export function selectWholeDocument(
 	selection: SelectionState,
-	writer: CaretWriter,
 	doc: Document,
-	getBlockElByPath?: (path: number[]) => HTMLElement | null
+	park: RangeCaretDeps
 ): boolean {
 	// Not the caret-reachable order: the range has to cover a closed container's hidden body, so
 	// that a delete or a copy of the whole document takes it too.
@@ -342,21 +469,16 @@ export function selectWholeDocument(
 	// so select natively; otherwise a second Ctrl+A would deselect.
 	if (!selection.isCustomRendered) {
 		selection.collapse();
-		const blockEl = getBlockElByPath?.(first);
+		const blockEl = park.getBlockElByPath(first);
 		if (blockEl) {
 			blockEl.focus({ preventScroll: true });
-			applySingleBlockRange(writer, blockEl, 0, lastOffset);
+			applySingleBlockRange(park.caretWriter, blockEl, 0, lastOffset);
 		}
 		return true;
 	}
 
-	// A collapsed caret for paste dispatch, as in `enterCrossBlockFromKeyboard`. A table focus
-	// names the table block, whose wrapper holds no caret, so the caret goes in the cell.
-	const focus = selection.focus;
-	const parkPoint = focus && selection.cellLandingFor(focus);
-	const focusBlockEl = parkPoint ? getBlockElByPath?.(parkPoint.path) : null;
-	if (focusBlockEl && parkPoint) applyCollapsedCaret(writer, focusBlockEl, parkPoint);
-	else writer.clear();
+	// A table end names the table block, whose wrapper holds no caret, so the caret goes in the cell.
+	parkRangeCaret(selection, (point) => selection.cellLandingFor(point), park);
 	return true;
 }
 
@@ -383,8 +505,12 @@ export function handleShiftClick(
 	if (clickOffset === null) return false;
 	const focusPoint: SelectionPoint = { path: clickedBlockPath.slice(), offset: clickOffset };
 
-	if (selection.isCrossBlock) {
+	if (selection.ownsRange) {
+		const anchor = selection.anchor;
 		selection.extendFocus(focusPoint);
+		// Folded back into the anchor's block, the range is the browser's again (G1.170).
+		if (!selection.ownsRange && anchor && pathsEqual(anchor.path, focusPoint.path))
+			applySingleBlockRange(writer, clickedBlockEl, anchor.offset, focusPoint.offset);
 		return true;
 	}
 
@@ -447,36 +573,6 @@ function readCaretOfBlock(blockEl: HTMLElement, path: number[] | null): Selectio
 	return anchorPath && readNativeCaretInBlock(blockEl, anchorPath);
 }
 
-function isTransparent(doc: Document, reading: ArrivalReading, path: number[]): boolean {
-	const node = nodeAt(doc, path);
-	// nodeAt returns the Document for an empty path; narrow it out (Document has no `raw`).
-	return node !== null && 'raw' in node && isVerticallyTransparentNode(node, reading);
-}
-
-function firstNonTransparentLeafAfter(
-	doc: Document,
-	reading: ArrivalReading,
-	fromPath: number[]
-): number[] | null {
-	let leaf = nextCaretPath(doc, fromPath);
-	while (leaf && isTransparent(doc, reading, leaf)) {
-		leaf = nextCaretPath(doc, leaf);
-	}
-	return leaf;
-}
-
-function lastNonTransparentLeafBefore(
-	doc: Document,
-	reading: ArrivalReading,
-	fromPath: number[]
-): number[] | null {
-	let leaf = previousCaretPath(doc, fromPath);
-	while (leaf && isTransparent(doc, reading, leaf)) {
-		leaf = previousCaretPath(doc, leaf);
-	}
-	return leaf;
-}
-
 /** Starts at the edge leaf itself and steps inward, unlike `nextCaretPath` and
  *  `previousCaretPath`, which step away from their start. */
 function firstNonTransparentLeafFrom(
@@ -484,8 +580,8 @@ function firstNonTransparentLeafFrom(
 	reading: ArrivalReading,
 	startPath: number[]
 ): number[] | null {
-	if (!isTransparent(doc, reading, startPath)) return startPath;
-	return firstNonTransparentLeafAfter(doc, reading, startPath);
+	if (!passesOver(doc, reading, startPath)) return startPath;
+	return firstOpaqueLeafAfter(doc, reading, startPath);
 }
 
 function lastNonTransparentLeafFrom(
@@ -493,8 +589,8 @@ function lastNonTransparentLeafFrom(
 	reading: ArrivalReading,
 	startPath: number[]
 ): number[] | null {
-	if (!isTransparent(doc, reading, startPath)) return startPath;
-	return lastNonTransparentLeafBefore(doc, reading, startPath);
+	if (!passesOver(doc, reading, startPath)) return startPath;
+	return lastOpaqueLeafBefore(doc, reading, startPath);
 }
 
 function leafOffsetEnd(doc: Document, path: number[]): number {

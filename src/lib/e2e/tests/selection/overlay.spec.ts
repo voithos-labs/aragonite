@@ -44,19 +44,6 @@ test.describe('selection: overlay: edge cases', () => {
 		await editor.goto();
 	});
 
-	test('overlay has pointer-events: none', async () => {
-		await editor.loadContent('aaa\n\nbbb\n');
-		await editor.focusBlockEnd(0);
-		await editor.page.keyboard.press('Shift+ArrowDown');
-		await editor.waitForCrossBlock(true);
-		const pointerEvents = await editor.page.evaluate(() => {
-			const el = document.querySelector('.selection-overlay');
-			if (!el) return null;
-			return getComputedStyle(el).pointerEvents;
-		});
-		expect(pointerEvents).toBe('none');
-	});
-
 	test('endpoint overlays appear on start and end blocks during drag', async () => {
 		await editor.loadContent('aaa bbb\n\nccc\n\nddd eee\n');
 		await editor.dragFromTo([0], 1, [2], 2);

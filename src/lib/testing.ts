@@ -1,106 +1,51 @@
 // The plugin-testing API, published at the `@voithos-labs/aragonite/testing` subpath. For test
-// processes only, and nothing here may import a test runner: the kits run inside an author's
-// own case, so failures come back as plain `Error`s.
+// processes only, and nothing here may import a test runner: `check` runs inside an author's own
+// case, so failures come back as plain `Error`s.
 
-import { isTestProcess } from '@voithos-labs/aragonite/dev-checks';
-import { __resetSchemaRegistriesForTests } from './schema/registry-reset';
-import { activationFor, everyInstalledPlugin } from './schema/plugin-activation';
-import { applyPasteTransforms as runPasteTransforms } from './tree-operations/paste/paste-transforms';
+import { createEditorActivation } from './schema/plugin-activation';
+import type { PluginsProp } from './schema/plugin-unit';
+import { pluginCheckContext } from './testing/check-context';
+import { heardOutside, pasted } from './testing/rewrite-check';
 
-/**
- * Reset the plugin platform's process-global registration state so a plugin's test suite
- * can re-install between cases: call it in `beforeEach`, then re-run your setup. Every
- * registration a plugin can make is dropped; the editor's built-ins and all runtime state
- * (undo stack, selection, DOM/CST) survive. Throws outside a detected test environment.
- */
-export function resetPluginPlatformForTests(): void {
-	if (!isTestProcess) {
-		throw new Error(
-			'resetPluginPlatformForTests() is test-only: it wipes the process-global plugin ' +
-				'registries, which is corruption in a running editor. No test environment was ' +
-				'detected (process.env.VITEST is unset). Detection is Vitest-specific; another ' +
-				'runner opts in with configureEditorEnv({ isTest: true }), exported beside this.'
-		);
-	}
-	__resetSchemaRegistriesForTests();
-}
+// ── Checking a plugin value ──────────────────────────────────────────────────
+// Every check over every sample of everything a plugin lists: what a package's `./conformance`
+// export feeds, and what `aragonite-plugin-check` runs.
+
+export { check, CheckFailure, isCheckFailure } from './testing/check';
+export type {
+	CheckName,
+	CheckOptions,
+	CheckReport,
+	CheckRow,
+	CheckStatus,
+	Conformance,
+	Excuses
+} from './testing/check';
 
 // ── Editor env override ──────────────────────────────────────────────────────
-// What the reset's own error message points to: a runner other than Vitest declares itself
-// a test environment here, and `resetEditorEnv` puts the detected defaults back.
+// What `check` and the reset point to: a runner other than Vitest turns the dev checks on, or
+// declares itself a test process, here; `resetEditorEnv` puts the detected defaults back.
 
 export { configureEditorEnv, resetEditorEnv } from '@voithos-labs/aragonite/dev-checks';
 
-// ── Mounting the editor under a non-browser DOM ──────────────────────────────
+// ── Helpers ──────────────────────────────────────────────────────────────────
 
-export { installEditorDomStubsForTests } from './testing/mount-dom-stubs';
-
-export { readingTabOrderProblem } from './testing/reading-tab-order';
-
-// ── Paste pipeline ───────────────────────────────────────────────────────────
+export { headless } from './testing/mount-dom-stubs';
+export { tabOrder } from './testing/reading-tab-order';
 
 /**
- * The production paste pipeline, the very function every clipboard-to-parse path runs (G4.11),
- * over `text` as an editor whose `plugins` prop lists `plugins` would run it; absent, every
- * installed plugin's transforms run.
+ * `text` as an editor listing `plugins` rewrites a paste from the clipboard that reads as blocks:
+ * the whole-paste rewrites, then those by type. It answers for that paste alone: plain text and
+ * the editor's own copy are never rewritten.
  */
-export function applyPasteTransforms(text: string, plugins?: readonly string[]): string {
-	return runPasteTransforms(text, plugins ? activationFor(plugins) : everyInstalledPlugin);
+export function rewritePaste(text: string, plugins: PluginsProp | undefined): string {
+	const run = pluginCheckContext(plugins ?? [], heardOutside);
+	try {
+		run.stage(text);
+		const names = run.units.map((unit) => unit.name);
+		const activation = createEditorActivation(names, run.contributions);
+		return pasted(run.readingWith(activation), activation, text);
+	} finally {
+		run.release();
+	}
 }
-
-// ── Where dev warnings go ────────────────────────────────────────────────────
-// The channel every editor dev warning reaches, for a suite's own fail-on-warning check: register
-// a callback, empty it per case, fail on leftovers. Registering one silences the console line.
-
-export { setDevWarnSink } from '@voithos-labs/aragonite/dev-checks';
-export type { DevWarnEntry, DevWarnSink } from '@voithos-labs/aragonite/dev-checks';
-
-// ── Conformance kits: the shared vocabulary ──────────────────────────────────
-// Every kit reports a cell as a `CellReport`; the container and inline profiles declare each
-// cell's coverage as a `ConformanceCoverage`.
-
-export type { CellReport, CellStatus, ConformanceCoverage } from './testing/conformance-core';
-
-// ── Container conformance kit ────────────────────────────────────────────────
-
-export {
-	runContainerConformance,
-	reversedAncestryLeavesRootStale
-} from './testing/container-conformance';
-export type {
-	ConformanceCell,
-	ContainerConformanceProfile,
-	ContainerConformanceReport,
-	LocalIndexFixture
-} from './testing/container-conformance';
-
-// ── Generic per-kind conformance battery ─────────────────────────────────────
-// Registering a kind signs it up for the closure cells that run without a browser;
-// the browser pass runs the browser-only ones.
-
-export { runKindConformance, checkCopyIsRawByteSlice } from './testing/kind-conformance';
-export type {
-	KindCell,
-	KindCellCheck,
-	KindCellContext,
-	KindConformanceProfile,
-	KindConformanceReport
-} from './testing/kind-conformance';
-
-// ── Inline-syntax conformance kit ────────────────────────────────────────────
-// The behavioural tests a registered inline syntax handler is held to: what it takes,
-// what it declines, and whether its widget behaves as a single unit.
-
-export { runInlineKindConformance } from './testing/inline-conformance';
-export type {
-	InlineConformanceCell,
-	InlineConformanceProfile,
-	InlineConformanceReport
-} from './testing/inline-conformance';
-
-// ── Inline-menu commit conformance cell ──────────────────────────────────────
-// What a source's `onCommit` is held to: a commit that waits writes nothing into a note the host
-// loaded meanwhile.
-
-export { checkInlineMenuCommitAcrossSwap } from './testing/inline-menu-conformance';
-export type { InlineMenuCommitCase } from './testing/inline-menu-conformance';

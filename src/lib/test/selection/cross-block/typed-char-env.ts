@@ -7,11 +7,13 @@ import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js
 import { makeTopHarness, type TopHarness } from '#lib/test/harness/editor-actions.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 import type { SelectionState } from '#lib/selection/selection-state.svelte.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { fixtureReading } from '../../harness/fixture-grammar';
+import { freshBytes } from '../../harness/copied-text';
 import type { Reading } from '#lib/schema/reading.js';
-import { commandContext } from '../../support/command-context';
+import { commandContext } from '../../harness/command-context';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 /** `reading` is the editor's own, which every write reads off the root. */
 export function makeEnv(source: string, reading?: Reading) {
@@ -35,6 +37,8 @@ export function envOver(h: TopHarness) {
 export interface HandlerOptions {
 	/** Instance grammar the dispatch must forward onto its commit contexts. */
 	grammar?: GrammarView;
+	/** The blocks' DOM, for a dispatch that reads where an input aims. */
+	editorRoot?: HTMLElement;
 }
 
 export function makeHandlers(
@@ -48,16 +52,20 @@ export function makeHandlers(
 		standInCaret: () => null,
 		getEl: () => stubEl,
 		getMyPath: () => myPath,
+		caretBounds: () => null,
 		selection: env.selectionState,
 		getDoc: () => env.doc,
 		getBlockElByPath: () => null,
 		caretLanding: env.deps.caretLanding,
-		getEditorRoot: () => null,
+		rootFocus: { moveFocus: async () => {} },
+		getEditorRoot: () => opts.editorRoot ?? null,
+		heldRangeInput: unmountedRangeInput,
 		getScrollHost: () => null,
 		scroll: {
 			port: () => null,
 			visibleBand: () => null,
 			showRect: () => {},
+			showPosition: () => {},
 			pathAt: () => null
 		},
 		getEditorLifetime: () => null,
@@ -66,10 +74,12 @@ export function makeHandlers(
 		controller: env.controller,
 		// The env's own mode, so a reading-mode env's dispatch and commits agree.
 		reading: fixtureReading(opts.grammar ? { grammar: opts.grammar } : {}, env.deps.reading.mode()),
-		commands: commandContext({ isCrossBlockRange: () => env.selectionState.isCrossBlock }),
+		bytes: freshBytes(() => env.doc),
+		commands: commandContext({ ownsRange: () => env.selectionState.ownsRange }),
 		pasteCoordinator: createPasteCoordinator(env.deps, env.controller),
-		activePlugins: everyInstalledPlugin,
-		events: env.events
+		activePlugins: noPlugins,
+		events: env.events,
+		kindCue: { afterTypedWrite: async () => {} }
 	});
 }
 
@@ -89,11 +99,4 @@ export function makeBeforeInputEvent(typed: string): InputEvent {
 		data: typed,
 		cancelable: true
 	});
-}
-
-export function makePasteEvent(text: string): ClipboardEvent {
-	return {
-		clipboardData: { getData: () => text },
-		preventDefault: () => {}
-	} as unknown as ClipboardEvent;
 }

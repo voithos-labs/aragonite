@@ -9,6 +9,9 @@ import { encodeDestination, escapeTitle } from './destination-bytes';
 import type { Reading } from '../../schema/reading';
 import { CONTENT_VISIBILITY, renderedText } from './visibility';
 import type { InlineNode } from '../nodes';
+import type { NodeView } from '../node-views';
+import { resolvedInlineContent, type InlineReading } from './inline-cache';
+import { recordReferenceWalk } from '../../perf/instruments';
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 
 // ── The one write path ──────────────────────────────────────────────────────
@@ -32,8 +35,59 @@ export function buildLinkEditBytes(
 	fields: LinkFields,
 	reading: Reading
 ): string | null {
-	if (declineClaimed(link, 'edit')) return null;
+	if (link.syntaxClaim) return claimedLinkBytes(link, fields, 'edit');
+	if (link.kind === 'autolink') return autolinkBytes(link, display, fields.url, reading);
 	return verified(buildLinkSourceBytes(fields), link.start, link.end, display, reading);
+}
+
+/** Bytes giving autolink `link` the destination `url`, which its text follows: spelled as `link` is
+ *  (an email without its `mailto:`), else `url` in either form, else brackets showing `url`. */
+function autolinkBytes(
+	link: InlineNode,
+	display: string,
+	url: string,
+	reading: Reading
+): string | null {
+	if (url === link.url) return display.slice(link.start, link.end);
+	const own = schemeless(link, display, url);
+	return (
+		(own !== null && autolinkShowing(link, display, own, url, reading)) ||
+		autolinkShowing(link, display, url, undefined, reading) ||
+		showsLink(
+			buildLinkSourceBytes({ text: asLinkText(url), url }),
+			link.start,
+			link.end,
+			display,
+			url,
+			reading
+		)
+	);
+}
+
+/** Autolink `link` showing `text`, in its own form or the other one; given `url`, only one that
+ *  links there. */
+function autolinkShowing(
+	link: InlineNode,
+	display: string,
+	text: string,
+	url: string | undefined,
+	reading: Reading
+): string | null {
+	for (const candidate of link.angle ? [`<${text}>`, text] : [text, `<${text}>`]) {
+		const shown = showsLink(candidate, link.start, link.end, display, text, reading, url);
+		if (shown) return shown;
+	}
+	return null;
+}
+
+/** `url` without the scheme the parse adds to `link`'s text (an email's `mailto:`, a `www.` link's
+ *  `http://`), or null where it adds none or `url` has another. */
+function schemeless(link: InlineNode, display: string, url: string): string | null {
+	const [start, end] = linkTextRange(link, display);
+	const text = display.slice(start, end);
+	if (!link.url || link.url === text || !link.url.endsWith(text)) return null;
+	const scheme = link.url.slice(0, -text.length);
+	return url.startsWith(scheme) && url.length > scheme.length ? url.slice(scheme.length) : null;
 }
 
 /** Bytes that unwrap `link` to the text the user already sees (remove link). An autolink has no
@@ -43,7 +97,7 @@ export function buildLinkUnwrapBytes(
 	display: string,
 	reading: Reading
 ): string | null {
-	if (declineClaimed(link, 'remove')) return null;
+	if (link.syntaxClaim && !link.syntaxClaim.link) return claimedLinkBytes(link, null, 'remove');
 	const [textStart, textEnd] = linkTextRange(link, display);
 	const plain = display.slice(textStart, textEnd);
 	return verified(
@@ -55,22 +109,116 @@ export function buildLinkUnwrapBytes(
 	);
 }
 
-/** Bytes that write `[text](url)` over `[start, end)`, or null for an empty url, a range crossing
- *  another construct, or a wrap that changes the render (a `!` before it makes an image). */
+/** Bytes that write a link showing `text` to `url` over `[start, end)`, or null for an empty text or
+ *  url, a range crossing another construct, or a wrap that reads otherwise (a `!` before it). */
 export function buildLinkWrapBytes(
 	display: string,
 	start: number,
 	end: number,
 	url: string,
+	text: string,
 	reading: Reading
 ): string | null {
-	if (url.trim() === '' || !canWrapRangeAsLink(display, start, end, reading)) return null;
+	if (text === '' || url.trim() === '' || !canWrapRangeAsLink(display, start, end, reading)) {
+		return null;
+	}
+	const destination = encodeDestination(url);
+	const range = display.slice(start, end);
+	if (text !== visibleText(range, reading)) {
+		return showsLink(`[${asLinkText(text)}](${destination})`, start, end, display, text, reading);
+	}
 	// A bare bracket would close the construct early; an existing `\x` pair passes through whole.
-	const text = display
-		.slice(start, end)
-		.replace(/\\[\s\S]|[[\]]/g, (m) => (m.length === 2 ? m : '\\' + m));
-	return verified(`[${text}](${encodeDestination(url)})`, start, end, display, reading);
+	const kept = range.replace(/\\[\s\S]|[[\]]/g, (m) => (m.length === 2 ? m : '\\' + m));
+	return verified(`[${kept}](${destination})`, start, end, display, reading);
 }
+
+/** Bytes giving `link` the plain `text` and `url`, or null where they would not read as that link;
+ *  an unchanged url keeps a reference, `[t]` and `[t][]` spelled `[text][t]` (live-mode.md § 4.6). */
+export function buildLinkRetitleBytes(
+	link: InlineNode,
+	display: string,
+	text: string,
+	url: string,
+	reading: Reading
+): string | null {
+	if (text === '') return null;
+	if (link.syntaxClaim) {
+		const title = link.title === undefined ? {} : { title: link.title };
+		return claimedLinkBytes(link, { text, url, ...title }, 'edit');
+	}
+	// An autolink's text is its URL, so a text naming the URL (an email without `mailto:` too) keeps
+	// it an autolink.
+	if (link.kind === 'autolink' && (text === url || text === schemeless(link, display, url))) {
+		const kept = autolinkShowing(link, display, text, text === url ? undefined : url, reading);
+		if (kept) return kept;
+	}
+	const { reference, title, url: current } = linkFieldsFromInline(link, display);
+	const [start, end] = linkTextRange(link, display);
+	const label =
+		reference === '' || reference === '[]' ? `[${display.slice(start, end)}]` : reference;
+	const fields: LinkFields = {
+		text: asLinkText(text),
+		url,
+		...(title !== undefined ? { title } : {}),
+		...(url === current && label !== undefined ? { reference: label } : {})
+	};
+	return showsLink(buildLinkSourceBytes(fields), link.start, link.end, display, text, reading);
+}
+
+/** The text a link shows, and whether the card's field may edit it: not where it holds formatting
+ *  or code, whose markers an edit would break. */
+export function linkTextShown(
+	link: InlineNode,
+	display: string,
+	reading: Reading
+): { text: string; editable: boolean } {
+	const [start, end] = linkTextRange(link, display);
+	const editable = (link.children ?? []).every((c) => WRAP_SAFE_KINDS.has(c.kind));
+	return { text: visibleText(display.slice(start, end), reading), editable };
+}
+
+/** Plain text as the bytes of a link's text: a bracket, a parenthesis, a pipe or a backslash would
+ *  end the link or bend a byte, and an inline marker would format what was typed. */
+const asLinkText = (text: string): string => text.replace(/[\\[\]()|*_`~<&]/g, '\\$&');
+
+// ── A reference's label across an edit of its text ──────────────────────────
+
+/** `node`'s bytes with each shortcut or collapsed reference whose text an edit of `range` changes
+ *  spelled `[text][label]`, so the label still names its definition; null where none is. */
+export function spellReferenceLabels(
+	node: NodeView,
+	range: { start: number; end: number },
+	reading: InlineReading
+): { raw: string; map: (offset: number) => number } | null {
+	if (!mayHoldReference(node.raw, reading)) return null;
+	recordReferenceWalk();
+	const labels: { at: number; text: string }[] = [];
+	for (const link of inlineDescendants(resolvedInlineContent(node, reading))) {
+		if (link.kind !== 'link' || link.label === undefined || link.syntaxClaim) continue;
+		const [start, end] = linkTextRange(link, node.raw);
+		const tail = node.raw.slice(end + 1, link.end);
+		if (tail !== '' && tail !== '[]') continue;
+		if (range.start <= link.start && range.end >= link.end) continue;
+		const changes =
+			range.start === range.end
+				? start <= range.start && range.start <= end
+				: range.start < end && range.end > start;
+		if (!changes) continue;
+		const label = node.raw.slice(start, end);
+		labels.push(tail === '' ? { at: link.end, text: `[${label}]` } : { at: end + 2, text: label });
+	}
+	if (labels.length === 0) return null;
+	let raw = node.raw;
+	for (const { at, text } of [...labels].reverse()) raw = raw.slice(0, at) + text + raw.slice(at);
+	const map = (offset: number) =>
+		labels.reduce((moved, { at, text }) => (offset >= at ? moved + text.length : moved), offset);
+	return { raw, map };
+}
+
+/** Whether `raw` can hold a reference at all: a document without definitions has none, which
+ *  keeps a keystroke off the walk. */
+export const mayHoldReference = (raw: string, reading: InlineReading): boolean =>
+	reading.resolverSignature !== '' && raw.includes('[');
 
 const WRAP_SAFE_KINDS: ReadonlySet<string> = new Set(['text', 'escape', 'entityReference']);
 
@@ -111,19 +259,27 @@ function buildLinkSourceBytes(fields: LinkFields): string {
 
 // ── Verification ────────────────────────────────────────────────────────────
 
-function declineClaimed(link: InlineNode, what: string): boolean {
-	const claim = link.syntaxClaim;
-	if (!claim) return false;
-	devWarn(
-		'link-edit',
-		`${what} declined: the "${claim.prefix}" inline syntax handler owns these bytes and registered no link rewriter`
-	);
-	return true;
+/** A claimed link's bytes from its construct's writer; null, with a dev warning, where it has none
+ *  or can't hold the edit, since GFM written over the claim would destroy its syntax. */
+function claimedLinkBytes(
+	link: InlineNode,
+	fields: { text: string; url: string; title?: string } | null,
+	what: string
+): string | null {
+	const claim = link.syntaxClaim!;
+	const bytes = fields && claim.rewriteLink ? claim.rewriteLink(fields) : null;
+	if (bytes === null) {
+		devWarn(
+			'link-edit',
+			`${what} declined: the "${claim.prefix}" inline syntax owns these bytes and ${claim.rewriteLink ? 'its writer cannot hold this edit' : 'has no link writer'}`
+		);
+	}
+	return bytes;
 }
 
 /** What the user sees for `raw` in the content reading: the link editor may edit a destination
  *  whose markers are on screen, which the block's own reading would count as a visible change. */
-function visibleText(raw: string, reading: Reading): string {
+export function visibleText(raw: string, reading: Reading): string {
 	return renderedText(
 		readInline(raw, 0, raw.length, reading.resolver, reading.grammar),
 		raw,
@@ -145,6 +301,27 @@ function verified(
 	const before = visibleText(display, reading);
 	const after = visibleText(spliced(candidate, start, end, display), reading);
 	return before === after ? candidate : null;
+}
+
+/** A retitle's check, as `verified` refuses the visible change: spliced over `[start, end)`, the
+ *  candidate reads as one link there, no wider, showing `text` (and given `url`, linking to it). */
+function showsLink(
+	candidate: string,
+	start: number,
+	end: number,
+	display: string,
+	text: string,
+	reading: Reading,
+	url?: string
+): string | null {
+	const raw = spliced(candidate, start, end, display);
+	const link = flattenInline(
+		readInline(raw, 0, raw.length, reading.resolver, reading.grammar)
+	).find((node) => (node.kind === 'link' || node.kind === 'autolink') && node.start === start);
+	if (!link || link.end !== start + candidate.length) return null;
+	if (url !== undefined && link.url !== url) return null;
+	const shown = linkTextShown(link, raw, reading);
+	return shown.editable && shown.text === text ? candidate : null;
 }
 
 function spliced(candidate: string, start: number, end: number, display: string): string {

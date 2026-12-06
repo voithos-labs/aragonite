@@ -3,7 +3,6 @@
 // the action finds the state a mounted container would register.
 
 import { expect } from 'vitest';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
@@ -14,6 +13,7 @@ import { replaceRefs } from '#lib/block-lists/child-refs.js';
 import { stubBlockComponent, makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { expectParseConverged } from '#lib/test/harness/parse-converged.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** The reorder action and its undo over `source`; `announce` hears what the edit live region is
  *  told. */

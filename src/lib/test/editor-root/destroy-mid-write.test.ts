@@ -26,7 +26,7 @@ describe.each<{ placement: InsertMarkdownOptions['placement'] }>([
 		await editor.settle();
 		const inserted = editor.instance.insertMarkdown('**x**', { placement });
 		const heard: string[] = [];
-		const events = editor.instance.getEvents();
+		const events = editor.instance.__test.getEventChannel();
 		events.on('edit', () => heard.push('edit'));
 		events.on('error', (e) => heard.push(`error ${e.origin}`));
 		await editor.destroy();
@@ -68,11 +68,11 @@ describe('an image import still running at the unmount', () => {
 		editor.props.onPasteImage = () => new Promise((resolve) => (answer = resolve));
 		flushSync();
 		await editor.settle();
-		if (range) await editor.instance.setSelection(range);
+		if (range) await editor.instance.__test.setPathSelection(range);
 		dispatchImagePaste(range ? editor.target.querySelector<HTMLElement>('.editor')! : el);
 		const heard: string[] = [];
-		editor.instance.getEvents().on('error', (e) => heard.push(`error ${e.origin}`));
-		editor.instance.getEvents().on('edit', () => heard.push('edit'));
+		editor.instance.__test.getEventChannel().on('error', (e) => heard.push(`error ${e.origin}`));
+		editor.instance.__test.getEventChannel().on('edit', () => heard.push('edit'));
 
 		await editor.destroy();
 		answer('![[shot.png]]');

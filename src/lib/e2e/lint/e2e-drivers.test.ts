@@ -1,9 +1,7 @@
 /**
- * An e2e spec drives the browser through the shared helpers, each supplying what a raw call skips:
- * the IME driver (G4.49), the clipboard helper (G4.212), `gotoReady` and `reloadReady`, the mode
- * switch that waits (G4.133), the Firefox click-run, insert and in-place helpers (G4.228), the
- * platform's own key spelling (G4.226), `endTypingBatch` (G4.232) and `waitForImagesDecoded`.
- * Probe text is spelled in pieces, since this file is scanned too.
+ * An e2e spec drives the browser through the shared helpers, each supplying what a raw call skips;
+ * each row below names its helper and what the raw call misses. The rows' sample text is spelled
+ * in pieces so this file doesn't match its own rows.
  */
 import { it, expect } from 'vitest';
 import { collectFiles, readSource } from '../../test/invariants/lint/scan-source';
@@ -19,8 +17,10 @@ const BRIDGE_HOME = 'src/lib/e2e/editor-page.ts';
 const CONTROL_HOME = 'src/lib/e2e/mode-switch.ts';
 const MULTI_CLICK_HELPER = 'src/lib/e2e/multi-click.ts';
 const INSERT_TEXT_HELPER = 'src/lib/e2e/insert-text.ts';
+const TOUCH_HELPER = 'src/lib/e2e/touch.ts';
 const PLATFORM_KEYS = 'src/lib/e2e/platform-keys.ts';
 const EDGE_CHORDS_SPEC = 'src/lib/e2e/tests/keyboard-navigation/edge-chords.spec.ts';
+const MOTION_CLASS_SPEC = 'src/lib/e2e/tests/caret/motion-class.spec.ts';
 const IN_PLACE_HELPER = 'src/lib/e2e/click-in-place.ts';
 const TYPING_BATCH_HELPER = 'src/lib/e2e/typing-batch.ts';
 const TYPING_PAUSE_SPEC = 'src/lib/e2e/tests/undo-typing-pause.spec.ts';
@@ -37,6 +37,7 @@ const setter = 'setPresentation' + 'Mode';
 const dbl = 'dbl' + 'click';
 const count = 'click' + 'Count';
 const insert = 'insert' + 'Text';
+const touchEvent = 'Input.dispatch' + 'TouchEvent';
 const home = 'Ho' + 'me';
 const end = 'E' + 'nd';
 const ctrl = 'Contr' + 'ol';
@@ -187,6 +188,33 @@ describeManifests(
 			],
 			misses: ['await multiClick(page, at, 2);', 'await page.mouse.click(x, y);', `on${dbl}={open}`]
 		},
+		{
+			id: 'every e2e finger drag rides the shared touch helper',
+			matches: /\bdispatchTouchEvent\b/,
+			declared: { [TOUCH_HELPER]: 'fingerDrag, the CDP touch events a phone sends' },
+			reason: `drag a finger with fingerDrag (${TOUCH_HELPER}): one spelling of the touch sequence`,
+			hits: [`await cdp.send('${touchEvent}', { type: 'touchMove', touchPoints });`],
+			misses: [
+				'await fingerDrag(page, from, to, { steps: 10 });',
+				'await page.touchscreen.tap(x, y);'
+			]
+		},
+		// Miss-analysis: the cell menu button's spec tapped with no skip, and every row went red on
+		// Firefox, whose BiDi driver delivers no touch event at all.
+		{
+			id: 'every e2e spec that touches the screen skips where the driver has no touch',
+			population: SCANNED_SPECS,
+			matches: (file) =>
+				/\btouchscreen\s*\./.test(file.code) &&
+				!/skipUnlessSupported\(\s*page\s*,\s*'touch'\s*\)|\bopenTouch\s*\(/.test(file.code),
+			declared: {},
+			reason: `skip with skipUnlessSupported(page, 'touch'), or open through openTouch (${TOUCH_HELPER}): Firefox over BiDi delivers no touch event, so every tap is lost`,
+			hits: ['await page.touchscreen.tap(x, y);'],
+			misses: [
+				"skipUnlessSupported(page, 'touch');\nawait page.touchscreen.tap(x, y);",
+				'const editor = await openTouch(page, DOC);\nawait page.touchscreen.tap(x, y);'
+			]
+		},
 		// Miss-analysis: Playwright's Firefox insert fires a bare input no browser sends, and the
 		// specs that typed through it went red only on real Firefox.
 		{
@@ -210,7 +238,9 @@ describeManifests(
 			declared: {
 				[PLATFORM_KEYS]: 'edgeKey and extendKey, the one spelling per platform',
 				[EDGE_CHORDS_SPEC]:
-					"sends both platforms' literal chords on every engine, so the Cmd+Arrow reading runs on every Linux push"
+					"sends both platforms' literal chords on every engine, so the Cmd+Arrow reading runs on every Linux push",
+				[MOTION_CLASS_SPEC]:
+					'sends both spellings of each edge key on every engine, so where Cmd+Arrow lands is checked on every Linux push'
 			},
 			reason: `press edgeKey or extendKey (${PLATFORM_KEYS}): on macOS Home and End scroll the page`,
 			hits: [
@@ -396,8 +426,11 @@ describeManifests(
 			declared: {
 				[IMAGE_WAIT]: 'waitForImagesDecoded, which decodes each picture',
 				'src/lib/e2e/carets-showing.ts': 'decodes its own screenshot before reading the pixels',
+				[NAVIGATION_HELPER]:
+					'waits for a page to stop downloading, decoded or not, before leaving it',
 				'src/lib/e2e/tests/blocks/image/image-load-scroll-stability.spec.ts':
 					'asserts the picture has not loaded yet',
+				'src/lib/e2e/tests/goto-ready.spec.ts': 'asserts a picture is still downloading',
 				'src/lib/e2e/tests/perf/vr-nested-growth.spec.ts':
 					'waits for the picture to decode or unmount, whichever comes first'
 			},
@@ -413,6 +446,16 @@ describeManifests(
 				'new TextDecoder().decode(bytes)',
 				'expect(row.completed).toBe(true);'
 			]
+		},
+		{
+			id: 'G4.269 every e2e route passes a request on with fallback, past the off-host block',
+			population: SCANNED_SPECS,
+			matches: /\.\s*continue\s*\(/,
+			declared: {},
+			reason:
+				"pass the request on with route.fallback(): route.continue() sends it to the network past the fixture's block on other hosts (src/lib/e2e/fixtures.ts)",
+			hits: ['route.continue()', 'await r.continue({ headers });'],
+			misses: ['await route.fallback();', 'continue;']
 		}
 	],
 	files

@@ -10,14 +10,18 @@ import type { CstNode } from '../../core/nodes';
 import { documentLineEnding } from '../../core/lines';
 import type { NodeView } from '../../core/node-views';
 import type { RevealPolicy } from '../../selection/caret-landing';
-import { docPathFrom } from '../../caret/coordinate-spaces';
+import { docPathFrom } from '../../core/coordinate-spaces';
 import { assignIds } from '../../block-id';
 import { replaceRefs } from '../../block-lists/child-refs';
 import { isUnmountedBlockListState } from '../../block-lists/state-registry';
 import { documentBody, nodeAt } from '../../tree-operations/node-primitives';
-import { settleEdit, type EditKind, type SettledEdit } from '../../tree-operations/settle';
-import { keepOpenTail } from '../../tree-operations/open-tail';
-import { keepOneBlock } from '../../tree-operations/keep-one-block';
+import {
+	keepOneBlock,
+	keepOpenTail,
+	fixUpEdit,
+	type EditKind,
+	type FixedUpEdit
+} from '../../tree-operations/fix-up/apply';
 import { ensureUnsharedPath, rebuildOwnedContainer } from '../../tree-operations/unshare';
 import type { SharingState } from '../../tree-operations/sharing';
 import {
@@ -46,9 +50,18 @@ import {
 import type { BlockListState } from '../../block-lists/block-list-state.svelte';
 import { assertIdsInLockstep, assertTopLevelUntouched } from '../../invariants/install';
 import { checkSettledOnce, startCommitSettles } from '../../invariants/settle-once';
+import {
+	changedRun,
+	widenRun,
+	widenRunOver,
+	type TopLevelChange
+} from '../../tree-operations/top-level-starts';
 import { saveBytes } from './saved-bytes';
+import { holdOrderedRun } from '../../tree-operations/list/ordered-markers';
+import { lastRun } from '../../tree-operations/list/list-runs';
 import { perfEnabled } from '../../perf/instruments';
 import type { FrameWrite } from './commit-frame';
+import { NOTHING_REPLACED } from './emit-edit';
 import { createScopeWriter, rebuildOwnedChains, type ScopeWriter } from './scope-writes';
 
 // ── Dev invariant scoping (dev-only paths) ────────────────────────────────────
@@ -99,11 +112,13 @@ function writtenTopLevel(
 
 /** The frame's write plus where the caret lands after it; `commitScopes` builds it for every
  *  entry point. */
-export interface CommitArgs extends Omit<FrameWrite, 'prepare' | 'check'> {
-	entry: 'commitStructural' | 'commitMultiScope';
+export interface CommitArgs extends FrameWrite {
+	entry: 'commitStructural' | 'commitMultiScope' | 'commitSource';
 	history: UndoGrouping;
 	landing?: CommitLanding;
 	reveal?: RevealPolicy;
+	/** The landing is a removal's (`LandOptions.removal`). */
+	removal?: true;
 	announce?: CommitAnnouncement;
 }
 
@@ -171,8 +186,13 @@ export function createStructuralCommit(
 		restoreBytes: () => void;
 		/** What the mutation said it did beyond its splice, and the fix-up's result once it ran. */
 		edit: EditKind;
-		settled: SettledEdit | null;
+		settled: FixedUpEdit | null;
 		writer: ScopeWriter;
+		/** Counts a loose list's later runs on, which stand in the scope's parent, outside it. */
+		carry: ReturnType<typeof holdOrderedRun>;
+		/** The later runs the carry wrote, and their top-level indices when the parent is the document. */
+		carried: CstNode[];
+		carriedTops: number[];
 	}
 
 	/**
@@ -211,7 +231,11 @@ export function createStructuralCommit(
 	 * Copies the scope's ancestors and attaches a working children array (`tree-operations/unshare.ts`).
 	 * `topLevelBefore` is the document's array before the commit wrote any.
 	 */
-	function prepareScopeView(s: MultiScopeTarget, topLevelBefore: CstNode[]): PreparedScope {
+	function prepareScopeView(
+		s: MultiScopeTarget,
+		topLevelBefore: CstNode[],
+		hasDoc: boolean
+	): PreparedScope {
 		const isDoc = isDocScope(s);
 		const chain = isDoc ? [] : ensureUnsharedPath(deps.doc, s.path, deps.sharing);
 		if (!isDoc && chain.length !== s.path.length) {
@@ -245,6 +269,10 @@ export function createStructuralCommit(
 		// Off the tree's `$state` proxy, where every index a splice shifts is a tracked write.
 		const children = isDoc ? [...topLevelBefore] : owned.children!;
 		const lineEnding = documentLineEnding(deps.doc);
+		const parent = isDoc ? null : chain.length > 1 ? chain[chain.length - 2] : deps.doc;
+		const index = s.path[s.path.length - 1];
+		// A document scope owns the top level and publishes its own array over any write there.
+		const carry = parent && !(hasDoc && parent === deps.doc) ? holdOrderedRun(parent, index) : null;
 		const writer = createScopeWriter(
 			isDoc ? documentBody(deps.doc, children) : owned,
 			deps.sharing,
@@ -259,6 +287,7 @@ export function createStructuralCommit(
 			view: {
 				node: owned,
 				children,
+				place: parent && { siblings: parent.children!, index },
 				sharing: deps.sharing,
 				lineEnding,
 				body: writer.body,
@@ -272,7 +301,7 @@ export function createStructuralCommit(
 								}
 							: null
 					);
-					rebuildOwnedContainer(node);
+					rebuildOwnedContainer(node, deps.reading.grammar);
 				},
 				describeEdit: (edit) => {
 					prepared.edit = { ...prepared.edit, ...edit };
@@ -291,9 +320,26 @@ export function createStructuralCommit(
 			restoreBytes,
 			edit: {},
 			settled: null,
-			writer
+			writer,
+			carry,
+			carried: [],
+			carriedTops: []
 		};
 		return prepared;
+	}
+
+	/** Whether the mutation changed the scope's children, by its own report. */
+	const edited = (p: PreparedScope, change: StructuralChange) =>
+		change.op !== 'noop' || Object.keys(p.edit).length > 0;
+
+	/** A list scope's later runs, numbered on in its parent once the mutation changed its items; a
+	 *  write to the top level is one more block the commit touched. */
+	function carryLaterRuns(p: PreparedScope, changed: boolean): void {
+		const written = p.carry?.(changed, deps.sharing, deps.reading.grammar) ?? [];
+		if (written.length === 0) return;
+		const parent = p.chain.length > 1 ? p.chain[p.chain.length - 2] : deps.doc;
+		for (const j of written) p.carried.push(parent.children![j]);
+		if (parent === deps.doc) for (const j of written) p.carriedTops.push(j);
 	}
 
 	/**
@@ -349,11 +395,41 @@ export function createStructuralCommit(
 		// collapse recreates every block in its range, so a swallowed scope has no ref to focus.
 		const folds: AncestrySeamFold[] = [];
 		let foldLanding: FoldLanding | null = null;
+		// A fold that left its container standing: its landing serves only where the caller's is gone.
+		let spillLanding: FoldLanding | null = null;
 		let unwindFolds: (() => void) | null = null;
 		let topLevelBefore: CstNode[] | null = null;
+		// The document scope's list before the mutation, copied only while its starts are kept, and
+		// the run of it the write changed.
+		let docBefore: CstNode[] | null = null;
+		let docRun: TopLevelChange | null = null;
+		// A write that changed no list and kept every child of each container it owned rewrote only
+		// those containers' own lines, which are no block (a to-do's checkbox, say).
+		const ownLinesOnly = () =>
+			folds.length === 0 &&
+			reclassified.length === 0 &&
+			prepared.every(
+				(p, i) =>
+					settled[i].op === 'noop' &&
+					Object.keys(p.edit).length === 0 &&
+					p.writer.settledLists.size === 0 &&
+					p.writer.owned.every(({ path }) => keepsChildren(p, path))
+			);
 		return __commit({
 			entry: args.entry,
 			snapshot,
+			// A container scope names its top-level block; the document's can reach any.
+			reach: () => {
+				if (scopes.some(isDocScope)) return null;
+				// A top-level list may number on the later runs of its loose list.
+				const tops = scopes.map((s) =>
+					s.path.length === 1 ? lastRun(deps.doc.children, s.path[0]) : s.path[0]
+				);
+				return {
+					from: scopes.map((s) => s.path[0]).reduce((a, b) => Math.min(a, b)),
+					to: tops.reduce((a, b) => Math.max(a, b)) + 1
+				};
+			},
 			apply: (wasOpen) => {
 				startCommitSettles();
 				for (const s of scopes) {
@@ -373,9 +449,10 @@ export function createStructuralCommit(
 				// each resolves, so a scope that fails to prepare leaves the earlier ones to the rollback.
 				for (const s of hasDoc ? scopes.slice(1) : scopes) {
 					if (hasDoc) replacedSlots.push([s.path[0], topLevel[s.path[0]]]);
-					prepared.push(prepareScopeView(s, topLevel));
+					prepared.push(prepareScopeView(s, topLevel, hasDoc));
 				}
-				if (hasDoc) prepared.unshift(prepareScopeView(scopes[0], topLevel));
+				if (hasDoc) prepared.unshift(prepareScopeView(scopes[0], topLevel, hasDoc));
+				if (hasDoc && deps.starts.isMeasured()) docBefore = [...prepared[0].view.children];
 				const treeAtMutate = hasDoc && devChecksOn && !perfEnabled() ? [...topLevel] : null;
 				const changes = mutate(prepared.map((p) => p.view) as { [K in keyof S]: ContainerScope });
 				if (treeAtMutate) assertTopLevelUntouched(deps.doc.children, topLevel, treeAtMutate);
@@ -387,6 +464,7 @@ export function createStructuralCommit(
 						`commitMultiScope: mutate returned ${changeList.length} changes for ${scopes.length} scopes`
 					);
 				}
+				prepared.forEach((p, i) => carryLaterRuns(p, edited(p, changeList[i])));
 				const deepestFirst = [...prepared].sort((a, b) => b.chain.length - a.chain.length);
 				reclassified.push(
 					...rebuildOwnedChains(
@@ -397,17 +475,16 @@ export function createStructuralCommit(
 				);
 				for (let i = 0; i < prepared.length; i++) {
 					const p = prepared[i];
-					const reportsEdit = () => changeList[i].op !== 'noop' || Object.keys(p.edit).length > 0;
 					// A leaf written into the scope's own list ran the write's part of the fix-up there, so
 					// the pass below finishes that one fix-up rather than repeating it.
 					const list = p.view.body.children;
 					const written = prepared.some((q) => q.writer.settledLists.has(list));
 					assertInvariant('settle-once', () =>
-						written ? null : checkSettledOnce(list, reportsEdit())
+						written ? null : checkSettledOnce(list, edited(p, changeList[i]))
 					);
 					// `savedChildren` is the scope's array from before the mutation, so the blank-line
 					// fix-up reads which blocks were blank off it.
-					p.settled = settleEdit(
+					p.settled = fixUpEdit(
 						p.view.body,
 						{ change: changeList[i], before: p.savedChildren ?? [], ...p.edit },
 						deps.reading.grammar,
@@ -419,6 +496,9 @@ export function createStructuralCommit(
 					// that step leaves its line ending as it is.
 					if (prepared[i].isDoc) {
 						changeList[i] = keepOneBlock(prepared[i].view.body, changeList[i], deps.sharing);
+						// Before the publish, while the working list is a plain array.
+						const shared = deps.undoManager.peekUndo()?.snapshot.children;
+						if (docBefore && shared) docRun = changedRun(docBefore, p.view.children, shared);
 					}
 					publishScopeView(prepared[i], changeList[i], args.entry);
 				}
@@ -441,7 +521,10 @@ export function createStructuralCommit(
 							levels[i]
 						)
 					);
-					foldLanding = foldLandingFor(folds.slice(before), p.target.path) ?? foldLanding;
+					const made = folds.slice(before);
+					const landing = foldLandingFor(made, p.target.path);
+					if (made.every((fold) => fold.keepsPaths)) spillLanding = landing ?? spillLanding;
+					else foldLanding = landing ?? foldLanding;
 				});
 				unwindFolds = publishAncestryFolds(deps, folds);
 				keepOpenTail(deps.doc, wasOpen, deps.sharing, deps.reading.grammar);
@@ -450,14 +533,49 @@ export function createStructuralCommit(
 			op,
 			// A collapsed container recreated every block in its range, so its position replaces the
 			// caller's rather than following it.
-			landing: () =>
-				foldLanding
-					? { path: docPathFrom(foldLanding.path), offset: foldLanding.offset }
-					: (args.landing?.() ?? null),
+			landing: () => {
+				const at = (fold: FoldLanding) => ({ path: docPathFrom(fold.path), offset: fold.offset });
+				if (foldLanding) return at(foldLanding);
+				const asked = args.landing?.() ?? null;
+				if (!spillLanding) return asked;
+				// A gap names no block of its own, so it stands as asked.
+				const points =
+					!asked || 'gapCaret' in asked
+						? []
+						: 'path' in asked
+							? [asked]
+							: [asked.anchor, asked.focus];
+				const gone = !asked || points.some((point) => !nodeAt(deps.doc, point.path));
+				return gone ? at(spillLanding) : asked;
+			},
 			reveal: args.reveal,
 			announce: args.announce,
 			discardIfNoop,
 			history: args.history ?? 'entry',
+			replaced: () => (ownLinesOnly() ? NOTHING_REPLACED : 'unknown'),
+			touched: () => {
+				const hasDoc = scopes.some(isDocScope);
+				// The document scope's run holds each container scope's block too: a scope writes a copy,
+				// which is no block of the undo snapshot the run was read against.
+				if (hasDoc && !docRun) return null;
+				const tops = [
+					...new Set([
+						...scopes.filter((s) => !isDocScope(s)).map((s) => s.path[0]),
+						...prepared.flatMap((p) => p.carriedTops)
+					])
+				];
+				tops.sort((a, b) => a - b);
+				const collapses = folds.filter((fold) => !fold.owner);
+				if (!hasDoc && collapses.length === 0) {
+					return tops.map((at) => ({ at, removed: 1, inserted: 1 }));
+				}
+				// A container that collapsed into the top level merged with the blocks beside it, so the
+				// scopes' blocks and each collapse make one run.
+				const run = docRun ? { ...docRun } : { at: tops[0], removed: 1, inserted: 1 };
+				if (!docRun) for (const top of tops) widenRun(run, top, 1, 1);
+				for (const fold of collapses) widenRunOver(run, fold.change);
+				return [run];
+			},
 			written: () => {
 				const nodes: CstNode[] = [];
 				// A set: a doc scope's caller can name a block the scope's change already placed.
@@ -483,6 +601,8 @@ export function createStructuralCommit(
 					const attached = attachedChainPrefix(deps.doc, p.chain);
 					if (attached.length === p.chain.length) add(nodes, withDirectChildren([p.owned]));
 					if (attached.length > 0) tops.add(p.chain[0]);
+					add(nodes, withDirectChildren(p.carried));
+					for (const j of p.carriedTops) tops.add(deps.doc.children[j]);
 				});
 				// Re-read by path through the tree, whose proxies are the nodes from here on.
 				for (const p of prepared) {
@@ -524,6 +644,16 @@ export function createStructuralCommit(
 				}
 			}
 		});
+	}
+
+	/** Whether the node at `path` below scope `p` is a container this write copied that holds the
+	 *  very children it held before. */
+	function keepsChildren(p: PreparedScope, path: readonly number[]): boolean {
+		const was = nodesOn({ children: p.savedChildren }, path)[path.length - 1];
+		const now = nodesOn(p.isDoc ? deps.doc : p.owned, path)[path.length - 1];
+		const [before, after] = [was?.children, now?.children];
+		if (was === now || !before || !after || before.length !== after.length) return false;
+		return before.every((child, i) => child === after[i]);
 	}
 
 	// ── Doc scope adapter ────────────────────────────────────────────────────

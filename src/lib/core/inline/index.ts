@@ -8,7 +8,8 @@ import { getBlockKindDescriptor } from '../../schema/block-kind-descriptor';
 // is explicit because a bare side-effect import is tree-shaken from the production build.
 import { registerBuiltInDescriptors } from '../../schema/built-in-descriptors';
 import type { Reading } from '../../schema/reading';
-import { defaultGrammarView, type GrammarView } from '../../schema/block-openers';
+import { type GrammarView } from '../../schema/block-openers';
+import { defaultGrammarView } from '../../schema/editor-grammar';
 import { readInline } from './scan';
 import { codeFenceWidth } from './scan/code-span';
 import type { LinkReferenceResolver } from './scan/definitions';
@@ -44,33 +45,23 @@ export function structuralSuffix(node: NodeView): string {
 	return node.raw.slice(getContentRange(node).end, displayLength(node.raw));
 }
 
-/** The structural suffix's part on the text's own line, an ATX closing run: a line break made
- *  at the text's end goes after it. A setext underline starts on a line of its own. */
-export function sameLineSuffix(node: NodeView): string {
-	if (!isProseKind(node.kind)) return '';
-	return sameLineSuffixOf(node.raw, getContentRange(node).end);
-}
-
-/** {@link sameLineSuffix} over a prose block's raw and its content end. */
+/** The structural suffix's part on the text's own line, an ATX closing run; a setext underline
+ *  starts on a line of its own. */
 export function sameLineSuffixOf(raw: string, contentEnd: number): string {
 	return firstDisplayLine(raw.slice(contentEnd, displayLength(raw))).text;
 }
 
-/** `text` broken at `at`: a backslash, `suffix` (a heading's closing run, at or past `at`), then
- *  `breaks` line endings, a lone backslash between each two. `lineStart` is where the rest begins. */
+/** `text` broken at `at`: a backslash, then `breaks` line endings, a lone backslash between each
+ *  two. `lineStart` is where the rest begins. */
 export function withHardBreak(
 	text: string,
 	at: number,
-	suffix: ContentRange,
 	ending: LineEnding,
 	breaks = 1
 ): { text: string; lineStart: number } {
 	const lines = ending + ('\\' + ending).repeat(breaks - 1);
-	const head = text.slice(0, at) + '\\' + text.slice(suffix.start, suffix.end) + lines;
-	return {
-		text: head + text.slice(at, suffix.start) + text.slice(suffix.end),
-		lineStart: head.length
-	};
+	const head = text.slice(0, at) + '\\' + lines;
+	return { text: head + text.slice(at), lineStart: head.length };
 }
 
 /** {@link withHardBreak} taken back off a text that ends on an empty line: the text before the
@@ -165,7 +156,7 @@ export function inlineReaderFor(reading: Reading): InlineReader {
 // ── Inline Parser ──────────────────────────────────────────────────────────
 
 /** Node offsets are absolute into raw, and each byte of raw[start, end) lands in exactly one node.
- *  With no grammar it reads every installed plugin's syntax; the editor uses {@link readInline}. */
+ *  With no grammar it reads the built-ins alone; the editor uses {@link readInline}. */
 export function parseInline(
 	raw: string,
 	start: number,

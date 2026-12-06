@@ -13,27 +13,28 @@
 		endpointMeasureSpan
 	} from '../../selection/primitives';
 	import { wireOverlayRemeasure } from './remeasure';
-	import type { LocalRect } from '../../caret/coordinate-spaces';
+	import type { LocalRect } from '../../core/coordinate-spaces';
 	import { mergeRectsPerLine, reachLineEdges } from './rects';
-	import { WHOLE_BLOCK_INPUT_ATTR } from '../../editor-actions/whole-block-focus-surface';
+	import { WHOLE_BLOCK_INPUT_ATTR } from '../../selection/whole-block-input';
+	import { gridCellOf } from '../../core/coordinate-spaces';
+	import { componentAt } from '../../block-lists/child-list';
+	import { RANGE_DRAG_ATTR } from '../../browser/point';
+	import { dragsAsRange } from '../../selection/range-drag';
 
 	let {
 		path,
 		blockRef,
 		blockEl,
-		delegatesPainting = false,
-		containerPaintsRects = false
+		delegatesPainting = false
 	}: {
 		path: number[];
 		/** How the endpoint rects are measured, and where: a delegating container passes neither,
 		 *  since it never measures. */
 		blockRef?: BlockComponent;
 		blockEl?: HTMLElement | null;
-		/** This container's children paint the range's endpoint rects, so it measures none. */
+		/** This container's children paint the range's endpoint rects, so it measures none. Decided
+		 *  at BlockHost, which hands the same answer to DecorationOverlay. */
 		delegatesPainting?: boolean;
-		/** This container measures its own rects instead of delegating. Both are decided
-		 *  at BlockHost, which hands the same pair to DecorationOverlay. */
-		containerPaintsRects?: boolean;
 	} = $props();
 
 	// Optional, like every context BlockHost reads: a mount without the editor shell
@@ -42,26 +43,36 @@
 	const selection = services?.selection;
 	const getEditorRoot = getContext<EditorDoc | undefined>(EDITOR_DOC_KEY)?.editorRoot;
 
-	const coverage = $derived(services?.rangeCoverage() ?? null);
+	const paint = $derived(services?.rangePaint() ?? null);
 
-	const classification = $derived(coverage ? classifyBlockForSelection(path, coverage) : 'outside');
+	// A grid's cells have no host of their own, so a finger's word in one paints here.
+	const rangeCell = $derived(
+		paint && blockRef?.cellRect ? gridCellOf(path, paint.coverage.range.start.path) : null
+	);
+
+	const classification = $derived(
+		rangeCell ? 'single-block' : paint ? classifyBlockForSelection(path, paint) : 'outside'
+	);
 
 	// Ignores who measures, on purpose: a block the range covers whole paints one box over
 	// everything it renders, markers included, and its children already paint nothing under it.
 	const paintsWholeBox = $derived(
-		coverage !== null && blockPaintsWholeBox(path, coverage, selection?.wholeUnitPath ?? null)
+		paint !== null && blockPaintsWholeBox(path, paint, selection?.wholeUnitPath ?? null)
 	);
 
-	// The measuring effect and the markup read this one value, so a painted rectangle is
-	// always one the effect measured; two separate tests would paint a stale box.
+	// The effect and the markup read this one value, so a painted rectangle is one the effect
+	// measured. A range inside one block is a grid's rectangle, or a finger's range in a leaf or cell.
 	const paintsEndpoints = $derived(
 		!delegatesPainting &&
-			(classification === 'start' ||
-				classification === 'end' ||
-				(classification === 'single-block' && containerPaintsRects))
+			!paintsWholeBox &&
+			(classification === 'start' || classification === 'end' || classification === 'single-block')
 	);
 
 	let endpointRects: LocalRect[] = $state([]);
+
+	// Every rect of a paint a drag carries is its drag source (`selection/range-drag.ts`).
+	const drags = $derived(paint !== null && dragsAsRange(paint.coverage));
+	const dragAttrs = $derived(drags ? { draggable: 'true' as const, [RANGE_DRAG_ATTR]: '' } : {});
 
 	// Read off the block's text, since a heading or a code block sets its own; NaN for `normal`.
 	function textLineHeight(host: HTMLElement): number {
@@ -77,7 +88,7 @@
 			endpointRects = [];
 			return;
 		}
-		if (!blockRef?.measurePartialRects || !blockEl || !services || !coverage) {
+		if (!blockRef?.measurePartialRects || !blockEl || !services || !paint) {
 			endpointRects = [];
 			return;
 		}
@@ -85,12 +96,15 @@
 		const ref = blockRef;
 		const el = blockEl;
 		const covered = services.rangeCoverage;
+		const cell = rangeCell;
 
 		function measure(): void {
 			const live = covered();
-			if (!live || !ref.measurePartialRects) return;
+			const cells = cell && ref.childList?.();
+			const measurer = cell ? cells && componentAt(cells, [cell.row, cell.col]) : ref;
+			if (!live || !measurer?.measurePartialRects) return;
 			const { from, to, textSide } = endpointMeasureSpan(classification, live);
-			const viewportRects: DOMRect[] = ref.measurePartialRects(from, to);
+			const viewportRects: DOMRect[] = measurer.measurePartialRects(from, to);
 			const blockRect = el.getBoundingClientRect();
 			const lines = mergeRectsPerLine(
 				viewportRects.map((r) => ({
@@ -111,18 +125,24 @@
 			editorRoot,
 			blockRef: ref,
 			measure,
+			measureSoon: services.scrollOwner.measureSoon,
 			textMoves: services.textMoves
 		});
 	});
 </script>
 
 {#if paintsWholeBox}
-	<div class="selection-overlay selection-overlay-middle" contenteditable="false"></div>
+	<div
+		class="selection-overlay selection-overlay-middle"
+		contenteditable="false"
+		{...dragAttrs}
+	></div>
 {:else if paintsEndpoints}
 	{#each endpointRects as rect, i (i)}
 		<div
 			class="selection-overlay selection-overlay-endpoint"
 			contenteditable="false"
+			{...dragAttrs}
 			style="left: {rect.left}px; top: {rect.top}px; width: {rect.width}px; height: {rect.height}px;"
 		></div>
 	{/each}
@@ -137,5 +157,12 @@
 	}
 	.selection-overlay-middle {
 		inset: 0;
+	}
+	/* A mouse or a pen presses the paint itself; a finger's touch screen leaves it to the text. */
+	@media (hover: hover) {
+		:global(.editor:not([data-pointer-through])) .selection-overlay[data-range-drag] {
+			pointer-events: auto;
+			cursor: default;
+		}
 	}
 </style>

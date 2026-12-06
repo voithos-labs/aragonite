@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { neverACommand } from '../../browser/composition';
 	import { untrack } from 'svelte';
 	import type { ImageCrop, ImageFields } from '../../core/nodes';
 	import { pressLeavesImage } from './image-press';
+	import { clearOnPress } from '../../selection/pointer-gesture';
 	import type { WidgetTarget } from '../../selection/primitives';
 	import {
 		IMAGE_ALT_FIELD,
@@ -13,13 +15,12 @@
 		IMAGE_REMOVE
 	} from '../../a11y-strings';
 	import MenuIcon from '../menu/MenuIcon.svelte';
-	import type { MenuCloseCause, MenuPresence } from '../menu/menu-presence.svelte';
-	import type { CaretWriter } from '../../caret/widget-offset';
+	import { keepsDraft, type MenuCloseCause, type MenuPresence } from '../menu/menu-presence.svelte';
+	import type { CaretWriter } from '../../browser/caret-writer';
 	import type { CaretRestore } from '../../selection/caret-restore';
 	import { DEFAULT_CROP, applyCropToWidget, panCrop, zoomCrop, type Size } from './image-crop';
-	import { eventToChord } from '../../schema/keybindings';
+	import { eventToChord, textKeyRole, typesCharacter } from '../../schema/keybindings';
 	import { isReservedUiChord } from '../../schema/commands';
-	import { isPlainTypingKey } from '../blocks/text/click-snap-guard';
 
 	let {
 		target,
@@ -55,8 +56,8 @@
 		caretWriter: CaretWriter;
 		/** The alt field borrows focus from the image's paragraph and gives it back through here. */
 		fieldCaret: CaretRestore;
-		/** Whether the editor acts on this chord itself (`claimsChord`): during a crop, those are the
-		 *  chords that would write over the image. */
+		/** Whether the editor acts on this keystroke where it lands (`claimsChord`): during a crop,
+		 *  the ones that write would write over the image. */
 		editorTakesChord: (e: KeyboardEvent) => boolean;
 		cropping?: boolean;
 	} = $props();
@@ -82,11 +83,17 @@
 
 	$effect(() => {
 		if (!rootEl) return;
+		// A finger's tap that lands after the popover closed has nothing left to dismiss.
+		const open = new AbortController();
 		const handler = (e: PointerEvent) => {
-			if (pressLeavesImage(e, getWidgetEl()?.closest('.editor') ?? null)) onDismiss();
+			if (pressLeavesImage(e, getWidgetEl()?.closest('.editor') ?? null))
+				clearOnPress(e, open.signal, { selection: onDismiss });
 		};
 		document.addEventListener('pointerdown', handler, true);
-		return () => document.removeEventListener('pointerdown', handler, true);
+		return () => {
+			open.abort();
+			document.removeEventListener('pointerdown', handler, true);
+		};
 	});
 
 	// In the effect's cleanup, so every way the popover closes commits here; an open crop is
@@ -107,14 +114,7 @@
 	// The title (`![alt](url "title")`) has no field: it is a tooltip nobody reads in an editor,
 	// and an existing one passes through every commit untouched, as do the url, frame and crop.
 	function draftFields(): ImageFields {
-		return {
-			alt,
-			url: fields.url,
-			...(fields.title !== undefined ? { title: fields.title } : {}),
-			...(fields.width !== undefined ? { width: fields.width } : {}),
-			...(fields.height !== undefined ? { height: fields.height } : {}),
-			...(fields.crop !== undefined ? { crop: fields.crop } : {})
-		};
+		return { ...fields, alt };
 	}
 
 	function commitIfChanged() {
@@ -150,17 +150,18 @@
 	}
 
 	function onFieldKeydown(e: KeyboardEvent) {
+		if (neverACommand(e)) return;
 		if (e.key === 'Enter') {
 			e.preventDefault();
 			void endField(true);
 		}
 	}
 
-	// Escape drops the draft and a swap lands after the new document is in, so neither saves it;
-	// every other close does. A press elsewhere or a mode change leaves focus where it lands.
+	// Escape gives the caret back to the image; a press elsewhere or a mode change leaves focus
+	// where it lands.
 	function dismissField(cause: MenuCloseCause): boolean {
 		if (cause === 'escape-key') void endField(false);
-		else closeField(cause !== 'document-swap');
+		else closeField(keepsDraft(cause));
 		return true;
 	}
 
@@ -335,11 +336,14 @@
 		const aimedAtEditor = (t: EventTarget | null): boolean =>
 			t === document.body ||
 			(t instanceof Node && !!getWidgetEl()?.closest('.editor')?.contains(t));
-		// Typing and deleting over the selected image, and the editor's own chords, minus the find bar's.
+		// Typing and deleting over the selected image, and the editor's own chords, minus the find
+		// bar's and the unshifted caret keys and copy, which read; Shift+Arrow resizes the image.
 		const writes = (e: KeyboardEvent): boolean => {
-			if (isPlainTypingKey(e) || e.key === 'Backspace' || e.key === 'Delete') return true;
+			if (typesCharacter(e) || e.key === 'Backspace' || e.key === 'Delete') return true;
 			const chord = eventToChord(e);
-			return chord !== null && !isReservedUiChord(chord) && editorTakesChord(e);
+			if (chord === null || isReservedUiChord(chord)) return false;
+			if (textKeyRole(e) === 'reads' && !e.shiftKey) return false;
+			return editorTakesChord(e);
 		};
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === 'Escape' || e.key === 'Tab' || !aimedAtEditor(e.target)) return;
@@ -408,6 +412,7 @@
 
 	// Reached when keyboard focus sits on the toolbar.
 	function onRootKeydown(e: KeyboardEvent) {
+		if (neverACommand(e)) return;
 		if (e.key === 'Escape' && !fieldOpen && !cropping) {
 			e.preventDefault();
 			onDismiss();

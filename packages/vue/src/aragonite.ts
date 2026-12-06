@@ -21,7 +21,7 @@ import {
 	EDITOR_OPTION_SPECS,
 	type CreateEditorOptions,
 	type EditorHandle,
-	type EditorPluginEntry
+	type PluginsProp
 } from '@voithos-labs/aragonite';
 
 // The props only Vue has; every other prop is the editor option of the same name.
@@ -67,7 +67,7 @@ export const Aragonite = defineComponent(
 				...editorOptions(props, slots.header ? holder : null),
 				source: props.modelValue ?? props.defaultValue
 			});
-			editor.getEvents().on('edit', () => emit('update:modelValue', editor.getSource()));
+			editor.on('edit', () => emit('update:modelValue', editor.doc.text));
 			handle.value = editor;
 			headerHolder.value = holder;
 		});
@@ -135,15 +135,10 @@ function editorOptions(props: AragoniteProps, header: HTMLElement | null): Creat
 	return options;
 }
 
-// The editor keeps a plugin by identity, and a list built from reactive state (`held.filter(...)`,
-// `[{ plugin: store.plugin }]`) holds a proxy in each entry even when the list itself is plain.
-function rawPlugins(entries: readonly EditorPluginEntry[] | undefined) {
-	return toRaw(entries)?.map((entry): EditorPluginEntry => {
-		const raw = toRaw(entry);
-		if (!('plugin' in raw)) return raw;
-		const plugin = toRaw(raw.plugin);
-		return 'options' in raw ? { plugin, options: toRaw(raw.options) } : { plugin };
-	});
+// The editor keeps a plugin by identity, and a list built from reactive state (`held.filter(...)`)
+// holds a proxy in each entry even when the list itself is plain.
+function rawPlugins(entries: PluginsProp | undefined): PluginsProp | undefined {
+	return toRaw(entries)?.map((entry) => toRaw(entry));
 }
 
 // The declared props are exactly the component's, and no editor option hides behind a Vue-only

@@ -25,15 +25,13 @@ const FENCE_HOME = SOURCE.fenceRule;
 
 /** Every site sizing a fence run over a body, which is a wider set than the write rule. */
 const ESCALATION_SITES: Record<string, string> = {
-	'src/lib/core/parsers/fence-syntax.ts': 'the grammar leaf that defines it',
+	'src/lib/core/parsers/fence-syntax.ts':
+		'the grammar leaf that defines it, and the closer the fence reading gives a write that left one open',
 	[FENCE_HOME]: 'the fencedCode write rule',
-	'src/lib/tree-operations/content-write.ts':
-		'sizes the terminator the content write mints for a construct it left open (GH #180)',
 	'src/lib/debug/diagnostics-report.ts':
 		'sizes the section fences of a field report whose bodies routinely carry fences of their own',
-	'src/lib/plugins/mermaid/mermaid-kind.ts':
-		'sizes the fence its metadata body is rebuilt inside — the body is never re-parsed here',
-	'src/lib/plugin.ts': 'the author barrel: a plugin rebuilding its own raw needs the same rule'
+	'src/lib/core/escalated-run.ts':
+		'one helper over the fence and `:::` runs, for a plugin writing either around text'
 };
 
 // ── The bare write: a byte write that names neither function ─────────────────
@@ -58,46 +56,41 @@ const BARE_RAW_WRITE_ALLOWLIST: Record<string, { count: number; why: string }> =
 		count: 5,
 		why: 'the reparse path every write takes: each one is re-read from a parse, restores bytes the slot already held, or re-attaches the blank line that parse stripped (GH #97)'
 	},
+	'src/lib/tree-operations/paste/paste-rewrites.ts': {
+		count: 1,
+		why: 'a rewrite’s answer written into a copy of the clipboard’s blocks, which the paste reads again from its text; no commit holds the copy'
+	},
 	'src/lib/tree-operations/node-ops.ts': {
 		count: 3,
 		why: 'the split re-attaches the blank line that parse stripped (GH #97); both branches of `joinIntoLeaf` land bytes that already crossed `legalizeWrite` and a fragment reparse (GH #54)'
-	},
-	'src/lib/tree-operations/neighbour-merge.ts': {
-		count: 1,
-		why: 'the join absorb re-attaches the blank run its own reparse stripped (GH #61)'
 	},
 	'src/lib/schema/container-rebuilders.ts': {
 		count: 2,
 		why: 'the table grid re-emits its own bytes from its rows (G4.20 branch 3 reads the same writes)'
 	},
 	'src/lib/schema/child-spans.ts': {
-		count: 3,
-		why: 'the concat container shape re-emitting its own bytes from its children: its span-seeding rebuild and the one-region splice; and a marker gaining its space in its own line'
+		count: 4,
+		why: 'the concat container shape re-emitting its own bytes from its children: its span-seeding rebuild and the one-region splice; a marker gaining its space in its own line; and an open quote giving its bare last line to the block placed last'
 	},
 	'src/lib/schema/strip-rebuild.ts': {
 		count: 4,
 		why: 'the strip container shape re-emitting its own bytes from its children: its span-seeding rebuild, the whole-body fallback, and the opener line set aside and put back around them'
 	},
-	'src/lib/core/directive/kinds.ts': { count: 1, why: "the directive container's own rebuildRaw" },
-	'src/lib/editor-actions/plugin/directive-container.ts': {
+	'src/lib/tree-operations/chain-rebuild.ts': {
 		count: 1,
-		why: 'the titled-directive rebuildRaw factory'
+		why: 'a `:::` container whose opening row a selection broke takes its unwrapped bytes, which its slot then reads as blocks; no leaf is written'
 	},
-	'src/lib/plugins/admonitions/github-alert-kind.ts': {
+	'src/lib/schema/headed-lines.ts': {
 		count: 1,
-		why: "the alert's own rebuildRaw for an empty body; a filled one rebuilds through `rebuildStripRaw`"
+		why: "an emptied head-line container's own bytes, written from its line shape"
 	},
-	'src/lib/plugins/details/details-kind.ts': {
-		count: 1,
-		why: "the details container's rebuildRaw"
+	'src/lib/schema/colon-lines.ts': {
+		count: 2,
+		why: "a `:::` container's own bytes, written from its children around its fence lines"
 	},
-	'src/lib/plugins/mermaid/mermaid-kind.ts': {
+	'src/lib/schema/fenced-lines.ts': {
 		count: 1,
-		why: 'the mermaid leaf re-emits its fence from its own metadata: for its bytes, the kind is itself the rule'
-	},
-	'examples/consumer/src/routes/dev-guard/dev-probe.ts': {
-		count: 1,
-		why: "the reference plugin's own rebuildRaw"
+		why: "a container's own bytes, written from its children inside the lines its shape writes"
 	},
 	'src/lib/editor-actions/search-replace.ts': {
 		count: 1,
@@ -107,11 +100,7 @@ const BARE_RAW_WRITE_ALLOWLIST: Record<string, { count: number; why: string }> =
 		count: 1,
 		why: 'a rollback restores raws the tree already held; nothing new is created'
 	},
-	'src/lib/selection/range-delete-ceremony.ts': {
-		count: 4,
-		why: 'the chrome-clear and the truncation atoms’ two chrome-endpoint branches, reserved-chrome slots no leaf kind declaring a rule can occupy; and the endpoint reparse re-attaching the blank line that parse stripped (GH #97)'
-	},
-	'src/lib/selection/range-delete-table.ts': {
+	'src/lib/selection/cross-block/grid-removal.ts': {
 		count: 1,
 		why: 'a cell clear; a cleared cell is empty, which `tableCell`’s own rule already returns unchanged'
 	},
@@ -127,10 +116,7 @@ const BARE_RAW_WRITE_ALLOWLIST: Record<string, { count: number; why: string }> =
 		count: 1,
 		why: 'gives the spaces a list item’s marker line takes back to the freshly parsed first block that held them, before any write installs it'
 	},
-	'src/lib/tree-operations/open-tail.ts': {
-		count: 1,
-		why: "adds or drops the ending of a block's last line in each node down to the one that owns it: the descent stops above a grid cell or an opaque body, whose bytes sit inside a line their container emits, and an opaque container re-reads its metadata after the write; an ending terminates a line rather than restructuring one"
-	},
+
 	'src/lib/testing/container-conformance.ts': {
 		count: 7,
 		why: "the published kit's own fixture bytes, written into a throwaway parse"

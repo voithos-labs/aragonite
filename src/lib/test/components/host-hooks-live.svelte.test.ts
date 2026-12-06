@@ -84,7 +84,7 @@ describe('a host hook swapped after mount', () => {
 		await editor.settle();
 
 		await swap(editor, () => (editor.props.onPasteImage = newest));
-		await editor.instance.setSelection({
+		await editor.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 1 },
 			focus: { path: [1], offset: 2 }
 		});

@@ -73,10 +73,8 @@ describe('the props an update carries', () => {
 		const log: LogEntry[] = [];
 		const run = await inlineWidgetSlot.run(domProbe(log));
 		await run.update();
-		const moved = log.find((entry) => entry.stage === 'update')?.props as {
-			inline: { start: number };
-		};
-		expect(moved.inline.start).toBe(3);
+		const moved = log.find((entry) => entry.stage === 'update')?.props as { from: number };
+		expect(moved.from).toBe(3);
 	});
 
 	it('hands a menu row its new active flag', async () => {

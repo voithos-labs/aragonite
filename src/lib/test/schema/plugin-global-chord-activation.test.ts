@@ -1,50 +1,47 @@
 // Miss-analysis: GH #265; each plugin-global chord suite used one editor, never asking a second.
+import { definePlugin } from '#lib/plugin.js';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { registerGlobalCommand } from '#lib/schema/global-commands.js';
 import {
 	isDefaultGlobalChord,
 	resolveBinding,
 	resolveGlobalBinding,
 	runGlobalChord,
+	takesGlobalChord,
 	pluginGlobalChords
 } from '#lib/schema/commands.js';
 import type { CommandDispatchContext } from '#lib/schema/block-commands.js';
-import { chordIsClaimed, collectReservedChords } from '#lib/schema/reserved-chords.js';
-import { activationFor, everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
-import { definePlugin, installPlugins, type EditorContext } from '#lib/schema/plugin-install.js';
-import { commandContext } from '../support/command-context';
+import { collectReservedChords } from '#lib/schema/reserved-chords.js';
+import type { PluginActivation } from '#lib/schema/plugin-activation.js';
+import { command } from '#lib/schema/plugin-command.js';
+import { commandContext } from '../harness/command-context';
+import { valueActivation } from '../harness/value-activation';
 
 const CHORD = 'Mod+Shift+9';
 
-const listing = activationFor(['scoped']);
-const notListing = activationFor(['other']);
-
 let ran = 0;
 
-function chordContext(activation: typeof listing): CommandDispatchContext {
-	return commandContext({
-		pluginEditor: (name) =>
-			activation.isActive(name) ? ({} as never as EditorContext) : undefined,
-		activation
-	});
-}
+const scoped = definePlugin({
+	name: 'scoped',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		commands: [command({ id: 'act', title: 'Act', chord: CHORD, run: () => void ran++ })]
+	})
+});
+const listing = valueActivation([scoped]);
+const notListing = valueActivation([]);
+
+const chordContext = (activation: PluginActivation): CommandDispatchContext =>
+	commandContext({ activation });
 
 beforeEach(() => {
 	ran = 0;
-	installPlugins([
-		definePlugin({
-			name: 'scoped',
-			setup() {
-				registerGlobalCommand('scoped.act', () => (ran++, true), { chord: CHORD });
-			}
-		})
-	]);
 });
 
 describe('a plugin-global chord is claimed only where the plugin is activated', () => {
 	it('the listing editor resolves the binding and consumes the press', () => {
-		expect(resolveGlobalBinding(CHORD, undefined, listing)?.command).toBe('scoped.act');
-		expect(resolveBinding(CHORD, 'paragraph', undefined, listing)?.command).toBe('scoped.act');
+		expect(resolveGlobalBinding(CHORD, undefined, listing)?.command).toBe('scoped/act');
+		expect(resolveBinding(CHORD, 'paragraph', undefined, listing)?.command).toBe('scoped/act');
 		expect(isDefaultGlobalChord(CHORD, listing)).toBe(true);
 		expect(runGlobalChord(CHORD, chordContext(listing))).toBe(true);
 		expect(ran).toBe(1);
@@ -60,15 +57,14 @@ describe('a plugin-global chord is claimed only where the plugin is activated', 
 		expect(ran).toBe(0);
 	});
 
-	it('the process-wide level still enumerates every registered chord', () => {
-		expect(pluginGlobalChords(everyInstalledPlugin)).toContain(CHORD);
+	it("each editor's level enumerates only its own plugins' chords", () => {
 		expect(pluginGlobalChords(listing)).toContain(CHORD);
 		expect(pluginGlobalChords(notListing)).not.toContain(CHORD);
 	});
 });
 
 describe('reservedChords answers for the instance that asks', () => {
-	const reserved = (activation: typeof listing) =>
+	const reserved = (activation: PluginActivation) =>
 		collectReservedChords({ searchBar: false, activation });
 
 	it('reports the chord to the listing editor and withholds it from the other', () => {
@@ -76,11 +72,10 @@ describe('reservedChords answers for the instance that asks', () => {
 		expect(reserved(notListing).has(CHORD)).toBe(false);
 	});
 
-	// `claimsChord` reads the same set, so a host asking on each keystroke gets this editor's
-	// answer rather than the whole process's.
+	// `claimsChord` asks the same resolver the gap caret and the root dispatch through, so a host
+	// asking on each keystroke gets this editor's answer rather than the whole process's.
 	it('claimsChord follows it', () => {
-		const press = { key: '9', ctrlKey: true, shiftKey: true } as KeyboardEvent;
-		expect(chordIsClaimed(press, reserved(listing))).toBe(true);
-		expect(chordIsClaimed(press, reserved(notListing))).toBe(false);
+		expect(takesGlobalChord(CHORD, chordContext(listing))).toBe(true);
+		expect(takesGlobalChord(CHORD, chordContext(notListing))).toBe(false);
 	});
 });

@@ -7,7 +7,7 @@ import { assertInvariant, devChecksOn, devWarn } from '@voithos-labs/aragonite/d
 import type { CstNode } from '../core/nodes';
 import type { NodeView } from '../core/node-views';
 import { isBlankParagraph, readBlocks } from '../core/parser';
-import type { GrammarView } from '../schema/block-openers';
+import { unfinishedReadings, type GrammarView } from '../schema/block-openers';
 import { rebalanceLiveSplit, type SplitStores } from '../core/inline/live-edit/live-split';
 import type { StoredAs } from '../schema/stored-as';
 import type { Reading } from '../schema/reading';
@@ -36,18 +36,23 @@ import { checkSingleNodeSink } from '../invariants/single-node-sink';
 import {
 	NEXT_PROSE_LINE,
 	asBody,
-	forBody,
+	normalizeBodyWrite,
 	parentLineEnding,
 	type BodyParentArg
 } from './node-primitives';
 import { ensureEditableContainers } from '../schema/opened-reading';
 import { retireChildSpans } from './separator-writes';
 import { holdOrderedNumbering } from './list/ordered-markers';
-import { absorbSeamReading, type TrackedPosition } from './neighbour-merge';
-import { cutKeepingStructure } from './structural-suffix';
+import { mergeJoinsAt, type TrackedPosition } from './fix-up/apply';
+import { cutKeepingStructure, movedHeadingLanding } from './structural-suffix';
 import { leafAtRawOffset, rawOffsetOfLeaf } from './container-offsets';
 import { CURSOR_END, CURSOR_EXACT_START, CURSOR_START } from '../block-component';
-import { adoptReparsedFields, legalizeWrite, probeLineOpensAsProse } from './content-write';
+import {
+	adoptReparsedFields,
+	closeWrittenOpeners,
+	legalizeWrite,
+	probeLineOpensAsProse
+} from './content-write';
 import { writeKeepingTaskMarker } from './list/reconcile-task';
 import { fragmentReaderAt, type FragmentReader } from './list/task-paragraph';
 import { storedAsIn } from './stored-as';
@@ -60,9 +65,9 @@ import { joinLeaves } from './leaf-range';
 export interface SplitResult {
 	change: StructuralChange;
 	secondHalfIndex: number;
-	/** Where the caret lands in the second half: inside a construct the split reopened there, so
-	 *  typing carries on in it, else at the start like any structural landing (outside). */
-	landingOffset: typeof CURSOR_EXACT_START | typeof CURSOR_START;
+	/** Where the caret lands in the second half: inside a construct the split reopened there, at a
+	 *  moved heading's text start where it stood, else at the start (outside every construct). */
+	landingOffset: number;
 }
 
 /**
@@ -110,30 +115,13 @@ export function splitNode(
 	if (descriptor.contextDependentKind) return noop;
 
 	const lineEnding = trailingLineEnding(node.raw, parentLineEnding(parent));
-	const { head, rest } = cutKeepingStructure(node, cutPastLineEnding(descriptor, node, offset));
-	// Both halves are escaped: either can collide with the container's syntax alone (a stranded
-	// `</details>`, or a first half that is a bare closer once its trailing text is cut away).
-	let firstRaw = forBody(parent, head);
-	let secondRaw = forBody(parent, rest);
-
-	firstRaw = terminateLine(firstRaw, lineEnding);
-	secondRaw = terminateLine(secondRaw, lineEnding);
-	let reopened = false;
-
-	// Only a block that hides its delimiters rebalances, since a literal half would show runs the
-	// user never saw; the rebalancer declines when its bytes do not parse back.
-	if (reading.hidesDelimitersAtCaret()) {
-		const rebalanced = rebalanceLiveSplit(node, offset, firstRaw, secondRaw, stores);
-		if (rebalanced) {
-			reopened = true;
-			firstRaw = rebalanced.firstRaw;
-			secondRaw = rebalanced.secondRaw;
-			// The rewrite verifies each half on its own, where a missing final line ending is
-			// legal; side by side the halves would share a line and rejoin on reload.
-			firstRaw = terminateLine(firstRaw, lineEnding);
-			secondRaw = terminateLine(secondRaw, lineEnding);
-		}
-	}
+	const { firstRaw, secondRaw, reopened } = splitHalves(
+		node,
+		offset,
+		holder.owner,
+		holder.lineEnding,
+		stores
+	);
 
 	const separator = splitSeparator(
 		firstRaw,
@@ -151,28 +139,64 @@ export function splitNode(
 		stores.second.readWritten,
 		lineEnding
 	);
-	if (devChecksOn && first.nodes.length > 1) {
-		// Legal, since the result carries the caret index, but rare enough to keep visible.
+	// Legal, since the result carries the caret index, but rare enough to keep visible. A cut inside
+	// a title leaves the lines the title had taken every time, so that one is no news.
+	if (devChecksOn && first.nodes.length > 1 && !waitsOnLinesBelow(first.nodes[0].raw, grammar)) {
 		devWarn('tree-ops', `splitNode: the first half parsed to ${first.nodes.length} blocks`);
 	}
 
-	const nodes = [...first.nodes, ...second.nodes];
+	const halves = [...first.nodes, ...second.nodes];
 	// The blank line split off the second half has no follower inside the splice, so it stays
 	// in raw.
-	nodes[nodes.length - 1].raw += second.suffix;
+	halves[halves.length - 1].raw += second.suffix;
+	const nodes = closeWrittenOpeners(holder, blockIndex, node.raw, halves, grammar);
 	const splitTail = blockIndex === parent.children.length - 1;
 	parent.children.splice(blockIndex, 1, ...nodes);
 	// Asked here, not at the commit, which loses sight of this join once a list item's split moves the
 	// second half into a new item; at the tail the trailing blank line is the commit's.
 	const seamLeft = blockIndex + nodes.length - 1;
 	if (!splitTail) recordSettlePass();
-	const eaten = splitTail
-		? 0
-		: absorbSeamReading(asBody(parent), seamLeft, seamLeft, grammar, sharing).eaten;
+	const merged = splitTail
+		? { op: 'noop' as const }
+		: mergeJoinsAt(asBody(parent), seamLeft + 1, 0, grammar, sharing);
+	const eaten = merged.op === 'replace' ? merged.count - merged.newCount : 0;
 	return {
 		change: replacePreservingFirst(blockIndex, 1 + eaten, nodes.length),
 		secondHalfIndex: blockIndex + first.nodes.length,
-		landingOffset: reopened ? CURSOR_EXACT_START : CURSOR_START
+		landingOffset: reopened
+			? CURSOR_EXACT_START
+			: (movedHeadingLanding(node, offset) ?? CURSOR_START)
+	};
+}
+
+/** A split's halves of `node` cut at `offset`: structure past the text stays with the first, and a
+ *  format run the cut goes through closes on it and reopens on the second where delimiters hide. */
+export function splitHalves(
+	node: NodeView,
+	offset: number,
+	owner: NodeView | undefined,
+	bodyEnding: LineEnding,
+	stores: SplitStores
+): { firstRaw: string; secondRaw: string; reopened: boolean } {
+	const lineEnding = trailingLineEnding(node.raw, bodyEnding);
+	const cut = cutPastLineEnding(getBlockKindDescriptor(node.kind), node, offset);
+	const { head, rest } = cutKeepingStructure(node, cut);
+	// Both halves are escaped: either can collide with the container's syntax alone (a stranded
+	// `</details>`, or a first half that is a bare closer once its trailing text is cut away).
+	const written = (half: string) =>
+		terminateLine(normalizeBodyWrite(owner, half, bodyEnding), lineEnding);
+	const literal = { firstRaw: written(head), secondRaw: written(rest), reopened: false };
+	// Only a block that hides its delimiters rebalances, since a literal half would show runs the
+	// user never saw; the rebalancer declines when its bytes do not parse back.
+	if (!stores.first.reading.hidesDelimitersAtCaret()) return literal;
+	const rebalanced = rebalanceLiveSplit(node, offset, literal.firstRaw, literal.secondRaw, stores);
+	if (!rebalanced) return literal;
+	// The rewrite verifies each half on its own, where a missing final line ending is legal; side
+	// by side the halves would share a line and rejoin on reload.
+	return {
+		firstRaw: terminateLine(rebalanced.firstRaw, lineEnding),
+		secondRaw: terminateLine(rebalanced.secondRaw, lineEnding),
+		reopened: true
 	};
 }
 
@@ -180,7 +204,11 @@ export function splitNode(
  * A line ending at the cut ends the first half rather than opening the second, which would
  * create a blank line nobody typed; a CRLF counts as one boundary.
  */
-function cutPastLineEnding(descriptor: BlockKindDescriptor, node: CstNode, offset: number): number {
+function cutPastLineEnding(
+	descriptor: BlockKindDescriptor,
+	node: NodeView,
+	offset: number
+): number {
 	const raw = node.raw;
 	// A surrogate pair is one boundary too: a cut through it leaves each half in a block of its
 	// own, where nothing can put them back.
@@ -258,11 +286,18 @@ function separatorSplitsOffNextLine(
 	// Both lines that will ever sit under `raw`: the second half's actual head (a promoted table
 	// absorbs a pipe-bearing one), and the prose stand-in for whatever a later edit puts there.
 	const probes = [secondRaw.slice(0, secondRaw.indexOf('\n') + 1), NEXT_PROSE_LINE + lineEnding];
+	// A first half left waiting reads on past the head line, as far as the second half runs.
+	if (waitsOnLinesBelow(raw, grammar)) probes.push(secondRaw);
 	return probes.some(
 		(probe) =>
 			contentBlockCount(raw + lineEnding + probe, grammar) > contentBlockCount(raw + probe, grammar)
 	);
 }
+
+/** Whether a block of these bytes waits where no line closes it, as a definition does on a title
+ *  that may run over the lines below. */
+const waitsOnLinesBelow = (raw: string, grammar: GrammarView): boolean =>
+	unfinishedReadings(grammar).some((reading) => reading.closer === null && reading.notFinal(raw));
 
 /** Blank blocks don't count, or a blank line would split a block off every raw. */
 function contentBlockCount(source: string, grammar: GrammarView): number {
@@ -308,7 +343,7 @@ export function joinIntoLeaf(
 	// The decision is read off the live tree before any copy-on-write: copying the ancestors is
 	// a write, and a refused join must leave the pair exactly as it stands.
 	const holder = {
-		children: holderChildrenAt(parent.children, path),
+		children: withoutAbsorbed(holderChildrenAt(parent.children, path), slot, absorbed),
 		owner: ownerAt(parent, path),
 		lineEnding: parentLineEnding(parent)
 	};
@@ -320,7 +355,7 @@ export function joinIntoLeaf(
 		storedAsIn(holder, slot, reading),
 		holder.lineEnding
 	);
-	const legal = legalizeWrite(holder, slot, raw, 'literal');
+	const legal = legalizeWrite(holder, slot, raw, 'literal', reading.grammar);
 	const merged = mergedLeafFor(
 		target,
 		legal.text,
@@ -338,6 +373,12 @@ export function joinIntoLeaf(
 	);
 	if (path.length > 1) rebuildAncestryRaw(parent.children[path[0]], path.slice(1), reading.grammar);
 	return { joinOffset: legal.storedOffset(seam) };
+}
+
+/** The leaf's siblings as they stand once the join lands, without the block it absorbs. */
+function withoutAbsorbed(children: CstNode[], slot: number, absorbed: NodeView): CstNode[] {
+	if (children[slot + 1] !== absorbed) return children;
+	return children.filter((_, i) => i !== slot + 1);
 }
 
 /** Merge `curr` into `prev`'s deepest prose leaf, which keeps its component and IME state; null
@@ -364,7 +405,7 @@ export function mergeIntoPrevDeepLeaf(
 	const at = rawOffsetOfLeaf(parent.children[blockIndex - 1], mergeTarget.path, joinOffset);
 	if (at !== null) Object.assign(tracked, { index: blockIndex - 1, offset: at });
 	return {
-		change: deleteNode(parent, blockIndex, sharing),
+		change: deleteNode(parent, blockIndex, sharing, reading.grammar),
 		landing: (children) =>
 			landingAfterFixUp(children, joined, at, at === null ? undefined : tracked)
 	};
@@ -496,13 +537,14 @@ function reparseAsNodes(
 export function deleteNode(
 	parent: BodyParentArg,
 	blockIndex: number,
-	sharing: SharingState
+	sharing: SharingState,
+	grammar: GrammarView
 ): StructuralChange {
 	const body = asBody(parent);
 	if (blockIndex < 0 || blockIndex >= body.children.length) return { op: 'noop' };
 	retireChildSpans(body);
 	const renumber = body.owner ? holdOrderedNumbering(body.owner) : undefined;
 	body.children.splice(blockIndex, 1);
-	renumber?.(sharing);
+	renumber?.(sharing, grammar);
 	return { op: 'delete', at: blockIndex, count: 1 };
 }

@@ -4,6 +4,7 @@
 // Forced colors are the target's call (`drawn-caret-target.test.ts`).
 import { afterEach, describe, expect, it } from 'vitest';
 import { caretMedia, drawsCaret } from '#lib/caret/drawn-caret.svelte.js';
+import { finePointer } from '#lib/selection/pointer-gesture.js';
 
 type MatchMedia = (query: string) => MediaQueryList;
 
@@ -33,16 +34,23 @@ describe.each(MEDIA)('on %s', (pointer, install) => {
 
 	it(`auto ${fine ? 'draws' : 'leaves the native caret'}`, () => {
 		install();
-		expect(drawsCaret('auto', caretMedia())).toBe(fine);
+		expect(drawsCaret('auto', caretMedia(finePointer()))).toBe(fine);
+	});
+});
+
+// The prop beats the media, so each override is tested where the media would say the opposite.
+describe('the caret prop overrides the pointer', () => {
+	it('native never draws, on a fine pointer', () => {
+		installMedia(['(pointer: fine)']);
+		expect(drawsCaret('native', caretMedia(finePointer()))).toBe(false);
 	});
 
-	it('native never draws', () => {
-		install();
-		expect(drawsCaret('native', caretMedia())).toBe(false);
+	it('drawn always draws, on a coarse pointer', () => {
+		installMedia([]);
+		expect(drawsCaret('drawn', caretMedia(finePointer()))).toBe(true);
 	});
 
-	it('drawn always draws', () => {
-		install();
-		expect(drawsCaret('drawn', caretMedia())).toBe(true);
+	it('drawn always draws, with no media queries at all', () => {
+		expect(drawsCaret('drawn', caretMedia(finePointer()))).toBe(true);
 	});
 });

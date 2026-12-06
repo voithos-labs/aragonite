@@ -11,11 +11,10 @@ import type { MarkDecoration } from './types';
 export interface MarkActivationDeps {
 	/** The caret, or a range's focus, as a character offset in a block; null when there is none. */
 	caret(): { path: number[]; offset: number } | null;
-	marksForPath(path: number[]): IndexedDecoration<MarkDecoration>[];
+	marksForPath(path: number[]): readonly IndexedDecoration<MarkDecoration>[];
 	/** The viewport rects the mark paints, empty while its block is not rendered. */
 	paintedRects(dec: MarkDecoration): DOMRect[];
 	caretRect(): DOMRect | null;
-	runMarkHandler(dec: MarkDecoration, call: () => void): void;
 }
 
 /** What `decorations.activateAtCaret` runs against. */
@@ -40,7 +39,7 @@ export function createMarkActivation(deps: MarkActivationDeps): MarkActivation {
 			const dec = target();
 			if (!dec) return false;
 			const anchor = anchorOn(deps.paintedRects(dec), deps.caretRect());
-			deps.runMarkHandler(dec, () => dec.interactive?.onActivate?.(dec, { anchor }));
+			dec.interactive?.onActivate?.(dec, { anchor });
 			return true;
 		}
 	};

@@ -1,5 +1,5 @@
 // The widget reports its raw bytes through data-source-start and data-source-end, which
-// `caret/widget-offset.ts` reads; its textContent stays empty so a prose block's
+// `browser/offsets.ts` reads; its textContent stays empty so a prose block's
 // `textContent === marker prefix + raw` still holds.
 
 import type { InlineNode } from '../../core/nodes';
@@ -104,6 +104,11 @@ export function buildImageWidget(
 	widget.appendChild(img);
 
 	return widget;
+}
+
+/** The element a picture shows its size by: the frame of a cropped picture, else its `<img>`. */
+export function shownImageEl(widget: HTMLElement): HTMLElement | null {
+	return widget.classList.contains('md-image-cropped') ? widget : widget.querySelector('img');
 }
 
 function safeResolve(resolver: (u: string) => string, url: string): string {

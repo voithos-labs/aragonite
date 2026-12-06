@@ -6,11 +6,12 @@ import { serialize } from '../../../core/serializer';
 import { definitionsOf } from '../../../core/inline/scan/definitions';
 import { parseInline } from '../../../core/inline/index';
 import { metadataOf } from '../../../core/nodes';
-import { describeRoundTrips } from '#lib/test/support/round-trip.js';
+import { describeRoundTrips } from '#lib/test/harness/round-trip.js';
+import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 
 function parseOne(source: string) {
 	const lines = splitLines(source);
-	return parseLinkReferenceDefinition(lines, 0, lines.length, '');
+	return parseLinkReferenceDefinition(lines, 0, lines.length, '', fixtureGrammar);
 }
 
 // ── Escaped brackets in labels (CommonMark §4.7) ────────────────────────────
@@ -222,6 +223,20 @@ describe('a definition title may span lines, never a blank one', () => {
 		const node = definitionOf('[foo]: /url\n"one\ntwo"\r\n');
 		expect(node.raw).toBe('[foo]: /url\n"one\ntwo"\r\n');
 		expect(metadataOf(node, 'linkReferenceDefinition').title).toBe('one\ntwo');
+	});
+
+	// Miss-analysis: every own-line title fixture opened with `"` at column 0, so a reader that
+	// looks at the next line's first character before joining it had its other openers unheld.
+	it.each(
+		['"t"', "'t'", '(t)'].flatMap((title) =>
+			['', '   ', '    ', '\t', ' \t '].map((indent) => [indent + title])
+		)
+	)('takes a title on the line under the destination: %j', (line) => {
+		for (const head of ['[foo]: /url', '[foo]:\n/url']) {
+			const node = definitionOf(`${head}\n${line}\nafter\n`);
+			expect(node.raw).toBe(`${head}\n${line}\n`);
+			expect(metadataOf(node, 'linkReferenceDefinition').title).toBe('t');
+		}
 	});
 
 	it('refuses a title a blank line cuts, the way the paragraph ends there', () => {

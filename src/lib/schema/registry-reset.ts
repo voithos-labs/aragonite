@@ -13,7 +13,7 @@ export function enrollTestReset(reset: () => void): void {
 }
 
 /** Test-only. Drops every registration that is not a built-in, and the state that mirrors one
- *  (installed plugins, registration checks, warning memos). `resetPluginPlatformForTests` runs it. */
+ *  (installed plugins, registration checks, warning memos). The unit tests' setup runs it. */
 export function __resetSchemaRegistriesForTests(): void {
 	for (const reset of testResets) reset();
 }

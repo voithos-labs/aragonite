@@ -1,56 +1,44 @@
-/**
- * The consumer example's seed, parsed under the plugin set that route installs. A directive
- * another installed plugin owns still renders, as that plugin's block, so the drift shows
- * only in the browser.
- * Miss-analysis: only `consumer-smoke` covered the consumer route, and CI never runs it on dev.
- */
-import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '#lib/core/parser.js';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
-import { detailsPlugin } from '#lib/plugins/details/index.js';
-import { emojiPlugin } from '#lib/plugins/emoji/index.js';
-import { footnotesPlugin } from '#lib/plugins/footnotes/index.js';
-import { highlightOccurrencesPlugin } from '#lib/plugins/highlight-occurrences/index.js';
-import { latexPlugin } from '#lib/plugins/latex/index.js';
-import { mermaidPlugin } from '#lib/plugins/mermaid/index.js';
-import { tocPlugin } from '#lib/plugins/toc/index.js';
-import { calloutPlugin } from '../../../routes/test/plugins/callout/register';
+// @vitest-environment jsdom
+// The consumer example's seed, read by an editor running the plugin list that route runs. A
+// directive another listed plugin owns still renders, as that plugin's block, so the drift shows
+// only in the browser.
+// Miss-analysis: only `consumer-smoke` covered the consumer route, and CI never runs it on dev.
+import { describe, it, expect, afterEach, beforeAll } from 'vitest';
+import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
+import {
+	destroyMountedEditors,
+	installLayoutStubs,
+	mountEditor
+} from '#lib/test/harness/mount-editor.svelte.js';
+import { conspiracyPlugin } from '../../../routes/test/plugins/conspiracy/conspiracy-plugin';
+import { routePlugins } from '../../../../examples/consumer/src/routes/plugins/plugins';
 import { PLUGINS_SEED } from '../../../../examples/consumer/src/routes/plugins/seed';
 
-// The parser never renders, so a stub stands in for the route's real KaTeX; mermaid gets no
-// renderer there either, which is the fallback the consumer suite asserts.
-const consumerRouteSet = () => [
-	calloutPlugin(),
-	detailsPlugin(),
-	admonitionsPlugin(),
-	latexPlugin({ renderer: () => ({ dom: document.createElement('span') }) }),
-	mermaidPlugin(),
-	tocPlugin(),
-	highlightOccurrencesPlugin(),
-	emojiPlugin(),
-	footnotesPlugin()
-];
-
-beforeEach(() => {
-	installPlugins(consumerRouteSet());
-});
+beforeAll(() => installLayoutStubs());
+afterEach(destroyMountedEditors);
 
 describe('the consumer example route parses its seed as the kinds its suite asserts', () => {
-	it('resolves every seeded construct to the plugin that claims it', () => {
-		expect(parse(PLUGINS_SEED).children.map((block) => block.kind)).toEqual([
+	it('resolves every seeded construct to the plugin that claims it', async () => {
+		const m = mountEditor<EditorTestSurface>({
+			source: PLUGINS_SEED,
+			plugins: routePlugins(conspiracyPlugin),
+			scrollMode: 'host'
+		});
+		await m.settle();
+		const doc = m.instance.__test.getDocument();
+		expect(doc.children.map((block) => block.kind)).toEqual([
 			'heading',
-			'toc',
-			'callout',
-			'details',
+			'toc/toc',
+			'conspiracy/conspiracy',
+			'details/details',
 			'paragraph',
-			'mathBlock',
-			'admonition',
-			'mermaid',
+			'latex/block',
+			'admonitions/admonition',
+			'mermaid/diagram',
 			'directiveContainer',
 			'paragraph',
 			'paragraph',
-			'footnote-def'
+			'footnotes/definition'
 		]);
 	});
 });

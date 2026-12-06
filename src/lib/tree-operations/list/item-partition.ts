@@ -4,17 +4,17 @@
  * owned; the input is not mutated.
  */
 
+import type { GrammarView } from '../../schema/block-openers';
 import type { CstNode } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import { metadataOf } from '../../core/nodes';
 import { firstDisplayLine, ownTrailingLineEnding } from '../../core/lines';
 import { canInterruptParagraph } from '../../core/parsers/list';
 import { isBlankParagraph } from '../../core/parser';
-import { keepingListOrder } from '../../invariants/list-move-keeps-order';
-import { leafTexts } from '../../invariants/leaf-text';
+import { keepingListOrder } from './keeping-order';
 import { cloneNode } from '../clone';
 import { assembleListHalf } from './list-builders';
-import { orderedBaseOf } from './ordered-markers';
+import { numberAt, numberingOfList, placeAlone } from './ordered-markers';
 
 export interface DissolvedItem {
 	blocks: CstNode[];
@@ -27,17 +27,19 @@ export interface DissolvedItem {
 export function dissolveItem(
 	list: NodeView,
 	itemIndex: number,
+	grammar: GrammarView,
 	firstBlock?: CstNode
 ): DissolvedItem {
 	return keepingListOrder(
-		() => leafTexts([list]),
+		() => [list],
 		() => {
 			const own = list.children![itemIndex].children ?? [];
 			const children = firstBlock ? [firstBlock, ...own.slice(1)] : own;
 			const parentOrdered = metadataOf(list, 'list')?.ordered ?? false;
-			return assembleInOrder(list, itemIndex, itemPiecesInOrder(children, parentOrdered));
+			const pieces = itemPiecesInOrder(children, parentOrdered);
+			return assembleInOrder(list, itemIndex, pieces, grammar);
 		},
-		({ blocks }) => leafTexts(blocks)
+		({ blocks }) => blocks
 	);
 }
 
@@ -63,7 +65,12 @@ function itemPiecesInOrder(children: readonly NodeView[], parentOrdered: boolean
 	return pieces;
 }
 
-function assembleInOrder(list: NodeView, itemIndex: number, pieces: ItemPiece[]): DissolvedItem {
+function assembleInOrder(
+	list: NodeView,
+	itemIndex: number,
+	pieces: ItemPiece[],
+	grammar: GrammarView
+): DissolvedItem {
 	const items = list.children!;
 	// The list's later items join the sublist items when those come last.
 	const last = pieces.at(-1);
@@ -71,13 +78,14 @@ function assembleInOrder(list: NodeView, itemIndex: number, pieces: ItemPiece[])
 	for (const item of items.slice(itemIndex + 1)) tail.items.push(cloneNode(item));
 	if (tail !== last && tail.items.length > 0) pieces.push(tail);
 
-	// The list's starting number runs on across every list the item leaves, never spending its slot.
-	const base = orderedBaseOf(items[0]);
+	// The items above keep their numbers, and the count runs on across every list the item leaves.
+	// The list is read alone: a later run's first item keeps the number it shows.
+	const numbering = numberingOfList(placeAlone(list));
 	const blocks: CstNode[] = [];
 	if (itemIndex > 0)
-		blocks.push(assembleListHalf(list, items.slice(0, itemIndex).map(cloneNode), base));
+		blocks.push(assembleListHalf(list, items.slice(0, itemIndex).map(cloneNode), null, grammar));
 	const firstBlockIndex = blocks.length;
-	let number = base + itemIndex;
+	let number = numberAt(list, itemIndex, numbering);
 	for (let k = 0; k < pieces.length; k++) {
 		const piece = pieces[k];
 		if ('block' in piece) {
@@ -91,8 +99,8 @@ function assembleInOrder(list: NodeView, itemIndex: number, pieces: ItemPiece[])
 			blocks.push(piece.block);
 			continue;
 		}
-		const half = assembleListHalf(list, piece.items, number);
-		number += piece.items.length;
+		const half = assembleListHalf(list, piece.items, { ...numbering, start: number }, grammar);
+		number += numbering.step * piece.items.length;
 		half.leadingTrivia = lineAboveList(blocks.at(-1), half, piece.leadingTrivia);
 		blocks.push(half);
 	}

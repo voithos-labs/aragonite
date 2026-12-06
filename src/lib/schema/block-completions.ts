@@ -1,14 +1,11 @@
 /**
- * Per-kind Enter-completion registry, the block-opener registry's sibling: an opener recognizes
- * a line while parsing, a completer recognizes a lone typed line when Enter is pressed and
- * returns the canonical lines that complete it.
+ * Enter completion: a lone typed line that means a block once complete (a header row, a lone
+ * `$$`) becomes the canonical lines of that block. The block types an editor's plugins contribute
+ * answer first, then the table's own completer.
  */
 
-import { isBuiltinBlockKind, type AnyBlockKind } from '../core/nodes';
 import type { GrammarView } from './block-openers';
-import { resolvesIn } from './plugin-activation';
-import { createBlockKindRegistry } from './plugin-kind';
-import type { RegistryRecord } from './plugin-registry';
+import { tryCompleteTableRow } from '../core/parsers/table-completion';
 
 /**
  * The replacement, as lines with no line endings: the Enter handler attaches the block's own, else
@@ -29,48 +26,24 @@ export interface BlockCompleter {
 	 * Off by default, since a table's header row may be a longer row the user is still typing.
 	 */
 	onType?: boolean;
+	/** Tried when Enter is pressed on the line; on by default. */
+	onEnter?: boolean;
 }
 
-let orderedCache: RegistryRecord<AnyBlockKind, BlockCompleter>[] | null = null;
-
-const completers = createBlockKindRegistry<BlockCompleter>({
-	label: 'registerBlockCompleter',
-	isBuiltin: isBuiltinBlockKind,
-	onChange: () => (orderedCache = null)
-});
-
-export function registerBlockCompleter(kind: AnyBlockKind, completer: BlockCompleter): void {
-	completers.register(
-		kind,
-		completer,
-		`registerBlockCompleter: "${kind}" is already registered. Completers are register-once.`
-	);
-}
-
-// Kind-name order, so which completer runs first never depends on registration order.
-function ordered(): readonly RegistryRecord<AnyBlockKind, BlockCompleter>[] {
-	if (!orderedCache) {
-		orderedCache = completers
-			.records()
-			.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-	}
-	return orderedCache;
-}
-
-/** The first completion for `line`, or null when no completer the editor's grammar allows takes it. */
+/** The first completion for `line` when Enter is pressed, or null where none takes it. */
 export function completeTypedLine(line: string, grammar: GrammarView): CompletionResult | null {
-	for (const { value: completer, owner } of ordered()) {
-		if (!resolvesIn(grammar.activation, owner)) continue;
+	for (const completer of grammar.completers?.() ?? []) {
+		if (completer.onEnter === false) continue;
 		const claim = completer.tryComplete(line);
 		if (claim) return claim;
 	}
-	return null;
+	return tryCompleteTableRow(line);
 }
 
 /** The first completion for `line` among the completers that answer as the line is typed. */
 export function completeLineOnType(line: string, grammar: GrammarView): CompletionResult | null {
-	for (const { value: completer, owner } of ordered()) {
-		if (!completer.onType || !resolvesIn(grammar.activation, owner)) continue;
+	for (const completer of grammar.completers?.() ?? []) {
+		if (!completer.onType) continue;
 		const claim = completer.tryComplete(line);
 		if (claim) return claim;
 	}

@@ -9,26 +9,33 @@ import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks
 import { CURSOR_START, type BlockComponent } from '../block-component';
 import type { DocumentView } from '../core/node-views';
 import type { CaretMemory } from '../caret/caret-memory';
-import { docPathFrom } from '../caret/coordinate-spaces';
+import { docPathFrom } from '../core/coordinate-spaces';
 import type { ScrollOwner } from '../windowing/scroll-owner';
-import type { BlockElLookup } from '../caret/block-el-lookup';
+import { drawnWithoutText, type BlockElLookup } from '../caret/block-el-lookup';
 import { checkLandingFocusScrollsNothing } from '../invariants/landing-focus-scroll';
 import { checkReadingLandingLeavesNoCaret } from '../invariants/reading-landing-caret';
+import { checkNoCaretInClosedBody } from '../invariants/closed-body-caret';
+import { checkRestoredCaretFocus } from '../invariants/restored-caret-focus';
 import { widgetTabStopEndingAt } from '../core/inline/inline-widgets';
 import { componentAt, descendTo, type ChildList } from '../block-lists/child-list';
 import { landsRestoredCaret } from './restored-caret';
 import { caretTargetFor } from './caret-target';
-import { applySelectionToDom, readNativeSelection } from './native-bridge';
-import type { CaretWriter } from '../caret/widget-offset';
-import { caretRectAt, caretRectAtRaw, lineHeightOf } from '../caret/visual-lines';
-import { findBlockPathForElement, findCellPathForElement } from './path-lookup';
+import { applySelectionToDom, type HeldRangeInput } from './native-bridge';
+import { readNativeSelection } from '../browser/selection-read';
+import type { CaretWriter } from '../browser/caret-writer';
+import { caretRectAt, caretRectAtRaw, lineHeightOf } from '../browser/visual-lines';
+import {
+	collapsedContainerHiding,
+	findBlockPathForElement,
+	findCellPathForElement
+} from './path-lookup';
 import type { CaretPosition, EditorSelection, SelectionPoint } from './primitives';
 import {
 	resolveSelectionPoint,
 	restoreGapCaret,
 	type SelectionRestoreOutcome
 } from './selection-restore';
-import { isGapSelection, type GapCaretSelection } from '../undo/types';
+import { isGapSelection, type GapCaretSelection } from './gap-caret';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import { isWholeBlockUnit } from '../schema/whole-block-unit';
 import type { SelectionState } from './selection-state.svelte';
@@ -42,6 +49,8 @@ export interface LandOptions {
 	reveal?: RevealPolicy;
 	/** The tree generation the caller aimed at; read at the call when absent. */
 	stamp?: number;
+	/** The caret goes where a removal left it, which caret memory records past its forget. */
+	removal?: true;
 }
 
 type Reveal = RevealPolicy | 'held';
@@ -91,27 +100,29 @@ export interface CaretLandingDeps {
 	selectionState: SelectionState;
 	/** The editor's caret writer, which every landing's caret and range goes through. */
 	caretWriter: CaretWriter;
-	caretMemory: Pick<CaretMemory, 'forget' | 'noteOutside'>;
+	caretMemory: Pick<CaretMemory, 'forget' | 'noteOutside' | 'noteRemovalLanding'>;
 	getBlockElByPath: BlockElLookup;
 	/** The element a block shows whole by, chrome included. */
 	getBlockBoxByPath: BlockElLookup;
-	/** The editor's own element, which holds focus while a block with no text is selected whole. */
+	/** The editor's own element. */
 	getEditorRoot(): HTMLElement | null;
+	/** Where a restored range's parked caret goes when neither end holds text. */
+	heldRangeInput: HeldRangeInput;
 	/** Null where nothing renders (a headless harness), so a landing only mounts. */
-	scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'place' | 'port'> | null;
+	scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'showSideways' | 'place' | 'port'> | null;
 	/** True in reading mode, where a landing moves focus and puts down no caret. */
 	isReading(): boolean;
 }
 
-/** What a caret in `el` needs on screen: its line, when the selection's focus sits in `el` and
- *  measures, else `el`'s whole box (a divider, an empty line, a caret not placed yet). */
-function caretBox(el: HTMLElement): DOMRectReadOnly {
+/** The caret's line in `el`, when the selection's focus sits in `el` and measures; null for a
+ *  divider, an empty line, a caret not placed yet, and reading mode's focus without one. */
+function caretLine(el: HTMLElement): DOMRectReadOnly | null {
 	const focus = typeof window === 'undefined' ? null : readNativeSelection()?.focus;
-	if (focus && el.contains(focus.node)) {
-		const line = caretRectAt(el, focus.node, focus.offset);
-		if (line) return line;
-	}
-	return el.getBoundingClientRect();
+	return focus && el.contains(focus.node) ? caretRectAt(el, focus.node, focus.offset) : null;
+}
+
+function caretBox(el: HTMLElement): DOMRectReadOnly {
+	return caretLine(el) ?? el.getBoundingClientRect();
 }
 
 function firstLineBox(el: HTMLElement): DOMRectReadOnly {
@@ -123,6 +134,12 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	let generation = 0;
 	/** True while the tree generation `stamp` names is still the one in place. */
 	const at = (stamp: number) => () => generation === stamp;
+
+	/** A landing starts the caret's memory over, keeping only that a removal put it there. */
+	function forgetFor(opts: LandOptions): void {
+		deps.caretMemory.forget();
+		if (opts.removal) deps.caretMemory.noteRemovalLanding();
+	}
 
 	/** Runs the landing's focus and DOM placement, which scroll nothing (G1.45). */
 	function placeWithoutScrolling<T>(place: () => T): T {
@@ -136,23 +153,28 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		return placed;
 	}
 
-	/** The only place a landing writes a scroll position. `caret` measures what must show in the
-	 *  block: the browser's caret, unless the caller says otherwise. */
+	/** The only place a landing writes a scroll position. `caret` measures the position that must
+	 *  show in the block, the browser's caret unless the caller says otherwise; with none, the block. */
 	async function bringIntoView(
 		leafPath: readonly number[],
 		reveal: Reveal,
-		caret: (el: HTMLElement) => DOMRectReadOnly = caretBox
+		caret: (el: HTMLElement) => DOMRectReadOnly | null = caretLine
 	): Promise<void> {
 		const scroll = deps.scroll;
 		if (reveal === 'mount' || !scroll) return;
 		const el = deps.getBlockElByPath([...leafPath]);
 		if (!el) return;
+		const position = () => {
+			const now = deps.getBlockElByPath([...leafPath]);
+			return now && { el: now, rect: () => caret(now) };
+		};
 		if (reveal === 'held') {
-			await scroll.place(leafPath, { block: 'nearest', hold: true }).scroll();
+			await scroll.place(leafPath, { block: 'nearest', hold: true, show: position }).scroll();
 			return;
 		}
+		scroll.showSideways(el, () => caret(el));
 		scroll.showRect(() => {
-			const line = caret(el);
+			const line = caret(el) ?? el.getBoundingClientRect();
 			if (scroll.shows(line)) return null;
 			// A block that fits shows whole, as it always has; a taller one shows the caret's line.
 			const box = (deps.getBlockBoxByPath([...leafPath]) ?? el).getBoundingClientRect();
@@ -189,11 +211,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		}
 		const end = deps.selectionState.cellLandingFor(focus);
 		await descendTo(deps.root, end.path, { current: at(generation) });
-		await bringIntoView(
-			end.path,
-			'into-view',
-			(el) => caretRectAtRaw(el, end.offset) ?? el.getBoundingClientRect()
-		);
+		await bringIntoView(end.path, 'into-view', (el) => caretRectAtRaw(el, end.offset));
 		// The caret stays in the block the range began in, whose keys serve the range, until a far end
 		// windows that block out. Then an end with text takes it, so a composition has somewhere to go.
 		const node = blockNodeAt(deps.getDoc(), end.path);
@@ -251,7 +269,8 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		pos: CaretPosition,
 		stamp: number,
 		reveal: Reveal,
-		open: { openCollapsed?: boolean }
+		open: { openCollapsed?: boolean },
+		opts: LandOptions = {}
 	): Promise<{ outcome: LandingOutcome; leafPath?: readonly number[] }> {
 		const target = caretTargetFor(deps.getDoc(), pos, open);
 		if (!target) return { outcome: 'unresolvable' };
@@ -259,7 +278,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		// A descent cut short by a swap reports 'stale', not 'unresolvable'.
 		if (generation !== stamp) return { outcome: 'stale' };
 		if (!component) return { outcome: 'unresolvable' };
-		deps.caretMemory.forget();
+		forgetFor(opts);
 		const reading = deps.isReading();
 		placeWithoutScrolling(() =>
 			reading
@@ -282,7 +301,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 
 	return {
 		land: async (pos, opts = {}) =>
-			(await landAt(pos, opts.stamp ?? generation, opts.reveal ?? 'into-view', {})).outcome,
+			(await landAt(pos, opts.stamp ?? generation, opts.reveal ?? 'into-view', {}, opts)).outcome,
 		navigate: async (pos) =>
 			(await landAt(pos, generation, 'held', { openCollapsed: true })).leafPath ?? null,
 
@@ -314,9 +333,14 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 			const route = deps.selectionState.restoreRoute(anchor, focus);
 			const holdsCaret = route === 'collapsed' || route === 'custom';
 			const mountPath = holdsCaret ? caretAt(focus).path : focus.path;
+			if (route === 'collapsed') {
+				assertInvariant('closed-body-caret', () =>
+					checkNoCaretInClosedBody(doc, mountPath, collapsedContainerHiding)
+				);
+			}
 			const mounted = await descendTo(deps.root, mountPath, { current: at(stamp) });
 			if (generation !== stamp) return 'unplaced';
-			deps.caretMemory.forget();
+			forgetFor(opts);
 			// Reading mode has no caret, so a stored one lands as focus on its block, as a jump does.
 			const readingCaret = deps.isReading() && route === 'collapsed' ? caretAt(focus) : null;
 			const readingTarget = readingCaret && componentAt(deps.root, readingCaret.path);
@@ -334,17 +358,32 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 						selectionState: deps.selectionState,
 						getBlockElByPath: deps.getBlockElByPath,
 						caretAt,
-						getEditorRoot: deps.getEditorRoot,
+						heldRangeInput: deps.heldRangeInput,
 						caretWriter: deps.caretWriter,
 						landCaret: (point) => {
 							const component = componentAt(deps.root, point.path);
-							if (!component || !landsRestoredCaret(component)) return false;
-							component.landRestoredCaret(point.offset);
+							if (component && landsRestoredCaret(component)) {
+								component.landRestoredCaret(point.offset);
+								return true;
+							}
+							// A block with no text takes the caret as its own focus, as an arrow arriving there does.
+							const node = blockNodeAt(doc, point.path);
+							if (!node || !isWholeBlockUnit(node) || !component?.parkCaret) return false;
+							component.parkCaret(point.offset);
 							return true;
 						}
 					}
 				)
 			);
+			if (route === 'collapsed' && placed) {
+				assertInvariant('restored-caret-focus', () => {
+					// A block drawn in place of its text isn't asked: one opens its source a tick later,
+					// and block math's restore is a known gap.
+					const root = deps.getEditorRoot();
+					if (root && drawnWithoutText(root, mountPath)) return null;
+					return checkRestoredCaretFocus(deps.getBlockBoxByPath(mountPath));
+				});
+			}
 			await bringIntoView(mountPath, reveal);
 			return mounted && placed ? 'applied' : 'unplaced';
 		},

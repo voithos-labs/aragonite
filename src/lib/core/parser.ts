@@ -10,17 +10,12 @@ import type { CstNode, Document } from './nodes';
 import { isBlankLine, isBlankText, splitLines, type ParsedLine } from './lines';
 import { perfEnabled, recordParse } from '../perf/instruments';
 import {
-	defaultGrammarView,
 	type BlockOpenerResult,
 	type GrammarView,
 	type OpenContext
 } from '../schema/block-openers';
+import { defaultGrammarView } from '../schema/editor-grammar';
 import { parseParagraph } from './parsers/paragraph';
-import { registerTableCompleter } from './parsers/table-completion';
-
-// The Enter completer is the typing-side counterpart of the table grammar, so it loads here
-// rather than behind a side-effect import the production build tree-shakes away.
-registerTableCompleter();
 
 /**
  * Container-nesting cap: past it the rest parses as paragraph text instead of recursing, so deep
@@ -33,7 +28,7 @@ export const MAX_NESTING_DEPTH = 512;
 /** Whether `source` is a whole document or one block's bytes read standalone. */
 export type ParseScope = 'document' | 'fragment';
 
-/** Parse GFM to a lossless CST, with every installed plugin's openers and `'document'` scope by
+/** Parse GFM to a lossless CST, with the built-in openers and `'document'` scope by
  *  default. Code inside the editor calls {@link readBlocks}, which takes both. */
 export function parse(
 	source: string,
@@ -175,35 +170,6 @@ export function parseContainerBody(
 
 /** A container's fence line takes the blank line beside it only while the body keeps another. */
 const fenceTakesBlankLine = (bodyLines: number): boolean => bodyLines >= 2;
-
-/** What borders a run of blank lines in a body: a block, a fence line of the container's own, or
- *  the body's start or end with neither. */
-export type RunEdge = 'content' | 'fence' | 'none';
-
-/** How a reload reads a run of blank lines: the line each fence line takes, the separator under
- *  the block above, and the blank blocks the rest become. */
-export interface BlankRunLayout {
-	fencePrefix: boolean;
-	separator: boolean;
-	fenceSuffix: boolean;
-	blocks: number;
-}
-
-/** {@link parseContainerBody} and {@link parseBlocks} on a run of `lines` blank lines, for code
- *  that has to write a run the way a reload reads it. */
-export function layoutBlankRun(lines: number, above: RunEdge, below: RunEdge): BlankRunLayout {
-	// A body of nothing but the run has no other line to keep beside a fence line.
-	const bodyLines = above === 'content' || below === 'content' ? Infinity : lines;
-	let rest = lines;
-	const fencePrefix = above === 'fence' && rest > 0 && fenceTakesBlankLine(bodyLines);
-	if (fencePrefix) rest--;
-	const fenceSuffix =
-		below === 'fence' && rest > 0 && fenceTakesBlankLine(bodyLines - Number(fencePrefix));
-	if (fenceSuffix) rest--;
-	const separator = above === 'content' && rest > 0;
-	if (separator) rest--;
-	return { fencePrefix, separator, fenceSuffix, blocks: rest };
-}
 
 // ── Dispatch ────────────────────────────────────────────────────────────
 

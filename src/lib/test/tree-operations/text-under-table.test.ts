@@ -1,18 +1,20 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { createRegistryView } from '#lib/schema/registry-view.js';
-import { registerMathBlock } from '#lib/plugins/latex/latex-kind.js';
-import { parse } from '#lib/core/parser.js';
+import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { serialize } from '#lib/core/serializer.js';
-import { spliceChildrenSettled } from '#lib/tree-operations/settle.js';
+import { spliceFixedUp } from '#lib/tree-operations/fix-up/apply.js';
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { plainQuote } from '#lib/tree-operations/blockquote.js';
 import { liftFirstChild } from '#lib/tree-operations/container-lift.js';
 import { describeConvergence, layoutOf } from '#lib/test/harness/parse-converged.js';
 import { settled, deleteSettled } from '#lib/test/harness/settle-funnel.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
-import { testView } from '#lib/test/support/test-view.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 // A table takes any line straight below its rows that opens no other block, so a block an edit
 // turns into text right under a table gets a blank line between, and stays the block it is.
@@ -21,12 +23,12 @@ import { testView } from '#lib/test/support/test-view.js';
 const T = '| a | b |\n| --- | --- |\n| 1 | 2 |\n';
 
 function unwrapQuote(parent: CstNode | Document, at: number): void {
-	spliceChildrenSettled(
+	spliceFixedUp(
 		parent,
 		at,
 		1,
-		liftFirstChild(parent.children![at], plainQuote(defaultGrammarView)),
-		defaultGrammarView,
+		liftFirstChild(parent.children![at], plainQuote(fixtureGrammar)),
+		fixtureGrammar,
 		createSharingState(),
 		'\n'
 	);
@@ -51,7 +53,7 @@ describe('a block turned into text right under a table keeps a blank line', () =
 
 		settled(
 			doc,
-			() => updateNodeContent(doc, 1, 'Head\n', defaultGrammarView, createSharingState()).change
+			() => updateNodeContent(doc, 1, 'Head\n', fixtureGrammar, createSharingState()).change
 		);
 
 		expect(serialize(doc)).toBe(`${T}\nHead\n`);
@@ -96,7 +98,7 @@ describe('a block turned into text right under a table keeps a blank line', () =
 // Miss-analysis: every case above used a one-line built-in opener in the default grammar.
 describe('the blank line a follower takes depends on the editor’s grammar', () => {
 	beforeEach(() => {
-		registerMathBlock(testView());
+		useFixturePlugins([latex]);
 	});
 
 	it('a `$$` block that closes below ends the table, so it takes none', () => {
@@ -105,12 +107,12 @@ describe('the blank line a follower takes depends on the editor’s grammar', ()
 		deleteSettled(doc, 1);
 
 		expect(serialize(doc)).toBe(`${T}$$\nx\n$$\n`);
-		expect(doc.children.map((c) => c.kind)).toEqual(['table', 'mathBlock']);
+		expect(doc.children.map((c) => c.kind)).toEqual(['table', 'latex/block']);
 		expect(describeConvergence(doc)).toBeNull();
 	});
 
 	it('an indented line with indented code switched off would be a row, so it takes one', () => {
-		const off = createRegistryView({ syntax: { indentedCode: false } }).grammar;
+		const off = createEditorGrammar({ syntax: { indentedCode: false } });
 		const doc = parse(`${T}---\n    code\n`, { grammar: off });
 
 		deleteSettled(doc, 1, off);

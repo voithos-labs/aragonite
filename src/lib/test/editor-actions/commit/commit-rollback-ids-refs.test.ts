@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
-import { asDocPath } from '#lib/selection/path-math.js';
+import { asDocPath } from '#lib/core/coordinate-spaces.js';
 import type { MultiScopeTarget } from '#lib/action-contracts.js';
 import type { BlockListState } from '#lib/block-lists/block-list-state.svelte.js';
 import { refSlotsOver } from '#lib/block-lists/child-refs.js';
@@ -15,9 +15,10 @@ const makeContainer = (childRaws: string[]): CstNode =>
 // ancestor rebuild, so a later throw leaves them reflecting a rolled-back mutation.
 describe('commitMultiScope: ids/refs rollback on a post-publish throw', () => {
 	it('restores top-level blockIds/refs when a later scope throws after the doc scope published', async () => {
+		// A blank line between, so the two lists stand apart the way a reload reads them.
 		const { deps, getBlockIds, getBlockRefs } = makeEditorActionsDeps([
 			makeContainer(['- a\n']),
-			makeContainer(['- b\n'])
+			{ ...makeContainer(['- b\n']), leadingTrivia: '\n' }
 		]);
 		const controller = createUndoController(deps);
 

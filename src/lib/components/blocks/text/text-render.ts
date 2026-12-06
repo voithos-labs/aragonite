@@ -7,37 +7,37 @@
 
 import type { ActivationClick } from '../../../activation-click';
 import type { AmbientPrefix } from '../../../block-component';
-import type { DocumentView, NodeView } from '../../../core/node-views';
+import type { NodeView } from '../../../core/node-views';
 import { tagsConstructMarkers } from '../../../presentation-mode';
 import type { ResolveImageUrl, ResolveLinkUrl } from '../../../host-hooks';
-import { buildAmbientSpan } from '../../../ambient/ambient-dom';
+import { buildAmbientSpan } from '../marker-prefix';
 import {
 	computeInlineContent,
 	contentLengthOf,
 	getContentRange,
 	isProseKind,
-	structuralSuffix,
-	sameLineSuffix
+	structuralSuffix
 } from '../../../core/inline';
 import type { Reading } from '../../../schema/reading';
 import {
-	PENDING_BREAK_START,
+	firstLineHoldsOnlyPictures,
 	renderInlineNodes,
 	type ImageLoadPolicy
 } from '../../../core/inline-render';
-import type { RawOffset } from '../../../caret/coordinate-spaces';
+import { PICTURE_LINE_ATTR } from '../../../core/inline/widget-shell';
+import type { RawOffset } from '../../../core/coordinate-spaces';
 import {
 	BLOCK_PREFIX_ATTR,
 	BLOCK_SUFFIX_ATTR,
 	CONTENT_EMPTY_ATTR,
 	createCaretAnchor,
-	holdsOnlyMarkerChrome,
-	type CaretWriter,
-	type RawRange
-} from '../../../caret/widget-offset';
+	holdsOnlyMarkerChrome
+} from '../../../browser/painted';
+import type { CaretWriter } from '../../../browser/caret-writer';
+import type { RawRange } from '../../../browser/offsets';
 import { washShownSource } from './source-wash';
 import { widgetsAmong } from './widget-adjacency';
-import { captureFocusedCaret } from '../../../caret/focused-caret';
+import { captureFocusedCaret } from '../../../browser/selection-read';
 import type { IndexedDecoration } from '../../../decorations/buckets';
 import {
 	applyIslandDecorations,
@@ -58,7 +58,7 @@ import {
 import { buildImageWidget } from '../../image/widget-dom';
 import type { InlineNode } from '../../../core/nodes';
 import { getBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
-import { createViewWidgetPool } from '../widget-portal';
+import { createViewWidgetPool, type OwnWidgetContext } from '../widget-portal';
 
 export interface TextRenderDeps {
 	get el(): HTMLElement | null;
@@ -78,18 +78,13 @@ export interface TextRenderDeps {
 	/** The editor's theme name, passed on to widgets. Not part of the render key: this DOM
 	 *  is themed by CSS, so only a widget that draws its own colors reads it. */
 	getTheme: () => string;
-	/** Live root document for widgets that derive from it. A getter, so a pooled widget
-	 *  re-reads the current document across edits rather than a mount-time snapshot. */
-	getDocument: () => DocumentView | undefined;
-	/** The editor's content version, so a widget can memoize a document-wide derivation on it. */
-	getContentVersion: () => number;
-	/** The editor's navigation call, passed on to widgets whose gesture jumps elsewhere. */
-	navigateTo: (path: number[]) => Promise<boolean>;
 	/** Whether a click follows what it lands on, passed on to widgets that go somewhere. */
 	activationClick: ActivationClick;
+	/** What an `inline()` widget's props read beyond the block. */
+	ownWidgets: OwnWidgetContext;
 	/** Decoration widgets, sorted by position. A getter read inside the render pass on
 	 *  purpose: that read is the dependency that re-renders the block when one changes. */
-	get islands(): IndexedDecoration<WidgetDecoration | ReplaceDecoration>[];
+	get islands(): readonly IndexedDecoration<WidgetDecoration | ReplaceDecoration>[];
 	brokenUrlCache: Set<string>;
 	/** A widget that throws while mounting reports to the editor's `error` event, and still falls
 	 *  back to its raw source. */
@@ -145,11 +140,9 @@ export function createTextRender(deps: TextRenderDeps): TextRender {
 	const widgetPool = createViewWidgetPool({
 		reportError: deps.reportRenderError,
 		getTheme: deps.getTheme,
-		getDocument: deps.getDocument,
-		getContentVersion: deps.getContentVersion,
-		navigateTo: deps.navigateTo,
 		reading: deps.reading,
-		activationClick: deps.activationClick
+		activationClick: deps.activationClick,
+		own: deps.ownWidgets
 	});
 	let islandViews = NO_ISLAND_VIEWS;
 
@@ -204,6 +197,7 @@ export function createTextRender(deps: TextRenderDeps): TextRender {
 				buildImageWidget: (imgNode, imgRaw, imgOpts) =>
 					buildImageWidget(imgNode, imgRaw, { ...imgOpts, brokenUrlCache: deps.brokenUrlCache }),
 				acquireViewWidget,
+				followText: widgetPool.followText,
 				reportWidgetError: deps.reportRenderError,
 				grammar: deps.reading.grammar,
 				tagConstructMarkers: tagsConstructMarkers(deps.reading.mode()),
@@ -219,9 +213,10 @@ export function createTextRender(deps: TextRenderDeps): TextRender {
 		if (suffix) {
 			const span = markerSpan(suffix);
 			span.setAttribute(BLOCK_SUFFIX_ATTR, blockOwnPrefix ? 'after-prefix' : '');
-			// A closing run on the text's own line stays there when a pending break draws a new one.
-			const onTextLine = sameLineSuffix(node) === suffix;
-			frag.insertBefore(span, onTextLine ? frag.querySelector(PENDING_BREAK_START) : null);
+			// Every suffix goes before the anchor a picture ending the content leaves.
+			const last = frag.lastChild;
+			const frameLine = last instanceof HTMLElement && last.dataset.caretAnchor === 'frame';
+			frag.insertBefore(span, frameLine ? last : null);
 		}
 		return frag;
 	}
@@ -293,10 +288,12 @@ export function createTextRender(deps: TextRenderDeps): TextRender {
 		const forceRebuild = opts?.forceRebuild ?? false;
 		const carryCaret = opts?.carryCaret ?? true;
 		let carriedCaret: RawOffset | null = null;
+		let pictureLine = false;
 
 		if (isProseKind(node.kind)) {
 			if (renderKey === lastRenderedKey && !forceRebuild) {
 				islandViews.update(islands);
+				widgetPool.refresh();
 				return;
 			}
 			// Working out which parts differ allocates, so it stays behind the trace check.
@@ -316,6 +313,7 @@ export function createTextRender(deps: TextRenderDeps): TextRender {
 			destroyIslands();
 			el.replaceChildren(buildInlineDOM(content, pendingBreaks, shown));
 			washShownSource(el, shown);
+			pictureLine = firstLineHoldsOnlyPictures(content, node.raw, deps.reading, el);
 			rendered = { content, raw: node.raw };
 			widgets = null;
 			islandViews = applyIslandDecorations(el, node.raw, islands, {
@@ -360,6 +358,7 @@ export function createTextRender(deps: TextRenderDeps): TextRender {
 		ensureBr(el);
 		// This attribute decides which spans the caret can land in, so it is set first.
 		el.toggleAttribute(CONTENT_EMPTY_ATTR, holdsOnlyMarkerChrome(el));
+		el.toggleAttribute(PICTURE_LINE_ATTR, pictureLine);
 		if (carriedCaret !== null) restoreCaret(el, carriedCaret);
 	}
 

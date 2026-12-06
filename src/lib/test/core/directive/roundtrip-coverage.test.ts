@@ -1,30 +1,41 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { getPluginMetadata, type CstNode, type PluginBlockKind } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
+import type { CstNode } from '#lib/core/nodes.js';
+import { trimTrailingLineEnding } from '#lib/core/lines.js';
+import { matchDirectiveOpener } from '#lib/core/directive/grammar.js';
 import { serialize } from '#lib/core/serializer.js';
 import { parseInline } from '#lib/core/inline/index.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import {
-	rebuildDirectiveContainerRaw,
-	DIRECTIVE_CONTAINER,
-	DIRECTIVE_TEXT
-} from '#lib/core/directive/kinds.js';
-import type { DirectiveContainerMetadata } from '#lib/core/directive/container-shape.js';
-import { registerDirective, type ParsedDirective } from '#lib/core/directive/registry.js';
+import { DIRECTIVE_CONTAINER, DIRECTIVE_TEXT } from '#lib/core/directive/kinds.js';
 import { arbGfmDoc, freshOrFixedSeed } from '../../invariants/arbitraries';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
-import { testDirectiveViews } from '#lib/test/support/test-view.js';
+import { colonLines, container, definePlugin } from '#lib/plugin.js';
+import {
+	fixtureGrammar,
+	parseFixture as parse,
+	useFixturePlugins
+} from '#lib/test/harness/fixture-grammar.js';
+import { writeContainerRaw } from '#lib/schema/container-writer.js';
 
-let NOTE: PluginBlockKind;
-let WARNING: PluginBlockKind;
-
-beforeEach(() => {
-	activateDirectiveGrammar(testDirectiveViews());
-	NOTE = declarePluginKind('directiveNoteProbe');
-	WARNING = declarePluginKind('directiveWarningProbe');
+// `note` and `warning` read as a colon type's own; every other name as the generic container.
+const NOTES = 'probe/notes';
+const probe = definePlugin({
+	name: 'probe',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		blocks: [
+			container({
+				name: 'notes',
+				label: 'Notes',
+				lines: colonLines({ names: ['note', 'warning'] }),
+				sample: ':::note\nbody\n:::\n',
+				insert: { none: 'a test block type' }
+			})
+		]
+	})
 });
+
+beforeEach(() => useFixturePlugins([probe]));
 
 // Round-trips a generator spanning every directive shape. Curated non-ASCII pools keep CJK,
 // astral and combining boundaries reachable, and the self-tests below prove they are reached.
@@ -40,8 +51,8 @@ const arbGenericName = fc
 	.tuple(fc.constantFrom(...NAME_START), fc.array(fc.constantFrom(...NAME_CHAR), { maxLength: 6 }))
 	.map(([head, tail]) => head + tail.join(''));
 
-// `note`/`warning` are registered as container kinds below; a generic draw may also
-// land on them, so both the registry-dispatch and the fallback path must round-trip.
+// `note`/`warning` are the colon type's names; a generic draw may also land on them, so both the
+// type's path and the generic one must round-trip.
 const arbName = fc.oneof(
 	{ arbitrary: arbGenericName, weight: 4 },
 	{ arbitrary: fc.constantFrom('note', 'warning'), weight: 1 },
@@ -213,7 +224,7 @@ const arbDirectiveDoc = fc.oneof(
 // ── CST walks (rebuild inverse + reachability) ────────────────────────────────
 
 const isContainerNode = (node: CstNode): boolean =>
-	node.kind === DIRECTIVE_CONTAINER || node.kind === NOTE || node.kind === WARNING;
+	node.kind === DIRECTIVE_CONTAINER || node.kind === NOTES;
 
 function eachGenericContainer(nodes: CstNode[], visit: (node: CstNode) => void): void {
 	for (const node of nodes) {
@@ -234,8 +245,9 @@ function hasNesting(nodes: CstNode[], inside = false): boolean {
 function collectContainerInfos(nodes: CstNode[], out: string[]): void {
 	for (const node of nodes) {
 		if (node.kind === DIRECTIVE_CONTAINER) {
-			const meta = getPluginMetadata<DirectiveContainerMetadata>(node);
-			if (meta) out.push(meta.info);
+			// The info is the opener line past the name; the line is the container's first child.
+			const fence = matchDirectiveOpener(trimTrailingLineEnding(node.children?.[0]?.raw ?? ''));
+			if (fence) out.push(fence.info);
 		}
 		if (node.children) collectContainerInfos(node.children, out);
 	}
@@ -254,19 +266,6 @@ describe('directive total-coverage round-trip', () => {
 	beforeAll(() => {
 		samples = fc.sample(arbDirectiveDoc, SAMPLE_PARAMS);
 	});
-	beforeEach(() => {
-		const wrapRaw = (kind: typeof NOTE) => ({
-			kind,
-			fromDirective: (parsed: ParsedDirective): CstNode => ({
-				kind,
-				leadingTrivia: parsed.leadingTrivia,
-				raw: parsed.raw
-			})
-		});
-		registerDirective('container', 'note', wrapRaw(NOTE));
-		registerDirective('container', 'warning', wrapRaw(WARNING));
-	});
-
 	it('serialize(parse(s)) === s over generated directive constructs', () => {
 		fc.assert(
 			fc.property(arbDirectiveDoc, (src) => serialize(parse(src)) === src),
@@ -281,7 +280,7 @@ describe('directive total-coverage round-trip', () => {
 			fc.property(arbDirectiveDoc, (src) => {
 				eachGenericContainer(parse(src).children, (node) => {
 					const before = node.raw;
-					rebuildDirectiveContainerRaw(node);
+					writeContainerRaw(node, fixtureGrammar);
 					if (node.raw !== before) {
 						throw new Error(
 							`rebuild changed raw:\n${JSON.stringify(before)}\n→ ${JSON.stringify(node.raw)}`
@@ -309,7 +308,13 @@ describe('directive total-coverage round-trip', () => {
 		const found = samples.some((src) =>
 			parse(src).children.some((block) => {
 				if (block.kind !== 'paragraph') return false;
-				const inline = parseInline(block.raw, 0, block.raw.replace(/\n$/, '').length);
+				const inline = parseInline(
+					block.raw,
+					0,
+					block.raw.replace(/\n$/, '').length,
+					undefined,
+					fixtureGrammar
+				);
 				return (
 					inline.some((n) => n.kind === DIRECTIVE_TEXT) && inline.some((n) => n.kind === 'link')
 				);
@@ -339,7 +344,7 @@ describe('directive round-trip: adversarial interleaving + edge cases', () => {
 	it('keeps a text directive, a real link, and emphasis coexisting in one paragraph', () => {
 		const src = 'a :x[y] [real](u) **b** :z{k=v} c';
 		expect(serialize(parse(src))).toBe(src);
-		const inline = parseInline(src, 0, src.length);
+		const inline = parseInline(src, 0, src.length, undefined, fixtureGrammar);
 		expect(inline.filter((n) => n.kind === DIRECTIVE_TEXT).length).toBe(2);
 		expect(inline.some((n) => n.kind === 'link')).toBe(true);
 		expect(inline.some((n) => n.kind === 'strong')).toBe(true);

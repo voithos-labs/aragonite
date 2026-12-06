@@ -3,15 +3,12 @@
 // Miss-analysis: no perf row types inside an alert or a footnote, so a rebuild that fell back to
 // writing every line per key would have passed every gate.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { installPlugins } from '#lib';
 import type { CstNode } from '#lib/core/nodes.js';
 import { documentLineEnding } from '#lib/core/lines.js';
-import { docPathFrom } from '#lib/caret/coordinate-spaces.js';
+import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
-import { footnotesPlugin } from '#lib/plugins/footnotes/index.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import {
 	disablePerfInstruments,
@@ -19,6 +16,9 @@ import {
 	perfSnapshot,
 	resetPerfInstruments
 } from '#lib/perf/instruments.js';
+import { useFixturePlugins, fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 const TARGET = 10;
 
@@ -49,14 +49,20 @@ function linesRead(source: string): number {
 		const raw = owner.children![TARGET].raw;
 		const at = raw.indexOf('\n');
 		const body = { children: owner.children!, owner, lineEnding: documentLineEnding(deps.doc) };
-		const write = legalizeWrite(body, TARGET, raw.slice(0, at) + 'Q' + raw.slice(at), 'authored');
+		const write = legalizeWrite(
+			body,
+			TARGET,
+			raw.slice(0, at) + 'Q' + raw.slice(at),
+			'authored',
+			fixtureGrammar
+		);
 		expect(typing.typeLeaf(docPathFrom([0, TARGET]), write, at + 1).wrote).toBe(true);
 	}
 	return perfSnapshot().stripLinesRead;
 }
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin(), footnotesPlugin()]);
+	useFixturePlugins([admonitions, footnotes]);
 	resetPerfInstruments();
 });
 afterEach(() => disablePerfInstruments());

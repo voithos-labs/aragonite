@@ -1,9 +1,9 @@
 /**
  * Every traversal over an inline tree or its rendered DOM is iterative (G4.56): inline nesting
  * depth comes from the input, so one call frame per level overflows the stack and strands the
- * block in a fallback it cannot recover from. The scan covers `core/inline/`, `caret/`, `windowing/`,
- * `ambient/` and the live gesture code in `components/blocks/text/`, whose join rebuild walks the
- * same way.
+ * block in a fallback it cannot recover from. The scan covers `core/inline/`, `browser/`, `caret/`,
+ * `windowing/`, the marker prefix builder and the live gesture code in `components/blocks/text/`,
+ * whose join rebuild walks the same way.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -12,7 +12,7 @@ import {
 	balancedCall,
 	callsAnywhere,
 	collectEditorSources,
-	EDITOR_SRC,
+	LIBRARY_ROOTS,
 	walkCode
 } from './scan-source';
 import { SOURCE, SOURCE_DIR } from './source-paths';
@@ -20,9 +20,10 @@ import { SOURCE, SOURCE_DIR } from './source-paths';
 /** Library-internal: the rule binds traversals over aragonite's own tree, which no plugin owns. */
 const SCOPE = [
 	SOURCE_DIR.inline,
+	SOURCE_DIR.browser,
 	SOURCE_DIR.caret,
 	SOURCE_DIR.windowing,
-	SOURCE_DIR.ambient,
+	SOURCE.markerPrefix,
 	SOURCE_DIR.textBlock
 ];
 
@@ -167,7 +168,7 @@ function record(node) {
 `;
 
 describe('G4.56 inline-tree and rendered-DOM walks are iterative', () => {
-	const sources = collectEditorSources(EDITOR_SRC).filter((file) =>
+	const sources = collectEditorSources(LIBRARY_ROOTS).filter((file) =>
 		SCOPE.some((dir) => file.relPath.startsWith(dir))
 	);
 

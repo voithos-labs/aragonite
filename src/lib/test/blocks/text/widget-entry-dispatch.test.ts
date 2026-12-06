@@ -8,18 +8,39 @@ import type { Commit } from './widget-selected-fixture';
 import { beforeEach, describe, it, expect } from 'vitest';
 import { createWidgetInteraction } from '#lib/components/blocks/text/widget-interaction.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
-import { augmentInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
-import { domTextOffsetAtNode } from '#lib/caret/widget-offset.js';
-import { asRawOffset } from '#lib/caret/coordinate-spaces.js';
+import { domTextOffsetAtNode } from '#lib/browser/offsets.js';
+import { asRawOffset } from '#lib/core/coordinate-spaces.js';
 import type { BlockEditActions } from '#lib/action-contracts.js';
-import type { AnyInlineKind } from '#lib/core/nodes.js';
-import { MATH_INLINE } from '#lib/plugins/latex/latex-kind.js';
+import { MATH_INLINE } from '#lib/test/support/latex-grammar.js';
 import { installMathInline, mountWidgetBlock, widgetInteractionDeps } from './math-widget-fixture';
 import { key, makeEdgeDispatch } from './edge-policy-fixture';
 import { settleEditor } from '#lib/test/harness/settle.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { definePlugin, inline } from '#lib/plugin.js';
 
 installMathInline();
+
+const ATOMIC = 'atomic-chips/chip';
+const atomicChips = definePlugin({
+	name: 'atomic-chips',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		inlines: [
+			inline({
+				name: 'chip',
+				label: 'Chip',
+				prefix: '{{',
+				match: /\{\{([^}\n]+)\}\}/,
+				read: ([, name]) => ({ name }),
+				sample: '{{chip}}',
+				widget: { delete: 'whole', arrows: 'over', click: 'none' },
+				draw: () => ({})
+			})
+		]
+	})
+});
 
 // Mount a paragraph with one atomic widget between two prose text nodes, the shape
 // TextEditableBlock renders. `widgetKind` selects the inline node the widget stands in for.
@@ -39,7 +60,7 @@ function mount(source: string, widgetKind: string) {
 				blockEdit: { updateBlockContent: recordingWrite() },
 				focusActions: new Proxy({}, { get: () => () => {} }),
 				setPendingCursor: () => {},
-				isCrossBlock: () => false
+				ownsRange: () => false
 			}
 		)
 	);
@@ -123,30 +144,27 @@ describe('edge dispatch: image kind keeps select-then-step', () => {
 // ── Atomic deleteGranularity: deleted whole in one key, with no select step ──
 
 describe('edge dispatch: an atomic kind deletes whole on one press', () => {
-	// Reconfiguring math as an atomic widget shows `deleteGranularity` holds for any kind, not just
-	// the built-in entity; the next test registers math afresh.
+	// A plugin widget that one key deletes shows `delete: 'whole'` holds for any kind, not just the
+	// built-in entity.
 	beforeEach(() => {
-		augmentInlineWidgetKind(MATH_INLINE as AnyInlineKind, {
-			revealSource: false,
-			deleteGranularity: 'atomic'
-		});
+		useFixturePlugins([atomicChips]);
 	});
 
 	it('Backspace at the trailing edge removes the widget span through one CST edit', () => {
-		const b = mount('Before $x^2$ after', MATH_INLINE);
+		const b = mount('Before {{x}} after', ATOMIC);
 		expect(b.dispatch.handleKeydown(key('Backspace'), asRawOffset(b.widget.end))).toBe(true);
 		expect(b.interaction.isRevealing()).toBe(false);
 		expect(b.selection.widget).toBeNull();
 		expect(b.commits).toHaveLength(1);
 		expect(b.commits[0].after).toBe(b.widget.start);
-		expect(b.commits[0].raw).not.toContain('$x^2$');
+		expect(b.commits[0].raw).not.toContain('{{x}}');
 	});
 
 	it('Delete at the leading edge removes the widget span the same way', () => {
-		const b = mount('$x^2$ tail', MATH_INLINE);
+		const b = mount('{{x}} tail', ATOMIC);
 		expect(b.dispatch.handleKeydown(key('Delete'), asRawOffset(b.widget.start))).toBe(true);
 		expect(b.commits).toHaveLength(1);
-		expect(b.commits[0].raw).not.toContain('$x^2$');
+		expect(b.commits[0].raw).not.toContain('{{x}}');
 	});
 });
 

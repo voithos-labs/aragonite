@@ -4,8 +4,8 @@ import { PluginsPage, capturedErrors } from './helpers';
 
 /**
  * In-body `#tag` as a plugin inline widget, the limestone integration reproduced in the harness
- * (`routes/test/plugins/tags`): a bare `#` trigger, `revealSource` for editing and
- * `claimsActivationClick` for navigation. Seed `tags`: tags mid-prose and nested (block 0), opening
+ * (`routes/test/plugins/tags`): a bare `#` trigger, `arrows: 'into'` for editing and
+ * `click: 'follow'` for navigation. Seed `tags`: tags mid-prose and nested (block 0), opening
  * block 1, inside a heading (block 2), and a typing target (block 3).
  * Requirements: e2e/requirements/plugins/tags.md.
  */

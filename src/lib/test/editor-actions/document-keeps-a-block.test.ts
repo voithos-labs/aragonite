@@ -9,6 +9,8 @@ import type { Document } from '#lib/core/nodes.js';
 import { serialize } from '#lib/core/serializer.js';
 import { createCaretMemory } from '#lib/caret/caret-memory.js';
 import { handleWholeBlockKeys } from '#lib/editor-actions/container-block-component.js';
+import { freshBytes } from '#lib/test/harness/copied-text.js';
+import { fixtureReading, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { createContainerEditActions } from '#lib/editor-actions/container-edit.js';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import { createStandardNestedActions } from '#lib/editor-actions/nested/nested-actions.js';
@@ -60,12 +62,18 @@ function focusedRuleKey(blockEdit: BlockEditActions, key: string, mods = {}): vo
 	handleWholeBlockKeys({ ...e, preventDefault: () => {} } as unknown as KeyboardEvent, {
 		getIndex: () => 0,
 		getRaw: () => '---\n',
+		bytes: freshBytes(() => parse('---\n')),
+		reading: fixtureReading(),
 		blockEdit,
 		focus: recordingFocus(),
 		isReading: () => false,
-		selection: { isCrossBlock: false },
+		selection: { ownsRange: false },
 		caretMemory: createCaretMemory(),
-		commandOf: () => null
+		commandOf: () => null,
+		takesKey: () => false,
+		getPath: () => [0],
+		containerChords: { take: () => false },
+		selectDocument: () => {}
 	});
 }
 
@@ -73,8 +81,7 @@ interface Row {
 	source: string;
 	drive: (env: Env) => Promise<unknown> | void;
 	bytes: string;
-	/** Where the caret goes: `[0]` for the empty paragraph; none for a top-level replace, which
-	 *  lands nothing. */
+	/** Where the caret goes: `[0]` for the empty paragraph. */
 	placed: number[][];
 }
 
@@ -106,42 +113,6 @@ const ROWS: Record<string, Row> = {
 		bytes: '\n',
 		placed: [[0]]
 	},
-	'a quoted rule held whole, Backspace': {
-		source: '> ---\n',
-		drive: async (env) => {
-			select(env, whole([0, 0]), whole([0, 0]));
-			await rangeKey(env, 'Backspace');
-		},
-		bytes: '\n',
-		placed: [[0]]
-	},
-	'a rule two quotes deep held whole, Backspace': {
-		source: '> > ---\n',
-		drive: async (env) => {
-			select(env, whole([0, 0, 0]), whole([0, 0, 0]));
-			await rangeKey(env, 'Backspace');
-		},
-		bytes: '\n',
-		placed: [[0]]
-	},
-	'a list item holding only a rule, the rule held whole, Backspace': {
-		source: '* ---\n',
-		drive: async (env) => {
-			select(env, whole([0, 0, 0]), whole([0, 0, 0]));
-			await rangeKey(env, 'Backspace');
-		},
-		bytes: '\n',
-		placed: [[0]]
-	},
-	'a quoted rule under a paragraph held whole, Backspace: the quote goes, the paragraph stays': {
-		source: 'a\n\n> ---\n',
-		drive: async (env) => {
-			select(env, whole([1, 0]), whole([1, 0]));
-			await rangeKey(env, 'Backspace');
-		},
-		bytes: 'a\n',
-		placed: [[0]]
-	},
 	'a focused quoted rule, Backspace through the quote': {
 		source: '> ---\n',
 		drive: (env) => focusedRuleKey(nested(env, 0), 'Backspace'),
@@ -165,7 +136,7 @@ const ROWS: Record<string, Row> = {
 		source: 'a\n',
 		drive: (env) => env.h.actions.replaceBlock(0, [], undefined, { snapshotOffset: 0 }),
 		bytes: '\n',
-		placed: []
+		placed: [[0]]
 	},
 	// A text endpoint keeps its block, emptied or not; a rule held whole keeps none, so a container
 	// the range holds whole goes with it.
@@ -195,24 +166,6 @@ const ROWS: Record<string, Row> = {
 		},
 		bytes: '\n',
 		placed: [[0]]
-	},
-	'a quoted rule and a list item’s text, Backspace: the quote goes, the item keeps its slot': {
-		source: '> ---\n\n- b\n',
-		drive: async (env) => {
-			select(env, whole([0, 0]), at([1, 0, 0], 1));
-			await rangeKey(env, 'Backspace');
-		},
-		bytes: '- \n',
-		placed: [[0, 0, 0]]
-	},
-	'quoted text and the paragraph below, Backspace: the start keeps its slot in the quote': {
-		source: '> a\n\npara\n',
-		drive: async (env) => {
-			select(env, at([0, 0], 0), at([1], 4));
-			await rangeKey(env, 'Backspace');
-		},
-		bytes: '>\n',
-		placed: [[0, 0]]
 	},
 	'a quote’s only child replaced by nothing': {
 		source: '> a\n',
@@ -280,7 +233,7 @@ const ROWS: Record<string, Row> = {
 			select(env, whole([0]), whole([0]));
 			await rangeKey(env, 'Backspace');
 		},
-		bytes: '\n',
+		bytes: '',
 		placed: [[0]]
 	},
 	'a table with no final line break held whole, Backspace': {
@@ -289,7 +242,7 @@ const ROWS: Record<string, Row> = {
 			select(env, cell([0], 0), cell([0], 3));
 			await rangeKey(env, 'Backspace');
 		},
-		bytes: '\n',
+		bytes: '',
 		placed: [[0]]
 	}
 };

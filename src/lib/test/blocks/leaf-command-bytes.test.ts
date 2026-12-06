@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// A leaf's command changes its metadata by rewriting the leaf's bytes with `replaceRaw`, so the
-// change survives a reload. Miss-analysis: a leaf command could only write metadata, which never
-// reached a leaf's bytes, and no test reloaded what a leaf command left.
+// A leaf's command changes its data by rewriting the leaf's bytes, so the change survives a reload.
+// Miss-analysis: a leaf command could only write metadata, which never reached a leaf's bytes, and
+// no test reloaded what a leaf command left.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
@@ -13,11 +13,8 @@ import {
 import { pressKey } from '#lib/test/harness/settle.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
-import { admonitionsPlugin } from '#lib/plugins/admonitions/index.js';
-import { ADMONITION } from '#lib/plugins/admonitions/kinds.js';
-import { definePlugin, registerBlockCommand, type PluginBlockKind } from '#lib/plugin.js';
-import type { PluginCommandId } from '#lib/schema/command-id.js';
-import { TAG_KEY, tagLeafPlugin } from './fixtures/tag-leaf';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { TAG_KEY, TAG_SOURCE, tagLeafPlugin } from './fixtures/tag-leaf';
 
 beforeEach(() => {
 	installLayoutStubs();
@@ -70,7 +67,7 @@ describe('a leaf command that rewrites its bytes', () => {
 			await editor.settle();
 
 			const caret = { path: scope.path, offset: 7 }; // `%%! me|mo`
-			expect(editor.instance.getSelection()).toEqual({ anchor: caret, focus: caret });
+			expect(editor.instance.__test.getPathSelection()).toEqual({ anchor: caret, focus: caret });
 		});
 	}
 
@@ -78,12 +75,12 @@ describe('a leaf command that rewrites its bytes', () => {
 	it('keeps an edit in a shown source, writing it before the command', async () => {
 		const editor = mountEditor<EditorTestSurface>({
 			source: '%% old\n\nnext\n',
-			plugins: [tagLeafPlugin('reveal')]
+			plugins: [tagLeafPlugin('source')]
 		});
 		await editor.settle();
 		editor.instance.__test.getBlockComponent([0])?.focus?.(3);
 		await editor.settle();
-		const source = editor.target.querySelector<HTMLElement>('.reveal-leaf-source');
+		const source = editor.target.querySelector<HTMLElement>(`.${TAG_SOURCE}`);
 		expect(source, 'the leaf source is not showing').not.toBeNull();
 		source!.textContent = '%% new';
 
@@ -93,38 +90,27 @@ describe('a leaf command that rewrites its bytes', () => {
 
 		expect(editor.source()).toBe('%%! new\n\nnext\n');
 		// The source hid before the write, so the rewrite has no caret to put back into it.
-		expect(editor.target.querySelector('.reveal-leaf-source')).toBeNull();
+		expect(editor.target.querySelector<HTMLElement>(`.${TAG_SOURCE}`)?.hidden).toBe(true);
 	});
 });
 
 // Miss-analysis: only a leaf's own command waited for its shown source, and no row pressed a
 // container's command from a block inside it, so the container's rewrite dropped the edit.
 describe('a container command over a shown source inside it', () => {
-	const REWRITE = 'probe.rewriteNote' as PluginCommandId;
-	const rewriteNote = definePlugin({
-		name: 'rewrite-note',
-		setup: () => {
-			registerBlockCommand(ADMONITION as PluginBlockKind, REWRITE, (ctx) => {
-				ctx.replaceRaw(ctx.node.raw.replace(':::note', ':::tip'));
-				return true;
-			});
-		}
-	});
-
 	it('writes the inner edit before the command rewrites the container', async () => {
 		const editor = mountEditor<EditorTestSurface>({
 			source: ':::note Heads up\n\n%% old\n\n:::\n',
-			plugins: [admonitionsPlugin(), tagLeafPlugin('reveal'), rewriteNote],
-			keybindings: [{ chord: 'Mod+Shift+L', command: REWRITE, kind: ADMONITION as PluginBlockKind }]
+			plugins: [admonitions, tagLeafPlugin('source')]
 		});
 		await editor.settle();
 		editor.instance.__test.getBlockComponent([0, 1])?.focus?.(3);
 		await editor.settle();
-		const source = editor.target.querySelector<HTMLElement>('.reveal-leaf-source');
+		const source = editor.target.querySelector<HTMLElement>(`.${TAG_SOURCE}`);
 		expect(source, 'the leaf source is not showing').not.toBeNull();
 		source!.textContent = '%% new';
 
-		await pressKey(source!, { key: 'L', ctrlKey: true, shiftKey: true });
+		// The box's own Mod+7 steps its name, rewriting its opening line.
+		await pressKey(source!, { key: '7', ctrlKey: true });
 		await editor.settle();
 		await editor.settle();
 

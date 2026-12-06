@@ -4,11 +4,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import { parse } from '#lib/core/parser.js';
 import { checkKeepsABlock } from '#lib/invariants/keeps-a-block.js';
-import { registerMermaidKind } from '#lib/plugins/mermaid/mermaid-kind.js';
-import { asDocPath } from '#lib/selection/path-math.js';
+import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
+import { asDocPath } from '#lib/core/coordinate-spaces.js';
 import { makeBlockListState, makeTopHarness } from '../harness/editor-actions';
 import { takeDevWarns } from '../support/warn-gate';
-import { testView } from '#lib/test/support/test-view.js';
+import { testView } from '#lib/test/harness/test-view.js';
 
 /** `bytes` parsed, and the quote at `index` emptied, as a removal with no cleanup leaves it. */
 function emptiedQuote(bytes: string, index = 0): { doc: Document; quote: CstNode } {
@@ -47,18 +47,19 @@ describe('G1.44 checkKeepsABlock', () => {
 
 describe('G1.44 at the commit', () => {
 	it('a container commit that empties its quote reports it', async () => {
-		const h = makeTopHarness('> a\n\nb\n');
-		const quote = h.deps.doc.children[0];
+		// The quote stands last: a block below would read the emptied `>` line as a quote again.
+		const h = makeTopHarness('b\n\n> a\n');
+		const quote = h.deps.doc.children[1];
 		await h.controller.commitContainerStructural({
 			containerNode: quote,
-			path: [0],
-			state: makeBlockListState(() => h.deps.doc.children[0]),
-			snapshot: { path: asDocPath([0, 0]), offset: 0 },
+			path: [1],
+			state: makeBlockListState(() => h.deps.doc.children[1]),
+			snapshot: { path: asDocPath([1, 0]), offset: 0 },
 			mutate: (scope) => {
 				scope.children.splice(0, 1);
 				return { op: 'delete', at: 0, count: 1 };
 			},
-			op: { kind: 'delete', eventPath: asDocPath([0, 0]) }
+			op: { kind: 'delete', eventPath: asDocPath([1, 0]) }
 		});
 		expect(takeDevWarns().map((w) => w.tag)).toContain('invariant:keeps-a-block');
 	});

@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import {
 	collectEditorSources,
-	EDITOR_SRC,
+	LIBRARY_ROOTS,
 	importSpecifiers,
 	resolveSpecifier
 } from './scan-source';
@@ -18,8 +18,6 @@ const LADDER = [
 	'node-primitives',
 	'unshare',
 	'separator-writes',
-	'neighbour-merge',
-	'settle',
 	'content-write',
 	'stored-as',
 	'leaf-range',
@@ -53,7 +51,7 @@ function upwardEdges(relPath: string, rung: number, code: string): string[] {
 describe('G4.64 the tree-ops layer order', () => {
 	// Library-internal: the order names files under src/lib, so the reference plugins and the
 	// consumer example have nothing to model.
-	const rungs = collectEditorSources(EDITOR_SRC)
+	const rungs = collectEditorSources(LIBRARY_ROOTS)
 		.map((f) => ({ ...f, rung: rungOfFile(f.relPath) }))
 		.filter((f) => f.rung >= 0);
 
@@ -68,12 +66,12 @@ describe('G4.64 the tree-ops layer order', () => {
 
 	// ── Matcher self-tests (non-vacuity) ─────────────────────────────────────
 
-	const settle = LADDER.indexOf('settle');
-	const SETTLE = `${LAYER_DIR}settle.ts`;
+	const settle = LADDER.indexOf('content-write');
+	const SETTLE = `${LAYER_DIR}content-write.ts`;
 
 	it('names an upward edge, and skips a downward or off-list one', () => {
-		expect(upwardEdges(SETTLE, settle, "import { x } from './content-write';")).toEqual([
-			`${SETTLE} -> ./content-write`
+		expect(upwardEdges(SETTLE, settle, "import { x } from './stored-as';")).toEqual([
+			`${SETTLE} -> ./stored-as`
 		]);
 		expect(upwardEdges(SETTLE, settle, "import { x } from './unshare';")).toEqual([]);
 		expect(upwardEdges(SETTLE, settle, "import { x } from '../core/lines';")).toEqual([]);

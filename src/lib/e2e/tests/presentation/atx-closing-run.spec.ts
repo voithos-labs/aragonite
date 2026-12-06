@@ -109,15 +109,21 @@ test('live mode: emptying the text', async ({ page }) => {
 		await ep.bridge.waitForSourceEquals('#   \n\nnext\n');
 	});
 
-	await test.step('selecting the text and typing a space leaves a paragraph holding the space', async () => {
-		await nextRow(ep, DOC);
-		await ep.focusBlockAtPath([0], 3);
-		await page.keyboard.press(edgeKey('lineEnd'));
-		await page.keyboard.press(extendKey('lineStart'));
-		await ep.typeSlowly(' ');
-		await ep.typeSlowly('x');
-		await ep.bridge.waitForSourceEquals(' x\n\nnext\n');
-	});
+	for (const [where, lead, path] of [
+		['', '', [0]],
+		[' inside a list item', '- ', [0, 0, 0]],
+		[' inside a quote', '> ', [0, 0]]
+	] as const) {
+		await test.step(`selecting the text and typing a space leaves a paragraph holding the space${where}`, async () => {
+			await nextRow(ep, `${lead}${DOC}`);
+			await ep.focusBlockAtPath([...path], 3);
+			await page.keyboard.press(edgeKey('lineEnd'));
+			await page.keyboard.press(extendKey('lineStart'));
+			await ep.typeSlowly(' ');
+			await ep.typeSlowly('x');
+			await ep.bridge.waitForSourceEquals(`${lead} x\n\nnext\n`);
+		});
+	}
 
 	for (const source of ['# H\n\nnext\n', '# H #\n\nnext\n', 'H\n===\n\nnext\n']) {
 		await test.step(`Backspace over the last character of ${JSON.stringify(source)} leaves an empty paragraph`, async () => {
@@ -141,6 +147,45 @@ test('live mode: emptying the text', async ({ page }) => {
 		await ep.typeSlowly('k');
 		await ep.bridge.waitForSourceEquals('k\n\nnext\n');
 	});
+});
+
+// Select-all puts the selection's start before the hidden `# `, the line-start extend after it;
+// neither changes what a write over the whole text does.
+test('live mode: a write over the whole text is the same however it was selected', async ({
+	page
+}) => {
+	const ep = await enterPresentationMode(page, 'live', DOC);
+	const selections: [string, string][] = [
+		['select all', 'ControlOrMeta+a'],
+		['the line-start extend', extendKey('lineStart')]
+	];
+	const writes: [string, () => Promise<void>, string][] = [
+		['a key keeps the heading', () => ep.typeSlowly('x'), '# x #\n\nnext\n'],
+		['a paste keeps the heading', () => ep.clipboard.paste(), '# x #\n\nnext\n'],
+		['a cut leaves an empty paragraph', () => page.keyboard.press('ControlOrMeta+x'), '\nnext\n'],
+		['Backspace leaves an empty paragraph', () => page.keyboard.press('Backspace'), '\nnext\n'],
+		[
+			'a line break leaves two, the caret in the second',
+			async () => {
+				await page.keyboard.press('Enter');
+				await ep.typeSlowly('k');
+			},
+			'\nk\n\nnext\n'
+		]
+	];
+	for (const [selection, chord] of selections) {
+		for (const [name, write, written] of writes) {
+			await test.step(`${selection}, ${name}`, async () => {
+				await ep.clipboard.seed('x');
+				await nextRow(ep, DOC);
+				await ep.focusBlockAtPath([0], 3);
+				await page.keyboard.press(edgeKey('lineEnd'));
+				await page.keyboard.press(chord);
+				await write();
+				await ep.bridge.waitForSourceEquals(written);
+			});
+		}
+	}
 });
 
 // Where the run is on screen, an edit takes it only when the selection did.
@@ -187,9 +232,10 @@ test('live mode: the closing run stays on the heading', async ({ page }) => {
 	const ep = await enterPresentationMode(page, 'live', DOC);
 
 	for (const [source, written] of [
-		['# Hi\n\nnext\n', '# H\\\nwi\n\nnext\n'],
-		['# Hi #\n\nnext\n', '# H\\ #\nwi\n\nnext\n']
+		['# Hi\n\nnext\n', '# H\nwi\n\nnext\n'],
+		['# Hi #\n\nnext\n', '# H #\nwi\n\nnext\n']
 	]) {
+		// A heading's text is one line, so Shift+Enter splits it as Enter does.
 		await test.step(`Shift+Enter inside the text of ${JSON.stringify(source)}, then a key`, async () => {
 			await nextRow(ep, source);
 			await ep.focusBlockAtPath([0], 3);
@@ -199,27 +245,30 @@ test('live mode: the closing run stays on the heading', async ({ page }) => {
 		});
 	}
 
-	for (const [source, written] of [
-		['# Hi\n\nnext\n', '# Hi\\\nw\n\nnext\n'],
-		['# Hi #\n\nnext\n', '# Hi\\ #\nw\n\nnext\n'],
-		['Hi\n===\n\nnext\n', 'Hi\\\nw\n===\n\nnext\n'],
-		['Hi\n\nnext\n', 'Hi\\\nw\n\nnext\n']
-	]) {
+	// A heading opens the block below, as Enter does; text that holds a break opens a line in itself.
+	for (const [source, written, ownLine] of [
+		['# Hi\n\nnext\n', '# Hi\n\nw\n\nnext\n', false],
+		['# Hi #\n\nnext\n', '# Hi #\n\nw\n\nnext\n', false],
+		['Hi\n===\n\nnext\n', 'Hi\\\nw\n===\n\nnext\n', true],
+		['Hi\n\nnext\n', 'Hi\\\nw\n\nnext\n', true]
+	] as const) {
 		await test.step(`Shift+Enter at the end of the text of ${JSON.stringify(source)}, then a key`, async () => {
 			await nextRow(ep, source);
 			await ep.focusBlockAtPath([0], 1);
 			await page.keyboard.press(edgeKey('lineEnd'));
 			await page.keyboard.press('Shift+Enter');
-			await expect.poll(() => caretStartsNewLine(page)).toBe(true);
+			if (ownLine) await expect.poll(() => caretStartsNewLine(page)).toBe(true);
+			else await expect.poll(async () => (await ep.bridge.getSelection())?.focus.path).toEqual([1]);
 			await ep.typeSlowly('w');
 			await ep.bridge.waitForSourceEquals(written);
 		});
 	}
 
+	// The first paragraph joins the heading's text, and the run or underline stays on that half.
 	for (const [source, written] of [
-		['# Hi\n\nnext\n', '# Hi\n\nabc\n\ndef\n\nnext\n'],
-		['# Hi #\n\nnext\n', '# Hi #\n\nabc\n\ndef\n\nnext\n'],
-		['Hi\n===\n\nnext\n', 'Hi\n===\n\nabc\n\ndef\n\nnext\n']
+		['# Hi\n\nnext\n', '# Hiabc\n\ndef\n\nnext\n'],
+		['# Hi #\n\nnext\n', '# Hiabc #\n\ndef\n\nnext\n'],
+		['Hi\n===\n\nnext\n', 'Hiabc\n===\n\ndef\n\nnext\n']
 	]) {
 		await test.step(`pasting two paragraphs at the end of ${JSON.stringify(source)}`, async () => {
 			await nextRow(ep, source);
@@ -235,15 +284,12 @@ test('live mode: the closing run stays on the heading', async ({ page }) => {
 test('preview-block: the closing run stays on the heading', async ({ page }) => {
 	const ep = await enterPresentationMode(page, 'preview-block', DOC);
 
-	await test.step('Shift+Enter at the end of the text shows the run on the heading line, and a key starts the new line', async () => {
+	await test.step('Shift+Enter at the end of the text keeps the run on the heading, and a key starts the block below', async () => {
 		await nextRow(ep, DOC);
 		await ep.focusBlockAtPath([0], 4);
 		await page.keyboard.press('Shift+Enter');
-		await expect.poll(() => caretStartsNewLine(page)).toBe(true);
-		expect((await ep.getBlock(0).innerText()).split('\n')[0]).toBe('# Hi #');
-		expect(await ep.bridge.getSource()).toBe('# Hi #\n\nnext\n');
 		await ep.typeSlowly('w');
-		await ep.bridge.waitForSourceEquals('# Hi\\ #\nw\n\nnext\n');
+		await ep.bridge.waitForSourceEquals('# Hi #\n\nw\n\nnext\n');
 	});
 
 	await test.step("a key between the shown run's space and its # lands there", async () => {

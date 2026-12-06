@@ -31,7 +31,7 @@ function mountScope(overrides: Partial<MountListWindowingOptions> = {}): Mounted
 }
 
 const hold = (scope: MountedListWindowing, path: number[], block: PlaceBlock = 'nearest') =>
-	scope.owner.place(path, { block, hold: true });
+	scope.owner.place(path, { block, hold: true, show: 'block' });
 
 /** Registers `id` at `index`, lets the batch take its first height, then reports it resized. */
 async function growOnResize(

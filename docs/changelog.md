@@ -6,12 +6,12 @@ A word on the numbers. Everything before 0.10.1 was a working number: the label 
 
 **Style:** one tight entry per version, newest first; the entries live in a per-family file under `changelog/`, and this page is the index. **Product changes only:** behavior, API, plugins; never repo meta-work (conventions, comment or docs hygiene, tooling, process).
 
-## [0.12](changelog/0.12.md)
-
-- [0.12.0](changelog/0.12.md#0120-plugins-that-cant-half-write-your-document-and-alerts-that-keep-your-spelling): plugins that can't half-write your document on a keystroke, alerts and footnotes that keep the lines you didn't touch, and line codecs for plugin containers
-
 ## [0.11](changelog/0.11.md)
 
+- [0.11.6](changelog/0.11.md#0116-a-long-pressed-word-becomes-the-editors-own-selection): a long-pressed word that becomes the editor's own selection on both phones, with its own handles and one menu that cuts, copies and pastes
+- [0.11.5](changelog/0.11.md#0115-plugins-as-their-own-packages-and-touch-selection-across-blocks): every bundled plugin as its own package, with a plugin template and check, touch selection that scrolls and crosses blocks, link text that follows Google Docs with a Text field in the link card, an app's own shortcuts that run wherever the editor doesn't take the key, and paste between blocks
+- [0.11.4](changelog/0.11.md#0114-pictures-in-their-line-and-caret-keys-that-land-the-same-everywhere): pictures that sit in their line and an input method that types after one, word keys and Home and End that land the same on every browser, a double-click that takes the word you see, openers you write above a block that no longer swallow it, React and Vue views and whole blocks, and typing beside a huge last block at full speed again
+- [0.11.3](changelog/0.11.md#0113-an-undo-that-always-undoes-something-plugins-that-cant-half-write-your-document-and-edits-that-read-back-like-a-reload): an undo that always undoes something, plugins that can't half-write your document on a keystroke, alerts and footnotes that keep the lines you didn't touch, line codecs for plugin containers, edits around unclosed fences and blank last lines that read back the way a reload does, and Firefox fixes for headings and long tables
 - [0.11.2](changelog/0.11.md#0112-plugin-blocks-in-react-and-vue-an-editor-that-fills-its-box-and-clicks-that-land-where-you-pressed): plugin blocks drawn with React or Vue components, click-to-edit blocks without Svelte, an editor that stays as tall as its host, clicks that land where you pressed, a CommonMark-faithful inline parser that no paste can freeze, and production builds without the dev checks
 - [0.11.1](changelog/0.11.md#0111-deletes-the-editor-decides-lists-that-line-up-and-reading-mode-as-a-page): Backspace and Delete take the same text in every browser, lists keep one column, and reading mode works like a page
 - [0.11.0](changelog/0.11.md#0110-react-and-vue-no-svelte-required-and-a-caret-like-the-browsers): React and Vue packages, no Svelte required in your app, and a caret that looks like the browser's again

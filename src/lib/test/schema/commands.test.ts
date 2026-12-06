@@ -6,15 +6,15 @@ import {
 	resolveKindBinding
 } from '#lib/schema/commands.js';
 import { dispatchKeyCommand } from '#lib/schema/block-commands.js';
-import { commandContext } from '../support/command-context';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { commandContext } from '../harness/command-context';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { augmentBuiltin, tryGetBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 
 describe('global command registry', () => {
 	it('registers undo/redo and runs them via the context', () => {
 		const history = { requestUndo: vi.fn(), requestRedo: vi.fn() };
-		getCommand('history.undo', everyInstalledPlugin)!(commandContext({ history }));
-		getCommand('history.redo', everyInstalledPlugin)!(commandContext({ history }));
+		getCommand('history.undo', noPlugins)!(commandContext({ history }));
+		getCommand('history.redo', noPlugins)!(commandContext({ history }));
 		expect(history.requestUndo).toHaveBeenCalledOnce();
 		expect(history.requestRedo).toHaveBeenCalledOnce();
 	});
@@ -68,13 +68,13 @@ describe('resolveBinding order', () => {
 			augmentBuiltin('paragraph', {
 				keymap: [{ chord: 'Mod+Z', command: 'block.split' }]
 			});
-			expect(resolveBinding('Mod+Z', 'paragraph', undefined, everyInstalledPlugin)?.command).toBe(
+			expect(resolveBinding('Mod+Z', 'paragraph', undefined, noPlugins)?.command).toBe(
 				'block.split'
 			);
 		} finally {
 			augmentBuiltin('paragraph', { keymap: real.keymap });
 		}
-		expect(resolveBinding('Mod+Z', 'fencedCode', undefined, everyInstalledPlugin)?.command).toBe(
+		expect(resolveBinding('Mod+Z', 'fencedCode', undefined, noPlugins)?.command).toBe(
 			'history.undo'
 		);
 	});
@@ -109,9 +109,7 @@ describe('fencedCode keymap', () => {
 
 	it('resolves each transformative chord to its command', () => {
 		for (const [chord, command] of FENCED_CODE_BINDINGS) {
-			expect(resolveBinding(chord, 'fencedCode', undefined, everyInstalledPlugin)?.command).toBe(
-				command
-			);
+			expect(resolveBinding(chord, 'fencedCode', undefined, noPlugins)?.command).toBe(command);
 		}
 	});
 });
@@ -143,10 +141,9 @@ describe('tableCell keymap: the table’s whole keyboard vocabulary', () => {
 
 	it('resolves each chord to its command', () => {
 		for (const [chord, command] of TABLE_CELL_BINDINGS) {
-			expect(
-				resolveBinding(chord, 'tableCell', undefined, everyInstalledPlugin)?.command,
-				chord
-			).toBe(command);
+			expect(resolveBinding(chord, 'tableCell', undefined, noPlugins)?.command, chord).toBe(
+				command
+			);
 		}
 	});
 
@@ -154,14 +151,14 @@ describe('tableCell keymap: the table’s whole keyboard vocabulary', () => {
 		// Cell navigation and the two-press select-all read where the caret sits inside
 		// the cell, which a chord cannot express, so they stay with the keydown handler.
 		for (const chord of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
-			expect(resolveBinding(chord, 'tableCell', undefined, everyInstalledPlugin), chord).toBeNull();
+			expect(resolveBinding(chord, 'tableCell', undefined, noPlugins), chord).toBeNull();
 		}
-		expect(resolveBinding('Mod+A', 'tableCell', undefined, everyInstalledPlugin)).toBeNull();
+		expect(resolveBinding('Mod+A', 'tableCell', undefined, noPlugins)).toBeNull();
 	});
 
 	it('binds the whole-table move on the table’s child kind, not the table', () => {
 		// The table block never holds the caret; a chord resolved against it is dead.
-		expect(resolveBinding('Mod+Alt+ArrowUp', 'table', undefined, everyInstalledPlugin)).toBeNull();
+		expect(resolveBinding('Mod+Alt+ArrowUp', 'table', undefined, noPlugins)).toBeNull();
 	});
 });
 
@@ -169,16 +166,14 @@ describe('thematicBreak keymap: keyboard reorder', () => {
 	// The hr's drag handle tooltip promises Alt+↑/↓. Plain arrows stay unbound so the
 	// component's own focus-navigation handles them.
 	it('binds Alt+↑/↓ to block move and leaves plain arrows unbound', () => {
-		expect(
-			resolveBinding('Alt+ArrowUp', 'thematicBreak', undefined, everyInstalledPlugin)?.command
-		).toBe('block.moveUp');
-		expect(
-			resolveBinding('Alt+ArrowDown', 'thematicBreak', undefined, everyInstalledPlugin)?.command
-		).toBe('block.moveDown');
-		expect(resolveBinding('ArrowUp', 'thematicBreak', undefined, everyInstalledPlugin)).toBeNull();
-		expect(
-			resolveBinding('ArrowDown', 'thematicBreak', undefined, everyInstalledPlugin)
-		).toBeNull();
+		expect(resolveBinding('Alt+ArrowUp', 'thematicBreak', undefined, noPlugins)?.command).toBe(
+			'block.moveUp'
+		);
+		expect(resolveBinding('Alt+ArrowDown', 'thematicBreak', undefined, noPlugins)?.command).toBe(
+			'block.moveDown'
+		);
+		expect(resolveBinding('ArrowUp', 'thematicBreak', undefined, noPlugins)).toBeNull();
+		expect(resolveBinding('ArrowDown', 'thematicBreak', undefined, noPlugins)).toBeNull();
 	});
 });
 
@@ -186,23 +181,21 @@ describe('listItem keymap', () => {
 	// Tab/Shift+Tab indent/unindent the item; ListItemBlock's bubble handler
 	// dispatches these after the inner paragraph's block.insertTab declines.
 	it('resolves Tab/Shift+Tab to indent/unindent', () => {
-		expect(resolveBinding('Tab', 'listItem', undefined, everyInstalledPlugin)?.command).toBe(
-			'list.indent'
-		);
-		expect(resolveBinding('Shift+Tab', 'listItem', undefined, everyInstalledPlugin)?.command).toBe(
+		expect(resolveBinding('Tab', 'listItem', undefined, noPlugins)?.command).toBe('list.indent');
+		expect(resolveBinding('Shift+Tab', 'listItem', undefined, noPlugins)?.command).toBe(
 			'list.unindent'
 		);
 	});
 
 	// Kind-scoped, so the table cell's own Mod+Enter (insert row) keeps its meaning.
 	it('resolves Mod+Enter to the task toggle on a list item and to a row insert in a cell', () => {
-		expect(resolveBinding('Mod+Enter', 'listItem', undefined, everyInstalledPlugin)?.command).toBe(
+		expect(resolveBinding('Mod+Enter', 'listItem', undefined, noPlugins)?.command).toBe(
 			'list.toggleTask'
 		);
-		expect(resolveBinding('Mod+Enter', 'tableCell', undefined, everyInstalledPlugin)?.command).toBe(
+		expect(resolveBinding('Mod+Enter', 'tableCell', undefined, noPlugins)?.command).toBe(
 			'table.insertRowBelow'
 		);
-		expect(resolveBinding('Mod+Enter', 'paragraph', undefined, everyInstalledPlugin)).toBeNull();
+		expect(resolveBinding('Mod+Enter', 'paragraph', undefined, noPlugins)).toBeNull();
 	});
 });
 
@@ -221,14 +214,12 @@ describe('text-editable keymap breadth', () => {
 
 	it('covers prose and raw-editable kinds', () => {
 		for (const kind of TEXT_EDITABLE_KINDS) {
-			expect(resolveBinding('Enter', kind, undefined, everyInstalledPlugin)?.command).toBe(
-				'block.split'
-			);
-			expect(resolveBinding('Backspace', kind, undefined, everyInstalledPlugin)?.command).toBe(
+			expect(resolveBinding('Enter', kind, undefined, noPlugins)?.command).toBe('block.split');
+			expect(resolveBinding('Backspace', kind, undefined, noPlugins)?.command).toBe(
 				'block.mergePrev'
 			);
 		}
-		expect(resolveBinding('Mod+3', 'paragraph', undefined, everyInstalledPlugin)).toMatchObject({
+		expect(resolveBinding('Mod+3', 'paragraph', undefined, noPlugins)).toMatchObject({
 			command: 'heading.cycle',
 			arg: 3
 		});

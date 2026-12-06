@@ -17,16 +17,16 @@
 		type EditorServices
 	} from '../../../editor-keys';
 	import { metadataOf } from '../../../core/nodes';
-	import { asEditorX, docPathFrom } from '../../../caret/coordinate-spaces';
+	import { asEditorX, docPathFrom } from '../../../core/coordinate-spaces';
 	import { observeResize } from '../../../windowing/observe-resize';
-	import { pathsEqual } from '../../../selection/path-math';
 	import { placeCaret } from '../../../selection/place-caret';
+	import { holdsSelection } from '../../../selection/held-selection';
 	import { columnNearestX } from './cell-x-mapping';
 	import { cellAtPoint, installCellDragListener, mountedRowEls, rowCellEls } from './cell-pointer';
 	import { tableCaretAtPoint } from './table-caret-at-point';
 	import { selectedCells } from './selected-cells';
 	import { useContainerWindowing } from '../../../windowing/use-container-windowing.svelte';
-	import { sliceWindow } from '../../../windowing/window-slice';
+	import { windowSlicer } from '../../../windowing/window-slice';
 	import { useWindowFloor } from '../../../windowing/use-window-floor.svelte';
 	import { componentAt, type ChildList } from '../../../block-lists/child-list';
 	import { createContainerActions } from '../../../editor-actions/nested/container-actions';
@@ -34,8 +34,10 @@
 	import TableRowBlock from './TableRowBlock.svelte';
 	import TableActionMenu from './TableActionMenu.svelte';
 	import MenuIcon from '../../menu/MenuIcon.svelte';
-	import { ADD_COLUMN_RIGHT, ADD_ROW_BELOW } from '../../../a11y-strings';
+	import { ADD_COLUMN_RIGHT, ADD_ROW_BELOW, TABLE_ACTIONS } from '../../../a11y-strings';
+	import { POINTER_GESTURE_ATTR } from '../../../selection/pointer-gesture';
 	import { tableMenuItems, type ClipboardAction } from './table-menu-model';
+	import { showSideways } from '../../../windowing/scroll-owner';
 
 	let {
 		node,
@@ -65,7 +67,8 @@
 		caretWriter,
 		menuPresence,
 		caretLanding,
-		rangeCoverage
+		rangeCoverage,
+		finger
 	} = getContext<EditorServices>(EDITOR_SERVICES_KEY);
 	const {
 		editorRoot: getEditorRoot,
@@ -116,7 +119,8 @@
 		() => tableEl,
 		() => win
 	);
-	let bounds = $derived(sliceWindow((node.children ?? []).length, win));
+	const sliceWindow = windowSlicer<NodeView>();
+	let slice = $derived(sliceWindow(node.children ?? [], rowsState.innerBlockIds, win));
 
 	const rowList: ChildList = {
 		count: () => rowCount,
@@ -188,11 +192,8 @@
 	// The grid is its own horizontal scroller and a cell's focus never scrolls (a click must not
 	// jump the page), so a column reached by keyboard or by a move is brought into the box here.
 	function revealColumn(rowIdx: number, colIdx: number): void {
-		const cell = cellElementAt(rowIdx, colIdx)?.getBoundingClientRect();
-		if (!tableEl || !cell) return;
-		const grid = tableEl.getBoundingClientRect();
-		if (cell.right > grid.right) tableEl.scrollLeft += cell.right - grid.right;
-		else if (cell.left < grid.left) tableEl.scrollLeft -= grid.left - cell.left;
+		const cell = cellElementAt(rowIdx, colIdx);
+		if (cell) showSideways(cell, () => cell.getBoundingClientRect());
 	}
 
 	const mutations = createTableMutationsContext({
@@ -231,6 +232,10 @@
 				stickyColumnFrom: 'above'
 			});
 		},
+		openCellMenu(rowIdx, colIdx) {
+			const rect = cellElementAt(rowIdx, colIdx)?.getBoundingClientRect();
+			openMenuAtCell(rowIdx, colIdx, rect ? rect.left : 0, rect ? rect.bottom : 0);
+		},
 		notifyCellFocused(rowIdx, colIdx) {
 			focusedCell = { rowIdx, colIdx };
 			mirrorCaretCell();
@@ -254,18 +259,13 @@
 		x: number;
 		y: number;
 		clipboardSel: CellSelection | null;
+		/** Whether the user held a selection as the menu opened, which Cut and Copy act on. */
+		selected: boolean;
 		/** Where the cell's caret sat when Mod+K there would edit a link or widget, else null. */
 		editLinkAt: number | null;
 		/** Re-reads the open point where its element is now (scroll, resize). */
 		anchor?: () => { x: number; y: number } | null;
 	} | null>(null);
-
-	// A live rectangle suppresses the cell-local selection, so the menu reads it
-	// separately to keep Cut/Copy enabled.
-	const rectActive = $derived.by(() => {
-		const grid = rangeCoverage()?.grid;
-		return !!grid && pathsEqual(grid.path, myPath);
-	});
 
 	const menuItems = $derived(
 		menu
@@ -273,10 +273,7 @@
 					menu.target,
 					{ rowCount, colCount: columnCount },
 					meta.alignments ?? [],
-					{
-						hasSelection: !!menu.clipboardSel && menu.clipboardSel.start !== menu.clipboardSel.end,
-						hasRect: rectActive
-					},
+					menu.selected,
 					menu.editLinkAt !== null
 				)
 			: []
@@ -309,6 +306,42 @@
 		return observeResize(el, measure);
 	});
 
+	// A finger has no right-click, so the focused cell carries a button to its menu, centred on
+	// the cell's top-right corner and hidden while the grid's scroll hides that corner.
+	const showCellButton = $derived(finger() && !readOnly && !menu && caretCell !== null);
+	let cellButtonAt = $state<{ left: number; top: number } | null>(null);
+	$effect(() => {
+		const el = tableEl;
+		const host = el?.parentElement;
+		const cell = showCellButton ? caretCell : null;
+		if (!el || !host || !cell) {
+			cellButtonAt = null;
+			return;
+		}
+		const measure = () => {
+			const corner = cellElementAt(cell.rowIdx, cell.colIdx)?.getBoundingClientRect();
+			const grid = el.getBoundingClientRect();
+			const box = host.getBoundingClientRect();
+			const seen = corner && corner.right >= grid.left && corner.right <= grid.right + 1;
+			cellButtonAt = seen
+				? { left: corner.right - box.left - host.clientLeft, top: corner.top - box.top }
+				: null;
+		};
+		measure();
+		el.addEventListener('scroll', measure, { passive: true });
+		const stopResize = observeResize(el, measure);
+		return () => {
+			el.removeEventListener('scroll', measure);
+			stopResize();
+		};
+	});
+
+	// The button cancels its mousedown, not its pointerdown, so the cell keeps focus and WebKit
+	// still sends the click, which it drops after a cancelled touch pointerdown.
+	function openFocusedCellMenu(): void {
+		if (caretCell) ctx.openCellMenu(caretCell.rowIdx, caretCell.colIdx);
+	}
+
 	// The open point as an offset into an element's box, so a scroll re-reads it where the
 	// element is now rather than where the viewport left it.
 	function anchorOn(el: Element, point: { x: number; y: number }): () => { x: number; y: number } {
@@ -332,32 +365,23 @@
 		const clipboardSel = cell?.getSelectionOffsets?.() ?? null;
 		const cellEl = cellElementAt(rowIdx, colIdx);
 		const anchor = cellEl ? anchorOn(cellEl, { x, y }) : undefined;
-		// The press left the caret where it landed unless a range or rectangle held it; a live
-		// rectangle keeps the menu to Cut/Copy.
-		const editsLink = !rectActive && (cell?.isCommandActive?.('link.openCard') ?? false);
+		const root = getEditorRoot();
+		const selected = !!root && holdsSelection(selection, root);
+		// The press left the caret where it landed unless the selection held it; a range the editor
+		// holds keeps the menu to the clipboard rows.
+		const editsLink = !selection.ownsRange && (cell?.isCommandActive?.('link.openCard') ?? false);
 		const editLinkAt = editsLink ? (cell?.getCursorOffset() ?? null) : null;
-		menu = { target: { rowIdx, colIdx }, x, y, clipboardSel, editLinkAt, anchor };
+		menu = { target: { rowIdx, colIdx }, x, y, clipboardSel, selected, editLinkAt, anchor };
 	}
 
 	// `preventDefault` only over a cell, so a right-click in the table's padding gaps keeps
-	// the browser's menu.
+	// the browser's menu. A finger's long press is left to the editor root, which opens nothing.
 	function openCellMenu(e: MouseEvent): void {
-		if (readOnly || !tableEl) return;
+		if (readOnly || !tableEl || finger()) return;
 		const cell = cellAtPoint(e.clientX, e.clientY, tableEl);
 		if (!cell) return;
 		e.preventDefault();
 		openMenuAtCell(cell.rowIdx, cell.colIdx, e.clientX, e.clientY);
-	}
-
-	// Keyboard equivalent of the cell right-click, bubbling up from the cell;
-	// `preventDefault` suppresses the browser's context menu the key would trigger.
-	function onTableKeyDown(e: KeyboardEvent): void {
-		const opensMenu = e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey);
-		if (readOnly || !opensMenu || !focusedCell) return;
-		e.preventDefault();
-		const { rowIdx, colIdx } = focusedCell;
-		const rect = cellElementAt(rowIdx, colIdx)?.getBoundingClientRect();
-		openMenuAtCell(rowIdx, colIdx, rect ? rect.left : 0, rect ? rect.bottom : 0);
 	}
 
 	// Through the caret landing, which mounts the row: it can scroll out of the row window while
@@ -520,7 +544,7 @@
 		if (!target || !editorRoot) return false;
 		const [rowIdx, colIdx] = target.path;
 		installCellDragListener(
-			{ editorRoot, selection, caretWriter, lifetimeSignal: editorLifetime },
+			{ editorRoot, selection, caretWriter, lifetimeSignal: editorLifetime, touch: 'browser' },
 			{ tableEl, tablePath: myPath.slice(), rowIdx, colIdx, columnCount },
 			e
 		);
@@ -565,31 +589,26 @@
 </script>
 
 <!-- Delegated listeners for the cell grid, since the cells are what the user interacts with. -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
 	bind:this={tableEl}
 	class="table-block"
 	role="table"
 	style:grid-template-columns={trackTemplate}
 	oncontextmenu={openCellMenu}
-	onkeydown={onTableKeyDown}
 >
 	<!-- No whitespace between the blocks: a stray text node joins the raw-offset traversal
-	     and shifts a remembered caret (caret/widget-offset.ts). -->
+	     and shifts a remembered caret (browser/offsets.ts). -->
 	{#if win.active}
 		<div class="vr-spacer" style="height: {win.topSpacerPx}px"></div>
-	{/if}{#each (node.children ?? []).slice(bounds.start, bounds.end) as rowNode, localIndex (rowsState.innerBlockIds[bounds.start + localIndex])}
-		<!-- `index`, `myPath` and the key all carry the absolute row index
-		     (bounds.start + localIndex), never the local loop index. -->
-		{@const rowIdx = bounds.start + localIndex}
+	{/if}{#each slice.entries as entry (entry.id)}
 		<TableRowBlock
-			node={rowNode}
-			index={rowIdx}
-			id={rowsState.innerBlockIds[rowIdx]}
+			node={entry.node}
+			index={entry.index}
+			id={entry.id}
 			{columnCount}
 			{rowCount}
 			alignments={meta.alignments ?? []}
-			myPath={[...myPath, rowIdx]}
+			myPath={[...myPath, entry.index]}
 			slots={rowsState.refSlots}
 		/>
 	{/each}{#if win.active}
@@ -641,7 +660,18 @@
 			onclick={() => void ctx.insertRowBelow(rowCount - 1)}
 			><MenuIcon name="plus" size={12} /></button
 		>
-	</div>{/if}
+	</div>{/if}{#if cellButtonAt}<button
+		type="button"
+		class="table-cell-menu"
+		tabindex="-1"
+		aria-label={TABLE_ACTIONS}
+		aria-haspopup="menu"
+		{...{ [POINTER_GESTURE_ATTR]: '' }}
+		style:left="{cellButtonAt.left}px"
+		style:top="{cellButtonAt.top}px"
+		onmousedown={(e) => e.preventDefault()}
+		onclick={openFocusedCellMenu}><MenuIcon name="ellipsis-vertical" size={14} /></button
+	>{/if}
 
 <style>
 	.table-block {
@@ -707,6 +737,30 @@
 		.table-add {
 			transition: none;
 		}
+	}
+	/* A quiet dot on the cell's corner; a wider box would take taps on the next cell's text. */
+	.table-cell-menu {
+		position: absolute;
+		z-index: 3;
+		width: 30px;
+		height: 30px;
+		margin: -15px 0 0 -15px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--color-ui-muted);
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.table-cell-menu :global(svg) {
+		box-sizing: content-box;
+		padding: 3px;
+		border: 1px solid var(--color-border);
+		border-radius: 50%;
+		background: var(--color-bg-secondary);
 	}
 	/* Spacers are direct grid children; span all columns to reserve a full row band. */
 	.vr-spacer {

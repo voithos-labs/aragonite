@@ -4,7 +4,7 @@
  * Call it during component init, since it reads `getContext`.
  */
 
-import { getContext } from 'svelte';
+import { getContext, untrack } from 'svelte';
 import type { BlockEditActions, FocusActions, HistoryActions } from '../../../action-contracts';
 import {
 	BLOCK_EDIT_KEY,
@@ -21,6 +21,9 @@ import { eventToChord } from '../../../schema/keybindings';
 import { dispatchKeyCommand, type KindCommandTarget } from '../../../schema/block-commands';
 import { commandForKey } from '../../../schema/commands';
 import type { AnyBlockKind } from '../../../core/nodes';
+import type { NodeView } from '../../../core/node-views';
+import type { OwnWidgetContext } from '../widget-portal';
+import type { KeyWatch } from '../../../schema/doc-view';
 import type { AnyCommandId } from '../../../schema/command-id';
 import { parkFocusOnEditorRoot } from '../../../selection/native-bridge';
 import type { EditableSurfaceDeps } from './editable-surface';
@@ -30,11 +33,14 @@ export type SharedSurfaceDeps = Pick<
 	EditableSurfaceDeps,
 	| 'selection'
 	| 'caretWriter'
+	| 'heldRangeInput'
 	| 'drawnCaret'
+	| 'composition'
 	| 'getDoc'
 	| 'getBlockElByPath'
 	| 'focusActions'
 	| 'caretLanding'
+	| 'rootFocus'
 	| 'getEditorRoot'
 	| 'getScrollHost'
 	| 'getEditorLifetime'
@@ -47,11 +53,12 @@ export type SharedSurfaceDeps = Pick<
 	| 'events'
 	| 'kindCue'
 	| 'reading'
+	| 'bytes'
 	| 'commands'
 	| 'placeholder'
-	| 'onPasteImage'
 	| 'readingFocus'
 	| 'scrollOwner'
+	| 'containerChords'
 >;
 
 export interface SurfaceWiring {
@@ -65,6 +72,9 @@ export interface SurfaceWiring {
 	dispatchChord(e: KeyboardEvent, target: KindCommandTarget): boolean;
 	/** The command a keypress names at `kind`, overrides included, without running it. */
 	resolveChord(e: KeyboardEvent, kind: AnyBlockKind): AnyCommandId | null;
+	/** What an `inline()` widget in the block reads: its plugin's editor, and where a byte of the
+	 *  block sits in the document. */
+	ownWidgets(node: () => NodeView, path: () => readonly number[]): OwnWidgetContext;
 }
 
 export function wireSurfaceContexts(): SurfaceWiring {
@@ -77,17 +87,21 @@ export function wireSurfaceContexts(): SurfaceWiring {
 	const {
 		controller,
 		caretLanding,
+		rootFocus,
 		pasteCoordinator,
 		caretMemory,
 		caretWriter,
+		heldRangeInput,
 		drawnCaret,
+		composition,
 		selection,
 		activePlugins,
 		events,
 		commands,
 		kindCue,
 		readingFocus,
-		scrollOwner
+		scrollOwner,
+		containerChords
 	} = services;
 	const {
 		blockElLookup: getBlockElByPath,
@@ -95,18 +109,22 @@ export function wireSurfaceContexts(): SurfaceWiring {
 		editorRoot: getEditorRoot,
 		scrollHost: getScrollHost,
 		lifetime: editorLifetime,
-		reading
+		reading,
+		bytes
 	} = doc;
-	const { placeholder, onPasteImage } = policies;
+	const { placeholder } = policies;
 
 	const deps: SharedSurfaceDeps = {
 		selection,
 		caretWriter,
+		heldRangeInput,
 		drawnCaret,
+		composition,
 		getDoc,
 		getBlockElByPath,
 		focusActions,
 		caretLanding,
+		rootFocus,
 		getEditorRoot,
 		getScrollHost,
 		getEditorLifetime: () => editorLifetime ?? null,
@@ -119,11 +137,12 @@ export function wireSurfaceContexts(): SurfaceWiring {
 		events,
 		kindCue,
 		reading,
+		bytes,
 		commands,
 		placeholder,
-		onPasteImage,
 		readingFocus,
-		scrollOwner
+		scrollOwner,
+		containerChords
 	};
 
 	const dispatchChord = (e: KeyboardEvent, target: KindCommandTarget): boolean => {
@@ -136,7 +155,28 @@ export function wireSurfaceContexts(): SurfaceWiring {
 	const resolveChord = (e: KeyboardEvent, kind: AnyBlockKind): AnyCommandId | null =>
 		commandForKey(e, kind, commands);
 
-	return { deps, services, policies, doc, dispatchChord, resolveChord };
+	const ownWidgets = (node: () => NodeView, path: () => readonly number[]): OwnWidgetContext => ({
+		editorFor: doc.scopedEditor,
+		byteAt: (offset) => services.read.blockOf(node(), path()).byteAt(offset),
+		keys: (depends, report) => heardWatch(services.read.keys(depends, report), doc.piecesVersion)
+	});
+	return { deps, services, policies, doc, dispatchChord, resolveChord, ownWidgets };
+}
+
+const heard = new WeakMap<KeyWatch, KeyWatch>();
+
+// A watch whose version a render reads: the render runs again only when an answer moves.
+function heardWatch(watch: KeyWatch, changed: () => unknown): KeyWatch {
+	let held = heard.get(watch);
+	if (held) return held;
+	let version = watch.version;
+	// A root of its own: made in the first block's render, it would go stale once that block unmounts.
+	$effect.root(() => {
+		const moved = $derived.by(() => (changed(), untrack(watch.version)));
+		version = () => moved;
+	});
+	heard.set(watch, (held = { version: () => version(), keys: watch.keys }));
+	return held;
 }
 
 // Windowed out while focused: hand focus to the editor root so the next keystroke

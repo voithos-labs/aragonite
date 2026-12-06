@@ -1,15 +1,16 @@
+import { defaultCheckContext } from '#lib/testing/check-context.js';
 import { describe, it, expect } from 'vitest';
 import { isBuiltinBlockKind } from '#lib/core/nodes.js';
 import {
 	getAllRegisteredKinds,
 	getBlockKindDescriptor
 } from '#lib/schema/block-kind-descriptor.js';
-import { runCell } from '#lib/testing/conformance-core.js';
+import { assertReasonDocumented, runCell } from '#lib/testing/conformance-core.js';
 import {
-	assertProfileCoverageFloor,
 	CONTAINER_CONFORMANCE_CELLS,
 	reversedAncestryLeavesRootStale
 } from '#lib/testing/container-conformance.js';
+import { assertProfileCoverageFloor } from './assert-profile-coverage-floor';
 import { CONTAINER_PROFILES } from './builtin-container-profiles';
 import {
 	checkListIndentOneUndo,
@@ -18,8 +19,7 @@ import {
 } from './builtin-container-drivers';
 
 // Built-ins only: a plugin container is absent from this process's registry unless its own
-// suite installed it, and opts into the same kit through `runContainerConformance` (see
-// `test/plugins/container-conformance.test.ts`).
+// suite installed it; `check()` derives a plugin container's rows from its sample.
 const registeredContainerKinds = getAllRegisteredKinds()
 	.filter(isBuiltinBlockKind)
 	.filter((k) => getBlockKindDescriptor(k).isContainer);
@@ -75,18 +75,29 @@ describe('G4.3 container conformance: registry coverage', () => {
 describe.each(registeredContainerKinds)('G4.3 conformance kit — %s', (kind) => {
 	const profile = CONTAINER_PROFILES[kind]!;
 
-	it.each(CONTAINER_CONFORMANCE_CELLS.map((c) => [c.cell, c] as const))(
-		'%s',
-		async (_name, cell) => {
-			await runCell(cell, { kind, profile }, kind);
+	// An excused cell runs nothing, so it is listed as skipped with its reason; one with a falsifier
+	// still runs it.
+	const excuses: [string, string][] = [];
+	for (const cell of CONTAINER_CONFORMANCE_CELLS) {
+		const coverage = cell.coverage?.({ kind, profile }) ?? { mode: 'assert' as const };
+		if (coverage.mode !== 'assert') excuses.push([cell.cell, coverage.reason]);
+		if (coverage.mode !== 'assert' && !cell.falsify) {
+			it.skip(`${cell.cell}: ${coverage.reason}`);
+		} else {
+			it(cell.cell, async () => {
+				await runCell(cell, { context: defaultCheckContext, kind, profile }, kind);
+			});
 		}
-	);
+	}
+
+	it.runIf(excuses.length > 0)('every excused cell says why', () => {
+		for (const [cell, reason] of excuses) assertReasonDocumented(reason, `${kind} ${cell}`);
+	});
 
 	// Non-vacuous ancestry: a reversed (outer-first) rebuild must leave the root stale.
-	it('ancestry check is non-vacuous', () => {
-		if (profile.ancestry.mode !== 'assert') return;
+	it.runIf(profile.ancestry.mode === 'assert')('ancestry check is non-vacuous', () => {
 		expect(
-			reversedAncestryLeavesRootStale(profile),
+			reversedAncestryLeavesRootStale(defaultCheckContext, profile),
 			`reversed rebuild leaves "${kind}" root stale`
 		).toBe(true);
 	});

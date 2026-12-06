@@ -3,7 +3,7 @@ name: Consumer smoke
 # break here used to surface weeks later wearing someone else's PR.
 on:
   push:
-    branches: [dev]
+    branches: [dev, next]
     # A subset on purpose: `npm run package` packs all of `src/lib`, and paying a full matrix
     # per `dev` push costs more than the recall this filter trades away.
     paths:
@@ -15,20 +15,14 @@ on:
       - 'src/lib/testing.ts'
       - 'src/lib/testing/**'
       # The consumer's plugins route imports every bundled subpath by its published name.
-      - 'src/lib/plugins/**'
+      - 'packages/**'
       # Synced into the consumer by `sync-consumer-plugins.mjs` as the external-author probe.
       - 'src/routes/test/plugins/**'
       - 'vite.config.js'
       - 'vite.prebuilt.config.js'
       - 'THIRD-PARTY-NOTICES.md'
-      - 'scripts/consumer-smoke.mjs'
-      - 'scripts/lib-alias.mjs'
-      - 'scripts/pack-manifest.mjs'
-      - 'scripts/private-install.mjs'
-      - 'scripts/prune-dist.mjs'
-      - 'scripts/sync-consumer-plugins.mjs'
-      - 'scripts/verify-pack.mjs'
-      - 'scripts/verify-prebuilt.mjs'
+      # The job runs scripts that import each other, so a hand-copied file list drifts.
+      - 'scripts/**'
       - '.github/workflows/consumer-smoke.yml'
   workflow_dispatch:
 
@@ -55,4 +49,4 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node scripts/consumer-smoke.mjs
+      - run: node scripts/smoke/consumer-smoke.mjs

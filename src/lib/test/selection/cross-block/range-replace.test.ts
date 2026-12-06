@@ -1,18 +1,24 @@
 // @vitest-environment jsdom
 // Every destructive gesture over a live range is one undo entry holding the document as it stood,
-// and the replace puts one caret down (a command's block lands its own too).
+// and the replace puts one caret down (a block's command or typed write lands its own too).
 // Miss-analysis: no suite counted the carets a gesture put down, or set a command key's removal
 // over a grid beside Backspace's, and the composition rows pinned no caret at all.
+import { pasteHeld } from '#lib/test/harness/held-paste.js';
 import { describe, it, expect } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import { CURSOR_START } from '#lib/block-component.js';
 import { cellPoint, type SelectionEndpoint } from '#lib/selection/primitives.js';
-import { registerPasteTransform } from '#lib/tree-operations/paste/paste-transforms.js';
-import { makeTableStateAt, stubBlockComponent } from '../../harness/editor-actions';
+import {
+	makeShimChildList,
+	makeTableStateAt,
+	stubBlockComponent
+} from '../../harness/editor-actions';
+import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
+import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
 import { settleEditor } from '../../harness/settle';
-import { makeEnv, makeHandlers, makeBeforeInputEvent, makePasteEvent } from './typed-char-env';
+import { makeEnv, makeHandlers, makeBeforeInputEvent } from './typed-char-env';
 import { press } from './keydown-env';
-import { ensurePasteSurface } from '#lib/test/support/paste-surface.js';
+import { ensurePasteSurface } from '#lib/test/harness/paste-surface.js';
 import { tableCellPasteSurface } from '#lib/components/blocks/table/table-cell-paste.js';
 
 type Gesture = 'Backspace' | 'cut' | 'type' | 'paste' | 'compose' | 'Enter' | 'Tab';
@@ -25,8 +31,8 @@ interface Shape {
 }
 
 type Landed = [leafPath: number[], offset: number];
-/** What a gesture leaves: the bytes, the replace's one landing, and a command's own landing when
- *  its block commits. */
+/** What a gesture leaves: the bytes, the replace's one landing, and the block's own landing when
+ *  it commits a command or a character typed over cells. */
 type Outcome = [bytes: string, lands: Landed, commandLands?: Landed];
 
 const PROSE = 'alpha\n\nbeta\n\ngamma\n';
@@ -64,7 +70,7 @@ const GRID_CLEARED = '|  |  | c |\n| --- | --- | --- |\n|  |  | 3 |\n| 4 | 5 | 6
 const TABLE_CLEARED = 'lead\n\n|  |  |\n| --- | --- |\n|  |  |\n\ntail\n';
 
 // Backspace, cut and command keys remove a whole table, row or column; typing and paste replace a
-// table and clear a row's cells; a composition only clears.
+// table and clear a row's cells; a composition clears cells, elsewhere waiting where a key's text goes.
 const OUTCOMES: Record<string, Record<Removal, Outcome>> = {
 	'plain prose': {
 		Backspace: ['alma\n', [[0], 2]],
@@ -79,8 +85,10 @@ const OUTCOMES: Record<string, Record<Removal, Outcome>> = {
 		cut: [GONE, [[1], 0]],
 		type: ['lead\n\nx\n\ntail\n', [[1], 1]],
 		paste: ['lead\n\nP\n\ntail\n', [[1], 1]],
-		compose: [GONE, [[0], 4]],
-		Enter: [GONE, [[0], 4]]
+		// A composition's and Enter's place is the line a typed key's text takes: an empty paragraph
+		// where the rule was.
+		compose: ['lead\n\n\ntail\n', [[1], 0]],
+		Enter: ['lead\n\n\ntail\n', [[1], 0]]
 	},
 	'a whole table': {
 		Backspace: [GONE, [[0], 4]],
@@ -88,12 +96,12 @@ const OUTCOMES: Record<string, Record<Removal, Outcome>> = {
 		type: ['lead\n\nx\n\ntail\n', [[1], 1]],
 		paste: ['lead\n\nP\n\ntail\n', [[1], 1]],
 		compose: [TABLE_CLEARED, [[1, 0, 0], 0]],
-		Enter: [GONE, [[0], 4]]
+		Enter: ['lead\n\n\ntail\n', [[1], 0]]
 	},
 	'a whole row': {
 		Backspace: [ROW_GONE, [[0, 1, 0], 0]],
 		cut: [ROW_GONE, [[0, 1, 0], 0]],
-		type: [rowWith('x'), [[0, 1, 0], 1]],
+		type: [rowWith('x'), [[0, 1, 0], 0], [[0, 1, 0], 1]],
 		paste: [rowWith('P'), [[0, 1, 0], 1]],
 		compose: [ROW_CLEARED, [[0, 1, 0], 0]],
 		Enter: [ROW_GONE, [[0, 1, 0], 0]]
@@ -101,7 +109,7 @@ const OUTCOMES: Record<string, Record<Removal, Outcome>> = {
 	'a whole column': {
 		Backspace: [COLUMN_GONE, [[0, 0, 1], 0]],
 		cut: [COLUMN_GONE, [[0, 0, 1], 0]],
-		type: [columnWith('x'), [[0, 0, 1], 1]],
+		type: [columnWith('x'), [[0, 0, 1], 0], [[0, 0, 1], 1]],
 		paste: [columnWith('P'), [[0, 0, 1], 1]],
 		compose: [COLUMN_CLEARED, [[0, 0, 1], 0]],
 		Enter: [COLUMN_GONE, [[0, 0, 1], 0]]
@@ -109,14 +117,41 @@ const OUTCOMES: Record<string, Record<Removal, Outcome>> = {
 	'a cell rectangle': {
 		Backspace: [GRID_CLEARED, [[0, 0, 0], 0]],
 		cut: [GRID_CLEARED, [[0, 0, 0], 0]],
-		type: [gridWith('x'), [[0, 0, 0], 1]],
+		type: [gridWith('x'), [[0, 0, 0], 0], [[0, 0, 0], 1]],
 		paste: [gridWith('P'), [[0, 0, 0], 1]],
 		compose: [GRID_CLEARED, [[0, 0, 0], 0]],
 		Enter: [GRID_CLEARED, [[0, 0, 0], 0]]
 	}
 };
 
-async function perform(gesture: Gesture, shape: Shape) {
+type Env = ReturnType<typeof makeEnv>;
+
+/** The table opening the document mounted down to its cells, each taking a typed character as the
+ *  built-in cell's `typeText` does: one write of the cell, the caret after the character. */
+function mountTypingCells(env: Env): void {
+	const coordinator = createPasteCoordinator(env.deps, env.controller);
+	const typeText = (path: number[]) => async (text: string, offset: number) => {
+		const raw = blockNodeAt(env.doc, path)!.raw;
+		const written = raw.slice(0, offset) + text + raw.slice(offset);
+		const landed = await coordinator.commitLeafText(path, written, {
+			caret: offset + text.length,
+			snapshotOffset: offset,
+			landing: (at) => at.caret
+		});
+		return landed.wrote;
+	};
+	const rows = env.doc.children[0].children!.map((row, r) =>
+		stubBlockComponent({
+			childList: () =>
+				makeShimChildList(
+					row.children!.map((_, c) => stubBlockComponent({ typeText: typeText([0, r, c]) }))
+				)
+		})
+	);
+	env.deps.blockRefs[0] = stubBlockComponent({ childList: () => makeShimChildList(rows) });
+}
+
+async function perform(gesture: Gesture, shape: Shape, pasted = 'P') {
 	// The cell's paste rules, which the editor registers with its built-in blocks.
 	ensurePasteSurface(tableCellPasteSurface);
 	const env = makeEnv(shape.source);
@@ -131,14 +166,16 @@ async function perform(gesture: Gesture, shape: Shape) {
 			runCommand: (id) => id === 'block.split' && (void env.blockEdit.splitBlock(0, 2), true)
 		});
 	}
+	if (gesture === 'type' && env.doc.children[0].kind === 'table') mountTypingCells(env);
 	env.selectionState.enterCrossBlock(shape.anchor, shape.focus);
 
 	if (gesture === 'Backspace' || gesture === 'Enter' || gesture === 'Tab') {
 		await handlers.handleKeyDown(press(gesture));
 	} else if (gesture === 'cut') await handlers.performCrossBlockCut();
 	else if (gesture === 'type') await handlers.handleBeforeInput(makeBeforeInputEvent('x'));
-	else if (gesture === 'paste') await handlers.handlePaste(makePasteEvent('P'));
-	else handlers.handleCompositionStart();
+	else if (gesture === 'paste')
+		await pasteHeld(handlers, { text: pasted, plain: false, asksRewrites: 'blocks' });
+	else handlers.handleCompositionStart(true);
 	await settleEditor();
 	return env;
 }
@@ -162,6 +199,22 @@ describe('a destructive gesture over a live range', () => {
 	}
 });
 
+// Miss-analysis: the one composition row over a block held whole stood before a paragraph, whose
+// text starts its line, so a caret moved past a heading's `# ` took the composed text into the heading.
+describe('a composition over one block held whole right before a heading', () => {
+	const BEFORE_HEADING: [string, string, number[], string][] = [
+		['a rule', 'lead\n\n---\n\n# tail\n', [1], 'lead\n\n\n# tail\n'],
+		['a rule that opens the document', '---\n\n## tail\n', [0], '\n## tail\n']
+	];
+	for (const [name, source, path, bytes] of BEFORE_HEADING)
+		it(`${name}: the caret lands in an empty paragraph where the block was`, async () => {
+			const env = await perform('compose', { source, anchor: whole(path), focus: whole(path) });
+
+			expect(serialize(env.doc)).toBe(bytes);
+			expect(landedAt(env)).toEqual([[path, 0]]);
+		});
+});
+
 // Tab indents what a range holds, and none of these holds a list item or a code line.
 describe('Tab over a range with nothing to indent', () => {
 	for (const [shapeName, shape] of Object.entries(SHAPES)) {
@@ -175,12 +228,27 @@ describe('Tab over a range with nothing to indent', () => {
 	}
 });
 
-describe('a gesture whose insertion writes nothing lands at the removal’s caret', () => {
-	it('a paste a transform empties, over prose', async () => {
-		registerPasteTransform({ name: 'drops-everything', transform: () => '' });
-		const env = await perform('paste', SHAPES['plain prose']);
+// Miss-analysis: every row over a block held whole held a rule or a table, so none set a heading's
+// or a code block's text beside the paragraph flush under it, where the key joined that paragraph.
+describe('text over a heading or a code block the editor holds whole', () => {
+	const HELD: [name: string, source: string][] = [
+		['a heading flush over a paragraph', '# head\nlast\n'],
+		['a code block flush over a paragraph', '```\ncode\n```\nlast\n']
+	];
+	for (const [name, source] of HELD) {
+		const shape = { source, anchor: whole([0]), focus: whole([0]) };
+		for (const gesture of ['type', 'paste'] as const)
+			it(`${name}: ${gesture} takes its line, a blank line over the paragraph`, async () => {
+				const env = await perform(gesture, shape, 'x');
 
-		expect(serialize(env.doc)).toBe('alma\n');
-		expect(landedAt(env)).toEqual([[[0], 2]]);
-	});
+				expect(serialize(env.doc)).toBe('x\n\nlast\n');
+				expect(landedAt(env)).toEqual([[[0], 1]]);
+			});
+		it(`${name}: a composition waits in an empty paragraph where it was`, async () => {
+			const env = await perform('compose', shape);
+
+			expect(serialize(env.doc)).toBe('\nlast\n');
+			expect(landedAt(env)).toEqual([[[0], 0]]);
+		});
+	}
 });
