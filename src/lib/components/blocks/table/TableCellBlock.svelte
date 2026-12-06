@@ -68,7 +68,6 @@
 		revealsOnArrow,
 		widgetElByStart
 	} from '../../../core/inline/inline-widgets';
-	import { readClipboard } from '../../../browser/clipboard';
 
 	type ExitDirection = 'up' | 'down';
 
@@ -791,16 +790,8 @@
 		// mutating: a copy needs the restored range, paste needs a focused caret.
 		caretMemory.forget();
 		el.focus({ preventScroll: true });
-		if (action === 'paste') {
-			const clip = await readClipboard();
-			// The cell can unmount while the read waits (a delete, a `source` swap).
-			if (!el || !clip?.text) return;
-			// A live range stays as it is; otherwise the paste replaces what the menu was opened on.
-			if (!selection.ownsRange) setSelection(sel.start, sel.end);
-			await menuClipboard.pasteTarget()?.(clip);
-			return;
-		}
-		// A range the editor holds stays as it is, as for a paste.
+		// A range the editor holds stays as it is; otherwise the row acts on what the menu was
+		// opened on, and a paste aims there before its clipboard read.
 		if (!selection.ownsRange) setSelection(sel.start, sel.end);
 		await runClipboardAction(action, menuClipboard);
 	}
