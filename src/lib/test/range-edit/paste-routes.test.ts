@@ -15,7 +15,13 @@ import {
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
 import { syntaxGrammar } from '../support/syntax-grammar';
-import { diffCase, type DiffRoute, type PasteCase, type PasteRow } from './paste-differential';
+import {
+	acrossBlocks,
+	diffCase,
+	type DiffRoute,
+	type PasteCase,
+	type PasteRow
+} from './paste-differential';
 import { namedCases } from './paste-differential-cases';
 
 /** The commits each paste took, in order: a text block's own write, or the byte splice. */
@@ -68,8 +74,7 @@ function parts(input: PasteCase, row: PasteRow, took: string): string | null {
 	if (!pinnedApart && row.coreLeaf && took !== arm)
 		return `text in one block took ${took || 'no commit'}, where its own write lands ${row.coreLeafLands ? 'the core’s bytes' : 'other bytes'}`;
 	// Across blocks the editor removes, then pastes where it holds the caret: text there is a leaf's.
-	const acrossBlocks = row.tags?.place === 'range across blocks';
-	if (!pinnedApart && !acrossBlocks && row.coreLeaf === false && took.includes('leaf'))
+	if (!pinnedApart && !acrossBlocks(row) && row.coreLeaf === false && took.includes('leaf'))
 		return `a landing the core names no block for took ${took}`;
 	return row.undone === false ? 'one undo did not give the bytes back' : null;
 }

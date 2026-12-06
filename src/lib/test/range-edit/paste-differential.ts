@@ -1,7 +1,7 @@
 // Today's paste against the range-edit core's, one case at a time: the mounted editor pastes
 // through its own event routes, and the core answers the same bytes, range and clipboard, landed as
-// the byte splice lands it (a closing line under an opener it writes included). Rows go out as data;
-// nothing here decides which side is right.
+// the byte splice lands it (a closing line under an opener it writes included). `paste-routes`
+// decides each row.
 
 import type { Document } from '#lib/core/nodes.js';
 import type { SpliceCaret } from '#lib/action-contracts.js';
@@ -25,14 +25,8 @@ import {
 } from '#lib/selection/range-bytes.js';
 import { readAsOpened } from '#lib/schema/opened-reading.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
-import { serialize } from '#lib/core/serializer.js';
-import { describeShapeDivergence } from '#lib/core/shape-divergence.js';
 import { changedBytes, changesBetween } from '#lib/tree-operations/byte-changes.js';
-import {
-	spliceReading,
-	topLevelReading,
-	type SpliceReading
-} from '#lib/tree-operations/byte-splice.js';
+import { spliceReading } from '#lib/tree-operations/byte-splice.js';
 import { splicedOpenerClosers, withSplicedClosers } from '#lib/tree-operations/spliced-openers.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { offsetPastClosers } from '#lib/tree-operations/written-openers.js';
@@ -40,11 +34,8 @@ import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { dispatchKey } from '#lib/test/harness/settle.js';
 import { StubDataTransfer, dispatchClipboardEvent } from '#lib/test/harness/clipboard-events.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { visibleText } from '#lib/core/inline/link-source-bytes.js';
-import { hidesDelimitersAtCaret } from '#lib/presentation-mode.js';
-import { expectedPaste, plainPasteHolds, readOf } from './expected';
 import { heldBy } from './laws';
-import { checkHost, noTransforms, type CheckHost } from './test-host';
+import { noTransforms } from './test-host';
 import { leafWriteLands } from '#lib/editor-actions/paste-coordinator.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
@@ -115,12 +106,6 @@ export interface PasteRow extends PasteCase {
 	coreOwn?: Answer;
 	/** For a cut first: the clipboard it wrote, and whether its bytes were the core's cut. */
 	cut?: { clip: string; sameAsCore: boolean };
-	/** Where the splice's window inside a container read other than the top-level window. */
-	window?: string;
-	/** The core's answer for the clipboard less its last line ending, where it has one. */
-	coreNoTrail?: Answer;
-	tags?: Tags;
-	laws?: LawVerdicts;
 	/** For a row whose bytes agree: whether the core's caret lands where today's does. */
 	landsSame?: boolean;
 	/** Whether one undo gave back the bytes the paste started from; unset for a cut first. */
@@ -133,7 +118,7 @@ const CUTS: readonly DiffRoute[] = ['cut then key', 'cut then plain', 'cut then 
 
 /** Where the paste goes, by the readers the editor's own paste entry asks; null for a rectangle
  *  of cells. */
-export function placeFor(doc: Document, source: string, via: Place, mode: Mode): PastePlace | null {
+function placeFor(doc: Document, source: string, via: Place, mode: Mode): PastePlace | null {
 	const laid = measured(doc);
 	const bytes = documentBytes({
 		version: () => 0,
@@ -166,7 +151,7 @@ export function coreAnswer(
 	gesture: Gesture,
 	mode: Mode,
 	grammar: GrammarView
-): { raw: RangeEditResult; landed: Answer; window?: string; lands?: boolean } {
+): { raw: RangeEditResult; landed: Answer; lands?: boolean } {
 	const reading = fixtureReading({ grammar }, mode);
 	const doc = readAsOpened(source, { grammar, scope: 'document' }) as Document;
 	const laid = measured(doc);
@@ -186,31 +171,7 @@ export function coreAnswer(
 	const made = withSplicedClosers(source, changes, closers);
 	const written = changedBytes(source, 0, source.length, made);
 	const caret = { ...raw.caret, at: offsetPastClosers(raw.caret.at, closers) };
-	const window = windowParity(source, made, grammar);
-	return { raw, landed: { source: written, caret }, window, lands };
-}
-
-/** Why the splice's windows read `changes` other than the top-level window would; undefined when
- *  they read it the same. */
-function windowParity(
-	source: string,
-	changes: ReturnType<typeof changesBetween>,
-	grammar: GrammarView
-) {
-	const open = () => readAsOpened(source, { grammar, scope: 'document' }) as Document;
-	const [inside, outside] = [open(), open()];
-	const install = (doc: Document, reading: SpliceReading | null) => {
-		for (const w of [...(reading?.windows ?? [])].reverse())
-			doc.children.splice(w.at, w.count, ...(w.blocks as Document['children']));
-		if (reading) doc.suffix = reading.suffix;
-	};
-	const windows = spliceReading(measured(inside), source, changes, grammar)?.windows ?? [];
-	if (!windows.some((w) => w.run)) return undefined;
-	install(inside, spliceReading(measured(inside), source, changes, grammar));
-	install(outside, topLevelReading(measured(outside), source, changes, grammar));
-	const [a, b] = [serialize(inside), serialize(outside)];
-	if (a !== b) return `bytes ${JSON.stringify(a)}, top level ${JSON.stringify(b)}`;
-	return describeShapeDivergence(inside, outside) ?? undefined;
+	return { raw, landed: { source: written, caret }, lands };
 }
 
 /** One case through today's editor and through the core, in a fresh mount. */
@@ -241,8 +202,6 @@ export async function diffCase(input: PasteCase): Promise<PasteRow> {
 			row.undone = editor.source() === before;
 		}
 		if (row.place) row.core = coreSide(before, row.place, input, grammar, row);
-		row.tags = tagsOf(row, grammar);
-		row.laws = lawsOf(row, grammar);
 	} catch (error) {
 		if (!(error instanceof Undetermined)) throw error;
 		row.today = { undetermined: error.message };
@@ -388,116 +347,19 @@ function coreSide(
 			);
 		}
 		if (answer.raw.source !== answer.landed.source) row.coreRaw = answer.raw;
-		if (answer.window) row.window = answer.window;
 		row.coreLeaf = answer.raw.leaf !== undefined;
 		row.coreLeafLands = answer.lands;
-		const clip = LF(row.clip);
-		if (!CUTS.includes(input.route) && clip.endsWith('\n')) {
-			const plain = input.route === 'plain menu' || input.route === 'shift key';
-			const gesture = { paste: clip.slice(0, -1), plain, ...held };
-			row.coreNoTrail = coreAnswer(source, range, gesture, input.mode, grammar).landed;
-		}
 		return answer.landed;
 	} catch (error) {
 		return { threw: (error as Error).message };
 	}
 }
 
-/** What a row's shape is, for grouping rows by cause: where the paste lands and what it brings. */
-export interface Tags {
-	place: 'caret' | 'range in a block' | 'range across blocks' | 'cells' | 'whole' | 'gap';
-	/** The text block at the range's start and the containers around it, outermost first. */
-	kind: string;
-	inside: string;
-	/** Whether visible text stands before and after the range on its line. */
-	before: boolean;
-	after: boolean;
-	/** The clipboard's top-level kinds, blank paragraphs left out. */
-	clip: string[];
-	lines: number;
-	crlf: boolean;
-}
-
-export function tagsOf(row: PasteRow, grammar: GrammarView): Tags | undefined {
-	const { range, via } = row;
-	if (!range) return undefined;
-	const doc = readAsOpened(row.source, { grammar, scope: 'document' }) as Document;
-	const layout = documentLayout(measured(doc));
-	const point = layout.pointAt(range.from);
-	const path = point?.path ?? [];
-	const kinds: string[] = [];
-	let nodes: readonly { kind: string; children?: unknown[] }[] = doc.children;
-	for (const i of path) {
-		const node = nodes[i];
-		if (!node) break;
-		kinds.push(node.kind);
-		nodes = (node.children ?? []) as typeof nodes;
-	}
-	const text = point ? layout.block(path)?.text : undefined;
-	const { source } = row;
-	const lineStart = Math.max(source.lastIndexOf('\n', range.from - 1) + 1, text?.from ?? 0);
-	const breakAt = source.indexOf('\n', range.to);
-	const lineEnd = Math.min(breakAt < 0 ? source.length : breakAt, text?.to ?? source.length);
-	const clip = readAsOpened(LF(row.clip), { grammar, scope: 'document' }).children;
-	const place: Tags['place'] =
-		'whole' in via
-			? 'whole'
-			: 'gap' in via
-				? 'gap'
-				: via.anchor.cellCoordinate || via.focus.cellCoordinate
-					? 'cells'
-					: range.from === range.to
-						? 'caret'
-						: pathsEqual(via.anchor.path, via.focus.path)
-							? 'range in a block'
-							: 'range across blocks';
-	return {
-		place,
-		kind: kinds.at(-1) ?? 'none',
-		inside: kinds.slice(0, -1).join('>'),
-		before: source.slice(lineStart, range.from).trim() !== '',
-		after: source.slice(range.to, lineEnd).trim() !== '',
-		clip: clip.filter((b) => b.raw.trim() !== '').map((b) => b.kind),
-		lines: LF(row.clip).split('\n').length,
-		crlf: source.includes('\r\n')
-	};
-}
-
-/** Law 9 (a paste at a caret) or law 11 (a plain one) asked of each side's bytes: true where the
- *  side keeps it, undefined where the law decides nothing there. */
-export interface LawVerdicts {
-	law: 'L9' | 'L11';
-	shape?: string;
-	today?: boolean;
-	core?: boolean;
-}
-
-export function lawsOf(row: PasteRow, grammar: GrammarView): LawVerdicts | undefined {
-	const { range } = row;
-	if (!range || range.from !== range.to || CUTS.includes(row.route)) return undefined;
-	const reading = fixtureReading({ grammar }, row.mode);
-	const shows = (text: string, mode: Mode) =>
-		visibleText(text, {
-			...reading,
-			mode: () => mode,
-			hidesDelimitersAtCaret: () => hidesDelimitersAtCaret(mode)
-		});
-	const host: CheckHost = { ...checkHost(reading), shows };
-	const read = readOf(host, row.source);
-	const text = LF(row.clip);
-	const bytes = (side: PasteRow['today'] | PasteRow['core']) =>
-		side && 'source' in side ? side.source : undefined;
-	const [today, core] = [bytes(row.today), bytes(row.core)];
-	if (row.route === 'plain menu' || row.route === 'shift key') {
-		const holds = (got?: string) =>
-			got === undefined ? undefined : plainPasteHolds(read, range.from, text, got, host, row.mode);
-		return { law: 'L11', today: holds(today), core: holds(core) };
-	}
-	const { range: _, ...held } = row.place ?? { range, holds: 'text' as const };
-	const want = expectedPaste(read, range.from, text, host, held);
-	if (want.shape === 'other') return { law: 'L9', shape: 'other' };
-	const holds = (got?: string) => (got === undefined ? undefined : want.bytes.includes(got));
-	return { law: 'L9', shape: want.shape, today: holds(today), core: holds(core) };
+/** Whether the case's range runs across blocks, where the editor removes and then pastes. */
+export function acrossBlocks({ range, via }: PasteRow): boolean {
+	if (!range || range.from === range.to || 'whole' in via || 'gap' in via) return false;
+	const cells = via.anchor.cellCoordinate || via.focus.cellCoordinate;
+	return !cells && !pathsEqual(via.anchor.path, via.focus.path);
 }
 
 /** A block focused whole cut by its chord: the core's whole-block removal, and the block's text the
