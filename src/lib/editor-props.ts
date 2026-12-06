@@ -108,8 +108,8 @@ export interface EditorOptions {
 	/** The plugins this editor runs, read at mount; `use` changes them later, a new value here
 	 *  doesn't. Each is read for this editor alone: call it with options for per-editor ones. */
 	plugins?: PluginsProp;
-	/** Hears what a plugin throws installing, reading its options, setting up or in a listener, the
-	 *  errors raised while the editor mounts included. Its commands, views and decorations still
+	/** Hears what a plugin throws installing, reading its options, setting up, in a listener or in a
+	 *  command, the errors raised while the editor mounts included. Its views and decorations still
 	 *  report on the `error` event alone. */
 	onError?: (error: PluginError) => void;
 	/** GFM syntaxes to switch off in this editor, each on by default and read once at mount:
