@@ -6,56 +6,14 @@
 // then that many Enters: bytes, caret, the letter typed after, and no dev check on the way.
 // Miss-analysis: every ending row put the caret mid-line or at the block's last line, so none had
 // a line of the block under the caret, where the block's own break stood for the pasted one.
-import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { pointAtByte } from '#lib/selection/range-bytes.js';
-import {
-	destroyMountedEditors,
-	installLayoutStubs
-} from '#lib/test/harness/mount-editor.svelte.js';
-import {
-	installClipboardEvents,
-	installSystemClipboard
-} from '#lib/test/harness/clipboard-events.js';
-import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { describeConvergence } from '#lib/test/harness/parse-converged.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { mountCase, pasteGesture, placeRange } from '../range-laws/gestures';
+import { pasted as pastedThenEnter, useClipboardEditors } from './paste-endings';
 
-beforeAll(installLayoutStubs);
-beforeEach(() => {
-	installClipboardEvents();
-	installSystemClipboard();
-});
-afterEach(destroyMountedEditors);
+useClipboardEditors();
 
-/** `clip` pasted at `‸`, then `enters` presses of Enter, then a typed letter. */
-async function pasted(marked: string, mode: PresentationMode, clip: string, enters = 0) {
-	const editor = mountCase(marked.replace('‸', ''), mode);
-	await editor.settle();
-	const at = pointAtByte(measured(editor.instance.__test.getDocument()), marked.indexOf('‸'))!;
-	expect(await placeRange(editor, { anchor: at, focus: at })).toBe(true);
-	const key = async (k: string) => {
-		await pressHardwareKey(document.activeElement as HTMLElement, { key: k });
-		await editor.settle();
-	};
-	if (clip !== '') await pasteGesture(editor, { 'text/plain': clip }, 'key');
-	await editor.settle();
-	for (let i = 0; i < enters; i++) await key('Enter');
-	const after = {
-		source: editor.source(),
-		caret: JSON.stringify(editor.instance.__test.getPathSelection()?.focus)
-	};
-	expect(
-		describeConvergence(editor.instance.__test.getDocument(), editor.instance.__test.getGrammar())
-	).toBeNull();
-	await key('Z');
-	const typed = editor.source();
-	expect(takeDevWarns().map((w) => w.tag)).toEqual([]);
-	await destroyMountedEditors();
-	return { after, typed };
-}
+const pasted = (marked: string, mode: PresentationMode, clip: string, enters = 0) =>
+	pastedThenEnter(marked, mode, clip, enters, { converges: true });
 
 const HOSTS: [string, string][] = [
 	['a paragraph', 'one‸\ntwo\n'],

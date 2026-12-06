@@ -4,43 +4,14 @@
 // quote two deep and a quote opening an item's first line included.
 // Miss-analysis: the blank-marker rows pasted one ending, which takes another path than two or more,
 // so no row read the caret's own line once a blank line came with it.
-import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { pointAtByte } from '#lib/selection/range-bytes.js';
-import {
-	destroyMountedEditors,
-	installLayoutStubs
-} from '#lib/test/harness/mount-editor.svelte.js';
-import {
-	installClipboardEvents,
-	installSystemClipboard
-} from '#lib/test/harness/clipboard-events.js';
-import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { mountCase, pasteGesture, placeRange } from '../range-laws/gestures';
+import { pasted as pastedThenEnter, useClipboardEditors } from './paste-endings';
 
-beforeAll(installLayoutStubs);
-beforeEach(() => {
-	installClipboardEvents();
-	installSystemClipboard();
-});
-afterEach(destroyMountedEditors);
+useClipboardEditors();
 
-/** `clip` pasted at `‸` (none for an empty one), then `enters` presses of Enter and `Z`: the bytes. */
-async function typedAfter(marked: string, mode: PresentationMode, clip: string, enters = 0) {
-	const editor = mountCase(marked.replace('‸', ''), mode);
-	await editor.settle();
-	const point = pointAtByte(measured(editor.instance.__test.getDocument()), marked.indexOf('‸'))!;
-	expect(await placeRange(editor, { anchor: point, focus: point })).toBe(true);
-	if (clip !== '') await pasteGesture(editor, { 'text/plain': clip }, 'key');
-	for (const key of [...Array(enters).fill('Enter'), 'Z']) {
-		await pressHardwareKey(document.activeElement as HTMLElement, { key });
-		await editor.settle();
-	}
-	expect(takeDevWarns().map((w) => w.tag)).toEqual([]);
-	return editor.source();
-}
+const typedAfter = async (marked: string, mode: PresentationMode, clip: string, enters = 0) =>
+	(await pastedThenEnter(marked, mode, clip, enters)).typed;
 
 const HOSTS = ['> ‸alpha\n\nAfter\n', '> > ‸alpha\n', '- > ‸alpha\n- after\n'];
 
