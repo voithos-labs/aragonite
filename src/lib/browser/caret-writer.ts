@@ -17,7 +17,7 @@ import {
 	rawOfWalkOffset,
 	rawOffsetAt
 } from './offsets';
-import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
+import { assertInvariant, devWarn } from '@voithos-labs/aragonite/dev-checks';
 import { checkCaretBeforeBreak } from '../invariants/caret-before-break';
 import { checkCaretOutsideLineEndingPair } from '../invariants/line-ending-pairs';
 import { checkLineReadRestored } from '../invariants/line-read-restores';
@@ -199,7 +199,9 @@ export function createCaretWriter(
 		if (!sel) return false;
 		try {
 			sel.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
-		} catch {
+		} catch (error) {
+			// A point past its node's end, or a node out of the document: the caret stays where it was.
+			devWarn('caret-write', 'the browser refused a caret write', { anchor, focus, error });
 			return false;
 		}
 		written =
