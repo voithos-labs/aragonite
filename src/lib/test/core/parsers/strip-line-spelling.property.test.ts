@@ -64,4 +64,19 @@ describe('a line syntax spelling a text', () => {
 			}
 		});
 	}
+
+	// A marked syntax answers without building the line, so its answer is held to the comparison.
+	it('answers as comparing the line with its own spelling, for a quote', () => {
+		const codec = codecFromShape(QUOTE_LINES);
+		const arbLine = fc.oneof(
+			arbText,
+			fc.tuple(fc.constantFrom('>', '> ', '>\t', ' > ', ''), arbText).map(([m, t]) => m + t)
+		);
+		fc.assert(
+			fc.property(arbLine, arbText, fc.constantFrom(...PLACES), (line, text, place) => {
+				expect(codec.spells(line, text, place)).toBe(line === codec.write(text, place));
+			}),
+			PARAMS
+		);
+	});
 });
