@@ -44,11 +44,7 @@ const RULE: CallSiteRule = {
 		[`${SEL}keyboard-extend.ts :: extendOutOfTable`]:
 			'a table steps by row, and leaving one lands at the start of the line past it',
 		[`${SEL}keyboard-extend.ts :: extendFocusToDocEdge`]:
-			'Mod+Shift+Home and End go to the document’s first or last leaf',
-		[`${SEL}keyboard-extend.ts :: firstNonTransparentLeafFrom`]:
-			'the document edge, past an image-only edge leaf',
-		[`${SEL}keyboard-extend.ts :: lastNonTransparentLeafFrom`]:
-			'the document edge, past an image-only edge leaf'
+			'Mod+Shift+Home and End go to the document’s first or last leaf, past an image-only one'
 	},
 	reason:
 		'move a range end through `selection/range-end-stops.ts` (`sidewaysStop`, `lineStop`, `arrivalAt`), which asks the block for its own stops',

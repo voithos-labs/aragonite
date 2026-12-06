@@ -43,6 +43,8 @@ const CLASSED: Record<string, string> = {
 	[`${BLOCKS}text/widget-interaction.ts :: leaveWidget`]: 'step: an arrow out of a widget',
 	[`${BLOCKS}table/TableCellBlock.svelte :: enterWidget`]: 'step: an arrow into a widget',
 	[`${SEL}keyboard-extend.ts :: moveFocusTo`]: 'exact: a range folded back into one block',
+	[`${SEL}keyboard-extend.ts :: collapseCrossBlock`]:
+		'exact: a range’s own end, written while its row hides the name, so the reachable clamp puts it past',
 	[`${SEL}native-bridge.ts :: applyCollapsedCaret`]: 'exact: a stored selection’s caret',
 	[`${SEL}native-bridge.ts :: placeRestoredSelection`]: 'exact: a stored selection’s caret',
 	[`${SEL}caret-landing.ts :: landCaret`]: 'exact: a stored selection’s caret, through the block',
@@ -86,7 +88,7 @@ const CLASSED: Record<string, string> = {
 const KINDS = /^(arrival|step|exact): /;
 // The predicate, and the readers that hand it on.
 const FLOOR =
-	/\b(arrivalRawStart|arrivalStart|arrivalFloor|leftEdgeArrival|pageArrival|CURSOR_START)\b/;
+	/\b(arrivalRawStart|arrivalStart|arrivalFloor|leftEdgeArrival|arrivalPoint|CURSOR_START)\b/;
 const ROGUE = `${BLOCKS}x/rogue.ts`;
 
 const WRITES: CallSiteRule = {
@@ -130,28 +132,7 @@ const WRITES: CallSiteRule = {
 	]
 };
 
-// A landing's restore handed in as a parameter, so its calls read as a bare `restore`.
-const HANDED_IN: CallSiteRule = {
-	...WRITES,
-	id: 'G4.389 a restore handed in names its kind',
-	population: (file) => file.relPath === `${SEL}keyboard-extend.ts`,
-	calls: ['restore'],
-	allowed: {
-		[`${SEL}keyboard-extend.ts :: collapseCrossBlock`]:
-			'exact: a range’s own end, written while its row hides the name, so the reachable clamp puts it past'
-	},
-	hits: [
-		{
-			relPath: `${SEL}keyboard-extend.ts`,
-			code: 'async function f(restore) {\n\tawait restore(x);\n}'
-		}
-	],
-	misses: [
-		{ relPath: `${SEL}keyboard-extend.ts`, code: 'async function f(l) {\n\tawait l.restore(x);\n}' }
-	]
-};
-
-describeCallSiteRules([WRITES, HANDED_IN], collectEditorSources(LIBRARY_ROOTS));
+describeCallSiteRules([WRITES], collectEditorSources(LIBRARY_ROOTS));
 
 /** The body of `function name` in `code`, or null where no such declaration stands. */
 function functionBody(code: string, name: string): string | null {
