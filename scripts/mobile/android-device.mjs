@@ -1,17 +1,58 @@
 // The Android emulator as the rows see it: adb taps and swipes, screen dumps, Gboard's keys, and
 // the harness page over CDP. Every tap and key is a touch on the device; the page connection only
-// seeds the document, records input and reads results back.
+// seeds the document, records input and reads results back. The emulator's adb connection can drop
+// mid-run; `dropped()` says whether it did, and `retryOnDrop` runs a row once more when it has.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const HARNESS_URL = 'http://localhost:1430/test/editor';
+const VIEW_HARNESS = [
+	'shell',
+	'am',
+	'start',
+	'-a',
+	'android.intent.action.VIEW',
+	'-d',
+	HARNESS_URL
+];
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const centre = (box) => ({ x: (box.x1 + box.x2) / 2, y: (box.y1 + box.y2) / 2 });
 
+// The longest any one adb call or page evaluation may take, far past what a healthy one needs.
+const CALL_LIMIT_MS = 60_000;
+const OFFLINE = /device offline|device '[^']*' not found|no devices\/emulators found/;
+
+// Runs `attempt` (a row or probe that never rejects); when the device dropped while it ran,
+// re-attaches and runs it once more. Returns the last outcome and the drops it met, at most two.
+export async function retryOnDrop(attempt, ctx) {
+	const drops = [];
+	for (;;) {
+		if (ctx.device.dropped()) ctx.page = await ctx.device.reattach();
+		const outcome = await attempt();
+		const drop = ctx.device.dropped();
+		if (drop) drops.push(drop);
+		if (!drop || drops.length === 2) return { outcome, drops };
+		console.log(`the device dropped (${drop}); re-attaching to run it again`);
+	}
+}
+
 export function createDevice(out) {
-	const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8' });
-	const adbBuffer = (...args) => execFileSync('adb', args, { maxBuffer: 64 << 20 });
+	let page = null;
+	let drop = null;
+
+	// A call that finds the device offline, or hangs on it, records the drop for `dropped()`.
+	function exec(args, options) {
+		try {
+			return execFileSync('adb', args, { timeout: CALL_LIMIT_MS, ...options });
+		} catch (error) {
+			if (error.code === 'ETIMEDOUT') drop ??= `adb ${args.join(' ')} hung`;
+			else if (OFFLINE.test(String(error.stderr))) drop ??= `adb ${args[0]}: device offline`;
+			throw error;
+		}
+	}
+	const adb = (...args) => exec(args, { encoding: 'utf8' });
+	const adbBuffer = (...args) => exec(args, { maxBuffer: 64 << 20 });
 	const int = (n) => String(Math.round(n));
 	const tap = (x, y) => adb('shell', 'input', 'tap', int(x), int(y));
 	const swipe = (x1, y1, x2, y2, ms) =>
@@ -145,19 +186,59 @@ export function createDevice(out) {
 			.match(/currentPrimeKeyboardType:\w+/g)
 			?.at(-1) ?? 'no keyboard type logged';
 
+	// Why the run can't trust the device since the last attach: adb found it offline, or the page
+	// connection closed (a drop takes adb's port forward down with it). Null while it's fine.
+	const dropped = () => drop ?? (page?.closed ? 'the page connection closed' : null);
+
+	// Waits up to three minutes for adb to see the device online, kicking a connection stuck offline.
+	async function online() {
+		for (let i = 0; i < 60; i++) {
+			try {
+				if (adb('get-state').trim() === 'device') return;
+				adb('reconnect', 'offline');
+			} catch {
+				// Still offline; the next pass asks again.
+			}
+			await sleep(3000);
+		}
+		throw new Error('adb saw no device online for three minutes');
+	}
+
+	// The two port bridges, both lost with a drop: the harness server into the device, and
+	// Chrome's debugging socket out to port 9222.
+	function bridge() {
+		adb('reverse', 'tcp:1430', 'tcp:1430');
+		adb('forward', 'tcp:9222', 'localabstract:chrome_devtools_remote');
+	}
+
+	async function launch() {
+		await online();
+		bridge();
+		adb(...VIEW_HARNESS, '-n', 'com.android.chrome/com.google.android.apps.chrome.Main');
+		return connect();
+	}
+
+	// Chrome keeps running through a drop, so the harness tab is still there to connect to.
+	async function reattach() {
+		await online();
+		bridge();
+		return connect();
+	}
+
 	// Chrome can drop the launch intent while it starts up and show its New Tab page, so the
 	// intent is re-sent, and as a last resort the open tab is sent to the harness over CDP.
 	async function connect() {
-		const intent = ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', HARNESS_URL];
+		page?.close();
+		drop = null;
 		for (let i = 0; i < 90; i++) {
 			const targets = await fetch('http://127.0.0.1:9222/json/list')
 				.then((res) => res.json())
 				.catch(() => []);
-			const page = targets.find((t) => t.type === 'page' && t.url.includes('/test/editor'));
-			if (page) return openPage(page.webSocketDebuggerUrl);
+			const harness = targets.find((t) => t.type === 'page' && t.url.includes('/test/editor'));
+			if (harness) return (page = await openPage(harness.webSocketDebuggerUrl));
 			if (i % 15 === 14 && i < 45) {
 				try {
-					adb(...intent, 'com.android.chrome');
+					adb(...VIEW_HARNESS, 'com.android.chrome');
 				} catch {
 					// Chrome may still be starting; a later pass sends it again.
 				}
@@ -185,23 +266,39 @@ export function createDevice(out) {
 		hideKeyboard,
 		gboardKeys,
 		gboardMode,
-		connect
+		launch,
+		reattach,
+		dropped
 	};
 }
 
-function openPage(url) {
+export function openPage(url) {
 	const ws = new WebSocket(url);
 	let id = 0;
+	let closed = false;
 	const pending = new Map();
 	ws.onmessage = (msg) => {
 		const reply = JSON.parse(msg.data);
 		pending.get(reply.id)?.(reply);
 		pending.delete(reply.id);
 	};
+	// Calls in flight when the socket closes fail; left pending, their awaits would never settle,
+	// and node exits mid-row (exit 13) once nothing else keeps it running.
+	ws.onclose = () => {
+		closed = true;
+		for (const settle of pending.values()) settle({ error: 'the page connection closed' });
+		pending.clear();
+	};
 	const evaluate = (expression) =>
 		new Promise((resolve, reject) => {
+			if (closed) return reject(new Error('the page connection closed'));
 			const callId = ++id;
+			const limit = setTimeout(() => {
+				pending.delete(callId);
+				reject(new Error(`no reply in ${CALL_LIMIT_MS / 1000} s to ${expression.slice(0, 80)}`));
+			}, CALL_LIMIT_MS);
 			pending.set(callId, (reply) => {
+				clearTimeout(limit);
 				const r = reply.result;
 				if (reply.error || r?.exceptionDetails)
 					reject(new Error(JSON.stringify(reply.error ?? r.exceptionDetails)));
@@ -216,7 +313,14 @@ function openPage(url) {
 			);
 		});
 	return new Promise((resolve, reject) => {
-		ws.onopen = () => resolve({ evaluate, close: () => ws.close() });
+		ws.onopen = () =>
+			resolve({
+				evaluate,
+				close: () => ws.close(),
+				get closed() {
+					return closed;
+				}
+			});
 		ws.onerror = () => reject(new Error(`CDP socket failed: ${url}`));
 	});
 }
