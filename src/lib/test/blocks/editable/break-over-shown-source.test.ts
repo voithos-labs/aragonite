@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // A line break over a selection inside a shown formula source removes the selection and writes
-// the break, by the key and by a soft keyboard's break alike, in a cell as in a paragraph.
+// the break, by the key and by a soft keyboard's break alike, in a cell as in a paragraph. The
+// rows also hold the removal's wait for the source to close, which a dev check reports.
 // Miss-analysis: the break-over-selection rows selected plain text, so none had a source shown,
-// where the cell's removal wrote before the source was and the key was lost.
+// where the cell's Enter exception took Shift+Enter too and the key was lost.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
@@ -56,7 +57,7 @@ const HOLDERS: [string, Holder][] = [
 		{
 			source: 'a $x$ b\n',
 			surface: (editor) => surfaceAt(editor, [0]),
-			// Source mode breaks where the caret stands, inside the formula.
+			// In source mode a paragraph breaks at the caret, inside the formula: a known gap, unpinned.
 			modes: ['live'],
 			broken: 'a $x$\\\n b\n'
 		}
