@@ -49,7 +49,8 @@ updates:
   # The workflows pin third-party actions to commit SHAs with the version in
   # a trailing comment; dependabot bumps the SHA and the comment together.
   - package-ecosystem: 'github-actions'
-    directory: '/'
+    # The composite action under .github/actions pins actions too; '/' alone doesn't reach it.
+    directories: ['/', '/.github/actions/*']
     schedule:
       interval: 'monthly'
     target-branch: 'dev'
