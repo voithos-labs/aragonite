@@ -1,8 +1,9 @@
 /**
  * A size-limited cache that evicts the least recently used entry, for expensive render work,
- * a drawn block's render among them. Async needs no separate version: the caller stores the Promise, so a render in progress is shared
- * and a rejection is cached as is. `cloneOnRead` covers the one case a plain cache cannot: a
- * value holding a live DOM node, which cannot be in two places at once.
+ * a drawn block's render among them. Async needs no separate version: the caller stores the
+ * Promise, so a render in progress is shared and a rejection is cached as is. `cloneOnRead`
+ * covers the one case a plain cache cannot: a value holding a live DOM node, which cannot be in
+ * two places at once.
  */
 
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';

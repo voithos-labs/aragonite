@@ -1,8 +1,7 @@
 /**
- * The wiring a container's component builds on (the quote, the generic `:::` box, a plugin
- * type's drawn container), in one factory, so no component touches an editor context key. Call
- * synchronously during component init: `getContext` reads the ancestor contexts and
- * `useContainerWindowing` sets its own.
+ * The wiring every container's component builds on, in one factory, so no component touches an
+ * editor context key. Call synchronously during component init: `getContext` reads the ancestor
+ * contexts and `useContainerWindowing` sets its own.
  */
 
 import { neverACommand } from '../../browser/composition';
