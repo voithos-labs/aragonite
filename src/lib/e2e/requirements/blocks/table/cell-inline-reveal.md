@@ -27,3 +27,6 @@ the cell's typing path, which escapes it, so it can never split the row on repar
   cell's `<br>` after the formula, as a paragraph's Shift+Enter breaks its line. Miss-analysis:
   every Enter row here pressed plain Enter at a caret, so no row saw the cell's Enter exception
   take Shift+Enter too and drop both the removal and the break.
+- Shift+Enter at a caret inside a revealed formula closes the source and writes the cell's `<br>`
+  after the formula, which draws again, as a paragraph's live Shift+Enter breaks after it.
+  Miss-analysis: the same as the row above; the key at a caret was dropped as well.

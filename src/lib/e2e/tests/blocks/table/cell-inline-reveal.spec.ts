@@ -103,6 +103,19 @@ test.describe('table cell: inline math reveal-to-edit', () => {
 		expect(await editor.bridge.getSource()).toBe(SEED.replace('$x^2$', '$x^2$<br>'));
 	});
 
+	test('Shift+Enter at a caret in the source closes it and breaks after the formula', async ({
+		page
+	}) => {
+		await revealWidget(editor.mathWidget);
+		await page.keyboard.press(edgeKey('lineStart'));
+		for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight');
+		await page.keyboard.press('Shift+Enter');
+
+		await editor.bridge.waitForSourceContains('<br>');
+		expect(await editor.bridge.getSource()).toBe(SEED.replace('$x^2$', '$x^2$<br>'));
+		await expect(editor.mathWidget).toHaveCount(1);
+	});
+
 	test('Backspace at the cell trailing edge reveals the math, never deletes it', async ({
 		page
 	}) => {

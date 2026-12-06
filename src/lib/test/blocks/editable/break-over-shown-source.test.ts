@@ -99,3 +99,26 @@ describe.each(HOLDERS)('%s', (_, holder) => {
 		});
 	});
 });
+
+// Stage 5 ruling 75, at a caret: the cell's Enter exception leaves Shift+Enter alone, so the key
+// closes the source and writes the `<br>` after the formula, as a paragraph's live break does.
+it('Shift+Enter at a caret in a cell’s shown source breaks after the formula', async () => {
+	const editor = mountEditor({
+		source: '| h |\n| --- |\n| a $x$ |\n',
+		presentationMode: 'live',
+		plugins
+	});
+	await editor.settle();
+	const el = cellAt(editor, 1, 0);
+	placeCaret(el, 5);
+	dispatchKey(el, { key: 'ArrowLeft' });
+	await editor.settle();
+	const shown = [...el.childNodes].some(
+		(c) => c.nodeType === Node.TEXT_NODE && !!c.textContent?.includes('$x$')
+	);
+	expect(shown, 'the formula source is not showing').toBe(true);
+	await pressKey(el, { key: 'Enter', shiftKey: true });
+	await editor.settle();
+	await editor.settle();
+	expect(editor.source()).toBe('| h |\n| --- |\n| a $x$<br> |\n');
+});
