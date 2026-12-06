@@ -877,6 +877,10 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 		const read = readInput(e);
 		if (read.kind === 'history') {
 			e.preventDefault();
+			// macOS WebKit follows a field's own Undo with one aimed at a block that holds native
+			// typing, the field still focused; that one is no undo the user asked of the block.
+			const el = deps.getEl();
+			if (!el?.contains(el.ownerDocument.activeElement)) return true;
 			void (read.redo ? deps.history.requestRedo() : deps.history.requestUndo());
 			return true;
 		}

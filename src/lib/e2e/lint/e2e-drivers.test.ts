@@ -278,6 +278,24 @@ describeManifests(
 				"await page.keyboard.down('ControlOrMeta');"
 			]
 		},
+		// Miss-analysis: a word delete pressed Ctrl or Cmd with Backspace, a line delete on macOS that
+		// unwraps a callout's row, and the edge-key row read only Home, End and Cmd+Arrow.
+		{
+			id: 'G4.226 every e2e word key names the platform word modifier',
+			matches: /(['"`])ControlOrMeta\+(?:Backspace|Delete|(?:Shift\+)?Arrow(?:Left|Right))\1/,
+			declared: {},
+			reason: `press WORD_MODIFIER (${PLATFORM_KEYS}): on macOS Cmd with Backspace or an arrow reaches the line's edge`,
+			hits: [
+				press(`ControlOrMeta+${'Backspace'}`),
+				press(`ControlOrMeta+Shift+${'ArrowLeft'}`),
+				`const keys = [['ControlOrMeta+${'Delete'}']];`
+			],
+			misses: [
+				press('ControlOrMeta+Shift+Backspace'),
+				'await page.keyboard.press(`${WORD_MODIFIER}+Backspace`);',
+				press('ControlOrMeta+ArrowUp')
+			]
+		},
 		// Miss-analysis: a wall-clock wait split undo steps on a quiet runner and joined them on a
 		// loaded one. A wait more than three lines from the undo, with no comment, still gets past.
 		{

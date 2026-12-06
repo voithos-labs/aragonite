@@ -25,6 +25,7 @@ While the caret is on a `:::tip Title` row, live mode shows its `:::tip` dimmed,
 - Mod+A twice (the whole document), then ArrowLeft: the title's start. That range's collapse writes its caret before the row shows its name, so it landed there before the change too; the row pins the route.
 - PageUp twice from the body, then `x`: the title's start, `:::tip xTitle`.
 - PageUp held from far down a long page: the title's start.
+  - Both skip on macOS, where the page keys scroll and leave the caret where it is. Miss-analysis: the rows pressed the Windows page step, and the editor leaves the page keys to a Mac browser, as `page-keys.spec.ts` already skips
 - The host's `navigateTo` on the row with no offset, then `x`: the title's start, `:::tip xTitle`.
 - The host's `navigateTo` on the callout with no offset: the title's start.
 

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { PluginsPage } from './helpers';
-import { edgeKey, extendKey, WORD_MODIFIER } from '../../platform-keys';
+import { edgeKey, extendKey, isMacOS, WORD_MODIFIER } from '../../platform-keys';
 import { multiClick } from '../../multi-click';
 import { skipUnlessSupported } from '../../browser-engine';
 import { pointAtRaw, textRunCenter, textRunStart } from '../../text-runs';
@@ -47,6 +47,8 @@ interface Row {
 	steps: Step[];
 	caret: string;
 	bytes?: string;
+	/** On a Mac the page keys scroll and leave the caret, which the browser does itself. */
+	pageKeys?: true;
 }
 
 const arrowBack = (n: number): Step[] => [
@@ -180,6 +182,7 @@ const ARRIVALS: Row[] = [
 		name: 'PageUp twice from the body',
 		source: T,
 		steps: [{ at: [[0, 1], 2] }, { key: 'PageUp', times: 2 }, { type: 'x' }],
+		pageKeys: true,
 		caret: '[0,0]:8',
 		bytes: ':::tip xTitle\nbody\n:::\n'
 	},
@@ -187,6 +190,7 @@ const ARRIVALS: Row[] = [
 		name: 'PageUp held up a long page',
 		source: LONG,
 		steps: [{ at: [[40], 3] }, { key: 'PageUp', times: 14 }],
+		pageKeys: true,
 		caret: '[0,0]:7'
 	},
 	{
@@ -347,6 +351,7 @@ async function clickRow(page: Page, where: string, path: number[]): Promise<void
 test.describe('an arrival on a :::tip row in live mode', () => {
 	for (const row of ARRIVALS) {
 		test(row.name, async ({ page }) => {
+			test.skip(isMacOS && !!row.pageKeys, 'the page keys move no caret on macOS');
 			const editor = new PluginsPage(page);
 			await run(page, editor, row);
 			await expect.poll(() => caretText(page)).toBe(row.caret);

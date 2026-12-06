@@ -234,7 +234,14 @@ test.describe('dragging a range across blocks', () => {
 		await editor.focusBlockAtPath([0], 2);
 		await page.keyboard.press(extendKey('docEnd'));
 		await editor.waitForCrossBlock(true);
-		const at = await pointAtRaw(page, [1, 290, 0], 3);
+		// The range paints before its end reaches the document's end, and the item mounts after that.
+		const item = [1, 290, 0];
+		await expect
+			.poll(() =>
+				page.evaluate((path) => (window as any).__test.pointAtRaw(path, 3) !== null, item)
+			)
+			.toBe(true);
+		const at = await pointAtRaw(page, item, 3);
 		const held = await holdSelectionDrag(page, at, { x: at.x + 40, y: at.y - 80 });
 		await held.cancel();
 		const height = await page.evaluate(
