@@ -192,8 +192,24 @@ export function drawnRangeWrite(
 	return rangeWrite(node, replaceDrawnRange(node, range, typed, store));
 }
 
-/** The removal a typed key makes over a selection, as a write that key's undo step then joins. */
-export function selectionRemoval(
+/** The block's removal of a selection for a cut or a break key over it, written once a shown
+ *  source is, since until then the selected text lives in the DOM only. */
+export function selectionRemover(deps: {
+	getNode(): NodeView;
+	storedAs: () => StoredAs;
+	afterSourceCommit(run: () => void): void;
+	writeText(write: TextWrite): ContentWrite;
+}): (range: { start: number; end: number }) => Promise<ContentWrite> {
+	return (range) =>
+		new Promise((written) =>
+			deps.afterSourceCommit(() =>
+				written(deps.writeText(selectionRemoval(deps.getNode(), range, deps.storedAs())))
+			)
+		);
+}
+
+/** A selection removed as a command, a write the key or command after it then joins in undo. */
+function selectionRemoval(
 	node: NodeView,
 	range: { start: number; end: number },
 	store: StoredAs

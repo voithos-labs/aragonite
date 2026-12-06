@@ -279,6 +279,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.436 | A sideways scroll is written in one place | L |
 | G4.438 | Every built-in kind binding the hard break has a row in the hard-break kinds table | L |
 | G4.443 | Every block surface takes `beforeinput` through the editable surface | L |
+| G4.484 | A block's own removal of a selection is written in one file | L |
 
 ### The entries
 
@@ -816,3 +817,5 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.438 · Every kind that takes Shift+Enter says what it writes.** Each built-in kind whose keymap binds `block.hardBreak` has a row in `blocks/text/hard-break-kinds.test.ts`: one-line text writes what Enter writes, and every other kind keeps its own break. A new kind with no row would take a backslash it can't hold, unseen. The test reads the registry.
 
 **G4.443 · One entry point for a block's input.** Every block surface binds `editableSurface.onBeforeInput`, which asks G4.442's question before the block's own handlers and the range's, so no block hears a disabled key's default first. `lint/surface-beforeinput-home.test.ts`.
+
+**G4.484 · A block's own removal of a selection is written in one file.** A cut, the menu's Cut and a break key or command over a selection in a text block or a table cell remove it through `components/blocks/editable/surface-write.ts :: selectionRemover`, which waits for a shown source to be written first. A cut that wrote its own removal, and a cell whose removal skipped the wait, were two copies of the rule. `lint/selection-removal-home.test.ts`.

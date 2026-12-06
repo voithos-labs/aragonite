@@ -49,8 +49,7 @@
 	import { handleSharedKeydown } from '../../../selection/shared-keydown';
 	import { rawSelectionIn, caretOnPendingBreakLine } from '../../../browser/selection-read';
 	import { createEditableSurface, consumePendingRestore } from '../editable/editable-surface';
-	import { selectionRemoval } from '../editable/surface-write';
-	import type { ContentWrite } from '../../../action-contracts';
+	import { selectionRemover } from '../editable/surface-write';
 	import { wireSurfaceContexts, useParkFocusOnUnmount } from '../editable/surface-wiring.svelte';
 	import { readContent } from '../../../browser/block-text';
 	import { readInput } from '../../../browser/input';
@@ -237,13 +236,15 @@
 			typeAt: (caret, text) => edgeDispatch.typing.typeAt(caret, text)
 		},
 		commandTarget: () => keyTarget,
-		// After a shown source is written: until then the selected text lives in the DOM only.
-		removeSelection: (range) =>
-			new Promise<ContentWrite>((written) =>
-				afterSourceCommit(() => written(writeText(selectionRemoval(node, range, storedAs()))))
-			)
+		removeSelection: (range) => removeSelection(range)
 	});
 	const { writeText, blockEdit, pendingBreak } = editableSurface;
+	const removeSelection = selectionRemover({
+		getNode: () => node,
+		storedAs,
+		afterSourceCommit: (run) => commands.afterSourceCommit(run),
+		writeText
+	});
 	export const afterSelectionRemoved = editableSurface.afterSelectionRemoved;
 	export function openBreak(lines: number): boolean {
 		if (!holdsHardBreak(node.kind)) return false;
@@ -301,10 +302,10 @@
 		get myPath() {
 			return myPath;
 		},
-		cursor,
 		surface: editableSurface,
 		selection,
 		setPendingCursor: (offset) => setPendingCursorOffset(offset, 'clipboard'),
+		removeSelection,
 		foldRevealBeforeMutation: () => widgetInteraction.foldRevealBeforeMutation(),
 		get reading() {
 			return reading;

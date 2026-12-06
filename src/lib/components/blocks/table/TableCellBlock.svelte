@@ -29,7 +29,7 @@
 	import { pictureIn } from '../../image/widget-dom';
 	import { createInlineCommands } from '../text/inline-commands';
 	import { createTypedInput } from '../text/typed-input';
-	import { selectionRemoval } from '../editable/surface-write';
+	import { selectionRemover } from '../editable/surface-write';
 	import { wireSurfaceContexts, useParkFocusOnUnmount } from '../editable/surface-wiring.svelte';
 	import { resetForPointerDown } from '../../../selection/cross-block/pointer';
 	import { isContextPress } from '../../../selection/held-selection';
@@ -216,9 +216,15 @@
 			typeAt: (caret, text) => edgeDispatch.typing.typeAt(caret, text)
 		},
 		commandTarget: () => keyTarget,
-		removeSelection: (range) => writeText(selectionRemoval(node, range, storedAs()))
+		removeSelection: (range) => removeSelection(range)
 	});
 	const { writeText } = editableSurface;
+	const removeSelection = selectionRemover({
+		getNode: () => node,
+		storedAs,
+		afterSourceCommit: (run) => commands.afterSourceCommit(run),
+		writeText
+	});
 
 	const crossBlock = editableSurface.crossBlock;
 	const sharedCtx = editableSurface.sharedCtx;
@@ -742,10 +748,10 @@
 		get myPath() {
 			return myPath;
 		},
-		cursor,
 		surface: editableSurface,
 		selection,
 		setPendingCursor: parkCursor,
+		removeSelection,
 		foldRevealBeforeMutation: () => widgetInteraction.foldRevealBeforeMutation(),
 		get reading() {
 			return reading;

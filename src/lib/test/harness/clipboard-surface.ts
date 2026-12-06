@@ -29,9 +29,6 @@ export function clipboardSurface(parts: ClipboardSurfaceParts): TextClipboardDep
 	const copyRange = (range: RawRange) =>
 		blockRangeClipboard(freshBytes(parts.getDoc), parts.myPath, range, parts.reading);
 	return {
-		get caret() {
-			return parts.caret;
-		},
 		get blockEdit() {
 			return parts.blockEdit;
 		},

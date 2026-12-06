@@ -60,7 +60,7 @@ describe('live mode: every cell cut crosses the join', () => {
 
 		// The clipboard carries what the cut took, so a paste gives it back.
 		expect(clipboard.get('text/plain')).toBe('**ld** *i*');
-		expect(committedCalls(mounted)).toEqual([[0, '**bo***t*', 'literal', 'join-typing', 4, 4]]);
+		expect(committedCalls(mounted)).toEqual([[0, '**bo***t*', 'authored', 'join-typing', 4, 4]]);
 	});
 
 	it('the context-menu cut takes the same join', async () => {
@@ -71,7 +71,7 @@ describe('live mode: every cell cut crosses the join', () => {
 		await mounted.ref().applyMenuClipboard!('cut', { start: 4, end: 11 });
 		await settleCommit(mounted);
 
-		expect(committedCalls(mounted)).toEqual([[0, '**bo***t*', 'literal', 'join-typing', 4, 4]]);
+		expect(committedCalls(mounted)).toEqual([[0, '**bo***t*', 'authored', 'join-typing', 4, 4]]);
 	});
 
 	it('typing over the selection lands the character inside the closed bold', async () => {
@@ -126,7 +126,7 @@ describe('live mode: every cell cut crosses the join', () => {
 		await settleCommit(mounted);
 
 		expect(committedCalls(mounted)).toEqual([
-			[0, 'a\\|b **bo***t*', 'literal', 'join-typing', 9, 9]
+			[0, 'a\\|b **bo***t*', 'authored', 'join-typing', 9, 9]
 		]);
 	});
 });
@@ -140,7 +140,7 @@ describe('source mode: the same cuts stay byte-literal', () => {
 		dispatchCut(mounted.el);
 		await settleCommit(mounted);
 
-		expect(committedCalls(mounted)).toEqual([[0, '**bot*', 'literal', 'join-typing', 4, 4]]);
+		expect(committedCalls(mounted)).toEqual([[0, '**bot*', 'authored', 'join-typing', 4, 4]]);
 	});
 
 	it('type-over stays native, so grapheme and IME behavior are untouched', async () => {

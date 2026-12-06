@@ -533,10 +533,7 @@ const FAMILIES: Family[] = [
 	{
 		// The removal is the first write; the break after it runs at the caret the removal left.
 		name: 'a line break over a selection',
-		stores: {
-			'components/blocks/text/TextEditableBlock.svelte': 1,
-			'components/blocks/table/TableCellBlock.svelte': 1
-		},
+		stores: { 'components/blocks/editable/surface-write.ts': 1 },
 		rows: [
 			{ shape: 'a to-do', run: () => withText(TODO, enterOverX), want: ['# y\n'] },
 			{ shape: 'a plain item', run: () => withText(ITEM, enterOverX), want: ['****[ ] y\n'] },
@@ -561,10 +558,9 @@ const FAMILIES: Family[] = [
 		]
 	},
 	{
+		// The store is the line break's: a cut removes through the same `selectionRemover`.
 		name: 'a cut',
-		stores: {
-			'components/blocks/text/text-clipboard.ts': 1
-		},
+		stores: {},
 		rows: [
 			{ shape: 'a to-do', run: () => withText(TODO, cutX), want: ['# y\n'] },
 			{ shape: 'a plain item', run: () => withText(ITEM, cutX), want: ['****[ ] y\n'] },
@@ -860,6 +856,7 @@ const STORE_TAKERS = [
 	'replaceDrawnRange',
 	'drawnRangeWrite',
 	'selectionRemoval',
+	'selectionRemover',
 	'bytesLeavingLeaf',
 	'applyLiveRangeEdit',
 	'resolveEdgeDeletion',
