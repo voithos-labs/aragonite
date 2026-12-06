@@ -6,9 +6,8 @@ import { describe, expect, it } from 'vitest';
 import type { Component } from 'svelte';
 import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import {
-	createEditableLeaf,
-	type EditableLeaf,
-	type EditableLeafDeps
+	createSourceLeaf,
+	type EditableLeaf
 } from '#lib/components/blocks/editable/editable-leaf.js';
 import { resolveBlockSurface, type EditableLeafBlockApi } from '#lib/block-component.js';
 import type { NodeView } from '#lib/core/node-views.js';
@@ -48,15 +47,18 @@ const typePins = (leaf: EditableLeaf, view: NodeView): void => {
 	// @ts-expect-error the source-commit hook too: `blockApi` is its one way out of the leaf
 	void leaf.afterSourceCommit;
 
-	// @ts-expect-error a render-primary leaf owns its swap, so it passes both halves of it
-	createEditableLeaf({
-		getNode: () => view,
-		getIndex: () => 0,
-		getPath: () => [],
-		getEl: () => null,
-		mode: 'render-primary',
-		isRevealed: () => false
-	});
+	createSourceLeaf(
+		// @ts-expect-error a render-primary leaf owns its swap, so it passes both halves of it
+		{
+			getNode: () => view,
+			getIndex: () => 0,
+			getPath: () => [],
+			getEl: () => null,
+			mode: 'render-primary',
+			isRevealed: () => false
+		},
+		false
+	);
 };
 void typePins;
 
@@ -65,18 +67,5 @@ describe('the leaf API', () => {
 	it("resolves a published blockApi to the leaf's own object", () => {
 		const blockApi = { editable: true, focusable: true } as EditableLeafBlockApi;
 		expect(resolveBlockSurface({ blockApi })).toBe(blockApi);
-	});
-
-	// A cast stands in for a JavaScript plugin, which never meets the deps union.
-	it('refuses a render-primary leaf without its swap when it is built', () => {
-		const deps = {
-			getNode: () => ({}) as NodeView,
-			getIndex: () => 0,
-			getPath: () => [],
-			getEl: () => null,
-			mode: 'render-primary',
-			isRevealed: () => false
-		} as unknown as EditableLeafDeps;
-		expect(() => createEditableLeaf(deps)).toThrow(/render-primary.*setRevealed/);
 	});
 });

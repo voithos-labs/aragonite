@@ -6,7 +6,7 @@ import { count, openFind, typeQuery } from './helpers';
 /**
  * Search inside a render-primary leaf widget whose source is hidden
  * (`requirements/search/render-primary-leaf-match.md`). Such a leaf renders its source through
- * a component, so a match in its raw has no measurable text node; `createEditableLeaf` covers
+ * a component, so a match in its raw has no measurable text node; `createSourceLeaf` covers
  * the rendered block box at the one place every such leaf passes, so each of them gets the
  * highlight with no per-kind code.
  */

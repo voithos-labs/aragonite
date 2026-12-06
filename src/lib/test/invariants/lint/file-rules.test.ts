@@ -1142,7 +1142,7 @@ const RULES: FileRule[] = [
 			at('x.svelte', 'createEditableSurface({}); if (!component?.runCommand) return null;')
 		],
 		misses: [
-			at('x.svelte', 'const leaf = createEditableLeaf({'),
+			at('x.svelte', 'const leaf = createSourceLeaf({'),
 			at('x.svelte', 'if (wiring.dispatchChord(e, { kind, getPath }))'),
 			at('x.svelte', 'createEditableSurface({}); export const runCommand = surfaceRunCommand;'),
 			at(

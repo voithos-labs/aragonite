@@ -2,7 +2,7 @@
 
 A render-primary leaf (block math `$$…$$`, the `[[toc]]` outline) renders its source through a
 component, so a match inside its raw has no measurable DOM text node. Search paints it anyway:
-while the source is hidden, `createEditableLeaf`'s `measurePartialRects` covers the rendered block
+while the source is hidden, `createSourceLeaf`'s `measurePartialRects` covers the rendered block
 box, the same single-box treatment the mermaid container shim uses, moved to the one place every
 leaf goes through. Every render-primary leaf, present and future, inherits the highlight with no
 per-kind code. This file lives in the search area but drives the plugins harness, since only
