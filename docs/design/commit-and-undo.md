@@ -65,19 +65,19 @@ await scope.commit({
 });
 ```
 
-The commit's steps, in order. `src/lib/editor-actions/commit/undo-controller.ts` :: `__commit` runs them all. The part from the reading-mode check to the `edit` event is the commit frame (`src/lib/editor-actions/commit/commit-frame.ts` :: `createCommitFrame`), which a keystroke runs too (below):
+The commit's steps, in order. `src/lib/editor-actions/commit/undo-controller.ts` :: `__commit` runs them all. The part from the first step to the `edit` event is the commit frame (`src/lib/editor-actions/commit/commit-frame.ts` :: `createCommitFrame`), which a keystroke runs too (below):
 
-1. refuse a write started inside another (below), then ask whether reading mode admits it, and stop if not,
+1. refuse a write started inside another (below), ask whether reading mode admits it, then let the write work out what it will write (the byte splice reads its new bytes here, § The byte splice), and stop at any no,
 2. forget the caret memory and end the typing batch's current burst,
 3. capture the snapshot (skipped when an open undo step or the typing batch already holds this gesture's entry, as above),
 4. hand the mutation owned copies: the path down to each container scope, and a top-level children array of its own (the old one is what a throw puts back). With the document among the scopes that's a plain array off the `$state` proxy, published at step 8, since splicing the live one would pay a tracked write for every block it shifts,
-5. run the mutation, then rebuild every path it wrote below a scope, deepest scope first and each container once. A mutation that reaches deeper than its scope's own list (a format toggle across items, a paste into a list item) asks its scope for it: `own` copies a path, `writeLeaf` writes a leaf there with its fix-up, `splice` splices a list there with its fix-up (`src/lib/editor-actions/commit/scope-writes.ts`). That's why nothing outside the commit runs the fix-up, the chain rebuild or the open-tail step itself (G4.258),
+5. run the mutation (and where it changed a list scope's items, number on the later runs of that loose list, which sit outside the scope), then rebuild every path it wrote below a scope, deepest scope first and each container once. A mutation that reaches deeper than its scope's own list (a format toggle across items, a paste into a list item) asks its scope for it: `own` copies a path, `writeLeaf` writes a leaf there with its fix-up, `splice` splices a list there with its fix-up (`src/lib/editor-actions/commit/scope-writes.ts`). That's why nothing outside the commit runs the fix-up, the chain rebuild or the open-tail step itself (G4.258),
 6. run the one fix-up over each list the mutation wrote (`src/lib/tree-operations/fix-up/apply.ts` :: `fixUpEdit`, `structural-edits.md` § Structural operations). The mutation reports what its own kind did (a content write, a removed block, a move) through its scope's `describeEdit`, and the fix-up ends the line of every block it placed and of the block right above them, lays out the blank lines and merges the joins around the edit, then splices the result into the list,
 7. give an emptied document its one empty paragraph (`src/lib/tree-operations/fix-up/apply.ts` :: `keepOneBlock`),
 8. publish each scope's new children and ids, then rebuild every enclosing container's `raw`, deepest first and each container once, asking each container's own slot on the way out (`structural-edits.md` § The container `raw` contract),
 9. if the file had no final line break before the commit, take the break off its new last line again, unless that line is blank (`src/lib/tree-operations/fix-up/apply.ts` :: `keepOpenTail`; `docs/design/syntax-tree.md` § Blank lines says why a blank one keeps it),
 10. in a dev build, check every block the commit could have written,
-11. bump the content version, clear a gap caret, and, when the commit names an `op`, emit an `edit` event (`emitEdit`, which first reads the link definitions again if a block the write took out or put in holds one),
+11. tell any open draft what the write changed (§ Drafts), bump the content version, clear a gap caret, and, when the commit names an `op`, emit an `edit` event (`emitEdit`, which first reads the link definitions again if a block the write took out or put in holds one),
 12. `await tick()`, then read the caller's `landing` and put the caret there, awaited,
 13. speak the caller's `announce` line in the edit live region, when the commit wrote.
 
