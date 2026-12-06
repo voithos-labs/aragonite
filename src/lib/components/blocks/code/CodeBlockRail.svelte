@@ -379,8 +379,10 @@
 				aria-haspopup="listbox"
 				aria-expanded={popout === 'languages'}
 				aria-label={codeLanguageLabel(language)}
-				onclick={toggleLanguages}>{language}<MenuIcon name="chevron-down" /></button
+				onclick={toggleLanguages}
 			>
+				{language}<MenuIcon name="chevron-down" />
+			</button>
 		{:else}
 			<span class="code-lang-label">{language}</span>
 		{/if}
@@ -504,8 +506,10 @@
 					type="button"
 					role="menuitem"
 					disabled={item.disabled}
-					onclick={() => activateMenuItem(item)}>{item.label}</button
+					onclick={() => activateMenuItem(item)}
 				>
+					{item.label}
+				</button>
 			</li>
 		{/each}
 	</ul>

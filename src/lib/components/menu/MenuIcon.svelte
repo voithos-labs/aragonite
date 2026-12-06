@@ -35,8 +35,10 @@
 			font-size="17"
 			font-weight={letter.weight}
 			font-style={letter.italic ? 'italic' : 'normal'}
-			fill="currentColor">{letter.text}</text
+			fill="currentColor"
 		>
+			{letter.text}
+		</text>
 		{#if letter.strike}
 			<path d="M5 12.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
 		{/if}

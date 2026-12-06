@@ -21,6 +21,9 @@ const PROD_PORT = APP_PORT + 1;
 const HOST = '127.0.0.1';
 // A dev server someone started listens on `localhost`, which on Windows is IPv6 only.
 const APP_ORIGIN = `http://${REUSE ? 'localhost' : HOST}:${APP_PORT}`;
+// Vite refuses a second dev or preview server per project root, but every server here has its own
+// port and build directory, so the perf gate's two previews and parallel runs can share a checkout.
+const ALLOW_SIBLING_SERVERS = '--bypass-lock';
 
 // `stdout: 'pipe'` routes the server's console through the reporters, which is what lets
 // `server-warn-reporter` fail a run on an SSR-side `[aragonite:` guard fire. Stderr already pipes.
@@ -28,7 +31,7 @@ const appServer = BUILT
 	? {
 			// Its own output directory per port, so two runs and the perf gate's prod build never
 			// overwrite the app another run is serving.
-			command: `npm run build:e2e && npm run preview:e2e -- --host ${HOST} --port ${APP_PORT} --strictPort`,
+			command: `npm run build:e2e && npm run preview:e2e -- --host ${HOST} --port ${APP_PORT} --strictPort ${ALLOW_SIBLING_SERVERS}`,
 			env: { E2E_BUILD_DIR: `.svelte-kit/e2e-${APP_PORT}` },
 			url: `${APP_ORIGIN}/test/editor`,
 			reuseExistingServer: false,
@@ -40,7 +43,7 @@ const appServer = BUILT
 			// move it on the command line; Playwright's `url` only says where to wait.
 			command: REUSE
 				? 'npm run dev'
-				: `npm run dev -- --host ${HOST} --port ${APP_PORT} --strictPort`,
+				: `npm run dev -- --host ${HOST} --port ${APP_PORT} --strictPort ${ALLOW_SIBLING_SERVERS}`,
 			// Waits for the harness page: Vite opens and closes the port while checking it is free,
 			// before it serves, so a port check can pass early and the first page load is refused.
 			url: `${APP_ORIGIN}/test/editor`,
@@ -51,7 +54,7 @@ const appServer = BUILT
 		};
 
 const prodServer = {
-	command: `npm run build && npm run preview -- --port ${PROD_PORT} --strictPort`,
+	command: `npm run build && npm run preview -- --port ${PROD_PORT} --strictPort ${ALLOW_SIBLING_SERVERS}`,
 	// Waits for a page, not the port, for the same reason as the app server.
 	url: `http://localhost:${PROD_PORT}/test/editor`,
 	reuseExistingServer: REUSE,

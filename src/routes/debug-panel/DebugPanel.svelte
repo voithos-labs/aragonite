@@ -134,8 +134,10 @@
 				type="button"
 				class="close-btn"
 				onclick={() => (panel.open = false)}
-				aria-label="Close">×</button
+				aria-label="Close"
 			>
+				×
+			</button>
 		</header>
 		<Section
 			title="Raw source"
@@ -184,9 +186,9 @@
 					<button type="button" class="recorder-btn" onclick={() => recorder.stop()}>Stop</button>
 					<span class="recorder-note">recording{includeText ? ', text included' : ''}</span>
 				{:else}
-					<button type="button" class="recorder-btn" onclick={() => recorder.start(includeText)}
-						>Record</button
-					>
+					<button type="button" class="recorder-btn" onclick={() => recorder.start(includeText)}>
+						Record
+					</button>
 					<label class="recorder-note">
 						<input type="checkbox" bind:checked={includeText} /> include text
 					</label>
@@ -194,13 +196,13 @@
 			</div>
 			{#if recorder.last && !recorder.recording}
 				<div class="recorder">
-					<span class="recorder-note"
-						>{recorder.last.steps.length} steps{recorder.last.text ? ', with text' : ''}</span
-					>
+					<span class="recorder-note">
+						{recorder.last.steps.length} steps{recorder.last.text ? ', with text' : ''}
+					</span>
 					<button type="button" class="recorder-btn" onclick={() => recorder.send()}>Send</button>
-					<button type="button" class="recorder-btn" onclick={() => recorder.download()}
-						>Download</button
-					>
+					<button type="button" class="recorder-btn" onclick={() => recorder.download()}>
+						Download
+					</button>
 				</div>
 			{/if}
 			{#if recorder.status}<div class="recorder-note">{recorder.status}</div>{/if}

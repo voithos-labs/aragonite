@@ -274,9 +274,9 @@
 					onpointerenter={() => (openGroup = item.id)}
 					onclick={() => openFlyout(item.id)}
 				>
-					<span class="md-menu-icon"
-						><MenuIcon name={item.id === 'row' ? 'rows-2' : 'columns-2'} /></span
-					>
+					<span class="md-menu-icon">
+						<MenuIcon name={item.id === 'row' ? 'rows-2' : 'columns-2'} />
+					</span>
 					<span class="table-action-menu-label">{item.label}</span>
 					<span class="md-menu-icon"><MenuIcon name="chevron-right" size={13} /></span>
 				</button>
@@ -323,8 +323,10 @@
 						aria-label={seg.name}
 						aria-pressed={active}
 						title={seg.name}
-						onclick={() => onalign(seg.value)}><MenuIcon name={seg.icon} /></button
+						onclick={() => onalign(seg.value)}
 					>
+						<MenuIcon name={seg.icon} />
+					</button>
 				{/each}
 			</div>
 		{/if}
