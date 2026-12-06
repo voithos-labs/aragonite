@@ -121,7 +121,8 @@
 				class:error={!!search.error}
 				role="status"
 				title={search.error ?? undefined}
-				>{#if search.error}
+			>
+				{#if search.error}
 					{search.error}
 				{:else if !search.query}
 					<!-- Nothing to count yet. -->
@@ -133,8 +134,8 @@
 					{search.replacedCount} replaced
 				{:else}
 					No results
-				{/if}</span
-			>
+				{/if}
+			</span>
 			<span class="search-controls">
 				{#each OPTION_TOGGLES as toggle (toggle.key)}
 					<button
@@ -145,8 +146,9 @@
 						aria-label={toggle.text}
 						aria-pressed={search.options[toggle.key]}
 						onclick={() => search.setOptions({ [toggle.key]: !search.options[toggle.key] })}
-						><MenuIcon name={toggle.icon} size={15} /></button
 					>
+						<MenuIcon name={toggle.icon} size={15} />
+					</button>
 				{/each}
 				<span class="search-gap" aria-hidden="true"></span>
 				<button
@@ -155,16 +157,20 @@
 					title={SEARCH_PREVIOUS_TITLE}
 					aria-label={SEARCH_PREVIOUS_LABEL}
 					disabled={!search.count}
-					onclick={() => search.prev()}><MenuIcon name="arrow-up" size={15} /></button
+					onclick={() => search.prev()}
 				>
+					<MenuIcon name="arrow-up" size={15} />
+				</button>
 				<button
 					type="button"
 					class="search-icon-btn"
 					title={SEARCH_NEXT_TITLE}
 					aria-label={SEARCH_NEXT_LABEL}
 					disabled={!search.count}
-					onclick={() => search.next()}><MenuIcon name="arrow-down" size={15} /></button
+					onclick={() => search.next()}
 				>
+					<MenuIcon name="arrow-down" size={15} />
+				</button>
 				<button
 					type="button"
 					class="search-icon-btn search-tog"
@@ -172,15 +178,19 @@
 					title={SEARCH_TOGGLE_REPLACE}
 					aria-label={SEARCH_TOGGLE_REPLACE}
 					aria-expanded={replaceExpanded}
-					onclick={() => onToggleReplace?.()}><MenuIcon name="replace" size={15} /></button
+					onclick={() => onToggleReplace?.()}
 				>
+					<MenuIcon name="replace" size={15} />
+				</button>
 				<button
 					type="button"
 					class="search-icon-btn"
 					title={SEARCH_CLOSE_TITLE}
 					aria-label={SEARCH_CLOSE_LABEL}
-					onclick={() => search.close()}><MenuIcon name="x" size={15} /></button
+					onclick={() => search.close()}
 				>
+					<MenuIcon name="x" size={15} />
+				</button>
 			</span>
 		</div>
 		{#if replaceExpanded}
@@ -198,14 +208,18 @@
 						type="button"
 						class="search-btn"
 						disabled={!search.count}
-						onclick={() => search.replaceCurrent()}>Replace</button
+						onclick={() => search.replaceCurrent()}
 					>
+						Replace
+					</button>
 					<button
 						type="button"
 						class="search-btn"
 						disabled={!search.count}
-						onclick={() => search.replaceAll()}>All</button
+						onclick={() => search.replaceAll()}
 					>
+						All
+					</button>
 				</span>
 			</div>
 		{/if}

@@ -16,8 +16,10 @@
 	class="footnote-ref"
 	role="link"
 	aria-label={footnoteReferenceLabel(display)}
-	tabindex={mode.editable ? undefined : 0}>{display}</sup
+	tabindex={mode.editable ? undefined : 0}
 >
+	{display}
+</sup>
 
 <style>
 	.footnote-ref {

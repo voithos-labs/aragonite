@@ -642,8 +642,9 @@
 			title={ADD_COLUMN_RIGHT}
 			onmousedown={(e) => e.preventDefault()}
 			onclick={() => void ctx.insertColumnRight(columnCount - 1)}
-			><MenuIcon name="plus" size={12} /></button
 		>
+			<MenuIcon name="plus" size={12} />
+		</button>
 	</div>
 	<div
 		class="table-add-zone table-add-zone-row"
@@ -658,8 +659,9 @@
 			title={ADD_ROW_BELOW}
 			onmousedown={(e) => e.preventDefault()}
 			onclick={() => void ctx.insertRowBelow(rowCount - 1)}
-			><MenuIcon name="plus" size={12} /></button
 		>
+			<MenuIcon name="plus" size={12} />
+		</button>
 	</div>{/if}{#if cellButtonAt}<button
 		type="button"
 		class="table-cell-menu"
@@ -670,8 +672,10 @@
 		style:left="{cellButtonAt.left}px"
 		style:top="{cellButtonAt.top}px"
 		onmousedown={(e) => e.preventDefault()}
-		onclick={openFocusedCellMenu}><MenuIcon name="ellipsis-vertical" size={14} /></button
-	>{/if}
+		onclick={openFocusedCellMenu}
+	>
+		<MenuIcon name="ellipsis-vertical" size={14} />
+	</button>{/if}
 
 <style>
 	.table-block {

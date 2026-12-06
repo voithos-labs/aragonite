@@ -199,9 +199,9 @@
 				>
 					{#if item.icon}<span class="md-menu-icon"><MenuIcon name={item.icon} /></span>{/if}
 					<span class="block-menu-label">{item.label}</span>
-					{#if item.children}<span class="md-menu-icon"
-							><MenuIcon name="chevron-right" size={13} /></span
-						>{/if}
+					{#if item.children}<span class="md-menu-icon">
+							<MenuIcon name="chevron-right" size={13} />
+						</span>{/if}
 				</button>
 				{#if item.children && flyout?.row === i}
 					<div
@@ -223,8 +223,9 @@
 								onpointerenter={() => (flyout = { row: i, child: j })}
 								onclick={() => pick(child)}
 							>
-								{#if child.icon}<span class="md-menu-icon"><MenuIcon name={child.icon} /></span
-									>{/if}
+								{#if child.icon}<span class="md-menu-icon">
+										<MenuIcon name={child.icon} />
+									</span>{/if}
 								<span class="block-menu-label">{child.label}</span>
 							</button>
 						{/each}

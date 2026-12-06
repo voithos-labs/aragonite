@@ -365,9 +365,9 @@
 			onmousedown={(e) => e.preventDefault()}
 			onclick={row.show}
 		>
-			<span class="md-menu-icon"
-				>{#if row.icon}<MenuIcon name={row.icon} size={14} />{/if}</span
-			>
+			<span class="md-menu-icon">
+				{#if row.icon}<MenuIcon name={row.icon} size={14} />{/if}
+			</span>
 			<span class="selection-toolbar-label">{row.label}</span>
 			<span class="md-menu-icon"><MenuIcon name="chevron-right" size={13} /></span>
 		</button>
@@ -429,9 +429,9 @@
 							onmousedown={(e) => e.preventDefault()}
 							onclick={() => actionOpen?.rows.pick(entry.id)}
 						>
-							{#if entry.icon}<span class="md-menu-icon"
-									><MenuIcon name={entry.icon} size={14} /></span
-								>{/if}
+							{#if entry.icon}<span class="md-menu-icon">
+									<MenuIcon name={entry.icon} size={14} />
+								</span>{/if}
 							<span class="selection-toolbar-label">{entry.label}</span>
 						</button>
 					{/each}
@@ -487,9 +487,9 @@
 				>
 					<span class="md-menu-icon"><MenuIcon name={row.icon} size={14} /></span>
 					<span class="selection-toolbar-label">{row.label}</span>
-					{#if active.has(row.command)}<span class="md-menu-icon"
-							><MenuIcon name="check" size={13} /></span
-						>{/if}
+					{#if active.has(row.command)}<span class="md-menu-icon">
+							<MenuIcon name="check" size={13} />
+						</span>{/if}
 				</button>
 			{/each}
 		{/if}
