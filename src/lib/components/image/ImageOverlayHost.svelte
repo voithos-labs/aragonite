@@ -24,6 +24,7 @@
 	import { clearOnPress } from '../../selection/pointer-gesture';
 	import type { WidgetTarget } from '../../selection/primitives';
 	import type { CaretRestore } from '../../selection/caret-restore';
+	import type { TextMoves } from '../overlays/text-moves';
 
 	// Mounted unconditionally by Editor: the effects below must observe the selected widget
 	// changing, so the overlay's {#if} lives here.
@@ -36,7 +37,8 @@
 		lifetime,
 		menuPresence,
 		fieldCaret,
-		editorTakesChord
+		editorTakesChord,
+		textMoves
 	}: {
 		inlineRange: InlineRangeCommit;
 		events: EditorEvents;
@@ -49,6 +51,7 @@
 		fieldCaret: CaretRestore;
 		/** The editor's own chords, which a crop keeps from writing over the image. */
 		editorTakesChord: (e: KeyboardEvent) => boolean;
+		textMoves: TextMoves;
 	} = $props();
 
 	let imageOverlayEl: HTMLDivElement | undefined = $state();
@@ -67,7 +70,8 @@
 		caretWriter,
 		inlineRange,
 		events,
-		reading
+		reading,
+		textMoves
 	});
 
 	$effect(() => {

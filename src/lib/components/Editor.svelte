@@ -2222,6 +2222,7 @@
 		{menuPresence}
 		fieldCaret={imageFieldCaret}
 		editorTakesChord={claimsChord}
+		{textMoves}
 	/>
 	<LinkCardHost
 		card={linkCard}

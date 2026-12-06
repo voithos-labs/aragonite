@@ -9,3 +9,7 @@
 - Buttons and fields look like the editor's menus (same background, border, radius, shadow);
   the Markdown title survives commits but has no field
 - Overlay re-anchors when a sibling image finishes loading and reflows the document, so the popover follows its target image's new position rather than staying behind over the old one
+- Overlay re-anchors when a font load moves the text above the image (the font set's
+  `loadingdone`), though nothing the overlay watches resized
+  - Miss-analysis: the re-anchor rows moved the image by an edit, a resize or a sibling's load;
+    none moved the text above it by a font, which the link card's overlay already answered

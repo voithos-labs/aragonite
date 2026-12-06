@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { tick } from 'svelte';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { createImageEditCommitter } from '../../components/image/image-edit-commit';
+import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import { imageFieldsFromInline } from '../../core/inline/image-source-bytes';
 import { selectWidgetWhole } from '../../selection/place-caret';
 import { createSelectionState } from '../../selection/selection-state.svelte';
@@ -34,6 +35,7 @@ function secondImageSelected(kind: string) {
 	(doc.children[0] as CstNode).kind = kind as CstNode['kind'];
 	const selection = createSelectionState();
 	const committer = createImageEditCommitter({
+		textMoves: createTextMoves(),
 		caretWriter: testCaretWriter,
 		getDoc: () => doc,
 		getEditorEl: () => null,
