@@ -25,9 +25,8 @@ export function useClipboardEditors(): void {
 	afterEach(destroyMountedEditors);
 }
 
-/** What a key paste of `clip` leaves (none for an empty one), then `enters` presses of Enter, then
- *  a typed `Z`; no dev check may fire, and `converges` asks that a fresh read of the bytes before
- *  the letter gives the same tree. */
+/** A key paste of `clip` (none for an empty one), `enters` Enters, then `Z`, with no dev check;
+ *  `converges` asks a fresh read of the bytes before the letter for the same tree. */
 export async function pasted(
 	marked: string,
 	mode: PresentationMode,
