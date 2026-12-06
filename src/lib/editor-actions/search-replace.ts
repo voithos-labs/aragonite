@@ -80,7 +80,7 @@ export function createSearchReplace(deps: EditorActionsDeps, controller: UndoCon
 		}
 		if (applied === 0) return { nodes: [], applied };
 		// Before the reparse from `child.raw`, a nested leaf's edit is written up into the clone's
-		// container raws by the same rebuild typing uses; a top-level leaf needs none.
+		// container raws by the same rebuild typing uses, the top container once for all leaves.
 		const cloneSharing = createSharingState();
 		for (const rel of installed) {
 			if (rel.length === 0) continue;
@@ -88,8 +88,8 @@ export function createSearchReplace(deps: EditorActionsDeps, controller: UndoCon
 			for (let depth = 1; depth < rel.length; depth++)
 				chain.push(descend(child, rel.slice(0, depth))!);
 			rebuildUnsharedChain(child, chain, cloneSharing, null, deps.reading.grammar);
-			rebuildContainerRaw(child, deps.reading.grammar);
 		}
+		if (installed.some((rel) => rel.length > 0)) rebuildContainerRaw(child, deps.reading.grammar);
 		const newNodes = readAsOpened(child.raw, {
 			grammar: deps.reading.grammar,
 			scope: 'fragment'
