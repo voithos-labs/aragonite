@@ -260,3 +260,6 @@ End of showcase.
 
 /** `source` with CRLF line endings read as LF, as the Windows clipboard writes them. */
 export const asLf = (source: string) => source.replace(/\r\n/g, '\n');
+
+/** A two-column table with a header and two body rows. */
+export const TABLE_2X2 = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';

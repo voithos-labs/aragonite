@@ -2,9 +2,9 @@ import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { getContainerParityMismatches } from '../../../container-parity';
 import { runColumnCommand } from '../../../table-columns';
+import { TABLE_2X2 as TABLE_3ROW } from '../../../test-content';
 
 const TABLE_2x2 = '| A | B |\n| --- | --- |\n| 1 | 2 |\n';
-const TABLE_3ROW = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
 
 // Every column has its own alignment, so deleting the wrong delimiter cell shows in the source.
 // The delete steps wait on whole documents: '| A | B | C | D |' contains '| B | C | D |'.

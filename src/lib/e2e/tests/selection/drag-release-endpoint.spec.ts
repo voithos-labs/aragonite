@@ -3,11 +3,11 @@ import type { Page } from '@playwright/test';
 import { EditorPage } from '../../editor-page';
 import { multiClickHold } from '../../multi-click';
 import { pointAtRaw, textRunCenter, type Point } from '../../text-runs';
+import { TABLE_2X2 as TABLE } from '../../test-content';
 
 // A fast drag ends where it was released, on every route that ends a pointer selection
 // (`requirements/selection/drag-release-endpoint.md`).
 
-const TABLE = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
 const HEAD_TABLE = `head\n\n${TABLE}`;
 
 type Release = () => Promise<void>;

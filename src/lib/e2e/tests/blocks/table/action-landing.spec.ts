@@ -2,11 +2,11 @@ import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { clickInPlace } from '../../../click-in-place';
 import { runColumnCommand } from '../../../table-columns';
+import { TABLE_2X2 as TABLE_3ROW } from '../../../test-content';
 
 // Where the caret lands after each table edit, read by typing into it.
 // Requirements: `requirements/blocks/table/action-landing.md`.
 
-const TABLE_3ROW = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
 const TABLE_3COL = '| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n';
 
 // Header plus `bodyRows` rows, `rk` in row k's first cell: tall enough that far rows window out.

@@ -4,11 +4,11 @@ import { dragBetweenBoxes, dragBetweenCells } from './helpers';
 import { roundTripStable } from '../../plugins/helpers';
 import { pointAtRaw } from '../../../text-runs';
 import { edgeKey, extendKey } from '../../../platform-keys';
+import { TABLE_2X2 as TABLE_2x3 } from '../../../test-content';
 
 // A cross-block range reaching into a table rewrites its cells. Endpoints inside a grid are cell
 // indices, so every covered cell is marked whole; which cells those are is the grid's own question.
 
-const TABLE_2x3 = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
 const TABLE_3x3 = '| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n';
 
 test.describe('table block: cross-block format toggle', () => {

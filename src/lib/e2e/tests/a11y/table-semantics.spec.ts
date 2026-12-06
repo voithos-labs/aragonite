@@ -1,8 +1,7 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { expectNoNewA11yViolations } from '../../a11y/axe-helper';
-
-const TABLE = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
+import { TABLE_2X2 as TABLE } from '../../test-content';
 
 test.describe('table structure for assistive tech', () => {
 	let editor: EditorPage;

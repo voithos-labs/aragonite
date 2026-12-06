@@ -1,10 +1,10 @@
 import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { openFlyout } from './helpers';
+import { TABLE_2X2 as TABLE } from '../../../test-content';
 
 // How the cell menu is dismissed, and the two settings it does not depend on: the drag-handle
 // prop and reading mode. Requirements: `requirements/blocks/table/menu-policy.md`.
-const TABLE = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
 
 test.describe('table block: cell menu dismissal', () => {
 	let editor: EditorPage;

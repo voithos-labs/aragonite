@@ -3,8 +3,7 @@ import { EditorPage } from '../../editor-page';
 import { skipUnlessSupported } from '../../browser-engine';
 import { listEdgeKey } from '../../platform-keys';
 import { runColumnCommand } from '../../table-columns';
-
-const TABLE = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
+import { TABLE_2X2 as TABLE } from '../../test-content';
 
 test.describe('table action menu: keyboard + announcements', () => {
 	let editor: EditorPage;

@@ -3,12 +3,12 @@ import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { pointAtRaw } from '../../../text-runs';
 import { skipUnlessSupported } from '../../../browser-engine';
+import { TABLE_2X2 as TABLE } from '../../../test-content';
 
 // A finger's way to a table's row and column actions: the button at the focused cell, where a
 // long press makes the cell's word the editor's range and opens no menu. Requirements:
 // `requirements/blocks/table/cell-menu-button.md`.
 
-const TABLE = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
 const BUTTON = '.table-cell-menu';
 
 test.use({ hasTouch: true });
