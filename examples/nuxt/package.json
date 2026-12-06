@@ -12,5 +12,8 @@
 		"@voithos-labs/aragonite-vue": "file:../../packages/vue",
 		"nuxt": "^4.6.4",
 		"vue": "^3.5.44"
+	},
+	"overrides": {
+		"tar": "^8.1.3"
 	}
 }
