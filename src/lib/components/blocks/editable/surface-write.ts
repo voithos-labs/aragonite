@@ -20,6 +20,7 @@ import type { Reading } from '../../../schema/reading';
 import type { DocumentGetter } from '../../../editor-keys';
 import { typedTitleGap } from '../../../schema/reserved-chrome';
 import { blockNodeAt } from '../../../tree-operations/node-primitives';
+import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 
 /** `typed` is a keystroke's own edit, which can name a new block kind and complete its line;
  *  `command` is a chord, a menu row, a clipboard edit or a shown source's commit, and `repair`
@@ -198,13 +199,22 @@ export function selectionRemover(deps: {
 	getNode(): NodeView;
 	storedAs: () => StoredAs;
 	afterSourceCommit(run: () => void): void;
+	showsSource(): boolean;
 	writeText(write: TextWrite): ContentWrite;
 }): (range: { start: number; end: number }) => Promise<ContentWrite> {
 	return (range) =>
 		new Promise((written) =>
-			deps.afterSourceCommit(() =>
-				written(deps.writeText(selectionRemoval(deps.getNode(), range, deps.storedAs())))
-			)
+			deps.afterSourceCommit(() => {
+				assertInvariant('reveal-transition', () =>
+					deps.showsSource()
+						? {
+								code: 'command-during-reveal',
+								message: 'a selection was removed with a source shown'
+							}
+						: null
+				);
+				written(deps.writeText(selectionRemoval(deps.getNode(), range, deps.storedAs())));
+			})
 		);
 }
 

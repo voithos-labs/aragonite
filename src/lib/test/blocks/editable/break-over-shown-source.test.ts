@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// A line break over a selection inside a cell's shown formula source removes the selection and
-// writes the cell's `<br>`, by the key and by a soft keyboard's break alike, as a paragraph does.
+// A line break over a selection inside a shown formula source removes the selection and writes
+// the break, by the key and by a soft keyboard's break alike, in a cell as in a paragraph.
 // Miss-analysis: the break-over-selection rows selected plain text, so none had a source shown,
 // where the cell's removal wrote before the source was and the key was lost.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -10,13 +10,14 @@ import {
 	mountEditor,
 	placeCaret,
 	selectRange,
+	surfaceAt,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { dispatchKey, pressKey } from '#lib/test/harness/settle.js';
 import { dispatchBeforeInput } from '#lib/test/harness/insertion-routes.js';
 import { latex } from '#packages/latex/src/index.js';
 import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
-import { cellAt } from './mount-table';
+import { cellAt } from '../table/mount-table';
 
 const stubRenderer: MathRenderer = () => ({ dom: document.createElement('span') });
 const plugins = [latex({ renderer: stubRenderer })];
@@ -32,9 +33,39 @@ afterEach(async () => {
 	document.body.innerHTML = '';
 });
 
-/** Shows the cell's `$x$` source, edits it to `$xyz$` as a typed key would, and selects `yz`. */
-async function selectInShownSource(editor: MountedEditor): Promise<HTMLElement> {
-	const el = cellAt(editor, 1, 0);
+interface Holder {
+	source: string;
+	surface(editor: MountedEditor): HTMLElement;
+	modes: ('source' | 'live')[];
+	/** The bytes once `yz` is removed and the line broken after the formula. */
+	broken: string;
+}
+
+const HOLDERS: [string, Holder][] = [
+	[
+		'a cell',
+		{
+			source: '| h |\n| --- |\n| a $x$ |\n',
+			surface: (editor) => cellAt(editor, 1, 0),
+			modes: ['source', 'live'],
+			broken: '| h |\n| --- |\n| a $x$<br> |\n'
+		}
+	],
+	[
+		'a paragraph',
+		{
+			source: 'a $x$ b\n',
+			surface: (editor) => surfaceAt(editor, [0]),
+			// Source mode breaks where the caret stands, inside the formula.
+			modes: ['live'],
+			broken: 'a $x$\\\n b\n'
+		}
+	]
+];
+
+/** Shows the holder's `$x$` source, edits it to `$xyz$` as a typed key would, and selects `yz`. */
+async function selectInShownSource(editor: MountedEditor, holder: Holder): Promise<HTMLElement> {
+	const el = holder.surface(editor);
 	placeCaret(el, 5);
 	dispatchKey(el, { key: 'ArrowLeft' });
 	await editor.settle();
@@ -55,17 +86,15 @@ const ROUTES: [string, (el: HTMLElement) => Promise<unknown>][] = [
 	['a soft keyboard’s break', async (el) => dispatchBeforeInput(el, 'insertLineBreak')]
 ];
 
-describe.each(['source', 'live'] as const)('%s mode', (mode) => {
-	it.each(ROUTES)('%s over a selection in a shown source', async (_, press) => {
-		const editor = mountEditor({
-			source: '| h |\n| --- |\n| a $x$ |\n',
-			presentationMode: mode,
-			plugins
+describe.each(HOLDERS)('%s', (_, holder) => {
+	describe.each(holder.modes)('%s mode', (mode) => {
+		it.each(ROUTES)('%s over a selection in a shown source', async (_, press) => {
+			const editor = mountEditor({ source: holder.source, presentationMode: mode, plugins });
+			await editor.settle();
+			await press(await selectInShownSource(editor, holder));
+			await editor.settle();
+			await editor.settle();
+			expect(editor.source()).toBe(holder.broken);
 		});
-		await editor.settle();
-		await press(await selectInShownSource(editor));
-		await editor.settle();
-		await editor.settle();
-		expect(editor.source()).toBe('| h |\n| --- |\n| a $x$<br> |\n');
 	});
 });

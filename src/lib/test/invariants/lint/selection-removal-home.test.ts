@@ -13,9 +13,9 @@ const HOME = SOURCE.surfaceWrite;
 const REMOVAL_IN_ONE_FILE: CallSiteRule = {
 	id: 'G4.484 a block’s own removal of a selection is written in one file',
 	population: (file) => file.relPath !== HOME && file.relPath.startsWith(SOURCE_DIR.components),
-	calls: ['selectionRemoval', 'replaceDrawnRange'],
+	calls: ['selectionRemoval', 'replaceDrawnRange', 'drawnRangeWrite'],
 	// An insertion over a range is the typed edit's own write; only a removal is bound here.
-	holds: (args, callee) => callee === 'replaceDrawnRange' && !/,\s*''\s*,/.test(args),
+	holds: (args, callee) => callee !== 'selectionRemoval' && !/,\s*''\s*,/.test(args),
 	reason: 'remove the selection with the block’s `removeSelection` (`selectionRemover`)',
 	hits: [
 		{
@@ -25,6 +25,10 @@ const REMOVAL_IN_ONE_FILE: CallSiteRule = {
 		{
 			relPath: 'src/lib/components/x.svelte',
 			code: 'function f(n, r, s) {\n\treturn selectionRemoval(n, r, s);\n}'
+		},
+		{
+			relPath: 'src/lib/components/x.ts',
+			code: "function f(n, r, s) {\n\treturn drawnRangeWrite(n, r, '', s);\n}"
 		}
 	],
 	misses: [

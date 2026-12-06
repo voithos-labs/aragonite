@@ -222,6 +222,7 @@
 		getNode: () => node,
 		storedAs,
 		afterSourceCommit: (run) => commands.afterSourceCommit(run),
+		showsSource: () => widgetInteraction.isRevealing(),
 		writeText
 	});
 
