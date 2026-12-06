@@ -125,7 +125,6 @@ export interface PasteRow extends PasteCase {
 	landsSame?: boolean;
 	/** Whether one undo gave back the bytes the paste started from; unset for a cut first. */
 	undone?: boolean;
-	warns: string[];
 	verdict: 'same' | 'bytes' | 'caret' | 'undetermined' | 'no core' | 'core threw';
 }
 
@@ -222,7 +221,6 @@ export async function diffCase(input: PasteCase): Promise<PasteRow> {
 		range: null,
 		today: { undetermined: '' },
 		core: null,
-		warns: [],
 		verdict: 'undetermined'
 	};
 	try {
@@ -238,7 +236,6 @@ export async function diffCase(input: PasteCase): Promise<PasteRow> {
 			return row;
 		}
 		row.today = await todayAnswer(editor, input, row);
-		row.warns = takeDevWarns().map((w) => `${w.tag}: ${w.message}`);
 		if (!CUTS.includes(input.route) && editor.source() !== before) {
 			await runHistory(editor, 'undo');
 			row.undone = editor.source() === before;
@@ -251,7 +248,6 @@ export async function diffCase(input: PasteCase): Promise<PasteRow> {
 		row.today = { undetermined: error.message };
 	} finally {
 		await editor.destroy();
-		takeDevWarns();
 	}
 	row.verdict = verdictOf(row);
 	if (row.verdict === 'caret') row.landsSame = await landsSame(row);
@@ -285,7 +281,6 @@ async function landsSame(row: PasteRow): Promise<boolean> {
 		return heldOf(fresh) === today.held;
 	} finally {
 		await fresh.destroy();
-		takeDevWarns();
 	}
 }
 

@@ -13,7 +13,6 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
 import { LAW_SPECS, isLawLine } from './law-specs';
 import { unknownLines } from './known-failures';
@@ -51,7 +50,6 @@ describe('the range-edit laws hold, save the known violations', () => {
 						expect(unknownLines(run, (line) => isLawLine(spec.law, line))).toEqual([]);
 					} finally {
 						await destroyMountedEditors();
-						takeDevWarns();
 					}
 				}),
 				// A fixed draw takes one of the runs, so the random ones stay the seed's first few.

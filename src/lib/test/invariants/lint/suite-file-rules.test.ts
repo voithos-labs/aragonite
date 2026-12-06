@@ -198,6 +198,10 @@ const BARE_DRAIN = /(?:^|[{;]|=>)\s*(?:takeDevWarns|drainDevWarns)\(\)\s*(?:;|\}
 const inUnitTest = (code: string) => at('src/lib/test/x.test.ts', code);
 const drainsUnread = (hookArgs: string): boolean =>
 	/^\s*(?:takeDevWarns|drainDevWarns)\s*$/.test(hookArgs) || BARE_DRAIN.test(hookArgs);
+const finallyBlocks = (code: string): string[] =>
+	[...code.matchAll(/\bfinally\s*\{/g)].map(
+		(m) => balancedBlock(code, m.index + m[0].length) ?? ''
+	);
 
 const TREE_WALKERS = ['collectEditorSources', 'collectFiles'];
 // A member or spread call (`scan.collectFiles(`, `...collectFiles(`) walks as much as a bare one.
@@ -275,26 +279,31 @@ const RULES: FileRule[] = [
 			'expect(takeDevWarns().every((w) => w.tag === TAG)).toBe(true);'
 		]
 	},
+	// Miss-analysis: the narrowed-take row read what a test kept, and none read what a hook or a
+	// teardown threw away, so 65 files' afterEach and five per-run teardowns emptied the gate unseen.
 	{
-		id: 'G4.357 a file-wide claim names its tags: no bare drain in an afterEach',
+		id: 'G4.357 a file-wide claim names its tags: no bare drain in an afterEach or a finally',
 		population: under(SOURCE_DIR.unitTests),
-		matches: (file) => callsTo(file.code, 'afterEach').some(drainsUnread),
+		matches: (file) =>
+			[...callsTo(file.code, 'afterEach'), ...finallyBlocks(file.code)].some(drainsUnread),
 		allowed: {
 			'src/lib/test/range-laws/report/law-report.test.ts':
 				'the law report tallies outcomes for a reader and runs outside the gate'
 		},
 		reason:
-			'an afterEach runs before the warn gate’s verdict, so a drain there empties the gate for every test in the file: claim the fixture’s tags with allowDevWarns([tags]), or drop the drain',
+			'an afterEach runs before the warn gate’s verdict, and a finally after all a test did, so a drain there empties the gate: claim the fixture’s tags with allowDevWarns([tags]) or takeDevWarnsOf(tag), or drop the drain',
 		reaches: [SOURCE.unitSettle],
 		hits: [
 			inUnitTest(hookCall('afterEach', `{\n\t${'take'}DevWarns();\n\tdestroy();\n}`)),
 			inUnitTest(hookCall('afterEach', `${'drain'}DevWarns()`)),
-			inUnitTest(`afterEach(${'drain'}DevWarns);`)
+			inUnitTest(`afterEach(${'drain'}DevWarns);`),
+			inUnitTest(`try {\n\trun();\n} finally {\n\tdestroy();\n\t${'take'}DevWarns();\n}`)
 		],
 		misses: [
 			inUnitTest(hookCall('afterEach', `${'allow'}DevWarns(['block-host'])`)),
 			inUnitTest(hookCall('afterEach', `{\n\texpect(${'take'}DevWarns()).toEqual([]);\n}`)),
-			inUnitTest(`it('x', () => {\n\t${'drain'}DevWarns();\n});`)
+			inUnitTest(`it('x', () => {\n\t${'drain'}DevWarns();\n});`),
+			inUnitTest(`try {\n\trun();\n} finally {\n\t${'take'}DevWarnsOf('registry');\n}`)
 		]
 	},
 	{

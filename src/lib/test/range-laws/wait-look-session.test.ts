@@ -18,7 +18,6 @@ import {
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
 import { insertBy, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { leafPaths } from '#lib/test/exhaustive/edit-driver.js';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
 import { blocksIn, mountCase, pasteGesture, placeRange, runHistory, type Editor } from './gestures';
@@ -222,7 +221,6 @@ describe('on the editor’s tree the look for a wait answers as one that keeps n
 						expect(blocksIn(editor), editor.source()).toEqual(await reloaded(editor));
 					} finally {
 						await destroyMountedEditors();
-						takeDevWarns();
 					}
 				}
 			),

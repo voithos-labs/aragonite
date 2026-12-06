@@ -253,7 +253,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.351 | Delete over a range whose first blocks went whole lands on the text left after the range, and so does a line break that ended in a block's text | harness |
 | G4.353 | Every reader of the text a write is worked out from names the vouch its bytes pass | L |
 | G4.355 | The chain rebuild reports a fold in one place, which checks it | L |
-| G4.357 | A test takes one guard's warnings and leaves the rest to the gate, and no file-wide hook drains them | L |
+| G4.357 | A test takes one guard's warnings and leaves the rest to the gate, and no hook or teardown drains them | L |
 | G4.365 | Inside the library, every parse names the grammar it reads | L |
 | G4.366 | Which marker sides pair is read in the live join alone | L |
 | G4.367 | A plugin's read of the document walks no block it wasn't asked for | L |
@@ -763,7 +763,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.355 · One push for a fold.** `src/lib/tree-operations/chain-rebuild.ts :: foldWrite` is where a fold is reported and where G1.220 reads it. The scan fails a `folds.push` anywhere else, and a `foldWrite` that stops calling the check. `lint/fold-doors.test.ts`.
 
-**G4.357 · One guard's warnings, taken alone.** A test about one guard reads its fires through `takeDevWarnsOf(tag)` (`test/support/warn-gate.ts`), which leaves every other tag for the gate. A `takeDevWarns()` narrowed to one tag (a `filter`, a `some`) drops the rest unseen: a property did, and hid a check that fired on its every run. A bare drain in an `afterEach` does the same to the whole file, since the hook runs before the gate's verdict: 65 files did, the two route tables among them. `lint/suite-file-rules.test.ts`.
+**G4.357 · One guard's warnings, taken alone.** A test about one guard reads its fires through `takeDevWarnsOf(tag)` (`test/support/warn-gate.ts`), which leaves every other tag for the gate. A `takeDevWarns()` narrowed to one tag (a `filter`, a `some`) drops the rest unseen: a property did, and hid a check that fired on its every run. A bare drain in an `afterEach` or a teardown's `finally` does the same to everything before it, since both run before the gate's verdict: 65 hooks and five teardowns did, the two route tables among them. `lint/suite-file-rules.test.ts`.
 
 **G4.365 · A parse names its grammar.** Inside `src/lib`, every call of `parse`, `parseInline` or `blockquoteExtent` passes a grammar. Without one they read every installed plugin's syntax and none of an editor's own `inline()` constructs, so a construct would read as text on that path. The published kits and the three entry points are excluded. `lint/call-site-rules.test.ts`; the runtime half is the `everyPluginTableReads` counter row in `test/plugins/inline/inline-widget.svelte.test.ts`.
 
