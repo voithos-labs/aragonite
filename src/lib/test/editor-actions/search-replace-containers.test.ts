@@ -122,6 +122,27 @@ const ROWS: { name: string; source: string; xyzw: string; multi: string; empty?:
 		multi:
 			'[^1]: p\n\n    q first\n\n    p\n\n    q second\n\n    - p\n\n      q item\n      > p\n      >\n      > q quote\n',
 		empty: '[^1]:  first\n\n     second\n\n    -  item\n      >  quote\n'
+	},
+	{
+		name: 'a table, its header and body rows',
+		source: '| foo | b |\n| --- | --- |\n| foo | x foo |\n| y | foo |\n',
+		xyzw: '| xyzw | b |\n| --- | --- |\n| xyzw | x xyzw |\n| y | xyzw |\n',
+		multi: '| p  q | b |\n| --- | --- |\n| p  q | x p  q |\n| y | p  q |\n',
+		empty: '|  | b |\n| --- | --- |\n|  | x |\n| y |  |\n'
+	},
+	{
+		name: 'a table in a quote',
+		source: '> | foo | b |\n> | --- | --- |\n> | foo | x foo |\n> | y | foo |\n',
+		xyzw: '> | xyzw | b |\n> | --- | --- |\n> | xyzw | x xyzw |\n> | y | xyzw |\n',
+		multi: '> | p  q | b |\n> | --- | --- |\n> | p  q | x p  q |\n> | y | p  q |\n',
+		empty: '> |  | b |\n> | --- | --- |\n> |  | x |\n> | y |  |\n'
+	},
+	{
+		name: 'a table in a box, its title among the matches',
+		source: ':::note foo\n| foo | b |\n| --- | --- |\n| foo | foo |\n:::\n',
+		xyzw: ':::note xyzw\n| xyzw | b |\n| --- | --- |\n| xyzw | xyzw |\n:::\n',
+		multi: ':::note p q\n| p  q | b |\n| --- | --- |\n| p  q | p  q |\n:::\n',
+		empty: ':::note \n|  | b |\n| --- | --- |\n|  |  |\n:::\n'
 	}
 ];
 
@@ -144,8 +165,33 @@ const CASES = ROWS.flatMap(({ name, source, xyzw, multi, empty }) => [
 			])
 ]);
 
+// A cell takes a pipe escaped, wherever its table sits.
+const PIPED = [
+	{
+		name: 'a table, a template holding a pipe',
+		source: '| foo | b |\n| --- | --- |\n| foo | x foo |\n',
+		template: 'a|b',
+		expected: '| a\\|b | b |\n| --- | --- |\n| a\\|b | x a\\|b |\n'
+	},
+	{
+		name: 'a table in a quote, a template holding a pipe',
+		source: '> | foo | b |\n> | --- | --- |\n> | foo | x foo |\n',
+		template: 'a|b',
+		expected: '> | a\\|b | b |\n> | --- | --- |\n> | a\\|b | x a\\|b |\n'
+	}
+];
+
 describe('Replace All over a container writes every leaf and undoes as one entry', () => {
-	it.each(CASES)('$name', async ({ source, template, expected }) => {
+	it.each([
+		...CASES,
+		...PIPED,
+		...PIPED.map((c) => ({
+			...c,
+			name: `${c.name}, CRLF`,
+			source: crlf(c.source),
+			expected: crlf(c.expected)
+		}))
+	])('$name', async ({ source, template, expected }) => {
 		const h = replaceAllOver(source);
 		const matches = scanCompiled(h.deps.doc, 'foo');
 

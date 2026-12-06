@@ -72,8 +72,16 @@ describe('a line syntax spelling a text', () => {
 			arbText,
 			fc.tuple(fc.constantFrom('>', '> ', '>\t', ' > ', ''), arbText).map(([m, t]) => m + t)
 		);
+		// The line is often the text's own spelling, so a yes is drawn as often as a no.
+		const arbCase = fc
+			.tuple(arbText, fc.constantFrom(...PLACES))
+			.chain(([text, place]) =>
+				fc
+					.oneof(fc.constant(codec.write(text, place)), arbLine)
+					.map((line) => ({ line, text, place }))
+			);
 		fc.assert(
-			fc.property(arbLine, arbText, fc.constantFrom(...PLACES), (line, text, place) => {
+			fc.property(arbCase, ({ line, text, place }) => {
 				expect(codec.spells(line, text, place)).toBe(line === codec.write(text, place));
 			}),
 			PARAMS
