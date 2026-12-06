@@ -12,7 +12,7 @@ import { listGrammar } from '#lib/schema/own-syntax.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	pressKeyAt,
 	surfaceAt
@@ -157,9 +157,7 @@ describe('a fenced container whose closing line also spells an opening line', ()
 });
 
 async function mounted(source: string) {
-	const m = mountEditor({ source, plugins: [folds] });
-	await m.settle();
-	return m;
+	return mountSettled({ source, plugins: [folds] });
 }
 
 async function typeAt(

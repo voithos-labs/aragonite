@@ -8,7 +8,7 @@ import { admonitions } from '#packages/admonitions/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	type MountedEditor
@@ -43,8 +43,7 @@ describe('an alert pasted into an alert', () => {
 			'> [!NOTE]\n> body\n>\n> > [!TIP]\n> > pasted\n>\n>\n'
 		]
 	])('%s', async (_name, text, after) => {
-		const editor = mountEditor({ source: '> [!NOTE]\n> body\n', plugins: [admonitions] });
-		await editor.settle();
+		const editor = await mountSettled({ source: '> [!NOTE]\n> body\n', plugins: [admonitions] });
 		await pasteAtEnd(editor, [0, 0], text);
 		expect(editor.source()).toBe(after);
 	});

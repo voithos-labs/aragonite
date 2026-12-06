@@ -10,7 +10,7 @@ import { allowDevWarns } from '../../support/warn-gate';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(installLayoutStubs);
@@ -19,8 +19,7 @@ afterEach(destroyMountedEditors);
 const SOURCE = Array.from({ length: 12 }, (_, i) => `line ${i}\n`).join('\n');
 
 it('doc.text reads the tree after a write the kept record missed, and says so', async () => {
-	const m = mountEditor({ source: SOURCE });
-	await m.settle();
+	const m = await mountSettled({ source: SOURCE });
 	const errors: EditorError[] = [];
 	m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 	void m.instance.__test.keptSource();

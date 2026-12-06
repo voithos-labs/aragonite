@@ -21,7 +21,7 @@ import { gapEligibleAt } from '#lib/selection/gap-caret.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(() => installLayoutStubs());
@@ -131,8 +131,10 @@ describe('a maker’s gap caret edges', () => {
 			editor: '*',
 			contributes: () => ({ blocks: [type] })
 		});
-		const m = mountEditor<EditorTestSurface>({ source: `${block}\n${block}`, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({
+			source: `${block}\n${block}`,
+			plugins: [plugin]
+		});
 		const doc = m.instance.__test.getDocument();
 		expect(doc.children.map((child) => child.kind)).toEqual(['edges/demo', 'edges/demo']);
 		expect({ above: gapEligibleAt(doc, [], 0), between: gapEligibleAt(doc, [], 1) }).toEqual(edges);

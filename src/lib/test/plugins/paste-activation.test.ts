@@ -11,7 +11,8 @@ import { cellAt } from '../blocks/table/mount-table';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountEditor,
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import {
 	StubDataTransfer,
@@ -83,8 +84,7 @@ describe('a paste into a mounted editor reads that editor’s plugins', () => {
 
 	/** The empty document's one line, pasted into by the key route, in an editor listing `plugins`. */
 	async function pasted(plugins: Parameters<typeof mountEditor>[0]['plugins'], text: string) {
-		const editor = mountEditor<EditorTestSurface>({ source: '', plugins });
-		await editor.settle();
+		const editor = await mountSettled<EditorTestSurface>({ source: '', plugins });
 		(editor.target.querySelector('[contenteditable="true"]') as HTMLElement).focus();
 		await pasteGesture(editor, { 'text/plain': text }, 'key');
 		return editor;
@@ -131,8 +131,7 @@ describe('a paste into a mounted editor reads that editor’s plugins', () => {
 		'runs the transform on blocks pasted out of a cell only where the editor %s',
 		async (_, plugins, head) => {
 			const source = '| a |\n| - |\n| b |\n';
-			const editor = mountEditor<EditorTestSurface>({ source, plugins: [...plugins] });
-			await editor.settle();
+			const editor = await mountSettled<EditorTestSurface>({ source, plugins: [...plugins] });
 			const cell = cellAt(editor, 1, 0);
 			cell.focus();
 			window.getSelection()!.collapse(cell.firstChild, 1);

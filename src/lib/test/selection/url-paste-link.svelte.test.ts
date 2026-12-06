@@ -7,7 +7,7 @@ import type { SelectionPoint } from '#lib/selection/primitives.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { linkUrlOf } from '#lib/core/url-policy.js';
 
@@ -20,8 +20,7 @@ afterEach(async () => {
 const URL = 'https://x.test/a';
 
 async function selected(source: string, anchor: SelectionPoint, focus: SelectionPoint) {
-	const editor = mountEditor({ source, presentationMode: 'live' });
-	await editor.settle();
+	const editor = await mountSettled({ source, presentationMode: 'live' });
 	await editor.instance.__test.setPathSelection({ anchor, focus });
 	await editor.settle();
 	return editor;
@@ -95,8 +94,7 @@ describe('a URL pasted over a selection with spaces at its edges', () => {
 		['spaces only, which declines', SPACED, 5, 6, `hello${URL}world now\n`, false]
 	])('links the text alone: %s', async (_, source, start, end, after, pastSpace) => {
 		for (const mode of ['live', 'source'] as const) {
-			const editor = mountEditor({ source, presentationMode: mode });
-			await editor.settle();
+			const editor = await mountSettled({ source, presentationMode: mode });
 			const [anchor, focus] = [start, end].map((offset) => ({ path: [0], offset }));
 			await editor.instance.__test.setPathSelection({ anchor, focus });
 			await editor.settle();

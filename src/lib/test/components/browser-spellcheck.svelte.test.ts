@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(() => installLayoutStubs());
@@ -39,15 +39,13 @@ const all = (value: string | null, target: HTMLElement) =>
 
 describe('the browser spell checker on prose', () => {
 	it('is the browser default with nothing set, and code keeps its own off', async () => {
-		const m = mountEditor({ source: SOURCE + '\n```\ncode\n```\n' });
-		await m.settle();
+		const m = await mountSettled({ source: SOURCE + '\n```\ncode\n```\n' });
 		all(null, m.target);
 		expect(m.target.querySelector('.code-block')?.getAttribute('spellcheck')).toBe('false');
 	});
 
 	it('turns off on every prose surface with `spellcheck: false`, and back on live', async () => {
-		const m = mountEditor({ source: SOURCE, spellcheck: false });
-		await m.settle();
+		const m = await mountSettled({ source: SOURCE, spellcheck: false });
 		all('false', m.target);
 		m.props.spellcheck = true;
 		await m.settle();
@@ -55,8 +53,7 @@ describe('the browser spell checker on prose', () => {
 	});
 
 	it('turns off while a running plugin checks spelling, and back on when `use` drops it', async () => {
-		const m = mountEditor({ source: SOURCE, plugins: [checker] });
-		await m.settle();
+		const m = await mountSettled({ source: SOURCE, plugins: [checker] });
 		all('false', m.target);
 		m.instance.use([]);
 		await m.settle();

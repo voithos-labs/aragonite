@@ -14,7 +14,7 @@ import {
 	blockHostAt,
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto,
 	type BlockLookup
@@ -62,8 +62,7 @@ const notes = definePlugin({
 
 describe('svelteBlock', () => {
 	it("holds the editor's text element in its slot, beside the component's own markup", async () => {
-		const editor = mountEditor({ source: SOURCE, plugins: [notes] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [notes] });
 		const host = blockHostAt(editor, NOTE);
 		expect(host.querySelector('.caption')?.textContent).toBe('abcd');
 		expect(
@@ -91,15 +90,13 @@ describe('svelteBlock', () => {
 				]
 			})
 		});
-		const editor = mountEditor({ source: SOURCE, plugins: [framed] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [framed] });
 		const frame = blockHostAt(editor, NOTE).querySelector('.note-frame.wide');
 		expect(frame?.querySelector('.caption')?.textContent).toBe('abcd');
 	});
 
 	it('renders the component again on each edit', async () => {
-		const editor = mountEditor({ source: SOURCE, plugins: [notes] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [notes] });
 		typeInto(surfaceAt(editor, NOTE), '%%note abcdX');
 		await editor.settle();
 		expect(editor.source()).toBe(SOURCE.replace('abcd', 'abcdX'));
@@ -107,8 +104,10 @@ describe('svelteBlock', () => {
 	});
 
 	it('hands the caret to the focus its component declares with `useDrawn`', async () => {
-		const editor = mountEditor<BlockLookup>({ source: 'intro\n\n!! d6\n', plugins: [notes] });
-		await editor.settle();
+		const editor = await mountSettled<BlockLookup>({
+			source: 'intro\n\n!! d6\n',
+			plugins: [notes]
+		});
 		editor.instance.__test.getBlockComponent([1]).focus?.(0);
 		await editor.settle();
 		expect(document.activeElement).toBe(blockHostAt(editor, [1]).querySelector('.die'));
@@ -145,8 +144,7 @@ describe('svelteBlock', () => {
 				]
 			})
 		});
-		const editor = mountEditor({ source: '```field\nfirst\n```\n', plugins: [saved] });
-		await editor.settle();
+		const editor = await mountSettled({ source: '```field\nfirst\n```\n', plugins: [saved] });
 		const field = () => editor.target.querySelector<HTMLTextAreaElement>('.saved-field')!;
 		field().value = 'typed';
 		editor.instance.run('history.undo');

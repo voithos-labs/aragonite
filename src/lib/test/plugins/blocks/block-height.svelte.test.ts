@@ -16,7 +16,7 @@ import type { Document } from '#lib/core/nodes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 interface Seam {
@@ -83,9 +83,7 @@ describe("a block type's height", () => {
 			const mountAt = async (at: number) => {
 				width = at;
 				asked.length = 0;
-				const m = mountEditor<Seam>({ source: `intro\n\n${source}`, plugins: [plugin] });
-				await m.settle();
-				return m;
+				return mountSettled<Seam>({ source: `intro\n\n${source}`, plugins: [plugin] });
 			};
 
 			const wide = await mountAt(640);

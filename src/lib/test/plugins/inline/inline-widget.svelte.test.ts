@@ -8,6 +8,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -74,8 +75,11 @@ const shellIn = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-in
 describe('an inline() widget in a mounted editor', () => {
 	it('draws with its data, its bytes, the mode, the theme and its plugin editor', async () => {
 		const { plugin, drawn } = wiki();
-		const editor = mountEditor({ source: SOURCE, plugins: [plugin], presentationMode: 'live' });
-		await editor.settle();
+		const editor = await mountSettled({
+			source: SOURCE,
+			plugins: [plugin],
+			presentationMode: 'live'
+		});
 		expect(shellIn(blockHostAt(editor, [1])).textContent).toBe('note');
 		const [props] = drawn;
 		expect(props).toMatchObject({
@@ -90,8 +94,11 @@ describe('an inline() widget in a mounted editor', () => {
 
 	it('reads `from` when asked, so `key` writes at its bytes after an edit above', async () => {
 		const { plugin, drawn } = wiki();
-		const editor = mountEditor({ source: SOURCE, plugins: [plugin], presentationMode: 'live' });
-		await editor.settle();
+		const editor = await mountSettled({
+			source: SOURCE,
+			plugins: [plugin],
+			presentationMode: 'live'
+		});
 		typeInto(surfaceAt(editor, [0]), 'intro more');
 		await editor.settle();
 		expect(drawn.at(-1)!.from).toBe(16);
@@ -103,8 +110,11 @@ describe('an inline() widget in a mounted editor', () => {
 
 	it('is told the new mode when the editor switches', async () => {
 		const { plugin, drawn } = wiki();
-		const editor = mountEditor({ source: SOURCE, plugins: [plugin], presentationMode: 'live' });
-		await editor.settle();
+		const editor = await mountSettled({
+			source: SOURCE,
+			plugins: [plugin],
+			presentationMode: 'live'
+		});
 		editor.props.presentationMode = 'reading';
 		await editor.settle();
 		expect(drawn.at(-1)!.mode.name).toBe('reading');
@@ -118,8 +128,11 @@ describe('an inline() widget in a mounted editor', () => {
 		"runs `follow` on the host's link click on %s, and not on a double click",
 		async (_arm, at, data) => {
 			const { plugin, followed } = wiki();
-			const editor = mountEditor({ source: SOURCE, plugins: [plugin], presentationMode: 'live' });
-			await editor.settle();
+			const editor = await mountSettled({
+				source: SOURCE,
+				plugins: [plugin],
+				presentationMode: 'live'
+			});
 			const el = blockHostAt(editor, [1]).querySelector<HTMLElement>(at)!;
 			const click = (init: MouseEventInit) =>
 				el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
@@ -136,8 +149,7 @@ describe('an inline() widget in a mounted editor', () => {
 
 	it('draws a class construct as its bytes with its class', async () => {
 		const { plugin } = wiki();
-		const editor = mountEditor({ source: SOURCE, plugins: [plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [plugin] });
 		expect(blockHostAt(editor, [1]).querySelector('.harness-tag')?.textContent).toBe('#tag');
 	});
 
@@ -154,8 +166,7 @@ describe('an inline() widget in a mounted editor', () => {
 
 	it('is told the new theme, in a paragraph and in a table cell', async () => {
 		const { plugin, drawn } = wiki();
-		const editor = mountEditor({ source: CELL_SOURCE, plugins: [plugin], theme: 'light' });
-		await editor.settle();
+		const editor = await mountSettled({ source: CELL_SOURCE, plugins: [plugin], theme: 'light' });
 		editor.props.theme = 'dark';
 		await editor.settle();
 		const latest = new Map(drawn.map((props) => [props.source, props]));
@@ -165,16 +176,14 @@ describe('an inline() widget in a mounted editor', () => {
 
 	it('reads its document bytes in a table cell', async () => {
 		const { plugin, drawn } = wiki();
-		const editor = mountEditor({ source: CELL_SOURCE, plugins: [plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source: CELL_SOURCE, plugins: [plugin] });
 		const cell = drawn.find((props) => props.source === '[[cell]]')!;
 		expect(editor.source().slice(cell.from, cell.to)).toBe('[[cell]]');
 	});
 
 	it('builds no inline table on a keystroke, with constructs listed or none', async () => {
 		for (const plugins of [[wiki().plugin], []]) {
-			const editor = mountEditor({ source: SOURCE, plugins });
-			await editor.settle();
+			const editor = await mountSettled({ source: SOURCE, plugins });
 			resetPerfInstruments();
 			enablePerfInstruments();
 			try {
@@ -190,8 +199,7 @@ describe('an inline() widget in a mounted editor', () => {
 
 	it('use() turns the construct off and on again', async () => {
 		const { plugin } = wiki();
-		const editor = mountEditor({ source: SOURCE, plugins: [plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [plugin] });
 		const widgets = () => blockHostAt(editor, [1]).querySelectorAll('[data-inline-widget]');
 		editor.instance.use([]);
 		await editor.settle();
@@ -208,8 +216,11 @@ describe('an inline() widget in a mounted editor', () => {
 		resetPerfInstruments();
 		enablePerfInstruments();
 		try {
-			const editor = mountEditor({ source: SOURCE, plugins: [plugin], presentationMode: 'live' });
-			await editor.settle();
+			const editor = await mountSettled({
+				source: SOURCE,
+				plugins: [plugin],
+				presentationMode: 'live'
+			});
 			typeInto(surfaceAt(editor, [1]), 'see [[note]] and #tag [[more]]');
 			await editor.settle();
 			editor.props.presentationMode = 'source';

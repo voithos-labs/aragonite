@@ -8,6 +8,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	selectRange,
 	placeCaret,
 	surfaceAt,
@@ -299,8 +300,7 @@ describe('a range cut’s undo caret is the range start, after a key at another 
 
 describe('a selected widget’s cut puts undo’s caret where it was before the widget was selected', () => {
 	it('an image, at the editor root', async () => {
-		const editor: Editor = mountEditor({ source: '![a](x.png) b\n' });
-		await editor.settle();
+		const editor: Editor = await mountSettled({ source: '![a](x.png) b\n' });
 		surfaceAt(editor, [0]).focus();
 		editorRoot(editor).dispatchEvent(
 			new CustomEvent('image-widget-select', {

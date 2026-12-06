@@ -5,7 +5,7 @@ import { toc } from '#packages/toc/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(() => installLayoutStubs());
@@ -75,8 +75,7 @@ describe('toc round-trip', () => {
 		'[[toc]] contents\n',
 		'[[toc]]'
 	])('keeps %j whole', async (source) => {
-		const m = mountEditor({ source, plugins: [toc] });
-		await m.settle();
+		const m = await mountSettled({ source, plugins: [toc] });
 		expect(m.source()).toBe(source);
 	});
 });

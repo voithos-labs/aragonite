@@ -4,7 +4,7 @@ import { emoji } from '#packages/emoji/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(() => installLayoutStubs());
@@ -14,8 +14,7 @@ afterEach(destroyMountedEditors);
 // `data-source-*`, so the walk from the page back to bytes reads `:smile:` while the page shows 😄.
 describe('the emoji drawing', () => {
 	it('draws the glyph, unselectable, on an element holding the source range', async () => {
-		const m = mountEditor({ source: 'a :smile: b\n', plugins: [emoji] });
-		await m.settle();
+		const m = await mountSettled({ source: 'a :smile: b\n', plugins: [emoji] });
 		const [glyph] = m.target.querySelectorAll<HTMLElement>('.md-emoji-widget');
 		expect(glyph.textContent).toBe('😄');
 		expect(glyph.style.userSelect).toBe('none');

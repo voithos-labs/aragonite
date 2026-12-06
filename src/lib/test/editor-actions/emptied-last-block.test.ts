@@ -9,7 +9,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	selectRange,
 	surfaceAt,
@@ -67,8 +67,7 @@ async function emptyThenType(
 	[path, from, to]: [number[], number, number],
 	gesture: Gesture
 ): Promise<[string, string]> {
-	const editor = mountEditor<EditorTestSurface>({ source, presentationMode: mode });
-	await editor.settle();
+	const editor = await mountSettled<EditorTestSurface>({ source, presentationMode: mode });
 	selectRange(surfaceAt(editor, path), from, to);
 	await editor.settle();
 	return [await press(editor, gesture), await press(editor, 'x')];
@@ -105,8 +104,10 @@ describe('the trailing blank line under an emptied last block goes', () => {
 	});
 
 	it.each(MODES)('undo gives the line back with the text, %s', async (mode) => {
-		const editor = mountEditor<EditorTestSurface>({ source: '> ab\n>\n', presentationMode: mode });
-		await editor.settle();
+		const editor = await mountSettled<EditorTestSurface>({
+			source: '> ab\n>\n',
+			presentationMode: mode
+		});
 		selectRange(surfaceAt(editor, [0, 0]), 0, 2);
 		await editor.settle();
 		expect(await press(editor, 'Delete')).toBe('>\n');
@@ -154,8 +155,7 @@ describe('a blank block opened under the last block takes no second line', () =>
 	for (const [name, source, modes, [path, offset], steps, opened, typed] of ROWS)
 		for (const mode of modes)
 			it(`${name}, ${mode}`, async () => {
-				const editor = mountEditor<EditorTestSurface>({ source, presentationMode: mode });
-				await editor.settle();
+				const editor = await mountSettled<EditorTestSurface>({ source, presentationMode: mode });
 				placeCaret(surfaceAt(editor, path), offset);
 				await editor.settle();
 				let after = '';

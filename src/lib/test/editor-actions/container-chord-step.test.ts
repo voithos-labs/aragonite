@@ -16,6 +16,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	pressKeyAt,
 	surfaceAt
@@ -128,15 +129,13 @@ describe('a container’s kind chord pressed in a block inside it', () => {
 describe('a list item’s chords pressed in a nested item', () => {
 	// A key the nested item declined is still that item's: the outer task must not toggle.
 	it('toggle the nested task, never the task it sits in', async () => {
-		const editor = mountEditor({ source: '- [ ] outer\n  - inner\n' });
-		await editor.settle();
+		const editor = await mountSettled({ source: '- [ ] outer\n  - inner\n' });
 		await pressKeyAt(editor, [0, 0, 1, 0, 0], 2, { key: 'Enter', ctrlKey: true });
 		expect(editor.source()).toBe('- [ ] outer\n  - inner\n');
 	});
 
 	it('run no chord the block already took', async () => {
-		const editor = mountEditor({ source: '- one\n- two\n' });
-		await editor.settle();
+		const editor = await mountSettled({ source: '- one\n- two\n' });
 		const stop = (e: KeyboardEvent) => e.preventDefault();
 		document.addEventListener('keydown', stop, { capture: true });
 		await pressKeyAt(editor, [0, 1, 0], 1, { key: 'Tab' });
@@ -150,8 +149,7 @@ describe('the container walk', () => {
 	afterEach(disablePerfInstruments);
 
 	it('never runs for a letter typed in a top-level paragraph', async () => {
-		const editor = mountEditor({ source: 'para text\n' });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'para text\n' });
 		enablePerfInstruments();
 		resetPerfInstruments();
 		await pressKeyAt(editor, [0], 2, { key: 'x' });
@@ -215,8 +213,7 @@ describe('a container chord pressed outside any block inside the container', () 
 	});
 
 	it('never runs from a plugin’s own editor inside it', async () => {
-		const editor = mountEditor({ source: DIAGRAM_IN_NOTE, plugins: DIAGRAM_PLUGINS });
-		await editor.settle();
+		const editor = await mountSettled({ source: DIAGRAM_IN_NOTE, plugins: DIAGRAM_PLUGINS });
 		const box = editor.target.querySelector<HTMLElement>('textarea.diagram-source')!;
 		box.focus();
 		await pressKey(box, { key: '7', ctrlKey: true });

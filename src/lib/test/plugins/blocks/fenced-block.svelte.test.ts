@@ -10,6 +10,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	pressKeyAt,
 	surfaceAt,
 	typeInto
@@ -51,8 +52,7 @@ describe('a fenced block on a code fence', () => {
 	});
 
 	it('grows its fence when a body line would close it', async () => {
-		const m = mountEditor({ source: '```demo\nx\n```\n', plugins: [fenced({})] });
-		await m.settle();
+		const m = await mountSettled({ source: '```demo\nx\n```\n', plugins: [fenced({})] });
 		typeInto(surfaceAt(m, [0]), '```demo\n```\nx\n```');
 		await m.settle();
 		expect(m.instance.__test.readSource()).toBe('````demo\n```\nx\n````\n');
@@ -69,14 +69,12 @@ describe('a fenced block on its own lines', () => {
 		});
 
 	it('is its opening line to its closing line', async () => {
-		const m = mountEditor({ source: '%%begin\nx\n%%end\n', plugins: [own()] });
-		await m.settle();
+		const m = await mountSettled({ source: '%%begin\nx\n%%end\n', plugins: [own()] });
 		expect(kindAt(m, 0)).toBe('fences/demo');
 	});
 
 	it('waits as plain text until its closer arrives', async () => {
-		const m = mountEditor({ source: '%%begin\nx\n', plugins: [own()] });
-		await m.settle();
+		const m = await mountSettled({ source: '%%begin\nx\n', plugins: [own()] });
 		expect(kindAt(m, 0)).toBe('paragraph');
 	});
 
@@ -85,8 +83,7 @@ describe('a fenced block on its own lines', () => {
 		['a cut down to the opener', '%%begin'],
 		['text typed onto the closing line', '%%begin\nx\n%%end y']
 	])('gets its closer back after %s, once', async (_name, typed) => {
-		const m = mountEditor({ source: '%%begin\nx\n%%end\n\nafter\n', plugins: [own()] });
-		await m.settle();
+		const m = await mountSettled({ source: '%%begin\nx\n%%end\n\nafter\n', plugins: [own()] });
 		typeInto(surfaceAt(m, [0]), typed);
 		await m.settle();
 		expect(m.instance.__test.readSource()).toBe(`${typed}\n%%end\n\nafter\n`);
@@ -95,8 +92,7 @@ describe('a fenced block on its own lines', () => {
 
 	// The write keeps no fence it can't read, so a broken opener leaves the bytes as typed.
 	it('reads as plain text once a write breaks its opening line', async () => {
-		const m = mountEditor({ source: '%%begin\nx\n%%end\n\nafter\n', plugins: [own()] });
-		await m.settle();
+		const m = await mountSettled({ source: '%%begin\nx\n%%end\n\nafter\n', plugins: [own()] });
 		typeInto(surfaceAt(m, [0]), '%%begi\nx\n%%end');
 		await m.settle();
 		expect(m.instance.__test.readSource()).toBe('%%begi\nx\n%%end\n\nafter\n');
@@ -104,8 +100,10 @@ describe('a fenced block on its own lines', () => {
 	});
 
 	it('escapes a body line that would close it early', async () => {
-		const m = mountEditor({ source: '%%begin\nx\n%%end\n', plugins: [own((line) => ` ${line}`)] });
-		await m.settle();
+		const m = await mountSettled({
+			source: '%%begin\nx\n%%end\n',
+			plugins: [own((line) => ` ${line}`)]
+		});
 		typeInto(surfaceAt(m, [0]), '%%begin\n%%end\nx\n%%end');
 		await m.settle();
 		expect(m.instance.__test.readSource()).toBe('%%begin\n %%end\nx\n%%end\n');
@@ -127,8 +125,7 @@ describe('a completion', () => {
 		});
 
 	it('writes the full block when Enter is pressed on its line', async () => {
-		const m = mountEditor({ source: '$$\n', plugins: [completing(['$$', '', '$$'])] });
-		await m.settle();
+		const m = await mountSettled({ source: '$$\n', plugins: [completing(['$$', '', '$$'])] });
 		await pressKeyAt(m, [0], 2, { key: 'Enter' });
 		await m.settle();
 		expect(m.instance.__test.readSource()).toBe('$$\n\n$$\n');
@@ -175,8 +172,10 @@ describe('a completion', () => {
 	});
 
 	it("is refused when what it writes wouldn't read back as the block", async () => {
-		const m = mountEditor({ source: '$$\n', plugins: [completing(['$$', '', 'not a closer'])] });
-		await m.settle();
+		const m = await mountSettled({
+			source: '$$\n',
+			plugins: [completing(['$$', '', 'not a closer'])]
+		});
 		await pressKeyAt(m, [0], 2, { key: 'Enter' });
 		await m.settle();
 		expect(m.instance.__test.readSource()).not.toContain('not a closer');

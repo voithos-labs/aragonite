@@ -18,7 +18,7 @@ import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	type MountedEditor
@@ -175,8 +175,7 @@ async function landed(
 	insert: Insert,
 	markdown: string
 ) {
-	const editor = mountEditor({ source: 'abc\n', plugins: [picker, ...plugins] });
-	await editor.settle();
+	const editor = await mountSettled({ source: 'abc\n', plugins: [picker, ...plugins] });
 	placeCaret(surfaceAt(editor, [0]), 3);
 	await editor.settle();
 	if (place === 'on an empty line') await pressHardwareKey(focused(), { key: 'Enter' });

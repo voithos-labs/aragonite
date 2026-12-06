@@ -14,7 +14,7 @@ import { dispatchKey } from '#lib/test/harness/settle.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 
@@ -36,8 +36,9 @@ function bytesOf(root: { children?: readonly NodeView[] }, path: number[] = []):
 
 describe('Enter over a range whose split fails, in a mounted editor', () => {
 	it('every block is as the removal left it', async () => {
-		const m = mountEditor<EditorTestSurface>({ source: 'top\n\n- one\n- two\n  - deep\n\nlast\n' });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({
+			source: 'top\n\n- one\n- two\n  - deep\n\nlast\n'
+		});
 		await m.instance.__test.setPathSelection({
 			anchor: { path: [1, 0, 0], offset: 1 },
 			focus: { path: [1, 1, 0], offset: 1 }

@@ -14,7 +14,8 @@ import { freshOrFixedSeed } from '#lib/test/invariants/arbitraries/property-seed
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountEditor,
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeEach(installLayoutStubs);
@@ -75,8 +76,7 @@ function blockOf(editor: ReturnType<typeof mountEditor>): Block<unknown> {
 }
 
 async function written(source: string, text: string) {
-	const editor = mountEditor({ source, plugins: [kinds] });
-	await editor.settle();
+	const editor = await mountSettled({ source, plugins: [kinds] });
 	const result = await editor.instance.edit().body(blockOf(editor), text).commit();
 	await editor.settle();
 	const after = editor.source();
@@ -152,8 +152,7 @@ describe('a body written', () => {
 		['$$$$\n', 'a\nb', '$$\na\nb\n$$\n'],
 		['$$$$', '\n', '$$\n\n\n$$']
 	])('of the one-line %j given %j writes %j, reading the text back', async (source, text, want) => {
-		const editor = mountEditor({ source, plugins: [kinds] });
-		await editor.settle();
+		const editor = await mountSettled({ source, plugins: [kinds] });
 		const result = await editor.instance.edit().body(blockOf(editor), text).commit();
 		await editor.settle();
 		expect(result).toEqual({ ok: true });
@@ -174,8 +173,7 @@ describe('a body written', () => {
 	});
 
 	it('of a block whose bytes changed since it was read is refused as moved', async () => {
-		const editor = mountEditor({ source: '```mermaid\nx\n```\n', plugins: [kinds] });
-		await editor.settle();
+		const editor = await mountSettled({ source: '```mermaid\nx\n```\n', plugins: [kinds] });
 		const stale = blockOf(editor);
 		await editor.instance.edit().body(stale, 'y').commit();
 		await editor.settle();
@@ -263,8 +261,7 @@ describe('the law', () => {
 	it('body(b, b.body) writes nothing, as read or as a field hands it back', async () => {
 		await fc.assert(
 			fc.asyncProperty(anyBlock, async (source) => {
-				const editor = mountEditor({ source, plugins: [kinds] });
-				await editor.settle();
+				const editor = await mountSettled({ source, plugins: [kinds] });
 				const block = blockOf(editor);
 				// A field's text of a block mixing endings takes CRLF on every line, by design.
 				const mixed = source.includes('\r\n') && /(^|[^\r])\n/.test(source);
@@ -285,8 +282,7 @@ describe('the law', () => {
 		const text = fc.array(line, { maxLength: 4 }).map((lines) => lines.join('\n'));
 		await fc.assert(
 			fc.asyncProperty(anyBlock, text, async (source, t) => {
-				const editor = mountEditor({ source, plugins: [kinds] });
-				await editor.settle();
+				const editor = await mountSettled({ source, plugins: [kinds] });
 				const type = blockOf(editor).type.name;
 				const ending = source.includes('\r\n') ? '\r\n' : '\n';
 				const result = await editor.instance.edit().body(blockOf(editor), t).commit();

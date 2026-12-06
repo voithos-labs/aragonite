@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	type MountedEditor
@@ -32,8 +32,7 @@ async function paste(text: string): Promise<void> {
 }
 
 async function atGapAboveCode(source: string): Promise<MountedEditor<Lookup>> {
-	const editor = mountEditor<Lookup>({ source });
-	await editor.settle();
+	const editor = await mountSettled<Lookup>({ source });
 	const code = surfaceAt(editor, [0]);
 	placeCaret(code, 0);
 	await pressKey(code, { key: 'ArrowLeft' });
@@ -41,8 +40,7 @@ async function atGapAboveCode(source: string): Promise<MountedEditor<Lookup>> {
 }
 
 async function onRuleFocusedWhole(source: string): Promise<MountedEditor<Lookup>> {
-	const editor = mountEditor<Lookup>({ source });
-	await editor.settle();
+	const editor = await mountSettled<Lookup>({ source });
 	editor.instance.__test.getBlockComponent([1])!.focus?.(0);
 	await editor.settle();
 	return editor;
@@ -105,8 +103,7 @@ describe("insertMarkdown with `placement: 'below'` where no text holds the caret
 describe('a paste on a block focused whole in reading mode', () => {
 	it('writes nothing', async () => {
 		const source = 'a\n\n---\n\nb\n';
-		const editor = mountEditor<Lookup>({ source, presentationMode: 'reading' });
-		await editor.settle();
+		const editor = await mountSettled<Lookup>({ source, presentationMode: 'reading' });
 		editor.instance.__test.getBlockComponent([1])!.focus?.(0);
 		await editor.settle();
 		await paste('PASTED');

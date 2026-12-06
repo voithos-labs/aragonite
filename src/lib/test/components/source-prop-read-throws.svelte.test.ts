@@ -8,7 +8,7 @@ import { flushSync } from 'svelte';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -34,8 +34,7 @@ const registerBoom = () =>
 
 it('a source write whose read throws leaves the held document taking keys', async () => {
 	registerBoom();
-	const editor = mountEditor({ source: 'old\n' });
-	await editor.settle();
+	const editor = await mountSettled({ source: 'old\n' });
 	const typeAtEnd = async (key: string) => {
 		const el = surfaceAt(editor, [0]);
 		placeCaret(el, el.textContent!.length);

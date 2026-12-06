@@ -15,7 +15,7 @@ import type { AnyBlockKind } from '#lib/core/nodes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -64,8 +64,7 @@ afterEach(destroyMountedEditors);
 
 /** The bytes, the caret and the read-back after `keys` from `offset` of the block at `path`. */
 async function typeIn(source: string, path: number[], offset: number, keys: string[]) {
-	const editor = mountEditor({ source, presentationMode: 'live', plugins: [admonitions] });
-	await editor.settle();
+	const editor = await mountSettled({ source, presentationMode: 'live', plugins: [admonitions] });
 	placeCaret(surfaceAt(editor, path), offset);
 	await editor.settle();
 	for (const key of keys) {

@@ -8,7 +8,7 @@ import { latex, type MathRenderer } from '#packages/latex/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	typeInFirstBlock
 } from '#lib/test/harness/mount-editor.svelte.js';
 
@@ -17,8 +17,7 @@ afterEach(destroyMountedEditors);
 
 async function mounted(source: string) {
 	const renderer = vi.fn<MathRenderer>(() => ({ dom: document.createElement('span') }));
-	const editor = mountEditor({ source, plugins: [latex({ renderer })] });
-	await editor.settle();
+	const editor = await mountSettled({ source, plugins: [latex({ renderer })] });
 	const calls = () => renderer.mock.calls.map(([formula, { display }]) => [formula, display]);
 	return { editor, renderer, calls };
 }

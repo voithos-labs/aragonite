@@ -11,7 +11,7 @@ import { mermaid } from '#packages/mermaid/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 
@@ -163,16 +163,14 @@ function openBox(editor: MountedEditor): HTMLTextAreaElement {
 
 describe('a diagram reads as 0.11.5 read it', () => {
 	it.each(READS)('%j', async (source, blocks) => {
-		const editor = mountEditor({ source, plugins: [mermaid] });
-		await editor.settle();
+		const editor = await mountSettled({ source, plugins: [mermaid] });
 		expect(editor.instance.doc.blocks.map(shape)).toEqual(blocks);
 	});
 });
 
 describe("a diagram's box shows and writes as 0.11.5's did", () => {
 	it.each(WRITES)('%j shows %j, given %j writes %j', async (source, seed, text, written) => {
-		const editor = mountEditor({ source, plugins: [mermaid] });
-		await editor.settle();
+		const editor = await mountSettled({ source, plugins: [mermaid] });
 		const box = openBox(editor);
 		expect(box.value).toBe(seed);
 		if (text !== null) {
@@ -193,8 +191,7 @@ describe("a diagram's box shows and writes as 0.11.5's did", () => {
 
 it('reads a mermaid fence as a code block in an editor that does not list mermaid', async () => {
 	const source = `${F}mermaid\ngraph TD\n\tA --> B\n${F}\n`;
-	const editor = mountEditor({ source, plugins: [] });
-	await editor.settle();
+	const editor = await mountSettled({ source, plugins: [] });
 	expect(editor.instance.doc.blocks.map(shape)).toEqual([['fencedCode', source]]);
 	expect(editor.source()).toBe(source);
 });

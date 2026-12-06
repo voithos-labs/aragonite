@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	selectRange,
 	surfaceAt,
@@ -65,8 +65,7 @@ const NET_EMPTY: [string, (editor: MountedEditor) => Promise<void>][] = [
 
 describe('a gesture whose net change is nothing is no undo step', () => {
 	it.each(NET_EMPTY)('%s: one undo takes back the step before it', async (_name, gesture) => {
-		const editor = mountEditor({ source: SOURCE, presentationMode: 'source' });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, presentationMode: 'source' });
 		await press(editor, [1], 2, 'x');
 		endTypingBatchesForTests();
 		await gesture(editor);
@@ -81,8 +80,7 @@ describe('a gesture whose net change is nothing is no undo step', () => {
 describe('a swap of two identical table rows is no undo step', () => {
 	it('one undo takes back the step before it', async () => {
 		const source = '| h |\n| - |\n| a |\n| a |\n\ncd\n';
-		const editor = mountEditor({ source, presentationMode: 'source' });
-		await editor.settle();
+		const editor = await mountSettled({ source, presentationMode: 'source' });
 		await press(editor, [1], 2, 'x');
 		endTypingBatchesForTests();
 		const stepped = editor.source();
@@ -100,8 +98,7 @@ describe('a swap of two identical table rows is no undo step', () => {
 
 describe('canRunCommand for undo and redo', () => {
 	it('is false with nothing to undo or redo, and true while there is', async () => {
-		const editor = mountEditor({ source: SOURCE, presentationMode: 'source' });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, presentationMode: 'source' });
 		const can = () => ({
 			undo: editor.instance.can('history.undo'),
 			redo: editor.instance.can('history.redo')

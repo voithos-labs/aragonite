@@ -10,6 +10,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	typeInto
@@ -236,8 +237,7 @@ describe("a plugin value's caret menu", () => {
 				].filter((row) => row.label.toLowerCase().startsWith(query)),
 			pick: () => {}
 		});
-		const m = mountEditor({ source: 'x\n', plugins: [slashPlugin(() => {}, letters)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'x\n', plugins: [slashPlugin(() => {}, letters)] });
 		const betaId = () =>
 			[...document.querySelectorAll('[role="option"]')].find((el) =>
 				el.textContent?.includes('Beta')
@@ -294,8 +294,7 @@ describe("a plugin value's caret menu", () => {
 		['a block', (pick: MenuPick) => void pick.insertBlock('> q\n'), 'top\n\n> q\n\nend\n'],
 		['a command', (pick: MenuPick) => void pick.run('heading.cycle', 1), 'top\n\n# \n\nend\n']
 	])('lands %s on an otherwise empty line between two blocks', async (_, onPick, landed) => {
-		const m = mountEditor({ source: 'top\n\nx\n\nend\n', plugins: [slashPlugin(onPick)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'top\n\nx\n\nend\n', plugins: [slashPlugin(onPick)] });
 		const middle = surfaceAt(m, [1]);
 		placeCaret(middle, 1);
 		typeAt(middle, '', 0);
@@ -316,8 +315,7 @@ describe("a plugin value's caret menu", () => {
 		['an item with text', '- top x\n', '- top \n\n> q\n']
 	])('lands a block in %s as `insertBelow` does', async (_, source, landed) => {
 		const onPick = (pick: MenuPick) => void pick.insertBlock('> q\n');
-		const m = mountEditor({ source, plugins: [slashPlugin(onPick)] });
-		await m.settle();
+		const m = await mountSettled({ source, plugins: [slashPlugin(onPick)] });
 		const item = surfaceAt(m, [0, 0, 0]);
 		const kept = item.textContent!.slice(0, -1).trimEnd();
 		placeCaret(item, kept.length + 2);
@@ -333,8 +331,7 @@ describe("a plugin value's caret menu", () => {
 
 	it('opens by value with the query typed, and not for a menu the editor does not list', async () => {
 		const slash = slashMenu(() => {});
-		const m = mountEditor({ source: 'x\n', plugins: [slashPlugin(() => {}, slash)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'x\n', plugins: [slashPlugin(() => {}, slash)] });
 		await type(m, 'x', '');
 
 		expect(
@@ -395,8 +392,7 @@ describe("a plugin value's caret menu", () => {
 			editor: '*',
 			contributes: () => ({ menus: [{ ...slashMenu(() => {}), trigger }] })
 		});
-		const m = mountEditor({ source: 'x\n', plugins: [odd], onError: (e) => errors.push(e) });
-		await m.settle();
+		const m = await mountSettled({ source: 'x\n', plugins: [odd], onError: (e) => errors.push(e) });
 
 		expect(m.instance.plugins).toEqual([]);
 		expect(errors.map((e) => (e.cause as Error).message)).toEqual([

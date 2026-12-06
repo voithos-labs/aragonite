@@ -21,6 +21,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	selectRange,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -131,9 +132,7 @@ const boxes = definePlugin({
 const PLUGINS = [...SYNTAX_PLUGINS, mermaid, boxes];
 
 async function mounted(source: string): Promise<Editor> {
-	const editor = mountEditor<EditorTestSurface>({ source, plugins: PLUGINS });
-	await editor.settle();
-	return editor;
+	return mountSettled<EditorTestSurface>({ source, plugins: PLUGINS });
 }
 
 const withoutSpans = (node: CstNode): CstNode =>

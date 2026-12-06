@@ -21,6 +21,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	typeInFirstBlock
 } from '#lib/test/harness/mount-editor.svelte.js';
 
@@ -99,8 +100,7 @@ const kinds = (m: ReturnType<typeof mountEditor>) =>
 describe("an editor's plugins", () => {
 	it('read in list order', async () => {
 		const { plugin } = recorder();
-		const m = mountEditor({ source: 'text\n', plugins: [plugin, marks] });
-		await m.settle();
+		const m = await mountSettled({ source: 'text\n', plugins: [plugin, marks] });
 		expect(m.instance.plugins).toEqual(['unit-recorder', 'unit-marks']);
 	});
 });
@@ -167,8 +167,7 @@ describe('an error raised while the editor mounts', () => {
 
 	it('reaches onError on a mounted component with no error listener', async () => {
 		const errors: PluginError[] = [];
-		const m = mountEditor({ source: 'text\n', plugins, onError: (e) => errors.push(e) });
-		await m.settle();
+		const m = await mountSettled({ source: 'text\n', plugins, onError: (e) => errors.push(e) });
 		expect(heard(errors)).toEqual([
 			'unit-throws contributes',
 			'unit-rejects validate',
@@ -191,8 +190,7 @@ describe('an error raised while the editor mounts', () => {
 
 	// Miss-analysis: every mount-error row listened, so an error nobody heard passed in silence.
 	it('goes to the console once in a dev build when nothing hears it', async () => {
-		const m = mountEditor({ source: 'text\n', plugins: [throwingValue] });
-		await m.settle();
+		await mountSettled({ source: 'text\n', plugins: [throwingValue] });
 		const fires = takeDevWarnsOf('plugin-error');
 		expect(fires.map((fire) => fire.message)).toEqual([
 			"plugin 'unit-throws' (contributes): contributes failed; nothing heard it: pass onError"
@@ -256,8 +254,11 @@ describe('a listener a plugin added that throws', () => {
 
 	it('reaches onError naming the plugin', async () => {
 		const errors: PluginError[] = [];
-		const m = mountEditor({ source: 'text\n', plugins: [value], onError: (e) => errors.push(e) });
-		await m.settle();
+		const m = await mountSettled({
+			source: 'text\n',
+			plugins: [value],
+			onError: (e) => errors.push(e)
+		});
 		typeInFirstBlock(m.target, 'texts');
 		await m.settle();
 		expect(errors.map((e) => `${e.plugin} ${e.doing}`)).toEqual(["unit-listens on('edit')"]);
@@ -275,8 +276,7 @@ describe('use', () => {
 				contributes: () => ({ setup: () => () => void cleaned.push(name) })
 			});
 		const [off, stays] = [cleans('unit-cleans-off'), cleans('unit-cleans-stays')];
-		const m = mountEditor({ source: 'text\n', plugins: [off, stays] });
-		await m.settle();
+		const m = await mountSettled({ source: 'text\n', plugins: [off, stays] });
 		m.instance.use([stays]);
 		await m.settle();
 		expect(cleaned).toEqual(['unit-cleans-off']);
@@ -285,8 +285,7 @@ describe('use', () => {
 	});
 
 	it('reads the document again without a plugin, keeping its bytes, and back with it', async () => {
-		const m = mountEditor({ source: 'text\n\n@b hi\n', plugins: [marks] });
-		await m.settle();
+		const m = await mountSettled({ source: 'text\n\n@b hi\n', plugins: [marks] });
 		m.instance.use([]);
 		await m.settle();
 		expect(kinds(m)).toEqual(['paragraph', 'paragraph']);
@@ -301,8 +300,7 @@ describe('use', () => {
 	// Miss-analysis: every definition row wrote through a commit; `use` reads the document again
 	// through none, and no row asked what a reference reads after it.
 	it('reads the link definitions again, a line its plugin held being one without it', async () => {
-		const m = mountEditor({ source: '[x]\n\n[x]: /u\n', plugins: [claims] });
-		await m.settle();
+		const m = await mountSettled({ source: '[x]\n\n[x]: /u\n', plugins: [claims] });
 		const link = () => blockHostAt(m, [0]).querySelector('a[href="/u"]');
 		expect(link()).toBeNull();
 		m.instance.use([]);
@@ -313,8 +311,7 @@ describe('use', () => {
 	it('takes away what a plugin turned off added, and keeps a plugin still listed as it was', async () => {
 		const { plugin, seen } = recorder();
 		const kept = recorder('unit-kept');
-		const m = mountEditor({ source: 'text\n', plugins: [plugin, kept.plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: 'text\n', plugins: [plugin, kept.plugin] });
 		m.instance.use([kept.plugin]);
 		await m.settle();
 		typeInFirstBlock(m.target, 'texts');
@@ -335,8 +332,7 @@ describe('use', () => {
 			editor: '*',
 			contributes: () => ({ setup: (editor) => void attached.push(editor.id) })
 		});
-		const m = mountEditor({ source: 'x\n' });
-		await m.settle();
+		const m = await mountSettled({ source: 'x\n' });
 		m.instance.use([late]);
 		await m.settle();
 		expect(attached).toHaveLength(1);
@@ -352,8 +348,7 @@ describe('use', () => {
 	});
 
 	it('restores an undo step under the grammar the editor reads now', async () => {
-		const m = mountEditor({ source: 'text\n\n@b hi\n', plugins: [marks] });
-		await m.settle();
+		const m = await mountSettled({ source: 'text\n\n@b hi\n', plugins: [marks] });
 		typeInFirstBlock(m.target, 'texts');
 		await m.settle();
 		m.instance.use([]);
@@ -369,8 +364,7 @@ describe('use', () => {
 	// Miss-analysis: the restore row turned off a plugin with an opener of its own, never one whose
 	// syntax is a directive name, which the opener list doesn't show.
 	it('restores an undo step after a plugin list change that only moves a directive', async () => {
-		const m = mountEditor({ source: GLOSSED, plugins: [glosses, directives] });
-		await m.settle();
+		const m = await mountSettled({ source: GLOSSED, plugins: [glosses, directives] });
 		expect(kinds(m)).toEqual(['paragraph', 'unit-glosses/gloss']);
 		typeInFirstBlock(m.target, 'texts');
 		await m.settle();
@@ -386,8 +380,7 @@ describe('use', () => {
 	// Miss-analysis: `use` read the document again as a swap does, so every waiting draft was
 	// refused as unloaded though no byte had moved.
 	it("lands a host's waiting edit across a switch that left its bytes alone", async () => {
-		const m = mountEditor({ source: 'one\n@b hi\n', plugins: [marks] });
-		await m.settle();
+		const m = await mountSettled({ source: 'one\n@b hi\n', plugins: [marks] });
 		expect(kinds(m)).toEqual(['paragraph', MARKS]);
 		const draft = m.instance
 			.edit()
@@ -410,8 +403,7 @@ describe('use', () => {
 			editor: '*',
 			contributes: () => ({ setup: (editor) => void (edit = () => editor.edit()) })
 		});
-		const m = mountEditor({ source: 'one\n', plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: 'one\n', plugins: [plugin] });
 		const draft = edit!().replace({ from: 0, to: 3 }, 'ONE');
 		m.instance.use([]);
 		await m.settle();
@@ -434,8 +426,7 @@ describe('use', () => {
 				}
 			})
 		});
-		const m = mountEditor({ source: 'one\n', plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: 'one\n', plugins: [plugin] });
 		const draft = editor!.edit().replace({ from: 0, to: 3 }, 'ONE').insert('two');
 		m.props.source = 'other\n';
 		await m.settle();

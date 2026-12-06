@@ -8,6 +8,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	mountWithCaret,
 	placeCaret,
 	surfaceAt
@@ -107,8 +108,7 @@ describe.each(INSERTION_ROUTES)('text at an untitled row’s name end, by %s', (
 	for (const [name, row, text, typed, pasted] of NAME_END)
 		it(name, async () => {
 			const source = `${row}\nin\n:::\n`;
-			const editor = mountEditor({ source, plugins: [...SYNTAX_PLUGINS, notesBox] });
-			await editor.settle();
+			const editor = await mountSettled({ source, plugins: [...SYNTAX_PLUGINS, notesBox] });
 			placeCaret(surfaceAt(editor, [0, 0]), row.length);
 			await editor.settle();
 
@@ -127,8 +127,7 @@ describe('a name end reads the names of the plugins its editor runs', () => {
 		['an editor listing the box', [...SYNTAX_PLUGINS, notesBox], ':::notes'],
 		['an editor whose list leaves the box out', SYNTAX_PLUGINS, ':::note s']
 	])('%s', async (_, plugins, typed) => {
-		const editor = mountEditor({ source: ':::note\nin\n:::\n', plugins });
-		await editor.settle();
+		const editor = await mountSettled({ source: ':::note\nin\n:::\n', plugins });
 		placeCaret(surfaceAt(editor, [0, 0]), ':::note'.length);
 		await editor.settle();
 
@@ -163,8 +162,7 @@ describe('a name end reads the colon types of the values its editor lists', () =
 		['an editor listing the value', [...SYNTAX_PLUGINS, notesValue], ':::notes', 'notes'],
 		['an editor whose list leaves it out', SYNTAX_PLUGINS, ':::note s', 'note']
 	])('%s', async (_, plugins, typed, name) => {
-		const editor = mountEditor({ source: ':::note\nin\n:::\n', plugins });
-		await editor.settle();
+		const editor = await mountSettled({ source: ':::note\nin\n:::\n', plugins });
 		placeCaret(surfaceAt(editor, [0, 0]), ':::note'.length);
 		await editor.settle();
 

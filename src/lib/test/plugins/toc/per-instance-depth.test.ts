@@ -7,15 +7,14 @@ import { toc } from '#packages/toc/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 const SOURCE = '# One\n\n## Two\n\n### Three\n\n#### Four\n\n[[toc]]\n';
 
 // A short fixture, so it stays under the windowing watermark and the toc block mounts.
 async function mountToc(plugins: PluginList): Promise<HTMLElement> {
-	const m = mountEditor({ source: SOURCE, plugins, scrollMode: 'host' });
-	await m.settle();
+	const m = await mountSettled({ source: SOURCE, plugins, scrollMode: 'host' });
 	return m.target;
 }
 

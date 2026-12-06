@@ -6,16 +6,14 @@ import { parrot } from '#packages/parrot/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);
 
 async function mounted(source: string) {
-	const m = mountEditor({ source, plugins: [parrot] });
-	await m.settle();
-	return m;
+	return mountSettled({ source, plugins: [parrot] });
 }
 
 // Without the plugin, the marker is ordinary prose: bare GFM is the whole uninstall story.

@@ -8,7 +8,7 @@ import { mermaid, type MermaidRenderer } from '#packages/mermaid/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeEach(installLayoutStubs);
@@ -31,8 +31,7 @@ it.each([
 ])('%s hands the renderer its body as 0.11.5 did', async (_, source, handed) => {
 	const seen: string[] = [];
 	const renderer: MermaidRenderer = async (code) => (seen.push(code), '<svg></svg>');
-	const editor = mountEditor({ source, plugins: [mermaid({ renderer })] });
-	await editor.settle();
+	await mountSettled({ source, plugins: [mermaid({ renderer })] });
 	await expect.poll(() => seen.length).toBe(handed.length);
 	expect(seen).toEqual(handed);
 });

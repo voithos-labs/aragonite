@@ -13,7 +13,8 @@ import {
 	blockHostAt,
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountEditor,
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeEach(installLayoutStubs);
@@ -134,8 +135,7 @@ describe("a drawing's controls", () => {
 		async function caretInFirst() {
 			handed = [];
 			const source = '```mine\nx\n```\n\n```mine\nz\n```\n\n```other\ny\n```\n';
-			const editor = mountEditor({ source, plugins: [boxes] });
-			await editor.settle();
+			const editor = await mountSettled({ source, plugins: [boxes] });
 			blockHostAt(editor, [0]).querySelector('button')!.click();
 			await editor.settle();
 			const byBody = (body: string) => editor.instance.doc.blocks.find((b) => b.body === body)!;

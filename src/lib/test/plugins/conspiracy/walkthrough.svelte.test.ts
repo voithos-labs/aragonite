@@ -12,7 +12,7 @@ import {
 	blockHostAt,
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { conspiracyPlugin } from '../../../../routes/test/plugins/conspiracy/conspiracy-plugin';
@@ -66,8 +66,7 @@ describe('the walkthrough', () => {
 	});
 
 	it('debunks on Mod+8 as one undo step, the stamp following the name', async () => {
-		const editor = mountEditor({ source: SEED, plugins: [conspiracyPlugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SEED, plugins: [conspiracyPlugin] });
 		const body = surfaceAt(editor, [0, 0]);
 		await pressKey(body, { key: '8', ctrlKey: true });
 		await editor.settle();

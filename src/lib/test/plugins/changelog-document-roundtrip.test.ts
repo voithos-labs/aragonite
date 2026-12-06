@@ -16,7 +16,7 @@ import { CHANGELOG_FAMILIES } from '../../../routes/changelog/changelog-content'
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 let grammar: GrammarView;
@@ -59,8 +59,7 @@ describe('changelog documents', () => {
 		// Child 0 is the summary; in an editor running the outline, the `[[toc]]` reads as its block
 		// inside the container rather than falling back to prose.
 		installLayoutStubs();
-		const m = mountEditor({ source: PRELUDE, plugins: [details, toc({ maxDepth: 3 })] });
-		await m.settle();
+		const m = await mountSettled({ source: PRELUDE, plugins: [details, toc({ maxDepth: 3 })] });
 		expect(m.instance.getBlockKindAt([0, 1])).toBe('toc/toc');
 	});
 });

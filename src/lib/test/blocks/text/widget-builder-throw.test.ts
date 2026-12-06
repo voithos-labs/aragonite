@@ -11,6 +11,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -46,8 +47,11 @@ describe('a widget whose drawing throws', () => {
 	});
 
 	it('lets the caret walk across the construct without a throw', async () => {
-		const mounted = mountEditor({ source: 'x %%w%% y\n', presentationMode: 'live', plugins });
-		await mounted.settle();
+		const mounted = await mountSettled({
+			source: 'x %%w%% y\n',
+			presentationMode: 'live',
+			plugins
+		});
 		const surface = surfaceAt(mounted, [0]);
 		placeCaret(surface, 1);
 		for (let i = 0; i < 6; i++) await pressKey(surface, { key: 'ArrowRight' });

@@ -8,6 +8,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	pressKeyAt,
 	selectRange,
 	surfaceAt,
@@ -143,8 +144,7 @@ const ROUTES: Array<[string, OwnTextRoute]> = [
 
 describe('an own-text write on the unterminated last block', () => {
 	it.each(ROUTES)('through %s keeps it unterminated', async (_, route) => {
-		const editor = mountEditor<Seam>(route.props);
-		await editor.settle();
+		const editor = await mountSettled<Seam>(route.props);
 
 		await route.drive(editor);
 		await editor.settle();

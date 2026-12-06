@@ -15,7 +15,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	pressKeyAt,
 	surfaceAt,
@@ -39,8 +39,7 @@ async function mounted(source: string, listen?: (editor: Editor) => void) {
 		editor: '*',
 		contributes: () => ({ setup: (e) => void ((editor = e), listen?.(e)) })
 	});
-	const m = mountEditor({ source, plugins: [reader] });
-	await m.settle();
+	const m = await mountSettled({ source, plugins: [reader] });
 	return { editor: editor!, m };
 }
 

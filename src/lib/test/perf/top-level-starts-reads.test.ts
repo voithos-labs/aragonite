@@ -17,7 +17,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import { WRITE_ROUTES, written, type WriteRoute } from '#lib/test/harness/write-routes.js';
@@ -38,8 +38,10 @@ const LONG = 400;
 /** Top-level blocks measured over `route`'s write in a document of `n`, with a listener asking a
  *  position's byte on every edit and once more when the write has settled. */
 async function blocksMeasured(route: WriteRoute, n: number): Promise<number> {
-	const m = mountEditor<EditorTestSurface>({ source: route.source(n), plugins: route.plugins });
-	await m.settle();
+	const m = await mountSettled<EditorTestSurface>({
+		source: route.source(n),
+		plugins: route.plugins
+	});
 	await route.setUp?.(m, n);
 	const { path, offset } = route.asks(n);
 	const ask = () => m.instance.__test.byteOf(path, offset);
@@ -59,8 +61,10 @@ async function blocksMeasured(route: WriteRoute, n: number): Promise<number> {
 
 /** Top-level blocks measured over `route`'s set-up and write when nothing asks for a position. */
 async function measuredUnasked(route: WriteRoute): Promise<number> {
-	const m = mountEditor<EditorTestSurface>({ source: route.source(N), plugins: route.plugins });
-	await m.settle();
+	const m = await mountSettled<EditorTestSurface>({
+		source: route.source(N),
+		plugins: route.plugins
+	});
 	const before = perfSnapshot().topBlocksMeasured;
 	await route.setUp?.(m, N);
 	await route.write(m, N);

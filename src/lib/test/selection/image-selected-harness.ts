@@ -2,7 +2,7 @@
 // with the public selection events it emits from then on.
 
 import {
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -25,8 +25,7 @@ export async function mountImageSelected(
 	props: Partial<EditorProps> = {},
 	opts: { select?: boolean } = {}
 ): Promise<ImageSelected> {
-	const editor = mountEditor<EditorTestSurface>({ source, ...props });
-	await editor.settle();
+	const editor = await mountSettled<EditorTestSurface>({ source, ...props });
 	const seen: (EditorSelection | null)[] = [];
 	const h: ImageSelected = {
 		editor,

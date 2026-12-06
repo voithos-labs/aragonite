@@ -23,6 +23,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	pressKeyAt,
 	surfaceAt,
 	typeInto,
@@ -77,8 +78,7 @@ type Mounted = MountedEditor<EditorTestSurface>;
 async function mounted(source = DOC, depends = headingsIn) {
 	const log: string[][] = [];
 	const plugin = keysPlugin(depends, log);
-	const m = mountEditor<EditorTestSurface>({ source, plugins: [plugin] });
-	await m.settle();
+	const m = await mountSettled<EditorTestSurface>({ source, plugins: [plugin] });
 	return { m, log, plugin };
 }
 
@@ -227,8 +227,7 @@ describe('a drawing with depends', () => {
 				]
 			})
 		});
-		const m = mountEditor({ source: '[[deaf]]\n\n[[deaf]]\n\n# Top\n', plugins: [plugin] });
-		await m.settle();
+		await mountSettled({ source: '[[deaf]]\n\n[[deaf]]\n\n# Top\n', plugins: [plugin] });
 		expect(takeDevWarnsOf('depends-unheard').length).toBe(1);
 	});
 
@@ -290,8 +289,7 @@ describe("a block type's drawings", () => {
 
 describe('an editor with no drawing that declares depends', () => {
 	it('asks nothing and keeps nothing on a key', async () => {
-		const m = mountEditor({ source: DOC });
-		await m.settle();
+		const m = await mountSettled({ source: DOC });
 		counting();
 		typeInto(surfaceAt(m, [2]), 'para oneX');
 		await m.settle();
@@ -337,8 +335,7 @@ describe('an editor with no drawing that declares depends', () => {
 			contributes: () => ({ blocks: [type()] })
 		});
 		counting();
-		const m = mountEditor({ source, plugins: [plugin] });
-		await m.settle();
+		await mountSettled({ source, plugins: [plugin] });
 		expect([asked(), takeDevWarnsOf('depends-unheard').length]).toEqual([0, 0]);
 	});
 });
@@ -396,8 +393,7 @@ const KEYS = keysPlugin((block) => block.text, TEXT_LOG);
 describe('the answers update is handed', () => {
 	it.each(WRITES)('equal a fresh evaluation after %s', async (_name, write) => {
 		TEXT_LOG.length = 0;
-		const m = mountEditor<EditorTestSurface>({ source: DOC, plugins: [KEYS] });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({ source: DOC, plugins: [KEYS] });
 		const log = TEXT_LOG;
 		const calls = log.length;
 		await write(m);

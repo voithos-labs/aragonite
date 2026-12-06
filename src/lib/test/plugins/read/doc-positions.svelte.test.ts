@@ -22,7 +22,7 @@ import { FLUSH_JOIN_DOCUMENTS, SMALL_DOCUMENTS, SYNTAX_PLUGINS } from '../../beh
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(() => installLayoutStubs());
@@ -38,8 +38,7 @@ async function mounted(source: string, plugins: PluginsProp) {
 		editor: '*',
 		contributes: () => ({ setup: (e) => void (editor = e) })
 	});
-	const m = mountEditor<EditorTestSurface>({ source, plugins: [reader, ...plugins] });
-	await m.settle();
+	const m = await mountSettled<EditorTestSurface>({ source, plugins: [reader, ...plugins] });
 	return { editor: editor!, tree: m.instance.__test.getDocument() as DocumentView };
 }
 

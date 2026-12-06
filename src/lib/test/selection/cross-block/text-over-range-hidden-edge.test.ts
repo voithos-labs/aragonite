@@ -9,6 +9,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	type BlockLookup,
@@ -201,8 +202,7 @@ function watchHolds(editor: MountedEditor<BlockLookup>, path: number[]) {
 
 describe('the landing block’s step, asked once per write', () => {
 	it('a letter typed at a caret asks no block for it', async () => {
-		const editor = mountEditor<BlockLookup>({ source: LINK, presentationMode: 'live' });
-		await editor.settle();
+		const editor = await mountSettled<BlockLookup>({ source: LINK, presentationMode: 'live' });
 		const { holds } = watchHolds(editor, [0]);
 		placeCaret(surfaceAt(editor, [0]), 4);
 		await insertBy('hardware key', surfaceAt(editor, [0]), 'Q');

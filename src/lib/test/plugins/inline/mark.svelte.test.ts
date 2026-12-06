@@ -8,6 +8,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	selectRange,
 	surfaceAt
@@ -158,8 +159,7 @@ describe('a plugin mark in a mounted editor', () => {
 		});
 
 	it('draws its text in its own element, its runs as markers', async () => {
-		const editor = mountEditor({ source: 'a ==b== c\n', plugins: [plugin(highlight())] });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'a ==b== c\n', plugins: [plugin(highlight())] });
 		const host = blockHostAt(editor, [0]);
 		expect(host.querySelector('mark.md-mark-highlight')?.textContent).toBe('b');
 		expect([...host.querySelectorAll('.md-marker')].map((m) => m.textContent)).toEqual([
@@ -170,8 +170,7 @@ describe('a plugin mark in a mounted editor', () => {
 
 	it('runs its toggle at the block, as Mod+B runs', async () => {
 		const m = highlight();
-		const editor = mountEditor({ source: 'a word here\n', plugins: [plugin(m)] });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'a word here\n', plugins: [plugin(m)] });
 		selectRange(surfaceAt(editor, [0]), 2, 6);
 		expect(editor.instance.run(m.toggle)).toBe(true);
 		await editor.settle();
@@ -209,8 +208,7 @@ describe('a plugin mark in a mounted editor', () => {
 				return undefined;
 			}
 		});
-		const editor = mountEditor({ source: 'plain words\n', plugins: [plugin(highlight())] });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'plain words\n', plugins: [plugin(highlight())] });
 		const el = surfaceAt(editor, [0]);
 		configureEditorEnv({ isDev: false });
 		try {
@@ -230,8 +228,7 @@ describe('a plugin mark in a mounted editor', () => {
 		const m = highlight();
 		const key = (k: string) =>
 			new KeyboardEvent('keydown', { key: k, ctrlKey: true, shiftKey: true, bubbles: true });
-		const bound = mountEditor({ source: 'a word\n', plugins: [plugin(m)] });
-		await bound.settle();
+		const bound = await mountSettled({ source: 'a word\n', plugins: [plugin(m)] });
 		surfaceAt(bound, [0]).focus();
 		expect(bound.instance.claims(key('h'))).toBe(true);
 		const rebound = mountEditor({

@@ -17,7 +17,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	pressKeyAt,
 	surfaceAt,
 	typeInto
@@ -56,8 +56,7 @@ describe('a paint with paintDepends', () => {
 	it.each(WRITE_ROUTES)('is handed answers equal to a fresh evaluation: $name', async (route) => {
 		const { plugin, log, editor } = painter((block) => block.text);
 		const plugins = [plugin, ...((route.plugins ?? []) as [])];
-		const m = mountEditor<EditorTestSurface>({ source: route.source(N), plugins });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({ source: route.source(N), plugins });
 		await route.setUp?.(m, N);
 		const before = written(m);
 		const calls = log.length;
@@ -97,8 +96,7 @@ describe('a paint with paintDepends', () => {
 				})
 			});
 			const plugins = [plugin, ...((route.plugins ?? []) as [])];
-			const m = mountEditor<EditorTestSurface>({ source: route.source(N), plugins });
-			await m.settle();
+			const m = await mountSettled<EditorTestSurface>({ source: route.source(N), plugins });
 			await route.setUp?.(m, N);
 			await route.write(m, N);
 			await m.settle();
@@ -118,8 +116,7 @@ describe('a paint with paintDepends', () => {
 
 	it("paints only the block a paragraph's key changed, and every block for a heading's", async () => {
 		const { plugin, log } = painter(headings);
-		const m = mountEditor({ source: DOC, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: DOC, plugins: [plugin] });
 		enablePerfInstruments();
 		resetPerfInstruments();
 		let calls = log.length;
@@ -138,8 +135,7 @@ describe('a paint with paintDepends', () => {
 
 	it('paints every block again on an Enter above a heading, each handed answers that index the blocks', async () => {
 		const { plugin, log, editor } = painter(headings);
-		const m = mountEditor({ source: DOC, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: DOC, plugins: [plugin] });
 		const calls = log.length;
 		await pressKeyAt(m, [1], 4, { key: 'Enter' });
 		await m.settle();
@@ -169,8 +165,7 @@ describe('a paint with paintDepends', () => {
 		});
 		const blocks = 13;
 		const body = Array.from({ length: blocks - 1 }, (_, i) => `para ${i}\n`).join('\n');
-		const m = mountEditor({ source: `# Top\n\n${body}`, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: `# Top\n\n${body}`, plugins: [plugin] });
 		lookups = 0;
 		typeInto(surfaceAt(m, [1]), 'para 0X');
 		await m.settle();
@@ -186,8 +181,7 @@ describe('a paint with paintDepends', () => {
 	// Miss-analysis: every row read a paint from a mounted block, never from outside a render.
 	it('is looked up outside a render, and past the unmount, with no warning', async () => {
 		const { plugin, log } = painter(headings);
-		const m = mountEditor<EditorTestSurface>({ source: DOC, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({ source: DOC, plugins: [plugin] });
 		const engine = m.instance.__test.getDecorationEngine();
 		const doc = m.instance.__test.getDocument();
 		typeInto(surfaceAt(m, [0]), '# TopX');
@@ -204,8 +198,7 @@ describe('a paint with paintDepends', () => {
 
 	it('asks nothing once its plugin is turned off', async () => {
 		const { plugin } = painter(headings);
-		const m = mountEditor({ source: DOC, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: DOC, plugins: [plugin] });
 		m.instance.use([]);
 		await m.settle();
 		enablePerfInstruments();
@@ -217,8 +210,7 @@ describe('a paint with paintDepends', () => {
 
 	it('lets go of the writes once 65 pass with its plugin off, then asks every block afresh', async () => {
 		const { plugin, log, editor } = painter(headings);
-		const m = mountEditor<EditorTestSurface>({ source: DOC, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({ source: DOC, plugins: [plugin] });
 		m.instance.use([]);
 		await m.settle();
 		for (let i = 0; i < 65; i++) {
@@ -250,8 +242,7 @@ describe('a paint with paintDepends', () => {
 				paint: (block, ctx) => (plain.log.push({ text: block.text, depends: ctx.depends }), [])
 			})
 		});
-		const m = mountEditor({ source: DOC, plugins: [plugin, bare] });
-		await m.settle();
+		await mountSettled({ source: DOC, plugins: [plugin, bare] });
 		expect(new Set(log.map((c) => c.depends)).size).toBe(1);
 		expect(plain.log.every((c) => c.depends.length === 0)).toBe(true);
 	});

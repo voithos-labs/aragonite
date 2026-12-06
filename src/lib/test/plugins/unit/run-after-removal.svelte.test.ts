@@ -18,7 +18,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	selectRange,
 	surfaceAt,
 	type MountedEditor
@@ -82,8 +82,7 @@ async function mounted(
 	bound?: boolean
 ) {
 	const { plugin, mark } = pins(ran, overRange, when, bound);
-	const editor = mountEditor({ source, plugins: [plugin] });
-	await editor.settle();
+	const editor = await mountSettled({ source, plugins: [plugin] });
 	return { editor, mark };
 }
 
@@ -353,14 +352,12 @@ describe("a built-in line break's `run` over a selection across blocks", () => {
 		['block.split', { key: 'Enter' }],
 		['block.hardBreak', { key: 'Enter', shiftKey: true }]
 	])('%s writes what its key writes', async (id, key) => {
-		const keyed = mountEditor({ source: SOURCE });
-		await keyed.settle();
+		const keyed = await mountSettled({ source: SOURCE });
 		await select(keyed, 1, 6);
 		await pressKey(surfaceAt(keyed, [1]), key);
 		await keyed.settle();
 
-		const run = mountEditor({ source: SOURCE });
-		await run.settle();
+		const run = await mountSettled({ source: SOURCE });
 		await select(run, 1, 6);
 		expect(run.instance.run(id)).toBe(true);
 		await run.settle();

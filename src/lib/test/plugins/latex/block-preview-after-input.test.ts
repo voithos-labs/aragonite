@@ -8,7 +8,7 @@ import { latex } from '#packages/latex/src/index.js';
 import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
 import {
 	destroyMountedEditors,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -22,8 +22,7 @@ const preview = (editor: MountedEditor) =>
 	editor.target.querySelector<HTMLElement>('.math-block-render')?.textContent;
 
 async function openSource(): Promise<{ editor: MountedEditor; el: HTMLElement }> {
-	const editor = mountEditor({ source: '$$\nx\n$$\n', plugins: [latex({ renderer })] });
-	await editor.settle();
+	const editor = await mountSettled({ source: '$$\nx\n$$\n', plugins: [latex({ renderer })] });
 	return reveal(editor);
 }
 

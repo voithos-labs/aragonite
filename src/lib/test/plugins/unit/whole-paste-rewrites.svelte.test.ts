@@ -21,7 +21,7 @@ import { listGrammar } from '#lib/schema/own-syntax.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
 import { insertBy } from '#lib/test/harness/insertion-routes.js';
@@ -56,8 +56,7 @@ function rewriting(into: Into, name = 'whole', asked: string[] = []) {
 
 async function mounted(source: string, plugins: PluginsProp = []) {
 	const errors: PluginError[] = [];
-	const editor = mountEditor({ source, plugins, onError: (error) => errors.push(error) });
-	await editor.settle();
+	const editor = await mountSettled({ source, plugins, onError: (error) => errors.push(error) });
 	return { editor, errors };
 }
 

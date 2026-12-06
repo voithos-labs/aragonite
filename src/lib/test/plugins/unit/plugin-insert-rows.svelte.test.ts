@@ -9,7 +9,8 @@ import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountEditor,
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(() => installLayoutStubs());
@@ -40,8 +41,7 @@ const ids = (rows: readonly InsertRow[]) => rows.map((row) => row.id);
 describe("a plugin value's insert rows", () => {
 	it('list after the built-ins as plugin/id, the same for every reader', async () => {
 		const callouts = rowsPlugin('callouts', [callout]);
-		const m = mountEditor({ source: 'text\n', plugins: [callouts.plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: 'text\n', plugins: [callouts.plugin] });
 
 		const listed = [...BUILT_IN, 'callouts/callout'];
 		expect(ids(m.instance.inserts)).toEqual(listed);
@@ -70,8 +70,7 @@ describe("a plugin value's insert rows", () => {
 				inserts: [callout]
 			})
 		});
-		const m = mountEditor({ source: 'text\n', plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: 'text\n', plugins: [plugin] });
 		expect(ids(m.instance.inserts)).toEqual([...BUILT_IN, 'notes/note', 'notes/callout']);
 		expect(m.instance.inserts.at(-2)).toMatchObject({ label: 'Note', insert: '%%note\n' });
 	});

@@ -20,6 +20,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	pressKeyAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 
@@ -34,8 +35,7 @@ const textPiece = (blocks: readonly Block[]) => blocks[2].pieces.map((p) => p.ki
 describe('an editor listing only admonitions', () => {
 	it('reads the box, the leaf, the text directive and the admonition, and draws them', async () => {
 		expect(kinds(grammar([admonitions]).parse(TIERS).blocks)).toEqual(READ);
-		const m = mountEditor({ source: TIERS, plugins: [admonitions] });
-		await m.settle();
+		const m = await mountSettled({ source: TIERS, plugins: [admonitions] });
 		expect(kinds(m.instance.doc.blocks)).toEqual(READ);
 		expect(textPiece(m.instance.doc.blocks)).toContain('directiveText');
 		expect(m.target.querySelector('.directive-block')).not.toBeNull();
@@ -60,8 +60,7 @@ describe('an editor listing no colon type', () => {
 		expect(kinds(grammar([]).parse(TIERS).blocks)).toEqual(PROSE);
 		expect(pageWide()).toEqual(PROSE);
 
-		const listing = mountEditor({ source: TIERS, plugins: [admonitions] });
-		await listing.settle();
+		const listing = await mountSettled({ source: TIERS, plugins: [admonitions] });
 		expect(kinds(listing.instance.doc.blocks)).toEqual(READ);
 		// A key re-reads the quiet editor's text, so a grammar turned on since would show.
 		await pressKeyAt(quiet, [3], 0, { key: 'Enter' });
@@ -74,8 +73,7 @@ describe('an editor listing no colon type', () => {
 	});
 
 	it('reads `:::` as text beside a document conversion, with no warning', async () => {
-		const quiet = mountEditor({ source: ':::note\nx\n:::\n', plugins: [] });
-		await quiet.settle();
+		const quiet = await mountSettled({ source: ':::note\nx\n:::\n', plugins: [] });
 		expect(convertGithubAlertsInDocument('> [!NOTE]\n> x\n').converted).toBe(':::note\nx\n:::\n');
 		await pressKeyAt(quiet, [0], 0, { key: 'Enter' });
 		await quiet.settle();
@@ -87,8 +85,7 @@ describe('the directives value', () => {
 	it('alone brings the three tiers', async () => {
 		const read = ['directiveContainer', 'directiveLeaf', 'paragraph', 'directiveContainer'];
 		expect(kinds(grammar([directives]).parse(TIERS).blocks)).toEqual(read);
-		const m = mountEditor({ source: TIERS, plugins: [directives] });
-		await m.settle();
+		const m = await mountSettled({ source: TIERS, plugins: [directives] });
 		expect(kinds(m.instance.doc.blocks)).toEqual(read);
 		expect(textPiece(m.instance.doc.blocks)).toContain('directiveText');
 		expect(m.instance.plugins).toEqual(['directives']);
@@ -100,8 +97,7 @@ describe('the directives value', () => {
 			[directives, admonitions]
 		]) {
 			const errors: PluginError[] = [];
-			const m = mountEditor({ source: TIERS, plugins, onError: (e) => errors.push(e) });
-			await m.settle();
+			const m = await mountSettled({ source: TIERS, plugins, onError: (e) => errors.push(e) });
 			expect(kinds(m.instance.doc.blocks)).toEqual(READ);
 			expect(errors).toEqual([]);
 			await m.destroy();

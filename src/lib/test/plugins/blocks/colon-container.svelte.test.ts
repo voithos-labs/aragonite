@@ -12,6 +12,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -52,8 +53,7 @@ describe('an editor listing a colon type and nothing else', () => {
 			'paragraph',
 			'asides/aside'
 		]);
-		const m = mountEditor({ source: MIXED, plugins: [asides] });
-		await m.settle();
+		const m = await mountSettled({ source: MIXED, plugins: [asides] });
 		expect(kinds(m.instance.doc.blocks)).toEqual([
 			'directiveContainer',
 			'directiveLeaf',
@@ -74,8 +74,7 @@ describe('an editor listing a colon type and nothing else', () => {
 	});
 
 	it('starts a title from a letter typed at its bare name’s end, the kind and name kept', async () => {
-		const m = mountEditor({ source: ':::margin\nin\n:::\n', plugins: [asides] });
-		await m.settle();
+		const m = await mountSettled({ source: ':::margin\nin\n:::\n', plugins: [asides] });
 		placeCaret(surfaceAt(m, [0, 0]), ':::margin'.length);
 		await insertBy('hardware key', document.activeElement as HTMLElement, 'H');
 		await m.settle();
@@ -135,8 +134,7 @@ describe('a colon type’s data and attributes', () => {
 			editor: '*',
 			contributes: () => ({ blocks: [read] })
 		});
-		const m = mountEditor({ source: ':::aside{.a} T\nbody\n:::\n', plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: ':::aside{.a} T\nbody\n:::\n', plugins: [plugin] });
 		expect([m.instance.doc.blocks[0].data, attrs]).toEqual([{ name: 'aside' }, ['a']]);
 		placeCaret(surfaceAt(m, [0, 0]), ':::aside{.a'.length);
 		await insertBy('hardware key', document.activeElement as HTMLElement, 'b');
@@ -146,8 +144,7 @@ describe('a colon type’s data and attributes', () => {
 	});
 
 	it('writes a new name alone through edit().data, as one undo step', async () => {
-		const m = mountEditor({ source: ':::aside{.a} T\nbody\n:::\n', plugins: [asides] });
-		await m.settle();
+		const m = await mountSettled({ source: ':::aside{.a} T\nbody\n:::\n', plugins: [asides] });
 		const block = m.instance.doc.blocks[0] as Block<ColonData>;
 		await m.instance.edit().data(block, { name: 'margin' }).commit();
 		await m.settle();
@@ -159,8 +156,7 @@ describe('a colon type’s data and attributes', () => {
 	});
 
 	it('refuses a name it doesn’t hold through edit().data, the bytes kept', async () => {
-		const m = mountEditor({ source: ':::aside T\nbody\n:::\n', plugins: [asides] });
-		await m.settle();
+		const m = await mountSettled({ source: ':::aside T\nbody\n:::\n', plugins: [asides] });
 		const block = m.instance.doc.blocks[0] as Block<ColonData>;
 		const result = await m.instance.edit().data(block, { name: 'foo' }).commit();
 		await m.settle();
@@ -198,8 +194,7 @@ describe('a colon type’s title row', () => {
 	};
 
 	it('is the shared opening line, named and classed as its type declares', async () => {
-		const m = mountEditor({ source: ':::aside T\nbody\n:::\n', plugins: [asides] });
-		await m.settle();
+		const m = await mountSettled({ source: ':::aside T\nbody\n:::\n', plugins: [asides] });
 		expect(row(m)).toEqual({
 			kind: 'directiveOpenerLine',
 			name: 'Heading',
@@ -213,8 +208,7 @@ describe('a colon type’s title row', () => {
 	])(
 		'keeps its kind and the caret when a name edit makes %s, and takes its look',
 		async (_, key, written, kind, name, className) => {
-			const m = mountEditor({ source: ':::aside T\nbody\n:::\n', plugins: [both] });
-			await m.settle();
+			const m = await mountSettled({ source: ':::aside T\nbody\n:::\n', plugins: [both] });
 			placeCaret(surfaceAt(m, [0, 0]), ':::aside'.length);
 			const el = document.activeElement as HTMLElement;
 			if (key === 'Backspace') await deleteBy(el, key);

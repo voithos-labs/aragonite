@@ -16,6 +16,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	pressKeyAt,
 	surfaceAt,
 	typeInto,
@@ -194,8 +195,11 @@ describe('the answers a widget is handed', () => {
 			const base = route.source(N);
 			const eol = base.includes('\r\n') ? '\r\n' : '\n';
 			const source = base.replace(/line 7\r?\n/, hostText.replaceAll('\n', eol));
-			const m = mountEditor<EditorTestSurface>({ source, plugins, presentationMode: 'live' });
-			await m.settle();
+			const m = await mountSettled<EditorTestSurface>({
+				source,
+				plugins,
+				presentationMode: 'live'
+			});
 			await route.setUp?.(m, N);
 			const widget = () => m.target.querySelector('[data-inline-widget]');
 			expect(widget(), 'a widget before the write').not.toBeNull();

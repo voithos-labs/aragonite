@@ -24,7 +24,7 @@ import { settleEditor } from '#lib/test/harness/settle.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -56,8 +56,7 @@ describe('the handle', () => {
 		const editor = createEditor(target, { source: DOC });
 		handles.push(editor);
 		expect(editor.element).toBe(target.querySelector('.editor'));
-		const m = mountEditor({ source: DOC });
-		await m.settle();
+		const m = await mountSettled({ source: DOC });
 		expect(m.instance.element).toBe(m.target.querySelector('.editor'));
 	});
 
@@ -98,8 +97,7 @@ describe('the handle', () => {
 	});
 
 	it('loads a document, clearing undo, heard as load and never as edit', async () => {
-		const m = mountEditor({ source: DOC });
-		await m.settle();
+		const m = await mountSettled({ source: DOC });
 		typeInto(surfaceAt(m, [0]), 'oneX');
 		await m.settle();
 		expect(undoSteps(m.instance)).toBe(1);
@@ -118,8 +116,7 @@ describe('the handle', () => {
 	});
 
 	it('loads text it already holds, as a new document', async () => {
-		const m = mountEditor({ source: DOC });
-		await m.settle();
+		const m = await mountSettled({ source: DOC });
 		typeInto(surfaceAt(m, [0]), 'oneX');
 		await m.settle();
 		const loads: number[] = [];

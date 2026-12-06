@@ -12,7 +12,7 @@ import { measured } from '#lib/tree-operations/top-level-starts.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	pressKeyAt,
 	surfaceAt,
 	typeInto
@@ -35,8 +35,7 @@ async function mounted(source = DOC) {
 		editor: '*',
 		contributes: () => ({ setup: (e) => void (editor = e) })
 	});
-	const m = mountEditor({ source, plugins: [viewer] });
-	await m.settle();
+	const m = await mountSettled({ source, plugins: [viewer] });
 	return { editor: editor!, m };
 }
 

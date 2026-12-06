@@ -9,7 +9,7 @@ import type { Change } from '#lib/editor-events.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { WRITE_ROUTES, written } from '#lib/test/harness/write-routes.js';
 
@@ -46,8 +46,7 @@ describe("applying each edit's changes gives the document after every write rout
 			})
 		});
 		const plugins = [follower, ...((route.plugins ?? []) as [])];
-		const m = mountEditor<EditorTestSurface>({ source: route.source(N), plugins });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({ source: route.source(N), plugins });
 		await route.setUp?.(m, N);
 		const before = written(m);
 

@@ -13,7 +13,7 @@ import type { Block } from '#lib/schema/doc-view.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { WRITE_ROUTES, written } from '#lib/test/harness/write-routes.js';
 import { takeDevWarnsOf } from '../../support/warn-gate';
@@ -43,8 +43,7 @@ describe('G4.371 a held block reads its place after every write route', () => {
 			contributes: () => ({ setup: (e) => void (editor = e) })
 		});
 		const plugins = [reader, ...((route.plugins ?? []) as [])];
-		const m = mountEditor<EditorTestSurface>({ source: route.source(N), plugins });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({ source: route.source(N), plugins });
 		await route.setUp?.(m, N);
 		const tops = [...m.instance.__test.getDocument().children] as NodeView[];
 		const held: Block[] = [...editor!.doc.blocks];

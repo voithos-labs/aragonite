@@ -19,6 +19,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	pressKeyAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { noTransforms } from '../../range-edit/test-host';
@@ -75,8 +76,7 @@ describe('a line block', () => {
 
 	it('lends its facts to the page while an editor runs it, and only then', async () => {
 		const kind = 'notes/note' as AnyBlockKind;
-		const m = mountEditor({ source: '%%note a\n', plugins: [notes()] });
-		await m.settle();
+		const m = await mountSettled({ source: '%%note a\n', plugins: [notes()] });
 		expect(tryGetBlockKindDescriptor(kind)?.mergeRole).toBe('prose-absorber');
 		expect(blockKindLabel(kind)).toBe('Note');
 		await m.destroy();
@@ -161,8 +161,11 @@ describe('a line block', () => {
 				]
 			})
 		});
-		const m = mountEditor({ source: '%%y\n', plugins: [twice], onError: (e) => errors.push(e) });
-		await m.settle();
+		const m = await mountSettled({
+			source: '%%y\n',
+			plugins: [twice],
+			onError: (e) => errors.push(e)
+		});
 		expect(kindAt(m, 0)).toBe('paragraph');
 		expect(errors.map((e) => String(e.cause))).toEqual([
 			expect.stringContaining("two block types named 'x'")
@@ -188,14 +191,12 @@ describe('a line block', () => {
 				]
 			})
 		});
-		const m = mountEditor({ source: '> !flag\n', plugins: [callouts] });
-		await m.settle();
+		const m = await mountSettled({ source: '> !flag\n', plugins: [callouts] });
 		expect(kindAt(m, 0)).toBe('callouts/flag');
 	});
 
 	it('splits at Enter, as a paragraph does', async () => {
-		const m = mountEditor({ source: '%%note abcd\n', plugins: [notes()] });
-		await m.settle();
+		const m = await mountSettled({ source: '%%note abcd\n', plugins: [notes()] });
 		await pressKeyAt(m, [0], '%%note ab'.length, { key: 'Enter' });
 		await m.settle();
 		expect([kindAt(m, 0), kindAt(m, 1)]).toEqual(['notes/note', 'paragraph']);
@@ -239,8 +240,7 @@ describe('a line block', () => {
 	);
 
 	it('cuts a paragraph short only where it says so', async () => {
-		const m = mountEditor({ source: 'text\n%%note hi\n', plugins: [notes()] });
-		await m.settle();
+		const m = await mountSettled({ source: 'text\n%%note hi\n', plugins: [notes()] });
 		expect(kindAt(m, 1)).toBe('notes/note');
 		const quiet = definePlugin({
 			name: 'quiet',
@@ -258,8 +258,7 @@ describe('a line block', () => {
 				]
 			})
 		});
-		const n = mountEditor({ source: 'text\n%%q\n', plugins: [quiet] });
-		await n.settle();
+		const n = await mountSettled({ source: 'text\n%%q\n', plugins: [quiet] });
 		expect(kindAt(n, 0)).toBe('paragraph');
 		expect(n.instance.__test.readSource()).toBe('text\n%%q\n');
 	});
@@ -292,8 +291,7 @@ describe('a line block', () => {
 				]
 			})
 		});
-		const m = mountEditor({ source: '!! Big news !!!\n\n! a!b\n', plugins: [titles] });
-		await m.settle();
+		const m = await mountSettled({ source: '!! Big news !!!\n\n! a!b\n', plugins: [titles] });
 		expect([kindAt(m, 0), kindAt(m, 1)]).toEqual(['titles/title', 'titles/title']);
 		const doc = (m.instance.__test as { getDocument(): { children: NodeView[] } }).getDocument();
 		const range = tryGetBlockKindDescriptor('titles/title' as AnyBlockKind)!.getContentRange!;

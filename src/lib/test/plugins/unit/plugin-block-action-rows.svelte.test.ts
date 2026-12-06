@@ -10,7 +10,7 @@ import type { PluginError } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -66,8 +66,11 @@ const TWO = 'intro\n\n%> [!NOTE]\n%> one\n\n%> [!TIP]\n%> two\n';
 
 async function mounted(plugin: ReturnType<typeof alertsWith>) {
 	const errors: PluginError[] = [];
-	const editor = mountEditor({ source: TWO, plugins: [plugin], onError: (e) => errors.push(e) });
-	await editor.settle();
+	const editor = await mountSettled({
+		source: TWO,
+		plugins: [plugin],
+		onError: (e) => errors.push(e)
+	});
 	return { editor, errors };
 }
 

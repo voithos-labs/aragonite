@@ -8,6 +8,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	selectRange,
 	placeCaret,
 	surfaceAt,
@@ -186,8 +187,7 @@ describe('a paste’s undo caret is where it began, after a key at another caret
 
 	// The block's own write can't land a title the paste leaves blank, so the splice takes it.
 	it('a top-level block the splice writes, at a range', async () => {
-		const editor: Editor = mountEditor({ source: 'Plan\n---\n\nnext\n' });
-		await editor.settle();
+		const editor: Editor = await mountSettled({ source: 'Plan\n---\n\nnext\n' });
 		const el = surfaceAt(editor, [0]);
 		selectRange(el, 0, 4);
 

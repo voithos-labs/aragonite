@@ -14,7 +14,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(() => installLayoutStubs());
@@ -74,8 +74,7 @@ async function piecesOf(source: string): Promise<readonly Piece[]> {
 			setup: (e) => void (editor = e)
 		})
 	});
-	const m = mountEditor({ source, plugins: [plugin], presentationMode: 'live' });
-	await m.settle();
+	await mountSettled({ source, plugins: [plugin], presentationMode: 'live' });
 	return editor!.doc.blocks.flatMap((block) => block.pieces);
 }
 

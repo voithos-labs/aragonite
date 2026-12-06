@@ -9,7 +9,7 @@ import type { CstNode } from '#lib/core/nodes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { fold } from '#lib/test/support/fold-fixture.js';
@@ -48,8 +48,7 @@ const SOURCE = '[fold]\ntitle: F\n\nbody\n\n[/fold]\n\n[aside]\nheading: H\n\nbo
 
 describe('a title row as its line declares it', () => {
 	it('takes its type’s own kind, name and class, and the defaults where the line names none', async () => {
-		const m = mountEditor<{ getDocument(): CstNode }>({ source: SOURCE, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled<{ getDocument(): CstNode }>({ source: SOURCE, plugins: [plugin] });
 		const rows = [0, 1].map((index) => {
 			const node = m.instance.__test.getDocument().children![index].children![0];
 			const surface = surfaceAt(m, [index, 0]);

@@ -8,7 +8,7 @@ import { emoji } from '#packages/emoji/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import type { Block, Piece } from '#lib/plugin.js';
 
@@ -90,8 +90,7 @@ const ROWS: Row[] = [
 
 describe('the emoji corpus, read by an editor running the plugin', () => {
 	it.each(ROWS)('%j', async (source, spans, drawn, reads) => {
-		const m = mountEditor({ source: `${source}\n`, plugins: [PLUGIN] });
-		await m.settle();
+		const m = await mountSettled({ source: `${source}\n`, plugins: [PLUGIN] });
 		const blocks = m.instance.doc.blocks;
 		expect(leaves(blocks).flatMap((block) => glyphSpans(block.pieces))).toEqual(spans);
 		const glyphs = [...m.target.querySelectorAll('.md-emoji-widget')].map((el) => el.textContent);
