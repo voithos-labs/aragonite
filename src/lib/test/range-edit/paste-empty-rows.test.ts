@@ -111,11 +111,20 @@ const ONLY_ROW: [string, string][] = [
 	['a range inside one paragraph, before a heading', 'first\n\n⟦para⟧\n\n# next\n']
 ];
 
+const letters = new Map<string, string[]>();
+
+/** What a typed letter writes on `marked`, once per host and mode. */
+async function typedLetter(marked: string, mode: PresentationMode): Promise<string[]> {
+	const key = `${mode}|${marked}`;
+	if (!letters.has(key)) letters.set(key, await filled(marked, mode, 'type', 'X'));
+	return letters.get(key)!;
+}
+
 for (const mode of ['source', 'live'] as const)
 	for (const [name, marked] of [...HOSTS, ...ONLY_ROW])
 		for (const gesture of ['paste', 'plain', 'shift', 'markdown'] as const)
 			it(`${mode}: text by ${gesture} on ${name} writes what a typed letter writes`, async () => {
-				const typed = await filled(marked, mode, 'type', 'X');
+				const typed = await typedLetter(marked, mode);
 				expect(await filled(marked, mode, gesture, 'X')).toEqual(typed);
 			});
 

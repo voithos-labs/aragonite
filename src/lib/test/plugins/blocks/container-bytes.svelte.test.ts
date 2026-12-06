@@ -36,6 +36,8 @@ import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js
 import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { mermaid } from '#packages/mermaid/src/index.js';
 import { SYNTAX_PLUGINS } from '../../behavior/corpus';
+import { syntaxGrammar } from '../../support/syntax-grammar';
+import type { GrammarView } from '#lib/schema/block-openers.js';
 import { NAMED_ROWS, rangeOf, unmark } from '../../range-edit/named-rows';
 import { noTransforms } from '../../range-edit/test-host';
 import { allBlockPaths } from '../../invariants/arbitraries/index';
@@ -403,7 +405,7 @@ async function twinAnswers(
 	mode: 'source' | 'live',
 	twin = boxed
 ) {
-	const grammar = (await mounted('x\n')).instance.__test.getGrammar();
+	const grammar = syntaxGrammar(PLUGINS);
 	const host = noTransforms(rangeHost(fixtureReading({ grammar }, mode)));
 	const source = unmark(marked);
 	const range = rangeOf(marked);
@@ -651,7 +653,7 @@ const QUIET_BELOW = Object.entries(DEPTHS).flatMap(([depth, write]) =>
 
 describe('a box that interrupts no paragraph stays a box under the block an edit leaves above it', () => {
 	it.each(QUIET_BELOW)('$name', async ({ gesture, marked, left }) => {
-		const grammar = (await mounted('x\n')).instance.__test.getGrammar();
+		const grammar = syntaxGrammar(PLUGINS);
 		const host = noTransforms(rangeHost(fixtureReading({ grammar })));
 		const source = unmark(marked);
 		const out = editRange(source, rangeOf(marked), gesture, 'source', host).source;
@@ -667,7 +669,7 @@ describe('the core opens the paragraph the caret between blocks opens, in a box'
 		['marked', 'para\n\n%> first\n%>\n%> ***\n%>\n%> last\n\nafter\n', 'boxes/box'],
 		['indented', 'para\n\n@a: first\n\n    ***\n\n    last\n\nafter\n', 'boxes/note']
 	])('%s', async (_name, source, kind) => {
-		const grammar = (await mounted('x\n')).instance.__test.getGrammar();
+		const grammar = syntaxGrammar(PLUGINS);
 		const reading = fixtureReading({ grammar });
 		const read = () => readAsOpened(source, { grammar, scope: 'document' });
 		const doc = read();
@@ -682,4 +684,19 @@ describe('the core opens the paragraph the caret between blocks opens, in a box'
 			);
 		}
 	});
+});
+
+// The core's rows read the list's grammar with no editor mounted, so it must read as a mounted one's.
+it('the grammar read with no editor reads each row’s source as the mounted editor’s', async () => {
+	const mountedGrammar = (await mounted('x\n')).instance.__test.getGrammar();
+	const read = (source: string, grammar: GrammarView) =>
+		readAsOpened(source, { grammar, scope: 'document' });
+	const named = NAMED_ROWS.map((row) => unmark(row.source));
+	const sources = [
+		...named,
+		...['%>', '$>'].flatMap((mark) => named.map(boxing(undefined, mark))),
+		...QUIET_BELOW.map((row) => unmark(row.marked))
+	];
+	for (const source of sources)
+		expect(read(source, syntaxGrammar(PLUGINS)), source).toEqual(read(source, mountedGrammar));
 });

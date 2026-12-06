@@ -45,13 +45,24 @@ const SHAPES: Record<string, string> = {
 	'a middle item holding more, the next item whole': '- a\n- ⟦@\n\n  more\n- # head⟧\n- last\n'
 };
 
+const twins = new Map<string, string>();
+
+/** The paragraph twin of `marked` lettered after `gesture`: one mount per shape and gesture. */
+async function twinOf(marked: string, gesture: (typeof GESTURES)[number]): Promise<string> {
+	const key = `${marked}|${gesture}`;
+	if (!twins.has(key)) {
+		twins.set(key, await lettered(marked.replace('@', TWIN), 'source', gesture));
+		await destroyMountedEditors();
+	}
+	return twins.get(key)!;
+}
+
 describe('a range from a list item’s first block answers as from a paragraph there', () => {
 	for (const [start, block] of Object.entries(STARTS))
 		for (const [shape, marked] of Object.entries(SHAPES))
 			for (const gesture of GESTURES)
 				it(`${start}, ${shape}, ${gesture}`, async () => {
-					const twin = await lettered(marked.replace('@', TWIN), 'source', gesture);
-					await destroyMountedEditors();
+					const twin = await twinOf(marked, gesture);
 					const atom = marked.replace('@', indented(block));
 					expect(await lettered(atom, 'source', gesture, start === 'table' ? 3 : undefined)).toBe(
 						twin
@@ -76,8 +87,7 @@ describe('a range from a list item’s first block answers as from a paragraph t
 		for (const gesture of GESTURES)
 			it(`${start}, to the next item's first text byte, ${gesture}`, async () => {
 				const marked = '- a\n- ⟦@\n- ⟧follow\n- last\n';
-				const twin = await lettered(marked.replace('@', TWIN), 'source', gesture);
-				await destroyMountedEditors();
+				const twin = await twinOf(marked, gesture);
 				const atom = marked.replace('@', indented(STARTS[start]));
 				expect(await lettered(atom, 'source', gesture, start === 'table' ? 3 : undefined)).toBe(
 					twin

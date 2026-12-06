@@ -615,10 +615,14 @@ describe('a removal’s caret sits among the children of the block the core name
 			)
 		)
 	);
+	// A letter types over no block taken whole, so those rows decide nothing there.
+	const takesWhole = (take: (doc: Document) => Take | null) =>
+		take === topRule || take === innerRule;
 	for (const mode of ['source', 'live'] as const) {
 		for (const route of PLACE_ROUTES) {
 			const title = `${mode}, ${route}: $shape, $depth deep in a $wrap, $ending`;
-			it.each(rows)(title, async ({ shape, wrap, source, take }) => {
+			const routeRows = route === 'a letter' ? rows.filter((row) => !takesWhole(row.take)) : rows;
+			it.each(routeRows)(title, async ({ shape, wrap, source, take }) => {
 				// A live code block the caret lands in with no body line writes one on arrival, a byte the
 				// core's answer doesn't hold; Backspace with nothing before the range lands as Delete does.
 				const diverges =
