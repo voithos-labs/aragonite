@@ -50,7 +50,6 @@ import {
 	mountCase,
 	placeRange,
 	runHistory,
-	Undetermined,
 	type Editor
 } from './gestures';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
@@ -229,13 +228,8 @@ describe('every removal route leaves the core’s bytes', () => {
 				const want = coreAnswer(editor, mode, gesture);
 				if (boundaryForward && gesture !== 'Backspace')
 					expect(want.caret.holds, 'the core’s caret').toBe('boundary');
-				let wrote: string | null;
-				try {
-					wrote = await drive(editor, route);
-				} catch (e) {
-					if (e instanceof Undetermined) return;
-					throw e;
-				}
+				// Every row decides: a route jsdom stops driving (a menu row renamed) throws here.
+				const wrote = await drive(editor, route);
 				expect(wrote, 'the browser would have handled the key').not.toBeNull();
 				expect(editor.source()).toBe(want.source);
 				if ('cut' in route) expect(wrote).toBe(want.copy);
