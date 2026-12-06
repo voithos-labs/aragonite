@@ -11,8 +11,8 @@ import {
 	ROUND_TRIP_LENGTH
 } from './alphabet';
 import { holdToKnownFailures } from './known-failures';
-import { DEFINITION } from '#lib/test/support/footnotes-grammar.js';
-import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
+import { DEFINITION } from '#lib/test/harness/footnotes-grammar.js';
+import { MATH_BLOCK } from '#lib/test/harness/latex-grammar.js';
 
 function roundTripFailures(maxLength: number): string[] {
 	const failures: string[] = [];

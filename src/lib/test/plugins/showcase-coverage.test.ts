@@ -12,10 +12,10 @@ import {
 import { grammar, type Piece } from '#lib/plugin.js';
 import { computeInlineContent, isProseKind } from '#lib/core/inline/index.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
-import { ADMONITION, ALERT } from '#lib/test/support/admonitions-grammar.js';
+import { ADMONITION, ALERT } from '#lib/test/harness/admonitions-grammar.js';
 import { listGrammar } from '#lib/schema/own-syntax.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
-import { DEFINITION, REFERENCE } from '#lib/test/support/footnotes-grammar.js';
+import { DEFINITION, REFERENCE } from '#lib/test/harness/footnotes-grammar.js';
 import { DEMO_PLUGINS } from '../../../routes/demo-plugins';
 import SHOWCASE_DOCUMENT from '../../../../examples/showcase/showcase-content.md?raw';
 

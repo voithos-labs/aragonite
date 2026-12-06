@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { parse as parseDoc } from '#lib';
 import { checkStaleRaw } from '#lib/invariants/node-shape.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
-import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 // Typing `> [!TIP]` reparses into a marker-only alert whose raw cannot account for the empty
 // paragraph the editor adds for the caret; a blockquote's `>` line doubles as that blank body,

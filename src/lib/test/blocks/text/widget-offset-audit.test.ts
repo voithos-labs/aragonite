@@ -9,7 +9,7 @@ import {
 	useFixturePlugins
 } from '#lib/test/harness/fixture-grammar.js';
 import { latex } from '#packages/latex/src/index.js';
-import { MATH_INLINE } from '#lib/test/support/latex-grammar.js';
+import { MATH_INLINE } from '#lib/test/harness/latex-grammar.js';
 
 // The render layer's wrapper span around a component widget, with glyph-like text in place of
 // KaTeX's; the traversal reads only its attributes, so the real component is left to the e2e.

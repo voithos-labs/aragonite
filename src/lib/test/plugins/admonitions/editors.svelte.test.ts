@@ -10,7 +10,7 @@ import { getPluginMetadata, type CstNode } from '#lib/core/nodes.js';
 import { type PluginCommandId } from '#lib/schema/command-id.js';
 import type { AnyBlockKind } from '#lib/index.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
-import { ADMONITION } from '#lib/test/support/admonitions-grammar.js';
+import { ADMONITION } from '#lib/test/harness/admonitions-grammar.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,

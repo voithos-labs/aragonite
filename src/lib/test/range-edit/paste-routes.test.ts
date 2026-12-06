@@ -14,7 +14,7 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import {
 	acrossBlocks,
 	diffCase,

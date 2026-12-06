@@ -3,7 +3,7 @@ import { parse as parseDoc } from '#lib';
 import { getPluginMetadata } from '#lib/core/nodes.js';
 import type { AlertData } from '#packages/admonitions/src/kinds.js';
 import { roundTripCases } from '#lib/test/harness/round-trip.js';
-import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 // Native GitHub alerts: a blockquote whose first line is exactly `> [!TYPE]` becomes its own
 // `githubAlert` kind, with the marker line in the container raw and metadata only. Every

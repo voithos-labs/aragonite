@@ -9,7 +9,7 @@ import { displayLength } from '#lib/core/lines.js';
 import type { NodeView } from '#lib/core/node-views.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { byteOfLeaf, leafAtByte } from '#lib/tree-operations/container-offsets.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import { arbLawDocument } from '../range-laws/shapes';
 import { bytePositions } from '../range-laws/positions';
 import { measured } from '#lib/tree-operations/top-level-starts.js';

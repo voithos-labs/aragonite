@@ -4,7 +4,7 @@ import { parse } from '../../core/parser';
 import { serialize } from '../../core/serializer';
 import type { GrammarView } from '../../schema/block-openers';
 import { isBlockKindRegistered } from '../../schema/block-kind-descriptor';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import { arbPluginGfmDoc, arbPluginInlineSource, freshOrFixedSeed } from './arbitraries';
 
 /**

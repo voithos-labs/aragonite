@@ -6,7 +6,7 @@ import type { CstNode, Document } from '#lib/core/nodes.js';
 import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { isReservedChromeChild } from '#lib/schema/reserved-chrome.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import { allBlockPaths } from '../invariants/arbitraries/cst';
 import { arbLawDocument } from '../range-laws/shapes';
 import { testReading } from '../range-edit/test-host';

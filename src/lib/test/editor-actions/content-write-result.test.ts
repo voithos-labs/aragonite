@@ -11,7 +11,7 @@ import { makeNestedHarness, makeTopHarness } from '../harness/editor-actions';
 import { takeDevWarnsOf } from '../support/warn-gate';
 import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
-import { ALERT as GITHUB_ALERT } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT as GITHUB_ALERT } from '#lib/test/harness/admonitions-grammar.js';
 
 beforeEach(() => {
 	useFixturePlugins([admonitions]);

@@ -12,7 +12,7 @@ import {
 	fixtureGrammar
 } from '#lib/test/harness/fixture-grammar.js';
 import { details } from '#packages/details/src/index.js';
-import { DETAILS } from '#lib/test/support/details-grammar.js';
+import { DETAILS } from '#lib/test/harness/details-grammar.js';
 
 /** `text` made legal as the only child of `owner`, the way the write hands it to the trial. */
 const legalIn = (node: NodeView, text: string, owner?: NodeView) =>

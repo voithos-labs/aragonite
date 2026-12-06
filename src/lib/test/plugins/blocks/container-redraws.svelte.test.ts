@@ -22,7 +22,7 @@ import {
 	typeInto,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { FOLD_LINES, type FoldData } from '#lib/test/support/fold-fixture.js';
+import { FOLD_LINES, type FoldData } from '#lib/test/harness/fold-fixture.js';
 
 beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);

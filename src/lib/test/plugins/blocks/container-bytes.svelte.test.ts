@@ -37,7 +37,7 @@ import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js
 import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { mermaid } from '#packages/mermaid/src/index.js';
 import { SYNTAX_PLUGINS } from '../../behavior/corpus';
-import { syntaxGrammar } from '../../support/syntax-grammar';
+import { syntaxGrammar } from '../../harness/syntax-grammar';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 import { NAMED_ROWS, rangeOf, unmark } from '../../range-edit/named-rows';
 import { noTransforms } from '../../range-edit/test-host';

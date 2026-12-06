@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHeadlessActions } from '#lib/testing/headless-actions.js';
 import { kitReading } from '#lib/testing/kit-reading.js';
-import { ADMONITION, admonitionsGrammar } from '../../support/admonitions-grammar';
+import { ADMONITION, admonitionsGrammar } from '../../harness/admonitions-grammar';
 
 describe('createHeadlessActions reads with its caller’s grammar', () => {
 	it('text handed with a reading reads with that reading’s grammar', () => {

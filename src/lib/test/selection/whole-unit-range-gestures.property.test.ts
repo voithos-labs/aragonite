@@ -20,7 +20,7 @@ import {
 	parseFixture as parse
 } from '#lib/test/harness/fixture-grammar.js';
 import { latex } from '#packages/latex/src/index.js';
-import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
+import { MATH_BLOCK } from '#lib/test/harness/latex-grammar.js';
 
 const PARAMS = { numRuns: 60, seed: freshOrFixedSeed(515151) } as const;
 

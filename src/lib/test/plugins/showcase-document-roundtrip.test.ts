@@ -6,7 +6,7 @@ import { isBlockKindRegistered } from '#lib/schema/block-kind-descriptor.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { details } from '#packages/details/src/index.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import SHOWCASE_DOCUMENT from '../../../../examples/showcase/showcase-content.md?raw';
 
 /**

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parseInline, type InlineNode } from '#lib';
 import { getInlineWidgetEditing } from '#lib/core/inline/inline-widgets.js';
-import { REFERENCE, footnotesGrammar } from '#lib/test/support/footnotes-grammar.js';
+import { REFERENCE, footnotesGrammar } from '#lib/test/harness/footnotes-grammar.js';
 
 let grammar: ReturnType<typeof footnotesGrammar> | undefined;
 const isRef = (n: InlineNode) => n.kind === REFERENCE;

@@ -13,7 +13,7 @@ import {
 	fixtureGrammar
 } from '#lib/test/harness/fixture-grammar.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
-import { ALERT as GITHUB_ALERT } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT as GITHUB_ALERT } from '#lib/test/harness/admonitions-grammar.js';
 
 // A blockquote keeps its body's one trailing blank line in `innerSuffix` only while its last block
 // is non-blank, so once that block turns blank the fix-up drops the line, as under any blank block.

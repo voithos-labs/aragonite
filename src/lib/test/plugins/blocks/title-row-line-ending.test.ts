@@ -5,7 +5,7 @@
 // title ends in `</summary>` and so never shows its line ending.
 import { describe, expect, it } from 'vitest';
 import { grammar, type Plugin } from '#lib/plugin.js';
-import { folds } from '#lib/test/support/fold-fixture.js';
+import { folds } from '#lib/test/harness/fold-fixture.js';
 import { details } from '#packages/details/src/index.js';
 
 const titleOf = (plugin: Plugin<object>, source: string) => {

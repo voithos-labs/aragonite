@@ -23,7 +23,7 @@ import { keyRows, scriptedRows, sequenceRows, sitesOf } from './key-driver';
 import { rangeRows, rangesOf } from './range-driver';
 import { ISSUE_DOCUMENTS } from '../range-laws/shapes';
 import { textField, type Row } from './rows';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** Every key at every offset of every site of the small documents and the flush joins, and each

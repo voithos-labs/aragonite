@@ -9,7 +9,7 @@ import { parse } from '#lib/core/parser.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { byteOfGap, heldGapOf } from '#lib/selection/range-bytes.js';
 import { gapEligibleAt, type GapCaretPosition } from '#lib/selection/gap-caret.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 
 interface Row {
 	source: string;

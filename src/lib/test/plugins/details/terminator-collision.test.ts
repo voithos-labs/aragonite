@@ -17,7 +17,7 @@ import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 import { admittedCaret } from '#lib/test/harness/editor-actions.js';
 import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { details } from '#packages/details/src/index.js';
-import { DETAILS } from '#lib/test/support/details-grammar.js';
+import { DETAILS } from '#lib/test/harness/details-grammar.js';
 
 /**
  * `</details>` is a fixed terminator with no fence length to grow, so the fix happens on the

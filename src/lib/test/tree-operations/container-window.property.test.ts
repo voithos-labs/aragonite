@@ -33,7 +33,7 @@ import {
 } from '#lib/perf/instruments.js';
 import { reloadDivergence } from '#lib/test/exhaustive/edit-driver.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
 
 afterEach(() => disablePerfInstruments());

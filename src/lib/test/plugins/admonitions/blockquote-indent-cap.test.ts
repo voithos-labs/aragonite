@@ -3,7 +3,7 @@ import { parse as parseDoc, serialize } from '#lib';
 import { convertGithubAlerts } from '#packages/admonitions/src/index.js';
 import { stripQuoteMarker } from '#packages/admonitions/src/gh-alert.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
-import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 // The plugin's quote grammar is capped at CommonMark's 0 to 3 space block indent,
 // like the built-in blockquote's. Over-accepting strips a `>` the built-in keeps

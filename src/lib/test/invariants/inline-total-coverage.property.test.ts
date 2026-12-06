@@ -21,8 +21,8 @@ import {
 import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
 import { latex } from '#packages/latex/src/index.js';
-import { REFERENCE as FOOTNOTE_REF_KIND } from '#lib/test/support/footnotes-grammar.js';
-import { MATH_INLINE } from '#lib/test/support/latex-grammar.js';
+import { REFERENCE as FOOTNOTE_REF_KIND } from '#lib/test/harness/footnotes-grammar.js';
+import { MATH_INLINE } from '#lib/test/harness/latex-grammar.js';
 
 // Every byte of [start, end) lands in exactly one top-level node range, construct children cover
 // their parent minus its markers, and every kind is one the editor knows (G2.11). A conformance

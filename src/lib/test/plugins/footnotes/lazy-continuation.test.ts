@@ -2,7 +2,7 @@
 // Shapes checked live against api.github.com/markdown.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parse as parseWith, serialize } from '#lib';
-import { DEFINITION, footnotesGrammar } from '#lib/test/support/footnotes-grammar.js';
+import { DEFINITION, footnotesGrammar } from '#lib/test/harness/footnotes-grammar.js';
 
 const NBSP = String.fromCharCode(0xa0);
 

@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { colonLines, container, definePlugin } from '#lib/plugin.js';
 import { check, isCheckFailure, type CheckReport } from '#lib/testing/check.js';
-import { FOLD_LINES, FOLD_SAMPLE, type FoldData } from '#lib/test/support/fold-fixture.js';
+import { FOLD_LINES, FOLD_SAMPLE, type FoldData } from '#lib/test/harness/fold-fixture.js';
 
 type Closable = { closed(data: FoldData): boolean; set(data: FoldData, closed: boolean): FoldData };
 

@@ -11,7 +11,7 @@ import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { domTextOffsetAtNode } from '#lib/browser/offsets.js';
 import { asRawOffset } from '#lib/core/coordinate-spaces.js';
 import type { BlockEditActions } from '#lib/action-contracts.js';
-import { MATH_INLINE } from '#lib/test/support/latex-grammar.js';
+import { MATH_INLINE } from '#lib/test/harness/latex-grammar.js';
 import { installMathInline, mountWidgetBlock, widgetInteractionDeps } from './math-widget-fixture';
 import { key, makeEdgeDispatch } from './edge-policy-fixture';
 import { settleEditor } from '#lib/test/harness/settle.js';

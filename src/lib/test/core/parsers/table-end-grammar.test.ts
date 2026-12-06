@@ -8,7 +8,7 @@ import type { GrammarView } from '#lib/schema/block-openers.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { activationFor } from '#lib/schema/plugin-activation.js';
 import { parseFixture as parse, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
-import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
+import { MATH_BLOCK } from '#lib/test/harness/latex-grammar.js';
 import { latex } from '#packages/latex/src/index.js';
 
 const TABLE = '| a | b |\n| --- | --- |\n| 1 | 2 |\n';

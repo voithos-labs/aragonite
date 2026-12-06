@@ -27,7 +27,7 @@ import { idleDraftRegistry } from '#lib/test/harness/drafts.js';
 import { makeTopHarness, writeBytes } from '#lib/test/harness/editor-actions.js';
 import { fixtureGrammar, fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { SYNTAX_PLUGINS } from '../behavior/corpus';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 
 interface Shape {
 	name: string;

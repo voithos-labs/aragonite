@@ -13,7 +13,7 @@ import { spliceReading } from '#lib/tree-operations/byte-splice.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { changesBetween, type ByteChange } from '#lib/tree-operations/byte-changes.js';
 import { reloadDivergence } from '#lib/test/exhaustive/edit-driver.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import { arbLawDocument } from '../range-laws/shapes';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
 import {

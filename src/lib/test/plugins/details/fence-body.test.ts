@@ -3,7 +3,7 @@
 // a fence-blind scan fails structurally (early close, spurious decline), not visibly.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { parse, serialize } from '#lib';
-import { DETAILS, SUMMARY, detailsGrammar } from '#lib/test/support/details-grammar.js';
+import { DETAILS, SUMMARY, detailsGrammar } from '#lib/test/harness/details-grammar.js';
 
 let grammar: ReturnType<typeof detailsGrammar>;
 const read = (source: string) => parse(source, { grammar });

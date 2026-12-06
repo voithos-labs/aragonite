@@ -12,7 +12,7 @@ import {
 	mountSettled,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { fold } from '#lib/test/support/fold-fixture.js';
+import { fold } from '#lib/test/harness/fold-fixture.js';
 
 beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);

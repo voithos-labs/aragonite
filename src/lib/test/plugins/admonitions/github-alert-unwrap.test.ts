@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { parse as parseDoc } from '#lib';
 import { liftFirstChild, plainQuote } from '#lib/tree-operations/index.js';
-import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 // The alert branch of the shared quote-unwrap primitive (Rule U2): a `[!TYPE]` marker
 // is opener-only, so lifting a body child drops it and the remainder reparses as a

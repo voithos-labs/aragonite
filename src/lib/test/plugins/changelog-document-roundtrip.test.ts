@@ -11,7 +11,7 @@ import { admonitions } from '#packages/admonitions/src/index.js';
 import { details } from '#packages/details/src/index.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
 import { toc } from '#packages/toc/src/index.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import { CHANGELOG_FAMILIES } from '../../../routes/changelog/changelog-content';
 import {
 	destroyMountedEditors,

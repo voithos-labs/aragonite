@@ -19,7 +19,7 @@ import {
 import { pressKey } from '#lib/test/harness/settle.js';
 import { makeKeydownEnv } from './keydown-env';
 import { admonitions } from '#packages/admonitions/src/index.js';
-import { ADMONITION } from '#lib/test/support/admonitions-grammar.js';
+import { ADMONITION } from '#lib/test/harness/admonitions-grammar.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import type { PluginCommandId } from '#lib/schema/command-id.js';
 

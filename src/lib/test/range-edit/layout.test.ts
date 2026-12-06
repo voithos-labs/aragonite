@@ -14,7 +14,7 @@ import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import { documentLayout } from '#lib/range-edit/layout.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import { arbLawDocument } from '../range-laws/shapes';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 

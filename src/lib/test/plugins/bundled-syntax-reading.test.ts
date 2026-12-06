@@ -16,7 +16,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { mountCase } from '#lib/test/range-laws/gestures.js';
 import { testReading } from '../range-edit/test-host';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);

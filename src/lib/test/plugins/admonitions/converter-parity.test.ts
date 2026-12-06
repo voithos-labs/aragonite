@@ -3,7 +3,7 @@ import { parse as parseDoc } from '#lib';
 import { convertGithubAlerts } from '#packages/admonitions/src/index.js';
 import { convertAlertBlockquoteRaw } from '#packages/admonitions/src/gh-alert.js';
 import { documentLineEnding } from '#lib/core/lines.js';
-import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 let grammar: ReturnType<typeof admonitionsGrammar>;
 const parse = (source: string) => parseDoc(source, { grammar });

@@ -11,7 +11,7 @@ import type { GrammarView } from '#lib/schema/block-openers.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { details } from '#packages/details/src/index.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 
 let grammar: GrammarView;
 beforeEach(() => {

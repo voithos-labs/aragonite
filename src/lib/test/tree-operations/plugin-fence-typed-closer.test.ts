@@ -7,7 +7,7 @@ import { __resetSchemaRegistriesForTests } from '#lib/schema/registry-reset.js';
 import { makeContainerHarness, makeTopHarness } from '#lib/test/harness/editor-actions.js';
 import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { latex } from '#packages/latex/src/index.js';
-import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
+import { MATH_BLOCK } from '#lib/test/harness/latex-grammar.js';
 
 beforeEach(() => {
 	useFixturePlugins([latex]);

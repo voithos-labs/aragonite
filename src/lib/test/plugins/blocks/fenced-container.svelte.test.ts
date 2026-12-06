@@ -19,7 +19,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { insertBy, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import type { Block } from '#lib/schema/doc-view.js';
-import { folds, FOLD_SAMPLE, type FoldData } from '#lib/test/support/fold-fixture.js';
+import { folds, FOLD_SAMPLE, type FoldData } from '#lib/test/harness/fold-fixture.js';
 import { container, definePlugin, fencedLines } from '#lib/plugin.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 

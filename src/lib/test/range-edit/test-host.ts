@@ -13,7 +13,7 @@ import { kitReading } from '#lib/testing/kit-reading.js';
 import { rangeHost, type Mode, type PasteHost, type RangeHost } from '#lib/range-edit/host.js';
 import { normalizeBodyWrite } from '#lib/tree-operations/node-primitives.js';
 import { EDITOR_SYNTAX_PLUGINS } from '../behavior/corpus';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 
 /** The reading an editor with every bundled syntax plugin reads with; call it inside a test. */
 export function testReading(): Reading {

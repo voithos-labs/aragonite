@@ -6,7 +6,7 @@ import { parseConverges } from '#lib/testing/parse-convergence.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { containerAt, typeSlowly } from './formation-harness';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
-import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 // The other actions that reach the same kind re-derivation as typing: a paste spanning blocks,
 // whose re-derivation runs inside the commit rather than the ordinary write up the ancestors,

@@ -12,7 +12,7 @@ import {
 	type UnclosedInGrammar
 } from '#lib/schema/block-openers.js';
 import { SYNTAX_PLUGINS } from '../../behavior/corpus';
-import { syntaxGrammar } from '../../support/syntax-grammar';
+import { syntaxGrammar } from '../../harness/syntax-grammar';
 import { freshOrFixedSeed } from '../../invariants/arbitraries/property-seed';
 
 /** The one reading the built-in grammar holds that no line closes. */

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { parse as parseDoc, serialize } from '#lib';
 import { convertGithubAlertsInDocument } from '#packages/admonitions/src/convert-document.js';
-import { ADMONITION, ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ADMONITION, ALERT, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 let grammar: ReturnType<typeof admonitionsGrammar>;
 const parse = (source: string) => parseDoc(source, { grammar });

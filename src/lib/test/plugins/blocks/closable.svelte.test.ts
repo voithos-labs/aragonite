@@ -17,7 +17,7 @@ import {
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { FOLD_LINES, FOLD_SAMPLE, type FoldData } from '#lib/test/support/fold-fixture.js';
+import { FOLD_LINES, FOLD_SAMPLE, type FoldData } from '#lib/test/harness/fold-fixture.js';
 
 beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);
