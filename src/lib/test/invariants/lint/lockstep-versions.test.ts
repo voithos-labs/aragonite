@@ -4,9 +4,9 @@
  * `scripts/release/check-lockstep.mjs` holds the rule, and the publish script runs it first.
  */
 
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { collectFiles } from './scan-source';
 import {
 	libraryVersionDrift,
 	lockstepDrift,
@@ -19,11 +19,17 @@ import {
 	templateDrift
 } from '../../../../../scripts/release/check-lockstep.mjs';
 
-/** Every file under `roots` whose text matches `pattern`, so a new one can't miss the check. */
+/** Each file under `roots` that git doesn't ignore and whose text matches `pattern`. */
 function filesStating(roots: string[], extensions: string[], pattern: RegExp): string[] {
-	const skip = ['node_modules', 'dist', '.svelte-kit', 'changelog'];
-	return roots
-		.flatMap((root) => collectFiles(root, { extensions, skip }))
+	return execFileSync(
+		'git',
+		['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...roots],
+		{ timeout: 30_000 }
+	)
+		.toString()
+		.split('\0')
+		.filter((file) => extensions.some((extension) => file.endsWith(extension)))
+		.filter((file) => !file.startsWith('docs/changelog') && existsSync(file))
 		.filter((file) => pattern.test(readFileSync(file, 'utf8')));
 }
 
@@ -55,6 +61,11 @@ describe('lockstep versions', () => {
 
 	it('lists every package source that pins the editor it states', () => {
 		expect(pins.sort()).toEqual(PLUGIN_VALUE_SITES.map(([file]) => file).sort());
+	});
+
+	it('reports a stale version once per site, however often the site names it', () => {
+		const text = "editor: '^1.1.0' and again editor: '^1.1.0'";
+		expect(siteDrift(ROOT, [['guide.md', text, /editor: '\^(\d[\w.-]*)'/g]])).toHaveLength(1);
 	});
 
 	it('reports a version constant left behind by a release', () => {
