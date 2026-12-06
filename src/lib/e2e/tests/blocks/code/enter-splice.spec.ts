@@ -58,8 +58,7 @@ test.describe('code block: Enter on the closer fence line', () => {
 	// display "```js\nconst x = 1\n```": body ends at 17, closer text runs [18,21).
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('```js\nconst x = 1\n```\n');
+		await editor.open('```js\nconst x = 1\n```\n');
 	});
 
 	test('Enter inside the closer text clamps to the body end: fence intact', async () => {

@@ -110,8 +110,7 @@ test.describe('what a keystroke measures again', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(MARKED_BLOCKS);
+		await editor.open(MARKED_BLOCKS);
 	});
 
 	test('a whole-document source marking every block measures no block but the edited one', async ({

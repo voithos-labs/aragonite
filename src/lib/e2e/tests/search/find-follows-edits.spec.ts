@@ -26,8 +26,7 @@ async function expectEveryCat(page: Page): Promise<void> {
 
 async function openOnCat(page: Page): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(DOC);
+	await editor.open(DOC);
 	await openFind(editor);
 	await typeQuery(editor, 'cat');
 	await expectEveryCat(page);
@@ -230,8 +229,7 @@ const ROWS: Row[] = [
 for (const row of ROWS) {
 	test(`the find bar matches as a fresh search does: ${row.name}`, async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(row.doc);
+		await editor.open(row.doc);
 		await openFind(editor);
 		for (const toggle of row.toggles ?? []) {
 			await page.getByRole('button', { name: toggle }).click();
@@ -244,8 +242,7 @@ for (const row of ROWS) {
 
 test('Replace pressed three times in one task rewrites each match once', async ({ page }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent('cat cat cat\n\ncat\n');
+	await editor.open('cat cat cat\n\ncat\n');
 	await openReplace(editor);
 	await findInput(page).fill('cat');
 	await replaceInput(page).fill('lion');
@@ -262,8 +259,7 @@ test('Replace pressed three times in one task rewrites each match once', async (
 
 test('Replace All straight after typing a match rewrites it too', async ({ page }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent('cat one\n\ntwo\n\nthree\n');
+	await editor.open('cat one\n\ntwo\n\nthree\n');
 	await openReplace(editor);
 	await findInput(page).fill('cat');
 	await replaceInput(page).fill('lion');

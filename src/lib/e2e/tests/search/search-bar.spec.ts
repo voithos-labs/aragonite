@@ -17,8 +17,7 @@ test.describe('search: open and close', () => {
 	let editor: EditorPage;
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('alpha beta\n\ngamma alpha\n');
+		await editor.open('alpha beta\n\ngamma alpha\n');
 	});
 
 	test('Ctrl+F opens the bar and focuses the find input', async ({ page }) => {
@@ -99,8 +98,7 @@ test.describe('search: closing returns to the caret', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(LONG);
+		await editor.open(LONG);
 		const home = page.locator("[data-block-path='[12]']");
 		await clickInPlace(home.locator('[contenteditable="true"]'));
 		await page.keyboard.press(edgeKey('lineEnd'));

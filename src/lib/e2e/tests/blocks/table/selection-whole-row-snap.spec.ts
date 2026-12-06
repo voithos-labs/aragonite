@@ -20,8 +20,7 @@ test.describe('table block: cross-block whole-row selection snap', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(FIXTURE);
+		await editor.open(FIXTURE);
 	});
 
 	test('overlay covers the whole partially-selected row, including cells past the drag endpoint', async ({

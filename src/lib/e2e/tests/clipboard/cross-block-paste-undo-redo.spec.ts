@@ -97,11 +97,9 @@ test('paste read back block for block in a quote shows each state as a fresh loa
 	const original = '> aX\n>\n> bX\n\nc\n';
 	const pasted = '> aY\n>\n> ```\n> bY\n> ```\n\nc\n';
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(original);
+	await editor.open(original);
 	const fresh = new EditorPage(await page.context().newPage());
-	await fresh.goto();
-	await fresh.loadContent(pasted);
+	await fresh.open(pasted);
 	const before = await renderedBlocks(page);
 
 	await editor.focusBlockAtPath([0, 0], 1);

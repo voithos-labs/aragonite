@@ -18,8 +18,7 @@ test.describe('the find bar over a block with no text', () => {
 	let editor: EditorPage;
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.open(DOC);
 	});
 
 	for (const how of ['Escape', 'the close button']) {

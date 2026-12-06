@@ -10,8 +10,7 @@ test.describe('a multi-block paste keeps the lines after the caret', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('abc\nAfter\n');
+		await editor.open('abc\nAfter\n');
 		await editor.focusBlockAtPath([0], 0);
 		await editor.page.keyboard.press(edgeKey('lineEnd'));
 	});

@@ -10,8 +10,7 @@ test.describe('undo and redo', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(SIMPLE_CONTENT);
+		await editor.open(SIMPLE_CONTENT);
 	});
 
 	test('undo reverts a merge (Backspace at start of block)', async () => {
@@ -64,8 +63,7 @@ test.describe('undo brings an off-screen caret into view', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(LONG + '\n');
+		await editor.open(LONG + '\n');
 		await clickInPlace(
 			editor.page.locator(`[data-block-path='[${BLOCK}]'] [contenteditable="true"]`)
 		);
@@ -152,8 +150,7 @@ test.describe('undo shows the caret’s line in a block taller than the screen',
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.open(DOC);
 		await editor.waitForRenderFlush();
 		await editor.focusBlockEnd(TALL);
 		await editor.typeText('x');

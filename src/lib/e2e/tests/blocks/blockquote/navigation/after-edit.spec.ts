@@ -12,8 +12,7 @@ test.describe('blockquote navigation: after a structural edit', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(QUOTE);
+		await editor.open(QUOTE);
 		await editor.page.locator('[contenteditable="true"]', { hasText: /^1$/ }).click();
 	});
 

@@ -32,8 +32,7 @@ function caretInView(page: Page, scroller: string) {
 
 async function parkInLongLine(page: Page): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(LONG_LINE);
+	await editor.open(LONG_LINE);
 	// Column 20 of the long line, past the fence line's `\`\`\`js` and its line break.
 	await editor.focusBlockAtPath([1], 26);
 	return editor;
@@ -66,8 +65,7 @@ test.describe('a caret key the editor lands shows the caret', () => {
 	}) => {
 		const lines = Array.from({ length: 200 }, (_, i) => `line ${i}`).join('\n');
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(`para\n\n\`\`\`\n${lines}\n\`\`\`\n`);
+		await editor.open(`para\n\n\`\`\`\n${lines}\n\`\`\`\n`);
 		await editor.focusBlockAtPath([1], 6);
 		await page.keyboard.press(edgeKey('blockEnd'));
 		await expect.poll(async () => (await caretInView(page, '.code-block')).inWindow).toBe(true);

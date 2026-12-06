@@ -37,8 +37,7 @@ test.describe('the host’s CORS mode for images', () => {
 	async function open(page: Page, query: string, url: string): Promise<void> {
 		editor = new EditorPage(page);
 		await servePictures(page);
-		await editor.goto(`?presentationMode=live${query}`);
-		await editor.loadContent(`above\n\n![pic](${url})\n\nbelow\n`);
+		await editor.open(`above\n\n![pic](${url})\n\nbelow\n`, `?presentationMode=live${query}`);
 	}
 
 	test('with the option, a CORS picture is drawn in that mode and copies as a picture', async ({

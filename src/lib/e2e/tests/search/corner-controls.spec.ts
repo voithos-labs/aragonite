@@ -53,8 +53,7 @@ test.describe('the find bar beside a code block', () => {
 	let editor: EditorPage;
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto('?presentationMode=live');
-		await editor.loadContent(DOC);
+		await editor.open(DOC, '?presentationMode=live');
 	});
 
 	for (const [rows, open] of [
@@ -135,8 +134,10 @@ test.describe('the find bar over a code block scrolling under it', () => {
 test.describe('the find bar in a consumer anchor', () => {
 	test('the bar covers no rail from the anchor, nor once it returns home', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto('?presentationMode=live&searchAnchor=on');
-		await editor.loadContent('```js\nconst a = 1;\n```\n\nafter\n');
+		await editor.open(
+			'```js\nconst a = 1;\n```\n\nafter\n',
+			'?presentationMode=live&searchAnchor=on'
+		);
 		const rail = host(page, 0).locator(':scope > .code-rail');
 		await openFind(editor);
 		await expect(page.getByTestId('search-anchor').locator('.search-bar')).toBeVisible();

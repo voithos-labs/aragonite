@@ -11,8 +11,7 @@ test.describe('image: the alt field on menuChange', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('![cat](/test-fixtures/sample.png)\n');
+		await editor.open('![cat](/test-fixtures/sample.png)\n');
 	});
 
 	test('the toolbar alone reports nothing; the field reads true, and false on Escape', async ({

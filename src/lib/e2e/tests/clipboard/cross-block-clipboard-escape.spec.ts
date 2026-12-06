@@ -83,8 +83,7 @@ test.describe('cross-block clipboard with a caret-less focus endpoint', () => {
 	// must stay narrow for, mounted for real: a host header's contenteditable and the find bar.
 	test.describe('surfaces inside the editor root keep their own clipboard', () => {
 		test.beforeEach(async () => {
-			await editor.goto('?header=on');
-			await editor.loadContent(IMAGE_ONLY_DOC);
+			await editor.open(IMAGE_ONLY_DOC, '?header=on');
 			await editor.focusBlockEnd(2);
 			await selectWholeDocument();
 			await editor.seedClipboard('UNTOUCHED');

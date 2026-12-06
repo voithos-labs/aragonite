@@ -15,8 +15,7 @@ test.describe('fence-ops simulation', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(FENCE_DOC);
+		await editor.open(FENCE_DOC);
 		await editor.waitForRenderFlush();
 		const ctx = await makeSimContext(page, editor, 'fence-ops');
 		const g = new Gestures(ctx, makeRng(1));

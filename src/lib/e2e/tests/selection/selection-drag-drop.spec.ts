@@ -75,8 +75,7 @@ test.describe('dragging a selection', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TWO);
+		await editor.open(TWO);
 	});
 
 	async function doubleClickOn(needle: string): Promise<Point> {

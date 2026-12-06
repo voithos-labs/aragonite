@@ -20,8 +20,7 @@ test.describe('--editor-font-size', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.open(DOC);
 	});
 
 	test('a host scales the editor at .editor scope, directly or from an ancestor value', async ({
@@ -81,8 +80,7 @@ test.describe('--md-placeholder-color', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto('?placeholder=Start%20writing');
-		await editor.loadContent('');
+		await editor.open('', '?placeholder=Start%20writing');
 		const hint = editor.getBlock(0);
 		const colorOf = () => hint.evaluate((el) => getComputedStyle(el, '::before').color);
 		const before = await colorOf();

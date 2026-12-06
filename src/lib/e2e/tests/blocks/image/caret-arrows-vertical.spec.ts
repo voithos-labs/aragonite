@@ -96,8 +96,7 @@ const WRAPPED_IMAGES_DOC =
 test.describe('vertical arrows inside a wrapped image-only paragraph', () => {
 	test('ArrowUp from beside the second-line image stays in the paragraph', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(WRAPPED_IMAGES_DOC);
+		await editor.open(WRAPPED_IMAGES_DOC);
 		await waitForAllImagesLoaded(page);
 		const [first, second] = await page.locator('[data-image-widget]').all();
 		const [a, b] = [await first.boundingBox(), await second.boundingBox()];

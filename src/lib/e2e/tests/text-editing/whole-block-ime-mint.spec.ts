@@ -20,8 +20,7 @@ test.describe('whole-block focus: AltGr and IME input create a paragraph below',
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(RULE_DOC);
+		await editor.open(RULE_DOC);
 	});
 
 	test('an AltGr-shaped insert of `€` creates a paragraph carrying it', async () => {
@@ -76,8 +75,7 @@ test.describe('whole-block focus in reading mode', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto('?presentationMode=reading');
-		await editor.loadContent(RULE_DOC);
+		await editor.open(RULE_DOC, '?presentationMode=reading');
 	});
 
 	test('reading mode: an AltGr-shaped insert changes no byte', async () => {

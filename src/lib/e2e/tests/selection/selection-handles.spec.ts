@@ -307,8 +307,7 @@ test("with the selection toolbar off, a finger's word keeps the clipboard row al
 	page
 }) => {
 	const editor = await openTouch(page, DOC);
-	await editor.goto('?selectionToolbar=off');
-	await editor.loadContent(DOC);
+	await editor.open(DOC, '?selectionToolbar=off');
 	await doubleTapWord(page, editor, [1], 5);
 	await expect.poll(() => toolbarRows(page)).toEqual(CLIPBOARD_ROWS);
 	await multiClick(page, await pointAtRaw(page, [2], 2), 2);

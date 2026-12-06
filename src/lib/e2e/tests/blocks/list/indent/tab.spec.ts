@@ -126,8 +126,7 @@ test.describe('list Tab in live mode', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto('?presentationMode=live');
-		await editor.loadContent('1. a\n\n2. b\n\n3. c\n');
+		await editor.open('1. a\n\n2. b\n\n3. c\n', '?presentationMode=live');
 		await editor.focusBlockAtPath([1, 0, 0], 0);
 		await editor.page.keyboard.press('Tab');
 		await editor.bridge.waitForSourceEquals('1. a\n\n   1. b\n\n2. c\n');

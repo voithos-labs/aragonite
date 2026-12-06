@@ -25,8 +25,7 @@ test.describe('preview-block: markers by focus', () => {
 
 	test.beforeEach(async ({ page }) => {
 		ep = new EditorPage(page);
-		await ep.goto();
-		await ep.loadContent(DOC);
+		await ep.open(DOC);
 		await clickModeToggle(page, 'preview-block');
 	});
 
@@ -96,8 +95,7 @@ test.describe('preview-block: caret + traversal', () => {
 
 	test.beforeEach(async ({ page }) => {
 		ep = new EditorPage(page);
-		await ep.goto();
-		await ep.loadContent(DOC);
+		await ep.open(DOC);
 		await clickModeToggle(page, 'preview-block');
 	});
 

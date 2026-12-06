@@ -8,8 +8,7 @@ test.describe('clipboard: container boundary scenarios', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DEFAULT_CONTENT);
+		await editor.open(DEFAULT_CONTENT);
 	});
 
 	test('copy last unordered + first ordered item excludes other items', async () => {

@@ -10,8 +10,7 @@ import { edgeKey } from '../../platform-keys';
 // Polled rather than waited on, so a red prints the bytes the editor wrote.
 async function open(page: Page, doc: string): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(doc);
+	await editor.open(doc);
 	return editor;
 }
 

@@ -40,6 +40,12 @@ export class EditorPage {
 		if (mode !== null) await expectPresentationMode(this.editorContainer, mode as PresentationMode);
 	}
 
+	/** The editor route at `query`, holding `md`. */
+	async open(md: string, query: '' | `?${string}` = '') {
+		await this.goto(query);
+		await this.loadContent(md);
+	}
+
 	/** Loads `md` as a fresh document, whatever the page or the editor held before. */
 	async loadContent(md: string) {
 		await this.page.evaluate((content) => (window as any).__test.setSource(content), md);

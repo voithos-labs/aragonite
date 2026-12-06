@@ -398,8 +398,7 @@ for (const key of ['q', 'Process']) {
 		for (const host of OPENED) {
 			test(`${host.name}: no key handler takes it`, async ({ page }) => {
 				const editor = new EditorPage(page);
-				await editor.goto();
-				await editor.loadContent(host.source);
+				await editor.open(host.source);
 				await host.arrive(editor);
 				const ime = await attachIme(page);
 

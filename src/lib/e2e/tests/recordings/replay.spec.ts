@@ -17,8 +17,10 @@ for (const { name, file, recording } of recordingFixtures()) {
 	test(`${name} replays to the bytes and selection it recorded`, async ({ page, browserName }) => {
 		test.skip(!enginesOf(recording).includes(browserName), `not replayed in ${browserName}`);
 		const editor = new EditorPage(page);
-		await editor.goto(`?presentationMode=${recording.editor.presentationMode}`);
-		await editor.loadContent(recording.initial.source ?? '');
+		await editor.open(
+			recording.initial.source ?? '',
+			`?presentationMode=${recording.editor.presentationMode}`
+		);
 		if (recording.initial.selection) await editor.bridge.setSelection(recording.initial.selection);
 		await page.evaluate(() => (window as any).__test.startInputRecording({ includeText: true }));
 

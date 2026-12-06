@@ -14,8 +14,7 @@ test.describe('spelling-ops simulation', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto('?spell=on');
-		await editor.loadContent(DOC);
+		await editor.open(DOC, '?spell=on');
 		await expect(page.locator('.spell-overlay')).toHaveCount(1);
 		const ctx = await makeSimContext(page, editor, 'spelling-ops');
 		const g = new Gestures(ctx, makeRng(1));

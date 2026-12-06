@@ -25,8 +25,7 @@ async function openTableMenu(page: Page): Promise<void> {
 /** A live fence whose gutter carries the host's overflow menu. */
 async function liveFence(page: Page): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.goto('?codeActions=on&presentationMode=live');
-	await editor.loadContent(FENCE);
+	await editor.open(FENCE, '?codeActions=on&presentationMode=live');
 	await editor.getBlock(0).hover();
 	return editor;
 }
@@ -39,8 +38,7 @@ async function openCodeMenu(page: Page): Promise<void> {
 test.describe('a source swap closes every open menu', () => {
 	test('the block menu closes, reports closing, and its pick never runs', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('first\n\n```\ncode\n```\n\nlast\n');
+		await editor.open('first\n\n```\ncode\n```\n\nlast\n');
 		await page.evaluate(() => (window as any).__test.startMenuChangeCapture());
 		await page.locator('[data-block-kind="fencedCode"]').first().click({ button: 'right' });
 		await expect(page.getByRole('menu', { name: 'Block actions' })).toBeVisible();
@@ -82,8 +80,7 @@ test.describe('a source swap closes every open menu', () => {
 
 	test('the table menu closes and reports closing', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE);
+		await editor.open(TABLE);
 		await startCapture(page);
 		await openTableMenu(page);
 
@@ -108,8 +105,7 @@ test.describe('a mode change closes every open menu', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE);
+		await editor.open(TABLE);
 		await startCapture(page);
 		await openTableMenu(page);
 

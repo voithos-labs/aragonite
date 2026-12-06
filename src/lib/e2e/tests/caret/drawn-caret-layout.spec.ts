@@ -257,8 +257,7 @@ test.describe('the drawn caret at a code chip’s edge, live mode', () => {
 
 	async function live(page: Page, doc = line): Promise<EditorPage> {
 		const editor = new EditorPage(page);
-		await editor.goto('?presentationMode=live');
-		await editor.loadContent(`${doc}\n`);
+		await editor.open(`${doc}\n`, '?presentationMode=live');
 		return editor;
 	}
 

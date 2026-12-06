@@ -7,8 +7,7 @@ test.describe('nested list item, typing + undo', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('- item one\n- item two\n');
+		await editor.open('- item one\n- item two\n');
 	});
 
 	test('type into a list item → Ctrl+Z reverts the batch exactly', async () => {

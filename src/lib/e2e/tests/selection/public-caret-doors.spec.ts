@@ -11,8 +11,7 @@ test.describe('public caret entry points with a cross-block range live', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('first para\n\nsecond para\n\nthird para\n');
+		await editor.open('first para\n\nsecond para\n\nthird para\n');
 		await editor.focusBlockStart(0);
 		await editor.page.keyboard.press('ControlOrMeta+a');
 		await editor.page.keyboard.press('ControlOrMeta+a');

@@ -22,8 +22,7 @@ test.describe('search: a pathological regex query', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(FIXTURE);
+		await editor.open(FIXTURE);
 		await openFind(editor);
 		await page.getByRole('button', { name: 'Regex' }).click();
 		await findInput(page).click(); // the toggle took focus off the input

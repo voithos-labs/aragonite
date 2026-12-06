@@ -10,8 +10,7 @@ test.describe('debug panel', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DEFAULT_CONTENT);
+		await editor.open(DEFAULT_CONTENT);
 	});
 
 	test('the hotkey toggles the panel, Esc closes it, and the editor takes no stray character', async () => {

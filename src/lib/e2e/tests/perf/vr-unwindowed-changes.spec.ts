@@ -120,8 +120,7 @@ async function expectWholeDocumentAtBottom(page: Page, blockCount: number): Prom
 test.describe('a swap to a medium document mounts every block', () => {
 	test('from one block', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('one\n');
+		await editor.open('one\n');
 		await editor.loadContent(PROSE);
 		await settleFrames(page);
 		await expectWholeDocumentAtBottom(page, PARAGRAPHS);

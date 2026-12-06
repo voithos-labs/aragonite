@@ -7,8 +7,7 @@ test.describe('inline editing: backslash escapes', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('');
+		await editor.open('');
 		await editor.focusBlockAtPath([0], 0);
 	});
 

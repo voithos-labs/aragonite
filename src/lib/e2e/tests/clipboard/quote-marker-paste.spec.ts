@@ -19,8 +19,7 @@ for (const mode of ['source', 'live'] as const)
 		for (const [name, doc, [path, offset], focus, left] of ROWS)
 			test(`${name} writes the marker`, async ({ page }) => {
 				const editor = new EditorPage(page);
-				await editor.goto(`?presentationMode=${mode}`);
-				await editor.loadContent(doc);
+				await editor.open(doc, `?presentationMode=${mode}`);
 				await editor.seedClipboard('>');
 				if (doc.includes('> \n')) await editor.focusBlockAtPath(path, offset);
 				else await editor.clickBlockAtPath(path, offset);

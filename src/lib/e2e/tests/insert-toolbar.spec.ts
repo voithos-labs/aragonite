@@ -18,8 +18,7 @@ test.describe('insert toolbar', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto('?insertToolbar=on');
-		await editor.loadContent('start here\n\nsecond block\n');
+		await editor.open('start here\n\nsecond block\n', '?insertToolbar=on');
 	});
 
 	test('buttons grey before a caret exists and enable after a real click', async ({ page }) => {

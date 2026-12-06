@@ -85,8 +85,7 @@ async function expectShown(page: Page, target: () => Promise<Box | null>): Promi
 
 async function load(page: Page, md: string, mode: 'source' | 'live' = 'source') {
 	const editor = new EditorPage(page);
-	await editor.goto(`?presentationMode=${mode}`);
-	await editor.loadContent(md);
+	await editor.open(md, `?presentationMode=${mode}`);
 	return editor;
 }
 

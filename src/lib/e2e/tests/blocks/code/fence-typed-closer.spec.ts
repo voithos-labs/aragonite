@@ -10,8 +10,7 @@ for (const mode of ['source', 'live'] as const) {
 	test.describe(`${mode} mode: typing the closer of an open fence`, () => {
 		test('each backtick lands as typed and the third closes the block', async ({ page }) => {
 			const ep = new EditorPage(page);
-			await ep.goto(mode === 'live' ? '?presentationMode=live' : '');
-			await ep.loadContent('```js\ncode\n');
+			await ep.open('```js\ncode\n', mode === 'live' ? '?presentationMode=live' : '');
 			// Raw offset 10: the end of the body, where Enter opens the line the closer goes on.
 			await ep.focusBlockAtPath([0], 10);
 			await page.keyboard.press('Enter');

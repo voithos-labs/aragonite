@@ -52,8 +52,7 @@ test('a swap leaves only live ids in the measured cache, a list above the fold i
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(buildDoc('first'));
+	await editor.open(buildDoc('first'));
 	expect(await spacerCount(page), 'the fixture must window').toBeGreaterThan(0);
 
 	// The list mounts and measures on the way down, then sits just above the viewport's top.

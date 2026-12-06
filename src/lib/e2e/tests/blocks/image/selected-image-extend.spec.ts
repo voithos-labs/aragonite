@@ -29,8 +29,7 @@ test.describe('a Shift key that extends from a selected image keeps the image', 
 	for (const row of ROWS) {
 		test(`${row.key} extends from the image's far edge`, async ({ page }) => {
 			const editor = new EditorPage(page);
-			await editor.goto();
-			await editor.loadContent(DOC);
+			await editor.open(DOC);
 			await waitForFirstImageLoaded(page);
 			await page.locator('[data-image-widget]').first().click();
 			await expect(page.locator('[data-image-overlay]')).toBeVisible();

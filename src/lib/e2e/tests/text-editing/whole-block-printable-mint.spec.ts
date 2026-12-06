@@ -10,8 +10,7 @@ test.describe('whole-block focus: a typed character creates a paragraph below', 
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(RULE_DOC);
+		await editor.open(RULE_DOC);
 	});
 
 	test('typing `x` then `y` leaves a paragraph `xy` between the rule and the block below', async ({
@@ -67,8 +66,7 @@ test.describe('whole-block focus in reading mode', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto('?presentationMode=reading');
-		await editor.loadContent(RULE_DOC);
+		await editor.open(RULE_DOC, '?presentationMode=reading');
 	});
 
 	test('reading mode: a printable at whole-block focus changes no byte', async ({ page }) => {

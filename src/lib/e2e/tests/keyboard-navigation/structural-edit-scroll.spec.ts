@@ -34,8 +34,7 @@ test.describe('a keyboard edit mid-screen keeps your place', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(LABELS.join('\n\n') + '\n');
+		await editor.open(LABELS.join('\n\n') + '\n');
 		await settle(editor);
 		// The tall block mid-screen, and the viewport's top partway into a block above it.
 		const tallTop = (await boxOf(page, 'p20')).top;
@@ -163,8 +162,7 @@ test.describe('a reorder inside a container whose top is above the viewport leav
 	] as const) {
 		test(`Alt+ArrowUp in a ${kind} moves the block up past its tall sibling`, async ({ page }) => {
 			const editor = new EditorPage(page);
-			await editor.goto();
-			await editor.loadContent(`${kind === 'quote' ? '> ' : '- '}${markdown}\n`);
+			await editor.open(`${kind === 'quote' ? '> ' : '- '}${markdown}\n`);
 			await settle(editor);
 			const [tall, moving] = [`${label}30`, `${label}31`];
 			// Scroll a screen at a time until the tall item mounts, then put it mid-screen.

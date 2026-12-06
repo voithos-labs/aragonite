@@ -9,8 +9,7 @@ test.describe('table structure for assistive tech', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE);
+		await editor.open(TABLE);
 		await editor.waitForRenderFlush();
 	});
 

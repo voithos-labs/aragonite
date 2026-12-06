@@ -78,8 +78,7 @@ const centre = (b: Band) => (b.top + b.bottom) / 2;
 
 async function openIn(page: Page, mode: PresentationMode, md: string): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.goto(mode === 'source' ? '' : `?presentationMode=${mode}`);
-	await editor.loadContent(md);
+	await editor.open(md, mode === 'source' ? '' : `?presentationMode=${mode}`);
 	return editor;
 }
 

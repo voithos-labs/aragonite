@@ -116,8 +116,7 @@ test.describe('an editor on a page with no CSS reset', () => {
 
 	test('every block has the box it has on the page with a reset', async ({ page }) => {
 		const withReset = new EditorPage(page);
-		await withReset.goto();
-		await withReset.loadContent(SEED);
+		await withReset.open(SEED);
 		const width = Math.round(await containerWidth(page));
 		const height = Math.round(await editorHeight(page));
 		const expected = await blockBoxes(page);

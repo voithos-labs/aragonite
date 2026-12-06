@@ -74,8 +74,7 @@ function expectPageStep(from: number, to: number, perPage: number): void {
 
 async function open(page: Page, doc: string): Promise<EditorPage> {
 	const ep = new EditorPage(page);
-	await ep.goto();
-	await ep.loadContent(doc);
+	await ep.open(doc);
 	return ep;
 }
 

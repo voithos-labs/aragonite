@@ -47,8 +47,7 @@ test.describe('a caret that ends up off screen comes into view', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(LINES.join('\n\n') + '\n');
+		await editor.open(LINES.join('\n\n') + '\n');
 		await editor.waitForRenderFlush();
 		await page.evaluate((i) => (window as any).__test.rects.reveal([i]), DIVIDER_AT);
 		await editor.waitForRenderFlush();
@@ -147,8 +146,7 @@ test.describe('a text or table caret that arrives off screen comes into view', (
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.open(DOC);
 		await editor.waitForRenderFlush();
 	});
 
@@ -238,8 +236,7 @@ test.describe('an arrival shows the caret itself, however it lands', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.open(DOC);
 		await editor.waitForRenderFlush();
 	});
 
@@ -349,8 +346,7 @@ test.describe('a gap caret that arrives off screen comes into view at the neares
 			page
 		}) => {
 			const editor = new EditorPage(page);
-			await editor.goto();
-			await editor.loadContent(`${filler(30, 0)}\n${GAP_TABLE}\n${FENCE}\n${filler(80, 30)}`);
+			await editor.open(`${filler(30, 0)}\n${GAP_TABLE}\n${FENCE}\n${filler(80, 30)}`);
 			await page.evaluate((i) => (window as any).__test.rects.reveal([i]), TABLE_AT);
 			await editor.waitForRenderFlush();
 			await clickInPlace(page.locator('.table-cell').nth(LAST_CELL));

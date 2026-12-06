@@ -117,8 +117,7 @@ test.describe('search: tables', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE);
+		await editor.open(TABLE);
 	});
 
 	test('find counts and highlights matches inside table cells', async ({ page }) => {

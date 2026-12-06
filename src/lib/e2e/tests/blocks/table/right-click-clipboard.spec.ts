@@ -170,8 +170,7 @@ test.describe('table block: cell right-click clipboard', () => {
 test.describe('table block: cell menu paste across a source swap', () => {
 	test('lands nowhere', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE);
+		await editor.open(TABLE);
 		await holdClipboardRead(page);
 		await page.locator('.table-cell').nth(2).click({ button: 'right' });
 		await page.getByRole('menuitem', { name: /^paste$/i }).click();

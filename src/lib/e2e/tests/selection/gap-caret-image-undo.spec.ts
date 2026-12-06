@@ -13,8 +13,7 @@ test('undo back into a gap caret ends a selected image, and typing makes a parag
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(IMAGE_TABLE_FENCE);
+	await editor.open(IMAGE_TABLE_FENCE);
 	await arriveAtBoundary(editor);
 	await editor.typeSlowly('x');
 	await editor.bridge.waitForSourceContains('\nx\n');

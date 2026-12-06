@@ -26,8 +26,7 @@ for (const [name, source] of Object.entries(ROWS)) {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(source);
+		await editor.open(source);
 		await openReplace(editor);
 		await clickInPlace(findInput(page));
 		await page.keyboard.type('foo');
@@ -38,8 +37,7 @@ for (const [name, source] of Object.entries(ROWS)) {
 		const after = await editor.bridge.getSource();
 
 		const fresh = new EditorPage(await page.context().newPage());
-		await fresh.goto();
-		await fresh.loadContent(after);
+		await fresh.open(after);
 		const want = await scrollHeight(fresh.page);
 		// Both sides estimate the blocks below the view alike; only the mounted window differs, by
 		// measured against estimated heights, which stays well under 2% of a document this long.

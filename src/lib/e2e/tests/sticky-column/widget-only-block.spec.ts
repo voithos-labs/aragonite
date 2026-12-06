@@ -67,8 +67,7 @@ test.describe('sticky column: a paragraph whose only content is widgets', () => 
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.open(DOC);
 	});
 
 	test('ArrowDown from a column past the run lands at the run’s trailing edge', async ({

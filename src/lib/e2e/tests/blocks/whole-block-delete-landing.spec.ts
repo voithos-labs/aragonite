@@ -12,8 +12,7 @@ test.describe('whole-block delete: where the caret goes after the block', () => 
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.open(DOC);
 		await editor.focusBlockEnd(0);
 		await page.keyboard.press('ArrowDown');
 		await expect(wholeBlockInput(page.locator('.thematic-break-block'))).toBeFocused();
@@ -71,8 +70,7 @@ test.describe('whole-block delete: the only block', () => {
 	for (const key of ['Backspace', 'Delete', 'ControlOrMeta+x']) {
 		test(`${key} on a lone rule leaves an empty paragraph holding the caret`, async ({ page }) => {
 			const editor = new EditorPage(page);
-			await editor.goto();
-			await editor.loadContent('---\n');
+			await editor.open('---\n');
 			const rule = page.locator('.thematic-break-block');
 			await rule.click();
 			await expect(wholeBlockInput(rule)).toBeFocused();

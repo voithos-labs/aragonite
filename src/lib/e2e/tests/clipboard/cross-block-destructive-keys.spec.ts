@@ -124,8 +124,7 @@ test.describe('a command key over a whole table, row or column', () => {
 // the block a command key is claimed by to the one its removal lands in.
 test('Enter over two rules held whole splits the heading before them', async ({ page }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent('# head\n\n---\n\n---\n\nbeta\n');
+	await editor.open('# head\n\n---\n\n---\n\nbeta\n');
 	// Set, not dragged: a rule has no caret position for a drag to stop on.
 	await editor.bridge.setSelection({
 		anchor: { path: [1], offset: 0 },
@@ -148,8 +147,7 @@ test.describe('a command key over a range longer than the screen', () => {
 	for (const [key, written] of WRITES) {
 		test(`${key} leaves the caret's block in view`, async ({ page }) => {
 			const editor = new EditorPage(page);
-			await editor.goto();
-			await editor.loadContent(LONG);
+			await editor.open(LONG);
 			await editor.focusBlockAtPath([0], 4);
 			for (let i = 0; i < 40; i++) await page.keyboard.press('Shift+ArrowDown');
 			await editor.waitForCrossBlock(true);

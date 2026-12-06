@@ -11,8 +11,7 @@ test.describe('a line with no pipe after a table', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(SOURCE);
+		await editor.open(SOURCE);
 	});
 
 	test('loads as the table’s last row', async ({ page }) => {

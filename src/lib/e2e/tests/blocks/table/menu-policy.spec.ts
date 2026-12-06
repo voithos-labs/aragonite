@@ -11,8 +11,7 @@ test.describe('table block: cell menu dismissal', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE);
+		await editor.open(TABLE);
 	});
 
 	test('clicking outside the menu closes it without committing', async ({ page }) => {
@@ -53,8 +52,7 @@ test.describe('table block: the cell menu and the editor’s switches', () => {
 
 	// The handle prop governs the drag handles alone; the menu opens on a right-click.
 	test('blockDragHandles=false keeps the menu and its moves', async ({ page }) => {
-		await editor.goto('?dragHandles=false');
-		await editor.loadContent(TABLE);
+		await editor.open(TABLE, '?dragHandles=false');
 
 		await openFlyout(page, 2, 'Row');
 		await page.getByRole('menuitem', { name: 'Move row down' }).click();
@@ -65,8 +63,7 @@ test.describe('table block: the cell menu and the editor’s switches', () => {
 	// Every item mutates the table, so reading mode declines to open it; the browser's own
 	// menu (with Copy) shows instead.
 	test('reading mode opens no table menu on a cell right-click', async ({ page }) => {
-		await editor.goto('?presentationMode=reading');
-		await editor.loadContent(TABLE);
+		await editor.open(TABLE, '?presentationMode=reading');
 		await expect(editor.editorContainer).toHaveAttribute('data-presentation', 'reading');
 
 		await page.locator('.table-cell').nth(2).click({ button: 'right' });

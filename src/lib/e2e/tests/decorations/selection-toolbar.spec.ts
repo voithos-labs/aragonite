@@ -452,8 +452,7 @@ test("a plugin's selection action row asks for its rows only when it's clicked",
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto('?actions=on');
-	await editor.loadContent('abc def ghi\n');
+	await editor.open('abc def ghi\n', '?actions=on');
 	await editor.focusBlock(0, 4);
 	for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
 	const shout = page.locator(TOOLBAR).getByText('Shout');
@@ -477,8 +476,7 @@ test("a plugin's selection action row opens its rows beside it the way Set headi
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto('?actions=on');
-	await editor.loadContent('abc def ghi\n');
+	await editor.open('abc def ghi\n', '?actions=on');
 	await editor.focusBlock(0, 4);
 	for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
 	const bar = page.locator(TOOLBAR);

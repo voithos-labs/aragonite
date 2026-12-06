@@ -260,10 +260,10 @@ for (const theme of ['light', 'dark'] as const) {
 	test(`live mode: each look draws its shape in the ${theme} theme`, async ({ page }) => {
 		const DOC = 'plain **bold** *slant* ~~gone~~ ***both*** `code` end';
 		const ep = new EditorPage(page);
-		await ep.goto(
+		await ep.open(
+			DOC,
 			theme === 'light' ? '?presentationMode=live&theme=light' : '?presentationMode=live'
 		);
-		await ep.loadContent(DOC);
 
 		for (const [word, marks, expectShape] of SHAPES) {
 			await test.step(word, async () => {

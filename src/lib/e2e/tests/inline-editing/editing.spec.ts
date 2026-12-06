@@ -27,8 +27,7 @@ test.describe('inline editing, editing formatted content', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(INLINE_CONTENT);
+		await editor.open(INLINE_CONTENT);
 	});
 
 	// A byte typed at a block edge must not reach inside the constructs already there.

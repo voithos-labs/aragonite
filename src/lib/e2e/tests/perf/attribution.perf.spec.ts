@@ -20,8 +20,7 @@ test.skip(
 
 test('perf bridge: a keystroke records a block render and an in-page sample', async ({ page }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent('hello world\n');
+	await editor.open('hello world\n');
 	await armPerf(page);
 	await editor.focusBlockEnd(0);
 	await editor.typeSlowly('x');

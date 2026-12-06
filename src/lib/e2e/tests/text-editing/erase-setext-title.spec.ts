@@ -11,8 +11,7 @@ import { edgeKey, extendKey } from '../../platform-keys';
 
 async function open(page: Page, mode: 'source' | 'live', doc: string): Promise<EditorPage> {
 	const ep = new EditorPage(page);
-	await ep.goto(mode === 'live' ? '?presentationMode=live' : '');
-	await ep.loadContent(doc);
+	await ep.open(doc, mode === 'live' ? '?presentationMode=live' : '');
 	return ep;
 }
 

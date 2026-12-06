@@ -16,8 +16,7 @@ test.describe('table block: the cell menu on menuChange', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE);
+		await editor.open(TABLE);
 	});
 
 	test('Shift+F10 opens the cell menu as true, Escape closes it as false', async ({ page }) => {

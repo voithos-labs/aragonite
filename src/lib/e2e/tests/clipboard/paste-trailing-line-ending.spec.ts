@@ -10,8 +10,7 @@ test.describe('a one-line clipboard ending in a line ending', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('abc\n\nAfter\n');
+		await editor.open('abc\n\nAfter\n');
 		await editor.seedClipboard('x\n');
 	});
 

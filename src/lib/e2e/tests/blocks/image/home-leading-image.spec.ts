@@ -28,8 +28,7 @@ for (const mode of ['source', 'live'] as const) {
 		page
 	}) => {
 		const ep = new EditorPage(page);
-		await ep.goto(mode === 'live' ? '?presentationMode=live' : '');
-		await ep.loadContent(`above\n\n${IMAGE} tail\n`);
+		await ep.open(`above\n\n${IMAGE} tail\n`, mode === 'live' ? '?presentationMode=live' : '');
 		// An unwhitelisted param falls back to source, where this scenario passes without live.
 		if (mode === 'live')
 			await expect(ep.editorContainer).toHaveAttribute('data-presentation', 'live');
@@ -42,8 +41,7 @@ for (const mode of ['source', 'live'] as const) {
 // The branch for a container's marker prefix and the one for a leading widget agree.
 test('a list item opening with an image lands Home before the image too', async ({ page }) => {
 	const ep = new EditorPage(page);
-	await ep.goto();
-	await ep.loadContent(`- ${IMAGE} tail\n`);
+	await ep.open(`- ${IMAGE} tail\n`);
 
 	await homeThenType(ep, page);
 	await ep.bridge.waitForSourceContains(`- Z${IMAGE} tail`);

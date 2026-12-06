@@ -22,8 +22,7 @@ test.describe('code fences, reading mode collapses the fence lines', () => {
 
 	test.beforeEach(async ({ page }) => {
 		ep = new EditorPage(page);
-		await ep.goto();
-		await ep.loadContent(DOC);
+		await ep.open(DOC);
 	});
 
 	test('the code box loses the two fence lines: no blank top/bottom line', async ({ page }) => {
@@ -67,8 +66,7 @@ test.describe('code fences: an all-blank body keeps its blank lines in reading m
 
 	test('reading renders the two blank lines, matching a two-content-line box', async ({ page }) => {
 		const ep = new EditorPage(page);
-		await ep.goto();
-		await ep.loadContent(DOC_BLANK);
+		await ep.open(DOC_BLANK);
 
 		const sourceContent = await blockHeight(ep, 0);
 
@@ -93,8 +91,7 @@ for (const mode of ['preview-block', 'preview-inline'] as const) {
 
 		test.beforeEach(async ({ page }) => {
 			ep = new EditorPage(page);
-			await ep.goto();
-			await ep.loadContent(DOC);
+			await ep.open(DOC);
 			await clickModeToggle(page, mode);
 			await ep.waitForRenderFlush();
 		});

@@ -33,8 +33,7 @@ test.describe('sticky column: a line that starts after a line break', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(`${PARAGRAPH}\n\nabc\nxyz\n`);
+		await editor.open(`${PARAGRAPH}\n\nabc\nxyz\n`);
 		await editor.focusBlockStart(1);
 		await page.keyboard.press('ArrowDown');
 		await page.keyboard.press(edgeKey('lineStart'));

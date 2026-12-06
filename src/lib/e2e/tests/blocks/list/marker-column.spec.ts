@@ -55,8 +55,7 @@ function blockGeometry(page: Page, path: number[]): Promise<BlockGeometry> {
 
 async function openIn(page: Page, mode: PresentationMode, md: string): Promise<void> {
 	const editor = new EditorPage(page);
-	await editor.goto(mode === 'source' ? '' : `?presentationMode=${mode}`);
-	await editor.loadContent(md);
+	await editor.open(md, mode === 'source' ? '' : `?presentationMode=${mode}`);
 }
 
 const HALF_PIXEL = 0.5;

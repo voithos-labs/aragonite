@@ -23,8 +23,7 @@ async function tapCenter(page: Page, target: Locator): Promise<void> {
 async function open(page: Page): Promise<EditorPage> {
 	skipUnlessSupported(page, 'touch');
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(TABLE);
+	await editor.open(TABLE);
 	return editor;
 }
 

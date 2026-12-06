@@ -56,8 +56,7 @@ test('the header mounts beside the block list, above the first block, and scroll
 	await editor.goto();
 	await expect(page.locator('.editor-header')).toHaveCount(0);
 
-	await editor.goto('?header=on');
-	await editor.loadContent(`${UNWINDOWED_PROSE}\n`);
+	await editor.open(`${UNWINDOWED_PROSE}\n`, '?header=on');
 
 	// Beside the list, never around it: windowing finds its list as a direct child of the root
 	// (`:scope > .block-list`), which a header wrapped around it would break.
