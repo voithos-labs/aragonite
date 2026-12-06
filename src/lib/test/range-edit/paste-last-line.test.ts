@@ -6,8 +6,6 @@
 // ending leaves where the last line had none, and the last-line check fired on the paste alone.
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { pointAtByte } from '#lib/selection/range-bytes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -18,7 +16,7 @@ import {
 } from '#lib/test/harness/clipboard-events.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { mountCase, pasteGesture, placeRange } from '../range-laws/gestures';
+import { pasteGesture, mountMarked } from '../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -30,13 +28,7 @@ afterEach(destroyMountedEditors);
 /** What a paste of `clip` leaves at `‸` (a range at `⟦…⟧`), then `enters` presses of Enter, then a
  *  typed letter; no dev check may fire on the way. */
 async function pasted(marked: string, mode: PresentationMode, clip: string, enters = 0) {
-	const editor = mountCase(marked.replace(/[‸⟦⟧]/g, ''), mode);
-	await editor.settle();
-	const [from, to] = marked.includes('⟦')
-		? [marked.indexOf('⟦'), marked.indexOf('⟧') - 1]
-		: [marked.indexOf('‸'), marked.indexOf('‸')];
-	const point = (at: number) => pointAtByte(measured(editor.instance.__test.getDocument()), at)!;
-	expect(await placeRange(editor, { anchor: point(from), focus: point(to) })).toBe(true);
+	const editor = await mountMarked(marked, mode);
 	await pasteGesture(editor, { 'text/plain': clip }, 'key');
 	const key = async (key: string) => {
 		await pressHardwareKey(document.activeElement as HTMLElement, { key });

@@ -6,8 +6,6 @@
 // pasted on a bare `>` line or took a quote in there.
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { pointAtByte } from '#lib/selection/range-bytes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -19,7 +17,7 @@ import {
 import { insertBy, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { mountCase, pasteGesture, placeRange } from '../range-laws/gestures';
+import { pasteGesture, mountMarked } from '../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -31,13 +29,7 @@ afterEach(destroyMountedEditors);
 /** `text` pasted, or typed, at `‸` or over `⟦ ⟧`: the bytes, no dev check, a tree a fresh read of its
  *  bytes gives. */
 async function put(marked: string, mode: PresentationMode, text: string, typed = false) {
-	const editor = mountCase(marked.replace(/[‸⟦⟧]/g, ''), mode);
-	await editor.settle();
-	const doc = measured(editor.instance.__test.getDocument());
-	const from = marked.search(/[‸⟦]/);
-	const to = marked.includes('⟧') ? marked.indexOf('⟧') - 1 : from;
-	const [anchor, focus] = [pointAtByte(doc, from)!, pointAtByte(doc, to)!];
-	expect(await placeRange(editor, { anchor, focus })).toBe(true);
+	const editor = await mountMarked(marked, mode);
 	if (typed) await insertBy('hardware key', document.activeElement as HTMLElement, text);
 	else await pasteGesture(editor, { 'text/plain': text }, 'key');
 	await editor.settle();

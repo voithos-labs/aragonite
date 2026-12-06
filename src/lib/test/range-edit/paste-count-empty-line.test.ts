@@ -7,8 +7,6 @@
 // reads as no block's text, so the clipboard's read as one paragraph was counted as a block.
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { pointAtByte } from '#lib/selection/range-bytes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -18,7 +16,7 @@ import {
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { mountCase, pasteGesture, placeRange } from '../range-laws/gestures';
+import { pasteGesture, mountMarked } from '../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -29,13 +27,7 @@ afterEach(destroyMountedEditors);
 
 /** The `edit` events a paste of `clip` at `‸` or over `⟦ ⟧` fires, by op and detail. */
 async function edits(marked: string, mode: PresentationMode, clip: string) {
-	const editor = mountCase(marked.replace(/[‸⟦⟧]/g, ''), mode);
-	await editor.settle();
-	const doc = measured(editor.instance.__test.getDocument());
-	const from = marked.search(/[‸⟦]/);
-	const to = marked.includes('⟧') ? marked.indexOf('⟧') - 1 : from;
-	const [anchor, focus] = [pointAtByte(doc, from)!, pointAtByte(doc, to)!];
-	expect(await placeRange(editor, { anchor, focus })).toBe(true);
+	const editor = await mountMarked(marked, mode);
 	const seen: unknown[] = [];
 	editor.instance.__test
 		.getEventChannel()

@@ -5,8 +5,6 @@
 // leave no byte.
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { pointAtByte } from '#lib/selection/range-bytes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -17,7 +15,7 @@ import {
 } from '#lib/test/harness/clipboard-events.js';
 import { insertBy } from '#lib/test/harness/insertion-routes.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { mountCase, pasteGesture, placeRange } from '../range-laws/gestures';
+import { pasteGesture, mountMarked } from '../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -28,14 +26,7 @@ afterEach(destroyMountedEditors);
 
 /** `text` pasted, or typed, at `‸` or over `⟦ ⟧`: the bytes it leaves; no dev check may fire. */
 async function put(marked: string, mode: PresentationMode, text: string, typed: boolean) {
-	const editor = mountCase(marked.replace(/[‸⟦⟧]/g, ''), mode);
-	await editor.settle();
-	const doc = measured(editor.instance.__test.getDocument());
-	const from = marked.search(/[‸⟦]/);
-	const to = marked.includes('⟦') ? marked.indexOf('⟧') - 1 : from;
-	const anchor = pointAtByte(doc, from)!;
-	const focus = pointAtByte(doc, to)!;
-	expect(await placeRange(editor, { anchor, focus })).toBe(true);
+	const editor = await mountMarked(marked, mode);
 	// Each key goes to the element holding focus then: a typed `>` can re-render the block.
 	if (typed)
 		for (const ch of text) {

@@ -8,8 +8,6 @@
 // under took the first line's markers (an item's own, read back as `-Z`) or a byte of the ending.
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { pointAtByte } from '#lib/selection/range-bytes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -20,7 +18,7 @@ import {
 } from '#lib/test/harness/clipboard-events.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { mountCase, pasteGesture, placeRange } from '../range-laws/gestures';
+import { pasteGesture, mountMarked } from '../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -31,12 +29,7 @@ afterEach(destroyMountedEditors);
 
 /** A key paste of `clip` over `⟦…⟧`: the bytes, then the bytes once `Z` is typed, no dev check. */
 async function landed(marked: string, mode: PresentationMode, clip: string) {
-	const editor = mountCase(marked.replace(/[⟦⟧]/g, ''), mode);
-	await editor.settle();
-	const doc = measured(editor.instance.__test.getDocument());
-	const [from, to] = [marked.indexOf('⟦'), marked.indexOf('⟧') - 1];
-	const range = { anchor: pointAtByte(doc, from)!, focus: pointAtByte(doc, to)! };
-	expect(await placeRange(editor, range)).toBe(true);
+	const editor = await mountMarked(marked, mode);
 	await pasteGesture(editor, { 'text/plain': clip }, 'key');
 	await editor.settle();
 	const left = editor.source();

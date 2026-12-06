@@ -9,8 +9,6 @@
 // and the one only row they pasted on lay over a paragraph, which takes the blank line anyway.
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { pointAtByte } from '#lib/selection/range-bytes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -23,13 +21,7 @@ import { insertBy, pressHardwareKey } from '#lib/test/harness/insertion-routes.j
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { editRange } from '#lib/range-edit/edit-range.js';
-import {
-	mountCase,
-	pasteGesture,
-	pastePlainGesture,
-	placeRange,
-	shiftPaste
-} from '../range-laws/gestures';
+import { pasteGesture, pastePlainGesture, shiftPaste, mountMarked } from '../range-laws/gestures';
 import { checkHost } from './test-host';
 
 beforeAll(installLayoutStubs);
@@ -51,13 +43,7 @@ async function filled(
 	text: string,
 	enters = 0
 ) {
-	const editor = mountCase(marked.replace(/[‸⟦⟧]/g, ''), mode);
-	await editor.settle();
-	const from = marked.search(/[‸⟦]/);
-	const to = marked.includes('⟧') ? marked.indexOf('⟧') - 1 : from;
-	const doc = measured(editor.instance.__test.getDocument());
-	const [anchor, focus] = [pointAtByte(doc, from)!, pointAtByte(doc, to)!];
-	expect(await placeRange(editor, { anchor, focus })).toBe(true);
+	const editor = await mountMarked(marked, mode);
 	const focused = () => document.activeElement as HTMLElement;
 	if (gesture === 'paste') await pasteGesture(editor, { 'text/plain': text }, 'key');
 	else if (gesture === 'markdown')
