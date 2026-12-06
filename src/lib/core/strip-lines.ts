@@ -180,7 +180,7 @@ function markedCodec(shape: MarkedLines): LineCodec {
 			return (
 				line.length === marker.length + text.length &&
 				line.startsWith(marker) &&
-				line.endsWith(text)
+				line.slice(marker.length) === text
 			);
 		},
 		continuesLazily: (above, line, _aboveFirst, grammar) =>
