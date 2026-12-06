@@ -19,9 +19,9 @@ import type { EditEvent } from '#lib/editor-events.js';
 import { NOTHING_REPLACED } from '#lib/editor-actions/commit/emit-edit.js';
 import { replaceRange } from '#lib/selection/cross-block/range-replace.js';
 import { fingerPress } from '#lib/selection/pointer-gesture.js';
-import type { SelectionPoint } from '#lib/selection/primitives.js';
 import { makeTableStateAt } from '#lib/test/harness/editor-actions.js';
 import { makeRangeEnv } from '../../selection/cross-block/range-context';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 type Harness = Pick<ReturnType<typeof makeTopHarness>, 'events' | 'replaced'>;
 
@@ -205,8 +205,6 @@ describe('a structural commit', () => {
 		expect(rescans(h)).toBe(true);
 	});
 });
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 describe('a removal', () => {
 	const named = (h: Harness) => h.replaced.at(-1) !== 'unknown';

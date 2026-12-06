@@ -16,13 +16,13 @@ import type { SelectionPoint } from '#lib/selection/primitives.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { noTransforms } from './test-host';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 const cell = (path: number[], offset = 0): SelectionPoint => ({
 	path,
 	offset,
 	cellCoordinate: true
 });
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 /** What a paste of `ж` over the range from `start` to `end` of `source` leaves. */
 function pasted(source: string, start: SelectionPoint, end: SelectionPoint): string {

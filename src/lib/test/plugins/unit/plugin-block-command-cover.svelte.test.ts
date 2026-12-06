@@ -26,6 +26,7 @@ import {
 	mountSettled,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeEach(installLayoutStubs);
 afterEach(async () => {
@@ -116,7 +117,6 @@ const DOC = [
 	''
 ].join('\n');
 
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 const cell = (path: number[], offset: number): SelectionPoint => ({
 	path,
 	offset,

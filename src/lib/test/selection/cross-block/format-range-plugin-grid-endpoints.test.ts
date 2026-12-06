@@ -3,15 +3,13 @@
 // follows its own rewrite, and a deep grid edge must too.
 // Miss-analysis: every endpoint assertion used a table endpoint, whose cell space no write moves.
 import { describe, expect, it } from 'vitest';
-import type { SelectionPoint } from '#lib/selection/primitives.js';
 import { copiedText } from '#lib/test/harness/copied-text.js';
 import { docAround, gridOf, planStored, registerPluginGrid } from './plugin-grid-kind';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 // Source mode, where a copied range carries its bytes as they stand.
 const SOURCE_READING = fixtureReading({}, 'source');
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 const TWO_BY_TWO = [
 	['ab', 'cd'],

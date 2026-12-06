@@ -13,6 +13,7 @@ import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixt
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { details } from '#packages/details/src/index.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 // Source mode, where a copied range carries its bytes as they stand.
 const SOURCE_READING = fixtureReading({}, 'source');
@@ -20,8 +21,6 @@ const SOURCE_READING = fixtureReading({}, 'source');
 beforeEach(() => {
 	useFixturePlugins([admonitions, details, footnotes]);
 });
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 function copied(source: string, start: SelectionPoint, end: SelectionPoint): string {
 	const doc = parse(source);

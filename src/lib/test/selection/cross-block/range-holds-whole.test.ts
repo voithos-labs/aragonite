@@ -23,6 +23,7 @@ import {
 	TYPING_ROUTES,
 	type TypingRoute
 } from '../../range-laws/gestures';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -33,7 +34,6 @@ afterEach(destroyMountedEditors);
 
 const CLOSED = '<details>\n<summary>Sum</summary>\n\nbody\n\n</details>';
 const OPEN = '<details open>\n<summary>Sum</summary>\n\n';
-const at = (path: number[], offset: number) => ({ path, offset });
 
 interface Shape {
 	source: string;

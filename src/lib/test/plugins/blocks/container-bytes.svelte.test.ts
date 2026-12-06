@@ -43,6 +43,7 @@ import { NAMED_ROWS, rangeOf, unmark } from '../../range-edit/named-rows';
 import { noTransforms } from '../../range-edit/test-host';
 import { allBlockPaths } from '../../invariants/arbitraries/index';
 import { clipboardGesture, pasteGesture, placeRange, type Editor } from '../../range-laws/gestures';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -198,8 +199,6 @@ describe('a container under its own marker keeps its child spans as a quote does
 		expect(await spans(boxed(source))).toBe(4);
 	});
 });
-
-const at = (path: number[], offset: number) => ({ path, offset });
 
 /** `text` with each line's opening run of quote markers, behind a list marker too, written as
  *  `mark` (the box's), or only the markers at `depths` of each run, outermost 0. */

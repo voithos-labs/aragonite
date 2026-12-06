@@ -19,11 +19,10 @@ import { deleteBy, insertBy, pressHardwareKey } from '#lib/test/harness/insertio
 import type { BlockComponent } from '#lib/block-component.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 /** The bytes `Q` typed over the range leaves, and the bytes `Q⏎⏎R` pasted over it leaves. */
 type Landed = [typed: string, pasted: string];

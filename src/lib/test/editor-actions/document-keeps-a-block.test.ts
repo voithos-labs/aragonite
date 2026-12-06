@@ -23,8 +23,8 @@ import {
 import { settleEditor } from '../harness/settle';
 import { registerChromePluginsForTests } from '../selection/chrome-plugins';
 import { makeBeforeInputEvent } from '../selection/cross-block/typed-char-env';
+import { at } from '../harness/editor-selection';
 import {
-	at,
 	cell,
 	placedPaths,
 	rangeHandlers,

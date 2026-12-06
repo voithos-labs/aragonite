@@ -16,8 +16,7 @@ import type { SelectionPoint } from '#lib/selection/primitives.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { coverRange } from '#lib/selection/range-coverage.js';
 import { writtenBelow } from '#lib/test/harness/settle-funnel.js';
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
+import { at } from '#lib/test/harness/editor-selection.js';
 
 /** Plan and write in one go, so the assertions read as the document the user would see. */
 function toggle(

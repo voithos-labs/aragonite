@@ -17,8 +17,7 @@ import type { SelectionPoint } from '#lib/selection/primitives.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { coverRange } from '#lib/selection/range-coverage.js';
 import { writtenBelow } from '#lib/test/harness/settle-funnel.js';
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
+import { at } from '#lib/test/harness/editor-selection.js';
 
 /** An endpoint inside a table: the table's path, a row-major cell index, flagged. */
 const cell = (path: number[], index: number): SelectionPoint => ({

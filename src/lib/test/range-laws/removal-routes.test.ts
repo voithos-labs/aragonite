@@ -54,6 +54,7 @@ import {
 } from './gestures';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { letterLanding } from './letter-landing';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -69,7 +70,6 @@ interface Shape {
 	boundaryForward?: true;
 }
 
-const at = (path: number[], offset: number) => ({ path, offset });
 const range = (anchor: Shape['select']['anchor'], focus: Shape['select']['focus']) => ({
 	anchor,
 	focus

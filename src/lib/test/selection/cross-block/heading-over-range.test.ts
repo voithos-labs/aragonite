@@ -16,10 +16,9 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { mountCase, placeOwnedRange } from '../../range-laws/gestures';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 interface Row {
 	name: string;

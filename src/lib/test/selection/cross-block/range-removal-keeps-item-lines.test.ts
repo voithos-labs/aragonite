@@ -14,11 +14,10 @@ import {
 import { pressKey } from '#lib/test/harness/settle.js';
 import { insertBy } from '#lib/test/harness/insertion-routes.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 const NESTED = '- i0\n  - i1\n    - i2\n  - i3\n    - i4\n\n    p5\n';
 const I2 = [0, 0, 1, 0, 1, 0, 0];

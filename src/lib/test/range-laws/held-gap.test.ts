@@ -28,6 +28,7 @@ import {
 	runHistory,
 	type Editor
 } from './gestures';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -53,7 +54,6 @@ interface Row {
 	typed: string;
 }
 
-const at = (path: number[], offset: number) => ({ path, offset });
 const over = (path: number[], from: number, to: number): EditorSelection => ({
 	anchor: at(path, from),
 	focus: at(path, to)
