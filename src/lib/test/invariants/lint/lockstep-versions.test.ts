@@ -4,7 +4,9 @@
  * `scripts/release/check-lockstep.mjs` holds the rule, and the publish script runs it first.
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
+import { collectFiles } from './scan-source';
 import {
 	libraryVersionDrift,
 	lockstepDrift,
@@ -25,6 +27,10 @@ const wrapper = (version: string, peer?: string) => ({
 });
 
 describe('lockstep versions', () => {
+	const pins = collectFiles('packages', {
+		extensions: ['.ts'],
+		skip: ['node_modules', 'dist', '.svelte-kit']
+	}).filter((file) => /editor: '\d/.test(readFileSync(file, 'utf8')));
 	it('holds on this tree: wrappers, plugin packages and the plugin starter', () => {
 		const { root, packages, libraryVersion } = readManifests();
 		const names = packages.map((pkg) => pkg.name);
@@ -39,6 +45,10 @@ describe('lockstep versions', () => {
 	it('holds each first-party plugin value to the version it states', () => {
 		const { root } = readManifests();
 		expect(siteDrift(root, readSites(PLUGIN_VALUE_SITES))).toEqual([]);
+	});
+
+	it('lists every package source that pins the editor it states', () => {
+		expect(pins.sort()).toEqual(PLUGIN_VALUE_SITES.map(([file]) => file).sort());
 	});
 
 	it('reports a version constant left behind by a release', () => {

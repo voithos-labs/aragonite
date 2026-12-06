@@ -63,9 +63,20 @@ export const TEMPLATE_VERSION_SITES = /** @type {const} */ ([
 ]);
 
 /** Each first-party plugin value's source, with the pattern that captures the version and the
- *  editor it states. */
+ *  editor it states. The parrot states a caret range, as a template, so it's a template site. */
+const VALUE_PINS = /(?:version|editor): '(\d[\w.-]*)'/g;
 export const PLUGIN_VALUE_SITES = /** @type {const} */ ([
-	['packages/slash-commands/src/slash-commands-plugin.ts', /(?:version|editor): '(\d[\w.-]*)'/g]
+	['packages/admonitions/src/admonitions-plugin.ts', VALUE_PINS],
+	['packages/details/src/details-plugin.ts', VALUE_PINS],
+	['packages/emoji/src/emoji-plugin.ts', VALUE_PINS],
+	['packages/footnotes/src/footnotes-plugin.ts', VALUE_PINS],
+	['packages/highlight/src/highlight-plugin.ts', VALUE_PINS],
+	['packages/highlight-occurrences/src/highlight-occurrences-plugin.ts', VALUE_PINS],
+	['packages/latex/src/latex-plugin.ts', VALUE_PINS],
+	['packages/mermaid/src/mermaid-plugin.ts', VALUE_PINS],
+	['packages/slash-commands/src/slash-commands-plugin.ts', VALUE_PINS],
+	['packages/spellcheck/src/spellcheck-plugin.ts', VALUE_PINS],
+	['packages/toc/src/toc-plugin.ts', VALUE_PINS]
 ]);
 
 /**
