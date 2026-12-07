@@ -145,6 +145,32 @@ describe('a container whose spans went stale', () => {
 		expect(takeDevWarns().map((w) => w.tag)).toEqual(['invariant:kept-children-current']);
 		list.cleanup();
 	});
+
+	// Miss-analysis: no row edited a mounted child where it stands with no height to read, as a
+	// headless editor's typing does, so a footnote's Enter kept the node that edit had moved.
+	it('reads again a child an edit wrote where it stands, whatever height it measured', () => {
+		const source = '- a\n- b\n- c\n- d\n- e\n- f\n';
+		const ids = ['i0', 'i1', 'i2', 'i3', 'i4', 'i5'];
+		const heights = (compares: boolean) => {
+			const was = listOf(source);
+			const list = mountContainer(was, ids, bytesOracle(ids), compares);
+			list.windowing.registerChild('i1', { index: 1, readHeight: () => 0 });
+			// Typed into with no rebuild, as a letter in a container the editor already owns is.
+			const typed = listOf('- a\n- b \n- c\n- d\n- e\n- f\n');
+			Object.assign(was.children![1], { raw: typed.children![1].raw });
+			Object.assign(was, { raw: typed.raw, childSpans: typed.childSpans });
+			list.windowing.measureChildNow('i1');
+			list.write(listOf(source), [...ids]);
+			const out = list.heights();
+			list.cleanup();
+			return out;
+		};
+		drainDevWarns();
+		const walked = heights(false);
+
+		expect(heights(true)).toEqual(walked);
+		expect(takeDevWarns()).toEqual([]);
+	});
 });
 
 // ── Against the full walk ───────────────────────────────────────────────────
