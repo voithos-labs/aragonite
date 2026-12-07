@@ -71,6 +71,14 @@ const ROWS: { name: string; source: string; xyzw: string; multi: string; empty?:
 		empty: '> [!NOTE]  title\n>  body\n>\n> -  item\n>   >  deep\n'
 	},
 	{
+		name: 'an alert holding a quote holding nested lists',
+		source: '> [!WARNING]\n> > - foo a\n> >   - foo b\n> >     1. foo c\n> > - foo d\n> foo e\n',
+		xyzw: '> [!WARNING]\n> > - xyzw a\n> >   - xyzw b\n> >     1. xyzw c\n> > - xyzw d\n> xyzw e\n',
+		multi:
+			'> [!WARNING]\n> > - p\n> >\n> >   q a\n> >   - p\n> >\n> >     q b\n> >     1. p\n> >\n> >        q c\n> > - p\n> >\n> >   q d\n> p\n>\n> q e\n',
+		empty: '> [!WARNING]\n> > -  a\n> >   -  b\n> >     1.  c\n> > -  d\n>  e\n'
+	},
+	{
 		name: 'an alert inside a list item',
 		source: '- > [!TIP] foo\n  > foo body\n  > - foo deep\n',
 		xyzw: '- > [!TIP] xyzw\n  > xyzw body\n  > - xyzw deep\n',
