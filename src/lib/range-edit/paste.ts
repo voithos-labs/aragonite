@@ -1106,7 +1106,7 @@ function markersTrimmed(doc: RangeDoc, at: number, edit: Edit): Edit {
 
 /** A clipboard read as blocks for a landing in a block's text: its bytes, its first and last top
  *  blocks, whether the last takes the text after the cut, and the lead that text goes behind. */
-interface ReadClip {
+interface ClipAsBlocks {
 	pasted: RangeDoc;
 	clip: string;
 	first: LaidBlock;
@@ -1156,14 +1156,14 @@ function landedAsBlocks(
 	// any other last block takes that text behind its own last line, which the cut is read behind.
 	const lastLineAt = lastJoins && !clip.endsWith('\n') ? lastTextLineStart(pasted, last!) : null;
 	const lead = lastLineAt === null || isText(last!) ? '' : clip.slice(lastLineAt);
-	const read: ReadClip = { pasted, clip, first, last: last!, lastRaw, lastTakes, lead };
+	const asBlocks: ClipAsBlocks = { pasted, clip, first, last: last!, lastRaw, lastTakes, lead };
 	// A pasted container the caret's container takes in joins it from its first text, a line
 	// break before it included, where its last block can take the text after the caret or none follows.
 	const taking = joins ? null : takenBy(doc, from, pasted, first);
 	if (taking && (lastJoins || !lineAfterCut(doc, leaf, to).follows))
-		return landedInTaker(doc, target, from, to, read, taking);
-	if (joins || clip.startsWith('\n')) return landedJoiningBefore(doc, target, from, to, read);
-	return landedSplitting(doc, target, from, to, read);
+		return landedInTaker(doc, target, from, to, asBlocks, taking);
+	if (joins || clip.startsWith('\n')) return landedJoiningBefore(doc, target, from, to, asBlocks);
+	return landedSplitting(doc, target, from, to, asBlocks);
 }
 
 /** One line pasted after text on the caret's line reads as that line reads. */
@@ -1229,7 +1229,7 @@ function unheld(doc: RangeDoc, leaf: LaidBlock, from: number, pasted: RangeDoc, 
 
 /** The clipboard's last paragraph where it joins the text after the cut (`joined`) and ends the
  *  clipboard, a line ending at most after it; else nothing. */
-function joinedTail({ pasted, clip, last }: ReadClip, joined: boolean): string {
+function joinedTail({ pasted, clip, last }: ClipAsBlocks, joined: boolean): string {
 	const ended = /^\n?$/.test(clip.slice(contentEnd(pasted, last)));
 	return joined && joinsAsText(pasted, last) && ended ? clip.slice(last.from) : '';
 }
@@ -1240,7 +1240,7 @@ function landedInTaker(
 	target: LeafTarget,
 	from: number,
 	to: number,
-	{ pasted, first, last, lastRaw, lastTakes, lead }: ReadClip,
+	{ pasted, first, last, lastRaw, lastTakes, lead }: ClipAsBlocks,
 	taking: NonNullable<ReturnType<typeof takenBy>>
 ): Edit {
 	const { leaf } = target;
@@ -1339,12 +1339,12 @@ function landedJoiningBefore(
 	target: LeafTarget,
 	from: number,
 	to: number,
-	read: ReadClip
+	asBlocks: ClipAsBlocks
 ): Edit {
 	const { leaf } = target;
-	const { pasted, clip, first, last, lastRaw, lastTakes, lead } = read;
+	const { pasted, clip, first, last, lastRaw, lastTakes, lead } = asBlocks;
 	const before = clip.startsWith('\n') ? '' : clip.slice(0, contentEnd(pasted, first));
-	const after = joinedTail(read, lastTakes && (last !== first || before === ''));
+	const after = joinedTail(asBlocks, lastTakes && (last !== first || before === ''));
 	const cut = targetCut(doc, target, before, after, lead);
 	const visible = lineRest(cut.rest, 0) !== '';
 	const apart = !lastTakes && visible && !clip.endsWith('\n');
@@ -1370,10 +1370,10 @@ function landedSplitting(
 	target: LeafTarget,
 	from: number,
 	to: number,
-	read: ReadClip
+	asBlocks: ClipAsBlocks
 ): Edit {
 	const { leaf } = target;
-	const { clip, first, pasted, lastRaw, lastTakes, lead } = read;
+	const { clip, first, pasted, lastRaw, lastTakes, lead } = asBlocks;
 	const { onLine } = lineAfterCut(doc, leaf, to);
 	const under = doc.source.slice(leaf.text!.from, from) !== '';
 	// A box stands in front of text alone (GFM task lists): a block of lines that is no text, pasted
@@ -1385,7 +1385,7 @@ function landedSplitting(
 	// Under text the last block joins what follows; with none before the cut only a paragraph's
 	// text joins it, and only where the clipboard ends on no line ending.
 	const flush = !isBlankText(onLine) && factsOf(doc, leaf).joins === 'text' && !clip.endsWith('\n');
-	const after = joinedTail(read, lastTakes && (under || flush));
+	const after = joinedTail(asBlocks, lastTakes && (under || flush));
 	const cut = targetCut(doc, target, '', after, lead);
 	// A heading left with no text gives way: the blocks land on its line as on an empty one.
 	if (cut.empty && cut.head.length > leaf.from) {
