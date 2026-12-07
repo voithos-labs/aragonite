@@ -36,7 +36,8 @@
 	import MenuIcon from '../../menu/MenuIcon.svelte';
 	import { ADD_COLUMN_RIGHT, ADD_ROW_BELOW, TABLE_ACTIONS } from '../../../a11y-strings';
 	import { POINTER_GESTURE_ATTR } from '../../../selection/pointer-gesture';
-	import { tableMenuItems, type ClipboardAction } from './table-menu-model';
+	import { tableMenuItems } from './table-menu-model';
+	import type { ClipboardAction } from '../../menu/clipboard-actions';
 	import { showSideways } from '../../../windowing/scroll-owner';
 
 	let {

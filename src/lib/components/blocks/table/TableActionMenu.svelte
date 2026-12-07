@@ -1,11 +1,7 @@
 <script lang="ts">
 	import { neverACommand } from '../../../browser/composition';
 	import { keepFlyoutOnScreen } from '../../menu/flyout-placement';
-	import {
-		clampMenuToViewport,
-		type TableMenuItem,
-		type ClipboardAction
-	} from './table-menu-model';
+	import { clampMenuToViewport, type TableMenuItem } from './table-menu-model';
 	import type { TableAxisAction } from '../../../action-contracts';
 	import {
 		ALIGN_CENTER,
@@ -18,10 +14,11 @@
 	import type { MenuIconName } from '../../../menu-icons';
 	import { tick, untrack } from 'svelte';
 	import type { MenuCloseCause, MenuPresence } from '../../menu/menu-presence.svelte';
+	import type { ClipboardAction } from '../../menu/clipboard-actions';
 
 	// Every entry carries an icon, and the destructive ones take the accent colour, as the host
 	// app's context menus do.
-	const ICONS: Record<TableAxisAction | ClipboardAction, MenuIconName> = {
+	const ICONS: Record<TableAxisAction, MenuIconName> = {
 		insertRowAbove: 'plus',
 		insertRowBelow: 'plus',
 		insertColumnLeft: 'plus',
@@ -32,10 +29,7 @@
 		moveColumnRight: 'arrow-right',
 		deleteRow: 'trash',
 		deleteColumn: 'trash',
-		cycleAlignment: 'align-left',
-		cut: 'scissors',
-		copy: 'copy',
-		paste: 'clipboard'
+		cycleAlignment: 'align-left'
 	};
 
 	let {
@@ -350,7 +344,9 @@
 		}}
 		onclick={activate}
 	>
-		<span class="md-menu-icon"><MenuIcon name={ICONS[item.action]} /></span>
+		<span class="md-menu-icon">
+			<MenuIcon name={item.kind === 'clipboard' ? item.icon : ICONS[item.action]} />
+		</span>
 		<span class="table-action-menu-label">{item.label}</span>
 	</button>
 {/snippet}

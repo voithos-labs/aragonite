@@ -5,6 +5,7 @@ import {
 	type TableMenuItem
 } from '../../../components/blocks/table/table-menu-model';
 import type { TableAxisAction } from '../../../action-contracts';
+import { clipboardRows } from '../../../components/menu/clipboard-actions';
 import type { TableAlignment } from '../../../core/nodes';
 
 type ActionItem = Extract<TableMenuItem, { kind: 'action' }>;
@@ -164,6 +165,15 @@ describe('tableMenuItems: clipboard group', () => {
 		expect(clipItem(items, 'paste')?.enabled).toBe(true);
 	});
 
+	it('offers the right-click menu’s clipboard rows, in its order and words', () => {
+		const items = menuFor(cell, dims, PLAIN, false);
+		const rows = items.filter((i): i is ClipboardItem => i.kind === 'clipboard');
+		expect(rows.map(({ action, label, icon }) => ({ action, label, icon }))).toEqual(
+			clipboardRows(['cut', 'copy', 'paste', 'paste-plain'])
+		);
+		expect(clipItem(items, 'paste-plain')?.enabled).toBe(true);
+	});
+
 	it('enables Cut/Copy with a selection', () => {
 		const items = menuFor(cell, dims, PLAIN, true);
 		expect(clipItem(items, 'cut')?.enabled).toBe(true);
@@ -189,6 +199,7 @@ describe('tableMenuItems: shape', () => {
 			'clipboard',
 			'clipboard',
 			'clipboard',
+			'clipboard',
 			'separator',
 			'group:row',
 			'group:column',
@@ -197,8 +208,8 @@ describe('tableMenuItems: shape', () => {
 			'action',
 			'alignment'
 		]);
-		const rowGroup = items[4];
-		const colGroup = items[5];
+		const rowGroup = items[5];
+		const colGroup = items[6];
 		if (rowGroup.kind !== 'group' || colGroup.kind !== 'group') throw new Error('groups');
 		expect(rowGroup.items.map((i) => (i.kind === 'action' ? i.action : i.kind))).toEqual([
 			'insertRowAbove',
@@ -212,8 +223,8 @@ describe('tableMenuItems: shape', () => {
 			'moveColumnLeft',
 			'moveColumnRight'
 		]);
-		expect(items[7]).toMatchObject({ kind: 'action', action: 'deleteRow' });
-		expect(items[8]).toMatchObject({ kind: 'action', action: 'deleteColumn' });
+		expect(items[8]).toMatchObject({ kind: 'action', action: 'deleteRow' });
+		expect(items[9]).toMatchObject({ kind: 'action', action: 'deleteColumn' });
 	});
 });
 

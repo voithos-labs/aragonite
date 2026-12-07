@@ -10,8 +10,8 @@ import {
 	tableColumnReorderTarget
 } from '../../../editor-actions/table-context';
 import { canDeleteRow, canDeleteColumn } from '../../../tree-operations/table-mutations';
-
-export type ClipboardAction = 'cut' | 'copy' | 'paste';
+import type { MenuIconName } from '../../../menu-icons';
+import { clipboardRows, type ClipboardAction } from '../../menu/clipboard-actions';
 
 /**
  * Clamp a fixed-position menu's top-left into the viewport, less `margin`, since menus open
@@ -50,7 +50,13 @@ export type TableMenuItem =
 	// `index` is the action's own axis index, so a both-axes cell menu routes each item
 	// to the right coordinate without the dispatcher tracking which group it came from.
 	| { kind: 'action'; action: TableAxisAction; label: string; enabled: boolean; index: number }
-	| { kind: 'clipboard'; action: ClipboardAction; label: string; enabled: boolean }
+	| {
+			kind: 'clipboard';
+			action: ClipboardAction;
+			label: string;
+			icon: MenuIconName;
+			enabled: boolean;
+	  }
 	/** Mod+K at the caret the right-click left: edits the link or widget under it. */
 	| { kind: 'editLink'; label: string }
 	| { kind: 'alignment'; current: TableAlignment }
@@ -93,13 +99,13 @@ export function tableMenuItems(
 	];
 }
 
-// Paste always applies: the clipboard cannot be read synchronously to decide otherwise.
+// The paste rows always apply: the clipboard cannot be read synchronously to decide otherwise.
 function clipboardGroup(hasContent: boolean): TableMenuItem[] {
-	return [
-		{ kind: 'clipboard', action: 'cut', label: 'Cut', enabled: hasContent },
-		{ kind: 'clipboard', action: 'copy', label: 'Copy', enabled: hasContent },
-		{ kind: 'clipboard', action: 'paste', label: 'Paste', enabled: true }
-	];
+	return clipboardRows(['cut', 'copy', 'paste', 'paste-plain']).map((row) => ({
+		kind: 'clipboard',
+		...row,
+		enabled: hasContent || row.action === 'paste' || row.action === 'paste-plain'
+	}));
 }
 
 type AxisEntry = readonly [action: TableAxisAction, label: string, enabled: boolean];

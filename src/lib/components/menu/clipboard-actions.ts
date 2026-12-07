@@ -7,8 +7,28 @@
 import { readClipboard, writeClipboardPayload, type ClipboardWrite } from '../../browser/clipboard';
 import type { AimedPaste } from '../editor-root/paste';
 import type { RawRange } from '../../browser/offsets';
+import type { MenuIconName } from '../../menu-icons';
 
 export type ClipboardAction = 'cut' | 'copy' | 'paste' | 'paste-plain';
+
+/** A clipboard row's words and glyph, the same in every menu that offers it. */
+export interface ClipboardRow {
+	action: ClipboardAction;
+	label: string;
+	icon: MenuIconName;
+}
+
+const ROWS: Record<ClipboardAction, ClipboardRow> = {
+	cut: { action: 'cut', label: 'Cut', icon: 'scissors' },
+	copy: { action: 'copy', label: 'Copy', icon: 'copy' },
+	paste: { action: 'paste', label: 'Paste', icon: 'clipboard' },
+	'paste-plain': { action: 'paste-plain', label: 'Paste as plain text', icon: 'type' }
+};
+
+/** The rows for `actions`, in that order. */
+export function clipboardRows(actions: readonly ClipboardAction[]): ClipboardRow[] {
+	return actions.map((action) => ROWS[action]);
+}
 
 /** What a Cut or Copy of the range the editor holds writes, and the removal a Cut runs after. */
 export interface MenuTake {

@@ -20,8 +20,10 @@ import { readBlocks } from '../../core/parser';
 import { rowMarkdown, type InsertRow } from '../../schema/insert-catalogue';
 import type { MenuEntry } from '../menu/BlockMenu.svelte';
 import {
+	clipboardRows,
 	runClipboardAction,
 	type ClipboardAction,
+	type ClipboardRow,
 	type MenuClipboard
 } from '../menu/clipboard-actions';
 import {
@@ -172,14 +174,18 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 	}
 
 	/** Cut, Copy, the copy rows of a picture the menu is over, then the paste rows. */
-	function clipboardRows(root: HTMLElement, pictureRows: readonly PictureRow[]): MenuEntry[] {
+	function clipboardEntries(root: HTMLElement, pictureRows: readonly PictureRow[]): MenuEntry[] {
 		const selected = holdsSelection(deps.selection, root);
+		const entry = ({ action, label, icon }: ClipboardRow, disabled?: boolean): MenuEntry => ({
+			id: `clip.${action}`,
+			label,
+			icon,
+			disabled
+		});
 		return [
-			{ id: 'clip.cut', label: 'Cut', icon: 'scissors', disabled: !selected },
-			{ id: 'clip.copy', label: 'Copy', icon: 'copy', disabled: !selected },
+			...clipboardRows(['cut', 'copy']).map((row) => entry(row, !selected)),
 			...pictureRows.map(({ id, label, icon }) => ({ id, label, icon })),
-			{ id: 'clip.paste', label: 'Paste', icon: 'clipboard' },
-			{ id: 'clip.paste-plain', label: 'Paste as plain text', icon: 'type' }
+			...clipboardRows(['paste', 'paste-plain']).map((row) => entry(row))
 		];
 	}
 
@@ -358,7 +364,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		const build = (actions: ActionRows): MenuEntry[] => [
 			...divided(actions.entries(true), 'after'),
 			...editLink,
-			...clipboardRows(root, pictureRows),
+			...clipboardEntries(root, pictureRows),
 			...divided(actions.entries(false), 'before'),
 			...move,
 			...insert

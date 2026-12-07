@@ -38,10 +38,8 @@ test.describe('table action menu: keyboard + announcements', () => {
 	}) => {
 		await page.locator('.table-cell').nth(2).click();
 		await page.keyboard.press('Shift+F10');
-		// Paste (the first enabled stop) → Row → Column → Delete row.
-		await page.keyboard.press('ArrowDown');
-		await page.keyboard.press('ArrowDown');
-		await page.keyboard.press('ArrowDown');
+		// Paste (the first enabled stop) → Paste as plain text → Row → Column → Delete row.
+		for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
 		await page.keyboard.press('Enter');
 
 		await expect(page.getByRole('menu')).toHaveCount(0);
@@ -105,7 +103,8 @@ test.describe('table action menu: keyboard + announcements', () => {
 		await page.keyboard.press('Shift+F10');
 
 		const focused = page.locator('[role="menu"] :focus');
-		await page.keyboard.press('ArrowDown'); // Paste → Row
+		await page.keyboard.press('ArrowDown'); // Paste → Paste as plain text
+		await page.keyboard.press('ArrowDown'); // → Row
 		await expect(focused).toHaveText('Row');
 		await page.keyboard.press('ArrowRight'); // opens the Row flyout on its first item
 		await expect(page.getByRole('menuitem', { name: 'Move row up' })).toBeDisabled();

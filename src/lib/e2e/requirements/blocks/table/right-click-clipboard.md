@@ -1,6 +1,6 @@
 # Feature: table cell right-click clipboard
 
-The cell right-click menu carries Cut/Copy/Paste, so the clipboard stays reachable
+The cell right-click menu carries Cut, Copy, Paste and Paste as plain text, so the clipboard stays reachable
 now that the menu has replaced the browser's own. They act on the cell's selection or
 caret as it stood when the menu opened, the same as the browser's items would.
 
@@ -9,6 +9,9 @@ caret as it stood when the menu opened, the same as the browser's items would.
 - Right-click a cell with a selection → Copy: the selected text is on the clipboard.
 - Right-click a cell with a selection → Cut: the selected text leaves the cell and is on the clipboard.
 - Right-click a cell → Paste: clipboard text is inserted at the caret.
+- Right-click a cell → Paste as plain text: the clipboard lands as text, its Markdown and the
+  cell's pipe escaped. Miss-analysis: the cell menu built its own clipboard rows and never had
+  this one, and no row compared its rows with the right-click menu's.
 
 ## Edge cases
 
@@ -32,5 +35,6 @@ caret as it stood when the menu opened, the same as the browser's items would.
 
 ## Menu surface
 
-- Clipboard items (Cut/Copy/Paste) appear only in the cell right-click menu, at its top level.
+- Clipboard items (Cut, Copy, Paste, Paste as plain text) appear only in the cell right-click
+  menu, at its top level, in the words and order of the prose right-click menu.
 - The Row and Column flyouts carry only their axis's inserts and moves, never a clipboard item.
