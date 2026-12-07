@@ -12,6 +12,7 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
+import { drainDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	RANGE_LAW_CASES,
 	type CaseObserved,
@@ -45,6 +46,8 @@ afterEach(destroyMountedEditors);
 async function observe(row: RangeLawCase): Promise<CaseObserved> {
 	const editor = mountCase(row.source, row.mode);
 	await editor.settle();
+	// What a document fires as it opens is the mount's business, not the row's gestures'.
+	drainDevWarns();
 	expect(await placeRange(editor, row.select), 'the range would not place').toBe(true);
 	let written: Payload = {};
 	for (const step of row.steps) {
