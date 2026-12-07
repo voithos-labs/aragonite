@@ -37,13 +37,14 @@
 	import type { LandsRestoredCaret } from '../../../selection/restored-caret';
 	import { createEdgePolicyDispatch } from './edge-policy-dispatch';
 	import { createEdgeStep } from './edge-step';
+	import { createTypedPlacement } from './edge-seat';
 	import {
 		takeBackOpenLine,
 		handlePendingBreakKey,
 		type PendingBreakKeyDeps
 	} from './pending-break-keys';
 	import { storedAsAt } from '../../../tree-operations/stored-as';
-	import { createTypingState } from './typing-state';
+	import { createCompositionSeat } from './composition-seat';
 	import { createConstructReveal } from './construct-reveal';
 	import { handleSharedKeydown } from '../../../selection/shared-keydown';
 	import { rawSelectionIn, caretOnPendingBreakLine } from '../../../browser/selection-read';
@@ -179,18 +180,22 @@
 		caretMemory,
 		caretWriter
 	});
-	const { placement: typedPlacement, compositionSeat } = createTypingState({
+	const typedPlacement = createTypedPlacement({
 		getEl: () => el ?? null,
 		getNode: () => node,
 		reading,
 		caretMemory,
 		heldSpace: () => editableSurface.heldSpace,
-		ownPairs,
-		getRawSelection: () => cursor.getRawSelection(),
-		storedAs
+		ownPairs
 	});
 	// Set on the block's first focus: until then a render has no shown marker to re-apply.
 	let caretHasEntered = false;
+
+	const compositionSeat = createCompositionSeat({
+		getNode: () => node,
+		getRawSelection: () => cursor.getRawSelection(),
+		storedAs
+	});
 
 	const editableSurface = createEditableSurface({
 		...wiring.deps,
