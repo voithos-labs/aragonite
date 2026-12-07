@@ -1,10 +1,11 @@
 import type { CstNode, TableAlignment } from '../nodes';
-import type { ParsedLine } from '../lines';
+import { indentColumns, type ParsedLine } from '../lines';
 import { joinRaw, isBlankLine } from '../parser';
 import {
 	lineStartsOuterBlock,
 	type BlockOpenerResult,
-	type GrammarView
+	type GrammarView,
+	type OpenContext
 } from '../../schema/block-openers';
 import { matchTableDelimiterRow, splitRowCells } from './table-line';
 
@@ -26,6 +27,40 @@ export function matchTableOpening(
 	const delimiter = matchTableDelimiterRow(delimiterText);
 	const header = tableHeaderCells(headerText);
 	return delimiter && header && header.length === delimiter.columnCount ? delimiter : null;
+}
+
+/** The delimiter row under `lines[index]`, or null: it `opens` a table when that line, opening no
+ *  block of its own, has its cell count, and no other block claims the row. */
+export function delimiterRowUnder(
+	lines: ParsedLine[],
+	index: number,
+	end: number,
+	grammar: GrammarView
+): { row: NonNullable<ReturnType<typeof matchTableDelimiterRow>>; opens: boolean } | null {
+	if (index + 1 >= end) return null;
+	const below = lines[index + 1].text;
+	const row = indentColumns(below) < 4 ? matchTableDelimiterRow(below) : null;
+	if (!row) return null;
+	const opens =
+		tableHeaderCells(lines[index].text)?.length === row.columnCount &&
+		!grammar.interruptsParagraph(below) &&
+		// Read alone, the header must open the table too, or its block reads back as something else.
+		!opensOwnBlock(lines, index, end, grammar);
+	return { row, opens };
+}
+
+function opensOwnBlock(lines: ParsedLine[], index: number, end: number, grammar: GrammarView) {
+	const probe: OpenContext = {
+		lines,
+		index,
+		end,
+		line: lines[index],
+		leadingTrivia: '',
+		isDocumentParse: false,
+		depth: 0,
+		grammar
+	};
+	return grammar.orderedOpeners().some((opener) => opener.tryOpen(probe) !== null);
 }
 
 // ── Block parser ───────────────────────────────────────────────────────────

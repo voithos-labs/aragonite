@@ -70,6 +70,18 @@ describe('a same-kind keystroke parses the block below one line deep, and a flus
 		expect(read).toEqual(raws.map((raw) => 2 * raw.length + firstLine.length));
 	});
 
+	it('reads two lines of a 5,000-row table flush below the written paragraph', () => {
+		const raws = ['foox\n', 'fooxy\n'];
+		const table = BELOW_A_HEADING[0][1];
+		const header = '| a | b |\n';
+		const read = bytesPerKeystroke(`foo\n${table}`, [0], raws);
+
+		// The paragraph's own reparse, then it with the header, then it with the delimiter too.
+		expect(read).toEqual(
+			raws.map((raw) => 3 * raw.length + 2 * header.length + '| - | - |\n'.length)
+		);
+	});
+
 	it('reads the whole list flush above the written heading, once a keystroke', () => {
 		const raws = ['# hx\n', '# hxy\n'];
 		const read = bytesPerKeystroke(`${LIST}# h\n`, [1], raws);

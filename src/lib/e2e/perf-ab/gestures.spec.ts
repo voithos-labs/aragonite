@@ -66,6 +66,13 @@ const ROWS = {
 	'blocks-letter-10mb': { label: 'a letter typed at the end of the first block, 10 MB' },
 	'prose-letter': { label: 'a letter typed at the end of the first block, flat prose' },
 	'list-letter': { label: 'a letter typed in the first item of a giant bullet list' },
+	'table-gap-letter': {
+		label: 'a letter typed in a paragraph over a 5,000-row table, a blank line between'
+	},
+	'table-flush-letter': {
+		label: 'the same with the table flush under the paragraph',
+		key: ['table-gap-letter']
+	},
 	'list-enter': { label: 'Enter at an item end, giant bullet list' },
 	'list-enter-exit': { label: 'a second Enter, on the empty item the first opened' },
 	'list-paste-ending': { label: 'a paste of "x\\n" at an item end', key: ['list-enter'] },
@@ -1314,6 +1321,19 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		await editor.focusBlockAtPath([0, 0, 0], Number.MAX_SAFE_INTEGER);
 		await letterRow(editor, 'list-letter', { path: [0] }, TYPED_KEYS);
 	});
+
+	// Where an older build reads the flush pair as one paragraph, the letter goes in the same place.
+	for (const [id, gap] of [
+		['table-gap-letter', '\n'],
+		['table-flush-letter', '']
+	] as const) {
+		test(id, async ({ page }) => {
+			const rows = Array.from({ length: 5000 }, (_, i) => `| ${i} | x |\n`).join('');
+			const editor = await load(page, id, `foo\n${gap}| a | b |\n| - | - |\n${rows}`);
+			await editor.focusBlockAtPath([0], 'foo'.length);
+			await letterRow(editor, id, { path: [0] }, TYPED_KEYS);
+		});
+	}
 
 	test('fence-letter', async ({ page }) => {
 		const fence = codeFence(60);

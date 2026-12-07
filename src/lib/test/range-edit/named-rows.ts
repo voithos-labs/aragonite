@@ -1008,7 +1008,7 @@ export const NAMED_ROWS: NamedRow[] = [
 		name: 'L11 and at a text caret on the table’s first byte, where it lands above the table',
 		source: '⟦⟧| a |\n| - |\n',
 		gesture: plain('**x**\n# y'),
-		expect: { source: '\\*\\*x\\*\\*\n\\# y\n\n| a |\n| - |\n' }
+		expect: { source: '\\*\\*x\\*\\*\n\\# y\n| a |\n| - |\n' }
 	},
 	{
 		name: 'L11 and over a rule held whole by a range, on the rule’s line',

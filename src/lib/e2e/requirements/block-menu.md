@@ -30,9 +30,9 @@ step aside.
   block, and is greyed where nothing would move. Move down on a quote's line moves the whole quote,
   and one undo puts it back
 - Move down on a code block's own actions moves it below the next block; one undo puts it back
-- Remove on a code block flush between a paragraph and a table leaves a blank line between them,
-  so the table stays a table (regression #479; miss-analysis: the Remove test had blank lines on
-  both sides of the removed block)
+- Remove on a code block flush between a paragraph and a table leaves the two flush, and the table
+  stays a table, since it interrupts the paragraph as a heading would (regression #479;
+  miss-analysis: the Remove test had blank lines on both sides of the removed block)
 - type in a code block, then pick Replace with clipboard before the typing pauses: one Ctrl+Z
   takes back the replace alone and leaves the typed character
   - Miss-analysis: the menu tests picked rows on an untouched document, and the unit tests built

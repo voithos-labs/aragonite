@@ -56,9 +56,10 @@ whether or not the drag handles are turned on.
 - Alt+ArrowUp on the first block of the document does nothing (no move, no error, no undo
   entry).
 - Alt+ArrowUp on a heading flush between a paragraph and a table, with no blank line on either
-  side: the paragraph and the table close up with a blank line between them, so the table stays a
-  table (regression #479: the two read back as one paragraph; miss-analysis: the move tests that
-  checked the pair left behind all had a blank line on one side of the moved block).
+  side: the paragraph and the table close up flush, and the table stays a table, since it interrupts
+  the paragraph as a heading would (regression #479: the two read back as one paragraph;
+  miss-analysis: the move tests that checked the pair left behind all had a blank line on one side
+  of the moved block).
 
 ## Pinned below the browser
 
@@ -73,12 +74,11 @@ These moves run without a page, through the reorder action or the tree operation
   (`test/editor-actions/reorder-seam-undo.test.ts`,
   `test/tree-operations/reorder-blank-line-ended.test.ts`).
 - A heading moved up past a paragraph, with a blank line between the two and a table flush under
-  the heading, leaves a blank line before the table, so the table stays a table
-  (`test/editor-actions/reorder-seam-undo.test.ts`,
-  `test/tree-operations/reorder-vacated-join.test.ts`). The heading flush on both sides (#479) is
-  held only by the browser row above.
-- Inside a quote, the same two moves leave a blank quote line, so the nested quote stays a quote
-  and the table stays a table (`test/editor-actions/reorder-in-container.test.ts`).
+  the heading, leaves the paragraph and the table flush, as it would a heading or a fence there
+  (`test/tree-operations/table-lands-as-heading.test.ts`, which runs every move and removal that
+  leaves a table under a paragraph beside those twins).
+- Inside a quote, the HTML move leaves a blank quote line, so the nested quote stays a quote, and
+  the table lands flush as above (`test/editor-actions/reorder-in-container.test.ts`).
 - In a document with no final line break, in LF and in CRLF, Alt+ArrowUp on the last block and
   Alt+ArrowDown on the block above it keep the two blocks on lines of their own: the block that
   gains a follower ends its line in the document's line ending, and the block that becomes last

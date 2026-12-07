@@ -29,7 +29,6 @@ function moveHeadingUp(markdown: string) {
 
 describe('a move keeps apart the blocks a blank line kept apart (GH #476)', () => {
 	it.each([
-		['prose', 'table'],
 		['prose', 'image'],
 		['prose', 'divider'],
 		['prose', 'custom'],

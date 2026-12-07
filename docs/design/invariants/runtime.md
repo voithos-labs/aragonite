@@ -160,6 +160,7 @@ These checks run in three kinds of place:
 | G1.303 | A write never leaves a hard break with no line after it | A·N |
 | G1.311 | A caret landing on a dropped break's open line opens it again | A·N |
 | G1.321 | Every route over a range inside one block leaves one answer | harness |
+| G1.329 | A table left under a paragraph lands as a heading or a fence does there | harness |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
 ### The entries
@@ -449,5 +450,7 @@ These checks run in three kinds of place:
 **G1.311 · A dropped break's open line lands open** (`open-lines-reopened`). An edit that takes the text of the line after a final hard break drops the break from the bytes, and the caret on that line lands as the pending break, so the next letter writes the break back. `legalizeWrite` names the lines a write dropped under its caret, the range core and the content write carry them on the caret, and the landing asks the block to open them; dev fails a landing whose block didn't. `checkOpenLinesReopened` · `selection/caret-landing.ts` · `break-line-removed.test.ts`, `pending-break.spec.ts`.
 
 **G1.321 · One answer for a range inside one block.** Mod+X, the menu's Cut, Backspace, Delete and, in a text block, a range the editor holds leave the same bytes, caret and next letter over a range inside one text block or cell, in both modes and in a CRLF document, and one undo gives the source back. One known split is pinned: a key that leaves a line an on-type completer takes (`$$`) completes it, and a cut doesn't. `range-edit/in-block-removal-parity.test.ts`.
+
+**G1.329 · A table lands as its twins.** A table interrupts a paragraph as a heading or a fence does, so a move, a removal or a range that leaves one under a paragraph line writes what it writes for those two: no blank line. A paragraph holding a delimiter row that made no table can't take a table under it, so there the blank line stays. `tree-operations/table-lands-as-heading.test.ts` runs each route with all three and compares.
 
 **G4.371 · A held block reads only its node's place** (`held-block-place`). A held block moves where it was last seen through the runs each write reports and answers only where its own node stands, so a block a write replaced reads -1, never a neighbour. Dev compares each moved read with a fresh walk once per version: a read the walk disagrees with, or a block lost from a slot no run named, means a write under-reported. `checkHeldBlockPlace` · `commit/document-read.ts` · `held-block.svelte.test.ts`, `held-block-routes.svelte.test.ts`.

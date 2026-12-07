@@ -141,7 +141,7 @@ test.describe('trailing insert row and the block menu', () => {
 
 		await expect
 			.poll(() => editor.bridge.getSource())
-			.toBe('a\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n');
+			.toBe('a\n| A | B |\n| --- | --- |\n| 1 | 2 |\n');
 		expect(await editor.bridge.getBlockKind(1)).toBe('table');
 		expect(await editor.parseConverged()).toBe(true);
 	});

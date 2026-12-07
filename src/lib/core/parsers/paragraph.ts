@@ -6,7 +6,7 @@
 import { OPTIONAL_LINE_ENDING, type ParsedLine } from '../lines';
 import { joinRaw, isBlankLine } from '../parser';
 import type { BlockOpenerResult, GrammarView } from '../../schema/block-openers';
-import { matchTableOpening, parseTable } from './table';
+import { delimiterRowUnder, parseTable } from './table';
 import { matchThematicBreak } from './thematic-break';
 
 export function parseParagraph(
@@ -16,12 +16,11 @@ export function parseParagraph(
 	leadingTrivia: string,
 	grammar: GrammarView
 ): BlockOpenerResult {
-	if (startIndex + 1 < endIndex) {
-		const delimiter = matchTableOpening(lines[startIndex].text, lines[startIndex + 1].text);
-		if (delimiter) {
-			return parseTable(lines, startIndex, endIndex, leadingTrivia, delimiter, grammar);
-		}
-	}
+	const first = delimiterRowUnder(lines, startIndex, endIndex, grammar);
+	if (first?.opens)
+		return parseTable(lines, startIndex, endIndex, leadingTrivia, first.row, grammar);
+	// GitHub stops trying a paragraph for a table once a delimiter row in it made none.
+	let triesTable = !first;
 
 	let i = startIndex + 1;
 
@@ -40,6 +39,12 @@ export function parseParagraph(
 				node: { kind: 'setextHeading', leadingTrivia, raw, metadata: { level: setext.level } },
 				consumed: i + 1 - startIndex
 			};
+		}
+		// GFM lets a table interrupt a paragraph: its header line ends the text above.
+		if (triesTable) {
+			const under = delimiterRowUnder(lines, i, endIndex, grammar);
+			if (under?.opens) break;
+			triesTable = !under;
 		}
 		i++;
 	}

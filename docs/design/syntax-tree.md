@@ -213,7 +213,7 @@ The built-in priorities, in order, with the notes that matter:
 6. Indented code. It can't interrupt a paragraph, since an open paragraph takes the indented line first as lazy continuation (the spec's term for a paragraph swallowing the next line as plain text). After any other block it opens with no blank line needed
 7. HTML block
 8. Link reference definition
-9. Nothing claimed it: start a paragraph and consume continuation lines (this fallback also detects setext headings and tables)
+9. Nothing claimed it: start a paragraph and consume continuation lines (this fallback also detects setext headings and tables). A table can cut the paragraph short: a delimiter row turns the line above it into the header, as on GitHub. Also as on GitHub, a delimiter row that makes no table (the cell counts differ) leaves the rest of that paragraph text
 
 Number 1 in action, on a fence nobody closed:
 
@@ -284,7 +284,7 @@ Four separators have nothing to re-derive from, so the edits that need them writ
 
 1. **A list whose first item is empty, right under a paragraph.** A list marker with nothing after it can't interrupt a paragraph (GFM § 5.2), so an item reading `- x` followed by an indented bare `- ` reloads as `x` with a `-` underline, which is a setext heading; `para` over an emptied `- ` reloads the same way. The marker is the only evidence the item ever existed, and there's no neighbouring line to merge it into. So every path that reaches that shape (the Enter-then-Tab nesting move, emptying the first item, a replace or splice that lands such a list) writes a blank line above the list. That's why nesting an empty item leaves a loose list (a list whose items render with paragraph spacing, because a blank line sits inside it).
 2. **A block an edit turns into text right under a table.** A table takes any line below it that opens no other block as one more row (GFM example 201). It decides that in the editor's grammar: a `$$` block with its closing line opens one, an indented line with indented code switched off opens none. So unwrapping a quote there, turning a heading into text, or deleting the block in between would hand the text to the table. Instead, the merge that joins the neighbours writes a blank line above the block: the edit made a paragraph, and your next key belongs in it.
-3. **The line between the two blocks a move leaves side by side.** If a blank line separated either of them from the block that moved, the move writes one between them whenever the two, flush, would reload as something else: an HTML block reading every line below it as its own, a table or a rule under a paragraph read as its continuation or its setext underline, two quotes read as one. Two blocks that were flush against both sides of the moved block end up flush against each other, same as deleting it would leave them, unless being flush would change one of their kinds (a table read as paragraph text, a rule as a setext underline). Then they get the line too, and a delete writes it the same way.
+3. **The line between the two blocks a move leaves side by side.** If a blank line separated either of them from the block that moved, the move writes one between them whenever the two, flush, would reload as something else: an HTML block reading every line below it as its own, a rule under a paragraph read as its setext underline, two quotes read as one. Two blocks that were flush against both sides of the moved block end up flush against each other, same as deleting it would leave them, unless being flush would change one of their kinds (a rule read as a setext underline). Then they get the line too, and a delete writes it the same way.
 4. **The line under a title that has started.** A link definition's title can start on a later line and run on over every line a paragraph would take. A move or a removal that leaves two blocks flush under it writes a blank line between them wherever the title, read on, would take them in, so they stay the blocks they were. A key there reads the way its bytes do instead.
 
 #### Inside containers
@@ -356,7 +356,7 @@ Every GFM block type is implemented with its own kind:
 | Thematic breaks | `thematicBreak` | `---`, `***`, `___` |
 | HTML blocks | `htmlBlock` | Raw `<div>`, `<table>`, ... |
 | Link reference definitions | `linkReferenceDefinition` | `[ref]: url "title"`. The label and title may span lines, and all three parts read with the inline link grammar (`inline-parsing.md` § One grammar per construct), processed values in `metadata` |
-| Tables | `table` | GFM pipe syntax. A header/delimiter cell-count mismatch is not a table |
+| Tables | `table` | GFM pipe syntax. A header/delimiter cell-count mismatch is not a table. A table interrupts a paragraph, its header taken from the paragraph's last line |
 | Unrecognized | `unrecognized` | Reserved; not parser-emitted (see § 2) |
 
 Inline: emphasis and strong (`*`, `_`, `**`, `__`), strikethrough, inline code, links, images, autolinks (bare URLs and emails), hard line breaks, and reference-style links and images.
@@ -371,13 +371,19 @@ parse('| a | b |\n| - |\n').children.map((c) => c.kind); // ['paragraph']
 
 ### Pinned divergences from cmark-gfm
 
-Coverage is by block type; agreement with the reference implementation is close but not total. These three differences are pinned, not accidental, and each is byte-safe (the round trip holds either way):
+Coverage is by block type; agreement with the reference implementation is close but not total. These differences are pinned, not accidental, and each is byte-safe (the round trip holds either way):
 
 | Source | Here | cmark-gfm |
 | --- | --- | --- |
 | `-` followed by five spaces and content | a list item whose content is that text | a list item holding indented code |
 | A bare `-` on its own line | a paragraph | an empty list item |
 | `- a`, blank line, `- b` | two sibling `list` nodes | one loose list of two items |
+| `> text`, `> \| a \|`, then a delimiter row `\| - \|` with no `>` (or below a list item's or a footnote's indent) | a table inside the quote | the quote's paragraph text |
+| `text`, then a header line that opens a block on its own (`    a \| b`, `2. a \| b`, a link definition, a plugin's line), then a delimiter row | paragraph text | a paragraph, then a table |
+| A link definition right above a table, or a definition's title running over one | the definition | paragraph text, then a table |
+| A header with no pipe over a one-column delimiter row (`a`, then `\|---\|`) | paragraph text | a table |
+
+The quote row and the row under it share a cause: a block reads the same from its own bytes. A quote's body is read without its markers, so it can't tell a line that had none, and a table has to read as a table without the text above it. In the definition row, cmark-gfm reads definitions only when a paragraph closes, so a table that splits the paragraph first leaves the definition as text; here a definition is its own block from its first line. The last row is the editor's row reader, which needs a pipe to see a cell.
 
 ```ts
 parse('-     text\n').children[0].children[0].children[0].raw; // 'text\n'
