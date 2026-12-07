@@ -14,7 +14,7 @@ import {
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
-import { LAW_SPECS, isLawLine } from './law-specs';
+import { LAW_SPECS, failsLaw } from './law-specs';
 import { unknownLines } from './known-failures';
 
 /** Draws per law in the commit gate: the budget is the whole file's few seconds. */
@@ -47,7 +47,7 @@ describe('the range-edit laws hold, save the known violations', () => {
 				fc.asyncProperty(spec.arb, async (args) => {
 					try {
 						const run = await spec.run(args);
-						expect(unknownLines(run, (line) => isLawLine(spec.law, line))).toEqual([]);
+						expect(unknownLines(run, (line) => failsLaw(spec.law, line))).toEqual([]);
 					} finally {
 						await destroyMountedEditors();
 					}

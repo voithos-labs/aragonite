@@ -17,7 +17,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
 import { freshOrFixedSeed } from '#lib/test/invariants/arbitraries/index.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 
 beforeAll(installLayoutStubs);
 
@@ -198,7 +198,7 @@ describe('a renumber keeps the items above it and counts on by the list’s own 
 					const effect = effectOf(key, k, shape.numbers.length);
 					if (!effect) return;
 					await mounted?.destroy();
-					takeDevWarns();
+					drainDevWarns();
 					const { source, listPath } = render(shape);
 					const editor = mountEditor<Seam>({ source, presentationMode: mode });
 					mounted = editor;
@@ -235,7 +235,7 @@ describe('a renumber keeps the items above it and counts on by the list’s own 
 					const count = shape.numbers.length;
 					const k = pick % count;
 					await mounted?.destroy();
-					takeDevWarns();
+					drainDevWarns();
 					const [first, same] = ordered ?? [0, false];
 					const outerNumbers = [first, same ? first : first + 1];
 					const outer: [string, string | null] = ordered
@@ -353,7 +353,7 @@ describe('a renumber counts on across the runs of a loose list', () => {
 					const effect = effectOf(key, k, count);
 					if (!effect) return;
 					await mounted?.destroy();
-					takeDevWarns();
+					drainDevWarns();
 					const editor = mountEditor<Seam>({ source });
 					mounted = editor;
 					const first = itemPaths[0].slice(0, -1);

@@ -41,7 +41,7 @@ import {
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
 import { insertBy, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
 import {
 	blocksIn,
@@ -276,7 +276,7 @@ async function placed(d: Draw, built: Built) {
 		removal.source !== source &&
 		removeRange(readDoc(source, host, mode), range.from, range.to).took !== undefined;
 	const took = taken || (!!range && heldWhole(layout, source, range));
-	takeDevWarns();
+	drainDevWarns();
 	return { editor, start: range?.from ?? -1, rest, took };
 }
 

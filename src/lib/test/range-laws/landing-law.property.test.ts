@@ -25,7 +25,7 @@ import {
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
 import { insertBy, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { leafTexts } from '#lib/invariants/leaf-text.js';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
 import {
@@ -273,12 +273,21 @@ function caretOf(editor: Editor): string {
 	);
 }
 
+/** Fails the draw on any dev check its gestures fired, so the property shrinks to the draw. */
+function noneWarned(what: string): void {
+	expect(
+		takeDevWarns().map((w) => w.tag),
+		`no dev check warns: ${what}`
+	).toEqual([]);
+}
+
 async function mounted(text: string, mode: PresentationMode) {
 	const source = text.replace('⟦', '').replace('⟧', '');
 	await destroyMountedEditors();
-	takeDevWarns();
 	const editor = mountCase(source, mode);
 	await editor.settle();
+	// What a document fires as it opens is the mount's business, not the gesture's.
+	drainDevWarns();
 	const select = rangeOf(editor, text);
 	expect(await placeRange(editor, select), `placed over ${JSON.stringify(text)}`).toBe(true);
 	return { editor, source, select };
@@ -290,7 +299,7 @@ async function undoneOnce(text: string, mode: PresentationMode, gesture: Gesture
 	const { editor, source, select } = await mounted(text, mode);
 	await run(editor, gesture);
 	await press(editor, { key: 'z', ctrlKey: true });
-	takeDevWarns();
+	noneWarned(`${gesture}, then Ctrl+Z, over ${JSON.stringify(text)}`);
 	const got = { bytes: editor.source(), selection: editor.instance.__test.getPathSelection() };
 	return { got, want: { bytes: source, selection: select } };
 }
@@ -301,8 +310,7 @@ async function land(text: string, mode: PresentationMode, gesture: Gesture): Pro
 	const bytes = editor.source();
 	const caret = caretOf(editor);
 	await press(editor, { key: 'x' });
-	const warns = takeDevWarns().map((w) => w.tag);
-	expect(warns, `no dev check warns: ${gesture} over ${JSON.stringify(text)}`).toEqual([]);
+	noneWarned(`${gesture} over ${JSON.stringify(text)}`);
 	return { bytes, caret, lettered: editor.source() };
 }
 
@@ -318,7 +326,7 @@ async function arrival(text: string, mode: PresentationMode, gesture: Gesture) {
 	await run(editor, gesture);
 	const before = editor.source();
 	await press(editor, { key: NAMING });
-	takeDevWarns();
+	noneWarned(`${gesture}, then ${NAMING}, over ${JSON.stringify(text)}`);
 	const letter = letterLanding(editor, before, editor.source(), NAMING);
 	return { lost: !letter, offSyntax: !!letter?.offSyntax };
 }
@@ -350,7 +358,7 @@ describe('the landing law', () => {
 				const text = marked(d, STARTS[d.start]);
 				const { editor } = await mounted(text, d.mode);
 				await run(editor, g);
-				takeDevWarns();
+				noneWarned(`${g} over ${JSON.stringify(text)}`);
 				const rest = RESTS[d.end] ?? '';
 				const leaf = writtenLeaf(editor.instance.__test.getDocument().children);
 				const stands = leaf === WRITTEN || leaf === WRITTEN + rest;
@@ -388,7 +396,7 @@ describe('the landing law', () => {
 					const { editor } = await mounted(text, d.mode);
 					await run(editor, g as Gesture);
 					await press(editor, { key: WRITTEN });
-					takeDevWarns();
+					noneWarned(`${g}, then ${WRITTEN}, over ${JSON.stringify(text)}`);
 					const line = g === 'Shift+Enter' ? '\\\n' : '';
 					const rest = RESTS[d.end] ?? '';
 					const leaf = writtenLeaf(editor.instance.__test.getDocument().children);
@@ -410,7 +418,7 @@ describe('the landing law', () => {
 				const { editor } = await mounted(text, d.mode);
 				await press(editor, { key: 'Delete' });
 				await press(editor, { key: WRITTEN });
-				takeDevWarns();
+				noneWarned(`Delete, then ${WRITTEN}, over ${JSON.stringify(text)}`);
 				expect(editor.source(), JSON.stringify(text)).toContain(WRITTEN + RESTS[d.end]);
 			}),
 			params()
@@ -488,10 +496,7 @@ describe('the landing law', () => {
 				const at = JSON.stringify(text);
 				expect(texts(), at).toEqual(before);
 				expect(editor.instance.__test.ownsRange(), at).toBe(true);
-				expect(
-					takeDevWarns().map((w) => w.tag),
-					at
-				).toEqual([]);
+				noneWarned(`Ctrl+2 over ${at}`);
 			}),
 			params()
 		);
@@ -695,12 +700,13 @@ describe('inside one block, text over the editor’s own range undoes as over th
 		await destroyMountedEditors();
 		const editor = mountCase(source, mode);
 		await editor.settle();
+		drainDevWarns();
 		const select = rangeOf(editor, text);
 		const placed = owned ? placeOwnedRange(editor, select) : placeRange(editor, select);
 		expect(await placed, 'the range would not place').toBe(true);
 		await run(editor, g);
 		await press(editor, { key: 'z', ctrlKey: true });
-		takeDevWarns();
+		noneWarned(`${g}, then Ctrl+Z, over ${JSON.stringify(text)}`);
 		return { bytes: editor.source(), selection: editor.instance.__test.getPathSelection() };
 	}
 	for (const mode of ['source', 'live'] as const)

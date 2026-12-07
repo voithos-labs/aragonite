@@ -106,7 +106,7 @@ describe('caret host input', () => {
 
 		expect(inserted).toEqual(['かx']);
 		expect(input.takesKey(x, () => {})).toBe(true);
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['composition']);
 	});
 
 	it('leaves a chord and a key that ended nothing to the host', () => {
@@ -122,7 +122,7 @@ describe('caret host input', () => {
 			false,
 			false
 		]);
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['composition']);
 	});
 
 	it('mints nothing at a key inside the composition', () => {

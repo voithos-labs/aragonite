@@ -16,7 +16,7 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { clipboardGesture, mountCase, pasteGesture, placeOwnedRange } from '../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
@@ -53,7 +53,7 @@ async function placed(marked: string, mode: PresentationMode) {
 	const anchor = pointAtByte(m, marked.indexOf('⟦'))!;
 	const focus = pointAtByte(m, marked.indexOf('⟧') - 1)!;
 	expect(await placeOwnedRange(editor, { anchor, focus })).toBe(true);
-	takeDevWarns();
+	drainDevWarns();
 	return editor;
 }
 

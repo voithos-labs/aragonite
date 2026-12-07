@@ -12,6 +12,7 @@ import {
 	law10,
 	law11,
 	afterGesture,
+	FIRED,
 	type AnyGesture,
 	type CaretInput,
 	type LawInput,
@@ -200,3 +201,8 @@ export const LAW_SPECS: readonly LawSpec[] = [
 /** Whether `line` is about `law` itself (a sub-label included), not one of its post-conditions. */
 export const isLawLine = (law: string, line: string) =>
 	line.startsWith(`${law} `) || line.startsWith(`${law}.`);
+
+/** Whether a run of `law` fails on `line`: a line about the law itself, or a dev check any gesture
+ *  of the run fired, which no law tolerates. */
+export const failsLaw = (law: string, line: string) =>
+	isLawLine(law, line) || isLawLine(FIRED, line);

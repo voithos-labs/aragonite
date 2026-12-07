@@ -99,6 +99,7 @@ it('every paste route leaves the core’s bytes and caret', { timeout: 300_000 }
 		commits.taken = [];
 		const row = await diffCase(input);
 		await destroyMountedEditors();
+		if (row.warns.length > 0) out.push(`${rowKey(input)}: fired ${row.warns.join(', ')}`);
 		// A place or a route jsdom can't drive decides nothing here; the e2e specs hold it.
 		if (row.verdict === 'undetermined' || row.verdict === 'no core' || input.drafted) continue;
 		decided.set(input.route, (decided.get(input.route) ?? 0) + 1);

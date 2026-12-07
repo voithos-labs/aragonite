@@ -313,6 +313,30 @@ const RULES: FileRule[] = [
 			inUnitTest(`try {\n\trun();\n} finally {\n\t${'take'}DevWarnsOf('registry');\n}`)
 		]
 	},
+	// Miss-analysis: the hook row read hooks and teardowns and no test body, so drains right after an
+	// undo, a redo or a letter in the range laws threw those gestures' fires away unseen.
+	{
+		id: 'G4.357 a drain in a test body says which it is: no bare takeDevWarns() statement',
+		population: under(SOURCE_DIR.unitTests),
+		matches: /(?:^|[{;}]|=>)[ \t]*takeDevWarns\(\)[ \t]*(?:;|\}|$)/m,
+		allowed: {
+			'src/lib/test/support/warn-gate.ts': 'drainDevWarns itself, the named drain',
+			'src/lib/test/range-laws/report/law-report.test.ts':
+				'the law report tallies outcomes for a reader and runs outside the gate'
+		},
+		reason:
+			'a takeDevWarns() left unread throws away what it took, and after an action that is the action’s own fires: assert on what it returns, claim the tags with allowDevWarns([tags]), or, where only a fixture came before it, call drainDevWarns()',
+		reaches: [SOURCE.unitSettle],
+		hits: [
+			inUnitTest(`it('x', async () => {\n\tawait undo();\n\t${'take'}DevWarns();\n});`),
+			inUnitTest(`const run = () => { act(); ${'take'}DevWarns(); };`)
+		],
+		misses: [
+			inUnitTest(`it('x', async () => {\n\tmount();\n\t${'drain'}DevWarns();\n});`),
+			inUnitTest(`expect(${'take'}DevWarns().map((w) => w.tag)).toEqual([]);`),
+			inUnitTest(`const taken = ${'take'}DevWarns();`)
+		]
+	},
 	{
 		id: 'G4.48 wall-clock budgets outside the perf projects go through the growth harness',
 		population: (file) =>

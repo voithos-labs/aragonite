@@ -13,6 +13,7 @@ import {
 	mountEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { serialize } from '#lib/core/serializer.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
@@ -145,7 +146,7 @@ describe('a byte splice', () => {
 		const editor = await mounted('one\n', 'reading');
 		expect(await editor.instance.__test.spliceSource('two\n', text(1), OP)).toBe(false);
 		expect(editor.source()).toBe('one\n');
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual([READING_WRITE_TAG]);
 	});
 });
 
@@ -199,6 +200,5 @@ describe('a byte splice in an undo step', () => {
 		expect(serialize(harness.deps.doc)).toBe('a\n\nb\n');
 		expect(harness.deps.blockIds).toEqual(ids);
 		expect(harness.deps.undoManager.getStacks().undo).toHaveLength(0);
-		takeDevWarns();
 	});
 });
