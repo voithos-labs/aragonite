@@ -175,12 +175,12 @@ export const rows = {
 		if (pressed.reasons) return pressed;
 		const copy = await ctx.tryFind('css selector', '[data-testid="toolbar-copy"]');
 		if (!copy) return { reasons: ['the toolbar showed no Copy'], evidence: pressed };
+		await ctx.run(COPY_RECORDERS);
 		await ctx.click(copy);
-		await sleep(800);
-		const pasteboard = await mobile(ctx, 'getPasteboard', { encoding: 'utf8' });
-		const reasons =
-			pasteboard === 'gamma' ? [] : [`the pasteboard holds ${JSON.stringify(pasteboard)}`];
-		return { reasons, evidence: { pressed, pasteboard } };
+		const reads = await pollPasteboard(ctx, 'gamma', PASTEBOARD_DEADLINE);
+		const page = await ctx.run('return window.__copyLog');
+		const reasons = reads.at(-1)?.value === 'gamma' ? [] : [copyVerdict(reads, page)];
+		return { reasons, evidence: { pressed, reads, page } };
 	}
 };
 
@@ -201,6 +201,61 @@ export const probes = {
 };
 
 // ── Steps ──────────────────────────
+
+// A read of the Simulator's pasteboard has stalled 8.6 s and come back empty under load.
+const PASTEBOARD_DEADLINE = 10_000;
+
+// What the page wrote, recorded beside the editor's own handling: a window `copy` listener runs
+// after every editor handler, and the async clipboard's calls pass straight through, so a write
+// keeps the tap's user activation.
+const COPY_RECORDERS = `const log = (window.__copyLog = []);
+	window.addEventListener('copy', (e) => log.push({ copy: e.clipboardData?.getData('text/plain') ?? null, cancelled: e.defaultPrevented }));
+	const clip = navigator.clipboard;
+	const passOn = (name, texts) => {
+		const original = clip[name].bind(clip);
+		clip[name] = (arg) => {
+			const entry = { [name]: null, settled: 'pending' };
+			log.push(entry);
+			const result = original(arg);
+			result.then(() => (entry.settled = 'resolved'), (e) => (entry.settled = 'rejected ' + e?.name));
+			texts(arg).then((text) => (entry[name] = text), () => {});
+			return result;
+		};
+	};
+	const itemText = (item) => item.types.includes('text/plain') ? item.getType('text/plain').then((b) => b.text()) : Promise.resolve(null);
+	passOn('write', (items) => Promise.all(items.map(itemText)));
+	passOn('writeText', (text) => Promise.resolve(text));
+	return true;`;
+
+// Reads the pasteboard until it holds `expected` or `deadline` ms pass, each read with its time.
+async function pollPasteboard(ctx, expected, deadline) {
+	const reads = [];
+	const end = Date.now() + deadline;
+	do {
+		const started = Date.now();
+		const value = await mobile(ctx, 'getPasteboard', { encoding: 'utf8' });
+		reads.push({ value, ms: Date.now() - started });
+		if (value === expected) break;
+		await sleep(250);
+	} while (Date.now() < end);
+	return reads;
+}
+
+// Tells a page that wrote nothing, or wrote the wrong text, from a pasteboard read that lagged
+// a write that landed.
+function copyVerdict(reads, page) {
+	const json = JSON.stringify;
+	const wrote = (page ?? []).some(
+		(entry) =>
+			(entry.copy === 'gamma' && entry.cancelled) ||
+			(entry.settled === 'resolved' && [entry.write, entry.writeText].flat().includes('gamma'))
+	);
+	const cause = wrote
+		? 'the page wrote "gamma", so the Simulator pasteboard read lagged'
+		: 'the page wrote no "gamma": an app bug';
+	const times = reads.map((read) => `${json(read.value)} in ${read.ms} ms`).join(', ');
+	return `${cause}; reads: ${times}; page: ${json(page)}`;
+}
 
 const SNAPSHOT = `const s = document.getSelection();
 	const paint = [...document.querySelectorAll('.selection-overlay')];

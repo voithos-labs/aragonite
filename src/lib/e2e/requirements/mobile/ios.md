@@ -44,3 +44,5 @@ on-screen keyboard. Each bullet's name before the colon is the row's key, and
   it (far short of its middle) takes the outline into the range.
 - the toolbar's copy fills the pasteboard: after a long press on a word, the toolbar's Copy puts
   the word on the system pasteboard, though no native range stands under it.
+  - The row reads the pasteboard for up to 10 s and records what the page wrote, so a red names
+    its cause: a page that wrote no `gamma`, or a pasteboard read that lagged a write that landed.
