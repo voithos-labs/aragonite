@@ -52,6 +52,10 @@ import {
 import { lineEnd, lineEndBefore, lineHead, lineRest, lineStart } from './lines';
 import { breaksOpener, cutOf, unwrappedContainer } from '../tree-operations/broken-openers';
 
+/* -------------------------------------------------------------------------- */
+/*                                The removal                                 */
+/* -------------------------------------------------------------------------- */
+
 /** A removal's new bytes. `after` is set when the blocks at its start went whole and no text stayed:
  *  the byte where what followed the range begins, so Backspace's caret goes to the block before and
  *  Delete's to the text from there (`structural-edits.md` § Structural operations). */
@@ -102,6 +106,60 @@ export function removeRange(doc: RangeDoc, start: number, end: number): Removal 
 	const line = lineStart(doc.source, from);
 	return { ...removed, source: oneEmptyLine(doc, removed.source, line) };
 }
+
+/** `out` keeping one empty line where the removal emptied a line, at `line`, between blank lines:
+ *  the blank line under it goes, unless it is an outer container's. */
+function oneEmptyLine(doc: RangeDoc, out: string, line: number): string {
+	const eol = out.indexOf('\n', line);
+	const emptied = eol < 0 ? '' : out.slice(line, eol);
+	if (eol < 0 || !markersOnly(doc, out, line)) return out;
+	const below = out.slice(eol + 1);
+	const gone = blankBelowGoes(doc, out.slice(0, line), below);
+	if (gone === 0 || below.slice(0, gone).trimEnd() !== emptied.trimEnd()) return out;
+	// The line under that blank line is still in the emptied line's containers where it carries
+	// their markers; otherwise they ended there and the blank line is an outer one's.
+	const marks = emptied.replace(/\r$/, '');
+	const next = below.slice(gone);
+	if (marks !== '' && next !== '' && !next.startsWith(marks)) return out;
+	return out.slice(0, eol + 1) + next;
+}
+
+/** `removeRange` for a gesture that writes no text where the range was: a first line it leaves
+ *  blank keeps its block apart from the block above (an emptied item's list under a paragraph). */
+export function removeLeavingBlank(doc: RangeDoc, start: number, end: number): Removal {
+	const removed = removeRange(doc, start, end);
+	const { from, to } = removalRange(doc, start, end);
+	const block = leafAt(doc, from)?.leaf ?? heldAt(doc, from, to);
+	const kept = block ? openedApart(doc, block, removed) : removed;
+	// The blank line goes in above the start's line, so every byte the removal names moves past it.
+	const grown = kept.source.length - removed.source.length;
+	const moved = (at: number | undefined) => (at === undefined ? at : at + grown);
+	if (kept.source === removed.source) return removed;
+	// Bytes moved apart from the block above are no one write of the block's.
+	const { ownLine: _ownLine, ...named } = removed;
+	const apart = { ...named, source: kept.source, caret: kept.caret };
+	return grown === 0 ? apart : { ...apart, after: moved(removed.after), took: moved(removed.took) };
+}
+
+/** `[start, end)` replaced by one line of `text`, where the range lies inside a `:::` opening row
+ *  and breaks it: the row unwrapped round the text, as a key's write over that selection leaves it. */
+export function unwrapping(
+	doc: RangeDoc,
+	start: number,
+	end: number,
+	text: string
+): Removal | null {
+	const { from, to } = removalRange(doc, start, end);
+	return from < to ? unwrappedAt(doc, from, to, text) : null;
+}
+
+/** Whether the range enters a fenced block from outside, past an opening the removal keeps. */
+export const entersOpening = (doc: RangeDoc, from: number, to: number): boolean =>
+	enteredBlocks(doc, from, to).length > 0;
+
+/* -------------------------------------------------------------------------- */
+/*                         A removal inside one block                         */
+/* -------------------------------------------------------------------------- */
 
 /** A blank top-level paragraph removed whole, its text the empty range at its start: its own line
  *  goes and nothing else, since every blank row is a line, and the one left parts the blocks. */
@@ -165,18 +223,6 @@ function emptiesLastLine(write: LeafEdit | undefined): write is LeafEdit {
 	);
 }
 
-/** `[start, end)` replaced by one line of `text`, where the range lies inside a `:::` opening row
- *  and breaks it: the row unwrapped round the text, as a key's write over that selection leaves it. */
-export function unwrapping(
-	doc: RangeDoc,
-	start: number,
-	end: number,
-	text: string
-): Removal | null {
-	const { from, to } = removalRange(doc, start, end);
-	return from < to ? unwrappedAt(doc, from, to, text) : null;
-}
-
 /** `[from, to)` inside one title row replaced by `text`, where that breaks a `:::` container's
  *  opener: the container unwrapped where it stood, behind the markers of its lines. */
 function unwrappedAt(doc: RangeDoc, from: number, to: number, text = ''): Removal | null {
@@ -209,34 +255,9 @@ function unwrappedAt(doc: RangeDoc, from: number, to: number, text = ''): Remova
 	};
 }
 
-/** `removeRange` for a gesture that writes no text where the range was: a first line it leaves
- *  blank keeps its block apart from the block above (an emptied item's list under a paragraph). */
-export function removeLeavingBlank(doc: RangeDoc, start: number, end: number): Removal {
-	const removed = removeRange(doc, start, end);
-	const { from, to } = removalRange(doc, start, end);
-	const block = leafAt(doc, from)?.leaf ?? heldAt(doc, from, to);
-	const kept = block ? openedApart(doc, block, removed) : removed;
-	// The blank line goes in above the start's line, so every byte the removal names moves past it.
-	const grown = kept.source.length - removed.source.length;
-	const moved = (at: number | undefined) => (at === undefined ? at : at + grown);
-	if (kept.source === removed.source) return removed;
-	// Bytes moved apart from the block above are no one write of the block's.
-	const { ownLine: _ownLine, ...named } = removed;
-	const apart = { ...named, source: kept.source, caret: kept.caret };
-	return grown === 0 ? apart : { ...apart, after: moved(removed.after), took: moved(removed.took) };
-}
-
-/** `out` with each ordered list the removal shortened numbered on, then a blank line at `at` where
- *  the pair `join` leaves touching needs one, so the join question reads the numbers shown. */
-function numberedApart(
-	doc: RangeDoc,
-	out: string,
-	at: number,
-	join: Join,
-	placed: boolean
-): string {
-	return apartAt(doc, numberedOn(doc, join.from, join.to, out), at, join, placed);
-}
+/* -------------------------------------------------------------------------- */
+/*                             Blocks held whole                              */
+/* -------------------------------------------------------------------------- */
 
 /** A block removed whole as the last of its parent goes with the line break and blank lines before
  *  it, so the block above ends as it did, open or closed; a blank last line above keeps its break. */
@@ -304,6 +325,83 @@ function keptLine(doc: RangeDoc, from: number, left: Removal): Removal | null {
 	}
 	return null;
 }
+
+/** Where the line `from` is on starts, markers and all, where that line goes: the range runs to the
+ *  end of the container holding `first`, right under a block or the container's opening row. */
+function leftLine(doc: RangeDoc, from: number, to: number, first: LaidBlock): number | null {
+	const { source } = doc;
+	const marks = lineHead(source, from);
+	const parent = parentOf(doc, first);
+	if (!parent) return null;
+	// A fenced container's opening row stands above its first block, and its lines have no markers.
+	const fenced = factsOf(doc, parent).lines === 'fenced';
+	if (!fenced && (marks === '' || first.path.at(-1) === 0)) return null;
+	// Under a blank line the emptied line joins nothing above, so it stays a place of its own.
+	if (markersOnly(doc, lineHead(source, from - marks.length - 1), 0)) return null;
+	const eol = source.startsWith('\r\n', to) ? 2 : source.startsWith('\n', to) ? 1 : 0;
+	// A blank line of the containers around keeps the caret off the block below, which would take it.
+	const below = lineRest(source, to + eol).trimEnd();
+	const parted = markersOnly(doc, below, 0) && marks.trimEnd().startsWith(below);
+	if (eol > 0 && parted && to >= contentEnd(doc, parent)) return from - marks.length;
+	const closing = fenced ? lastLine(parent) : null;
+	return closing?.own && to + eol >= closing.from ? from : null;
+}
+
+/** Whether the range ends at the end of a later paragraph's text, which it empties: not a cell's,
+ *  and not inside a container it holds whole. */
+function emptiesParagraph(doc: RangeDoc, from: number, to: number): boolean {
+	const end = leafAt(doc, to)?.leaf;
+	if (!end?.text || end.from <= from || to < end.text.to || isCell(doc, end)) return false;
+	if (factsOf(doc, end).joins !== 'text' || heldWhole(doc, end, end.from, to)) return false;
+	return !containersAt(doc, to, 'end').some((c) => c.from >= from && heldWhole(doc, c, c.from, to));
+}
+
+/** Blocks taken whole go with their line (behind markers, the next line's go instead), and with the
+ *  blank line after them where one stands before too and no kept closing line between. Null: stays. */
+function wholeLines(doc: RangeDoc, from: number, to: number, closed: boolean) {
+	const { source } = doc;
+	const marks = lineHead(source, from);
+	// A title row only ever empties, so a range ending in one leaves its line.
+	const end = leafAt(doc, to)?.leaf;
+	if (end && titleOwner(doc, end)) return null;
+	const holder = containersAt(doc, from, 'start').findLast((c) => c.from < from);
+	// A container the range takes every block of keeps its line, emptied.
+	const shared = holder !== undefined && !takesEvery(doc, holder, from, to);
+	if (marks !== '' && !shared) return null;
+	const ending = /^\r?\n/.exec(source.slice(to))?.[0];
+	const above = source.slice(0, from - marks.length);
+	let tail = ending === undefined ? '' : source.slice(to + ending.length);
+	// A document emptied whole keeps its last line ending, as the line its one empty block holds.
+	if (ending === undefined || (above === '' && tail === '')) return null;
+	// A blank line the end's block still holds (a code block's) is its text, so it stays.
+	const holds = end !== undefined && to + ending.length < contentEnd(doc, end);
+	tail = tail.slice(closed || holds ? 0 : blankBelowGoes(doc, above, tail));
+	if (marks !== '' && !tail.startsWith(marks)) return null;
+	return { before: source.slice(0, from), tail: tail.slice(marks.length), marks, caret: from };
+}
+
+/** The blank line opening `below` where `above` ends in one too or is the document's start, which
+ *  goes where a block went or a line emptied between them; 0 for none. */
+function blankBelowGoes(doc: RangeDoc, above: string, below: string): number {
+	const markers = doc.host.pastMarkers(below, 0);
+	const ending = /^\r?\n/.exec(below.slice(markers))?.[0];
+	const last = above.lastIndexOf('\n', above.length - 2) + 1;
+	const blankAbove = above === '' || (above.endsWith('\n') && markersOnly(doc, above, last));
+	return ending && blankAbove ? markers + ending.length : 0;
+}
+
+/** Whether `[from, to]` takes every block of `container`; a lone block always counts as taken. */
+function takesEvery(doc: RangeDoc, container: LaidBlock, from: number, to: number): boolean {
+	const count = nodeAt(doc, container.path).children?.length ?? 0;
+	if (count === 1) return true;
+	const first = doc.layout.block([...container.path, 0]);
+	const last = doc.layout.block([...container.path, count - 1]);
+	return !!first && !!last && first.from >= from && to >= contentEnd(doc, last);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                           A range across blocks                            */
+/* -------------------------------------------------------------------------- */
 
 /** What a removal takes of the lines at its ends: the start's from `lineFrom`, and, where the end's
  *  line goes too, the whole lines `wholeLines` names. */
@@ -583,68 +681,6 @@ function pairLeft(
 	return { upper, lower, rewritten, restLine };
 }
 
-/** Whether `[from, to]` takes every block of `container`; a lone block always counts as taken. */
-function takesEvery(doc: RangeDoc, container: LaidBlock, from: number, to: number): boolean {
-	const count = nodeAt(doc, container.path).children?.length ?? 0;
-	if (count === 1) return true;
-	const first = doc.layout.block([...container.path, 0]);
-	const last = doc.layout.block([...container.path, count - 1]);
-	return !!first && !!last && first.from >= from && to >= contentEnd(doc, last);
-}
-
-/** Where the line `from` is on starts, markers and all, where that line goes: the range runs to the
- *  end of the container holding `first`, right under a block or the container's opening row. */
-function leftLine(doc: RangeDoc, from: number, to: number, first: LaidBlock): number | null {
-	const { source } = doc;
-	const marks = lineHead(source, from);
-	const parent = parentOf(doc, first);
-	if (!parent) return null;
-	// A fenced container's opening row stands above its first block, and its lines have no markers.
-	const fenced = factsOf(doc, parent).lines === 'fenced';
-	if (!fenced && (marks === '' || first.path.at(-1) === 0)) return null;
-	// Under a blank line the emptied line joins nothing above, so it stays a place of its own.
-	if (markersOnly(doc, lineHead(source, from - marks.length - 1), 0)) return null;
-	const eol = source.startsWith('\r\n', to) ? 2 : source.startsWith('\n', to) ? 1 : 0;
-	// A blank line of the containers around keeps the caret off the block below, which would take it.
-	const below = lineRest(source, to + eol).trimEnd();
-	const parted = markersOnly(doc, below, 0) && marks.trimEnd().startsWith(below);
-	if (eol > 0 && parted && to >= contentEnd(doc, parent)) return from - marks.length;
-	const closing = fenced ? lastLine(parent) : null;
-	return closing?.own && to + eol >= closing.from ? from : null;
-}
-
-/** Whether the range ends at the end of a later paragraph's text, which it empties: not a cell's,
- *  and not inside a container it holds whole. */
-function emptiesParagraph(doc: RangeDoc, from: number, to: number): boolean {
-	const end = leafAt(doc, to)?.leaf;
-	if (!end?.text || end.from <= from || to < end.text.to || isCell(doc, end)) return false;
-	if (factsOf(doc, end).joins !== 'text' || heldWhole(doc, end, end.from, to)) return false;
-	return !containersAt(doc, to, 'end').some((c) => c.from >= from && heldWhole(doc, c, c.from, to));
-}
-
-/** Where the text of the line holding `at` starts, past the marker of each container on it. */
-function textStartAt(doc: RangeDoc, at: number): number {
-	let start = at;
-	for (const container of containersHolding(doc, at)) {
-		const line = lineOf(container, at);
-		start = Math.max(start, line.own ? line.from : line.markerTo);
-	}
-	return start;
-}
-
-function siblingBefore(doc: RangeDoc, block: LaidBlock): LaidBlock | undefined {
-	const index = block.path.at(-1)!;
-	return index > 0 ? doc.layout.block([...block.path.slice(0, -1), index - 1]) : undefined;
-}
-
-/** Whether `block` has a line past the range's end line and the start sits in a container that
- *  doesn't hold it, so a join would carry that line into the container. */
-function pulledIn(doc: RangeDoc, from: number, to: number, block: LaidBlock): boolean {
-	const lineEnd = doc.source.indexOf('\n', to);
-	if (lineEnd < 0 || lineEnd + 1 >= contentEnd(doc, block)) return false;
-	return containersAt(doc, from, 'start').some((c) => c.from > block.from || c.to < block.to);
-}
-
 /** A text block cut through its own write, the text `after` the offset or `before` it on its line,
  *  so a run it leaves open closes; a one-line fence's body alone. Null for a fence on lines. */
 function lineSideRemoved(doc: RangeDoc, leaf: LaidBlock, at: number, side: 'after' | 'before') {
@@ -669,40 +705,6 @@ function lineSideRemoved(doc: RangeDoc, leaf: LaidBlock, at: number, side: 'afte
 	return { ...written, end: contentEnd(doc, leaf) + shift, raw: write.bytes };
 }
 
-/** Blocks taken whole go with their line (behind markers, the next line's go instead), and with the
- *  blank line after them where one stands before too and no kept closing line between. Null: stays. */
-function wholeLines(doc: RangeDoc, from: number, to: number, closed: boolean) {
-	const { source } = doc;
-	const marks = lineHead(source, from);
-	// A title row only ever empties, so a range ending in one leaves its line.
-	const end = leafAt(doc, to)?.leaf;
-	if (end && titleOwner(doc, end)) return null;
-	const holder = containersAt(doc, from, 'start').findLast((c) => c.from < from);
-	// A container the range takes every block of keeps its line, emptied.
-	const shared = holder !== undefined && !takesEvery(doc, holder, from, to);
-	if (marks !== '' && !shared) return null;
-	const ending = /^\r?\n/.exec(source.slice(to))?.[0];
-	const above = source.slice(0, from - marks.length);
-	let tail = ending === undefined ? '' : source.slice(to + ending.length);
-	// A document emptied whole keeps its last line ending, as the line its one empty block holds.
-	if (ending === undefined || (above === '' && tail === '')) return null;
-	// A blank line the end's block still holds (a code block's) is its text, so it stays.
-	const holds = end !== undefined && to + ending.length < contentEnd(doc, end);
-	tail = tail.slice(closed || holds ? 0 : blankBelowGoes(doc, above, tail));
-	if (marks !== '' && !tail.startsWith(marks)) return null;
-	return { before: source.slice(0, from), tail: tail.slice(marks.length), marks, caret: from };
-}
-
-/** The blank line opening `below` where `above` ends in one too or is the document's start, which
- *  goes where a block went or a line emptied between them; 0 for none. */
-function blankBelowGoes(doc: RangeDoc, above: string, below: string): number {
-	const markers = doc.host.pastMarkers(below, 0);
-	const ending = /^\r?\n/.exec(below.slice(markers))?.[0];
-	const last = above.lastIndexOf('\n', above.length - 2) + 1;
-	const blankAbove = above === '' || (above.endsWith('\n') && markersOnly(doc, above, last));
-	return ending && blankAbove ? markers + ending.length : 0;
-}
-
 /** `rest` with its first line's markers gone where no text follows them on it, with the line's
  *  ending where `ending`; as it was where text follows. */
 function markerLineGone(doc: RangeDoc, rest: string, ending: boolean): string {
@@ -712,21 +714,27 @@ function markerLineGone(doc: RangeDoc, rest: string, ending: boolean): string {
 	return ending ? bare.slice(eol.length) : bare;
 }
 
-/** `out` keeping one empty line where the removal emptied a line, at `line`, between blank lines:
- *  the blank line under it goes, unless it is an outer container's. */
-function oneEmptyLine(doc: RangeDoc, out: string, line: number): string {
-	const eol = out.indexOf('\n', line);
-	const emptied = eol < 0 ? '' : out.slice(line, eol);
-	if (eol < 0 || !markersOnly(doc, out, line)) return out;
-	const below = out.slice(eol + 1);
-	const gone = blankBelowGoes(doc, out.slice(0, line), below);
-	if (gone === 0 || below.slice(0, gone).trimEnd() !== emptied.trimEnd()) return out;
-	// The line under that blank line is still in the emptied line's containers where it carries
-	// their markers; otherwise they ended there and the blank line is an outer one's.
-	const marks = emptied.replace(/\r$/, '');
-	const next = below.slice(gone);
-	if (marks !== '' && next !== '' && !next.startsWith(marks)) return out;
-	return out.slice(0, eol + 1) + next;
+/** Where the text of the line holding `at` starts, past the marker of each container on it. */
+function textStartAt(doc: RangeDoc, at: number): number {
+	let start = at;
+	for (const container of containersHolding(doc, at)) {
+		const line = lineOf(container, at);
+		start = Math.max(start, line.own ? line.from : line.markerTo);
+	}
+	return start;
+}
+
+function siblingBefore(doc: RangeDoc, block: LaidBlock): LaidBlock | undefined {
+	const index = block.path.at(-1)!;
+	return index > 0 ? doc.layout.block([...block.path.slice(0, -1), index - 1]) : undefined;
+}
+
+/** Whether `block` has a line past the range's end line and the start sits in a container that
+ *  doesn't hold it, so a join would carry that line into the container. */
+function pulledIn(doc: RangeDoc, from: number, to: number, block: LaidBlock): boolean {
+	const lineEnd = doc.source.indexOf('\n', to);
+	if (lineEnd < 0 || lineEnd + 1 >= contentEnd(doc, block)) return false;
+	return containersAt(doc, from, 'start').some((c) => c.from > block.from || c.to < block.to);
 }
 
 type LeafPoint = NonNullable<ReturnType<typeof leafAt>>;
@@ -773,6 +781,18 @@ function joinedLeaves(doc: RangeDoc, from: number, to: number, head: LeafPoint, 
 	return { source: movedMarkers(doc, from, to, closed, end.leaf.to), caret, openLines };
 }
 
+/** `out` with each ordered list the removal shortened numbered on, then a blank line at `at` where
+ *  the pair `join` leaves touching needs one, so the join question reads the numbers shown. */
+function numberedApart(
+	doc: RangeDoc,
+	out: string,
+	at: number,
+	join: Join,
+	placed: boolean
+): string {
+	return apartAt(doc, numberedOn(doc, join.from, join.to, out), at, join, placed);
+}
+
 /** Whether the range took a blank line right under `upper` or right over the line starting `lower`'s
  *  first byte: the pair the removal leaves touching then keeps one where flush it would read as one. */
 function stoodApart(
@@ -792,6 +812,10 @@ function stoodApart(
 	const lineStart = source.lastIndexOf('\n', lower - 1) + 1;
 	return lineStart > 0 && taken(source.lastIndexOf('\n', lineStart - 2) + 1);
 }
+
+/* -------------------------------------------------------------------------- */
+/*                         Openings and closing lines                         */
+/* -------------------------------------------------------------------------- */
 
 /** `joined` with the closing lines the range starts inside and leaves put back at `at`. */
 function withClosers(doc: RangeDoc, from: number, to: number, joined: string, at: number): string {
@@ -836,10 +860,6 @@ function enteredOpening(
 	}
 	return { kept, endLine };
 }
-
-/** Whether the range enters a fenced block from outside, past an opening the removal keeps. */
-export const entersOpening = (doc: RangeDoc, from: number, to: number): boolean =>
-	enteredBlocks(doc, from, to).length > 0;
 
 /** The fenced blocks the range enters from outside, past their openings, and from a bare start
  *  (`startsBare`) every container it enters. */

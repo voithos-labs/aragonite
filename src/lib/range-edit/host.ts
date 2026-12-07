@@ -55,6 +55,10 @@ import { measured, topsOf, type Measured } from '../tree-operations/top-level-st
 import { documentLayout, type Layout } from './layout';
 import { withLeafBytes } from './document';
 
+/* -------------------------------------------------------------------------- */
+/*                            The host's contract                             */
+/* -------------------------------------------------------------------------- */
+
 export type Mode = 'source' | 'live';
 
 /** A block beside a join a removal leaves: its bytes, and its kind where the removal knows it. */
@@ -224,49 +228,15 @@ export interface Fence {
 	mayClose(line: string): boolean;
 }
 
+/* -------------------------------------------------------------------------- */
+/*                             The editor's host                              */
+/* -------------------------------------------------------------------------- */
+
 /** The editor's own document, whose bytes are `source`; its layout, when given, is laid out already. */
 export interface CurrentDocument {
 	source: string;
 	measured: Measured;
 	layout?: Layout;
-}
-
-const parsedIn = (reading: Reading, source: string) =>
-	readAsOpened(source, { grammar: reading.grammar, scope: 'document' });
-
-/** `source` read off `now`, with starts that measured only the blocks it changes. */
-function readOff(reading: Reading, now: CurrentDocument, source: string): Measured {
-	if (source === now.source) return now.measured;
-	// No bytes parse to no block, where the splice keeps an emptied document one paragraph; and the
-	// splice has no block to read off in a document with no bytes.
-	if (source === '' || now.source === '') return measured(parsedIn(reading, source));
-	const changes = changesBetween(now.source, source);
-	const read = spliceReading(now.measured, now.source, changes, reading.grammar);
-	if (!read) return now.measured;
-	// Off the plain list, so the blocks the bytes leave alone are copied without a read each.
-	const doc = applied({ ...now.measured.doc, children: topsOf(now.measured) }, read);
-	return { doc, starts: now.measured.starts.after(doc, runsOf(read.windows)) };
-}
-
-/** The leaf `cut` of a host wrapper that writes text its own way: `write` puts the joined text in
- *  (null keeps the base cut), and the block is cut where that write left the caret. */
-export function cutAfterOwnWrite(
-	base: RangeHost['leaf']['cut'],
-	write: (
-		doc: DocumentView,
-		path: readonly number[],
-		from: number,
-		to: number,
-		before: string,
-		mode: Mode
-	) => LeafWrite | null
-): RangeHost['leaf']['cut'] {
-	return (doc, path, from, to, joined, mode) => {
-		const own = joined.before === '' ? null : write(doc, path, from, to, joined.before, mode);
-		if (!own) return base(doc, path, from, to, joined, mode);
-		const written = withLeafBytes(doc, path, own.bytes);
-		return base(written, path, own.caret, own.caret, { ...joined, before: '' }, mode);
-	};
 }
 
 /** The host over `reading`. With `current`, the editor's own tree answers a read of its own bytes,
@@ -609,6 +579,48 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 	}
 }
 
+const parsedIn = (reading: Reading, source: string) =>
+	readAsOpened(source, { grammar: reading.grammar, scope: 'document' });
+
+/** `source` read off `now`, with starts that measured only the blocks it changes. */
+function readOff(reading: Reading, now: CurrentDocument, source: string): Measured {
+	if (source === now.source) return now.measured;
+	// No bytes parse to no block, where the splice keeps an emptied document one paragraph; and the
+	// splice has no block to read off in a document with no bytes.
+	if (source === '' || now.source === '') return measured(parsedIn(reading, source));
+	const changes = changesBetween(now.source, source);
+	const read = spliceReading(now.measured, now.source, changes, reading.grammar);
+	if (!read) return now.measured;
+	// Off the plain list, so the blocks the bytes leave alone are copied without a read each.
+	const doc = applied({ ...now.measured.doc, children: topsOf(now.measured) }, read);
+	return { doc, starts: now.measured.starts.after(doc, runsOf(read.windows)) };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                          A block cut for a paste                           */
+/* -------------------------------------------------------------------------- */
+
+/** The leaf `cut` of a host wrapper that writes text its own way: `write` puts the joined text in
+ *  (null keeps the base cut), and the block is cut where that write left the caret. */
+export function cutAfterOwnWrite(
+	base: RangeHost['leaf']['cut'],
+	write: (
+		doc: DocumentView,
+		path: readonly number[],
+		from: number,
+		to: number,
+		before: string,
+		mode: Mode
+	) => LeafWrite | null
+): RangeHost['leaf']['cut'] {
+	return (doc, path, from, to, joined, mode) => {
+		const own = joined.before === '' ? null : write(doc, path, from, to, joined.before, mode);
+		if (!own) return base(doc, path, from, to, joined, mode);
+		const written = withLeafBytes(doc, path, own.bytes);
+		return base(written, path, own.caret, own.caret, { ...joined, before: '' }, mode);
+	};
+}
+
 /** Where the block at `path` sits: the list holding it, its index there, the container that list
  *  belongs to, and the line ending its lines take. */
 function slotAt(doc: DocumentView, path: readonly number[]) {
@@ -682,6 +694,10 @@ function inContainerBody(
 		at: rule.mapOffset(cut.tail, cut.at, ctx)
 	};
 }
+
+/* -------------------------------------------------------------------------- */
+/*                        Fences and container markers                        */
+/* -------------------------------------------------------------------------- */
 
 /** The fence of a block on one line whose kind declares its body between syntax on that line, as a
  *  one-line `$$x^2$$`: its closer shares the body's line, and no line written in can close it. */
