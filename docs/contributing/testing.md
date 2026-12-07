@@ -76,11 +76,11 @@ A fire that turns no gate red is a bug in the gate, so file it. Under Vitest a d
 Four ways, narrowest first. Use the first that fits. The helpers are in `src/lib/test/support/warn-gate.ts`.
 
 1. **The fire is what the test is about.** Assert on what `takeDevWarns()` returns. If the test is about one guard only, read `takeDevWarnsOf(tag)`: it leaves every other guard's fire to fail the test, where a filtered `takeDevWarns()` throws them away (a scan rejects that).
-2. **The fixture is noisy ahead of the part you assert on.** Call `drainDevWarns()` after the setup.
+2. **The fixture is noisy ahead of the part you assert on.** Call `drainDevWarns()` after the setup. Never after the action: that throws away the very fires the test exists to catch.
 3. **The fixture provokes a fire the test isn't about.** Allow the tag for the file, as in `afterEach(() => allowDevWarns(['block-host']))`, with the reason on the line above.
 4. **The run-wide list**, `src/lib/test/support/warn-allowlist.json`. It's empty. A first entry needs a maintainer to agree, and a guard fire never qualifies. It's that strict because an entry hides every fire of that tag at that site, the real ones included.
 
-A fire deferred by a tick still belongs to its test: claim it there (`await tick()`, then take it), not with a file-level allowance. Three more things are red: a bare `takeDevWarns()` or `drainDevWarns()` in an `afterEach` or a `finally` (it empties the gate of everything before it), a file-level allowance whose tag never fires, and a fire that arrives after the file's last test has its verdict.
+A fire deferred by a tick still belongs to its test: claim it there (`await tick()`, then take it), not with a file-level allowance. Four more things are red: a bare `takeDevWarns()` or `drainDevWarns()` in an `afterEach` or a `finally` (it empties the gate of everything before it), a bare `takeDevWarns()` anywhere (after setup, write `drainDevWarns()`; after an action, assert on what it returns), a file-level allowance whose tag never fires, and a fire that arrives after the file's last test has its verdict.
 
 In e2e, declare a fire you intend with `test.use`, as in `test.use({ expectInvariants: ['host-colors-resolve'] })`. There's one option per kind (`expectInvariants`, `expectWarns`, `expectSvelteWarns`, `expectPageErrors`), all in `src/lib/e2e/fixtures.ts`. A declared fire that never comes is red too.
 
