@@ -156,7 +156,7 @@ What a commit can come back with (nothing throws in production, and a refused co
 | `off` | The host turned your plugin off in this editor (`use`). Turning other plugins on or off doesn't count, your ranges just follow the bytes |
 | `reading` | The editor's in reading mode |
 | `overlap` | Two of your own ranges overlap |
-| `illegal` | A range runs past the document's end or splits a `\r\n`, or the insert had no caret to land at |
+| `illegal` | A range runs past the document's end, or splits a `\r\n` or a character's surrogate pair (the two halves of most emoji), or the insert had no caret to land at |
 | `busy` | You committed from inside a callback the editor is waiting on (`when`, `accepts`, `rows`, `capture`, a paste rewrite), or while another write was still running. `run`, `select`, `openMenu` and `openRows` refuse there too |
 | `empty` | Nothing to write: no ranges, only the bytes already there, or the draft was ended |
 | `closed` | The menu the row was picked from closed before the write (a selection action's row) |

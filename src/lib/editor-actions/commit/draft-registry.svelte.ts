@@ -21,7 +21,8 @@ import { assertDraftBytesKept } from '../../invariants/install';
 import { checkSavesCommitted } from '../../invariants/history-install';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import { documentByteMap, leafAtByte } from '../../tree-operations/container-offsets';
-import { documentLineEnding, splitLines } from '../../core/lines';
+import { documentLineEnding, splitLines, splitsSurrogatePair } from '../../core/lines';
+import { splitsLineEndingPair } from '../../core/line-ending-pairs';
 import type { GrammarView } from '../../schema/block-openers';
 import { makingOf } from '../../schema/block-type';
 import { nodeOfBlock, type Block } from '../../schema/doc-view';
@@ -231,9 +232,13 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				);
 			}
 			const split = changes.find(
-				(c) => splitsLineEnding(text, c.from) || splitsLineEnding(text, c.to)
+				(c) => splitsCharacter(text, c.from) || splitsCharacter(text, c.to)
 			);
-			if (split) return refused('illegal', `a range splits the line ending at byte ${split.from}`);
+			if (split)
+				return refused(
+					'illegal',
+					`a range splits a line ending or a character at byte ${split.from}`
+				);
 			const changed = changes.filter((c) => text.slice(c.from, c.to) !== c.insert);
 			if (changed.length === 0 && inserts.length === 0)
 				return refused('empty', 'it writes only the bytes already there');
@@ -470,7 +475,9 @@ function refused(
 	return { ok: false, reason, message };
 }
 
-const splitsLineEnding = (text: string, at: number) => text[at - 1] === '\r' && text[at] === '\n';
+// A `\r\n` and a surrogate pair are each one character, so a byte between their halves isn't a place.
+const splitsCharacter = (text: string, at: number) =>
+	splitsLineEndingPair(text, at) || splitsSurrogatePair(text, at);
 
 /** Where undo puts the caret back when nothing is focused: the text at byte `at`. */
 function snapshotAt(measured: Measured, at: number): CommitSnapshotArg {
