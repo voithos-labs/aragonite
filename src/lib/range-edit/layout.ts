@@ -41,6 +41,9 @@ export interface LaidBlock {
 export interface Layout {
 	/** The block at `path`; undefined for the document itself or a path that names nothing. */
 	block(path: readonly number[]): LaidBlock | undefined;
+	/** The byte offset `offset` of the raw of any block at `path` sits at, read without laying the
+	 *  block out (offset 0 is its `block(path).from`); undefined where `block` has none. */
+	rawByteOf(path: readonly number[], offset: number): number | undefined;
 	/** Every block whose bytes reach `[from, to]`, ends included, parents before children. */
 	within(from: number, to: number): Iterable<LaidBlock>;
 	/** The byte offset `offset` of the text block at `path` sits at; null for any other path. */
@@ -140,6 +143,8 @@ export function documentLayout(measured: Measured): Layout {
 
 	return {
 		block,
+		rawByteOf: (path, offset) =>
+			path.length > 0 ? (map.byteOf(path, offset) ?? undefined) : undefined,
 		within: (from, to) => reaching([], doc.children.length, from, to),
 		byteOf(path, offset) {
 			const node = leaf(path);

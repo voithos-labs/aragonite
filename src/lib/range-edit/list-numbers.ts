@@ -20,14 +20,14 @@ export function numberedOn(doc: RangeDoc, from: number, to: number, out: string)
 	for (const list of layout.within(from, to)) {
 		const node = nodeAt(doc, list.path);
 		if (!node.children || !metadataIfKind(node, 'list')?.ordered) continue;
-		const items = node.children.map((_, i) => layout.block([...list.path, i])!);
+		const items = itemsOf(doc, list.path, 0);
 		const kept = items.filter((item) => item.from >= to);
 		if (kept.length === items.length) continue;
 		// An item the range ends inside that keeps its marker is the first item numbered on.
 		const held = heldLead(doc, out, items, from, to);
 		const { start, step } = numberingOfList(placeOf(doc, list.path));
 		const above = items.filter((item) => item.from < from).at(-1);
-		let next = above ? (markerOf(source, above)?.number ?? 0) + step : start;
+		let next = above ? (above.marker?.number ?? 0) + step : start;
 		if (held) {
 			if (held.marker.number !== next) renumber(edits, source, held.item, held.marker, next);
 			next += step;
@@ -50,23 +50,22 @@ export function numberedAfterSplit(
 	out: string,
 	copyAt: number | null
 ): string {
-	const { source, layout } = doc;
+	const { source } = doc;
 	const node = nodeAt(doc, list.path);
 	if (!metadataIfKind(node, 'list')?.ordered) return out;
-	const items = node.children!.map((_, i) => layout.block([...list.path, i])!);
+	const [item, ...after] = itemsOf(doc, list.path, index);
 	const shift = out.length - source.length;
 	const edits: Renumbering[] = [];
-	const own = markerOf(source, items[index]);
+	const own = item?.marker;
 	const { step } = numberingOfList(placeOf(doc, list.path));
 	let next = (own?.number ?? 1) + step;
 	if (copyAt !== null && own) {
 		const insert = String(next);
 		next += step;
-		const at = copyAt + own.from - items[index].lineAt!(items[index].from).from - shift;
-		edits.push({ at, remove: own.to - own.from, insert });
-		indented(edits, source, items[index], insert.length - (own.to - own.from), to);
+		edits.push({ at: copyAt + own.from - item.from - shift, remove: own.to - own.from, insert });
+		indented(edits, source, item, insert.length - (own.to - own.from), to);
 	}
-	carriedOn(edits, source, [...items.slice(index + 1), ...laterItems(doc, list.path)], next, step);
+	carriedOn(edits, source, [...after, ...laterItems(doc, list.path)], next, step);
 	return written(out, edits, shift);
 }
 
@@ -78,16 +77,15 @@ export function numberedAfterTaking(
 	index: number,
 	edit: Edit
 ): Edit {
-	const after = (items: LaidBlock[], source: string, step: number) =>
-		(markerOf(source, items[index])?.number ?? 1) + step;
+	const after = (read: RangeDoc, step: number) =>
+		(itemsOf(read, list.path, index, index + 1)[0]?.marker?.number ?? 1) + step;
 	return numberedFrom(doc, list, edit, index + 1, after);
 }
 
 /** `edit`, which opened an item at the head of the ordered list at `list`, with every item
  *  numbered on from the number the list started at. */
 export function numberedFromHead(doc: RangeDoc, list: LaidBlock, edit: Edit): Edit {
-	const head = doc.layout.block([...list.path, 0]);
-	const start = (head && markerOf(doc.source, head)?.number) ?? 1;
+	const start = itemsOf(doc, list.path, 0, 1)[0]?.marker?.number ?? 1;
 	return numberedFrom(doc, list, edit, 0, () => start);
 }
 
@@ -98,7 +96,7 @@ function numberedFrom(
 	list: LaidBlock,
 	edit: Edit,
 	from: number,
-	first: (items: LaidBlock[], source: string, step: number) => number
+	first: (read: RangeDoc, step: number) => number
 ): Edit {
 	const before = nodeAt(doc, list.path);
 	if (!metadataIfKind(before, 'list')?.ordered) return edit;
@@ -106,10 +104,9 @@ function numberedFrom(
 	const read = readDoc(edit.source, doc.host, doc.mode);
 	const node = nodeAt(read, list.path);
 	if (!metadataIfKind(node, 'list')?.ordered) return edit;
-	const items = node.children!.map((_, i) => read.layout.block([...list.path, i])!);
 	const edits: Renumbering[] = [];
-	const rest = [...items.slice(from), ...laterItems(read, list.path)];
-	carriedOn(edits, read.source, rest, first(items, read.source, step), step);
+	const rest = [...itemsOf(read, list.path, from), ...laterItems(read, list.path)];
+	carriedOn(edits, read.source, rest, first(read, step), step);
 	const grown = edits
 		.filter((e) => e.at < edit.caret)
 		.reduce((sum, e) => sum + e.insert.length - e.remove, 0);
@@ -123,13 +120,11 @@ function placeOf(doc: RangeDoc, path: readonly number[]): ListPlace {
 }
 
 /** The items of the later runs of the loose list at `path` in `doc`, in order. */
-function laterItems(doc: RangeDoc, path: readonly number[]): LaidBlock[] {
+function laterItems(doc: RangeDoc, path: readonly number[]): NumberedItem[] {
 	const { siblings, index } = placeOf(doc, path);
-	const items: LaidBlock[] = [];
-	for (let j = nextRun(siblings, index); j >= 0; j = nextRun(siblings, j)) {
-		const run = [...path.slice(0, -1), j];
-		siblings[j].children?.forEach((_, i) => items.push(doc.layout.block([...run, i])!));
-	}
+	const items: NumberedItem[] = [];
+	for (let j = nextRun(siblings, index); j >= 0; j = nextRun(siblings, j))
+		for (const item of itemsOf(doc, [...path.slice(0, -1), j], 0)) items.push(item);
 	return items;
 }
 
@@ -137,12 +132,12 @@ function laterItems(doc: RangeDoc, path: readonly number[]): LaidBlock[] {
 function carriedOn(
 	edits: Renumbering[],
 	source: string,
-	items: readonly LaidBlock[],
+	items: readonly NumberedItem[],
 	next: number,
 	step: number
 ): void {
 	for (const item of items) {
-		const marker = markerOf(source, item);
+		const { marker } = item;
 		if (marker && marker.number !== next) renumber(edits, source, item, marker, next);
 		next += step;
 	}
@@ -153,18 +148,20 @@ function carriedOn(
 function heldLead(
 	doc: RangeDoc,
 	out: string,
-	items: LaidBlock[],
+	items: NumberedItem[],
 	from: number,
 	to: number
-): { item: LaidBlock; marker: Marker } | null {
-	const item = items.find((laid) => laid.from < to && to < laid.lineAt!(laid.from).to);
-	if (!item) return null;
+): { item: NumberedItem; marker: Marker } | null {
+	// Items lie in order, so only the last one starting before `to` can hold it on its first line.
+	const item = items.filter((numbered) => numbered.from < to).at(-1);
+	const laid = item?.laid();
+	if (!item || !laid || to >= laid.lineAt!(laid.from).to) return null;
 	const shift = out.length - doc.source.length;
 	const line = out.lastIndexOf('\n', to + shift - 1) + 1;
 	if (line < from) return null;
 	const past = doc.host.pastMarkers(out, line);
 	const digits = /^[ \t]*(\d+)[.)]/.exec(out.slice(past, to + shift));
-	if (!digits || Number(digits[1]) !== markerOf(doc.source, item)?.number) return null;
+	if (!digits || Number(digits[1]) !== item.marker?.number) return null;
 	// The digits sit in bytes the removal wrote, placed as the source byte `shift` before them.
 	const at = past + digits[0].length - 1 - digits[1].length - shift;
 	return { item, marker: { number: Number(digits[1]), from: at, to: at + digits[1].length } };
@@ -198,21 +195,51 @@ interface Marker {
 	to: number;
 }
 
-/** An ordered item's number and where its digits sit; null for an item opening with none. */
-function markerOf(source: string, item: LaidBlock | undefined): Marker | null {
-	const line = item?.lineAt?.(item.from);
-	if (!line) return null;
-	const digits = /^[ \t]*(\d+)/.exec(source.slice(line.from, line.markerTo));
+/** An ordered list's item as the renumber walk reads it, laid out only where its lines move. */
+interface NumberedItem {
+	/** Where its own bytes start. */
+	from: number;
+	/** Null for an item opening with no number. */
+	marker: Marker | null;
+	laid(): LaidBlock;
+}
+
+/** Items `[first, end)` of the list at `path` in `doc`, each marker read off the item's own first
+ *  line where it starts, with no item laid out: a long list renumbers every item after an edit. */
+function itemsOf(
+	doc: RangeDoc,
+	path: readonly number[],
+	first: number,
+	end = Infinity
+): NumberedItem[] {
+	const children = nodeAt(doc, path).children ?? [];
+	const items: NumberedItem[] = [];
+	for (let i = first; i < Math.min(end, children.length); i++) {
+		const itemPath = [...path, i];
+		const byteAt = (offset: number) => doc.layout.rawByteOf(itemPath, offset)!;
+		const from = byteAt(0);
+		const marker = markerAt(children[i].raw, (offset) => (offset === 0 ? from : byteAt(offset)));
+		items.push({ from, marker, laid: () => doc.layout.block(itemPath)! });
+	}
+	return items;
+}
+
+/** The number and digits of an item whose raw is `raw`, `byteAt` placing an offset of that raw in
+ *  the bytes; null for an item opening with none. Its first line opens with its marker. */
+export function markerAt(raw: string, byteAt: (offset: number) => number): Marker | null {
+	const digits = /^[ \t]*(\d+)/.exec(raw);
 	if (!digits) return null;
-	const from = line.from + digits[0].length - digits[1].length;
-	return { number: Number(digits[1]), from, to: from + digits[1].length };
+	// Through the byte map, not the start plus the raw's indent: a tab the container spends part of
+	// is one byte in the document and spaces in the raw.
+	const at = byteAt(digits[0].length - digits[1].length);
+	return { number: Number(digits[1]), from: at, to: at + digits[1].length };
 }
 
 /** Adds the edits that rewrite the item's digits as `number`, its later lines moved with them. */
 function renumber(
 	edits: Renumbering[],
 	source: string,
-	item: LaidBlock,
+	item: NumberedItem,
 	marker: Marker,
 	number: number
 ) {
@@ -226,12 +253,13 @@ function renumber(
 function indented(
 	edits: Renumbering[],
 	source: string,
-	item: LaidBlock,
+	item: NumberedItem,
 	widened: number,
 	from: number
 ) {
 	if (widened === 0) return;
-	const [first, ...rest] = item.linesIn!(item.from);
+	const laid = item.laid();
+	const [first, ...rest] = laid.linesIn!(laid.from);
 	const column = first.markerTo - first.from;
 	for (const line of rest) {
 		if (line.from < from || line.markerTo - line.from !== column) continue;

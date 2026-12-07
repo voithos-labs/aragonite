@@ -158,9 +158,11 @@ const markedCodecs = new WeakMap<object, LineCodec>();
 function markedCodec(shape: MarkedLines): LineCodec {
 	const known = markedCodecs.get(shape);
 	if (known) return known;
+	const bareFirst = shape.first.trimEnd();
+	const bareRest = shape.rest.trimEnd();
 	const write = (text: string, place: LinePlace): string => {
-		const marker = place.first ? shape.first : shape.rest;
-		return text === '' ? marker.trimEnd() : marker + text;
+		if (text === '') return place.first ? bareFirst : bareRest;
+		return (place.first ? shape.first : shape.rest) + text;
 	};
 	const codec: LineCodec = {
 		read(line, place) {
@@ -170,8 +172,17 @@ function markedCodec(shape: MarkedLines): LineCodec {
 			return { text: line, prefix: '', lazy: true };
 		},
 		write,
-		// `reads` takes the written marker whole, so the written spelling always reads back.
-		spells: (line, text, place) => line === write(text, place),
+		// `reads` takes the written marker whole, so the written spelling always reads back. Compared
+		// in place, as a rebuild asks once per kept line and a written copy each time adds up.
+		spells(line, text, place) {
+			if (text === '') return line === (place.first ? bareFirst : bareRest);
+			const marker = place.first ? shape.first : shape.rest;
+			return (
+				line.length === marker.length + text.length &&
+				line.startsWith(marker) &&
+				line.slice(marker.length) === text
+			);
+		},
 		continuesLazily: (above, line, _aboveFirst, grammar) =>
 			keepsParagraphOpen(shape, above, grammar) &&
 			keepsParagraphOpen(shape, line, grammar) &&

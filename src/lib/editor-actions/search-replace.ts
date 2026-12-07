@@ -13,7 +13,7 @@ import { installOwnRaw, normalizeReplacementTrivia } from '../tree-operations/no
 import { readAsOpened } from '../schema/opened-reading';
 import { legalizeWrite, type WriteTarget } from '../tree-operations/content-write';
 import { rebuildContainerRaw } from '../schema/container-raw';
-import { rebuildUnsharedChain } from '../tree-operations/chain-rebuild';
+import { rebuildUnsharedChain, sharedChainLevels } from '../tree-operations/chain-rebuild';
 import { createSharingState } from '../tree-operations/sharing';
 import {
 	replacePreservingFirst,
@@ -79,17 +79,25 @@ export function createSearchReplace(deps: EditorActionsDeps, controller: UndoCon
 			applied += ranges.length;
 		}
 		if (applied === 0) return { nodes: [], applied };
-		// Before the reparse from `child.raw`, a nested leaf's edit is written up into the clone's
-		// container raws by the same rebuild typing uses; a top-level leaf needs none.
+		// Each nested leaf's edit is written up the clone's containers before the reparse, each container
+		// once and after every leaf under it, so no rebuild re-reads a node another chain still holds.
 		const cloneSharing = createSharingState();
-		for (const rel of installed) {
-			if (rel.length === 0) continue;
-			const chain: CstNode[] = [];
-			for (let depth = 1; depth < rel.length; depth++)
-				chain.push(descend(child, rel.slice(0, depth))!);
-			rebuildUnsharedChain(child, chain, cloneSharing, null, deps.reading.grammar);
-			rebuildContainerRaw(child, deps.reading.grammar);
-		}
+		const chains = installed
+			.filter((rel) => rel.length > 0)
+			.map((rel) => rel.slice(1).map((_, depth) => descend(child, rel.slice(0, depth + 1))!));
+		const levels = sharedChainLevels(chains);
+		chains.forEach((chain, j) =>
+			rebuildUnsharedChain(
+				child,
+				chain,
+				cloneSharing,
+				null,
+				deps.reading.grammar,
+				undefined,
+				levels[j]
+			)
+		);
+		if (chains.length > 0) rebuildContainerRaw(child, deps.reading.grammar);
 		const newNodes = readAsOpened(child.raw, {
 			grammar: deps.reading.grammar,
 			scope: 'fragment'

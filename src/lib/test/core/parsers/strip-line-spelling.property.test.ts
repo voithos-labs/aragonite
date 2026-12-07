@@ -28,8 +28,11 @@ const CODECS: [string, LineCodec][] = [
 
 const PLACES: LinePlace[] = [FIRST_LINE, INNER_LINE, { first: false, trailingBlank: true }];
 
+// A stray `\r` stands for a CRLF ending left on a line; the empty text is the bare marker's.
 const arbText = fc
-	.array(fc.constantFrom(' ', '\t', '>', '-', '*', '1.', '[ ] ', 'a', 'x y'), { maxLength: 5 })
+	.array(fc.constantFrom(' ', '\t', '>', '-', '*', '1.', '[ ] ', 'a', 'x y', '\r'), {
+		maxLength: 5
+	})
 	.map((units) => units.join(''));
 
 describe('a line syntax spelling a text', () => {
@@ -64,4 +67,27 @@ describe('a line syntax spelling a text', () => {
 			}
 		});
 	}
+
+	// A marked syntax answers without building the line, so its answer is held to the comparison.
+	it('answers as comparing the line with its own spelling, for a quote', () => {
+		const codec = codecFromShape(QUOTE_LINES);
+		const arbLine = fc.oneof(
+			arbText,
+			fc.tuple(fc.constantFrom('>', '> ', '>\t', ' > ', ''), arbText).map(([m, t]) => m + t)
+		);
+		// The line is often the text's own spelling, so a yes is drawn as often as a no.
+		const arbCase = fc
+			.tuple(arbText, fc.constantFrom(...PLACES))
+			.chain(([text, place]) =>
+				fc
+					.oneof(fc.constant(codec.write(text, place)), arbLine)
+					.map((line) => ({ line, text, place }))
+			);
+		fc.assert(
+			fc.property(arbCase, ({ line, text, place }) => {
+				expect(codec.spells(line, text, place)).toBe(line === codec.write(text, place));
+			}),
+			PARAMS
+		);
+	});
 });

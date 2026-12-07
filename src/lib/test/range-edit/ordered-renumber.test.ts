@@ -258,3 +258,149 @@ describe('a removal whose tail joins a line holding its own marker', () => {
 		else expect(topMarkers(got)[0]).toBe('1.');
 	});
 });
+
+// Miss-analysis: no row put an ordered list in an alert, a box, a footnote or under a tab its item
+// spends part of, nor widened a number there, so a renumber placing an item's digits wrong passed.
+describe('the byte routes number on in every container', () => {
+	const at = (point: (s: string) => number) => (s: string) => ({ from: point(s), to: point(s) });
+	const endOf = (text: string) => at((s) => after(s, text));
+	const ROUTES = {
+		'Enter pasted': [endOf('aa'), paste('x\n')],
+		'Enter pasted at b': [endOf('bb'), paste('x\n')],
+		'Enter pasted at the head': [at((s) => s.indexOf('aa')), paste('x\n')],
+		'Enter typed mid-item': [endOf('a'), { text: '\n' }],
+		'Enter typed': [endOf('aa'), { text: '\n' }],
+		'a bullet list split in': [endOf('b'), paste('- p\n- q')],
+		'a removal across two items': [
+			(s: string) => ({ from: after(s, 'aa'), to: after(s, 'bb') }),
+			'delete'
+		]
+	} as const;
+	it.each([
+		[
+			'wide',
+			'8. aa\n   more\n9. bb\n   more\n10. cc\n    more\n',
+			'Enter pasted',
+			'8. aax\n9. more\n10. bb\n    more\n11. cc\n    more\n'
+		],
+		[
+			'wide',
+			'8. aa\n   more\n9. bb\n   more\n10. cc\n    more\n',
+			'a bullet list split in',
+			'8. aa\n   more\n9. b\n- p\n- q\n10. b\n    more\n11. cc\n    more\n'
+		],
+		[
+			'narrowed',
+			'9. aa\n10. bb\n    more\n11. cc\n    more\n',
+			'a removal across two items',
+			'9. aa\n   more\n10. cc\n    more\n'
+		],
+		[
+			'in a bullet item',
+			'- top\n  1. aa\n  2. bb\n  3. cc\n',
+			'Enter typed mid-item',
+			'- top\n  1. a\n  2. a\n  3. bb\n  4. cc\n'
+		],
+		[
+			'in a quoted bullet item',
+			'> - top\n>   1. aa\n>   2. bb\n>   3. cc\n',
+			'a bullet list split in',
+			'> - top\n>   1. aa\n>   2. b\n>   - p\n>   - q\n>   3. b\n>   4. cc\n'
+		],
+		[
+			'over a sublist',
+			'1. aa\n   1. xa\n   2. xb\n2. bb\n3. cc\n',
+			'Enter pasted',
+			'1. aax\n2. \n   1. xa\n   2. xb\n3. bb\n4. cc\n'
+		],
+		[
+			'loose, in a bullet item',
+			'- top\n\n  1. aa\n\n  2. bb\n\n  3. cc\n',
+			'Enter pasted',
+			'- top\n\n  1. aax\n  2. \n\n  3. bb\n\n  4. cc\n'
+		],
+		[
+			'two runs, in a bullet item',
+			'- top\n  1. aa\n  2. bb\n\n  3. cc\n  4. dd\n',
+			'a removal across two items',
+			'- top\n  1. aa\n\n  2. cc\n  3. dd\n'
+		],
+		[
+			'in an alert',
+			'> [!NOTE]\n> 1. aa\n> 2. bb\n> 3. cc\n',
+			'Enter pasted at b',
+			'> [!NOTE]\n> 1. aa\n> 2. bbx\n> 3. \n> 4. cc\n'
+		],
+		[
+			'in a box',
+			':::note\n1. aa\n2. bb\n3. cc\n:::\n',
+			'a bullet list split in',
+			':::note\n1. aa\n2. b\n- p\n- q\n3. b\n4. cc\n:::\n'
+		],
+		[
+			'in a footnote',
+			'[^1]: top\n\n    1. aa\n    2. bb\n    3. cc\n',
+			'Enter typed',
+			'[^1]: top\n\n    1. aa\n    2. \n    3. bb\n    4. cc\n'
+		],
+		[
+			'wide, in a footnote',
+			'[^1]: top\n\n    9. aa\n       more\n    10. bb\n        more\n',
+			'Enter pasted',
+			'[^1]: top\n\n    9. aax\n    10. more\n    11. bb\n        more\n'
+		],
+		[
+			'wide, in a quote, CRLF',
+			'> 8. aa\r\n>    more\r\n> 9. bb\r\n>    more\r\n> 10. cc\r\n',
+			'Enter pasted',
+			'> 8. aax\r\n> 9. more\r\n> 10. bb\r\n>     more\r\n> 11. cc\r\n'
+		],
+		[
+			'loose, in an alert, CRLF',
+			'> [!TIP]\r\n> 1. aa\r\n>\r\n> 2. bb\r\n>\r\n> 3. cc\r\n',
+			'Enter pasted',
+			'> [!TIP]\r\n> 1. aax\r\n> 2. \r\n>\r\n> 3. bb\r\n>\r\n> 4. cc\r\n'
+		],
+		[
+			'two runs, CRLF',
+			'1. aa\r\n2. bb\r\n\r\n3. cc\r\n4. dd\r\n',
+			'a bullet list split in',
+			'1. aa\r\n2. b\r\n- p\r\n- q\r\n3. b\r\n\r\n4. cc\r\n5. dd\r\n'
+		],
+		[
+			'tab-indented, in a bullet item',
+			'- top\n\t1. aa\n\t2. bb\n\t3. cc\n',
+			'Enter pasted',
+			'- top\n\t1. aax\n\t2. \n\t3. bb\n\t4. cc\n'
+		],
+		[
+			'tab-indented, in a bullet item',
+			'- top\n\t1. aa\n\t2. bb\n\t3. cc\n',
+			'Enter pasted at the head',
+			'- top\n\t1. x\n\t2. aa\n\t3. bb\n\t4. cc\n'
+		],
+		[
+			'tab-indented, in a bullet item',
+			'- top\n\t1. aa\n\t2. bb\n\t3. cc\n',
+			'a bullet list split in',
+			'- top\n\t1. aa\n\t2. b\n\t- p\n\t- q\n\t3. b\n\t4. cc\n'
+		],
+		[
+			'tab-indented, in a bullet item, CRLF',
+			'- top\r\n\t1. aa\r\n\t2. bb\r\n\t3. cc\r\n',
+			'a removal across two items',
+			'- top\r\n\t1. aa\r\n\t2. cc\r\n'
+		],
+		[
+			'wide, tab-indented, in a bullet item',
+			'- top\n\n\t9. aa\n\t   more\n\t10. bb\n\t    more\n\t11. cc\n',
+			'Enter pasted',
+			'- top\n\n\t9. aax\n\t10. more\n\t11. bb\n\t    more\n\t12. cc\n'
+		]
+	] as const)('%s, %s', (_shape, source, route, out) => {
+		const [range, gesture] = ROUTES[route];
+		expect(editRange(source, range(source), gesture as Gesture, 'source', checkHost()).source).toBe(
+			out
+		);
+	});
+});
