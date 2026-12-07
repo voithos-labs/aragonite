@@ -13,7 +13,8 @@ export interface ContainerBytes {
 	spans: Uint32Array | undefined;
 }
 
-/** The run of children between the equal ends of `was` and `now`; null without spans on both. */
+/** The run of children between the equal ends of `was` and `now`; null without spans on both, or
+ *  where no child is kept and reading every child costs less than following a run. */
 export function changedRun(was: ContainerBytes, now: ContainerBytes): TopLevelChange | null {
 	const before = was.spans;
 	const after = now.spans;
@@ -39,6 +40,7 @@ export function changedRun(was: ContainerBytes, now: ContainerBytes): TopLevelCh
 		shiftedSpans,
 		(n) => was.raw.slice(before[(wasCount - n) * 2]) === now.raw.slice(after[(nowCount - n) * 2])
 	);
+	if (head + tail === 0) return null;
 	return { at: head, removed: wasCount - head - tail, inserted: nowCount - head - tail };
 }
 
