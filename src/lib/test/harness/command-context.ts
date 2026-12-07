@@ -35,7 +35,6 @@ export function commandContext(over: Partial<CommandDispatchContext> = {}): Comm
 		markActivation: INERT_MARK_ACTIVATION,
 		undoStack: { canUndo: true, canRedo: true },
 		keybindingOverrides: () => undefined,
-		onCommandError: () => {},
 		reorder: { nudgeReorderUnit: async () => false },
 		...over
 	};

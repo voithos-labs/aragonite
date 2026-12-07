@@ -16,18 +16,11 @@ import {
 } from '../core/strip-lines';
 import { writeContainerRaw } from '../schema/container-writer';
 import type { CheckContext } from './check-context';
+import { assert, show, subjectNode, type KitCell } from './conformance-core';
 import {
-	assert,
-	assertRebuildKeepsParsedBytes,
-	show,
-	subjectNode,
-	type KitCell
-} from './conformance-core';
-import {
-	assertHintedRebuildMatchesFull,
-	assertUntouchedLinesKept,
-	type BuiltinContainerProfile,
-	type ContainerCellContext
+	assertWriterAgreesWithParse,
+	type ContainerCellContext,
+	type ContainerConformanceProfile
 } from './container-conformance';
 
 /* -------------------------------------------------------------------------- */
@@ -35,8 +28,6 @@ import {
 /* -------------------------------------------------------------------------- */
 
 const ASSERT = { mode: 'assert' } as const;
-// The kit asks for it, and a check over a maker's container never runs it.
-const NOT_RUN = { mode: 'exempt', reason: 'not a check over a container a maker made' } as const;
 const NO_CLOSING_LINE = {
 	mode: 'exempt',
 	reason: 'a container marked line by line has no closing line a body line could spell'
@@ -48,7 +39,7 @@ export function derivedProfile(
 	context: CheckContext,
 	kind: AnyBlockKind,
 	sample: string
-): BuiltinContainerProfile {
+): ContainerConformanceProfile {
 	const grown = grownSample(context, kind, sample);
 	const last =
 		subjectNode(context.parse(grown), kind, [0], 'the grown sample').children!.length - 1;
@@ -70,7 +61,6 @@ export function derivedProfile(
 		localIndex: ASSERT,
 		ancestry: ASSERT,
 		focusBubble: ASSERT,
-		multiScope: NOT_RUN,
 		terminatorCollision: collision === null ? NO_CLOSING_LINE : ASSERT,
 		...(collision !== null && {
 			terminatorCollisionFixture: { source: grown, bodyRaw: collision }
@@ -144,11 +134,7 @@ export const CONTAINER_DECLARED: KitCell<'containerDeclared', ContainerCellConte
 		const source = profile.focusSource!;
 		// A sample of two children was never grown, so its lines meet the writer here.
 		writeChildIn(context, kind, context.parse(source));
-		const grown = subjectNode(context.parse(source), kind, [0], 'the grown sample');
-		assertRebuildKeepsParsedBytes(context, grown, kind);
-		assertUntouchedLinesKept(context, kind, descriptor, source);
-		const again = subjectNode(context.parse(source), kind, [0], 'the grown sample');
-		assertHintedRebuildMatchesFull(context, kind, descriptor, again);
+		assertWriterAgreesWithParse(context, kind, descriptor, source, 'the grown sample');
 		return `the ${lines.shape} shape reads what it writes, and keeps the lines no edit changed`;
 	}
 };

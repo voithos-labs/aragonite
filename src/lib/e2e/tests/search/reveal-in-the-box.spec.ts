@@ -139,22 +139,17 @@ test('view.reveal of a byte in a long code line shows its character', async ({ p
 	});
 });
 
-for (const route of ['navigateTo', 'setSelection'] as const) {
-	test(`${route} into a long code line shows the caret`, async ({ page }) => {
-		await load(page, wideDoc());
-		await page.evaluate(
-			({ route, fence, offset }) => {
-				const t = (window as any).__test;
-				const at = { path: [fence], offset };
-				return route === 'navigateTo'
-					? t.rects.navigateTo([fence], offset)
-					: t.setSelection({ anchor: at, focus: at });
-			},
-			{ route, fence: FENCE, offset: WORD_IN_FENCE }
-		);
-		await expectShown(page, () => caretBox(page));
-	});
-}
+test('setSelection into a long code line shows the caret', async ({ page }) => {
+	await load(page, wideDoc());
+	await page.evaluate(
+		({ fence, offset }) => {
+			const at = { path: [fence], offset };
+			return (window as any).__test.setSelection({ anchor: at, focus: at });
+		},
+		{ fence: FENCE, offset: WORD_IN_FENCE }
+	);
+	await expectShown(page, () => caretBox(page));
+});
 
 test('undo lands its caret far along a long code line and shows it', async ({ page }) => {
 	const editor = await load(page, wideDoc());

@@ -94,4 +94,35 @@ test.describe('image popover anchoring', () => {
 			)
 			.toBeLessThanOrEqual(1);
 	});
+
+	// A web font's swap moves the text above the image without resizing anything the overlay
+	// watched, and the font set's `loadingdone` is the one sign of it.
+	test('overlay re-anchors when a font load moves the text above it', async ({ page }) => {
+		await editor.loadContent(
+			'# heading\n\nfiller paragraph one.\n\n![cat|200](/test-fixtures/sample.png)\n'
+		);
+		await waitForAllImagesLoaded(page);
+		const widget = page.locator('[data-image-widget]').first();
+		await widget.click();
+		await page.locator('.md-image-properties').waitFor({ state: 'visible' });
+		await editor.waitForResizeObserverFlush();
+		const gap = () =>
+			page.evaluate(() => {
+				const overlay = document.querySelector('[data-image-overlay]') as HTMLElement;
+				const image = document.querySelector('[data-image-widget]') as HTMLElement;
+				return overlay.getBoundingClientRect().top - image.getBoundingClientRect().top;
+			});
+		expect(Math.abs(await gap())).toBeLessThanOrEqual(1);
+
+		// The swapped face is taller: the heading grows, and nothing the overlay watched resized.
+		await page.evaluate(() => {
+			const heading = document.querySelector('.editor [data-block-path="[0]"]') as HTMLElement;
+			heading.style.fontSize = '64px';
+		});
+		await editor.waitForResizeObserverFlush();
+		expect(Math.abs(await gap())).toBeGreaterThan(20);
+
+		await page.evaluate(() => document.fonts.dispatchEvent(new Event('loadingdone')));
+		await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(1);
+	});
 });

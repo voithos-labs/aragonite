@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { parse as parseDoc, serialize } from '#lib';
 import { createBlockEditActions } from '#lib/editor-actions/block-edit.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
-import { parseConverges } from '#lib/testing/parse-convergence.js';
+import { describeConvergence } from '#lib/testing/parse-convergence.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { containerAt, typeSlowly } from './formation-harness';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
@@ -35,7 +35,7 @@ describe('github alert: formation through sibling paths', () => {
 		const alert = h.getNode();
 		expect(alert.kind).toBe(ALERT);
 		expect(serialize(h.deps.doc)).toBe('> [!TIP]\n>\n> body\n');
-		expect(parseConverges(h.deps.doc, grammar)).toBe(true);
+		expect(describeConvergence(h.deps.doc, grammar)).toBeNull();
 	});
 
 	// Only a metadata write can demote an alert, and a top-level commit rebuilds no ancestors,
@@ -50,7 +50,7 @@ describe('github alert: formation through sibling paths', () => {
 
 		expect(harness.deps.doc.children[0].kind).toBe('blockquote');
 		expect(serialize(harness.deps.doc)).toBe('> [!NOPE]\n> body\n');
-		expect(parseConverges(harness.deps.doc, grammar)).toBe(true);
+		expect(describeConvergence(harness.deps.doc, grammar)).toBeNull();
 	});
 
 	it('round-trips the formation through undo and redo', async () => {
@@ -62,12 +62,12 @@ describe('github alert: formation through sibling paths', () => {
 
 		expect(h.deps.doc.children[0].kind).toBe('blockquote');
 		expect(serialize(h.deps.doc)).toBe('> [!TI\n');
-		expect(parseConverges(h.deps.doc, grammar)).toBe(true);
+		expect(describeConvergence(h.deps.doc, grammar)).toBeNull();
 
 		await h.history.requestRedo();
 
 		expect(h.deps.doc.children[0].kind).toBe(ALERT);
 		expect(serialize(h.deps.doc)).toBe('> [!TIP]\n>\n');
-		expect(parseConverges(h.deps.doc, grammar)).toBe(true);
+		expect(describeConvergence(h.deps.doc, grammar)).toBeNull();
 	});
 });

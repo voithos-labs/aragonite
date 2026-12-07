@@ -1,6 +1,6 @@
 # Feature: where a caret arriving on a `:::` opener row rests in live mode
 
-While the caret is on a `:::tip Title` row, live mode shows its `:::tip` dimmed, so every byte of the line is a place a caret can sit. A caret put down on the line by a landing from another line, by Home, by a click, by ArrowLeft over a selection an arrival began, by PageUp or by the host's `navigateTo` still rests where it would with the name hidden: at the title's start (byte 7 of `:::tip Title`), or at the row's end when the row has no title. A letter typed there goes into the title and the callout stays. ArrowLeft remains the way into the name and the colons.
+While the caret is on a `:::tip Title` row, live mode shows its `:::tip` dimmed, so every byte of the line is a place a caret can sit. A caret put down on the line by a landing from another line, by Home, by a click, by ArrowLeft over a selection an arrival began or by PageUp still rests where it would with the name hidden: at the title's start (byte 7 of `:::tip Title`), or at the row's end when the row has no title. A letter typed there goes into the title and the callout stays. ArrowLeft remains the way into the name and the colons.
 
 ## Happy paths
 
@@ -26,13 +26,11 @@ While the caret is on a `:::tip Title` row, live mode shows its `:::tip` dimmed,
 - PageUp twice from the body, then `x`: the title's start, `:::tip xTitle`.
 - PageUp held from far down a long page: the title's start.
   - Both skip on macOS, where the page keys scroll and leave the caret where it is. Miss-analysis: the rows pressed the Windows page step, and the editor leaves the page keys to a Mac browser, as `page-keys.spec.ts` already skips
-- The host's `navigateTo` on the row with no offset, then `x`: the title's start, `:::tip xTitle`.
-- The host's `navigateTo` on the callout with no offset: the title's start.
+- ArrowUp over a range begun below the callout, collapsing a line up onto the row, then `x`: the title's start, `:::tip xTitle`.
 
 ## Left as they were
 
 - Source mode, Shift+Home, then ArrowLeft: byte 0.
-- The host's `navigateTo` on the row at offset 0: byte 0, the offset it named.
 - ArrowLeft from the title's start, seven presses: the caret walks through the name and the colons to byte 0.
 - End, Shift+Home, then `Q`: the row reads `:::tip Q` and the callout stays.
 - Source mode, Home from the title: byte 0, where source mode's row is text like a heading's `#`.
@@ -117,6 +115,6 @@ An arrival puts the caret where the writes on the row expect it, so the two rule
 - A press that left an untitled row painted its name twice until the release (`:::foo :::foo`, `Tiptip`): the stylesheet held the row's markers under its host's `data-focused`, while `browser/painted.ts` and the drawn copy read an untitled row off focus alone. Miss-analysis: the held-press rows all pressed onto a row; none pressed away from one, and the parity probe had no case for an untitled row under a marked host.
 - Home in a callout's title, ArrowUp from its body, or a click at its row's left edge put the caret before the `:::` in live mode, and the next letter turned the callout into a paragraph. Miss-analysis: every arrival spec landed on prose or a heading, whose markers live mode hides at the caret; the one row that shows its markers at the caret had no arrival row at all.
 - The padding press and the right-click ran on a titled row, where the browser lands at the title's start by itself, so neither row could fail with the rule removed. On an untitled row the rule decides both. Miss-analysis: each row was watched pass on the fix and never watched fail without it.
-- ArrowLeft over a selection of the row, a second PageUp at the top, and the host's `navigateTo` with no offset put the caret before the `:::`, and the next letter turned the callout into a paragraph. Each is a caret the editor writes itself, at an offset a key or a caller computed, and none read the rule. Miss-analysis: the arrival rows covered the carets the block's landing places, and no list said which other caret writes were arrivals, so three were never given a row.
+- ArrowLeft over a selection of the row, a second PageUp at the top, and a host navigation call with no offset (since removed) put the caret before the `:::`, and the next letter turned the callout into a paragraph. Each is a caret the editor writes itself, at an offset a key or a caller computed, and none read the rule. Miss-analysis: the arrival rows covered the carets the block's landing places, and no list said which other caret writes were arrivals, so three were never given a row.
 - Tab or Shift+Tab onto the row on Firefox and WebKit, the row's own `focus()` and ArrowUp inside a wrapped title left the caret at byte 0. The browser placed each one, and the caret writer passed over a caret it had not written only to fix a spot it never writes. Miss-analysis: the arrival rows ran on Chromium and through the editor's own landings; no row moved focus the way the browser does by itself.
 - ArrowLeft over a selection judged by its bytes alone: Shift+Home, Mod+A, a triple-click or a Shift+click on an untitled row rested at byte 0, where a letter turned the callout into a paragraph; from a titled row's start, Shift+Home or a Shift+click did the same; and a selection Shift+ArrowRight made from inside the name, or Shift+ArrowLeft from inside the title, rested at the title's start instead of its own start. Miss-analysis: every collapse row started from byte 10, inside the title, where the bytes rule and the arrival rule agree; no row started from the title's start, the name or an untitled row.

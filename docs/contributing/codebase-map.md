@@ -147,8 +147,7 @@ Windowing mounts only the blocks near the viewport, and focusing a block synchro
 
 | You are | Call |
 | --- | --- |
-| A navigation (an outline click) | `navigate`. It mounts, scrolls once, and keeps the block still while heights catch up. |
-| A reveal with no caret (a search match, a host's `view.reveal`) | `mount`, with `openCollapsed`. Only it and `navigate` open a collapsed container. |
+| A reveal with no caret (a search match, a host's `view.reveal`) | `mount`, with `openCollapsed`. Only it opens a collapsed container. |
 | The caret of an edit | `land` |
 | A selection being restored (undo, redo, `select`) | `restore` |
 | The moving end of a Shift+Arrow range | `showSelectionEnd` |
@@ -163,7 +162,7 @@ The blank line between two blocks isn't a node. It's stored on the lower block, 
 
 | Entry | Who goes through it |
 | --- | --- |
-| `src/lib/tree-operations/fix-up/apply.ts` :: `fixUpEdit` | The commit, once for each list it wrote. A mutation writes with `writeNodeContent` and reports through its scope's `describeEdit`. |
+| `src/lib/tree-operations/fix-up/apply.ts` :: `fixUpEdit` | The commit, once for each list it wrote. A mutation writes through its scope's `writeLeaf`, and reports a removal or a move through `describeEdit`. |
 | `src/lib/tree-operations/content-write.ts` :: `updateNodeContent` | A write no commit fixes up: the keystroke written in place, its trial reparse, and a leaf written below the commit's scope (a paste's leftover text in a list item, for one). |
 | `src/lib/tree-operations/fix-up/apply.ts` :: `spliceFixedUp` | A splice a commit scope makes into a list below its own (`src/lib/editor-actions/commit/scope-writes.ts`). |
 

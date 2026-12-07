@@ -164,15 +164,14 @@ function scrollToB4(f: Fixture): Promise<boolean> {
 		ownsRange: () => false,
 		holdsWidget: () => false,
 		isHostChrome: () => false,
-		landCaretAt: async () => true,
 		caretRectAt,
 		readSelection: readNativeSelection
 	});
 	return rects.scrollTo([4]);
 }
 
-/** The caret landing on b4, as an edit's landing or a navigation, over mounted headless blocks. */
-async function landOnB4(f: Fixture, as: 'edit' | 'navigation'): Promise<void> {
+/** An edit's caret landing on b4, over mounted headless blocks. */
+async function landOnB4(f: Fixture): Promise<void> {
 	const doc = parse(f.live.children.map((c) => c.raw).join('\n'));
 	const refs = f.live.children.map(() => stubBlockComponent());
 	const landing = createCaretLanding({
@@ -198,7 +197,7 @@ async function landOnB4(f: Fixture, as: 'edit' | 'navigation'): Promise<void> {
 		isReading: () => false
 	});
 	const pos = { path: docPathFrom([4]), offset: 0 };
-	await (as === 'edit' ? landing.land(pos) : landing.navigate(pos));
+	await landing.land(pos);
 }
 
 /** The block the owner keeps still on the next change, read by growing the block at the
@@ -333,18 +332,6 @@ const ROWS: Record<keyof ScrollWrites, Row[]> = {
 				'a held placement is live': placedOnB4(START + GROWTH),
 				free: placedOnB4(START + GROWTH)
 			}
-		},
-		{
-			name: 'a navigation landing, held where it landed',
-			run: async (f) => {
-				await landOnB4(f, 'navigation');
-				measureTopBlockTaller(f);
-			},
-			expect: {
-				'host anchoring holds': placedOnB4(START),
-				'a held placement is live': placedOnB4(START + GROWTH),
-				free: placedOnB4(START + GROWTH)
-			}
 		}
 	],
 	scrollToMount: [
@@ -380,7 +367,7 @@ const ROWS: Record<keyof ScrollWrites, Row[]> = {
 			// The landing's own check reads b4 at 600-610, below the 500px viewport: a short block
 			// shows whole, 110px down.
 			name: 'a caret landing brought into view',
-			run: (f) => landOnB4(f, 'edit'),
+			run: (f) => landOnB4(f),
 			expect: {
 				'host anchoring holds': shownBy(110),
 				'a held placement is live': async (f) => {

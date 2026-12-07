@@ -176,21 +176,11 @@ export interface EditableLeaf {
 	commitSource(edited: string): void;
 }
 
-export function createEditableLeaf(deps: EditableLeafDeps): EditableLeaf {
-	return createSourceLeaf(deps, deps.renderSource !== undefined);
-}
-
-/** {@link createEditableLeaf} for a source the editor paints: `kindPaints` says whether the block
- *  type paints its text too, which a shown source's own undo and markers-only Backspace follow. */
+/** The text leaf a block type's text is drawn with: `kindPaints` says whether the block type paints
+ *  its text too, which a shown source's own undo and markers-only Backspace follow. */
 export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): EditableLeaf {
 	const mode: EditableLeafMode = deps.mode ?? 'plain';
 	const singleLine = deps.singleLine ?? false;
-	if (
-		deps.mode === 'render-primary' &&
-		(typeof deps.isRevealed !== 'function' || typeof deps.setRevealed !== 'function')
-	) {
-		throw new Error('createEditableLeaf: render-primary mode requires isRevealed and setRevealed');
-	}
 	const isRevealed = deps.mode === 'render-primary' ? deps.isRevealed : () => true;
 	// A text that writes every key leaves its undo to the document's history.
 	const ownsHistory = kindPaints && mode === 'render-primary';

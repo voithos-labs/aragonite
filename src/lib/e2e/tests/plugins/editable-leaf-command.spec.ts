@@ -72,12 +72,12 @@ test.describe("a plugin text leaf's chords: the %% memo type", () => {
 		await page.keyboard.press('ControlOrMeta+Shift+J');
 
 		await page.waitForFunction(
-			() => (window as any).__test.getCapturedErrors().includes('subscriber'),
+			() => (window as any).__test.getCapturedErrors().includes('command'),
 			null,
 			{ timeout: 5000 }
 		);
 		const origins = await capturedErrors(page);
-		expect(origins.filter((o) => o === 'subscriber')).toHaveLength(1);
+		expect(origins).toEqual(['command']);
 
 		// The gesture did nothing but consume the key, and the editor stays interactive.
 		await page.keyboard.type('!');

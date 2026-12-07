@@ -419,9 +419,7 @@ describe('check over the plugin', () => {
 	// Miss: the promises were borrowed from the kits for `setup` plugins, whose words a plugin value
 	// never wrote, and nothing read them as its author does.
 	it('words every contract a failure names as a plugin value’s author wrote it', () => {
-		const promises = Object.values(CHECKS).flatMap(({ contract }) =>
-			Object.values(contract).map(({ promise }) => promise)
-		);
+		const promises = Object.values(CHECKS).flatMap(({ contract }) => Object.values(contract));
 		expect(promises.length).toBeGreaterThan(30);
 		const oldWords = /\b(?:fixture|mergeRole|opener|profile)/i;
 		expect(promises.filter((promise) => oldWords.test(promise))).toEqual([]);

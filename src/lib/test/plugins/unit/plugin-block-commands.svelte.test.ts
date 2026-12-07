@@ -18,6 +18,7 @@ import type { Block } from '#lib/schema/doc-view.js';
 import type { BlockCommon } from '#lib/schema/block-shapes.js';
 import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
 import type { PluginError } from '#lib/schema/plugin-unit.js';
+import type { EditorError } from '#lib/editor-events.js';
 import type { Draft } from '#lib/schema/drafts.js';
 import {
 	blockHostAt,
@@ -709,8 +710,13 @@ describe('the install pass', () => {
 			DOC,
 			makeAlerts(() => ({ chords: { 'Mod+7': boom } }))
 		);
+		const heard: EditorError[] = [];
+		editor.instance.__test.getEventChannel().on('error', (e) => heard.push(e));
 		await pressKeyAt(editor, [1, 0], 2, CTRL_7);
 		expect(errors.map((e) => e.doing)).toEqual(['run alerts/boom']);
+		expect(heard.map((e) => [e.origin, e.context])).toEqual([
+			['command', { kind: 'alerts/alert', command: 'alerts/boom', plugin: 'alerts' }]
+		]);
 	});
 });
 

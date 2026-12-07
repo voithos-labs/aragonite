@@ -233,7 +233,6 @@ const EDITOR_GETTERS = [
 	'placeholder',
 	'getDocument',
 	'getContentVersion',
-	'navigateTo',
 	'computeInlineContent'
 ];
 
@@ -1142,7 +1141,7 @@ const RULES: FileRule[] = [
 			at('x.svelte', 'createEditableSurface({}); if (!component?.runCommand) return null;')
 		],
 		misses: [
-			at('x.svelte', 'const leaf = createEditableLeaf({'),
+			at('x.svelte', 'const leaf = createSourceLeaf({'),
 			at('x.svelte', 'if (wiring.dispatchChord(e, { kind, getPath }))'),
 			at('x.svelte', 'createEditableSurface({}); export const runCommand = surfaceRunCommand;'),
 			at(
@@ -1324,12 +1323,10 @@ const RULES: FileRule[] = [
 			"const isReading = (getPresentationMode?.() ?? 'source') === 'reading';",
 			'const on = $derived(getDragHandles?.() ?? false);',
 			'const doc = getDocument?.();',
-			'if (path) void navigateTo?.(path);',
 			"const mode = reading.mode() || 'source';"
 		],
 		misses: [
 			"const isReading = getPresentationMode() === 'reading';",
-			'navigateTo: (path) => rects?.navigateTo(path) ?? Promise.resolve(false),',
 			"if (mode === 'reading') return;"
 		]
 	},

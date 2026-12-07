@@ -118,12 +118,14 @@ export function dropCarries(data: DataTransfer | null, importsImages: boolean): 
  *  leave the page, since Safari draws its Paste prompt over whatever still shows. */
 export async function readClipboard(plain = false): Promise<ClipboardRead | null> {
 	await tick();
+	let read: string;
 	try {
-		const text = normalizeLineEndings(await navigator.clipboard.readText());
-		return clipOf(text, plain, ownEntryFor(text));
+		read = await navigator.clipboard.readText();
 	} catch {
 		return null;
 	}
+	const text = normalizeLineEndings(read);
+	return clipOf(text, plain, ownEntryFor(text));
 }
 
 /** Text a caller hands over as a paste would bring it, with no clipboard read and no entry;
@@ -180,8 +182,9 @@ export function writeTransfer(data: DataTransfer, write: ClipboardWrite): void {
 export async function writeClipboardPayload(write: ClipboardWrite): Promise<boolean> {
 	const begun = ++writesBegun;
 	if (typeof ClipboardItem !== 'function') return writeClipboardText(write);
+	const items = itemsOf(write);
 	try {
-		await writeItem(write);
+		await writeItems(items);
 	} catch {
 		return false;
 	}
@@ -205,11 +208,14 @@ export async function writeClipboardPicture(picture: PictureParts): Promise<bool
 	return true;
 }
 
-function writeItem(write: Omit<ClipboardWrite, 'picture'>): Promise<void> {
+function itemsOf(write: Omit<ClipboardWrite, 'picture'>): Record<string, Blob> {
 	const items: Record<string, Blob> = { 'text/plain': blob(write.text, 'text/plain') };
 	if (write.html) items['text/html'] = blob(clipboardHtml(write.html), 'text/html');
-	return navigator.clipboard.write([new ClipboardItem(items)]);
+	return items;
 }
+
+const writeItems = (items: Record<string, Blob>): Promise<void> =>
+	navigator.clipboard.write([new ClipboardItem(items)]);
 
 /** Whether `read` is a clipboard the editor wrote: its own entry, or the mark on its picture copy. */
 export function isEditorCopy(read: ClipboardRead): boolean {
@@ -238,7 +244,7 @@ async function writePicture(png: Promise<Blob>, html: Promise<string>, text?: st
 		return false;
 	}
 	if (writesBegun === begun) return true;
-	if (lastWrite && lastWrite.begun > begun) writeItem(lastWrite).catch(() => {});
+	if (lastWrite && lastWrite.begun > begun) writeItems(itemsOf(lastWrite)).catch(() => {});
 	return false;
 }
 

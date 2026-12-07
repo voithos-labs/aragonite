@@ -28,8 +28,6 @@ target. Each scenario below runs once with Tab and once with Shift+Tab, on all t
 - **Marker back to a reference in a table cell:** focus is on the `[^c]` reference in the cell,
   through the cell's own focus; Tab leaves the editor (#759: a cell's Tab took the key), and
   Shift+Tab reaches the cell, the editor's stop
-- **A host's `navigateTo` into a table cell's text** (once, no Tab): focus is on the cell, and
-  `getSelection()` is null there too, not the cell's start
 
 ## User interactions
 

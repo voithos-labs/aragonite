@@ -187,7 +187,7 @@ export interface RemovalRead {
 
 /** The core's answer for removing what `coverage` holds as `gesture` does, nothing committed; null
  *  where the coverage reads as no bytes. */
-export function removalAnswer(
+function removalAnswer(
 	ctx: RemovalContext,
 	coverage: RangeCoverage,
 	gesture: RemovalGesture

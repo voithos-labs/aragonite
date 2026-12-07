@@ -42,7 +42,7 @@ import { isWholeBlockUnit } from '../schema/whole-block-unit';
 import type { SelectionState } from './selection-state.svelte';
 
 /** How far a landing moves the viewport: not at all, or just far enough to show the caret when it
- *  isn't fully on screen. Holding a block in place is a navigation's alone (`navigate`). */
+ *  isn't fully on screen. */
 export type RevealPolicy = 'mount' | 'into-view';
 
 export interface LandOptions {
@@ -54,8 +54,6 @@ export interface LandOptions {
 	removal?: true;
 }
 
-type Reveal = RevealPolicy | 'held';
-
 /** `'stale'`: an undo, redo or document swap happened while the landing waited, so it placed
  *  nothing. */
 export type LandingOutcome = 'placed' | 'unresolvable' | 'stale';
@@ -63,9 +61,6 @@ export type LandingOutcome = 'placed' | 'unresolvable' | 'stale';
 export interface CaretLanding {
 	/** Put the caret at `pos` as an arrival, through the block's own `focus`. */
 	land(pos: CaretPosition, opts?: LandOptions): Promise<LandingOutcome>;
-	/** Land as a navigation, opening a collapsed body and holding the block until the user scrolls
-	 *  (a late image decode can't move it). Resolves the leaf it placed in, or null. */
-	navigate(pos: CaretPosition): Promise<readonly number[] | null>;
 	/** Put a stored selection back at the bytes it names, or a gap caret at its boundary. */
 	restore(
 		selection: EditorSelection | GapCaretSelection,
@@ -116,7 +111,7 @@ export interface CaretLandingDeps {
 	/** Where a restored range's parked caret goes when neither end holds text. */
 	heldRangeInput: HeldRangeInput;
 	/** Null where nothing renders (a headless harness), so a landing only mounts. */
-	scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'showSideways' | 'place' | 'port'> | null;
+	scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'showSideways' | 'port'> | null;
 	/** True in reading mode, where a landing moves focus and puts down no caret. */
 	isReading(): boolean;
 }
@@ -164,21 +159,13 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	 *  show in the block, the browser's caret unless the caller says otherwise; with none, the block. */
 	async function bringIntoView(
 		leafPath: readonly number[],
-		reveal: Reveal,
+		reveal: RevealPolicy,
 		caret: (el: HTMLElement) => DOMRectReadOnly | null = caretLine
 	): Promise<void> {
 		const scroll = deps.scroll;
 		if (reveal === 'mount' || !scroll) return;
 		const el = deps.getBlockElByPath([...leafPath]);
 		if (!el) return;
-		const position = () => {
-			const now = deps.getBlockElByPath([...leafPath]);
-			return now && { el: now, rect: () => caret(now) };
-		};
-		if (reveal === 'held') {
-			await scroll.place(leafPath, { block: 'nearest', hold: true, show: position }).scroll();
-			return;
-		}
 		scroll.showSideways(el, () => caret(el));
 		scroll.showRect(() => {
 			const line = caret(el) ?? el.getBoundingClientRect();
@@ -275,16 +262,15 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	async function landAt(
 		pos: CaretPosition,
 		stamp: number,
-		reveal: Reveal,
-		open: { openCollapsed?: boolean },
+		reveal: RevealPolicy,
 		opts: LandOptions = {}
-	): Promise<{ outcome: LandingOutcome; leafPath?: readonly number[] }> {
-		const target = caretTargetFor(deps.getDoc(), pos, open);
-		if (!target) return { outcome: 'unresolvable' };
-		const component = await descendTo(deps.root, target.leafPath, { ...open, current: at(stamp) });
+	): Promise<LandingOutcome> {
+		const target = caretTargetFor(deps.getDoc(), pos);
+		if (!target) return 'unresolvable';
+		const component = await descendTo(deps.root, target.leafPath, { current: at(stamp) });
 		// A descent cut short by a swap reports 'stale', not 'unresolvable'.
-		if (generation !== stamp) return { outcome: 'stale' };
-		if (!component) return { outcome: 'unresolvable' };
+		if (generation !== stamp) return 'stale';
+		if (!component) return 'unresolvable';
 		forgetFor(opts);
 		const reading = deps.isReading();
 		placeWithoutScrolling(() =>
@@ -308,7 +294,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 				)
 			);
 		}
-		return { outcome: 'placed', leafPath: target.leafPath };
+		return 'placed';
 	}
 
 	async function restoreAt(
@@ -403,10 +389,8 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	}
 
 	return {
-		land: async (pos, opts = {}) =>
-			(await landAt(pos, opts.stamp ?? generation, opts.reveal ?? 'into-view', {}, opts)).outcome,
-		navigate: async (pos) =>
-			(await landAt(pos, generation, 'held', { openCollapsed: true })).leafPath ?? null,
+		land: (pos, opts = {}) =>
+			landAt(pos, opts.stamp ?? generation, opts.reveal ?? 'into-view', opts),
 
 		restore: (selection, opts = {}) => restoreAt(selection, opts, false),
 		restoreEdit: (selection, opts = {}) => restoreAt(selection, opts, true),

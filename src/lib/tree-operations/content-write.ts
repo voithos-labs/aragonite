@@ -51,7 +51,7 @@ import { caretInBlocks, fixUpWrite, type FixedUpWrite, type WrittenSlot } from '
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkWriteInWindow } from '../invariants/structural-descriptor';
 
-export type { FixedUpWrite, WrittenSlot };
+export type { FixedUpWrite };
 
 // ── Making written bytes legal ──
 
@@ -175,7 +175,7 @@ export function closeWrittenOpeners(
 
 /** The empty lines after a final hard break that a write of `text` over prose block `node` drops,
  *  since a reload reads that break as a backslash; `end` is where they end in `text`. */
-export function droppedOpenLines(
+function droppedOpenLines(
 	node: NodeView,
 	text: string
 ): { text: string; lines: number; end: number } | null {
@@ -189,34 +189,9 @@ export function droppedOpenLines(
 
 // ── Update Content ──
 
-/** A content write before its fix-up: the change the reparse made, and what was written where. */
-export interface UnsettledWrite {
-	change: StructuralChange;
-	written: WrittenSlot;
-}
-
 /**
- * Write and reparse the block, leaving its fix-up to the commit that reports `written`; only a
- * same-kind single-block edit writes in place, so typing keeps the node's identity.
- */
-export function writeNodeContent(
-	parent: BodyParentArg,
-	blockIndex: number,
-	text: string | LegalWrite,
-	grammar: GrammarView,
-	sharing: SharingState
-): UnsettledWrite {
-	const body = asBody(parent);
-	const legal = legalText(body, blockIndex, text, grammar);
-	// Reconciled before the container's raw rebuild writes the list item's marker.
-	return writeKeepingTaskMarker(body.owner, body.children, blockIndex, sharing, () =>
-		writeLegal(body, blockIndex, legal, grammar)
-	);
-}
-
-/**
- * {@link writeNodeContent} plus its fix-up, for a write no commit settles: the keystroke written in
- * place, the trial before it, and a body below a commit's scope. A plain string is made legal here.
+ * Write and reparse the block, then fix it up, for a write no commit settles: the keystroke written
+ * in place, the trial before it, and a body below a commit's scope. A plain string is made legal here.
  */
 export function updateNodeContent(
 	parent: BodyParentArg,
@@ -246,13 +221,14 @@ function writeLegal(
 	blockIndex: number,
 	text: string,
 	grammar: GrammarView
-): UnsettledWrite {
+): { change: StructuralChange; written: WrittenSlot } {
 	// Copied, since an in-place write swaps the node's metadata and children for the new reading's.
 	const previous = { ...parent.children[blockIndex] };
 	const change = writeParsedContent(parent, blockIndex, text, grammar);
 	return { change, written: { index: blockIndex, previous, text } };
 }
 
+// Only a same-kind single-block edit writes in place, so typing keeps the node's identity.
 function writeParsedContent(
 	parent: BodyParent,
 	blockIndex: number,

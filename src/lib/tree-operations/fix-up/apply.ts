@@ -46,12 +46,10 @@ export interface TrackedPosition {
 	offset: number;
 }
 
-/** What an edit did to one body: its splice, the children before it, and a write, a move or a
- *  removal. */
+/** What an edit did to one body: its splice, the children before it, and a move or a removal. */
 export interface BodyEdit {
 	change: StructuralChange;
 	before: readonly CstNode[];
-	written?: WrittenSlot;
 	/** Where the moved block stands before the fix-up, and the lower block of the pair it left. */
 	moved?: { to: number; uncovered: number | null };
 	/** A block removed by `deleteNode`, on its own or after a join wrote it into the block above. */
@@ -59,13 +57,11 @@ export interface BodyEdit {
 }
 
 /** What an edit did beyond its splice, which a mutation reports to the commit that fixes it up. */
-export type EditKind = Pick<BodyEdit, 'written' | 'moved' | 'removed'>;
+export type EditKind = Pick<BodyEdit, 'moved' | 'removed'>;
 
-/** The edit's change widened by the fix-up, the write's own result, and where a moved block
- *  stands after it. */
+/** The edit's change widened by the fix-up, and where a moved block stands after it. */
 export interface FixedUpEdit {
 	change: StructuralChange;
-	written: FixedUpWrite | null;
 	moved: number | null;
 }
 
@@ -98,12 +94,10 @@ export function fixUpEdit(
 	recordSettlePass();
 	const { change, before } = edit;
 	assertInvariant('structural-descriptor', () => checkStructuralDescriptor(change, before.length));
-	const { written } = edit;
 	checkSplicedOpeners(body, edit, grammar);
 	const listEdit: ListEdit = {
 		before,
 		span: spanOf(change),
-		...(written ? { written: { ...written, previous: written.previous as CstNode } } : {}),
 		...(edit.moved ? { moved: edit.moved } : {}),
 		...(edit.removed ? { removed: true as const } : {})
 	};
@@ -111,18 +105,7 @@ export function fixUpEdit(
 	const widened = writePatch(body, result, change, sharing, (i) => before[i]);
 	if (tracked && result.caret) Object.assign(tracked, result.caret);
 	checkReadsBack(body, widened, grammar);
-	const start = written && (result.writtenStart ?? { index: written.index, offset: 0 });
-	return {
-		change: widened,
-		written: start
-			? {
-					change: widened,
-					textStart: offsetInWindow(body.children, widened, start),
-					dropped: result.dropped
-				}
-			: null,
-		moved: result.movedTo ?? null
-	};
+	return { change: widened, moved: result.movedTo ?? null };
 }
 
 /** A content write's fix-up, for a write no commit fixes up: the keystroke written in place, the
@@ -460,9 +443,9 @@ function offsetInWindow(
 }
 
 /** G1.158 over the blocks a commit's edit put in place, asked against the bytes they replaced; a
- *  content write was made legal on its way in, and a removal puts nothing new. */
+ *  removal puts nothing new. */
 function checkSplicedOpeners(body: BodyParent, edit: BodyEdit, grammar: GrammarView): void {
-	if (edit.written || edit.removed) return;
+	if (edit.removed) return;
 	const span = edit.moved ? { at: edit.moved.to, removed: 0, added: 1 } : spanOf(edit.change);
 	if (!span) return;
 	const replaced = edit.moved ? [] : edit.before.slice(span.at, span.at + span.removed);

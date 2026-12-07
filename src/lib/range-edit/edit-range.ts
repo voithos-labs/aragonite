@@ -10,7 +10,7 @@ import type { AnyBlockKind } from '../core/nodes';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import { shownKind } from '../core/parsers/heading';
 import { isBlankText, ownTrailingLineEnding, type LineEnding } from '../core/lines';
-import type { Mode, PasteHost, RangeHost } from './host';
+import { cutAfterOwnWrite, type Mode, type PasteHost, type RangeHost } from './host';
 import { copyOf } from './copy';
 import {
 	containersHolding,
@@ -334,13 +334,9 @@ function brokenOpen(doc: RangeDoc, place: Place): RangeDoc {
 		return leaf.insert(opened, path, broken.lineStart, text, mode);
 	};
 	// Blocks pasted there cut the block after the text their first one joins, written as above.
-	const cut: RangeHost['leaf']['cut'] = (tree, path, from, to, joined, mode) => {
-		if (joined.before === '' || from !== to || !atPoint(path, from))
-			return leaf.cut(tree, path, from, to, joined, mode);
-		const own = insert(tree, path, from, joined.before, mode);
-		const written = withLeafBytes(tree, path, own.bytes);
-		return leaf.cut(written, path, own.caret, own.caret, { ...joined, before: '' }, mode);
-	};
+	const cut = cutAfterOwnWrite(leaf.cut, (tree, path, from, to, before, mode) =>
+		from === to && atPoint(path, from) ? insert(tree, path, from, before, mode) : null
+	);
 	return { ...doc, host: { ...doc.host, leaf: { ...leaf, insert, cut } } };
 }
 

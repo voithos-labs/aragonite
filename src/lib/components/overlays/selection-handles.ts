@@ -80,7 +80,6 @@ export interface HandleDragDeps {
 export function startHandleDrag(
 	down: PointerEvent,
 	grabbed: HandleSpot,
-	range: HandleRange,
 	deps: HandleDragDeps
 ): void {
 	const fixed = fixedEnd(grabbed.end, deps.selection, fingerPress(down));
@@ -102,7 +101,7 @@ const other = (end: HandleEnd): HandleEnd => (end === 'start' ? 'end' : 'start')
 
 /** On the editor root while a handle drags; `editor.css` lets the drag's point through the
  *  handles and the toolbar to the text under them. */
-export const HANDLE_DRAG_ATTR = 'data-handle-drag';
+const HANDLE_DRAG_ATTR = 'data-handle-drag';
 
 // The drag hit-tests the point under the finger, which the dragged handle's own box (and the
 // toolbar beside it) would otherwise cover, so the range never moves.

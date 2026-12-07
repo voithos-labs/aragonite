@@ -332,7 +332,7 @@ function spliced(candidate: string, start: number, end: number, display: string)
 
 /** The bytes between a construct's opener and its hidden tail: `[…]` for a link, the angle
  *  brackets for an autolink, the whole node for the bare forms. */
-export function linkTextRange(link: InlineNode, display: string): [number, number] {
+function linkTextRange(link: InlineNode, display: string): [number, number] {
 	if (link.kind === 'autolink') {
 		const text = constructContentRange(link)!;
 		return [text.start, text.end];

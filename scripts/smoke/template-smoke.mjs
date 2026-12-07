@@ -15,12 +15,11 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { packWorkspaces } from '../pack/pack-workspaces.mjs';
+import { run, withDeps } from './smoke-steps.mjs';
 
 const PACKS = path.resolve('tmp/plugin-packs');
 // The folder the stranger names, so the package's name; `plugins.yml` finds its tarball by it.
 const NAME = 'my-plugin';
-// `--with-deps` installs OS libraries and only works on Linux (CI).
-const withDeps = process.platform === 'linux' ? '--with-deps ' : '';
 const PORT = process.env.E2E_PORT ?? '5180';
 const STRICT_HOST = {
 	compilerOptions: {
@@ -34,8 +33,6 @@ const STRICT_HOST = {
 	},
 	include: ['host.ts']
 };
-
-const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });
 
 run('npm run package');
 const packs = packWorkspaces(PACKS);

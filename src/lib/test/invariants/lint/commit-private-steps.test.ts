@@ -59,11 +59,8 @@ const OUTSIDE: Record<string, { imports: string[]; why: string; until: string }>
 		until: 'replace-all writes each matched leaf through one commit’s `writeLeaf`'
 	},
 	'src/lib/testing/container-conformance.ts': {
-		imports: [
-			'src/lib/tree-operations/chain-rebuild.ts',
-			'src/lib/tree-operations/fix-up/apply.ts'
-		],
-		why: 'the published kit checks a plugin’s `rebuildRaw` alone, driving the rebuild and the last-line walk outside any commit',
+		imports: ['src/lib/tree-operations/chain-rebuild.ts'],
+		why: 'the published kit checks a plugin’s `rebuildRaw` alone, driving the rebuild outside any commit',
 		until: 'never: the kit tests a plugin’s rebuild with no editor around it'
 	}
 };

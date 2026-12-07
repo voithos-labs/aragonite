@@ -7,7 +7,6 @@ import { getBlockKindDescriptor } from '../../schema/block-kind-descriptor';
 // The built-in descriptors register before any read, with or without a mounted editor; the call
 // is explicit because a bare side-effect import is tree-shaken from the production build.
 import { registerBuiltInDescriptors } from '../../schema/built-in-descriptors';
-import type { Reading } from '../../schema/reading';
 import { type GrammarView } from '../../schema/block-openers';
 import { defaultGrammarView } from '../../schema/editor-grammar';
 import { readInline } from './scan';
@@ -140,22 +139,6 @@ export function computeInlineContent(
 	recordInlineCompute();
 	const range = getContentRange(node);
 	return readInline(node.raw, range.start, range.end, resolver, grammar);
-}
-
-type InlineReader = (node: NodeView) => InlineNode[];
-
-const readersByReading = new WeakMap<Reading, { epoch: number; read: InlineReader }>();
-
-/** The inline parse a plugin gets: this editor's grammar and the document's definitions as they
- *  stand at each call. A new function per definitions change, so a cache keyed on it refreshes. */
-export function inlineReaderFor(reading: Reading): InlineReader {
-	const epoch = reading.resolverEpoch;
-	const held = readersByReading.get(reading);
-	if (held?.epoch === epoch) return held.read;
-	const read: InlineReader = (node) =>
-		computeInlineContent(node, reading.resolver, reading.grammar);
-	readersByReading.set(reading, { epoch, read });
-	return read;
 }
 
 // ── Inline Parser ──────────────────────────────────────────────────────────

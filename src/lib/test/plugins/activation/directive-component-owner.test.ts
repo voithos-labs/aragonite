@@ -5,14 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import { grammar } from '#lib/plugin.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
-import { activationFor } from '#lib/schema/plugin-activation.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { DIRECTIVE_CONTAINER, DIRECTIVE_LEAF } from '#lib/core/directive/kinds.js';
 
 describe('the generic directive kinds a colon type brings', () => {
 	it('draw in an editor whose list names only the colon type', () => {
 		grammar([admonitions]);
-		const view = createEditorGrammar({ plugins: activationFor(['admonitions']) });
+		const view = createEditorGrammar({ plugins: { isActive: (name) => name === 'admonitions' } });
 		expect(view.blockView(DIRECTIVE_CONTAINER)).toBeDefined();
 		expect(view.blockView(DIRECTIVE_LEAF)).toBeDefined();
 	});

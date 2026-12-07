@@ -1,5 +1,5 @@
 /**
- * A component built on `createEditableLeaf` publishes the leaf's block methods as its one
+ * A component built on `createSourceLeaf` publishes the leaf's block methods as its one
  * `blockApi` export and none of them flat (G4.73). A flat copy is still a valid `BlockComponent`,
  * so it compiles while dropping whatever it skipped. Test fixtures are in the scan too, since they
  * model a plugin author's leaf.
@@ -9,7 +9,7 @@ import { balancedBlock, collectEditorSources, readSource } from './scan-source';
 import { describeFileRules, svelteOnly, type FileRule, type Probe } from './file-rule';
 import { SOURCE } from './source-paths';
 
-const LEAF_FACTORY_RE = /\bcreate(?:EditableLeaf|SourceLeaf)\s*\(/;
+const LEAF_FACTORY_RE = /\bcreateSourceLeaf\s*\(/;
 
 /** `BlockComponent`'s members, read off its declaration so a member added there joins the scan. */
 function blockComponentMembers(): Set<string> {
@@ -58,10 +58,10 @@ const LEAF_EXPORT: FileRule = {
 	reaches: [SOURCE.revealLeafFixture],
 	atLeast: 7,
 	hits: [
-		at('const leaf = createEditableLeaf({});'),
+		at('const leaf = createSourceLeaf({});'),
 		at(
 			[
-				'const leaf = createEditableLeaf({});',
+				'const leaf = createSourceLeaf({});',
 				'export const editable = true;',
 				'export const focusable = true;',
 				'export const focus = leaf.blockApi.focus;',
@@ -70,15 +70,15 @@ const LEAF_EXPORT: FileRule = {
 			].join('\n')
 		),
 		at(
-			'createEditableLeaf({}); export const blockApi = leaf.blockApi; export function afterSourceCommit() {}'
+			'createSourceLeaf({}); export const blockApi = leaf.blockApi; export function afterSourceCommit() {}'
 		),
-		at('createEditableLeaf({}); const { focus } = leaf.blockApi; export { focus };')
+		at('createSourceLeaf({}); const { focus } = leaf.blockApi; export { focus };')
 	],
 	misses: [
-		at('const leaf = createEditableLeaf({});\nexport const blockApi = leaf.blockApi;'),
-		at('createEditableLeaf({}); const { blockApi } = leaf; export { blockApi };'),
-		at('createEditableLeaf({}); export const blockApi = leaf.blockApi; export const caption = 1;'),
-		{ relPath: 'x.ts', code: 'createEditableLeaf({}); export const focus = f;' },
+		at('const leaf = createSourceLeaf({});\nexport const blockApi = leaf.blockApi;'),
+		at('createSourceLeaf({}); const { blockApi } = leaf; export { blockApi };'),
+		at('createSourceLeaf({}); export const blockApi = leaf.blockApi; export const caption = 1;'),
+		{ relPath: 'x.ts', code: 'createSourceLeaf({}); export const focus = f;' },
 		at('const s = createEditableSurface({}); export const focus = s.focus;')
 	]
 };

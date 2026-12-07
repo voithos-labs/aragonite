@@ -24,17 +24,13 @@ export interface CaretTarget {
 // ── Public API ──────────────────────────────────────────────────────────────
 
 /** The leaf and offset a caret at `pos` takes, or null where it addresses nothing: a collapsed body
- *  gives its title row's end (unless `openCollapsed`), a CRLF pair's middle the byte before it. */
-export function caretTargetFor(
-	doc: DocumentView,
-	pos: CaretPosition,
-	opts: { openCollapsed?: boolean } = {}
-): CaretTarget | null {
+ *  gives its title row's end, a CRLF pair's middle the byte before it. */
+export function caretTargetFor(doc: DocumentView, pos: CaretPosition): CaretTarget | null {
 	let path = [...pos.path];
 	let offset = pos.offset;
 	if (!nodeAt(doc, path)) return null;
 	for (;;) {
-		const hiding = opts.openCollapsed ? null : collapsedContainerHiding(doc, path);
+		const hiding = collapsedContainerHiding(doc, path);
 		if (hiding) {
 			path = [...hiding, 0];
 			offset = CURSOR_END;

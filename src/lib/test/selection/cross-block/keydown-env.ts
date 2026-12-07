@@ -103,7 +103,6 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 
 	// What a plain vertical key past the document's edge hands on, as a caret's key there does.
 	const rootFocus = { moveFocus: vi.fn(async () => {}) };
-	const onCommandError = vi.fn();
 	const ctx = {
 		getEl: () => getBlockElByPath(opts.myPath ?? [0]),
 		getMyPath: () => opts.myPath ?? [0],
@@ -131,8 +130,7 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 			ownsRange: () => selection.ownsRange,
 			rangeInOneBlock: () => selection.rangeInOneBlock,
 			holdsRange: () => rangeHolder(selection) !== null,
-			crossBlockCommands,
-			onCommandError
+			crossBlockCommands
 		}),
 		activePlugins: fixtureActivation,
 		bytes: freshBytes(() => harness.deps.doc),
@@ -150,7 +148,6 @@ export function makeKeydownEnv(source: string | Document, opts: KeydownEnvOption
 		showSelectionEnd,
 		rootFocus,
 		crossBlockCommands,
-		onCommandError,
 		keydown: createCrossBlockKeydown(ctx),
 		source: () => serialize(harness.deps.doc)
 	};

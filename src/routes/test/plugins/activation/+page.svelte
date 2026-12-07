@@ -28,7 +28,7 @@
 <script lang="ts">
 	import { serialize } from '#lib';
 	import { Editor } from '#lib/svelte.js';
-	import { parseConverges } from '#lib/testing/parse-convergence.js';
+	import { describeConvergence } from '#lib/testing/parse-convergence.js';
 	import { trackParityDocument } from '../../../parity-documents.svelte';
 	import type { PageData } from './$types';
 
@@ -61,7 +61,10 @@
 			claims: () => claims,
 			converged: (pane: 'listing' | 'notListing') => {
 				const editor = pane === 'listing' ? listing : notListing;
-				return !!editor && parseConverges(editor.__test.getDocument(), editor.__test.getGrammar());
+				return (
+					!!editor &&
+					describeConvergence(editor.__test.getDocument(), editor.__test.getGrammar()) === null
+				);
 			},
 			source: (pane: 'listing' | 'notListing') => {
 				const editor = pane === 'listing' ? listing : notListing;

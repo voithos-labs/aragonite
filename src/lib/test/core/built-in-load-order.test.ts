@@ -84,10 +84,10 @@ describe('built-ins register on the first grammar read', () => {
 			vi.resetModules();
 			await import(/* @vite-ignore */ entry);
 			const { createEditorGrammar } = await import('#lib/schema/editor-grammar.js');
-			const { activationFor } = await import('#lib/schema/plugin-activation.js');
+			const { noPlugins } = await import('#lib/schema/plugin-activation.js');
 			const { parse } = await import('#lib/core/parser.js');
 			const { completeTypedLine } = await import('#lib/schema/block-completions.js');
-			const grammar = createEditorGrammar({ plugins: activationFor([]) });
+			const grammar = createEditorGrammar({ plugins: noPlugins });
 			const kinds = parse(FIXTURE, { grammar }).children.map((child) => child.kind);
 			expect(kinds.filter((kind) => kind !== 'paragraph')).toEqual(OPENED_KINDS);
 			expect(grammar.interruptsParagraph('# h')).toBe(true);

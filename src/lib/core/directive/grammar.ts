@@ -1,10 +1,8 @@
 /**
- * Pure fence grammar for the `:::name` directive primitive, framework-free and CST-free.
- * Byte round-trip is the master invariant: `serializeDirective` reproduces the opener colons,
- * the verbatim `info` (leading separator included), the body wrap, and a matched closer exactly.
+ * Pure fence grammar for the `:::name` directive, framework-free and CST-free: the opener and
+ * closer lines, and how many colons a body needs so no line of it closes the fence.
  */
 
-import { WHITESPACE_CHARS, WHITESPACE_CLASS } from '../lines';
 import { escalateTerminatorRun } from '../terminator-escalation';
 
 // ── Opener / closer ───────────────────────────────────────────────────────────
@@ -59,84 +57,4 @@ export function escalatedColonCount(body: string, minimum: number): number {
 	return escalateTerminatorRun(body, minimum, (text, required) =>
 		isDirectiveCloser(text, required) ? text.length : null
 	);
-}
-
-// ── Serialize ─────────────────────────────────────────────────────────────────
-
-export function serializeDirective(parts: {
-	colonCount: number;
-	name: string;
-	info: string;
-	innerPrefix: string;
-	body: string;
-	innerSuffix: string;
-	/** Closer colon run; defaults to `colonCount`. A nested `::::` closer widens past its opener. */
-	closerColonCount?: number;
-	/** Defaults to true; false for a document-final directive. */
-	closerNewline?: boolean;
-	/** Opener line ending, default `\n`. Threaded so a CRLF-authored directive rebuilds CRLF-safe. */
-	lineEnding?: string;
-	/** Closer line ending, default `lineEnding`. A mixed-ending directive keeps each line's bytes. */
-	closerLineEnding?: string;
-}): string {
-	const lineEnding = parts.lineEnding ?? '\n';
-	const inner = `${parts.innerPrefix}${parts.body}${parts.innerSuffix}`;
-	// Escalated from the body on every emit, so the fence holds before the editor re-reads the
-	// metadata; `colonCount` is a floor, not a target.
-	const colonCount = escalatedColonCount(inner, parts.colonCount);
-	const opener = ':'.repeat(colonCount);
-	const closer = ':'.repeat(Math.max(colonCount, parts.closerColonCount ?? colonCount));
-	const closerEnd = (parts.closerNewline ?? true) ? (parts.closerLineEnding ?? lineEnding) : '';
-	return `${opener}${parts.name}${parts.info}${lineEnding}${inner}${closer}${closerEnd}`;
-}
-
-// ── Attributes ────────────────────────────────────────────────────────────────
-
-export interface DirectiveAttributes {
-	label?: string;
-	id?: string;
-	classes: string[];
-	properties: Record<string, string>;
-}
-
-const LABEL = new RegExp(`^${WHITESPACE_CLASS}*\\[([^\\]]*)\\]`);
-const BRACES = /\{([^}]*)\}/;
-// Quoted segments fold in, so `title="a b"` stays one token instead of splitting on its space.
-const ATTR_TOKEN = new RegExp(`(?:[^${WHITESPACE_CHARS}"]+|"[^"]*")+`, 'g');
-
-/**
- * Opt-in `info -> structure` reader for a leading `[label]` and a `{#id .class key=val}` block.
- * One-way: there is no inverse serializer, and the verbatim `info` stays the round-trip truth.
- */
-export function parseDirectiveAttributes(info: string): DirectiveAttributes {
-	const attributes: DirectiveAttributes = { classes: [], properties: {} };
-
-	let rest = info;
-	const labelMatch = LABEL.exec(info);
-	if (labelMatch) {
-		attributes.label = labelMatch[1];
-		rest = info.slice(labelMatch[0].length);
-	}
-
-	const braceMatch = BRACES.exec(rest);
-	if (!braceMatch) return attributes;
-
-	for (const token of braceMatch[1].match(ATTR_TOKEN) ?? []) {
-		if (token.startsWith('#')) {
-			attributes.id = token.slice(1);
-		} else if (token.startsWith('.')) {
-			attributes.classes.push(token.slice(1));
-		} else {
-			const eq = token.indexOf('=');
-			if (eq > 0) {
-				const value = token.slice(eq + 1);
-				attributes.properties[token.slice(0, eq)] = unquote(value);
-			}
-		}
-	}
-	return attributes;
-}
-
-function unquote(value: string): string {
-	return value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value;
 }

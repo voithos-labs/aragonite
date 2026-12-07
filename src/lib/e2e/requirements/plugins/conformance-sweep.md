@@ -23,7 +23,7 @@ time. It is not a behavioral suite: the per-kind specs still own the depth.
 ## Search paint
 
 - searchable, measurable text: searching for a token drawn from the block paints at least one match overlay inside the block's subtree.
-- searchable, a render-primary leaf showing its rendered form (`latex/block`, `toc`): the source renders through a component with no measurable text node, so `createEditableLeaf` covers the rendered block box while the source stays hidden; the token is found and paints a cover overlay through the same path as a kind with measurable text.
+- searchable, a render-primary leaf showing its rendered form (`latex/block`, `toc`): the source renders through a component with no measurable text node, so the text leaf (`createSourceLeaf`) covers the rendered block box while the source stays hidden; the token is found and paints a cover overlay through the same path as a kind with measurable text.
 - not searchable, since it isn't editable (`thematicBreak`): a token shared by the two neighbor paragraphs paints on them but never inside the block, and Enter navigation cycles between the neighbors without the active match landing on the block, so it is skipped and traps nothing.
 
 ## Enrolment and reachability

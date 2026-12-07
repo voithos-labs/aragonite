@@ -227,7 +227,7 @@ export interface ChromeContainer {
 }
 
 /** The deepest strict ancestor of `path` whose kind reserves a title row. */
-export function nearestChromeContainer(
+function nearestChromeContainer(
 	doc: DocumentView,
 	path: readonly number[]
 ): ChromeContainer | null {
@@ -242,7 +242,7 @@ export function nearestChromeContainer(
 	return found;
 }
 
-export function isChromeChild(container: ChromeContainer, leafPath: readonly number[]): boolean {
+function isChromeChild(container: ChromeContainer, leafPath: readonly number[]): boolean {
 	return (
 		leafPath.length === container.path.length + 1 &&
 		isReservedChromeChild(container.node, leafPath[container.path.length])

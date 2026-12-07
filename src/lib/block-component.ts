@@ -247,7 +247,7 @@ export interface BlockComponent {
 	startDragAtPoint?(clientX: number, clientY: number, event: PointerEvent): boolean;
 	/**
 	 * This block's children as the editor walks down to one: their refs, the render window that
-	 * mounts them, and the collapse a navigation may open. Containers, tables and rows have one.
+	 * mounts them, and the collapse a reveal may open. Containers, tables and rows have one.
 	 */
 	childList?(): ChildList;
 	/**

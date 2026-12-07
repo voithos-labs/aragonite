@@ -60,7 +60,7 @@ export function stampStructuralChange(
 
 /** Mark the nodes the change's window created as owned by the live tree, for a caller whose nodes
  *  already carry their child ids; returns them. */
-export function stampOwned(
+function stampOwned(
 	children: CstNode[],
 	change: StructuralChange,
 	sharing: SharingState

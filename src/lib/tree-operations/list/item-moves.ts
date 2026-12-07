@@ -321,7 +321,7 @@ function parentScopeOf(commits: ItemMoveCommits, listPath: readonly number[]): M
 
 /** Whether a lift of item `nestedItemIdx` of the sublist `parentChildren[nestedIdxInParent]` has a
  *  blank line above it, which stays there, so the item starts a run of the outer list. */
-export function liftStartsRun(
+function liftStartsRun(
 	parentChildren: readonly NodeView[],
 	nestedIdxInParent: number,
 	nestedItemIdx: number

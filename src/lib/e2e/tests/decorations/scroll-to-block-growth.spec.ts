@@ -135,10 +135,6 @@ function scrollTo(editor: EditorPage, path: number[], block: 'nearest' | 'center
 	);
 }
 
-function navigateTo(editor: EditorPage, path: number[]): Promise<boolean> {
-	return editor.page.evaluate((p) => (window as any).__test.rects.navigateTo(p, 0), path);
-}
-
 function caretBlock(page: Page): Promise<string | null> {
 	return page.evaluate(() => {
 		const node = window.getSelection()?.focusNode;
@@ -160,12 +156,6 @@ const ROUTES: Route[] = [
 		run: (editor, path) => answered(editor, scrollTo(editor, path, 'center'))
 	},
 	{
-		name: 'navigateTo, as a heading or footnote link lands',
-		// A link is clicked inside the editor, so its caret has a focused editor to land in.
-		prepare: (editor) => editor.clickBlock(0),
-		run: (editor, path) => answered(editor, navigateTo(editor, path))
-	},
-	{
 		name: 'search jumping to a match',
 		prepare: openFind,
 		async run(editor) {
@@ -177,7 +167,8 @@ const ROUTES: Route[] = [
 		name: 'undo landing its caret far away',
 		async prepare(editor, path) {
 			await editor.clickBlock(0);
-			await navigateTo(editor, path);
+			const at = { path, offset: 0 };
+			await editor.bridge.setSelection({ anchor: at, focus: at });
 			await expect.poll(() => caretBlock(editor.page)).toBe(JSON.stringify(path));
 			await editor.page.keyboard.type('x');
 			await editor.scrollEditorTo(0);
@@ -248,9 +239,8 @@ for (const { route, fixture } of CASES) {
 
 // The page lays a picture's new size out before the browser reports it. A jump in that gap reads
 // the target off the grown page, and the tables must hear the growth first or count it twice.
-const SAME_TASK: { name: string; prepare?(editor: EditorPage): Promise<void>; call: string }[] = [
-	{ name: "scrollTo { block: 'nearest' }", call: 'scrollTo' },
-	{ name: 'navigateTo', prepare: (editor) => editor.clickBlock(0), call: 'navigateTo' }
+const SAME_TASK: { name: string; prepare?(editor: EditorPage): Promise<void> }[] = [
+	{ name: "scrollTo { block: 'nearest' }" }
 ];
 
 // The target block's top below the editor viewport's top, or null while it is windowed out.
@@ -279,7 +269,7 @@ for (const route of SAME_TASK) {
 		// One task: the picture grows, the route runs and its landing is read, before any frame can
 		// report the growth.
 		const landed = await page.evaluate(
-			async ({ path, call }) => {
+			async ({ path }) => {
 				const t = (window as any).__test;
 				const editorTop = () => document.querySelector('.editor')!.getBoundingClientRect().top;
 				const target = () =>
@@ -291,12 +281,10 @@ for (const route of SAME_TASK) {
 				const picture = above[above.length - 1];
 				picture.style.display = 'block';
 				picture.style.height = '400px';
-				const resolved: boolean = await (call === 'scrollTo'
-					? t.rects.scrollTo(path)
-					: t.rects.navigateTo(path, 0));
+				const resolved: boolean = await t.rects.scrollTo(path);
 				return { resolved, top: target().getBoundingClientRect().top - editorTop() };
 			},
-			{ path, call: route.call }
+			{ path }
 		);
 		expect(landed.resolved).toBe(true);
 

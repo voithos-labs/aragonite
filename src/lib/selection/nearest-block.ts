@@ -62,7 +62,7 @@ export function nearestBand(
 
 /** The point a band is hit-tested at: {@link clampPointIntoBox}, except that `belowAll` takes the
  *  trailing corner (the block's last position) rather than the point's own x. */
-export function probePointIn(
+function probePointIn(
 	rect: DOMRect,
 	x: number,
 	y: number,

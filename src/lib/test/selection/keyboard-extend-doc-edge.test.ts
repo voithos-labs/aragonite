@@ -29,10 +29,16 @@ describe('extendFocusToDocEdge', () => {
 		expect(s.focus).toBeNull();
 	});
 
-	it('steps inward past a transparent edge leaf to the nearest text-bearing leaf', () => {
-		const doc = parse('![img](u)\n\ntext\n\ntail\n');
-		const s = stateAt(doc, [2]);
-		expect(extendFocusToDocEdge(extendCtx(s, doc), el(), [2], 'start')).toBe(true);
-		expect(s.focus).toEqual({ path: [1], offset: 0 });
-	});
+	it.each([
+		['start', '![img](u)\n\ntext\n\ntail\n', [2], { path: [1], offset: 0 }],
+		['end', 'head\n\ntext\n\n![img](u)\n', [0], { path: [1], offset: 4 }]
+	] as const)(
+		'steps inward past a transparent edge leaf to the nearest text-bearing leaf (%s)',
+		(to, source, from, focus) => {
+			const doc = parse(source);
+			const s = stateAt(doc, [...from]);
+			expect(extendFocusToDocEdge(extendCtx(s, doc), el(), [...from], to)).toBe(true);
+			expect(s.focus).toEqual(focus);
+		}
+	);
 });

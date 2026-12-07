@@ -130,7 +130,7 @@ const DIRECTIVE_LEAF_KEYMAP: KeyBinding[] = [
 
 /** The `::name` or `:::name` fence of a leaf or an opener line, with the spaces after it, is a
  *  dimmed marker prefix like a heading's `# `; a line that stops opening a fence has none. */
-export function directiveLineContentRange(node: NodeView): { start: number; end: number } {
+function directiveLineContentRange(node: NodeView): { start: number; end: number } {
 	const fence = matchDirectiveOpener(trimTrailingLineEnding(node.raw));
 	if (!fence) return { start: 0, end: displayLength(node.raw) };
 	const gap = /^[ \t]*/.exec(fence.info)![0].length;

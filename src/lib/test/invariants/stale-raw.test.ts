@@ -1,16 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import { checkStaleRaw } from '../../invariants/node-shape';
 import { parse } from '../../core/parser';
-import type { CstNode } from '../../core/nodes';
-import {
-	assembleListHalf,
-	buildListItemWithContent
-} from '../../tree-operations/list/list-builders';
+import type { CstNode, ListItemMetadata } from '../../core/nodes';
+import { assembleListHalf, buildListItem } from '../../tree-operations/list/list-builders';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 
 function firstBlock(source: string): CstNode {
 	return parse(source).children[0];
 }
+
+const bullet = (): ListItemMetadata => ({
+	marker: '- ',
+	taskItem: false,
+	taskChecked: false,
+	taskMarker: null
+});
 
 function emptyParagraph(): CstNode {
 	return { kind: 'paragraph', leadingTrivia: '', raw: '\n' };
@@ -51,11 +55,7 @@ describe('checkStaleRaw (G1.1)', () => {
 	// item; both satisfy the byte invariant, so neither form may fire.
 	it('passes for an empty list item holding an empty-paragraph placeholder', () => {
 		const listTemplate = firstBlock('- a\n');
-		const emptyItem = buildListItemWithContent(
-			listTemplate.children![0],
-			[emptyParagraph()],
-			defaultGrammarView
-		);
+		const emptyItem = buildListItem(bullet(), [emptyParagraph()], defaultGrammarView);
 		expect(emptyItem.raw).toBe('- \n');
 		expect(checkStaleRaw(emptyItem, defaultGrammarView)).toBeNull();
 
@@ -101,11 +101,7 @@ describe('checkStaleRaw (G1.1)', () => {
 	// real drift.
 
 	it('fires when raw carries content but the sole child is an empty placeholder', () => {
-		const item = buildListItemWithContent(
-			firstBlock('- a\n').children![0],
-			[emptyParagraph()],
-			defaultGrammarView
-		);
+		const item = buildListItem(bullet(), [emptyParagraph()], defaultGrammarView);
 		item.raw = '- actual content\n';
 		expect(checkStaleRaw(item, defaultGrammarView)?.code).toBe('stale-container-raw');
 	});

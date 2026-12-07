@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
 import { createSelectionState } from '../../selection/selection-state.svelte';
-import { collapseCrossBlock } from '../../selection/keyboard-extend';
+import { collapseCrossBlock, type RangeKeyContext } from '../../selection/keyboard-extend';
+import type { Document } from '../../core/nodes';
+import type { SelectionState } from '../../selection/selection-state.svelte';
 import { restoreLandingOver } from '../harness/restore-landing';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
@@ -25,7 +27,21 @@ function harness() {
 		return el;
 	});
 	const { landing, revealed } = restoreLandingOver(doc, selection, { getBlockElByPath });
-	return { selection, revealed, getBlockElByPath, restore: landing.restore };
+	return { selection, revealed, getBlockElByPath, ctx: rangeKeys(selection, doc, landing) };
+}
+
+/** What the collapse reads off a key's context: the selection, the caret writer and the landing. */
+function rangeKeys(
+	selection: SelectionState,
+	of: Document,
+	landing: ReturnType<typeof restoreLandingOver>['landing']
+): RangeKeyContext {
+	return {
+		selection,
+		caretWriter: testCaretWriter,
+		getDoc: () => of,
+		caretLanding: landing
+	} as unknown as RangeKeyContext;
 }
 
 function caretOffset(): number {
@@ -36,16 +52,13 @@ function caretOffset(): number {
 // a character offset; the focus goes in bare, so the state must flag it on the way in.
 describe('collapseCrossBlock over an intra-table rectangle', () => {
 	it('resolves the deep cell path when the collapse target is the focus', async () => {
-		const { selection, revealed, getBlockElByPath, restore } = harness();
+		const { selection, revealed, getBlockElByPath, ctx } = harness();
 		selection.enterCrossBlock(
 			{ path: [0], offset: 0, cellCoordinate: true },
 			{ path: [0], offset: 4 }
 		);
 
-		await collapseCrossBlock(selection, testCaretWriter, 'end', doc, {
-			restore,
-			toStop: async (point) => point
-		});
+		await collapseCrossBlock(ctx, 'end');
 
 		// Cell 4 of a 2-column table = row 2, col 0.
 		expect(revealed.at(-1)).toEqual([0, 2, 0]);
@@ -55,16 +68,13 @@ describe('collapseCrossBlock over an intra-table rectangle', () => {
 	});
 
 	it('resolves the deep cell path for a backward rectangle collapsed to start', async () => {
-		const { selection, revealed, getBlockElByPath, restore } = harness();
+		const { selection, revealed, getBlockElByPath, ctx } = harness();
 		selection.enterCrossBlock(
 			{ path: [0], offset: 5, cellCoordinate: true },
 			{ path: [0], offset: 2 }
 		);
 
-		await collapseCrossBlock(selection, testCaretWriter, 'start', doc, {
-			restore,
-			toStop: async (point) => point
-		});
+		await collapseCrossBlock(ctx, 'start');
 
 		expect(revealed.at(-1)).toEqual([0, 1, 0]);
 		expect(getBlockElByPath).toHaveBeenCalledWith([0, 1, 0]);
@@ -72,16 +82,13 @@ describe('collapseCrossBlock over an intra-table rectangle', () => {
 	});
 
 	it('leaves a prose endpoint on its own path', async () => {
-		const { selection, revealed, restore } = harness();
+		const { selection, revealed, ctx } = harness();
 		selection.enterCrossBlock(
 			{ path: [0], offset: 0, cellCoordinate: true },
 			{ path: [1], offset: 2 }
 		);
 
-		await collapseCrossBlock(selection, testCaretWriter, 'end', doc, {
-			restore,
-			toStop: async (point) => point
-		});
+		await collapseCrossBlock(ctx, 'end');
 
 		expect(revealed.at(-1)).toEqual([1]);
 	});
@@ -97,10 +104,9 @@ describe('collapseCrossBlock past a closed details', () => {
 		const { landing, revealed } = restoreLandingOver(closed, selection);
 		selection.enterCrossBlock({ path: [0], offset: 0 }, { path: [1, 1], offset: 6 });
 
-		await collapseCrossBlock(selection, testCaretWriter, 'end', closed, {
-			restore: landing.restore,
-			toStop: async (point) => point
-		});
+		// A descent into a closed body mounts nothing, which these stub lists don't model.
+		const keys = rangeKeys(selection, closed, { ...landing, mount: async () => null });
+		await collapseCrossBlock(keys, 'end');
 
 		expect(revealed.at(-1)).toEqual([1, 0]);
 		expect(revealed).not.toContainEqual([1, 1]);

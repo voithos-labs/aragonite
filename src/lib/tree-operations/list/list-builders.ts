@@ -69,19 +69,6 @@ export function followerMetadata(
 	};
 }
 
-/** A listItem mirroring `template`'s metadata, affixes and bytes, so lines it keeps keep their
- *  spelling, then holding what those bytes read as. Clone any `children` the tree still holds. */
-export function buildListItemWithContent(
-	template: NodeView,
-	children: CstNode[],
-	grammar: GrammarView
-): CstNode {
-	const metadata = template.metadata
-		? (cloneMetadata(template.metadata) as ListItemMetadata)
-		: { marker: '- ', taskItem: false, taskChecked: false, taskMarker: null };
-	return mintListItem(metadata, template, children, grammar);
-}
-
 /** A listItem from explicit metadata with empty affixes, starting from the bytes of `source` when
  *  `children` came out of it, and then holding what those bytes read as. */
 export function buildListItem(
@@ -90,26 +77,15 @@ export function buildListItem(
 	grammar: GrammarView,
 	source?: NodeView
 ): CstNode {
-	const affixes = { raw: source?.raw ?? '', innerPrefix: '', innerSuffix: '' };
-	return mintListItem(metadata, affixes, children, grammar);
-}
-
-// Affixes are set before the rebuild, which derives the item's raw from them and `source.raw`.
-function mintListItem(
-	metadata: ListItemMetadata,
-	source: Pick<NodeView, 'raw' | 'innerPrefix' | 'innerSuffix'>,
-	children: CstNode[],
-	grammar: GrammarView
-): CstNode {
 	const item: CstNode = {
 		kind: 'listItem',
 		leadingTrivia: '',
-		raw: source.raw,
+		raw: source?.raw ?? '',
 		metadata,
-		innerPrefix: source.innerPrefix ?? '',
+		innerPrefix: '',
 		children,
 		childIds: assignIds(children),
-		innerSuffix: source.innerSuffix ?? ''
+		innerSuffix: ''
 	};
 	if (children[0]) children[0].leadingTrivia = '';
 	writeContainerRaw(item, grammar);

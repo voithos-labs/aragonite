@@ -72,7 +72,7 @@ describe('github alert: marker whitespace edges', () => {
 });
 
 describe('github alert: the CommonMark block-indent boundary', () => {
-	// 4+ spaces makes a line indented code, so `blockquoteExtent` refuses it. A marker
+	// 4+ spaces makes a line indented code, which no quote reads. A marker
 	// regex accepting the indent anyway consumes nothing and hangs the parse loop.
 
 	it('claims a marker indented up to three spaces', () => {

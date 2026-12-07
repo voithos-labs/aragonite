@@ -28,7 +28,7 @@ export function dragsAsRange(coverage: RangeCoverage): boolean {
 }
 
 /** Whether `target` is a rect of a paint a drag can carry. */
-export function isRangeDragRect(target: EventTarget | null): target is HTMLElement {
+function isRangeDragRect(target: EventTarget | null): target is HTMLElement {
 	return target instanceof HTMLElement && target.hasAttribute(RANGE_DRAG_ATTR);
 }
 

@@ -238,7 +238,7 @@ export function composeCollapseGates(
 
 /** The kind-command target a plugin container hands to `dispatchKindCommand`. It has no
  *  `runCommand`, since a plugin container owns no built-in kind commands. */
-export function buildContainerKindTarget(
+function buildContainerKindTarget(
 	deps: Pick<ContainerBlockDeps, 'getNode' | 'getPath'>
 ): KindCommandTarget {
 	return {

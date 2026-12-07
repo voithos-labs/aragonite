@@ -243,20 +243,18 @@ export function createEditorEvents(): EditorEventChannel {
 // One builder per origin that has more than one emission site, kept here so the code that
 // owns the channel owns the payload shape too.
 
-/** Report a thrown command to the `error` channel with the plugin that registered it. */
-export function emitCommandError(
-	events: EditorEvents | undefined,
-	report: { kind?: AnyBlockKind; command: string; plugin?: string; error: unknown }
-): void {
-	events?.emit('error', {
-		origin: 'command',
-		error: report.error,
-		context: {
-			kind: report.kind,
-			command: report.command,
-			plugin: report.plugin
-		}
-	});
+type CommandFailure = { kind?: AnyBlockKind; command: string; plugin?: string; error: unknown };
+
+/** A thrown command as the `error` channel carries it, with the plugin that registered it. */
+export const commandError = (report: CommandFailure): EditorError => ({
+	origin: 'command',
+	error: report.error,
+	context: { kind: report.kind, command: report.command, plugin: report.plugin }
+});
+
+/** Report a thrown command to the `error` channel. */
+export function emitCommandError(events: EditorEvents | undefined, report: CommandFailure): void {
+	events?.emit('error', commandError(report));
 }
 
 /** Report a failed or refused write to the `error` channel with its op and document path. */

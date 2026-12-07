@@ -29,7 +29,7 @@ const WIDGETS = 'src/lib/components/blocks/text/widget-interaction.ts';
 // ── G4.365 a parse names its grammar ─────────────────────────────────────────
 
 // The editor-less entry points, whose missing grammar falls back to every installed plugin's.
-const PARSE_ENTRIES: string[] = [SOURCE.parser, SOURCE.inlineEntry, SOURCE.quoteExtent];
+const PARSE_ENTRIES: string[] = [SOURCE.parser, SOURCE.inlineEntry];
 
 // ── The rules ────────────────────────────────────────────────────────────────
 
@@ -76,12 +76,12 @@ const RULES: CallSiteRule[] = [
 	},
 	{
 		id: 'G4.365 inside the library every parse names the grammar it reads',
-		// The published kits read every installed plugin, and the three entry points are the fallback.
+		// The published kits read every installed plugin, and the two entry points are the fallback.
 		population: (file) =>
 			file.relPath.startsWith(SOURCE_DIR.library) &&
 			!file.relPath.startsWith(SOURCE_DIR.testing) &&
 			!PARSE_ENTRIES.includes(file.relPath),
-		calls: ['parse', 'parseInline', 'blockquoteExtent'],
+		calls: ['parse', 'parseInline'],
 		holds: (args) => /\bgrammar\b/.test(args),
 		reason:
 			"a parse with no grammar reads every installed plugin's syntax and none of an editor's own `inline()` constructs: pass the editor's grammar, or call `readBlocks` / `readInline`",
@@ -92,8 +92,7 @@ const RULES: CallSiteRule[] = [
 		atLeastCallers: 0,
 		hits: [
 			at('src/lib/components/x.ts', 'const nodes = parseInline(raw, 0, raw.length);'),
-			at('src/lib/x.ts', "parse(raw, { scope: 'fragment' });"),
-			at('src/lib/x.ts', 'blockquoteExtent(lines, 0, lines.length);')
+			at('src/lib/x.ts', "parse(raw, { scope: 'fragment' });")
 		],
 		misses: [
 			at('src/lib/x.ts', 'parseInline(raw, 0, n, reading.resolver, reading.grammar);'),

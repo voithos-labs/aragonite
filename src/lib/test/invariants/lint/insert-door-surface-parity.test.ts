@@ -1,7 +1,7 @@
 /**
  * Every editable block publishes each of `EDITABLE_SURFACE_MEMBERS` (G4.38). `BlockComponent`
  * declares them optional, so a block missing one compiles and quietly drops its route. A leaf built
- * on `createEditableLeaf` exports `blockApi` (G4.73), whose type requires them, so the scan reads the
+ * on `createSourceLeaf` exports `blockApi` (G4.73), whose type requires them, so the scan reads the
  * components that build their own text area, by whichever route each uses.
  */
 import { describe, it, expect } from 'vitest';
@@ -85,7 +85,7 @@ describe('G4.38 insertion entry-point surface parity', () => {
 
 	it('the factory matcher covers the surface factory and nothing else', () => {
 		expect(SURFACE_FACTORY_RE.test('const s = createEditableSurface({')).toBe(true);
-		expect(SURFACE_FACTORY_RE.test('const leaf = createEditableLeaf({')).toBe(false);
+		expect(SURFACE_FACTORY_RE.test('const leaf = createSourceLeaf({')).toBe(false);
 		expect(SURFACE_FACTORY_RE.test('import type { EditableSurface } from')).toBe(false);
 	});
 

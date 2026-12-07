@@ -8,7 +8,7 @@ import { type InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
 import { definitionsOf } from '../core/inline/scan/definitions';
 import type { CstNode } from '../core/nodes';
 
-export const DEFINITIONS_CHECK_LIMIT = 65_536;
+const DEFINITIONS_CHECK_LIMIT = 65_536;
 
 export function checkDefinitionsKept(
 	children: readonly CstNode[],

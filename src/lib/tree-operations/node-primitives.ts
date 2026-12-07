@@ -9,7 +9,12 @@ import { makeBlockNode, type CstNode, type Document } from '../core/nodes';
 import type { DocumentView, NodeView } from '../core/node-views';
 import { readBlocks } from '../core/parser';
 import type { GrammarView } from '../schema/block-openers';
-import { documentLineEnding, ownTrailingLineEnding, type LineEnding } from '../core/lines';
+import {
+	displayLength,
+	documentLineEnding,
+	ownTrailingLineEnding,
+	type LineEnding
+} from '../core/lines';
 import { concatChildren } from '../core/serializer';
 import {
 	isReservedChromeChild,
@@ -270,6 +275,12 @@ export function blockNodeAt(doc: DocumentView, path: readonly number[]): NodeVie
 export function blockNodeAt(doc: DocumentView, path: readonly number[]): NodeView | null {
 	const node = nodeAt(doc, path);
 	return node !== null && isBlockNode(node) ? node : null;
+}
+
+/** The display length of the block at `path`, where a caret at its end sits; 0 where none is. */
+export function displayEndAt(doc: DocumentView, path: readonly number[]): number {
+	const node = blockNodeAt(doc, path);
+	return node ? displayLength(node.raw) : 0;
 }
 
 // Structural, not kind-based: a plugin may register `'document'` as a block kind, so only the

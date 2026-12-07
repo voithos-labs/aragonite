@@ -299,7 +299,7 @@ export function keepFirstListed<T extends { readonly name: string }>(
 }
 
 /** One editor's options: the defaults, then each field the host set that isn't `undefined`. */
-export function mergeOptions<O extends object>(defaults: O | undefined, raw: unknown): O {
+function mergeOptions<O extends object>(defaults: O | undefined, raw: unknown): O {
 	return { ...defaults, ...definedFields(raw) } as O;
 }
 
@@ -310,11 +310,11 @@ const DEFINED_BY = Symbol.for('@voithos-labs/aragonite:defined-by');
 export const THIS_COPY: CoreCopy = Object.freeze({ version: ARAGONITE_VERSION });
 
 /** Marked in every build, not just with checks on: the copy that defined it may run without them. */
-export function markDefinedHere(plugin: object): void {
+function markDefinedHere(plugin: object): void {
 	if (Object.isExtensible(plugin)) Object.defineProperty(plugin, DEFINED_BY, { value: THIS_COPY });
 }
 
-export const definingCopy = (plugin: object): CoreCopy | undefined =>
+const definingCopy = (plugin: object): CoreCopy | undefined =>
 	(plugin as { [DEFINED_BY]?: CoreCopy })[DEFINED_BY];
 
 // ── Internal ─────────────────────────────────────────────────────────────────

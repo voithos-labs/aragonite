@@ -6,7 +6,7 @@
  */
 
 import type { DocumentView } from '../core/node-views';
-import { isBlockNode, nodeAt } from '../tree-operations/node-primitives';
+import { displayEndAt, isBlockNode, nodeAt } from '../tree-operations/node-primitives';
 import type { GapCaretPosition } from './gap-caret';
 import type {
 	SelectedWidgetRange,
@@ -23,7 +23,6 @@ import {
 } from './table-endpoint-snap';
 import { normalizeCharEndpoint } from './char-endpoint-snap';
 import { comparePaths, pathsEqual } from './path-math';
-import { displayLength } from '../core/lines';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkCrossBlockEndpointCoordinates } from '../invariants/selection-endpoints';
 import { checkOwnedRangeFromFinger } from '../invariants/owned-range-from-finger';
@@ -51,7 +50,7 @@ export function createSelectionState(options?: SelectionStateOptions): Selection
 
 // ── Interface ───────────────────────────────────────────────────────────────
 
-export type RestoreRoute = 'collapsed' | 'single-block' | 'whole-block' | 'custom';
+type RestoreRoute = 'collapsed' | 'single-block' | 'whole-block' | 'custom';
 
 export interface SelectionState {
 	readonly anchor: SelectionPoint | null;
@@ -306,7 +305,7 @@ class SelectionStateImpl implements SelectionState {
 			const a = (doc && wholeTableEndpoint(doc, path, 'start')) ?? { path, offset: 0 };
 			const f = (doc && wholeTableEndpoint(doc, path, 'end')) ?? {
 				path: path.slice(),
-				offset: this.#byteLengthAt(path)
+				offset: doc ? displayEndAt(doc, path) : 0
 			};
 			this.#assertEndpointCoordinates(a, f);
 			this.#claim({ range: { anchor: a, focus: f, wholeUnit: path.slice() } });
@@ -357,12 +356,6 @@ class SelectionStateImpl implements SelectionState {
 			this.#claim({ range: { anchor, focus: f, wholeUnit: null } });
 		}
 		this.#notify();
-	}
-
-	#byteLengthAt(path: number[]): number {
-		const doc = this.#getDoc?.();
-		const node = doc ? nodeAt(doc, path) : null;
-		return node && 'raw' in node ? displayLength(node.raw) : 0;
 	}
 
 	// The endpoint checks back up `#normalizePoint` at every write of anchor and focus.

@@ -18,7 +18,7 @@ const ALLOWED: Record<string, string> = {
 };
 
 const OWN_READ =
-	/\b(?:defaultGrammarView|defaultCheckContext|kitReading|getBlockKindDescriptor|tryGetBlockKindDescriptor|createHeadlessActions|assertParseConverged)\b|(?<![\w.])parse(?:Inline)?\(/g;
+	/\b(?:defaultGrammarView|defaultCheckContext|kitReading|getBlockKindDescriptor|tryGetBlockKindDescriptor|createHeadlessActions)\b|(?<![\w.])parse(?:Inline)?\(/g;
 
 // The parser read under another name (an alias, a namespace) names none of the reads above.
 const DEFAULT_READER = /(?:^|\/)core\/(?:parser|inline)(?:\.js)?$/;
@@ -57,7 +57,6 @@ describe('G4.374 a conformance cell reads through its context', () => {
 			'getBlockKindDescriptor(kind).rawWrite',
 			'createHeadlessActions(doc)',
 			'reading: kitReading()',
-			'assertParseConverged(doc)',
 			'runKindCells(defaultCheckContext, kind)'
 		];
 		for (const code of planted) expect(ownReads(code), code).toHaveLength(1);

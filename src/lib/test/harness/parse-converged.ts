@@ -19,13 +19,17 @@ export const describeConvergence = (doc: Document, grammar: GrammarView = fixtur
 	convergence.describeConvergence(doc, grammar);
 
 export const parseConverges = (doc: Document, grammar: GrammarView = fixtureGrammar) =>
-	convergence.parseConverges(doc, grammar);
+	describeConvergence(doc, grammar) === null;
 
-export const expectParseConverged = (
+/** Throws a plain `Error` naming the first difference, so any runner can use it. */
+export function expectParseConverged(
 	doc: Document,
 	grammar: GrammarView = fixtureGrammar,
-	label?: string
-) => convergence.assertParseConverged(doc, grammar, label);
+	label = 'parse convergence'
+): void {
+	const divergence = describeConvergence(doc, grammar);
+	if (divergence) throw new Error(`${label}: ${divergence}`);
+}
 
 // ── The views the separator suites assert against ────────────────────────────
 

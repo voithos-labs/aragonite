@@ -21,7 +21,7 @@ import {
 } from './keybinding-overrides';
 // Type-only imports, so this file has no runtime dependency on block-commands.
 import type { PluginActivation } from './plugin-activation';
-import type { CommandDispatchContext, CommandErrorSink, CommandGates } from './block-commands';
+import type { CommandDispatchContext, CommandGates } from './block-commands';
 import type { MarkActivation } from '../decorations/mark-activation';
 import { isReadingMode, type PresentationMode } from '../presentation-mode';
 
@@ -180,8 +180,6 @@ export interface GlobalCommandContext {
 	/** The effective presentation mode, read live; the reading-mode check reads this, not the
 	 *  plugin lookup. */
 	getPresentationMode: () => PresentationMode;
-	/** Receives a caught handler throw. */
-	onCommandError: CommandErrorSink;
 	markActivation: MarkActivation;
 	/** The argument `runCommand(id, arg)` or the chord's binding carried, injected per dispatch. */
 	arg?: unknown;

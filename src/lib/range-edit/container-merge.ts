@@ -89,7 +89,7 @@ export function emptiedRest(doc: RangeDoc, at: number, pasted: RangeDoc): string
 }
 
 /** The clipboard from the pasted container's first body text on. */
-export function withoutOpening(pasted: RangeDoc, first: LaidBlock): string {
+function withoutOpening(pasted: RangeDoc, first: LaidBlock): string {
 	const body = (b: LaidBlock) => b.text && b.from >= first.from && !titleOwner(pasted, b);
 	const blocks = pasted.layout.within(first.from, pasted.source.length);
 	return pasted.source.slice([...blocks].find(body)?.text?.from ?? first.from);

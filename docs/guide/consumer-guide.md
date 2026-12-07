@@ -259,7 +259,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | `linkClick` | Which click follows a link in live mode: `'modifier'` (default) is Ctrl/Cmd-click, so a plain click puts the caret in it; `'plain'` is any click, like a web page, and you edit it with the arrow keys, `Mod+K` or "Edit link". Reading mode follows any click either way, and source and preview modes, which show a link's syntax, keep Ctrl/Cmd. Plugin widgets that go somewhere (a footnote reference, say) follow the same click |
 | `caret` | Who draws the caret: `'auto'` (default) on a fine pointer, not a touch screen; `'drawn'` on any pointer; `'native'` keeps the browser's plain caret, which can't show bold or italic before you type. Beside an inline widget, between blocks with no text to type into, or at a code chip's edge, the browser can't, so the editor does. Forced colors keep the browser's everywhere. Selection, IME and screen readers stay the browser's |
 | `plugins` | The plugin values this editor runs, read at mount; `use(list)` changes them later (see [Plugins](#plugins)) |
-| `onError` | Called with each error a plugin throws installing, reading its options, setting up or in a listener, including the ones raised while the editor mounts, which an `error` listener added in your `onMount` is too late for (see [Events](#events)) |
+| `onError` | Called with each error a plugin throws installing, reading its options, setting up, in a listener or in a command, including the ones raised while the editor mounts, which an `error` listener added in your `onMount` is too late for (see [Events](#events)) |
 | `syntax` | Switch a GFM syntax off for this editor: `{ indentedCode: false, setextHeading: false }` (see [Switching a syntax off](#switching-a-syntax-off)) |
 | `keybindings` | Rebind or disable the editor's shortcuts, per instance (see [Rebinding chords](#rebinding-chords)) |
 | `resolveImageUrl` | Rewrite a raw image URL before it reaches `img.src` (to resolve a relative path, say) |
@@ -606,10 +606,10 @@ editor.on('error', (err) => err);
 | --- | --- |
 | `render` | `path` of the block |
 | `commit` | `op` and `path`; `op: 'input'` for a keystroke the editor rolled back, whose typed character it took off the screen too |
-| `command` | `kind` and `command`, when a built-in step a key runs threw; a plugin's command reports as `subscriber` |
+| `command` | `command` and `kind` when a built-in step a key runs threw; `command`, `plugin` and the block's `kind`, if it ran on one, when a plugin's command or its `when` threw or rejected |
 | `clipboard` | `path` the paste was aimed at, when it was aimed at a range |
 | `link` | `url` the editor refused |
-| `subscriber` | nothing when one of your own handlers threw; `plugin` when a plugin's `setup`, paint, mark handler, command, menu or listener threw |
+| `subscriber` | nothing when one of your own handlers threw; `plugin` when a plugin's `setup`, paint, mark handler, menu or listener threw |
 
 A plugin error raised while the editor mounts fires before a Svelte parent's `onMount` runs (the editor mounts first), so a listener added there misses it. Pass `onError` to hear those.
 

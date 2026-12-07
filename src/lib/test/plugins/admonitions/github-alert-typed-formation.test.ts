@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { parse as parseDoc, serialize } from '#lib';
 import { createBlockEditActions } from '#lib/editor-actions/block-edit.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
-import { describeConvergence, parseConverges } from '#lib/testing/parse-convergence.js';
+import { describeConvergence } from '#lib/testing/parse-convergence.js';
 import { nodeAt } from '#lib/tree-operations/index.js';
 import { makeContainerHarness, makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { containerAt, typeSlowly } from './formation-harness';
@@ -71,7 +71,7 @@ describe('github alert: per-keystroke marker formation', () => {
 		expect(alert.kind).toBe(ALERT);
 		expect(alert.children).toHaveLength(2);
 		expect(alert.childIds?.filter(Boolean)).toHaveLength(2);
-		expect(parseConverges(h.deps.doc, grammar)).toBe(true);
+		expect(describeConvergence(h.deps.doc, grammar)).toBeNull();
 	});
 
 	// Two different container shapes: a blockquote's strip rebuild re-prefixes its lines,
@@ -86,7 +86,7 @@ describe('github alert: per-keystroke marker formation', () => {
 
 		expect(nodeAt(h.deps.doc, hostPath)?.kind).toBe(hostKind);
 		expect(nodeAt(h.deps.doc, alertPath)?.kind).toBe(ALERT);
-		expect(parseConverges(h.deps.doc, grammar)).toBe(true);
+		expect(describeConvergence(h.deps.doc, grammar)).toBeNull();
 	});
 
 	// The identity rule the swap relies on: block ids live in the parent's parallel array,
@@ -110,7 +110,7 @@ describe('github alert: per-keystroke marker formation', () => {
 
 		expect(h.deps.doc.children[0].kind).toBe('list');
 		expect(h.deps.doc.children[0].children?.[0].kind).toBe('listItem');
-		expect(parseConverges(h.deps.doc, grammar)).toBe(true);
+		expect(describeConvergence(h.deps.doc, grammar)).toBeNull();
 	});
 
 	// Inserting the whole marker at once is the shipped path and the reference result:

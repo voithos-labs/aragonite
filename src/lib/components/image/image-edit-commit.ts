@@ -22,6 +22,7 @@ import { blockContentElAt, widgetElAt } from '../../caret/block-el-lookup';
 import type { Reading } from '../../schema/reading';
 import { widgetNodeIn, widgetSpanAt } from '../blocks/text/widget-adjacency';
 import { observeResizeNow } from '../../windowing/observe-resize';
+import type { TextMoves } from '../overlays/text-moves';
 
 // ── Public API ──────────────────────────────────────────────────────────
 
@@ -36,6 +37,7 @@ export interface ImageEditCommitterDeps {
 	/** How the editor reads its bytes: the image is found in the block as drawn, and the block's
 	 *  own raw-write rule reads its grammar. */
 	reading: Reading;
+	textMoves: TextMoves;
 }
 
 export interface SelectedImageFields {
@@ -229,6 +231,8 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		};
 		update();
 
+		// Text moving above the widget (a font load) shifts its y without resizing it.
+		const unwatchMoves = deps.textMoves.watch(overlayEl, update);
 		// Edits above the widget shift its y without resizing it.
 		const unsubscribeEdit = events.on('edit', update);
 		window.addEventListener('resize', update);
@@ -243,6 +247,7 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 
 		return () => {
 			stopObserving?.();
+			unwatchMoves();
 			unsubscribeEdit();
 			window.removeEventListener('resize', update);
 			editorEl.removeEventListener('load', onImgSettle, true);

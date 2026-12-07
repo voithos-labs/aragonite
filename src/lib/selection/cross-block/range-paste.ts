@@ -17,10 +17,10 @@ import type { DocumentView } from '../../core/node-views';
 import type { AnyBlockKind } from '../../core/nodes';
 import type { DocumentGetter } from '../../editor-keys';
 import { assertPasteLanded } from '../../invariants/install';
-import { withLeafBytes } from '../../range-edit/document';
 import { editRange, type RangeEditResult } from '../../range-edit/edit-range';
 import { restored } from '../../range-edit/own-entry';
 import {
+	cutAfterOwnWrite,
 	rangeHost,
 	type CurrentDocument,
 	type LeafWrite,
@@ -474,19 +474,15 @@ function spending(host: RangeHost, spend: SpendInsertion): RangeHost {
 			...host.leaf,
 			insert,
 			replace,
-			cut(doc, path, from, to, joined, mode) {
-				if (joined.before === '') return host.leaf.cut(doc, path, from, to, joined, mode);
-				const { before } = joined;
+			// Where the records moved or marked the joined text, the block is cut where they left its caret.
+			cut: cutAfterOwnWrite(host.leaf.cut, (doc, path, from, to, before, mode) => {
 				const plain =
 					from === to
 						? host.leaf.insert(doc, path, from, before, mode)
 						: host.leaf.replace(doc, path, from, to, before, mode);
 				const own = spent(doc, path, plain);
-				if (own.bytes === plain.bytes) return host.leaf.cut(doc, path, from, to, joined, mode);
-				// The records moved or marked the text: the block is cut where they left its caret.
-				const written = withLeafBytes(doc, path, own.bytes);
-				return host.leaf.cut(written, path, own.caret, own.caret, { ...joined, before: '' }, mode);
-			}
+				return own.bytes === plain.bytes ? null : own;
+			})
 		}
 	};
 }

@@ -54,10 +54,9 @@ const HAND_SETTLE_CALLERS: Record<string, string> = {
 		'the nesting move settles the sublist it creates, and a lift the blocks it carries in'
 };
 
-/** The ops whose fix-up runs a step of its own (a content write, a removal, a move), named only
- *  where the mutation reports that kind through `describeEdit`; unreported, the step is skipped. */
+/** The ops whose fix-up runs a step of its own (a removal, a move), named only where the mutation
+ *  reports that kind through `describeEdit`; unreported, the step is skipped. */
 const KIND_REPORTING_CALLERS: Record<string, string> = {
-	'src/lib/tree-operations/content-write.ts': 'defines `writeNodeContent`',
 	'src/lib/tree-operations/node-ops.ts':
 		'defines `deleteNode`, and the join whose delete its caller reports',
 	'src/lib/tree-operations/reorder.ts': 'defines the move',
@@ -99,17 +98,15 @@ describeManifests(
 		},
 		{
 			id: 'G4.208 an op whose fix-up runs a step of its own is called where its kind is reported',
-			matches:
-				/(?<![\w'"])(writeNodeContent|deleteNode|mergeIntoPrevDeepLeaf|reorderChildrenWithTrivia)\b/,
+			matches: /(?<![\w'"])(deleteNode|mergeIntoPrevDeepLeaf|reorderChildrenWithTrivia)\b/,
 			declared: KIND_REPORTING_CALLERS,
 			reason:
-				'the commit runs this op’s own fix-up step only when told: report it through `describeEdit` (`written`, `removed` or `moved`) and declare the file, or write through `updateNodeContent` where no commit settles the body',
+				'the commit runs this op’s own fix-up step only when told: report it through `describeEdit` (`removed` or `moved`) and declare the file, or write through `updateNodeContent` where no commit settles the body',
 			hits: [
-				'const { change, written } = writeNodeContent(body, i, write, grammar, sharing);',
 				"import { deleteNode as performDelete } from '../tree-operations';",
 				'const moved = reorderChildrenWithTrivia(scope.body, from, to, sharing);'
 			],
-			misses: ['// writeNodeContent leaves the fix-up to the commit', 'const deleteNodeLater = 1;']
+			misses: ['// deleteNode leaves the fix-up to the commit', 'const deleteNodeLater = 1;']
 		}
 	],
 	collectEditorSources()

@@ -60,7 +60,7 @@ export function keepEqualParts(held: PaintParts, next: PaintParts): PaintParts {
 }
 
 /** Equal fields, with handlers and views compared by identity. */
-export function sameDecoration(a: Decoration, b: Decoration): boolean {
+function sameDecoration(a: Decoration, b: Decoration): boolean {
 	if (a === b) return true;
 	if (!samePath(a.path, b.path)) return false;
 	if (a.type === 'mark' && b.type === 'mark') {

@@ -9,7 +9,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BlockEditActions } from '#lib/action-contracts.js';
 import type { InlineNode } from '#lib/core/nodes.js';
-import { inlineReaderFor } from '#lib/core/inline/index.js';
 import { resolvedInlineContent } from '#lib/core/inline/inline-cache.js';
 import { CONTENT_VISIBILITY, renderedText } from '#lib/core/inline/visibility.js';
 import { renderInlineNodes } from '#lib/core/inline-render.js';
@@ -170,12 +169,6 @@ export function inlineCacheCallWithoutGrammar(node: NodeView, reading: Reading):
 	resolvedInlineContent(node, { resolver: reading.resolver });
 	// @ts-expect-error no reading means no grammar
 	resolvedInlineContent(node);
-}
-
-// A plugin's inline read takes the whole reading, so it can't drop the document's definitions.
-export function pluginReaderWithoutDefinitions(reading: Reading): void {
-	// @ts-expect-error a grammar alone carries no link reference definitions
-	inlineReaderFor(reading.grammar);
 }
 
 export function renderCallWithoutGrammar(nodes: InlineNode[], raw: string): void {

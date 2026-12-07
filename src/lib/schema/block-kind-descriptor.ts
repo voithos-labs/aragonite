@@ -393,20 +393,18 @@ function stripGroupedKeys<T extends object>(fields: T): Omit<T, GroupedKey> {
 	return stripped as Omit<T, GroupedKey>;
 }
 
-/** Fields only a registration sets (the view, and fields another field constrains); the list drives
- *  the registration and augment types and the augment's refusal. `container.` names a group field. */
-export const FIXED_AT_REGISTRATION = [
-	'view',
-	'opener',
-	'contextDependentKind',
-	'blockFocus',
-	'supportsInline',
-	'textPosition',
-	'contentStart',
-	'container.reservedChrome',
-	'container.unwrapRole'
-] as const;
-type FixedField = (typeof FIXED_AT_REGISTRATION)[number];
+/** Fields only a registration sets (the view, and fields another field constrains), which the
+ *  registration and augment types read; `container.` names a group field. */
+type FixedField =
+	| 'view'
+	| 'opener'
+	| 'contextDependentKind'
+	| 'blockFocus'
+	| 'supportsInline'
+	| 'textPosition'
+	| 'contentStart'
+	| 'container.reservedChrome'
+	| 'container.unwrapRole';
 type FixedTopKey = Exclude<FixedField, `container.${string}`>;
 type ContainerFieldOf<F> = F extends `container.${infer Key}` ? Key : never;
 type FixedContainerKey = ContainerFieldOf<FixedField>;
@@ -476,7 +474,7 @@ export type StandaloneBuiltinKind = Exclude<BlockKind, 'listItem'>;
 /**
  * The augment shape: top-level fields replace; a partial `container` group merges into the
  * existing group, and is refused outright for a kind registered as a leaf. Fields another field
- * depends on are fixed at registration, and naming one throws.
+ * depends on are fixed at registration, and naming one fails to compile.
  */
 export type BlockKindAugmentation = Partial<RegistrationBase> & {
 	[Key in FixedTopKey]?: never;
@@ -668,20 +666,6 @@ function bodyWrapOf(lines: LineShape<object>): ContainerBodyWrap | undefined {
 	return lines.shape === 'marked' && 'head' in lines ? { afterOpenerLine: true } : undefined;
 }
 
-// A JavaScript caller or a cast gets past the augment types. Presence alone refuses, since an
-// explicit undefined would spread over the registered value.
-function rejectFixedFields(entry: string, kind: AnyBlockKind, fields: BlockKindAugmentation): void {
-	for (const field of FIXED_AT_REGISTRATION) {
-		const [group, key] = field.startsWith('container.')
-			? [fields.container, field.slice('container.'.length)]
-			: [fields, field];
-		if (!group || !(key in group)) continue;
-		throw new Error(
-			`${entry}: cannot augment "${kind}" with ${field}; it is fixed at registration`
-		);
-	}
-}
-
 // Throws if the kind was never registered, so partial data cannot create one.
 function mergeBlockKindFields(
 	entry: string,
@@ -689,7 +673,6 @@ function mergeBlockKindFields(
 	fields: BlockKindAugmentation
 ): void {
 	const existing = existingEntry(entry, kind);
-	rejectFixedFields(entry, kind, fields);
 	rejectBlankLabel(entry, kind, 'label', fields.label);
 	rejectBlankLabel(entry, kind, 'dragLabel', fields.dragLabel);
 	const { container, ...rest } = fields;
