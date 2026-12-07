@@ -104,6 +104,20 @@ describe('a kind demotion settles the join below (GH #21)', () => {
 		]);
 		expect(change).toEqual({ op: 'replace', at: 0, count: 2, newCount: 2, idMap: { 0: 0 } });
 	});
+
+	// Miss-analysis: every merge row grew the upper block, and none made it give a line away.
+	it('gives the paragraph above its last line as the header a demoted heading completes', () => {
+		const doc = parse('foo\n| x |\n# | - |\n');
+
+		updateNodeContent(doc, 1, '| - |\n', defaultGrammarView, createSharingState());
+
+		expect(serialize(doc)).toBe('foo\n| x |\n| - |\n');
+		expect(describeConvergence(doc)).toBeNull();
+		expect(doc.children.map((c) => [c.kind, c.raw])).toEqual([
+			['paragraph', 'foo\n'],
+			['table', '| x |\n| - |\n']
+		]);
+	});
 });
 
 describe('a reorder settles the joins the move disturbed (GH #21)', () => {

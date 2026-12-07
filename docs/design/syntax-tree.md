@@ -381,8 +381,9 @@ Coverage is by block type; agreement with the reference implementation is close 
 | `> text`, `\| a \|`, then `\| - \|` with no `>` (or below a list item's indent) | a table inside the quote | the quote's paragraph text |
 | `text`, then a header line that opens a block on its own (`    a \| b`, `2. a \| b`, a link definition, a plugin's line), then a delimiter row | paragraph text | a paragraph, then a table |
 | A link definition right above a table, or a definition's title running over one | the definition | paragraph text, then a table |
+| A header with no pipe over a one-column delimiter row (`a`, then `\|---\|`) | paragraph text | a table |
 
-The last three share a cause: a block reads the same from its own bytes. A quote's body is read without its markers, so it can't tell a line that had none, and a table has to read as a table without the text above it.
+The quote row and the row under it share a cause: a block reads the same from its own bytes. A quote's body is read without its markers, so it can't tell a line that had none, and a table has to read as a table without the text above it.
 
 ```ts
 parse('-     text\n').children[0].children[0].children[0].raw; // 'text\n'
