@@ -5,6 +5,8 @@ import { describe, it, expect } from 'vitest';
 import { flushSync, tick } from 'svelte';
 import { createLayoutState } from '../../windowing/layout-state.svelte';
 import { makePara, mountListWindowing } from '../harness/list-windowing.svelte';
+import { parse } from '../../core/parser';
+import type { CstNode } from '../../core/nodes';
 
 const BLOCKS = 10;
 /** Well clear of the one-line prose estimate, so an entry back on an estimate is obvious. */
@@ -81,6 +83,41 @@ describe('a block rewritten under its id', () => {
 		flushSync();
 
 		expect(windowing.targetTopOf(MOUNTED)!.height).toBe(2 * MEASURED);
+		cleanup();
+	});
+
+	it('takes an estimate in a container, which finds it by its bytes', async () => {
+		const layout = createLayoutState();
+		const itemsOf = (rewritten: number) =>
+			Array.from(
+				{ length: BLOCKS },
+				(_, i) => `- p${i}${i === rewritten ? ' rewritten' : ''}
+`
+			);
+		let list: CstNode = parse(itemsOf(-1).join('')).children[0];
+		const live = $state({ ids: Array.from({ length: BLOCKS }, (_, i) => `b${i}`) });
+		const { windowing, cleanup } = mountListWindowing({
+			children: [],
+			ids: live.ids,
+			oracle: layout.heightOracle,
+			listHeight: BLOCKS * MEASURED,
+			viewportHeight: 300,
+			getChildren: () => list.children!,
+			getChildIds: () => live.ids,
+			getBytes: () => ({ raw: list.raw, spans: list.childSpans })
+		});
+		const leave = live.ids.map((id, i) =>
+			windowing.registerChild(id, { index: i, readHeight: () => MEASURED })
+		);
+		await tick();
+		leave[UNMOUNTED]();
+
+		list = parse(itemsOf(UNMOUNTED).join('')).children[0];
+		live.ids = [...live.ids];
+		flushSync();
+
+		expect(windowing.targetTopOf(UNMOUNTED)!.height).not.toBe(MEASURED);
+		expect(windowing.targetTopOf(UNMOUNTED + 1)!.height).toBe(MEASURED);
 		cleanup();
 	});
 });

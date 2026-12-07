@@ -17,6 +17,7 @@ import type { NodeView } from '../core/node-views';
 import { recordHeightTableBuild } from '../perf/instruments';
 import type { TopLevelChange } from '../tree-operations/top-level-starts';
 import { slotsPastRuns } from '../tree-operations/top-level-slots';
+import { changedRun, heldBytes, type ContainerBytes } from './child-bytes';
 
 /** How a list reaches the editor's scroll owner. A list writes heights, never a scroll: the owner
  *  keeps one block still across each flush of them. */
@@ -59,8 +60,11 @@ export interface ListWindowingDeps {
 	activateAbovePx: number;
 	deactivateBelowPx: number;
 	/** The root list's feed of each write's top-level runs, so a rebuild reads again only the
-	 *  children a write put in. A list without it reads every child. */
+	 *  children a write put in. */
 	follow?: FollowWrites;
+	/** A container's own bytes, so a rebuild reads again only the children whose bytes changed. A
+	 *  list with neither this nor `follow` reads every child. */
+	getBytes?: () => ContainerBytes;
 }
 
 /** Tells `follower` of every write's runs of top-level blocks, or null where a write can't say. */
@@ -152,6 +156,8 @@ interface BuiltTable extends HeightTable {
 	atListWidth: boolean;
 	/** The child each height was taken for, index-aligned with `ids`. */
 	nodes: NodeView[];
+	/** A container's bytes as this table read them, for the next build to compare. */
+	bytes: ContainerBytes | null;
 }
 
 /** Where each id sits in a table, for the next build to keep its height. */
@@ -190,10 +196,10 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		const ids = deps.getChildIds().slice();
 		const count = children.length;
 		const heights = new Array<number>(count);
-		const heard = writes;
-		writes = [];
+		const bytes = deps.getBytes ? heldBytes(deps.getBytes()) : null;
+		const runs = changedSince(previous, bytes, count);
 		const followed = deps.follow && previous;
-		const past = followed && heard ? slotsPastRuns<NodeView>(previous.nodes, heard, null!) : null;
+		const past = runs && previous ? slotsPastRuns<NodeView>(previous.nodes, runs, null!) : null;
 		// The children a write put in, and the last, which a write may rewrite with no run of its own.
 		const reread = past?.slots.length === count ? new Set([...past.asks, count - 1]) : null;
 		const nodes = reread ? past!.slots.slice() : new Array<NodeView>(count);
@@ -201,8 +207,8 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		for (let i = 0; i < count; i++) {
 			const id = ids[i];
 			const at = kept?.get(id);
-			// Past a write that couldn't say what it changed, each id keeps the node it had, as the
-			// height it had already did.
+			// Past a write that couldn't say what it changed, each id of the root keeps the node it had,
+			// as the height it had already did; a container reads every child again.
 			const node = reread
 				? reread.has(i)
 					? (nodes[i] = children[i])
@@ -219,7 +225,26 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 			}
 		}
 		const atListWidth = listEl !== null;
-		return { model: new HeightModel(heights), ids, widthVersion, atListWidth, nodes };
+		return { model: new HeightModel(heights), ids, widthVersion, atListWidth, nodes, bytes };
+	}
+
+	/** The runs of children changed since `previous` was built, oldest first: the root's heard
+	 *  writes, or a container's one run between its kept ends. Null where they can't be said. */
+	function changedSince(
+		previous: BuiltTable | null,
+		bytes: ContainerBytes | null,
+		count: number
+	): (readonly TopLevelChange[])[] | null {
+		const heard = writes;
+		writes = [];
+		if (!previous) return null;
+		if (deps.follow) return heard;
+		const was = previous.bytes;
+		// Spans out of step with the children can't say which child changed, so every child is read.
+		if (!was || !bytes || was.spans?.length !== previous.nodes.length * 2) return null;
+		if (bytes.spans?.length !== count * 2) return null;
+		const run = changedRun(was, bytes);
+		return run && [[run]];
 	}
 
 	// A derived, so new children window from their own table (VR-14); it tracks ids, not estimates,

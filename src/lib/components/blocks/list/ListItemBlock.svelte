@@ -179,6 +179,7 @@
 		getParentPath: () => myPath,
 		getChildren: () => node.children ?? [],
 		getChildIds: () => listState.innerBlockIds,
+		getBytes: () => ({ raw: node.raw, spans: node.childSpans }),
 		// .block-list is a direct child of .list-item-content, reached through `contentEl`.
 		getListEl: () => contentEl?.querySelector(':scope > .block-list') ?? null
 	});
