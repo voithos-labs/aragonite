@@ -145,14 +145,7 @@ function edited(
 	const carried = typeof gesture === 'object' && 'paste' in gesture ? gesture.ending : undefined;
 	const doc = carried ? { ...asRead, ending: carried } : asRead;
 	const { from, to } = range;
-	// What the gesture leaves is read with the line ending its source started with.
-	const read = (edit: Edit) => readLike(doc, edit.source);
-	const inside = typeof gesture === 'object' && 'parent' in gesture ? gesture.parent : from;
-	const started = () => startedIn(doc, inside);
-	const answer = (edit: Removal, result = read(edit)): RangeEditResult => {
-		const caret = caretOf(edit, result, besideOf(gesture, doc, range), started, from);
-		return { source: edit.source, caret, ...ownLineOf(edit, caret) };
-	};
+	const answer = (edit: Removal) => answered(doc, gesture, range, edit);
 	if (gesture === 'copy' || gesture === 'cut') {
 		const { removed, clipboard, own } = taken(doc, from, to);
 		if (gesture === 'cut') return { ...answer(removed), clipboard, own };
@@ -169,86 +162,142 @@ function edited(
 		const last = (body: string) => lastLineOf(readDoc(body, host, mode));
 		return reopened(closed, doc.ending, last);
 	};
-	if ('paste' in gesture) {
-		// The document's last line keeps the line ending it had, which blocks pasted after it spend.
-		const ending = ownTrailingLineEnding(source);
-		const keepLastEnding = (result: RangeEditResult): RangeEditResult =>
-			!ending || !result.source || ownTrailingLineEnding(result.source)
-				? result
-				: { ...result, source: result.source + ending };
-		const own = gesture.plain ? undefined : gesture.own;
-		const back = own === undefined ? null : restored(source, from, to, own);
-		// A cut that left a blank last line its ending keeps it when the cut bytes go back.
-		if (back) return keepLastEnding(answer(back));
-		const onClosed = reclosed(to, gesture.paste);
-		if (onClosed) return onClosed;
-		// A clipboard that carries the editor's own entry is the editor's own bytes, and a key's text
-		// no clipboard's: no transform runs.
-		const transform: Pasted['transform'] =
-			gesture.own === undefined && !typed
-				? (text, blocks) => host.transformPaste(text, blocks)
-				: null;
-		const unwrapped = lineOverOpener(doc, range, gesture.paste, transform);
-		if (unwrapped) return keepLastEnding(answer(unwrapped));
-		const pasted = (held: Held, inPlace?: true): Pasted => ({
-			text: gesture.paste,
-			plain: gesture.plain,
-			held,
-			transform,
-			...(inPlace && { inPlace })
-		});
-		const ended = asPasted(doc, from, to, gesture.paste).endsWith('\n');
-		// The empty line a last line ending opens is the caret's own, never the block below it, and
-		// the caret the ending left as Enter is on a line it opened too.
-		const lined = (result: RangeEditResult, edit: Edit): RangeEditResult =>
-			(ended && result.caret.holds === 'boundary') || edit.entered
-				? { ...result, caret: { ...result.caret, line: true } }
-				: result;
-		// Without that ending the caret stays in the last block pasted, at the last place it takes.
-		const landed = (edit: Edit): RangeEditResult => {
-			const result = read(edit);
-			const last = ended || !edit.blocks ? null : lastPlaceAt(result, edit.caret);
-			return lined(answer(last === null ? edit : { ...edit, caret: last }, result), edit);
-		};
-		// One write of one block of `source` is named where the caret stays on the text it wrote, so
-		// the editor can make it as that block does.
-		const inPlace = (edit: Edit): RangeEditResult => {
-			const named = { ...landed(edit), blocks: edit.blocks ?? 0 };
-			const { caret } = named;
-			const kept = edit.leaf && caret.holds === 'text' && caret.at === edit.caret;
-			return kept ? { ...named, leaf: edit.leaf } : named;
-		};
-		if (from === to) return keepLastEnding(inPlace(pasteAt(doc, from, to, pasted(gesture))));
-		if (inOneText(doc, from, to)) {
-			const into = typed ? { into: intoOf(doc, { at: from, holds: 'text' }) } : {};
-			return keepLastEnding({ ...inPlace(pasteAt(doc, from, to, pasted(TEXT))), ...into });
-		}
-		// Across blocks the paste lands at the place text over the range takes, and over one block held
-		// whole takes its place.
-		const { removed, after, place, opens } = textPlace(doc, range, typed ? '' : gesture.paste);
-		const into = typed ? { into: intoOf(after, place) } : {};
-		// A key's blank text reads as no block, so a paste of it would go in at the first byte of the
-		// block under the place: it takes the paragraph a line of its own opens instead.
-		const blank = typed && opens && isBlankText(gesture.paste);
-		const spaced = blank ? intoOpened(doc, after, place, gesture.paste) : null;
-		if (spaced) return keepLastEnding({ ...landed(spaced), blocks: 0, ...into });
-		const held = pasted(removed.inPlace ? TEXT : place, removed.inPlace);
-		const pastedOver = pasteAt(brokenOpen(after, place), place.at, place.at, held);
-		// A key's one line that a paste would read as blocks at text (a marker) is that block's own
-		// write instead, so the marker makes its kind there, as typing it does.
-		const marker =
-			typed && place.holds === 'text' && !!pastedOver.blocks && !/\n/.test(gesture.paste);
-		const at = marker ? leafHolding(after, place.at, place.at) : null;
-		const written = at && writeText(after, at.leaf, at.from, at.to, gesture.paste);
-		// A block held whole left its own blank line under its line: only a line the range emptied
-		// was the separator of the block under it.
-		const filled = written && (removed.inPlace ? written : filledApart(after, at!.leaf, written));
-		const over = filled || pastedOver;
-		return keepLastEnding({ ...landed(over), blocks: over.blocks ?? 0, ...into });
-	}
+	if ('paste' in gesture) return pasteAnswer(doc, host, range, gesture, typed, reclosed);
 	const cut = taken(doc, from, to);
 	const onClosed = reclosed(gesture.drop, cut.clipboard);
+	const read = (edit: Edit) => readLike(doc, edit.source);
 	return onClosed ?? answer(dropEdit(doc, from, to, gesture, cut, read));
+}
+
+/** A paste gesture: clipboard text, or a key's text standing for one. */
+type PasteGesture = Extract<Gesture, { paste: string }>;
+
+/** What `gesture` over `range` answers with `edit`: its bytes, the caret named by what `result`
+ *  (those bytes, read in the source's line ending) holds there, and the line the removal named. */
+function answered(
+	doc: RangeDoc,
+	gesture: Exclude<Gesture, { text: string }>,
+	range: Range,
+	edit: Removal,
+	result = readLike(doc, edit.source)
+): RangeEditResult {
+	const inside = typeof gesture === 'object' && 'parent' in gesture ? gesture.parent : range.from;
+	const started = () => startedIn(doc, inside);
+	const caret = caretOf(edit, result, besideOf(gesture, doc, range), started, range.from);
+	return { source: edit.source, caret, ...ownLineOf(edit, caret) };
+}
+
+/** A paste over `range`: the editor's own bytes put back, else the clipboard landed at a caret, in
+ *  one block's text, or where text over a range across blocks goes. */
+function pasteAnswer(
+	doc: RangeDoc,
+	host: PasteHost,
+	range: Range,
+	gesture: PasteGesture,
+	typed: boolean,
+	reclosed: (at: number, text: string) => RangeEditResult | null
+): RangeEditResult {
+	const { source } = doc;
+	const { from, to } = range;
+	// The document's last line keeps the line ending it had, which blocks pasted after it spend.
+	const ending = ownTrailingLineEnding(source);
+	const keepLastEnding = (result: RangeEditResult): RangeEditResult =>
+		!ending || !result.source || ownTrailingLineEnding(result.source)
+			? result
+			: { ...result, source: result.source + ending };
+	const own = gesture.plain ? undefined : gesture.own;
+	const back = own === undefined ? null : restored(source, from, to, own);
+	// A cut that left a blank last line its ending keeps it when the cut bytes go back.
+	if (back) return keepLastEnding(answered(doc, gesture, range, back));
+	const onClosed = reclosed(to, gesture.paste);
+	if (onClosed) return onClosed;
+	// A clipboard that carries the editor's own entry is the editor's own bytes, and a key's text
+	// no clipboard's: no transform runs.
+	const transform: Pasted['transform'] =
+		gesture.own === undefined && !typed
+			? (text, blocks) => host.transformPaste(text, blocks)
+			: null;
+	const unwrapped = lineOverOpener(doc, range, gesture.paste, transform);
+	if (unwrapped) return keepLastEnding(answered(doc, gesture, range, unwrapped));
+	const pasted = (held: Held, inPlace?: true): Pasted => ({
+		text: gesture.paste,
+		plain: gesture.plain,
+		held,
+		transform,
+		...(inPlace && { inPlace })
+	});
+	const ended = asPasted(doc, from, to, gesture.paste).endsWith('\n');
+	const landed = (edit: Edit) => landedAnswer(doc, gesture, range, edit, ended);
+	// One write of one block of `source` is named where the caret stays on the text it wrote, so
+	// the editor can make it as that block does.
+	const inPlace = (edit: Edit): RangeEditResult => {
+		const named = { ...landed(edit), blocks: edit.blocks ?? 0 };
+		const { caret } = named;
+		const kept = edit.leaf && caret.holds === 'text' && caret.at === edit.caret;
+		return kept ? { ...named, leaf: edit.leaf } : named;
+	};
+	if (from === to) return keepLastEnding(inPlace(pasteAt(doc, from, to, pasted(gesture))));
+	if (inOneText(doc, from, to)) {
+		const into = typed ? { into: intoOf(doc, { at: from, holds: 'text' }) } : {};
+		return keepLastEnding({ ...inPlace(pasteAt(doc, from, to, pasted(TEXT))), ...into });
+	}
+	return keepLastEnding(pastedAcross(doc, range, gesture.paste, typed, pasted, landed));
+}
+
+/** The answer for `edit`, a paste over `range` of `doc`: without a last line ending (`ended`) the
+ *  caret stays in the last block pasted, at the last place it takes; with one, on the line it opened. */
+function landedAnswer(
+	doc: RangeDoc,
+	gesture: PasteGesture,
+	range: Range,
+	edit: Edit,
+	ended: boolean
+): RangeEditResult {
+	const result = readLike(doc, edit.source);
+	const last = ended || !edit.blocks ? null : lastPlaceAt(result, edit.caret);
+	const answer = answered(
+		doc,
+		gesture,
+		range,
+		last === null ? edit : { ...edit, caret: last },
+		result
+	);
+	// The empty line a last line ending opens is the caret's own, never the block below it, and
+	// the caret the ending left as Enter is on a line it opened too.
+	return (ended && answer.caret.holds === 'boundary') || edit.entered
+		? { ...answer, caret: { ...answer.caret, line: true } }
+		: answer;
+}
+
+/** A paste of `text` over a range across blocks: it lands at the place text over the range takes,
+ *  and over one block held whole takes its place. */
+function pastedAcross(
+	doc: RangeDoc,
+	range: Range,
+	text: string,
+	typed: boolean,
+	pasted: (held: Held, inPlace?: true) => Pasted,
+	landed: (edit: Edit) => RangeEditResult
+): RangeEditResult {
+	const { removed, after, place, opens } = textPlace(doc, range, typed ? '' : text);
+	const into = typed ? { into: intoOf(after, place) } : {};
+	// A key's blank text reads as no block, so a paste of it would go in at the first byte of the
+	// block under the place: it takes the paragraph a line of its own opens instead.
+	const blank = typed && opens && isBlankText(text);
+	const spaced = blank ? intoOpened(doc, after, place, text) : null;
+	if (spaced) return { ...landed(spaced), blocks: 0, ...into };
+	const held = pasted(removed.inPlace ? TEXT : place, removed.inPlace);
+	const pastedOver = pasteAt(brokenOpen(after, place), place.at, place.at, held);
+	// A key's one line that a paste would read as blocks at text (a marker) is that block's own
+	// write instead, so the marker makes its kind there, as typing it does.
+	const marker = typed && place.holds === 'text' && !!pastedOver.blocks && !/\n/.test(text);
+	const at = marker ? leafHolding(after, place.at, place.at) : null;
+	const written = at && writeText(after, at.leaf, at.from, at.to, text);
+	// A block held whole left its own blank line under its line: only a line the range emptied
+	// was the separator of the block under it.
+	const filled = written && (removed.inPlace ? written : filledApart(after, at!.leaf, written));
+	const over = filled || pastedOver;
+	return { ...landed(over), blocks: over.blocks ?? 0, ...into };
 }
 
 const TEXT: Held = { holds: 'text' };

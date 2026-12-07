@@ -320,11 +320,69 @@ function across(
 	to: number,
 	first: LaidBlock | undefined,
 	held: boolean,
-	{ lineFrom, lines }: LinesTaken
+	taken: LinesTaken
 ): Removal {
-	const { source } = doc;
-	// A start block held whole goes, so the tail takes its place; an end block that takes no joined
-	// text (a code block) and that the range only reaches stays a block.
+	const meeting = endsMeeting(doc, from, to, first, held);
+	const { head, end, joins, parent } = meeting;
+	if (joins && head && end && head.leaf !== end.leaf) return joinedLeaves(doc, from, to, head, end);
+	const ends = endsLeft(doc, from, to, taken, meeting);
+	const { tail, follows } = tailLeft(doc, from, to, held, taken, meeting, ends);
+	const { lineFrom, lines } = taken;
+	const { closed, at, resumes } = closersPlaced(doc, ends, tail, follows, held, !!lines, joins);
+	const pair = pairLeft(doc, from, to, first, held, taken, meeting, ends);
+	const numbered = numberedOn(doc, from, to, closed);
+	const stood = joins && stoodApart(doc, from, to, pair.upper, pair.restLine);
+	const { upper, lower, rewritten } = pair;
+	const parted = apartAt(doc, numbered, at, { from, to, upper, lower, rewritten }, !joins || stood);
+	// A range on past every block of the start's container leaves that container's line, emptied
+	// behind its markers, as a place of its own.
+	const cleared = !!parent && takesEvery(doc, parent, from, to);
+	const keptEmpty = cleared && !lines && to > contentEnd(doc, first!);
+	const gone = held && !keptEmpty && (!!lines || !joins || isBlankText(lineRest(tail, 0)));
+	const out = joins ? movedMarkers(doc, from, to, parted, to) : parted;
+	const { start } = ends;
+	const caret = lines?.caret ?? start?.caret ?? lineFrom;
+	// A caret past the markers of the lower block's line stays on the blank line opened there, save
+	// on a rest that stood apart from what the range took, whose text keeps it.
+	const opened = caret > at ? parted.length - numbered.length : 0;
+	const onRest = stood && caret >= at ? caret + parted.length - numbered.length : null;
+	// The numbering writes only past that byte; a blank line opened at or before it moves it on.
+	const after = resumes + (at <= resumes ? parted.length - numbered.length : 0);
+	const openLines = !lines && start && 'openLines' in start ? start.openLines : undefined;
+	return {
+		source: out,
+		caret: onRest ?? (opened > 0 ? at + opened - doc.ending.length : caret),
+		...(openLines && { openLines }),
+		...(gone && { after }),
+		...(held && first && { took: lineFrom })
+	};
+}
+
+/** How the ends of a range across blocks meet, read before anything goes. */
+interface Meeting {
+	/** The start's text block and offset, where the start block isn't held whole. */
+	head: LeafPoint | null;
+	/** The end's text block and offset, where the range ends in one. */
+	end: LeafPoint | null;
+	/** The openings the range enters from outside (`enteredOpening`). */
+	opening: { kept: string; endLine: number } | null;
+	/** Whether the range enters an end block that stays a block. */
+	entered: boolean;
+	/** Whether the end's tail joins the start. */
+	joins: boolean;
+	/** The container of a start block held whole. */
+	parent: LaidBlock | undefined;
+}
+
+/** Whether the end's tail joins the start: a start block held whole gives the tail its place, and
+ *  an end block that takes no joined text (a code block) and that the range only reaches stays. */
+function endsMeeting(
+	doc: RangeDoc,
+	from: number,
+	to: number,
+	first: LaidBlock | undefined,
+	held: boolean
+): Meeting {
 	const end = leafAt(doc, to);
 	const last = end?.leaf;
 	const opening = enteredOpening(doc, from, to);
@@ -339,14 +397,41 @@ function across(
 	const takesPlace = held && !(parent && factsOf(doc, parent).lines === 'rows');
 	const joins = opening === null && (takesPlace || (first !== undefined && takes(first))) && ends;
 	const head = held ? null : leafAt(doc, from);
-	if (joins && head && end && head.leaf !== end.leaf) return joinedLeaves(doc, from, to, head, end);
+	return { head, end, opening, entered, joins, parent };
+}
+
+/** What a removal across blocks leaves of the blocks at its ends, before the tail is set. */
+interface EndsLeft {
+	/** The closing lines the range starts inside and leaves (`closers`). */
+	closing: string;
+	/** The start block's cut, where the range leaves its text through the block's end. */
+	start: ReturnType<typeof lineSideRemoved>;
+	/** The end block's cut, where its line stays with the text after the range. */
+	cut: ReturnType<typeof lineSideRemoved>;
+	/** The bytes the tail goes after. */
+	before: string;
+	/** Where the end's line starts. */
+	lineStart: number;
+	/** Whether the end block goes whole, with its line. */
+	goes: boolean;
+	/** Whether the range emptied the end line of a block it enters. */
+	emptied: boolean;
+	/** Whether the end's line goes. */
+	lineGoes: boolean;
+}
+
+/** Each end the range leaves, where no text joins it, cut through its own block's write; a range
+ *  ending in the start block's own trailing syntax splices the bytes alone. */
+function endsLeft(
+	doc: RangeDoc,
+	from: number,
+	to: number,
+	{ lineFrom, lines }: LinesTaken,
+	{ head, end, entered, joins }: Meeting
+): EndsLeft {
+	const { source } = doc;
+	const last = end?.leaf;
 	const closing = closers(doc, from, to);
-	let tail = lines?.tail ?? source.slice(to);
-	// How many of the tail's last bytes are what followed the range: from the next line's text, past
-	// its markers, where whole lines took the end's line.
-	let follows = lines ? source.length - textStartAt(doc, source.length - tail.length) : tail.length;
-	// Where no text joins it, each end the range leaves is cut through its own block's write; a
-	// range ending in the start block's own trailing syntax splices the bytes alone.
 	const leaves = head !== null && to >= contentEnd(doc, head.leaf);
 	const start = leaves ? lineSideRemoved(doc, head.leaf, head.offset, 'after') : null;
 	const lineStart = source.lastIndexOf('\n', to - 1) + 1;
@@ -362,58 +447,87 @@ function across(
 			: null;
 	const before =
 		lines?.before ?? (start ? start.source.slice(0, start.end) : source.slice(0, lineFrom));
-	if (!joins) {
-		// Nothing stays before the tail at the document's start, where a blank line before an
-		// opening would read as an empty paragraph; an emptied start block keeps its line.
-		const first = before === '' && !start;
-		// A start block taken whole goes with its line: under a blank line or an opening row, no
-		// blank line of its stays before the opening the range enters either.
-		const bare =
-			first ||
-			(held && closing === '' && (endsInBlankLine(before) || !!titleAt(doc, lineFrom - 1)));
-		const opened = opening?.kept ?? '';
-		const kept = bare ? opened.replace(/^(?:[ \t]*\r?\n)+/, '') : opened;
-		// The tail opens on a line of its own, save at the document's start, after a start line taken
-		// whole, and where the end's line went with no opening kept, leaving it on the start's line.
-		const ended = held && /\n$/.test(before);
-		const breaks = !first && !ended && !(lineGoes && kept === '');
-		if (cut) {
-			tail = kept + cut.source.slice(lineStart);
-			follows = cut.source.length - cut.caret;
-		} else {
-			// An end on no block's text keeps its line's bytes, only the markers of a whole end block's.
-			const textStart = goes
-				? Math.min(to, doc.host.pastMarkers(source, lineStart))
-				: end
-					? lineTextStart(doc, end.leaf, end.offset)
-					: to;
-			const markers =
-				lineStart > from && textStart >= lineStart ? source.slice(lineStart, textStart) : '';
-			// Whole lines took the end's line and its line ending, so the tail is the next line behind
-			// the start line's markers, which it takes back on a line of its own.
-			const lead = lines
-				? breaks
-					? lines.marks
-					: ''
-				: opening
-					? source.slice(opening.endLine, textStart)
-					: markers;
-			const rest = lead + tail;
-			// A kept opening ends the line itself, so the line a whole end block leaves goes too.
-			const left = lineGoes ? markerLineGone(doc, rest, kept !== '') : rest;
-			tail = kept + left;
-			follows = Math.min(follows, left.length);
-		}
-		if (tail !== '' && breaks) tail = doc.ending + tail;
+	return { closing, start, cut, before, lineStart, goes, emptied, lineGoes };
+}
+
+/** The tail set after `before`, and how many of its last bytes are what followed the range: where
+ *  no text joins the start, it opens on a line of its own. */
+function tailLeft(
+	doc: RangeDoc,
+	from: number,
+	to: number,
+	held: boolean,
+	{ lineFrom, lines }: LinesTaken,
+	{ end, opening, joins }: Meeting,
+	{ closing, start, cut, before, lineStart, goes, lineGoes }: EndsLeft
+): { tail: string; follows: number } {
+	const { source } = doc;
+	let tail = lines?.tail ?? source.slice(to);
+	// How many of the tail's last bytes are what followed the range: from the next line's text, past
+	// its markers, where whole lines took the end's line.
+	let follows = lines ? source.length - textStartAt(doc, source.length - tail.length) : tail.length;
+	if (joins) return { tail, follows };
+	// Nothing stays before the tail at the document's start, where a blank line before an
+	// opening would read as an empty paragraph; an emptied start block keeps its line.
+	const first = before === '' && !start;
+	// A start block taken whole goes with its line: under a blank line or an opening row, no
+	// blank line of its stays before the opening the range enters either.
+	const bare =
+		first || (held && closing === '' && (endsInBlankLine(before) || !!titleAt(doc, lineFrom - 1)));
+	const opened = opening?.kept ?? '';
+	const kept = bare ? opened.replace(/^(?:[ \t]*\r?\n)+/, '') : opened;
+	// The tail opens on a line of its own, save at the document's start, after a start line taken
+	// whole, and where the end's line went with no opening kept, leaving it on the start's line.
+	const ended = held && /\n$/.test(before);
+	const breaks = !first && !ended && !(lineGoes && kept === '');
+	if (cut) {
+		tail = kept + cut.source.slice(lineStart);
+		follows = cut.source.length - cut.caret;
+	} else {
+		// An end on no block's text keeps its line's bytes, only the markers of a whole end block's.
+		const textStart = goes
+			? Math.min(to, doc.host.pastMarkers(source, lineStart))
+			: end
+				? lineTextStart(doc, end.leaf, end.offset)
+				: to;
+		const markers =
+			lineStart > from && textStart >= lineStart ? source.slice(lineStart, textStart) : '';
+		// Whole lines took the end's line and its line ending, so the tail is the next line behind
+		// the start line's markers, which it takes back on a line of its own.
+		const lead = lines
+			? breaks
+				? lines.marks
+				: ''
+			: opening
+				? source.slice(opening.endLine, textStart)
+				: markers;
+		const rest = lead + tail;
+		// A kept opening ends the line itself, so the line a whole end block leaves goes too.
+		const left = lineGoes ? markerLineGone(doc, rest, kept !== '') : rest;
+		tail = kept + left;
+		follows = Math.min(follows, left.length);
 	}
+	if (tail !== '' && breaks) tail = doc.ending + tail;
+	return { tail, follows };
+}
+
+/** The closing lines after the start's line, or above the tail where that line went whole; `at` is
+ *  where the tail's line starts, `resumes` where what followed the range begins. */
+function closersPlaced(
+	doc: RangeDoc,
+	{ before, closing }: EndsLeft,
+	tail: string,
+	follows: number,
+	held: boolean,
+	lined: boolean,
+	joins: boolean
+): { closed: string; at: number; resumes: number } {
 	const joined = before + tail;
 	const opens = /^\r?\n/.exec(tail)?.[0].length ?? 0;
-	// The closing lines stand under what is left of their containers: after the start's line, or,
-	// where that line went whole and the tail goes on from its markers, above the tail as whole lines.
 	const marks = lineHead(joined, before.length);
 	const lineGone =
 		held &&
-		(!!lines || !joins) &&
+		(lined || !joins) &&
 		before.length > marks.length &&
 		markersOnly(doc, marks, 0) &&
 		(marks === '' || !opens);
@@ -429,6 +543,22 @@ function across(
 	const lowerLine = joined.lastIndexOf('\n', before.length + opens - 1) + 1;
 	const shifts = lineGone ? lowerLine >= closerAt : lowerLine > closerAt;
 	const at = shifts ? lowerLine + closed.length - joined.length : lowerLine;
+	return { closed, at, resumes };
+}
+
+/** The pair a removal across blocks leaves touching: the block above and the one below, the new
+ *  bytes of each side the removal rewrote, and where an end leaf's rest that stays starts. */
+function pairLeft(
+	doc: RangeDoc,
+	from: number,
+	to: number,
+	first: LaidBlock | undefined,
+	held: boolean,
+	{ lines }: LinesTaken,
+	{ head, end, entered, joins }: Meeting,
+	{ start, cut, emptied }: EndsLeft
+) {
+	const { source } = doc;
 	// Where blocks go whole from the start, the sibling before the first of them (none where it led a
 	// container, whose own neighbours touched before), else the start's own block.
 	const upper =
@@ -448,32 +578,9 @@ function across(
 		...(end && cut && { lower: { block: end.leaf, raw: cut.raw, kind: end.leaf.type } }),
 		...(end && rest !== null && { lower: { block: place ?? end.leaf, raw: rest } })
 	};
-	const numbered = numberedOn(doc, from, to, closed);
 	// The end leaf's rest is the lower side of the pair where it takes a held block's place.
 	const restLine = rest !== null && rest !== '' ? end?.leaf.from : undefined;
-	const stood = joins && stoodApart(doc, from, to, upper, restLine);
-	const parted = apartAt(doc, numbered, at, { from, to, upper, lower, rewritten }, !joins || stood);
-	// A range on past every block of the start's container leaves that container's line, emptied
-	// behind its markers, as a place of its own.
-	const cleared = !!parent && takesEvery(doc, parent, from, to);
-	const keptEmpty = cleared && !lines && to > contentEnd(doc, first!);
-	const gone = held && !keptEmpty && (!!lines || !joins || isBlankText(lineRest(tail, 0)));
-	const out = joins ? movedMarkers(doc, from, to, parted, to) : parted;
-	const caret = lines?.caret ?? start?.caret ?? lineFrom;
-	// A caret past the markers of the lower block's line stays on the blank line opened there, save
-	// on a rest that stood apart from what the range took, whose text keeps it.
-	const opened = caret > at ? parted.length - numbered.length : 0;
-	const onRest = stood && caret >= at ? caret + parted.length - numbered.length : null;
-	// The numbering writes only past that byte; a blank line opened at or before it moves it on.
-	const after = resumes + (at <= resumes ? parted.length - numbered.length : 0);
-	const openLines = !lines && start && 'openLines' in start ? start.openLines : undefined;
-	return {
-		source: out,
-		caret: onRest ?? (opened > 0 ? at + opened - doc.ending.length : caret),
-		...(openLines && { openLines }),
-		...(gone && { after }),
-		...(held && first && { took: lineFrom })
-	};
+	return { upper, lower, rewritten, restLine };
 }
 
 /** Whether `[from, to]` takes every block of `container`; a lone block always counts as taken. */

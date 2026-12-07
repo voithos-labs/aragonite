@@ -742,159 +742,247 @@ function landed(
 	const visibleAfter = lineRest(doc.source, to) !== '';
 	// Plain text goes in as lines of the block at the caret: with nothing after the caret, its last
 	// line ending would only add an empty line to that block.
-	let clip = plain && !visibleAfter ? lf.replace(/\n$/, '') : lf;
+	const clip = plain && !visibleAfter ? lf.replace(/\n$/, '') : lf;
 	const target = leafHolding(doc, from, to);
-	const bytes = (text: string, indent?: string) => insertBytes(doc, from, to, text, indent);
-	if (!target) {
-		const marked = !plain && !isBlankText(lineHead(doc.source, from));
-		const rest = marked ? emptiedRest(doc, from, readDoc(clip, doc.host, doc.mode)) : null;
-		if (rest !== null) return bytes(rest);
-		// Plain text that lands as blocks lands as paragraphs, escaped as a paragraph's text is.
-		const text = () => (plain ? doc.host.escaped(clip) : blocks().source);
-		// Where a block starts on its syntax, the clipboard lands as blocks above it, never in it; one
-		// line of text goes in at the caret, as typing it does, plain text escaped as the line's start.
-		const onSyntax = (b: LaidBlock) => b.from === from && b.text?.from !== from;
-		const starts = visibleAfter && findWithin(doc, from, from, onSyntax);
-		if (starts && textLine(doc, clip, plain)) return bytes(plain ? doc.host.escaped(clip) : clip);
-		const above = starts ? pasteApart(doc, from, text, starts.path.slice(0, -1), false) : null;
-		if (above) return above;
-		// On an empty line no block holds, what lands stays apart from the block under it too.
-		const emptyLine =
-			!visibleAfter && doc.host.pastMarkers(doc.source, lineStart(doc.source, from)) === from;
-		if (emptyLine) return onEmptyLine(doc, from, text());
-		return bytes(plain ? offText(doc, from, clip) : clip);
-	}
+	if (!target) return landedOffText(doc, from, to, clip, plain, blocks);
 	const { leaf } = target;
-	const write = (text: string) => writeText(doc, leaf, target.from, target.to, text);
 	const titled = titleOwner(doc, leaf);
 	if (titled) return intoTitle(doc, titled, leaf, from, to, clip, plain);
 	const escaped = () => plainText(doc, leaf, clip);
 	// A cell holds one line, so its own write takes the text whatever it would read as alone.
-	if (isCell(doc, leaf)) return write(oneLine(plain ? escaped() : clip).text);
+	if (isCell(doc, leaf)) return writtenOver(doc, target, oneLine(plain ? escaped() : clip).text);
 	// Literal text takes the paste as written, plain or not; a line that could close its fence goes
 	// through the block's write rule, which grows the fence past it.
-	if (factsOf(doc, leaf).body === 'literal') {
-		const node = nodeAt(doc, leaf.path);
-		const { raw } = node;
-		const fence = doc.host.fence(node);
-		// The opening fence line is the block's own syntax, which its write rule reads: an info
-		// string holds no backtick, and a run grown at its end grows the closer with it.
-		if (fence && target.from < fence.body) return write(clip);
-		// So is the closer, which text in front of it or after it would un-close.
-		if (fence?.inCloser(target.to)) return write(clip);
-		// With no fence, a line stays in the block by its indent, which a new line repeats.
-		const lineStart = raw.lastIndexOf('\n', target.from - 1) + 1;
-		const indent = fence ? '' : /^[ \t]*/.exec(raw.slice(lineStart, target.from))![0];
-		// The same bytes as the block's own: its text with the lines in, no container's markers, a
-		// blank line bare where the source writes it bare (`spliced`).
-		const textAfter = !isBlankText(lineRest(doc.source, to));
-		const lines = displayLines(clip).map(({ text }, i, all) => {
-			const bare = i === 0 || (text === '' && !(i === all.length - 1 && textAfter));
-			return (bare ? '' : indent) + text;
-		});
-		const own = raw.slice(0, target.from) + lines.join(doc.ending) + raw.slice(target.to);
-		const caret = own.length - (raw.length - target.to);
-		// A body line the paste leaves that could close the fence goes through the block's write rule,
-		// which grows the fence past it.
-		const body =
-			fence && own.slice(fence.body, own.length - (raw.length - (fence.closer ?? raw.length)));
-		if (fence && displayLines(body!).some((line) => fence.mayClose(line.text))) return write(clip);
-		// A one-line source shown while it's edited, given a line break, takes the shape typing gives
-		// it: a one-line `$$` given two lines takes fence lines of its own.
-		const gainsLines = !/\n/.test(trimTrailingLineEnding(raw)) && /\n/.test(clip);
-		const shown = gainsLines && factsOf(doc, leaf).textPosition === 'while-source-shows';
-		const shaped = shown ? doc.host.leaf.typed(doc.tree, leaf.path, own, caret) : null;
-		if (shaped && shaped.bytes !== own)
-			return writtenText(doc, leaf, shaped, target.from, target.to);
-		// A blank last line of a fence nothing closes is its code's only behind the markers it stands behind.
-		const open = fence && fence.closer === null;
-		const written = insertBytes(doc, from, to, clip, indent, open ? true : undefined);
-		return { ...written, leaf: { path: leaf.path, raw: own, caret } };
-	}
-	// Every landing below that sets a block boundary in the block's text asks for the cut once.
-	const cutWith = (before: string, after: string, lead = '') =>
-		cutLeaf(doc, leaf, target.from, target.to, { before, after, lead });
-	// `written`, the block's write of a text, with that text's last line ending after it.
-	const brokenAfter = (written: Edit, text: string): Edit => {
-		const own = written.leaf;
-		if (!own) return write(text);
-		const moved = withLeafBytes(doc.tree, leaf.path, own.raw);
-		const line = doc.host.leaf.broken(moved, leaf.path, own.caret, doc.mode);
-		return writtenText(doc, leaf, line, target.from, target.to);
-	};
-	const around = (cut: Cut, mid: string, keep?: (c: LaidBlock) => boolean): Edit => {
-		const body = spliced(doc, from, to, keep, '', cut.follows)(mid);
-		return { source: cut.head + body + cut.rest, caret: cut.head.length + body.length + cut.caret };
-	};
-	// The block's text after the range on its line, and whether structure stands past it there (a
-	// heading's closing run): such a block holds one line.
+	if (factsOf(doc, leaf).body === 'literal') return landedInLiteral(doc, target, from, to, clip);
+	// Plain text never converts: it goes in escaped where the block reads Markdown.
+	if (plain) return landedAsText(doc, target, from, to, escaped());
+	return landedAsBlocks(doc, target, from, to, clip, blocks, endingOff);
+}
+
+/** The text block a paste lands in, and the part of its bytes, `[from, to)`, the paste goes over. */
+type Target = NonNullable<ReturnType<typeof leafHolding>>;
+
+/** `text` written over the target's part of its block, as the block's own write puts it there. */
+const writtenOver = (doc: RangeDoc, { leaf, from, to }: Target, text: string): Edit =>
+	writeText(doc, leaf, from, to, text);
+
+/** The target's block cut at its part, `before` and `after` joined on its halves; every landing
+ *  that sets a block boundary in the block's text asks for the cut once. */
+const targetCut = (
+	doc: RangeDoc,
+	{ leaf, from, to }: Target,
+	before: string,
+	after: string,
+	lead = ''
+) => cutLeaf(doc, leaf, from, to, { before, after, lead });
+
+/** `mid` set between the halves of `cut`, a paste over `[from, to)`, each later line behind the
+ *  markers there; the caret after it, where the text joined to the second half ends. */
+function betweenHalves(
+	doc: RangeDoc,
+	from: number,
+	to: number,
+	cut: Cut,
+	mid: string,
+	keep?: (c: LaidBlock) => boolean
+): Edit {
+	const body = spliced(doc, from, to, keep, '', cut.follows)(mid);
+	return { source: cut.head + body + cut.rest, caret: cut.head.length + body.length + cut.caret };
+}
+
+/** `written`, the target block's write of a text, with that text's last line ending after it. */
+function brokenAfter(doc: RangeDoc, target: Target, written: Edit, text: string): Edit {
+	const own = written.leaf;
+	if (!own) return writtenOver(doc, target, text);
+	const { leaf } = target;
+	const moved = withLeafBytes(doc.tree, leaf.path, own.raw);
+	const line = doc.host.leaf.broken(moved, leaf.path, own.caret, doc.mode);
+	return writtenText(doc, leaf, line, target.from, target.to);
+}
+
+/** The block's text after byte `to` on its line, and whether structure stands past its text there
+ *  (a heading's closing run): such a block holds one line. */
+function lineAfterCut(doc: RangeDoc, leaf: LaidBlock, to: number) {
 	const textTo = leaf.text!.to;
 	const onLine = doc.source.slice(
 		to,
 		Math.max(to, Math.min(lineEndBefore(doc.source, to), textTo))
 	);
-	const follows = onLine !== '';
 	const past = doc.source.slice(textTo, contentEnd(doc, leaf));
-	const oneLined = /^[^\r\n]*\S/.test(past);
-	// Text joins the block's text either side. A blank line in it is a block boundary, and so is a
-	// line break the block can't hold or one that ends its text.
-	const asText = (text: string): Edit => {
-		const gaps = [...text.matchAll(/\n(?:[ \t]*\n)+/g)];
-		if (gaps.length > 0) {
-			// Blank lines either end of the text join nothing.
-			const open = isBlankText(text.slice(0, gaps[0].index)) ? 0 : gaps[0].index;
-			const last = gaps.at(-1)!.index + gaps.at(-1)![0].length;
-			const close = isBlankText(text.slice(last)) ? text.length : last;
-			const edit = around(cutWith(text.slice(0, open), text.slice(close)), text.slice(open, close));
-			return open === 0 && from === to ? markersTrimmed(doc, from, edit) : edit;
-		}
-		const line = text.indexOf('\n');
-		// A line break at the text start of a block whose opening stands before its text (a heading's
-		// `# `) takes the block down with its text, as Enter there does.
-		const headed = line === 0 && from === leaf.text!.from && leaf.text!.from > leaf.from;
-		if (line >= 0 && (oneLined || headed)) {
-			const cut = around(cutWith(text.slice(0, line), text.slice(line + 1)), '\n');
-			// The line it leaves blank keeps its markers without their trailing spaces, as Enter's does.
-			return headed ? markersTrimmed(doc, leaf.from, cut) : cut;
-		}
-		// A last line ending cuts the block as a split there does where structure stands past its text.
-		const ending = text.endsWith('\n');
-		if (ending && !follows && /\S/.test(past)) return around(cutWith(text.slice(0, -1), ''), '\n');
-		// Any other goes in after the text as the block wrote it, a run it ends in closed before the
-		// break (`RangeHost.leaf.broken`); over a line of the text, as Enter there splits it.
-		const opened = (edit: Edit) =>
-			lineEndBefore(doc.source, to) < textTo
-				? splitAbove(doc, edit)
-				: follows
-					? edit
-					: containerLineUnder(doc, to, edit);
-		if (ending && !isBlankText(text)) return opened(brokenAfter(write(text.slice(0, -1)), text));
-		// In an empty block the line break opened the line under it already.
-		const blank = isBlankText(doc.source.slice(leaf.text!.from, textTo));
-		const breaks = (edit: Edit) => (blank ? edit : opened(edit));
-		// One line break alone is the block's line break too, which closes a run it stands at the end of.
-		if (from === to && text === '\n')
-			return breaks(markersTrimmed(doc, from, brokenAfter(write(''), text)));
-		// Line breaks alone at a caret go in as bytes, which no write rule re-reads; spaces alone are
-		// text the block writes, where a caret at a hidden edge places them.
-		return from === to && isBlankText(text) && text.includes('\n')
-			? breaks(markersTrimmed(doc, from, bytes(text)))
-			: write(text);
-	};
-	// Plain text never converts: it goes in escaped where the block reads Markdown.
-	if (plain) return asText(escaped());
+	return { onLine, follows: onLine !== '', past, oneLined: /^[^\r\n]*\S/.test(past) };
+}
+
+/** The paste of `clip` over `[from, to)` where no block's text holds it: plain text that lands as
+ *  blocks lands as paragraphs, escaped as a paragraph's text is. */
+function landedOffText(
+	doc: RangeDoc,
+	from: number,
+	to: number,
+	clip: string,
+	plain: boolean,
+	blocks: () => RangeDoc
+): Edit {
+	const visibleAfter = lineRest(doc.source, to) !== '';
+	const bytes = (text: string) => insertBytes(doc, from, to, text);
+	const marked = !plain && !isBlankText(lineHead(doc.source, from));
+	const rest = marked ? emptiedRest(doc, from, readDoc(clip, doc.host, doc.mode)) : null;
+	if (rest !== null) return bytes(rest);
+	// Plain text that lands as blocks lands as paragraphs, escaped as a paragraph's text is.
+	const text = () => (plain ? doc.host.escaped(clip) : blocks().source);
+	// Where a block starts on its syntax, the clipboard lands as blocks above it, never in it; one
+	// line of text goes in at the caret, as typing it does, plain text escaped as the line's start.
+	const onSyntax = (b: LaidBlock) => b.from === from && b.text?.from !== from;
+	const starts = visibleAfter && findWithin(doc, from, from, onSyntax);
+	if (starts && textLine(doc, clip, plain)) return bytes(plain ? doc.host.escaped(clip) : clip);
+	const above = starts ? pasteApart(doc, from, text, starts.path.slice(0, -1), false) : null;
+	if (above) return above;
+	// On an empty line no block holds, what lands stays apart from the block under it too.
+	const emptyLine =
+		!visibleAfter && doc.host.pastMarkers(doc.source, lineStart(doc.source, from)) === from;
+	if (emptyLine) return onEmptyLine(doc, from, text());
+	return bytes(plain ? offText(doc, from, clip) : clip);
+}
+
+/** The paste of `clip` in a block of literal text: the same bytes as the block's own, save where a
+ *  line of it could close the fence or reshape a source shown while it's edited. */
+function landedInLiteral(
+	doc: RangeDoc,
+	target: Target,
+	from: number,
+	to: number,
+	clip: string
+): Edit {
+	const { leaf } = target;
+	const node = nodeAt(doc, leaf.path);
+	const { raw } = node;
+	const fence = doc.host.fence(node);
+	// The opening fence line is the block's own syntax, which its write rule reads: an info
+	// string holds no backtick, and a run grown at its end grows the closer with it.
+	if (fence && target.from < fence.body) return writtenOver(doc, target, clip);
+	// So is the closer, which text in front of it or after it would un-close.
+	if (fence?.inCloser(target.to)) return writtenOver(doc, target, clip);
+	// With no fence, a line stays in the block by its indent, which a new line repeats.
+	const lineStart = raw.lastIndexOf('\n', target.from - 1) + 1;
+	const indent = fence ? '' : /^[ \t]*/.exec(raw.slice(lineStart, target.from))![0];
+	// The same bytes as the block's own: its text with the lines in, no container's markers, a
+	// blank line bare where the source writes it bare (`spliced`).
+	const textAfter = !isBlankText(lineRest(doc.source, to));
+	const lines = displayLines(clip).map(({ text }, i, all) => {
+		const bare = i === 0 || (text === '' && !(i === all.length - 1 && textAfter));
+		return (bare ? '' : indent) + text;
+	});
+	const own = raw.slice(0, target.from) + lines.join(doc.ending) + raw.slice(target.to);
+	const caret = own.length - (raw.length - target.to);
+	// A body line the paste leaves that could close the fence goes through the block's write rule,
+	// which grows the fence past it.
+	const body =
+		fence && own.slice(fence.body, own.length - (raw.length - (fence.closer ?? raw.length)));
+	if (fence && displayLines(body!).some((line) => fence.mayClose(line.text)))
+		return writtenOver(doc, target, clip);
+	// A one-line source shown while it's edited, given a line break, takes the shape typing gives
+	// it: a one-line `$$` given two lines takes fence lines of its own.
+	const gainsLines = !/\n/.test(trimTrailingLineEnding(raw)) && /\n/.test(clip);
+	const shown = gainsLines && factsOf(doc, leaf).textPosition === 'while-source-shows';
+	const shaped = shown ? doc.host.leaf.typed(doc.tree, leaf.path, own, caret) : null;
+	if (shaped && shaped.bytes !== own) return writtenText(doc, leaf, shaped, target.from, target.to);
+	// A blank last line of a fence nothing closes is its code's only behind the markers it stands behind.
+	const open = fence && fence.closer === null;
+	const written = insertBytes(doc, from, to, clip, indent, open ? true : undefined);
+	return { ...written, leaf: { path: leaf.path, raw: own, caret } };
+}
+
+/** `text` in the target block's text: it joins the text either side. A blank line in it is a block
+ *  boundary, and so is a line break the block can't hold or one that ends its text. */
+function landedAsText(doc: RangeDoc, target: Target, from: number, to: number, text: string): Edit {
+	const { leaf } = target;
+	const textTo = leaf.text!.to;
+	const { follows, past, oneLined } = lineAfterCut(doc, leaf, to);
+	const gaps = [...text.matchAll(/\n(?:[ \t]*\n)+/g)];
+	if (gaps.length > 0) {
+		// Blank lines either end of the text join nothing.
+		const open = isBlankText(text.slice(0, gaps[0].index)) ? 0 : gaps[0].index;
+		const last = gaps.at(-1)!.index + gaps.at(-1)![0].length;
+		const close = isBlankText(text.slice(last)) ? text.length : last;
+		const cut = targetCut(doc, target, text.slice(0, open), text.slice(close));
+		const edit = betweenHalves(doc, from, to, cut, text.slice(open, close));
+		return open === 0 && from === to ? markersTrimmed(doc, from, edit) : edit;
+	}
+	const line = text.indexOf('\n');
+	// A line break at the text start of a block whose opening stands before its text (a heading's
+	// `# `) takes the block down with its text, as Enter there does.
+	const headed = line === 0 && from === leaf.text!.from && leaf.text!.from > leaf.from;
+	if (line >= 0 && (oneLined || headed)) {
+		const halves = targetCut(doc, target, text.slice(0, line), text.slice(line + 1));
+		const cut = betweenHalves(doc, from, to, halves, '\n');
+		// The line it leaves blank keeps its markers without their trailing spaces, as Enter's does.
+		return headed ? markersTrimmed(doc, leaf.from, cut) : cut;
+	}
+	// A last line ending cuts the block as a split there does where structure stands past its text.
+	const ending = text.endsWith('\n');
+	if (ending && !follows && /\S/.test(past))
+		return betweenHalves(doc, from, to, targetCut(doc, target, text.slice(0, -1), ''), '\n');
+	// Any other goes in after the text as the block wrote it, a run it ends in closed before the
+	// break (`RangeHost.leaf.broken`); over a line of the text, as Enter there splits it.
+	const opened = (edit: Edit) =>
+		lineEndBefore(doc.source, to) < textTo
+			? splitAbove(doc, edit)
+			: follows
+				? edit
+				: containerLineUnder(doc, to, edit);
+	if (ending && !isBlankText(text))
+		return opened(brokenAfter(doc, target, writtenOver(doc, target, text.slice(0, -1)), text));
+	// In an empty block the line break opened the line under it already.
+	const blank = isBlankText(doc.source.slice(leaf.text!.from, textTo));
+	const breaks = (edit: Edit) => (blank ? edit : opened(edit));
+	// One line break alone is the block's line break too, which closes a run it stands at the end of.
+	if (from === to && text === '\n')
+		return breaks(
+			markersTrimmed(doc, from, brokenAfter(doc, target, writtenOver(doc, target, ''), text))
+		);
+	// Line breaks alone at a caret go in as bytes, which no write rule re-reads; spaces alone are
+	// text the block writes, where a caret at a hidden edge places them.
+	return from === to && isBlankText(text) && text.includes('\n')
+		? breaks(markersTrimmed(doc, from, insertBytes(doc, from, to, text)))
+		: writtenOver(doc, target, text);
+}
+
+/** A clipboard read as blocks for a landing in a block's text: its bytes, its first and last top
+ *  blocks, whether the last takes the text after the cut, and the lead that text goes behind. */
+interface ReadClip {
+	pasted: RangeDoc;
+	clip: string;
+	first: LaidBlock;
+	last: LaidBlock;
+	lastRaw: string;
+	lastTakes: boolean;
+	lead: string;
+}
+
+/** The paste of `lf` in the target block's text, read as the blocks it lands as, after the host's
+ *  transforms: a paragraph alone joins the text as text, and other blocks cut the block. */
+function landedAsBlocks(
+	doc: RangeDoc,
+	target: Target,
+	from: number,
+	to: number,
+	lf: string,
+	blocks: () => RangeDoc,
+	endingOff: boolean
+): Edit {
+	const { leaf } = target;
 	// One line after text on the caret's line reads as text, so no transform sees it; any other
 	// clipboard lands as the blocks the transforms leave.
-	const lineAfter = !endingOff && afterText(doc, leaf, target.from, clip);
-	const pasted = lineAfter ? readDoc(clip, doc.host, doc.mode) : blocks();
-	clip = pasted.source;
+	const lineAfter = !endingOff && afterText(doc, leaf, target.from, lf);
+	const pasted = lineAfter ? readDoc(lf, doc.host, doc.mode) : blocks();
+	const clip = pasted.source;
 	const isText = (b: LaidBlock) => joinsAsText(pasted, b);
 	const tops = topsOf(pasted);
 	const first = tops[0];
 	const last = tops.at(-1);
 	// Markers a container around the caret would take in, leaving no byte, are text, as typed.
 	const markers = !endingOff && perLineMarkersAlone(pasted) && !!takenBy(doc, from, pasted, first);
-	if (lineAfter || markers || !first || (tops.length === 1 && isText(first))) return asText(clip);
+	if (lineAfter || markers || !first || (tops.length === 1 && isText(first)))
+		return landedAsText(doc, target, from, to, clip);
 	const lastJoins = factsOf(pasted, last!).joins !== 'never';
 	// A last line with no text (a closing line, a code block, a table's, at any depth) takes none, so
 	// the text after the cut goes on a line of its own under it.
@@ -904,67 +992,119 @@ function landed(
 	const left = joins
 		? null
 		: (leftBy(doc, from, pasted, first, leaf) ?? unheld(doc, leaf, from, pasted, first));
-	if (left) return splitOut(doc, left, leaf, from, to, cutWith('', ''), clip, lastRaw);
+	if (left)
+		return splitOut(doc, left, leaf, from, to, targetCut(doc, target, '', ''), clip, lastRaw);
 	// A paragraph the clipboard ends on joins the text after the cut where the last block takes it;
 	// any other last block takes that text behind its own last line, which the cut is read behind.
-	const ended = /^\n?$/.test(clip.slice(contentEnd(pasted, last!)));
-	const tailOf = (joined: boolean) =>
-		joined && isText(last!) && ended ? clip.slice(last!.from) : '';
 	const lastLineAt = lastJoins && !clip.endsWith('\n') ? lastTextLineStart(pasted, last!) : null;
 	const lead = lastLineAt === null || isText(last!) ? '' : clip.slice(lastLineAt);
+	const read: ReadClip = { pasted, clip, first, last: last!, lastRaw, lastTakes, lead };
 	// A pasted container the caret's container takes in joins it from its first text, a line
 	// break before it included, where its last block can take the text after the caret or none follows.
 	const taking = joins ? null : takenBy(doc, from, pasted, first);
-	if (taking && (lastJoins || !follows)) {
-		const { taker, levels } = taking;
-		const keep = (c: LaidBlock) => c !== taker;
-		const before = displayLines(doc.source.slice(leaf.text!.from, from));
-		const textBefore = before.some((line) => !markersOnly(doc, line.text, 0));
-		const inner = takenIn(pasted, first, levels, textBefore);
-		const behind = inner.after === '' ? lead : '';
-		const cut = cutWith(inner.before, inner.after, behind);
-		const taken = continuation(doc, from).slice(continuation(doc, from, keep).length);
-		// A first block that keeps its syntax goes after text on a line of its own, a blank line above
-		// it as Enter leaves one; a list a taken item opens with is a sublist, right under the text.
-		const sublist = inner.kept === 'list' && factsOf(doc, taker).lines === 'items';
-		const blank = sublist ? '' : '\n' + taken.trimEnd();
-		// A clipboard that is the one container and ends in a line ending sets the text after the
-		// caret on a line of its own; a block after the container ends outside the taker.
-		const ended = last === first && inner.after === '' && /\n$/.test(inner.mid);
-		const mid = (inner.kept && textBefore ? blank + '\n' + taken : '') + inner.mid;
-		if (!follows || (lastTakes && !ended)) {
-			// The line the ending opens stays the taker's, behind its markers.
-			const edit = around(cut, ended ? mid + taken.trimEnd() : mid, keep);
-			return numberedAfterTaking(doc, taker, leaf.path[taker.path.length], edit);
-		}
-		// The text after the caret goes under what was taken in, behind the taken containers' markers,
-		// apart where its last block would read it in; the caret stays at that block's last line's end.
-		const set = around(cut, (ended ? mid : mid + '\n') + taken, keep);
-		const above = set.source.lastIndexOf('\n', set.caret - 1);
-		const lineEnd = set.source[above - 1] === '\r' ? above - 1 : above;
-		const under = lastWithin(nodeAt(pasted, last!.path), levels)?.raw ?? lastRaw;
-		const apart = restApart(doc, { ...set, caret: lineEnd }, leaf, to, cut, under);
-		// With the clipboard's ending the caret is at the start of the text it set apart, as Enter leaves it.
-		const rest = apart.source.length - cut.rest.length + cut.caret;
-		const edit = ended ? { ...apart, caret: rest } : apart;
-		return numberedAfterTaking(doc, taker, leaf.path[taker.path.length], edit);
-	}
+	if (taking && (lastJoins || !lineAfterCut(doc, leaf, to).follows))
+		return landedInTaker(doc, target, from, to, read, taking);
 	// A clipboard opening with a line break or a paragraph joins the text before the caret; text
 	// after it that the last block can't take goes on a line of its own, apart where it must be.
-	if (joins || clip.startsWith('\n')) {
-		const before = clip.startsWith('\n') ? '' : clip.slice(0, contentEnd(pasted, first));
-		const after = tailOf(lastTakes && (last !== first || before === ''));
-		const cut = cutWith(before, after, lead);
-		const visible = lineRest(cut.rest, 0) !== '';
-		const apart = !lastTakes && visible && !clip.endsWith('\n');
-		const ends = !lastTakes && !visible;
-		const text = apart ? clip + '\n' : ends ? intoBlankUnder(doc, to, clip) : clip;
-		const edit = around(cut, text.slice(before.length, text.length - after.length));
-		if (lastTakes) return restUnder(doc, edit, leaf, to, cut, lastRaw);
-		const ending = apart ? edit.source.lastIndexOf('\n', edit.caret - 1) : edit.caret;
-		const caret = apart && edit.source[ending - 1] === '\r' ? ending - 1 : ending;
-		return restApart(doc, { source: edit.source, caret }, leaf, to, cut, lastRaw);
+	if (joins || clip.startsWith('\n')) return landedJoiningBefore(doc, target, from, to, read);
+	return landedSplitting(doc, target, from, to, read);
+}
+
+/** The clipboard's last paragraph where it joins the text after the cut (`joined`) and ends the
+ *  clipboard, a line ending at most after it; else nothing. */
+function joinedTail({ pasted, clip, last }: ReadClip, joined: boolean): string {
+	const ended = /^\n?$/.test(clip.slice(contentEnd(pasted, last)));
+	return joined && joinsAsText(pasted, last) && ended ? clip.slice(last.from) : '';
+}
+
+/** A pasted container that the container around the caret, `taking.taker`, takes in: it joins
+ *  from its first text, and the text after the caret goes under what was taken in. */
+function landedInTaker(
+	doc: RangeDoc,
+	target: Target,
+	from: number,
+	to: number,
+	{ pasted, first, last, lastRaw, lastTakes, lead }: ReadClip,
+	taking: NonNullable<ReturnType<typeof takenBy>>
+): Edit {
+	const { leaf } = target;
+	const { follows } = lineAfterCut(doc, leaf, to);
+	const { taker, levels } = taking;
+	const keep = (c: LaidBlock) => c !== taker;
+	const before = displayLines(doc.source.slice(leaf.text!.from, from));
+	const textBefore = before.some((line) => !markersOnly(doc, line.text, 0));
+	const inner = takenIn(pasted, first, levels, textBefore);
+	const behind = inner.after === '' ? lead : '';
+	const cut = targetCut(doc, target, inner.before, inner.after, behind);
+	const taken = continuation(doc, from).slice(continuation(doc, from, keep).length);
+	// A first block that keeps its syntax goes after text on a line of its own, a blank line above
+	// it as Enter leaves one; a list a taken item opens with is a sublist, right under the text.
+	const sublist = inner.kept === 'list' && factsOf(doc, taker).lines === 'items';
+	const blank = sublist ? '' : '\n' + taken.trimEnd();
+	// A clipboard that is the one container and ends in a line ending sets the text after the
+	// caret on a line of its own; a block after the container ends outside the taker.
+	const ended = last === first && inner.after === '' && /\n$/.test(inner.mid);
+	const mid = (inner.kept && textBefore ? blank + '\n' + taken : '') + inner.mid;
+	if (!follows || (lastTakes && !ended)) {
+		// The line the ending opens stays the taker's, behind its markers.
+		const edit = betweenHalves(doc, from, to, cut, ended ? mid + taken.trimEnd() : mid, keep);
+		return numberedAfterTaking(doc, taker, leaf.path[taker.path.length], edit);
 	}
+	// The text after the caret goes under what was taken in, behind the taken containers' markers,
+	// apart where its last block would read it in; the caret stays at that block's last line's end.
+	const set = betweenHalves(doc, from, to, cut, (ended ? mid : mid + '\n') + taken, keep);
+	const above = set.source.lastIndexOf('\n', set.caret - 1);
+	const lineEnd = set.source[above - 1] === '\r' ? above - 1 : above;
+	const under = lastWithin(nodeAt(pasted, last.path), levels)?.raw ?? lastRaw;
+	const apart = restApart(doc, { ...set, caret: lineEnd }, leaf, to, cut, under);
+	// With the clipboard's ending the caret is at the start of the text it set apart, as Enter leaves it.
+	const rest = apart.source.length - cut.rest.length + cut.caret;
+	const edit = ended ? { ...apart, caret: rest } : apart;
+	return numberedAfterTaking(doc, taker, leaf.path[taker.path.length], edit);
+}
+
+/** A clipboard opening with a line break or a paragraph: it joins the text before the caret. */
+function landedJoiningBefore(
+	doc: RangeDoc,
+	target: Target,
+	from: number,
+	to: number,
+	read: ReadClip
+): Edit {
+	const { leaf } = target;
+	const { pasted, clip, first, last, lastRaw, lastTakes, lead } = read;
+	const before = clip.startsWith('\n') ? '' : clip.slice(0, contentEnd(pasted, first));
+	const after = joinedTail(read, lastTakes && (last !== first || before === ''));
+	const cut = targetCut(doc, target, before, after, lead);
+	const visible = lineRest(cut.rest, 0) !== '';
+	const apart = !lastTakes && visible && !clip.endsWith('\n');
+	const ends = !lastTakes && !visible;
+	const text = apart ? clip + '\n' : ends ? intoBlankUnder(doc, to, clip) : clip;
+	const edit = betweenHalves(
+		doc,
+		from,
+		to,
+		cut,
+		text.slice(before.length, text.length - after.length)
+	);
+	if (lastTakes) return restUnder(doc, edit, leaf, to, cut, lastRaw);
+	const ending = apart ? edit.source.lastIndexOf('\n', edit.caret - 1) : edit.caret;
+	const caret = apart && edit.source[ending - 1] === '\r' ? ending - 1 : ending;
+	return restApart(doc, { source: edit.source, caret }, leaf, to, cut, lastRaw);
+}
+
+/** Blocks that cut the target block where the paste stands: the block splits around them, under
+ *  text the last of them joining what follows. */
+function landedSplitting(
+	doc: RangeDoc,
+	target: Target,
+	from: number,
+	to: number,
+	read: ReadClip
+): Edit {
+	const { leaf } = target;
+	const { clip, first, pasted, lastRaw, lastTakes, lead } = read;
+	const { onLine } = lineAfterCut(doc, leaf, to);
 	const under = doc.source.slice(leaf.text!.from, from) !== '';
 	// A box stands in front of text alone (GFM task lists): a block of lines that is no text, pasted
 	// at a to-do's text start, takes the text's place in the bullet, and the box goes.
@@ -975,8 +1115,8 @@ function landed(
 	// Under text the last block joins what follows; with none before the cut only a paragraph's
 	// text joins it, and only where the clipboard ends on no line ending.
 	const flush = !isBlankText(onLine) && factsOf(doc, leaf).joins === 'text' && !clip.endsWith('\n');
-	const after = tailOf(lastTakes && (under || flush));
-	const cut = cutWith('', after, lead);
+	const after = joinedTail(read, lastTakes && (under || flush));
+	const cut = targetCut(doc, target, '', after, lead);
 	// A heading left with no text gives way: the blocks land on its line as on an empty one.
 	if (cut.empty && cut.head.length > leaf.from) {
 		const heading = { from: leaf.from, length: contentEnd(doc, leaf) - leaf.from };

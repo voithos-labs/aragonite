@@ -8,7 +8,12 @@ import type { DocumentView, NodeView } from '../core/node-views';
 import { getContentRange } from '../core/inline';
 import { serialize } from '../core/serializer';
 import { cutOutsideWhole } from '../core/inline/live-edit/live-split';
-import { documentLineEnding, ownTrailingLineEnding, trimTrailingLineEnding } from '../core/lines';
+import {
+	documentLineEnding,
+	ownTrailingLineEnding,
+	trimTrailingLineEnding,
+	type LineEnding
+} from '../core/lines';
 import { makeBlockNode, metadataIfKind, type AnyBlockKind } from '../core/nodes';
 import { codecFromShape, INNER_LINE, type MarkedLines } from '../core/strip-lines';
 import { hidesDelimitersAtCaret } from '../presentation-mode';
@@ -388,9 +393,8 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 				// A last line ending the second half's joined text brings breaks that half after the text.
 				const after = joined.after.slice(0, -ended.length);
 				const cut = cutAt(doc, path, from, to, { ...joined, after }, mode);
-				const { holder, index } = writeTargetAt(doc, path);
+				const { holder, index, lineEnding } = slotAt(doc, path);
 				const kind = cut.head === '' ? leafAt(doc, path).kind : 'paragraph';
-				const lineEnding = 'lineEnding' in holder ? holder.lineEnding : documentLineEnding(doc);
 				const half = makeBlockNode({ kind, leadingTrivia: '', raw: cut.tail + lineEnding });
 				const store = storedAsIn(holder, index + 1, readingIn(mode), kind);
 				const line = brokenAt(doc, path, half, cut.at, store);
@@ -507,9 +511,7 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 		at: number,
 		store: StoredAs
 	): { raw: string; caret: number } {
-		const { holder } = writeTargetAt(doc, path);
-		const owner = 'owner' in holder ? holder.owner : undefined;
-		const lineEnding = 'lineEnding' in holder ? holder.lineEnding : documentLineEnding(doc);
+		const { owner, lineEnding } = slotAt(doc, path);
 		const ending = ownTrailingLineEnding(node.raw);
 		const written = trimTrailingLineEnding(node.raw).slice(at);
 		// Both lines stay one block's, so each is read where that block lands.
@@ -539,12 +541,39 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 	): LeafCut {
 		const node = leafAt(doc, path);
 		const reading = readingIn(mode);
-		const store = storedAsAt(doc, path, reading);
 		// Plain text either side is typed as one run and cut in the middle, so both halves take
 		// the caret's format; text that brings format characters joins the second half after the cut.
 		const together = after !== '' && !/[*_~`[\]<\\]/.test(before + after);
 		const text = together ? before + after : before;
 		const last = together ? after.length : 0;
+		const { write, cutIn } = joinedWrite(doc, path, from, to, text, last, reading);
+		const written = { ...node, raw: write.bytes };
+		const content = getContentRange(written);
+		const { owner, lineEnding } = slotAt(doc, path);
+		const inBody = (cut: LeafCut) => inContainerBody(owner, lineEnding, cut);
+		const [head, tail] = halvesAt(doc, path, written, write.caret, after, lead, cutIn);
+		if (after === '') return inBody({ head, tail, at: 0, empty: content.start === content.end });
+		// The second half ends on the block's text from the cut on, wherever it reopened.
+		const kept = trimTrailingLineEnding(write.bytes).slice(write.caret, content.end);
+		const seam = kept === '' ? tail.length : Math.max(tail.lastIndexOf(kept), 0);
+		if (together) return inBody({ head, tail, at: seam + write.after - write.caret, empty: false });
+		const joined = afterJoined(doc, path, node, head === '', tail, seam, after, reading);
+		return inBody({ head, ...joined, empty: false });
+	}
+
+	/** `text` written over `[from, to)` as the block stores it, at the nearer edge of a construct
+	 *  that splits whole; `cutIn` is the reading the cut, `last` bytes before its end, then takes. */
+	function joinedWrite(
+		doc: DocumentView,
+		path: readonly number[],
+		from: number,
+		to: number,
+		text: string,
+		last: number,
+		reading: Reading
+	): { write: LeafWrite; cutIn: Reading } {
+		const node = leafAt(doc, path);
+		const store = storedAsAt(doc, path, reading);
 		// With no text to join, the range leaves as a removal takes it, the block's kind kept.
 		const over = (leaf: typeof node, start: number, end: number) =>
 			text !== '' && start < end
@@ -576,52 +605,82 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 			text === '' && from === to
 				? { bytes: node.raw, caret: from, after: from }
 				: stored(doc, path, { raw: edit.raw, caret: at, afterRange: edit.caret });
-		const written = { ...node, raw: write.bytes };
-		const content = getContentRange(written);
-		const { holder, index } = writeTargetAt(doc, path);
-		const owner = 'owner' in holder ? holder.owner : undefined;
-		const lineEnding = 'lineEnding' in holder ? holder.lineEnding : documentLineEnding(doc);
-		// A half parted from its line can read as its container's own syntax (a closing tag
-		// alone), so each takes the container's write rule for its body, as a split's halves do.
-		const inBody = (cut: LeafCut): LeafCut => {
-			const rule = owner && tryGetBlockKindDescriptor(owner.kind)?.bodyWrite;
-			if (!rule) return cut;
-			const ctx = { node: owner, mode: 'literal' as const, lineEnding };
-			return {
-				...cut,
-				head: rule.normalize(cut.head, ctx),
-				tail: rule.normalize(cut.tail, ctx),
-				at: rule.mapOffset(cut.tail, cut.at, ctx)
-			};
-		};
-		// The cut by the block's bytes, its structure kept; a line ending the cut stands before
-		// stays the first half's line's unless text joins the second half in front of it.
-		const cut = cutKeepingStructure(written, write.caret);
-		let [head, tail] = [cut.head, after === '' ? cut.rest.replace(/^\r?\n/, '') : cut.rest];
-		if (cutIn.hidesDelimitersAtCaret()) {
-			const halves = splitHalves(written, write.caret, owner, lineEnding, {
-				first: storedAsAt(doc, path, cutIn),
-				second: storedAsIn(holder, index + 1, cutIn, node.kind),
-				behind: lead
-			});
-			if (halves.reopened)
-				[head, tail] = [halves.firstRaw, halves.secondRaw].map(trimTrailingLineEnding);
-		}
-		if (after === '') return inBody({ head, tail, at: 0, empty: content.start === content.end });
-		// The second half ends on the block's text from the cut on, wherever it reopened.
-		const kept = trimTrailingLineEnding(write.bytes).slice(write.caret, content.end);
-		const seam = kept === '' ? tail.length : Math.max(tail.lastIndexOf(kept), 0);
-		if (together) return inBody({ head, tail, at: seam + write.after - write.caret, empty: false });
-		const ending = ownTrailingLineEnding(node.raw);
-		const half =
-			head === ''
-				? { ...node, raw: tail + ending }
-				: makeBlockNode({ kind: 'paragraph', leadingTrivia: '', raw: tail + ending });
-		const second = storedAsIn(holder, index + 1, reading, half.kind);
-		const joined = replaceRangeInLeaf(half, { start: seam, end: seam }, after, second);
-		tail = trimTrailingLineEnding(joined.raw);
-		return inBody({ head, tail, at: joined.caret, empty: false });
+		return { write, cutIn };
 	}
+}
+
+/** Where the block at `path` sits: the list holding it, its index there, the container that list
+ *  belongs to, and the line ending its lines take. */
+function slotAt(doc: DocumentView, path: readonly number[]) {
+	const { holder, index } = writeTargetAt(doc, path);
+	const owner = 'owner' in holder ? holder.owner : undefined;
+	const lineEnding = 'lineEnding' in holder ? holder.lineEnding : documentLineEnding(doc);
+	return { holder, index, owner, lineEnding };
+}
+
+/** The block's bytes `written` cut at `caret`, its structure kept: a line ending there stays the
+ *  first half's unless `after` joins in front of it, and in `cutIn` a run the cut tears reopens. */
+function halvesAt(
+	doc: DocumentView,
+	path: readonly number[],
+	written: NodeView,
+	caret: number,
+	after: string,
+	lead: string,
+	cutIn: Reading
+): [string, string] {
+	const cut = cutKeepingStructure(written, caret);
+	const tail = after === '' ? cut.rest.replace(/^\r?\n/, '') : cut.rest;
+	if (!cutIn.hidesDelimitersAtCaret()) return [cut.head, tail];
+	const { holder, index, owner, lineEnding } = slotAt(doc, path);
+	const halves = splitHalves(written, caret, owner, lineEnding, {
+		first: storedAsAt(doc, path, cutIn),
+		second: storedAsIn(holder, index + 1, cutIn, written.kind),
+		behind: lead
+	});
+	if (!halves.reopened) return [cut.head, tail];
+	const [head, reopened] = [halves.firstRaw, halves.secondRaw].map(trimTrailingLineEnding);
+	return [head, reopened];
+}
+
+/** `after` joined to the second half `tail` at `seam`, read where that half lands: the block's own
+ *  kind where the first half is `empty`, else a paragraph of its own. */
+function afterJoined(
+	doc: DocumentView,
+	path: readonly number[],
+	node: NodeView,
+	empty: boolean,
+	tail: string,
+	seam: number,
+	after: string,
+	reading: Reading
+): { tail: string; at: number } {
+	const { holder, index } = slotAt(doc, path);
+	const ending = ownTrailingLineEnding(node.raw);
+	const half = empty
+		? { ...node, raw: tail + ending }
+		: makeBlockNode({ kind: 'paragraph', leadingTrivia: '', raw: tail + ending });
+	const second = storedAsIn(holder, index + 1, reading, half.kind);
+	const joined = replaceRangeInLeaf(half, { start: seam, end: seam }, after, second);
+	return { tail: trimTrailingLineEnding(joined.raw), at: joined.caret };
+}
+
+/** `cut` with each half taking the body write rule of `owner`, the container around the block: a
+ *  half parted from its line can read as that container's own syntax (a closing tag alone). */
+function inContainerBody(
+	owner: NodeView | undefined,
+	lineEnding: LineEnding,
+	cut: LeafCut
+): LeafCut {
+	const rule = owner && tryGetBlockKindDescriptor(owner.kind)?.bodyWrite;
+	if (!rule) return cut;
+	const ctx = { node: owner, mode: 'literal' as const, lineEnding };
+	return {
+		...cut,
+		head: rule.normalize(cut.head, ctx),
+		tail: rule.normalize(cut.tail, ctx),
+		at: rule.mapOffset(cut.tail, cut.at, ctx)
+	};
 }
 
 /** The fence of a block on one line whose kind declares its body between syntax on that line, as a
