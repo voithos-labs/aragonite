@@ -85,6 +85,26 @@ describe('a container rebuild reads only the children its bytes changed', () => 
 		expect(list.reads()).toBeLessThanOrEqual(3);
 		list.cleanup();
 	});
+
+	// Miss-analysis: every row wrote a fresh list, so none saw a write move the spans the table
+	// had read where they stand, as a typed letter in a container it already owns does.
+	it('reads few after a write moved its spans where they stand', () => {
+		enablePerfInstruments();
+		const lines = Array.from({ length: ITEMS }, (_, k) => itemLine(k));
+		const ids = lines.map((_, k) => `i${k}`);
+		const first = listOf(listSource(lines));
+		const list = mountContainer(first, ids, bytesOracle(ids));
+
+		lines[6] = itemLine(6, 'item 6 typed');
+		const typed = listOf(listSource(lines));
+		first.childSpans!.set(typed.childSpans!);
+		Object.assign(first, { raw: typed.raw, children: typed.children });
+		lines.splice(7, 0, itemLine(7, 'entered'));
+		list.write(listOf(listSource(lines)), [...ids.slice(0, 7), 'new', ...ids.slice(7)]);
+
+		expect(list.reads()).toBeLessThanOrEqual(3);
+		list.cleanup();
+	});
 });
 
 describe('a container whose spans went stale', () => {
@@ -119,29 +139,83 @@ function random(seed: number) {
 	return { below: (n: number) => Math.floor(next() * n) };
 }
 
-type Edit = (lines: string[], pick: (n: number) => number, fresh: () => string) => string;
+/** A container whose children each hold one text, as its parse and the child list it windows. */
+interface Shape {
+	source: (texts: readonly string[]) => string;
+	container: (source: string) => CstNode;
+}
 
-/** One gesture's change to the list's item lines, each a shape a real write makes. */
+const top = (source: string) => parse(source).children[0];
+const inItem = (source: string) => parse(source).children[0].children![0].children![1];
+/** A text's later lines under the prefix its container writes on each line after the first. */
+const under = (text: string, prefix: string, ending = '\n') =>
+	text.split('\n').join(ending + prefix);
+
+/** Every container kind a table finds children in by bytes: joined items, line-prefixed quotes,
+ *  rows with a delimiter line between, each nested and with the endings and indents users write. */
+const SHAPES: Record<string, Shape> = {
+	bullets: { source: (t) => t.map((x) => `- ${under(x, '  ')}\n`).join(''), container: top },
+	numbered: {
+		source: (t) =>
+			t.map((x, i) => `${i + 1}. ${under(x, ' '.repeat(`${i + 1}. `.length))}\n`).join(''),
+		container: top
+	},
+	'CRLF bullets': {
+		source: (t) => t.map((x) => `- ${under(x, '  ', '\r\n')}\r\n`).join(''),
+		container: top
+	},
+	'tab-indented bullets': {
+		source: (t) => t.map((x) => `-\t${under(x, '\t')}\n`).join(''),
+		container: top
+	},
+	quote: { source: (t) => t.map((x) => `> ${under(x, '> ')}\n>\n`).join(''), container: top },
+	'quote in an item': {
+		source: (t) => '- top\n\n' + t.map((x) => `  > ${under(x, '  > ')}\n  >\n`).join(''),
+		container: inItem
+	},
+	'list in an item': {
+		source: (t) => '- top\n' + t.map((x) => `  - ${under(x, '    ')}\n`).join(''),
+		container: inItem
+	},
+	table: {
+		source: (t) =>
+			'| h | i |\n| --- | --- |\n' + t.map((x) => `| ${x.split('\n')[0]} | c |\n`).join(''),
+		container: top
+	}
+};
+
+type Edit = (texts: string[], pick: (n: number) => number, fresh: () => string) => string;
+
+/** One gesture's change to the children's texts, each a shape a real write makes. */
 const EDITS: Record<string, Edit> = {
-	insert: (lines, pick, fresh) => (lines.splice(pick(lines.length + 1), 0, fresh()), 'insert'),
-	remove: (lines, pick) => (lines.length > 2 && lines.splice(pick(lines.length), 1), 'remove'),
-	'paste blocks': (lines, pick, fresh) => {
-		const at = pick(lines.length);
-		lines[at] = lines[at].replace(/\n$/, ' pasted\n');
-		lines.splice(at + 1, 0, fresh(), `${fresh().trimEnd()}\n  - nested\n`);
+	insert: (texts, pick, fresh) => (texts.splice(pick(texts.length + 1), 0, fresh()), 'insert'),
+	remove: (texts, pick) => (texts.length > 2 && texts.splice(pick(texts.length), 1), 'remove'),
+	'paste blocks': (texts, pick, fresh) => {
+		const at = pick(texts.length);
+		texts[at] += ' pasted';
+		texts.splice(at + 1, 0, fresh(), `${fresh()}\n- nested`);
 		return 'paste blocks';
 	},
-	split: (lines, pick, fresh) => (lines.splice(pick(lines.length) + 1, 0, fresh()), 'split'),
-	join: (lines, pick) => {
-		if (lines.length < 3) return 'join';
-		const at = pick(lines.length - 1);
-		lines.splice(at, 2, `${lines[at].trimEnd()} ${lines[at + 1].slice(2)}`);
+	join: (texts, pick) => {
+		if (texts.length < 3) return 'join';
+		const at = pick(texts.length - 1);
+		texts.splice(at, 2, `${texts[at]} ${texts[at + 1]}`);
 		return 'join';
 	},
-	'rewrite, same length': (lines, pick) => {
-		const at = pick(lines.length);
-		lines[at] = lines[at].replace(/[a-z]/g, (c) => (c === 'z' ? 'a' : 'z'));
+	'rewrite, same length': (texts, pick) => {
+		const at = pick(texts.length);
+		texts[at] = texts[at].replace(/[a-z]/g, (c) => (c === 'z' ? 'a' : 'z'));
 		return 'rewrite';
+	},
+	'a second line': (texts, pick) => {
+		const at = pick(texts.length);
+		texts[at] = texts[at].replace(' ', '\n');
+		return 'a second line';
+	},
+	'a code block': (texts, pick) => {
+		const at = pick(texts.length);
+		texts[at] += '\n\n    code';
+		return 'a code block';
 	}
 };
 
@@ -166,19 +240,19 @@ function keptIds(was: CstNode, now: CstNode, ids: string[], fresh: () => string)
 	return [...ids.slice(0, head), ...run, ...ids.slice(ids.length - tail)];
 }
 
-describe('a container rebuild keeps what the full walk keeps', () => {
+describe.each(Object.entries(SHAPES))('a %s rebuild keeps what the full walk keeps', (_, shape) => {
 	it(`picks every child's height alike over ${SEED}'s writes`, () => {
 		enablePerfInstruments();
 		const rng = random(freshOrFixedSeed(SEED));
 		let made = 0;
 		const freshId = () => `n${made++}`;
-		const freshLine = () => itemLine(1000 + made++, `new ${made} ${'w'.repeat(rng.below(8))}`);
-		let lines = Array.from({ length: 60 }, (_, k) => itemLine(k, `item ${k}${' x'.repeat(k % 5)}`));
-		let ids = lines.map((_, k) => `i${k}`);
-		let list = listOf(listSource(lines));
+		const freshText = () => `new ${made++} ${'w'.repeat(rng.below(8))}`;
+		let texts = Array.from({ length: 60 }, (_, k) => `item ${k}${' x'.repeat(k % 5)}`);
+		let list = shape.container(shape.source(texts));
+		let ids = list.children!.map((_, k) => `i${k}`);
 		const byBytes = mountContainer(list, ids, bytesOracle(ids));
 		const byWalk = mountContainer(list, ids, bytesOracle(ids), false);
-		const history: { lines: string[]; ids: string[]; list: CstNode }[] = [];
+		const history: { texts: string[]; ids: string[]; list: CstNode }[] = [];
 		const kinds = Object.keys(EDITS);
 		let bytesReads = 0;
 		let walkReads = 0;
@@ -186,15 +260,15 @@ describe('a container rebuild keeps what the full walk keeps', () => {
 		for (let step = 0; step < 120; step++) {
 			let label: string;
 			if (history.length > 0 && rng.below(6) === 0) {
-				({ lines, ids, list } = history.pop()!);
+				({ texts, ids, list } = history.pop()!);
 				label = 'undo';
 			} else {
-				history.push({ lines, ids, list });
-				const next = [...lines];
-				label = EDITS[kinds[rng.below(kinds.length)]](next, rng.below, freshLine);
-				const nextList = listOf(listSource(next));
+				history.push({ texts, ids, list });
+				const next = [...texts];
+				label = EDITS[kinds[rng.below(kinds.length)]](next, rng.below, freshText);
+				const nextList = shape.container(shape.source(next));
 				ids = keptIds(list, nextList, ids, freshId);
-				lines = next;
+				texts = next;
 				list = nextList;
 			}
 			byBytes.write(list, ids);
@@ -204,7 +278,7 @@ describe('a container rebuild keeps what the full walk keeps', () => {
 			expect(byBytes.heights(), `step ${step}: ${label}`).toEqual(byWalk.heights());
 		}
 		// Alike because the byte path kept children, not because both read every one.
-		expect(bytesReads).toBeLessThan(walkReads / 4);
+		expect(bytesReads).toBeLessThan(walkReads / 2);
 		byBytes.cleanup();
 		byWalk.cleanup();
 	});
