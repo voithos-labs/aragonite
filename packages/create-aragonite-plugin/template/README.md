@@ -71,7 +71,7 @@ Hosts import `style.css` next to the editor's own stylesheet. Your `src/` import
 
 The plugin asks for the editor through a peer dependency, `^0.11.5`, so the host's copy is the one your plugin talks to. Bump the peer and the devDependency together.
 
-The template, the plugin check and the listing are a preview until 0.12.0, since any editor release before it may break the plugin API, so rerun your CI on each one. The plugin guide's [What is stable, what is not](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/plugin-guide.md#what-is-stable-what-is-not) has the schedule after that.
+From 0.12.0 the plugin API breaks only in a minor release, so a plugin that peers on a caret range keeps working through every patch; rerun your CI on each minor. The plugin guide's [What is stable, what is not](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/plugin-guide.md#what-is-stable-what-is-not) has the schedule after that.
 
 ## Publish
 

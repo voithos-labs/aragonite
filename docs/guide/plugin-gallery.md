@@ -1,6 +1,6 @@
 # Plugin Gallery
 
-The template, the plugin check and the listing are a preview until 0.12.0, since the plugin API under them can still break in any 0.11 release.
+The template, the plugin check and the listing follow the plugin API: from 0.12.0 a break lands only in a minor release.
 
 Plugins other people wrote for aragonite, plus the bundled ones. Every one is an ordinary npm package that lives in its author's own repository; this page only lists them, and the editor checks each one against every release. The table is [at the bottom](#the-plugins).
 
