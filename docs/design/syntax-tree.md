@@ -378,7 +378,7 @@ Coverage is by block type; agreement with the reference implementation is close 
 | `-` followed by five spaces and content | a list item whose content is that text | a list item holding indented code |
 | A bare `-` on its own line | a paragraph | an empty list item |
 | `- a`, blank line, `- b` | two sibling `list` nodes | one loose list of two items |
-| `> text`, `> \| a \|`, then a delimiter row `\| - \|` with no `>` (or below a list item's indent) | a table inside the quote | the quote's paragraph text |
+| `> text`, `> \| a \|`, then a delimiter row `\| - \|` with no `>` (or below a list item's or a footnote's indent) | a table inside the quote | the quote's paragraph text |
 | `text`, then a header line that opens a block on its own (`    a \| b`, `2. a \| b`, a link definition, a plugin's line), then a delimiter row | paragraph text | a paragraph, then a table |
 | A link definition right above a table, or a definition's title running over one | the definition | paragraph text, then a table |
 | A header with no pipe over a one-column delimiter row (`a`, then `\|---\|`) | paragraph text | a table |
