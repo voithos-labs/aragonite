@@ -4,6 +4,7 @@ import { skipUnlessSupported } from '../../browser-engine';
 import { edgeKey, listEdgeKey } from '../../platform-keys';
 import { runColumnCommand } from '../../table-columns';
 import { TABLE_2X2 as TABLE } from '../../test-content';
+import { boxesOf, dragBetweenBoxes } from '../blocks/table/helpers';
 
 test.describe('table action menu: keyboard + announcements', () => {
 	let editor: EditorPage;
@@ -72,6 +73,26 @@ test.describe('table action menu: keyboard + announcements', () => {
 		await expect(page.getByRole('menu')).toHaveCount(0);
 		await page.keyboard.type('Z');
 		await editor.bridge.waitForSourceContains('| heZo | x |');
+	});
+
+	// Pressed before the first cell's text, the drag leaves that cell's own range over all of it,
+	// which is not the selection the rectangle holds.
+	test('Escape over a cell rectangle lands a caret, leaving the first cell its text', async ({
+		page
+	}) => {
+		await editor.loadContent('| A | B |\n| --- | --- |\n| one | two |\n| three | four |\n');
+		const cells = page.locator('.table-cell');
+		const [first, last] = await boxesOf(cells.nth(2), cells.nth(5));
+		const press = { x: first.x + 4, y: first.y + first.height / 2, width: 0, height: 0 };
+		await dragBetweenBoxes(page, press, last);
+		await editor.waitForCrossBlock(true);
+		await page.keyboard.press('Shift+F10');
+		await expect(page.getByRole('menu')).toBeVisible();
+
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('menu')).toHaveCount(0);
+		await page.keyboard.type('Z');
+		await editor.bridge.waitForSourceContains('| Zone | two |');
 	});
 
 	// Each step opens the menu fresh from the same cell: Escape returns to the cell, so the next

@@ -20,6 +20,9 @@ announcements for the structural operations the mouse path also reaches.
 - Arrow navigation steps over a disabled item mid-menu, including inside a flyout: it never lands on a disabled stop.
 - Arrow navigation wraps at the ends: Up from the first item lands on the last stop.
 - Tab and Shift+Tab stay within the open menu, so focus cannot escape into the document behind it.
+- Escape over a cell rectangle ends it with a caret at its first cell's start, as before; typing
+  leaves that cell's text in place. Miss-analysis: the keep-the-selection row drew its range
+  inside one cell, so no row opened the menu over a range the editor holds.
 
 ## Announcements
 
