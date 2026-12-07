@@ -327,7 +327,7 @@ These the editor owns, not the browser:
 | Enter | `keydown` → `preventDefault` | Split the CST node at the cursor offset |
 | Backspace at start | `keydown` → `preventDefault` | Merge, unwrap, delete, or focus (`structural-edits.md` § Backspace at the start of a block) |
 | Paste | `paste` at the editor root → `preventDefault` | Read the clipboard once, then the range-edit core (`docs/design/selection.md` § The paste pipeline) |
-| Copy / Cut | `copy` / `cut` → `preventDefault` | Slice the selected range out of the CST's `raw`; cut then deletes it. A copy of nothing writes nothing and leaves the event alone |
+| Copy / Cut | `copy` / `cut` → `preventDefault` | Slice the selected range out of the CST's `raw`; cut then deletes it. A copy of nothing writes nothing, and over a caret leaves the event to the browser |
 | Undo / Redo | `keydown`, or the browser's own Undo (`beforeinput`) → `preventDefault` | Pop/push the editor's own undo stack in every editable element, a plugin leaf's included; a shown painted source steps through its own edits first |
 
 One thing the editor deliberately doesn't own: between `compositionstart` and `compositionend` there's no sync and no reconciliation. The browser owns the IME sequence outright (and is welcome to it), and `compositionend` enters the same input path as a keystroke. If the browser drops a composition and never sends `compositionend`, the next key, typed text or new composition anywhere in the editor ends it instead, since one tracker (`browser/composition.ts`) holds the composition for every element that can host one. The block then saves what it shows, the dropped update included (it can't tell which text the browser meant), and a dev build warns under the `composition` tag so you hear about it.
