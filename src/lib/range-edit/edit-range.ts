@@ -308,9 +308,9 @@ function textPlace(doc: RangeDoc, range: Range, text: string | null) {
 	const caret = caretOf(removed, after, besideOf('type', doc, range), started, from);
 	// A block held whole gives its own line to the text: the caret is that line's.
 	if (removed.inPlace) return { removed, after, place: caret, opens: false };
-	const own = ownLine(doc, after, removed, caret, to, started);
-	const place = own ? atGap(after, own) : onText(after, caret);
-	return { removed, after, place, opens: own !== null };
+	const gap = gapTextOpens(doc, after, removed, caret, to, started);
+	const place = gap ? atGap(after, gap) : onText(after, caret);
+	return { removed, after, place, opens: gap !== null };
 }
 
 /** `doc` whose text written at `place`, on the open lines of a hard break the removal dropped, goes
@@ -385,7 +385,7 @@ function onText(doc: RangeDoc, caret: Place): Place {
 
 /** Where text opens a line of its own: a boundary the caret holds there, or where the start block
  *  stood when the removal took it and the caret is on no text the range left of its own. */
-function ownLine(
+function gapTextOpens(
 	doc: RangeDoc,
 	after: RangeDoc,
 	removed: Removal,

@@ -87,7 +87,7 @@ export interface RootPaste {
 }
 
 /** An aimed paste past the whole-paste rewrites, which have read its clip. */
-type Landing = (clip: RewrittenClip) => Promise<boolean>;
+type RewrittenPaste = (clip: RewrittenClip) => Promise<boolean>;
 
 /** Where a paste goes, before the block is asked anything. */
 type Holder =
@@ -187,16 +187,16 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	/** `holder` read into a paste, or null where the editor takes no write; the whole-paste
 	 *  rewrites read the clip before the paste lands. */
 	function aimAt(holder: Holder, now: boolean): AimedPaste | null {
-		const land = landingAt(holder, now);
+		const land = rewrittenPasteFor(holder, now);
 		return land && ((clip) => asked(() => land(rewrittenAt(holder, clip))));
 	}
 
-	/** `holder` read into a landing. A paste event's block is asked `now`, before anything waits; a
-	 *  menu's once its clipboard has arrived. */
-	function landingAt(holder: Holder, now: boolean): Landing | null {
+	/** `holder` read into a paste past the rewrites. A paste event's block is asked `now`, before
+	 *  anything waits; a menu's once its clipboard has arrived. */
+	function rewrittenPasteFor(holder: Holder, now: boolean): RewrittenPaste | null {
 		if (!ctx.controller.admitsGesture(null)) return null;
 		const madeFor = deps.stamps.current();
-		const live = (land: Landing): Landing => {
+		const live = (land: RewrittenPaste): RewrittenPaste => {
 			return async (clip) => !!clip.text && madeFor.live && (await land(clip)) && madeFor.live;
 		};
 		switch (holder.at) {
@@ -235,7 +235,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 
 	/** A paste at a place between blocks, whose undo puts the caret back on the block at `beside`.
 	 *  It lands in blocks of its own, so no block's step spends it. */
-	function atPlace(aim: PasteAim, beside: number[]): Landing {
+	function atPlace(aim: PasteAim, beside: number[]): RewrittenPaste {
 		const undo = { path: docPathFrom(beside), offset: 0 };
 		return (clip) => pasteThroughCore(ctx, aim, clip, undo, null);
 	}

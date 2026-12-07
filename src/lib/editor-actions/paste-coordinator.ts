@@ -24,7 +24,7 @@ export function createPasteCoordinator(
 		// Handed over, so a module under `tree-operations/` reads mounted state without importing it.
 		resolveState: getStateForNode,
 		commitLeafText: (leafPath, text, opts) => commitLeafTextAt(root, leafPath, text, opts),
-		writeLeaf(leafPath, text, preEditOffset, caret, op) {
+		writeAsTyped(leafPath, text, preEditOffset, caret, op) {
 			const scope = createPathScope(root, docPathFrom(leafPath.slice(0, -1)));
 			if (!scope) return refusedWrite();
 			const index = leafPath[leafPath.length - 1];

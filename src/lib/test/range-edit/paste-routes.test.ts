@@ -40,11 +40,11 @@ vi.mock('#lib/editor-actions/paste-coordinator.js', async (original) => {
 	const actual = await original<typeof import('#lib/editor-actions/paste-coordinator.js')>();
 	const createPasteCoordinator: typeof actual.createPasteCoordinator = (...args) => {
 		const made = actual.createPasteCoordinator(...args);
-		const writeLeaf: typeof made.writeLeaf = (...write) => {
+		const writeAsTyped: typeof made.writeAsTyped = (...write) => {
 			commits.taken.push('leaf');
-			return made.writeLeaf(...write);
+			return made.writeAsTyped(...write);
 		};
-		return { ...made, writeLeaf };
+		return { ...made, writeAsTyped };
 	};
 	return { ...actual, createPasteCoordinator };
 });

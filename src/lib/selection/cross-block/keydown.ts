@@ -6,7 +6,7 @@ import { heldInLeaf, kindOfPath, replaceRange, replaceWidget } from './range-rep
 import {
 	bindsAfterRemoval,
 	cellLandingKind,
-	landingAt,
+	commandAtLanding,
 	landingBeneath,
 	refusedAtLanding,
 	type LandingCommand
@@ -379,7 +379,7 @@ function landingAfterRemoval(
 	reads: RangeKeyReads
 ): LandingCommand | null {
 	if (!runsAfterRemoval(kind, command, reads)) return null;
-	const landing = landingAt(kind, { chord }, reads);
+	const landing = commandAtLanding(kind, { chord }, reads);
 	return landsAfterRemoval(kind, landing, reads) ? landing : null;
 }
 

@@ -42,9 +42,9 @@ import { heldAt, heldWhole, inOneText, removalRange } from './removal-range';
 import {
 	blankUnderTaken,
 	byteAt,
+	landedWrite,
 	lineTextStart,
 	spliced,
-	writeLeaf,
 	writeText,
 	type Edit,
 	type LeafEdit
@@ -97,7 +97,7 @@ export function removeRange(doc: RangeDoc, start: number, end: number): Removal 
 			'',
 			doc.mode
 		);
-		removed = writeLeaf(doc, leaf, write, head.offset, tail.offset);
+		removed = landedWrite(doc, leaf, write, head.offset, tail.offset);
 	} else removed = across(doc, from, to, head?.leaf, false, { lineFrom: from, lines: null });
 	const line = lineStart(doc.source, from);
 	return { ...removed, source: oneEmptyLine(doc, removed.source, line) };
@@ -348,7 +348,7 @@ function across(
 	// Where no text joins it, each end the range leaves is cut through its own block's write; a
 	// range ending in the start block's own trailing syntax splices the bytes alone.
 	const leaves = head !== null && to >= contentEnd(doc, head.leaf);
-	const start = leaves ? cutLeaf(doc, head.leaf, head.offset, 'after') : null;
+	const start = leaves ? lineSideRemoved(doc, head.leaf, head.offset, 'after') : null;
 	const lineStart = source.lastIndexOf('\n', to - 1) + 1;
 	// An end block the range takes whole (a rule, a table) goes with its line, markers included, so
 	// nothing of it is left to cut; an emptied paragraph keeps its line. Whole lines took that line.
@@ -358,7 +358,7 @@ function across(
 	const lineGoes = (goes && !lines) || emptied;
 	const cut =
 		!joins && end && !lines && !goes && !entered && lineStart > from
-			? cutLeaf(doc, end.leaf, end.offset, 'before')
+			? lineSideRemoved(doc, end.leaf, end.offset, 'before')
 			: null;
 	const before =
 		lines?.before ?? (start ? start.source.slice(0, start.end) : source.slice(0, lineFrom));
@@ -540,7 +540,7 @@ function pulledIn(doc: RangeDoc, from: number, to: number, block: LaidBlock): bo
 
 /** A text block cut through its own write, the text `after` the offset or `before` it on its line,
  *  so a run it leaves open closes; a one-line fence's body alone. Null for a fence on lines. */
-function cutLeaf(doc: RangeDoc, leaf: LaidBlock, at: number, side: 'after' | 'before') {
+function lineSideRemoved(doc: RangeDoc, leaf: LaidBlock, at: number, side: 'after' | 'before') {
 	const node = nodeAt(doc, leaf.path);
 	const fence = doc.host.fence(node);
 	if (fence && !fence.oneLine) return null;
@@ -557,7 +557,7 @@ function cutLeaf(doc: RangeDoc, leaf: LaidBlock, at: number, side: 'after' | 'be
 		return { source, caret: a, end: contentEnd(doc, leaf) - (b - a), raw };
 	}
 	const write = doc.host.leaf.replace(doc.tree, leaf.path, cutFrom, cutTo, '', doc.mode);
-	const written = writeLeaf(doc, leaf, write, cutFrom, cutTo);
+	const written = landedWrite(doc, leaf, write, cutFrom, cutTo);
 	const shift = written.source.length - doc.source.length;
 	return { ...written, end: contentEnd(doc, leaf) + shift, raw: write.bytes };
 }
@@ -636,7 +636,7 @@ function joinedLeaves(doc: RangeDoc, from: number, to: number, head: LeafPoint, 
 	);
 	const raw = nodeAt(doc, head.leaf.path).raw;
 	// Up to the block's last line ending, so the line after it keeps its own markers.
-	const written = writeLeaf(
+	const written = landedWrite(
 		doc,
 		head.leaf,
 		write,
@@ -794,7 +794,7 @@ function openingEnd(doc: RangeDoc, block: LaidBlock): number {
 }
 
 /** The closing lines the range starts inside and leaves, innermost first: a fence's on lines (a
- *  one-line closer stays in `cutLeaf`), then each fenced container's, after the joined text. */
+ *  one-line closer stays in `lineSideRemoved`), then each fenced container's, after the joined text. */
 function closers(doc: RangeDoc, from: number, to: number): string {
 	let out = '';
 	const start = leafAt(doc, from)?.leaf;

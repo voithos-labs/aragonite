@@ -867,7 +867,7 @@ function landed(
 				? splitAbove(doc, edit)
 				: follows
 					? edit
-					: ownLine(doc, to, edit);
+					: containerLineUnder(doc, to, edit);
 		if (ending && !isBlankText(text)) return opened(brokenAfter(write(text.slice(0, -1)), text));
 		// In an empty block the line break opened the line under it already.
 		const blank = isBlankText(doc.source.slice(leaf.text!.from, textTo));
@@ -910,8 +910,8 @@ function landed(
 	const ended = /^\n?$/.test(clip.slice(contentEnd(pasted, last!)));
 	const tailOf = (joined: boolean) =>
 		joined && isText(last!) && ended ? clip.slice(last!.from) : '';
-	const lastLine = lastJoins && !clip.endsWith('\n') ? lastLineOf(pasted, last!) : null;
-	const lead = lastLine === null || isText(last!) ? '' : clip.slice(lastLine);
+	const lastLineAt = lastJoins && !clip.endsWith('\n') ? lastTextLineStart(pasted, last!) : null;
+	const lead = lastLineAt === null || isText(last!) ? '' : clip.slice(lastLineAt);
 	// A pasted container the caret's container takes in joins it from its first text, a line
 	// break before it included, where its last block can take the text after the caret or none follows.
 	const taking = joins ? null : takenBy(doc, from, pasted, first);
@@ -1002,7 +1002,7 @@ function underBlock(
 	const edit = pasteApart(doc, below?.from ?? leaf.to, read, parent, true)!;
 	if (!ended || onBlankLine(doc, edit)) return edit;
 	// The last child's line stays in its container; elsewhere the blank line under is the line.
-	if (!below) return ownLine(doc, at, edit);
+	if (!below) return containerLineUnder(doc, at, edit);
 	const line = underCaret(doc, edit);
 	return isBlankText(lineRest(edit.source, line)) ? { ...edit, caret: line } : edit;
 }
@@ -1080,7 +1080,7 @@ function endsWithoutText(pasted: RangeDoc, block: LaidBlock): boolean {
 
 /** Where the last line of the text `block` ends on starts, in a pasted block that is no paragraph;
  *  null where it ends on no Markdown text (a closing line, a code block). */
-function lastLineOf(pasted: RangeDoc, block: LaidBlock): number | null {
+function lastTextLineStart(pasted: RangeDoc, block: LaidBlock): number | null {
 	const leaf = [...pasted.layout.within(block.from, block.to)].filter((b) => b.text).at(-1);
 	if (!leaf || contentEnd(pasted, leaf) !== contentEnd(pasted, block)) return null;
 	if (factsOf(pasted, leaf).body !== 'markdown') return null;
@@ -1181,12 +1181,12 @@ function blocksOpened(
 	// One paragraph landed as text, whose ending opened its line already; a last line with no text
 	// (a closing line, a code block) takes none.
 	if (!joins || joins === 'never' || (soleTop(read) && joins === 'text')) return edit;
-	return endsWithoutText(read, last!) ? edit : ownLine(doc, to, edit);
+	return endsWithoutText(read, last!) ? edit : containerLineUnder(doc, to, edit);
 }
 
 /** `edit`, whose last line ending opened the caret's line at a container's last block, with the
  *  container's own empty line under it for the caret; the top level keeps § 5.6's bytes. */
-function ownLine(doc: RangeDoc, at: number, edit: Edit): Edit {
+function containerLineUnder(doc: RangeDoc, at: number, edit: Edit): Edit {
 	const leaf = leafHolding(doc, at, at)?.leaf;
 	const parent = leaf && parentOf(doc, leaf);
 	// In a list item the ending is Enter's next item (`entered`); under a block with a sibling below,

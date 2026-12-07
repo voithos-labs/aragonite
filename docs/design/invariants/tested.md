@@ -161,7 +161,7 @@ command's `when` is asked of the block where text would land, as it stands, befo
 goes: by the key's claim, `run`, `can` and a break that came as input (`refusedAtLanding`), and
 inside one block by the dispatch (`runBlockLocalCommand`). An answer given stands after. A refused
 command writes nothing; over a selection across blocks its key then does what it does with no plugin
-binding (`landingAt`, `landingBeneath`). `run-after-removal.svelte.test.ts`.
+binding (`commandAtLanding`, `landingBeneath`). `run-after-removal.svelte.test.ts`.
 
 **G1.290 · A block read back in place keeps its id.** Bytes written from outside the tree (a splice,
 Replace All) keep the id of every block a run reads back block for block, at every depth

@@ -102,7 +102,7 @@ function harness(options: HarnessOptions = {}) {
 			getDoc: () => doc,
 			activePlugins: noPlugins,
 			pasteCoordinator: {
-				writeLeaf: (path: readonly number[], raw: string, _before: number, caret: number) => {
+				writeAsTyped: (path: readonly number[], raw: string, _before: number, caret: number) => {
 					leafWrites.push({ path: [...path], raw });
 					options.during?.();
 					return Object.assign(Promise.resolve(true), { admitted: true, keepsCaret: false, caret });
