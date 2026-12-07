@@ -18,7 +18,7 @@ import {
 import type { BodyParent } from '../tree-operations/node-primitives';
 import type { OpDescriptor } from '../schema/operations';
 import { normalizeReplacementForBody } from '../tree-operations/paste/body-write';
-import { landedPastePosition, trackedPasteCaret } from '../tree-operations/paste/focus-target';
+import { landedPastePosition, trackedPasteCaret } from './focus-target';
 import {
 	splitNode as performSplit,
 	type SplitResult,

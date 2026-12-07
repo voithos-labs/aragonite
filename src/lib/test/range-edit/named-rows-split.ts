@@ -438,6 +438,13 @@ const RUN_ROWS: NamedRow[] = [
 		'a *b _c\n\n- q\n- rd_ e* z\n'
 	),
 	live('emphasis', 'a *bo⟦⟧ld* z\n', paste('one\n\ntwo'), 'a *boone*\n\n*twold* z\n'),
+	// Miss-analysis: every clipboard here ended on text, so no row kept a trailing blank line apart.
+	live(
+		'a clipboard ending on a blank line keeps its last paragraph off the text after it',
+		'a *⟦⟧b* z\n',
+		paste('one\n\ntwo\n\n'),
+		'a *one*\n\ntwo\n\n*b* z\n'
+	),
 	live('strikethrough', 'a ~~bo⟦⟧ld~~ z\n', paste(TABLE), 'a ~~bo~~\n\n| a |\n| - |\n\n~~ld~~ z\n'),
 	live('underscores', 'a __bo⟦⟧ld__ z\n', paste('one\n\ntwo'), 'a __boone__\n\n__twold__ z\n'),
 	live(

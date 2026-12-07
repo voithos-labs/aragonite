@@ -9,7 +9,7 @@ import { docPathFrom } from '../../core/coordinate-spaces';
 import { assertPasteLanded } from '../../invariants/install';
 import type { LeafEdit } from '../../range-edit/leaf-splice';
 import type { OpDescriptor } from '../../schema/operations';
-import type { PasteCommitCoordinator } from '../../tree-operations/paste/paste-deps';
+import type { PasteCommitCoordinator } from '../../tree-operations/commit-deps';
 import { splicedBytes } from '../../tree-operations/spliced-openers';
 import type { CaretLanding } from '../caret-landing';
 import type { DocumentView } from '../../core/node-views';
@@ -55,7 +55,7 @@ export type CommitContext = Pick<CrossBlockDispatchContext, 'bytes' | 'reading' 
 
 /** What a block's own write of the core's answer goes through. */
 export type BlockWriteContext = CommitContext & {
-	pasteCoordinator: Pick<PasteCommitCoordinator, 'writeLeaf'>;
+	pasteCoordinator: Pick<PasteCommitCoordinator, 'writeAsTyped'>;
 	caretLanding: Pick<CaretLanding, 'restore' | 'land'>;
 };
 
@@ -142,7 +142,7 @@ export function refusedAtLanding(
 
 /** What `landing` runs where text lands in a block of `kind`: itself, or where `when` refuses its
  *  command there, what its key binds beneath it. Null for a command run by id that `when` refuses. */
-export function landingAt(
+export function commandAtLanding(
 	kind: AnyBlockKind,
 	landing: LandingCommand,
 	reads: LandingReads
@@ -265,7 +265,7 @@ export async function writeAsBlock(
 	const [top] = leaf.path;
 	if (!ctx.bytes.vouch(top, top)) return null;
 	ctx.controller.flushDebouncedCheckpoint();
-	const write = ctx.pasteCoordinator.writeLeaf(leaf.path, leaf.raw, before, leaf.caret, op);
+	const write = ctx.pasteCoordinator.writeAsTyped(leaf.path, leaf.raw, before, leaf.caret, op);
 	const wrote = await write;
 	ctx.controller.flushDebouncedCheckpoint();
 	if (!wrote) return null;

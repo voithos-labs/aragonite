@@ -134,7 +134,7 @@ function siblingsAt(doc: RangeDoc, join: Join, out: string, at: number): Pair | 
 	const below = doc.layout.block(lower.path.slice(0, k + 1))!;
 	// An upper side the removal changed reads off its new bytes, up to the lower one's line.
 	const changed = () => {
-		const raw = ownBytes(doc, above, out, Math.min(from, at), at);
+		const raw = bytesAbove(doc, above, out, Math.min(from, at), at);
 		return raw === null ? null : { ...nodeAt(doc, above.path), raw };
 	};
 	const up = side(above, rewritten.upper, contentEnd(doc, above) <= from) ?? changed();
@@ -151,7 +151,7 @@ function siblingsAt(doc: RangeDoc, join: Join, out: string, at: number): Pair | 
 
 /** `out` from `block`'s start to `at`, its parent's markers off each unchanged line (those starting
  *  by `last`), where a list's lines carry none; null under a table row, whose cells share a line. */
-function ownBytes(
+function bytesAbove(
 	doc: RangeDoc,
 	block: LaidBlock,
 	out: string,

@@ -18,7 +18,7 @@ import {
 	type RangeCoverage
 } from '../range-coverage';
 import { blockNodeAt, isBlockNode, nodeAt } from '../../tree-operations/node-primitives';
-import { containerScopeState } from '../../tree-operations/paste/parent-scope';
+import { containerScopeState } from '../../tree-operations/parent-scope';
 import { firstRun } from '../../tree-operations/list/list-runs';
 import {
 	nestListItem,

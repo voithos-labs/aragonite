@@ -26,7 +26,7 @@ import {
 	CORE_GESTURE,
 	commitBytes,
 	commitRemoval,
-	landingAt,
+	commandAtLanding,
 	removeThroughCore,
 	runsAtPlace,
 	splitsParagraph,
@@ -247,7 +247,7 @@ async function replaceInStep(
 	// A claimed key's landing comes resolved; a line break that came as input had no claim to ask.
 	const asks =
 		insertion.kind === 'break' && bound && kind && runsAtPlace(kind, bound, ctx.commands);
-	const keyed = asks ? landingAt(kind, bound, ctx) : bound;
+	const keyed = asks ? commandAtLanding(kind, bound, ctx) : bound;
 	if (bound && !keyed) return 'nothing';
 	if (keyed && over && kind && runsAtPlace(kind, keyed, ctx.commands))
 		return commandAtPlace(ctx, coverage, over, keyed);
@@ -266,7 +266,9 @@ async function replaceInStep(
 		// A per-block command is asked of the block the removal left; refused, the key runs what it
 		// binds beneath.
 		const there = kindOfPath(path, ctx.getDoc());
-		const landing = runsAtPlace(there, keyed, ctx.commands) ? keyed : landingAt(there, keyed, ctx);
+		const landing = runsAtPlace(there, keyed, ctx.commands)
+			? keyed
+			: commandAtLanding(there, keyed, ctx);
 		if (landing) await runCommandAt(ctx, path, landing);
 		return 'written';
 	}

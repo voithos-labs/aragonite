@@ -39,7 +39,7 @@ import {
 import { eventToChord } from '../../../schema/keybindings';
 import type { PluginActivation } from '../../../schema/plugin-activation';
 import type { UndoController } from '../../../editor-actions/deps';
-import type { PasteCommitCoordinator } from '../../../tree-operations/paste/paste-deps';
+import type { PasteCommitCoordinator } from '../../../tree-operations/commit-deps';
 import type { CaretMemory } from '../../../caret/caret-memory';
 import type { SelectionState } from '../../../selection/selection-state.svelte';
 import type { HeldRangeInput } from '../../../selection/native-bridge';

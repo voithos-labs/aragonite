@@ -79,7 +79,7 @@ export function writtenText(
 	to: number,
 	keep?: (c: LaidBlock) => boolean
 ): Edit {
-	const written = writeLeaf(doc, leaf, write, from, to, keep);
+	const written = landedWrite(doc, leaf, write, from, to, keep);
 	const edit = isBlankText(write.bytes)
 		? blankedApart(doc, leaf, written)
 		: openedApart(doc, leaf, written);
@@ -177,7 +177,7 @@ function inDocumentEnding(
 
 /** `write` replaced `[from, to)` of the block's bytes: what changed goes into the source, each new
  *  line behind the markers of the line it lands on. */
-export function writeLeaf(
+export function landedWrite(
 	doc: RangeDoc,
 	leaf: LaidBlock,
 	write: LeafWrite,
@@ -258,11 +258,11 @@ export function cutLeaf(
 	const lineStart = /\n$/.test(cut.head);
 	const sep = lineStart ? '' : (nextBreak?.[0] ?? '\n');
 	const bytes = cut.head + sep + cut.tail + ending;
-	const { source } = writeLeaf(doc, leaf, { bytes, caret: 0, after: 0 }, from, to);
+	const { source } = landedWrite(doc, leaf, { bytes, caret: 0, after: 0 }, from, to);
 	// A place before text is read off the character after it: a line's markers end where it stands.
 	const placed = (at: number) => {
 		const step = /[^\r\n]/.test(bytes[at] ?? '\n') ? 1 : 0;
-		return writeLeaf(doc, leaf, { bytes, caret: at + step, after: at }, from, to).caret - step;
+		return landedWrite(doc, leaf, { bytes, caret: at + step, after: at }, from, to).caret - step;
 	};
 	const tailAt = cut.head.length + sep.length;
 	const start = placed(tailAt);

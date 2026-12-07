@@ -4,7 +4,7 @@
  */
 
 import { isBuiltinBlockKind, type AnyBlockKind, type Document } from '../core/nodes';
-import type { PasteCommitCoordinator } from './paste/paste-deps';
+import type { PasteCommitCoordinator } from './commit-deps';
 import type { RewrittenClip } from './paste/paste-rewrites';
 import type { PluginActivation } from '../schema/plugin-activation';
 import type { Reading } from '../schema/reading';

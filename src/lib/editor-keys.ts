@@ -24,7 +24,7 @@ import type { EditorEvents } from './editor-events';
 import type { UndoController } from './editor-actions/deps';
 import type { EditorActionsBundle } from './editor-actions';
 import type { ReorderAction } from './editor-actions/reorder-action';
-import type { PasteCommitCoordinator } from './tree-operations/paste/paste-deps';
+import type { PasteCommitCoordinator } from './tree-operations/commit-deps';
 import type { SelectionState } from './selection/selection-state.svelte';
 import type { CaretLanding } from './selection/caret-landing';
 import type { RangeCoverage } from './selection/range-coverage';

@@ -19,7 +19,7 @@ import type { EditorEvents } from '../../editor-events';
 import type { Reading } from '../../schema/reading';
 import type { DocumentBytes } from '../range-bytes';
 import type { PluginActivation } from '../../schema/plugin-activation';
-import type { PasteCommitCoordinator } from '../../tree-operations/paste/paste-deps';
+import type { PasteCommitCoordinator } from '../../tree-operations/commit-deps';
 import type { KindCue } from '../../components/kind-cue.svelte';
 import { isReadingMode } from '../../presentation-mode';
 import {

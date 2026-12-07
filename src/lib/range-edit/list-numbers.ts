@@ -25,7 +25,7 @@ export function numberedOn(doc: RangeDoc, from: number, to: number, out: string)
 		if (kept.length === items.length) continue;
 		// An item the range ends inside that keeps its marker is the first item numbered on.
 		const held = heldLead(doc, out, items, from, to);
-		const { start, step } = numberingOfList(placeOf(doc, list.path));
+		const { start, step } = numberingOfList(listPlaceOf(doc, list.path));
 		const above = items.filter((item) => item.from < from).at(-1);
 		let next = above ? (above.marker?.number ?? 0) + step : start;
 		if (held) {
@@ -57,7 +57,7 @@ export function numberedAfterSplit(
 	const shift = out.length - source.length;
 	const edits: Renumbering[] = [];
 	const own = item?.marker;
-	const { step } = numberingOfList(placeOf(doc, list.path));
+	const { step } = numberingOfList(listPlaceOf(doc, list.path));
 	let next = (own?.number ?? 1) + step;
 	if (copyAt !== null && own) {
 		const insert = String(next);
@@ -100,7 +100,7 @@ function numberedFrom(
 ): Edit {
 	const before = nodeAt(doc, list.path);
 	if (!metadataIfKind(before, 'list')?.ordered) return edit;
-	const { step } = numberingOfList(placeOf(doc, list.path));
+	const { step } = numberingOfList(listPlaceOf(doc, list.path));
 	const read = readDoc(edit.source, doc.host, doc.mode);
 	const node = nodeAt(read, list.path);
 	if (!metadataIfKind(node, 'list')?.ordered) return edit;
@@ -114,14 +114,14 @@ function numberedFrom(
 }
 
 /** Where the list at `path` stands in `doc`: a loose list counts across the runs beside it. */
-function placeOf(doc: RangeDoc, path: readonly number[]): ListPlace {
+function listPlaceOf(doc: RangeDoc, path: readonly number[]): ListPlace {
 	const parent = blockNodeAt(doc.tree, path.slice(0, -1)) ?? doc.tree;
 	return { siblings: parent.children!, index: path.at(-1)! };
 }
 
 /** The items of the later runs of the loose list at `path` in `doc`, in order. */
 function laterItems(doc: RangeDoc, path: readonly number[]): NumberedItem[] {
-	const { siblings, index } = placeOf(doc, path);
+	const { siblings, index } = listPlaceOf(doc, path);
 	const items: NumberedItem[] = [];
 	for (let j = nextRun(siblings, index); j >= 0; j = nextRun(siblings, j))
 		for (const item of itemsOf(doc, [...path.slice(0, -1), j], 0)) items.push(item);

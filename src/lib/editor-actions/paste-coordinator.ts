@@ -1,7 +1,7 @@
 /** The commits a paste, a drop and a range gesture make, as the one narrow interface the modules
  *  below editor-actions take in place of importing it. */
 
-import type { PasteCommitCoordinator } from '../tree-operations/paste/paste-deps';
+import type { PasteCommitCoordinator } from '../tree-operations/commit-deps';
 import type { EditorActionsDeps, UndoController } from './deps';
 import { getStateForNode } from '../block-lists/state-registry';
 import { commitLeafTextAt, contentUpdate, createBlockEditCore } from './block-edit-core';
@@ -24,7 +24,7 @@ export function createPasteCoordinator(
 		// Handed over, so a module under `tree-operations/` reads mounted state without importing it.
 		resolveState: getStateForNode,
 		commitLeafText: (leafPath, text, opts) => commitLeafTextAt(root, leafPath, text, opts),
-		writeLeaf(leafPath, text, preEditOffset, caret, op) {
+		writeAsTyped(leafPath, text, preEditOffset, caret, op) {
 			const scope = createPathScope(root, docPathFrom(leafPath.slice(0, -1)));
 			if (!scope) return refusedWrite();
 			const index = leafPath[leafPath.length - 1];

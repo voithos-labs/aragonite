@@ -18,7 +18,7 @@ import {
 import { blockNodeAt, documentBody, nodeAt } from '../tree-operations/node-primitives';
 import { numberingOfList, renumberOrderedList } from '../tree-operations/list/ordered-markers';
 import { getStateForNode } from '../block-lists/state-registry';
-import { containerScopeState } from '../tree-operations/paste/parent-scope';
+import { containerScopeState } from '../tree-operations/parent-scope';
 import { readCurrentSelection } from '../selection/native-bridge';
 import { extendDocPath, docPathFrom } from '../core/coordinate-spaces';
 import type { SelectionPoint } from '../selection/primitives';

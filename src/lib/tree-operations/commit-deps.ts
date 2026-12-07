@@ -1,7 +1,7 @@
 /**
- * What paste modules need from the commit/undo layer. Declared here rather than imported,
- * which is what keeps the `tree-operations -> editor-actions` and
- * `tree-operations -> reactivity` back-edges out of the graph.
+ * What the modules below editor-actions need from the commit and undo layer: a paste, a drop, a
+ * range removal or indent, a list move. Declared here rather than imported, which keeps the
+ * `tree-operations -> editor-actions` and `tree-operations -> block-lists` edges out of the graph.
  */
 
 import type {
@@ -12,10 +12,10 @@ import type {
 	MultiScopeTarget,
 	ReplaceFocus,
 	ReplaceOptions
-} from '../../action-contracts';
-import type { CstNode } from '../../core/nodes';
-import type { OpDescriptor } from '../../schema/operations';
-import type { NodeView } from '../../core/node-views';
+} from '../action-contracts';
+import type { CstNode } from '../core/nodes';
+import type { OpDescriptor } from '../schema/operations';
+import type { NodeView } from '../core/node-views';
 
 export type { CommitMultiScopeArgs, MultiScopeTarget };
 
@@ -30,14 +30,14 @@ export interface PasteCommitCoordinator {
 	commitLeafText(leafPath: number[], text: string, opts: LeafTextOptions): Promise<LeafWriteResult>;
 	/** Write `text` as the leaf's bytes through the write a keystroke ends in, as edit `op`: in place
 	 *  while the block keeps its kind, else a commit at its list. Offsets are the leaf's. */
-	writeLeaf(
+	writeAsTyped(
 		leafPath: readonly number[],
 		text: string,
 		preEditOffset: number,
 		caret: number,
 		op: OpDescriptor
 	): ContentWrite;
-	/** Whether `writeLeaf` of `text` at `leafPath` leaves those bytes and no others. */
+	/** Whether `writeAsTyped` of `text` at `leafPath` leaves those bytes and no others. */
 	landsAsWritten(leafPath: readonly number[], text: string): boolean;
 	/** Replace the block at `blockPath` as one commit at its parent list, resolving to how many blocks
 	 *  landed or null; `snapshotOffset` is undo's caret in the block when nothing is focused. */
