@@ -58,7 +58,7 @@
 	import { createDocumentStamps } from '../editor-actions/commit/document-stamp';
 	import { failWrite, startsAlone } from '../editor-actions/commit/reading-write-gate';
 	import { createPluginAsking } from '../schema/plugin-asking';
-	import { isCollapsed, selectionsEqual, type EditorSelection } from '../selection/primitives';
+	import { isCollapsed, type EditorSelection } from '../selection/primitives';
 	import { widgetSpanAt } from './blocks/text/widget-adjacency';
 	import { assignIds } from '../block-id';
 	import { createDocumentSwap, initDocument } from './editor-root/document-swap';
@@ -184,9 +184,8 @@
 	import { installOwnSyntax, readsAlike } from '../schema/own-syntax';
 	import type { Reading } from '../schema/reading';
 	import { hidesDelimitersAtCaret, modeOf, type PresentationMode } from '../presentation-mode';
-	import { selectionOf, selectionTarget } from '../editor-actions/commit/plugin-selection';
+	import { createPluginSelection } from '../editor-actions/commit/plugin-selection';
 	import type { Selection, SelectionInput } from '../schema/selection-read';
-	import type { NodeView } from '../core/node-views';
 	import BlockList from './BlockList.svelte';
 	import SearchBar from './SearchBar.svelte';
 	import SelectionToolbar from './menu/SelectionToolbar.svelte';
@@ -1796,31 +1795,18 @@
 		return onPluginEvent(events, pluginEvents, event, listen);
 	}
 
-	const selectionReads = {
-		byteOf: (path: readonly number[], offset: number) => documentRead.byteOf(path, offset),
-		leafAt: (at: number) => documentRead.leafAt(at),
-		blockOf: (node: NodeView, path: readonly number[]) => documentRead.blockOf(node, path),
-		pathOf: (block: Block) => documentRead.pathOf(block),
-		nodeAt: (path: readonly number[]) => blockNodeAt(doc, path)
-	};
-	let selectionRead: {
-		version: number;
-		at: EditorSelection | null;
-		read: Selection | null;
-	} | null = null;
-
-	// One object until the next write or selection change.
+	const pluginSelections = createPluginSelection({
+		current: () => getSelection(),
+		version: () => untrack(contentVersion.read),
+		read: documentRead,
+		nodeAt: (path) => blockNodeAt(doc, path)
+	});
 	function pluginSelection(): Selection | null {
-		const at = getSelection();
-		const version = untrack(contentVersion.read);
-		if (selectionRead?.version !== version || !selectionsEqual(selectionRead.at, at)) {
-			selectionRead = { version, at, read: selectionOf(selectionReads, at) };
-		}
-		return selectionRead.read;
+		return pluginSelections.read();
 	}
 
 	export function select(input: SelectionInput): Promise<boolean> {
-		const target = selectionTarget(selectionReads, input);
+		const target = pluginSelections.target(input);
 		return target ? setSelection(target) : Promise.resolve(false);
 	}
 

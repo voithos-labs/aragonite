@@ -5,13 +5,64 @@
  */
 import { metadataOf } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
-import { cellPoint, type EditorSelection, type SelectionPoint } from '../../selection/primitives';
+import {
+	cellPoint,
+	selectionsEqual,
+	type EditorSelection,
+	type SelectionPoint
+} from '../../selection/primitives';
 import type { Selection, SelectionInput } from '../../schema/selection-read';
+import type { Block } from '../../schema/doc-view';
 import type { DocumentRead } from './document-read';
 
 type Reads = Pick<DocumentRead, 'byteOf' | 'leafAt' | 'blockOf' | 'pathOf'> & {
 	nodeAt(path: readonly number[]): NodeView | null;
 };
+
+export interface PluginSelectionDeps {
+	/** The editor's selection now, in paths. */
+	current(): EditorSelection | null;
+	/** The content version, read without subscribing. */
+	version(): number;
+	read: DocumentRead;
+	nodeAt(path: readonly number[]): NodeView | null;
+}
+
+interface KeptRead {
+	version: number;
+	at: EditorSelection | null;
+	read: Selection | null;
+}
+
+/** One editor's selection as its plugins read it and place it. */
+export interface PluginSelection {
+	/** The same object until the next write or selection change. */
+	read(): Selection | null;
+	target(input: SelectionInput): EditorSelection | null;
+}
+
+export function createPluginSelection(deps: PluginSelectionDeps): PluginSelection {
+	const documentRead = deps.read;
+	const selectionReads = {
+		byteOf: (path: readonly number[], offset: number) => documentRead.byteOf(path, offset),
+		leafAt: (at: number) => documentRead.leafAt(at),
+		blockOf: (node: NodeView, path: readonly number[]) => documentRead.blockOf(node, path),
+		pathOf: (block: Block) => documentRead.pathOf(block),
+		nodeAt: deps.nodeAt
+	};
+	let selectionRead: KeptRead | null = null;
+
+	function read(): Selection | null {
+		const at = deps.current();
+		const version = deps.version();
+		if (selectionRead?.version !== version || !selectionsEqual(selectionRead.at, at)) {
+			selectionRead = { version, at, read: selectionOf(selectionReads, at) };
+		}
+		return selectionRead.read;
+	}
+
+	return { read, target: (input) => selectionTarget(selectionReads, input) };
+}
 
 /** `selection` as a plugin reads it; null for none, or for a point the document doesn't place.
  *  An end in a cell covers that cell: the lower end at its text's start, the upper at its end. */
