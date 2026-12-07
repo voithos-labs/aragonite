@@ -501,7 +501,7 @@ _(pre-freeze / unstable)_ What `editor.on(name, listen)` hears. The channel itse
 | --- | --- |
 | `Events` | Event name to what `editor.on` hands its listener: `edit`, `selection`, `focus` (true as focus comes in, false once it has left), `mode`, `theme`, `menu`, `load` (a whole document replaced the last; no `edit` fires for it), `search` and `error` |
 | `EditInfo` | The `edit` payload: `op` and its `detail`, the `doc` after the write, its `changes` and a `timestamp`. `changes` is worked out only when you read it, so read it in the listener |
-| `Change` | One change in the document before the write: bytes `from` to `to` gave way to `insert`. Apply a write's changes last first and you have the text after it |
+| `Change` | One change in the document before the write: bytes `from` to `to` gave way to `insert`. Apply a write's changes last first and you have the text after it. A change can cover more than the bytes that differ (whole top-level blocks, today), so trim each one to the bytes that differ before you send it to another editor, or the caret there jumps |
 | `Selection`, `SelectionInput` | The selection in document bytes (`anchor`, `head`, `from`, `to`, `empty`, the `block` holding the head, and `cells` with table cells selected), and what `editor.select` takes. `editor.selection` stays one object until the next write or selection change. Handed a block or table this editor doesn't place (gone, or read from another editor), `select` selects nothing and resolves false |
 | `OperationKind` | The operation vocabulary `EditInfo.op` draws from. `op` and `detail` are correlated, so narrowing `op` narrows `detail` with it |
 | `EditorError` | The `error` payload: a contained failure with its `origin` and context |
