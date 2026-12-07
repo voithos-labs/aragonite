@@ -145,7 +145,7 @@ function edited(
 	const carried = typeof gesture === 'object' && 'paste' in gesture ? gesture.ending : undefined;
 	const doc = carried ? { ...asRead, ending: carried } : asRead;
 	const { from, to } = range;
-	const answer = (edit: Removal) => answered(doc, gesture, range, edit);
+	const answer = (edit: Removal) => rangeEditAnswer(doc, gesture, range, edit);
 	if (gesture === 'copy' || gesture === 'cut') {
 		const { removed, clipboard, own } = taken(doc, from, to);
 		if (gesture === 'cut') return { ...answer(removed), clipboard, own };
@@ -162,7 +162,7 @@ function edited(
 		const last = (body: string) => lastLineOf(readDoc(body, host, mode));
 		return reopened(closed, doc.ending, last);
 	};
-	if ('paste' in gesture) return pasteAnswer(doc, host, range, gesture, typed, reclosed);
+	if ('paste' in gesture) return pastedOverRange(doc, host, range, gesture, typed, reclosed);
 	const cut = taken(doc, from, to);
 	const onClosed = reclosed(gesture.drop, cut.clipboard);
 	const read = (edit: Edit) => readLike(doc, edit.source);
@@ -174,7 +174,7 @@ type PasteGesture = Extract<Gesture, { paste: string }>;
 
 /** What `gesture` over `range` answers with `edit`: its bytes, the caret named by what `result`
  *  (those bytes, read in the source's line ending) holds there, and the line the removal named. */
-function answered(
+function rangeEditAnswer(
 	doc: RangeDoc,
 	gesture: Exclude<Gesture, { text: string }>,
 	range: Range,
@@ -189,7 +189,7 @@ function answered(
 
 /** A paste over `range`: the editor's own bytes put back, else the clipboard landed at a caret, in
  *  one block's text, or where text over a range across blocks goes. */
-function pasteAnswer(
+function pastedOverRange(
 	doc: RangeDoc,
 	host: PasteHost,
 	range: Range,
@@ -208,7 +208,7 @@ function pasteAnswer(
 	const own = gesture.plain ? undefined : gesture.own;
 	const back = own === undefined ? null : restored(source, from, to, own);
 	// A cut that left a blank last line its ending keeps it when the cut bytes go back.
-	if (back) return keepLastEnding(answered(doc, gesture, range, back));
+	if (back) return keepLastEnding(rangeEditAnswer(doc, gesture, range, back));
 	const onClosed = reclosed(to, gesture.paste);
 	if (onClosed) return onClosed;
 	// A clipboard that carries the editor's own entry is the editor's own bytes, and a key's text
@@ -218,7 +218,7 @@ function pasteAnswer(
 			? (text, blocks) => host.transformPaste(text, blocks)
 			: null;
 	const unwrapped = lineOverOpener(doc, range, gesture.paste, transform);
-	if (unwrapped) return keepLastEnding(answered(doc, gesture, range, unwrapped));
+	if (unwrapped) return keepLastEnding(rangeEditAnswer(doc, gesture, range, unwrapped));
 	const pasted = (held: Held, inPlace?: true): Pasted => ({
 		text: gesture.paste,
 		plain: gesture.plain,
@@ -255,7 +255,7 @@ function landedAnswer(
 ): RangeEditResult {
 	const result = readLike(doc, edit.source);
 	const last = ended || !edit.blocks ? null : lastPlaceAt(result, edit.caret);
-	const answer = answered(
+	const answer = rangeEditAnswer(
 		doc,
 		gesture,
 		range,

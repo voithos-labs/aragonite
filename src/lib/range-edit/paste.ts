@@ -760,17 +760,17 @@ function landed(
 }
 
 /** The text block a paste lands in, and the part of its bytes, `[from, to)`, the paste goes over. */
-type Target = NonNullable<ReturnType<typeof leafHolding>>;
+type LeafTarget = NonNullable<ReturnType<typeof leafHolding>>;
 
 /** `text` written over the target's part of its block, as the block's own write puts it there. */
-const writtenOver = (doc: RangeDoc, { leaf, from, to }: Target, text: string): Edit =>
+const writtenOver = (doc: RangeDoc, { leaf, from, to }: LeafTarget, text: string): Edit =>
 	writeText(doc, leaf, from, to, text);
 
 /** The target's block cut at its part, `before` and `after` joined on its halves; every landing
  *  that sets a block boundary in the block's text asks for the cut once. */
 const targetCut = (
 	doc: RangeDoc,
-	{ leaf, from, to }: Target,
+	{ leaf, from, to }: LeafTarget,
 	before: string,
 	after: string,
 	lead = ''
@@ -791,7 +791,7 @@ function betweenHalves(
 }
 
 /** `written`, the target block's write of a text, with that text's last line ending after it. */
-function brokenAfter(doc: RangeDoc, target: Target, written: Edit, text: string): Edit {
+function brokenAfter(doc: RangeDoc, target: LeafTarget, written: Edit, text: string): Edit {
 	const own = written.leaf;
 	if (!own) return writtenOver(doc, target, text);
 	const { leaf } = target;
@@ -812,8 +812,7 @@ function lineAfterCut(doc: RangeDoc, leaf: LaidBlock, to: number) {
 	return { onLine, follows: onLine !== '', past, oneLined: /^[^\r\n]*\S/.test(past) };
 }
 
-/** The paste of `clip` over `[from, to)` where no block's text holds it: plain text that lands as
- *  blocks lands as paragraphs, escaped as a paragraph's text is. */
+/** The paste of `clip` over `[from, to)` where no block's text holds it. */
 function landedOffText(
 	doc: RangeDoc,
 	from: number,
@@ -847,7 +846,7 @@ function landedOffText(
  *  line of it could close the fence or reshape a source shown while it's edited. */
 function landedInLiteral(
 	doc: RangeDoc,
-	target: Target,
+	target: LeafTarget,
 	from: number,
 	to: number,
 	clip: string
@@ -893,7 +892,13 @@ function landedInLiteral(
 
 /** `text` in the target block's text: it joins the text either side. A blank line in it is a block
  *  boundary, and so is a line break the block can't hold or one that ends its text. */
-function landedAsText(doc: RangeDoc, target: Target, from: number, to: number, text: string): Edit {
+function landedAsText(
+	doc: RangeDoc,
+	target: LeafTarget,
+	from: number,
+	to: number,
+	text: string
+): Edit {
 	const { leaf } = target;
 	const textTo = leaf.text!.to;
 	const { follows, past, oneLined } = lineAfterCut(doc, leaf, to);
@@ -962,7 +967,7 @@ interface ReadClip {
  *  transforms: a paragraph alone joins the text as text, and other blocks cut the block. */
 function landedAsBlocks(
 	doc: RangeDoc,
-	target: Target,
+	target: LeafTarget,
 	from: number,
 	to: number,
 	lf: string,
@@ -1004,8 +1009,6 @@ function landedAsBlocks(
 	const taking = joins ? null : takenBy(doc, from, pasted, first);
 	if (taking && (lastJoins || !lineAfterCut(doc, leaf, to).follows))
 		return landedInTaker(doc, target, from, to, read, taking);
-	// A clipboard opening with a line break or a paragraph joins the text before the caret; text
-	// after it that the last block can't take goes on a line of its own, apart where it must be.
 	if (joins || clip.startsWith('\n')) return landedJoiningBefore(doc, target, from, to, read);
 	return landedSplitting(doc, target, from, to, read);
 }
@@ -1017,11 +1020,10 @@ function joinedTail({ pasted, clip, last }: ReadClip, joined: boolean): string {
 	return joined && joinsAsText(pasted, last) && ended ? clip.slice(last.from) : '';
 }
 
-/** A pasted container that the container around the caret, `taking.taker`, takes in: it joins
- *  from its first text, and the text after the caret goes under what was taken in. */
+/** A pasted container that the container around the caret, `taking.taker`, takes in. */
 function landedInTaker(
 	doc: RangeDoc,
-	target: Target,
+	target: LeafTarget,
 	from: number,
 	to: number,
 	{ pasted, first, last, lastRaw, lastTakes, lead }: ReadClip,
@@ -1063,10 +1065,11 @@ function landedInTaker(
 	return numberedAfterTaking(doc, taker, leaf.path[taker.path.length], edit);
 }
 
-/** A clipboard opening with a line break or a paragraph: it joins the text before the caret. */
+/** A clipboard opening with a line break or a paragraph joins the text before the caret; text
+ *  after it that the last block can't take goes on a line of its own, apart where it must be. */
 function landedJoiningBefore(
 	doc: RangeDoc,
-	target: Target,
+	target: LeafTarget,
 	from: number,
 	to: number,
 	read: ReadClip
@@ -1097,7 +1100,7 @@ function landedJoiningBefore(
  *  text the last of them joining what follows. */
 function landedSplitting(
 	doc: RangeDoc,
-	target: Target,
+	target: LeafTarget,
 	from: number,
 	to: number,
 	read: ReadClip
