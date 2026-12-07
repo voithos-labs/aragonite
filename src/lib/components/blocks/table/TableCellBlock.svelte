@@ -26,14 +26,13 @@
 	import { handleEdgeStep, handleSharedKeydown } from '../../../selection/shared-keydown';
 	import { createEditableSurface, consumePendingRestore } from '../editable/editable-surface';
 	import { createTextClipboard } from '../text/text-clipboard';
-	import { pictureIn } from '../../image/widget-dom';
 	import { createInlineCommands } from '../text/inline-commands';
 	import { createTypedInput } from '../text/typed-input';
 	import { selectionRemover } from '../editable/surface-write';
 	import { wireSurfaceContexts, useParkFocusOnUnmount } from '../editable/surface-wiring.svelte';
 	import { resetForPointerDown } from '../../../selection/cross-block/pointer';
 	import { isContextPress } from '../../../selection/held-selection';
-	import { runClipboardAction } from '../../menu/clipboard-actions';
+	import { runClipboardAction, type ClipboardAction } from '../../menu/clipboard-actions';
 	import type { PointerPressOptions } from '../../../selection/cross-block/dispatch';
 	import { publishRefSlot, type RefSlots } from '../../../block-lists/child-refs';
 	import { extendFromCell } from '../../../selection/keyboard-extend';
@@ -46,7 +45,6 @@
 	} from './cell-keydown-plan';
 	import { tableAxisCommand } from './cell-table-commands';
 	import { cellPoint } from '../../../selection/primitives';
-	import type { ClipboardAction } from './table-menu-model';
 	import {
 		installCellDragListener,
 		handleCellShiftClick,
@@ -761,8 +759,7 @@
 		foldRevealBeforeMutation: () => widgetInteraction.foldRevealBeforeMutation(),
 		get reading() {
 			return reading;
-		},
-		pictureAt: (sourceStart) => pictureIn(el, sourceStart)
+		}
 	});
 	const { onCopy, onCut } = clipboard;
 

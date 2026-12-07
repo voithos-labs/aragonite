@@ -1,4 +1,14 @@
 <script lang="ts">
+	/**
+	 * The editor component: it owns one document's syntax tree, its undo history and the plugins
+	 * it runs, renders the tree as blocks, and hands the block components the services they reach
+	 * through context. A host's handle and a plugin's `Editor` are both this component's exports.
+	 *
+	 * Most of the work lives in plain modules (`editor-actions/`, `editor-root/`, `selection/`);
+	 * this file builds each one with getters over its own reactive state, so read it as wiring in
+	 * build order. A dependency named further down is reached through an arrow, which runs only
+	 * once the component has mounted.
+	 */
 	import { setContext, tick, onMount, onDestroy, untrack } from 'svelte';
 	import '../styles/editor.css';
 	import type { BlockComponent } from '../block-component';
@@ -66,7 +76,7 @@
 	import { blockNodeAt } from '../tree-operations/node-primitives';
 	import { defaultLinkActivation } from '../core/url-policy';
 	import { bindActivationClick, createPressTracker, PLAIN_CLICK } from '../activation-click';
-	import { advanceSignatureEpoch, definitionsAfter } from './link-reference-map';
+	import { createLinkReferences } from './link-references.svelte';
 	import type { LinkReferenceResolver } from '../core/inline/scan/definitions';
 	import { createUndoManager } from '../undo/manager';
 	import { createSharingState } from '../tree-operations/sharing';
@@ -207,6 +217,10 @@
 	import { checkHostColorsResolve } from '../invariants/theme-stylesheet';
 	import { registerEditorBuiltIns } from './editor-built-ins';
 	import { blockBoxElAt, blockContentElAt, type BlockElLookup } from '../caret/block-el-lookup';
+
+	/* -------------------------------------------------------------------------- */
+	/*                      Setup, props and the plugin list                      */
+	/* -------------------------------------------------------------------------- */
 
 	registerEditorBuiltIns();
 	runStartupInvariantChecks();
@@ -356,7 +370,9 @@
 			? onLinkActivate(url, event)
 			: defaultLinkActivation(url, event, (blocked) => emitBlockedLinkError(events, blocked));
 
-	// ── State ───────────────────────────────────────────────────────────
+	/* -------------------------------------------------------------------------- */
+	/*                        Document and selection state                        */
+	/* -------------------------------------------------------------------------- */
 
 	// svelte-ignore state_referenced_locally
 	const editorGrammar = createEditorGrammar({
@@ -403,22 +419,19 @@
 		measured: starts.read,
 		vouch: starts.vouch
 	});
-	let currentResolver = $state<LinkReferenceResolver>(initial.resolver);
-	let currentSignature = $state<string>(initial.signature);
-	// Reference-bearing render memos key on this instead of the whole (~MB) signature.
-	let signatureEpoch = $state<number>(0);
+	const linkReferences = createLinkReferences(initial);
 	/** This editor's one reading context, shared by the block components (through context) and
 	 *  the action bundles (through their deps), so a post-commit rebuild reaches both. */
 	const reading: Reading = {
 		grammar: editorGrammar,
 		get resolver(): LinkReferenceResolver {
-			return currentResolver;
+			return linkReferences.resolver;
 		},
 		get resolverSignature(): string {
-			return currentSignature;
+			return linkReferences.signature;
 		},
 		get resolverEpoch(): number {
-			return signatureEpoch;
+			return linkReferences.epoch;
 		},
 		mode: () => outgoingMode ?? effectiveMode,
 		hidesDelimitersAtCaret: () => hidesDelimitersAtCaret(outgoingMode ?? effectiveMode)
@@ -551,9 +564,21 @@
 		});
 	});
 
-	// ── Open menus ──────────────────────────────────────────────────────
+	/* -------------------------------------------------------------------------- */
+	/*                                   Menus                                    */
+	/* -------------------------------------------------------------------------- */
+
+	/* ------------------------------- Open menus ------------------------------- */
 
 	const menuPresence = createMenuPresence({ isReading: () => effectiveMode === 'reading' });
+	// Emits on open/close transitions only, so a subscriber's first event is a real menu.
+	let menuWasOpen = false;
+	$effect(() => {
+		const open = menuPresence.isOpen;
+		if (open === menuWasOpen) return;
+		menuWasOpen = open;
+		events.emit('menuChange', open);
+	});
 	const readingFocus = createReadingFocus({
 		isReading: () => effectiveMode === 'reading',
 		isInView: (path) => scrollOwner.isInView(path),
@@ -561,6 +586,35 @@
 		isHostChrome,
 		clearSelection: () => caretWriter.clear()
 	});
+
+	/** Whether `node` is in the host's header or a view overlay; every "is this editor content"
+	 *  check asks here. Focus tracking uses `contains` instead, since both count as the editor. */
+	function isHostChrome(node: Node | null): boolean {
+		return !!node && (!!headerEl?.contains(node) || !!overlayLayerEl?.contains(node));
+	}
+
+	function isFindBar(node: Node | null): boolean {
+		return !!node && !!findBarEl?.contains(node);
+	}
+
+	/* ------------------------------- Block menu ------------------------------- */
+
+	// The right-click menu: a block's own actions, or on prose the clipboard rows and the "Insert
+	// block" flyout; a table cell opens its own menu instead.
+	let blockMenu = $state<BlockMenuModel | null>(null);
+
+	/* ------------------------------- Link card -------------------------------- */
+
+	// The caret snapshot and entry checks live on the link card state so no entry path skips
+	// them. Each refuses a range across blocks; a click also refuses a selection, which create needs.
+	const linkCard = createLinkCardState(
+		linkCardGates(selectionState, () => linkCardCaret.saveCurrent())
+	);
+
+	/* -------------------------------------------------------------------------- */
+	/*                 Drafts, shown source and the document swap                 */
+	/* -------------------------------------------------------------------------- */
+
 	const stamps = createDocumentStamps();
 	// Work still in flight at the unmount stops there: its write is refused at the write gate, its
 	// report reaches no handler, and its caret landing reads no more of the tree.
@@ -590,14 +644,6 @@
 		})
 	});
 	const shownSource = createShownSourceState();
-	// Emits on open/close transitions only, so a subscriber's first event is a real menu.
-	let menuWasOpen = false;
-	$effect(() => {
-		const open = menuPresence.isOpen;
-		if (open === menuWasOpen) return;
-		menuWasOpen = open;
-		events.emit('menuChange', open);
-	});
 
 	const documentSwap = createDocumentSwap({
 		grammar: editorGrammar,
@@ -625,14 +671,7 @@
 		// Built below; a swap runs post-init.
 		markHover: { end: () => decorationEngine.markHover.end() },
 		selection: selectionState,
-		// The counter bumps only when the link-reference signature differs; the resolver
-		// refreshes regardless.
-		adoptLinkReferences: (resolver, signature) => {
-			const next = advanceSignatureEpoch(currentSignature, signatureEpoch, signature);
-			currentResolver = resolver;
-			currentSignature = next.signature;
-			signatureEpoch = next.epoch;
-		},
+		adoptLinkReferences: linkReferences.adopt,
 		events
 	});
 
@@ -649,31 +688,11 @@
 		untrack(() => documentSwap.swapTo(next));
 	});
 
-	/** Whether `node` is in the host's header or a view overlay; every "is this editor content"
-	 *  check asks here. Focus tracking uses `contains` instead, since both count as the editor. */
-	function isHostChrome(node: Node | null): boolean {
-		return !!node && (!!headerEl?.contains(node) || !!overlayLayerEl?.contains(node));
-	}
+	/* -------------------------------------------------------------------------- */
+	/*                              The root element                              */
+	/* -------------------------------------------------------------------------- */
 
-	function isFindBar(node: Node | null): boolean {
-		return !!node && !!findBarEl?.contains(node);
-	}
-
-	// ── Block menu ──────────────────────────────────────────────────────
-
-	// Opened by a right-click on prose with nothing selected; over a selection the host's
-	// formatting popover stays in charge, and tables run their own cell menu.
-	let blockMenu = $state<BlockMenuModel | null>(null);
-
-	// ── Link card ───────────────────────────────────────────────────────
-
-	// The caret snapshot and entry checks live on the link card state so no entry path skips
-	// them. Each refuses a range across blocks; a click also refuses a selection, which create needs.
-	const linkCard = createLinkCardState(
-		linkCardGates(selectionState, () => linkCardCaret.saveCurrent())
-	);
-
-	// ── Hidden-run class check ──────────────────────────────────────────
+	/* ------------------------- Hidden-run class check ------------------------- */
 
 	// Once per mode change, so the getComputedStyle cost stays off the keystroke path.
 	rootEffect((root) => {
@@ -681,7 +700,7 @@
 		assertInvariant('marker-css-parity', () => checkMarkerCssParity(root));
 	});
 
-	// ── Root listeners ──────────────────────────────────────────────────
+	/* ----------------------------- Root listeners ----------------------------- */
 
 	// On the resolved scroll container, not the root: in host mode the user scrolls outside the
 	// editor, and that scroll must release the block held in place.
@@ -723,7 +742,7 @@
 		};
 	});
 
-	// ── Block element and component lookup ──────────────────────────────
+	/* ------------------- Block element and component lookup ------------------- */
 
 	const getBlockElByPath: BlockElLookup = (path) =>
 		editorEl ? blockContentElAt(editorEl, path) : null;
@@ -747,7 +766,11 @@
 		return componentAt(rootList, path);
 	}
 
-	// ── Action Bundles ──────────────────────────────────────────────────
+	/* -------------------------------------------------------------------------- */
+	/*                        Action bundles and contexts                         */
+	/* -------------------------------------------------------------------------- */
+
+	/* ----------------------------- Action bundles ----------------------------- */
 
 	const scrollOwner = createScrollOwner({
 		getScrollHost,
@@ -806,17 +829,7 @@
 		},
 		starts,
 		bytes,
-		refreshDefinitions: (replaced) => {
-			const map = definitionsAfter(doc, replaced, currentSignature);
-			if (!map) return;
-			// A fresh resolver only on a real signature change: one per write would re-render every
-			// block that read it.
-			const next = advanceSignatureEpoch(currentSignature, signatureEpoch, map.signature);
-			if (next.epoch === signatureEpoch) return;
-			currentResolver = map.resolve;
-			currentSignature = next.signature;
-			signatureEpoch = next.epoch;
-		},
+		refreshDefinitions: (replaced) => linkReferences.refresh(doc, replaced),
 		setBlockIds: setIds,
 		setBlockRefs: (v) => replaceRefs(blockRefs, v),
 		undoManager,
@@ -856,7 +869,7 @@
 		follow: starts.follow
 	});
 
-	const piecesVersion = () => (contentVersion.read(), signatureEpoch);
+	const piecesVersion = () => (contentVersion.read(), linkReferences.epoch);
 	const paints = createPaintSources({
 		// Read again whenever `use` changes the list.
 		paints: () => (void pluginNames, contributions.paints),
@@ -1076,7 +1089,7 @@
 
 	const textMoves = createTextMoves();
 
-	// ── Context provision ───────────────────────────────────────────────
+	/* --------------------------- Context provision ---------------------------- */
 
 	const crossBlockCommands = createCrossBlockCommands({
 		selection: selectionState,
@@ -1186,7 +1199,11 @@
 		brokenImageUrls
 	} satisfies EditorPolicies);
 
-	// ── Root DOM effects ────────────────────────────────────────────────
+	/* -------------------------------------------------------------------------- */
+	/*                        Root DOM, gestures and input                        */
+	/* -------------------------------------------------------------------------- */
+
+	/* ---------------------------- Root DOM effects ---------------------------- */
 
 	// `beforeFlip` runs while the outgoing mode still owns the DOM, `afterFlip` once every block
 	// has re-rendered; the caret is carried across.
@@ -1221,7 +1238,7 @@
 	aroundRender(() => effectiveMode, modeFlip.beforeFlip, modeFlip.afterFlip);
 	rootEffect((root) => readingFocus.install(root));
 
-	// ── Root gestures ───────────────────────────────────────────────────
+	/* ----------------------------- Root gestures ------------------------------ */
 
 	const rootGestures = createRootGestures({
 		getDoc,
@@ -1411,7 +1428,7 @@
 		});
 	});
 
-	// ── Editor-root keydown routing ──────────────────────────────────────
+	/* ---------------------- Editor-root keydown routing ----------------------- */
 	// Handles keys for a caret whose block unmounted, when focus has dropped to <body>.
 	const editorCrossBlock = createCrossBlockHandlers({
 		getEl: () => editorEl ?? null,
@@ -1479,7 +1496,7 @@
 		);
 	});
 
-	// ── The paste entry ──────────────────────────────────────────────────
+	/* ---------------------------- The paste entry ----------------------------- */
 	const rootPaste = createRootPaste({
 		asking,
 		get editorEl() {
@@ -1499,7 +1516,7 @@
 		stamps
 	});
 
-	// ── Editor-root clipboard routing ────────────────────────────────────
+	/* --------------------- Editor-root clipboard routing ---------------------- */
 	// Copy and cut that no block handled: an engine aims them at <body> or a block element when the
 	// selection's end has no text position. Every paste arrives here.
 	const rootClipboard = createEditorRootClipboard({
@@ -1519,12 +1536,16 @@
 		);
 	});
 
-	// ── Height estimates ────────────────────────────────────────────────
+	/* -------------------------------------------------------------------------- */
+	/*                            Layout and windowing                            */
+	/* -------------------------------------------------------------------------- */
+
+	/* ---------------------------- Height estimates ---------------------------- */
 
 	const layout = createLayoutState();
 	const heightOracle = layout.heightOracle;
 
-	// ── Resize invalidation ─────────────────────────────────────────────
+	/* -------------------------- Resize invalidation --------------------------- */
 
 	// A zero-tall element, not the root: in host mode the root's height follows the blocks the
 	// rebuild changes, and a watched box resized mid-delivery is a ResizeObserver loop error.
@@ -1540,7 +1561,7 @@
 		return installViewportHeightWatcher(target, layout.noteViewportHeight);
 	});
 
-	// ── Type scale ──────────────────────────────────────────────────────
+	/* ------------------------------- Type scale ------------------------------- */
 
 	// A font-size change throws every height estimate off, and no other box reports it.
 	$effect(() => {
@@ -1551,7 +1572,7 @@
 		});
 	});
 
-	// ── Header height compensation ──────────────────────────────────────
+	/* ----------------------- Header height compensation ----------------------- */
 
 	$effect(() => {
 		const el = headerEl;
@@ -1563,7 +1584,7 @@
 		});
 	});
 
-	// ── Focus attribution ───────────────────────────────────────────────
+	/* --------------------------- Focus attribution ---------------------------- */
 
 	const focusAttribution = createFocusAttribution({
 		get mode() {
@@ -1578,7 +1599,7 @@
 	rootEffect((root) => focusAttribution.install(root));
 	rootEffect((root) => textMoves.install(root));
 
-	// ── Top-level windowing ─────────────────────────────────────────────
+	/* -------------------------- Top-level windowing --------------------------- */
 
 	const listTree = createListTree({
 		getScrollTop: () => scrollOwner.port()?.scrollTop() ?? null,
@@ -1627,7 +1648,9 @@
 		return !hostScroll || rootWindowingActive;
 	}
 
-	// ── Public API ──────────────────────────────────────────────────────
+	/* -------------------------------------------------------------------------- */
+	/*                                 Public API                                 */
+	/* -------------------------------------------------------------------------- */
 
 	// The kind alone, never the node, so a host holds no handle into the tree.
 	export function getBlockKindAt(path: number[]): AnyBlockKind | null {
@@ -1760,7 +1783,9 @@
 		return keyClaims.claims(event);
 	}
 
-	// ── The editor object a plugin's `setup` also gets ────────────────────
+	/* -------------------------------------------------------------------------- */
+	/*                The editor object a plugin's setup also gets                */
+	/* -------------------------------------------------------------------------- */
 
 	const pluginList = $derived(pluginNames);
 	const mode = $derived(modeOf(effectiveMode));
@@ -2082,7 +2107,9 @@
 		repaint
 	} satisfies EditorInstance);
 
-	// ── Test-only hooks ─────────────────────────────────────────────────
+	/* -------------------------------------------------------------------------- */
+	/*                              Test-only hooks                               */
+	/* -------------------------------------------------------------------------- */
 
 	export const __test: EditorTestSurface = {
 		getDocument: () => doc,

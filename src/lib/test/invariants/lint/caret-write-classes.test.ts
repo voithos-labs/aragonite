@@ -49,6 +49,8 @@ const CLASSED: Record<string, string> = {
 	[`${SEL}native-bridge.ts :: placeRestoredSelection`]: 'exact: a stored selection’s caret',
 	[`${SEL}caret-landing.ts :: landCaret`]: 'exact: a stored selection’s caret, through the block',
 	[`${SEL}caret-restore.ts :: restore`]: 'exact: a selection saved before a field took focus',
+	[`${BLOCKS}table/TableBlock.svelte :: closeMenuRestoringFocus`]:
+		'exact: the selection the cell menu opened over, back when Escape closes it',
 	[`${SEL}round-trip-restore.ts :: createRoundTripRestore`]: 'exact: a mode switch’s caret',
 	[`${SEL}widget-caret.ts :: writeWidgetCaret`]: 'exact: the hidden caret a selected widget keeps',
 	[`${SEL}cross-block/range-indent.ts :: restoreRange`]: 'exact: the range an indent kept',

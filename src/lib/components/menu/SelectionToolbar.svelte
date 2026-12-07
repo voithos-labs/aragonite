@@ -14,7 +14,12 @@
 	import { TOOLBAR_COMMANDS } from '../../schema/commands';
 	import { SELECTION_TOOLBAR_LABEL } from '../../a11y-strings';
 	import { keepFlyoutOnScreen } from './flyout-placement';
-	import { runClipboardAction, type MenuClipboard } from './clipboard-actions';
+	import {
+		clipboardRows,
+		runClipboardAction,
+		type ClipboardAction,
+		type MenuClipboard
+	} from './clipboard-actions';
 	import type { Snippet } from 'svelte';
 	import MenuIcon from './MenuIcon.svelte';
 	import type { Icon, MenuIconName } from '../../menu-icons';
@@ -62,13 +67,8 @@
 	];
 	const BUTTONS = [...MARKS, ...ROWS, { command: TURN_INTO_COMMAND }];
 	// A finger's range has no chord and no phone menu, so its bar cuts and pastes as well as copies.
-	const COPY = { action: 'copy', label: 'Copy', icon: 'copy' } as const;
-	const DESK_CLIPBOARD = [COPY] as const;
-	const FINGER_CLIPBOARD = [
-		{ action: 'cut', label: 'Cut', icon: 'scissors' },
-		COPY,
-		{ action: 'paste', label: 'Paste', icon: 'clipboard' }
-	] as const;
+	const DESK_CLIPBOARD = clipboardRows(['copy']);
+	const FINGER_CLIPBOARD = clipboardRows(['cut', 'copy', 'paste']);
 	const BAR_GAP = 6;
 	// A selection handle's width and height, which a finger's bar keeps clear of.
 	const HANDLE_ROOM = 44;
@@ -135,7 +135,7 @@
 
 	// The document's own copy and cut, so a range the editor paints lands as the Markdown Ctrl+C
 	// would write; a paste reads the clipboard into the focused block.
-	function clip(action: 'cut' | 'copy' | 'paste'): void {
+	function clip(action: ClipboardAction): void {
 		void runClipboardAction(action, clipboard);
 		placement = null;
 	}

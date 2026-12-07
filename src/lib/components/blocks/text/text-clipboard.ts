@@ -33,8 +33,9 @@ export interface TextClipboardDeps {
 	get reading(): Reading;
 	/** Where the block's bytes are stored, read when a selected widget is cut. */
 	storedAs: () => StoredAs;
-	/** The `<img>` of the picture whose source starts at `sourceStart`; null for any other widget. */
-	pictureAt(sourceStart: number): HTMLImageElement | null;
+	/** The `<img>` of the picture whose source starts at `sourceStart`; null for any other widget.
+	 *  Omitted by a block that draws no picture, such as a table cell. */
+	pictureAt?(sourceStart: number): HTMLImageElement | null;
 }
 
 interface SelectedWidget {
@@ -63,7 +64,7 @@ export function createTextClipboard(deps: TextClipboardDeps): TextClipboard {
 		const widget = selectedWidgetOnThisBlock();
 		const write = widget && deps.surface.copyRange(widget.inline);
 		if (!write || !widget) return null;
-		const img = deps.pictureAt(widget.inline.start);
+		const img = deps.pictureAt?.(widget.inline.start);
 		const image = img && widgetNodeIn(deps.node, widget.inline.start, deps.reading);
 		return { write: image ? { ...write, ...pictureCopyOf(image, img) } : write, held: widget };
 	}

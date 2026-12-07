@@ -19,9 +19,12 @@ import { rewrittenClip } from '../../selection/cross-block/range-paste';
 import { readBlocks } from '../../core/parser';
 import { rowMarkdown, type InsertRow } from '../../schema/insert-catalogue';
 import type { MenuEntry } from '../menu/BlockMenu.svelte';
+import { anchorOn, type Point } from '../menu/menu-anchor.svelte';
 import {
+	clipboardRows,
 	runClipboardAction,
 	type ClipboardAction,
+	type ClipboardRow,
 	type MenuClipboard
 } from '../menu/clipboard-actions';
 import {
@@ -155,31 +158,20 @@ export function menuHostOf(
 	return e.composedPath().find(isBlockHost) ?? null;
 }
 
-interface Point {
-	x: number;
-	y: number;
-}
-
 export function createRootMenus(deps: RootMenusDeps): RootMenus {
-	function anchorOn(el: Element, point: Point): () => Point {
-		const rect = el.getBoundingClientRect();
-		const dx = point.x - rect.left;
-		const dy = point.y - rect.top;
-		return () => {
-			const now = el.getBoundingClientRect();
-			return { x: now.left + dx, y: now.top + dy };
-		};
-	}
-
 	/** Cut, Copy, the copy rows of a picture the menu is over, then the paste rows. */
-	function clipboardRows(root: HTMLElement, pictureRows: readonly PictureRow[]): MenuEntry[] {
+	function clipboardEntries(root: HTMLElement, pictureRows: readonly PictureRow[]): MenuEntry[] {
 		const selected = holdsSelection(deps.selection, root);
+		const entry = ({ action, label, icon }: ClipboardRow, disabled?: boolean): MenuEntry => ({
+			id: `clip.${action}`,
+			label,
+			icon,
+			disabled
+		});
 		return [
-			{ id: 'clip.cut', label: 'Cut', icon: 'scissors', disabled: !selected },
-			{ id: 'clip.copy', label: 'Copy', icon: 'copy', disabled: !selected },
+			...clipboardRows(['cut', 'copy']).map((row) => entry(row, !selected)),
 			...pictureRows.map(({ id, label, icon }) => ({ id, label, icon })),
-			{ id: 'clip.paste', label: 'Paste', icon: 'clipboard' },
-			{ id: 'clip.paste-plain', label: 'Paste as plain text', icon: 'type' }
+			...clipboardRows(['paste', 'paste-plain']).map((row) => entry(row))
 		];
 	}
 
@@ -358,7 +350,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		const build = (actions: ActionRows): MenuEntry[] => [
 			...divided(actions.entries(true), 'after'),
 			...editLink,
-			...clipboardRows(root, pictureRows),
+			...clipboardEntries(root, pictureRows),
 			...divided(actions.entries(false), 'before'),
 			...move,
 			...insert

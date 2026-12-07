@@ -36,7 +36,9 @@
 	import MenuIcon from '../../menu/MenuIcon.svelte';
 	import { ADD_COLUMN_RIGHT, ADD_ROW_BELOW, TABLE_ACTIONS } from '../../../a11y-strings';
 	import { POINTER_GESTURE_ATTR } from '../../../selection/pointer-gesture';
-	import { tableMenuItems, type ClipboardAction } from './table-menu-model';
+	import { tableMenuItems } from './table-menu-model';
+	import { anchorOn } from '../../menu/menu-anchor.svelte';
+	import type { ClipboardAction } from '../../menu/clipboard-actions';
 	import { showSideways } from '../../../windowing/scroll-owner';
 
 	let {
@@ -261,6 +263,9 @@
 		clipboardSel: CellSelection | null;
 		/** Whether the user held a selection as the menu opened, which Cut and Copy act on. */
 		selected: boolean;
+		/** Whether the editor held that selection (a rectangle, a range across blocks), which the
+		 *  cell's own offsets don't describe. */
+		editorRange: boolean;
 		/** Where the cell's caret sat when Mod+K there would edit a link or widget, else null. */
 		editLinkAt: number | null;
 		/** Re-reads the open point where its element is now (scroll, resize). */
@@ -342,18 +347,6 @@
 		if (caretCell) ctx.openCellMenu(caretCell.rowIdx, caretCell.colIdx);
 	}
 
-	// The open point as an offset into an element's box, so a scroll re-reads it where the
-	// element is now rather than where the viewport left it.
-	function anchorOn(el: Element, point: { x: number; y: number }): () => { x: number; y: number } {
-		const rect = el.getBoundingClientRect();
-		const dx = point.x - rect.left;
-		const dy = point.y - rect.top;
-		return () => {
-			const now = el.getBoundingClientRect();
-			return { x: now.left + dx, y: now.top + dy };
-		};
-	}
-
 	function cellRefAt(rowIdx: number, colIdx: number): BlockComponent | null {
 		return componentAt(rowList, [rowIdx, colIdx]);
 	}
@@ -371,7 +364,9 @@
 		// holds keeps the menu to the clipboard rows.
 		const editsLink = !selection.ownsRange && (cell?.isCommandActive?.('link.openCard') ?? false);
 		const editLinkAt = editsLink ? (cell?.getCursorOffset() ?? null) : null;
-		menu = { target: { rowIdx, colIdx }, x, y, clipboardSel, selected, editLinkAt, anchor };
+		const target = { rowIdx, colIdx };
+		const editorRange = selection.ownsRange;
+		menu = { target, x, y, clipboardSel, selected, editorRange, editLinkAt, anchor };
 	}
 
 	// `preventDefault` only over a cell, so a right-click in the table's padding gaps keeps
@@ -385,15 +380,20 @@
 	}
 
 	// Through the caret landing, which mounts the row: it can scroll out of the row window while
-	// the menu is open.
+	// the menu is open. A range the cell held comes back whole, as Escape leaves it.
 	async function closeMenuRestoringFocus(): Promise<void> {
-		const target = menu?.target;
-		const offset = menu?.clipboardSel?.start ?? CURSOR_START;
+		if (!menu) return;
+		const { target, clipboardSel: held, editorRange } = menu;
 		menu = null;
-		if (!target) return;
 		await tick();
-		const path = docPathFrom([...myPath, target.rowIdx, target.colIdx]);
-		await caretLanding.land({ path, offset }, { reveal: 'mount' });
+		const path = [...myPath, target.rowIdx, target.colIdx];
+		if (held && held.start !== held.end && !editorRange) {
+			const ends = { anchor: { path, offset: held.start }, focus: { path, offset: held.end } };
+			await caretLanding.restore(ends, { reveal: 'mount' });
+			return;
+		}
+		const offset = held?.start ?? CURSOR_START;
+		await caretLanding.land({ path: docPathFrom(path), offset }, { reveal: 'mount' });
 	}
 
 	// A right-click places no caret, so without this an action's follow-the-focus reads no

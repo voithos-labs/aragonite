@@ -367,7 +367,7 @@ export interface BlockComponent {
 	 * captured at menu-open (focus/selection may have moved since).
 	 */
 	applyMenuClipboard?(
-		action: 'cut' | 'copy' | 'paste',
+		action: 'cut' | 'copy' | 'paste' | 'paste-plain',
 		sel: { start: number; end: number }
 	): Promise<void>;
 	/**
