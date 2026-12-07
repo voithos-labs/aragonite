@@ -9,7 +9,7 @@
 	import { TABLE_CONTEXT_KEY } from '../../../editor-keys';
 	import type { AnyInlineKind, TableAlignment } from '../../../core/nodes';
 	import { blockNodeAt } from '../../../tree-operations/node-primitives';
-	import { createCompositionSeat } from '../text/composition-seat';
+	import { createTypingState } from '../text/typing-state';
 	import { storedAsAt } from '../../../tree-operations/stored-as';
 	import { pathsEqual } from '../../../selection/path-math';
 	import { FALLBACK_CONTENT_WIDTH } from '../../../windowing/typography-estimates';
@@ -26,7 +26,6 @@
 	import { handleEdgeStep, handleSharedKeydown } from '../../../selection/shared-keydown';
 	import { createEditableSurface, consumePendingRestore } from '../editable/editable-surface';
 	import { createTextClipboard } from '../text/text-clipboard';
-	import { pictureIn } from '../../image/widget-dom';
 	import { createInlineCommands } from '../text/inline-commands';
 	import { createTypedInput } from '../text/typed-input';
 	import { selectionRemover } from '../editable/surface-write';
@@ -60,7 +59,6 @@
 	import type { LandsRestoredCaret } from '../../../selection/restored-caret';
 	import { createEdgePolicyDispatch } from '../text/edge-policy-dispatch';
 	import { createEdgeStep } from '../text/edge-step';
-	import { createTypedPlacement } from '../text/edge-seat';
 	import { resolvedInlineContent } from '../../../core/inline/inline-cache';
 	import {
 		getInlineWidgetEditing,
@@ -167,17 +165,13 @@
 		caretWriter
 	});
 
-	const typedPlacement = createTypedPlacement({
+	const { placement: typedPlacement, compositionSeat } = createTypingState({
 		getEl: () => el ?? null,
 		getNode: () => node,
 		reading,
 		caretMemory,
 		heldSpace: () => editableSurface.heldSpace,
-		ownPairs
-	});
-
-	const compositionSeat = createCompositionSeat({
-		getNode: () => node,
+		ownPairs,
 		getRawSelection: () => cursor.getRawSelection(),
 		storedAs
 	});
@@ -760,8 +754,7 @@
 		foldRevealBeforeMutation: () => widgetInteraction.foldRevealBeforeMutation(),
 		get reading() {
 			return reading;
-		},
-		pictureAt: (sourceStart) => pictureIn(el, sourceStart)
+		}
 	});
 	const { onCopy, onCut } = clipboard;
 
