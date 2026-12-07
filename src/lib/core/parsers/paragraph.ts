@@ -6,7 +6,7 @@
 import { OPTIONAL_LINE_ENDING, type ParsedLine } from '../lines';
 import { joinRaw, isBlankLine } from '../parser';
 import type { BlockOpenerResult, GrammarView } from '../../schema/block-openers';
-import { matchTableOpening, parseTable } from './table';
+import { tableOpensAt, parseTable } from './table';
 import { matchThematicBreak } from './thematic-break';
 
 export function parseParagraph(
@@ -16,12 +16,8 @@ export function parseParagraph(
 	leadingTrivia: string,
 	grammar: GrammarView
 ): BlockOpenerResult {
-	if (startIndex + 1 < endIndex) {
-		const delimiter = matchTableOpening(lines[startIndex].text, lines[startIndex + 1].text);
-		if (delimiter) {
-			return parseTable(lines, startIndex, endIndex, leadingTrivia, delimiter, grammar);
-		}
-	}
+	const delimiter = tableOpensAt(lines, startIndex, endIndex, grammar);
+	if (delimiter) return parseTable(lines, startIndex, endIndex, leadingTrivia, delimiter, grammar);
 
 	let i = startIndex + 1;
 
@@ -41,6 +37,8 @@ export function parseParagraph(
 				consumed: i + 1 - startIndex
 			};
 		}
+		// GFM lets a table interrupt a paragraph: its header line ends the text above.
+		if (tableOpensAt(lines, i, endIndex, grammar)) break;
 		i++;
 	}
 

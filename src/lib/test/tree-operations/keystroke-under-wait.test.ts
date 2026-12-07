@@ -156,7 +156,7 @@ const CONTAINERS: [string, string[], number[], string][] = [
 		[2, 0, 0],
 		'more'
 	],
-	['in a table header cell', ['[a]: /u', '    "code', 'a | b', '- | -', 'c | d'], [2, 0, 1], 'b']
+	['in a table header cell', ['[a]: /u', '    "code', 'a | b', '-- | --', 'c | d'], [2, 0, 1], 'b']
 ];
 
 // Miss-analysis: the keystroke told an open draft it changes its own block and one either side,

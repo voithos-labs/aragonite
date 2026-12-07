@@ -98,7 +98,7 @@ test.describe('keyboard reorder', () => {
 
 		await expect
 			.poll(() => editor.bridge.getSource())
-			.toBe('# h\na\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n');
+			.toBe('# h\na\n| A | B |\n| --- | --- |\n| 1 | 2 |\n');
 		expect(await editor.bridge.getBlockKind(2)).toBe('table');
 		expect(await editor.parseConverged()).toBe(true);
 	});

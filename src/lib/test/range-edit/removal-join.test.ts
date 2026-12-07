@@ -86,9 +86,9 @@ const ROWS: [name: string, marked: string, left: string, blocks: string][] = [
 		'paragraph thematicBreak'
 	],
 	[
-		'a table a heading parted from the paragraph above',
+		'a table a heading parted from the paragraph above, which it interrupts',
 		'a⟦\n# h⟧\n| A | B |\n| - | - |\n',
-		'a\n\n| A | B |\n| - | - |\n',
+		'a\n| A | B |\n| - | - |\n',
 		'paragraph table(tableRow(tableCell tableCell))'
 	],
 	[

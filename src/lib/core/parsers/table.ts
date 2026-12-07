@@ -1,10 +1,11 @@
 import type { CstNode, TableAlignment } from '../nodes';
-import type { ParsedLine } from '../lines';
+import { indentColumns, type ParsedLine } from '../lines';
 import { joinRaw, isBlankLine } from '../parser';
 import {
 	lineStartsOuterBlock,
 	type BlockOpenerResult,
-	type GrammarView
+	type GrammarView,
+	type OpenContext
 } from '../../schema/block-openers';
 import { matchTableDelimiterRow, splitRowCells } from './table-line';
 
@@ -26,6 +27,36 @@ export function matchTableOpening(
 	const delimiter = matchTableDelimiterRow(delimiterText);
 	const header = tableHeaderCells(headerText);
 	return delimiter && header && header.length === delimiter.columnCount ? delimiter : null;
+}
+
+/** The delimiter that makes `lines[index]` a table's header, or null: a header that opens no block
+ *  of its own, over a delimiter row that no other block claims. */
+export function tableOpensAt(
+	lines: ParsedLine[],
+	index: number,
+	end: number,
+	grammar: GrammarView
+): ReturnType<typeof matchTableDelimiterRow> {
+	if (index + 1 >= end) return null;
+	const below = lines[index + 1].text;
+	const delimiter = matchTableOpening(lines[index].text, below);
+	if (!delimiter || indentColumns(below) >= 4 || grammar.interruptsParagraph(below)) return null;
+	// Read alone, the header must open the table too, or its block reads back as something else.
+	return opensOwnBlock(lines, index, end, grammar) ? null : delimiter;
+}
+
+function opensOwnBlock(lines: ParsedLine[], index: number, end: number, grammar: GrammarView) {
+	const probe: OpenContext = {
+		lines,
+		index,
+		end,
+		line: lines[index],
+		leadingTrivia: '',
+		isDocumentParse: false,
+		depth: 0,
+		grammar
+	};
+	return grammar.orderedOpeners().some((opener) => opener.tryOpen(probe) !== null);
 }
 
 // ── Block parser ───────────────────────────────────────────────────────────
