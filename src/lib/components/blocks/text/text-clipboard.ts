@@ -5,16 +5,15 @@
  */
 
 import type { NodeView } from '../../../core/node-views';
-import type { SurfaceBackend } from '../editable/surface-backend';
 import type { SelectionState } from '../../../selection/selection-state.svelte';
 import type { EditableSurface } from '../editable/editable-surface';
 import type { ClipboardHandlers, RevealFold } from '../editable/surface-clipboard';
 import type { ClipboardTake } from '../editable/clipboard-step';
-import { replaceDrawnRange } from '../../../tree-operations/leaf-range';
 import { replaceSelectedWidget } from './widget-interaction';
 import { widgetNodeIn, widgetSpanIn, type WidgetRange } from './widget-adjacency';
 import { pictureCopyOf } from '../../image/picture-copy';
 import type { RawRange } from '../../../browser/offsets';
+import type { ContentWrite } from '../../../action-contracts';
 import type { Reading } from '../../../schema/reading';
 import type { StoredAs } from '../../../schema/stored-as';
 
@@ -22,19 +21,17 @@ export interface TextClipboardDeps {
 	get node(): NodeView;
 	get index(): number;
 	get myPath(): number[];
-	/** Local caret reads go through `cursor`; the surface's `caret` is read only for the caret
-	 *  undo puts back after a cut. */
-	cursor: SurfaceBackend;
-	surface: Pick<EditableSurface, 'clipboard' | 'copyRange' | 'caret' | 'blockEdit'>;
+	surface: Pick<EditableSurface, 'clipboard' | 'copyRange' | 'blockEdit'>;
 	selection: SelectionState;
 	setPendingCursor: (offset: number | null) => void;
+	/** The block's own removal of a selection (`selectionRemover`), which a cut runs too. */
+	removeSelection: (range: RawRange) => Promise<ContentWrite>;
 	/** Close a widget's shown source before a cut or paste, so it lands in the rendered block.
 	 *  Null when no source was showing. */
 	foldRevealBeforeMutation: () => RevealFold | null;
-	/** How this editor reads its bytes: which widgets the block holds, and the join rules a cut
-	 *  takes (live-mode.md § 4.5). */
+	/** How this editor reads its bytes: which widgets the block holds. */
 	get reading(): Reading;
-	/** Where the block's bytes are stored, read when a cut writes. */
+	/** Where the block's bytes are stored, read when a selected widget is cut. */
 	storedAs: () => StoredAs;
 	/** The `<img>` of the picture whose source starts at `sourceStart`; null for any other widget. */
 	pictureAt(sourceStart: number): HTMLImageElement | null;
@@ -88,25 +85,10 @@ export function createTextClipboard(deps: TextClipboardDeps): TextClipboard {
 		});
 	}
 
-	// A cut is a delete, so it goes through the same join rules: in live mode the range can span
-	// delimiter runs the user never saw, and a plain splice would print them.
-	function removeRange(range: RawRange): void {
-		const edit = replaceDrawnRange(deps.node, range, '', deps.storedAs());
-		const write = deps.surface.blockEdit.updateBlockContent(
-			deps.index,
-			edit.raw,
-			'literal',
-			'join-typing',
-			deps.surface.caret.getPreEditOffset(),
-			edit.caret
-		);
-		if (write.admitted) deps.setPendingCursor(write.caret);
-	}
-
 	const handlers = deps.surface.clipboard({
 		foldReveal: deps.foldRevealBeforeMutation,
 		selectionArms: [{ copy: copyWidget, remove: removeWidget }],
-		removeRange,
+		removeRange: async (range) => void (await deps.removeSelection(range)),
 		pasteRange: (selection) => {
 			// A selected widget is the selection a paste replaces, and it ends with the paste.
 			const widget = selectedWidgetOnThisBlock();

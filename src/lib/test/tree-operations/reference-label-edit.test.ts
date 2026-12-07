@@ -91,16 +91,15 @@ const ROUTES: Record<string, Shape[]> = {
 		'a selection deleted',
 		'a selection typed over'
 	],
-	'components/blocks/text/text-clipboard.ts': ['a selection deleted'],
 	'components/blocks/text/TextEditableBlock.svelte': ['a selection deleted'],
 	'components/blocks/text/widget-interaction.ts': ['a selection typed over'],
 	'editor-actions/inline-range-commit.ts': ['a link rewritten whole'],
 	'range-edit/host.ts': ['typed at a caret', 'a selection deleted']
 };
 
-const DRAWN_RANGE_EDIT = /\b(?:replaceDrawnRange|drawnRangeWrite|selectionRemoval)\s*\(/;
+const DRAWN_RANGE_EDIT = /\b(?:replaceDrawnRange|drawnRangeWrite|selectionRemov(?:al|er))\s*\(/;
 const IN_LEAF_EDIT =
-	/\b(?:replaceRangeInLeaf|replaceDrawnRange|drawnRangeWrite|selectionRemoval)\s*\(/;
+	/\b(?:replaceRangeInLeaf|replaceDrawnRange|drawnRangeWrite|selectionRemov(?:al|er))\s*\(/;
 
 // The routes whose range is never the user's own selection: a command over a link, a picked widget.
 const NOT_DRAWN = [

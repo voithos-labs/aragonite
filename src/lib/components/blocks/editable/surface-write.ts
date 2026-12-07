@@ -20,6 +20,7 @@ import type { Reading } from '../../../schema/reading';
 import type { DocumentGetter } from '../../../editor-keys';
 import { typedTitleGap } from '../../../schema/reserved-chrome';
 import { blockNodeAt } from '../../../tree-operations/node-primitives';
+import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 
 /** `typed` is a keystroke's own edit, which can name a new block kind and complete its line;
  *  `command` is a chord, a menu row, a clipboard edit or a shown source's commit, and `repair`
@@ -192,8 +193,33 @@ export function drawnRangeWrite(
 	return rangeWrite(node, replaceDrawnRange(node, range, typed, store));
 }
 
-/** The removal a typed key makes over a selection, as a write that key's undo step then joins. */
-export function selectionRemoval(
+/** The block's removal of a selection for a cut or a break key over it, written once a shown
+ *  source is, since until then the selected text lives in the DOM only. */
+export function selectionRemover(deps: {
+	getNode(): NodeView;
+	storedAs: () => StoredAs;
+	afterSourceCommit(run: () => void): void;
+	showsSource(): boolean;
+	writeText(write: TextWrite): ContentWrite;
+}): (range: { start: number; end: number }) => Promise<ContentWrite> {
+	return (range) =>
+		new Promise((written) =>
+			deps.afterSourceCommit(() => {
+				assertInvariant('reveal-transition', () =>
+					deps.showsSource()
+						? {
+								code: 'command-during-reveal',
+								message: 'a selection was removed with a source shown'
+							}
+						: null
+				);
+				written(deps.writeText(selectionRemoval(deps.getNode(), range, deps.storedAs())));
+			})
+		);
+}
+
+/** A selection removed as a command, a write the key or command after it then joins in undo. */
+function selectionRemoval(
 	node: NodeView,
 	range: { start: number; end: number },
 	store: StoredAs

@@ -29,7 +29,7 @@
 	import { pictureIn } from '../../image/widget-dom';
 	import { createInlineCommands } from '../text/inline-commands';
 	import { createTypedInput } from '../text/typed-input';
-	import { selectionRemoval } from '../editable/surface-write';
+	import { selectionRemover } from '../editable/surface-write';
 	import { wireSurfaceContexts, useParkFocusOnUnmount } from '../editable/surface-wiring.svelte';
 	import { resetForPointerDown } from '../../../selection/cross-block/pointer';
 	import { isContextPress } from '../../../selection/held-selection';
@@ -68,7 +68,6 @@
 		revealsOnArrow,
 		widgetElByStart
 	} from '../../../core/inline/inline-widgets';
-	import { readClipboard } from '../../../browser/clipboard';
 
 	type ExitDirection = 'up' | 'down';
 
@@ -216,9 +215,16 @@
 			typeAt: (caret, text) => edgeDispatch.typing.typeAt(caret, text)
 		},
 		commandTarget: () => keyTarget,
-		removeSelection: (range) => writeText(selectionRemoval(node, range, storedAs()))
+		removeSelection: (range) => removeSelection(range)
 	});
 	const { writeText } = editableSurface;
+	const removeSelection = selectionRemover({
+		getNode: () => node,
+		storedAs,
+		afterSourceCommit: (run) => commands.afterSourceCommit(run),
+		showsSource: () => widgetInteraction.isRevealing(),
+		writeText
+	});
 
 	const crossBlock = editableSurface.crossBlock;
 	const sharedCtx = editableSurface.sharedCtx;
@@ -550,8 +556,14 @@
 		// read an ArrowUp or ArrowDown inside a shown source as cell navigation.
 		if ((await widgetInteraction.handleRevealingKeydown(e)) || editableSurface.isDetached()) return;
 		// Enter is a cell's exception: prose splits, a cell moves a row, and inside a shown source
-		// Enter only leaves it, so the caret stays in the cell.
-		if (widgetInteraction.isRevealing() && e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+		// Enter only leaves it, so the caret stays in the cell. Shift+Enter still breaks the line.
+		if (
+			widgetInteraction.isRevealing() &&
+			e.key === 'Enter' &&
+			!e.shiftKey &&
+			!e.ctrlKey &&
+			!e.metaKey
+		) {
 			e.preventDefault();
 			widgetInteraction.foldRevealBeforeMutation();
 			return;
@@ -742,10 +754,10 @@
 		get myPath() {
 			return myPath;
 		},
-		cursor,
 		surface: editableSurface,
 		selection,
 		setPendingCursor: parkCursor,
+		removeSelection,
 		foldRevealBeforeMutation: () => widgetInteraction.foldRevealBeforeMutation(),
 		get reading() {
 			return reading;
@@ -779,16 +791,8 @@
 		// mutating: a copy needs the restored range, paste needs a focused caret.
 		caretMemory.forget();
 		el.focus({ preventScroll: true });
-		if (action === 'paste') {
-			const clip = await readClipboard();
-			// The cell can unmount while the read waits (a delete, a `source` swap).
-			if (!el || !clip?.text) return;
-			// A live range stays as it is; otherwise the paste replaces what the menu was opened on.
-			if (!selection.ownsRange) setSelection(sel.start, sel.end);
-			await menuClipboard.pasteTarget()?.(clip);
-			return;
-		}
-		// A range the editor holds stays as it is, as for a paste.
+		// A range the editor holds stays as it is; otherwise the row acts on what the menu was
+		// opened on, and a paste aims there before its clipboard read.
 		if (!selection.ownsRange) setSelection(sel.start, sel.end);
 		await runClipboardAction(action, menuClipboard);
 	}
