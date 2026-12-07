@@ -7,7 +7,7 @@ import {
 	type SurfaceClipboardContext
 } from '#lib/components/blocks/editable/surface-clipboard.js';
 import type { TextClipboardDeps } from '#lib/components/blocks/text/text-clipboard.js';
-import type { PasteCommitCoordinator } from '#lib/tree-operations/paste/paste-deps.js';
+import type { PasteCommitCoordinator } from '#lib/tree-operations/commit-deps.js';
 import type { PluginActivation } from '#lib/schema/plugin-activation.js';
 import type { Reading } from '#lib/schema/reading.js';
 import type { RawRange } from '#lib/browser/offsets.js';

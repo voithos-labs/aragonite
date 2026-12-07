@@ -40,7 +40,7 @@ import {
 	type PastedClip,
 	type RewrittenClip
 } from '../../tree-operations/paste/paste-rewrites';
-import type { PasteCommitCoordinator } from '../../tree-operations/paste/paste-deps';
+import type { PasteCommitCoordinator } from '../../tree-operations/commit-deps';
 import type { CaretLanding } from '../caret-landing';
 import {
 	endsOf,

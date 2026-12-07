@@ -127,7 +127,7 @@ describe('G4.122 the directory import graph holds to its baseline', () => {
 		const held = [...graph.runtime, ...graph.typeOnly, ...RUNTIME_EDGES, ...TYPE_EDGES];
 		expect(
 			FORBIDDEN.filter((e) => held.includes(e)),
-			'a pure CST mutation may not reach up a layer: declare what it needs on its own deps interface (paste-deps.ts) and let editor-actions supply it'
+			'a pure CST mutation may not reach up a layer: declare what it needs on its own deps interface (commit-deps.ts) and let editor-actions supply it'
 		).toEqual([]);
 	});
 });

@@ -23,7 +23,7 @@ import type { LegalWrite, WriteTarget } from '../tree-operations/content-write';
 import type { Reading } from '../schema/reading';
 import type { DocumentStamps } from './commit/document-stamp';
 import type { CaretMemory } from '../caret/caret-memory';
-import { containerScopeState } from '../tree-operations/paste/parent-scope';
+import { containerScopeState } from '../tree-operations/parent-scope';
 import { asDocPath, type DocPath, docPathFrom, extendDocPath } from '../core/coordinate-spaces';
 import type { CaretPosition, Landing } from '../selection/primitives';
 import type { GapCaretSelection } from '../selection/gap-caret';

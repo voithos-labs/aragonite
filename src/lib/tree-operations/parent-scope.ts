@@ -1,7 +1,7 @@
 /** The state a commit scoped to a container goes through, mounted or not. */
 
-import type { NodeView } from '../../core/node-views';
-import type { MultiScopeTarget, PasteCommitCoordinator } from './paste-deps';
+import type { NodeView } from '../core/node-views';
+import type { MultiScopeTarget, PasteCommitCoordinator } from './commit-deps';
 
 /** A container's mounted `BlockListState`, or its ids and no refs: unmounted is normal after a
  *  gesture's earlier commit, and every caller lands its caret by path, so no ref is missed. */

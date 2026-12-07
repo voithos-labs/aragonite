@@ -8,7 +8,7 @@ import { CURSOR_END } from '../../../block-component';
 import type { CstNode } from '../../../core/nodes';
 import { blockNodeAt } from '../../../tree-operations/node-primitives';
 import { sliceTableAtRow } from '../../../tree-operations/paste/table-slice';
-import { focusIndexBeforeResidue } from '../../../tree-operations/paste/focus-target';
+import { focusIndexBeforeResidue } from '../../../editor-actions/focus-target';
 import { landClipboardBlocks, landedAfter } from '../../../tree-operations/paste/paste-replacement';
 import { documentLineEnding, trimWhitespace, withLineEnding } from '../../../core/lines';
 import type { ClipPasteInput, PasteSurface } from '../../../tree-operations/paste-surfaces';

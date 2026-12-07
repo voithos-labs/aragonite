@@ -34,8 +34,8 @@ import { buildListShell } from './list-builders';
 import { lacksSublistSeparator, settleSublistSeparator } from './sublist-separator';
 import { isBlankText, ownTrailingLineEnding } from '../../core/lines';
 import { keepingListOrder } from './keeping-order';
-import { containerScopeState } from '../paste/parent-scope';
-import type { MultiScopeTarget, PasteCommitCoordinator } from '../paste/paste-deps';
+import { containerScopeState } from '../parent-scope';
+import type { MultiScopeTarget, PasteCommitCoordinator } from '../commit-deps';
 
 /** What a move commits through; a container that isn't mounted moves by its ids alone. The
  *  document scope reaches the list beside a run, where a loose list's previous item stands. */

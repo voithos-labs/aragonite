@@ -14,7 +14,7 @@ import { metadataOf, type CstNode } from '../../core/nodes';
 import type { MultiScopeTarget } from '../../action-contracts';
 import type { StructuralChange } from '../../tree-operations/structural-change';
 import { getStateForNode, scopeStateFor } from '../../block-lists/state-registry';
-import { containerScopeState } from '../../tree-operations/paste/parent-scope';
+import { containerScopeState } from '../../tree-operations/parent-scope';
 import {
 	deleteRow as mutDeleteRow,
 	deleteColumn as mutDeleteColumn,

@@ -27,7 +27,7 @@ import {
 	delegateMoveFocus,
 	type MoveFocusScope
 } from '#lib/editor-actions/focus/focus-dispatch.js';
-import type { PasteCommitCoordinator } from '#lib/tree-operations/paste/paste-deps.js';
+import type { PasteCommitCoordinator } from '#lib/tree-operations/commit-deps.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import type { ReplacedBlocks } from '#lib/editor-actions/commit/emit-edit.js';
 import { createBlockEditActions } from '#lib/editor-actions/block-edit.js';

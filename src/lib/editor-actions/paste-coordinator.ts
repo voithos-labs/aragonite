@@ -1,7 +1,7 @@
 /** The commits a paste, a drop and a range gesture make, as the one narrow interface the modules
  *  below editor-actions take in place of importing it. */
 
-import type { PasteCommitCoordinator } from '../tree-operations/paste/paste-deps';
+import type { PasteCommitCoordinator } from '../tree-operations/commit-deps';
 import type { EditorActionsDeps, UndoController } from './deps';
 import { getStateForNode } from '../block-lists/state-registry';
 import { commitLeafTextAt, contentUpdate, createBlockEditCore } from './block-edit-core';

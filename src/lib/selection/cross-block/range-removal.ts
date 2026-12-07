@@ -9,7 +9,7 @@ import { docPathFrom } from '../../core/coordinate-spaces';
 import { assertPasteLanded } from '../../invariants/install';
 import type { LeafEdit } from '../../range-edit/leaf-splice';
 import type { OpDescriptor } from '../../schema/operations';
-import type { PasteCommitCoordinator } from '../../tree-operations/paste/paste-deps';
+import type { PasteCommitCoordinator } from '../../tree-operations/commit-deps';
 import { splicedBytes } from '../../tree-operations/spliced-openers';
 import type { CaretLanding } from '../caret-landing';
 import type { DocumentView } from '../../core/node-views';
