@@ -260,8 +260,8 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		if (!was || !bytes || was.spans?.length !== previous.nodes.length * 2) return null;
 		if (bytes.spans?.length !== count * 2) return null;
 		const run = changedRun(was, bytes);
-		// Following a run over most of the children costs more than reading every child.
-		if (!run || run.inserted > count / 2) return null;
+		// Re-reading most of the children one by one costs more than reading every child.
+		if (!run || run.inserted + previous.measuredSince.size > count / 2) return null;
 		const measured = [...previous.measuredSince].sort((a, b) => a - b);
 		return [measured.map((at) => ({ at, removed: 1, inserted: 1 })), [run]];
 	}
