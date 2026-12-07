@@ -386,15 +386,21 @@
 	}
 
 	// Through the caret landing, which mounts the row: it can scroll out of the row window while
-	// the menu is open.
+	// the menu is open. A selection the menu opened over comes back whole, as Escape leaves it.
 	async function closeMenuRestoringFocus(): Promise<void> {
 		const target = menu?.target;
-		const offset = menu?.clipboardSel?.start ?? CURSOR_START;
+		const held = menu?.clipboardSel;
 		menu = null;
 		if (!target) return;
 		await tick();
-		const path = docPathFrom([...myPath, target.rowIdx, target.colIdx]);
-		await caretLanding.land({ path, offset }, { reveal: 'mount' });
+		const path = [...myPath, target.rowIdx, target.colIdx];
+		if (held && held.start !== held.end) {
+			const ends = { anchor: { path, offset: held.start }, focus: { path, offset: held.end } };
+			await caretLanding.restore(ends, { reveal: 'mount' });
+			return;
+		}
+		const offset = held?.start ?? CURSOR_START;
+		await caretLanding.land({ path: docPathFrom(path), offset }, { reveal: 'mount' });
 	}
 
 	// A right-click places no caret, so without this an action's follow-the-focus reads no

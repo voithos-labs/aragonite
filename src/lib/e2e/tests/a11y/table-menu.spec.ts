@@ -57,6 +57,23 @@ test.describe('table action menu: keyboard + announcements', () => {
 		await editor.bridge.waitForSourceContains('Z');
 	});
 
+	test('Escape keeps the selection the menu opened over, so typing replaces it', async ({
+		page
+	}) => {
+		await editor.loadContent('| A | B |\n| --- | --- |\n| hello | x |\n');
+		await page.locator('.table-cell').nth(2).click();
+		await page.keyboard.press('Home');
+		for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight');
+		for (let i = 0; i < 2; i++) await page.keyboard.press('Shift+ArrowRight');
+		await page.keyboard.press('Shift+F10');
+		await expect(page.getByRole('menu')).toBeVisible();
+
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('menu')).toHaveCount(0);
+		await page.keyboard.type('Z');
+		await editor.bridge.waitForSourceContains('| heZo | x |');
+	});
+
 	// Each step opens the menu fresh from the same cell: Escape returns to the cell, so the next
 	// Shift+F10 opens it again on its first enabled item.
 	test('Tab and Shift+Tab stay within the open menu, and ArrowUp from the first item wraps', async ({
