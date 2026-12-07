@@ -69,7 +69,13 @@ function mountContainer(first: CstNode, ids: string[], oracle: HeightOracle, com
 		flushSync();
 	};
 	const heights = () => live.ids.map((_, i) => mounted.windowing.targetTopOf(i)!.height);
-	return { write, heights, reads: reads.reads, cleanup: mounted.cleanup };
+	return {
+		write,
+		heights,
+		reads: reads.reads,
+		windowing: mounted.windowing,
+		cleanup: mounted.cleanup
+	};
 }
 
 describe('a container rebuild reads only the children its bytes changed', () => {
@@ -83,6 +89,24 @@ describe('a container rebuild reads only the children its bytes changed', () => 
 		list.write(listOf(listSource(lines)), [...ids]);
 
 		expect(list.reads()).toBeLessThanOrEqual(3);
+		list.cleanup();
+	});
+
+	// Miss-analysis: no row measured a child, so a table that walked again after any measure passed.
+	it('reads only the children measured since the last build beside the rewritten one', () => {
+		enablePerfInstruments();
+		const lines = Array.from({ length: ITEMS }, (_, k) => itemLine(k));
+		const ids = lines.map((_, k) => `i${k}`);
+		const list = mountContainer(listOf(listSource(lines)), ids, bytesOracle(ids));
+		const measured = [3, 4, 5, 6, 7];
+		for (const k of measured)
+			list.windowing.registerChild(ids[k], { index: k, readHeight: () => 40 });
+		for (const k of measured) list.windowing.measureChildNow(ids[k]);
+
+		lines[6] = itemLine(6, 'item 6 typed');
+		list.write(listOf(listSource(lines)), [...ids]);
+
+		expect(list.reads()).toBeLessThanOrEqual(measured.length + 3);
 		list.cleanup();
 	});
 
@@ -240,46 +264,50 @@ function keptIds(was: CstNode, now: CstNode, ids: string[], fresh: () => string)
 	return [...ids.slice(0, head), ...run, ...ids.slice(ids.length - tail)];
 }
 
-describe.each(Object.entries(SHAPES))('a %s rebuild keeps what the full walk keeps', (_, shape) => {
-	it(`picks every child's height alike over ${SEED}'s writes`, () => {
-		enablePerfInstruments();
-		const rng = random(freshOrFixedSeed(SEED));
-		let made = 0;
-		const freshId = () => `n${made++}`;
-		const freshText = () => `new ${made++} ${'w'.repeat(rng.below(8))}`;
-		let texts = Array.from({ length: 60 }, (_, k) => `item ${k}${' x'.repeat(k % 5)}`);
-		let list = shape.container(shape.source(texts));
-		let ids = list.children!.map((_, k) => `i${k}`);
-		const byBytes = mountContainer(list, ids, bytesOracle(ids));
-		const byWalk = mountContainer(list, ids, bytesOracle(ids), false);
-		const history: { texts: string[]; ids: string[]; list: CstNode }[] = [];
-		const kinds = Object.keys(EDITS);
-		let bytesReads = 0;
-		let walkReads = 0;
+describe.each(Object.entries(SHAPES))(
+	'a %s rebuild keeps what the full walk keeps',
+	(name, shape) => {
+		it(`picks every child's height alike over ${SEED}'s writes`, () => {
+			enablePerfInstruments();
+			const rng = random(freshOrFixedSeed(SEED));
+			let made = 0;
+			const freshId = () => `n${made++}`;
+			const freshText = () => `new ${made++} ${'w'.repeat(rng.below(8))}`;
+			let texts = Array.from({ length: 60 }, (_, k) => `item ${k}${' x'.repeat(k % 5)}`);
+			let list = shape.container(shape.source(texts));
+			let ids = list.children!.map((_, k) => `i${k}`);
+			const byBytes = mountContainer(list, ids, bytesOracle(ids));
+			const byWalk = mountContainer(list, ids, bytesOracle(ids), false);
+			const history: { texts: string[]; ids: string[]; list: CstNode }[] = [];
+			const kinds = Object.keys(EDITS);
+			let bytesReads = 0;
+			let walkReads = 0;
 
-		for (let step = 0; step < 120; step++) {
-			let label: string;
-			if (history.length > 0 && rng.below(6) === 0) {
-				({ texts, ids, list } = history.pop()!);
-				label = 'undo';
-			} else {
-				history.push({ texts, ids, list });
-				const next = [...texts];
-				label = EDITS[kinds[rng.below(kinds.length)]](next, rng.below, freshText);
-				const nextList = shape.container(shape.source(next));
-				ids = keptIds(list, nextList, ids, freshId);
-				texts = next;
-				list = nextList;
+			for (let step = 0; step < 120; step++) {
+				let label: string;
+				if (history.length > 0 && rng.below(6) === 0) {
+					({ texts, ids, list } = history.pop()!);
+					label = 'undo';
+				} else {
+					history.push({ texts, ids, list });
+					const next = [...texts];
+					label = EDITS[kinds[rng.below(kinds.length)]](next, rng.below, freshText);
+					const nextList = shape.container(shape.source(next));
+					ids = keptIds(list, nextList, ids, freshId);
+					texts = next;
+					list = nextList;
+				}
+				byBytes.write(list, ids);
+				byWalk.write(list, ids);
+				bytesReads += byBytes.reads();
+				walkReads += byWalk.reads();
+				expect(byBytes.heights(), `step ${step}: ${label}`).toEqual(byWalk.heights());
 			}
-			byBytes.write(list, ids);
-			byWalk.write(list, ids);
-			bytesReads += byBytes.reads();
-			walkReads += byWalk.reads();
-			expect(byBytes.heights(), `step ${step}: ${label}`).toEqual(byWalk.heights());
-		}
-		// Alike because the byte path kept children, not because both read every one.
-		expect(bytesReads).toBeLessThan(walkReads / 2);
-		byBytes.cleanup();
-		byWalk.cleanup();
-	});
-});
+			// Alike because the byte path kept children, not because both read every one.
+			// A numbered list renumbers every item below an insert, which the byte path must read again.
+			expect(bytesReads).toBeLessThan(walkReads / (name === 'numbered' ? 2 : 4));
+			byBytes.cleanup();
+			byWalk.cleanup();
+		});
+	}
+);
