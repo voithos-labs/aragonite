@@ -6,7 +6,7 @@ import { spellcheck } from '#packages/spellcheck/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { takeDevWarnsOf } from '../support/warn-gate';
 
@@ -14,15 +14,13 @@ beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);
 
 it('warns once when the spellcheck option is handed the spellcheck plugin', async () => {
-	const m = mountEditor({ source: 'a\n', spellcheck: spellcheck as unknown as boolean });
-	await m.settle();
+	const m = await mountSettled({ source: 'a\n', spellcheck: spellcheck as unknown as boolean });
 	m.props.source = 'b\n';
 	await m.settle();
 	expect(takeDevWarnsOf('spellcheck-option')).toHaveLength(1);
 });
 
 it.each([true, false, undefined])('stays silent for %s', async (value) => {
-	const m = mountEditor({ source: 'a\n', spellcheck: value });
-	await m.settle();
+	await mountSettled({ source: 'a\n', spellcheck: value });
 	expect(takeDevWarnsOf('spellcheck-option')).toEqual([]);
 });

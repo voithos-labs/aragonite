@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { container, definePlugin, fencedLines } from '#lib/plugin.js';
 import { check, isCheckFailure, type CheckReport } from '#lib/testing/check.js';
 import { takeDevWarnsOf } from '#lib/test/support/warn-gate.js';
-import { folds, FOLD_LINES, FOLD_SAMPLE } from '#lib/test/support/fold-fixture.js';
+import { folds, FOLD_LINES, FOLD_SAMPLE } from '#lib/test/harness/fold-fixture.js';
 
 async function reportOf(run: Promise<CheckReport>): Promise<CheckReport> {
 	return run.catch((error: unknown) => {

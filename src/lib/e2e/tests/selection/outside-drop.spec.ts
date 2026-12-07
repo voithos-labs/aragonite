@@ -98,8 +98,7 @@ test.describe('a drop from outside the editor', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.openDocument(DOC);
 	});
 
 	/** Drops `data` at `to`, expects `expected` in one undo step, then undoes back to `DOC`. */
@@ -327,8 +326,7 @@ test.describe('a drop from outside in live mode', () => {
 test.describe('a selection dragged out of the editor', () => {
 	test('carries its Markdown and the editor’s own entry', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto('?presentationMode=live');
-		await editor.loadContent('some **bold** words\n\nnext\n');
+		await editor.openDocument('some **bold** words\n\nnext\n', '?presentationMode=live');
 		await page.evaluate(() => {
 			window.addEventListener('dragstart', (e) => {
 				const data = e.dataTransfer!;

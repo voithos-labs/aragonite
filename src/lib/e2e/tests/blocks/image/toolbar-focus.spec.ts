@@ -215,8 +215,7 @@ test.describe('image toolbar buttons reached by keyboard', () => {
 			for (const after of AFTER_KEYS) {
 				test(`${action.label} by Shift+Tab and ${activate}: ${after.name}`, async ({ page }) => {
 					const editor = new EditorPage(page);
-					await editor.goto();
-					await editor.loadContent(MID_LINE);
+					await editor.openDocument(MID_LINE);
 					await waitForAllImagesLoaded(page);
 					await page.locator('[data-image-widget]').first().click();
 					await button(page, 'Alt text').click();

@@ -12,7 +12,7 @@ import type { BlockType } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
@@ -92,8 +92,7 @@ describe('a twin made by a block maker', () => {
 			editor: '*',
 			contributes: () => ({ blocks: [twin] })
 		});
-		const m = mountEditor({ source: 'x\n', plugins: [twins] });
-		await m.settle();
+		await mountSettled({ source: 'x\n', plugins: [twins] });
 		expect(factsOf(twin.name)).toEqual({ ...factsOf(kind), ...differs });
 	});
 });

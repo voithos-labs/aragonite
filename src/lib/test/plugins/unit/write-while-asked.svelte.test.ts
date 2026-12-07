@@ -20,7 +20,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { takeDevWarnsOf } from '#lib/test/support/warn-gate.js';
 
@@ -132,8 +132,7 @@ describe('a write from inside a plugin callback answers busy', () => {
 
 	it.each(CALLBACKS)('from %s, every call', async (name) => {
 		const { plugin, asked, guarded, slash, action } = probe();
-		const m = mountEditor({ source: SOURCE, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: SOURCE, plugins: [plugin] });
 		if (name === 'when') m.instance.can(guarded);
 		if (name === 'paste rewrite' || name === 'block rewrite') {
 			await m.instance.select(SOURCE.length - 1);
@@ -174,8 +173,7 @@ describe('a write from inside a plugin callback answers busy', () => {
 			editor: '*',
 			contributes: () => ({ commands: [throws] })
 		});
-		const m = mountEditor({ source: SOURCE, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: SOURCE, plugins: [plugin] });
 		expect(m.instance.can(throws)).toBe(false);
 		expect(takeDevWarnsOf('plugin-error')).toHaveLength(1);
 		expect(await m.instance.edit().replace({ from: 0, to: 0 }, 'X').commit()).toEqual({ ok: true });
@@ -183,8 +181,7 @@ describe('a write from inside a plugin callback answers busy', () => {
 
 	it('outside a callback, the same calls write', async () => {
 		const { plugin } = probe();
-		const m = mountEditor({ source: SOURCE, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: SOURCE, plugins: [plugin] });
 		expect(await m.instance.edit().replace({ from: 0, to: 0 }, 'X').commit()).toEqual({ ok: true });
 		await m.settle();
 		expect(m.instance.__test.readSource()).toBe(`X${SOURCE}`);
@@ -231,8 +228,7 @@ describe('a write a paste rewrite defers past its return answers busy', () => {
 	}
 
 	async function pasted(plugins: ReturnType<typeof deferring>['plugin'][]) {
-		const m = mountEditor({ source: SOURCE, plugins });
-		await m.settle();
+		const m = await mountSettled({ source: SOURCE, plugins });
 		await m.instance.select(SOURCE.length - 1);
 		await m.settle();
 		await paste(document.activeElement!, PASTED);

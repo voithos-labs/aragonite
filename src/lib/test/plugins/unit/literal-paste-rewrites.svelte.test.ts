@@ -19,6 +19,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -83,9 +84,7 @@ const literalLeaves = definePlugin({
 }) as unknown as PluginList[number];
 
 async function mounted(source: string, plugins: PluginList[number][]) {
-	const editor = mountEditor({ source, plugins: [literalLeaves, ...plugins] });
-	await editor.settle();
-	return editor;
+	return mountSettled({ source, plugins: [literalLeaves, ...plugins] });
 }
 
 type Mounted = Awaited<ReturnType<typeof mounted>>;

@@ -9,6 +9,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
@@ -82,8 +83,7 @@ describe('a value command that runs after the removal, over a range', () => {
 	it('Enter over whole blocks under the plugin block opens a line where they stood', async () => {
 		const enterOverWholeBlocks = async (plugins: PluginsProp) => {
 			const source = '@@ one\n\n---\n\n***\n';
-			const mounted = mountEditor<Seam>({ source, plugins });
-			await mounted.settle();
+			const mounted = await mountSettled<Seam>({ source, plugins });
 			// The public selection names text positions; the editor's restore takes blocks held whole too.
 			const dividers = {
 				anchor: { path: [1], wholeBlock: true },

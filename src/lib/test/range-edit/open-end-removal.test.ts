@@ -23,6 +23,7 @@ import {
 } from '#lib/test/range-laws/gestures.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -33,7 +34,6 @@ afterEach(destroyMountedEditors);
 
 const MODES: PresentationMode[] = ['source', 'live'];
 const focused = () => (document.activeElement as HTMLElement | null) ?? document.body;
-const at = (path: number[], offset: number) => ({ path, offset });
 
 // [name, open source, the range]: a finger's range in one block, or a range across blocks.
 const ROWS: [string, string, EditorSelection][] = [

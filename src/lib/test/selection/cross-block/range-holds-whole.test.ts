@@ -14,7 +14,6 @@ import {
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
 import { insertBy, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	blocksIn,
 	clipboardGesture,
@@ -24,20 +23,17 @@ import {
 	TYPING_ROUTES,
 	type TypingRoute
 } from '../../range-laws/gestures';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 const CLOSED = '<details>\n<summary>Sum</summary>\n\nbody\n\n</details>';
 const OPEN = '<details open>\n<summary>Sum</summary>\n\n';
-const at = (path: number[], offset: number) => ({ path, offset });
 
 interface Shape {
 	source: string;

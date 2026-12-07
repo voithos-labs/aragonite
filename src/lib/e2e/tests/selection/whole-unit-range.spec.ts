@@ -25,8 +25,7 @@ test.describe('a whole-unit range: thematic break', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.openDocument(DOC);
 	});
 
 	test('a printable key replaces the rule with a paragraph holding the character', async () => {
@@ -214,8 +213,7 @@ test.describe('a range that ends where a rule starts', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('alpha\n\n---\n\nomega\n');
+		await editor.openDocument('alpha\n\n---\n\nomega\n');
 		const at = await pointAtRaw(page, [0], 2);
 		await page.mouse.click(at.x, at.y);
 		await page.keyboard.press('Shift+ArrowDown');

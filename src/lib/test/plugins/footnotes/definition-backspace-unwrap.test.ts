@@ -6,7 +6,7 @@
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import { type Document } from '#lib';
 import { footnotes } from '#packages/footnotes/src/index.js';
-import { DEFINITION } from '#lib/test/support/footnotes-grammar.js';
+import { DEFINITION } from '#lib/test/harness/footnotes-grammar.js';
 import {
 	installLayoutStubs,
 	mountEditor,

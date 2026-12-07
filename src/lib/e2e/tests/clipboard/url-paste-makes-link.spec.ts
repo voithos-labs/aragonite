@@ -51,12 +51,6 @@ const HOSTS: Host[] = [
 	}
 ];
 
-const escaped = (source: string) => JSON.stringify(source);
-
-async function expectSource(editor: EditorPage, source: string): Promise<void> {
-	await expect.poll(async () => escaped(await editor.bridge.getSource())).toBe(escaped(source));
-}
-
 /** Selects the last `length` characters of the line raw offset `start` of the block at `path` is on,
  *  by keyboard. */
 async function selectLineEnd(
@@ -89,12 +83,12 @@ for (const mode of ['live', 'source'] as const) {
 				await editor.seedClipboard(URL);
 				await selectLineEnd(editor, host.path, 5);
 				await editor.paste();
-				await expectSource(editor, host.after);
+				await editor.bridge.expectSource(host.after);
 				await page.keyboard.type('Q');
-				await expectSource(editor, host.after.replace(`(${URL})`, `(${URL})Q`));
+				await editor.bridge.expectSource(host.after.replace(`(${URL})`, `(${URL})Q`));
 				await editor.undo();
 				await editor.undo();
-				await expectSource(editor, host.source);
+				await editor.bridge.expectSource(host.source);
 			});
 		}
 
@@ -109,7 +103,7 @@ for (const mode of ['live', 'source'] as const) {
 				const at = { x: word.left + word.width / 2, y: word.top + word.height / 2 };
 				await multiClick(page, at, clicks);
 				await editor.paste();
-				await expectSource(editor, after);
+				await editor.bridge.expectSource(after);
 			});
 		}
 
@@ -123,9 +117,9 @@ for (const mode of ['live', 'source'] as const) {
 			await editor.focusBlockAtPath([0], 6);
 			for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
 			await editor.paste();
-			await expectSource(editor, `hello [world](${URL}) now\n`);
+			await editor.bridge.expectSource(`hello [world](${URL}) now\n`);
 			await page.keyboard.type('Q');
-			await expectSource(editor, `hello [world](${URL}) Qnow\n`);
+			await editor.bridge.expectSource(`hello [world](${URL}) Qnow\n`);
 		});
 
 		test('a selection of spaces alone pastes as before', async ({ page }) => {
@@ -134,7 +128,7 @@ for (const mode of ['live', 'source'] as const) {
 			await editor.focusBlockAtPath([0], 5);
 			await page.keyboard.press('Shift+ArrowRight');
 			await editor.paste();
-			await expectSource(editor, `hello${URL}world now\n`);
+			await editor.bridge.expectSource(`hello${URL}world now\n`);
 		});
 
 		test('holds a soft line break inside the link, as the link card writes it', async () => {
@@ -143,7 +137,7 @@ for (const mode of ['live', 'source'] as const) {
 			await editor.focusBlockAtPath([0], 1);
 			for (let i = 0; i < 3; i++) await editor.page.keyboard.press('Shift+ArrowRight');
 			await editor.paste();
-			await expectSource(editor, `a[b\nc](${URL})d\n`);
+			await editor.bridge.expectSource(`a[b\nc](${URL})d\n`);
 		});
 
 		test('keeps an escape in the selected text as written', async () => {
@@ -152,7 +146,7 @@ for (const mode of ['live', 'source'] as const) {
 			await editor.focusBlockAtPath([0], 0);
 			await editor.page.keyboard.press(extendKey('lineEnd'));
 			await editor.paste();
-			await expectSource(editor, `[a\\*b c](${URL})\n`);
+			await editor.bridge.expectSource(`[a\\*b c](${URL})\n`);
 		});
 
 		test('takes the URL off a trailing line break', async () => {
@@ -160,7 +154,7 @@ for (const mode of ['live', 'source'] as const) {
 			await editor.seedClipboard(`${URL}\n`);
 			await selectLineEnd(editor, [0], 5);
 			await editor.paste();
-			await expectSource(editor, `hello [world](${URL})\n`);
+			await editor.bridge.expectSource(`hello [world](${URL})\n`);
 		});
 
 		test("links over the editor's own copy of a URL", async ({ page }) => {
@@ -170,7 +164,7 @@ for (const mode of ['live', 'source'] as const) {
 			await editor.waitForClipboardContains(URL);
 			await selectLineEnd(editor, [0], 5);
 			await editor.paste();
-			await expectSource(editor, `hello [world](${URL})\n\n${URL}\n`);
+			await editor.bridge.expectSource(`hello [world](${URL})\n\n${URL}\n`);
 		});
 
 		test('Paste as plain text writes the URL as text', async ({ page }) => {
@@ -183,7 +177,7 @@ for (const mode of ['live', 'source'] as const) {
 			});
 			await page.mouse.click(box.x, box.y, { button: 'right' });
 			await page.getByRole('menuitem', { name: 'Paste as plain text' }).click();
-			await expectSource(editor, `hello ${URL}\n`);
+			await editor.bridge.expectSource(`hello ${URL}\n`);
 		});
 
 		// `after` is the plain paste's bytes, as `next` and 0.11.5 write them.
@@ -258,7 +252,7 @@ for (const mode of ['live', 'source'] as const) {
 				await selectLineEnd(editor, row.path, row.length, row.start);
 				await editor.paste();
 				const webkit = browserName === 'webkit' && row.webkitAfter;
-				await expectSource(editor, webkit || row.after);
+				await editor.bridge.expectSource(webkit || row.after);
 			});
 		}
 
@@ -269,7 +263,7 @@ for (const mode of ['live', 'source'] as const) {
 			await editor.focusBlockAtPath([0], 0);
 			await editor.page.keyboard.press(extendKey('lineEnd'));
 			await editor.paste();
-			await expectSource(editor, `${URL}\n\n`);
+			await editor.bridge.expectSource(`${URL}\n\n`);
 		});
 
 		test('pastes as before across blocks', async ({ page }) => {

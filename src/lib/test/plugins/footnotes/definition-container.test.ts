@@ -3,7 +3,7 @@ import { parse } from '#lib';
 import { grammar as listing } from '#lib/plugin.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
-import { DEFINITION, footnotesGrammar } from '#lib/test/support/footnotes-grammar.js';
+import { DEFINITION, footnotesGrammar } from '#lib/test/harness/footnotes-grammar.js';
 
 // The definition is a container shaped like a list item: its `[^label]: ` marker is syntax living
 // only in the container's own raw, never in a child, which is what makes

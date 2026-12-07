@@ -10,7 +10,7 @@ import {
 	applyCrossBlockFormat,
 	planCrossBlockFormat
 } from '#lib/selection/cross-block/format-range.js';
-import { classifyBlockForSelection, type SelectionPoint } from '#lib/selection/primitives.js';
+import { classifyBlockForSelection } from '#lib/selection/primitives.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
 import { rangePaint } from '#lib/selection/range-bytes.js';
 import { documentLayout } from '#lib/range-edit/layout.js';
@@ -26,8 +26,8 @@ import { freshBytes } from '#lib/test/harness/copied-text.js';
 import { rangeHandlers, rangeKey, rangeKeyEnv } from './cross-block/range-key-env';
 import { makeBeforeInputEvent } from './cross-block/typed-char-env';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 const finger = (): FingerPress => fingerPress({ pointerType: 'touch', pointerId: 1 })!;
 const WORD = { anchor: at([0], 6), focus: at([0], 11) };
 

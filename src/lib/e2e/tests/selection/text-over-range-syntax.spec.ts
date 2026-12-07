@@ -160,8 +160,7 @@ test('an abandoned composition over the range leaves the removal and the paragra
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(`${TABLE}# Head\n`);
+	await editor.openDocument(`${TABLE}# Head\n`);
 	await page.locator('.table-cell').first().click();
 	await page.keyboard.press('Shift+ArrowDown');
 	await editor.waitForCrossBlock(true);
@@ -197,8 +196,7 @@ for (const gesture of ['type', 'paste'] as const) {
 		for (const [where, row] of Object.entries(TITLED)) {
 			test(`${where}: the text lands at the removal's caret`, async ({ page }) => {
 				const editor = new EditorPage(page);
-				await editor.goto();
-				await editor.loadContent(row.source);
+				await editor.openDocument(row.source);
 				await editor.clickBlockAtPath(row.from, 0);
 				await editor.shiftClickBlock(row.to, 2);
 				await editor.waitForCrossBlock(true);

@@ -7,8 +7,6 @@
 // rows emptied items under items or blank lines, where the list reads back the same.
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { pointAtByte } from '#lib/selection/range-bytes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -20,7 +18,7 @@ import {
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { editRange } from '#lib/range-edit/edit-range.js';
-import { clipboardGesture, mountCase, pasteGesture, placeRange } from '../range-laws/gestures';
+import { clipboardGesture, pasteGesture, mountMarked } from '../range-laws/gestures';
 import { checkHost } from './test-host';
 
 beforeAll(installLayoutStubs);
@@ -28,21 +26,13 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 type Gesture = { paste: string } | 'Backspace' | 'cut';
 
 /** `gesture` over `⟦…⟧`: the bytes, then the bytes once `Z` is typed, no dev check. */
 async function landed(marked: string, mode: PresentationMode, gesture: Gesture) {
-	const editor = mountCase(marked.replace(/[⟦⟧]/g, ''), mode);
-	await editor.settle();
-	const doc = measured(editor.instance.__test.getDocument());
-	const [from, to] = [marked.indexOf('⟦'), marked.indexOf('⟧') - 1];
-	const range = { anchor: pointAtByte(doc, from)!, focus: pointAtByte(doc, to)! };
-	expect(await placeRange(editor, range)).toBe(true);
+	const editor = await mountMarked(marked, mode);
 	const key = (k: string) => pressHardwareKey(document.activeElement as HTMLElement, { key: k });
 	if (gesture === 'cut') await clipboardGesture(editor, 'cut', 'key');
 	else if (gesture === 'Backspace') await key('Backspace');

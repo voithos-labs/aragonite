@@ -6,8 +6,7 @@ test.describe('needsUndoCheckpoint, typing / structural / typing', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('Hello\n');
+		await editor.openDocument('Hello\n');
 	});
 
 	test('type-split-type produces three independent undo batches', async () => {

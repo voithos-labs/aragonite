@@ -52,8 +52,7 @@ test('narrowing the viewport re-measures wrapped heights and holds the anchor (V
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(buildWideProseDoc());
+	await editor.openDocument(buildWideProseDoc());
 
 	expect(await spacerCount(page)).toBeGreaterThan(0);
 

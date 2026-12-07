@@ -17,7 +17,7 @@ import { measured, type Measured } from '#lib/tree-operations/top-level-starts.j
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { WRITE_ROUTES, written, type Mounted } from '#lib/test/harness/write-routes.js';
 import { makeTopHarness } from '#lib/test/harness/editor-actions.js';
@@ -76,8 +76,10 @@ function placed(m: Mounted) {
 
 describe('G1.209 the kept starts are the document’s after every write route', () => {
 	it.each(WRITE_ROUTES)('$name', async (route) => {
-		const m = mountEditor<EditorTestSurface>({ source: route.source(N), plugins: route.plugins });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({
+			source: route.source(N),
+			plugins: route.plugins
+		});
 		await route.setUp?.(m, N);
 		const { path, offset } = route.asks(N);
 		const ask = () => void m.instance.__test.byteOf(path, offset);
@@ -228,8 +230,7 @@ describe('G1.209 over writes that leave the document as it stood, or break a rul
 describe('G1.219 on the mounted editor', () => {
 	it('a draft over a block written with no write announced lands, and `error` fires once', async () => {
 		const source = Array.from({ length: N }, (_, i) => `line ${i}\n`).join('\n');
-		const m = mountEditor<EditorTestSurface>({ source });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({ source });
 		const errors: unknown[] = [];
 		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 		// A block past the first, whose start is a sum the record is measured for.

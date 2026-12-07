@@ -40,10 +40,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** Drives `row` and reads back what its `expected` names. */
 async function observe(row: RangeLawCase): Promise<CaseObserved> {

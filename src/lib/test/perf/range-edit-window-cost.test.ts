@@ -19,7 +19,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -82,8 +82,7 @@ const COPY: RangeGesture = {
 /** What `gesture` reads in a document of `n` blocks, made as a range edit after typing is: a host
  *  asked for the text, then a letter was typed, so no text of this version stands. */
 async function readsOf(gesture: RangeGesture, n: number) {
-	const m: Mounted = mountEditor<EditorTestSurface>({ source: gesture.source(n) });
-	await m.settle();
+	const m: Mounted = await mountSettled<EditorTestSurface>({ source: gesture.source(n) });
 	m.source();
 	const first = surfaceAt(m, [0]);
 	typeInto(first, first.textContent + 'x');
@@ -151,8 +150,7 @@ describe('G4.342 a range edit reads its answer’s window once', () => {
 describe('G4.349 a keystroke and a held range in a giant quote lay out no container line', () => {
 	it('typing a letter, then holding a range across two children', async () => {
 		const quote = Array.from({ length: LARGE }, (_, i) => `> line ${i} with words\n>\n`).join('');
-		const m: Mounted = mountEditor<EditorTestSurface>({ source: quote });
-		await m.settle();
+		const m: Mounted = await mountSettled<EditorTestSurface>({ source: quote });
 		enablePerfInstruments();
 		resetPerfInstruments();
 		const leaf = surfaceAt(m, [0, 3]);
@@ -210,8 +208,7 @@ const REMOVALS = RANGE_EDITS.filter((route) => /^Backspace|^a cut/.test(route.na
 describe('G4.342 a removal or a copy walks no top-level list the editor already keeps', () => {
 	it.each([...REMOVALS, COPY])('$name', async (gesture) => {
 		expect(REMOVALS).toHaveLength(3);
-		const m: Mounted = mountEditor<EditorTestSurface>({ source: gesture.source(SMALL) });
-		await m.settle();
+		const m: Mounted = await mountSettled<EditorTestSurface>({ source: gesture.source(SMALL) });
 		// A position first, so a record stands for the letter's write to move.
 		m.instance.__test.byteOf([3], 0);
 		// Then a letter, so the range's reads are the first of their content version.

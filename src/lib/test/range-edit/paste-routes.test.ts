@@ -14,9 +14,14 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
-import { diffCase, type PasteCase, type PasteRow } from './paste-differential';
+import { syntaxGrammar } from '../harness/syntax-grammar';
+import {
+	acrossBlocks,
+	diffCase,
+	type DiffRoute,
+	type PasteCase,
+	type PasteRow
+} from './paste-differential';
 import { namedCases } from './paste-differential-cases';
 
 /** The commits each paste took, in order: a text block's own write, or the byte splice. */
@@ -49,10 +54,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 const rowKey = (c: PasteCase) => `${c.mode} | ${c.name} | ${c.route} | ${JSON.stringify(c.clip)}`;
 
@@ -72,22 +74,40 @@ function parts(input: PasteCase, row: PasteRow, took: string): string | null {
 	if (!pinnedApart && row.coreLeaf && took !== arm)
 		return `text in one block took ${took || 'no commit'}, where its own write lands ${row.coreLeafLands ? 'the core’s bytes' : 'other bytes'}`;
 	// Across blocks the editor removes, then pastes where it holds the caret: text there is a leaf's.
-	const acrossBlocks = row.tags?.place === 'range across blocks';
-	if (!pinnedApart && !acrossBlocks && row.coreLeaf === false && took.includes('leaf'))
+	if (!pinnedApart && !acrossBlocks(row) && row.coreLeaf === false && took.includes('leaf'))
 		return `a landing the core names no block for took ${took}`;
 	return row.undone === false ? 'one undo did not give the bytes back' : null;
 }
 
+/** The rows each route decides today. A route jsdom stops driving (a menu row renamed) decides
+ *  fewer, which the skip below would otherwise pass in silence. */
+const DECIDED_AT_LEAST: Record<DiffRoute, number> = {
+	key: 167,
+	menu: 133,
+	insertMarkdown: 153,
+	'plain menu': 133,
+	'shift key': 151,
+	'cut then key': 22,
+	'cut then plain': 4,
+	'cut then shift key': 2
+};
+
 it('every paste route leaves the core’s bytes and caret', { timeout: 300_000 }, async () => {
 	const out: string[] = [];
+	const decided = new Map<DiffRoute, number>();
 	for (const input of namedCases(syntaxGrammar())) {
 		commits.taken = [];
 		const row = await diffCase(input);
 		await destroyMountedEditors();
 		// A place or a route jsdom can't drive decides nothing here; the e2e specs hold it.
 		if (row.verdict === 'undetermined' || row.verdict === 'no core' || input.drafted) continue;
+		decided.set(input.route, (decided.get(input.route) ?? 0) + 1);
 		const parted = parts(input, row, commits.taken.join('+'));
 		if (parted) out.push(`${rowKey(input)}: ${parted}`);
 	}
 	expect(out).toEqual([]);
+	const short = Object.entries(DECIDED_AT_LEAST).filter(
+		([route, floor]) => (decided.get(route as DiffRoute) ?? 0) < floor
+	);
+	expect(short, `rows decided per route: ${JSON.stringify([...decided])}`).toEqual([]);
 });

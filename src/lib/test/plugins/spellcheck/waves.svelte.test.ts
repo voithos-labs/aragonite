@@ -7,7 +7,7 @@ import type { Dictionary } from '#packages/spellcheck/src/dictionary.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { paintedMarks } from '#lib/test/harness/painted-marks.js';
@@ -38,9 +38,7 @@ function dictionary(late = false) {
 }
 
 async function mounted(source: string, dict: Dictionary): Promise<MountedEditor> {
-	const m = mountEditor({ source, plugins: [spellcheck({ dictionary: dict })] });
-	await m.settle();
-	return m;
+	return mountSettled({ source, plugins: [spellcheck({ dictionary: dict })] });
 }
 
 const waves = (m: MountedEditor, path: number[]) => paintedMarks(m, path, 'spell-overlay');

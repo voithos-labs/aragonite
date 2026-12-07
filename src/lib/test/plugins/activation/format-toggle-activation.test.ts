@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // Miss-analysis: no toggle test ran over latex or footnote syntax in an editor drawing it as text.
 import { describe, expect, it, beforeEach } from 'vitest';
-import { REFERENCE as FOOTNOTE_REF_KIND } from '#lib/test/support/footnotes-grammar.js';
+import { REFERENCE as FOOTNOTE_REF_KIND } from '#lib/test/harness/footnotes-grammar.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
-import { MATH_INLINE } from '#lib/test/support/latex-grammar.js';
+import { MATH_INLINE } from '#lib/test/harness/latex-grammar.js';
 import { latex } from '#packages/latex/src/index.js';
 import { parseInline } from '#lib/core/inline/index.js';
 import { toggleInlineFormat } from '#lib/core/inline/format-toggle.js';

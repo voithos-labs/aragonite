@@ -6,7 +6,7 @@ import {
 	SUMMARY,
 	detailsGrammar,
 	detailsList
-} from '#lib/test/support/details-grammar.js';
+} from '#lib/test/harness/details-grammar.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
 
 let grammar: ReturnType<typeof detailsGrammar>;

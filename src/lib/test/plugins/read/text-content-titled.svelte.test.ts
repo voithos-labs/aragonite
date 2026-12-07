@@ -8,7 +8,7 @@ import { details } from '#packages/details/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 
@@ -33,8 +33,7 @@ const titled = [
 describe('a container with a title row', () => {
 	for (const { name, plugin, source, title } of titled) {
 		it(`reads ${name}'s title first, as its row shows it, and leaves it out of body`, async () => {
-			const m = mountEditor({ source, plugins: [plugin] });
-			await m.settle();
+			const m = await mountSettled({ source, plugins: [plugin] });
 			const [block] = m.instance.doc.blocks;
 			expect(block.title?.text).toBe(title);
 			expect(block.textContent).toBe('My *title*\nbody text');

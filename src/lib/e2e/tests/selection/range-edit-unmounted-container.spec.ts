@@ -15,8 +15,7 @@ test.describe('range edit reaching an unmounted table', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent([...PARAGRAPHS, TABLE].join('\n\n'));
+		await editor.openDocument([...PARAGRAPHS, TABLE].join('\n\n'));
 	});
 
 	test.afterEach(async ({ page }) => {

@@ -15,7 +15,8 @@ import { takeDevWarnsOf } from '#lib/test/support/warn-gate.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountEditor,
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(() => installLayoutStubs());
@@ -51,8 +52,7 @@ function pluginOf(name: string, contributes: () => object): Plugin {
 async function mounted(text: string, plugins: Plugin[]) {
 	let editor: Editor | undefined;
 	const reader = pluginOf('reader', () => ({ setup: (e: Editor) => void (editor = e) }));
-	const m = mountEditor({ source: text, plugins: [reader, ...plugins] });
-	await m.settle();
+	await mountSettled({ source: text, plugins: [reader, ...plugins] });
 	return editor!.doc;
 }
 

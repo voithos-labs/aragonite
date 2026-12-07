@@ -6,7 +6,7 @@ import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	selectRange,
 	surfaceAt,
 	type MountedEditor
@@ -25,8 +25,7 @@ async function editorOn(source: string): Promise<{ editor: Editor; m: MountedEdi
 		editor: '*',
 		contributes: () => ({ setup: (e) => void (editor = e) })
 	});
-	const m = mountEditor({ source, plugins: [reader] });
-	await m.settle();
+	const m = await mountSettled({ source, plugins: [reader] });
 	return { editor: editor!, m };
 }
 

@@ -2,7 +2,10 @@
 // editor: the keydown first, then, only where nothing prevented it, the clipboard event or the input
 // the browser would send; a menu row by its press; `insertMarkdown` through the instance.
 
+import { expect } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
+import { pointAtByte } from '#lib/selection/range-bytes.js';
+import { measured } from '#lib/tree-operations/top-level-starts.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import {
@@ -63,6 +66,18 @@ export function mountCase(source: string, mode: PresentationMode): Editor {
 		presentationMode: mode,
 		plugins: EDITOR_SYNTAX_PLUGINS
 	});
+}
+
+/** `marked` mounted without its marks, `‸` a caret and `⟦…⟧` a range, which it places there. */
+export async function mountMarked(marked: string, mode: PresentationMode): Promise<Editor> {
+	const editor = mountCase(marked.replace(/[‸⟦⟧]/g, ''), mode);
+	await editor.settle();
+	const from = marked.search(/[‸⟦]/);
+	const to = marked.includes('⟧') ? marked.indexOf('⟧') - 1 : from;
+	const doc = measured(editor.instance.__test.getDocument());
+	const range = { anchor: pointAtByte(doc, from)!, focus: pointAtByte(doc, to)! };
+	expect(await placeRange(editor, range), `placed in ${JSON.stringify(marked)}`).toBe(true);
+	return editor;
 }
 
 const sameSelection = (a: EditorSelection | null, b: EditorSelection) =>

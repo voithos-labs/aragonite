@@ -42,7 +42,6 @@ import {
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { deleteRange } from '#lib/test/harness/range-delete.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	CLIPBOARD_ROUTES,
 	blocksIn,
@@ -51,21 +50,18 @@ import {
 	mountCase,
 	placeRange,
 	runHistory,
-	Undetermined,
 	type Editor
 } from './gestures';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { letterLanding } from './letter-landing';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 interface Shape {
 	source: string;
@@ -74,7 +70,6 @@ interface Shape {
 	boundaryForward?: true;
 }
 
-const at = (path: number[], offset: number) => ({ path, offset });
 const range = (anchor: Shape['select']['anchor'], focus: Shape['select']['focus']) => ({
 	anchor,
 	focus
@@ -233,13 +228,8 @@ describe('every removal route leaves the core’s bytes', () => {
 				const want = coreAnswer(editor, mode, gesture);
 				if (boundaryForward && gesture !== 'Backspace')
 					expect(want.caret.holds, 'the core’s caret').toBe('boundary');
-				let wrote: string | null;
-				try {
-					wrote = await drive(editor, route);
-				} catch (e) {
-					if (e instanceof Undetermined) return;
-					throw e;
-				}
+				// Every row decides: a route jsdom stops driving (a menu row renamed) throws here.
+				const wrote = await drive(editor, route);
 				expect(wrote, 'the browser would have handled the key').not.toBeNull();
 				expect(editor.source()).toBe(want.source);
 				if ('cut' in route) expect(wrote).toBe(want.copy);
@@ -625,10 +615,14 @@ describe('a removal’s caret sits among the children of the block the core name
 			)
 		)
 	);
+	// A letter types over no block taken whole, so those rows decide nothing there.
+	const takesWhole = (take: (doc: Document) => Take | null) =>
+		take === topRule || take === innerRule;
 	for (const mode of ['source', 'live'] as const) {
 		for (const route of PLACE_ROUTES) {
 			const title = `${mode}, ${route}: $shape, $depth deep in a $wrap, $ending`;
-			it.each(rows)(title, async ({ shape, wrap, source, take }) => {
+			const routeRows = route === 'a letter' ? rows.filter((row) => !takesWhole(row.take)) : rows;
+			it.each(routeRows)(title, async ({ shape, wrap, source, take }) => {
 				// A live code block the caret lands in with no body line writes one on arrival, a byte the
 				// core's answer doesn't hold; Backspace with nothing before the range lands as Delete does.
 				const diverges =

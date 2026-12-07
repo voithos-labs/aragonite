@@ -21,8 +21,7 @@ test.describe('search bar: consumer anchor', () => {
 	let editor: EditorPage;
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto('?searchAnchor=on');
-		await editor.loadContent('alpha beta\n\ngamma alpha\n');
+		await editor.openDocument('alpha beta\n\ngamma alpha\n', '?searchAnchor=on');
 	});
 
 	test('Ctrl+F renders the bar inside the anchor, not the editor root', async ({ page }) => {
@@ -111,8 +110,7 @@ test.describe('search bar: anchored in a host with no theme class', () => {
 test.describe('search bar: no anchor supplied', () => {
 	test('the bar renders in the editor root, as it always has', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('alpha beta\n');
+		await editor.openDocument('alpha beta\n');
 		await openFind(editor);
 		await expect(page.locator('.editor > .search-anchor .search-bar')).toBeVisible();
 	});

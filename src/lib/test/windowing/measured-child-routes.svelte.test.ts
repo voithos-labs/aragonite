@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vite
 import { flushSync } from 'svelte';
 import {
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	destroyMountedEditors,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -155,8 +155,7 @@ async function mountKind(kind: Kind, height: number, scrollMode: ScrollMode) {
 	let current = height;
 	heightOf = (el) => (kind.isMeasured(el) ? current : DEFAULT_HEIGHT);
 	records.length = 0;
-	const mounted = mountEditor<Seam>({ source: kind.source, scrollMode });
-	await mounted.settle();
+	const mounted = await mountSettled<Seam>({ source: kind.source, scrollMode });
 	runFrames();
 	return {
 		mounted,

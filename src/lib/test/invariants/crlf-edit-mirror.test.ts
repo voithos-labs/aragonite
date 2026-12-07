@@ -24,7 +24,7 @@ import { makeListContextAt, makeTopHarness } from '../harness/editor-actions';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '../harness/mount-editor.svelte';
@@ -57,8 +57,7 @@ async function pasteInto(
 	clipboard: string
 ): Promise<string> {
 	const before = serialize(doc);
-	const editor = mountEditor({ source: before });
-	await editor.settle();
+	const editor = await mountSettled({ source: before });
 	// A cell is found through its table, which is the block the editor mounts.
 	const [row, column] = targetPath.slice(1);
 	const cell = targetPath.length === 3 && doc.children[targetPath[0]].kind === 'table';

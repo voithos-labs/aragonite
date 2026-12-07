@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parseInline } from '#lib';
-import { REFERENCE, footnotesGrammar } from '#lib/test/support/footnotes-grammar.js';
+import { REFERENCE, footnotesGrammar } from '#lib/test/harness/footnotes-grammar.js';
 import { expectBoundedGrowth, measureScanGrowth } from '../../harness/scan-growth';
 
 let grammar: ReturnType<typeof footnotesGrammar>;

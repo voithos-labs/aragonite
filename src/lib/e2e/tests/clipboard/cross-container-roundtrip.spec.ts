@@ -97,8 +97,7 @@ test.describe('clipboard: a cut pasted back in place', () => {
 	for (const row of CUT_AND_PASTE_BACK) {
 		test(`#818 ${row.name}: cut then paste gives the document back`, async ({ page }) => {
 			const editor = new EditorPage(page);
-			await editor.goto('?presentationMode=live');
-			await editor.loadContent(row.doc);
+			await editor.openDocument(row.doc, '?presentationMode=live');
 			await editor.clickBlockAtPath(...row.from);
 			await editor.shiftClickBlock(...row.to);
 			await editor.waitForCrossBlock(true);

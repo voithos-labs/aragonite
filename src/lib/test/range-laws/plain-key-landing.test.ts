@@ -16,15 +16,11 @@ import {
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { kitFixtures, mountCase, type Editor } from './gestures';
 import { letterLanding } from './letter-landing';
 
 beforeAll(installLayoutStubs);
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 const focused = () => (document.activeElement as HTMLElement | null) ?? document.body;
 

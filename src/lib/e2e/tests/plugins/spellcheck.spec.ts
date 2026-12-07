@@ -40,8 +40,7 @@ async function open(
 	waves: number
 ) {
 	const editor = new EditorPage(page);
-	await editor.goto(query);
-	await editor.loadContent(md);
+	await editor.openDocument(md, query);
 	// A wave says the word has its answer, which is when its rows can show.
 	await expect(page.locator(WAVE)).toHaveCount(waves);
 	return editor;

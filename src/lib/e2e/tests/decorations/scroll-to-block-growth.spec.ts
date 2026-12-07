@@ -197,8 +197,7 @@ for (const { route, fixture } of CASES) {
 			test(`stays put when ${when}`, async ({ page }) => {
 				const openGate = await gateFixturePhotos(page);
 				const editor = new EditorPage(page);
-				await editor.goto();
-				await editor.loadContent(fixture.md);
+				await editor.openDocument(fixture.md);
 				await editor.waitForRenderFlush();
 				expect(await landing(page), 'the target starts windowed out').toBeNull();
 				const path = await fixture.targetPath(page);
@@ -258,8 +257,7 @@ for (const route of SAME_TASK) {
 	}) => {
 		await gateFixturePhotos(page);
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(FIXTURES.root.md);
+		await editor.openDocument(FIXTURES.root.md);
 		await editor.waitForRenderFlush();
 		const path = await FIXTURES.root.targetPath(page);
 		await route.prepare?.(editor);

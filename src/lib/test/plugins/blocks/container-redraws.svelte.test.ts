@@ -16,13 +16,13 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	typeInto,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { FOLD_LINES, type FoldData } from '#lib/test/support/fold-fixture.js';
+import { FOLD_LINES, type FoldData } from '#lib/test/harness/fold-fixture.js';
 
 beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);
@@ -108,8 +108,7 @@ it.each([
 	'a key among forty containers on %s redraws only the one it is typed in',
 	async (_, one, body) => {
 		drawings.length = 0;
-		const m = mountEditor({ source: `${one.repeat(40)}para\n`, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: `${one.repeat(40)}para\n`, plugins: [plugin] });
 		expect(drawings).toHaveLength(40);
 
 		await twoKeys(m, surfaceAt(m, [40]));
@@ -126,8 +125,7 @@ it.each([
 it('a key beside forty folded colon containers redraws none of them', async () => {
 	drawings.length = 0;
 	const folded = ':::spoiler T\nbody\n:::\n\n'.repeat(40);
-	const m = mountEditor({ source: `${folded}para\n`, plugins: [plugin] });
-	await m.settle();
+	const m = await mountSettled({ source: `${folded}para\n`, plugins: [plugin] });
 	expect(drawings).toHaveLength(40);
 	await twoKeys(m, surfaceAt(m, [40]));
 	expect(drawings).toHaveLength(40);

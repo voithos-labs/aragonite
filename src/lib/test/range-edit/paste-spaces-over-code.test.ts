@@ -24,10 +24,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** `⟦…⟧` marks the range; `after` is the source the paste leaves. */
 const ROWS: [name: string, marked: string, text: string, after: string][] = [

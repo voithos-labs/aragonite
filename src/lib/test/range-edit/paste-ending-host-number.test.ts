@@ -26,10 +26,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** `clip` pasted at `‸`, then a letter: the bytes, no dev check, a fresh read. */
 async function typedAfter(marked: string, mode: PresentationMode, clip: string) {

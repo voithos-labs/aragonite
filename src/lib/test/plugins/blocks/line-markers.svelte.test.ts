@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -53,9 +53,7 @@ async function mounted(source: string, spec: Partial<LineBlockSpec<never>>) {
 			]
 		})
 	});
-	const editor = mountEditor({ source, plugins: [plugin] });
-	await editor.settle();
-	return editor;
+	return mountSettled({ source, plugins: [plugin] });
 }
 
 type Seam = { __test: { getBlockComponent(path: number[]): { focus(at: number): void } } };
@@ -129,8 +127,7 @@ describe('a line block with no draw', () => {
 
 describe('the bundled parrot’s open source', () => {
 	it('draws its marker dimmed before its caption', async () => {
-		const editor = mountEditor({ source: '%%parrot party on\n', plugins: [parrot] });
-		await editor.settle();
+		const editor = await mountSettled({ source: '%%parrot party on\n', plugins: [parrot] });
 		(editor.instance as unknown as Seam).__test.getBlockComponent([0]).focus(9);
 		await editor.settle();
 		const source = editor.target.querySelector<HTMLElement>('.parrot-source')!;

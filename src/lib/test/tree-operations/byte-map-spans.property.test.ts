@@ -10,7 +10,7 @@ import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { childTriviaStart, documentByteMap } from '#lib/tree-operations/container-offsets.js';
 import { gapAtByte } from '#lib/selection/range-bytes.js';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import { arbLawDocument } from '../range-laws/shapes';
 import { allBlockPaths, freshOrFixedSeed } from '../invariants/arbitraries/index';
 import { arbQuoteDoc, arbTableDoc } from '../invariants/arbitraries/spanned';

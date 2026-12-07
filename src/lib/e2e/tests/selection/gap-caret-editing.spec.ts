@@ -143,8 +143,7 @@ test.describe('undo onto a windowed-out boundary', () => {
 
 	test('the restore reveals the boundary and puts the caret there', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(WINDOWED);
+		await editor.openDocument(WINDOWED);
 		expect(await editor.bridge.getBlockKind(100)).toBe('table');
 
 		await page.evaluate(() => (window as any).__test.rects.scrollTo([100]));
@@ -170,8 +169,7 @@ test.describe('undo onto a windowed-out boundary', () => {
 test.describe('editor-global chords at the gap', () => {
 	test('Mod+Z undoes the previous edit while the caret sits in a gap', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE_THEN_FENCE);
+		await editor.openDocument(TABLE_THEN_FENCE);
 		await editor.focusBlockStart(0);
 		await editor.typeSlowly('EDIT');
 		await editor.bridge.waitForSourceContains('EDITpara');

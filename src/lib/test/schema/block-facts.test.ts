@@ -1,7 +1,6 @@
 // G4.303: each registered block kind's cut, copy and paste facts agree with what its registration
 // and its own parse already say. Only a fact nothing else states is written out below, and each
-// field is its own row, whatever source the facts later read from. A plugin value's container
-// facts are `plugins/blocks/container-facts-parity.svelte.test.ts`'s rows.
+// field is its own row, whatever source the facts later read from.
 import { describe, expect, it } from 'vitest';
 import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
 import { parse } from '#lib/core/parser.js';

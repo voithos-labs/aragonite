@@ -32,7 +32,7 @@ Two folders hold no test files. `src/lib/test/support/` is only what Vitest load
 - **Dev flags.** The dev-build flags (`configureEditorEnv`) reset per test the same way. Set them in the test.
 - **One gesture.** Mount the block alone with `mountBlock`, overriding only the context you assert on. The mount helpers are all in `src/lib/test/harness/`.
 - **Several gestures.** Mount the whole editor with `mountEditor`. A block mounted alone never receives the re-rendered node, so its second gesture acts on a stale one.
-- **Waiting.** Use `settleEditor`, or the mounted editor's `settle()`. No timers.
+- **Waiting.** Use `settleEditor`, or the mounted editor's `settle()`; `mountSettled` mounts and settles in one call. No timers.
 - **A new required context.** When blocks start requiring a context, add its stub to `src/lib/test/harness/mount-context.ts`, not to each test.
 - **A plugin's paint.** jsdom measures nothing onto the page, so a plugin's marks never show up as overlays. Read what it painted with `src/lib/test/harness/painted-marks.ts` :: `paintedMarks`, which gives the text under each mark of a class on one block.
 
@@ -80,7 +80,7 @@ Four ways, narrowest first. Use the first that fits. The helpers are in `src/lib
 3. **The fixture provokes a fire the test isn't about.** Allow the tag for the file, as in `afterEach(() => allowDevWarns(['block-host']))`, with the reason on the line above.
 4. **The run-wide list**, `src/lib/test/support/warn-allowlist.json`. It's empty. A first entry needs a maintainer to agree, and a guard fire never qualifies. It's that strict because an entry hides every fire of that tag at that site, the real ones included.
 
-A fire deferred by a tick still belongs to its test: claim it there (`await tick()`, then take it), not with a file-level allowance. Two more things are red: a file-level allowance whose tag never fires, and a fire that arrives after the file's last test has its verdict.
+A fire deferred by a tick still belongs to its test: claim it there (`await tick()`, then take it), not with a file-level allowance. Three more things are red: a bare `takeDevWarns()` or `drainDevWarns()` in an `afterEach` or a `finally` (it empties the gate of everything before it), a file-level allowance whose tag never fires, and a fire that arrives after the file's last test has its verdict.
 
 In e2e, declare a fire you intend with `test.use`, as in `test.use({ expectInvariants: ['host-colors-resolve'] })`. There's one option per kind (`expectInvariants`, `expectWarns`, `expectSvelteWarns`, `expectPageErrors`), all in `src/lib/e2e/fixtures.ts`. A declared fire that never comes is red too.
 
@@ -92,8 +92,7 @@ import { EditorPage } from '../editor-page';
 
 test('typing lands at the end of the paragraph', async ({ page }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent('hello\n');
+	await editor.openDocument('hello\n');
 	await editor.focusBlockEnd(0);
 	await editor.typeText(' world');
 	await editor.bridge.waitForSourceContains('hello world');
@@ -103,7 +102,7 @@ test('typing lands at the end of the paragraph', async ({ page }) => {
 - **Imports.** `test` and `expect` come from `src/lib/e2e/fixtures.ts`, never from Playwright. That fixture is what turns a spec red for a dev warning, a Svelte warning, an uncaught error, or a request to any host but the app server. A spec that needs an outside page serves a fake host through a route of its own.
 - **Who does what.** The page object (`EditorPage`) acts. Its `bridge` reads state and waits on it.
 - **Act as a user would.** Type with keys, select with Shift+arrows or a drag, undo with the chord. Changing state through the bridge skips the handlers the spec exists to test, so the bridge only reads.
-- **Navigation.** Only through the helpers that wait for the route to be ready: `editor.goto()`, or `gotoReady` and `reloadReady`. A lint rejects a raw `goto` or `reload`, because server-rendered markup shows up well before its handlers attach.
+- **Navigation.** Only through the helpers that wait for the route to be ready: `editor.openDocument(md)` or `editor.goto()`, or `gotoReady` and `reloadReady`. A lint rejects a raw `goto` or `reload`, because server-rendered markup shows up well before its handlers attach.
 - **One navigation per test.** A test that needs another URL gets its own `describe` with its own `beforeEach`. Mounting in a mode and switching to it later run different code, so choose on purpose.
 - **Mode switches.** Only through `setPresentationMode` or the helpers in `src/lib/e2e/mode-switch.ts`, which wait for the mode. A switch that silently failed leaves you in source mode, where most live-mode assertions still pass.
 - **A new route** needs a row in `src/lib/e2e/goto-ready.ts` :: `READY_BY_ROUTE`, or `gotoReady` won't type-check.

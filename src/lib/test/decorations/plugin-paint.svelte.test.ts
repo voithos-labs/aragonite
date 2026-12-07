@@ -15,6 +15,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 
@@ -366,8 +367,7 @@ describe('turning a plugin on and off', () => {
 			editor: '*',
 			contributes: () => ({ paint: firstWord })
 		});
-		const m = mountEditor<Seam>({ source: 'one\n', plugins: [] });
-		await m.settle();
+		const m = await mountSettled<Seam>({ source: 'one\n', plugins: [] });
 		expect(marksAt(m, [0])).toEqual([]);
 		m.instance.use([marker]);
 		await m.settle();

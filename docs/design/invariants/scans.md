@@ -253,7 +253,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.351 | Delete over a range whose first blocks went whole lands on the text left after the range, and so does a line break that ended in a block's text | harness |
 | G4.353 | Every reader of the text a write is worked out from names the vouch its bytes pass | L |
 | G4.355 | The chain rebuild reports a fold in one place, which checks it | L |
-| G4.357 | A test takes one guard's warnings and leaves the rest to the gate | L |
+| G4.357 | A test takes one guard's warnings and leaves the rest to the gate, and no hook or teardown drains them | L |
 | G4.365 | Inside the library, every parse names the grammar it reads | L |
 | G4.366 | Which marker sides pair is read in the live join alone | L |
 | G4.367 | A plugin's read of the document walks no block it wasn't asked for | L |
@@ -687,7 +687,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.276 · One reader for a widget's raw span.** A widget or a decoration says which raw bytes it stands for in `data-source-start` and `data-source-end`, and only `core/inline/widget-shell.ts :: widgetSourceRange` parses them back. It answers null unless both parse, so no reader trusts half a span. Writing them is fine anywhere. `lint/file-rules.test.ts`.
 
-**G4.277 · A bundled plugin is an outside author's package.** Each plugin under `packages/` imports only the core's `/plugin` and `/svelte`, `svelte`, its own files and its declared peers, an engine only from `renderer.ts`, and names every priority as an offset from `OPENER_PRIORITIES`. Its manifest carries the core's version, peers on exactly it, keeps other peers optional, lists stylesheet importers in `sideEffects` and publishes `./conformance`, which names `/testing`'s types and loads none of it. `lint/plugin-packages.test.ts`.
+**G4.277 · A bundled plugin is an outside author's package.** Each plugin under `packages/` imports only the core's `/plugin` and `/svelte`, `svelte`, its own files and its declared peers, and an engine only from `renderer.ts`. It can't name an opener priority: a maker places the opener by the type's `before`. Its manifest carries the core's version, peers on exactly it, keeps other peers optional, lists stylesheet importers in `sideEffects` and publishes `./conformance`, which names `/testing`'s types and loads none of it. `lint/plugin-packages.test.ts`.
 
 **G4.278 · The template is the parrot, at the editor's version.** `packages/create-aragonite-plugin/template/src` holds the bundled parrot's files byte for byte, so the guide, the package and the template can't disagree. Its exact devDependency, its caret peer, the peer its README quotes, the workflow tag it and the testing guide call, and every plugin example's `editor` range all name the core's version. The `npm create` package carries that version and peers nothing, since npm would install the editor with it. `plugins/parrot/guide-parity.test.ts` · `lint/lockstep-versions.test.ts`.
 
@@ -763,7 +763,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.355 · One push for a fold.** `src/lib/tree-operations/chain-rebuild.ts :: foldWrite` is where a fold is reported and where G1.220 reads it. The scan fails a `folds.push` anywhere else, and a `foldWrite` that stops calling the check. `lint/fold-doors.test.ts`.
 
-**G4.357 · One guard's warnings, taken alone.** A test about one guard reads its fires through `takeDevWarnsOf(tag)` (`test/support/warn-gate.ts`), which leaves every other tag for the gate. A `takeDevWarns()` narrowed to one tag (a `filter`, a `some`) drops the rest unseen: a property did, and hid a check that fired on its every run. `lint/suite-file-rules.test.ts`.
+**G4.357 · One guard's warnings, taken alone.** A test about one guard reads its fires through `takeDevWarnsOf(tag)` (`test/support/warn-gate.ts`), which leaves every other tag for the gate. A `takeDevWarns()` narrowed to one tag (a `filter`, a `some`) drops the rest unseen: a property did, and hid a check that fired on its every run. A bare drain in an `afterEach` or a teardown's `finally` does the same to everything before it, since both run before the gate's verdict. `lint/suite-file-rules.test.ts`.
 
 **G4.365 · A parse names its grammar.** Inside `src/lib`, every call of `parse` or `parseInline` passes a grammar. Without one they read every installed plugin's syntax and none of an editor's own `inline()` constructs, so a construct would read as text on that path. The published kits and the two entry points are excluded. `lint/call-site-rules.test.ts`; the runtime half is the `everyPluginTableReads` counter row in `test/plugins/inline/inline-widget.svelte.test.ts`.
 

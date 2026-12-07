@@ -1,12 +1,11 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { nextRow } from '../presentation/helpers';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 // A file with no final line break keeps that through being emptied: the next letter stands with
 // no break after it (`requirements/text-editing/emptied-open-document.md`). The fixture fails on
 // any dev warning, so the last-line check warning about an emptied document fails the test.
-
-const MODES = ['source', 'live'] as const;
 
 const SOURCES = [
 	{ ending: 'LF', source: 'lead\n\n- one\n- two\n\ntail' },

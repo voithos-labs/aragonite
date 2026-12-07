@@ -12,7 +12,6 @@ import { listedGrammar, listedPlugins, setListed } from '#lib/test/harness/fixtu
 import type { PluginList } from '#lib/schema/plugin-unit.js';
 import type { PluginActivation } from '#lib/schema/plugin-activation.js';
 import type { Reading } from '#lib/schema/reading.js';
-import type { ChildSlot } from '#lib/tree-operations/list/task-paragraph.js';
 import type { NodeView } from '#lib/core/node-views.js';
 import type { StoredAs } from '#lib/schema/stored-as.js';
 import type { SplitStores } from '#lib/core/inline/live-edit/live-split.js';
@@ -93,9 +92,6 @@ export function fixtureReading(over: Partial<Reading> = {}, mode?: PresentationM
 	reading.hidesDelimitersAtCaret = () => hidesDelimitersAtCaret(reading.mode());
 	return reading;
 }
-
-/** A slot at the top level, where no task marker stands in front of anything. */
-export const TOP_SLOT: ChildSlot = { owner: undefined, index: 0 };
 
 /** Where `node` keeps its bytes standing alone at a document's top level, in `reading`. */
 export function topLevelStore(node: NodeView, reading: Reading = fixtureReading()): StoredAs {

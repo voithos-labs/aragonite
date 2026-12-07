@@ -10,8 +10,7 @@ test.describe('search: image-widget matches', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('- ![a needle here|120](/test-fixtures/photos/sunset-120x80.png)\n');
+		await editor.openDocument('- ![a needle here|120](/test-fixtures/photos/sunset-120x80.png)\n');
 		await editor.waitForRenderFlush();
 
 		await openFind(editor);

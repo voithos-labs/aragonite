@@ -16,9 +16,10 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { FOLD_LINES, FOLD_SAMPLE, type FoldData } from '#lib/test/support/fold-fixture.js';
+import { FOLD_LINES, FOLD_SAMPLE, type FoldData } from '#lib/test/harness/fold-fixture.js';
 import { vueBlock } from '../../../../packages/vue/src/block';
 import TitledFrame from '../plugins/fixtures/TitledFrame.svelte';
 
@@ -126,8 +127,7 @@ describe('a titled container’s draw', () => {
 				]
 			})
 		});
-		const m = mountEditor({ source: FOLD_SAMPLE, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: FOLD_SAMPLE, plugins: [plugin] });
 		expect(atDraw).toBe(surfaceAt(m, [0, 0]));
 	});
 });
@@ -157,8 +157,7 @@ describe('a container with no title row', () => {
 				]
 			})
 		});
-		const m = mountEditor({ source: '% q\n', plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: '% q\n', plugins: [plugin] });
 		expect(m.instance.doc.blocks[0].type.name).toBe('quotes/quote');
 		expect(seen!.title).toBeNull();
 	});

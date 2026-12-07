@@ -20,12 +20,13 @@ import type { EditorSelection, SelectionPoint } from '#lib/selection/primitives.
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
 import { allowDevWarns } from '#lib/test/support/warn-gate.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeEach(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -77,13 +78,10 @@ function typesBinding(
 	});
 }
 
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 const MOD_SHIFT_K = { key: 'K', ctrlKey: true, shiftKey: true };
 
 async function mounted(source: string, plugins: PluginsProp) {
-	const editor = mountEditor({ source, plugins });
-	await editor.settle();
-	return editor;
+	return mountSettled({ source, plugins });
 }
 
 async function select(editor: MountedEditor, selection: EditorSelection) {

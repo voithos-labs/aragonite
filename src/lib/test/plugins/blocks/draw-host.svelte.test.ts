@@ -23,6 +23,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	typeInto
@@ -115,8 +116,7 @@ describe('an always-editable drawn line (edit: text)', () => {
 
 describe('a drawn line shown as a picture until the caret comes in (edit: source)', () => {
 	it('hides its text element while folded', async () => {
-		const editor = mountEditor({ source: SOURCE, plugins: [notes({ draw: badged() })] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [notes({ draw: badged() })] });
 		const source = blockHostAt(editor, NOTE).querySelector<HTMLElement>('figure > div');
 		expect(source?.hidden).toBe(true);
 	});
@@ -329,8 +329,7 @@ describe('ctx.render', () => {
 
 	it('renders once per bytes and theme, and again when the bytes change', async () => {
 		const produce = vi.fn((theme: string) => document.createTextNode(`drawn in ${theme}`));
-		const editor = mountEditor({ source: SOURCE, plugins: [rendered(produce)] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [rendered(produce)] });
 		expect(blockHostAt(editor, NOTE).querySelector('output')?.textContent).toMatch(/^drawn in /);
 		editor.props.presentationMode = 'live';
 		await editor.settle();
@@ -356,8 +355,7 @@ describe('ctx.render', () => {
 				};
 			}
 		});
-		const editor = mountEditor({ source: SOURCE, plugins: [preview] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [preview] });
 		const host = blockHostAt(editor, NOTE);
 		const at = { bubbles: true, cancelable: true, clientX: 30, clientY: 10 };
 		host.querySelector('output')!.dispatchEvent(new PointerEvent('pointerdown', at));
@@ -428,8 +426,7 @@ describe('a box (edit: box)', () => {
 
 	it('takes the caret from the block above and gives it back through ctx.leave', async () => {
 		const log: string[] = [];
-		const editor = mountEditor({ source: SOURCE, plugins: [fielded(log)] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [fielded(log)] });
 		const intro = surfaceAt(editor, [0]);
 		placeCaret(intro, 5);
 		await pressKey(intro, { key: 'ArrowRight' });
@@ -470,8 +467,7 @@ describe('a box (edit: box)', () => {
 	}
 
 	it('focuses the box whole on an Escape its field leaves unhandled', async () => {
-		const editor = mountEditor({ source: SOURCE, plugins: [fieldAndButton()] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [fieldAndButton()] });
 		const field = blockHostAt(editor, NOTE).querySelector('textarea')!;
 		field.focus();
 		const escape = await pressKey(field, { key: 'Escape' });
@@ -482,8 +478,7 @@ describe('a box (edit: box)', () => {
 
 	it('leaves an Escape its field prevents to the field', async () => {
 		const plugin = fieldAndButton((e) => e.preventDefault());
-		const editor = mountEditor({ source: SOURCE, plugins: [plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [plugin] });
 		const field = blockHostAt(editor, NOTE).querySelector('textarea')!;
 		field.focus();
 		await pressKey(field, { key: 'Escape' });
@@ -496,8 +491,7 @@ describe('a box (edit: box)', () => {
 	it('takes a paste while focused whole as blocks after it, one undo step', async () => {
 		installClipboardEvents();
 		installSystemClipboard();
-		const editor = mountEditor({ source: SOURCE, plugins: [fieldAndButton()] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [fieldAndButton()] });
 		blockHostAt(editor, NOTE).querySelector('textarea')!.focus();
 		blockHostAt(editor, NOTE).querySelector('button')!.click();
 		await editor.settle();
@@ -514,8 +508,7 @@ describe('a box (edit: box)', () => {
 	// Miss-analysis: the DOM view's whole-focus rows went with that view, and no box typed a letter
 	// while focused whole or undid its own deletion.
 	it('puts a letter typed while focused whole in a paragraph below, and undoes its deletion', async () => {
-		const editor = mountEditor({ source: SOURCE, plugins: [fieldAndButton()] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [fieldAndButton()] });
 		blockHostAt(editor, NOTE).querySelector('textarea')!.focus();
 		blockHostAt(editor, NOTE).querySelector('button')!.click();
 		await editor.settle();
@@ -536,8 +529,7 @@ describe('a box (edit: box)', () => {
 	});
 
 	it('takes whole focus back through ctx.focusWhole', async () => {
-		const editor = mountEditor({ source: SOURCE, plugins: [fieldAndButton()] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [fieldAndButton()] });
 		blockHostAt(editor, NOTE).querySelector('textarea')!.focus();
 		blockHostAt(editor, NOTE).querySelector('button')!.click();
 		await editor.settle();
@@ -554,8 +546,7 @@ describe('a box (edit: box)', () => {
 				return { dom };
 			}
 		});
-		const editor = mountEditor({ source: SOURCE, plugins: [plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, plugins: [plugin] });
 		const field = blockHostAt(editor, NOTE).querySelector('textarea')!;
 		field.focus();
 		await pressKey(field, { key: 'x' });

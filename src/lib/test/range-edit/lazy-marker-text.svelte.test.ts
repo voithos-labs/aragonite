@@ -16,7 +16,7 @@ import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { noTransforms } from './test-host';
 
@@ -42,8 +42,7 @@ const boxes = definePlugin({
 });
 
 async function hostWithBoxes() {
-	const editor = mountEditor<EditorTestSurface>({ source: 'x\n', plugins: [boxes] });
-	await editor.settle();
+	const editor = await mountSettled<EditorTestSurface>({ source: 'x\n', plugins: [boxes] });
 	const grammar = editor.instance.__test.getGrammar();
 	return noTransforms(rangeHost(fixtureReading({ grammar }, 'source')));
 }
@@ -145,8 +144,7 @@ describe('the marker read agrees with the parser under each shape', () => {
 		['a paragraph indented three spaces after a blank line', 'x\n\n   para']
 	];
 	it.each(ABOVE)('under %s', async (_name, above) => {
-		const editor = mountEditor<EditorTestSurface>({ source: 'x\n', plugins: [boxes] });
-		await editor.settle();
+		const editor = await mountSettled<EditorTestSurface>({ source: 'x\n', plugins: [boxes] });
 		const grammar = editor.instance.__test.getGrammar();
 		const host = rangeHost(fixtureReading({ grammar }, 'source'));
 		const source = `${above}\n&> x\n`;

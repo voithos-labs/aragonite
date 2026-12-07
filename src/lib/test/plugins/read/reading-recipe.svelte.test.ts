@@ -12,7 +12,7 @@ import type { Block } from '#lib/schema/doc-view.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -36,8 +36,7 @@ const DOC = [
 
 describe("the guide's recipe", () => {
 	it('lists every heading at its level, and follows a heading key', async () => {
-		const m = mountEditor({ source: DOC, plugins: [contents] });
-		await m.settle();
+		const m = await mountSettled({ source: DOC, plugins: [contents] });
 		const rows = () =>
 			[...m.target.querySelectorAll('nav > div')].map((row) => [
 				(row as HTMLElement).dataset.level,
@@ -56,8 +55,7 @@ describe("the guide's recipe", () => {
 	});
 
 	it('numbers references by first appearance', async () => {
-		const m = mountEditor<EditorTestSurface>({ source: DOC, plugins: [noteNumbers] });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({ source: DOC, plugins: [noteNumbers] });
 		const path = [5];
 		const node = blockNodeAt(m.instance.__test.getDocument(), path)!;
 		const marks = m.instance.__test.getDecorationEngine().paintOf(node, path).marks;

@@ -8,7 +8,7 @@ import { describeConvergence } from '#lib/testing/parse-convergence.js';
 import { fixtureReading } from '../../harness/fixture-grammar';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
-import { footnotesGrammar } from '#lib/test/support/footnotes-grammar.js';
+import { footnotesGrammar } from '#lib/test/harness/footnotes-grammar.js';
 
 describe('footnote definition Enter at the end of the body', () => {
 	it('keeps the typed second child a second child on reparse', () => {

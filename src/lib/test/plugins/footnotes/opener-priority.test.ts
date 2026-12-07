@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parse as parseWith } from '#lib';
-import { DEFINITION, footnotesGrammar } from '#lib/test/support/footnotes-grammar.js';
+import { DEFINITION, footnotesGrammar } from '#lib/test/harness/footnotes-grammar.js';
 
 let grammar: ReturnType<typeof footnotesGrammar>;
 const parse = (source: string) => parseWith(source, { grammar });

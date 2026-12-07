@@ -33,8 +33,7 @@ for (const mode of ['preview-block', 'preview-inline']) {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto(`?presentationMode=${mode}`);
-		await editor.loadContent(DOC);
+		await editor.openDocument(DOC, `?presentationMode=${mode}`);
 		await editor.focusBlockEnd(0);
 		const fence = editor.getBlock(1).locator(FENCE).first();
 		await expect(fence).toBeHidden();
@@ -51,8 +50,7 @@ test('preview-block: a drag from inside an unfocused bold paragraph anchors wher
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto('?presentationMode=preview-block');
-	await editor.loadContent(DOC);
+	await editor.openDocument(DOC, '?presentationMode=preview-block');
 	await editor.focusBlockEnd(0);
 	const marker = editor.getBlock(2).locator(BOLD).first();
 	await expect(marker).toBeHidden();
@@ -79,8 +77,7 @@ test.describe('on a touchscreen', () => {
 		}) => {
 			skipUnlessSupported(page, 'touch');
 			const editor = new EditorPage(page);
-			await editor.goto(`?presentationMode=${mode}`);
-			await editor.loadContent(DOC);
+			await editor.openDocument(DOC, `?presentationMode=${mode}`);
 			await editor.focusBlockEnd(0);
 			const markers = editor.getBlock(path[0]).locator(marker).first();
 			await expect(markers).toBeHidden();

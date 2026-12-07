@@ -7,8 +7,8 @@ import { listGrammar } from '#lib/schema/own-syntax.js';
 import { emoji } from '#packages/emoji/src/index.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
 import { latex } from '#packages/latex/src/index.js';
-import { REFERENCE } from '#lib/test/support/footnotes-grammar.js';
-import { MATH_INLINE } from '#lib/test/support/latex-grammar.js';
+import { REFERENCE } from '#lib/test/harness/footnotes-grammar.js';
+import { MATH_INLINE } from '#lib/test/harness/latex-grammar.js';
 
 const ALL = [latex, footnotes];
 

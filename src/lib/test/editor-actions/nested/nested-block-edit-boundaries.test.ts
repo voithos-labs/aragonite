@@ -18,7 +18,7 @@ import { testChromeContainer } from '#lib/test/harness/test-kinds.js';
 import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
 import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { details } from '#packages/details/src/index.js';
-import { DETAILS } from '#lib/test/support/details-grammar.js';
+import { DETAILS } from '#lib/test/harness/details-grammar.js';
 import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 let titled: ReturnType<typeof testChromeContainer>;

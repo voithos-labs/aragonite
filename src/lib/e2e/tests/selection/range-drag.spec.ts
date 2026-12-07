@@ -489,8 +489,7 @@ test.describe('dragging a range across blocks', () => {
 test.describe('the drag handle of an item the range holds whole', () => {
 	test('shows when the mouse rests on its text, and reorders its item', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('top line\n\n- one\n- two\n- three\n\nlow line\n');
+		await editor.openDocument('top line\n\n- one\n- two\n- three\n\nlow line\n');
 		await selectAcross(editor, { path: [0], offset: 2 }, { path: [2], offset: 2 });
 		const item = page.locator('.list-item-block', { hasText: 'two' }).last();
 		const text = await pointAtRaw(page, [1, 1, 0], 1);
@@ -568,8 +567,7 @@ test.describe('a finger on a touch screen', () => {
 	test('a tap inside the range ends it at the tap', async ({ page }) => {
 		skipUnlessSupported(page, 'touch');
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(PARAS);
+		await editor.openDocument(PARAS);
 		await selectAcross(editor, ACROSS.anchor, ACROSS.focus);
 		const at = await pointAtRaw(page, [1], 9);
 		expect(

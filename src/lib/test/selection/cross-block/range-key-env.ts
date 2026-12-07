@@ -44,7 +44,6 @@ export function placedPaths(env: RangeKeyEnv): number[][] {
 }
 
 export const whole = (path: number[]): SelectionEndpoint => ({ path, wholeBlock: true });
-export const at = (path: number[], offset: number): SelectionEndpoint => ({ path, offset });
 export const cell = (path: number[], offset: number): SelectionEndpoint => ({
 	path,
 	offset,

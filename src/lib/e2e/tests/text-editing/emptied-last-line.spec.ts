@@ -1,11 +1,10 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { WORD_MODIFIER } from '../../platform-keys';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 // Erasing a block's last line down to nothing leaves its line break standing, and the caret on
 // the empty line after it: the next key belongs there, in every mode.
-
-const MODES = ['source', 'live'] as const;
 
 test.describe('text editing, a last line erased to nothing', () => {
 	let editor: EditorPage;

@@ -17,7 +17,7 @@ import { measured } from '../../tree-operations/top-level-starts';
 import { bytePositions, opened, pointKey } from '../range-laws/positions';
 import { arbRangeSeed, resolveRange } from '../range-laws/ranges';
 import { arbLawDocument } from '../range-laws/shapes';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import { takeDevWarns } from '../support/warn-gate';
 import { freshOrFixedSeed } from './arbitraries';
 

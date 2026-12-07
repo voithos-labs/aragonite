@@ -21,9 +21,6 @@ const JOINED = 'Setextnext\n======\n';
 const blockEnd = (mode: 'source' | 'live' | 'preview-inline') =>
 	mode === 'live' ? 'Setext'.length : 'Setext\n======'.length;
 
-const expectSource = (ep: { bridge: { getSource(): Promise<string> } }, expected: string) =>
-	expect.poll(() => ep.bridge.getSource(), { timeout: 5000 }).toBe(expected);
-
 for (const mode of ['source', 'live', 'preview-inline'] as const) {
 	test(`${mode} mode: joining into a setext heading`, async ({ page }) => {
 		const ep = await enterPresentationMode(page, mode, DOC);
@@ -34,13 +31,13 @@ for (const mode of ['source', 'live', 'preview-inline'] as const) {
 			await ep.waitForRenderFlush();
 
 			await page.keyboard.press('Delete');
-			await expectSource(ep, JOINED);
+			await ep.bridge.expectSource(JOINED);
 			expect(await ep.bridge.getBlockKind(0)).toBe('setextHeading');
 			expect(await focusPath(ep)).toEqual([0]);
 			expect(await focusOffset(ep)).toBe(6);
 
 			await ep.undo();
-			await expectSource(ep, DOC);
+			await ep.bridge.expectSource(DOC);
 		});
 
 		await test.step('Backspace at the start of the block below makes the same join', async () => {
@@ -50,7 +47,7 @@ for (const mode of ['source', 'live', 'preview-inline'] as const) {
 			await ep.waitForRenderFlush();
 
 			await page.keyboard.press('Backspace');
-			await expectSource(ep, JOINED);
+			await ep.bridge.expectSource(JOINED);
 			expect(await ep.bridge.getBlockKind(0)).toBe('setextHeading');
 			expect(await focusOffset(ep)).toBe(6);
 		});
@@ -62,7 +59,7 @@ for (const mode of ['source', 'live', 'preview-inline'] as const) {
 			await ep.waitForRenderFlush();
 
 			await page.keyboard.press('Backspace');
-			await expectSource(ep, 'Setxt\n======\n');
+			await ep.bridge.expectSource('Setxt\n======\n');
 			expect(await ep.bridge.getBlockKind(0)).toBe('setextHeading');
 		});
 
@@ -74,11 +71,11 @@ for (const mode of ['source', 'live', 'preview-inline'] as const) {
 			await ep.waitForRenderFlush();
 
 			await page.keyboard.press('Backspace');
-			await expectSource(ep, 'Sether\n======\n');
+			await ep.bridge.expectSource('Sether\n======\n');
 			expect(await ep.bridge.getBlockKind(0)).toBe('setextHeading');
 
 			await ep.undo();
-			await expectSource(ep, doc);
+			await ep.bridge.expectSource(doc);
 		});
 
 		await test.step('ArrowRight at the block end moves into the next block', async () => {

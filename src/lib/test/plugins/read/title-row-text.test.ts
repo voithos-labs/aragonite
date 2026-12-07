@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { grammar } from '#lib/plugin.js';
 import { details } from '#packages/details/src/index.js';
-import { folds } from '#lib/test/support/fold-fixture.js';
+import { folds } from '#lib/test/harness/fold-fixture.js';
 
 describe('a title row read', () => {
 	it.each([

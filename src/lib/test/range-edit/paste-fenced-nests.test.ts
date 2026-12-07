@@ -31,10 +31,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** `‸` marks the caret; `after` is the source the paste leaves, `typed` it once `Z` is typed. */
 const ROWS: [name: string, marked: string, clip: string, after: string, typed: string][] = [

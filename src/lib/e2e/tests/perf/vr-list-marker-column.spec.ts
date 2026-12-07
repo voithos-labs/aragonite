@@ -17,8 +17,7 @@ test.describe('a windowed list’s marker column', () => {
 	]) {
 		test(`an unmounted last item that is ${shape}, source`, async ({ page }) => {
 			const editor = new EditorPage(page);
-			await editor.goto();
-			await editor.loadContent(`- x\n\nbreak\n\n${longList(last)}`);
+			await editor.openDocument(`- x\n\nbreak\n\n${longList(last)}`);
 			await editor.waitForRenderFlush();
 
 			expect(await spacerCount(page, '.list-block >')).toBeGreaterThan(0);

@@ -201,8 +201,7 @@ test.describe('a key over a range across blocks', () => {
 	let editor: EditorPage;
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.openDocument(DOC);
 	});
 
 	for (const row of ROWS) {

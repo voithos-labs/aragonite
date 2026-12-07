@@ -1,8 +1,7 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { edgeKey, extendKey } from '../../platform-keys';
-
-const TABLE_2x3 = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
+import { TABLE_2X2 as TABLE_2x3 } from '../../test-content';
 
 // A surviving container must be walked down to its deepest leaf's end: a character offset on
 // the container's own path names bytes no leaf owns, and the restore lands in the wrong place.

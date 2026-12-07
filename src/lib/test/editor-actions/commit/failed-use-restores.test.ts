@@ -18,6 +18,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto,
 	type MountedEditor
@@ -425,8 +426,7 @@ describe('a `use` that fails in an editor mounted with no list', () => {
 	it('leaves it running the plugins it ran, not the one the call added', async () => {
 		const late = listed('use-late');
 		const second = listed('use-second', { throws: 'setup' });
-		const m = mountEditor<EditorTestSurface>({ source: 'x\n' });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({ source: 'x\n' });
 		const ran = [...m.instance.plugins];
 		const errors: EditorError[] = [];
 		m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));

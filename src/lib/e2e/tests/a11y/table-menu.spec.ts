@@ -3,16 +3,14 @@ import { EditorPage } from '../../editor-page';
 import { skipUnlessSupported } from '../../browser-engine';
 import { listEdgeKey } from '../../platform-keys';
 import { runColumnCommand } from '../../table-columns';
-
-const TABLE = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
+import { TABLE_2X2 as TABLE } from '../../test-content';
 
 test.describe('table action menu: keyboard + announcements', () => {
 	let editor: EditorPage;
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE);
+		await editor.openDocument(TABLE);
 	});
 
 	test('Shift+F10 opens the menu at the focused cell and focuses an enabled item', async ({

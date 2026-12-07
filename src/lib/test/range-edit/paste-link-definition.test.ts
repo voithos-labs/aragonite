@@ -27,10 +27,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** The bytes a key paste of `clip` at `‸` leaves, then once `Z` is typed; the tree reads back from
  *  the bytes, and no dev check fires on the way. */

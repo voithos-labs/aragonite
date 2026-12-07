@@ -11,7 +11,7 @@ import { mermaid } from '#packages/mermaid/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeEach(installLayoutStubs);
@@ -91,8 +91,7 @@ describe('a truncating write of a diagram gets its closing fence back', () => {
 	// write past the block included.
 	it('keeps a fence whose info string is no longer mermaid closed', async () => {
 		const source = '```mermaid\ngraph TD\n```\n\ntail\n';
-		const editor = mountEditor({ source, plugins: [mermaid] });
-		await editor.settle();
+		const editor = await mountSettled({ source, plugins: [mermaid] });
 		const to = source.indexOf('\n\ntail');
 		expect(await editor.instance.edit().replace({ from: 0, to }, '```js\nA').commit()).toEqual({
 			ok: true

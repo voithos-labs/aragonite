@@ -6,7 +6,7 @@ import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(() => installLayoutStubs());
@@ -20,8 +20,7 @@ async function mounted() {
 		editor: '*',
 		contributes: () => ({ setup: (e) => void (editor = e) })
 	});
-	const m = mountEditor({ source: 'a\n', plugins: [reader] });
-	await m.settle();
+	const m = await mountSettled({ source: 'a\n', plugins: [reader] });
 	return { editor: editor!, m };
 }
 

@@ -5,7 +5,7 @@ import { rowContentRange } from '#lib/schema/reserved-chrome.js';
 import { convertGithubAlerts } from '#packages/admonitions/src/index.js';
 import type { AdmonitionData } from '#packages/admonitions/src/kinds.js';
 import { roundTripCases } from '#lib/test/harness/round-trip.js';
-import { ADMONITION, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ADMONITION, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 let grammar: ReturnType<typeof admonitionsGrammar>;
 const parse = (source: string) => parseDoc(source, { grammar });

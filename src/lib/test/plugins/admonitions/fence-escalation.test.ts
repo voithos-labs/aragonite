@@ -6,7 +6,7 @@ import { convertGithubAlertsInDocument } from '#packages/admonitions/src/convert
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { rebuildUnsharedAncestry } from '#lib/tree-operations/chain-rebuild.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
-import { ADMONITION, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ADMONITION, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 let grammar: ReturnType<typeof admonitionsGrammar>;
 const parse = (source: string) => parseDoc(source, { grammar });

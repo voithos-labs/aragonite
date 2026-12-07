@@ -8,6 +8,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
@@ -132,8 +133,7 @@ describe('a move from a plugin leaf showing its source', () => {
 	// Every caret-holding kind takes the move chords by default (G4.434), its own keymap or none.
 	it('moves a kind that binds no move key of its own, the edit written first', async () => {
 		revealLeaf();
-		const mounted = mountEditor<Seam>({ source: '@@ old\n\nnext\n', plugins: [] });
-		await mounted.settle();
+		const mounted = await mountSettled<Seam>({ source: '@@ old\n\nnext\n', plugins: [] });
 		mounted.instance.__test.getBlockComponent([0]).focus?.(3);
 		await mounted.settle();
 		const source = mounted.target.querySelector<HTMLElement>('.reveal-leaf-source')!;

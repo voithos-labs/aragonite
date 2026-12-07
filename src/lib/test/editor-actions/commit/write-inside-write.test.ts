@@ -28,7 +28,7 @@ import { draftRegistryOver } from '#lib/test/harness/drafts.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -321,8 +321,7 @@ const LINES = Array.from({ length: 12 }, (_, i) => `line ${i}\n`).join('\n');
 
 /** An editor holding a range from block 3 into block 5, its text and positions already asked for. */
 async function mountedHoldingRange(): Promise<Mounted> {
-	const m = mountEditor<EditorTestSurface>({ source: LINES });
-	await m.settle();
+	const m = await mountSettled<EditorTestSurface>({ source: LINES });
 	m.instance.__test.byteOf([3], 0);
 	m.source();
 	await m.instance.__test.setPathSelection({

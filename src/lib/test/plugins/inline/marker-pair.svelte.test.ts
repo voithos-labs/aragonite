@@ -6,7 +6,7 @@ import {
 	blockHostAt,
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -403,8 +403,7 @@ describe('a marker pair in a mounted editor', () => {
 
 	it('draws each side as a marker, in two blocks', async () => {
 		const source = 'one {>>c}start\n\nend{<<c} two\n';
-		const editor = mountEditor({ source, plugins: [plugin], presentationMode: 'live' });
-		await editor.settle();
+		const editor = await mountSettled({ source, plugins: [plugin], presentationMode: 'live' });
 		const markers = (path: number[]) =>
 			[...blockHostAt(editor, path).querySelectorAll('.md-marker')].map((m) => m.textContent);
 		expect([markers([0]), markers([1])]).toEqual([['{>>c}'], ['{<<c}']]);
@@ -417,8 +416,7 @@ describe('a marker pair in a mounted editor', () => {
 	])(
 		'a letter typed %s reads its block once and builds no table',
 		async (_name, plugins, after) => {
-			const editor = mountEditor({ source: `${PAIR}\n`, plugins, presentationMode: 'live' });
-			await editor.settle();
+			const editor = await mountSettled({ source: `${PAIR}\n`, plugins, presentationMode: 'live' });
 			const el = surfaceAt(editor, [0]);
 			placeCaret(el, 2);
 			resetPerfInstruments();

@@ -23,9 +23,10 @@ import { coversIndentBinding } from '#lib/selection/cross-block/range-indent.js'
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeEach(installLayoutStubs);
 afterEach(async () => {
@@ -116,7 +117,6 @@ const DOC = [
 	''
 ].join('\n');
 
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 const cell = (path: number[], offset: number): SelectionPoint => ({
 	path,
 	offset,
@@ -229,8 +229,7 @@ async function ranOver(
 	focus: SelectionPoint
 ) {
 	const { plugin, mark, ran } = makeMarks();
-	const editor = mountEditor({ source, plugins: [plugin, ...plugins] });
-	await editor.settle();
+	const editor = await mountSettled({ source, plugins: [plugin, ...plugins] });
 	await editor.instance.__test.setPathSelection({ anchor, focus });
 	await editor.settle();
 	const selection = editor.instance.__test.getPathSelection()!;

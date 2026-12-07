@@ -8,7 +8,7 @@ import type { AnyBlockKind, CstNode } from '#lib/core/nodes.js';
 import { testContainer } from '#lib/test/harness/test-kinds.js';
 import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
-import { ALERT as GITHUB_ALERT } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT as GITHUB_ALERT } from '#lib/test/harness/admonitions-grammar.js';
 
 // A commit that unwinds after its chain rebuild changed a container's kind has written a
 // replacement into a live nested children array, which no other rollback step reaches:

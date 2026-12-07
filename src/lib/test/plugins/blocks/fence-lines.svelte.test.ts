@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	typeInto,
@@ -58,9 +58,7 @@ function fenced(spec: Partial<FencedBlockSpec>) {
 
 async function mounted(source: string, spec: Partial<FencedBlockSpec>) {
 	painted.length = 0;
-	const editor = mountEditor({ source, plugins: [fenced(spec)] });
-	await editor.settle();
-	return editor;
+	return mountSettled({ source, plugins: [fenced(spec)] });
 }
 
 /** The source's nodes as `[class, text]`, a text node's class empty. */
@@ -96,8 +94,7 @@ describe('a fenced block’s fence lines', () => {
 			edit: 'text',
 			draw: placed
 		});
-		const code = mountEditor({ source: '```demo\nx\n```\n', plugins: [] });
-		await code.settle();
+		const code = await mountSettled({ source: '```demo\nx\n```\n', plugins: [] });
 		const html = (editor: MountedEditor, at: string) =>
 			editor.target.querySelector<HTMLElement>(`[data-block-path="[0]"] ${at}`)!.innerHTML;
 		expect(html(twin, `[${VIEW_TEXT_ATTR}]`)).toBe(html(code, '.code-block'));

@@ -14,7 +14,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	typeInto,
@@ -55,8 +55,7 @@ const BETWEEN: [string, (m: MountedEditor) => Promise<void>][] = [
 /** What the first key of a run near the end copies off the live list, `between` done before it. */
 async function runStartCopies(n: number, between: (m: MountedEditor) => Promise<void>) {
 	const source = Array.from({ length: n }, (_, i) => `line ${i}\n`).join('\n');
-	const m = mountEditor({ source });
-	await m.settle();
+	const m = await mountSettled({ source });
 	typeInto(surfaceAt(m, [1]), 'line 1x');
 	await m.settle();
 	await between(m);

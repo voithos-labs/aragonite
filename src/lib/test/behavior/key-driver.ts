@@ -22,7 +22,7 @@ import {
 import { makeRng } from '#lib/e2e/simulation/rng.js';
 import { KEYS, EDITOR_SYNTAX_PLUGINS, type Key, type ScriptedKey } from './corpus';
 import { caretField, textField, undoField, warnsField, type Row } from './rows';
-import { syntaxGrammar } from '../support/syntax-grammar';
+import { syntaxGrammar } from '../harness/syntax-grammar';
 import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** Where a caret goes: a leaf block by its CST path, or one cell of the table at that path. */

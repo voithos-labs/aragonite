@@ -7,7 +7,7 @@ import { parse } from '#lib/core/parser.js';
 import { listGrammar } from '#lib/schema/own-syntax.js';
 import { checkNoCaretInClosedBody } from '#lib/invariants/closed-body-caret.js';
 import { collapsedContainerHiding } from '#lib/selection/path-lookup.js';
-import { folds, FOLD_SAMPLE } from '#lib/test/support/fold-fixture.js';
+import { folds, FOLD_SAMPLE } from '#lib/test/harness/fold-fixture.js';
 
 function read(source: string) {
 	const { grammar } = listGrammar([folds], ({ cause }) => {

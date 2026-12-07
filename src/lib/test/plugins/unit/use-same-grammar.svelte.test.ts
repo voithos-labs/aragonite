@@ -11,7 +11,7 @@ import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(installLayoutStubs);
@@ -64,8 +64,7 @@ const memo = valueOf('memos', () => ({
 }));
 
 async function mounted() {
-	const m = mountEditor<Seam>({ source: SOURCE });
-	await m.settle();
+	const m = await mountSettled<Seam>({ source: SOURCE });
 	await m.instance.select({ anchor: 4, head: 7 });
 	await m.settle();
 	return m;

@@ -11,7 +11,7 @@ import { toc } from '#packages/toc/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeEach(installLayoutStubs);
@@ -96,8 +96,7 @@ describe('Block.body', () => {
 					editor: '*',
 					contributes: () => ({ blocks: [shape.make(edit)] })
 				});
-				const editor = mountEditor({ source: shape.source, plugins: [plugin] });
-				await editor.settle();
+				await mountSettled({ source: shape.source, plugins: [plugin] });
 				expect(drawn).not.toBeNull();
 				expect(drawn!.body).toBe(shape.body);
 			});

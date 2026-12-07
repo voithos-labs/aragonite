@@ -9,6 +9,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	selectRange,
 	surfaceAt,
 	type MountedEditor
@@ -56,9 +57,7 @@ const ROWS: Row[] = [
 ];
 
 async function mountWith(keybindings: KeybindingOverride[]): Promise<MountedEditor<Seam>> {
-	const mounted = mountEditor<Seam>({ source: SOURCE, keybindings });
-	await mounted.settle();
-	return mounted;
+	return mountSettled<Seam>({ source: SOURCE, keybindings });
 }
 
 describe('a command key over a range', () => {
@@ -76,8 +75,7 @@ describe('a command key over a range', () => {
 	}
 
 	it('Mod+0 by default strips the heading and keeps the paragraph', async () => {
-		const mounted = mountEditor<Seam>({ source: '# alpha\n\nbeta\n' });
-		await mounted.settle();
+		const mounted = await mountSettled<Seam>({ source: '# alpha\n\nbeta\n' });
 		await mounted.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 4 },
 			focus: { path: [1], offset: 2 }
@@ -151,8 +149,7 @@ describe('a binding scoped to one kind, over a range', () => {
 	// Miss-analysis: no row took blocks whole between neighbours of different kinds, so nothing held
 	// the claim's side to the removal's. The bytes are pinned in `cross-block-destructive-keys.spec.ts`.
 	it('Enter over two rules runs in the heading the removal lands in, as claimed', async () => {
-		const mounted = mountEditor<Seam>({ source: '# head\n\n---\n\n---\n\nbeta\n' });
-		await mounted.settle();
+		const mounted = await mountSettled<Seam>({ source: '# head\n\n---\n\n---\n\nbeta\n' });
 		await mounted.instance.__test.setPathSelection({
 			anchor: { path: [1], offset: 0 },
 			focus: { path: [2], offset: 3 }

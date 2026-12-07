@@ -25,8 +25,7 @@ test.describe('sticky column: a run of widgets followed by text on one line', ()
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.openDocument(DOC);
 	});
 
 	for (const [direction, from, key] of [

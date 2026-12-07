@@ -19,7 +19,6 @@ import {
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { mountCase, pasteGesture, placeRange, type Editor } from '../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
@@ -27,10 +26,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 const FENCE = '```\n\n```\n';
 const TABLE = '| Column | Column |\n| --- | --- |\n|  |  |\n';

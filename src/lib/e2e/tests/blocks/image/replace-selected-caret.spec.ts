@@ -15,8 +15,7 @@ test.describe('text replacing a selected image leaves a caret after it', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(SOURCE);
+		await editor.openDocument(SOURCE);
 		await page.locator('[data-image-widget]').first().click();
 		await expect(page.locator('[data-image-overlay]')).toBeVisible();
 	});

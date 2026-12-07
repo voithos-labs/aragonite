@@ -7,8 +7,7 @@ test.describe('clipboard: cut three blocks then undo', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DEFAULT_CONTENT);
+		await editor.openDocument(DEFAULT_CONTENT);
 	});
 
 	test('cut headings then undo restores all three', async () => {

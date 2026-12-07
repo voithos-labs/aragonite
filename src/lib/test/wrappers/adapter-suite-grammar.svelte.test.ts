@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 import {
 	BLOCK_VIEWS_SOURCE,
@@ -48,8 +48,7 @@ it('draws its chip with the claimed name and a top-level memo with its length', 
 			return {};
 		}
 	});
-	const editor = mountEditor({ source: BLOCK_VIEWS_SOURCE, plugins });
-	await editor.settle();
+	const editor = await mountSettled({ source: BLOCK_VIEWS_SOURCE, plugins });
 	expect(editor.target.querySelector('.chip')?.textContent).toBe('pebble');
 	expect(editor.target.querySelector('.memo-length')?.textContent).toBe('9');
 });

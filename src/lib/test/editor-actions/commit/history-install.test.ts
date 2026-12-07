@@ -7,6 +7,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	type MountedEditor
@@ -35,8 +36,7 @@ async function run(editor: MountedEditor, command: string): Promise<string> {
 
 describe('an undo whose caret move leaves an empty heading', () => {
 	it('keeps the heading, and redo gets back to the end', async () => {
-		const editor = mountEditor({ source: '#\n\nb\n', presentationMode: 'source' });
-		await editor.settle();
+		const editor = await mountSettled({ source: '#\n\nb\n', presentationMode: 'source' });
 		await type(editor, [1], 1, 'c');
 		await type(editor, [0], 1, 'x');
 
@@ -103,8 +103,7 @@ describe('an undo with a draft open', () => {
 // it: a key is its own task, and one landing inside would be dropped.
 describe('the install spans no input event', () => {
 	it('a key pressed in the task after an undo starts lands after it', async () => {
-		const editor = mountEditor({ source: 'ab\n', presentationMode: 'source' });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'ab\n', presentationMode: 'source' });
 		await type(editor, [0], 2, 'x');
 
 		editor.instance.run('history.undo');

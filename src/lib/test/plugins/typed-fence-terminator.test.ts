@@ -1,4 +1,4 @@
-import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
+import { MATH_BLOCK } from '#lib/test/harness/latex-grammar.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';

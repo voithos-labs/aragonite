@@ -17,7 +17,7 @@ import { CHANGELOG_FAMILIES } from '../../../routes/changelog/changelog-content'
 import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** The bundled plugins that add syntax and render without a network or a canvas; a suite reading
- *  without an editor takes their grammar from `syntaxGrammar` (`../support/syntax-grammar`). */
+ *  without an editor takes their grammar from `syntaxGrammar` (`../harness/syntax-grammar`). */
 export const SYNTAX_PLUGINS = [admonitions, details, footnotes, latex];
 
 /** With `[[toc]]` and `:smile:` beside them, as the mounted range checks list them. */

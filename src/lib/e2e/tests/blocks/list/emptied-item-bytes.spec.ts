@@ -31,8 +31,7 @@ for (const { mode, loaded } of MODES) {
 		for (const route of ROUTES) {
 			test(`${route.name} keeps the bullet in the source`, async ({ page }) => {
 				const editor = new EditorPage(page);
-				await editor.goto(`?presentationMode=${mode}`);
-				await editor.loadContent(loaded);
+				await editor.openDocument(loaded, `?presentationMode=${mode}`);
 				await selectLeafText(editor, [0, 0, 0]);
 
 				await page.keyboard.press(route.key);

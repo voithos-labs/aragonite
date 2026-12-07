@@ -10,11 +10,12 @@ import { getPluginMetadata, type CstNode } from '#lib/core/nodes.js';
 import { type PluginCommandId } from '#lib/schema/command-id.js';
 import type { AnyBlockKind } from '#lib/index.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
-import { ADMONITION } from '#lib/test/support/admonitions-grammar.js';
+import { ADMONITION } from '#lib/test/harness/admonitions-grammar.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	pressKeyAt,
 	surfaceAt,
 	typeInto,
@@ -34,9 +35,7 @@ afterEach(async () => {
 const kinds = (blocks: readonly Block[]) => blocks.map((b) => b.type.name);
 
 async function mounted(source: string): Promise<MountedEditor<Seam>> {
-	const m = mountEditor<Seam>({ source, plugins: [admonitions] });
-	await m.settle();
-	return m;
+	return mountSettled<Seam>({ source, plugins: [admonitions] });
 }
 
 const MOD_7 = { key: '7', ctrlKey: true };

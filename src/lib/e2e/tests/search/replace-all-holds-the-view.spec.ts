@@ -100,8 +100,7 @@ for (const row of ROWS) {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto('?presentationMode=live');
-		await editor.loadContent(row.source);
+		await editor.openDocument(row.source, '?presentationMode=live');
 		await openReplace(editor);
 		await clickInPlace(findInput(page));
 		await page.keyboard.type('foo');

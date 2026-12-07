@@ -120,8 +120,7 @@ test("a drag from a code block's padding held over its host strip ends at the co
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto('?presentationMode=live');
-	await editor.loadContent(DOC);
+	await editor.openDocument(DOC, '?presentationMode=live');
 	const host = page.locator("[data-block-path='[1]']");
 	const grey = host.locator('.code-block');
 	// From above `const x|` to the host strip above `con|st`.

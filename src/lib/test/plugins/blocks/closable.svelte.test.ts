@@ -12,11 +12,12 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { FOLD_LINES, FOLD_SAMPLE, type FoldData } from '#lib/test/support/fold-fixture.js';
+import { FOLD_LINES, FOLD_SAMPLE, type FoldData } from '#lib/test/harness/fold-fixture.js';
 
 beforeAll(() => installLayoutStubs());
 afterEach(destroyMountedEditors);
@@ -57,8 +58,7 @@ function drawn() {
 
 async function mounted(source: string) {
 	const { plugin, seen } = drawn();
-	const m = mountEditor({ source, plugins: [plugin] });
-	await m.settle();
+	const m = await mountSettled({ source, plugins: [plugin] });
 	return { m, seen, ctx: () => seen.ctx! };
 }
 
@@ -227,8 +227,7 @@ describe('a colon type that folds by its name', () => {
 
 	async function mountedSpoiler(source: string, set?: (closed: boolean) => string) {
 		const { plugin, ctx } = spoilers(set);
-		const m = mountEditor({ source, plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source, plugins: [plugin] });
 		return { m, ctx };
 	}
 

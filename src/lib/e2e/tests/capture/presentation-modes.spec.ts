@@ -58,8 +58,7 @@ function compositionHtml(shots: string[], theme: keyof typeof SURFACES): string 
 async function openPanel(page: Page, mode: (typeof PANELS)[number]['mode']): Promise<EditorPage> {
 	const ep = new EditorPage(page);
 	// Drag handles off and the default theme, so neither reads as a difference between the modes.
-	await ep.goto(`?presentationMode=${mode}&dragHandles=false`);
-	await ep.loadContent(NOTE);
+	await ep.openDocument(NOTE, `?presentationMode=${mode}&dragHandles=false`);
 
 	if (mode !== 'source') {
 		await expect(ep.editorContainer).toHaveAttribute('data-presentation', mode);

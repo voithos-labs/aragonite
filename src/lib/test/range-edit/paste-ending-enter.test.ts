@@ -35,10 +35,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** `‸` marks the caret, `⟦…⟧` a range. */
 const ROWS: [name: string, marked: string, clip: string][] = [

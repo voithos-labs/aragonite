@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { parse, serialize } from '#lib';
-import { detailsGrammar } from '#lib/test/support/details-grammar.js';
+import { detailsGrammar } from '#lib/test/harness/details-grammar.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
 
 // The three tag lines the details writer builds reproduce the authored line ending rather than

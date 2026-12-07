@@ -10,11 +10,11 @@ import { registerMermaidKind, MERMAID } from '#lib/test/harness/diagram-kind.js'
 import { testView } from '#lib/test/harness/test-view.js';
 import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 import { details } from '#packages/details/src/index.js';
-import { ADMONITION } from '#lib/test/support/admonitions-grammar.js';
-import { DETAILS } from '#lib/test/support/details-grammar.js';
+import { ADMONITION } from '#lib/test/harness/admonitions-grammar.js';
+import { DETAILS } from '#lib/test/harness/details-grammar.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { latex } from '#packages/latex/src/index.js';
-import { MATH_BLOCK } from '#lib/test/support/latex-grammar.js';
+import { MATH_BLOCK } from '#lib/test/harness/latex-grammar.js';
 
 // Every declared `sample` parses to a tree containing the kind that declared it
 // (G1.24 rule c). Checked here rather than at registration, because a `parse` import there would

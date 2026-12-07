@@ -14,6 +14,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	selectRange,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -66,8 +67,10 @@ describe('selection action rows in the right-click menu', () => {
 			lead: true,
 			rows: () => [{ label: 'Fix', run: () => {} }]
 		};
-		const m = mountEditor({ source: 'abc def ghi\n', plugins: [withActions(trailing, lead)] });
-		await m.settle();
+		const m = await mountSettled({
+			source: 'abc def ghi\n',
+			plugins: [withActions(trailing, lead)]
+		});
 		selectRange(surfaceAt(m, [0]), 4, 7);
 		await m.settle();
 		rightClick(m);
@@ -88,8 +91,7 @@ describe('selection action rows in the right-click menu', () => {
 			capture: (_editor, { from }) => wordAt('abc def ghi', from),
 			rows: () => new Promise((resolve) => (release = resolve))
 		};
-		const m = mountEditor({ source: 'abc def ghi\n', plugins: [withActions(spell)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'abc def ghi\n', plugins: [withActions(spell)] });
 		selectRange(surfaceAt(m, [0]), 5, 5);
 		await m.settle();
 		rightClick(m);
@@ -113,8 +115,7 @@ describe('selection action rows in the right-click menu', () => {
 			rows: (captured) => (seen.push(captured), [{ label: 'Upper', run: () => {} }])
 		};
 		const source = 'abc def\n\n| a | b |\n| - | - |\n| 1 | 2 |\n';
-		const m = mountEditor({ source, plugins: [withActions(shout)] });
-		await m.settle();
+		const m = await mountSettled({ source, plugins: [withActions(shout)] });
 		await m.instance.__test.setPathSelection({ anchor, focus });
 		await m.settle();
 		rightClick(m);
@@ -129,8 +130,7 @@ describe('selection action rows in the right-click menu', () => {
 			capture: (_editor, { from }) => wordAt('abc def ghi', from),
 			rows: (captured) => [{ label: `W ${captured.text}`, run: () => {} }]
 		};
-		const m = mountEditor({ source: 'abc def ghi\n', plugins: [withActions(plain, word)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'abc def ghi\n', plugins: [withActions(plain, word)] });
 		selectRange(surfaceAt(m, [0]), 5, 5);
 		await m.settle();
 		rightClick(m);
@@ -148,8 +148,7 @@ describe('openRows', () => {
 			label: 'Word',
 			rows: () => (asked++, [{ label: 'One', run: () => {} }])
 		};
-		const m = mountEditor({ source: 'abc def ghi\n', plugins: [withActions(action)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'abc def ghi\n', plugins: [withActions(action)] });
 
 		const open = m.instance.openRows(action, { from: 4, to: 7 }, { x: 10, y: 20 });
 		await m.settle();
@@ -169,8 +168,7 @@ describe('openRows', () => {
 			label: 'Word',
 			rows: () => new Promise((resolve) => (release = resolve))
 		};
-		const m = mountEditor({ source: 'abc def ghi\n', plugins: [withActions(action)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'abc def ghi\n', plugins: [withActions(action)] });
 		m.instance.openRows(action, { from: 4, to: 7 }, { x: 10, y: 20 });
 		await m.settle();
 		expect(menuRows()).toEqual(['Loading…']);
@@ -186,8 +184,7 @@ describe('openRows', () => {
 			pending: 'Finding words…',
 			rows: () => new Promise(() => {})
 		};
-		const m = mountEditor({ source: 'abc def ghi\n', plugins: [withActions(action)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'abc def ghi\n', plugins: [withActions(action)] });
 		m.instance.openRows(action, { from: 4, to: 7 }, { x: 10, y: 20 });
 		await m.settle();
 		expect(menuRows()).toEqual(['Finding words…']);
@@ -197,8 +194,7 @@ describe('openRows', () => {
 describe('rows opened over a range', () => {
 	it('tell their opener as the pointer comes onto the menu and leaves it', async () => {
 		const action: SelectionAction = { label: 'Word', rows: () => [{ label: 'W', run: () => {} }] };
-		const m = mountEditor({ source: 'abc def ghi\n', plugins: [withActions(action)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'abc def ghi\n', plugins: [withActions(action)] });
 		const seen: boolean[] = [];
 		m.instance.openRows(action, { from: 4, to: 7 }, { x: 10, y: 20 }, (on) => seen.push(on));
 		await m.settle();
@@ -211,8 +207,7 @@ describe('rows opened over a range', () => {
 	// Missed: every openRows row passed a point, so a rect's placement and the menu's name went unread.
 	it('open a little under a rect, named for their action', async () => {
 		const action: SelectionAction = { label: 'Word', rows: () => [{ label: 'W', run: () => {} }] };
-		const m = mountEditor({ source: 'abc def ghi\n', plugins: [withActions(action)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'abc def ghi\n', plugins: [withActions(action)] });
 		m.instance.openRows(action, { from: 4, to: 7 }, new DOMRect(10, 20, 30, 16));
 		await m.settle();
 		const menu = document.querySelector<HTMLElement>('.block-menu')!;
@@ -226,8 +221,7 @@ describe('rows opened over a range', () => {
 	// Missed: no row scrolled with the rows open, so rows pinned to the viewport passed.
 	it('follow the block holding their range through a scroll', async () => {
 		const action: SelectionAction = { label: 'Word', rows: () => [{ label: 'W', run: () => {} }] };
-		const m = mountEditor({ source: 'abc\n\ndef ghi\n', plugins: [withActions(action)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'abc\n\ndef ghi\n', plugins: [withActions(action)] });
 		// Only the second paragraph moves when the page scrolls.
 		let scrolled = 0;
 		const rect = vi
@@ -264,8 +258,7 @@ describe('a picked row', () => {
 				]
 			)
 		};
-		const m = mountEditor({ source: 'abc def ghi\n', plugins: [withActions(action)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'abc def ghi\n', plugins: [withActions(action)] });
 		m.instance.openRows(action, { from: 4, to: 7 }, { x: 10, y: 20 });
 		await m.settle();
 		menuRow('Upper')!.click();
@@ -291,8 +284,7 @@ describe('a picked row', () => {
 				}
 			]
 		};
-		const m = mountEditor({ source: 'abc def ghi\n', plugins: [withActions(action)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'abc def ghi\n', plugins: [withActions(action)] });
 		const open = m.instance.openRows(action, { from: 4, to: 7 }, { x: 10, y: 20 });
 		await m.settle();
 		menuRow('Fetch')!.click();
@@ -316,8 +308,7 @@ describe('icons', () => {
 			label: 'Dot',
 			rows: () => [{ label: 'Dot', icon: { svg }, run: () => {} }]
 		};
-		const m = mountEditor({ source: 'abc def ghi\n', plugins: [withActions(drawn)] });
-		await m.settle();
+		const m = await mountSettled({ source: 'abc def ghi\n', plugins: [withActions(drawn)] });
 		m.instance.openRows(drawn, { from: 4, to: 7 }, { x: 10, y: 20 });
 		await m.settle();
 		expect(menuRow('Dot')!.querySelector('circle')).not.toBeNull();

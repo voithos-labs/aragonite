@@ -121,12 +121,22 @@ async function press(editor: Editor, key: Key, own: boolean): Promise<void> {
 	await editor.settle();
 }
 
+const mice = new Map<string, Awaited<ReturnType<typeof removed>>>();
+
+/** The mouse's side, once per row, mode and key: its cut removes as its Backspace does. */
+async function mouseSide(source: string, word: string, mode: 'source' | 'live', key: Key) {
+	const pressed = key === 'cut' ? 'Backspace' : key;
+	const memo = `${source}|${mode}|${pressed}`;
+	if (!mice.has(memo)) mice.set(memo, await removed(source, word, mode, pressed, false));
+	return mice.get(memo)!;
+}
+
 describe('a finger’s range that empties a block’s last line leaves what a mouse’s range does', () => {
 	for (const [source, word] of ROWS)
 		for (const mode of ['source', 'live'] as const)
 			for (const key of KEYS)
 				it(`${JSON.stringify(source)}, ${key}, ${mode}`, async () => {
-					const mouse = await removed(source, word, mode, key, false);
+					const mouse = await mouseSide(source, word, mode, key);
 					expect(await removed(source, word, mode, key, true)).toEqual(mouse);
 				});
 });

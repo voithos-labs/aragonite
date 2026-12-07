@@ -9,7 +9,7 @@ import { mermaid } from '#packages/mermaid/src/index.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -44,8 +44,7 @@ const DIAGRAMS = Array.from(
 describe('diagrams with their boxes closed', () => {
 	it('record nothing for a letter typed in a paragraph beside them', async () => {
 		const source = `${DIAGRAMS.join('\n\n')}\n\ntail\n`;
-		const editor = mountEditor({ source, plugins: [mermaid] });
-		await editor.settle();
+		const editor = await mountSettled({ source, plugins: [mermaid] });
 		typeInto(surfaceAt(editor, [DIAGRAMS.length]), 'tails');
 		await editor.settle();
 		expect(editor.source()).toBe(`${DIAGRAMS.join('\n\n')}\n\ntails\n`);
@@ -55,8 +54,7 @@ describe('diagrams with their boxes closed', () => {
 
 describe('a diagram with its box editing', () => {
 	it('records nothing for a letter typed beside an empty diagram, whose box stays open', async () => {
-		const editor = mountEditor({ source: '```mermaid\n```\n\ntail\n', plugins: [mermaid] });
-		await editor.settle();
+		const editor = await mountSettled({ source: '```mermaid\n```\n\ntail\n', plugins: [mermaid] });
 		expect(editor.target.querySelector('[data-testid="mermaid-source"]')).not.toBeNull();
 		typeInto(surfaceAt(editor, [1]), 'tails');
 		await editor.settle();

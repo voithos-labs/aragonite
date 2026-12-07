@@ -17,8 +17,7 @@ test.describe('the drawn caret at a soft wrap', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(`${LONG}\n`);
+		await editor.openDocument(`${LONG}\n`);
 	});
 
 	test('End on a wrapped line: the browser’s own caret, at the wrap', async ({ page }) => {
@@ -109,8 +108,10 @@ for (const mode of ['source', 'live'] as const) {
 		for (const [what, wrap] of FORMATS) {
 			test(`${what}: the browser’s own caret, at the wrap`, async ({ page }) => {
 				const editor = new EditorPage(page);
-				await editor.goto(mode === 'live' ? '?presentationMode=live' : '');
-				await editor.loadContent(`${'wrap '.repeat(60).trim()}\n`);
+				await editor.openDocument(
+					`${'wrap '.repeat(60).trim()}\n`,
+					mode === 'live' ? '?presentationMode=live' : ''
+				);
 				const fits = await wordsOnFirstLine(page);
 				let point = { x: 0, y: 0, wrapped: false };
 				for (const words of [fits, fits - 1, fits + 1]) {

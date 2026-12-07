@@ -12,7 +12,7 @@ import type { TextDrawContext } from '#lib/schema/drawing.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -89,9 +89,7 @@ const levels = definePlugin({
 
 async function mounted(source: string) {
 	seen.clear();
-	const editor = mountEditor({ source, plugins: [levels] });
-	await editor.settle();
-	return editor;
+	return mountSettled({ source, plugins: [levels] });
 }
 
 describe('Draft.data', () => {

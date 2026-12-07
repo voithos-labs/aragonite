@@ -292,7 +292,6 @@ export async function stepsOver(source: string, draw: Draw): Promise<Step[] | nu
 		throw error;
 	} finally {
 		await destroyMountedEditors();
-		takeDevWarns();
 	}
 }
 

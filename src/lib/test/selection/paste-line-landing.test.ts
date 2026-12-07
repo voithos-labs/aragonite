@@ -25,10 +25,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 const HOSTS: [name: string, marked: string][] = [
 	['a quote', '> alpha‸\n\nAfter\n'],

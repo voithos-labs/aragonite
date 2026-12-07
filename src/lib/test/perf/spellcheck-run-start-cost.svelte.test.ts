@@ -17,7 +17,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -33,8 +33,7 @@ const dictionary: Dictionary = { check: () => true, suggest: () => [] };
 /** What the first key of a run in block 3 costs, a run in block 1 typed before it. */
 async function runStartCost(n: number) {
 	const source = Array.from({ length: n }, (_, i) => `line ${i}\n`).join('\n');
-	const m = mountEditor({ source, plugins: [spellcheck({ dictionary })] });
-	await m.settle();
+	const m = await mountSettled({ source, plugins: [spellcheck({ dictionary })] });
 	typeInto(surfaceAt(m, [1]), 'line 1x');
 	await m.settle();
 	resetPerfInstruments();

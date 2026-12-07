@@ -13,8 +13,7 @@ test.describe('table block: the cell menu’s Column flyout', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE_3COL);
+		await editor.openDocument(TABLE_3COL);
 	});
 
 	test('Insert column left adds a column before the clicked column', async ({ page }) => {

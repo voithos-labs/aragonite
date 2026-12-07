@@ -81,8 +81,7 @@ test('a deep off-window table-row match repaints its highlight after a single sc
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(bigTable());
+	await editor.openDocument(bigTable());
 	await editor.waitForRenderFlush();
 
 	// Preconditions: row windowing is active and the deepest needle row is unmounted.
@@ -123,8 +122,7 @@ test('a cross-block selection repaints over a deep off-window table row after sc
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent('intro paragraph\n\n' + bigTable());
+	await editor.openDocument('intro paragraph\n\n' + bigTable());
 	await editor.waitForRenderFlush();
 
 	expect(await page.locator('.vr-spacer').count()).toBeGreaterThan(0);

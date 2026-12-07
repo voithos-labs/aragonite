@@ -9,7 +9,7 @@ import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 const LATEX = latex({ renderer: () => ({ dom: document.createElement('span') }) });
@@ -32,8 +32,7 @@ describe('toc labels read their editor’s inline syntax', () => {
 	const SOURCE = '# Title $*x*$\n\n[[toc]]\n';
 	async function labelIn(plugins: PluginsProp) {
 		installLayoutStubs();
-		const m = mountEditor({ source: SOURCE, plugins });
-		await m.settle();
+		const m = await mountSettled({ source: SOURCE, plugins });
 		return m.target.querySelector('.toc-block-item')?.textContent?.trim();
 	}
 

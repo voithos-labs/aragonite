@@ -19,7 +19,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	selectRange,
 	surfaceAt,
@@ -87,15 +87,13 @@ async function listReadsTyping(m: MountedEditor, el: HTMLElement): Promise<numbe
 describe('G4.339 a typed letter and its caret move read no whole list through the byte map', () => {
 	for (const { name, source, surface } of PLACES) {
 		it(`in ${name}, with no plugin`, async () => {
-			const m = mountEditor({ source });
-			await m.settle();
+			const m = await mountSettled({ source });
 			expect(await listReadsTyping(m, surface(m))).toBe(0);
 		});
 
 		it(`in ${name}, with a selection action listed`, async () => {
 			const action: SelectionAction = { label: 'Shout', rows: () => [] };
-			const m = mountEditor({ source, plugins: [actionPlugin(action)] });
-			await m.settle();
+			const m = await mountSettled({ source, plugins: [actionPlugin(action)] });
 			expect(await listReadsTyping(m, surface(m))).toBe(0);
 		});
 	}
@@ -123,8 +121,7 @@ const DRAWN: { name: string; source: string; path: number[] }[] = [
 // where the admonition's drawing read its title's bytes on every key in its body.
 describe('G4.339 a typed letter in the body of a container a plugin draws reads no whole list', () => {
 	it.each(DRAWN)('in $name', async ({ source, path }) => {
-		const m = mountEditor({ source, plugins: [admonitions, details] });
-		await m.settle();
+		const m = await mountSettled({ source, plugins: [admonitions, details] });
 		expect(await listReadsTyping(m, surfaceAt(m, path))).toBe(0);
 	});
 });
@@ -138,8 +135,7 @@ describe('the selection toolbar asks the actions about each range the browser re
 			capture: (_editor, range) => (captured.push({ ...range }), range),
 			rows: () => []
 		};
-		const m = mountEditor({ source: QUOTE, plugins: [actionPlugin(action)] });
-		await m.settle();
+		const m = await mountSettled({ source: QUOTE, plugins: [actionPlugin(action)] });
 		selectRange(surfaceAt(m, [0, 5]), 1, 3);
 		const reads = perfSnapshot().byteMapReads;
 		await reportSelection(m);
@@ -191,8 +187,7 @@ async function linesPairedFollowing(place: (typeof SIBLINGS)[number], n: number)
 			}
 		})
 	});
-	const m = mountEditor({ source: place.source(n), plugins: [follower] });
-	await m.settle();
+	const m = await mountSettled({ source: place.source(n), plugins: [follower] });
 	const before = perfSnapshot();
 	const el = place.surface(m, 3);
 	// The click comes first: a container nobody has typed in yet answers from what its parse left.

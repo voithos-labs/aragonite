@@ -7,8 +7,7 @@ test.describe('search: find and highlight', () => {
 	let editor: EditorPage;
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('alpha beta\n\ngamma alpha\n\nalpha delta\n');
+		await editor.openDocument('alpha beta\n\ngamma alpha\n\nalpha delta\n');
 	});
 
 	test('typing a query paints one overlay per match and reads 1 / N', async ({ page }) => {
@@ -46,8 +45,7 @@ test.describe('search: navigation', () => {
 	let editor: EditorPage;
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('alpha one\n\nalpha two\n\nalpha three\n');
+		await editor.openDocument('alpha one\n\nalpha two\n\nalpha three\n');
 		await openFind(editor);
 		await typeQuery(editor, 'alpha');
 		await expect(count(page)).toHaveText(/1\s+of\s+3/);

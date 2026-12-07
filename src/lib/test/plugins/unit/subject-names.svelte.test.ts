@@ -22,7 +22,7 @@ import type { InlineMenuSource } from '#lib/inline-menu/types.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -121,8 +121,7 @@ describe('two paste rewrites on one block type', () => {
 		}));
 
 	async function pasted(plugins: Plugin[]): Promise<string> {
-		const editor = mountEditor({ source: 'intro\n\nafter\n', plugins });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'intro\n\nafter\n', plugins });
 		const surface = surfaceAt(editor, [0]);
 		placeCaret(surface, 5);
 		const event = new Event('paste', { bubbles: true, cancelable: true });

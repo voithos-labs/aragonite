@@ -22,8 +22,7 @@ test.describe('table block: BlockComponent cursor contract', () => {
 	let editor: EditorPage;
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE_2x2);
+		await editor.openDocument(TABLE_2x2);
 	});
 
 	test('caret in (rowIdx=1, colIdx=1): shallow getCursorOffset is null, deep getCursorPosition reports [1,1]', async ({

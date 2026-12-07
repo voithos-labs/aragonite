@@ -7,7 +7,7 @@
 
 import { parse, type CstNode } from '#lib';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
-import type { admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import type { admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createContainerEditActions } from '#lib/editor-actions/container-edit.js';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';

@@ -3,7 +3,7 @@ import { parse as parseDoc } from '#lib';
 
 import { roundTripCases } from '#lib/test/harness/round-trip.js';
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
-import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 // Load is byte-exact off the stored raw; a post-edit rebuild re-emits the marker
 // (casing preserved from metadata) + `> `-prefixed body, CRLF threaded, and reparses

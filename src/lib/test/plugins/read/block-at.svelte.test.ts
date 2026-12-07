@@ -18,7 +18,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor
+	mountSettled
 } from '#lib/test/harness/mount-editor.svelte.js';
 
 beforeAll(() => installLayoutStubs());
@@ -38,8 +38,7 @@ async function mountedOn(source: string, plugins: PluginsProp = []) {
 		editor: '*',
 		contributes: () => ({ setup: (e) => void (editor = e) })
 	});
-	const m = mountEditor({ source, plugins: [reader, ...plugins] });
-	await m.settle();
+	const m = await mountSettled({ source, plugins: [reader, ...plugins] });
 	return { editor: editor!, read: () => m.source() };
 }
 

@@ -9,6 +9,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	type BlockLookup,
@@ -18,11 +19,10 @@ import { deleteBy, insertBy, pressHardwareKey } from '#lib/test/harness/insertio
 import type { BlockComponent } from '#lib/block-component.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 /** The bytes `Q` typed over the range leaves, and the bytes `Q⏎⏎R` pasted over it leaves. */
 type Landed = [typed: string, pasted: string];
@@ -201,8 +201,7 @@ function watchHolds(editor: MountedEditor<BlockLookup>, path: number[]) {
 
 describe('the landing block’s step, asked once per write', () => {
 	it('a letter typed at a caret asks no block for it', async () => {
-		const editor = mountEditor<BlockLookup>({ source: LINK, presentationMode: 'live' });
-		await editor.settle();
+		const editor = await mountSettled<BlockLookup>({ source: LINK, presentationMode: 'live' });
 		const { holds } = watchHolds(editor, [0]);
 		placeCaret(surfaceAt(editor, [0]), 4);
 		await insertBy('hardware key', surfaceAt(editor, [0]), 'Q');

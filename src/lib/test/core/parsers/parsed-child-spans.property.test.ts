@@ -22,7 +22,7 @@ import { writeContainerRaw } from '#lib/schema/container-writer.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { freshOrFixedSeed } from '../../invariants/arbitraries/property-seed';
-import { syntaxGrammar } from '../../support/syntax-grammar';
+import { syntaxGrammar } from '../../harness/syntax-grammar';
 import {
 	arbHeadedDoc,
 	arbIndentedDoc,

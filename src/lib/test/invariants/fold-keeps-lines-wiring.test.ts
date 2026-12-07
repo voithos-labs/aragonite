@@ -7,7 +7,7 @@ import { checkFoldKeepsLines } from '#lib/invariants/fold-keeps-lines.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -21,14 +21,13 @@ vi.mock('#lib/invariants/fold-keeps-lines.js', async (importOriginal) => {
 });
 
 beforeAll(installLayoutStubs);
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 it('reads the list before and after the fold a dissolved container makes', async () => {
-	const editor = mountEditor({ source: 'x\n:::tip\nner\n:::\n\n# h\n', plugins: SYNTAX_PLUGINS });
-	await editor.settle();
+	const editor = await mountSettled({
+		source: 'x\n:::tip\nner\n:::\n\n# h\n',
+		plugins: SYNTAX_PLUGINS
+	});
 	const row = surfaceAt(editor, [1, 0]);
 	placeCaret(row, 0);
 

@@ -9,8 +9,7 @@ test.describe('table block: rectangular selection', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE_3x3);
+		await editor.openDocument(TABLE_3x3);
 	});
 
 	test('rectangular intra-table drag paints overlay across the rectangle', async ({ page }) => {

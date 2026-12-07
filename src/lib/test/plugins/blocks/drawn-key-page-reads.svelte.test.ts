@@ -16,7 +16,7 @@ import {
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	typeInto
@@ -104,8 +104,7 @@ type Seam = { __test: { getBlockComponent(path: number[]): { focus(at: number): 
 /** The boxes and scroll positions two letters read, typed mid-text in `source`'s first block below
  *  `above` paragraphs, and the drawing's updates they brought. */
 async function readsOfTwoKeys(above: number, source: string, inBlock: number[], at: number) {
-	const m = mountEditor({ source: 'para\n\n'.repeat(above) + source, plugins: [plugin] });
-	await m.settle();
+	const m = await mountSettled({ source: 'para\n\n'.repeat(above) + source, plugins: [plugin] });
 	const path = [above, ...inBlock];
 	// A block that opens its text gets the caret through the block, as a click on it does.
 	(m.instance as unknown as Seam).__test.getBlockComponent(path).focus(at);

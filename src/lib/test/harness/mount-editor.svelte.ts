@@ -56,6 +56,15 @@ export function mountEditor<Seam = unknown>(initial: EditorProps): MountedEditor
 	return mounted;
 }
 
+/** An editor mounted and settled, as most tests want it before their first read. */
+export async function mountSettled<Seam = unknown>(
+	initial: EditorProps
+): Promise<MountedEditor<Seam>> {
+	const mounted = mountEditor<Seam>(initial);
+	await mounted.settle();
+	return mounted;
+}
+
 /** Teardown for `afterEach`: every editor still mounted. */
 export async function destroyMountedEditors(): Promise<void> {
 	for (const mounted of [...live]) await mounted.destroy();

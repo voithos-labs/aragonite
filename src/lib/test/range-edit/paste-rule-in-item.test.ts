@@ -7,8 +7,6 @@
 // holding them, and the rows that drained warnings in `afterEach` never read the dev check's fire.
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { pointAtByte } from '#lib/selection/range-bytes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -21,17 +19,14 @@ import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { parse } from '#lib/core/parser.js';
 import type { NodeView } from '#lib/core/node-views.js';
-import { blocksIn, blocksOf, mountCase, pasteGesture, placeRange } from '../range-laws/gestures';
+import { blocksIn, blocksOf, pasteGesture, mountMarked } from '../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 type Route = 'key' | 'caret' | 'below';
 const ROUTES: readonly Route[] = ['key', 'caret', 'below'];
@@ -39,14 +34,7 @@ const ROUTES: readonly Route[] = ['key', 'caret', 'below'];
 /** The bytes a paste of `block` by `route` leaves at `‸` (a range at `⟦…⟧`), then once `Z` is typed;
  *  the tree reads back from the bytes, and no dev check fires on the way. */
 async function landed(marked: string, mode: PresentationMode, block: string, route: Route) {
-	const editor = mountCase(marked.replace(/[‸⟦⟧]/g, ''), mode);
-	await editor.settle();
-	const ranged = marked.includes('⟦');
-	const [from, to] = ranged
-		? [marked.indexOf('⟦'), marked.indexOf('⟧') - 1]
-		: [marked.indexOf('‸'), marked.indexOf('‸')];
-	const point = (at: number) => pointAtByte(measured(editor.instance.__test.getDocument()), at)!;
-	expect(await placeRange(editor, { anchor: point(from), focus: point(to) })).toBe(true);
+	const editor = await mountMarked(marked, mode);
 	if (route === 'key') await pasteGesture(editor, { 'text/plain': block }, 'key');
 	else
 		await editor.instance.insertMarkdown(

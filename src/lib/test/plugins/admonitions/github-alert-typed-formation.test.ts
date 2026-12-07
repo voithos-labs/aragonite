@@ -7,7 +7,7 @@ import { nodeAt } from '#lib/tree-operations/index.js';
 import { makeContainerHarness, makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { containerAt, typeSlowly } from './formation-harness';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
-import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 // Per-keystroke `> [!TYPE]` formation. Typing the marker one character at a time only
 // ever writes the container's inner child, so nothing in that child's own reparse notices

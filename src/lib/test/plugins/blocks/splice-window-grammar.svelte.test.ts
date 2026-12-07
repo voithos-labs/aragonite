@@ -14,7 +14,7 @@ import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { changesBetween } from '#lib/tree-operations/byte-changes.js';
@@ -70,9 +70,7 @@ const fresh = (m: Mounted) =>
 	outline(initDocument(m.source(), m.instance.__test.getGrammar()).doc.children);
 
 async function mounted(plugins: PluginsProp, source = BEFORE): Promise<Mounted> {
-	const m = mountEditor<EditorTestSurface>({ source, plugins });
-	await m.settle();
-	return m;
+	return mountSettled<EditorTestSurface>({ source, plugins });
 }
 
 describe('the splice window under a definition waiting on its title', () => {

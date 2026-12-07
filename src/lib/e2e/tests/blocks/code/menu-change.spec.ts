@@ -21,8 +21,7 @@ test.describe('code block: the gutter menus on menuChange', () => {
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
 		// The overflow menu shows only where the host supplies its items.
-		await editor.goto('?codeActions=on&presentationMode=live');
-		await editor.loadContent(SOURCE);
+		await editor.openDocument(SOURCE, '?codeActions=on&presentationMode=live');
 		await editor.getBlock(0).hover();
 	});
 

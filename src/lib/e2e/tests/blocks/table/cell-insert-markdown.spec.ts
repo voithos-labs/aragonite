@@ -14,8 +14,7 @@ test.describe('table block: inserting markdown from a cell', () => {
 			page
 		}) => {
 			const editor = new EditorPage(page);
-			await editor.goto();
-			await editor.loadContent(`${TABLE}\nAfter\n`);
+			await editor.openDocument(`${TABLE}\nAfter\n`);
 			await page.locator('.table-cell').nth(3).click();
 
 			await page.evaluate((md) => (window as any).__test.insertMarkdown(md), markdown);

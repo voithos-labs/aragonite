@@ -33,8 +33,7 @@ test.describe('a removal that leaves nothing to type into holds the gap caret', 
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TIGHT_END);
+		await editor.openDocument(TIGHT_END);
 	});
 
 	for (const key of ['Backspace', 'Delete', 'ControlOrMeta+x']) {
@@ -110,8 +109,7 @@ test.describe('in a windowed document', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(LONG);
+		await editor.openDocument(LONG);
 		const start = { path: [BEFORE + 1], offset: 0 };
 		await editor.bridge.setSelection({ anchor: start, focus: start });
 		await editor.shiftClickBlock([BEFORE + 2], 3);

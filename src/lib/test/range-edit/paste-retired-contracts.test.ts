@@ -6,8 +6,6 @@
 // and no row of the core's own asked the same of the live path.
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { pointAtByte } from '#lib/selection/range-bytes.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -18,17 +16,14 @@ import {
 } from '#lib/test/harness/clipboard-events.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { mountCase, pasteGesture, placeRange } from '../range-laws/gestures';
+import { pasteGesture, mountMarked } from '../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 // [contract, source with `‸` for the caret or `⟦…⟧` for a range, clipboard, the bytes after]
 const ROWS: [string, string, string, string][] = [
@@ -78,14 +73,7 @@ const ROWS: [string, string, string, string][] = [
 for (const mode of ['source', 'live'] as PresentationMode[])
 	for (const [name, marked, clip, after] of ROWS)
 		it(`${mode}: ${name}`, async () => {
-			const editor = mountCase(marked.replace(/[‸⟦⟧]/g, ''), mode);
-			await editor.settle();
-			const point = (at: number) =>
-				pointAtByte(measured(editor.instance.__test.getDocument()), at)!;
-			const [from, to] = marked.includes('⟦')
-				? [marked.indexOf('⟦'), marked.indexOf('⟧') - 1]
-				: [marked.indexOf('‸'), marked.indexOf('‸')];
-			expect(await placeRange(editor, { anchor: point(from), focus: point(to) })).toBe(true);
+			const editor = await mountMarked(marked, mode);
 			await pasteGesture(editor, { 'text/plain': clip }, 'key');
 			expect(editor.source()).toBe(after);
 			expect(

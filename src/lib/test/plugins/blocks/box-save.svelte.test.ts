@@ -11,7 +11,7 @@ import type { BoxDrawContext } from '#lib/schema/drawing.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -78,8 +78,7 @@ const SOURCE = 'Above\n\n```box\nfirst\n```\n';
 async function mounted(): Promise<MountedEditor<Surface>> {
 	late = false;
 	asked = 0;
-	const editor = mountEditor<Surface>({ source: SOURCE, plugins: [boxes] });
-	await editor.settle();
+	const editor = await mountSettled<Surface>({ source: SOURCE, plugins: [boxes] });
 	// One step under the box's text: a letter typed above it.
 	const above = surfaceAt(editor, [0]);
 	above.textContent = 'Above!';
@@ -150,8 +149,7 @@ describe("a box's unwritten text", () => {
 
 	it("is left alone by a second editor's undo, mode change and load", async () => {
 		const editor = await mounted();
-		const other = mountEditor({ source: 'Other\n\n```box\nb\n```\n', plugins: [boxes] });
-		await other.settle();
+		const other = await mountSettled({ source: 'Other\n\n```box\nb\n```\n', plugins: [boxes] });
 		typeInBox(editor, 'typed');
 		other.instance.run('history.undo');
 		other.props.presentationMode = 'live';

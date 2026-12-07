@@ -21,7 +21,7 @@ import {
 import { makeHarness, runOp, type Op } from '#lib/test/undo/restoration-ops.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { useFixturePlugins, fixtureReading } from '#lib/test/harness/fixture-grammar.js';
-import { ALERT, admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { ALERT, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 
 type Route = (source: string) => Promise<Document>;

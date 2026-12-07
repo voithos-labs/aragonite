@@ -10,10 +10,9 @@ import { makeKeydownEnv } from './keydown-env';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { writeBytes } from '#lib/test/harness/editor-actions.js';
 import { coverRange } from '#lib/selection/range-coverage.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 const MARKS = listInlineMarks();
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 /** Documents whose spans disagree, so an answer that ignored a block would show. Without the last,
  *  a selection-blind memo agrees everywhere and the selection half of the key goes untested. */

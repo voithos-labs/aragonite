@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { parse, type CstNode } from '#lib';
 import { grammar } from '#lib/plugin.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
-import { admonitionsGrammar } from '#lib/test/support/admonitions-grammar.js';
+import { admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
 
 type Read = [kind: string, raw: string, inside: Read[]];
 

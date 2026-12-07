@@ -15,7 +15,6 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { mountCase, pasteGesture, placeRange, PASTE_ROUTES } from '../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
@@ -23,10 +22,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** Each op an `edit` listener hears, with its detail, for `clip` pasted over `⟦…⟧` or at `‸`. */
 async function opsOf(marked: string, clip: string, route = PASTE_ROUTES[0]): Promise<unknown[]> {

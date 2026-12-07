@@ -16,8 +16,7 @@ export async function openTouch(page: Page, doc: string): Promise<EditorPage> {
 	skipUnlessSupported(page, 'touch');
 	skipUnlessSupported(page, 'cdp');
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(doc);
+	await editor.openDocument(doc);
 	return editor;
 }
 

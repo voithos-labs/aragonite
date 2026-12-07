@@ -26,10 +26,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 /** An editor whose record is measured, its errors collected. */
 async function measured(source: string): Promise<{ editor: Editor; errors: unknown[] }> {

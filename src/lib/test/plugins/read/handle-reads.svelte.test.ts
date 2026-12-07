@@ -13,7 +13,7 @@ import { settleEditor } from '#lib/test/harness/settle.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	typeInto
@@ -31,8 +31,7 @@ const DOC = 'intro\n\n| a | b |\n| - | - |\n| 1 | 22 |\n';
 
 describe("the component's own handle", () => {
 	it('reads a new doc after a write, and the selection again after a caret move', async () => {
-		const m = mountEditor({ source: DOC });
-		await m.settle();
+		const m = await mountSettled({ source: DOC });
 		const doc = m.instance.doc;
 		typeInto(surfaceAt(m, [0]), 'introX');
 		await m.settle();
@@ -50,8 +49,7 @@ describe("the component's own handle", () => {
 	});
 
 	it('reads a caret in a table cell at its byte', async () => {
-		const m = mountEditor({ source: DOC });
-		await m.settle();
+		const m = await mountSettled({ source: DOC });
 		placeCaret(cellAt(m, 1, 1, [1]), 1);
 		document.dispatchEvent(new Event('selectionchange'));
 		await m.settle();
@@ -61,8 +59,7 @@ describe("the component's own handle", () => {
 	// Miss-analysis: every cell row selected cells at both ends; a range from text into a table
 	// has one, which read as a byte of the table rather than a cell's.
 	it('reads a range from text into a table, the cell end past its text', async () => {
-		const m = mountEditor({ source: DOC });
-		await m.settle();
+		const m = await mountSettled({ source: DOC });
 		await m.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 1 },
 			focus: cellPoint([1], 3)
@@ -77,8 +74,7 @@ describe("the component's own handle", () => {
 	});
 
 	it('reads no cells for a range from one table into another', async () => {
-		const m = mountEditor({ source: DOC + '\n| c |\n| - |\n| 3 |\n' });
-		await m.settle();
+		const m = await mountSettled({ source: DOC + '\n| c |\n| - |\n| 3 |\n' });
 		await m.instance.__test.setPathSelection({
 			anchor: cellPoint([1], 3),
 			focus: cellPoint([2], 1)

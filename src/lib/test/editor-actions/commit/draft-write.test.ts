@@ -8,7 +8,7 @@ import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	type MountedEditor
@@ -26,9 +26,7 @@ afterEach(async () => {
 });
 
 async function mounted(source: string, presentationMode: PresentationMode = 'source') {
-	const editor = mountEditor<Surface>({ source, presentationMode });
-	await editor.settle();
-	return editor;
+	return mountSettled<Surface>({ source, presentationMode });
 }
 
 /** A keystroke as the browser leaves it: the block's new text, the caret after what was typed. */
@@ -57,8 +55,10 @@ describe('a draft', () => {
 			editor: '*',
 			contributes: () => ({ setup: (given) => void (context = given) })
 		});
-		const editor = mountEditor<Surface>({ source: 'one\n\ntwo\n\nthree\n', plugins: [writer] });
-		await editor.settle();
+		const editor = await mountSettled<Surface>({
+			source: 'one\n\ntwo\n\nthree\n',
+			plugins: [writer]
+		});
 		const between = editor.instance.__test.getDocument().children[1];
 
 		const draft = context!.edit().replace({ from: 0, to: 3 }, 'ONE');
@@ -82,8 +82,7 @@ describe('a draft', () => {
 			editor: '*',
 			contributes: () => ({ setup: (given) => void (editor = given) })
 		});
-		const mounted = mountEditor<Surface>({ source: '> one\n\ntwo\n', plugins: [writer] });
-		await mounted.settle();
+		const mounted = await mountSettled<Surface>({ source: '> one\n\ntwo\n', plugins: [writer] });
 
 		const draft = editor!.edit().replace({ from: 2, to: 5 }, 'ONE');
 		const result = await draft.replace({ from: 7, to: 10 }, 'TWO').commit();
@@ -198,8 +197,7 @@ describe('a draft writing an opener above a block of its family', () => {
 			[1]
 		]
 	])('closes it %s, as one undo step', async (_, source, after, endPath) => {
-		const editor = mountEditor<Surface>({ source, plugins: SYNTAX_PLUGINS });
-		await editor.settle();
+		const editor = await mountSettled<Surface>({ source, plugins: SYNTAX_PLUGINS });
 		const at = source.indexOf('xy');
 		const end = source.indexOf('end');
 
@@ -231,8 +229,11 @@ describe('a draft writing an opener above a block of its family', () => {
 		it.each(rows.flatMap((row) => [row, [`${row[0]}, named`, ...row.slice(1)] as typeof row]))(
 			'keeps the caret on the opener %s',
 			async (name, source, after, path) => {
-				const editor = mountEditor<Surface>({ source, plugins: SYNTAX_PLUGINS, presentationMode });
-				await editor.settle();
+				const editor = await mountSettled<Surface>({
+					source,
+					plugins: SYNTAX_PLUGINS,
+					presentationMode
+				});
 				placeCaret(surfaceAt(editor, path), 1);
 				const at = source.indexOf('xy');
 

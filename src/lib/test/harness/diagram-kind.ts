@@ -13,7 +13,6 @@ import {
 import { fenceRawWrite, fenceShapeOfRaw } from '#lib/schema/fenced-code-raw.js';
 import { scanFence } from '#lib/core/parsers/fenced-code.js';
 import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
-import { withLineEnding } from '#lib/core/lines.js';
 import type { BlockView } from '#lib/schema/block-view.js';
 import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';
@@ -40,16 +39,6 @@ export interface MermaidMetadata {
 // fence rules stay in one place and never become a plugin's copy of them.
 
 const matchMermaidFence = matchFenceInfo(MERMAID);
-
-/**
- * The edit textarea normalizes to LF, so a CRLF-authored diagram needs its authored
- * ending put back on every body line. An emptied body commits as `''`, no stray line.
- */
-export function joinMermaidBody(draft: string, openerLineEnding: string): string {
-	if (draft.length === 0) return '';
-	const ending = openerLineEnding === '\r\n' ? '\r\n' : '\n';
-	return withLineEnding(draft, ending) + ending;
-}
 
 /** The opener's inverse, which every code edit goes through; the fence is sized against the body
  *  here, since a diagram line reading as the closer would cut the block short on reload. */

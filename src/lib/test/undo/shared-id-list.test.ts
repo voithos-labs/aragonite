@@ -9,7 +9,7 @@ import type { EditorTestSurface } from '#lib/components/editor-root/test-surface
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -23,8 +23,7 @@ const SOURCE = 'one\n\ntwo\n\nthree\n';
 
 describe("the editor's top-level id list", () => {
 	it('is plain and shared with the entry each push makes, through a split and its undo', async () => {
-		const m = mountEditor<EditorTestSurface>({ source: SOURCE });
-		await m.settle();
+		const m = await mountSettled<EditorTestSurface>({ source: SOURCE });
 		const surface = m.instance.__test;
 		const newest = () => surface.getUndoStack().undo.at(-1)!;
 		expect(types.isProxy(surface.getBlockIds()), 'after mount').toBe(false);

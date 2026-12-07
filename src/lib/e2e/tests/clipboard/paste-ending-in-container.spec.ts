@@ -1,9 +1,7 @@
 import { test, expect } from '../../fixtures';
 import { edgeKey } from '../../platform-keys';
 import { PluginsPage } from '../plugins/helpers';
-
-// Windows clipboard writes CRLF, so every source read normalizes before comparing.
-const asLf = (src: string) => src.replace(/\r\n/g, '\n');
+import { asLf } from '../../test-content';
 
 /** Each host's `alpha` ends its container's last paragraph; `path` is that paragraph's, or null
  *  where a click on the word places the caret. */

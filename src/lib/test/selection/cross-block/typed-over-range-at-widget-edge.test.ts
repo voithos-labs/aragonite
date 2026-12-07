@@ -12,12 +12,12 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { insertBy, type InsertionRoute } from '#lib/test/harness/insertion-routes.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
 
 const PIC = '![pic](/test-fixtures/sample.png)';
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 // A spellcheck replacement aims at its own word, never the range; the harness composes before the
 // removal lands, as no IME does, so a composition is the e2e spec's.

@@ -72,8 +72,7 @@ for (const surface of SURFACES) {
 
 		test.beforeEach(async ({ page }) => {
 			editor = new EditorPage(page);
-			await editor.goto();
-			await editor.loadContent(surface.source);
+			await editor.openDocument(surface.source);
 			await editor.focusBlockAtPath(surface.path, surface.at);
 		});
 

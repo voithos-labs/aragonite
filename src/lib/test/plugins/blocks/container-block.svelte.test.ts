@@ -16,6 +16,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	pressKeyAt,
 	surfaceAt,
 	typeInto
@@ -97,8 +98,7 @@ const rawAt = (m: Mounted, i: number) =>
 describe('a marked container', () => {
 	it('holds the blocks its lines hold, a lazy line among them, and ends at a blank line', async () => {
 		const source = '%> # Title\n%> some text\nlazy\n\nafter\n';
-		const m = mountEditor({ source, plugins: [boxes({ lines: MARKED })] });
-		await m.settle();
+		const m = await mountSettled({ source, plugins: [boxes({ lines: MARKED })] });
 		expect(kinds(m, [[0], [0, 0], [0, 1], [1]])).toEqual([
 			'boxes/box',
 			'heading',
@@ -110,8 +110,7 @@ describe('a marked container', () => {
 	});
 
 	it('takes Enter in a child as a new child, a marked blank line between the two', async () => {
-		const m = mountEditor({ source: '%> one\n', plugins: [boxes({ lines: MARKED })] });
-		await m.settle();
+		const m = await mountSettled({ source: '%> one\n', plugins: [boxes({ lines: MARKED })] });
 		await pressKeyAt(m, [0, 0], 3, { key: 'Enter' });
 		await m.settle();
 		expect(m.instance.__test.readSource()).toBe('%> one\n%>\n%>\n');
@@ -119,8 +118,7 @@ describe('a marked container', () => {
 	});
 
 	it('is a paragraph in an editor that does not run its plugin', async () => {
-		const m = mountEditor({ source: '%> text\n', plugins: [] });
-		await m.settle();
+		const m = await mountSettled({ source: '%> text\n', plugins: [] });
 		expect(kinds(m, [[0]])).toEqual(['paragraph']);
 	});
 
@@ -131,8 +129,7 @@ describe('a marked container', () => {
 			dom.append(ctx.children);
 			return { dom };
 		};
-		const m = mountEditor({ source: '%> one\n', plugins: [boxes({ lines: MARKED, draw })] });
-		await m.settle();
+		const m = await mountSettled({ source: '%> one\n', plugins: [boxes({ lines: MARKED, draw })] });
 		expect(
 			blockHostAt(m, [0]).querySelector('.drawn-box [data-block-path="[0,0]"]')
 		).not.toBeNull();
@@ -142,8 +139,7 @@ describe('a marked container', () => {
 	});
 
 	it('under a head line reads its data there and keeps the head as spelled', async () => {
-		const m = mountEditor({ source: '%> [!NOTE]\n%> one\n', plugins: [headed()] });
-		await m.settle();
+		const m = await mountSettled({ source: '%> [!NOTE]\n%> one\n', plugins: [headed()] });
 		expect(kinds(m, [[0], [0, 0]])).toEqual(['boxes/alert', 'paragraph']);
 		typeInto(surfaceAt(m, [0, 0]), 'one two');
 		await m.settle();
@@ -154,8 +150,7 @@ describe('a marked container', () => {
 	// inside a freshly read one asked for the window inside it.
 	it('under a head line takes a write inside it without its first child read as a table head', async () => {
 		const source = '%> [!NOTE]\n%> same\n%>\n%> same\n%>\n%> same\n%>\n%> same\n\nafter\n';
-		const m = mountEditor({ source, plugins: [headed()] });
-		await m.settle();
+		const m = await mountSettled({ source, plugins: [headed()] });
 		const at = source.lastIndexOf('same');
 		const draft = m.instance.edit().replace({ from: at, to: at + 4 }, 'other');
 		expect(await draft.commit()).toEqual({ ok: true });
@@ -177,8 +172,7 @@ describe('a marked container', () => {
 describe('an indented container', () => {
 	it('reads its data from the first line and takes a blank line only when an indented one follows', async () => {
 		const source = '[^a]: first\n\n    second\n\nafter\n';
-		const m = mountEditor({ source, plugins: [boxes({ lines: NOTE_LINES })] });
-		await m.settle();
+		const m = await mountSettled({ source, plugins: [boxes({ lines: NOTE_LINES })] });
 		expect(kinds(m, [[0], [0, 0], [0, 1], [1]])).toEqual([
 			'boxes/box',
 			'paragraph',
@@ -190,8 +184,10 @@ describe('an indented container', () => {
 	});
 
 	it('shows its marker ahead of its first child, and writes it back after an edit', async () => {
-		const m = mountEditor({ source: '[^a]: first\n', plugins: [boxes({ lines: NOTE_LINES })] });
-		await m.settle();
+		const m = await mountSettled({
+			source: '[^a]: first\n',
+			plugins: [boxes({ lines: NOTE_LINES })]
+		});
 		expect(blockHostAt(m, [0]).textContent).toContain('[^a]: ');
 		typeInto(surfaceAt(m, [0, 0]), 'first word');
 		await m.settle();
@@ -247,8 +243,7 @@ describe('a container whose data is not an object', () => {
 	])('leaves its plugin out at install, %s', async (_, lines, source, what) => {
 		const errors: PluginError[] = [];
 		const plugin = boxes({ lines: lines as never, sample: source });
-		const m = mountEditor({ source, plugins: [plugin], onError: (e) => errors.push(e) });
-		await m.settle();
+		const m = await mountSettled({ source, plugins: [plugin], onError: (e) => errors.push(e) });
 		expect(errors.map((e) => [e.doing, (e.cause as Error).message])).toEqual([
 			[
 				'install',
@@ -304,8 +299,7 @@ describe('a container whose data is not an object', () => {
 		['an array, in a type with no sample', ARRAY, undefined, 'an array']
 	])('warns in a dev build where its writer is handed %s', async (_, lines, sample, what) => {
 		const plugin = boxes({ lines: lines as never, sample: sample as never });
-		const m = mountEditor({ source: '[^a]: first\n', plugins: [plugin] });
-		await m.settle();
+		const m = await mountSettled({ source: '[^a]: first\n', plugins: [plugin] });
 		typeInto(surfaceAt(m, [0, 0]), 'first word');
 		await m.settle();
 		expect(m.instance.__test.readSource()).toContain('first word');
@@ -315,8 +309,10 @@ describe('a container whose data is not an object', () => {
 	});
 
 	it('warns in a dev build where a draft hands its writer a string', async () => {
-		const m = mountEditor({ source: '[^a]: first\n', plugins: [boxes({ lines: NOTE_LINES })] });
-		await m.settle();
+		const m = await mountSettled({
+			source: '[^a]: first\n',
+			plugins: [boxes({ lines: NOTE_LINES })]
+		});
 		const [box] = m.instance.doc.blocks;
 		const result = await m.instance
 			.edit()

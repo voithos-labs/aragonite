@@ -8,7 +8,7 @@ import type { Block } from '#lib/schema/doc-view.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	surfaceAt,
 	typeInto
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -45,8 +45,10 @@ const boxes = definePlugin({
 
 describe('Block.from and Block.to', () => {
 	it('place a box’s own bytes after an edit above moved them', async () => {
-		const editor = mountEditor({ source: 'above\n\n%%box one\n\nbelow\n', plugins: [boxes] });
-		await editor.settle();
+		const editor = await mountSettled({
+			source: 'above\n\n%%box one\n\nbelow\n',
+			plugins: [boxes]
+		});
 		const held = drawn!;
 		expect([held.from, held.to]).toEqual([7, 17]);
 
@@ -62,8 +64,7 @@ describe('Block.from and Block.to', () => {
 	});
 
 	it('read -1 once the block has left the document', async () => {
-		const editor = mountEditor({ source: 'above\n\n%%box one\n', plugins: [boxes] });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'above\n\n%%box one\n', plugins: [boxes] });
 		const held = drawn!;
 		editor.props.source = 'above\n';
 		await editor.settle();

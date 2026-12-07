@@ -43,10 +43,7 @@ beforeEach(() => {
 	installClipboardEvents();
 	installSystemClipboard();
 });
-afterEach(async () => {
-	await destroyMountedEditors();
-	takeDevWarns();
-});
+afterEach(destroyMountedEditors);
 
 // ── The drawn ranges ─────────────────────────────────────────────────────────
 
@@ -228,7 +225,6 @@ interface Landing {
 	caret: string;
 	/** The document once `x` is typed after the gesture. */
 	lettered: string;
-	warns: string[];
 }
 
 /** The selection between the marks of `text`, read on the document `editor` opened. */
@@ -306,7 +302,8 @@ async function land(text: string, mode: PresentationMode, gesture: Gesture): Pro
 	const caret = caretOf(editor);
 	await press(editor, { key: 'x' });
 	const warns = takeDevWarns().map((w) => w.tag);
-	return { bytes, caret, lettered: editor.source(), warns };
+	expect(warns, `no dev check warns: ${gesture} over ${JSON.stringify(text)}`).toEqual([]);
+	return { bytes, caret, lettered: editor.source() };
 }
 
 /** The gestures whose own landing P5 binds: written text is P2's and P3's. */
@@ -427,10 +424,7 @@ describe('the landing law', () => {
 				const twin = marked(d, TWIN_START);
 				const got = await land(text, d.mode, g);
 				const want = await land(twin, d.mode, g);
-				expect({ ...got, warns: [] }, `${g} over ${JSON.stringify(text)}`).toEqual({
-					...want,
-					warns: []
-				});
+				expect(got, `${g} over ${JSON.stringify(text)}`).toEqual(want);
 			}),
 			params(3)
 		);
@@ -473,12 +467,11 @@ describe('the landing law', () => {
 		);
 	}, 600_000);
 
+	// `land()` asserts no dev check warned; this property draws every gesture over every draw.
 	it('P9: no gesture warns in development', async () => {
 		await fc.assert(
 			fc.asyncProperty(arbDraw, fc.constantFrom(...GESTURES), async (d, g) => {
-				const text = marked(d, STARTS[d.start]);
-				const { warns } = await land(text, d.mode, g);
-				expect(warns, `${g} over ${JSON.stringify(text)}`).toEqual([]);
+				await land(marked(d, STARTS[d.start]), d.mode, g);
 			}),
 			params(1.5)
 		);
@@ -520,7 +513,7 @@ describe('a range from a block taken whole right under a paragraph lands as unde
 				it(`${mode}: ${g}, ${name}`, async () => {
 					const got = await land(text, mode, g);
 					const want = await land(text.replace('above\n', 'above\n\n'), mode, g);
-					expect({ ...got, warns: [] }).toEqual({ ...want, warns: [] });
+					expect(got).toEqual(want);
 				});
 });
 
@@ -532,7 +525,7 @@ describe('a line break on the line a range keeps at the document’s end lands a
 			it(`${mode}: ${g}`, async () => {
 				const got = await land('___\n⟦***\n\npara⟧\n', mode, g);
 				const want = await land('___\n⟦zero\n\npara⟧\n', mode, g);
-				expect({ ...got, warns: [] }).toEqual({ ...want, warns: [] });
+				expect(got).toEqual(want);
 			});
 });
 
@@ -550,7 +543,7 @@ describe('the line a range keeps at the end of a document with no final line end
 				it(`${mode}: ${g}, ${name}`, async () => {
 					const got = await land(text, mode, g);
 					const want = await land(twin, mode, g);
-					expect({ ...got, warns: [] }).toEqual({ ...want, warns: [] });
+					expect(got).toEqual(want);
 				});
 });
 
@@ -762,7 +755,7 @@ describe('a heading the range holds through its text goes whole, as its ATX twin
 				it(`${mode}: ${g}, ${name}`, async () => {
 					const got = await land(text, mode, g);
 					const want = await land(twin, mode, g);
-					expect({ ...got, warns: [] }).toEqual({ ...want, warns: [] });
+					expect(got).toEqual(want);
 				});
 
 	// Miss-analysis: the rows above read the bytes a key left and never the clipboard, so a cut that

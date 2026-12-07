@@ -7,6 +7,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -33,8 +34,10 @@ describe('a leaf command that rewrites its bytes', () => {
 	for (const scope of SCOPES) {
 		it(`tags the leaf ${scope.name}, and a reload reads the same metadata`, async () => {
 			const plugin = tagLeafPlugin();
-			const editor = mountEditor<EditorTestSurface>({ source: scope.source, plugins: [plugin] });
-			await editor.settle();
+			const editor = await mountSettled<EditorTestSurface>({
+				source: scope.source,
+				plugins: [plugin]
+			});
 			const surface = surfaceAt(editor, scope.path);
 			placeCaret(surface, 2);
 

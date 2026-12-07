@@ -11,7 +11,7 @@ import {
 } from '#lib/schema/inline-construct-policy.js';
 import { configureEditorEnv } from '@voithos-labs/aragonite/dev-checks';
 import { registerAsCore } from '#lib/schema/plugin-registry.js';
-import { takeDevWarns } from '../../support/warn-gate';
+import { takeDevWarnsOf } from '../../support/warn-gate';
 import type { InlineNode } from '#lib/core/nodes.js';
 import { renderOptions } from '../../harness/fixture-grammar';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
@@ -281,7 +281,7 @@ describe('the row’s split column decides whether a pending mark cuts a run ope
 			body();
 		} finally {
 			registerAsCore(() => registerInlineConstructPolicy('strong', original));
-			takeDevWarns();
+			takeDevWarnsOf('registry');
 		}
 	}
 

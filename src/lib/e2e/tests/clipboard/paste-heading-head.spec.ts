@@ -1,9 +1,7 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { edgeKey } from '../../platform-keys';
-
-// Windows clipboard writes CRLF, so every source read normalizes before comparing.
-const asLf = (src: string) => src.replace(/\r\n/g, '\n');
+import { asLf } from '../../test-content';
 
 test.describe('a multi-block paste at the start of a heading’s text', () => {
 	let editor: EditorPage;

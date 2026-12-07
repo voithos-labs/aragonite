@@ -15,7 +15,7 @@ import { highlightOccurrences } from '#packages/highlight-occurrences/src/index.
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	typeInto,
@@ -51,8 +51,7 @@ async function mounted(source = SOURCE) {
 			}
 		})
 	});
-	const m = mountEditor<Seam>({ source, plugins: [highlightOccurrences, reader] });
-	await m.settle();
+	const m = await mountSettled<Seam>({ source, plugins: [highlightOccurrences, reader] });
 	return { m, editor: editor!, selections: () => selections };
 }
 

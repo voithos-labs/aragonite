@@ -12,14 +12,14 @@ import { listGrammar } from '#lib/schema/own-syntax.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	pressKeyAt,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { insertBy, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import type { Block } from '#lib/schema/doc-view.js';
-import { folds, FOLD_SAMPLE, type FoldData } from '#lib/test/support/fold-fixture.js';
+import { folds, FOLD_SAMPLE, type FoldData } from '#lib/test/harness/fold-fixture.js';
 import { container, definePlugin, fencedLines } from '#lib/plugin.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 
@@ -157,9 +157,7 @@ describe('a fenced container whose closing line also spells an opening line', ()
 });
 
 async function mounted(source: string) {
-	const m = mountEditor({ source, plugins: [folds] });
-	await m.settle();
-	return m;
+	return mountSettled({ source, plugins: [folds] });
 }
 
 async function typeAt(

@@ -51,8 +51,7 @@ const opener = (page: Page) =>
 
 async function openPicker(page: Page, query: '' | '?languages=all'): Promise<void> {
 	const editor = new EditorPage(page);
-	await editor.goto(query);
-	await editor.loadContent('```\nx\n```\n');
+	await editor.openDocument('```\nx\n```\n', query);
 	await editor.setPresentationMode('live');
 	await editor.getBlock(0).hover();
 	await page.locator('.code-lang-button').click();

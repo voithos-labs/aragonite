@@ -25,6 +25,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	pressKeyAt,
 	surfaceAt,
@@ -246,8 +247,7 @@ describe("a placed command's block", () => {
 
 	it("is placed when a leaf type's key runs it", async () => {
 		const { plugin, marked } = makeMemos((mark) => ({ chords: { 'Mod+7': mark } }));
-		const editor = mountEditor({ source: 'intro\n\n@@ note\n', plugins: [plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'intro\n\n@@ note\n', plugins: [plugin] });
 		await pressKeyAt(editor, [1], 4, CTRL_7);
 		expect(marked).toEqual(['@@ note\n@7']);
 	});
@@ -256,8 +256,7 @@ describe("a placed command's block", () => {
 	// default read ahead of the type's key would have moved the block instead.
 	it("runs a leaf type's own Alt+ArrowUp at a caret in place of the block move", async () => {
 		const { plugin, marked } = makeMemos((mark) => ({ chords: { 'Alt+ArrowUp': mark } }));
-		const editor = mountEditor({ source: 'intro\n\n@@ note\n', plugins: [plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'intro\n\n@@ note\n', plugins: [plugin] });
 		await pressKeyAt(editor, [1], 4, { key: 'ArrowUp', altKey: true });
 		await editor.settle();
 		expect([editor.source(), marked]).toEqual(['intro\n\n@@ note\n', ['@@ note\n@7']]);
@@ -275,8 +274,7 @@ describe("a placed command's block", () => {
 			return { chords: { 'Mod+7': mark }, edit: 'source', draw } as Partial<BlockCommon<never>>;
 		});
 		const source = 'intro\n\n> @@ note\n';
-		const editor = mountEditor({ source, plugins: [plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source, plugins: [plugin] });
 		const picture = blockHostAt(editor, [1, 0]).querySelector('span')!;
 		picture.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
 		picture.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -307,8 +305,7 @@ describe("a placed command's block", () => {
 			};
 			return { chords: { 'Mod+7': unless }, edit: 'source', draw } as Partial<BlockCommon<never>>;
 		});
-		const editor = mountEditor({ source: 'intro\n\n@@ note\n', plugins: [plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'intro\n\n@@ note\n', plugins: [plugin] });
 		const picture = blockHostAt(editor, [1]).querySelector('span')!;
 		picture.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
 		picture.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -330,8 +327,7 @@ describe("a placed command's block", () => {
 			};
 			return { chords: { 'Mod+7': mark }, edit: 'box', draw } as Partial<BlockCommon<never>>;
 		});
-		const editor = mountEditor({ source: 'intro\n\n> @@ note\n', plugins: [plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'intro\n\n> @@ note\n', plugins: [plugin] });
 		blockHostAt(editor, [1, 0]).querySelector('button')!.click();
 		await editor.settle();
 		await pressKey(document.activeElement!, CTRL_7);
@@ -417,8 +413,7 @@ describe("a block type's key", () => {
 			run: (_, block) => void ran.push(block.text)
 		});
 		const { plugin } = makeMemos(() => ({ chords: { Enter: mark } }));
-		const editor = mountEditor({ source: '@@ note\n', plugins: [plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source: '@@ note\n', plugins: [plugin] });
 		placeCaret(surfaceAt(editor, [0]), 4);
 		enablePerfInstruments();
 		resetPerfInstruments();
@@ -479,8 +474,7 @@ describe("a block type's key", () => {
 				editor: '*',
 				contributes: () => ({ blocks: [box] })
 			});
-			const editor = mountEditor({ source: 'intro\n\n@@ note\n', plugins: [plugin] });
-			await editor.settle();
+			const editor = await mountSettled({ source: 'intro\n\n@@ note\n', plugins: [plugin] });
 			blockHostAt(editor, [1]).querySelector('button')!.click();
 			await editor.settle();
 			const init = { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true };
@@ -537,8 +531,7 @@ describe('a command a block type lists in `commands`, with no key or row', () =>
 			editor: '*',
 			contributes: () => ({ blocks: [block] })
 		});
-		const editor = mountEditor({ source, plugins: [owner] });
-		await editor.settle();
+		const editor = await mountSettled({ source, plugins: [owner] });
 		placeCaret(surfaceAt(editor, [...path]), 1);
 		expect(editor.instance.run(`${plugin}/go`)).toBe(true);
 		placeCaret(surfaceAt(editor, [0]), 1);
@@ -692,8 +685,7 @@ describe('the install pass', () => {
 
 	it("keeps a chord off every editor that doesn't list the plugin", async () => {
 		const { editor } = await mounted(DOC);
-		const other = mountEditor({ source: 'plain\n' });
-		await other.settle();
+		const other = await mountSettled({ source: 'plain\n' });
 		expect(editor.instance.reservedChords()).toContain('Mod+7');
 		expect(other.instance.reservedChords()).not.toContain('Mod+7');
 	});
@@ -817,8 +809,7 @@ describe('a placed command over a selection across blocks', () => {
 		const memos = makeMemos((mark) => ({ chords: { 'Mod+7': mark } }));
 		const alerts = makeAlerts();
 		const source = '%> [!NOTE]\n%> one\n\n%> [!TIP]\n%> two\n\nlast\n';
-		const editor = mountEditor({ source, plugins: [memos.plugin, alerts.plugin] });
-		await editor.settle();
+		const editor = await mountSettled({ source, plugins: [memos.plugin, alerts.plugin] });
 		const surface = surfaceAt(editor, [0, 0]);
 		placeCaret(surface, 1);
 		await pressKey(surface, { key: 'a', ctrlKey: true });

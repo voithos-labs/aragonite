@@ -4,16 +4,15 @@
 import { describe, it, expect } from 'vitest';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { fingerPress, type FingerPress } from '#lib/selection/pointer-gesture.js';
-import type { SelectionPoint } from '#lib/selection/primitives.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { checkCellTextEndpoint } from '#lib/invariants/cell-text-endpoint.js';
 import { cell, rangeKey, rangeKeyEnv } from './cross-block/range-key-env';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 const TABLE = '| apple pie | berry |\n| --- | --- |\n| cherry | damson |\n';
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 const finger = (): FingerPress => fingerPress({ pointerType: 'touch', pointerId: 1 })!;
 const APPLE = { anchor: at([0, 0, 0], 0), focus: at([0, 0, 0], 5) };
 
