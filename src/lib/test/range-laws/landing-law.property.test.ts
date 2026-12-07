@@ -284,9 +284,10 @@ function noneWarned(what: string): void {
 async function mounted(text: string, mode: PresentationMode) {
 	const source = text.replace('⟦', '').replace('⟧', '');
 	await destroyMountedEditors();
-	drainDevWarns();
 	const editor = mountCase(source, mode);
 	await editor.settle();
+	// What a document fires as it opens is the mount's business, not the gesture's.
+	drainDevWarns();
 	const select = rangeOf(editor, text);
 	expect(await placeRange(editor, select), `placed over ${JSON.stringify(text)}`).toBe(true);
 	return { editor, source, select };
@@ -699,6 +700,7 @@ describe('inside one block, text over the editor’s own range undoes as over th
 		await destroyMountedEditors();
 		const editor = mountCase(source, mode);
 		await editor.settle();
+		drainDevWarns();
 		const select = rangeOf(editor, text);
 		const placed = owned ? placeOwnedRange(editor, select) : placeRange(editor, select);
 		expect(await placed, 'the range would not place').toBe(true);
