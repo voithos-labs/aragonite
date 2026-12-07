@@ -222,12 +222,17 @@ function installClipboardStore(): void {
 			w.__e2eClipboard = Object.fromEntries((data?.types ?? []).map((t) => [t, data!.getData(t)]));
 			return;
 		}
-		// An event nobody prevented copies the selection after the listeners, as the browser does.
+		// An event nobody prevented copies the selection after the listeners, as the browser does,
+		// and over a caret copies nothing.
 		const field = document.activeElement;
-		const text =
-			field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
-				? field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)
-				: (window.getSelection()?.toString() ?? '');
+		const inField = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
+		const collapsed = inField
+			? field.selectionStart === field.selectionEnd
+			: (window.getSelection()?.isCollapsed ?? true);
+		if (collapsed) return;
+		const text = inField
+			? field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)
+			: (window.getSelection()?.toString() ?? '');
 		w.__e2eClipboard = { 'text/plain': text };
 	};
 	window.addEventListener('copy', record);
