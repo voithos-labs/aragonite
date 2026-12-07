@@ -695,6 +695,7 @@ it('the grammar read with no editor reads each row’s source as the mounted edi
 		...['%>', '$>'].flatMap((mark) => named.map(boxing(undefined, mark))),
 		...QUIET_BELOW.map((row) => unmark(row.marked))
 	];
+	const unmountedGrammar = syntaxGrammar(PLUGINS);
 	for (const source of sources)
-		expect(read(source, syntaxGrammar(PLUGINS)), source).toEqual(read(source, mountedGrammar));
+		expect(read(source, unmountedGrammar), source).toEqual(read(source, mountedGrammar));
 });
