@@ -37,7 +37,7 @@ import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { heldBy } from './laws';
 import { noTransforms } from './test-host';
 import { leafWriteLands } from '#lib/editor-actions/paste-coordinator.js';
-import { drainDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	clipboardGesture,
 	mountCase,
@@ -110,6 +110,8 @@ export interface PasteRow extends PasteCase {
 	landsSame?: boolean;
 	/** Whether one undo gave back the bytes the paste started from; unset for a cut first. */
 	undone?: boolean;
+	/** The dev checks today's paste, and the undo after it, fired. */
+	warns: string[];
 	verdict: 'same' | 'bytes' | 'caret' | 'undetermined' | 'no core' | 'core threw';
 }
 
@@ -182,6 +184,7 @@ export async function diffCase(input: PasteCase): Promise<PasteRow> {
 		range: null,
 		today: { undetermined: '' },
 		core: null,
+		warns: [],
 		verdict: 'undetermined'
 	};
 	try {
@@ -201,6 +204,7 @@ export async function diffCase(input: PasteCase): Promise<PasteRow> {
 			await runHistory(editor, 'undo');
 			row.undone = editor.source() === before;
 		}
+		row.warns = [...new Set(takeDevWarns().map((w) => w.tag))];
 		if (row.place) row.core = coreSide(before, row.place, input, grammar, row);
 	} catch (error) {
 		if (!(error instanceof Undetermined)) throw error;
