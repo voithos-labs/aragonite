@@ -605,7 +605,7 @@ export function removalOf(
 ): RemovalAnswer {
 	const doc = readDoc(source, host, mode);
 	const removed = atOpenEnd(doc, range, (read) => removalEdit(read, range.from, range.to, gesture));
-	return answerOf(removed, gesture, doc, range);
+	return removalAnswerOf(removed, gesture, doc, range);
 }
 
 /** A removal over a range reaching an open end: what `remove` leaves in the bytes given a final line
@@ -680,20 +680,19 @@ export function wholeBlocksRemovalOf(
 	host: RangeHost
 ): RemovalAnswer {
 	const doc = { ...readDoc(source, host, mode), wholeBlocks: true };
-	return answerOf(removeLeavingBlank(doc, range.from, range.to), gesture, doc, range);
+	return removalAnswerOf(removeLeavingBlank(doc, range.from, range.to), gesture, doc, range);
 }
 
-function answerOf(
+/** A removal's answer: `rangeEditAnswer` over the removal's bytes read in their own line ending,
+ *  with the byte the caret stood at before it landed. */
+function removalAnswerOf(
 	removed: Removal,
 	gesture: RemovalGesture,
 	doc: RangeDoc,
 	range: Range
 ): RemovalAnswer {
-	const { from } = range;
 	const result = readDoc(removed.source, doc.host, doc.mode);
-	const started = () => startedIn(doc, from);
-	const caret = caretOf(removed, result, besideOf(gesture, doc, range), started, from);
-	return { source: removed.source, caret, unlanded: removed.caret, ...ownLineOf(removed, caret) };
+	return { ...rangeEditAnswer(doc, gesture, range, removed, result), unlanded: removed.caret };
 }
 
 /** Whether byte `to` sits in a leaf's text with some of that text after it, in a leaf the range

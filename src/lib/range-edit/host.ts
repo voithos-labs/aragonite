@@ -294,7 +294,7 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 		edit: Pick<LeafRangeEdit, 'raw' | 'caret' | 'afterRange'>,
 		mode: WriteMode = 'literal'
 	): LeafWrite => {
-		const { holder, index } = writeTargetAt(doc, path);
+		const { holder, index } = slotAt(doc, path);
 		const legal = legalizeWrite(holder, index, edit.raw, mode, reading.grammar);
 		const row = blockNodeAt(doc, path.slice(0, -1));
 		// A row writes a cell's edge spaces as padding, so the cell keeps its text without them.
