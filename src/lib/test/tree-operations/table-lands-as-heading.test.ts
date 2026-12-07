@@ -111,4 +111,12 @@ describe('a table under a paragraph lands as a heading or a fence does there', (
 		const table = await gesture(TABLE);
 		for (const twin of TWINS) expect(table).toBe(asTable(await gesture(twin), twin));
 	});
+
+	// Miss-analysis: every paragraph here could still open a table, so none showed one that can't.
+	it('keeps the blank line under a paragraph whose delimiter row made no table', async () => {
+		const h = makeTopHarness(`a | b | c\n| - | - |\n# h\n${TABLE}\n`);
+		await h.actions.deleteBlock(1, 'keyless');
+		expectParseConverged(h.deps.doc);
+		expect(serialize(h.deps.doc)).toBe(`a | b | c\n| - | - |\n\n${TABLE}\n`);
+	});
 });

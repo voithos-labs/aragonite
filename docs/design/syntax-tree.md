@@ -213,7 +213,7 @@ The built-in priorities, in order, with the notes that matter:
 6. Indented code. It can't interrupt a paragraph, since an open paragraph takes the indented line first as lazy continuation (the spec's term for a paragraph swallowing the next line as plain text). After any other block it opens with no blank line needed
 7. HTML block
 8. Link reference definition
-9. Nothing claimed it: start a paragraph and consume continuation lines (this fallback also detects setext headings and tables). A table can cut the paragraph short: a delimiter row turns the line above it into the header, as on GitHub
+9. Nothing claimed it: start a paragraph and consume continuation lines (this fallback also detects setext headings and tables). A table can cut the paragraph short: a delimiter row turns the line above it into the header, as on GitHub. Also as on GitHub, a delimiter row that makes no table (the cell counts differ) leaves the rest of that paragraph text
 
 Number 1 in action, on a fence nobody closed:
 
@@ -378,12 +378,12 @@ Coverage is by block type; agreement with the reference implementation is close 
 | `-` followed by five spaces and content | a list item whose content is that text | a list item holding indented code |
 | A bare `-` on its own line | a paragraph | an empty list item |
 | `- a`, blank line, `- b` | two sibling `list` nodes | one loose list of two items |
-| `> text`, `\| a \|`, then `\| - \|` with no `>` (or below a list item's indent) | a table inside the quote | the quote's paragraph text |
+| `> text`, `> \| a \|`, then a delimiter row `\| - \|` with no `>` (or below a list item's indent) | a table inside the quote | the quote's paragraph text |
 | `text`, then a header line that opens a block on its own (`    a \| b`, `2. a \| b`, a link definition, a plugin's line), then a delimiter row | paragraph text | a paragraph, then a table |
 | A link definition right above a table, or a definition's title running over one | the definition | paragraph text, then a table |
 | A header with no pipe over a one-column delimiter row (`a`, then `\|---\|`) | paragraph text | a table |
 
-The quote row and the row under it share a cause: a block reads the same from its own bytes. A quote's body is read without its markers, so it can't tell a line that had none, and a table has to read as a table without the text above it.
+The quote row and the row under it share a cause: a block reads the same from its own bytes. A quote's body is read without its markers, so it can't tell a line that had none, and a table has to read as a table without the text above it. In the definition row, cmark-gfm reads definitions only when a paragraph closes, so a table that splits the paragraph first leaves the definition as text; here a definition is its own block from its first line. The last row is the editor's row reader, which needs a pipe to see a cell.
 
 ```ts
 parse('-     text\n').children[0].children[0].children[0].raw; // 'text\n'

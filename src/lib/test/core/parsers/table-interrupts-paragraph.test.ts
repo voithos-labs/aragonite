@@ -98,6 +98,28 @@ describe('a table interrupts a paragraph, as GitHub reads it', () => {
 		expect(outline(source)).toBe(expected);
 	});
 
+	// Miss-analysis: every row held one delimiter row, so none asked what a second one under it reads.
+	it.each([
+		['a table under a mismatched one', `text\n| a | b | c |\n| - | - |\n${TABLE}`, 'paragraph'],
+		['the same at a block start', `| a | b |\n| - |\n${TABLE}`, 'paragraph'],
+		['a header that is itself a delimiter row', 'text\n| - | - |\n| - | - |\n', 'paragraph'],
+		['a pipe-less line over a delimiter row', `text\nfoo\n| - | - |\n${TABLE}`, 'paragraph'],
+		['in a quote', '> text\n> | a | b |\n> | - |\n> | x |\n> | - |\n', 'blockquote(paragraph)'],
+		[
+			'a delimiter indented four columns, which GitHub never tries',
+			`text\n| a | b | c |\n    | - |\n${TABLE}`,
+			'paragraph table'
+		],
+		[
+			'a blank line, which starts a new paragraph',
+			`| a | b |\n| - |\n\n${TABLE}`,
+			'paragraph table'
+		]
+	])('no table after a delimiter row that made none: %s', (_, source, expected) => {
+		// GitHub stops trying a paragraph for a table once a delimiter row in it made none.
+		expect(outline(source)).toBe(expected);
+	});
+
 	it('reads a table in a callout and a footnote too', () => {
 		useFixturePlugins([admonitions, footnotes]);
 		expect(outline(`> [!NOTE]\n> some text\n> ${TABLE.replace('\n|', '\n> |')}`)).toBe(

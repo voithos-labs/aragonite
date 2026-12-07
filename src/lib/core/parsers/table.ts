@@ -29,20 +29,24 @@ export function matchTableOpening(
 	return delimiter && header && header.length === delimiter.columnCount ? delimiter : null;
 }
 
-/** The delimiter that makes `lines[index]` a table's header, or null: a header that opens no block
- *  of its own, over a delimiter row that no other block claims. */
-export function tableOpensAt(
+/** The delimiter row under `lines[index]`, or null: it `opens` a table when that line, opening no
+ *  block of its own, has its cell count, and no other block claims the row. */
+export function delimiterRowUnder(
 	lines: ParsedLine[],
 	index: number,
 	end: number,
 	grammar: GrammarView
-): ReturnType<typeof matchTableDelimiterRow> {
+): { row: NonNullable<ReturnType<typeof matchTableDelimiterRow>>; opens: boolean } | null {
 	if (index + 1 >= end) return null;
 	const below = lines[index + 1].text;
-	const delimiter = matchTableOpening(lines[index].text, below);
-	if (!delimiter || indentColumns(below) >= 4 || grammar.interruptsParagraph(below)) return null;
-	// Read alone, the header must open the table too, or its block reads back as something else.
-	return opensOwnBlock(lines, index, end, grammar) ? null : delimiter;
+	const row = indentColumns(below) < 4 ? matchTableDelimiterRow(below) : null;
+	if (!row) return null;
+	const opens =
+		tableHeaderCells(lines[index].text)?.length === row.columnCount &&
+		!grammar.interruptsParagraph(below) &&
+		// Read alone, the header must open the table too, or its block reads back as something else.
+		!opensOwnBlock(lines, index, end, grammar);
+	return { row, opens };
 }
 
 function opensOwnBlock(lines: ParsedLine[], index: number, end: number, grammar: GrammarView) {
