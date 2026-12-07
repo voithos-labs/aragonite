@@ -289,7 +289,7 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	markerPrefix: 'export const MARKER_BOX_CLASS',
 	editableLeaf: 'export type EditableLeafMode',
 	surfaceWrite: 'export type WriteIntent',
-	clipboardStep: 'export function writeShownSelection(',
+	clipboardStep: 'export const shownSelectionArm',
 	selectionRead: 'export function shownSelectionText(',
 	caretWriter: 'export function createCaretWriter(',
 	pointLookup: 'export function caretOffsetAtPoint(',

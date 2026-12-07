@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Miss-analysis: every shown-text copy ran on Chromium, whose selection string is LF and leaves out an empty block's `<br>`.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { writeShownSelection } from '#lib/components/blocks/editable/clipboard-step.js';
+import { shownSelectionArm, takeCopy } from '#lib/components/blocks/editable/clipboard-step.js';
 import { makeSurface } from '#lib/test/harness/editable-surface.js';
 
 /** Selects `[start, end)` of `container`'s children; `engineText` is what the browser's selection
@@ -28,8 +28,11 @@ function editable(html: string): HTMLElement {
 const ROUTES: Record<string, () => string> = {
 	'a copy of what the user sees': () => {
 		const written = new Map<string, string>();
-		const e = { clipboardData: { setData: (t: string, v: string) => written.set(t, v) } };
-		writeShownSelection(e as unknown as ClipboardEvent);
+		const e = {
+			clipboardData: { setData: (t: string, v: string) => written.set(t, v) },
+			preventDefault: () => {}
+		};
+		takeCopy(e as unknown as ClipboardEvent, [shownSelectionArm]);
 		return written.get('text/plain') ?? '';
 	},
 	'a block’s getSelectedText': () => makeSurface().surface.surface.getSelectedText()

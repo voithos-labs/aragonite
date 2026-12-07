@@ -13,6 +13,9 @@
 
 - Ctrl+X then undo: text restored
 - Ctrl+C does not modify source
+- Ctrl+C over a caret leaves the clipboard as it was: a paste after it gives the earlier copy
+  - Miss-analysis: the rule that a copy of nothing writes nothing lived on the menu's route
+    only, and no row copied with nothing selected.
 - Ctrl+X on empty selection: no-op
 
 ## User interactions

@@ -15,12 +15,7 @@ import type { ClipboardWrite } from '../../../browser/clipboard';
 import type { SelectionState } from '../../../selection/selection-state.svelte';
 import type { CrossBlockHandlers } from '../../../selection/cross-block/dispatch';
 import { crossBlockClipboardArm } from '../../../selection/cross-block/clipboard';
-import {
-	runClipboardCut,
-	takeCopy,
-	writeShownSelection,
-	type ClipboardArm
-} from './clipboard-step';
+import { runClipboardCut, shownSelectionArm, takeCopy, type ClipboardArm } from './clipboard-step';
 
 /**
  * What hiding a shown source hands back to the edit that triggered it. A commit that changes
@@ -113,14 +108,14 @@ export function createClipboardHandlers(deps: ClipboardSurfaceDeps): ClipboardHa
 		remove: deps.removeRange
 	};
 	const arms: readonly ClipboardArm[] = [...editorSelectionArms, rangeArm];
+	// A range inside one block copies what the user sees in reading mode, as does a copy no other
+	// arm takes.
+	const copyArms = [...arms, shownSelectionArm];
+	const readingCopyArms = [...editorSelectionArms, shownSelectionArm];
 
 	function onCopy(e: ClipboardEvent): void {
 		deps.caretMemory.forget();
-		e.preventDefault();
-		// A range inside one block copies what the user sees in reading mode, as does a copy no
-		// `ClipboardArm` takes.
-		if (takeCopy(e, deps.isReadOnly() ? editorSelectionArms : arms) === null)
-			writeShownSelection(e);
+		takeCopy(e, deps.isReadOnly() ? readingCopyArms : copyArms);
 	}
 
 	function onCut(e: ClipboardEvent): Promise<void> {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The editable surface's clipboard handlers: the order of a copy's and a cut's steps, and what
 // the block answers a paste with.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import {
 	createClipboardHandlers,
 	type ClipboardSurfaceDeps
@@ -39,6 +39,14 @@ describe('step order', () => {
 		};
 		return rec;
 	}
+
+	/** A native range over `text`, what the user sees selected. */
+	function selectShown(text: string): void {
+		const el = document.body.appendChild(document.createElement('div'));
+		el.textContent = text;
+		window.getSelection()!.selectAllChildren(el);
+	}
+	afterEach(() => document.body.replaceChildren());
 
 	/** A `ClipboardArm` that logs its copy and removal; `takes: false` stands in for another kind. */
 	function arm(log: string[], name: string, takes = true): ClipboardArm<string> {
@@ -102,10 +110,11 @@ describe('step order', () => {
 		it('reading mode prevents and writes the visible selection, skipping every arm', () => {
 			const log: string[] = [];
 			const rec = recorder();
+			selectShown('shown');
 			createClipboardHandlers(deps(log, { isReadOnly: () => true })).onCopy(rec.e);
 			expect(log).toEqual(['forget']);
 			expect(rec.prevented).toBe(true);
-			expect(rec.written()).toBe(''); // jsdom's empty selection
+			expect(rec.written()).toBe('shown');
 		});
 
 		it('a selection arm that takes the copy skips the range arm', () => {
@@ -119,9 +128,10 @@ describe('step order', () => {
 		it('a copy no arm takes writes the visible selection', () => {
 			const log: string[] = [];
 			const rec = recorder();
+			selectShown('shown');
 			createClipboardHandlers(deps(log, blockRange(log, false))).onCopy(rec.e);
 			expect(log).toEqual(['forget', 'range.copy']);
-			expect(rec.written()).toBe('');
+			expect(rec.written()).toBe('shown');
 		});
 	});
 
@@ -156,6 +166,7 @@ describe('step order', () => {
 		it('reading mode degrades cut to copy: no record, no hide, no removal', async () => {
 			const log: string[] = [];
 			const rec = recorder();
+			selectShown('shown');
 			let folded = false;
 			await createClipboardHandlers(
 				deps(log, {
@@ -187,9 +198,10 @@ describe('step order', () => {
 			]);
 		});
 
-		it('a cut no arm takes writes nothing and removes nothing', async () => {
+		it('a cut of a range no arm takes cancels the browser’s, writing and removing nothing', async () => {
 			const log: string[] = [];
 			const rec = recorder();
+			selectShown('shown');
 			await createClipboardHandlers(deps(log, blockRange(log, false))).onCut(rec.e);
 			expect(log).toEqual(['forget', 'record', 'end-burst', 'range.copy', 'end-burst']);
 			expect(rec.written()).toBeNull();

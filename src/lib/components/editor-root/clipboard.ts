@@ -72,7 +72,7 @@ export function createEditorRootClipboard(deps: EditorRootClipboardDeps): Editor
 			const target = targetOf(event, root);
 			if (!target) return;
 			if (target.arm === 'widget') target.block.claimRootClipboard?.(event);
-			else if (takeCopy(event, crossBlockArms)) event.preventDefault();
+			else takeCopy(event, crossBlockArms);
 		},
 		handleCut(event, root) {
 			const target = targetOf(event, root);
@@ -83,7 +83,7 @@ export function createEditorRootClipboard(deps: EditorRootClipboardDeps): Editor
 		takeForMenu() {
 			if (!deps.selection.ownsRange || deps.selection.widget) return null;
 			const taken = takeArm(crossBlockArms);
-			if (!taken || !taken.take.write.text) return null;
+			if (!taken) return null;
 			return { write: taken.take.write, remove: async () => taken.arm.remove(taken.take.held) };
 		}
 	};

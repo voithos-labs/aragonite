@@ -4,7 +4,8 @@
  * as a type of its own and as an in-memory copy matched by that text (a paste reads it back). A copy
  * of one picture then puts the picture beside its Markdown where the engine takes it, and the menu's
  * "Copy image" puts the picture alone. A refused call (a webview without clipboard access, a denied
- * permission) changes nothing.
+ * permission) changes nothing, and so does a copy with no text in it, as a browser's copy over a
+ * caret does.
  */
 
 import { tick } from 'svelte';
@@ -55,6 +56,9 @@ let lastWrite: (Omit<ClipboardWrite, 'picture'> & { begun: number }) | null = nu
 
 /** Counts the writes begun, so an older picture never stands over a newer write. */
 let writesBegun = 0;
+
+// The editor's own entry is matched by its text, so with no text it pastes nothing back.
+const holdsNothing = (write: ClipboardWrite): boolean => write.text === '' && !write.picture;
 
 const wrote = (write: ClipboardWrite, begun: number): void => {
 	lastWrite = { text: write.text, html: write.html, own: write.own, begun };
@@ -156,9 +160,10 @@ function typesOf(data: DataTransfer | null): Record<string, string> {
 	return Object.fromEntries((data?.types ?? []).map((type) => [type, data!.getData(type)]));
 }
 
-/** Writes `write` into a copy or cut event's clipboard, the editor's own entry included; a picture
- *  then replaces it where the engine takes that write, and a refusal leaves the event's own. */
-export function writeClipboardEvent(e: ClipboardEvent, write: ClipboardWrite): void {
+/** Whether `write` went into a copy or cut event's clipboard, the editor's own entry included; a
+ *  picture then replaces it where the engine takes that write, and a refusal leaves the event's own. */
+export function writeClipboardEvent(e: ClipboardEvent, write: ClipboardWrite): boolean {
+	if (holdsNothing(write)) return false;
 	const begun = ++writesBegun;
 	if (e.clipboardData) writeTransfer(e.clipboardData, write);
 	wrote(write, begun);
@@ -167,6 +172,7 @@ export function writeClipboardEvent(e: ClipboardEvent, write: ClipboardWrite): v
 		const marked = html.then((tag) => tag.replace(/^<img /, `<img ${COPY_MARK}="" `));
 		void writePicture(png, marked, write.text);
 	}
+	return true;
 }
 
 /** Writes `write` into `data`, a copy event's clipboard or a drag's: its text, its HTML and the
@@ -180,6 +186,7 @@ export function writeTransfer(data: DataTransfer, write: ClipboardWrite): void {
 /** Whether `write` reached the clipboard outside a copy event, inside the press's click. The async
  *  clipboard refuses a whole write holding a type of the editor's own, so the entry stays in memory. */
 export async function writeClipboardPayload(write: ClipboardWrite): Promise<boolean> {
+	if (holdsNothing(write)) return false;
 	const begun = ++writesBegun;
 	if (typeof ClipboardItem !== 'function') return writeClipboardText(write);
 	const items = itemsOf(write);
@@ -261,6 +268,7 @@ export function ownEntryFor(text: string): string | undefined {
 }
 
 async function writeClipboardText(write: ClipboardWrite): Promise<boolean> {
+	if (holdsNothing(write)) return false;
 	const begun = ++writesBegun;
 	try {
 		await navigator.clipboard.writeText(write.text);

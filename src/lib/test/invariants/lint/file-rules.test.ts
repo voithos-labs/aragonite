@@ -1700,7 +1700,9 @@ const RULES: FileRule[] = [
 		allowed: {
 			[SOURCE.selectionRead]: 'the reads themselves',
 			'src/lib/selection/held-selection.ts':
-				'the one module that asks the browser, once the editor holds no range or widget'
+				'the one module that asks the browser, once the editor holds no range or widget',
+			[SOURCE.clipboardStep]:
+				'whether the browser’s own copy or cut, left uncancelled, would act on a range: the browser’s question, not the user’s'
 		},
 		reason:
 			'while the editor holds a range or a widget the browser’s selection is a caret, so a read of the browser’s alone takes the user’s selection for none: ask `selection/held-selection.ts` (`holdsSelection`, `rangeHolder`, `pressLandsOnSelection`, `selectionCoversPoint`, `browserRangeIn`)',
