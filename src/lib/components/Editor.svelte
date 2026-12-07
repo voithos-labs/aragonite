@@ -571,6 +571,14 @@
 	/* ------------------------------- Open menus ------------------------------- */
 
 	const menuPresence = createMenuPresence({ isReading: () => effectiveMode === 'reading' });
+	// Emits on open/close transitions only, so a subscriber's first event is a real menu.
+	let menuWasOpen = false;
+	$effect(() => {
+		const open = menuPresence.isOpen;
+		if (open === menuWasOpen) return;
+		menuWasOpen = open;
+		events.emit('menuChange', open);
+	});
 	const readingFocus = createReadingFocus({
 		isReading: () => effectiveMode === 'reading',
 		isInView: (path) => scrollOwner.isInView(path),
@@ -578,6 +586,35 @@
 		isHostChrome,
 		clearSelection: () => caretWriter.clear()
 	});
+
+	/** Whether `node` is in the host's header or a view overlay; every "is this editor content"
+	 *  check asks here. Focus tracking uses `contains` instead, since both count as the editor. */
+	function isHostChrome(node: Node | null): boolean {
+		return !!node && (!!headerEl?.contains(node) || !!overlayLayerEl?.contains(node));
+	}
+
+	function isFindBar(node: Node | null): boolean {
+		return !!node && !!findBarEl?.contains(node);
+	}
+
+	/* ------------------------------- Block menu ------------------------------- */
+
+	// The right-click menu: a block's own actions, or on prose the clipboard rows and the "Insert
+	// block" flyout; a table cell opens its own menu instead.
+	let blockMenu = $state<BlockMenuModel | null>(null);
+
+	/* ------------------------------- Link card -------------------------------- */
+
+	// The caret snapshot and entry checks live on the link card state so no entry path skips
+	// them. Each refuses a range across blocks; a click also refuses a selection, which create needs.
+	const linkCard = createLinkCardState(
+		linkCardGates(selectionState, () => linkCardCaret.saveCurrent())
+	);
+
+	/* -------------------------------------------------------------------------- */
+	/*                 Drafts, shown source and the document swap                 */
+	/* -------------------------------------------------------------------------- */
+
 	const stamps = createDocumentStamps();
 	// Work still in flight at the unmount stops there: its write is refused at the write gate, its
 	// report reaches no handler, and its caret landing reads no more of the tree.
@@ -607,14 +644,6 @@
 		})
 	});
 	const shownSource = createShownSourceState();
-	// Emits on open/close transitions only, so a subscriber's first event is a real menu.
-	let menuWasOpen = false;
-	$effect(() => {
-		const open = menuPresence.isOpen;
-		if (open === menuWasOpen) return;
-		menuWasOpen = open;
-		events.emit('menuChange', open);
-	});
 
 	const documentSwap = createDocumentSwap({
 		grammar: editorGrammar,
@@ -658,30 +687,6 @@
 		// Untracked so typing never re-runs it: `docs/design/editor.md` § Reactive state plumbing.
 		untrack(() => documentSwap.swapTo(next));
 	});
-
-	/** Whether `node` is in the host's header or a view overlay; every "is this editor content"
-	 *  check asks here. Focus tracking uses `contains` instead, since both count as the editor. */
-	function isHostChrome(node: Node | null): boolean {
-		return !!node && (!!headerEl?.contains(node) || !!overlayLayerEl?.contains(node));
-	}
-
-	function isFindBar(node: Node | null): boolean {
-		return !!node && !!findBarEl?.contains(node);
-	}
-
-	/* ------------------------------- Block menu ------------------------------- */
-
-	// The right-click menu: a block's own actions, or on prose the clipboard rows and the "Insert
-	// block" flyout; a table cell opens its own menu instead.
-	let blockMenu = $state<BlockMenuModel | null>(null);
-
-	/* ------------------------------- Link card -------------------------------- */
-
-	// The caret snapshot and entry checks live on the link card state so no entry path skips
-	// them. Each refuses a range across blocks; a click also refuses a selection, which create needs.
-	const linkCard = createLinkCardState(
-		linkCardGates(selectionState, () => linkCardCaret.saveCurrent())
-	);
 
 	/* -------------------------------------------------------------------------- */
 	/*                              The root element                              */
