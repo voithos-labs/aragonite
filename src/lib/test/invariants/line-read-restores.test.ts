@@ -4,7 +4,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { checkLineReadRestored } from '../../invariants/line-read-restores';
 import { testCaretWriter } from '../harness/caret-writer';
-import { takeDevWarns } from '../support/warn-gate';
+import { drainDevWarns, takeDevWarns } from '../support/warn-gate';
 
 /** The browser's line motion as jsdom can't run it: each call moves the focus by `steps` in turn. */
 function stubModify(sel: Selection, text: Text, steps: number[]): void {
@@ -40,7 +40,7 @@ describe('G1.141 the line read puts the focus back', () => {
 		sel.collapse(text, 6);
 		// To the line's end, then back short of where the caret was.
 		stubModify(sel, text, [5, -6]);
-		takeDevWarns();
+		drainDevWarns();
 		expect(testCaretWriter.focusEndsLine()).toBe(false);
 		expect(takeDevWarns().map((w) => w.tag)).toContain('invariant:line-read-restores-focus');
 		expect([sel.focusNode, sel.focusOffset, sel.isCollapsed]).toEqual([text, 6, true]);
@@ -66,7 +66,7 @@ describe('G1.141 the line read puts the focus back', () => {
 		const sel = window.getSelection()!;
 		sel.collapse(text, 6);
 		stubModify(sel, text, [5, -5]);
-		takeDevWarns();
+		drainDevWarns();
 		expect(testCaretWriter.focusEndsLine()).toBe(false);
 		expect(takeDevWarns()).toEqual([]);
 	});

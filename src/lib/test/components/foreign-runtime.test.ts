@@ -81,7 +81,7 @@ describe.each(Object.keys(FIXTURES) as (keyof typeof FIXTURES)[])(
 it('a template-only component fails a later mount differently, and that names the cause too', async () => {
 	const component = await loadForeign('template only');
 	expect(mountAsView(component)).toBe(false);
-	takeDevWarns();
+	expect(warnTags()).toEqual(['foreign-runtime']);
 	const el = mountBlock(component);
 	expect(el.querySelector('.failed-block-notice')?.textContent).toContain(CAUSE);
 	expect(warnTags()).toEqual(['foreign-runtime']);

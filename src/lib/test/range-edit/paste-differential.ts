@@ -37,7 +37,7 @@ import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { heldBy } from './laws';
 import { noTransforms } from './test-host';
 import { leafWriteLands } from '#lib/editor-actions/paste-coordinator.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	clipboardGesture,
 	mountCase,
@@ -186,7 +186,7 @@ export async function diffCase(input: PasteCase): Promise<PasteRow> {
 	};
 	try {
 		await editor.settle();
-		takeDevWarns();
+		drainDevWarns();
 		const grammar = editor.instance.__test.getGrammar();
 		const doc = editor.instance.__test.getDocument() as Document;
 		const before = editor.source();

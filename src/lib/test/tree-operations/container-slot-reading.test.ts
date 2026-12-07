@@ -30,7 +30,7 @@ import {
 	type InsertionRoute
 } from '#lib/test/harness/insertion-routes.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { SYNTAX_PLUGINS } from '#lib/test/behavior/corpus.js';
 import {
 	clipboardGesture,
@@ -213,7 +213,7 @@ function check(rows: Record<string, Row>): void {
 					plugins: given.bare ? [directives] : SYNTAX_PLUGINS
 				});
 				await editor.settle();
-				takeDevWarns();
+				drainDevWarns();
 				if (given.bare) expect(kindsOf(editor)).toContain('directiveContainer');
 				const spliced = plainSplice(editor, given);
 
@@ -245,7 +245,7 @@ async function mounted(source: string, mode: PresentationMode): Promise<Editor> 
 		plugins: SYNTAX_PLUGINS
 	});
 	await editor.settle();
-	takeDevWarns();
+	drainDevWarns();
 	return editor;
 }
 

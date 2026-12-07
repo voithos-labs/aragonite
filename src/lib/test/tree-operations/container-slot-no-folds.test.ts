@@ -14,7 +14,7 @@ import {
 	installLayoutStubs
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { mountCase, placeRange } from '#lib/test/range-laws/gestures.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
@@ -82,7 +82,7 @@ describe('a format chord over a range that starts inside an opener line', () => 
 	it.each(MODES)('writes the body and leaves the line as it stood, in %s mode', async (mode) => {
 		const editor = mountCase('x\n:::tip Title\nner\n:::\n\n# h\n', mode);
 		await editor.settle();
-		takeDevWarns();
+		drainDevWarns();
 		await placeRange(editor, {
 			anchor: { path: [1, 0], offset: 1 },
 			focus: { path: [1, 1], offset: 2 }

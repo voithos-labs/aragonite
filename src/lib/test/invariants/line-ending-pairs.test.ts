@@ -12,7 +12,7 @@ import { testCaretWriter } from '../harness/caret-writer';
 import { lineEndingCounts } from '../../core/line-ending-pairs';
 import { serialize } from '../../core/serializer';
 import { makeTopHarness } from '../harness/editor-actions';
-import { takeDevWarns } from '../support/warn-gate';
+import { drainDevWarns, takeDevWarns } from '../support/warn-gate';
 
 const counts = lineEndingCounts;
 const BEFORE = 'abc\r\nAfter\r\n';
@@ -34,7 +34,7 @@ describe('G1.117 a write keeps every CRLF pair whole', () => {
 
 	it('fires from a keystroke write that splits a pair', async () => {
 		const h = makeTopHarness(BEFORE);
-		takeDevWarns();
+		drainDevWarns();
 		await h.actions.updateBlockContent(0, 'abc\rZ\nAfter', 'authored', 'join-typing', 4, 5);
 		expect(serialize(h.deps.doc)).toContain('\rZ\n');
 		expect(takeDevWarns().map((w) => w.tag)).toContain('invariant:line-ending-pairs');
@@ -56,7 +56,7 @@ describe('G1.119 no caret the editor writes sits inside a CRLF pair', () => {
 		const el = document.createElement('div');
 		el.textContent = 'abc\r\nAfter';
 		document.body.appendChild(el);
-		takeDevWarns();
+		drainDevWarns();
 		testCaretWriter.selectDomRange({
 			startContainer: el.firstChild!,
 			startOffset: 4,
@@ -76,7 +76,7 @@ describe('the caret writer extends from an anchor parked inside a CRLF pair', ()
 		document.body.appendChild(el);
 		const text = el.firstChild as Text;
 		window.getSelection()!.collapse(text, 4);
-		takeDevWarns();
+		drainDevWarns();
 		testCaretWriter.extendSelectionToRaw(el, 5);
 		const sel = window.getSelection()!;
 		expect([sel.anchorOffset, sel.focusOffset]).toEqual([3, 5]);

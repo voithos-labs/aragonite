@@ -26,7 +26,7 @@ import {
 	softBackspace
 } from '#lib/test/harness/insertion-routes.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	clipboardGesture,
 	mountCase,
@@ -259,7 +259,7 @@ export async function stepsOver(source: string, draw: Draw): Promise<Step[] | nu
 			if (!(await placeOwnedRange(editor, selection))) return null;
 		} else if (!(await placeRange(editor, selection))) return null;
 		await editor.settle();
-		takeDevWarns();
+		drainDevWarns();
 		const step = async (name: string): Promise<Step> => {
 			await editor.settle();
 			const doc = editor.instance.__test.getDocument();

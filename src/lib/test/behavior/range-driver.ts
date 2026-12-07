@@ -4,7 +4,7 @@
 
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { EditorSelection, SelectionPoint } from '#lib/selection/primitives.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { sitesOf, type Site } from '../range-laws/ranges';
 import {
 	clipboardGesture,
@@ -41,7 +41,7 @@ export async function rangesOf(source: string, mode: PresentationMode): Promise<
 	await editor.settle();
 	const sites = sitesOf(editor.instance.__test.getDocument());
 	await editor.destroy();
-	takeDevWarns();
+	drainDevWarns();
 	const ranges: EditorSelection[] = [];
 	for (const site of sites) {
 		if (!site.cells && site.end - site.start >= 2)
@@ -72,7 +72,7 @@ export async function rangeRows(
 	for (const gesture of GESTURES) {
 		const editor = mountCase(source, mode);
 		await editor.settle();
-		takeDevWarns();
+		drainDevWarns();
 		const at = `${label} ${rangeName(range)}`;
 		if (!(await placeRange(editor, range))) {
 			await editor.destroy();

@@ -9,7 +9,8 @@ import { serialize } from '#lib/core/serializer.js';
 import { paragraphNode } from '#lib/tree-operations/index.js';
 import { makeContainerHarness, makeNestedHarness, makeTopHarness } from '../harness/editor-actions';
 import { fixtureReading } from '../harness/fixture-grammar';
-import { drainDevWarns } from '../support/warn-gate';
+import { takeDevWarns } from '../support/warn-gate';
+import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';
 import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { admonitions } from '#packages/admonitions/src/index.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
@@ -98,7 +99,7 @@ describe.each(Object.keys(LEVELS) as Level[])('every block edit at %s', (level) 
 		const reading = actionsAt(level, metadataSource, 'reading');
 		expect(await write(reading.actions)).toBe(false);
 		expect(reading.bytes()).toBe(metadataSource);
-		drainDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual([READING_WRITE_TAG]);
 	});
 
 	it.each(Object.keys(WRITES) as (keyof typeof WRITES)[])(
@@ -107,7 +108,7 @@ describe.each(Object.keys(LEVELS) as Level[])('every block edit at %s', (level) 
 			const h = actionsAt(level, source, 'reading');
 			expect(await WRITES[member](h.actions)).toBe(false);
 			expect(h.bytes()).toBe(source);
-			drainDevWarns();
+			expect(takeDevWarns().map((w) => w.tag)).toEqual([READING_WRITE_TAG]);
 		}
 	);
 
@@ -151,7 +152,7 @@ describe('completeMarker, the space that finishes a container marker', () => {
 		const h = actionsAt(level, source, mode);
 		expect(await h.actions.completeMarker(0)).toBe(false);
 		expect(h.bytes()).toBe(source);
-		drainDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(mode === 'reading' ? [READING_WRITE_TAG] : []);
 	});
 
 	// Miss-analysis: the press and this action each tested the marker their own way and only the

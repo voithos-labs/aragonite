@@ -14,7 +14,7 @@ import {
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	holdTypingPausesForTests,
 	releaseTypingPausesForTests
@@ -56,7 +56,7 @@ export async function sitesOf(source: string, mode: PresentationMode): Promise<S
 	const sites = sitesIn(editor, blocks);
 	await editor.destroy();
 	// Each key's own mount fires whatever this one did, and its row lists it.
-	takeDevWarns();
+	drainDevWarns();
 	return sites;
 }
 

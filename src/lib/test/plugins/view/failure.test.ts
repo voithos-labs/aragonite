@@ -33,8 +33,8 @@ describe.each(SLOTS.map((slot) => [slot.name, slot] as const))('%s', (_name, slo
 		const settled = { mounts, reports: run.errors.length };
 		await run.update();
 		await run.update();
-		takeDevWarns();
 		expect({ mounts, reports: run.errors.length }).toEqual(settled);
+		expect(takeDevWarns().map((warn) => warn.tag)).toEqual(slot.mountFailureWarns);
 	});
 
 	it('that throws while updating draws the fallback and reports once', async () => {

@@ -180,7 +180,7 @@ describe('the composition tracker', () => {
 		open(tracker, a);
 		root.dispatchEvent(key({ key: 'ArrowDown', keyCode: 40 }));
 		expect(a.drops).toEqual(['keydown']);
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['composition']);
 	});
 
 	it('lets an owner whose element left the document go without a commit or a warning', () => {
@@ -200,7 +200,7 @@ describe('the composition tracker', () => {
 		expect(tracker.adopt(input('beforeinput', 'insertCompositionText', true), b.owner)).toBe(true);
 		expect(a.drops).toEqual(['beforeinput']);
 		expect(tracker.openIn(b.el)).toBe(true);
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['composition']);
 	});
 
 	it('closes a composition outside every owner at its compositionend', () => {
@@ -223,6 +223,6 @@ describe('the composition tracker', () => {
 		tracker.adopt(input('beforeinput', 'insertCompositionText', true), b.owner);
 		tracker.end(b.owner);
 		expect(calls).toBe(5);
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['composition']);
 	});
 });

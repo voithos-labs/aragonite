@@ -16,7 +16,7 @@ import { documentLayout } from '#lib/range-edit/layout.js';
 import { visibleText } from '#lib/core/inline/link-source-bytes.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { reloadDivergence } from '#lib/test/exhaustive/edit-driver.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	clipboardGesture,
 	deleteGesture,
@@ -58,6 +58,9 @@ export interface LawRun {
 	range?: EditorSelection;
 }
 
+/** The label of a line about a dev check a gesture fired: law 8's clause every law's run fails on. */
+export const FIRED = 'L8.fired';
+
 const quote = (text: string) => JSON.stringify(text);
 
 /** One mount of `input`, its range placed, and how to write a line about it. */
@@ -75,7 +78,7 @@ async function open(
 	const editor = mountCase(input.source, input.mode);
 	await editor.settle();
 	// What a document fires as it opens is the open's business, not a range edit's.
-	takeDevWarns();
+	drainDevWarns();
 	const doc = editor.instance.__test.getDocument();
 	const range = pick(doc);
 	if (!range) {
@@ -121,8 +124,14 @@ function law8(at: Opened, gesture: string, run: LawRun): void {
 	if (serialize(parse(source, { grammar })) !== source) {
 		run.lines.push(at.line('L8', gesture, `${quote(source)} does not round-trip`));
 	}
+	fired(at, gesture, run);
+}
+
+/** Law 8's last clause, read after every gesture a run drives: a line per dev check fired since
+ *  the last read. */
+function fired(at: Opened, gesture: string, run: LawRun): void {
 	for (const tag of new Set(takeDevWarns().map((record) => record.tag))) {
-		run.lines.push(at.line('L8', gesture, `fired ${tag}`));
+		run.lines.push(at.line(FIRED, gesture, `fired ${tag}`));
 	}
 }
 
@@ -150,12 +159,12 @@ async function law7(
 			at.line('L7.caret', gesture, `undo restores ${at_}, not ${JSON.stringify(before.selection)}`)
 		);
 	}
-	takeDevWarns();
+	fired(at, `${gesture} undo`, run);
 	await runHistory(at.editor, 'redo');
 	const redone = at.editor.source();
 	if (redone !== after)
 		run.lines.push(at.line('L7', gesture, `redo gave ${quote(redone)}, not ${quote(after)}`));
-	takeDevWarns();
+	fired(at, `${gesture} redo`, run);
 }
 
 /** The selection the gesture began with, or a caret at its start. */
@@ -201,7 +210,7 @@ export async function law1(
 	if (!at) return run;
 	try {
 		const copied = await clipboardGesture(at.editor, 'copy', copy);
-		takeDevWarns();
+		fired(at, `copy:${copy}`, run);
 		await placeRange(at.editor, at.range);
 		const before = snapshot(at);
 		const gesture = `copy:${copy} cut:${cut}`;
@@ -245,9 +254,7 @@ export async function law2(input: LawInput, copy: ClipboardRoute): Promise<LawRu
 				);
 			}
 		}
-		for (const tag of new Set(takeDevWarns().map((record) => record.tag))) {
-			run.lines.push(at.line('L8', `copy:${copy}`, `fired ${tag}`));
-		}
+		fired(at, `copy:${copy}`, run);
 	} catch (error) {
 		undecided(run, error);
 	} finally {
@@ -332,7 +339,7 @@ export async function law4(input: LawInput, key: 'Backspace' | 'Delete'): Promis
 	let keyed: Opened | null = null;
 	try {
 		await clipboardGesture(cut.editor, 'cut', 'key');
-		takeDevWarns();
+		fired(cut, 'cut:key', run);
 		const leftByCut = cut.editor.source();
 		keyed = await open(input, run);
 		if (!keyed) return run;
@@ -391,10 +398,10 @@ export async function law5(input: LawInput, r: Replacement): Promise<LawRun> {
 		cut = await open(input, run);
 		if (!cut) return run;
 		await clipboardGesture(cut.editor, 'cut', 'key');
-		takeDevWarns();
+		fired(cut, 'cut:key', run);
 		const landing = cut.editor.instance.__test.getPathSelection();
 		if (!(await replace(cut.editor, r))) return run;
-		takeDevWarns();
+		fired(cut, `cut:key then ${gesture}`, run);
 		const expected = cut.editor.source();
 		if (replaced === expected) return run;
 		const grammar = over.editor.instance.__test.getGrammar();
@@ -653,7 +660,7 @@ export async function law10(input: LawInput, copy: ClipboardRoute): Promise<LawR
 		const paint = rangePaint(tree, rangeCoverage(tree, covered), documentLayout(measured(tree)));
 		const atEdge = [start.path, end.path].some((p) => paint.boxHolding(p) !== null);
 		const copied = (await clipboardGesture(at.editor, 'copy', copy))['text/plain'] ?? '';
-		takeDevWarns();
+		fired(at, `copy:${copy}`, run);
 		if (copied !== expected) {
 			const law = atEdge ? 'L10.edge' : 'L10';
 			run.lines.push(
@@ -709,7 +716,7 @@ export async function law11(input: CaretInput, text: string): Promise<LawRun> {
 			pasted.endsWith(source.slice(offset));
 		// At a hidden edge the screen position is the caret, so the paste goes in on the side a
 		// typed letter takes there, whichever raw offset the caret holds.
-		const letter = keptAt(byte) ? null : await letterByte(input);
+		const letter = keptAt(byte) ? null : await letterByte(input, run);
 		const from = letter !== null && keptAt(letter) ? letter : byte;
 		if (from !== byte) run.declared.push('L11 lands where a typed letter does');
 		const inserted = keptAt(from) ? pasted.slice(from, from + grown) : null;
@@ -738,8 +745,8 @@ export async function law11(input: CaretInput, text: string): Promise<LawRun> {
 }
 
 /** The byte a letter typed at `input`'s caret goes in at, in an editor of its own; null where the
- *  key wrote anything but that one letter. */
-async function letterByte(input: CaretInput): Promise<number | null> {
+ *  key wrote anything but that one letter. A dev check the letter fires goes on `run`. */
+async function letterByte(input: CaretInput, run: LawRun): Promise<number | null> {
 	const at = await open({ ...input, seed: { a: input.caret, b: input.caret } }, emptyRun(), (doc) =>
 		resolveCaret(doc, input.caret)
 	);
@@ -747,7 +754,7 @@ async function letterByte(input: CaretInput): Promise<number | null> {
 	try {
 		const before = at.editor.source();
 		await typeGesture(at.editor, { text: 'X', route: 'hardware key' });
-		takeDevWarns();
+		fired(at, 'type:hardware key', run);
 		const after = at.editor.source();
 		let byte = 0;
 		while (byte < before.length && before[byte] === after[byte]) byte++;

@@ -15,7 +15,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
 import { freshOrFixedSeed } from '#lib/test/invariants/arbitraries/index.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 
 beforeAll(installLayoutStubs);
 
@@ -252,7 +252,7 @@ describe('the keys that move list items keep the order the text reads in', () =>
 				async (shape, presses) => {
 					await mounted?.destroy();
 					// What the last run's teardown warned about is not this run's.
-					takeDevWarns();
+					drainDevWarns();
 					const editor = mountEditor<Seam>({ source: render(shape) });
 					mounted = editor;
 					const first = readOrder(editor.instance.__test.getDocument());

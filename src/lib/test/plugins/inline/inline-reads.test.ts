@@ -165,14 +165,14 @@ describe('inline(): an `as` claim writes through `write`', () => {
 		const cropped = { ...fields(node), crop: { x: 50, y: 50, z: 1 } };
 		expect(buildImageEditBytes(node, '![[a.png|300]]', cropped)).toBeNull();
 		expect(asked).toBe(0);
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['image-edit']);
 	});
 
 	it('without `write` a resize is refused', () => {
 		const { read } = editorReading([['embeds', [embed()]]]);
 		const [node] = read('![[a.png|300]]');
 		expect(buildImageEditBytes(node, '![[a.png|300]]', fields(node))).toBeNull();
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['image-edit']);
 	});
 
 	it('a link shows its text run, and the card writes through `write` or is refused', () => {
@@ -186,7 +186,7 @@ describe('inline(): an `as` claim writes through `write`', () => {
 		const without = editorReading([['wiki', [wikiLink(false)]]]);
 		const [bare] = without.read(raw);
 		expect(buildLinkRetitleBytes(bare, raw, 'Other', 'page', reading)).toBeNull();
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['link-edit']);
 	});
 
 	it('Remove link unwraps an `inline()` link to its text', () => {

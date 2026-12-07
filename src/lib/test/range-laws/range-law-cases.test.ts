@@ -12,7 +12,6 @@ import {
 	installClipboardEvents,
 	installSystemClipboard
 } from '#lib/test/harness/clipboard-events.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
 	RANGE_LAW_CASES,
 	type CaseObserved,
@@ -67,7 +66,6 @@ async function observe(row: RangeLawCase): Promise<CaseObserved> {
 		} else if (step.do === 'undo') await runHistory(editor, 'undo');
 		else throw new Error(`jsdom can't drive ${step.do}`);
 	}
-	takeDevWarns();
 	const seen: CaseObserved = { source: editor.source() };
 	if ('clipboard' in row.expected) seen.clipboard = written['text/plain'] ?? '';
 	if ('selection' in row.expected)

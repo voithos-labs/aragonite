@@ -75,7 +75,7 @@ describe('G1.212 a range read as bytes holds every block it holds whole', () => 
 				const coverage = rangeCoverage(doc, coverRange(doc, range.anchor, range.focus));
 				const layout = documentLayout(measured(doc));
 				const bytes = rangeBytes(doc, coverage, layout);
-				takeDevWarns();
+				expect(takeDevWarns().map((w) => w.tag)).toEqual([]);
 				if (!bytes) return;
 				const whole = coverage.wholeRoots.map((root) =>
 					heldSpan(source, doc, layout, root, grammar)
