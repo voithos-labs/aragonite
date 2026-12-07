@@ -112,8 +112,8 @@ function promise(text: string): CellContract {
 function kitPromise<C extends string>(table: Record<C, CellContract>, cell: C): CellContract {
 	return promise(table[cell].promise);
 }
-// A kit's sentence is borrowed where it holds for a plugin value; one naming what only a `setup`
-// plugin writes (a fixture, a merge role) is worded here in the plugin value's own terms.
+// A cell contract's sentence is borrowed where it holds for a plugin value; one naming what a
+// plugin value never writes (a fixture, a merge role) is worded here in the value's terms.
 const kind = (cell: keyof typeof KIND_CELL_CONTRACTS) => ({
 	block: kitPromise(KIND_CELL_CONTRACTS, cell)
 });

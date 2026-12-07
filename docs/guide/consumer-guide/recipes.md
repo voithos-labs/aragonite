@@ -24,7 +24,7 @@ The bundled toc plugin does exactly that walk over its live document, and clicki
 
 ## Recipe: a selection toolbar
 
-The editor ships one: a popover that opens beside a prose selection with the marks, the link, a heading picker (inside one block only), inline code and copy, on by default and off with `selectionToolbar={false}` (a finger's selection on a touch screen keeps a small Cut, Copy and Paste bar even then, since the editor replaced the phone's own menu). It's built on the public calls below and nothing else, so this recipe is also how to replace it with your own. Nine steps, and the anchoring ones have a snippet after the list:
+The editor ships one: a popover that opens beside a prose selection with the marks, the link, a heading picker, inline code and copy, on by default and off with `selectionToolbar={false}` (a finger's selection on a touch screen keeps a small Cut, Copy and Paste bar even then, since the editor replaced the phone's own menu). It's built on the public calls below and nothing else, so this recipe is also how to replace it with your own. Nine steps, and the anchoring ones have a snippet after the list:
 
 1. **Listen for `selection`.** A `null` selection or an empty one hides the bar.
 2. **Anchor to the selection's start.** `from` is the earlier end whichever way the drag went, so a backward drag anchors exactly like a forward one.

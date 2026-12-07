@@ -1,7 +1,6 @@
 /**
- * Where paste applies a container's `bodyWrite` escape: paste builds nodes before any content
- * write sees them, so the escape is applied here instead, to the clipboard text before the
- * strategy-picking parse and to the built replacement at the splice.
+ * A container's `bodyWrite` escape, applied to blocks built before any content write sees them:
+ * to clipboard text before a table cell reads it, and to a block replacement at its splice.
  */
 
 import type { CstNode, Document } from '../../core/nodes';

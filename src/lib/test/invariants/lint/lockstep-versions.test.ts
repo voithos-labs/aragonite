@@ -4,6 +4,8 @@
  * `scripts/release/check-lockstep.mjs` holds the rule, and the publish script runs it first.
  */
 
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
 	libraryVersionDrift,
@@ -13,8 +15,23 @@ import {
 	readSites,
 	readTemplate,
 	siteDrift,
+	TEMPLATE_VERSION_SITES,
 	templateDrift
 } from '../../../../../scripts/release/check-lockstep.mjs';
+
+/** Each file under `roots` that git doesn't ignore and whose text matches `pattern`. */
+function filesStating(roots: string[], extensions: string[], pattern: RegExp): string[] {
+	return execFileSync(
+		'git',
+		['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...roots],
+		{ timeout: 30_000 }
+	)
+		.toString()
+		.split('\0')
+		.filter((file) => extensions.some((extension) => file.endsWith(extension)))
+		.filter((file) => !file.startsWith('docs/changelog') && existsSync(file))
+		.filter((file) => pattern.test(readFileSync(file, 'utf8')));
+}
 
 const ROOT = { version: '1.2.0' };
 const wrapper = (version: string, peer?: string) => ({
@@ -25,6 +42,7 @@ const wrapper = (version: string, peer?: string) => ({
 });
 
 describe('lockstep versions', () => {
+	const pins = filesStating(['packages'], ['.ts'], /editor: '\d/);
 	it('holds on this tree: wrappers, plugin packages and the plugin starter', () => {
 		const { root, packages, libraryVersion } = readManifests();
 		const names = packages.map((pkg) => pkg.name);
@@ -39,6 +57,15 @@ describe('lockstep versions', () => {
 	it('holds each first-party plugin value to the version it states', () => {
 		const { root } = readManifests();
 		expect(siteDrift(root, readSites(PLUGIN_VALUE_SITES))).toEqual([]);
+	});
+
+	it('lists every package source that pins the editor it states', () => {
+		expect(pins.sort()).toEqual(PLUGIN_VALUE_SITES.map(([file]) => file).sort());
+	});
+
+	it('reports a stale version once per site, however often the site names it', () => {
+		const text = "editor: '^1.1.0' and again editor: '^1.1.0'";
+		expect(siteDrift(ROOT, [['guide.md', text, /editor: '\^(\d[\w.-]*)'/g]])).toHaveLength(1);
 	});
 
 	it('reports a version constant left behind by a release', () => {
@@ -79,8 +106,18 @@ describe('G4.278 the plugin template names the editor it ships with', () => {
 	it('holds on this tree', () => {
 		const { root } = readManifests();
 		const { manifest, sites } = readTemplate();
-		expect(sites).toHaveLength(3);
+		expect(sites).toHaveLength(12);
 		expect(templateDrift(root, manifest, sites)).toEqual([]);
+	});
+
+	it('lists every plugin example that asks for an editor range', () => {
+		const listed = new Set<string>(TEMPLATE_VERSION_SITES.map(([file]) => file));
+		const examples = filesStating(
+			['docs', 'packages', 'src/routes'],
+			['.md', '.ts', '.svelte'],
+			/editor: '\^\d/
+		);
+		expect(examples.filter((file) => !listed.has(file))).toEqual([]);
 	});
 
 	it.each([

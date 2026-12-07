@@ -4,8 +4,7 @@
 const blockViewBrand: unique symbol = Symbol('BlockView');
 const viewForm = Symbol('BlockView.form');
 
-/** What draws a block kind: `textBlockView` or `svelteBlockView` (from
- *  `@voithos-labs/aragonite/svelte`) makes one. */
+/** What draws a block kind: `textBlockView` or `svelteBlockView` makes one. */
 export interface BlockView {
 	readonly [blockViewBrand]: true;
 }

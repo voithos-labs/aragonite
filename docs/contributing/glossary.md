@@ -34,7 +34,7 @@ Open this when a word in the code or the docs doesn't parse. First the terms the
 | door, funnel | The one entry point every path for an operation goes through. | `composeExpandDoor`, `copyThroughFunnel` |
 | fold | Closing a construct's shown source before an edit. Also a container collapsing or merging after a structural change. | `RevealFold`, `publishAncestryFolds` |
 | island | An inline widget the caret can't enter (an image, a formula, an emoji). | `data-decoration-island`, `island-dom.ts` |
-| ladder, rung | An ordered list where the first entry that applies wins, and one entry in it, usually an inline syntax handler at one priority. | `ladderToken`, `registerWikiRung` |
+| ladder, rung | An ordered list where the first entry that applies wins, and one entry in it, usually an inline syntax handler at one priority. | `ladderToken`, `arbLadderSource` |
 | mint | Create an id, a node or an element at the one place allowed to. | `mintWidgetShell` |
 | oracle | The estimator that guesses a block's height before it's measured. | `HeightOracle`, `createHeightOracle` |
 | peel | Strip one layer of markers (a `> `, a list marker, an emphasis run) off a line or a range. | `peeledToContent` |

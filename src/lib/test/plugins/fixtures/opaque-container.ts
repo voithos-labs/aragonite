@@ -1,4 +1,4 @@
-// The childless whole-block container fixture, registered the way a plugin registers one and
+// The childless whole-block container fixture, registered straight on the kind registry and
 // mounted on its own over the standard block context.
 import { mount, unmount, flushSync } from 'svelte';
 import { registerKindWithView } from '#lib/schema/block-kind-descriptor.js';

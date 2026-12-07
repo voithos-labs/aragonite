@@ -1,7 +1,7 @@
 <script lang="ts">
-	// How an unregistered `:::name` directive renders, built on the same `createContainerBlock`
-	// helper a plugin gets from the public barrel. Its opener line is its first child, over a left
-	// border, not a card box: a document should look like a document.
+	// How an unregistered `:::name` directive renders, built on `createContainerBlock` like every
+	// container. Its opener line is its first child, over a left border, not a card box: a
+	// document should look like a document.
 	import { createContainerBlock } from '#lib/editor-actions/plugin/container.js';
 	import BlockList from '#lib/components/BlockList.svelte';
 	import type { NodeView } from '#lib/core/node-views.js';

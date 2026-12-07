@@ -1,6 +1,6 @@
 /**
- * The generic per-kind conformance battery: registering a block kind enrolls it, one cell per
- * editor system a block takes part in, each run wherever the kind's descriptor and
+ * The generic per-kind conformance battery that `check` runs over a plugin's block types: one
+ * cell per editor system a block takes part in, each run wherever the kind's descriptor and
  * `sample` make it apply. A cell headless code can't observe is reported `boundary` or
  * `exempt`, never stubbed green.
  */

@@ -50,8 +50,8 @@ function toggle(
 }
 
 describe('a range with one endpoint inside a table', () => {
-	// Row-major run to the endpoint cell inclusive, the reading `range-delete-table` takes for the
-	// same shape. Cell 3 is `a2`, the last column — where the whole-row snap lands a real endpoint.
+	// Row-major run to the endpoint cell inclusive, the reading `rangeCoverage` takes for the
+	// same shape. Cell 3 is `a2`, the last column, where the whole-row snap lands a real endpoint.
 	it('marks the prose tail and every cell up to the end cell', () => {
 		expect(toggle(`head\n\n${TWO_COL}\ntail\n`, at([0], 0), cell([1], 3))).toBe(
 			'**head**\n\n| **Ha** | **Hb** |\n| --- | --- |\n| **a1** | **a2** |\n| b1 | b2 |\n\ntail\n'
@@ -91,7 +91,7 @@ describe('a table wholly inside the range', () => {
 
 describe('both endpoints inside one table', () => {
 	// The rectangle, not the row-major run between the two indices: the overlay paints a rect and
-	// `range-delete-table` clears one, so the toggle must mark the cells the user sees lit.
+	// `grid-removal` clears one, so the toggle must mark the cells the user sees lit.
 	it('marks the rectangle the two corners span, not the cells between their indices', () => {
 		expect(toggle(THREE_COL, cell([0], 4), cell([0], 7))).toBe(
 			'| Ha | Hb | Hc |\n| --- | --- | --- |\n| a1 | **a2** | a3 |\n| b1 | **b2** | b3 |\n'
