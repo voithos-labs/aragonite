@@ -161,6 +161,7 @@ These checks run in three kinds of place:
 | G1.311 | A caret landing on a dropped break's open line opens it again | A·N |
 | G1.321 | Every route over a range inside one block leaves one answer | harness |
 | G1.329 | A table left under a paragraph lands as a heading or a fence does there | harness |
+| G1.337 | A container's height table keeps a child past a write only where its bytes stand | A·N |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
 ### The entries
@@ -452,5 +453,7 @@ These checks run in three kinds of place:
 **G1.321 · One answer for a range inside one block.** Mod+X, the menu's Cut, Backspace, Delete and, in a text block, a range the editor holds leave the same bytes, caret and next letter over a range inside one text block or cell, in both modes and in a CRLF document, and one undo gives the source back. One known split is pinned: a key that leaves a line an on-type completer takes (`$$`) completes it, and a cut doesn't. `range-edit/in-block-removal-parity.test.ts`.
 
 **G1.329 · A table lands as its twins.** A table interrupts a paragraph as a heading or a fence does, so a move, a removal or a range that leaves one under a paragraph line writes what it writes for those two: no blank line. A paragraph holding a delimiter row that made no table can't take a table under it, so there the blank line stays. `tree-operations/table-lands-as-heading.test.ts` runs each route with all three and compares.
+
+**G1.337 · A container's table keeps only unchanged children** (`kept-children-current`). A list, quote or table finds the children a write changed from its bytes and child spans, and keeps the rest with their heights. A span left stale would keep a child whose bytes moved, with its old text's height. Dev compares each kept child's bytes with the tree's after each rebuild. `checkKeptChildren` · `windowing/list-windowing.svelte.ts` · `list-windowing-container-reads.svelte.test.ts`.
 
 **G4.371 · A held block reads only its node's place** (`held-block-place`). A held block moves where it was last seen through the runs each write reports and answers only where its own node stands, so a block a write replaced reads -1, never a neighbour. Dev compares each moved read with a fresh walk once per version: a read the walk disagrees with, or a block lost from a slot no run named, means a write under-reported. `checkHeldBlockPlace` · `commit/document-read.ts` · `held-block.svelte.test.ts`, `held-block-routes.svelte.test.ts`.

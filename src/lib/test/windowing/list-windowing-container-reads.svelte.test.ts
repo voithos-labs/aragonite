@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Miss-analysis: a rebuild in a giant nested list read every item to compare it, a third of a paste's
 // cost; the windowing lane's A/B carried a list Enter, where another reader already paid, and no paste.
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import { flushSync } from 'svelte';
 import { parse } from '../../core/parser';
 import type { CstNode } from '../../core/nodes';
@@ -10,8 +10,13 @@ import type { HeightOracle } from '../../windowing/height-estimator';
 import { keepsId } from '../../block-id';
 import { mountListWindowing } from '../harness/list-windowing.svelte';
 import { freshOrFixedSeed } from '../invariants/arbitraries/index';
+import { drainDevWarns, takeDevWarns } from '../support/warn-gate';
+import { disablePerfInstruments, enablePerfInstruments } from '../../perf/instruments';
 
 const ITEMS = 200;
+
+// The rows that count reads run as the perf gate does, with the dev checks that read every child off.
+afterEach(() => disablePerfInstruments());
 
 const itemLine = (k: number, text = `item ${k}`) => `- ${text}\n`;
 const listSource = (lines: string[]) => lines.join('');
@@ -69,6 +74,7 @@ function mountContainer(first: CstNode, ids: string[], oracle: HeightOracle, com
 
 describe('a container rebuild reads only the children its bytes changed', () => {
 	it('reads the one item a paste rewrote, not the whole list', () => {
+		enablePerfInstruments();
 		const lines = Array.from({ length: ITEMS }, (_, k) => itemLine(k));
 		const ids = lines.map((_, k) => `i${k}`);
 		const list = mountContainer(listOf(listSource(lines)), ids, bytesOracle(ids));
@@ -77,6 +83,22 @@ describe('a container rebuild reads only the children its bytes changed', () => 
 		list.write(listOf(listSource(lines)), [...ids]);
 
 		expect(list.reads()).toBeLessThanOrEqual(3);
+		list.cleanup();
+	});
+});
+
+describe('a container whose spans went stale', () => {
+	it('fails a dev build when the table keeps a child whose bytes moved', () => {
+		const was = listOf('- a\n- b\n- c\n- d\n- e\n- f\n');
+		const ids = ['i0', 'i1', 'i2', 'i3', 'i4', 'i5'];
+		const list = mountContainer(was, ids, bytesOracle(ids));
+		// `b`'s line became a second line of `a`, and `a`'s span still ends where its old bytes did.
+		const stale = was.childSpans!.filter((_, k) => k !== 2 && k !== 3);
+		const now = { ...listOf('- a\n  x\n- c\n- d\n- e\n- f\n'), childSpans: stale } as CstNode;
+		drainDevWarns();
+		list.write(now, ['i0', ...ids.slice(2)]);
+
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['invariant:kept-children-current']);
 		list.cleanup();
 	});
 });
@@ -146,6 +168,7 @@ function keptIds(was: CstNode, now: CstNode, ids: string[], fresh: () => string)
 
 describe('a container rebuild keeps what the full walk keeps', () => {
 	it(`picks every child's height alike over ${SEED}'s writes`, () => {
+		enablePerfInstruments();
 		const rng = random(freshOrFixedSeed(SEED));
 		let made = 0;
 		const freshId = () => `n${made++}`;

@@ -14,7 +14,9 @@ import { runMeasureBatch, type MeasureEntry } from './measure-batch';
 import { focusedIndexIn, type HeightTable } from './steady-block';
 import type { ListLevel } from './list-tree';
 import type { NodeView } from '../core/node-views';
-import { recordHeightTableBuild } from '../perf/instruments';
+import { perfEnabled, recordHeightTableBuild } from '../perf/instruments';
+import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
+import { checkKeptChildren } from '../invariants/kept-children';
 import type { TopLevelChange } from '../tree-operations/top-level-starts';
 import { slotsPastRuns } from '../tree-operations/top-level-slots';
 import { changedRun, heldBytes, type ContainerBytes } from './child-bytes';
@@ -203,6 +205,9 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		// The children a write put in, and the last, which a write may rewrite with no run of its own.
 		const reread = past?.slots.length === count ? new Set([...past.asks, count - 1]) : null;
 		const nodes = reread ? past!.slots.slice() : new Array<NodeView>(count);
+		if (devChecksOn && !perfEnabled() && reread && bytes) {
+			assertInvariant('kept-children-current', () => checkKeptChildren(nodes, children, reread));
+		}
 		const kept = previous && indexById(previous);
 		for (let i = 0; i < count; i++) {
 			const id = ids[i];
@@ -244,7 +249,8 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		if (!was || !bytes || was.spans?.length !== previous.nodes.length * 2) return null;
 		if (bytes.spans?.length !== count * 2) return null;
 		const run = changedRun(was, bytes);
-		return run && [[run]];
+		// Following a run over most of the children costs more than reading every child.
+		return run && run.inserted <= count / 2 ? [[run]] : null;
 	}
 
 	// A derived, so new children window from their own table (VR-14); it tracks ids, not estimates,
