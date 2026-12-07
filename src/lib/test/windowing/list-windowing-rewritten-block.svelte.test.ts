@@ -120,4 +120,62 @@ describe('a block rewritten under its id', () => {
 		expect(windowing.targetTopOf(UNMOUNTED + 1)!.height).toBe(MEASURED);
 		cleanup();
 	});
+
+	// Miss-analysis: every container row rebuilt on each write, so none measured a child between
+	// two builds and then put the container's bytes back.
+	it.each([
+		['takes a new node', 'replaced'],
+		['is written where it stands', 'in place']
+	])(
+		'takes an estimate in a container when a child measured between builds %s and its bytes go back',
+		async (_, how) => {
+			const layout = createLayoutState();
+			const source = (text: string) =>
+				Array.from(
+					{ length: BLOCKS },
+					(_, i) => `- p${i}${i === UNMOUNTED ? text : ''}
+`
+				).join('');
+			const first: CstNode = parse(source('')).children[0];
+			let list = first;
+			const live = $state({ ids: Array.from({ length: BLOCKS }, (_, i) => `b${i}`) });
+			let typed = MEASURED;
+			const { windowing, cleanup } = mountListWindowing({
+				children: [],
+				ids: live.ids,
+				oracle: layout.heightOracle,
+				listHeight: BLOCKS * MEASURED,
+				viewportHeight: 300,
+				getChildren: () => list.children!,
+				getChildIds: () => live.ids,
+				getBytes: () => ({ raw: list.raw, spans: list.childSpans })
+			});
+			const leave = live.ids.map((id, i) =>
+				windowing.registerChild(id, {
+					index: i,
+					readHeight: () => (i === UNMOUNTED ? typed : MEASURED)
+				})
+			);
+			await tick();
+
+			// Rewritten and measured with no rebuild, as a write to a container it already owns is.
+			const longer = parse(source(' typed at length')).children[0];
+			if (how === 'replaced') list = longer;
+			else {
+				Object.assign(first.children![UNMOUNTED], longer.children![UNMOUNTED]);
+				Object.assign(first, { raw: longer.raw, childSpans: longer.childSpans });
+			}
+			typed = 3 * MEASURED;
+			windowing.measureChildNow(`b${UNMOUNTED}`);
+			leave[UNMOUNTED]();
+			// An undo puts the bytes the table was built with back, under other nodes.
+			list = parse(source('')).children[0];
+			live.ids = [...live.ids];
+			flushSync();
+
+			expect(windowing.targetTopOf(UNMOUNTED)!.height).not.toBe(3 * MEASURED);
+			expect(layout.heightOracle.measured(`b${UNMOUNTED}`)).toBeUndefined();
+			cleanup();
+		}
+	);
 });

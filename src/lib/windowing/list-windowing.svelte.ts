@@ -160,6 +160,8 @@ interface BuiltTable extends HeightTable {
 	nodes: NodeView[];
 	/** A container's bytes as this table read them, for the next build to compare. */
 	bytes: ContainerBytes | null;
+	/** Children a measure gave a node newer than `bytes`, read again at the next build. */
+	measuredSince: Set<number>;
 }
 
 /** Where each id sits in a table, for the next build to keep its height. */
@@ -230,11 +232,20 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 			}
 		}
 		const atListWidth = listEl !== null;
-		return { model: new HeightModel(heights), ids, widthVersion, atListWidth, nodes, bytes };
+		const measuredSince = new Set<number>();
+		return {
+			model: new HeightModel(heights),
+			ids,
+			widthVersion,
+			atListWidth,
+			nodes,
+			bytes,
+			measuredSince
+		};
 	}
 
-	/** The runs of children changed since `previous` was built, oldest first: the root's heard
-	 *  writes, or a container's one run between its kept ends. Null where they can't be said. */
+	/** The runs of children changed since `previous` was built, oldest first: the root's writes, or
+	 *  a container's measured children then its run between kept ends. Null where none can be said. */
 	function changedSince(
 		previous: BuiltTable | null,
 		bytes: ContainerBytes | null,
@@ -250,7 +261,9 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		if (bytes.spans?.length !== count * 2) return null;
 		const run = changedRun(was, bytes);
 		// Following a run over most of the children costs more than reading every child.
-		return run && run.inserted <= count / 2 ? [[run]] : null;
+		if (!run || run.inserted > count / 2) return null;
+		const measured = [...previous.measuredSince].sort((a, b) => a - b);
+		return [measured.map((at) => ({ at, removed: 1, inserted: 1 })), [run]];
 	}
 
 	// A derived, so new children window from their own table (VR-14); it tracks ids, not estimates,
@@ -363,6 +376,7 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		deps.oracle.recordMeasured(id, height);
 		if (table.ids[index] !== id) return;
 		table.nodes[index] = deps.getChildren()[index];
+		if (table.bytes) table.measuredSince.add(index);
 		// A height the table already holds moves nothing, so a keystroke that doesn't re-wrap opens
 		// no round.
 		if (table.model.heightOf(index) === height) return;
