@@ -66,7 +66,7 @@
 	import { blockNodeAt } from '../tree-operations/node-primitives';
 	import { defaultLinkActivation } from '../core/url-policy';
 	import { bindActivationClick, createPressTracker, PLAIN_CLICK } from '../activation-click';
-	import { advanceSignatureEpoch, definitionsAfter } from './link-reference-map';
+	import { createLinkReferences } from './link-references.svelte';
 	import type { LinkReferenceResolver } from '../core/inline/scan/definitions';
 	import { createUndoManager } from '../undo/manager';
 	import { createSharingState } from '../tree-operations/sharing';
@@ -402,22 +402,19 @@
 		measured: starts.read,
 		vouch: starts.vouch
 	});
-	let currentResolver = $state<LinkReferenceResolver>(initial.resolver);
-	let currentSignature = $state<string>(initial.signature);
-	// Reference-bearing render memos key on this instead of the whole (~MB) signature.
-	let signatureEpoch = $state<number>(0);
+	const linkReferences = createLinkReferences(initial);
 	/** This editor's one reading context, shared by the block components (through context) and
 	 *  the action bundles (through their deps), so a post-commit rebuild reaches both. */
 	const reading: Reading = {
 		grammar: editorGrammar,
 		get resolver(): LinkReferenceResolver {
-			return currentResolver;
+			return linkReferences.resolver;
 		},
 		get resolverSignature(): string {
-			return currentSignature;
+			return linkReferences.signature;
 		},
 		get resolverEpoch(): number {
-			return signatureEpoch;
+			return linkReferences.epoch;
 		},
 		mode: () => outgoingMode ?? effectiveMode,
 		hidesDelimitersAtCaret: () => hidesDelimitersAtCaret(outgoingMode ?? effectiveMode)
@@ -624,14 +621,7 @@
 		// Built below; a swap runs post-init.
 		markHover: { end: () => decorationEngine.markHover.end() },
 		selection: selectionState,
-		// The counter bumps only when the link-reference signature differs; the resolver
-		// refreshes regardless.
-		adoptLinkReferences: (resolver, signature) => {
-			const next = advanceSignatureEpoch(currentSignature, signatureEpoch, signature);
-			currentResolver = resolver;
-			currentSignature = next.signature;
-			signatureEpoch = next.epoch;
-		},
+		adoptLinkReferences: linkReferences.adopt,
 		events
 	});
 
@@ -805,17 +795,7 @@
 		},
 		starts,
 		bytes,
-		refreshDefinitions: (replaced) => {
-			const map = definitionsAfter(doc, replaced, currentSignature);
-			if (!map) return;
-			// A fresh resolver only on a real signature change: one per write would re-render every
-			// block that read it.
-			const next = advanceSignatureEpoch(currentSignature, signatureEpoch, map.signature);
-			if (next.epoch === signatureEpoch) return;
-			currentResolver = map.resolve;
-			currentSignature = next.signature;
-			signatureEpoch = next.epoch;
-		},
+		refreshDefinitions: (replaced) => linkReferences.refresh(doc, replaced),
 		setBlockIds: setIds,
 		setBlockRefs: (v) => replaceRefs(blockRefs, v),
 		undoManager,
@@ -855,7 +835,7 @@
 		follow: starts.follow
 	});
 
-	const piecesVersion = () => (contentVersion.read(), signatureEpoch);
+	const piecesVersion = () => (contentVersion.read(), linkReferences.epoch);
 	const paints = createPaintSources({
 		// Read again whenever `use` changes the list.
 		paints: () => (void pluginNames, contributions.paints),
