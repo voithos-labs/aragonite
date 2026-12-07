@@ -28,8 +28,11 @@ const CODECS: [string, LineCodec][] = [
 
 const PLACES: LinePlace[] = [FIRST_LINE, INNER_LINE, { first: false, trailingBlank: true }];
 
+// A stray `\r` stands for a CRLF ending left on a line; the empty text is the bare marker's.
 const arbText = fc
-	.array(fc.constantFrom(' ', '\t', '>', '-', '*', '1.', '[ ] ', 'a', 'x y'), { maxLength: 5 })
+	.array(fc.constantFrom(' ', '\t', '>', '-', '*', '1.', '[ ] ', 'a', 'x y', '\r'), {
+		maxLength: 5
+	})
 	.map((units) => units.join(''));
 
 describe('a line syntax spelling a text', () => {
