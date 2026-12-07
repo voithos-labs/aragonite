@@ -3,6 +3,8 @@
 // must be what laying it out reads, in any container and any spelling of the list.
 // Miss-analysis: the renumber rows drew top-level and quoted lists, so a reading that held only
 // where a list's bytes are its own (no alert, box, details or footnote around it) would pass.
+// Miss-analysis, the tab containers: every indent was spaces, so a marker placed by its column in
+// the item's raw, which a tab the container spends part of moves, passed.
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import type { NodeView } from '#lib/core/node-views.js';
@@ -60,6 +62,22 @@ const CONTAINERS: Record<string, (lines: string[]) => string[]> = {
 	none: (lines) => lines,
 	quote: (lines) => lines.map((l) => (l === '' ? '>' : `> ${l}`)),
 	'bullet item': (lines) => ['- top', ...lines.map((l) => (l === '' ? '' : `  ${l}`))],
+	// The item spends part of the tab, so the list's raw holds spaces where its bytes hold a tab.
+	'bullet item, tab': (lines) => ['- top', ...lines.map((l) => (l === '' ? '' : `\t${l}`))],
+	'bullet item, space and tab': (lines) => [
+		'- top',
+		...lines.map((l) => (l === '' ? '' : ` \t${l}`))
+	],
+	'nested bullet items, tabs': (lines) => [
+		'- a',
+		'\t- top',
+		...lines.map((l) => (l === '' ? '' : `\t\t${l}`))
+	],
+	'ordered item, tab': (lines) => ['1. top', ...lines.map((l) => (l === '' ? '' : `\t${l}`))],
+	'quoted bullet item, tab': (lines) => [
+		'> - top',
+		...lines.map((l) => (l === '' ? '>' : `>\t${l}`))
+	],
 	alert: (lines) => ['> [!NOTE]', ...lines.map((l) => (l === '' ? '>' : `> ${l}`))],
 	box: (lines) => [':::note', ...lines, ':::'],
 	details: (lines) => ['<details>', '<summary>s</summary>', '', ...lines, '', '</details>'],
@@ -93,8 +111,9 @@ describe('an ordered item read where it starts', () => {
 					for (const path of paths) {
 						const laid = layout.block(path)!;
 						const raw = blockNodeAt(tree, path)!.raw;
-						expect(layout.startOf(path)).toBe(laid.from);
-						expect(markerAt(raw, laid.from)).toEqual(laidMarker(source, laid));
+						const byteAt = (offset: number) => layout.rawByteOf(path, offset)!;
+						expect(byteAt(0)).toBe(laid.from);
+						expect(markerAt(raw, byteAt)).toEqual(laidMarker(source, laid));
 					}
 				}),
 				PARAMS

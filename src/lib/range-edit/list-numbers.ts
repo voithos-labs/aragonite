@@ -216,19 +216,22 @@ function itemsOf(
 	const items: NumberedItem[] = [];
 	for (let i = first; i < Math.min(end, children.length); i++) {
 		const itemPath = [...path, i];
-		const from = doc.layout.startOf(itemPath)!;
-		const laid = () => doc.layout.block(itemPath)!;
-		items.push({ from, marker: markerAt(children[i].raw, from), laid });
+		const byteAt = (offset: number) => doc.layout.rawByteOf(itemPath, offset)!;
+		const from = byteAt(0);
+		const marker = markerAt(children[i].raw, (offset) => (offset === 0 ? from : byteAt(offset)));
+		items.push({ from, marker, laid: () => doc.layout.block(itemPath)! });
 	}
 	return items;
 }
 
-/** The number and digits of an item whose raw is `raw` and starts at byte `from`; null for an item
- *  opening with none. Its first line opens with its marker, so the digits there are the marker's. */
-export function markerAt(raw: string, from: number): Marker | null {
+/** The number and digits of an item whose raw is `raw`, `byteAt` placing an offset of that raw in
+ *  the bytes; null for an item opening with none. Its first line opens with its marker. */
+export function markerAt(raw: string, byteAt: (offset: number) => number): Marker | null {
 	const digits = /^[ \t]*(\d+)/.exec(raw);
 	if (!digits) return null;
-	const at = from + digits[0].length - digits[1].length;
+	// Through the byte map, not the start plus the raw's indent: a tab the container spends part of
+	// is one byte in the document and spaces in the raw.
+	const at = byteAt(digits[0].length - digits[1].length);
 	return { number: Number(digits[1]), from: at, to: at + digits[1].length };
 }
 

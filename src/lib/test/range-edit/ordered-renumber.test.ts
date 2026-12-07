@@ -259,14 +259,15 @@ describe('a removal whose tail joins a line holding its own marker', () => {
 	});
 });
 
-// Miss-analysis: the byte routes' rows held no ordered list inside an alert, a box or a footnote, and
-// no item whose number gained a digit there, so a renumber that read an item's start wrong passed.
+// Miss-analysis: no row put an ordered list in an alert, a box, a footnote or under a tab its item
+// spends part of, nor widened a number there, so a renumber placing an item's digits wrong passed.
 describe('the byte routes number on in every container', () => {
 	const at = (point: (s: string) => number) => (s: string) => ({ from: point(s), to: point(s) });
 	const endOf = (text: string) => at((s) => after(s, text));
 	const ROUTES = {
 		'Enter pasted': [endOf('aa'), paste('x\n')],
 		'Enter pasted at b': [endOf('bb'), paste('x\n')],
+		'Enter pasted at the head': [at((s) => s.indexOf('aa')), paste('x\n')],
 		'Enter typed mid-item': [endOf('a'), { text: '\n' }],
 		'Enter typed': [endOf('aa'), { text: '\n' }],
 		'a bullet list split in': [endOf('b'), paste('- p\n- q')],
@@ -365,6 +366,36 @@ describe('the byte routes number on in every container', () => {
 			'1. aa\r\n2. bb\r\n\r\n3. cc\r\n4. dd\r\n',
 			'a bullet list split in',
 			'1. aa\r\n2. b\r\n- p\r\n- q\r\n3. b\r\n\r\n4. cc\r\n5. dd\r\n'
+		],
+		[
+			'tab-indented, in a bullet item',
+			'- top\n\t1. aa\n\t2. bb\n\t3. cc\n',
+			'Enter pasted',
+			'- top\n\t1. aax\n\t2. \n\t3. bb\n\t4. cc\n'
+		],
+		[
+			'tab-indented, in a bullet item',
+			'- top\n\t1. aa\n\t2. bb\n\t3. cc\n',
+			'Enter pasted at the head',
+			'- top\n\t1. x\n\t2. aa\n\t3. bb\n\t4. cc\n'
+		],
+		[
+			'tab-indented, in a bullet item',
+			'- top\n\t1. aa\n\t2. bb\n\t3. cc\n',
+			'a bullet list split in',
+			'- top\n\t1. aa\n\t2. b\n\t- p\n\t- q\n\t3. b\n\t4. cc\n'
+		],
+		[
+			'tab-indented, in a bullet item, CRLF',
+			'- top\r\n\t1. aa\r\n\t2. bb\r\n\t3. cc\r\n',
+			'a removal across two items',
+			'- top\r\n\t1. aa\r\n\t2. cc\r\n'
+		],
+		[
+			'wide, tab-indented, in a bullet item',
+			'- top\n\n\t9. aa\n\t   more\n\t10. bb\n\t    more\n\t11. cc\n',
+			'Enter pasted',
+			'- top\n\n\t9. aax\n\t10. more\n\t11. bb\n\t    more\n\t12. cc\n'
 		]
 	] as const)('%s, %s', (_shape, source, route, out) => {
 		const [range, gesture] = ROUTES[route];
