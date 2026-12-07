@@ -1048,10 +1048,10 @@ function landedAsText(
 	// `# `) takes the block down with its text, as Enter there does.
 	const headed = line === 0 && from === leaf.text!.from && leaf.text!.from > leaf.from;
 	if (line >= 0 && (oneLined || headed)) {
-		const halves = targetCut(doc, target, text.slice(0, line), text.slice(line + 1));
-		const cut = betweenHalves(doc, from, to, halves, '\n');
+		const cut = targetCut(doc, target, text.slice(0, line), text.slice(line + 1));
+		const edit = betweenHalves(doc, from, to, cut, '\n');
 		// The line it leaves blank keeps its markers without their trailing spaces, as Enter's does.
-		return headed ? markersTrimmed(doc, leaf.from, cut) : cut;
+		return headed ? markersTrimmed(doc, leaf.from, edit) : edit;
 	}
 	// A last line ending cuts the block as a split there does where structure stands past its text.
 	const ending = text.endsWith('\n');
