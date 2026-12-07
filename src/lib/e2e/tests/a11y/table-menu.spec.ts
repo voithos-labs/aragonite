@@ -1,7 +1,7 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { skipUnlessSupported } from '../../browser-engine';
-import { listEdgeKey } from '../../platform-keys';
+import { edgeKey, listEdgeKey } from '../../platform-keys';
 import { runColumnCommand } from '../../table-columns';
 import { TABLE_2X2 as TABLE } from '../../test-content';
 
@@ -62,7 +62,7 @@ test.describe('table action menu: keyboard + announcements', () => {
 	}) => {
 		await editor.loadContent('| A | B |\n| --- | --- |\n| hello | x |\n');
 		await page.locator('.table-cell').nth(2).click();
-		await page.keyboard.press('Home');
+		await page.keyboard.press(edgeKey('lineStart'));
 		for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight');
 		for (let i = 0; i < 2; i++) await page.keyboard.press('Shift+ArrowRight');
 		await page.keyboard.press('Shift+F10');
