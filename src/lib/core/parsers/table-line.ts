@@ -4,7 +4,7 @@
  */
 
 import type { TableAlignment } from '../nodes';
-import { isWhitespaceChar, trimWhitespace } from '../lines';
+import { isWhitespaceChar, trimWhitespace, WHITESPACE_CLASS } from '../lines';
 
 // ── Cell splitter ──────────────────────────────────────────────────────────
 
@@ -97,10 +97,14 @@ export function splitRowCells(rowText: string): string[] {
 
 // ── Delimiter row ──────────────────────────────────────────────────────────
 
+// A paragraph asks this of each of its lines, so a line with any other character is turned away
+// before its cells are split.
+const DELIMITER_ROW_CHARS = new RegExp(`^(?:[|:-]|${WHITESPACE_CLASS})*$`);
+
 export function matchTableDelimiterRow(
 	text: string
 ): { columnCount: number; alignments: TableAlignment[] } | null {
-	if (!text.includes('|')) return null;
+	if (!text.includes('|') || !DELIMITER_ROW_CHARS.test(text)) return null;
 	const alignments: TableAlignment[] = [];
 	for (const cell of rowCellSpans(text)) {
 		const alignment = delimiterCellAlignment(cell.text);
