@@ -22,7 +22,7 @@
 </script>
 
 <script lang="ts">
-	import { clampMenuToViewport } from '../blocks/table/table-menu-model';
+	import { followAnchor } from './menu-anchor.svelte';
 	import { BLOCK_MENU_LABEL } from '../../a11y-strings';
 	import { keepFlyoutOnScreen } from './flyout-placement';
 	import MenuIcon from './MenuIcon.svelte';
@@ -84,34 +84,8 @@
 		return true;
 	}
 
-	// Positioned like the table's menu: follows the content, clamped once when first sized.
 	// svelte-ignore state_referenced_locally
-	let at = $state({ x, y });
-	let shift = $state<{ x: number; y: number } | null>(null);
-	$effect(() => {
-		const follow = () => {
-			const next = anchor?.();
-			if (next) at = next;
-		};
-		window.addEventListener('scroll', follow, { capture: true, passive: true });
-		window.addEventListener('resize', follow, { passive: true });
-		return () => {
-			window.removeEventListener('scroll', follow, { capture: true });
-			window.removeEventListener('resize', follow);
-		};
-	});
-	$effect(() => {
-		if (!menuEl || shift) return;
-		const rect = menuEl.getBoundingClientRect();
-		const clamped = clampMenuToViewport(
-			{ x, y },
-			{ width: rect.width, height: rect.height },
-			{ width: window.innerWidth, height: window.innerHeight }
-		);
-		shift = { x: clamped.x - x, y: clamped.y - y };
-	});
-	const left = $derived(at.x + (shift?.x ?? 0));
-	const top = $derived(at.y + (shift?.y ?? 0));
+	const place = followAnchor(x, y, () => anchor?.() ?? null);
 
 	// Keys are read at the document in the capture phase: the block with the caret keeps focus,
 	// and the menu answers first while it is open. Anything it ignores reaches the editor.
@@ -169,8 +143,9 @@
 	role="menu"
 	aria-label={label}
 	{@attach menuPresence.track(dismiss, { edits: true })}
-	style:left="{left}px"
-	style:top="{top}px"
+	{@attach place.attach}
+	style:left="{place.left}px"
+	style:top="{place.top}px"
 	onpointerenter={() => onPointer?.(true)}
 	onpointerleave={() => onPointer?.(false)}
 >

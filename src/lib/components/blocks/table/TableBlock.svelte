@@ -37,6 +37,7 @@
 	import { ADD_COLUMN_RIGHT, ADD_ROW_BELOW, TABLE_ACTIONS } from '../../../a11y-strings';
 	import { POINTER_GESTURE_ATTR } from '../../../selection/pointer-gesture';
 	import { tableMenuItems } from './table-menu-model';
+	import { anchorOn } from '../../menu/menu-anchor.svelte';
 	import type { ClipboardAction } from '../../menu/clipboard-actions';
 	import { showSideways } from '../../../windowing/scroll-owner';
 
@@ -341,18 +342,6 @@
 	// still sends the click, which it drops after a cancelled touch pointerdown.
 	function openFocusedCellMenu(): void {
 		if (caretCell) ctx.openCellMenu(caretCell.rowIdx, caretCell.colIdx);
-	}
-
-	// The open point as an offset into an element's box, so a scroll re-reads it where the
-	// element is now rather than where the viewport left it.
-	function anchorOn(el: Element, point: { x: number; y: number }): () => { x: number; y: number } {
-		const rect = el.getBoundingClientRect();
-		const dx = point.x - rect.left;
-		const dy = point.y - rect.top;
-		return () => {
-			const now = el.getBoundingClientRect();
-			return { x: now.left + dx, y: now.top + dy };
-		};
 	}
 
 	function cellRefAt(rowIdx: number, colIdx: number): BlockComponent | null {

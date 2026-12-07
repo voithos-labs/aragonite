@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { neverACommand } from '../../../browser/composition';
 	import { keepFlyoutOnScreen } from '../../menu/flyout-placement';
-	import { clampMenuToViewport, type TableMenuItem } from './table-menu-model';
+	import type { TableMenuItem } from './table-menu-model';
+	import { followAnchor } from '../../menu/menu-anchor.svelte';
 	import type { TableAxisAction } from '../../../action-contracts';
 	import {
 		ALIGN_CENTER,
@@ -63,34 +64,8 @@
 	/** The open flyout, if any: hover or ArrowRight on its row opens it, ArrowLeft closes it. */
 	let openGroup = $state<'row' | 'column' | null>(null);
 
-	// Clamped into the viewport once, when its size is known: re-clamping would float it away.
 	// svelte-ignore state_referenced_locally
-	let at = $state({ x, y });
-	let shift = $state<{ x: number; y: number } | null>(null);
-	$effect(() => {
-		const follow = () => {
-			const next = anchor?.();
-			if (next) at = next;
-		};
-		window.addEventListener('scroll', follow, { capture: true, passive: true });
-		window.addEventListener('resize', follow, { passive: true });
-		return () => {
-			window.removeEventListener('scroll', follow, { capture: true });
-			window.removeEventListener('resize', follow);
-		};
-	});
-	$effect(() => {
-		if (!menuEl || shift) return;
-		const rect = menuEl.getBoundingClientRect();
-		const clamped = clampMenuToViewport(
-			{ x, y },
-			{ width: rect.width, height: rect.height },
-			{ width: window.innerWidth, height: window.innerHeight }
-		);
-		shift = { x: clamped.x - x, y: clamped.y - y };
-	});
-	const left = $derived(at.x + (shift?.x ?? 0));
-	const top = $derived(at.y + (shift?.y ?? 0));
+	const place = followAnchor(x, y, () => anchor?.() ?? null);
 
 	// Focus starts on the first enabled item. Untracked, or opening a flyout would re-run this and
 	// pull focus back out of it.
@@ -247,9 +222,10 @@
 	role="menu"
 	aria-label={TABLE_ACTIONS}
 	{@attach menuPresence.track(close, { edits: true })}
+	{@attach place.attach}
 	tabindex="-1"
-	style:left="{left}px"
-	style:top="{top}px"
+	style:left="{place.left}px"
+	style:top="{place.top}px"
 	onkeydown={onMenuKeyDown}
 >
 	{#each items as item, i (i)}

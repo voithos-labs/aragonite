@@ -13,24 +13,6 @@ import { canDeleteRow, canDeleteColumn } from '../../../tree-operations/table-mu
 import type { MenuIconName } from '../../../menu-icons';
 import { clipboardRows, type ClipboardAction } from '../../menu/clipboard-actions';
 
-/**
- * Clamp a fixed-position menu's top-left into the viewport, less `margin`, since menus open
- * at a raw pointer coordinate. One larger than the viewport is pinned to the top left.
- */
-export function clampMenuToViewport(
-	desired: { x: number; y: number },
-	menu: { width: number; height: number },
-	viewport: { width: number; height: number },
-	margin = 8
-): { x: number; y: number } {
-	const maxX = Math.max(margin, viewport.width - menu.width - margin);
-	const maxY = Math.max(margin, viewport.height - menu.height - margin);
-	return {
-		x: Math.min(Math.max(margin, desired.x), maxX),
-		y: Math.min(Math.max(margin, desired.y), maxY)
-	};
-}
-
 /** A flyout rises just enough to clear the viewport bottom, and moves to the parent menu's
  *  left when its right edge would overflow and the left has room. */
 export function flyoutPlacement(
