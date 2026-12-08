@@ -31,16 +31,11 @@ A rewrite by type names a block type in `from`, and `into` answers the Markdown 
 ```ts
 const alertToCallout = blockRewrite({
 	from: alert,
-	into: (block) => `:::${block.data.type.toLowerCase()}
-${block.children.map((c) => c.text).join('')}:::`
+	into: (block) => `:::${block.data.type.toLowerCase()}\n${block.children.map((c) => c.text).join('')}:::`
 });
 
 definePlugin({ name: 'alerts', /* ... */ contributes: () => ({ blocks: [alert], blockRewrites: [alertToCallout] }) });
-// pasting '%> [!TIP]
-%> hi
-' on an empty line inserts ':::tip
-hi
-:::'
+// pasting '> [!TIP]\n> hi\n' on an empty line inserts ':::tip\nhi\n:::'
 ```
 
 Write it with `blockRewrite()`, so `block.data` has `from`'s type; a bare object literal can't infer it. `into` also gets the paste as `ctx.pasted`, as the whole-paste rewrites left it, so a rewrite can decide on the blocks around its own (`ctx.pasted.blocks.length === 1` when the block is the whole paste). A block's positions count from the start of `ctx.pasted.text`, not the document.
