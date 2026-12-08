@@ -155,7 +155,7 @@ function Note() {
 }
 ```
 
-The props are the editor's [props](#props), plus a few React ones:
+The props are the editor's [props](#props) but `source`, plus a few React ones:
 
 - `value` and `onChange` keep the document in your state. `onChange` gets the whole Markdown after every edit (undo and redo included). The editor holds the document while you type, so `value` only does something when it changes. Hand back what `onChange` gave you and nothing happens. Set it to anything else and it loads as a new document, which clears undo and takes the caret out of the editor, so don't reshape the text inside `onChange` (do it when you save).
 - `defaultValue` is the document to start with if you'd rather not hold it in state. `onChange` still reports every edit, or read it through the ref when you need it.
@@ -190,7 +190,7 @@ const editor = ref<AragoniteInstance | null>(null);
 </template>
 ```
 
-The props are the editor's [props](#props), in kebab-case if you like (`presentation-mode="reading"`), plus:
+The props are the editor's [props](#props) but `source`, in kebab-case if you like (`presentation-mode="reading"`), plus:
 
 - `v-model` keeps the document in your state, and you get the whole Markdown after every edit (undo and redo included). The editor holds the document while you type, so the bound value only does something when it changes. Hand back what you got and nothing happens. Set it to anything else and it loads as a new document, which clears undo and takes the caret out of the editor, so don't reshape the text on its way back through `v-model` (do it when you save).
 - `default-value` is the document to start with if you'd rather not bind one. `@update:model-value` still reports every edit.
@@ -237,9 +237,9 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | Group | Exports | What for |
 | --- | --- | --- |
 | **Mounting** | `createEditor`, `CreateEditorOptions`, `EditorHandle`, `EditorOptions`, `EditorInstance`, `EDITOR_OPTION_SPECS` | Mounting without Svelte, and the handle you talk to (`EditorInstance` is the `bind:this` one). `EDITOR_OPTION_SPECS` says whether each option is live or set once, and whether it's a boolean, in case you're writing a wrapper of your own |
-| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Mode`, `Events`, `EditInfo`, `Change`, `EditorError`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode` and `on` hand back, every position in document bytes |
+| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Mode`, `Events`, `EditInfo`, `Change`, `EditorError`, `Draft`, `DraftResult`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode`, `on` and `edit()` hand back, every position in document bytes |
 | **Prop shapes** | `SyntaxOptions`, `PresentationMode`, `LinkClick`, `PlaceholderBlock`, `KeybindingOverride`, `CommandId`, `InsertMarkdownOptions` | What the `syntax`, `presentationMode`, `linkClick`, `placeholder` and `keybindings` props take, and `insertMarkdown()`'s second argument |
-| **Host hooks** | `ResolveImageUrl`, `ResolveLinkUrl`, `ImageLoadPolicy`, `PastedImage`, `PasteImageHook`, `CodeRunRequest`, `RunCodeHook`, `CodeMenuItem`, `CodeMenuItemsHook` | The URL and image props, the image-import hook, and the code-block hooks |
+| **Host hooks** | `ResolveImageUrl`, `ImageCrossOrigin`, `ResolveLinkUrl`, `ImageLoadPolicy`, `PastedImage`, `PasteImageHook`, `CodeRunRequest`, `RunCodeHook`, `CodeMenuItem`, `CodeMenuItemsHook` | The URL and image props, the image-import hook, and the code-block hooks |
 | **Plugins** | `PluginsProp`, `PluginError` | What the `plugins` prop and `use` take, and what a plugin's failure reports |
 | **Commands** | `TOOLBAR_COMMANDS` | The command ids a formatting toolbar runs through `run()` |
 | **Search** | `SearchState`, `SearchOptions`, `Match` | The find/replace controller `getSearch()` returns, its options, and one hit |
@@ -281,7 +281,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 
 **Set once at mount:** `scrollMode`, `plugins`, and `syntax`. A later value is ignored, so set them at mount and leave them. (`plugins` has a way back in, though: the handle's `use`, below.)
 
-**Hooks:** `onPasteImage`, `onRunCode`, `codeMenuItems`, and `onLinkActivate` can be swapped, added or dropped after mount, and the editor always calls the one you passed last. Same for `resolveImageUrl`, `imageCrossOrigin` and `resolveLinkUrl`, with one catch: they run when a block renders, so an image or link already on screen keeps its URL until its block renders again.
+**Hooks:** `onPasteImage`, `onRunCode`, `codeMenuItems`, `onLinkActivate` and `onError` can be swapped, added or dropped after mount, and the editor always calls the one you passed last. Same for `resolveImageUrl`, `imageCrossOrigin` and `resolveLinkUrl`, with one catch: they run when a block renders, so an image or link already on screen keeps its URL until its block renders again.
 
 **Read live:** `theme`, `caret`, `searchBar`, `searchBarAnchor`, `selectionToolbar`, `blockDragHandles`, `spellcheck`, `placeholder`, `presentationMode`, `linkClick`, `keybindings`, and `imageLoadPolicy` may change after mount, and so may `header`.
 
@@ -820,7 +820,7 @@ Two editors in one process can list different depths this way. At runtime anythi
 The two options:
 
 - `entries` adds rows of your own, listed after the built-in ones. A row either inserts Markdown (`insert`) or runs a function (`run`, handed the pick and, if the row sets `takesArgument: true`, the word typed after a space). The `/query` stays until `run` writes through the pick (`pick.write(text)` or `pick.insertBlock(markdown)`). A `run` may be async: if it opens a picker and waits, the pick writes nothing once you've loaded another note, so a choice made after a note switch lands nowhere. A row whose id matches a built-in one hides that built-in, and yours shows up with your other rows.
-- `exclude` hides built-in rows by id: `bullet`, `numbered`, `todo`, `quote`, `divider`, `code`, `table`, `h1`, `h2`, `h3`, plus whatever ids your installed plugins add to `inserts` (the bundled ones add `note`, `details/details`, `latex/block`, `mermaid` and `toc/toc`).
+- `exclude` hides built-in rows by id: `bullet`, `numbered`, `todo`, `quote`, `divider`, `code`, `table`, `h1`, `h2`, `h3`, plus whatever ids your installed plugins add to `inserts` (the bundled ones add `admonitions/admonition`, `details/details`, `latex/block`, `mermaid/diagram` and `toc/toc`).
 
 Calling `slashCommands` with options again lays them over the first ones field by field. So `slashCommands({ entries: [stamp] })({ exclude: ['table'] })` still lists the stamp row, and `({ entries: [] })` is how one editor drops them. A row with both `insert` and `run`, or neither, is refused: the editor reports it (to `onError`, and on the `error` event) and runs the plugin on its defaults.
 
