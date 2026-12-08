@@ -7,9 +7,12 @@ export function localStorageWords(key: string): {
 	words: string[];
 	onAddWord: (word: string) => void;
 } {
+	// One list for the result's life, grown by each add, so an editor mounted later starts from it.
+	const words = read(key);
 	return {
-		words: read(key),
+		words,
 		onAddWord(word) {
+			if (!words.includes(word)) words.push(word);
 			// Read again first, so a word another tab saved meanwhile stays.
 			const saved = read(key);
 			if (saved.includes(word)) return;
