@@ -527,7 +527,7 @@ What only this document carries is the type story. Everything a plugin reads is 
 What's still ahead, sketched just far enough that building any of it is an addition over a shipped shape rather than a rework of one. Nothing here has a consumer yet, and nothing here is frozen.
 
 - **Plugin-op vocabulary extension.** A way for a plugin to contribute an `OperationKind` (and its detail type) so its structural edits emit a typed `EditInfo`. Additive over `OperationDetailMap`, and waiting on the first plugin op that isn't a metadata update (those already emit `metadataUpdate`).
-- **A `parse` error origin, and a structured plugin-error shape.** Both additive on `EditorError`, whose origins today are the seven in [Payloads bound as-is](#payloads-bound-as-is); neither has a consumer.
+- **A `parse` error origin, and a structured plugin-error shape.** Both additive on `EditorError`, whose origins today are the six in [Payloads bound as-is](#payloads-bound-as-is); neither has a consumer.
 - **Normalize-on-commit / veto hook.** A hook for a plugin to veto a commit or append derived mutations atomically within it (ProseMirror `filterTransaction`/`appendTransaction`, CM6 `transactionFilter`). Post-1.0: additive over the commit steps, whose internal shape plugins never bind, and built when a real consumer settles its shape (veto versus append, sync versus async). Invariant enforcement stays editor-owned. No frozen surface precludes it, and three constraints are already fixed:
 
   - **Copy on write extends to it.** The protocol that copies a node before the commit writes it (G1.9) has to cover a plugin-contributed mutation too, not just the editor's own.
