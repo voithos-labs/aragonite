@@ -24,7 +24,7 @@ The built-in rows, by id:
 | `table`          | Table          | two columns, a header row and one empty row |
 | `h1`, `h2`, `h3` | Heading 1 to 3 | turns the line into that heading            |
 
-The first party plugins add `note`, `details`, `math`, `mermaid` and `toc` when they're installed.
+The first party plugins add rows of their own when they're installed, each id led by its plugin's name: `admonitions/admonition` (Note), `details/details`, `latex/block` (Math block), `mermaid/diagram` and `toc/toc`.
 
 ## Install
 
@@ -46,7 +46,9 @@ const plugins = [
 			{
 				id: 'today',
 				label: 'Today',
-				run: (pick) => pick.write(new Date().toDateString())
+				run: async (pick) => {
+					await pick.write(new Date().toDateString());
+				}
 			}
 		],
 		exclude: ['divider']
