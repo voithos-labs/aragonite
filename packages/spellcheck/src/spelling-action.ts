@@ -3,7 +3,7 @@
  * selection of exactly that word, leading the right-click menu and giving the toolbar its row.
  */
 
-import type { ActionRow, Captured, SelectionAction } from '@voithos-labs/aragonite/plugin';
+import type { ActionRow, Captured, Editor, SelectionAction } from '@voithos-labs/aragonite/plugin';
 import { writeWord } from './misspelling';
 import { spellingRows, type SpellingRow } from './rows';
 import type { Verdicts } from './verdicts';
@@ -13,6 +13,9 @@ import { spanAt, wordSpans } from './words';
 const ICON = {
 	svg: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 16 6-12 6 12M8 12h8M16 20l2 2 4-4"/></svg>'
 };
+
+/** Whether the spell check shows anything: waves and spelling rows only where a word can be rewritten. */
+export const checksIn = (editor: Pick<Editor, 'mode'>): boolean => editor.mode.editable;
 
 export function spellingAction(verdicts: Verdicts): SelectionAction {
 	function asRow(row: SpellingRow, captured: Captured): ActionRow {
@@ -36,6 +39,7 @@ export function spellingAction(verdicts: Verdicts): SelectionAction {
 		lead: true,
 		pending: 'Finding suggestions…',
 		capture(editor, { from, to }) {
+			if (!checksIn(editor)) return null;
 			const block = editor.blockAt(from);
 			const start = block?.offsetAt(from);
 			const end = block?.offsetAt(to);

@@ -78,4 +78,21 @@ describe('the waves', () => {
 		await m.destroy();
 		expect(watchers.size).toBe(0);
 	});
+
+	// Miss-analysis: every wave row mounted in the default mode, and none switched to one where
+	// nothing can be edited, so reading mode kept its waves.
+	it('leave reading mode bare, and come back with an editable mode', async () => {
+		const m = await mountSettled({
+			source: 'A tset here.\n',
+			plugins: [spellcheck({ dictionary: dictionary().dict })],
+			presentationMode: 'reading'
+		});
+		expect(waves(m, [0])).toEqual([]);
+		m.props.presentationMode = 'live';
+		await m.settle();
+		expect(waves(m, [0])).toEqual(['tset']);
+		m.props.presentationMode = 'reading';
+		await m.settle();
+		expect(waves(m, [0])).toEqual([]);
+	});
 });

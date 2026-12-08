@@ -11,6 +11,7 @@ Spell check for [aragonite](https://github.com/voithos-labs/aragonite): misspell
 - Rest the pointer on a misspelled word for a moment (800 ms) and a card with its suggestions opens under it. A pointer just passing over opens nothing. The card stays while the pointer moves onto it, and closes once the pointer has left both the word and the card (after 300 ms).
 - "Add to dictionary" shows only when something keeps the words a user adds (see below).
 - While the plugin runs, the browser's own spell checker is off on the editor's prose, so no word gets two underlines.
+- Reading mode shows the text bare: no waves and no spelling menus, since nothing there can be edited. They come back in the modes you can type in.
 
 The built-in dictionary is SCOWL's en_US word list. It loads the first time a word is checked (about 200 KB gzipped, in a chunk of its own), and suggests up to five fixes. Accents are ignored (`café` reads as `cafe`), and a word with no Latin letters in it is never flagged.
 

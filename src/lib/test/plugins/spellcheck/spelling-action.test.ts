@@ -93,7 +93,7 @@ describe('what the Spelling action captures', () => {
 		const block = editor.blockAt(20)!;
 		let reads = 0;
 		const counted = Object.create(block, { pieces: { get: () => (reads++, block.pieces) } });
-		const reader = { blockAt: () => counted } as unknown as Editor;
+		const reader = { mode: editor.mode, blockAt: () => counted } as unknown as Editor;
 		expect(spellingAction().capture!(reader, { from: 20, to: 27 })).toBeNull();
 		expect(reads).toBe(0);
 	});
@@ -124,6 +124,11 @@ describe('what the Spelling action captures', () => {
 
 	it('never takes a word inside a code span', () => {
 		expect(spellingAction().capture!(editor, { from: 30, to: 30 })).toBeNull();
+	});
+
+	it('takes nothing in reading mode, where no word can be rewritten', async () => {
+		const reading = (await readingEditor(DOC, 'reading')).editor;
+		expect(spellingAction().capture!(reading, { from: 25, to: 25 })).toBeNull();
 	});
 });
 
