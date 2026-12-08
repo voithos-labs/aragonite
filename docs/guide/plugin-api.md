@@ -168,7 +168,7 @@ _(`svelteBlock` and its `useDrawn` from `/svelte`; the others from `@voithos-lab
 ```ts
 function reactBlock(Component, options?: { className?; wrap? }): (block, ctx) => Drawn;
 function vueBlock(component, options?: { className?; app? }): (block, ctx) => Drawn;
-function svelteBlock(Component, options?: { context? }): (block, ctx) => Drawn;
+function svelteBlock(Component, options?: { className?; context? }): (block, ctx) => Drawn;
 function useDrawn(parts: () => { focus?; keep?; caret?; save?; controls? }): void;
 ```
 
