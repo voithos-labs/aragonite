@@ -44,5 +44,8 @@ on-screen keyboard. Each bullet's name before the colon is the row's key, and
   it (far short of its middle) takes the outline into the range.
 - the toolbar's copy fills the pasteboard: after a long press on a word, the toolbar's Copy puts
   the word on the system pasteboard, though no native range stands under it.
-  - The row reads the pasteboard for up to 10 s and records what the page wrote, so a red names
-    its cause: a page that wrote no `gamma`, or a pasteboard read that lagged a write that landed.
+  - The row reads the pasteboard with `simctl` on the host for up to 10 s, a read that fails or
+    stalls is killed and tried again, and the row records what the page wrote, so a red names its
+    cause: a page that wrote no `gamma`, no read that answered, or reads that lagged the write.
+  - Miss-analysis: nothing ran a pasteboard read that failed or stalled, so one such read through
+    Appium ended the row; the row's own verdict only knew reads that answered.

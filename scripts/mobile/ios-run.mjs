@@ -1,7 +1,7 @@
 // Runs every iOS row, then the probes, in Mobile Safari on the iOS Simulator through Appium's
 // XCUITest driver, each on a freshly loaded harness page, and writes `result.json` to the out dir.
 // Exits 1 when any row fails. Usage: node ios-run.mjs <out dir>, with Appium on 127.0.0.1:4723.
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { request } from 'node:http';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -90,6 +90,28 @@ const session = await call('POST', '/session', {
 });
 const s = (route) => `/session/${session.sessionId}${route}`;
 mark('session');
+
+// The Simulator's pasteboard, read and set by simctl on the host, outside the Appium session. A
+// call still running at `timeout` ms is killed and rejects.
+function simctl(args, timeout, input = '') {
+	return new Promise((resolve, reject) => {
+		const child = execFile(
+			'xcrun',
+			['simctl', ...args],
+			{ encoding: 'utf8', timeout, killSignal: 'SIGKILL' },
+			(error, stdout, stderr) => {
+				if (!error) return resolve(stdout);
+				const why = error.killed ? `no answer in ${timeout} ms` : (stderr || error.message).trim();
+				reject(new Error(`simctl ${args[0]}: ${why}`));
+			}
+		);
+		child.stdin.end(input);
+	});
+}
+const pasteboard = {
+	read: (timeout) => simctl(['pbpaste', sim.udid], timeout),
+	write: (text, timeout) => simctl(['pbcopy', sim.udid], timeout, text)
+};
 
 const native = () => call('POST', s('/context'), { name: 'NATIVE_APP' });
 // Safari's page context id can change on navigation, so each switch looks it up.
@@ -187,7 +209,8 @@ const ctx = {
 	editable,
 	screenshot,
 	fresh,
-	dismissSafariTip
+	dismissSafariTip,
+	pasteboard
 };
 const result = { platform: 'ios', simulator: sim, timings, rows: [], probes: [] };
 for (const [name, runRow] of Object.entries(rows)) {
