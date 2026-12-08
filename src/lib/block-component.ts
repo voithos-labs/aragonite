@@ -102,9 +102,9 @@ export type AmbientInteractiveRange = AmbientRangeBase &
 				 *  interrupts the caret's Tab, so the footnote marker takes one in reading mode only. */
 				focusable: true;
 				/** Enter or Space on the focused span. */
-				onActivate: () => void;
+				onActivate: (event: KeyboardEvent) => void;
 		  }
-		| { focusable?: false; onActivate?: () => void }
+		| { focusable?: false; onActivate?: (event: KeyboardEvent) => void }
 	);
 
 interface AmbientRangeBase {

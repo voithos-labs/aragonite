@@ -50,11 +50,11 @@ export interface IndentedLines<D extends object> {
 	/** First-line text ahead of the child's that a lazy line's paragraph rule reads (a task box). */
 	paragraphHead?(data: D): string;
 	/** The marker's first `length` characters as a link named `label` (a footnote's `[^1]`): `follow`
-	 *  runs on the host's link click, and on Enter where reading mode makes it a tab stop. */
+	 *  gets the host's link click, or Enter on its reading-mode tab stop, its default prevented. */
 	link?: {
 		length(data: D): number;
 		label(data: D): string;
-		follow(data: D, editor: Editor): void;
+		follow(data: D, editor: Editor, event: MouseEvent | KeyboardEvent): void;
 		/** The class on its element; default `marker-link`. */
 		className?: string;
 	};

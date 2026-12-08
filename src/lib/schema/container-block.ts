@@ -145,7 +145,7 @@ export function ambientMarker<D extends object>(
 	const text = lines.first(data);
 	const { link } = lines;
 	if (!link) return text;
-	const follow = () => link.follow(data, host.editor);
+	const follow = (event: MouseEvent | KeyboardEvent) => link.follow(data, host.editor, event);
 	const range = {
 		start: 0,
 		end: link.length(data),
@@ -157,7 +157,7 @@ export function ambientMarker<D extends object>(
 			// The click only follows, so the block's caret handling never sees it.
 			e.preventDefault();
 			e.stopPropagation();
-			follow();
+			follow(e);
 		}
 	};
 	// A tab stop only where the block holds no caret for it to interrupt.

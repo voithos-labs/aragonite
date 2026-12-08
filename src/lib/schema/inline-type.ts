@@ -78,9 +78,9 @@ export type InlineArm<D> =
 			/** What the drawing reads of a top-level block, from its content alone (the footnotes it
 			 *  references), handed back as `props.depends`; a changed answer draws the widget again. */
 			depends?(block: Block): string;
-			/** Runs on the click the host picked for links, with `click: 'follow'`, and on Enter or Space
-			 *  on the widget's own tab stop wherever a plain click would follow. */
-			follow?(data: D, editor: Editor): void;
+			/** Runs on the host's link click (`click: 'follow'`) and on Enter or Space on the widget's tab
+			 *  stop where a plain click would follow; `event` is that click or key, default prevented. */
+			follow?(data: D, editor: Editor, event: MouseEvent | KeyboardEvent): void;
 			/** A key pressed while the widget is selected whole: true takes it. Write through
 			 *  `props.editor.edit()`; the key's target is the editable it sits in. */
 			key?(event: KeyboardEvent, props: WidgetProps<D>): boolean;
@@ -104,9 +104,9 @@ export type InlineArm<D> =
 	  } & DrawnBuiltIn)
 	| ({
 			class: string;
-			/** Runs on the click the host picked for links, as a widget's does; the text stays
-			 *  editable. */
-			follow?(data: D, editor: Editor): void;
+			/** Runs on the click the host picked for links, as a widget's does, with that click; the
+			 *  text stays editable, so no key runs it. */
+			follow?(data: D, editor: Editor, event: MouseEvent | KeyboardEvent): void;
 	  } & DrawsNothing);
 
 /** What only a widget's drawing uses, refused on the arms that draw nothing of their own. */
@@ -186,7 +186,7 @@ export interface InlineMaking {
 		(Omit<WidgetEntry, 'own'> & { own: Omit<NonNullable<WidgetEntry['own']>, 'plugin'> }) | null;
 	readonly className: string | null;
 	/** A class construct's `follow`. */
-	readonly follow?: (data: unknown, editor: Editor) => void;
+	readonly follow?: (data: unknown, editor: Editor, event: MouseEvent | KeyboardEvent) => void;
 	/** A mark's run and drawing; null for the other constructs, which claim through `claim`. */
 	readonly mark?: MarkMaking | null;
 	/** A marker side's text: the side of it a letter typed there joins. */
@@ -217,7 +217,10 @@ export interface InstalledInline {
 	readonly widget: WidgetEntry | null;
 	readonly className: string | null;
 	/** A class construct's `follow`, and the plugin whose editor it gets. */
-	readonly follow: { run(data: unknown, editor: Editor): void; plugin: string } | null;
+	readonly follow: {
+		run(data: unknown, editor: Editor, event: MouseEvent | KeyboardEvent): void;
+		plugin: string;
+	} | null;
 	readonly mark: Omit<MarkMaking, 'toggle'> | null;
 	/** A marker side's text side; null for any other construct. */
 	readonly marker: 'after' | 'before' | null;
