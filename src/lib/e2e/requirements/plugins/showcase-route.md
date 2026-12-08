@@ -14,7 +14,7 @@ visitors.
 
 The bar is that the whole page renders cleanly. The shared e2e `test` fixture fails on any
 `[invariant:…]` console message, so a passing run also proves the document loads without
-tripping an invariant under all nine plugins. Editing behavior belongs to the batteries written
+tripping an invariant under every bundled plugin. Editing behavior belongs to the batteries written
 for the tests. Which kinds the document is meant to demonstrate at all is a unit concern, pinned
 with its list of gaps in `src/lib/test/plugins/showcase-coverage.test.ts`.
 

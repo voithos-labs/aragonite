@@ -12,11 +12,15 @@ import { mermaid } from '@voithos-labs/aragonite-mermaid';
 import { parrot } from '@voithos-labs/aragonite-parrot';
 import { mermaidRenderer } from '@voithos-labs/aragonite-mermaid/renderer';
 import { slashCommands } from '@voithos-labs/aragonite-slash-commands';
+import {
+	englishDictionary,
+	localStorageWords,
+	spellcheck
+} from '@voithos-labs/aragonite-spellcheck';
 import { tagMarks } from '../../examples/showcase/tag-marks';
 
-// The one place the demo routes create their plugins: definitions are process-global and the
-// first install wins, so a route that wants different options passes `{ plugin, options }` rather
-// than its own array. Exported one by one as well as in a set, since a route may install a few.
+// The bundled plugins as the demo routes list them: one export each, for a route that wants a few,
+// and `DEMO_PLUGINS` for the whole tour.
 export const DEMO_ADMONITIONS = admonitions;
 export const DEMO_DETAILS = details;
 export const DEMO_TOC = toc;
@@ -29,6 +33,33 @@ export const DEMO_HIGHLIGHT = highlight({ renderer: highlightJs() });
 export const DEMO_PARROT = parrot;
 // Opt-in for a consumer; the showcase opts in, so `/` lists the blocks there.
 export const DEMO_SLASH_COMMANDS = slashCommands;
+
+/** Real words in the showcase document that the English word list lacks, so the tour paints no wave. */
+export const SHOWCASE_WORDS = [
+	'alia',
+	'aragonite',
+	'birb',
+	'Cavafy',
+	'grammes',
+	'Hmmm',
+	'Ithaka',
+	'Ithakas',
+	'Laistrygonians',
+	'Lomont',
+	"Lomont's",
+	'Maxwellian',
+	'Raphson',
+	'roadmap'
+];
+const savedWords = localStorageWords('aragonite-showcase:spelling');
+// One dictionary for every mount, so a word added before a settings switch remounts the editor
+// stays accepted after it.
+export const DEMO_SPELLCHECK = spellcheck({
+	dictionary: englishDictionary({
+		words: [...SHOWCASE_WORDS, ...savedWords.words],
+		onAddWord: savedWords.onAddWord
+	})
+});
 // Tags as mark decorations over plain text, so a tag keeps every text gesture. Kept out of
 // `DEMO_PLUGINS`, the tour of the bundled plugins; the showcase installs it on its own.
 export const DEMO_TAGS = tagMarks;
@@ -44,5 +75,6 @@ export const DEMO_PLUGINS = [
 	DEMO_MERMAID,
 	DEMO_PARROT,
 	DEMO_SLASH_COMMANDS,
+	DEMO_SPELLCHECK,
 	DEMO_HIGHLIGHT
 ];

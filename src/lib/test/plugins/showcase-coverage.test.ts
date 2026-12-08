@@ -210,6 +210,16 @@ describe('the showcase document demonstrates the surface it ships with', () => {
 			'entries with no plugin directory'
 		).toEqual([]);
 	});
+
+	// A plugin that declares no kind leaves no trace in the kind checks above, so only its name
+	// shows it missing from the set.
+	it('installs every bundled plugin in the demo set', () => {
+		const installed = new Set(PLUGIN_VALUES.map((plugin) => plugin.name));
+		expect(
+			bundledPluginDirs().filter((dir) => !installed.has(dir)),
+			'bundled plugins missing from DEMO_PLUGINS'
+		).toEqual([]);
+	});
 });
 
 /** The first word of four letters or more a paragraph repeats; `showcase-occurrences.spec.ts`
