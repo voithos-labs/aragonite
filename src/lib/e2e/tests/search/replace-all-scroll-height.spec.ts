@@ -15,6 +15,9 @@ const items = Array.from({ length: 300 }, (_, i) => item(i));
 
 const ROWS: Record<string, string> = {
 	'a list of 300 items': doc([items.map((line) => `- ${line}`).join('\n')]),
+	'a list of 300 items nested in one item': doc([
+		['- top', ...items.map((line) => `  - ${line}`)].join('\n')
+	]),
 	'300 flat paragraphs': doc(items)
 };
 

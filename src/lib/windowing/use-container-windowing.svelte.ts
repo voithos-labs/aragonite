@@ -8,6 +8,7 @@ import {
 	type EditorServices
 } from '../editor-keys';
 import type { NodeView } from '../core/node-views';
+import type { ContainerBytes } from './child-bytes';
 import { measureAfterTick, type RootListScroll } from './scroll-owner';
 import { laidOutBox, observeResize } from './observe-resize';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
@@ -28,7 +29,8 @@ export interface ContainerWindowingOpts {
 	getListEl: () => HTMLElement | null;
 	/** True while collapsed; see `ListWindowingDeps.isCollapsed`. */
 	isCollapsed?: () => boolean;
-	follow?: FollowWrites;
+	/** The container's own bytes; see `ListWindowingDeps.getBytes`. */
+	getBytes: () => ContainerBytes;
 }
 
 /** One windowing unit per nested container, whether it renders a `BlockList` or its own
@@ -59,7 +61,11 @@ export function useRootWindowing(
 	return { windowing, scroll };
 }
 
-function windowingUnit(opts: ContainerWindowingOpts): ListWindowing {
+/** A container passes its bytes, the root the editor's writes. */
+type UnitOpts = Omit<ContainerWindowingOpts, 'getBytes'> &
+	({ getBytes: () => ContainerBytes } | { follow: FollowWrites | undefined });
+
+function windowingUnit(opts: UnitOpts): ListWindowing {
 	const {
 		heightOracle: oracle,
 		scrollport: getPort,
@@ -96,7 +102,8 @@ function windowingUnit(opts: ContainerWindowingOpts): ListWindowing {
 		getViewportHeightVersion: () => getViewportHeightVersion?.() ?? 0,
 		getParentPath: opts.getParentPath,
 		isCollapsed: opts.isCollapsed,
-		follow: opts.follow,
+		follow: 'follow' in opts ? opts.follow : undefined,
+		getBytes: 'getBytes' in opts ? opts.getBytes : undefined,
 		// Wide enough that a fast scroll rarely outruns the window recompute and paints an empty
 		// spacer (VR-8), narrow enough to keep the count of mounted blocks low.
 		overscan: 6,

@@ -112,6 +112,7 @@
 		getParentPath: () => myPath,
 		getChildren: () => node.children ?? [],
 		getChildIds: () => rowsState.innerBlockIds,
+		getBytes: () => ({ raw: node.raw, spans: node.childSpans }),
 		// The .table-block grid is the content origin: it holds the spacers and the rows.
 		getListEl: () => tableEl ?? null
 	});

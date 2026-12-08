@@ -80,6 +80,10 @@ const ROWS = {
 		label: 'a paste of "x\\n\\n" at an item end',
 		key: ['list-enter', 'list-enter-exit']
 	},
+	'list-paste-text': { label: 'a paste of "one\\ntwo" at an item end', key: ['list-enter'] },
+	'list-paste-blocks': {
+		label: 'a paste of a paragraph, a heading and a paragraph at an item end'
+	},
 	'ordered-enter': { label: 'Enter at an item end, giant ordered list' },
 	'ordered-paste-ending': { label: 'a paste of "x\\n" at an item end', key: ['ordered-enter'] },
 	'ordered-loose-enter': {
@@ -1520,6 +1524,17 @@ test.describe('perf a/b: at an item end in a 1 MB list', () => {
 
 	test('list-paste-ending', async ({ page }) => {
 		await listRow(page, 'list-paste-ending', bullets(), { key: 'v', clip: 'x\n' });
+	});
+
+	test('list-paste-text', async ({ page }) => {
+		await listRow(page, 'list-paste-text', bullets(), { key: 'v', clip: 'one\ntwo' });
+	});
+
+	test('list-paste-blocks', async ({ page }) => {
+		await listRow(page, 'list-paste-blocks', bullets(), {
+			key: 'v',
+			clip: 'one\n\n# two\n\nthree'
+		});
 	});
 
 	test('list-paste-two-endings', async ({ page }) => {

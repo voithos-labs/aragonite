@@ -303,6 +303,7 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		getParentPath: deps.getPath,
 		getChildren: () => deps.getNode().children ?? [],
 		getChildIds: () => listState.innerBlockIds,
+		getBytes: () => ({ raw: deps.getNode().raw, spans: deps.getNode().childSpans }),
 		getListEl: () => deps.getBoxEl()?.querySelector(':scope > .block-list') ?? null,
 		isCollapsed: collapsed
 	});
