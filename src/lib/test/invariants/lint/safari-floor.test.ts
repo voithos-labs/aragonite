@@ -1,7 +1,9 @@
 /**
- * G4.207: shipped CSS uses nothing Safari 15 can't parse outside an `@supports` block. Reads every
- * shipped stylesheet and component `<style>` block; the feature list matches limestone's bundle check.
- * Miss-analysis: no scan read the CSS for newer syntax, so a bare `color-mix` shipped in 0.11.0.
+ * G4.207: shipped code holds nothing Safari 15 can't parse: no newer CSS outside an `@supports` block,
+ * and no regex lookbehind, which fails a script's whole parse there. Reads every shipped stylesheet,
+ * component `<style>` block and script; the feature list matches limestone's bundle check.
+ * Miss-analysis: no scan read the CSS for newer syntax, so a bare `color-mix` shipped in 0.11.0; and
+ * none read the scripts, so a list write's lookbehind split shipped from 0.11.1 to 0.12.0.
  */
 import { describe, it, expect } from 'vitest';
 import { balancedBlock, collectEditorSources, LIBRARY_ROOTS } from './scan-source';
@@ -53,6 +55,37 @@ function floorViolations(relPath: string, code: string): string[] {
 		)
 	);
 }
+
+// A lookbehind group, in a regex literal or a string handed to `new RegExp`.
+const LOOKBEHIND = /\(\?<[=!]/g;
+
+function scriptViolations(relPath: string, code: string): string[] {
+	return [...code.matchAll(LOOKBEHIND)].map(
+		(m) => `${relPath}:${code.slice(0, m.index).split('\n').length} regex lookbehind`
+	);
+}
+
+describe('G4.207 shipped scripts hold no regex lookbehind', () => {
+	const files = collectEditorSources(LIBRARY_ROOTS);
+	const found = files.flatMap((f) => scriptViolations(f.relPath, f.code));
+
+	it('no shipped script uses one', () => {
+		expect(found, 'split or match without it: Safari before 16.4 rejects the script').toEqual([]);
+	});
+
+	it('the scan flags a literal and a constructed one, and spares a named group', () => {
+		expect(scriptViolations('x.ts', String.raw`a.split(/(?<=\n)/)`)).toEqual([
+			'x.ts:1 regex lookbehind'
+		]);
+		expect(scriptViolations('x.ts', "new RegExp('(?<!a)b')")).toHaveLength(1);
+		expect(scriptViolations('x.ts', String.raw`/(?<year>\d+)/`)).toEqual([]);
+	});
+
+	it('the scan reaches the shipped scripts', () => {
+		expect(files.some((f) => f.relPath.endsWith('list-builders.ts'))).toBe(true);
+		expect(files.some((f) => f.relPath.startsWith('packages/'))).toBe(true);
+	});
+});
 
 describe('G4.207 shipped CSS keeps newer syntax behind @supports', () => {
 	const files = collectEditorSources(LIBRARY_ROOTS, { includeStyles: true });

@@ -163,7 +163,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.197 | A parse finds every built-in kind whichever module a host imports first | harness |
 | G4.200 | Whether a block hides markers at the caret, with the screen it reads, is asked in one place | L |
 | G4.201 | One painter puts the selection tint on an inline widget | L |
-| G4.207 | Shipped CSS keeps `color-mix` and container queries behind `@supports` | L |
+| G4.207 | Shipped code holds nothing Safari 15 can't parse: newer CSS behind `@supports`, no regex lookbehind | L |
 | G4.208 | An op whose fix-up runs a step of its own is called where its kind is reported | L |
 | G4.209 | A list item draws its marker in its own cell, never through a child's prefix | L |
 | G4.211 | Every widget kind that shows its source has a row in the typed-opener e2e spec | L |
@@ -588,7 +588,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.201 · One painter tints a selected widget.** A widget selected whole, or one a browser range runs across, wears the selection tint, so a key never replaces something the user couldn't see was selected. `selection/widget-selection-paint.ts` decides which widgets wear it for every shape at once (the image, a live `<br>`, a plugin widget). `lint/file-rules.test.ts` fails the `md-widget-selected` class written anywhere else.
 
-**G4.207 · Newer CSS stays behind `@supports`.** Safari 15 can't parse `color-mix`, container queries or container units, and a rule it can't parse loses its whole declaration. Each use sits in an `@supports` block after a plain fallback, as the selection tints in `editor-theme.css` do. `lint/safari-floor-css.test.ts` reads every shipped stylesheet and component `<style>` block and names the `path:line` of any use outside one.
+**G4.207 · Nothing Safari 15 can't parse ships.** Safari 15 can't parse `color-mix`, container queries or container units, and a rule it can't parse loses its whole declaration. Each use sits in an `@supports` block after a plain fallback, as the selection tints in `editor-theme.css` do. Nor can it parse a regex lookbehind (`(?<=`, `(?<!`, before Safari 16.4), and one fails the whole script, so a split that keeps its line endings uses `splitLines`. `lint/safari-floor.test.ts` reads every shipped stylesheet, component `<style>` block and script, and names the `path:line` of each.
 
 **G4.208 · Ops whose fix-up is reported.** The ops whose fix-up runs a step of its own (`deleteNode`, the join and the move) are named only by the mutations that report that kind through `describeEdit`, since the commit skips a step nobody reported. A new caller is a fix-up dropped in the making. `lint/separator-write-doors.test.ts`.
 

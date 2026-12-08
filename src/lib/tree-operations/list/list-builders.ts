@@ -10,6 +10,7 @@ import type { NodeView } from '../../core/node-views';
 import {
 	indentColumns,
 	isBlankLine,
+	splitLines,
 	trailingLineEnding,
 	trimTrailingLineEnding
 } from '../../core/lines';
@@ -116,7 +117,7 @@ function takeWidenedMarker(item: CstNode, grammar: GrammarView): boolean {
  *  blank line, or a lazy one left of the column, continues where it stands. */
 function shiftedBelowFirst(raw: string, column: number, grow: number): string {
 	if (grow <= 0) return raw;
-	const lines = raw.split(/(?<=\n)/);
+	const lines = splitLines(raw).map((line) => line.raw);
 	const pad = ' '.repeat(grow);
 	for (let i = 1; i < lines.length; i++) {
 		const line = lines[i];
