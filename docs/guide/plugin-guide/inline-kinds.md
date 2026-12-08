@@ -126,6 +126,16 @@ Once a widget with `arrows: 'into'` or `click: 'source'` shows its bytes, they s
 
 With `click: 'follow'`, another click shows the bytes if `arrows` is `'into'`, and puts the caret beside the widget otherwise. Which click follows is the host's call: Ctrl or Cmd-click by default, any click in live mode under `linkClick: 'plain'`, any click in reading mode. Give your drawing a tab stop (`tabindex="0"`, at least while `mode.editable` is false) and Enter or Space on it follows too. A button inside keeps its own clicks and keys while the drawing has that tab stop; without one, the first button counts as the widget.
 
+`follow` gets the click or key that ran it as a third argument, its default already prevented. Read its modifiers to open somewhere else, and its `target` to follow only part of your drawing:
+
+```ts
+follow: ({ target }, editor, event) => {
+	// A citation card opens only from its head.
+	if (event instanceof MouseEvent && !(event.target as Element).closest('.card-head')) return;
+	openNote(target, { beside: event.shiftKey, newTab: event.ctrlKey || event.metaKey });
+}
+```
+
 A widget that should take keys while it's selected (a resize, say) adds `key(event, props)`: return `true` to take the key, and write through `props.editor.edit()`.
 
 ## A hashtag: styled text
@@ -145,7 +155,7 @@ const tag = inline({
 });
 ```
 
-`follow` runs on the click the host picked for links, as it does on a widget. Any other click puts the caret in the tag, so it stays text you edit.
+`follow` runs on the click the host picked for links, as it does on a widget, and gets that click as its third argument. No key runs it, since the tag is text with no tab stop. Any other click puts the caret in the tag, so it stays text you edit.
 
 ## Your syntax, a built-in image or link
 

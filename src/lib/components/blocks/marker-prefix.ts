@@ -78,10 +78,10 @@ export function followsKey(e: KeyboardEvent): boolean {
 const activates = (key: string) => key === 'Enter' || key === ' ';
 
 // The block below must not see the key too.
-function activateOnKey(e: KeyboardEvent, onActivate: () => void): void {
+function activateOnKey(e: KeyboardEvent, onActivate: (event: KeyboardEvent) => void): void {
 	if (neverACommand(e)) return;
 	if (!activates(e.key)) return;
 	e.preventDefault();
 	e.stopPropagation();
-	onActivate();
+	onActivate(e);
 }

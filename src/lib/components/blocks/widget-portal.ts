@@ -234,27 +234,28 @@ export function createViewWidgetPool(deps: ViewWidgetPoolDeps): ViewWidgetPool {
 		...pool,
 		followText(node, el) {
 			const follow = grammar.inlines?.().get(node.kind)?.follow;
-			if (follow) onFollow(el, () => follow.run(node.data, deps.own.editorFor(follow.plugin)));
+			if (!follow) return;
+			onFollow(el, (event) => follow.run(node.data, deps.own.editorFor(follow.plugin), event));
 		}
 	};
 
 	// The editor decides the click, by the rule every followed click asks.
-	function onFollow(el: HTMLElement, follow: () => void): void {
+	function onFollow(el: HTMLElement, follow: (event: MouseEvent) => void): void {
 		el.addEventListener('click', (e) => {
 			if (!aimsAtWidget(e.target, el) || !activationClick(e)) return;
 			e.preventDefault();
-			follow();
+			follow(e);
 		});
 	}
 
 	// A focused widget follows on Enter or Space where a plain click on it would.
-	function onFollowKey(shell: HTMLElement, follow: () => void): void {
+	function onFollowKey(shell: HTMLElement, follow: (event: KeyboardEvent) => void): void {
 		shell.addEventListener('keydown', (e) => {
 			if (neverACommand(e)) return;
 			if (!followsKey(e) || !aimsAtWidget(e.target, shell) || !activationClick(PLAIN_CLICK)) return;
 			e.preventDefault();
 			e.stopPropagation();
-			follow();
+			follow(e);
 		});
 	}
 
@@ -301,7 +302,7 @@ export function createViewWidgetPool(deps: ViewWidgetPoolDeps): ViewWidgetPool {
 		ownProps.set(shell, { props: () => props, key: own.key });
 		const { follow } = own;
 		if (follow) {
-			const run = () => follow(props.data, editor);
+			const run = (event: MouseEvent | KeyboardEvent) => follow(props.data, editor, event);
 			onFollow(shell, run);
 			onFollowKey(shell, run);
 		}

@@ -135,7 +135,7 @@ export interface WidgetEntry {
 	draw?(node: InlineNode, raw: string): HTMLElement;
 	own?: {
 		draw: PluginView<WidgetProps<unknown>>;
-		follow?(data: unknown, editor: Editor): void;
+		follow?(data: unknown, editor: Editor, event: MouseEvent | KeyboardEvent): void;
 		key?(event: KeyboardEvent, props: WidgetProps<unknown>): boolean;
 		depends?(block: Block): string;
 		textContent?(data: unknown): string;
