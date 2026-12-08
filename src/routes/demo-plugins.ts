@@ -12,11 +12,7 @@ import { mermaid } from '@voithos-labs/aragonite-mermaid';
 import { parrot } from '@voithos-labs/aragonite-parrot';
 import { mermaidRenderer } from '@voithos-labs/aragonite-mermaid/renderer';
 import { slashCommands } from '@voithos-labs/aragonite-slash-commands';
-import {
-	englishDictionary,
-	localStorageWords,
-	spellcheck
-} from '@voithos-labs/aragonite-spellcheck';
+import { localStorageWords, spellcheck } from '@voithos-labs/aragonite-spellcheck';
 import { tagMarks } from '../../examples/showcase/tag-marks';
 
 // The bundled plugins as the demo routes list them: one export each, for a route that wants a few,
@@ -52,14 +48,10 @@ export const SHOWCASE_WORDS = [
 	'roadmap'
 ];
 const savedWords = localStorageWords('aragonite-showcase:spelling');
-// One dictionary for every mount, so a word added before a settings switch remounts the editor
-// stays accepted after it.
-export const DEMO_SPELLCHECK = spellcheck({
-	dictionary: englishDictionary({
-		words: [...SHOWCASE_WORDS, ...savedWords.words],
-		onAddWord: savedWords.onAddWord
-	})
-});
+// Pushed into the list "Add to dictionary" grows rather than copied beside it, so an editor
+// remounted by a settings switch reads the page's words and the visitor's alike.
+savedWords.words.push(...SHOWCASE_WORDS);
+export const DEMO_SPELLCHECK = spellcheck(savedWords);
 // Tags as mark decorations over plain text, so a tag keeps every text gesture. Kept out of
 // `DEMO_PLUGINS`, the tour of the bundled plugins; the showcase installs it on its own.
 export const DEMO_TAGS = tagMarks;
