@@ -117,6 +117,8 @@ You declare nothing: a subject gets the checks its shape can take. One table per
 | `localIndex` | Children are addressed by their index inside your container, not by a document-wide count | yes |
 | `ancestry` | An edit deep inside rebuilds every container above it | no |
 | `focusBubble` | A caret leaving your top edge reaches the document once | yes |
+| `terminatorCollision` | A body line spelled like your closing line stays inside you. `not-applicable` for marked or indented lines, which have no closing line | no |
+| `titleRow` | Typing in your title row leaves your data true. `not-applicable` without a title row | no |
 | `openerLine` | Typing your opener above a block keeps the caret on a line it can type in. `not-applicable` unless a prefix of your first line waits on a closer below | yes |
 | `containerCopy` | A copy into or out of your container reads back inside it, your markers on every line it holds | no |
 | `containerDeclared` | Your line shape reads back every marker and line it writes | no |

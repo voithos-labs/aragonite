@@ -272,7 +272,7 @@ No script runs per frame, and `prefers-reduced-motion` parks the bird on its fir
 
 And the full ten-frame dance? Go see [parrot-frames.md](plugin-guide/parrot-frames.md) for the actual frames; not gonna put them all here.
 
-**Install.** Pass the plugin to the editor's `plugins` prop: build the array once at module scope, then `<Editor {source} {plugins} />` ([The plugin unit](#the-plugin-unit) shows the wiring and why module scope matters). This exact parrot also ships as a package, `@voithos-labs/aragonite-parrot`, so if you're building your own, rename it before the two meet. In an editor running it, a `%%parrot` line now reads as your block type, named after the plugin and then the type:
+**Install.** Pass the plugin to the editor's `plugins` prop: `<Editor {source} {plugins} />`, with `plugins` an array holding `parrot` ([The plugin unit](#the-plugin-unit) shows the wiring). This exact parrot also ships as a package, `@voithos-labs/aragonite-parrot`, so if you're building your own, rename it before the two meet. In an editor running it, a `%%parrot` line now reads as your block type, named after the plugin and then the type:
 
 ```ts
 editor.getBlockKindAt([0]); // 'parrot/parrot'
