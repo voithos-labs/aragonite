@@ -2,12 +2,12 @@
 
 `/changelog` renders the repo's own changelog: long real documents, imported at build time from
 `docs/changelog/<family>.md` and shown as they are, less the file's own pointer to the index,
-behind a prelude the route prepends (a `[[toc]]` inside a collapsed `<details>`). All nine
-bundled plugins are installed the way a consumer installs them, the outline is capped at the
+behind a prelude the route prepends (a `[[toc]]` inside a collapsed `<details>`). Every
+bundled plugin but spell check is installed the way a consumer installs them, the outline is capped at the
 version level, and the editor owns its scroll container, so virtual rendering is live. Like the
 `/` showcase it exposes no `window.__test` bridge, so the assertions read the rendered DOM only,
 and the shared e2e `test` fixture fails on any `[invariant:…]` console message, so a passing run
-also proves the changelog loads without tripping an invariant under all nine plugins.
+also proves the changelog loads without tripping an invariant under those plugins.
 
 The page is reading only. Its header is the showcase's bar in miniature: the wordmark, a
 release-family picker over the `source` prop (starting on the newest family), a link back to the

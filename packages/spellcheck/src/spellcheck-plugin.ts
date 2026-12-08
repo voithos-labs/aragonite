@@ -4,7 +4,7 @@ import { definePlugin, type Editor } from '@voithos-labs/aragonite/plugin';
 import type { Dictionary } from './dictionary';
 import { englishDictionary, type EnglishDictionaryOptions } from './english/english-dictionary';
 import { createHoverCard, type HoverCard } from './hover-card';
-import { spellingAction } from './spelling-action';
+import { checksIn, spellingAction } from './spelling-action';
 import { createTypingWord, followTyping } from './typing-word';
 import { createVerdicts } from './verdicts';
 import { paintWaves, type WaveHandlers } from './waves';
@@ -39,11 +39,20 @@ export const spellcheck = definePlugin<SpellcheckOptions>({
 		return {
 			checksSpelling: true,
 			selectionActions: [action],
-			paint: (block) => paintWaves(block, verdicts, typing, handlers),
+			paint: (block) =>
+				editor && !checksIn(editor) ? [] : paintWaves(block, verdicts, typing, handlers),
 			setup(mounted) {
 				editor = mounted;
 				card = createHoverCard(mounted, action);
 				followTyping(mounted, typing);
+				let checking = checksIn(mounted);
+				// The first paint can run before setup, when the mode is not known yet.
+				if (!checking) mounted.repaint();
+				mounted.on('mode', () => {
+					if (checksIn(mounted) === checking) return;
+					checking = !checking;
+					mounted.repaint();
+				});
 				return () => {
 					card?.dispose();
 					editor = card = null;

@@ -1,8 +1,9 @@
 <script module lang="ts">
-	import { DEMO_PLUGINS, DEMO_TOC } from './../demo-plugins';
+	import { DEMO_PLUGINS, DEMO_SPELLCHECK, DEMO_TOC } from './../demo-plugins';
 
-	// This route's own outline depth, the shared set's other plugins as they are.
-	const changelogPlugins = DEMO_PLUGINS.map((entry) =>
+	// This route's own outline depth, and no spell check: a release log read, never typed in, is
+	// full of names the word list lacks. The shared set's other plugins run as they are.
+	const changelogPlugins = DEMO_PLUGINS.filter((entry) => entry !== DEMO_SPELLCHECK).map((entry) =>
 		entry === DEMO_TOC ? DEMO_TOC({ maxDepth: 3 }) : entry
 	);
 </script>
