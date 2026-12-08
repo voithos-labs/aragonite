@@ -142,10 +142,12 @@ export function isLowSurrogate(unit: number): boolean {
  * leaves a lone surrogate, which no UTF-8 encoder round-trips. Code points only, not graphemes.
  */
 export function snapToScalarBoundary(raw: string, offset: number): number {
-	if (offset <= 0 || offset >= raw.length) return offset;
-	const splitsPair =
-		isHighSurrogate(raw.charCodeAt(offset - 1)) && isLowSurrogate(raw.charCodeAt(offset));
-	return splitsPair ? offset - 1 : offset;
+	return splitsSurrogatePair(raw, offset) ? offset - 1 : offset;
+}
+
+/** Whether `offset` sits between the two halves of a surrogate pair. */
+export function splitsSurrogatePair(raw: string, offset: number): boolean {
+	return isHighSurrogate(raw.charCodeAt(offset - 1)) && isLowSurrogate(raw.charCodeAt(offset));
 }
 
 // ── Splitting ────────────────────────────────────────────────────────────────

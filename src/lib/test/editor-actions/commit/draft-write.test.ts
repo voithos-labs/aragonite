@@ -295,6 +295,17 @@ describe('a draft refused', () => {
 			'one\r\ntwo\r\n',
 			(editor) => editor.instance.edit().replace({ from: 4, to: 4 }, 'x').commit()
 		],
+		// Miss-analysis: the rows split only a `\r\n`, so none drew a character outside the BMP.
+		[
+			'illegal',
+			'a\u{1F600}b\n',
+			(editor) => editor.instance.edit().replace({ from: 2, to: 2 }, 'x').commit()
+		],
+		[
+			'illegal',
+			'a\u{1F600}b\n',
+			(editor) => editor.instance.edit().replace({ from: 0, to: 2 }, 'x').commit()
+		],
 		['empty', 'one\n', (editor) => editor.instance.edit().commit()],
 		[
 			'empty',
@@ -318,6 +329,22 @@ describe('a draft refused', () => {
 		expect(await run(editor)).toMatchObject({ ok: false, reason });
 		await editor.settle();
 		if (reason !== 'unloaded') expect(editor.source()).toBe(before);
+	});
+
+	it('not for a range on the edges of a surrogate pair', async () => {
+		const editor = await mounted('a\u{1F600}b\n');
+		const result = await editor.instance.edit().replace({ from: 1, to: 3 }, 'x').commit();
+		expect(result).toEqual({ ok: true });
+		expect(editor.source()).toBe('axb\n');
+	});
+
+	it('and an insert at a caret inside a surrogate pair lands before the pair', async () => {
+		const editor = await mounted('a\u{1F600}b\n');
+		await editor.instance.select(2);
+		await editor.settle();
+		const result = await editor.instance.edit().insert('x').commit();
+		await editor.settle();
+		expect([result, editor.source()]).toEqual([{ ok: true }, 'ax\u{1F600}b\n']);
 	});
 });
 

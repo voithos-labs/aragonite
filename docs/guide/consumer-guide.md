@@ -592,6 +592,8 @@ Events fire synchronously from wherever they happen. **An `edit` or `selection` 
 
 A keystroke fires its `edit` as it's written, one per key. Undo still groups a burst of typing into one step, but `edit` doesn't wait for the burst to end. So if you save on `edit`, that's a save per keystroke: debounce your own, say a second after the last `edit`.
 
+Each entry in `changes` can cover more than the bytes that differ: today it spans whole top-level blocks, so one key in a long list reports the whole list. Sending them to another editor, a collaborator's say? Trim each one to the bytes that differ first, or the caret over there jumps to the next block.
+
 **`error`** carries an `EditorError`, `{ origin, error, context? }`.
 
 ```ts
