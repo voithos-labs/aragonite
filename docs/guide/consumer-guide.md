@@ -67,7 +67,7 @@ A few things in the above example snippet are decently important; you might want
 
 Two more that aren't in the snippet but bite early: each editor runs only the plugins its own `plugins` prop lists ([Plugins](#plugins)); and `editor.__test.*` is internal and will move, so don't build on it.
 
-One more if you're upgrading: code blocks paint plain until an editor lists the highlight package. 0.11.5 highlighted them out of the box, so run `npm install @voithos-labs/aragonite-highlight highlight.js` and add `highlight({ renderer: highlightJs() })` to `plugins` to keep them colored ([Bundled plugins](#bundled-plugins)). That highlights the same 24 languages 0.11.5 did, under the same spellings, and the picker lists the same rows. A math block's source under latex shows plain without it too. And `latexPlugin(options)` is `latex(options)` now: the math kinds are `latex/math` and `latex/block` (one type for both fences), the insert row is `latex/block`, and `MATH_INLINE`, `MATH_BLOCK` and `MATH_FENCE` are gone.
+And one that surprises people: code blocks paint plain until an editor lists the highlight package. Run `npm install @voithos-labs/aragonite-highlight highlight.js` and add `highlight({ renderer: highlightJs() })` to `plugins` for 24 common languages ([Bundled plugins](#bundled-plugins)). A math block's source under latex shows plain without it too.
 
 ## What your build needs
 
