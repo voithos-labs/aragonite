@@ -12,12 +12,14 @@ const README = path.resolve('README.md');
 const GUIDE = path.resolve('docs/guide/consumer-guide.md');
 const ROUTE = path.resolve(SOURCE.consumerQuickstartRoute);
 
-/** The body of the first ```svelte fence in a markdown file. */
-function firstSvelteFence(file: string): string {
-	const match = /```svelte\n([\s\S]*?)\n```/.exec(readFileSync(file, 'utf8'));
-	if (!match) throw new Error(`${path.basename(file)} has no svelte fence`);
-	return match[1];
+/** The bodies of every ```svelte fence in a markdown file, in order. */
+function svelteFences(file: string): string[] {
+	const fences = [...readFileSync(file, 'utf8').matchAll(/```svelte\n([\s\S]*?)\n```/g)];
+	if (fences.length === 0) throw new Error(`${path.basename(file)} has no svelte fence`);
+	return fences.map((match) => match[1]);
 }
+
+const firstSvelteFence = (file: string): string => svelteFences(file)[0];
 
 describe('the quickstart snippet is the consumer route the smoke gate mounts', () => {
 	it('the README snippet and the quickstart route are the same bytes', () => {
@@ -30,6 +32,6 @@ describe('the quickstart snippet is the consumer route the smoke gate mounts', (
 		expect(guide.startsWith(readme)).toBe(true);
 		const extra = guide.slice(readme.length).trim().split('\n');
 		expect(extra).toHaveLength(1);
-		expect(extra[0]).toMatch(/^<button .*doc\.text.*<\/button>$/);
+		expect(extra[0]).toBe(svelteFences(README)[1].trim());
 	});
 });
