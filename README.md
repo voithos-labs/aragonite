@@ -49,7 +49,7 @@ To save the source, just do something like:
 
 (obviously define the save function)
 
-There's a bunch of aragonite plugins that could be useful, e.g. code syntax highlighting, latex, mermaid, spellcheck, etc. etc. Check out the the [consumer guide](docs/guide/consumer-guide.md#bundled-plugins)
+There's a bunch of aragonite plugins that could be useful, e.g. code syntax highlighting, latex, mermaid, spellcheck, etc. etc. Check out the [consumer guide](docs/guide/consumer-guide.md#bundled-plugins).
 
 Not on svelte? There's `@voithos-labs/aragonite-react` and `@voithos-labs/aragonite-vue`, plus `createEditor` for plain js. Again check out the [consumer guide](docs/guide/consumer-guide.md#mounting-without-svelte).
 
@@ -204,7 +204,7 @@ A plugin component that throws takes down its own block, which degrades to a rea
 
 Also, the makers force the boring questions up front: a block type answers for how it behaves under all nine cross-cutting subsystems (round-tripping, focus, merge, selection, search, reordering, undo, clipboard, and how the fuzzer drives it), and `check(plugin)` holds it to the same checks every built-in block passes, in your own test suite (a plugin in the gallery gets checked again on every release, too).
 
-This is the bet. Aragonite can't top Obsidian on plugin count (not in the short term, anyway), so it's trading count for quality. Against my three criteria: reach is the own-a-kind story above, and safety is the lossless promise pulling double duty. Ergonomics is the one I haven't argued yet: typescript end to end, one import path for the whole authoring surface (@voithos-labs/aragonite/plugin, plus /svelte if you draw your views in svelte, or the react and vue packages' helpers if you draw them in those), and a public testing seam so your plugin's tests aren't an afterthought.
+This is the bet. Aragonite can't top Obsidian on plugin count (not in the short term, anyway), so it's trading count for quality. Against my three criteria: reach is the own-a-block-type story above, and safety is the lossless promise pulling double duty. Ergonomics is the one I haven't argued yet: typescript end to end, one import path for the whole authoring surface (@voithos-labs/aragonite/plugin, plus /svelte if you draw your views in svelte, or the react and vue packages' helpers if you draw them in those), and a public testing seam so your plugin's tests aren't an afterthought.
 
 Does the design actually work in practice? Well, the twelve first party plugins (admonitions, details, footnotes, emoji, math, diagrams, code highlighting, table of contents, occurrence highlighting, slash commands, spell check, and a party parrot) are built on the exact surface third parties get (and they work pretty well), so I would describe it as "so far, so good".
 

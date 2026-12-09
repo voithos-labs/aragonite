@@ -36,7 +36,7 @@ const plugins = [highlight({ renderer: highlightJs() })];
 Hand `plugins` to the editor. A few things worth knowing:
 
 - Out of the box it highlights bash, C, C++, C#, CSS, diff, Dockerfile, Go, HTML, Java, JavaScript, JSON, Kotlin, LaTeX, Markdown, PHP, PowerShell, Python, Ruby, Rust, SQL, Swift, TypeScript and YAML, with the short spellings people write (`js`, `ts`, `py`, `sh`, `yml`).
-- Eight of those are greedily loaded: JavaScript, TypeScript, JSON, bash, Python, HTML, CSS and Markdown. The rest are lazily fetched the first time a fence names them.
+- Eight of those are greedily loaded: JavaScript, TypeScript, JSON, bash, Python, HTML, CSS and Markdown. The rest are lazily fetched the first time a fence names them, as chunks your bundler splits out, so serve them with the rest of your build.
 - A grammar of your own goes in `languages`: `highlightJs({ languages: { mylang: { load: () => import('./mylang'), aliases: ['mlg'] } } })`. A grammar you already hold can go in directly, without the loader.
 - `resolver` replaces the bundled list whole, if you'd rather decide every name yourself. `defaultResolver` is the one it replaces, and `listLanguages(options)` says what the code block's picker will show.
 

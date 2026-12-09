@@ -4,13 +4,13 @@ Spell check for [aragonite](https://github.com/voithos-labs/aragonite): misspell
 
 ## What it does
 
-- A misspelled word in prose gets a red wave under it
+- A misspelled word in prose gets a red wave under it.
 - Right-click a misspelled word and its suggestions lead the menu
 - Select exactly the word and the selection toolbar grows a "Spelling" row
 - Rest the pointer on a misspelled word for a moment (800 ms) and a card with its suggestions opens under it
 - "Add to dictionary" shows only when something keeps the words a user adds (more on this later).
 
-The built-in dictionary is SCOWL's en_US word list.
+The built-in dictionary is SCOWL's en_US word list. It gets lazily loaded the first time a word is checked (about 200 KB).
 
 ## Install
 
@@ -108,7 +108,7 @@ Two tokens on the editor set the wave: `--md-spell-color` (its color, `#e5484d` 
 
 ## More
 
-The [consumer guide](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/consumer-guide.md#bundled-plugins) lists the first party plugins, and [directives.md](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/directives.md) describes the whole `:::` grammar (nesting rules, what a name may contain), for when you want a `:::name` box of your own.
+The [consumer guide](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/consumer-guide.md#bundled-plugins) lists the first party plugins, and the plugin guide's [decorations](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/plugin-guide/decorations.md) page shows how the waves are painted, for when you want marks of your own.
 
 ## License
 
