@@ -44,12 +44,14 @@ npm install @voithos-labs/aragonite
 To save the source, just do something like:
 
 ```svelte
-<button onclick={() => save(editor.getSource())}>Save</button>
+<button onclick={() => save(editor.doc.text)}>Save</button>
 ```
 
 (obviously define the save function)
 
-Not on svelte? There's `@voithos-labs/aragonite-react` and `@voithos-labs/aragonite-vue`, plus `createEditor` for plain js. The [consumer guide](docs/guide/consumer-guide.md#mounting-without-svelte) has a snippet for each.
+There's a bunch of aragonite plugins that could be useful, e.g. code syntax highlighting, latex, mermaid, spellcheck, etc. etc. Check out the the [consumer guide](docs/guide/consumer-guide.md#bundled-plugins)
+
+Not on svelte? There's `@voithos-labs/aragonite-react` and `@voithos-labs/aragonite-vue`, plus `createEditor` for plain js. Again check out the [consumer guide](docs/guide/consumer-guide.md#mounting-without-svelte).
 
 ## Demo
 
@@ -148,33 +150,33 @@ What constitutes a good plugin system? In my book, three things. Reach: a plugin
 
 Time to survey the field again. Notion has no plugin system in the editor at all; you can automate it over their rest api, but you cannot teach its editor a new kind of block. Obsidian has a real plugin system with an enormous ecosystem, but its document model is a string, which has implications; rendering custom syntax means building it twice, a markdown post processor for reading view plus a CodeMirror extension for live preview, and their own docs warn that "building editor extensions can be challenging, so before you start building one, consider whether you really need it". The ProseMirror lineage has the strongest structural story, custom content nests as real children inside the one document tree, but it rides on tree as truth and inherits the serialization problem from the last section.
 
-|                                   | Notion                         | Obsidian                         | ProseMirror lineage               | aragonite                                    |
-| --------------------------------- | ------------------------------ | -------------------------------- | --------------------------------- | -------------------------------------------- |
-| document model                    | proprietary blocks             | a string (CM6 buffer)            | rich node tree                    | CST of blocks                                |
-| how plugins extend the editor     | they don't (external REST API) | CM6 extensions + post processors | node types + views + plugin state | own a kind: descriptor + component + grammar |
-| custom content, editable in place | no                             | mostly read-only previews        | yes (contentDOM)                  | yes (real nested blocks)                     |
-| round trips your bytes            | no, export is a translation    | yes, it _is_ the bytes           | no, the serializer decides        | yes, serialize reads raw only                |
-| a plugin can break your file      | n/a                            | nothing structural stops it      | a schema/serializer bug can       | only through its own kind's raw rebuild      |
+|                                   | Notion                         | Obsidian                         | ProseMirror lineage               | aragonite                                   |
+| --------------------------------- | ------------------------------ | -------------------------------- | --------------------------------- | ------------------------------------------- |
+| document model                    | proprietary blocks             | a string (CM6 buffer)            | rich node tree                    | CST of blocks                               |
+| how plugins extend the editor     | they don't (external REST API) | CM6 extensions + post processors | node types + views + plugin state | own a block type: its lines' shape + a draw |
+| custom content, editable in place | no                             | mostly read-only previews        | yes (contentDOM)                  | yes (real nested blocks)                    |
+| round trips your bytes            | no, export is a translation    | yes, it _is_ the bytes           | no, the serializer decides        | yes, serialize reads raw only               |
+| a plugin can break your file      | n/a                            | nothing structural stops it      | a schema/serializer bug can       | only through a write the editor referees    |
 
 When plugins cannot own structure, everything collapses into the same two primitives: decorations (annotate text you don't own) and plugin-local state (a slot you re-map through every edit). Useful primitives, and aragonite ships the first one too. But a system built on only those two can decorate a document; it cannot really extend one. That is the box the flat model puts you in.
 
-A CST of blocks changes the arithmetic. Every construct is a node with a kind, and the block editor model gives every node its own rendering surface, so the natural plugin unit falls out by itself: own a kind. A plugin declares a kind, then wires up to three things:
+A CST of blocks changes the arithmetic. Every construct is a node with a kind, and the block editor model gives every node its own rendering surface, so the natural plugin unit falls out by itself: own a block type. A plugin is just a value, `definePlugin({ name, version, editor, contributes })`, and what it contributes looks like this:
 
 ```
-declare a kind ──┬─▶ descriptor   how it merges, focuses, serializes; its keymap
-                 ├─▶ component    how it renders and hosts any editable content
-                 └─▶ grammar      how source becomes the kind: a block opener,
-                                  a :::name directive, or an inline recognizer
+a plugin ──┬─▶ block types     made by lineBlock, fencedBlock or container: you say
+           │                    what its lines look like, and draw it however you like
+           ├─▶ inline syntax   inline, mark or markerPair, for stuff inside a paragraph
+           └─▶ the rest        commands, paint, menus, paste rewrites
 ```
 
-That kind is a first class citizen of the same tree and the same registries the built ins use; a paragraph and your callout ride identical machinery. Registration follows the `customElements` model: process global, register once (and, in case you are wondering, a duplicate throws instead of silently overriding someone else). And because the editor continuously parses raw markdown, typing the syntax _is_ the input rule. Other editors need a whole subsystem to turn typed syntax into structure; here the parser was already watching.
+That block type is a first class citizen of the same tree and the same rules the built ins use; a paragraph and your callout ride identical machinery. Each editor instance reads its own `plugins` list (and, in case you are wondering, when two plugins in one list want the same thing, the one listed first gets it instead of one silently overriding the other). And because the editor continuously parses raw markdown, typing the syntax _is_ the input rule. Other editors need a whole subsystem to turn typed syntax into structure; here the parser was already watching.
 
-What separates this from an embed system is that plugin content is genuinely editable. A container kind hosts real CST children in the same nested block list the built-in blockquote uses, so selection, merge, undo, and cross block everything work inside your callout without you or your plugin lifting a finger.
+What separates this from an embed system is that plugin content is genuinely editable. A `container` block type hosts real CST children in the same nested block list the built-in blockquote uses, so selection, merge, undo, and cross block everything work inside your callout without you or your plugin lifting a finger.
 
 > [!NOTE]
 > In addition,
-> 1: a leaf kind gets a text surface with native caret, IME, and undo parity.
-> 2: an inline kind renders as an atomic widget that can reveal its raw source for editing when the caret walks into it.
+> 1: a block type that holds a line of text gets a text surface with native caret, IME, and undo parity.
+> 2: inline syntax can render as an atomic widget that can reveal its raw source for editing when the caret walks into it.
 > 3: the design every editor eventually reaches for and regrets, nesting a second editor whose state serializes as an opaque blob, is rejected here permanently (since a parallel source of truth cannot round-trip byte for byte).
 
 Ofc, for everything that owns no syntax (spellcheck squiggles, ghost text, comment pins, etc.), aragonite also has decorations.
@@ -188,7 +190,7 @@ Ofc, for everything that owns no syntax (spellcheck squiggles, ghost text, comme
 
 ---
 
-Note what is "missing" here: a plugin state API. That is on purpose. Elsewhere, plugin state exists mostly to hold a decoration set and remap it through every edit, because a position is an integer into one flat sequence and goes stale the moment someone types above it. An aragonite position is a path plus an offset into a tree rederived from raw on every edit, so there is nothing to re-map [^12]. A plugin that wants state keeps its own map keyed on the editor's id, and the platform stores nothing.
+Note what is "missing" here: a plugin state API. That is on purpose. Elsewhere, plugin state exists mostly to hold a decoration set and remap it through every edit, because a position is an integer into one flat sequence and goes stale the moment someone types above it. Here, a decoration is asked for again per block, from the document as it stands, and a write you started but haven't committed has its ranges moved through every edit for you, so there is nothing to re-map yourself [^12]. A plugin that wants state keeps its own map keyed on the editor's id, and the platform stores nothing.
 
 Circling back to the lossless promise - turns out that also helps here as a safety property (i.e. a plugin has no accidental path to corrupting your file):
 
@@ -196,15 +198,17 @@ Circling back to the lossless promise - turns out that also helps here as a safe
 2. every node a plugin _reads_ is readonly on its bytes at compile time
 3. mutation happens through commits the editor referees
 
-The one deliberate byte write a plugin makes is its own kind's raw rebuild, which the commit ceremony hands an owned node precisely because that is when a byte write is legal. So the blast radius of a plugin bug is its own syntax rather than your whole document, and it is one function you can test - which is what the published testing seam drives round trips over.
+A plugin writes bytes only through a draft (`editor.edit()`), which the editor lands as one undo step or refuses with a reason, never half-written. So the blast radius of a plugin bug is its own syntax rather than your whole document, and `check` (in the published testing seam) drives round trips over every block type it brings.
 
 A plugin component that throws takes down its own block, which degrades to a readable fallback while its siblings keep working. Uninstall a plugin and every document written with it still round trips byte for byte, because unknown syntax is handled gracefully.
 
-Also, shipping a kind forces the boring questions up front: the registration type requires declaring how the kind behaves under all nine cross-cutting subsystems (round-tripping, focus, merge, selection, search, reordering, undo, clipboard, and how the fuzzer drives it), and registering enrolls it in a conformance battery: the headless half runs in your own test suite, the browser half in this repo's e2e sweep.
+Also, the makers force the boring questions up front: a block type answers for how it behaves under all nine cross-cutting subsystems (round-tripping, focus, merge, selection, search, reordering, undo, clipboard, and how the fuzzer drives it), and `check(plugin)` holds it to the same checks every built-in block passes, in your own test suite (a plugin in the gallery gets checked again on every release, too).
 
 This is the bet. Aragonite can't top Obsidian on plugin count (not in the short term, anyway), so it's trading count for quality. Against my three criteria: reach is the own-a-kind story above, and safety is the lossless promise pulling double duty. Ergonomics is the one I haven't argued yet: typescript end to end, one import path for the whole authoring surface (@voithos-labs/aragonite/plugin, plus /svelte if you draw your views in svelte, or the react and vue packages' helpers if you draw them in those), and a public testing seam so your plugin's tests aren't an afterthought.
 
-Does the design actually work in practice? Well, the ten first party plugins (admonitions, details, footnotes, emoji, math, diagrams, table of contents, occurrence highlighting, slash commands, and a party parrot) are built on the exact surface third parties get (and they work pretty well), so I would describe it as "so far, so good".
+Does the design actually work in practice? Well, the twelve first party plugins (admonitions, details, footnotes, emoji, math, diagrams, code highlighting, table of contents, occurrence highlighting, slash commands, spell check, and a party parrot) are built on the exact surface third parties get (and they work pretty well), so I would describe it as "so far, so good".
+
+(There's a [plugin guide](./docs/guide/plugin-guide.md) if you want to try writing one)
 
 # Fast
 
@@ -270,7 +274,7 @@ The $\Theta(L)$ term is the read-back of the edited block from the DOM, its inli
 
 **Proposition 3 (structural edits and history).** A history snapshot shares every node with the live tree under an epoch mark, and copy-on-write duplicates only the spine actually written. Split, merge, and delete at the top level therefore cost $\Theta(B_t + L)$: the $B_t$ term is pointer-array work (the snapshot's copy of the top-level reference array, plus the id and reference splices), and no node is deep-cloned. At depth, the cost is $\Theta(B_t + P) + A$, where $P = \sum_{i=1}^{D} c_i$ and $c_i$ is the child count of the $i$-th container on the written spine, one shallow copy per level. The history thus holds the live tree plus the written spines, never stack-depth many copies: a push is $\Theta(B_t)$, not $\Theta(B)$, and a restore is a pointer swap of the same order.
 
-Two further passes accompany every structural edit, and every undo and redo, outside the history itself. The map of link reference definitions is re-collected by a $\Theta(B)$ walk over all nodes, since the edit may have added or removed a definition; the walk reads no bytes, and measures between a few milliseconds and approximately 25 ms on the 10 MB fixtures. When the edit changes the set of blocks in a windowed list of $n$ blocks, that list's height table is rebuilt from block ids in $\Theta(n \log n)$. Ordinary keystrokes perform neither pass. For reference, on the 10 MB flat-prose fixture a structural edit measures approximately 110 ms at the median and a keystroke approximately 3 ms.
+Two further passes accompany every structural edit, and every undo and redo, outside the history itself. The map of link reference definitions is re-collected by a $\Theta(B)$ walk over all nodes, since the edit may have added or removed a definition (a write through `edit()` walks only when it actually took one out or put one in); the walk reads no bytes, and measures between a few milliseconds and approximately 25 ms on the 10 MB fixtures. When the edit changes the set of blocks in a windowed list of $n$ blocks, that list's height table is rebuilt from block ids in $\Theta(n \log n)$. Ordinary keystrokes perform neither pass. For reference, on the 10 MB flat-prose fixture a structural edit measures approximately 110 ms at the median and a keystroke approximately 3 ms.
 
 **Proposition 4 (rendering and scroll queries).** Mounting is $\Theta(V)$. Everything outside the mounted slice is represented by two spacer elements, sized from a Fenwick tree over per-block heights (one per windowed list), which answers offset-to-index and index-to-offset queries in $O(\log B)$ and absorbs a height correction in $O(\log B)$.
 
@@ -284,7 +288,7 @@ $$\alpha = \frac{1}{N} \sum_{c \in \mathcal{C}} \lvert \mathit{raw}(c) \rvert,$$
 
 the bytes containers store a second time, relative to the document. Measured, $\alpha = 3.55$ on the nested-containers fixture and $1.96$ on the table-heavy one, and the commit gate holds both under ceilings with approximately ×1.1 headroom. These are fixture measurements rather than a bound: the nesting cap limits node count, not materialized bytes, so a single line under 511 nested quotes reaches $\alpha \approx 511$. The space does not buy an asymptotic improvement, since a serializer that derived container source on demand would still be $\Theta(N)$. It determines where the risk lies: serialization remains a non-recursive concatenation (Proposition 1), and every consumer of bytes (a save, a clipboard slice, an undo restore) reads stored bytes rather than re-deriving them. Deriving container source from children would remove the inexpensive problem (space) and return the expensive one (round-trip correctness) to the serializer.
 
-**Summary.** Serialization is $\Theta(N)$, as is parsing on flat documents, rising to $O(N \cdot D_{\max})$ only under pathological nesting. A steady-state keystroke is $\Theta(L + V) + A_{\text{type}}$, which is $O(\text{viewport})$ except inside large containers, where each enclosing level adds its changed child's bytes and a pass over its child offsets. Structural edits add $\Theta(B_t)$ history work, the full rebuild $A$ at depth, and a $\Theta(B)$ walk of the definition map. Load is the parse plus per-node work proportional to the lists actually built. The mechanisms behind each term, and the gates that hold them, are described in [performance.md](./docs/design/performance.md) and the design documents it links.
+**Summary.** Serialization is $\Theta(N)$, as is parsing on flat documents, rising to $O(N \cdot D_{\max})$ only under pathological nesting. A steady-state keystroke is $\Theta(L + V) + A_{\text{type}}$, which is $O(\text{viewport})$ except inside large containers, where each enclosing level adds its changed child's bytes and a pass over its child offsets. Structural edits add $\Theta(B_t)$ history work, the full rebuild $A$ at depth, and a $\Theta(B)$ walk of the definition map (for a write through `edit()`, only when it touched a definition). Load is the parse plus per-node work proportional to the lists actually built. The mechanisms behind each term, and the gates that hold them, are described in [performance.md](./docs/design/performance.md) and the design documents it links.
 
 </details>
 
@@ -361,7 +365,7 @@ Aragonite is free software, released under [MPL-2.0](./LICENSE): use it, study i
 
 [^11]: yes, the real file has `readonly` in a few places and carries two comments. no, not going to include them.
 
-[^12]: ProseMirror friends: yes, this means no `StateField`. The forward-mapping problem it solves is downstream of positions being integers into a flat sequence. Ours aren't.
+[^12]: ProseMirror friends: yes, this means no `StateField`.
 
 [^13]: before anyone suggests it: CSS `content-visibility` is not this. It skips paint and layout but leaves the components mounted, and the cost that matters here is script, not layout.
 

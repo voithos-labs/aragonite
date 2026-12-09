@@ -1,18 +1,16 @@
 # @voithos-labs/aragonite-spellcheck
 
-Spell check for [aragonite](https://github.com/voithos-labs/aragonite): misspelled words get a red wave, and the fixes are a right-click away.
+Spell check for [aragonite](https://github.com/voithos-labs/aragonite): misspelled words get a red wave, right click for fixes.
 
 ## What it does
 
-- A misspelled word in prose gets a red wave under it. Words in code spans, link destinations, raw HTML and code blocks are never checked, and neither are single letters, words with digits or underscores, or camelCase.
-- The word you're typing stays plain until the caret leaves it, so a half-typed word never flashes red.
-- Right-click a misspelled word and its suggestions lead the menu, with a divider before the usual rows. Picking one rewrites that word as one undo step.
-- Select exactly the word and the selection toolbar grows a "Spelling" row, whose flyout has the same suggestions.
-- Rest the pointer on a misspelled word for a moment (800 ms) and a card with its suggestions opens under it. A pointer just passing over opens nothing. The card stays while the pointer moves onto it, and closes once the pointer has left both the word and the card (after 300 ms).
-- "Add to dictionary" shows only when something keeps the words a user adds (see below).
-- While the plugin runs, the browser's own spell checker is off on the editor's prose, so no word gets two underlines.
+- A misspelled word in prose gets a red wave under it
+- Right-click a misspelled word and its suggestions lead the menu
+- Select exactly the word and the selection toolbar grows a "Spelling" row
+- Rest the pointer on a misspelled word for a moment (800 ms) and a card with its suggestions opens under it
+- "Add to dictionary" shows only when something keeps the words a user adds (more on this later).
 
-The built-in dictionary is SCOWL's en_US word list. It loads the first time a word is checked (about 200 KB gzipped, in a chunk of its own), and suggests up to five fixes. Accents are ignored (`café` reads as `cafe`), and a word with no Latin letters in it is never flagged.
+The built-in dictionary is SCOWL's en_US word list.
 
 ## Install
 
@@ -20,7 +18,7 @@ The built-in dictionary is SCOWL's en_US word list. It loads the first time a wo
 npm install @voithos-labs/aragonite @voithos-labs/aragonite-spellcheck
 ```
 
-The package's version should match the editor's.
+Btw, the plugin's version should match the editor's version.
 
 ## Use it
 
@@ -30,7 +28,7 @@ import { spellcheck } from '@voithos-labs/aragonite-spellcheck';
 const plugins = [spellcheck];
 ```
 
-Hand `plugins` to the editor. That's the whole setup for the waves and the menus. On React, Vue or plain JS, import `@voithos-labs/aragonite-spellcheck/style.css` beside the editor's stylesheet, since the wave lives in that file.
+Hand `plugins` to the editor. That's the basic setup. On React, Vue or plain JS, import `@voithos-labs/aragonite-spellcheck/style.css` beside the editor's stylesheet, since the wave lives in that file.
 
 ### Keeping added words
 
@@ -108,6 +106,10 @@ if (word) {
 
 Two tokens on the editor set the wave: `--md-spell-color` (its color, `#e5484d` by default) and `--md-spell-wave` (the curve, an SVG used as a mask). Each wave is a `.decoration-overlay.spell-overlay` element, for anything past that.
 
+## More
+
+The [consumer guide](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/consumer-guide.md#bundled-plugins) lists the first party plugins, and [directives.md](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/directives.md) describes the whole `:::` grammar (nesting rules, what a name may contain), for when you want a `:::name` box of your own.
+
 ## License
 
-Aragonite and its first party plugins are free software, released under [MPL-2.0](./LICENSE). The word list is SCOWL's, under its own permissive terms: see [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md).
+Aragonite and its first party plugins are free software, released under [MPL-2.0](./LICENSE): use it, study it, fork it, embed it in whatever you're building, closed source included. The one string attached: if you change the lib/plugin's files, you share those changes under the same license.

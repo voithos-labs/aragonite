@@ -93,6 +93,10 @@ Note,
 1. Fill the form in honestly: what you saw, how to make it happen, and which version, browser and mode.
 2. Yes, I see the open count. The issues, in this repo, partly acts as a to-watch ledger; `severity: watch` tracks observed signals with no confirmed defect, those and `severity: minor` stay open - i believe knowing of their existence is relatively more improtant than recklessly tidying them away.
 
+## Writing a plugin
+
+See [plugin guide](docs/guide/plugin-guide.md).
+
 ## Two ton slab of stone
 
 ![stone](./docs/assets/stone.png)

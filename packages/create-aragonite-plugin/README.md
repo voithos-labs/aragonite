@@ -8,7 +8,7 @@ npm create @voithos-labs/aragonite-plugin@latest my-plugin
 
 Keep the `@latest`, or npm may hand you a copy it cached a few releases ago.
 
-That makes a `my-plugin` folder holding a working plugin (a `%%parrot` line that dances as an ASCII party parrot), its unit and browser tests, a playground page, and CI that runs the same check the plugin gallery runs. The package is named after the folder. It asks no questions and runs nothing else, so `cd` in and take it from there:
+The command shown makes a `my-plugin` folder holding a working plugin (a `%%parrot` line that dances as an ASCII party parrot), its unit and browser tests, a playground page, and CI that runs the same check the plugin gallery runs. The package is named after the folder. It asks no questions and runs nothing else, so `cd` in and take it from there:
 
 ```bash
 cd my-plugin
