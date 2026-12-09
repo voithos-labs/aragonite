@@ -91,9 +91,9 @@ const session = await call('POST', '/session', {
 const s = (route) => `/session/${session.sessionId}${route}`;
 mark('session');
 
-// The Simulator's pasteboard, read and set by simctl on the host, outside the Appium session. A
-// call still running at `timeout` ms is killed and rejects.
-function simctl(args, timeout, input = '') {
+// The Simulator's pasteboard, read by simctl on the host, outside the Appium session. A read still
+// running at `timeout` ms is killed and rejects.
+function simctl(args, timeout) {
 	return new Promise((resolve, reject) => {
 		const child = execFile(
 			'xcrun',
@@ -105,12 +105,11 @@ function simctl(args, timeout, input = '') {
 				reject(new Error(`simctl ${args[0]}: ${why}`));
 			}
 		);
-		child.stdin.end(input);
+		child.stdin.end();
 	});
 }
 const pasteboard = {
-	read: (timeout) => simctl(['pbpaste', sim.udid], timeout),
-	write: (text, timeout) => simctl(['pbcopy', sim.udid], timeout, text)
+	read: (timeout) => simctl(['pbpaste', sim.udid], timeout)
 };
 
 const native = () => call('POST', s('/context'), { name: 'NATIVE_APP' });

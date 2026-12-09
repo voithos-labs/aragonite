@@ -170,8 +170,11 @@ export const rows = {
 
 	"the toolbar's copy fills the pasteboard": async (ctx) => {
 		await ctx.fresh(ctx.url, SHORT);
-		await ctx.pasteboard.write(BEFORE_COPY, PASTEBOARD_READ_CAP);
-		const seeded = await readPasteboard(ctx, PASTEBOARD_READ_CAP);
+		// A fresh Simulator boots per job and no other row copies "gamma", so a read before the copy
+		// stands in for setting the pasteboard, which has hung inside the Simulator.
+		const before = await readPasteboard(ctx, PASTEBOARD_CALL_CAP);
+		if (before.value === 'gamma')
+			return { reasons: ['the pasteboard held "gamma" before the copy'], evidence: { before } };
 		const pressed = await pressWord(ctx, 1, 'toolbar-copy');
 		if (pressed.reasons) return pressed;
 		const copy = await ctx.tryFind('css selector', '[data-testid="toolbar-copy"]');
@@ -181,7 +184,7 @@ export const rows = {
 		const reads = await pollPasteboard(ctx, 'gamma', PASTEBOARD_DEADLINE);
 		const page = await ctx.run('return window.__copyLog');
 		const reasons = reads.at(-1)?.value === 'gamma' ? [] : [copyVerdict(reads, page)];
-		return { reasons, evidence: { pressed, seeded, reads, page } };
+		return { reasons, evidence: { pressed, before, reads, page } };
 	}
 };
 
@@ -206,8 +209,7 @@ export const probes = {
 // The pasteboard is read by simctl on the host, a process the row can kill at its cap and run
 // again, so a read that stalls or fails costs one retry instead of the row.
 const PASTEBOARD_DEADLINE = 10_000;
-const PASTEBOARD_READ_CAP = 4_000;
-const BEFORE_COPY = 'before the copy';
+const PASTEBOARD_CALL_CAP = 4_000;
 
 // What the page wrote, recorded beside the editor's own handling: a window `copy` listener runs
 // after every editor handler, and the async clipboard's calls pass straight through, so a write
@@ -237,7 +239,7 @@ async function pollPasteboard(ctx, expected, deadline) {
 	const reads = [];
 	const end = Date.now() + deadline;
 	do {
-		const cap = Math.min(PASTEBOARD_READ_CAP, Math.max(end - Date.now(), 1000));
+		const cap = Math.min(PASTEBOARD_CALL_CAP, Math.max(end - Date.now(), 1000));
 		const read = await readPasteboard(ctx, cap);
 		reads.push(read);
 		if (read.value === expected) break;
@@ -270,14 +272,18 @@ function copyVerdict(reads, page) {
 		: reads.every((read) => read.error)
 			? 'the page wrote "gamma", but no Simulator pasteboard read answered'
 			: 'the page wrote "gamma", so the Simulator pasteboard read lagged';
-	const times = reads
-		.map((read) =>
-			read.error
-				? `failed in ${read.ms} ms (${read.error})`
-				: `${json(read.value)} in ${read.ms} ms`
+	return `${cause}; reads: ${callTimes(reads)}; page: ${json(page)}`;
+}
+
+// Each pasteboard call with what it did and how long it took.
+function callTimes(calls) {
+	return calls
+		.map((call) =>
+			call.error
+				? `failed in ${call.ms} ms (${call.error})`
+				: `${JSON.stringify(call.value)} in ${call.ms} ms`
 		)
 		.join(', ');
-	return `${cause}; reads: ${times}; page: ${json(page)}`;
 }
 
 const SNAPSHOT = `const s = document.getSelection();
