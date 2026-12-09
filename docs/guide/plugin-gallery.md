@@ -42,15 +42,17 @@ The pull request checks that npm's copy of your package carries the keyword and 
 
 | Plugin | Source | Supports the editor at | Conformance check |
 | --- | --- | --- | --- |
-| [`@voithos-labs/aragonite-admonitions`](https://www.npmjs.com/package/@voithos-labs/aragonite-admonitions) | [repository](https://github.com/voithos-labs/aragonite) | `0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-details`](https://www.npmjs.com/package/@voithos-labs/aragonite-details) | [repository](https://github.com/voithos-labs/aragonite) | `0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-emoji`](https://www.npmjs.com/package/@voithos-labs/aragonite-emoji) | [repository](https://github.com/voithos-labs/aragonite) | `0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-footnotes`](https://www.npmjs.com/package/@voithos-labs/aragonite-footnotes) | [repository](https://github.com/voithos-labs/aragonite) | `0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-highlight-occurrences`](https://www.npmjs.com/package/@voithos-labs/aragonite-highlight-occurrences) | [repository](https://github.com/voithos-labs/aragonite) | `0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-latex`](https://www.npmjs.com/package/@voithos-labs/aragonite-latex) | [repository](https://github.com/voithos-labs/aragonite) | `0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-mermaid`](https://www.npmjs.com/package/@voithos-labs/aragonite-mermaid) | [repository](https://github.com/voithos-labs/aragonite) | `0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-parrot`](https://www.npmjs.com/package/@voithos-labs/aragonite-parrot) | [repository](https://github.com/voithos-labs/aragonite) | `0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-slash-commands`](https://www.npmjs.com/package/@voithos-labs/aragonite-slash-commands) | [repository](https://github.com/voithos-labs/aragonite) | `0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-toc`](https://www.npmjs.com/package/@voithos-labs/aragonite-toc) | [repository](https://github.com/voithos-labs/aragonite) | `0.11.5` | passed on 0.11.5 |
+| [`@voithos-labs/aragonite-admonitions`](https://www.npmjs.com/package/@voithos-labs/aragonite-admonitions) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 12 unchecked |
+| [`@voithos-labs/aragonite-details`](https://www.npmjs.com/package/@voithos-labs/aragonite-details) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 5 unchecked |
+| [`@voithos-labs/aragonite-emoji`](https://www.npmjs.com/package/@voithos-labs/aragonite-emoji) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0 |
+| [`@voithos-labs/aragonite-footnotes`](https://www.npmjs.com/package/@voithos-labs/aragonite-footnotes) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 5 unchecked |
+| [`@voithos-labs/aragonite-highlight`](https://www.npmjs.com/package/@voithos-labs/aragonite-highlight) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0 |
+| [`@voithos-labs/aragonite-highlight-occurrences`](https://www.npmjs.com/package/@voithos-labs/aragonite-highlight-occurrences) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 1 unchecked |
+| [`@voithos-labs/aragonite-latex`](https://www.npmjs.com/package/@voithos-labs/aragonite-latex) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 5 unchecked |
+| [`@voithos-labs/aragonite-mermaid`](https://www.npmjs.com/package/@voithos-labs/aragonite-mermaid) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 7 unchecked |
+| [`@voithos-labs/aragonite-parrot`](https://www.npmjs.com/package/@voithos-labs/aragonite-parrot) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 5 unchecked |
+| [`@voithos-labs/aragonite-slash-commands`](https://www.npmjs.com/package/@voithos-labs/aragonite-slash-commands) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0 |
+| [`@voithos-labs/aragonite-spellcheck`](https://www.npmjs.com/package/@voithos-labs/aragonite-spellcheck) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 1 unchecked |
+| [`@voithos-labs/aragonite-toc`](https://www.npmjs.com/package/@voithos-labs/aragonite-toc) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 5 unchecked |
 
 <!-- end of listing table -->

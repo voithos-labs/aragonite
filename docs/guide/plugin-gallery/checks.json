@@ -1,72 +1,95 @@
 {
 	"@voithos-labs/aragonite-admonitions": {
-		"version": "0.11.5",
+		"version": "0.12.0",
 		"repository": "https://github.com/voithos-labs/aragonite",
-		"peer": "0.11.5",
-		"editor": "0.11.5",
-		"result": "pass"
+		"peer": "0.12.0",
+		"editor": "0.12.0",
+		"result": "pass",
+		"unchecked": 12
 	},
 	"@voithos-labs/aragonite-details": {
-		"version": "0.11.5",
+		"version": "0.12.0",
 		"repository": "https://github.com/voithos-labs/aragonite",
-		"peer": "0.11.5",
-		"editor": "0.11.5",
-		"result": "pass"
+		"peer": "0.12.0",
+		"editor": "0.12.0",
+		"result": "pass",
+		"unchecked": 5
 	},
 	"@voithos-labs/aragonite-emoji": {
-		"version": "0.11.5",
+		"version": "0.12.0",
 		"repository": "https://github.com/voithos-labs/aragonite",
-		"peer": "0.11.5",
-		"editor": "0.11.5",
+		"peer": "0.12.0",
+		"editor": "0.12.0",
 		"result": "pass"
 	},
 	"@voithos-labs/aragonite-footnotes": {
-		"version": "0.11.5",
+		"version": "0.12.0",
 		"repository": "https://github.com/voithos-labs/aragonite",
-		"peer": "0.11.5",
-		"editor": "0.11.5",
+		"peer": "0.12.0",
+		"editor": "0.12.0",
+		"result": "pass",
+		"unchecked": 5
+	},
+	"@voithos-labs/aragonite-highlight": {
+		"version": "0.12.0",
+		"repository": "https://github.com/voithos-labs/aragonite",
+		"peer": "0.12.0",
+		"editor": "0.12.0",
 		"result": "pass"
 	},
 	"@voithos-labs/aragonite-highlight-occurrences": {
-		"version": "0.11.5",
+		"version": "0.12.0",
 		"repository": "https://github.com/voithos-labs/aragonite",
-		"peer": "0.11.5",
-		"editor": "0.11.5",
-		"result": "pass"
+		"peer": "0.12.0",
+		"editor": "0.12.0",
+		"result": "pass",
+		"unchecked": 1
 	},
 	"@voithos-labs/aragonite-latex": {
-		"version": "0.11.5",
+		"version": "0.12.0",
 		"repository": "https://github.com/voithos-labs/aragonite",
-		"peer": "0.11.5",
-		"editor": "0.11.5",
-		"result": "pass"
+		"peer": "0.12.0",
+		"editor": "0.12.0",
+		"result": "pass",
+		"unchecked": 5
 	},
 	"@voithos-labs/aragonite-mermaid": {
-		"version": "0.11.5",
+		"version": "0.12.0",
 		"repository": "https://github.com/voithos-labs/aragonite",
-		"peer": "0.11.5",
-		"editor": "0.11.5",
-		"result": "pass"
+		"peer": "0.12.0",
+		"editor": "0.12.0",
+		"result": "pass",
+		"unchecked": 7
 	},
 	"@voithos-labs/aragonite-parrot": {
-		"version": "0.11.5",
+		"version": "0.12.0",
 		"repository": "https://github.com/voithos-labs/aragonite",
-		"peer": "0.11.5",
-		"editor": "0.11.5",
-		"result": "pass"
+		"peer": "0.12.0",
+		"editor": "0.12.0",
+		"result": "pass",
+		"unchecked": 5
 	},
 	"@voithos-labs/aragonite-slash-commands": {
-		"version": "0.11.5",
+		"version": "0.12.0",
 		"repository": "https://github.com/voithos-labs/aragonite",
-		"peer": "0.11.5",
-		"editor": "0.11.5",
+		"peer": "0.12.0",
+		"editor": "0.12.0",
 		"result": "pass"
 	},
-	"@voithos-labs/aragonite-toc": {
-		"version": "0.11.5",
+	"@voithos-labs/aragonite-spellcheck": {
+		"version": "0.12.0",
 		"repository": "https://github.com/voithos-labs/aragonite",
-		"peer": "0.11.5",
-		"editor": "0.11.5",
-		"result": "pass"
+		"peer": "0.12.0",
+		"editor": "0.12.0",
+		"result": "pass",
+		"unchecked": 1
+	},
+	"@voithos-labs/aragonite-toc": {
+		"version": "0.12.0",
+		"repository": "https://github.com/voithos-labs/aragonite",
+		"peer": "0.12.0",
+		"editor": "0.12.0",
+		"result": "pass",
+		"unchecked": 5
 	}
 }
