@@ -43,14 +43,14 @@
 		"prepack": "npm run build"
 	},
 	"peerDependencies": {
-		"@voithos-labs/aragonite": "^0.11.5"
+		"@voithos-labs/aragonite": "^0.12.0"
 	},
 	"publishConfig": {
 		"access": "public"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.64.0",
-		"@voithos-labs/aragonite": "0.11.5",
+		"@voithos-labs/aragonite": "0.12.0",
 		"typescript": "^6.0.3",
 		"vite": "^8.3.4",
 		"vitest": "^5.0.0"

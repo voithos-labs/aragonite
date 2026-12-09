@@ -11,8 +11,8 @@ import { slashMenu, type SlashCommandEntry, type SlashCommandsOptions } from './
  *  'table')` opens the list already narrowed to its argument. */
 export const slashCommands = definePlugin<SlashCommandsOptions>({
 	name: 'slash-commands',
-	version: '0.11.5',
-	editor: '0.11.5',
+	version: '0.12.0',
+	editor: '0.12.0',
 	validate: ({ entries }) => entriesProblem(entries),
 	contributes(options) {
 		const slash = slashMenu(options);

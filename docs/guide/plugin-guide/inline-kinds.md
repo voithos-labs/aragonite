@@ -51,7 +51,7 @@ const note = inline({
 export const wiki = definePlugin({
 	name: 'wiki',
 	version: '1.0.0',
-	editor: '^0.11.5',
+	editor: '^0.12.0',
 	contributes: () => ({ inlines: [note] })
 });
 ```

@@ -1,6 +1,6 @@
 {
 	"name": "@voithos-labs/create-aragonite-plugin",
-	"version": "0.11.5",
+	"version": "0.12.0",
 	"description": "starts a plugin for aragonite, the cute markdown editor lib: npm create @voithos-labs/aragonite-plugin@latest my-plugin",
 	"keywords": [
 		"aragonite",

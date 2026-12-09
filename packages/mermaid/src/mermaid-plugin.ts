@@ -38,8 +38,8 @@ const focus = command<Block<never>, DiagramUi>({
 
 export const mermaid = definePlugin<MermaidOptions>({
 	name: 'mermaid',
-	version: '0.11.5',
-	editor: '0.11.5',
+	version: '0.12.0',
+	editor: '0.12.0',
 	contributes: ({ renderer }) => ({
 		blocks: [
 			fencedBlock({

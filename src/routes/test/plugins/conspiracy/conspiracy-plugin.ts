@@ -53,6 +53,6 @@ const conspiracy = container<Verdict>({
 export const conspiracyPlugin = definePlugin({
 	name: 'conspiracy',
 	version: '1.0.0',
-	editor: '^0.11.5',
+	editor: '^0.12.0',
 	contributes: () => ({ blocks: [conspiracy] })
 });

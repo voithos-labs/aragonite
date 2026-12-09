@@ -18,8 +18,8 @@ export interface SpellcheckOptions extends EnglishDictionaryOptions {
 
 export const spellcheck = definePlugin<SpellcheckOptions>({
 	name: 'spellcheck',
-	version: '0.11.5',
-	editor: '0.11.5',
+	version: '0.12.0',
+	editor: '0.12.0',
 	contributes(options) {
 		const { words, onAddWord } = options;
 		const typing = createTypingWord();

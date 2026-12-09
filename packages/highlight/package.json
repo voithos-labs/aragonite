@@ -1,6 +1,6 @@
 {
 	"name": "@voithos-labs/aragonite-highlight",
-	"version": "0.11.5",
+	"version": "0.12.0",
 	"description": "code highlighting for aragonite, the cute markdown editor lib",
 	"keywords": [
 		"aragonite-plugin",
@@ -56,7 +56,7 @@
 		"catalog": "node scripts/catalog.mjs"
 	},
 	"peerDependencies": {
-		"@voithos-labs/aragonite": "0.11.5",
+		"@voithos-labs/aragonite": "0.12.0",
 		"highlight.js": "^11.12.0",
 		"svelte": "^5.29.0"
 	},

@@ -116,7 +116,7 @@ const parrotLine = lineBlock({
 export const parrot = definePlugin({
 	name: 'parrot',
 	version: '0.1.0',
-	editor: '^0.11.5',
+	editor: '^0.12.0',
 	contributes: () => ({ blocks: [parrotLine] })
 });
 ```
