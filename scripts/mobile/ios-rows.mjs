@@ -170,9 +170,11 @@ export const rows = {
 
 	"the toolbar's copy fills the pasteboard": async (ctx) => {
 		await ctx.fresh(ctx.url, SHORT);
-		const seeded = await seedPasteboard(ctx, BEFORE_COPY, PASTEBOARD_DEADLINE);
-		if (seeded.at(-1)?.value !== BEFORE_COPY)
-			return { reasons: [`the Simulator pasteboard never took the seed: ${callTimes(seeded)}`] };
+		// A fresh Simulator boots per job and no other row copies "gamma", so a read before the copy
+		// stands in for setting the pasteboard, which has hung inside the Simulator.
+		const before = await readPasteboard(ctx, PASTEBOARD_CALL_CAP);
+		if (before.value === 'gamma')
+			return { reasons: ['the pasteboard held "gamma" before the copy'], evidence: { before } };
 		const pressed = await pressWord(ctx, 1, 'toolbar-copy');
 		if (pressed.reasons) return pressed;
 		const copy = await ctx.tryFind('css selector', '[data-testid="toolbar-copy"]');
@@ -182,7 +184,7 @@ export const rows = {
 		const reads = await pollPasteboard(ctx, 'gamma', PASTEBOARD_DEADLINE);
 		const page = await ctx.run('return window.__copyLog');
 		const reasons = reads.at(-1)?.value === 'gamma' ? [] : [copyVerdict(reads, page)];
-		return { reasons, evidence: { pressed, seeded, reads, page } };
+		return { reasons, evidence: { pressed, before, reads, page } };
 	}
 };
 
@@ -204,11 +206,10 @@ export const probes = {
 
 // ── Steps ──────────────────────────
 
-// The pasteboard is read and set by simctl on the host, a process the row can kill at its cap and
-// run again, so a call that stalls or fails costs one retry instead of the row.
+// The pasteboard is read by simctl on the host, a process the row can kill at its cap and run
+// again, so a read that stalls or fails costs one retry instead of the row.
 const PASTEBOARD_DEADLINE = 10_000;
 const PASTEBOARD_CALL_CAP = 4_000;
-const BEFORE_COPY = 'before the copy';
 
 // What the page wrote, recorded beside the editor's own handling: a window `copy` listener runs
 // after every editor handler, and the async clipboard's calls pass straight through, so a write
@@ -247,28 +248,6 @@ async function pollPasteboard(ctx, expected, deadline) {
 	return reads;
 }
 
-// Sets the pasteboard to `text` until a read says it holds it, or `deadline` ms pass; every write
-// and read with its time, a failed or capped one recorded, not thrown.
-async function seedPasteboard(ctx, text, deadline) {
-	const calls = [];
-	const end = Date.now() + deadline;
-	do {
-		const cap = Math.min(PASTEBOARD_CALL_CAP, Math.max(end - Date.now(), 1000));
-		const started = Date.now();
-		try {
-			await ctx.pasteboard.write(text, cap);
-			calls.push({ wrote: text, ms: Date.now() - started });
-		} catch (error) {
-			calls.push({ error: String(error?.message ?? error), ms: Date.now() - started });
-			continue;
-		}
-		const read = await readPasteboard(ctx, cap);
-		calls.push(read);
-		if (read.value === text) break;
-	} while (Date.now() < end);
-	return calls;
-}
-
 // One read and its time; a read that fails or passes its cap is recorded, not thrown.
 async function readPasteboard(ctx, cap) {
 	const started = Date.now();
@@ -302,9 +281,7 @@ function callTimes(calls) {
 		.map((call) =>
 			call.error
 				? `failed in ${call.ms} ms (${call.error})`
-				: 'wrote' in call
-					? `wrote ${JSON.stringify(call.wrote)} in ${call.ms} ms`
-					: `${JSON.stringify(call.value)} in ${call.ms} ms`
+				: `${JSON.stringify(call.value)} in ${call.ms} ms`
 		)
 		.join(', ');
 }
