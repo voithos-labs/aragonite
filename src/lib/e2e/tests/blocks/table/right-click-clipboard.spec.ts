@@ -30,7 +30,9 @@ test.describe('table block: cell right-click clipboard', () => {
 		for (const group of ['Row', 'Column'] as const) {
 			await page.getByRole('menuitem', { name: group, exact: true }).hover();
 			await expect(flyout).toBeVisible();
-			await expect(flyout.getByRole('menuitem', { name: /^(cut|copy|paste)$/i })).toHaveCount(0);
+			await expect(
+				flyout.getByRole('menuitem', { name: /^(cut|copy|paste|paste as plain text)$/i })
+			).toHaveCount(0);
 		}
 	});
 
@@ -94,6 +96,16 @@ test.describe('table block: cell right-click clipboard', () => {
 		// The cell keeps focus after paste, so typing continues at the caret (native).
 		await page.keyboard.type('Z');
 		await editor.bridge.waitForSourceContains('| pastedZ | world |');
+	});
+
+	test('Paste as plain text inserts the clipboard as text, its Markdown escaped', async ({
+		page
+	}) => {
+		await editor.loadContent('| A | B |\n| --- | --- |\n|  | world |\n');
+		await editor.seedClipboard('*a* | b');
+		await page.locator('.table-cell').nth(2).click({ button: 'right' }); // empty body cell
+		await page.getByRole('menuitem', { name: 'Paste as plain text' }).click();
+		await editor.bridge.waitForSourceContains('| \\*a\\* \\| b | world |');
 	});
 
 	// A rectangle inside the table suppresses the cell's native selection, so a menu that reads
@@ -170,8 +182,7 @@ test.describe('table block: cell right-click clipboard', () => {
 test.describe('table block: cell menu paste across a source swap', () => {
 	test('lands nowhere', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE);
+		await editor.openDocument(TABLE);
 		await holdClipboardRead(page);
 		await page.locator('.table-cell').nth(2).click({ button: 'right' });
 		await page.getByRole('menuitem', { name: /^paste$/i }).click();

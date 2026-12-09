@@ -12,6 +12,7 @@ import {
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { SearchState } from '#lib/search/search-state.svelte.js';
 import { commandContext } from '../harness/command-context';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 // The search bar's live state, cut down to what the root handler drives. `isOpen`
 // tracks open and closed so the Escape branch and the savedRange check see real state.
@@ -40,10 +41,10 @@ interface Harness {
 	findBar: HTMLElement;
 	/** `handledBelow`: a handler under the root already took the key and prevented its default. */
 	press(key: string, init?: KeyboardEventInit, handledBelow?: boolean): KeyboardEvent;
+	/** Hands a dispatched event to the root's handler, as its document listener does. */
+	handleKeyDown(event: KeyboardEvent): void;
 	search: ReturnType<typeof fakeSearch>;
 	crossBlockKeys: KeyboardEvent[];
-	/** Text the range's own type-to-replace path was handed, in order. */
-	inserted: string[];
 	undoCount(): number;
 	redoCount(): number;
 	searchCaretSaves(): number;
@@ -65,7 +66,6 @@ function harness(): Harness {
 
 	const search = fakeSearch();
 	const crossBlockKeys: KeyboardEvent[] = [];
-	const inserted: string[] = [];
 	let searchCaretSaves = 0;
 	const replaceExpanded: boolean[] = [];
 	let undoCount = 0;
@@ -82,7 +82,7 @@ function harness(): Harness {
 		get canReplace() {
 			return mode !== 'reading';
 		},
-		get isCrossBlock() {
+		get ownsRange() {
 			return crossBlock;
 		},
 		search: search.state as unknown as SearchState,
@@ -96,14 +96,11 @@ function harness(): Harness {
 			handleKeyDown: (e) => {
 				crossBlockKeys.push(e);
 				return Promise.resolve(true);
-			},
-			insertText: (text) => {
-				inserted.push(text);
-				return Promise.resolve(true);
 			}
 		},
 		isHostChrome: (node) => !!node && header.contains(node),
 		isFindBar: (node) => !!node && findBar.contains(node),
+		heldRangeInput: unmountedRangeInput,
 		saveSearchCaret: () => searchCaretSaves++,
 		setReplaceExpanded: (expanded) => replaceExpanded.push(expanded),
 		takeContainerChord: () => {}
@@ -120,9 +117,9 @@ function harness(): Harness {
 			handler.handleKeyDown(event, root);
 			return event;
 		},
+		handleKeyDown: (event) => handler.handleKeyDown(event, root),
 		search,
 		crossBlockKeys,
-		inserted,
 		undoCount: () => undoCount,
 		redoCount: () => redoCount,
 		searchCaretSaves: () => searchCaretSaves,
@@ -206,26 +203,15 @@ describe('editor-root keydown: dispatch order is required', () => {
 	});
 
 	// A range over a block with no character position focuses the root, where no `beforeinput`
-	// fires: without this branch the character reaches nothing and the range stays untouched.
-	it('a printable key with a cross-block range goes to the range’s text entry point', () => {
+	// fires, so a typed character reaches the range's handler as every other key does.
+	it('a printable key and a chorded one with a cross-block range both go to the range', () => {
 		const h = harness();
 		h.setCrossBlock(true);
 		h.root.focus();
 
-		const event = h.press('x');
-		expect(h.inserted).toEqual(['x']);
-		expect(h.crossBlockKeys).toEqual([]);
-		expect(event.defaultPrevented).toBe(true);
-	});
-
-	it('a chorded key is not text and keeps its own branch', () => {
-		const h = harness();
-		h.setCrossBlock(true);
-		h.root.focus();
-
+		h.press('x');
 		h.press('b', { ctrlKey: true });
-		expect(h.inserted).toEqual([]);
-		expect(h.crossBlockKeys.map((e) => e.key)).toEqual(['b']);
+		expect(h.crossBlockKeys.map((e) => e.key)).toEqual(['x', 'b']);
 	});
 
 	// Miss-analysis: the root asked only `isComposing`, and no row sent the key that opens an IME,
@@ -238,7 +224,7 @@ describe('editor-root keydown: dispatch order is required', () => {
 		h.press('x', { isComposing: true });
 		h.press('x', { keyCode: 229 });
 		h.press('Process');
-		expect([h.inserted, h.crossBlockKeys]).toEqual([[], []]);
+		expect(h.crossBlockKeys).toEqual([]);
 	});
 
 	it('the cross-block branch stays silent on a collapsed caret', () => {
@@ -464,7 +450,6 @@ describe('editor-root keydown: focus inside the root', () => {
 		focusChild(h, document.createElement('button'));
 		h.press('a');
 		h.press('ArrowDown', { shiftKey: true });
-		expect(h.inserted).toEqual([]);
 		expect(h.crossBlockKeys).toEqual([]);
 	});
 });
@@ -671,6 +656,45 @@ describe('editor-root keydown: Backspace leaves the page only to a field', () =>
 		expect(h.press('Backspace').defaultPrevented).toBe(false);
 		registerEditor(h.root);
 		expect(h.press('Backspace').defaultPrevented).toBe(true);
+	});
+});
+
+// ── Where the key was pressed ────────────────────────────────────────────────
+// Miss-analysis: every row here pressed a key with focus already where the test put it, so none
+// saw focus move between the find bar's own listener and the root's.
+
+describe('editor-root keydown: a key acts where it was pressed', () => {
+	it("Escape in the find bar never reaches the range the bar's close put back", () => {
+		const h = harness();
+		h.setCrossBlock(true);
+		const field = document.createElement('input');
+		h.findBar.append(field);
+		field.focus();
+		// The bar closes on its own listener: it leaves the page, and its restore hands focus back to
+		// the root before the root's document listener runs.
+		const onKey = (e: KeyboardEvent) => {
+			field.remove();
+			h.root.focus();
+			h.handleKeyDown(e);
+		};
+		document.addEventListener('keydown', onKey);
+		field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		document.removeEventListener('keydown', onKey);
+
+		expect(h.root.ownerDocument.activeElement).toBe(h.root);
+		expect(h.crossBlockKeys).toEqual([]);
+	});
+
+	it('a key pressed at the root still reaches the range', () => {
+		const h = harness();
+		h.setCrossBlock(true);
+		h.root.focus();
+		const onKey = (e: KeyboardEvent) => h.handleKeyDown(e);
+		document.addEventListener('keydown', onKey);
+		h.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		document.removeEventListener('keydown', onKey);
+
+		expect(h.crossBlockKeys.map((e) => e.key)).toEqual(['Escape']);
 	});
 });
 

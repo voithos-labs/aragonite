@@ -5,6 +5,7 @@
  */
 
 import type { CstNode } from '../core/nodes';
+import type { GrammarView } from './block-openers';
 import { perfEnabled, recordStripLinesRead } from '../perf/instruments';
 import { concatChildren } from '../core/serializer';
 import {
@@ -35,6 +36,8 @@ export interface StripRebuild {
 }
 
 export interface StripRebuildOptions {
+	/** The grammar the bytes are read under, which decides whether a line still continues lazily. */
+	grammar: GrammarView;
 	/** The child whose bytes changed and what they were, so only its lines are written. */
 	changed?: ChildRawChange;
 	/** The syntax the previous bytes were written in, when the container's metadata changed it. */
@@ -49,9 +52,9 @@ export interface StripRebuildOptions {
 export function rebuildStripRaw(
 	node: CstNode,
 	lines: LineCodec,
-	{ changed, previous = lines, opener }: StripRebuildOptions = {}
+	{ grammar, changed, previous = lines, opener }: StripRebuildOptions
 ): StripRebuild {
-	if (opener === undefined) return rebuildStripBody(node, lines, changed, previous);
+	if (opener === undefined) return rebuildStripBody(node, lines, changed, previous, grammar);
 	const raw = node.raw;
 	const marker = lineAt(raw, 0);
 	const markerEnd = marker.text.length + marker.ending.length;
@@ -60,7 +63,7 @@ export function rebuildStripRaw(
 	// The body is rebuilt as if it started the bytes, its child spans moved to match.
 	node.raw = raw.slice(head);
 	moveSpans(node, -head);
-	const outcome = rebuildStripBody(node, lines, changed, previous);
+	const outcome = rebuildStripBody(node, lines, changed, previous, grammar);
 	const ending = marker.ending || (firstLineEnding(node.raw) ?? '\n');
 	const above = opener + ending + (blank.kept ?? blank.written);
 	node.raw = above + node.raw;
@@ -96,20 +99,23 @@ function rebuildStripBody(
 	node: CstNode,
 	lines: LineCodec,
 	changed: ChildRawChange | undefined,
-	previous: LineCodec
+	previous: LineCodec,
+	grammar: GrammarView
 ): StripRebuild {
+	const writing: Writing = { grammar };
 	// Written whole, since the region and line-by-line writes give an empty body no line at all.
-	if (bodyHasNoBytes(node)) return rebuildWholeStrip(node, lines, previous);
+	if (bodyHasNoBytes(node)) return rebuildWholeStrip(node, lines, previous, writing);
 	if (changed && previous === lines) {
 		const outcome = { rereads: false };
 		const rewrite: RegionRewrite = (region, at) => {
-			const written = rewriteStripRegion(region, at, changed, lines);
+			const written = rewriteStripRegion(region, at, changed, lines, writing);
 			outcome.rereads = written?.rereads ?? false;
 			return written?.out ?? null;
 		};
-		const full = (scratch: CstNode) => rebuildStripBody(scratch, lines, undefined, lines);
+		const full = (scratch: CstNode) => rebuildStripBody(scratch, lines, undefined, lines, grammar);
 		if (spliceChildRegion(node, changed, rewrite) && spliceIsFaithful(node, full)) return outcome;
 	}
+	const closing = closesBlank(node.raw, previous);
 
 	// One indexed read per child: the array is a `$state` proxy, so every read is a proxy trap.
 	const children = node.children!.map((child) => child);
@@ -124,7 +130,8 @@ function rebuildStripBody(
 
 	// A child ending mid-line shares that line with whatever follows, so its lines can't be told
 	// apart from the next child's: the whole body is written as one text.
-	if (opensMidLine(children, suffix)) return rebuildWholeStrip(node, lines, previous);
+	if (opensMidLine(children, suffix))
+		return rebuildWholeStrip(node, lines, previous, writing, closing);
 
 	const raw = node.raw;
 	const spans = new Uint32Array(children.length * 2);
@@ -132,10 +139,11 @@ function rebuildStripBody(
 	const keeps = previous === lines;
 	const head = keeps ? keptHead(raw, children, lines, spans) : NO_HEAD;
 	let tail = keeps && suffix === '' ? keptTail(raw, children, lines, head) : noTail(raw, children);
-	let rest = writeBetween(raw, children, suffix, lines, previous, head, tail, tailIsBlank);
+	const syntax = { lines, previous, writing, closing };
+	let rest = writeBetween(raw, children, suffix, syntax, head, tail, tailIsBlank);
 	if (rest === null) {
 		tail = noTail(raw, children);
-		rest = writeBetween(raw, children, suffix, lines, previous, head, tail, tailIsBlank)!;
+		rest = writeBetween(raw, children, suffix, syntax, head, tail, tailIsBlank)!;
 	}
 	// The kept tail's bytes move by however much the lines above it grew or shrank.
 	const shift = head.rawEnd + rest.out.length - tail.rawStart;
@@ -154,8 +162,7 @@ function writeBetween(
 	raw: string,
 	children: CstNode[],
 	suffix: string,
-	lines: LineCodec,
-	previous: LineCodec,
+	{ lines, previous, writing, closing }: StripSyntax,
 	head: KeptHead,
 	tail: KeptTail,
 	tailIsBlank: (i: number) => () => boolean
@@ -177,10 +184,11 @@ function writeBetween(
 		if (whole) bounds.push(i * 2 + 1, fresh.length);
 	}
 	if (suffix !== '') pushLines(fresh, suffix, fresh.length === 0 && head.lines === 0, () => true);
+	if (closing && tail.rawStart === raw.length) pushClosingLine(fresh);
 
 	const old = readOldLines(raw.slice(head.rawEnd, tail.rawStart), previous, head.rawEnd === 0);
 	if (tail.first && runsIntoTail(old, fresh, tail.first)) return null;
-	const written = writeLines(old, fresh, lines, head.above);
+	const written = writeLines(old, fresh, lines, writing, head.above);
 	return { ...written, bounds };
 }
 
@@ -195,7 +203,21 @@ function runsIntoTail(old: OldLine[], fresh: BodyLineOut[], first: KeptLine): bo
 		: holds(old[shorter], first.fresh);
 }
 
-function bodyHasNoBytes(node: CstNode): boolean {
+/** What a strip write reads beside the line syntax: the grammar that decides a lazy line. */
+interface Writing {
+	grammar: GrammarView;
+}
+
+/** The syntax a body is written in, the one it was read in, and whether its bytes close blank. */
+interface StripSyntax {
+	lines: LineCodec;
+	previous: LineCodec;
+	writing: Writing;
+	closing: boolean;
+}
+
+/** Whether no child and no inner suffix holds a byte, as in a body emptied by a range delete. */
+export function bodyHasNoBytes(node: CstNode): boolean {
 	if (node.innerSuffix) return false;
 	// Stops at the first child with bytes, which is the first child in all but an emptied body.
 	for (const child of node.children!) if (child.leadingTrivia || child.raw) return false;
@@ -415,13 +437,20 @@ function lineAt(text: string, start: number): { text: string; ending: string } {
 	return { text: text.slice(start, crlf ? breakAt - 1 : breakAt), ending: crlf ? '\r\n' : '\n' };
 }
 
-function rebuildWholeStrip(node: CstNode, lines: LineCodec, previous: LineCodec): StripRebuild {
+function rebuildWholeStrip(
+	node: CstNode,
+	lines: LineCodec,
+	previous: LineCodec,
+	writing: Writing,
+	closing = false
+): StripRebuild {
 	const fresh: BodyLineOut[] = [];
 	pushLines(fresh, concatChildren(node.children!) + (node.innerSuffix ?? ''), true, () => true);
 	// An empty body still sits on the container's opening line, which holds its marker; with no
 	// line written, a reload reads no container at all.
 	if (fresh.length === 0) fresh.push({ text: '', ending: '', place: FIRST_LINE });
-	const written = writeLines(readOldLines(node.raw, previous, true), fresh, lines);
+	else if (closing) pushClosingLine(fresh);
+	const written = writeLines(readOldLines(node.raw, previous, true), fresh, lines, writing);
 	node.childSpans = undefined;
 	node.raw = written.out;
 	return { rereads: written.rereads };
@@ -520,6 +549,20 @@ function pushLines(
 	);
 }
 
+/** Whether the previous bytes end on a line with no line break that holds no body text (the `> `
+ *  under a quote's last blank line): the body's text can't spell that line, so the rebuild adds it. */
+function closesBlank(raw: string, previous: LineCodec): boolean {
+	const lastBreak = raw.lastIndexOf('\n');
+	if (lastBreak < 0 || lastBreak === raw.length - 1) return false;
+	return readLine(previous, raw.slice(lastBreak + 1), INNER_LINE)?.text === '';
+}
+
+/** The closing line {@link closesBlank} finds, written last, under a line that ends in a break. */
+function pushClosingLine(out: BodyLineOut[]): void {
+	if (out.length > 0 && out[out.length - 1].ending === '') return;
+	out.push({ text: '', ending: '', place: { first: false, trailingBlank: true } });
+}
+
 function readOldLines(raw: string, codec: LineCodec, opensContainer: boolean): OldLine[] {
 	return splitLines(raw).map((line, i) => {
 		const place = opensContainer && i === 0 ? FIRST_LINE : INNER_LINE;
@@ -551,6 +594,7 @@ function writeLines(
 	old: OldLine[],
 	fresh: BodyLineOut[],
 	lines: LineCodec,
+	writing: Writing,
 	above?: KeptLine
 ): { out: string; offsets: number[]; rereads: boolean } {
 	let head = 0;
@@ -603,7 +647,7 @@ function writeLines(
 			((oldAbove !== undefined &&
 				bodyOf(oldAbove)?.text === freshAbove.text &&
 				old[i].text === lazyLine) ||
-				lines.continuesLazily(freshAbove.text, lazyLine, freshAbove.place.first));
+				lines.continuesLazily(freshAbove.text, lazyLine, freshAbove.place.first, writing.grammar));
 		const bytes: string =
 			(paired !== null ? kept(paired, line, place, lines, continues, reread) : null) ??
 			lines.write(line.text, line.place) + line.ending;
@@ -644,9 +688,10 @@ function kept(
 		return old.raw;
 	}
 	// A blank line is spelled the container's way, so a prefix passes only between text lines.
-	if (body.prefix === null || isBlankLine(body.text) || isBlankLine(line.text)) return null;
-	const candidate = body.prefix + line.text;
-	return readsAs(candidate, body.lazy) && (!body.lazy || continues(candidate))
+	if (isBlankLine(body.text) || isBlankLine(line.text)) return null;
+	const candidate =
+		body.prefix === null ? behindCutTab(old.text, body.text, line.text) : body.prefix + line.text;
+	return candidate !== null && readsAs(candidate, body.lazy) && (!body.lazy || continues(candidate))
 		? candidate + line.ending
 		: null;
 
@@ -654,6 +699,14 @@ function kept(
 		const read = readLine(lines, bytes, place);
 		return read !== null && read.text === line.text && read.lazy === lazy;
 	}
+}
+
+/** `text` behind `line`'s leading whitespace, the tab its reading cut through included, where
+ *  `text` opens with the whitespace `read` gave that run; null where it doesn't. */
+function behindCutTab(line: string, read: string, text: string): string | null {
+	const lead = read.length - read.trimStart().length;
+	if (!text.startsWith(read.slice(0, lead))) return null;
+	return line.slice(0, line.length - read.length + lead) + text.slice(lead);
 }
 
 /** Whether reading `old` under `codec` at `place` repeats the reading it was taken with. */
@@ -670,7 +723,8 @@ function rewriteStripRegion(
 	region: string,
 	at: RegionAt,
 	changed: ChildRawChange,
-	lines: LineCodec
+	lines: LineCodec,
+	writing: Writing
 ): { out: string; rereads: boolean } | null {
 	const before: BodyLineOut[] = [];
 	pushChildLines(before, at.trivia, changed.previousRaw, at.first, at);
@@ -684,5 +738,5 @@ function rewriteStripRegion(
 	}
 	const fresh: BodyLineOut[] = [];
 	pushChildLines(fresh, at.trivia, at.child.raw, at.first, at);
-	return writeLines(old, fresh, lines);
+	return writeLines(old, fresh, lines, writing);
 }

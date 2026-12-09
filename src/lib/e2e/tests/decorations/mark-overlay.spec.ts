@@ -21,7 +21,7 @@ test.describe('decoration mark overlay', () => {
 	}) => {
 		await editor.loadContent('hello world\n');
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-static',
 				provide: () => [{ type: 'mark', path: [0], start: 0, end: 5, class: 'e2e-mark' }]
 			});
@@ -41,7 +41,7 @@ test.describe('decoration mark overlay', () => {
 		const line = 'word '.repeat(120).trim();
 		await editor.loadContent(`${line}\n`);
 		await page.evaluate((end) => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-span',
 				provide: () => [{ type: 'mark', path: [0], start: 0, end, class: 'e2e-span' }]
 			});
@@ -55,25 +55,37 @@ test.describe('decoration mark overlay', () => {
 		expect(widths.every((w) => w > 0)).toBe(true);
 	});
 
-	test('a mark on a table cell paints one whole-cell overlay', async ({ page }) => {
-		await editor.loadContent('| Name | Role |\n| :--- | :--- |\n| Ada | dev |\n');
-		// Body cell "Ada" is table → row 1 (header is row 0) → col 0.
+	test('two marks in one table cell paint two overlays, each over its own word', async ({
+		page
+	}) => {
+		await editor.loadContent('| Name | Role |\n| :--- | :--- |\n| Ada Lovelace | dev |\n');
+		// Body cell "Ada Lovelace" is table → row 1 (header is row 0) → col 0.
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-cell',
-				provide: () => [{ type: 'mark', path: [0, 1, 0], start: 0, end: 3, class: 'e2e-cell' }]
+				provide: () => [
+					{ type: 'mark', path: [0, 1, 0], start: 0, end: 3, class: 'e2e-cell' },
+					{ type: 'mark', path: [0, 1, 0], start: 4, end: 12, class: 'e2e-cell' }
+				]
 			});
 		});
 
-		await expect(page.locator('.decoration-overlay.e2e-cell')).toHaveCount(1);
-		await expect(page.locator('.decoration-overlay.e2e-cell')).toBeVisible();
+		const overlays = page.locator('.decoration-overlay.e2e-cell');
+		await expect(overlays).toHaveCount(2);
+		const boxes = await overlays.evaluateAll((els) =>
+			els.map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.right])
+		);
+		for (const [i, word] of ['Ada', 'Lovelace'].entries()) {
+			const run = await textRunRect(page, word, { path: [0, 1, 0] });
+			expect(boxes[i]).toEqual([expect.closeTo(run.left, 0), expect.closeTo(run.right, 0)]);
+		}
 	});
 
 	test('an interactive mark receives a real click', async ({ page }) => {
 		await editor.loadContent('click me here\n');
 		await page.evaluate(() => {
 			(window as any).__test._clicks = 0;
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-interactive',
 				provide: () => [
 					{
@@ -101,7 +113,7 @@ test.describe('decoration mark overlay', () => {
 	test('a document-tracking source repaints after an edit adds an occurrence', async ({ page }) => {
 		await editor.loadContent('cat one\n');
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-cats',
 				provide: (doc: { children: { raw?: string }[] }) => {
 					const raw = doc.children[0]?.raw ?? '';
@@ -123,7 +135,7 @@ test.describe('decoration mark overlay', () => {
 	test('a marked block keeps its overlay when its kind changes', async ({ page }) => {
 		await editor.loadContent('title text\n');
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-kind',
 				provide: (doc: { children: { raw?: string }[] }) =>
 					(doc.children[0]?.raw ?? '').includes('title')
@@ -149,14 +161,14 @@ test.describe('decoration mark overlay', () => {
 	test('disposing the source unpaints its overlays', async ({ page }) => {
 		await editor.loadContent('bye now\n');
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-dispose',
 				provide: () => [{ type: 'mark', path: [0], start: 0, end: 3, class: 'e2e-dispose' }]
 			});
 		});
 		await expect(page.locator('.decoration-overlay.e2e-dispose')).toHaveCount(1);
 
-		await page.evaluate(() => (window as any).__test.decorations.disposeSource('e2e-dispose'));
+		await page.evaluate(() => (window as any).__test.docPaint.drop('e2e-dispose'));
 		await expect(page.locator('.decoration-overlay.e2e-dispose')).toHaveCount(0);
 	});
 });

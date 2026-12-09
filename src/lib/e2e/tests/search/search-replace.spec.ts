@@ -117,16 +117,14 @@ test.describe('search: tables', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE);
+		await editor.openDocument(TABLE);
 	});
 
 	test('find counts and highlights matches inside table cells', async ({ page }) => {
 		await openFind(editor);
 		await typeQuery(editor, 'dev');
 		await expect(count(page)).toHaveText(/1\s+of\s+2/);
-		// The table's BlockHost paints one whole-cell overlay per matching cell
-		// (positioned over the cell via cellRect, not nested inside [role=cell]).
+		// The table's BlockHost paints each match over its own text, measured by its cell.
 		await expect(overlays(page)).toHaveCount(2);
 		await expect(overlays(page).first()).toBeVisible();
 	});

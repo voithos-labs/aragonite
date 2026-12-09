@@ -4,15 +4,16 @@
  * pressed inside a block (`test/editor-root/keydown.test.ts` pins the order).
  */
 
-import { imeOwnsKey } from '../../browser/composition';
+import { neverACommand } from '../../browser/composition';
 import type { SearchState } from '../../search/search-state.svelte';
 import type { CrossBlockHandlers } from '../../selection/cross-block/dispatch';
 import type { CommandDispatchContext } from '../../schema/block-commands';
 import { isReservedUiChord, runGlobalChord } from '../../schema/commands';
-import { eventToChord, isCharacterKey } from '../../schema/keybindings';
+import { eventToChord } from '../../schema/keybindings';
 import { shownSelectionText } from '../../browser/selection-read';
 import {
 	chromeHoldsFocus,
+	keyTargetOf,
 	keepsPageOnBackspace,
 	ownsWindowedOutCaret,
 	searchChordsReach,
@@ -25,11 +26,11 @@ export interface EditorRootKeydownDeps extends KeyFocusDeps {
 	/** One predicate, so the root Mod+H and the bar's chevron cannot diverge on when
 	 *  the replace row may open. */
 	get canReplace(): boolean;
-	get isCrossBlock(): boolean;
+	get ownsRange(): boolean;
 	search: SearchState;
 	/** The editor's command dispatch, which takes only this instance's plugins' chords. */
 	commands: CommandDispatchContext;
-	crossBlock: Pick<CrossBlockHandlers, 'handleKeyDown' | 'insertText'>;
+	crossBlock: Pick<CrossBlockHandlers, 'handleKeyDown'>;
 	/** Snapshot the pre-search selection; the bar's close handler restores it. */
 	saveSearchCaret(): void;
 	setReplaceExpanded(expanded: boolean): void;
@@ -42,6 +43,10 @@ export interface EditorRootKeydown {
 	/** `root` is the element the installing effect captured, not a live binding: a
 	 *  teardown that nulled the component's reference must not reach here. */
 	handleKeyDown(event: KeyboardEvent, root: HTMLElement): void;
+	/** A key let go ends the plain-paste chord, whether or not a paste came of it. */
+	handleKeyUp(): void;
+	/** Whether the paste event arriving now is the plain-paste chord's, which the event can't say. */
+	plainPaste(): boolean;
 }
 
 export function createEditorRootKeydown(deps: EditorRootKeydownDeps): EditorRootKeydown {
@@ -75,13 +80,25 @@ export function createEditorRootKeydown(deps: EditorRootKeydownDeps): EditorRoot
 		return false;
 	}
 
+	// The last keydown was Mod+Shift+V and no key has come up since: the browser sends that chord's
+	// paste event the text alone, with nothing to tell it from Mod+V's.
+	let plainChord = false;
+
 	return {
+		handleKeyUp: () => void (plainChord = false),
+		plainPaste: () => plainChord,
 		handleKeyDown(event, root) {
-			if (imeOwnsKey(event)) return;
+			plainChord = false;
+			if (neverACommand(event)) return;
 			// Normalizes the key (CapsLock uppercases e.key without Shift), matching
 			// every other chord-dispatch site.
 			const chord = eventToChord(event);
-			const active = root.ownerDocument.activeElement;
+			plainChord = chord === 'Mod+Shift+V';
+			// Where the key was pressed, not where focus went meanwhile: a target the key's own handler
+			// removed (the find bar it closed, a block it redrew) answers for itself.
+			const target = event.target;
+			const active =
+				target instanceof Element && !target.isConnected ? target : keyTargetOf(event, root, deps);
 
 			// The host's header owns its keystrokes; `isForeignTextEntry` cannot tell, since the
 			// header is inside the editor.
@@ -92,7 +109,7 @@ export function createEditorRootKeydown(deps: EditorRootKeydownDeps): EditorRoot
 
 			if (handleSearchChords(event, root, chord, active)) return;
 			deps.takeContainerChord(event);
-			const ownsCaret = ownsWindowedOutCaret(root, active);
+			const ownsCaret = ownsWindowedOutCaret(root, active, deps);
 			// A block that took the key ran it; at chrome the editor's global chords answer.
 			const atChrome = !event.defaultPrevented && chromeHoldsFocus(root, active, deps);
 			if (!ownsCaret && !atChrome) return;
@@ -104,16 +121,7 @@ export function createEditorRootKeydown(deps: EditorRootKeydownDeps): EditorRoot
 				return;
 			}
 
-			if (!ownsCaret || !deps.isCrossBlock) return;
-
-			// With nothing editable focused, no `beforeinput` fires for a typed character, so it
-			// comes in here; chorded keys are left alone.
-			if (isCharacterKey(event.key) && !event.ctrlKey && !event.metaKey) {
-				event.preventDefault();
-				void deps.crossBlock.insertText(event.key);
-				return;
-			}
-
+			if (!ownsCaret || !deps.ownsRange) return;
 			void deps.crossBlock.handleKeyDown(event);
 		}
 	};

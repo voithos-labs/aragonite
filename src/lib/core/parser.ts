@@ -10,17 +10,12 @@ import type { CstNode, Document } from './nodes';
 import { isBlankLine, isBlankText, splitLines, type ParsedLine } from './lines';
 import { perfEnabled, recordParse } from '../perf/instruments';
 import {
-	defaultGrammarView,
 	type BlockOpenerResult,
 	type GrammarView,
 	type OpenContext
 } from '../schema/block-openers';
+import { defaultGrammarView } from '../schema/editor-grammar';
 import { parseParagraph } from './parsers/paragraph';
-import { registerTableCompleter } from './parsers/table-completion';
-
-// The Enter completer is the typing-side counterpart of the table grammar, so it loads here
-// rather than behind a side-effect import the production build tree-shakes away.
-registerTableCompleter();
 
 /**
  * Container-nesting cap: past it the rest parses as paragraph text instead of recursing, so deep
@@ -33,7 +28,7 @@ export const MAX_NESTING_DEPTH = 512;
 /** Whether `source` is a whole document or one block's bytes read standalone. */
 export type ParseScope = 'document' | 'fragment';
 
-/** Parse GFM to a lossless CST, with every installed plugin's openers and `'document'` scope by
+/** Parse GFM to a lossless CST, with the built-in openers and `'document'` scope by
  *  default. Code inside the editor calls {@link readBlocks}, which takes both. */
 export function parse(
 	source: string,

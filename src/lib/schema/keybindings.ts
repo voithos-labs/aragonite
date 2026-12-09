@@ -35,19 +35,21 @@ const BARE_MODIFIERS = new Set<string>(BARE_MODIFIER_KEYS);
 
 /** A `key` value that is one typed character: one code point, so an astral glyph's two
  *  UTF-16 units still count as a single keystroke. */
-export function isCharacterKey(key: string): boolean {
-	return [...key].length === 1;
+export function isCharacterKey(key: string | undefined): boolean {
+	return !!key && [...key].length === 1;
 }
 
 function normalizeKey(key: string): string {
 	return key.length === 1 ? key.toUpperCase() : key;
 }
 
-/** The fields of a keydown a chord is read from; a `KeyboardEvent` is one. */
-export type ChordKeys = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
+/** The fields of a keydown a chord is read from; a `KeyboardEvent` is one. `key` is missing on the
+ *  keydown Chrome's autofill sends, and every reader here answers that as no key. */
+export type ChordKeys = Partial<Pick<KeyboardEvent, 'key'>> &
+	Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
 
 export function eventToChord(e: ChordKeys): string | null {
-	if (BARE_MODIFIERS.has(e.key)) return null;
+	if (!e.key || BARE_MODIFIERS.has(e.key)) return null;
 	const mods: string[] = [];
 	if (e.ctrlKey || e.metaKey) mods.push('Mod');
 	if (e.altKey) mods.push('Alt');
@@ -82,9 +84,11 @@ export type CaretEdgeKey =
 	  }
 	| { readonly to: 'block' | 'doc'; readonly side: 'start' | 'end'; readonly arrow: boolean };
 
-/** A keydown's key and whichever modifier flags it carries; an absent flag is not held. */
-export type EdgeKeys = Pick<KeyboardEvent, 'key'> &
-	Partial<Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>>;
+/** A keydown's key and whichever modifier flags it carries; an absent key names none, an absent
+ *  flag is not held. */
+export type EdgeKeys = Partial<
+	Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>
+>;
 
 /**
  * The one reading of a caret-edge key, from Home and End with their usual modifiers or from
@@ -141,7 +145,7 @@ export interface MotionKey {
 
 /** The one reading of a horizontal caret key: an arrow, the word chord (Option on a Mac, Ctrl
  *  elsewhere), or a line or block edge; null for any other key, a document edge included. */
-export function motionKey(e: EdgeKeys): MotionKey | null {
+export function motionKey(e: EdgeKeys, mac = usesMacEditingConventions()): MotionKey | null {
 	const edge = caretEdgeKey(e);
 	if (edge) {
 		if (edge.to === 'doc') return null;
@@ -155,7 +159,7 @@ export function motionKey(e: EdgeKeys): MotionKey | null {
 	if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return null;
 	const direction = e.key === 'ArrowLeft' ? 'backward' : 'forward';
 	const extend = e.shiftKey === true;
-	const word = usesMacEditingConventions() ? e.altKey && !e.ctrlKey : e.ctrlKey && !e.altKey;
+	const word = mac ? e.altKey && !e.ctrlKey : e.ctrlKey && !e.altKey;
 	if (e.metaKey) return null;
 	if (word) return { unit: 'word', direction, extend, arrow: false };
 	if (e.ctrlKey || e.altKey) return null;
@@ -165,19 +169,25 @@ export function motionKey(e: EdgeKeys): MotionKey | null {
 /** Whether a normalized chord is a caret key `motionKey` reads on this platform, which the built-in
  *  and plugin keymaps yield to the caret; a consumer's own `keybindings` entry may still take one. */
 export function isMotionChord(chord: string): boolean {
+	return motionKey(chordKeys(chord, usesMacEditingConventions())) !== null;
+}
+
+/** Whether a normalized chord types, deletes, cuts, pastes or moves the caret in text, Enter's break
+ *  included, on a Mac and elsewhere alike: a key the text inside a container keeps. */
+export function isTextKey(chord: string): boolean {
+	if (chord === 'Enter' || chord === 'Shift+Enter') return true;
+	// Where only one platform's text takes it, the keydown there names the typed character, or the
+	// keymaps yield the caret key, so the chord never reaches a container.
+	return [true, false].every((mac) => textKeyRole(chordKeys(chord, mac), mac) !== null);
+}
+
+/** The keydown that spells a normalized chord, `Mod` as Cmd on a Mac and Ctrl elsewhere. */
+function chordKeys(chord: string, mac: boolean): ChordKeys {
 	const parts = chord.split('+');
 	const key = parts.pop() ?? '';
 	const mod = parts.includes('Mod');
-	const mac = usesMacEditingConventions();
-	return (
-		motionKey({
-			key,
-			ctrlKey: mod && !mac,
-			metaKey: mod && mac,
-			altKey: parts.includes('Alt'),
-			shiftKey: parts.includes('Shift')
-		}) !== null
-	);
+	const [altKey, shiftKey] = [parts.includes('Alt'), parts.includes('Shift')];
+	return { key, ctrlKey: mod && !mac, metaKey: mod && mac, altKey, shiftKey };
 }
 
 /** What a key does by a focused text field's own default, whatever a keymap binds: `writes` types,
@@ -245,21 +255,29 @@ export function isPasteKey(e: ChordKeys): boolean {
 }
 
 /** The role a key plays in a text field, or null for a key no text field acts on by default. */
-export function textKeyRole(e: ChordKeys): TextKeyRole | null {
+export function textKeyRole(e: ChordKeys, mac = usesMacEditingConventions()): TextKeyRole | null {
 	// Alt+ArrowUp and Down are no text field's: the editor's keymaps move blocks with them.
 	const vertical = (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey;
-	if (vertical || caretEdgeKey(e) || pageKey(e) || motionKey(e)) return 'reads';
+	if (vertical || caretEdgeKey(e) || pageKey(e) || motionKey(e, mac)) return 'reads';
 	const chord = eventToChord(e);
 	if (chord === null) return null;
 	if (TEXT_READ_CHORDS.has(chord)) return 'reads';
 	if (TEXT_WRITE_CHORDS.has(chord) || e.key === 'Backspace' || e.key === 'Delete') return 'writes';
-	return typesCharacter(e) ? 'writes' : null;
+	return typesCharacter(e, mac) ? 'writes' : null;
 }
 
-/** A key that types its character: no command modifier, or Ctrl+Alt, which is AltGr off a Mac. */
-function typesCharacter(e: ChordKeys): boolean {
+/** Whether a keydown types its character: with no command modifier, with Option on a Mac, or with
+ *  AltGr, which Windows reports as Ctrl+Alt. A key an IME owns is turned away before this is asked. */
+export function typesCharacter(
+	e: ChordKeys & Partial<Pick<KeyboardEvent, 'getModifierState'>>,
+	mac = usesMacEditingConventions()
+): boolean {
 	if (!isCharacterKey(e.key) || e.metaKey) return false;
-	return !e.ctrlKey || (e.altKey && !usesMacEditingConventions());
+	if (!e.ctrlKey && !e.altKey) return true;
+	// Ctrl on a Mac is a command, whatever AltGr state an engine reports beside it.
+	if (e.ctrlKey && mac) return false;
+	if (e.getModifierState?.('AltGraph')) return true;
+	return e.ctrlKey ? e.altKey : mac;
 }
 
 export function normalizeChord(chord: string): string {
@@ -273,7 +291,7 @@ export function normalizeChord(chord: string): string {
 const VALID_MODIFIERS = new Set<string>(MOD_ORDER);
 
 /** Why a chord is malformed, or null when it's well-formed; a registration's error names it. */
-function chordDefect(chord: string): string | null {
+export function chordDefect(chord: string): string | null {
 	const parts = chord.split('+');
 	const key = parts.pop() ?? '';
 	if (key === '') return 'empty key';

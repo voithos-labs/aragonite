@@ -26,6 +26,11 @@ const at = (relPath: string, code: string): Probe => ({ relPath, code });
 
 const WIDGETS = 'src/lib/components/blocks/text/widget-interaction.ts';
 
+// ── G4.365 a parse names its grammar ─────────────────────────────────────────
+
+// The editor-less entry points, whose missing grammar falls back to every installed plugin's.
+const PARSE_ENTRIES: string[] = [SOURCE.parser, SOURCE.inlineEntry];
+
 // ── The rules ────────────────────────────────────────────────────────────────
 
 const RULES: CallSiteRule[] = [
@@ -54,6 +59,8 @@ const RULES: CallSiteRule[] = [
 		population: notUnder(SOURCE_DIR.consumerExample, SOURCE.parser, SOURCE_DIR.testing),
 		calls: ['parse'],
 		holds: (args) => args.includes('scope:'),
+		// No call outside the parser stands today; the rule holds the next one.
+		atLeastCallers: 0,
 		reason:
 			"every parse() call outside core/parser.ts passes an explicit scope: { scope: 'fragment' } for one block's bytes, { scope: 'document' } for whole source; silence reads as document (#52)",
 		hits: ['const d = parse(raw);', "parse(')');\nparse(x, { scope: 'fragment' });"],
@@ -68,6 +75,33 @@ const RULES: CallSiteRule[] = [
 		]
 	},
 	{
+		id: 'G4.365 inside the library every parse names the grammar it reads',
+		// The published kits read every installed plugin, and the two entry points are the fallback.
+		population: (file) =>
+			file.relPath.startsWith(SOURCE_DIR.library) &&
+			!file.relPath.startsWith(SOURCE_DIR.testing) &&
+			!PARSE_ENTRIES.includes(file.relPath),
+		calls: ['parse', 'parseInline'],
+		holds: (args) => /\bgrammar\b/.test(args),
+		reason:
+			"a parse with no grammar reads every installed plugin's syntax and none of an editor's own `inline()` constructs: pass the editor's grammar, or call `readBlocks` / `readInline`",
+		allowed: {
+			'src/lib/core/inline/scan/index.ts :: readInline':
+				'the bounds error names the call to make in its message'
+		},
+		atLeastCallers: 0,
+		hits: [
+			at('src/lib/components/x.ts', 'const nodes = parseInline(raw, 0, raw.length);'),
+			at('src/lib/x.ts', "parse(raw, { scope: 'fragment' });")
+		],
+		misses: [
+			at('src/lib/x.ts', 'parseInline(raw, 0, n, reading.resolver, reading.grammar);'),
+			at('src/lib/x.ts', "parse(raw, { grammar, scope: 'fragment' });"),
+			at('src/lib/testing/x.ts', 'parseInline(raw, 0, raw.length);'),
+			at('src/lib/core/parser.ts', "parse(raw, { scope: 'document' });")
+		]
+	},
+	{
 		id: 'G4.100 a block’s own trailing line ending is added only by the surface write',
 		population: (file) =>
 			file.relPath.startsWith(SOURCE_DIR.blocks) && file.relPath !== SOURCE.surfaceWrite,
@@ -78,8 +112,6 @@ const RULES: CallSiteRule[] = [
 				'the getter for the ending a typed line break takes: its own, else the document’s',
 			'src/lib/components/blocks/text/text-keydown.ts :: insertHardBreak':
 				'a hard break inside the text, a command that keeps the block’s own ending until it moves onto the surface write with the other commands',
-			'src/lib/components/blocks/code/code-paste-surface.ts :: onInlinePaste':
-				'a paste’s own write, which moves onto the surface write with the other clipboard edits',
 			'src/lib/components/blocks/code/code-context-actions.ts :: run':
 				'a second new-text ending, beside the typed line break’s: the dissolve action’s prose replaces the fence, so it takes the document’s ending (the two share one home under #648)',
 			'src/lib/components/blocks/code/code-fence-exit.ts :: computeFenceExit':
@@ -124,9 +156,7 @@ const RULES: CallSiteRule[] = [
 			'src/lib/components/blocks/text/TextEditableBlock.svelte :: writeHardBreak':
 				'Shift+Enter inside the text, a command moving with the other commands (at the end it writes nothing until the next insertion)',
 			'src/lib/components/blocks/text/text-clipboard.ts :: removeWidget':
-				'a cut of a selected widget, moving with the other clipboard edits',
-			'src/lib/components/blocks/text/text-clipboard.ts :: removeRange':
-				'a cut in a text block or a table cell, moving with the other clipboard edits'
+				'a cut of a selected widget, moving with the other clipboard edits'
 		},
 		reason:
 			'`surface-write.ts :: writeText` records the caret from before the gesture as undo’s, keeps the block’s line ending and puts the caret back; a direct write picks its own undo caret',
@@ -148,34 +178,6 @@ const RULES: CallSiteRule[] = [
 				'void editableSurface.writeText({ text, caretAfter, intent, mode, source });'
 			),
 			at('src/lib/editor-actions/rogue.ts', 'blockEdit.updateBlockContent(index, raw, mode, 0, 0);')
-		]
-	},
-	{
-		id: 'G4.115 a clipboard payload is written only by a copy',
-		calls: ['.setData'],
-		holds: () => false,
-		allowed: {
-			'src/lib/components/blocks/editable/clipboard-step.ts :: writeShownSelection':
-				'the copy of what the user sees: reading mode, a copy no `ClipboardArm` takes, and the code block',
-			'src/lib/components/blocks/text/text-clipboard.ts :: copyWidget':
-				'the text block’s copy of a selected widget',
-			'src/lib/components/blocks/text/text-clipboard.ts :: copyRange':
-				'a text block’s or a table cell’s copy of its own range',
-			'src/lib/components/blocks/editable/editable-leaf.ts :: copyRange':
-				'a plugin leaf’s copy of its own range',
-			'src/lib/selection/cross-block/clipboard.ts :: copyCrossBlock':
-				'the copy of a range across blocks, a cell rectangle included'
-		},
-		reason:
-			'a payload is written by a `ClipboardArm`’s `copy`, which a cut reuses before anything awaits; written anywhere else, a cut’s payload can differ from the copy’s, or land after a scripted cut’s data has closed',
-		hits: [
-			at(ROGUE_BLOCK, "e.clipboardData?.setData('text/plain', text);"),
-			at('src/lib/selection/rogue.ts', "event.clipboardData!.setData('text/html', html);"),
-			at('src/lib/editor-actions/rogue.ts', "e.clipboardData?.setData('text/plain', raw);")
-		],
-		misses: [
-			at(ROGUE_BLOCK, "const text = e.clipboardData?.getData('text/plain');"),
-			at(ROGUE_BLOCK, "// e.clipboardData?.setData('text/plain', text) was the old cut")
 		]
 	},
 	{

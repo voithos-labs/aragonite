@@ -4,7 +4,6 @@
 // Miss-analysis: the widget and decoration deletes were tested for their undo anchor and caret, always
 // outside a construct, so their literal splice never had a delimiter run beside it.
 import { describe, expect, it, vi } from 'vitest';
-import { tick } from 'svelte';
 import { parse } from '#lib/core/parser.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
@@ -21,7 +20,7 @@ import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { storedAsAt } from '#lib/tree-operations/stored-as.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createPasteCoordinator } from '#lib/editor-actions/paste-coordinator.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { stubCaretMemory } from '#lib/testing/headless-actions.js';
 import { makeEditorActionsDeps, makeStubBlockEdit } from '../../harness/editor-actions';
 import { fixtureReading } from '../../harness/fixture-grammar';
@@ -83,12 +82,10 @@ describe('a selected widget', () => {
 		expect(writes()).toEqual(['**ac**\n']);
 	});
 
-	// The same route a paste over any selection takes, so the pasted line's own ending goes here.
-	it('a paste over it ending the line drops the pasted line’s ending', async () => {
-		const { handlers, writes } = clipboardOver('x ![a](b.png)\n', 2);
-		await handlers.onPaste(clipboardEvent('z\n') as never);
-		await tick();
-		expect(writes()).toEqual(['x z\n']);
+	// A paste replaces the widget's bytes, as it replaces any selection the block answers with.
+	it('a paste over it is aimed at the widget’s bytes', () => {
+		const { handlers } = clipboardOver('x ![a](b.png)\n', 2);
+		expect(handlers.preparePaste()).toMatchObject({ start: 2, end: 13 });
 	});
 });
 
@@ -109,11 +106,16 @@ function clipboardOver(source: string, start = IMAGE_RANGE.start) {
 	const { deps: actions } = makeEditorActionsDeps(source, { reading: LIVE });
 	const blockEdit = makeStubBlockEdit();
 	const selection = createSelectionState();
-	selectWidgetWhole(selection, testCaretWriter, {
-		paragraphPath: [0],
-		sourceStart: start,
-		preSelectOffset: start
-	});
+	selectWidgetWhole(
+		selection,
+		testCaretWriter,
+		{
+			paragraphPath: [0],
+			sourceStart: start,
+			preSelectOffset: start
+		},
+		() => null
+	);
 	const deps = {
 		get node() {
 			return actions.doc.children[0] as CstNode;
@@ -136,14 +138,15 @@ function clipboardOver(source: string, start = IMAGE_RANGE.start) {
 		caretMemory: stubCaretMemory(),
 		blockEdit,
 		pasteCoordinator: createPasteCoordinator(actions, createUndoController(actions)),
-		activePlugins: everyInstalledPlugin,
+		activePlugins: noPlugins,
 		getDoc: () => actions.doc,
 		setPendingCursor: () => {},
 		isReadOnly: () => false,
 		foldRevealBeforeMutation: () => null,
 		isRevealing: () => false,
 		storedAs: () => storedAsAt(actions.doc, [0], LIVE),
-		reading: LIVE
+		reading: LIVE,
+		pictureAt: () => null
 	} as unknown as TextClipboardDeps & ClipboardSurfaceParts;
 	deps.surface = clipboardSurface(deps);
 	const writes = () => vi.mocked(blockEdit.updateBlockContent).mock.calls.map((call) => call[1]);

@@ -7,13 +7,14 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { endTypingBatchesForTests } from '#lib/editor-actions/commit/text-batch.js';
-import { latexPlugin } from '#packages/latex/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
 
 beforeAll(installLayoutStubs);
@@ -28,15 +29,14 @@ async function type(editor: MountedEditor, path: number[], offset: number, key: 
 }
 
 async function run(editor: MountedEditor, command: string): Promise<string> {
-	editor.instance.runCommand(command);
+	editor.instance.run(command);
 	await editor.settle();
 	return editor.source();
 }
 
 describe('an undo whose caret move leaves an empty heading', () => {
 	it('keeps the heading, and redo gets back to the end', async () => {
-		const editor = mountEditor({ source: '#\n\nb\n', presentationMode: 'source' });
-		await editor.settle();
+		const editor = await mountSettled({ source: '#\n\nb\n', presentationMode: 'source' });
 		await type(editor, [1], 1, 'c');
 		await type(editor, [0], 1, 'x');
 
@@ -62,7 +62,7 @@ describe('an undo with a draft open', () => {
 		}>({
 			source: 'a\n\n$$\nold\n$$\n',
 			presentationMode: 'live',
-			plugins: [latexPlugin({ renderer: stubRenderer })]
+			plugins: [latex({ renderer: stubRenderer })]
 		});
 		await editor.settle();
 		await type(editor, [0], 1, 'b');
@@ -103,11 +103,10 @@ describe('an undo with a draft open', () => {
 // it: a key is its own task, and one landing inside would be dropped.
 describe('the install spans no input event', () => {
 	it('a key pressed in the task after an undo starts lands after it', async () => {
-		const editor = mountEditor({ source: 'ab\n', presentationMode: 'source' });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'ab\n', presentationMode: 'source' });
 		await type(editor, [0], 2, 'x');
 
-		editor.instance.runCommand('history.undo');
+		editor.instance.run('history.undo');
 		await new Promise<void>((done) =>
 			setTimeout(() => {
 				const el = surfaceAt(editor, [0]);

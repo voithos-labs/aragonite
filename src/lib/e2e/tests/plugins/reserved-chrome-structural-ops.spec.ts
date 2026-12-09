@@ -82,7 +82,7 @@ test.describe('reserved child-0 chrome: structural ops + paste', () => {
 		await page.keyboard.press('Enter');
 
 		// A title row serializes as one line, so Enter goes to `chrome.descendToBody`, the
-		// `registerChromeLeaf` default: focus moves into the first body child, with no split or commit.
+		// A title row's default: focus moves into the first body child, with no split or commit.
 		await expect.poll(() => activeBlockPath(page)).toEqual([1, 1]);
 
 		const callout = await readCallout(page, 1);

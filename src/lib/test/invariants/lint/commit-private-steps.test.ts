@@ -34,17 +34,33 @@ const OUTSIDE: Record<string, { imports: string[]; why: string; until: string }>
 		until:
 			'the commit’s fix-up can follow the seam into the new list item a split moves its second half to'
 	},
+	'src/lib/range-edit/host.ts': {
+		imports: [
+			'src/lib/tree-operations/fix-up/editor-host.ts',
+			'src/lib/tree-operations/fix-up/joins.ts',
+			'src/lib/tree-operations/fix-up/unfinished.ts'
+		],
+		why: 'the range-edit core asks the fix-up’s join question of the pair a removal leaves, and whether a wait from above reads it, before it writes bytes, so the splice lands bytes that already keep both readings; it writes nothing',
+		until: 'never: the core answers in bytes, which the commit installs as read, with no fix-up'
+	},
+	'src/lib/tree-operations/list/enter-out.ts': {
+		imports: ['src/lib/tree-operations/fix-up/apply.ts'],
+		why: 'Enter’s exit and lift run for a paste on a copy no commit holds, so the splice fix-up their commits run runs on the copy',
+		until: 'never: the range-edit core answers in bytes, which the commit installs as read'
+	},
+	'src/lib/tree-operations/opened-paragraph.ts': {
+		imports: ['src/lib/tree-operations/fix-up/apply.ts'],
+		why: 'the empty paragraph the caret between blocks opens is written for the range-edit core on a copy no commit holds, so the fix-up its commit runs runs on the copy',
+		until: 'never: the range-edit core answers in bytes, which the commit installs as read'
+	},
 	'src/lib/editor-actions/search-replace.ts': {
 		imports: ['src/lib/tree-operations/chain-rebuild.ts'],
 		why: 'replace-all rebuilds a private clone before its commits',
 		until: 'replace-all writes each matched leaf through one commit’s `writeLeaf`'
 	},
 	'src/lib/testing/container-conformance.ts': {
-		imports: [
-			'src/lib/tree-operations/chain-rebuild.ts',
-			'src/lib/tree-operations/fix-up/apply.ts'
-		],
-		why: 'the published kit checks a plugin’s `rebuildRaw` alone, driving the rebuild and the last-line walk outside any commit',
+		imports: ['src/lib/tree-operations/chain-rebuild.ts'],
+		why: 'the published kit checks a plugin’s `rebuildRaw` alone, driving the rebuild outside any commit',
 		until: 'never: the kit tests a plugin’s rebuild with no editor around it'
 	}
 };

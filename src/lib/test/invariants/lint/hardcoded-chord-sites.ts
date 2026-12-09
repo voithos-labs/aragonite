@@ -33,11 +33,6 @@ export const HARDCODED_CHORD_SITES: readonly HardcodedChordSite[] = [
 		note: 'Answers `claimsChord` by asking what each handler on the key’s way asks; it consumes nothing itself.'
 	},
 	{
-		file: 'components/editor-root/keydown.ts',
-		keys: ['Backspace', 'Escape', 'H'],
-		note: "Escape closes the find bar, and Mod+H picks the replace row as the bar opens (reserved UI chords, enumerated). Backspace outside a text field only loses the browser's own default (a step back in history, in some engines) and still reaches every handler. The modifier read is a refusal: an unchorded character over a live range is written as text, a chorded one goes to the handlers below it."
-	},
-	{
 		file: 'debug/input-recorder.ts',
 		keys: ['Process'],
 		note: 'An input recording copies the modifier flags of every key it records, and reads an IME keydown (`Process`) to group a composition: no keystroke is consumed.'
@@ -53,7 +48,12 @@ export const HARDCODED_CHORD_SITES: readonly HardcodedChordSite[] = [
 		note: 'A modified multi-click is left to the browser (Shift extends, Mod activates): no keystroke is consumed.'
 	},
 	{
-		file: 'selection/widget-press.ts',
+		file: 'selection/range-drag.ts',
+		keys: ['Shift'],
+		note: 'Shift held lets a press through the range’s paint to the text, to extend it: no keystroke is consumed.'
+	},
+	{
+		file: 'selection/held-selection.ts',
 		keys: [],
 		note: "Control with the primary button is a Mac's right-click, read off a press: no keystroke is consumed."
 	},
@@ -137,19 +137,15 @@ export const HARDCODED_CHORD_SITES: readonly HardcodedChordSite[] = [
 		note: 'A plain Backspace or ArrowLeft, and any Delete, ends the pending break and stops there; Backspace or ArrowLeft with a modifier ends it and runs as usual.'
 	},
 	{
+		file: 'components/blocks/text/selected-widget-keys.ts',
+		keys: ['Arrow*', 'ArrowLeft', 'ArrowRight'],
+		note: 'Says which keys a selected widget keeps; Shift reads whether a sideways arrow resizes it, and the keydown that reads it takes the chords: no keystroke is claimed here.'
+	},
+	{
 		file: 'components/blocks/text/widget-interaction.ts',
 		takes: ['Shift+ArrowLeft', 'Shift+ArrowRight'],
-		keys: [
-			'Arrow*',
-			'ArrowDown',
-			'ArrowLeft',
-			'ArrowRight',
-			'ArrowUp',
-			'Backspace',
-			'Delete',
-			'Escape'
-		],
-		note: 'Extends a selection into a widget. A modified arrow is also swallowed while a widget is selected, but that is a caret-coherence guard in a transient state, not a binding; a plain vertical arrow, a line-edge key or a page key places a caret and declines.'
+		keys: ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'Backspace', 'Delete', 'Escape'],
+		note: 'Extends a selection into a widget. A modified arrow that reads a caret is also swallowed while a widget is selected, but that is a caret-coherence guard in a transient state, not a binding; a plain vertical arrow, a line-edge key or a page key places a caret and declines.'
 	},
 	{
 		file: 'components/image/ImageProperties.svelte',
@@ -215,6 +211,12 @@ export const HARDCODED_CHORD_SITES: readonly HardcodedChordSite[] = [
 		note: 'Whole-block copy/cut reads its chord off `eventToChord`, a keydown carrying no ClipboardEvent, and `claimsChord` asks the same predicate. The unchorded printable creates a paragraph below, so the same modifier reads gate that branch too. The arrow exit for a plugin editor or a hand-built view declines every modified key rather than claiming one.'
 	},
 	{
+		file: 'components/drawn-block/drawn-box.svelte.ts',
+		takes: [],
+		keys: ['Escape'],
+		note: 'Asks whether a key in a drawing’s own editing surface is modified: a plain key stays the surface’s, a chord goes on to the editor’s keymap. A plain Escape a field leaves unhandled focuses the box whole, which `claimsChord` claims for a plugin’s own editor. Takes no chord.'
+	},
+	{
 		file: 'packages/mermaid/src/MermaidBlock.svelte',
 		takes: ['Mod+Enter'],
 		keys: ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'Enter', 'Escape', 'Tab'],
@@ -241,13 +243,14 @@ export const HARDCODED_CHORD_SITES: readonly HardcodedChordSite[] = [
 			'Backspace',
 			'Delete',
 			'End',
+			'Enter',
 			'Home',
 			'Insert',
 			'PageDown',
 			'PageUp',
 			'V'
 		],
-		note: "The normalizer every other site reads, the select-all predicate every block asks, the caret-edge reader every edge site asks, and the page-key reader, which leaves Ctrl, Cmd and Alt with a page key to the browser. Its sites take Shift+Home and Mod+Home behind a marker or a leading widget, Mod+End before a trailing widget, Cmd+Right past a code chip and Cmd+Left from a selected widget; Mod+Shift+Home and Mod+Shift+End always extend to the document's edge. Its Cmd+Arrow chords (macOS's Home and End) are `schema/reserved-chords.ts :: CMD_EDGE_CHORDS`, since the chord form cannot tell Cmd from Ctrl."
+		note: "The normalizer every other site reads, the select-all predicate every block asks, the caret-edge reader every edge site asks, and the page-key reader, which leaves Ctrl, Cmd and Alt with a page key to the browser. Its Enter is a chord the install pass refuses on a container, never a key it takes. Its sites take Shift+Home and Mod+Home behind a marker or a leading widget, Mod+End before a trailing widget, Cmd+Right past a code chip and Cmd+Left from a selected widget; Mod+Shift+Home and Mod+Shift+End always extend to the document's edge. Its Cmd+Arrow chords (macOS's Home and End) are `schema/reserved-chords.ts :: CMD_EDGE_CHORDS`, since the chord form cannot tell Cmd from Ctrl."
 	},
 	{
 		file: 'selection/cross-block/keydown.ts',

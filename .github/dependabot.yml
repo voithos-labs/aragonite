@@ -19,15 +19,19 @@ updates:
       development-minor-patch:
         dependency-type: 'development'
         update-types: ['minor', 'patch']
-    # jsdom 30.1 slows the deep-nesting unit tests from seconds to over a quarter hour; 30.0.1 is pinned.
-    # typescript-eslint 8.72.1 can't resolve the root tsconfig's `$app/tsconfig` extends on Linux CI.
+    # typescript-eslint from 8.72.1 can't resolve the root tsconfig's `$app/tsconfig` extends.
+    # Svelte 5.58 puts the prebuilt index over its size budget, and 5.59 components import
+    # `svelte/internal/init-operations`, which no core runtime subpath carries yet.
+    # Playwright 1.65 opens a Firefox context with a BiDi command the CI's Firefox 158 lacks.
     ignore:
-      - dependency-name: 'jsdom'
-        versions: ['30.1.x']
       - dependency-name: 'typescript-eslint'
-        versions: ['8.72.1']
+        versions: ['>=8.72.1']
       - dependency-name: '@typescript-eslint/*'
-        versions: ['8.72.1']
+        versions: ['>=8.72.1']
+      - dependency-name: 'svelte'
+        versions: ['>=5.58.0']
+      - dependency-name: '@playwright/test'
+        versions: ['>=1.65.0']
 
   # The Vue 3.3 app tests the oldest Vue the adapter supports, so its Vue stays at 3.3.
   - package-ecosystem: 'npm'
@@ -45,7 +49,8 @@ updates:
   # The workflows pin third-party actions to commit SHAs with the version in
   # a trailing comment; dependabot bumps the SHA and the comment together.
   - package-ecosystem: 'github-actions'
-    directory: '/'
+    # The composite action under .github/actions pins actions too; '/' alone doesn't reach it.
+    directories: ['/', '/.github/actions/*']
     schedule:
       interval: 'monthly'
     target-branch: 'dev'

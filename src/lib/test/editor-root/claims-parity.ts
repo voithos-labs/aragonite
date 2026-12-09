@@ -1,17 +1,19 @@
 // The parity table between `claimsChord` and the keydown handlers: each row mounts an editor, puts
 // focus in one context, asks `claimsChord` from a window capture listener (where a host asks) and
 // then reads what the handlers did with the same keystroke.
+// Miss-analysis for the keyless row: every row sent a `KeyboardEvent`, which always names a key, so
+// none sent the keyless keydown Chrome's autofill dispatches.
 
-import { expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { BlockComponent } from '#lib/block-component.js';
 import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
-import type { EditorPlugin } from '#lib/plugin.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { getAllRegisteredKinds } from '#lib/schema/block-kind-descriptor.js';
 import { kindKeymap } from '#lib/schema/commands.js';
 import { textKeyRole } from '#lib/schema/keybindings.js';
 import { collectReservedChords } from '#lib/schema/reserved-chords.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import type { GapCaretPosition } from '#lib/selection/gap-caret.js';
 import type { KeyFocus } from '#lib/components/editor-root/key-claims.js';
 import { mountEditor, type MountedEditor } from '#lib/test/harness/mount-editor.svelte.js';
@@ -27,11 +29,13 @@ export interface ClaimContext {
 	name: string;
 	source: string;
 	mode?: PresentationMode;
-	plugins?: EditorPlugin[];
+	plugins?: PluginsProp;
 	keybindings?: KeybindingOverride[];
 	/** Chords the context's plugins bind, which register only once it mounts. A `-t` filter for one
 	 *  of them escapes the `+` (`-t "container.*Mod.7"`). */
 	pluginChords?: string[];
+	/** Narrows the row's keys to the chords the context differs on. */
+	only?: string[];
 	/** Where the handler that takes the context's keys stands, which `claimsChord` must read too. */
 	focus?: Partial<KeyFocus>;
 	/** Puts focus where the row's keys go and returns the element a browser would send them to. */
@@ -89,7 +93,7 @@ const EXTRA_KEYS = [
  *  bind, read once the suite's kinds are registered. */
 export function keysToProbe(): string[] {
 	const keymaps = getAllRegisteredKinds().flatMap((kind) => kindKeymap(kind).map((b) => b.chord));
-	const union = collectReservedChords({ searchBar: true, activation: everyInstalledPlugin });
+	const union = collectReservedChords({ searchBar: true, activation: noPlugins });
 	return [...new Set([...union, ...keymaps, ...EXTRA_KEYS])].sort();
 }
 
@@ -105,7 +109,7 @@ export async function probe(context: ClaimContext, chord: string) {
 		await editor.settle();
 		const el = await context.enter(editor);
 		let claimed: boolean | null = null;
-		const ask = (e: KeyboardEvent) => (claimed = editor.instance.claimsChord(e));
+		const ask = (e: KeyboardEvent) => (claimed = editor.instance.claims(e));
 		window.addEventListener('keydown', ask, true);
 		const event = await pressKey(el, chordInit(chord));
 		window.removeEventListener('keydown', ask, true);
@@ -124,6 +128,127 @@ export async function expectParity(context: ClaimContext, chord: string): Promis
 	expect(claimed, `${context.name} ${chord}: claimsChord against what the keydown did`).toBe(
 		prevented
 	);
+}
+
+const isTextKey = (chord: string) =>
+	textKeyRole(new KeyboardEvent('keydown', chordInit(chord))) !== null;
+
+/** The chords a context is held to: `only`, or every probed key plus the context's plugin chords. */
+export function contextChords(context: ClaimContext): string[] {
+	return context.only ?? [...keysToProbe(), ...(context.pluginChords ?? [])];
+}
+
+/** `claimsChord`'s answer for each chord at the context's focus, asked with no handler run. */
+async function askClaims(context: ClaimContext, chords: string[]): Promise<Map<string, boolean>> {
+	const editor = mountEditor<Probe>({
+		source: context.source,
+		presentationMode: context.mode ?? 'source',
+		plugins: context.plugins,
+		keybindings: context.keybindings
+	});
+	try {
+		await editor.settle();
+		const el = await context.enter(editor);
+		const answers = new Map<string, boolean>();
+		let chord = '';
+		const ask = (e: KeyboardEvent) => {
+			answers.set(chord, editor.instance.claims(e));
+			e.stopImmediatePropagation();
+		};
+		window.addEventListener('keydown', ask, true);
+		for (chord of chords) {
+			el.dispatchEvent(
+				new KeyboardEvent('keydown', { ...chordInit(chord), bubbles: true, cancelable: true })
+			);
+		}
+		window.removeEventListener('keydown', ask, true);
+		return answers;
+	} finally {
+		await editor.destroy();
+	}
+}
+
+// A claimed text key passes whatever the handler does, so only the unclaimed ones press the key.
+async function expectTextKeysParity(context: ClaimContext, chords: string[]): Promise<void> {
+	const answers = await askClaims(context, chords);
+	for (const chord of chords) {
+		expect(answers.has(chord), `${context.name} ${chord}: claimsChord was never asked`).toBe(true);
+		if (!answers.get(chord)) await expectParity(context, chord);
+	}
+}
+
+/** A keydown and a keyup that name no key, as Chrome sends when it autofills a field, at the
+ *  context's element and at the document: nothing throws, prevents or claims them, or moves. */
+async function expectKeylessIgnored(context: ClaimContext): Promise<void> {
+	const editor = mountEditor<Probe>({
+		source: context.source,
+		presentationMode: context.mode ?? 'source',
+		plugins: context.plugins,
+		keybindings: context.keybindings
+	});
+	const errors: unknown[] = [];
+	const onError = (e: ErrorEvent) => errors.push(e.error);
+	const onRejection = (reason: unknown) => errors.push(reason);
+	const claims: boolean[] = [];
+	const ask = (e: Event) => claims.push(editor.instance.claims(e as KeyboardEvent));
+	try {
+		await editor.settle();
+		const el = await context.enter(editor);
+		const before = {
+			source: editor.source(),
+			selection: editor.instance.__test.getPathSelection()
+		};
+		window.addEventListener('error', onError);
+		process.on('unhandledRejection', onRejection);
+		window.addEventListener('keydown', ask, true);
+		const sent = [el, document].flatMap((target) =>
+			['keydown', 'keyup'].map((type) => {
+				const event = new Event(type, { bubbles: true, cancelable: true });
+				target.dispatchEvent(event);
+				return event;
+			})
+		);
+		await editor.settle();
+		// Node reports a rejected async handler only once the task ends.
+		await new Promise((done) => setImmediate(done));
+		expect(errors, context.name).toEqual([]);
+		expect(claims, `${context.name}: claimsChord`).toEqual([false, false]);
+		expect(sent.map((e) => e.defaultPrevented)).toEqual([false, false, false, false]);
+		expect(editor.source()).toBe(before.source);
+		expect(editor.instance.__test.getPathSelection()).toEqual(before.selection);
+	} finally {
+		window.removeEventListener('keydown', ask, true);
+		window.removeEventListener('error', onError);
+		process.off('unhandledRejection', onRejection);
+		await editor.destroy();
+	}
+}
+
+/** One row per context: a key event naming no key, which every handler skips and `claimsChord`
+ *  leaves alone. */
+export function describeKeyless(contexts: ClaimContext[]): void {
+	it.each(contexts)('a key event naming no key is ignored: $name', expectKeylessIgnored);
+}
+
+/** One row per non-text chord per context, one per context for its text keys, and the keyless
+ *  row. */
+export function describeParity(contexts: ClaimContext[]): void {
+	describe('claimsChord reads the focus its handler stands at', () => {
+		it.each(contexts.filter((context) => context.focus))('$name', expectFocusAgrees);
+	});
+	describe.each(contexts)('claimsChord agrees with the keydown: $name', (context) => {
+		const chords = contextChords(context);
+		it.each(chords.filter((chord) => !isTextKey(chord)))('%s', (chord) =>
+			expectParity(context, chord)
+		);
+		it('text keys', { timeout: 60_000 }, () =>
+			expectTextKeysParity(
+				context,
+				chords.filter((chord) => isTextKey(chord))
+			)
+		);
+	});
+	describeKeyless(contexts);
 }
 
 /** `claimsChord`'s read of where a key lands agrees with where the context's handler stands, the

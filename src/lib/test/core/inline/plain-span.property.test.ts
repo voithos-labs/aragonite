@@ -6,8 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { parseInline } from '#lib';
-import { INLINE_PRIORITIES, registerInlineSyntax } from '#lib/plugin.js';
-import { resetPluginPlatformForTests } from '#lib/testing.js';
+import { handlerGrammar, type TestHandler } from '#lib/test/harness/inline-handlers.js';
 import { freshOrFixedSeed } from '../../invariants/arbitraries/property-seed';
 
 const PARAMS = { numRuns: 2000, seed: freshOrFixedSeed(20261024) } as const;
@@ -21,21 +20,19 @@ const SHARP = ['!', ']', '*', '[', '<', '&', '`', '\\', '~'];
 const PARSED_ITSELF = new Set(['\\', '`', '&', '\n', '*', '_', '~', '[', ']', '!', '<']);
 
 // Every other one-unit character above, plus `!` through a prefix.
-function forceFullReads(): void {
-	for (const char of PROSE) {
-		if (char.length === 1 && !PARSED_ITSELF.has(char)) registerInlineSyntax(char, () => null);
-	}
-	registerInlineSyntax('!', () => null, {
-		prefix: '!!',
-		priority: INLINE_PRIORITIES.prefixOverride
-	});
-}
+const declining = (prefix: string): TestHandler => ({
+	kind: prefix,
+	prefix,
+	recognizer: () => null
+});
+const FULL_READS = handlerGrammar([
+	...PROSE.filter((char) => char.length === 1 && !PARSED_ITSELF.has(char)).map(declining),
+	declining('!!')
+]);
 
 function agree(raw: string): void {
-	resetPluginPlatformForTests();
 	const plain = parseInline(raw, 0, raw.length);
-	forceFullReads();
-	expect(parseInline(raw, 0, raw.length)).toEqual(plain);
+	expect(parseInline(raw, 0, raw.length, undefined, FULL_READS)).toEqual(plain);
 }
 
 const arbProse = fc

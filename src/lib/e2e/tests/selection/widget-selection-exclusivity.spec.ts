@@ -14,8 +14,7 @@ test.describe('widget selection ends when a cross-block range opens', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.openDocument(DOC);
 		// The clipboard outlives the browser context, so a chord that writes nothing would
 		// otherwise read back the previous case's payload.
 		await editor.seedClipboard('SENTINEL');
@@ -29,7 +28,7 @@ test.describe('widget selection ends when a cross-block range opens', () => {
 		await expect(overlay()).toBeVisible();
 		await editor.page.keyboard.press('ControlOrMeta+a');
 		await editor.page.keyboard.press('ControlOrMeta+a');
-		expect(await editor.bridge.isCrossBlockActive()).toBe(true);
+		expect(await editor.bridge.ownsRange()).toBe(true);
 	}
 
 	test('the widget overlay goes away when select-all opens the range', async () => {
@@ -60,8 +59,7 @@ test('a first Mod+A over a selected image selects its paragraph and ends the ima
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(`one ${IMG_MD} two\n\nafter\n`);
+	await editor.openDocument(`one ${IMG_MD} two\n\nafter\n`);
 	const overlay = page.locator('[data-image-overlay]');
 	await page.locator('[data-image-widget]').first().click();
 	await expect(overlay).toBeVisible();

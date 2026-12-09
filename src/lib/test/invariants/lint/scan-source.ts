@@ -114,6 +114,10 @@ export function collectEditorSources(
 		.map(readSource);
 }
 
+/** The bundled plugins that are plugin values: they install per editor, so a table of the plugins
+ *  a test installs page-wide leaves them out. */
+export const PLUGIN_VALUE_DIRS: readonly string[] = ['highlight', 'spellcheck'];
+
 /** The bundled plugins, by directory name under `packages/`. */
 export function bundledPluginDirs(): string[] {
 	return pluginPackages()

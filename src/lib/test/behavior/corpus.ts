@@ -4,28 +4,24 @@
 
 import { createHash } from 'node:crypto';
 import type { CstNode } from '#lib/core/nodes.js';
-import type { EditorPlugin } from '#lib/plugin.js';
-import { parse } from '#lib/core/parser.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { detailsPlugin } from '#packages/details/src/index.js';
-import { emojiPlugin } from '#packages/emoji/src/index.js';
-import { footnotesPlugin } from '#packages/footnotes/src/index.js';
-import { latexPlugin } from '#packages/latex/src/index.js';
-import { tocPlugin } from '#packages/toc/src/index.js';
+import type { GrammarView } from '#lib/schema/block-openers.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { emoji } from '#packages/emoji/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
+import { toc } from '#packages/toc/src/index.js';
 import { MULTI_SEEDS } from '#lib/e2e/simulation/multi-seeds.js';
 import SHOWCASE_DOCUMENT from '../../../../examples/showcase/showcase-content.md?raw';
 import { CHANGELOG_FAMILIES } from '../../../routes/changelog/changelog-content';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
-/** The bundled plugins that add syntax and render without a network or a canvas, so `$x$`,
- *  `:::note`, `[^1]` and `[[toc]]` read the way the showcase reads them. */
-export const SYNTAX_PLUGINS: readonly EditorPlugin[] = [
-	admonitionsPlugin(),
-	detailsPlugin(),
-	tocPlugin(),
-	footnotesPlugin(),
-	emojiPlugin(),
-	latexPlugin({ renderer: () => ({ dom: document.createElement('span') }) })
-];
+/** The bundled plugins that add syntax and render without a network or a canvas; a suite reading
+ *  without an editor takes their grammar from `syntaxGrammar` (`../harness/syntax-grammar`). */
+export const SYNTAX_PLUGINS = [admonitions, details, footnotes, latex];
+
+/** With `[[toc]]` and `:smile:` beside them, as the mounted range checks list them. */
+export const EDITOR_SYNTAX_PLUGINS = [...SYNTAX_PLUGINS, toc, emoji];
 
 /** One document per block kind, container and inline construct, short enough that every offset
  *  times every key stays cheap. Ids name rows, so renaming one renames its rows. */
@@ -168,8 +164,11 @@ export const LONG_DOCUMENTS: readonly LongDocument[] = [
 
 /** Each distinct pair of adjacent top-level blocks as a document, since jsdom mounts only a window
  *  of a long one. Named by a hash of its bytes, so an edit elsewhere renames no pair. */
-export function blockPairs(doc: LongDocument): { id: string; source: string }[] {
-	const blocks: CstNode[] = parse(doc.source).children;
+export function blockPairs(
+	doc: LongDocument,
+	grammar: GrammarView
+): { id: string; source: string }[] {
+	const blocks: CstNode[] = parse(doc.source, { grammar }).children;
 	const pairs = new Map<string, string>();
 	blocks.slice(1).forEach((second, i) => {
 		const source = blocks[i].raw + second.leadingTrivia + second.raw;

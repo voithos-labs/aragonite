@@ -7,7 +7,7 @@ import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	selectRange,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -30,12 +30,11 @@ const ROWS: [code: string, end: number, key: KeyboardEventInit, after: string][]
 
 /** The code block's source after `key` over its body up to `end`, from inside it or from above. */
 async function pressOver(code: string, end: number, key: KeyboardEventInit, inside: boolean) {
-	const mounted = mountEditor({ source: `para\n\n${code}` });
-	await mounted.settle();
+	const mounted = await mountSettled({ source: `para\n\n${code}` });
 	if (inside) {
 		selectRange(surfaceAt(mounted, [1]), code.indexOf('\n') + 1, end);
 	} else {
-		await mounted.instance.setSelection({
+		await mounted.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 1 },
 			focus: { path: [1], offset: end }
 		});

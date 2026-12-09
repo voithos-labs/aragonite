@@ -18,8 +18,7 @@ test.describe('insert toolbar', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto('?insertToolbar=on');
-		await editor.loadContent('start here\n\nsecond block\n');
+		await editor.openDocument('start here\n\nsecond block\n', '?insertToolbar=on');
 	});
 
 	test('buttons grey before a caret exists and enable after a real click', async ({ page }) => {
@@ -48,6 +47,27 @@ test.describe('insert toolbar', () => {
 
 		await editor.bridge.waitForSourceContains('| Column | Column |');
 		await editor.bridge.waitForSourceContains('| --- | --- |');
+	});
+
+	test('the rule button after text puts a divider on a line of its own under it', async ({
+		page
+	}) => {
+		await editor.focusBlock(0, 10);
+		await page.getByTestId('insert-rule').click();
+
+		await editor.bridge.waitForSourceContains('---');
+		expect(await editor.bridge.getSource()).toBe('start here\n\n---\n\nsecond block\n');
+		expect(await editor.bridge.getBlockKind(1)).toBe('thematicBreak');
+	});
+
+	test('the rule button on an empty line makes the line the divider', async ({ page }) => {
+		await editor.focusBlock(0, 10);
+		await page.keyboard.press('Enter');
+		await editor.bridge.waitForSourceEquals('start here\n\n\nsecond block\n');
+		await page.getByTestId('insert-rule').click();
+
+		await editor.bridge.waitForSourceContains('---');
+		expect(await editor.bridge.getSource()).toBe('start here\n\n---\n\nsecond block\n');
 	});
 
 	for (const { name, marker } of SNIPPET_ROWS) {

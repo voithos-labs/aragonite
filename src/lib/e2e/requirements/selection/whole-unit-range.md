@@ -2,9 +2,9 @@
 
 A drag inside a block that holds no character position (a rule, a rendered equation) selects
 that block whole: one cross-block range whose two endpoints are the same block. Focus rests on
-the editor root, where no editable area exists, so the root is the only way in left for the
-keystroke. Every destructive gesture must reach the range through it: typing, paste and cut,
-not only Backspace.
+the editor's one hidden input, outside every block, so keys and clipboard events reach the root's
+handlers and text that comes with no key reaches the range. Every destructive gesture must reach
+the range that way: typing, paste and cut, not only Backspace.
 
 ## Happy paths
 
@@ -14,6 +14,11 @@ not only Backspace.
   untouched.
 - Drag inside a rule, cut: the clipboard holds `---`, the rule leaves the document.
 - Drag inside a rendered equation, cut: the clipboard holds the `$$…$$` bytes and the block goes.
+- Drag inside a rule, then a letter with no key (a soft keyboard's `Q`): the hidden input holds
+  focus, the rule is replaced by `Q` in its slot, and one undo brings the rule back held whole.
+  The same letter over a rendered equation held whole replaces the equation.
+  - Miss-analysis: every row here typed a key, which the root takes; a soft keyboard's letter
+    comes with no key, and with focus on the root it went nowhere.
 
 ## User interactions
 
@@ -24,6 +29,10 @@ not only Backspace.
   character typed straight after the undo replaces the rule again.
   - Miss-analysis: the undo scenario read the bytes back and stopped, so a restore that put no
     selection back at all passed it.
+- The undo after a cut of the rule, with an edit before it, takes back the cut alone: the rule
+  comes back held and the earlier edit stays.
+  - Miss-analysis: the undo rows started from a fresh document, where a second undo had nothing
+    left to take, so the root running the block's undo again went unseen.
 
 - Backspace over the rule puts the caret at the end of the block above (the side Backspace
   points), so a typed `x` joins `above`.
@@ -42,8 +51,8 @@ not only Backspace.
   paragraph, and a typed `x` gives `x\n`.
   - Miss-analysis: every whole-unit row had a block on each side of the rule, so nothing asked
     what the document holds once its last block goes.
-- A quote holding nothing but a rule, the rule dragged and deleted the same way, goes with it:
-  a typed `x` gives `x\n`, not a quote.
+- A quote holding nothing but a rule, the rule dragged and deleted the same way, stays with its
+  line emptied, since the range holds the rule and not the quote: a typed `x` gives `> x\n`.
 - One undo brings the lone rule back.
 
 ## Edge cases

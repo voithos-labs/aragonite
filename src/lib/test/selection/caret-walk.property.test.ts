@@ -5,13 +5,12 @@
 // order equals the coverage order.
 import { describe, it, expect, beforeEach } from 'vitest';
 import fc from 'fast-check';
-import { parse } from '../../core/parser';
 import type { CstNode, Document } from '../../core/nodes';
 import { CURSOR_END, CURSOR_EXACT_START, CURSOR_START } from '../../block-component';
 import { displayLength } from '../../core/lines';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import { isBlockNode, nodeAt } from '../../tree-operations/node-primitives';
-import { isCollapsedContainer, isReservedChromeChild } from '../../schema/reserved-chrome';
+import { isCollapsedContainer } from '../../schema/reserved-chrome';
 import { isStrictAncestorOf } from '../../selection/path-math';
 import {
 	firstCaretLeaf,
@@ -23,9 +22,18 @@ import {
 	nextCaretPath,
 	previousCaretPath
 } from '../../selection/path-lookup';
-import { caretTargetFor, survivorAfterRemoval } from '../../selection/caret-target';
+import { caretTargetFor } from '../../selection/caret-target';
+import { wholeBlockBytes } from '../../selection/range-bytes';
+import { leafAtByte } from '../../tree-operations/container-offsets';
+import { wholeBlocksRemovalOf } from '../../range-edit/edit-range';
+import { rangeHost } from '../../range-edit/host';
+import { documentLayout } from '../../range-edit/layout';
+
+import { blockFacts } from '../../schema/block-facts';
 import { registerChromePluginsForTests } from './chrome-plugins';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
+import { measured } from '#lib/tree-operations/top-level-starts.js';
+import { fixtureReading, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** Block immediately after `path` in doc order (children before siblings), else null. */
 function nextPath(doc: Document, path: number[]): number[] | null {
@@ -72,7 +80,7 @@ type Block =
 	| { t: 'quote'; kids: Block[] }
 	| { t: 'list'; items: Block[][] }
 	| { t: 'table'; rows: number; cols: number; emptyCell: boolean }
-	| { t: 'details'; open: boolean; summary: string; kids: Block[] };
+	| { t: 'details/details'; open: boolean; summary: string; kids: Block[] };
 
 const WORDS = ['alpha', 'é', '😀x', 'é', 'Ω beta', '**b**'];
 const arbPara = fc
@@ -104,7 +112,7 @@ const { block: arbBlock } = fc.letrec<{ block: Block; kids: Block[] }>((tie) => 
 				fc.constantFrom('T', ''),
 				fc.oneof(tie('kids'), fc.constant<Block[]>([]))
 			)
-			.map(([open, summary, kids]): Block => ({ t: 'details', open, summary, kids }))
+			.map(([open, summary, kids]): Block => ({ t: 'details/details', open, summary, kids }))
 	),
 	kids: fc.array(tie('block'), { minLength: 1, maxLength: 3 })
 }));
@@ -132,7 +140,7 @@ function linesOf(b: Block): string[] {
 			const body = Array.from({ length: b.rows }, (_, r) => row((c) => cell(r, c)));
 			return [row((c) => `h${c}`), row(() => '-'), ...body];
 		}
-		case 'details': {
+		case 'details/details': {
 			const body = b.kids.length > 0 ? ['', ...stack(b.kids), ''] : [];
 			const head = [b.open ? '<details open>' : '<details>', `<summary>${b.summary}</summary>`];
 			return [...head, ...body, '</details>'];
@@ -149,7 +157,7 @@ function sourceOf({ blocks, eol }: { blocks: Block[]; eol: string }): string {
 }
 
 function openAll(b: Block): Block {
-	if (b.t === 'details') return { ...b, open: true, kids: b.kids.map(openAll) };
+	if (b.t === 'details/details') return { ...b, open: true, kids: b.kids.map(openAll) };
 	if (b.t === 'quote') return { ...b, kids: b.kids.map(openAll) };
 	if (b.t === 'list') return { ...b, items: b.items.map((item) => item.map(openAll)) };
 	return b;
@@ -177,6 +185,13 @@ function caretLanding(doc: Document, path: number[] | null): boolean {
 	return path !== null && isLeaf(doc, path) && mountedReachable(doc, path);
 }
 
+/** A table's row or cell, which nothing removes whole. */
+function inGrid(doc: Document, path: number[]): boolean {
+	const parent = nodeAt(doc, path.slice(0, -1));
+	const lines = parent && isBlockNode(parent) ? blockFacts(parent.kind).lines : 'none';
+	return lines === 'rows' || lines === 'cells';
+}
+
 function allPaths(doc: Document): number[][] {
 	const out: number[][] = [];
 	const visit = (children: CstNode[] | undefined, prefix: number[]) =>
@@ -186,41 +201,6 @@ function allPaths(doc: Document): number[][] {
 		});
 	visit(doc.children, []);
 	return out;
-}
-
-/** Removes the block at `path`, and each container the removal leaves childless, as the commit's
- *  fix-up does; the root stays even when emptied. */
-function removeWithEmptiedAncestors(doc: Document, path: number[]): Document {
-	for (let at = path; at.length > 0; at = at.slice(0, -1)) {
-		const parent = nodeAt(doc, at.slice(0, -1)) as Document | CstNode;
-		parent.children!.splice(at[at.length - 1], 1);
-		if (parent.children!.length > 0 || at.length === 1) break;
-	}
-	return doc;
-}
-
-/** Every block path but a title row, which a container always keeps (G1.14). */
-function removablePaths(doc: Document): number[][] {
-	return allPaths(doc).filter((p) => {
-		const parent = nodeAt(doc, p.slice(0, -1));
-		return !(parent && isBlockNode(parent) && isReservedChromeChild(parent, p[p.length - 1]));
-	});
-}
-
-function leafNode(doc: Document, path: number[] | null): CstNode | null {
-	return path ? (nodeAt(doc, path) as CstNode) : null;
-}
-
-/** The first caret leaf after `path`'s whole subtree, read before anything is removed. */
-function afterSubtree(doc: Document, path: number[]): number[] | null {
-	const last = lastCaretLeaf(doc, path);
-	return last ? nextCaretPath(doc, last) : null;
-}
-
-function pathOfNode(doc: Document, target: CstNode): number[] {
-	const found = allPaths(doc).find((p) => nodeAt(doc, p) === target);
-	if (!found) throw new Error('survivor node not in the tree');
-	return found;
 }
 
 function walk(start: number[] | null, step: (p: number[]) => number[] | null): number[][] {
@@ -254,10 +234,10 @@ describe('caret-reachable order', () => {
 					const node = nodeAt(doc, p) as CstNode;
 					const parent = nodeAt(doc, p.slice(0, -1));
 					return (
-						node.kind === 'details' &&
+						node.kind === 'details/details' &&
 						parent !== null &&
 						isBlockNode(parent) &&
-						parent.kind === 'details' &&
+						parent.kind === 'details/details' &&
 						isCollapsedContainer(node) === want &&
 						isCollapsedContainer(parent) !== want
 					);
@@ -284,10 +264,10 @@ describe('caret-reachable order', () => {
 					isBlockNode(parent) &&
 					parent.kind === kind
 			);
-		expect(nodes.some(({ node }) => node.kind === 'details' && node.children?.length === 1)).toBe(
-			true
-		);
-		expect(emptyLeafUnder('details')).toBe(true);
+		expect(
+			nodes.some(({ node }) => node.kind === 'details/details' && node.children?.length === 1)
+		).toBe(true);
+		expect(emptyLeafUnder('details/details')).toBe(true);
 		expect(emptyLeafUnder('blockquote')).toBe(true);
 		expect(emptyLeafUnder('tableRow')).toBe(true);
 	});
@@ -319,30 +299,47 @@ describe('caret-reachable order', () => {
 		);
 	});
 
-	// The expected survivor is read before the removal, by node, so the check does not depend on
-	// how the function reads the position the removal left.
-	it('picks the reachable neighbour on the side asked after any single block is removed', () => {
+	// The neighbour is read before the removal and found by its first byte, moved by what went; a
+	// removal keeping the block's line (a container's only text) keeps the caret, left to the table.
+	it('takes the reachable neighbour on the side asked when the core removes a block whole', () => {
 		fc.assert(
 			fc.property(arbDoc, (d) => {
 				const source = sourceOf(d);
-				for (const path of removablePaths(parse(source))) {
-					const doc = parse(source);
-					const before = leafNode(doc, previousCaretPath(doc, path));
-					const after = leafNode(doc, afterSubtree(doc, path));
-					removeWithEmptiedAncestors(doc, path);
-					const atEnd = before && { path: pathOfNode(doc, before), offset: CURSOR_END };
-					const atStart = after && { path: pathOfNode(doc, after), offset: CURSOR_START };
-					const want = {
-						before: atEnd ?? atStart ?? null,
-						after: atStart ?? atEnd ?? null
+				const doc = parse(source);
+				const laid = measured(doc);
+				const layout = documentLayout(laid);
+				const host = rangeHost(fixtureReading(), { source, measured: laid, layout });
+				const leaves = caretWalks(doc).forward;
+				for (const path of allPaths(doc).filter(
+					(p) => !inGrid(doc, p) && mountedReachable(doc, p)
+				)) {
+					const range = wholeBlockBytes(doc, layout, path);
+					const last = lastCaretLeaf(doc, path);
+					if (!range || !last) continue;
+					const taken = leaves.filter(
+						(p) => !isStrictAncestorOf(path, p) && p.join() !== path.join()
+					);
+					const sides = {
+						backspace: previousCaretPath(doc, path) ?? nextCaretPath(doc, last),
+						delete: nextCaretPath(doc, last) ?? previousCaretPath(doc, path)
 					};
-					const gestures = { before: 'Backspace', after: 'Delete' } as const;
-					for (const side of ['before', 'after'] as const) {
-						const s = survivorAfterRemoval(doc, path, gestures[side]);
-						expect(s && { path: [...s.path], offset: s.offset }, `${path} ${side}`).toEqual(
-							want[side]
-						);
-						if (s) expect(caretLanding(doc, [...s.path]), `${path} ${side}`).toBe(true);
+					for (const gesture of ['backspace', 'delete'] as const) {
+						const neighbour = sides[gesture];
+						const removed = wholeBlocksRemovalOf(source, range, gesture, 'source', host);
+						const result = parse(removed.source);
+						if (caretWalks(result).forward.length !== taken.length) continue;
+						const shift = source.length - removed.source.length;
+						const at = (byte: number) => {
+							const leaf = leafAtByte(measured(result), byte);
+							const t = leaf && caretTargetFor(result, { path: docPathFrom(leaf.path), offset: 0 });
+							return t && [...t.leafPath];
+						};
+						const start = neighbour && layout.byteOf(neighbour, 0);
+						const got = at(removed.caret.at);
+						const where = `${JSON.stringify(source)} ${path} ${gesture}`;
+						if (typeof start === 'number')
+							expect(got, where).toEqual(at(start < range.from ? start : start - shift));
+						expect(caretLanding(result, got), where).toBe(true);
 					}
 				}
 			}),

@@ -11,8 +11,7 @@ test.describe('debug panel input recording', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('alpha\n');
+		await editor.openDocument('alpha\n');
 		await page.keyboard.press(TOGGLE_CHORD);
 		await page
 			.locator('.debug-section[data-section-title="Input recording"] .debug-section-header')

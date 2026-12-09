@@ -42,7 +42,7 @@ describe('a rectangle entry that cannot leave the table leaves nothing behind', 
 
 		// A stored pair would report the table block with a cell index instead, and nothing
 		// would show it: the overlay skips a same-point pair and the browser caret is hidden.
-		expect(mounted.instance.getSelection()?.anchor.path).toEqual([1, 1, 1]);
+		expect(mounted.instance.__test.getPathSelection()?.anchor.path).toEqual([1, 1, 1]);
 	});
 
 	it('the Backspace after it deletes a character, never the whole cell', async () => {
@@ -67,7 +67,7 @@ describe('a rectangle entry that cannot leave the table leaves nothing behind', 
 
 		await pressKey(first, { key: 'ArrowDown', shiftKey: true });
 
-		const selection = mounted.instance.getSelection();
+		const selection = mounted.instance.__test.getPathSelection();
 		// Both endpoints address the table by cell index: cells 2 and 3, a painted rectangle.
 		expect(selection?.anchor).toEqual({ path: [1], offset: 2, cellCoordinate: true });
 		expect(selection?.focus).toEqual({ path: [1], offset: 3, cellCoordinate: true });
@@ -82,7 +82,7 @@ describe('a rectangle entry that cannot leave the table leaves nothing behind', 
 
 		await pressKey(last, { key: 'ArrowUp', shiftKey: true });
 
-		const selection = mounted.instance.getSelection();
+		const selection = mounted.instance.__test.getPathSelection();
 		expect(selection?.anchor.path).toEqual([1]);
 		expect(selection?.focus.path).toEqual([1]);
 	});

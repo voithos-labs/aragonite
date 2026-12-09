@@ -3,7 +3,7 @@ import { serialize } from '#lib/core/serializer.js';
 import { makeReorderContainer } from './reorder-harness';
 
 // Inside a container a move must keep a blank line between the pair it leaves, or a quote's HTML
-// block takes the nested quote below it, a paragraph takes a table, and two paragraphs merge.
+// block takes the nested quote below it and two paragraphs merge; a table interrupts a paragraph.
 // Miss-analysis (GH #477): the earlier reorder pins moved top-level blocks only.
 
 const TABLE = '| A | B |\n| --- | --- |\n| 1 | 2 |';
@@ -21,9 +21,9 @@ const SHAPES = [
 		kinds: ['paragraph', 'htmlBlock', 'blockquote']
 	},
 	{
-		label: 'a paragraph over a table',
+		label: 'a paragraph left flush over a table, which interrupts it',
 		before: `Intro\n\n# H\n${TABLE}`,
-		after: `# H\n\nIntro\n\n${TABLE}`,
+		after: `# H\n\nIntro\n${TABLE}`,
 		kinds: ['heading', 'paragraph', 'table']
 	},
 	{

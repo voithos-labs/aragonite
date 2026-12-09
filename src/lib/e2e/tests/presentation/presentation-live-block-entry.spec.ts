@@ -83,19 +83,20 @@ test.describe('live mode: an arrival puts the caret where the walk could have st
 		expect(await ep.bridge.getSource()).toContain('**Zbold** opens this');
 	});
 
-	// A structural edit also puts the caret at a block's start, and a literal 0 there would sit
-	// before a heading's hidden marker run, where the next byte turns the heading into a paragraph.
-	test('a reorder landing puts the caret at the content start', async ({ page }) => {
+	// A reorder keeps the caret's place in the heading's text, never a byte before its hidden marker.
+	test('a reorder keeps the caret at its place in a heading with a hidden marker', async ({
+		page
+	}) => {
 		await ep.loadContent('Alpha\n\n## Beta\n');
 		await ep.waitForRenderFlush();
 		await clickBlockSettled(ep, 1);
+		await page.keyboard.press(edgeKey('lineEnd'));
 		await page.keyboard.press('Alt+ArrowUp');
 		await ep.bridge.waitForSourceMatches(/^## Beta/);
-		expect(await focusOffset(ep)).toBe(3);
 
 		await page.keyboard.type('Z');
 		await ep.bridge.waitForSourceContains('Z');
-		expect(await ep.bridge.getSource()).toContain('## ZBeta');
+		expect(await ep.bridge.getSource()).toContain('## BetaZ');
 	});
 
 	// Home in a list item: raw 0 sits behind the hidden marker prefix, where a byte would break the

@@ -29,15 +29,24 @@ Where the caret is on text, the text joins the block there. Every row runs in so
 
 ## Edge cases
 
-- The same range down into a paragraph, a setext heading, a quote or a list: the caret is on the
-  block's text, so the text joins it there (`xplain`, `xHead` over `===`, `> xq`, `- xli`).
-- A composition over the range into the list item's paragraph lands its text there too
-  (`- 漢li`).
-  Miss-analysis: the row was skipped while the list marker was editable text inside the
-  paragraph, where the composed text landed and the read-back dropped it; the marker's own cell
-  fixed it, and the skipped row hid that it passed.
+- The same range down into a paragraph or a setext heading: the caret is on the block's text, so
+  the text joins it there (`xplain`, `xHead` over `===`).
+- Into a quote or a list, the range ends past the quote's `> ` or the item's `- `. A table has no
+  text for the rest to join, so the quote and the item keep their markers, and the text goes before
+  the text in them (`> xq`, `- xli`).
+  Miss-analysis: the row pinned the marker taken, the core's answer then; no row asked what a range
+  from a block with no text leaves of the container it enters.
 - An abandoned composition (compose `か`, commit nothing) over the table and the heading below
   leaves the removal and the empty paragraph it opened.
+
+- A definition `[a]: /u` whose title starts on the next line (`    'code`), then `# h`, `text`,
+  `end'`: click at the heading's first byte and Shift+click in the middle of `text`, at top level
+  and inside a quote, then type `Q` or paste `Q`. The text lands where the range began, at the
+  caret the removal leaves, as Ctrl+X and then `Q` leave it; the caret is collapsed and the tree
+  is the parse of the bytes. Source mode only: a live click lands behind the hidden `# `.
+  Miss-analysis: every row's removal left the blocks above the range where they were, so the
+  start block's path from before the removal still named its place, and the text landed after the
+  document's last block or was dropped where the commit had joined the lines.
 
 ## User interactions
 

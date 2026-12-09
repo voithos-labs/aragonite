@@ -27,7 +27,7 @@ function fakeSearch(over: Record<string, unknown> = {}) {
 		options: { caseSensitive: false, wholeWord: false, regex: false },
 		error: null as string | null,
 		isScanning: false,
-		matches: [] as unknown[],
+		count: 0,
 		activeIndex: 0,
 		replacedCount: null as number | null,
 		setQuery: vi.fn(),
@@ -132,7 +132,7 @@ describe('the find field', () => {
 
 describe('the buttons', () => {
 	it('step, close and the replace toggle each ask for their own action', () => {
-		const search = fakeSearch({ query: 'alpha', matches: [1, 2] });
+		const search = fakeSearch({ query: 'alpha', count: 2 });
 		const onToggleReplace = vi.fn();
 		const bar = render(search, { onToggleReplace });
 
@@ -172,7 +172,7 @@ describe('the replace row', () => {
 	});
 
 	it('Enter replaces the current match, Escape closes, and the buttons replace one or all', () => {
-		const search = fakeSearch({ query: 'alpha', matches: [1, 2] });
+		const search = fakeSearch({ query: 'alpha', count: 2 });
 		const bar = render(search, { replaceExpanded: true });
 		const field = input(bar, SEARCH_REPLACE);
 
@@ -201,16 +201,11 @@ describe('the replace row', () => {
 describe('the readout', () => {
 	const STATES: [name: string, over: Record<string, unknown>, text: string, error: boolean][] = [
 		['nothing before a query', {}, '', false],
-		[
-			'the position among the matches',
-			{ query: 'a', matches: [1, 2, 3], activeIndex: 1 },
-			'2 of 3',
-			false
-		],
+		['the position among the matches', { query: 'a', count: 3, activeIndex: 1 }, '2 of 3', false],
 		['no results', { query: 'zeta' }, 'No results', false],
 		['a scan in progress', { query: 'a', isScanning: true }, 'Searching…', false],
 		['a replaced count', { query: 'a', replacedCount: 4 }, '4 replaced', false],
-		['an error in place of any count', { error: 'Unterminated group', matches: [1] }, '', true]
+		['an error in place of any count', { error: 'Unterminated group', count: 1 }, '', true]
 	];
 
 	it.each(STATES)('reads %s', (_name, over, text, error) => {

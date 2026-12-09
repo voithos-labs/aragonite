@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '../../core/parser';
 import { cellPoint, type SelectionPoint } from '../../selection/primitives';
 import { coverRange, rangeCoverage } from '../../selection/range-coverage';
 import { registerChromePluginsForTests } from './chrome-plugins';
 import { takeDevWarns } from '../support/warn-gate';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 // What a range covers is read once; these rows pin the answer every reader then shares.
 
@@ -140,13 +140,13 @@ const HELD: Record<string, Held> = {
 		endEdge: point([2], 1),
 		wholeRoots: [[1]]
 	},
-	'a rule held whole at the start keeps no edge, so its quote is whole': {
+	'a rule held whole at the start keeps no edge, and the quote it starts in stays': {
 		source: '> ---\n\npara\n',
 		a: point([0, 0], 0),
 		b: point([1], 4),
 		startEdge: null,
 		endEdge: point([1], 4),
-		wholeRoots: [[0]]
+		wholeRoots: [[0, 0]]
 	},
 	'a rule held whole at the end keeps no edge, so its quote is whole': {
 		source: 'para\n\n> ---\n',
@@ -162,7 +162,7 @@ const HELD: Record<string, Held> = {
 		b: point([1, 0], 3),
 		startEdge: null,
 		endEdge: null,
-		wholeRoots: [[0], [1]]
+		wholeRoots: [[0, 0], [1]]
 	},
 	'a text start keeps its slot, emptied, so its quote is not whole': {
 		source: '> a\n\npara\n',

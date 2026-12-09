@@ -1,7 +1,6 @@
 // The caret-reachable order over closed details, tables and nested lists, beside the coverage
 // order select-all keeps: a closed body is invisible to one and covered by the other.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '../../core/parser';
 import {
 	firstCaretLeaf,
 	firstCaretLeafFrom,
@@ -11,6 +10,7 @@ import {
 	previousCaretPath
 } from '../../selection/path-lookup';
 import { registerChromePluginsForTests } from './chrome-plugins';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 const CLOSED = '<details>\n<summary>Sum</summary>\n\nHidden\n\n</details>\n';
 const OPEN = '<details open>\n<summary>Sum</summary>\n\nShown\n\n</details>\n';

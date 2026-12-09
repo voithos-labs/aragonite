@@ -15,7 +15,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
 import { freshOrFixedSeed } from '#lib/test/invariants/arbitraries/index.js';
-import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { drainDevWarns, takeDevWarns } from '#lib/test/support/warn-gate.js';
 
 beforeAll(installLayoutStubs);
 
@@ -206,7 +206,7 @@ async function press(editor: MountedEditor<Seam>, step: Press, order: string[]):
 	// A collapsed pair is a caret, which also ends the range the last press kept.
 	const atCaret = anchor.path.join() === focus.path.join();
 	const end = atCaret || focusToken === 'E' ? focus.offset : focus.offset + 1;
-	await editor.instance.setSelection({
+	await editor.instance.__test.setPathSelection({
 		anchor: { path: anchor.path, offset: anchor.offset },
 		focus: { path: focus.path, offset: atCaret ? anchor.offset : end }
 	});
@@ -232,9 +232,14 @@ async function exitTopLevelItem(
 	if (!found) return;
 	// A caret ends the range the last press kept, which Enter would otherwise replace.
 	const caret = { path: found.path, offset: found.offset };
-	await editor.instance.setSelection({ anchor: caret, focus: caret });
+	await editor.instance.__test.setPathSelection({ anchor: caret, focus: caret });
 	await editor.settle();
-	await pressKeyAt(editor, found.path, found.offset + token.length, { key: 'Enter' });
+	// The text's end, not the token's: a Backspace join may have carried another item's text after it.
+	const leaf = found.path.reduce<Document | CstNode>(
+		(node, i) => node.children![i],
+		doc
+	) as CstNode;
+	await pressKeyAt(editor, found.path, leaf.raw.replace(/\r?\n$/, '').length, { key: 'Enter' });
 	await pressKeyAt(editor, found.path.with(-2, found.path.at(-2)! + 1), 0, { key: 'Enter' });
 }
 
@@ -247,7 +252,7 @@ describe('the keys that move list items keep the order the text reads in', () =>
 				async (shape, presses) => {
 					await mounted?.destroy();
 					// What the last run's teardown warned about is not this run's.
-					takeDevWarns();
+					drainDevWarns();
 					const editor = mountEditor<Seam>({ source: render(shape) });
 					mounted = editor;
 					const first = readOrder(editor.instance.__test.getDocument());
@@ -273,14 +278,14 @@ describe('pinned examples', () => {
 	it('Tab over i0 to i2, then Shift+Tab on i1', async () => {
 		const editor = mountEditor<Seam>({ source: '- i0\n- i1\n- i2\n- i3\n- i4\n- i5\n' });
 		mounted = editor;
-		await editor.instance.setSelection({
+		await editor.instance.__test.setPathSelection({
 			anchor: { path: [0, 0, 0], offset: 0 },
 			focus: { path: [0, 2, 0], offset: 1 }
 		});
 		await editor.settle();
 		await pressKey(surfaceAt(editor, [0, 2, 0]), { key: 'Tab' });
 		const at = find(editor.instance.__test.getDocument(), 'i1')!.path;
-		await editor.instance.setSelection({
+		await editor.instance.__test.setPathSelection({
 			anchor: { path: at, offset: 0 },
 			focus: { path: at, offset: 0 }
 		});
@@ -289,4 +294,15 @@ describe('pinned examples', () => {
 
 		expect(editor.source()).toBe('- i0\n- i1\n  - i2\n- i3\n- i4\n- i5\n');
 	});
+});
+
+// Miss-analysis: the exit press took its token's end for the text's end, which holds only until a
+// Backspace joins the next item's text onto it.
+it('a Backspace join, then the presses that leave the list, keep the order', async () => {
+	const editor = mountEditor<Seam>({ source: '- i0\n- i1\n' });
+	mounted = editor;
+	const order = () => readOrder(editor.instance.__test.getDocument());
+	await press(editor, { kind: 'backspace', at: 1 }, order());
+	await press(editor, { kind: 'exit', at: 0 }, order());
+	expect(order()).toEqual(['i0', 'i1']);
 });

@@ -1,58 +1,46 @@
-// The kinds the `?block-views` page draws with each framework's own components
-// (`requirements/block-views.md`): a `%% ` memo line, a `@@ ` click-to-edit label, a `:::box`
-// container, a `{{name}}` inline chip, a badge on each memo giving its length, a ```` ```note ````
-// block focused whole with an edit box of its own, and a `!! d6` die the component draws whole.
-// Each app passes its views; the grammar here is shared.
+// The block types the `?block-views` page draws with each framework's own components
+// (`requirements/block-views.md`): a `%% ` memo line, a `@@ ` click-to-edit label, a `%> ` box
+// holding blocks, a ```` ```note ```` block focused whole with an edit box of its own, and a
+// `!! d6` die the component draws whole; beside them a `{{name}}` inline chip and a badge on each
+// memo giving its length. Each app passes its draws; the grammar here is shared.
 import {
-	activateDirectives,
-	containerClosure,
-	createDirectiveRebuild,
-	declarePluginInlineKind,
-	declarePluginKind,
-	declaredPluginKind,
-	escalatedFenceLength,
-	fenceRawWrite,
-	fenceReading,
-	fenceShapeOfRaw,
-	getPluginMetadata,
-	matchFenceInfo,
-	OPENER_PRIORITIES,
-	registerBlockCommand,
+	container,
 	definePlugin,
-	DIRECTIVE_BODY_WRAP,
-	registerBlockKind,
-	registerDirective,
-	registerInlineSyntax,
-	registerInlineWidgetKind,
-	scanFence,
-	setPluginMetadata,
-	simpleLeafClosure,
-	type BlockView,
-	type CstNode,
-	type Decoration,
-	type DecorationSource,
-	type EditorPlugin,
-	type InlineNode,
-	type InlineWidgetComponentProps,
-	type NodeView,
-	type ParsedDirective,
-	type PluginView
+	fencedBlock,
+	inline,
+	lineBlock,
+	type Block,
+	type BlockPaint,
+	type BoxDrawContext,
+	type ContainerDrawContext,
+	type DrawContext,
+	type Drawn,
+	type PluginView,
+	type TextDrawContext,
+	type WidgetProps
 } from '@voithos-labs/aragonite/plugin';
 
 export { BLOCK_VIEWS_SOURCE, LONG_SOURCE } from './block-views-source';
 
+type Draw<C extends DrawContext> = (block: Block<never>, ctx: C) => Drawn<never, C>;
+
 export interface BlockViews {
-	memo: BlockView;
-	label: BlockView;
-	box: BlockView;
-	note: BlockView;
-	dice: BlockView;
-	chip: PluginView<InlineWidgetComponentProps>;
-	/** Shows the `data-memo-length` attribute of the decoration it's given. */
-	memoLength: PluginView<{ decoration: Decoration }>;
+	memo: Draw<TextDrawContext>;
+	label: Draw<TextDrawContext>;
+	box: Draw<ContainerDrawContext>;
+	note: Draw<BoxDrawContext>;
+	dice: Draw<BoxDrawContext>;
+	chip: PluginView<WidgetProps<ChipData>>;
+	/** Shows the `data-memo-length` attribute of the paint it's given. */
+	memoLength: PluginView<{ paint: BlockPaint }>;
 }
 
 export const MEMO_LENGTH_ATTR = 'data-memo-length';
+
+/** A chip's name, between its braces. */
+export interface ChipData {
+	name: string;
+}
 
 /** The chip each app's view throws on. */
 export const BOOM = '{{boom}}';
@@ -61,279 +49,99 @@ export const BOOM = '{{boom}}';
 export const DICE_BOOM = '!! boom';
 
 /** A die's sides, from its `!! d<sides>` line. */
-export const diceSides = (node: NodeView): number => Number(/d(\d+)/.exec(node.raw)?.[1] ?? 6);
+export const diceSides = (block: Block<never>): number =>
+	Number(/d(\d+)/.exec(block.text)?.[1] ?? 6);
 
-export function blockViewsPlugin(views: BlockViews): EditorPlugin {
-	return definePlugin({
+/** The note's text written back into its fence, at the note's bytes as they are now. */
+export function saveNote(block: Block<never>, ctx: BoxDrawContext, text: string): void {
+	const fence = '```note\n' + text + '\n```\n';
+	void ctx.editor.edit().replace({ from: block.from, to: block.to }, fence).commit();
+}
+
+/** The page's plugins: its block types, its chip and the badges on its memos. */
+export function blockViewsPlugins(views: BlockViews) {
+	const insert = { none: 'an adapter suite block' };
+	const memo = lineBlock({
+		name: 'memo',
+		label: 'Memo',
+		match: /^%% (?<text>.*)$/,
+		sample: '%% a memo',
+		insert,
+		interrupts: true,
+		edit: 'text',
+		draw: views.memo
+	});
+	const plugin = definePlugin({
 		name: 'block-views',
-		setup(ctx) {
-			registerLine('memo', '%% ', 25, views.memo, 'leaf: every keystroke commits');
-			registerLine(
-				'label',
-				'@@ ',
-				26,
-				views.label,
-				'render-primary: one commit when the caret leaves'
-			);
-			registerBox(views.box);
-			registerNote(views.note);
-			registerDice(views.dice);
-			registerChip(views.chip);
-			ctx.onEditor((editor) => {
-				const handle = editor.decorations.addSource(memoLengths(views.memoLength));
-				return () => handle.dispose();
-			});
-		}
-	});
-}
-
-function registerChip(view: PluginView<InlineWidgetComponentProps>): void {
-	const chip = declarePluginInlineKind('chip');
-	registerInlineSyntax('{', (raw, pos, end): InlineNode | null => {
-		if (!raw.startsWith('{{', pos)) return null;
-		const close = raw.indexOf('}}', pos + 2);
-		if (close < 0 || close + 2 > end || raw.slice(pos + 2, close).includes('\n')) return null;
-		return { kind: chip, start: pos, end: close + 2, children: [] };
-	});
-	registerInlineWidgetKind(chip, {
-		isWidget: () => true,
-		view,
-		editing: { deleteGranularity: 'atomic', onEdge: 'step-over' }
-	});
-}
-
-// A badge on every top-level memo, carrying the memo's length, so an edit changes its decoration.
-function memoLengths(view: PluginView<{ decoration: Decoration }>): DecorationSource {
-	return {
-		name: 'memo-length',
-		provide: (doc) =>
-			doc.children.flatMap((node, index): Decoration[] =>
-				node.kind === declaredPluginKind('memo')
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			blocks: [
+				memo,
+				lineBlock({
+					name: 'label',
+					label: 'Label',
+					match: /^@@ (?<text>.*)$/,
+					sample: '@@ a label',
+					insert,
+					interrupts: true,
+					edit: 'source',
+					draw: views.label
+				}),
+				container({
+					name: 'box',
+					label: 'Box',
+					lines: { shape: 'marked', first: '%> ', rest: '%> ', reads: /^%> ?/, lazy: true },
+					sample: '%> inside the box',
+					insert,
+					draw: views.box
+				}),
+				fencedBlock({
+					name: 'note',
+					label: 'Note',
+					fence: { info: 'note' },
+					sample: '```note\nhello\n```',
+					insert,
+					edit: 'box',
+					draw: views.note
+				}),
+				lineBlock<never>({
+					name: 'dice',
+					label: 'Die',
+					match: /^!! .*$/,
+					sample: '!! d6',
+					insert,
+					interrupts: true,
+					edit: 'box',
+					draw: views.dice
+				})
+			],
+			inlines: [chip(views.chip)],
+			// A badge on every top-level memo, carrying the memo's length, so an edit changes its paint.
+			paint: (block): BlockPaint[] =>
+				block.is(memo) && block.parent === null
 					? [
 							{
 								type: 'block',
-								path: [index],
-								attrs: { [MEMO_LENGTH_ATTR]: String(node.raw.trimEnd().length) },
-								badge: { view }
+								attrs: { [MEMO_LENGTH_ATTR]: String(block.text.trimEnd().length) },
+								badge: views.memoLength
 							}
 						]
 					: []
-			)
-	};
-}
-
-function registerLine(
-	name: string,
-	marker: string,
-	priority: number,
-	view: BlockView,
-	undo: string
-): void {
-	const kind = declarePluginKind(name);
-	registerBlockKind(kind, {
-		view,
-		opener: {
-			priority,
-			interruptsParagraph: (text) => text.startsWith(marker),
-			tryOpen: (ctx) =>
-				ctx.line.text.startsWith(marker)
-					? { node: { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw }, consumed: 1 }
-					: null
-		},
-		gapEdges: 'none',
-		mergeRole: 'not-mergeable',
-		editable: true,
-		supportsInline: false,
-		conformanceFixture: `${marker}text\n`,
-		closure: simpleLeafClosure({
-			focus: { mode: 'implemented', via: 'the leaf surface' },
-			searchPaint: { mode: 'inherit-default' },
-			undo: { mode: 'implemented', via: undo },
-			simOracle: { mode: 'inherit-default' }
 		})
 	});
+	return [plugin];
 }
 
-interface BoxMetadata {
-	colonCount: number;
-	closerColonCount: number;
-	closerNewline: boolean;
-	lineEnding: string;
-}
-
-function boxFromDirective(parsed: ParsedDirective): CstNode {
-	const node: CstNode = {
-		kind: declaredPluginKind('box'),
-		leadingTrivia: parsed.leadingTrivia,
-		raw: parsed.raw,
-		innerPrefix: parsed.body?.prefix ?? '',
-		children: parsed.body?.children ?? [],
-		innerSuffix: parsed.body?.suffix ?? ''
-	};
-	setPluginMetadata<BoxMetadata>(node, {
-		colonCount: parsed.fence.colonCount,
-		closerColonCount: parsed.closerColonCount,
-		closerNewline: parsed.closerNewline,
-		lineEnding: parsed.lineEnding
+// `{{name}}` on one line, drawn whole by the app's view.
+const chip = (view: PluginView<WidgetProps<ChipData>>) =>
+	inline<ChipData>({
+		name: 'chip',
+		label: 'Chip',
+		prefix: '{',
+		sample: '{{pebble}}',
+		match: /\{\{[^\n]*?\}\}/,
+		read: (match) => ({ name: match[0].slice(2, -2) }),
+		widget: { delete: 'whole', arrows: 'over', click: 'none' },
+		draw: view
 	});
-	return node;
-}
-
-function registerBox(view: BlockView): void {
-	activateDirectives();
-	const box = declarePluginKind('box');
-	registerDirective('container', 'box', { kind: box, fromDirective: boxFromDirective });
-	registerBlockKind(box, {
-		view,
-		mergeRole: 'container',
-		editable: true,
-		supportsInline: false,
-		gapEdges: 'both',
-		container: {
-			contract: 'opaque',
-			rebuildRaw: createDirectiveRebuild(),
-			bodyWrap: DIRECTIVE_BODY_WRAP
-		},
-		conformanceFixture: ':::box Title\nbody\n:::\n',
-		closure: containerClosure({
-			roundTripVia: 'createDirectiveRebuild',
-			focus: { mode: 'implemented', via: 'focus walks to the opener line' },
-			mergeBackspace: { mode: 'implemented', via: 'mergeRole=container + unwrapRole' },
-			undo: { mode: 'implemented', via: 'children commit as ordinary blocks' },
-			simOracle: { mode: 'inherit-default' },
-			clipboard: { mode: 'implemented', via: 'byte-slice copy' }
-		})
-	});
-}
-
-// ── The note block ───────────────────────────────────────────────────────────
-
-/** The note's text and its fence, everything `rebuildNoteRaw` writes back. */
-export interface NoteMetadata {
-	text: string;
-	indent: string;
-	marker: '`' | '~';
-	fenceLength: number;
-	infoRaw: string;
-	lineEnding: string;
-	closerRaw: string;
-}
-
-/** What the note's `note.edit` command (Mod+M) reaches through the view's command hooks. */
-export interface NoteHooks {
-	openEdit(): void;
-}
-
-export const noteText = (node: NodeView): string =>
-	getPluginMetadata<NoteMetadata>(node)?.text ?? '';
-
-function rebuildNoteRaw(node: CstNode): void {
-	const meta = getPluginMetadata<NoteMetadata>(node);
-	if (!meta) return;
-	const length = escalatedFenceLength(meta.text, meta.marker, meta.fenceLength);
-	const fence = meta.marker.repeat(length);
-	// An unterminated note has no closer and gains none; one a longer fence outgrows is rewritten.
-	const closer = !meta.closerRaw
-		? ''
-		: length > meta.fenceLength
-			? fence + meta.lineEnding
-			: meta.closerRaw;
-	node.raw = meta.indent + fence + meta.infoRaw + meta.lineEnding + meta.text + closer;
-}
-
-function registerNote(view: BlockView): void {
-	const note = declarePluginKind('note');
-	const matchNote = matchFenceInfo('note');
-	const edit = registerBlockCommand(note, 'note.edit', (ctx) => {
-		const hooks = ctx.hooks as NoteHooks | undefined;
-		if (!hooks) return false;
-		hooks.openEdit();
-		return true;
-	});
-	registerBlockKind(note, {
-		view,
-		opener: {
-			priority: OPENER_PRIORITIES.fencedCode - 4,
-			interruptsParagraph: (line) => matchNote(line) !== null,
-			readingNotFinal: fenceReading,
-			tryOpen(ctx) {
-				const fence = matchNote(ctx.line.text);
-				if (!fence) return null;
-				const scan = scanFence(ctx, fence);
-				const node: CstNode = {
-					kind: note,
-					leadingTrivia: ctx.leadingTrivia,
-					raw: '',
-					children: []
-				};
-				setPluginMetadata<NoteMetadata>(node, {
-					text: scan.body,
-					indent: fence.indent,
-					marker: fence.marker,
-					fenceLength: fence.length,
-					infoRaw: fence.infoRaw,
-					lineEnding: ctx.line.lineEnding,
-					closerRaw: scan.closer === -1 ? '' : ctx.lines[scan.closer].raw
-				});
-				rebuildNoteRaw(node);
-				return { node, consumed: scan.consumed };
-			}
-		},
-		label: 'Note',
-		mergeRole: 'not-mergeable',
-		editable: true,
-		supportsInline: false,
-		blockFocus: 'whole-block',
-		gapEdges: 'before',
-		container: { contract: 'opaque', rebuildRaw: rebuildNoteRaw },
-		rawWrite: fenceRawWrite(fenceShapeOfRaw),
-		keymap: [{ chord: 'Mod+M', command: edit }],
-		conformanceFixture: '```note\nhello\n```\n',
-		closure: {
-			roundTrip: { mode: 'implemented', via: 'container contract=opaque, rebuildNoteRaw' },
-			focus: {
-				mode: 'implemented',
-				via: 'blockFocus=whole-block, the view attaches its focus element'
-			},
-			mergeBackspace: { mode: 'implemented', via: 'blockFocus=whole-block' },
-			selectionPaint: { mode: 'implemented', via: 'whole-block cover rect' },
-			searchPaint: { mode: 'implemented', via: 'raw scans as a leaf' },
-			reorder: { mode: 'implemented', via: 'whole-block reorder' },
-			undo: { mode: 'implemented', via: 'updateOwnMetadata, one entry per edit' },
-			clipboard: { mode: 'implemented', via: 'focused-block copy and cut' },
-			simOracle: { mode: 'inherit-default' }
-		}
-	});
-}
-
-// ── The die ──────────────────────────────────────────────────────────────────
-
-function registerDice(view: BlockView): void {
-	const dice = declarePluginKind('dice');
-	registerBlockKind(dice, {
-		view,
-		opener: {
-			priority: 27,
-			interruptsParagraph: (text) => text.startsWith('!! '),
-			tryOpen: (ctx) =>
-				ctx.line.text.startsWith('!! ')
-					? {
-							node: { kind: dice, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw },
-							consumed: 1
-						}
-					: null
-		},
-		label: 'Die',
-		gapEdges: 'none',
-		mergeRole: 'not-mergeable',
-		editable: false,
-		supportsInline: false,
-		conformanceFixture: '!! d6\n',
-		closure: simpleLeafClosure({
-			focus: { mode: 'implemented', via: 'the component publishes focus through useBlockHandle' },
-			searchPaint: { mode: 'not-supported', reason: 'its drawn buttons hold no source' },
-			undo: { mode: 'not-supported', reason: 'the die writes no bytes' },
-			simOracle: { mode: 'inherit-default' }
-		})
-	});
-}

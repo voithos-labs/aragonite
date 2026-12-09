@@ -96,4 +96,21 @@ test.describe('code block tab / indent', () => {
 		expect(source).not.toContain('\tline2');
 		expect(source).toContain('line3');
 	});
+
+	test('a selection made backward stays backward after Tab', async ({ page }) => {
+		await editor.loadContent('```\nline1\nline2\nline3\n```\n');
+		await editor.getBlock(0).click();
+
+		await editor.focusBlock(0, 15);
+		for (let i = 0; i < 8; i++) {
+			await page.keyboard.press('Shift+ArrowLeft');
+		}
+
+		await page.keyboard.press('Tab');
+		await editor.bridge.waitForSourceContains('\tline2');
+		await page.keyboard.press('Shift+ArrowLeft');
+
+		const selected = await page.evaluate(() => window.getSelection()?.toString() ?? '');
+		expect(selected.endsWith('line2')).toBe(true);
+	});
 });

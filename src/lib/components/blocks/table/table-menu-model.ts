@@ -10,26 +10,8 @@ import {
 	tableColumnReorderTarget
 } from '../../../editor-actions/table-context';
 import { canDeleteRow, canDeleteColumn } from '../../../tree-operations/table-mutations';
-
-export type ClipboardAction = 'cut' | 'copy' | 'paste';
-
-/**
- * Clamp a fixed-position menu's top-left into the viewport, less `margin`, since menus open
- * at a raw pointer coordinate. One larger than the viewport is pinned to the top left.
- */
-export function clampMenuToViewport(
-	desired: { x: number; y: number },
-	menu: { width: number; height: number },
-	viewport: { width: number; height: number },
-	margin = 8
-): { x: number; y: number } {
-	const maxX = Math.max(margin, viewport.width - menu.width - margin);
-	const maxY = Math.max(margin, viewport.height - menu.height - margin);
-	return {
-		x: Math.min(Math.max(margin, desired.x), maxX),
-		y: Math.min(Math.max(margin, desired.y), maxY)
-	};
-}
+import type { MenuIconName } from '../../../menu-icons';
+import { clipboardRows, type ClipboardAction } from '../../menu/clipboard-actions';
 
 /** A flyout rises just enough to clear the viewport bottom, and moves to the parent menu's
  *  left when its right edge would overflow and the left has room. */
@@ -50,7 +32,13 @@ export type TableMenuItem =
 	// `index` is the action's own axis index, so a both-axes cell menu routes each item
 	// to the right coordinate without the dispatcher tracking which group it came from.
 	| { kind: 'action'; action: TableAxisAction; label: string; enabled: boolean; index: number }
-	| { kind: 'clipboard'; action: ClipboardAction; label: string; enabled: boolean }
+	| {
+			kind: 'clipboard';
+			action: ClipboardAction;
+			label: string;
+			icon: MenuIconName;
+			enabled: boolean;
+	  }
 	/** Mod+K at the caret the right-click left: edits the link or widget under it. */
 	| { kind: 'editLink'; label: string }
 	| { kind: 'alignment'; current: TableAlignment }
@@ -62,8 +50,8 @@ export function tableMenuItems(
 	cell: { rowIdx: number; colIdx: number },
 	dims: { rowCount: number; colCount: number },
 	alignments: readonly TableAlignment[],
-	// A live rectangle (`hasRect`) suppresses the cell-local selection but still serves Cut/Copy.
-	clipboard: { hasSelection: boolean; hasRect?: boolean },
+	/** Whether the user holds a selection (`selection/held-selection.ts`), which Cut and Copy act on. */
+	selected: boolean,
 	editsLink = false
 ): TableMenuItem[] {
 	const rows = rowGroup(cell.rowIdx, dims.rowCount);
@@ -77,7 +65,7 @@ export function tableMenuItems(
 		: [];
 	return [
 		...editLink,
-		...clipboardGroup(clipboard.hasSelection || clipboard.hasRect === true),
+		...clipboardGroup(selected),
 		{ kind: 'separator' },
 		{ kind: 'group', id: 'row', label: 'Row', items: rows.filter((i) => !isDelete(i)) },
 		{
@@ -93,13 +81,13 @@ export function tableMenuItems(
 	];
 }
 
-// Paste always applies: the clipboard cannot be read synchronously to decide otherwise.
+// The paste rows always apply: the clipboard cannot be read synchronously to decide otherwise.
 function clipboardGroup(hasContent: boolean): TableMenuItem[] {
-	return [
-		{ kind: 'clipboard', action: 'cut', label: 'Cut', enabled: hasContent },
-		{ kind: 'clipboard', action: 'copy', label: 'Copy', enabled: hasContent },
-		{ kind: 'clipboard', action: 'paste', label: 'Paste', enabled: true }
-	];
+	return clipboardRows(['cut', 'copy', 'paste', 'paste-plain']).map((row) => ({
+		kind: 'clipboard',
+		...row,
+		enabled: hasContent || row.action === 'paste' || row.action === 'paste-plain'
+	}));
 }
 
 type AxisEntry = readonly [action: TableAxisAction, label: string, enabled: boolean];

@@ -2,13 +2,14 @@
 // asked its table for (`mount-table.ts` mounts the real table instead). Read-only questions and
 // single gestures only: a commit replaces the node and nothing above re-renders with it.
 
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import type { MenuClipboard } from '#lib/components/menu/clipboard-actions.js';
+import { NO_PAINT } from '#lib/decorations/block-paint.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { vi } from 'vitest';
 import TableCellBlock from '#lib/components/blocks/table/TableCellBlock.svelte';
 import type { BlockComponent } from '#lib/block-component.js';
 import type { TableContext } from '#lib/action-contracts.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { refSlotsOver } from '#lib/block-lists/child-refs.js';
 import type { EditorServices } from '#lib/editor-keys.js';
 import type { MountContextOverrides } from '../../harness/mount-context';
@@ -18,12 +19,10 @@ import { makeStubBlockEdit } from '../../harness/editor-actions';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import { withStoredCaret } from '#lib/editor-actions/stored-caret.js';
 import { mountBlock } from '../../harness/mount-block';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** A cell renders no decorations unless a test installs some. */
-export const noIslands = {
-	islandsForPath: () => [],
-	blockDecorationsForPath: () => []
-} as unknown as EditorServices['decorations'];
+export const noIslands = { paintOf: () => NO_PAINT } as unknown as EditorServices['decorations'];
 
 /** Every member spied, so a test names the one it means and `npm run check` fails
  *  when `TableContext` grows a member this stub would silently answer `undefined` for. */
@@ -51,8 +50,7 @@ function makeStubTableContext(): StubTableContext {
 		moveColumnLeft: vi.fn(),
 		moveColumnRight: vi.fn(),
 		cycleAlignment: vi.fn(),
-		setColumnAlignment: vi.fn(),
-		pasteGrid: vi.fn()
+		setColumnAlignment: vi.fn()
 	};
 }
 
@@ -81,7 +79,7 @@ function documentAround(node: CstNode): Document {
 /** The cell sits in the last row of a 2x2 table, so a vertical move exits the table. */
 export function mountCell(
 	raw: string,
-	options: Pick<MountContextOverrides, 'mode'> = {}
+	options: Pick<MountContextOverrides, 'mode'> & { menuClipboard?: MenuClipboard } = {}
 ): MountedCell {
 	const node: CstNode = { kind: 'tableCell', leadingTrivia: '', raw };
 	const selection = createSelectionState();
@@ -93,10 +91,11 @@ export function mountCell(
 		path: [0, 1, 0],
 		props: { rowIdx: 1, columnCount: 2, rowCount: 2, slots: refSlotsOver(refs) },
 		overrides: {
-			...options,
+			mode: options.mode,
 			services: {
 				decorations: noIslands,
-				selection
+				selection,
+				...(options.menuClipboard && { menuClipboard: options.menuClipboard })
 			}
 		},
 		context: [[TABLE_CONTEXT_KEY, tableContext]]

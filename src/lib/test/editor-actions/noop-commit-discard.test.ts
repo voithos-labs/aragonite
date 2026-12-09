@@ -3,10 +3,8 @@ import { createUndoController } from '#lib/editor-actions/commit/undo-controller
 import { createContainerEditActions } from '#lib/editor-actions/container-edit.js';
 import { createStandardNestedActions } from '#lib/editor-actions/nested/nested-actions.js';
 import { createBlockListState } from '#lib/block-lists/block-list-state.svelte.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { findMergeTarget } from '#lib/schema/merge-rules.js';
-import { registerDetailsKind } from '#packages/details/src/details-kind.js';
 import {
 	makeEditorActionsDeps,
 	makeNestedActionsDeps,
@@ -15,7 +13,8 @@ import {
 	makeTopHarness
 } from '#lib/test/harness/editor-actions.js';
 import type { EditEvent } from '#lib/editor-events.js';
-import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 // A structural edit that changes nothing must push no undo entry and emit no edit event.
 // The container path is the one that can leave traces: its discard runs the full in-place
@@ -25,12 +24,12 @@ const DETAILS = '<details>\n<summary>Summary</summary>\n\nBody\n\n</details>\n';
 
 describe('noop structural commit discards its snapshot', () => {
 	beforeEach(() => {
-		registerDetailsKind(testView());
+		useFixturePlugins([details]);
 	});
 
 	it('splitting a chrome leaf (container scope) creates no entry and leaves bytes untouched', async () => {
 		const details = parse(DETAILS).children[0];
-		expect(details.children?.[0].kind).toBe('details-summary');
+		expect(details.children?.[0].kind).toBe('details/details.title');
 
 		const { deps, events, getBlockIds } = makeEditorActionsDeps([details]);
 		const controller = createUndoController(deps);

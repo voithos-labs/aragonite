@@ -7,6 +7,7 @@ import { installDragListener } from '#lib/selection/drag-pointer.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { parse } from '#lib/core/parser.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 const SOURCE = 'first\n\nsecond\n\nthird\n';
 // Ten pixels of gap between the boxes, the shape a y belonging to no band needs.
@@ -54,6 +55,7 @@ describe('a drag that ends off every block', () => {
 				// the stubbed frame stays the drag's own.
 				scrollContainer: wideScrollport(),
 				selection,
+				heldRangeInput: unmountedRangeInput,
 				getBlockElByPath: () => null
 			},
 			{ path: [0], offset: 0 },
@@ -74,7 +76,7 @@ describe('a drag that ends off every block', () => {
 		move(10, 120);
 		frame.run();
 
-		expect(selection.isCrossBlock).toBe(true);
+		expect(selection.ownsRange).toBe(true);
 		expect(selection.focus).toEqual({ path: [2], offset: END_OF.third });
 	});
 
@@ -84,7 +86,7 @@ describe('a drag that ends off every block', () => {
 		move(10, 120);
 		frame.run();
 
-		expect(selection.isCrossBlock).toBe(true);
+		expect(selection.ownsRange).toBe(true);
 		expect(selection.focus).toEqual({ path: [2], offset: END_OF.third });
 	});
 
@@ -109,7 +111,7 @@ describe('a drag that ends off every block', () => {
 		move(10, 22);
 		frame.run();
 
-		expect(selection.isCrossBlock).toBe(false);
+		expect(selection.ownsRange).toBe(false);
 		expect(selection.focus).toBeNull();
 	});
 
@@ -118,12 +120,12 @@ describe('a drag that ends off every block', () => {
 	it('collapses when the off-block point clamps back to the anchor block', () => {
 		move(10, 70);
 		frame.run();
-		expect(selection.isCrossBlock).toBe(true);
+		expect(selection.ownsRange).toBe(true);
 
 		move(-40, 10);
 		frame.run();
 
-		expect(selection.isCrossBlock).toBe(false);
+		expect(selection.ownsRange).toBe(false);
 	});
 });
 

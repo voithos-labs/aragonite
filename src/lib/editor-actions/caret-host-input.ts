@@ -1,8 +1,7 @@
 /**
  * The input of an empty element that only holds a caret (the gap caret, a whole-block block's
- * hidden host): typed or composed text goes to `insert`, a new paragraph, a paste's Markdown goes to
- * `paste`, as blocks at the same spot, and the element goes back to empty. Every other input is
- * refused at `beforeinput`.
+ * hidden host): typed or composed text goes to `insert`, a new paragraph, and the element goes back
+ * to empty. Every other input is refused at `beforeinput`; a paste arrives at the editor root.
  */
 
 import { readInput } from '../browser/input';
@@ -16,14 +15,12 @@ export interface CaretHostInput {
 	/** Whether `event` is a plain key that ended a composition the browser dropped here, so it's spent
 	 *  (a character joined the text); Enter runs `openAfter` once the composed paragraph lands. */
 	takesKey(event: KeyboardEvent, openAfter: () => unknown): boolean;
-	onPaste(event: ClipboardEvent): void;
 }
 
 export function createCaretHostInput(
 	getHost: () => HTMLElement | null | undefined,
 	insert: (text: string) => unknown,
-	composition: CompositionTracker,
-	paste: (markdown: string) => unknown
+	composition: CompositionTracker
 ): CaretHostInput {
 	let minted: { at: Event; landed: Promise<unknown> } | null = null;
 
@@ -44,7 +41,8 @@ export function createCaretHostInput(
 			if (signal.type === 'beforeinput') return;
 			const text = takeHostText();
 			if (!text) return;
-			const typed = signal instanceof KeyboardEvent && typesCharacter(signal) ? signal.key : '';
+			const typed =
+				signal instanceof KeyboardEvent && isPlainCharacterKey(signal) ? signal.key : '';
 			minted = { at: signal, landed: Promise.resolve(insert(text + typed)) };
 		}
 	};
@@ -76,15 +74,12 @@ export function createCaretHostInput(
 			event.preventDefault();
 			if (event.key === 'Enter') void minted.landed.then(openAfter);
 			return true;
-		},
-		onPaste(event) {
-			event.preventDefault();
-			const text = event.clipboardData?.getData('text/plain') ?? '';
-			if (text) paste(text);
 		}
 	};
 }
 
-function typesCharacter(e: KeyboardEvent): boolean {
+/** A character key with no modifier: an Option or AltGr character reaches the host as a
+ *  `beforeinput`, which `onBeforeInput` takes. */
+function isPlainCharacterKey(e: KeyboardEvent): boolean {
 	return isCharacterKey(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey;
 }

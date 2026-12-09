@@ -4,8 +4,7 @@ import { flushSync } from 'svelte';
 import { aroundRender } from '#lib/around-render.svelte.js';
 import { createModeFlip } from '#lib/components/editor-root/mode-flip.js';
 import { createEditorEvents } from '#lib/editor-events.js';
-import { createDraftRegistry } from '#lib/components/draft-registry.js';
-import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
+import { idleDraftRegistry } from '../harness/drafts';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
 import { settleEditor } from '#lib/test/harness/settle.js';
@@ -46,15 +45,18 @@ function harness(
 		textMoves: 0,
 		menuCloses: 0,
 		gapClears: 0,
+		rangeDrops: 0,
 		selectionEmits: 0,
 		modeEmits: [] as PresentationMode[],
 		restores: [] as [number[], number][],
+		/** The mode held for the outgoing view at each menu and draft close. */
+		heldAtClose: [] as (PresentationMode | null)[],
 		/** The post half's steps in the order they ran. */
 		order: [] as string[]
 	};
-	const selection = { isCrossBlock: false, gapCaret: null, clearGapCaret: () => calls.gapClears++ };
+	const selection = { ownsRange: false, gapCaret: null, clearGapCaret: () => calls.gapClears++ };
 	const events = createEditorEvents();
-	const drafts = createDraftRegistry(createDocumentStamps());
+	const drafts = idleDraftRegistry();
 	events.on('presentationModeChange', (next) => {
 		calls.modeEmits.push(next);
 		calls.order.push('mode');
@@ -71,6 +73,7 @@ function harness(
 		announceSelection: () => calls.selectionEmits++,
 		getBlockElByPath: () => null,
 		isHostChrome: (node) => !!node && header.contains(node),
+		caretWriter: { clear: () => calls.rangeDrops++ },
 		// Nothing took focus while reading, so leaving it keeps the entry snapshot.
 		takeReadingCaret: () => null,
 		caretMemory: {
@@ -88,11 +91,13 @@ function harness(
 		menus: {
 			closeAll: (cause) => {
 				calls.menuCloses++;
+				calls.heldAtClose.push(held);
 				calls.order.push(`menus:${cause}`);
 			}
 		},
 		drafts: {
 			closeAll: (cause) => {
+				calls.heldAtClose.push(held);
 				calls.order.push(`drafts:${cause}`);
 				drafts.closeAll(cause);
 			}
@@ -155,6 +160,15 @@ describe('editor-root mode flip: the outgoing mode', () => {
 		expect(heldAtBlur).toBe('source');
 		expect(h.held()).toBeNull();
 	});
+
+	// Miss-analysis (#814): the menus closed once the new mode held, so a card's save into reading
+	// mode was declined, and no row read the mode a close saw.
+	it('is held while the menus and drafts close, since a close may save what was typed', () => {
+		const h = harness({ mode: 'live' });
+		h.flipTo('reading');
+		expect(h.calls.heldAtClose).toEqual(['live', 'live']);
+		expect(h.held()).toBeNull();
+	});
 });
 
 describe('editor-root mode flip: the two halves', () => {
@@ -179,6 +193,17 @@ describe('editor-root mode flip: the two halves', () => {
 		expect(h.calls.selectionEmits).toBe(1);
 	});
 
+	// Miss-analysis: every flip row placed a caret, never a range across several nodes, which
+	// WebKit keeps through the render, over other text.
+	it('the pre half drops a browser range in the document, not one in host chrome', () => {
+		const h = harness();
+		getSelection()!.selectAllChildren(h.headerField);
+		h.flip.beforeFlip('live');
+		getSelection()!.selectAllChildren(h.leaf);
+		h.flip.beforeFlip('reading');
+		expect(h.calls.rangeDrops).toBe(1);
+	});
+
 	it('the pre half leaves host chrome focused', () => {
 		const h = harness();
 		h.headerField.focus();
@@ -197,7 +222,7 @@ describe('editor-root mode flip: the two halves', () => {
 	});
 
 	// Miss-analysis: the overlays’ rects were never counted among the mode’s geometry.
-	it('the post half closes the menus, forgets the mode’s geometry and announces the mode', () => {
+	it('a flip closes the menus, forgets the mode’s geometry and announces the mode', () => {
 		const h = harness();
 		h.flipTo('live');
 		expect(h.calls).toMatchObject({
@@ -215,11 +240,7 @@ describe('editor-root mode flip: the two halves', () => {
 describe('editor-root mode flip: the drafts', () => {
 	function draftOnLeaf(h: ReturnType<typeof harness>) {
 		const writes: string[] = [];
-		const draft = h.drafts.open({
-			seed: 'x',
-			current: () => 'x',
-			close: (cause) => commit(`close:${cause}`)
-		});
+		const draft = h.drafts.open({ close: (cause) => commit(`close:${cause}`) });
 		function commit(how: string) {
 			draft.end();
 			writes.push(how);
@@ -288,7 +309,7 @@ describe('editor-root mode flip: the caret carry', () => {
 
 	it('a cross-block range captures no caret', async () => {
 		const h = harness({ selection: caretAt([1], 3) });
-		h.selection.isCrossBlock = true;
+		h.selection.ownsRange = true;
 		h.flipTo('live');
 		await settleEditor();
 		expect(h.calls.restores).toEqual([]);

@@ -10,6 +10,10 @@ colon is the row's key, and `mobile-rows-lockstep.test.ts` holds the two lists t
 - types a word through Gboard: a tap puts the caret at the end of a paragraph, and tapping
   Gboard's own keys types `hello` there. Every keydown is a trusted keyCode 229 with key
   `Unidentified`, and the same word sent by `adb shell input text` (named keys) is told apart.
+- Gboard's Enter inside a heading splits it with no backslash: with the caret inside
+  `# heading words`, Gboard's Enter key leaves `# heading` over ` words`, as the Enter key does.
+  The row reports the events Gboard sent, which say whether a soft keyboard's line break reaches
+  a heading on Android at all.
 
 ## Touch selection
 
@@ -22,19 +26,86 @@ colon is the row's key, and `mobile-rows-lockstep.test.ts` holds the two lists t
 - a tap clears a range across blocks: a tap on a paragraph below the range puts a collapsed caret
   there. Both gestures land clear of the range's formatting toolbar, which takes a tap as a
   command.
+- a long press makes the editor's range: a long press on the first word turns the word Chrome
+  picked into the editor's own range. The editor paints it, no native range stands under it, the
+  editor draws its two handles, and its toolbar is the only menu: neither Chrome's floating menu
+  nor the editor's clipboard menu shows (the screenshot shows no browser handles).
 - a long press beside a range across blocks ends it: a long press on a word below a range across
-  the first two leaves the word selected, the browser's handles on it, and nothing of the old
-  range painted.
+  the first two leaves that word as the editor's range, painted in its own block alone, with the
+  same handles and menu.
   - Miss-analysis: no row long-pressed; the #806 rows only swiped and tapped.
-- the editor menu's cut takes the long-pressed word: after that long press, the editor's own menu
-  (Chrome hands the long press's menu to the page) cuts the word, and the first two blocks keep
-  their text.
-- a long press's edge handle crosses into the next block: a long press on the first word, the
-  browser's end handle dragged to the block's end (where it stops), then, with the editor's
-  long-press menu still open, a swipe on the editor's handle beside the browser's into the next
-  block. The page hears the swipe's press, so the finger landed on the editor's handle, and the
-  range ends in the next block with no native range left beside the painted one (the screenshot
-  shows no browser handles).
-- a handle swipe across cells grows a rectangle: a long press in a table cell selects its word,
-  and a swipe on the editor's edge handle (the long-press menu still open) into the cell
-  diagonally below selects the four cells.
+- the toolbar's cut takes the long-pressed word: after that long press, the toolbar's Cut cuts the
+  word, and the first two blocks keep their text.
+- the toolbar's paste puts a copied word in place of another: the toolbar's Copy on a long-pressed
+  word, then its Paste on another long-pressed word, puts the first word where the second was.
+  Chrome asks once before the page reads the clipboard; the row taps Allow, and the first Paste
+  still lands. Android's clipboard chip, which a copy brings up at the bottom left, takes the
+  first touch near it, so the second word sits well above it.
+  - Miss-analysis: no phone row tapped Paste, and the desktop rows run with the clipboard
+    permission already granted, so nothing met Chrome's prompt.
+- the end handle drags a long-pressed word into the next block: a swipe from the editor's end
+  handle on the first word into the next block grows the range there. The page hears the swipe's
+  press, so the finger landed on the editor's handle, and no native range stands beside the
+  painted one.
+- a long press in a table cell makes the editor's range: the word Chrome picked in the cell becomes
+  the editor's own range at the cell's path, painted with the editor's two handles and no native
+  range under it, and the toolbar is the only menu. The long press's `contextmenu` opens no cell
+  menu, and Chrome draws no menu of its own.
+  - Miss-analysis: the takeover row ran in a paragraph only, and the cell row pinned the old
+    behaviour, so a cell's word lost the handles a finger grows it into a rectangle with.
+- a long press on a callout's title takes the word pressed: a long press on `words` in
+  `:::tip Title words`, the caret elsewhere, selects that word (bytes 13 to 18 of the title row)
+  and leaves the bytes alone. The row shows its `:::tip` only once the press ends, so the title
+  stays under the finger.
+  - Miss-analysis: no phone row pressed a block whose own text moves when it takes the caret.
+- the cell menu button deletes a row: a tap in a table cell shows the cell menu's button at that
+  cell; tapping it opens the cell menu, and its Delete row takes the row. It's a finger's only
+  way to the row and column actions.
+  - Miss-analysis: the row's table held one body row, which a table always keeps, so Delete row
+    was disabled and a working menu read as a broken one; the Playwright row used two body rows.
+- the end handle joins a tall outline a line past its edge: on the page with plugins, the end
+  handle of a long-pressed word dragged a little more than a line into a table of contents below
+  it (far short of its middle) takes the outline into the range.
+  - Miss-analysis: the join rule was tested with a mouse on short blocks only, where its middle is
+    a line away; on a phone an outline is most of the screen.
+- Backspace over a long-pressed last paragraph leaves a caret under the code block: a long press
+  on a one-word last paragraph, tight under a code block, makes it the editor's range. Gboard's
+  Backspace empties it and leaves the gap caret under the code block with the keyboard still up,
+  and the next Gboard letter opens a paragraph there holding it.
+  - Miss-analysis: the caret once went into the code block's closing fence, and only a finger's
+    range empties that paragraph whole; the gap caret's focus sits on a hidden proxy jsdom can't
+    show, so no unit row could tell whether the keyboard stays.
+
+## Keyboard over a long-pressed word
+
+Each row taps a caret first, so Gboard is up, then long-presses a word, which the editor holds as
+its own range, and taps one thing on Gboard. The range ends either way.
+
+- Backspace over a long-pressed word removes the word: Gboard's Backspace aims at the word's last
+  letter, inside the range, and `alpha beta gamma` becomes `alpha  gamma`.
+- a clipboard entry over a long-pressed word replaces the word: after the toolbar's Copy on
+  `alpha`, Gboard's strip offers the copied text, and tapping it over a long-pressed `gamma`
+  leaves `alpha delta`.
+- the strip's word as typed leaves a long-pressed word as it was: over a long-pressed `wrold`,
+  tapping the strip's `wrold` makes Gboard delete the space after the word and type it again,
+  aiming past the range, and `wrold beta` stays.
+- the strip's correction replaces a long-pressed word: tapping `world` makes Gboard delete from
+  the word's second letter through the space and type `orld `, aiming past the range, and
+  `wrold beta` becomes `world beta`.
+  - Miss-analysis: no row tapped Gboard's strip over a range the editor held, and the editor took
+    Gboard's delete, aimed past the word, as Backspace over the word, so the word was lost.
+
+## Keyboard over a divider held
+
+A caret in the first paragraph brings Gboard up, a range comes to hold the divider below it, and
+Gboard's `q` is tapped. Gboard must stay up, and the letter lands where a typed key's would.
+
+- a letter over a divider a handle reached keeps the keyboard: a long press on `alpha`, then its
+  end handle dragged onto the divider, leaves a range ending on a block with no text. Gboard stays
+  up, and `q` replaces both, leaving `Q` above `omega`.
+  - Miss-analysis: no row held a range whose end has no text, and the editor wrote the page's
+    caret into the divider, outside every editable, which takes Gboard down.
+- a letter over a divider held whole keeps the keyboard: the divider held whole alone, as a mouse
+  drag or an undo leaves it, keeps Gboard up, and `q` takes its place between the two paragraphs.
+  - Miss-analysis: the divider probe found the keyboard closing and judged nothing, so no row was
+    red; focus on the editor root, which is no editable, takes Gboard down.

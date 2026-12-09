@@ -50,6 +50,24 @@ export function paintedSize(frame: Size, natural: Size, z: number): Size {
 	return { width: natural.width * scale, height: natural.height * scale };
 }
 
+/** The part of the image a crop shows, in the image's own pixels. */
+export function cropSourceRect(
+	frame: Size,
+	natural: Size,
+	crop: ImageCrop
+): { x: number; y: number; width: number; height: number } {
+	const c = clampCrop(crop);
+	const painted = paintedSize(frame, natural, c.z);
+	const width = (frame.width / painted.width) * natural.width;
+	const height = (frame.height / painted.height) * natural.height;
+	return {
+		x: (c.x / 100) * (natural.width - width),
+		y: (c.y / 100) * (natural.height - height),
+		width,
+		height
+	};
+}
+
 /**
  * A drag of (`dx`, `dy`) px moves the window the other way, by the share of the overflow the
  * pointer covered; an axis with nothing to pan on ignores its component.

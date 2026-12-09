@@ -1,5 +1,6 @@
 // Shared harness for the composition and input contract tests on an editable block.
 
+import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import {
 	createEditableSurface,
 	type EditableSurfaceDeps
@@ -17,6 +18,7 @@ import type { CaretMemory } from '#lib/caret/caret-memory.js';
 import { commandContext } from './command-context';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { createCompositionTracker } from '#lib/browser/composition.js';
+import { freshBytes } from './copied-text';
 
 export interface SurfaceHarness {
 	surface: ReturnType<typeof createEditableSurface>;
@@ -72,6 +74,7 @@ export function makeSurface(
 
 	const backend = {
 		getRaw: () => asRawOffset(caret),
+		getRawSelection: () => null,
 		setRaw: (offset: RawOffset, placement: { clamp: CaretClamp }) => {
 			writer.setRaw(offset, placement);
 			const sel = window.getSelection();
@@ -88,7 +91,7 @@ export function makeSurface(
 		getIndex: () => 0,
 		composition,
 		requestCaret: () => {},
-		selection: { isCrossBlock: false },
+		selection: createSelectionState(),
 		caretWriter: testCaretWriter,
 		caretMemory: options.caretMemory ?? stubCaretMemory(),
 		kindCue: { afterTypedWrite: async () => {}, labelAt: () => undefined, dismiss: () => {} },
@@ -115,6 +118,8 @@ export function makeSurface(
 		handleBeforeInput: options.handleBeforeInput,
 		...options.overrides
 	} as unknown as EditableSurfaceDeps;
+	// Over the document the test hands in, so a range removal reads the bytes it removes from.
+	deps.bytes ??= freshBytes(() => deps.getDoc());
 
 	return {
 		surface: createEditableSurface(deps),

@@ -2,8 +2,8 @@
 
 Every app in `examples/` that wraps the editor for a framework renders one page, found by test id:
 the editor (holding a two-line note), a `mirror` of the value the app holds, a `load` button that
-swaps in a second note, a `load-long` button that swaps in 300 paragraphs (`host-fill.md`), a
-`revert` button that goes back to the last loaded note, a `theme` toggle, a `drop-theme` toggle that
+swaps in a second note, a `load-long` button that swaps in 300 paragraphs (`host-fill.md`), in the example apps a
+`load-code` button that swaps in two code fences (`highlight.md`), a `revert` button that goes back to the last loaded note, a `theme` toggle, a `drop-theme` toggle that
 stops passing the theme at all, an `unmount` toggle, a `read` button that copies the editor handle's
 document into `read-out`, the `framework-version` the page runs on, and a `header-input` inside the
 editor's header. `?uncontrolled` renders the editor from `defaultValue` instead of the bound value.
@@ -33,7 +33,7 @@ Every scenario fails on any console error, page error, aragonite dev warning or 
 
 - No boolean option passed: Mod+F in the editor opens the find bar, so an absent boolean keeps the editor's default instead of Vue's `false`.
 - `?bare-boolean`: the editor gets `search-bar` as a bare attribute, and Mod+F opens the find bar, so the wrapper declares each boolean option `Boolean` (any other declaration hands the editor `''`).
-- `?shared-plugin`: four editors share one plugin. The first three get it out of reactive state (the reactive list itself, a list filtered from it, and `{ plugin }` entries mapped from it), the last as imported. All four mount with no "already installed" warning, since the wrapper hands the editor the object behind each Vue proxy, the list's entries included. Miss: the old page only passed the reactive list itself, so a top-level `toRaw` passed it while a filtered list still handed over proxies.
+- `?shared-plugin`: four editors share one plugin. The first three get it out of reactive state (the reactive list itself, a list filtered from it, and a list mapped from it), the last as imported. All four mount with no "already installed" warning, since the wrapper hands the editor the object behind each Vue proxy, the list's entries included. Miss: the old page only passed the reactive list itself, so a top-level `toRaw` passed it while a filtered list still handed over proxies.
 
 ## Server rendering (Next, Nuxt)
 

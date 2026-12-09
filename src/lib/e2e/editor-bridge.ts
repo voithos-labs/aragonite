@@ -22,6 +22,13 @@ export class EditorBridge {
 		return this.page.evaluate(() => (window as any).__test.undoDepth());
 	}
 
+	/** Polls until the source is exactly `expected`; a failure prints both with their line endings. */
+	async expectSource(expected: string): Promise<void> {
+		await expect
+			.poll(async () => JSON.stringify(await this.getSource()))
+			.toBe(JSON.stringify(expected));
+	}
+
 	// ── Waits on editor state ───────────────────────────────────────────
 	// Every read is guarded because Playwright rejects a wait whose predicate throws, so a page
 	// that has not installed `window.__test` yet reads as not ready.
@@ -76,26 +83,36 @@ export class EditorBridge {
 		arg: T,
 		timeout = 5000
 	): Promise<void> {
-		await this.page.waitForFunction(
-			({ predSrc, value }) => {
-				const source = (window as any).__test?.getSource() as string | undefined;
-				if (source === undefined) return false;
-				const fn = new Function('source', 'arg', `return (${predSrc})(source, arg);`);
-				return fn(source, value);
-			},
-			{ predSrc: predicate.toString(), value: arg as any },
-			{ timeout, polling: 16 }
-		);
+		try {
+			await this.page.waitForFunction(
+				({ predSrc, value }) => {
+					const source = (window as any).__test?.getSource() as string | undefined;
+					if (source === undefined) return false;
+					const fn = new Function('source', 'arg', `return (${predSrc})(source, arg);`);
+					return fn(source, value);
+				},
+				{ predSrc: predicate.toString(), value: arg as any },
+				{ timeout, polling: 16 }
+			);
+		} catch (err) {
+			const last = await this.page
+				.evaluate(() => (window as any).__test?.getSource() as string | undefined)
+				.catch(() => undefined);
+			throw new Error(
+				`waitForSource: wanted ${JSON.stringify(arg)}, the source was ${JSON.stringify(last)}`,
+				{ cause: err }
+			);
+		}
 	}
 
-	// Reads SelectionState, not the DOM: `[data-cross-block]` follows that state a render later,
-	// so a DOM read can say `false` while the selection is already cross-block.
-	async isCrossBlockActive(): Promise<boolean> {
-		return this.page.evaluate(() => (window as any).__test.isCrossBlockActive());
+	// Reads SelectionState, not the DOM: `[data-painted-range]` follows that state a render later,
+	// so a DOM read can say `false` while the editor already holds the range.
+	async ownsRange(): Promise<boolean> {
+		return this.page.evaluate(() => (window as any).__test.ownsRange());
 	}
 
-	// Narrower than isCrossBlockActive: a rectangle inside one table turns that mode on while
-	// both endpoints keep the table's own path, and this still reports false for it.
+	// Narrower than ownsRange: a rectangle inside one table, or a finger's word, is a range the
+	// editor holds on one path, and this still reports false for it.
 	async isCrossBlockSelection(): Promise<boolean> {
 		return this.page.evaluate(() => (window as any).__test.isCrossBlockSelection());
 	}

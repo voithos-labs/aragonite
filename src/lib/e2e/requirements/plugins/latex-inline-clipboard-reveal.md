@@ -12,7 +12,8 @@ copies the bytes the user selected, the typed edit included.
 
 - show, type, paste: enter the math source, type two characters, paste one. The serialized
   source carries the shown edit and the pasted character, with the math delimiters intact.
-- show, type, copy: enter the math source, type two characters, select the edit and copy. The
+- show, type, copy: enter the math source, type two characters inside its closing `$`, select the
+  edit and copy. The
   clipboard carries the typed text, the source stays open, and the document holds the edit.
 
 ## Edge cases

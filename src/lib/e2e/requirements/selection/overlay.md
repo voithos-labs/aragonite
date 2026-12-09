@@ -8,7 +8,6 @@
 
 ## Edge cases
 
-- Overlay has pointer-events: none so clicks pass through
 - A start or end block the range covers only in part paints its selected part out to the block's
   edges, not hugging the text: the start from its point to the right edge plus everything below
   it, the end everything above it plus the left edge up to its point (the rows under One paint per
@@ -57,5 +56,5 @@ These run against the mounted blocks:
 
 ## Error / degenerate cases
 
-- Block content changes while cross-block selection exists: overlay should reflect new layout via reactivity. The overlay re-measures on its block's scroll container scrolling, the editor root scrolling and the block's box resizing, and stops once the block goes; `overlay-remeasure.test.ts` pins that
+- Block content changes while cross-block selection exists: overlay should reflect new layout via reactivity. The overlay re-measures on its block's scroll container scrolling, the editor root scrolling and the block's box resizing, and stops once the block goes; `src/lib/test/overlays/remeasure.test.ts` pins that
   - Miss-analysis: no test covered this bullet, and no unit drove the re-measure triggers

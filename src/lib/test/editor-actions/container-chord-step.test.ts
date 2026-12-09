@@ -2,16 +2,21 @@
 // Miss-analysis: a container's chords ran only from its own keydown handler, so a container that
 // bound none lost them, and every suite's container bound one.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { defineBlockView, definePlugin } from '#lib/plugin.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { registerMermaidKind } from '#packages/mermaid/src/mermaid-kind.js';
+import {
+	colonLines,
+	command,
+	container,
+	definePlugin,
+	fencedBlock,
+	type Block
+} from '#lib/plugin.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 import { pressKey } from '#lib/test/harness/settle.js';
-import { svelteBlockView } from '#lib/svelte.js';
-import { registerAdmonitions } from '#packages/admonitions/src/admonition-kind.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	placeCaret,
 	pressKeyAt,
 	surfaceAt
@@ -28,7 +33,6 @@ import {
 	perfSnapshot,
 	resetPerfInstruments
 } from '#lib/perf/instruments.js';
-import KeylessContainerBlock from '../plugins/fixtures/KeylessContainerBlock.svelte';
 import { createContainerChords } from '#lib/editor-actions/container-chords.js';
 import { parse } from '#lib/core/parser.js';
 import { commandContext } from '../harness/command-context';
@@ -38,35 +42,75 @@ afterEach(destroyMountedEditors);
 
 const NOTE = ':::note\nbody\n:::\n';
 
+type Named = { name: string };
+
+/** A `:::note` box whose Mod+7 steps its name, drawn with a button of its own; with `stops`, the
+ *  drawing swallows every key that reaches it. */
 function notePlugin(stops: boolean) {
-	const view = svelteBlockView(KeylessContainerBlock, () => ({ stops }));
+	const nextName = command<Block<Named>>({
+		id: 'next',
+		title: 'Next name',
+		run(editor, block) {
+			const name = block.data.name === 'note' ? 'tip' : 'note';
+			void editor.edit().data(block, { name }).commit();
+		}
+	});
+	const note = container<Named>({
+		name: 'note',
+		label: 'Note',
+		lines: colonLines({ names: ['note', 'tip'], title: { label: 'Title' } }),
+		chords: { 'Mod+7': nextName },
+		sample: NOTE,
+		insert: { none: 'a test block type' },
+		draw: (_block, ctx) => {
+			const dom = document.createElement('div');
+			dom.className = 'keyless-container';
+			const button = document.createElement('button');
+			button.className = 'container-chrome';
+			button.textContent = 'kind';
+			dom.append(button, ctx.children);
+			if (stops) dom.addEventListener('keydown', (e) => e.stopPropagation());
+			return { dom };
+		}
+	});
 	return definePlugin({
 		name: stops ? 'stopping-note' : 'keyless-note',
-		setup: () => registerAdmonitions(view)
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({ blocks: [note] })
 	});
 }
 
 const mountNote = (stops: boolean) => mountEditor({ source: NOTE, plugins: [notePlugin(stops)] });
 
-// A diagram whose source box is always open and lets every key bubble, inside an admonition.
+// A diagram focused whole whose source box is always open and lets every key bubble, inside an
+// admonition.
 const DIAGRAM_IN_NOTE = ':::note\n\n```mermaid\ngraph TD\n```\n\n:::\n';
 const DIAGRAM_PLUGINS = [
-	admonitionsPlugin(),
+	admonitions,
 	definePlugin({
 		name: 'box-diagram',
-		setup: () =>
-			registerMermaidKind(
-				defineBlockView({
-					surface: 'container',
-					mount(target, ctx) {
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			blocks: [
+				fencedBlock({
+					name: 'diagram',
+					label: 'Diagram',
+					fence: { info: 'mermaid' },
+					sample: '```mermaid\ngraph TD\n```',
+					insert: { none: 'a test block type' },
+					edit: 'box',
+					draw: () => {
+						const dom = document.createElement('div');
 						const box = document.createElement('textarea');
 						box.className = 'diagram-source';
-						target.append(box);
-						ctx.container.attachFocus(box);
-						return {};
+						dom.append(box);
+						return { dom };
 					}
 				})
-			)
+			]
+		})
 	})
 ];
 
@@ -85,15 +129,13 @@ describe('a container’s kind chord pressed in a block inside it', () => {
 describe('a list item’s chords pressed in a nested item', () => {
 	// A key the nested item declined is still that item's: the outer task must not toggle.
 	it('toggle the nested task, never the task it sits in', async () => {
-		const editor = mountEditor({ source: '- [ ] outer\n  - inner\n' });
-		await editor.settle();
+		const editor = await mountSettled({ source: '- [ ] outer\n  - inner\n' });
 		await pressKeyAt(editor, [0, 0, 1, 0, 0], 2, { key: 'Enter', ctrlKey: true });
 		expect(editor.source()).toBe('- [ ] outer\n  - inner\n');
 	});
 
 	it('run no chord the block already took', async () => {
-		const editor = mountEditor({ source: '- one\n- two\n' });
-		await editor.settle();
+		const editor = await mountSettled({ source: '- one\n- two\n' });
 		const stop = (e: KeyboardEvent) => e.preventDefault();
 		document.addEventListener('keydown', stop, { capture: true });
 		await pressKeyAt(editor, [0, 1, 0], 1, { key: 'Tab' });
@@ -107,8 +149,7 @@ describe('the container walk', () => {
 	afterEach(disablePerfInstruments);
 
 	it('never runs for a letter typed in a top-level paragraph', async () => {
-		const editor = mountEditor({ source: 'para text\n' });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'para text\n' });
 		enablePerfInstruments();
 		resetPerfInstruments();
 		await pressKeyAt(editor, [0], 2, { key: 'x' });
@@ -122,8 +163,18 @@ describe('the container walk', () => {
 		const chords = createContainerChords({
 			commands: commandContext(),
 			getBlockComponent: () => null,
-			selection: { isCrossBlock: false, anchor: null, focus: null },
-			getDoc: () => parse('')
+			selection: {
+				ownsRange: false,
+				rangeInOneBlock: false,
+				anchor: null,
+				focus: null,
+				start: null,
+				end: null
+			},
+			getDoc: () => parse(''),
+			// No range is held, so nothing reads its bytes.
+			bytes: undefined as never,
+			reading: undefined as never
 		});
 		expect(chords.mayTake(new KeyboardEvent('keydown', { key: 'x' }))).toBe(false);
 		expect(chords.mayTake(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true }))).toBe(true);
@@ -153,7 +204,7 @@ describe('a container chord bound to a command the container cannot run', () => 
 // control, a plugin's own editor inside it, or a built-in block's button inside a list item.
 describe('a container chord pressed outside any block inside the container', () => {
 	it('runs from the container’s own button', async () => {
-		const editor = mountNote(true);
+		const editor = mountNote(false);
 		await editor.settle();
 		const button = editor.target.querySelector<HTMLElement>('.container-chrome')!;
 		button.focus();
@@ -162,8 +213,7 @@ describe('a container chord pressed outside any block inside the container', () 
 	});
 
 	it('never runs from a plugin’s own editor inside it', async () => {
-		const editor = mountEditor({ source: DIAGRAM_IN_NOTE, plugins: DIAGRAM_PLUGINS });
-		await editor.settle();
+		const editor = await mountSettled({ source: DIAGRAM_IN_NOTE, plugins: DIAGRAM_PLUGINS });
 		const box = editor.target.querySelector<HTMLElement>('textarea.diagram-source')!;
 		box.focus();
 		await pressKey(box, { key: '7', ctrlKey: true });
@@ -186,7 +236,7 @@ const OFF_LEAF: (ClaimContext & { keys: string[] })[] = [
 	{
 		name: 'the container’s own button',
 		source: NOTE,
-		plugins: [notePlugin(true)],
+		plugins: [notePlugin(false)],
 		focus: { at: 'control', path: [0] },
 		enter: focusOn('.container-chrome'),
 		keys: ['Mod+7', 'Tab', 'Mod+Z', 'A']

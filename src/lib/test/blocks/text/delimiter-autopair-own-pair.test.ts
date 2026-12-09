@@ -11,8 +11,9 @@ import {
 	createAutoPairRecord,
 	type AutoPairRecord
 } from '#lib/components/blocks/text/auto-pair-record.js';
-import { registerMathInline } from '#packages/latex/src/latex-kind.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { latex } from '#packages/latex/src/index.js';
 
 /** A block's line under the handler, with the browser's own edit where the handler declines. */
 class TypedLine {
@@ -76,7 +77,7 @@ const line = (text: string, caret = text.length, record = createAutoPairRecord()
 
 describe('a pair the user typed is not the auto-pair’s', () => {
 	beforeEach(() => {
-		registerMathInline();
+		useFixturePlugins([latex]);
 	});
 
 	it.each([
@@ -116,7 +117,7 @@ describe('a pair the user typed is not the auto-pair’s', () => {
 
 describe('the pair the auto-pair wrote stays its own', () => {
 	beforeEach(() => {
-		registerMathInline();
+		useFixturePlugins([latex]);
 	});
 
 	it('drops its partner for a first byte that makes no construct', () => {

@@ -35,7 +35,12 @@ async function openBreak(
 function paste(el: HTMLElement, text: string): void {
 	const e = new Event('paste', { bubbles: true, cancelable: true });
 	Object.defineProperty(e, 'clipboardData', {
-		value: { getData: (type: string) => (type === 'text/plain' ? text : ''), files: [], items: [] }
+		value: {
+			types: ['text/plain'],
+			getData: (type: string) => (type === 'text/plain' ? text : ''),
+			files: [],
+			items: []
+		}
 	});
 	el.dispatchEvent(e);
 }
@@ -132,39 +137,18 @@ describe('live mode: Shift+Enter in front of a hidden closer at the end', () => 
 });
 
 describe.each(MODES)('%s mode: Shift+Enter where the line ends in structure', (mode) => {
-	it.each([
-		['a heading’s closing run stays on the heading’s line', '# Hi #\n', 6, '# Hi\\ #\nw\n'],
-		['a setext underline stays under the text', 'Plan\n===\n', 4, 'Plan\\\nw\n===\n']
-	])('%s', async (_label, source, at, written) => {
-		const editor = mountEditor({ source, presentationMode: mode });
-		const el = surfaceAt(editor, [0]);
-		placeCaret(el, at);
-		await pressKey(el, { key: 'Enter', shiftKey: true });
-		expect(editor.source()).toBe(source);
-
-		await pressKey(el, { key: 'w' });
-
-		expect(editor.source()).toBe(written);
-	});
-});
-
-// Miss-analysis: each Shift+Enter route pinned its own heading rows, so nothing said the break
-// written inside the text and the one written at its end share one shape.
-describe.each(MODES)('%s mode: both Shift+Enter routes write a heading’s break alike', (mode) => {
-	it.each([
-		['inside the text', 3, '# a\\ #'],
-		['at the end of the text', 5, '# a b\\ #']
-	])(
-		'%s: the backslash after the text, the line ending past the closing run',
-		async (_, at, headingLine) => {
-			const editor = mountEditor({ source: '# a b #\n', presentationMode: mode });
+	it.each([['a setext underline stays under the text', 'Plan\n===\n', 4, 'Plan\\\nw\n===\n']])(
+		'%s',
+		async (_label, source, at, written) => {
+			const editor = mountEditor({ source, presentationMode: mode });
 			const el = surfaceAt(editor, [0]);
 			placeCaret(el, at);
 			await pressKey(el, { key: 'Enter', shiftKey: true });
-			// At the end the break is written with the next key.
+			expect(editor.source()).toBe(source);
+
 			await pressKey(el, { key: 'w' });
 
-			expect(editor.source().split('\n')[0]).toBe(headingLine);
+			expect(editor.source()).toBe(written);
 		}
 	);
 });

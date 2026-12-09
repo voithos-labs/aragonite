@@ -11,8 +11,9 @@ import {
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
-import { definePlugin, registerGlobalCommand } from '#lib/plugin.js';
+import { command, definePlugin } from '#lib/plugin.js';
 import type { EditorError } from '#lib/editor-events.js';
+import type { PluginError } from '#lib/schema/plugin-unit.js';
 
 beforeEach(() => {
 	installLayoutStubs();
@@ -22,27 +23,48 @@ afterEach(async () => {
 });
 
 describe("a mounted editor's command context", () => {
-	it('reports a throwing plugin command on the error event, once', async () => {
+	// Miss-analysis: the one row here pinned what the editor did, not what `EditorError` promises.
+	it.each([
+		['its chord', 'fire', 'chord'],
+		['a run by id', 'fire', 'run'],
+		['a rejected promise', 'later', 'run'],
+		['a throwing `when`', 'asks', 'can']
+	] as const)('reports %s as a command naming it and its plugin, once', async (_, id, how) => {
+		const kaboom = () => {
+			throw new Error('kaboom');
+		};
+		const commands = [
+			command({ id: 'fire', title: 'Fire', chord: 'Mod+Shift+9', run: kaboom }),
+			command({ id: 'later', title: 'Later', run: () => Promise.reject(new Error('later')) }),
+			command({ id: 'asks', title: 'Asks', when: kaboom, run: () => {} })
+		];
 		const boom = definePlugin({
 			name: 'boom',
-			setup() {
-				registerGlobalCommand(
-					'boom.fire',
-					() => {
-						throw new Error('kaboom');
-					},
-					{ chord: 'Mod+Shift+9' }
-				);
-			}
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({ commands })
 		});
-		const mounted = mountEditor({ source: 'alpha\n', plugins: [boom] });
+		const plugins: PluginError[] = [];
+		const mounted = mountEditor({
+			source: 'alpha\n',
+			plugins: [boom],
+			onError: (e: PluginError) => plugins.push(e)
+		});
+		await mounted.settle();
 		const errors: EditorError[] = [];
-		mounted.instance.getEvents().on('error', (e) => errors.push(e));
+		mounted.instance.__test.getEventChannel().on('error', (e) => errors.push(e));
 		selectRange(surfaceAt(mounted, [0]), 0, 0);
 
-		await pressKey(surfaceAt(mounted, [0]), { key: '9', ctrlKey: true, shiftKey: true });
+		if (how === 'chord')
+			await pressKey(surfaceAt(mounted, [0]), { key: '9', ctrlKey: true, shiftKey: true });
+		else if (how === 'run') mounted.instance.run(`boom/${id}`);
+		else mounted.instance.can(`boom/${id}`);
+		await mounted.settle();
 
-		expect(errors.map((e) => [e.origin, e.context?.command])).toEqual([['command', 'boom.fire']]);
+		expect(errors.map((e) => [e.origin, e.context])).toEqual([
+			['command', { command: `boom/${id}`, plugin: 'boom' }]
+		]);
+		expect(plugins.map((e) => [e.plugin, e.doing])).toEqual([['boom', `run boom/${id}`]]);
 	});
 
 	it('applies keybindings changed after mount on the next press', async () => {

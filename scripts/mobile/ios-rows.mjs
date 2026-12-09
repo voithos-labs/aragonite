@@ -12,6 +12,14 @@ const RANGE = { anchor: { path: [0], offset: 2 }, focus: { path: [1], offset: 5 
 // The first paragraph below the range: a finger's toolbar sits above the range, and the
 // Simulator's screen ends a few paragraphs further down.
 const BELOW_RANGE = 3;
+// Two body rows, since a table's last body row can't be deleted.
+const TABLE =
+	'lead line\n\n| apple | berry |\n| --- | --- |\n| cherry | damson |\n| elder | fig |\n';
+// A table of contents a dozen headings long, most of a phone's screen, on the page with plugins.
+const HEADINGS = Array.from({ length: 12 }, (_, i) => `## Heading number ${i + 1}`);
+const OUTLINE = `alpha beta gamma\n\n[[toc]]\n\n${HEADINGS.join('\n\n')}\n`;
+// Past a block's top edge by more than a line and well short of its middle.
+const PAST_EDGE = 40;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // ── Rows ──────────────────────────
@@ -32,25 +40,20 @@ export const rows = {
 		return { reasons, evidence: { real: summary(real), control: summary(control) } };
 	},
 
+	"a long press makes the editor's range": async (ctx) => {
+		await ctx.fresh(ctx.url, SHORT);
+		const pressed = await pressWord(ctx, 0, 'takeover');
+		if (pressed.reasons) return pressed;
+		return { reasons: ownedWordReasons(pressed.after, 0, pressed.menu), evidence: pressed };
+	},
+
 	'a long press beside a range across blocks ends it': async (ctx) => {
 		await ctx.fresh(ctx.url, LONG);
-		await ctx.run(`window.__test.setSelection(${JSON.stringify(RANGE)}); return true`);
-		await sleep(800);
-		const at = await webToNative(ctx, BELOW_RANGE);
-		if (!at) return { reasons: [`no native element for block ${BELOW_RANGE}`] };
-		const box = await webBox(ctx, BELOW_RANGE);
-		await holdAt(ctx, at(box.left + 20, box.mid));
-		await ctx.screenshot('press-beside').catch(() => {});
-		const after = await ctx.run(SNAPSHOT);
-		const reasons = [];
-		const word =
-			after.editor && JSON.stringify(after.editor.anchor) !== JSON.stringify(after.editor.focus);
-		if (!word || after.editor.anchor.path[0] !== BELOW_RANGE)
-			reasons.push(
-				`the long press left ${JSON.stringify(after.editor)}, not the word in block ${BELOW_RANGE}`
-			);
-		if (after.painted > 0) reasons.push(`the old range still paints ${after.painted} rect(s)`);
-		return { reasons, evidence: { after } };
+		await setRange(ctx);
+		const pressed = await pressWord(ctx, BELOW_RANGE, 'press-beside');
+		if (pressed.reasons) return pressed;
+		const reasons = ownedWordReasons(pressed.after, BELOW_RANGE, pressed.menu);
+		return { reasons, evidence: pressed };
 	},
 
 	"a range across blocks shows only the editor's handles": async (ctx) => {
@@ -61,42 +64,127 @@ export const rows = {
 		const after = await ctx.run(SNAPSHOT);
 		const reasons = [];
 		if (!after.nativeCollapsed) reasons.push('a native range stands beside the painted one');
-		if (after.handles !== 2) reasons.push(`${after.handles} editor handle(s), not 2`);
+		if (after.handles.length !== 2) reasons.push(`${after.handles.length} editor handle(s), not 2`);
 		return { reasons, evidence: { after } };
 	},
 
-	"a long press's edge handle crosses into the next block": async (ctx) => {
+	'the end handle drags a long-pressed word into the next block': async (ctx) => {
 		await ctx.fresh(ctx.url, SHORT);
-		const at = await webToNative(ctx, 0);
-		if (!at) return { reasons: ['no native element for block 0'] };
-		const box = await webBox(ctx, 0);
-		// The last word, so the browser's range ends at the block's end.
-		await holdAt(ctx, at(box.right - 14, box.mid));
-		await sleep(800);
+		const pressed = await pressWord(ctx, 0, 'end-press');
+		if (pressed.reasons) return pressed;
 		const handle = await ctx.run(HANDLE_BOX);
-		await ctx.screenshot('edge-handle').catch(() => {});
+		await ctx.screenshot('end-handle').catch(() => {});
 		if (!handle)
 			return {
-				reasons: ['no editor handle at the block end'],
-				evidence: { after: await ctx.run(SNAPSHOT) }
+				reasons: ['no editor handle at the end of the long-pressed word'],
+				evidence: pressed
 			};
+		// Mapped again, since the keyboard a caret brings up can scroll the page.
+		const at = await webToNative(ctx, 0);
 		const next = await webBox(ctx, 1);
 		const from = at(handle.x, handle.y);
 		const to = at(handle.x + next.left + 40 - handle.pointX, handle.y + next.mid - handle.pointY);
-		await ctx.native();
-		await ctx.call('POST', ctx.s('/execute/sync'), {
-			script: 'mobile: dragFromToForDuration',
-			args: [{ duration: 0.3, fromX: from.x, fromY: from.y, toX: to.x, toY: to.y }]
+		await mobile(ctx, 'dragFromToForDuration', {
+			duration: 0.3,
+			fromX: from.x,
+			fromY: from.y,
+			toX: to.x,
+			toY: to.y
 		});
 		await sleep(1200);
-		await ctx.web();
-		await ctx.screenshot('edge-crossed').catch(() => {});
+		await ctx.screenshot('end-crossed').catch(() => {});
 		const after = await ctx.run(SNAPSHOT);
 		const reasons = [];
 		if (after.editor?.focus.path[0] !== 1)
 			reasons.push(`the drag left ${JSON.stringify(after.editor)}`);
 		if (!after.nativeCollapsed) reasons.push('a native range stands beside the painted one');
 		return { reasons, evidence: { handle, after } };
+	},
+
+	"a long press in a table cell makes the editor's range": async (ctx) => {
+		await ctx.fresh(ctx.url, TABLE);
+		const at = await webToNative(ctx, 0);
+		if (!at) return { reasons: ['no native element for the line above the table'] };
+		const apple = await ctx.run(cellPoint(0, 0));
+		await holdAt(ctx, at(apple.x, apple.y));
+		await ctx.screenshot('cells-press').catch(() => {});
+		const after = await ctx.run(SNAPSHOT);
+		const menu = await safariMenu(ctx);
+		return { reasons: ownedWordReasons(after, 1, menu, [1, 0, 0]), evidence: { after, menu } };
+	},
+
+	'the cell menu button deletes a row': async (ctx) => {
+		await ctx.fresh(ctx.url, TABLE);
+		await ctx.click(
+			await ctx.find('css selector', '[role="table"] [data-table-row-idx="1"] > [role="cell"]')
+		);
+		await sleep(1200);
+		const button = await ctx.tryFind('css selector', '.table-cell-menu');
+		await ctx.screenshot('cell-button').catch(() => {});
+		if (!button) return { reasons: ['no cell menu button after a tap in a cell'] };
+		await ctx.click(button);
+		await sleep(1000);
+		await ctx.screenshot('cell-button-menu').catch(() => {});
+		const tagged =
+			await ctx.run(`const item = [...document.querySelectorAll('.md-menu-item')].find((i) => i.textContent.trim() === 'Delete row');
+			item?.setAttribute('data-row-probe', 'delete-row');
+			return item ? (item.disabled ? 'disabled' : 'enabled') : null;`);
+		if (!tagged) return { reasons: ['the button opened no menu with Delete row'] };
+		if (tagged === 'disabled') return { reasons: ['the menu shows Delete row disabled'] };
+		await ctx.click(await ctx.find('css selector', '[data-row-probe="delete-row"]'));
+		await sleep(1000);
+		const after = await ctx.source();
+		const deleted = !after.includes('cherry') && after.includes('elder');
+		const reasons = deleted ? [] : [`Delete row left ${JSON.stringify(after)}`];
+		return { reasons, evidence: { after } };
+	},
+
+	'the end handle joins a tall outline a line past its edge': async (ctx) => {
+		await ctx.fresh(`${ctx.url.replace('/test/editor', '/test/plugins')}?seed=toc`, OUTLINE);
+		const pressed = await pressWord(ctx, 0, 'outline-press');
+		if (pressed.reasons) return pressed;
+		const handle = await ctx.run(HANDLE_BOX);
+		if (!handle) return { reasons: ['no editor handle at the end of the long-pressed word'] };
+		const at = await webToNative(ctx, 0);
+		const top = await ctx.run(
+			`return document.querySelector("[data-block-path='[1]']").getBoundingClientRect().top`
+		);
+		const from = at(handle.x, handle.y);
+		const to = at(handle.x, handle.y + top + PAST_EDGE - handle.pointY);
+		await mobile(ctx, 'dragFromToForDuration', {
+			duration: 0.3,
+			fromX: from.x,
+			fromY: from.y,
+			toX: to.x,
+			toY: to.y
+		});
+		await sleep(1200);
+		await ctx.screenshot('outline-joined').catch(() => {});
+		const after = await ctx.run(SNAPSHOT);
+		const reasons =
+			after.editor?.focus.path[0] === 1
+				? []
+				: [`a drag a line into the outline left ${JSON.stringify(after.editor)}`];
+		return { reasons, evidence: { handle, after } };
+	},
+
+	"the toolbar's copy fills the pasteboard": async (ctx) => {
+		await ctx.fresh(ctx.url, SHORT);
+		// A fresh Simulator boots per job and no other row copies "gamma", so a read before the copy
+		// stands in for setting the pasteboard, which has hung inside the Simulator.
+		const before = await readPasteboard(ctx, PASTEBOARD_CALL_CAP);
+		if (before.value === 'gamma')
+			return { reasons: ['the pasteboard held "gamma" before the copy'], evidence: { before } };
+		const pressed = await pressWord(ctx, 1, 'toolbar-copy');
+		if (pressed.reasons) return pressed;
+		const copy = await ctx.tryFind('css selector', '[data-testid="toolbar-copy"]');
+		if (!copy) return { reasons: ['the toolbar showed no Copy'], evidence: pressed };
+		await ctx.run(COPY_RECORDERS);
+		await ctx.click(copy);
+		const reads = await pollPasteboard(ctx, 'gamma', PASTEBOARD_DEADLINE);
+		const page = await ctx.run('return window.__copyLog');
+		const reasons = reads.at(-1)?.value === 'gamma' ? [] : [copyVerdict(reads, page)];
+		return { reasons, evidence: { pressed, before, reads, page } };
 	}
 };
 
@@ -118,21 +206,187 @@ export const probes = {
 
 // ── Steps ──────────────────────────
 
+// The pasteboard is read by simctl on the host, a process the row can kill at its cap and run
+// again, so a read that stalls or fails costs one retry instead of the row.
+const PASTEBOARD_DEADLINE = 10_000;
+const PASTEBOARD_CALL_CAP = 4_000;
+
+// What the page wrote, recorded beside the editor's own handling: a window `copy` listener runs
+// after every editor handler, and the async clipboard's calls pass straight through, so a write
+// keeps the tap's user activation.
+const COPY_RECORDERS = `const log = (window.__copyLog = []);
+	window.addEventListener('copy', (e) => log.push({ copy: e.clipboardData?.getData('text/plain') ?? null, cancelled: e.defaultPrevented }));
+	const clip = navigator.clipboard;
+	const passOn = (name, texts) => {
+		const original = clip[name].bind(clip);
+		clip[name] = (arg) => {
+			const entry = { [name]: null, settled: 'pending' };
+			log.push(entry);
+			const result = original(arg);
+			result.then(() => (entry.settled = 'resolved'), (e) => (entry.settled = 'rejected ' + e?.name));
+			texts(arg).then((text) => (entry[name] = text), () => {});
+			return result;
+		};
+	};
+	const itemText = (item) => item.types.includes('text/plain') ? item.getType('text/plain').then((b) => b.text()) : Promise.resolve(null);
+	passOn('write', (items) => Promise.all(items.map(itemText)));
+	passOn('writeText', (text) => Promise.resolve(text));
+	return true;`;
+
+// Reads the pasteboard until it holds `expected` or `deadline` ms pass, each read with its time.
+// No read runs past the deadline by more than a second.
+async function pollPasteboard(ctx, expected, deadline) {
+	const reads = [];
+	const end = Date.now() + deadline;
+	do {
+		const cap = Math.min(PASTEBOARD_CALL_CAP, Math.max(end - Date.now(), 1000));
+		const read = await readPasteboard(ctx, cap);
+		reads.push(read);
+		if (read.value === expected) break;
+		await sleep(250);
+	} while (Date.now() < end);
+	return reads;
+}
+
+// One read and its time; a read that fails or passes its cap is recorded, not thrown.
+async function readPasteboard(ctx, cap) {
+	const started = Date.now();
+	try {
+		return { value: await ctx.pasteboard.read(cap), ms: Date.now() - started };
+	} catch (error) {
+		return { error: String(error?.message ?? error), ms: Date.now() - started };
+	}
+}
+
+// Tells a page that wrote nothing, or wrote the wrong text, from a write that landed where no
+// read answered or every answer lagged it.
+function copyVerdict(reads, page) {
+	const json = JSON.stringify;
+	const wrote = (page ?? []).some(
+		(entry) =>
+			(entry.copy === 'gamma' && entry.cancelled) ||
+			(entry.settled === 'resolved' && [entry.write, entry.writeText].flat().includes('gamma'))
+	);
+	const cause = !wrote
+		? 'the page wrote no "gamma": an app bug'
+		: reads.every((read) => read.error)
+			? 'the page wrote "gamma", but no Simulator pasteboard read answered'
+			: 'the page wrote "gamma", so the Simulator pasteboard read lagged';
+	return `${cause}; reads: ${callTimes(reads)}; page: ${json(page)}`;
+}
+
+// Each pasteboard call with what it did and how long it took.
+function callTimes(calls) {
+	return calls
+		.map((call) =>
+			call.error
+				? `failed in ${call.ms} ms (${call.error})`
+				: `${JSON.stringify(call.value)} in ${call.ms} ms`
+		)
+		.join(', ');
+}
+
 const SNAPSHOT = `const s = document.getSelection();
+	const paint = [...document.querySelectorAll('.selection-overlay')];
 	return {
 		dom: String(s),
 		nativeCollapsed: !s || s.rangeCount === 0 || s.isCollapsed,
 		editor: window.__test.getSelection(),
-		painted: document.querySelectorAll('.selection-overlay').length,
-		handles: document.querySelectorAll('.selection-handle').length
+		painted: paint.length,
+		paintedIn: [...new Set(paint.map((el) => el.closest('[data-block-path]')?.dataset.blockPath ?? null))],
+		handles: [...document.querySelectorAll('.selection-handle')].map((h) => h.dataset.handle),
+		menus: [...document.querySelectorAll('.md-menu')].map((m) => ({ toolbar: m.classList.contains('selection-toolbar'), items: [...m.querySelectorAll('.md-menu-item')].map((i) => i.textContent.trim()) }))
 	};`;
 
-// The editor's end handle's centre and the range end it drags, in page coordinates.
+// The editor's end handle's centre and the range end it drags (it hangs below the end, to its
+// right), in page coordinates.
 const HANDLE_BOX = `const b = document.querySelector('.selection-handle[data-handle="end"]')?.getBoundingClientRect();
-	const s = document.getSelection();
-	const rects = s && s.rangeCount ? s.getRangeAt(0).getClientRects() : [];
-	const last = rects[rects.length - 1];
-	return b && last && { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, pointX: last.right, pointY: (last.top + last.bottom) / 2 };`;
+	return b && { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, pointX: b.left, pointY: b.top - 8 };`;
+
+// The range is set through the bridge and read back, so a press beside it is a press beside a
+// range that was there; what the row tests is what the touch does to it.
+async function setRange(ctx) {
+	const json = JSON.stringify;
+	await ctx.run(`window.__test.setSelection(${json(RANGE)}); return true`);
+	let range = null;
+	for (let i = 0; i < 40 && json(range) !== json(RANGE); i++) {
+		await sleep(50);
+		range = await ctx.run('return window.__test.getSelection()');
+	}
+	if (json(range) !== json(RANGE))
+		throw new Error(`the bridge set ${json(range)}, not ${json(RANGE)}`);
+}
+
+// A long press on block `index`'s first word, then what it left: the page's state and Safari's menu.
+async function pressWord(ctx, index, name) {
+	const at = await webToNative(ctx, index);
+	if (!at) return { reasons: [`no native element for block ${index}`] };
+	const box = await webBox(ctx, index);
+	await holdAt(ctx, at(box.left + 20, box.mid));
+	await ctx.screenshot(name).catch(() => {});
+	return { after: await ctx.run(SNAPSHOT), menu: await safariMenu(ctx) };
+}
+
+// What a long press leaves: the word as the editor's range at `path` (a cell's, inside a table),
+// painted in block `index` alone with no native range under it, the editor's two handles, and
+// the toolbar as the only menu.
+function ownedWordReasons(after, index, menu, path = [index]) {
+	const reasons = [];
+	const { editor } = after;
+	const json = JSON.stringify;
+	const inBlock =
+		editor && json(editor.anchor.path) === json(path) && json(editor.focus.path) === json(path);
+	if (!inBlock || json(editor.anchor) === json(editor.focus))
+		reasons.push(`the long press left ${json(editor)}, not the word at ${json(path)}`);
+	if (!after.nativeCollapsed) reasons.push('a native range stands under the word');
+	if (!after.painted || after.paintedIn.some((path) => path !== `[${index}]`))
+		reasons.push(`the paint covers ${json(after.paintedIn)}, not block ${index} alone`);
+	if (after.handles.length !== 2) reasons.push(`${after.handles.length} editor handle(s), not 2`);
+	if (menu.length) reasons.push(`Safari's own menu shows (${menu.join(', ')})`);
+	const menus = after.menus.map((m) => (m.toolbar ? 'toolbar' : 'menu'));
+	if (json(menus) !== json(['toolbar']))
+		reasons.push(`the editor shows ${json(menus)}, not the toolbar alone`);
+	return reasons;
+}
+
+// The items of Safari's own edit menu, by label; the editor's menus are web buttons, not these.
+async function safariMenu(ctx) {
+	await ctx.native();
+	const found = await ctx
+		.call('POST', ctx.s('/elements'), {
+			using: '-ios predicate string',
+			value: "type == 'XCUIElementTypeMenuItem'"
+		})
+		.catch(() => []);
+	const labels = [];
+	for (const el of found.slice(0, 12))
+		labels.push(
+			await ctx.call('GET', ctx.s(`/element/${el[ELEMENT]}/attribute/label`)).catch(() => '?')
+		);
+	await ctx.web();
+	return labels;
+}
+
+// A `mobile:` command, from the native context it runs in.
+async function mobile(ctx, command, args) {
+	await ctx.native();
+	try {
+		return await ctx.call('POST', ctx.s('/execute/sync'), {
+			script: `mobile: ${command}`,
+			args: [args]
+		});
+	} finally {
+		await ctx.web();
+	}
+}
+
+const ELEMENT = 'element-6066-11e4-a52e-4f735466cecf';
+
+// The middle of the first word in the table's cell at `row`, `col`, in page coordinates.
+const cellPoint = (row, col) =>
+	`const cell = document.querySelectorAll('[role="table"] [data-table-row-idx="${row}"] > :is([role="cell"], [role="columnheader"])')[${col}];
+	const r = cell.getBoundingClientRect();
+	return { x: r.left + 20, y: (r.top + r.bottom) / 2 };`;
 
 // Block `index`'s text in page coordinates: where its text starts and ends, and its line's middle.
 function webBox(ctx, index) {

@@ -8,6 +8,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	selectRange,
 	placeCaret,
 	surfaceAt,
@@ -15,16 +16,15 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { dispatchKey } from '#lib/test/harness/settle.js';
 import { newestEntryCaret } from '../harness/undo-entry';
-import { definePlugin } from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
-import { testLeaf } from '#lib/test/harness/test-kinds.js';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
+import { markerLeaf } from '../plugins/fixtures/marker-leaf';
 import PlainLeafBlock from '../plugins/fixtures/PlainLeafBlock.svelte';
-import { latexPlugin } from '#packages/latex/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 
 const stubRenderer: MathRenderer = () => ({ dom: document.createElement('span') });
-const plugins = [latexPlugin({ renderer: stubRenderer })];
+const plugins = [latex({ renderer: stubRenderer })];
 
 beforeEach(() => {
 	installLayoutStubs();
@@ -172,7 +172,7 @@ const ROUTES: CutRoute[] = [
 		name: 'a range across blocks, at the block holding the caret',
 		source: 'abcd\n\nefgh\n',
 		async select(editor) {
-			await editor.instance.setSelection({
+			await editor.instance.__test.setPathSelection({
 				anchor: { path: [0], offset: 1 },
 				focus: { path: [1], offset: 2 }
 			});
@@ -187,7 +187,7 @@ const ROUTES: CutRoute[] = [
 		name: 'a range across blocks, at the editor root',
 		source: 'abcd\n\nefgh\n',
 		async select(editor) {
-			await editor.instance.setSelection({
+			await editor.instance.__test.setPathSelection({
 				anchor: { path: [0], offset: 1 },
 				focus: { path: [1], offset: 2 }
 			});
@@ -246,22 +246,7 @@ describe('a cut writes the copy’s payload during its event, then deletes it', 
 });
 
 /** A plain-mode editable leaf whose block is one `@@ ` line; it commits each edit as it lands. */
-const plainLeaf = definePlugin({
-	name: 'cut-plain-leaf',
-	setup: () => {
-		testLeaf('cut-plain-leaf', (kind) => ({
-			opener: {
-				priority: 25,
-				interruptsParagraph: false,
-				tryOpen: (ctx) =>
-					ctx.line.text.startsWith('@@ ')
-						? { node: { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw }, consumed: 1 }
-						: null
-			},
-			view: svelteBlockView(PlainLeafBlock)
-		}));
-	}
-});
+const plainLeaf = () => markerLeaf(svelteBlockView(PlainLeafBlock), 'cut-plain-leaf');
 
 // A menu's Cut fires no key, so the caret the last key recorded must not stand in for the cut's.
 // A selected widget is the exception below: its caret sat outside the text.
@@ -298,7 +283,7 @@ describe('a range cut’s undo caret is the range start, after a key at another 
 	];
 	for (const { name, source, surface, path, at } of IN_BLOCK) {
 		it(name, async () => {
-			const editor: Editor = mountEditor({ source, plugins: [plainLeaf] });
+			const editor: Editor = (plainLeaf(), mountEditor({ source, plugins: [] }));
 			await editor.settle();
 			const el = surface(editor);
 			placeCaret(el, at + 2);
@@ -315,8 +300,7 @@ describe('a range cut’s undo caret is the range start, after a key at another 
 
 describe('a selected widget’s cut puts undo’s caret where it was before the widget was selected', () => {
 	it('an image, at the editor root', async () => {
-		const editor: Editor = mountEditor({ source: '![a](x.png) b\n' });
-		await editor.settle();
+		const editor: Editor = await mountSettled({ source: '![a](x.png) b\n' });
 		surfaceAt(editor, [0]).focus();
 		editorRoot(editor).dispatchEvent(
 			new CustomEvent('image-widget-select', {

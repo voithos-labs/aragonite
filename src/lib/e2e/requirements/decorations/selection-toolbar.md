@@ -22,6 +22,19 @@ right of the selection.
 - a cross-block selection that ends in a table cell hangs the toolbar below and right of
   that cell, so no selected cell sits under it
 
+## A plugin's selection action
+
+With `?actions=on` the harness lists a plugin value whose selection action, `Shout`, counts how
+often its rows are asked for; its one row, `Upper`, writes the captured text upper-cased.
+
+- Selecting text shows a `Shout` row in the bar. Moving the selection twice redraws the bar and
+  asks for no rows; clicking `Shout` asks once and lists `Upper` beside it, and picking `Upper`
+  writes the selection upper-cased as one undo step.
+- The `Shout` row's flyout behaves like Set heading's: a hover opens it inside the bar, hovering
+  Set heading swaps one flyout for the other, and Escape closes it with the bar left up.
+  Miss-analysis: the first row asserted only that `Upper` showed somewhere, so a click that hid
+  the bar and opened the block menu in its place passed.
+
 ## Happy paths (state paint)
 
 - a selection inside a bold run paints the bold button pressed (`aria-pressed`, set
@@ -41,16 +54,17 @@ right of the selection.
 - clicking the bold button wraps the selected word: the button cancels its own
   mousedown default, so the caret never leaves the document and the command has a
   focused block to run on
-- a selection starting mid-line in a wrapped paragraph places the toolbar at the
-  left of rect[0]: the first visual line's geometry, not the union of every line
+- a selection that starts mid-line and wraps onto later lines hangs the toolbar where
+  it ends: at the end of its last line, not off its first line (rect[0]) and not off
+  the union of every line, whose right edge is the paragraph's
 - a cross-block selection leaves the format toggles live and greys out only the
   link editor: the toggles have a cross-block handler behind them, while the link
   editor works from one block's offsets and a range across blocks gives it none
-- a cross-block selection drops the "Set heading" row entirely, and a single-block
-  one still offers it: a heading level belongs to one block, so the command declines
-  to run across a range, and a labelled row the command declines leaves the bar
-  rather than sitting there greyed out (a mark button only dims, which keeps the
-  icon bar's shape)
+- a cross-block selection offers the "Set heading" row as a single-block one does,
+  and its Heading 2 makes every text block the selection reaches a level-2 heading,
+  keeping the selection; a labelled row the command declines would leave the bar
+  rather than sit there greyed out (a mark button only dims, which keeps the icon
+  bar's shape)
 - the "Inline code" row survives the same selection and wraps each block's covered
   run on its own: it has the cross-block handler the other toggles have, so the bar
   offers exactly what the commands accept
@@ -71,6 +85,19 @@ right of the selection.
   `menuChange` channel), and closing it brings the bar back over the selection that
   still stands
 
+## What the bar offers per block
+
+The bar offers what the block under the selection runs, and greys what would do nothing there.
+
+- a selection in a table cell keeps the marks and the "Inline code" row and drops "Set
+  heading", which a cell doesn't run
+- a selection in a code block shows no bar: none of its marks has anything to act on
+- in source mode the link button is greyed out, since no card opens there
+- in live mode the link button greys over a range that crosses bold text, where a link
+  can't be made
+- a finger's range in a code block keeps the bar for its clipboard row alone, since the
+  bar is the only menu a finger's range gets
+
 ## Edge cases
 
 - a bar with no room below the selection moves above its first rect, and one at the
@@ -78,9 +105,14 @@ right of the selection.
   host's own toolbar ends, is as high as it can go
 - the bar is placed again on scroll and resize as well as on selection change, so it
   stays with the text it acts on
+- typing at a caret asks none of the bar's buttons anything: a caret gets no bar, and
+  every keystroke moves the caret
 
 ## Miss-analysis
 
+- The wrapped-selection row was loosened to "below the first line" when the bar moved to
+  the last line, which a bar hung off the first line or off the union also passed, so no
+  row held where a wrapped range puts it
 - The only cross-block placement row ended in a paragraph, so a range ending in a table
   fell back to the start block's rects and put the bar over the rows it had selected,
   and no row placed it there
@@ -98,6 +130,11 @@ right of the selection.
   gave it no single block to act on (GH #324); the census over that code read the
   block vocabulary and never the published toolbar ids, so the handler was recorded
   as safe across a range for a reason that only held inside one block
+- The admissibility rows asked a stand-in paragraph that answers every command, so no
+  row asked a cell about a heading level or a code block about a mark, and the bar
+  offered both
+- No row counted what a keystroke spends on the bar, so every caret move asking every
+  button went unseen until the link button's answer got slower
 - Both shapes are source-mode only, which is why they are pinned there alone: in a
   mode that hides markers the caret stops only at visible positions, so a selection
   can open at the inner run's opening delimiter but its next stop is past the

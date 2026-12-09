@@ -15,8 +15,7 @@ test.describe('gap caret arrival inside a container', () => {
 
 	test('a scope-end gap is the container’s boundary, not the root’s', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(NESTED);
+		await editor.openDocument(NESTED);
 		expect(await editor.bridge.getBlockKind(2)).toBe('blockquote');
 
 		await editor.focusBlockAtPath([2, 0], CLOSER_BOUNDARY);
@@ -43,8 +42,7 @@ test.describe('gap caret arrival inside a container', () => {
 test.describe('gap caret under virtual rendering', () => {
 	test('a mid-document boundary puts the caret once revealed', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(WINDOWED);
+		await editor.openDocument(WINDOWED);
 		expect(await editor.bridge.getBlockKind(100)).toBe('table');
 		expect(await editor.bridge.getBlockKind(101)).toBe('fencedCode');
 		// A CST read passes with windowing off; the mounted-host count is what proves it is on.

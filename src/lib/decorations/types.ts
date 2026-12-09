@@ -1,10 +1,9 @@
 /**
- * View-only annotations layered over the rendered document. Decorations never enter the
- * CST: pure sources produce them per editor instance, and the overlays and inline widgets
- * consume them.
+ * View-only annotations layered over the rendered document, stored per block: what a plugin's
+ * paint and the find bar lay down. They never enter the CST; the overlays and inline widgets
+ * read them.
  */
 
-import type { DocumentView } from '../core/node-views';
 import type { PluginView } from '../plugin-view';
 
 export interface MarkDecoration {
@@ -72,25 +71,4 @@ export type Decoration = MarkDecoration | WidgetDecoration | ReplaceDecoration |
  *  with the new decoration; vary `class` to mount a new one. */
 export interface DecorationWidgetSpec {
 	view: PluginView<{ decoration: Decoration }>;
-}
-
-export interface ProvideContext {
-	/** Bumped once per document change, never by `invalidate()`. The memo key for a source that
-	 *  caches its scan; `doc.children` identity is not one, since typing mutates in place. */
-	editEpoch: number;
-}
-export interface DecorationSource {
-	name: string; // per-instance unique; duplicate addSource throws
-	// Property, not method, syntax on purpose: params then check contravariantly, so an
-	// implementation annotating the mutable Document is a compile error.
-	provide: (doc: DocumentView, ctx: ProvideContext) => Decoration[];
-}
-export interface DecorationSourceHandle {
-	/** Synchronous: the decorations show the new result before it returns, which search's
-	 *  `setQuery` relies on. A call from inside a commit runs once after the commit instead. */
-	invalidate(): void;
-	dispose(): void;
-}
-export interface DecorationRegistry {
-	addSource(source: DecorationSource): DecorationSourceHandle;
 }

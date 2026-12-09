@@ -1,15 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import { composeCollapseProbe } from '#lib/editor-actions/plugin/container.js';
-import { getPluginMetadata, setPluginMetadata, type CstNode } from '#lib/core/nodes.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
+import {
+	getPluginMetadata,
+	setPluginMetadata,
+	type CstNode,
+	type PluginBlockKind
+} from '#lib/core/nodes.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
-import { testContainer } from '#lib/test/harness/test-kinds.js';
+import { kindNamed, testContainer } from '#lib/test/harness/test-kinds.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 
 // The details declaration without its rendering: a `reservedChrome.isCollapsed` reading
 // an `open` metadata flag.
-function registerCollapsible(): ReturnType<typeof declarePluginKind> {
-	const chrome = declarePluginKind('collapse-probe-chrome');
+function registerCollapsible(): PluginBlockKind {
+	const chrome = kindNamed('collapse-probe-chrome');
 	const kind = testContainer('collapse-probe-container', {
 		contract: 'strip',
 		rebuildRaw: () => {},
@@ -23,7 +27,7 @@ function registerCollapsible(): ReturnType<typeof declarePluginKind> {
 
 const SOURCE = (): PresentationMode => 'source';
 
-function containerNode(kind: ReturnType<typeof declarePluginKind>, open: boolean): CstNode {
+function containerNode(kind: PluginBlockKind, open: boolean): CstNode {
 	const node: CstNode = { kind, leadingTrivia: '', raw: '' };
 	setPluginMetadata(node, { open });
 	return node;

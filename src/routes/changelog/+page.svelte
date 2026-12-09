@@ -1,11 +1,10 @@
 <script module lang="ts">
-	import type { TocOptions } from '@voithos-labs/aragonite-toc';
-	import { DEMO_PLUGINS, DEMO_TOC } from './../demo-plugins';
+	import { DEMO_PLUGINS, DEMO_SPELLCHECK, DEMO_TOC } from './../demo-plugins';
 
-	// This route's own outline depth, declared per instance so the shared set still installs once.
-	// `satisfies` because the prop's options are `unknown` to the editor.
-	const changelogPlugins = DEMO_PLUGINS.map((entry) =>
-		entry === DEMO_TOC ? { plugin: DEMO_TOC, options: { maxDepth: 3 } satisfies TocOptions } : entry
+	// This route's own outline depth, and no spell check: a release log read, never typed in, is
+	// full of names the word list lacks. The shared set's other plugins run as they are.
+	const changelogPlugins = DEMO_PLUGINS.filter((entry) => entry !== DEMO_SPELLCHECK).map((entry) =>
+		entry === DEMO_TOC ? DEMO_TOC({ maxDepth: 3 }) : entry
 	);
 </script>
 

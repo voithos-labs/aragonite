@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { imeOwnsKey } from '../../browser/composition';
+	import { neverACommand } from '../../browser/composition';
 	import { tick } from 'svelte';
 	import { INLINE_MENU_LABEL } from '../../a11y-strings';
 	import type { EditorEvents } from '../../editor-events';
@@ -81,7 +81,7 @@
 		if (!showing || !root) return;
 		const onKeyDown = (e: KeyboardEvent) => {
 			// A composing Enter belongs to the IME's candidate window.
-			if (imeOwnsKey(e)) return;
+			if (neverACommand(e)) return;
 			const key = menu.listKey(e);
 			if (key === null) return;
 			if (key === 'commit') menu.commit();
@@ -161,7 +161,7 @@
 		role="listbox"
 		{@attach menuPresence.track(dismiss, { edits: true, inside: () => [openBlockEl()] })}
 		tabindex="-1"
-		aria-label={INLINE_MENU_LABEL}
+		aria-label={view.source.label ?? INLINE_MENU_LABEL}
 		data-inline-menu={sourceName}
 		style:left="{position?.left ?? 0}px"
 		style:top="{position?.top ?? 0}px"
@@ -190,6 +190,7 @@
 						<InlineMenuRowView
 							view={row}
 							{item}
+							row={view.rowOf(item)}
 							{active}
 							{query}
 							report={rowReporter(sourceName)}

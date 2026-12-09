@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { checkReservedChromeSlot } from '../../invariants/node-shape';
 import type { CstNode } from '../../core/nodes';
 import { testChromeContainer } from '#lib/test/harness/test-kinds.js';
-import { activateDirectives } from '#lib/plugin.js';
-import { parse } from '#lib/core/parser.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import { parseFixture as parse, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 
 describe('checkReservedChromeSlot (G1.14)', () => {
 	it('passes when child 0 is the declared chrome kind', () => {
@@ -44,7 +44,7 @@ describe('checkReservedChromeSlot (G1.14)', () => {
 
 	// Miss-analysis (#801): the row held only the title, so no check tied it to the opener line.
 	it("holds a `:::` container's opener line to the container's first line", () => {
-		activateDirectives();
+		useFixturePlugins([directives]);
 		const node = parse(':::note Title\nbody\n:::\n').children[0];
 		expect(checkReservedChromeSlot(node)).toBeNull();
 
@@ -57,7 +57,6 @@ describe('checkReservedChromeSlot (G1.14)', () => {
 			kind: 'blockquote',
 			leadingTrivia: '',
 			raw: '> hi\n',
-			metadata: { quoteDepth: 1 },
 			children: [{ kind: 'paragraph', leadingTrivia: '', raw: 'hi\n' }]
 		};
 		expect(checkReservedChromeSlot(node)).toBeNull();

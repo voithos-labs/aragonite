@@ -5,7 +5,9 @@
  */
 
 import { warnIfForeignRuntime } from './foreign-runtime';
-import { UPGRADE_HINT } from './core/inline/inline-widgets';
+
+const UPGRADE_HINT =
+	'buildWidget, buildDom and component became `view`; svelteView wraps a Svelte component';
 
 /**
  * Draws into `target`, an element the editor made for this view and removes once it's destroyed.

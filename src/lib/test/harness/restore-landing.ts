@@ -13,6 +13,7 @@ import type { SelectionState } from '#lib/selection/selection-state.svelte.js';
 import { stubBlockComponent } from '#lib/testing/headless-actions.js';
 import { nodeAt } from '#lib/tree-operations/node-primitives.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 /** What `applySelectionToDom` writes into, with a caret at each endpoint's own cell. */
 export function restoreTarget(
@@ -24,7 +25,7 @@ export function restoreTarget(
 		selectionState,
 		getBlockElByPath,
 		caretAt: (point) => selectionState.cellLandingFor(point),
-		getEditorRoot: () => null,
+		heldRangeInput: unmountedRangeInput,
 		landCaret: () => false
 	};
 }
@@ -35,7 +36,7 @@ export function restoreLandingOver(
 	{
 		mounted = true,
 		caretMemory = createCaretMemory() as CaretMemory,
-		getBlockElByPath = (): HTMLElement | null => (mounted ? document.createElement('div') : null)
+		getBlockElByPath = (path: number[]): HTMLElement | null => (mounted ? textSurface(path) : null)
 	}: {
 		mounted?: boolean;
 		caretMemory?: CaretMemory;
@@ -67,8 +68,24 @@ export function restoreLandingOver(
 		getBlockElByPath,
 		getBlockBoxByPath: getBlockElByPath,
 		getEditorRoot: () => null,
+		heldRangeInput: unmountedRangeInput,
 		scroll: null,
 		isReading: () => false
 	});
 	return { landing, revealed, caretMemory };
+}
+
+const surfaces = new Map<string, HTMLElement>();
+
+/** A mounted block's text surface: one editable per path in the page, where a restored caret can
+ *  sit and take focus. */
+function textSurface(path: number[]): HTMLElement {
+	const key = path.join('.');
+	const known = surfaces.get(key);
+	if (known?.isConnected) return known;
+	const el = document.createElement('div');
+	el.setAttribute('contenteditable', 'true');
+	document.body.append(el);
+	surfaces.set(key, el);
+	return el;
 }

@@ -6,7 +6,6 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { setPluginMetadata, type CstNode } from '#lib/core/nodes.js';
 import { createNestedBlockEdit } from '#lib/editor-actions/nested/nested-block-edit.js';
 import type { NestedActionsDeps } from '#lib/editor-actions/nested/nested-actions.js';
-import { registerDetailsKind, DETAILS } from '#packages/details/src/details-kind.js';
 import {
 	makeBlockListState,
 	makeCaretMemory,
@@ -17,11 +16,14 @@ import {
 import { fixtureReading } from '../../harness/fixture-grammar';
 import { testChromeContainer } from '#lib/test/harness/test-kinds.js';
 import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
-import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
+import { DETAILS } from '#lib/test/harness/details-grammar.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 let titled: ReturnType<typeof testChromeContainer>;
 beforeEach(() => {
-	registerDetailsKind(testView());
+	useFixturePlugins([details]);
 	titled = testChromeContainer('nested-edit-titled');
 });
 
@@ -161,4 +163,11 @@ describe('nested block edit: childless guards', () => {
 		expect(vi.mocked(parent.blockEdit.deleteBlock)).not.toHaveBeenCalled();
 		expect(vi.mocked(parent.containerEdit.commitContainer)).not.toHaveBeenCalled();
 	});
+});
+
+// The suite's rows read the plugins it lists; a list lost on the way would leave them green.
+it('reads with the plugins it lists', () => {
+	expect(
+		parseFixture('<details>\n<summary>S</summary>\n\nx\n\n</details>\n').children[0].kind
+	).toBe('details/details');
 });

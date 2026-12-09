@@ -10,6 +10,7 @@ import path from 'node:path';
 import { publishedEntryPoints } from '../../../../../scripts/lib-alias.mjs';
 import {
 	PLUGIN_KEYWORD,
+	isInitializer,
 	pluginPackages,
 	workspacePackages
 } from '../../../../../scripts/workspace.mjs';
@@ -24,7 +25,7 @@ const ROOT = JSON.parse(readFileSync('package.json', 'utf8'));
 const CORE: string = ROOT.name;
 
 /** The core entry points a plugin's source may import; a test may add the kits. */
-const AUTHORING_ENTRIES = [`${CORE}/plugin`, `${CORE}/svelte`];
+const AUTHORING_ENTRIES = [`${CORE}/plugin`, `${CORE}/plugin/grammar`, `${CORE}/svelte`];
 const TEST_ENTRIES = [`${CORE}/testing`, 'vitest'];
 
 interface PluginPackage {
@@ -63,8 +64,11 @@ function boundaryProblem(
 		(name) => specifier === name || specifier.startsWith(`${name}/`)
 	);
 	if (peer === undefined) return 'a package it does not declare as a peer';
-	// The rendering engine stays off the plugin's main entry, so a host that brings none loads none.
-	return path.posix.basename(relPath) === 'renderer.ts' ? null : 'its engine outside renderer.ts';
+	// The rendering engine stays off the plugin's main entry, so a host that brings none loads none;
+	// an engine too big for one file keeps the rest in `renderer/` beside it.
+	const engine =
+		path.posix.basename(relPath) === 'renderer.ts' || relPath.startsWith(`${source}/renderer/`);
+	return engine ? null : 'its engine outside renderer.ts';
 }
 
 /** Every way `pkg`'s manifest strays from the shape every plugin package shares. */
@@ -121,17 +125,18 @@ describe('G4.277 every bundled plugin is a package an outside author could have 
 	);
 	const filesOf = (pkg: PluginPackage) => sourcesOf.get(pkg.dir) ?? [];
 
-	it('finds the bundled plugins, and every other workspace package is a framework wrapper', () => {
+	it('finds the bundled plugins, and every other workspace package is a wrapper or the starter', () => {
 		expect(packages.length).toBeGreaterThan(1);
 		const unlabelled = workspacePackages()
 			.filter(({ manifest }) => !(manifest.keywords ?? []).includes(PLUGIN_KEYWORD))
 			.filter(
 				({ manifest }) => !manifest.peerDependencies?.react && !manifest.peerDependencies?.vue
 			)
+			.filter(({ manifest }) => !isInitializer(manifest.name))
 			.map(({ dir }) => dir);
 		expect(
 			unlabelled,
-			`packages that are neither a wrapper nor marked "${PLUGIN_KEYWORD}"`
+			`packages that are neither a wrapper, the plugin starter, nor marked "${PLUGIN_KEYWORD}"`
 		).toEqual([]);
 	});
 

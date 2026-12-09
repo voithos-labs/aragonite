@@ -35,9 +35,9 @@ async function addHoverSource(page: Page, name: string, marks: MarkSpec[]): Prom
 			w.__marks[name] = marks;
 			w.__setMarks = (source: string, next: MarkSpec[]) => {
 				w.__marks[source] = next;
-				w.__test.decorations.invalidateSource(source);
+				w.__test.docPaint.repaint(source);
 			};
-			w.__test.decorations.addSource({
+			w.__test.docPaint.add({
 				name,
 				provide: () =>
 					w.__marks[name].map((m: MarkSpec) => ({
@@ -331,7 +331,7 @@ test.describe('mark hover', () => {
 	}) => {
 		await editor.loadContent('hello world and more words\n');
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'mixed',
 				provide: () => [
 					...Array.from({ length: 200 }, (_, i) => ({
@@ -431,23 +431,29 @@ test.describe('mark hover', () => {
 	test('a menu a table opens over its own cells does not hover the cell under it', async ({
 		page
 	}) => {
-		await editor.loadContent('| A | B |\n| --- | --- |\n| c | d |\n| e | f |\n| g | h |\n');
+		await editor.loadContent(
+			'| Alpha | Beta |\n| --- | --- |\n| charlie | delta |\n| echo | fox |\n'
+		);
 		const cells: MarkSpec[] = [];
-		for (let row = 0; row < 4; row++) {
-			for (let col = 0; col < 2; col++) {
-				cells.push({ path: [0, row, col], start: 0, end: 1, cls: `hv-r${row}c${col}` });
-			}
-		}
+		const texts = [
+			['Alpha', 'Beta'],
+			['charlie', 'delta'],
+			['echo', 'fox']
+		];
+		texts.forEach((row, r) =>
+			row.forEach((text, c) =>
+				cells.push({ path: [0, r, c], start: 0, end: text.length, cls: `hv-r${r}c${c}` })
+			)
+		);
 		await addHoverSource(page, 'cells', cells);
-		const first = (await page.locator('.table-cell').first().boundingBox())!;
-		const opened = { x: first.x + first.width / 2, y: first.y + first.height / 2 };
-		await moveTo(page, opened);
-		await expect.poll(() => hovers(page)).toHaveLength(1);
+		const opened = await hoverWord(page, 'Alpha', [0, 0, 0]);
 
 		await page.mouse.click(opened.x, opened.y, { button: 'right' });
 		const menu = (await page.locator('.table-action-menu').boundingBox())!;
-		// Inside the menu and over the first column's next row, which carries a hover mark.
-		const over = { x: menu.x + 12, y: first.y + first.height + 12 };
+		// Inside the menu and over the next row's text, which carries a hover mark.
+		const below = await textRunRect(page, 'charlie', { path: [0, 1, 0] });
+		const over = { x: Math.max(menu.x + 4, below.left + 4), y: center(below).y };
+		expect(over.x, 'the menu covers the next row').toBeLessThan(below.right);
 		expect(over.y, 'the menu covers the next row').toBeLessThan(menu.y + menu.height);
 		await moveTo(page, over, 8);
 
@@ -465,7 +471,7 @@ test.describe('mark hover', () => {
 		await page.evaluate(() => {
 			const w = window as any;
 			w.__test.startErrorCapture();
-			w.__test.decorations.addSource({
+			w.__test.docPaint.add({
 				name: 'boom',
 				provide: () => [
 					{
@@ -486,7 +492,7 @@ test.describe('mark hover', () => {
 		await moveTo(page, center(await textRunRect(page, 'hello', { path: [0] })));
 		await expect
 			.poll(() => page.evaluate(() => (window as any).__test.getCapturedErrors()))
-			.toContain('decoration');
+			.toContain('subscriber');
 
 		await editor.focusBlockEnd(0);
 		await editor.typeText('!');
@@ -502,8 +508,7 @@ test.describe('mark hover under touch', () => {
 	test('a touch tap on a hover mark places the caret and starts no hover', async ({ page }) => {
 		skipUnlessSupported(page, 'touch');
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('hello world\n\nsecond\n');
+		await editor.openDocument('hello world\n\nsecond\n');
 		await addHoverSource(page, 'tap', [{ path: [0], start: 0, end: 5, cls: 'hv-tap' }]);
 		await editor.focusBlockEnd(1);
 		// Inside the mark's last glyph, where a click's nearest boundary and WebKit's tap, which
@@ -526,7 +531,7 @@ test.describe('mark hover under host scrolling', () => {
 		`(() => {
 			const w = window;
 			w.__hovers = [];
-			${registry}.addSource({
+			${registry}.add({
 				name: 'host-scroll',
 				provide: () => [{
 					type: 'mark', path: ${JSON.stringify(path)}, start: 0, end: 9, class: 'hv-host',
@@ -547,7 +552,7 @@ test.describe('mark hover under host scrolling', () => {
 		page
 	}) => {
 		await gotoReady(page, '/test/page-scroll?blocks=40');
-		await page.evaluate(recordHovers('w.__test.decorations', [2]));
+		await page.evaluate(recordHovers('w.__test.docPaint', [2]));
 		await expect(page.locator('.decoration-overlay.hv-host')).toHaveCount(1);
 		const [word] = await page.evaluate(() =>
 			(window as any).__test.rects
@@ -569,7 +574,7 @@ test.describe('mark hover under host scrolling', () => {
 		await gotoReady(page, '/test/flow');
 		const scroller = page.getByTestId('scroller');
 		await scroller.evaluate((el) => (el.scrollTop = 1000));
-		await page.evaluate(recordHovers("w.__flow.decorations('a')", [3]));
+		await page.evaluate(recordHovers("w.__flow.docPaint('a')", [3]));
 		await expect(page.locator('.decoration-overlay.hv-host')).toHaveCount(1);
 		const [word] = await page.evaluate(() => (window as any).__flow.rangeRects('a', [3], 0, 9));
 		await hoverRect(page, word);

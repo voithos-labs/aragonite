@@ -8,16 +8,17 @@ import Editor from '#lib/components/Editor.svelte';
 import { createReactiveProps } from '#lib/reactive-props.js';
 import type { EditorInstance } from '#lib/editor-props.js';
 import type { EditorProps } from '#lib/components/editor-component-props.js';
+import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 
 import { settleEditor, pressKey } from '#lib/test/harness/settle.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 
 /** Every mount suite runs the published helpers, so a plugin author's stub is checked here. */
-export { installEditorDomStubsForTests as installLayoutStubs } from '#lib/testing.js';
+export { headless as installLayoutStubs } from '#lib/testing.js';
 
 export interface MountedEditor<Seam = unknown> {
-	instance: EditorInstance & { __test: Seam };
+	instance: EditorInstance & { __test: Seam & EditorTestSurface };
 	/** Reactive: write a prop here to drive the component the way a host does. */
 	props: EditorProps;
 	target: HTMLElement;
@@ -37,13 +38,13 @@ export function mountEditor<Seam = unknown>(initial: EditorProps): MountedEditor
 	const target = document.createElement('div');
 	document.body.appendChild(target);
 	const props = createReactiveProps(initial);
-	const instance = mount(Editor, { target, props }) as MountedEditor<Seam>['instance'];
+	const instance = mount(Editor, { target, props }) as unknown as MountedEditor<Seam>['instance'];
 	flushSync();
 	const mounted: MountedEditor<Seam> = {
 		instance,
 		props,
 		target,
-		source: () => instance.getSource(),
+		source: () => instance.__test.readSource(),
 		settle: settleEditor,
 		destroy: async () => {
 			if (!live.delete(mounted)) return;
@@ -52,6 +53,15 @@ export function mountEditor<Seam = unknown>(initial: EditorProps): MountedEditor
 		}
 	};
 	live.add(mounted);
+	return mounted;
+}
+
+/** An editor mounted and settled, as most tests want it before their first read. */
+export async function mountSettled<Seam = unknown>(
+	initial: EditorProps
+): Promise<MountedEditor<Seam>> {
+	const mounted = mountEditor<Seam>(initial);
+	await mounted.settle();
 	return mounted;
 }
 

@@ -10,7 +10,6 @@ import {
 	type AnyBlockKind,
 	type AnyInlineKind
 } from '../core/nodes';
-import type { ClosureCell } from './closure';
 import {
 	assertInvariant,
 	devChecksOn,
@@ -21,27 +20,21 @@ import {
 	checkOpenerRegistry,
 	checkKeymapCoherence,
 	checkReservedChromeCoherence,
-	checkClosureCoherence,
-	checkLateOpenerRegistration,
 	checkMergeRoleVocabulary,
 	checkInlineConstructPolicy,
 	checkBuiltinPresentationFacts,
-	type ClosureCoherenceEntry,
 	type MergeRoleEntry,
 	type PresentationFactEntry
 } from '../invariants/registry';
-import { listInlineConstructPolicies } from './inline-construct-policy';
-import { isInlineKindDeclared } from './plugin-kind';
+import { isHeldInlineKind, listInlineConstructPolicies } from './inline-construct-policy';
 import {
 	tryGetBlockKindDescriptor,
 	getAllRegisteredKinds,
 	openerRecords,
-	isKnownMergeRole,
-	type BlockKindDescriptor
+	isKnownMergeRole
 } from './block-kind-descriptor';
 import { reservedChromeKindOf } from './reserved-chrome';
 import { isBuiltinCommandId } from './commands';
-import { isPluginCommandId } from './command-id';
 import { takeRegistrationFlushWork } from './registration-pending';
 
 export { hasPendingRegistrationChecks } from './registration-pending';
@@ -65,35 +58,6 @@ const reservedChromeEntries = (kinds: readonly AnyBlockKind[]) =>
 		rowKind: reservedChromeKindOf(kind)
 	}));
 
-const viaOf = (cell: ClosureCell): string | undefined =>
-	cell.mode === 'implemented' ? cell.via : undefined;
-
-/**
- * The entry the closure coherence check reads (G1.24), exported so the suites build it the same
- * way: a test-local copy missing a field would pass while the rule it tests went unchecked.
- */
-export const closureCoherenceEntry = (
-	kind: AnyBlockKind,
-	d: BlockKindDescriptor
-): ClosureCoherenceEntry => ({
-	kind,
-	notMergeable: d.mergeRole === 'not-mergeable',
-	hasContainerContract: d.containerContract !== undefined,
-	roundTripMode: d.closure.roundTrip.mode,
-	mergeBackspaceMode: d.closure.mergeBackspace.mode,
-	declaresWholeBlockFocus: d.blockFocus === 'whole-block',
-	focusVia: viaOf(d.closure.focus),
-	mergeBackspaceVia: viaOf(d.closure.mergeBackspace),
-	hasTitleRow: reservedChromeKindOf(kind) !== undefined,
-	clipboardMode: d.closure.clipboard.mode
-});
-
-const closureEntries = (kinds: readonly AnyBlockKind[]) =>
-	kinds
-		.map((kind) => ({ kind, d: tryGetBlockKindDescriptor(kind) }))
-		.filter((e): e is { kind: AnyBlockKind; d: NonNullable<typeof e.d> } => e.d !== undefined)
-		.map(({ kind, d }) => closureCoherenceEntry(kind, d));
-
 // Widened to `string` on the way out: the check exists for the callers the `MergeRole` union
 // cannot constrain, such as a plugin registering through a cast.
 const mergeRoleEntries = (kinds: readonly AnyBlockKind[]): MergeRoleEntry[] =>
@@ -112,7 +76,8 @@ const presentationFactEntries = (kinds: readonly AnyBlockKind[]): PresentationFa
 		};
 	});
 
-const isKnownCommandId = (id: string): boolean => isBuiltinCommandId(id) || isPluginCommandId(id);
+// A `plugin/id` is a plugin value's command, which the editor running it checks at install.
+const isKnownCommandId = (id: string): boolean => isBuiltinCommandId(id) || id.includes('/');
 
 /**
  * Run the registry checks. Later calls check only the kinds registered since the last, plus the
@@ -139,20 +104,16 @@ export function flushPendingRegistrationChecks(
 	report('reserved-chrome-coherence', () =>
 		checkReservedChromeCoherence(reservedChromeEntries(kinds), hasDescriptor)
 	);
-	report('closure-coherence', () => checkClosureCoherence(closureEntries(kinds)));
 	report('merge-role-vocabulary', () =>
 		checkMergeRoleVocabulary(mergeRoleEntries(kinds), isKnownMergeRole)
 	);
 	report('builtin-presentation-facts', () =>
 		checkBuiltinPresentationFacts(presentationFactEntries(kinds))
 	);
-	for (const kind of work.lateOpeners) {
-		report('late-opener-registration', () => checkLateOpenerRegistration(kind, true));
-	}
 }
 
 const isKnownInlineKind = (kind: AnyInlineKind): boolean =>
-	isBuiltinInlineKind(kind) || isInlineKindDeclared(kind);
+	isBuiltinInlineKind(kind) || isHeldInlineKind(kind);
 
 /**
  * Mount-only, since the policy's functions come from the component layer, which a parse-only test

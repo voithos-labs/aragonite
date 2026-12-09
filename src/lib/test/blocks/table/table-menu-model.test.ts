@@ -5,6 +5,7 @@ import {
 	type TableMenuItem
 } from '../../../components/blocks/table/table-menu-model';
 import type { TableAxisAction } from '../../../action-contracts';
+import { clipboardRows } from '../../../components/menu/clipboard-actions';
 import type { TableAlignment } from '../../../core/nodes';
 
 type ActionItem = Extract<TableMenuItem, { kind: 'action' }>;
@@ -16,9 +17,9 @@ function menuFor(
 	cell: { rowIdx: number; colIdx: number },
 	dims: { rowCount: number; colCount: number },
 	alignments: readonly TableAlignment[] = PLAIN,
-	clipboard: { hasSelection: boolean; hasRect?: boolean } = { hasSelection: false }
+	selected = false
 ): TableMenuItem[] {
-	return tableMenuItems(cell, dims, alignments, clipboard);
+	return tableMenuItems(cell, dims, alignments, selected);
 }
 
 /** The list with every flyout opened into it, so enablement reads the same either way. */
@@ -148,7 +149,7 @@ describe('tableMenuItems: clipboard group', () => {
 	const cell = { rowIdx: 1, colIdx: 0 };
 
 	it('leads with Cut/Copy/Paste then a separator, ahead of the row group', () => {
-		const items = menuFor(cell, dims, PLAIN, { hasSelection: true });
+		const items = menuFor(cell, dims, PLAIN, true);
 		const lastClip = items.findIndex((i) => i.kind === 'clipboard' && i.action === 'paste');
 		const firstSep = items.findIndex((i) => i.kind === 'separator');
 		const rowGroup = items.findIndex((i) => i.kind === 'group' && i.id === 'row');
@@ -158,22 +159,23 @@ describe('tableMenuItems: clipboard group', () => {
 	});
 
 	it('disables Cut/Copy without a selection but keeps Paste enabled', () => {
-		const items = menuFor(cell, dims, PLAIN, { hasSelection: false });
+		const items = menuFor(cell, dims, PLAIN, false);
 		expect(clipItem(items, 'cut')?.enabled).toBe(false);
 		expect(clipItem(items, 'copy')?.enabled).toBe(false);
 		expect(clipItem(items, 'paste')?.enabled).toBe(true);
 	});
 
-	it('enables Cut/Copy with a selection', () => {
-		const items = menuFor(cell, dims, PLAIN, { hasSelection: true });
-		expect(clipItem(items, 'cut')?.enabled).toBe(true);
-		expect(clipItem(items, 'copy')?.enabled).toBe(true);
+	it('offers the right-click menu’s clipboard rows, in its order and words', () => {
+		const items = menuFor(cell, dims, PLAIN, false);
+		const rows = items.filter((i): i is ClipboardItem => i.kind === 'clipboard');
+		expect(rows.map(({ action, label, icon }) => ({ action, label, icon }))).toEqual(
+			clipboardRows(['cut', 'copy', 'paste', 'paste-plain'])
+		);
+		expect(clipItem(items, 'paste-plain')?.enabled).toBe(true);
 	});
 
-	// An intra-table rectangle suppresses the cell's native selection, so hasSelection
-	// is false; the rect is exactly what Cut/Copy exist to serve, so they enable on it.
-	it('enables Cut/Copy for an active rectangle with no cell selection', () => {
-		const items = menuFor(cell, dims, PLAIN, { hasSelection: false, hasRect: true });
+	it('enables Cut/Copy with a selection', () => {
+		const items = menuFor(cell, dims, PLAIN, true);
 		expect(clipItem(items, 'cut')?.enabled).toBe(true);
 		expect(clipItem(items, 'copy')?.enabled).toBe(true);
 	});
@@ -183,7 +185,7 @@ describe('tableMenuItems: Edit link', () => {
 	it('leads with Edit link and a separator when the caret is on a link, and only then', () => {
 		const dims = { rowCount: 3, colCount: 2 };
 		const cell = { rowIdx: 1, colIdx: 0 };
-		const over = tableMenuItems(cell, dims, PLAIN, { hasSelection: false }, true);
+		const over = tableMenuItems(cell, dims, PLAIN, false, true);
 		expect(over.slice(0, 3).map((i) => i.kind)).toEqual(['editLink', 'separator', 'clipboard']);
 		expect(menuFor(cell, dims).some((i) => i.kind === 'editLink')).toBe(false);
 	});
@@ -197,6 +199,7 @@ describe('tableMenuItems: shape', () => {
 			'clipboard',
 			'clipboard',
 			'clipboard',
+			'clipboard',
 			'separator',
 			'group:row',
 			'group:column',
@@ -205,8 +208,8 @@ describe('tableMenuItems: shape', () => {
 			'action',
 			'alignment'
 		]);
-		const rowGroup = items[4];
-		const colGroup = items[5];
+		const rowGroup = items[5];
+		const colGroup = items[6];
 		if (rowGroup.kind !== 'group' || colGroup.kind !== 'group') throw new Error('groups');
 		expect(rowGroup.items.map((i) => (i.kind === 'action' ? i.action : i.kind))).toEqual([
 			'insertRowAbove',
@@ -220,8 +223,8 @@ describe('tableMenuItems: shape', () => {
 			'moveColumnLeft',
 			'moveColumnRight'
 		]);
-		expect(items[7]).toMatchObject({ kind: 'action', action: 'deleteRow' });
-		expect(items[8]).toMatchObject({ kind: 'action', action: 'deleteColumn' });
+		expect(items[8]).toMatchObject({ kind: 'action', action: 'deleteRow' });
+		expect(items[9]).toMatchObject({ kind: 'action', action: 'deleteColumn' });
 	});
 });
 

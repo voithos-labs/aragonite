@@ -1,10 +1,16 @@
 // Runs of blank lines held where a reload holds them, and the lines a blank block the edit filled
 // or took away gives back to the blocks beside it.
-import { endsInBlankLine, ownTrailingLineEnding } from '../../core/lines';
+import {
+	endsInBlankLine,
+	isBlankText,
+	ownTrailingLineEnding,
+	trimTrailingLineEnding
+} from '../../core/lines';
 import type { CstNode } from '../../core/nodes';
 import type { Host, ListEdit } from './types';
 import { bodyStart, isBlankBlock, ownsBlankLine, readAt } from './reading';
 import type { Work } from './work';
+import { blankLineBelongs } from './joins';
 
 export type Edge = 'content' | 'fence' | 'none';
 
@@ -45,10 +51,14 @@ export function layOutRun(
 	while (pool.length < atLeast) pool.push(ending);
 	let count = hi - lo - 1;
 	let hidden = hiddenCount(pool.length, count, own, above, below);
-	// The body's own trailing lines a reload reads as blocks become blank blocks.
+	// A body with no block left takes its trailing lines as blank blocks, as does a list item, whose
+	// line can part the list from what follows; elsewhere the line under a blank block goes.
 	let appended: string[] = [];
 	const excess = pool.length - hidden;
-	if (excess > 0 && trailing.length > 0 && below === 'none' && (count > 0 || above === 'none')) {
+	const owner = work.list.owner;
+	const partsTheList = !!owner && host.kindTraits(owner.kind).firstLineMarker && count > 0;
+	const takesLines = below === 'none' && ((count === 0 && above === 'none') || partsTheList);
+	if (takesLines && excess > 0 && trailing.length > 0) {
 		appended = trailing.slice(Math.max(trailing.length - excess, 0));
 		pool = pool.slice(0, pool.length - appended.length);
 		count += appended.length;
@@ -136,7 +146,8 @@ export function lineGivenBack(
 	}
 	const gone = blanksTaken(work, edit, from, count);
 	const ending = ownTrailingLineEnding(gone[gone.length - 1]?.raw ?? '') || work.list.lineEnding;
-	if (gone.length > 0 && has(from + count)) return [from + count, ending];
+	if (gone.length > 0 && has(from + count) && !onMarkerLine(work, from, count, host))
+		return [from + count, ending];
 	// A leaf the write took its own trailing blank line from leaves the gap below one line short.
 	const owner = work.list.owner;
 	const last = from + count - 1;
@@ -145,6 +156,16 @@ export function lineGivenBack(
 		ownsBlankLine(host, owner, from, written.previous) &&
 		!ownsBlankLine(host, owner, last, work.blocks.at(last));
 	return gaveUp && has(from + count) ? [from + count, work.list.lineEnding] : null;
+}
+
+/** Whether the filled blank block was its container's marker line (an empty item's first row),
+ *  which separated nothing: the block below gets a line only where a paste's join would give one. */
+function onMarkerLine(work: Work, from: number, count: number, host: Host): boolean {
+	const owner = work.list.owner;
+	if (!owner || from !== 0 || !host.kindTraits(owner.kind).firstLineMarker) return false;
+	const slot = { owner, index: count - 1, lineEnding: work.list.lineEnding };
+	const [upper, lower] = [work.blocks.at(count - 1), work.blocks.at(count)];
+	return !blankLineBelongs(host, slot, upper, lower, 'placed', false);
 }
 
 /** A blank tail under a closing fence line borrows a line the fence takes on reload; a filled or
@@ -181,6 +202,36 @@ function blanksTaken(work: Work, edit: ListEdit, from: number, count: number): C
 				: [];
 	const placedBlanks = work.blocks.slice(from, from + count).filter(isBlankBlock).length;
 	return gone.filter(isBlankBlock).length > placedBlanks ? gone : [];
+}
+
+/** A write at the open end that leaves the last line blank, whole or under its block's other lines,
+ *  ends it, since a blank last line keeps its break (`docs/design/syntax-tree.md` § The last line). */
+export function endEmptiedLastLine(work: Work, edit: ListEdit, host: Host): void {
+	const { written } = edit;
+	// Only a block that held the open end writes its text with no line ending of its own.
+	if (!written || ownTrailingLineEnding(written.previous.raw) !== '') return;
+	const last = work.blocks.length - 1;
+	const node = work.blocks.at(last);
+	const line = node.raw.slice(node.raw.lastIndexOf('\n') + 1);
+	// The host is asked last, so a key that leaves the last line its text asks it nothing.
+	if (!isBlankText(line)) return;
+	const whole = line.length === node.raw.length;
+	// A paragraph emptied whole on its body's first line stays on its container's opening line.
+	if (whole && (last <= 0 || !isBlankBlock(node) || last <= bodyStart(work, host))) return;
+	if (!whole && endsOnCloser(node.raw, host)) return;
+	work.blocks.set(last, { ...node, raw: node.raw + work.list.lineEnding });
+}
+
+/** Whether the last line of `raw` with text is the one that closed it (a fence's closing line):
+ *  the line ending after it is that line's own, and no line under it stands empty. */
+function endsOnCloser(raw: string, host: Host): boolean {
+	const body = trimTrailingLineEnding(raw);
+	const above = body.slice(0, body.lastIndexOf('\n') + 1);
+	return host
+		.readingsThatMayChange()
+		.some(
+			(reading) => reading.closer !== null && reading.notFinal(above) && !reading.notFinal(raw)
+		);
 }
 
 /** An unended blank last line its block's reading leaves out is the body's trailing line. */

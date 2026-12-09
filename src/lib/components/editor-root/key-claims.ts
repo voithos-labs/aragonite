@@ -5,7 +5,7 @@
  * runs exactly where the editor would do nothing with the key.
  */
 
-import { imeOwnsKey } from '../../browser/composition';
+import { imeOwnsKey, neverACommand } from '../../browser/composition';
 import type { InlineMenuState } from '../../inline-menu/inline-menu-state.svelte';
 import type { AnyBlockKind, Document } from '../../core/nodes';
 import type { ContainerChords } from '../../editor-actions/container-chords';
@@ -13,21 +13,25 @@ import type { GapCaretPosition } from '../../selection/gap-caret';
 import { isEditableEventTarget } from '../../editor-actions/whole-block-focus-surface.svelte';
 import { isReadingMode } from '../../presentation-mode';
 import { tryGetBlockKindDescriptor } from '../../schema/block-kind-descriptor';
-import { leafKeyCommandRuns, type CommandDispatchContext } from '../../schema/block-commands';
+import {
+	leafKeyBinding,
+	leafKeyCommandRuns,
+	type CommandDispatchContext
+} from '../../schema/block-commands';
 import {
 	isDefaultGlobalChord,
 	isReservedUiChord,
-	resolveBinding,
 	takesGlobalChord,
 	takesGlobalChordOnKind
 } from '../../schema/commands';
 import { eventToChord, isCharacterKey, isPasteKey, textKeyRole } from '../../schema/keybindings';
-import { wholeBlockClipboardKey } from '../../editor-actions/container-block-component';
-import { rangeOwnsKey } from '../../selection/cross-block/keydown';
+import { wholeBlockChord } from '../../editor-actions/container-block-component';
+import { rangeOwnsKey, type RangeKeyReads } from '../../selection/cross-block/keydown';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import { GAP_CARET_KEYS } from '../gap-caret-keys';
+import { selectedWidgetKeeps } from '../blocks/text/selected-widget-keys';
 import {
 	chromeHoldsFocus,
 	focusInEditor,
@@ -38,7 +42,7 @@ import {
 	type KeyFocusDeps
 } from './key-focus';
 
-export interface KeyClaimsDeps extends KeyFocusDeps {
+export interface KeyClaimsDeps extends KeyFocusDeps, Pick<RangeKeyReads, 'bytes' | 'reading'> {
 	/** Getters, never values: each reads the live instance. */
 	root(): HTMLElement | undefined;
 	searchBarEnabled(): boolean;
@@ -51,7 +55,10 @@ export interface KeyClaimsDeps extends KeyFocusDeps {
 	inlineMenu: Pick<InlineMenuState, 'listKey'>;
 	/** The chord an open link card swallows: the one that opens it. */
 	opensLinkCard(e: KeyboardEvent): boolean;
-	selection: Pick<SelectionState, 'gapCaret' | 'isCrossBlock' | 'anchor' | 'focus'>;
+	selection: Pick<
+		SelectionState,
+		'gapCaret' | 'ownsRange' | 'rangeInOneBlock' | 'anchor' | 'focus' | 'start' | 'end' | 'widgetIn'
+	>;
 	containerChords: Pick<ContainerChords, 'takes'>;
 	getDoc(): Document;
 	commands: CommandDispatchContext;
@@ -77,7 +84,7 @@ export interface KeyClaims {
 
 export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 	const reading = () => isReadingMode(deps.commands.getPresentationMode);
-	const rangeTakes = (e: KeyboardEvent) => deps.selection.isCrossBlock && rangeOwnsKey(e, deps);
+	const rangeTakes = (e: KeyboardEvent) => deps.selection.ownsRange && rangeOwnsKey(e, deps);
 
 	/** A chord the focused block's keymap, or a container's around it, runs here: the containers
 	 *  answer through the same walk their dispatch takes. */
@@ -88,11 +95,15 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 		path: readonly number[],
 		leaf: boolean
 	): boolean {
+		return (leaf && leafRuns(chord, kind, path)) || deps.containerChords.takes(e, path);
+	}
+
+	function leafRuns(chord: string, kind: AnyBlockKind, path: readonly number[]): boolean {
 		const { commands } = deps;
-		const overrides = commands.keybindingOverrides();
-		const bound = leaf ? resolveBinding(chord, kind, overrides, commands.activation) : null;
-		if (bound && leafKeyCommandRuns(bound.command, kind, commands)) return true;
-		return deps.containerChords.takes(e, path);
+		const node = blockNodeAt(deps.getDoc(), path);
+		const getBlockPlace = node ? () => ({ node, path }) : undefined;
+		const bound = leafKeyBinding(chord, { kind, getBlockPlace }, commands);
+		return !!bound && leafKeyCommandRuns(bound.command, kind, commands);
 	}
 
 	/** The editor root's own keys, which reach it from wherever focus is in the editor. */
@@ -105,21 +116,21 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 		if (e.key === 'Backspace' && keepsPageOnBackspace(root, el, deps)) return true;
 		if (root.contains(el) && deps.inlineMenu.listKey(e) !== null) return true;
 		if (e.key === 'Escape' && deps.menuTakesEscape()) {
-			if (focusInEditor(root, el, deps) || ownsWindowedOutCaret(root, el)) return true;
+			if (focusInEditor(root, el, deps) || ownsWindowedOutCaret(root, el, deps)) return true;
 		}
 		if (searchChordsReach(root, el, deps)) {
 			if (deps.searchBarEnabled() && chord && isReservedUiChord(chord)) return true;
 			if (e.key === 'Escape' && deps.searchOpen()) return true;
 		}
-		const ownsCaret = ownsWindowedOutCaret(root, el);
+		const ownsCaret = ownsWindowedOutCaret(root, el, deps);
 		if (!ownsCaret && !chromeHoldsFocus(root, el, deps)) return false;
 		if (chord && takesGlobalChord(chord, deps.commands)) return true;
-		if (!ownsCaret || !deps.selection.isCrossBlock) return false;
-		return (isCharacterKey(e.key) && !e.ctrlKey && !e.metaKey) || rangeTakes(e);
+		return ownsCaret && rangeTakes(e);
 	}
 
 	function leafTakes(e: KeyboardEvent, chord: string | null, kind: AnyBlockKind, path: number[]) {
 		if (rangeTakes(e)) return true;
+		if (deps.selection.widgetIn(path) && selectedWidgetKeeps(e)) return true;
 		const role = textKeyRole(e);
 		if (role === 'reads' || (role === 'writes' && !reading())) return true;
 		if (chord === null) return false;
@@ -136,7 +147,8 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 		if (chord && takesGlobalChordOnKind(chord, kind, deps.commands)) return true;
 		if (chord && keymapTakes(e, chord, kind, path, true)) return true;
 		if (e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete') return true;
-		if (wholeBlockClipboardKey(e) && !deps.selection.isCrossBlock) return true;
+		const own = wholeBlockChord(e);
+		if (own === 'selectAll' || (own && !deps.selection.ownsRange)) return true;
 		if (isPasteKey(e)) return !reading();
 		if (e.ctrlKey || e.metaKey || e.altKey) return false;
 		return isCharacterKey(e.key) || e.key.startsWith('Arrow');
@@ -194,7 +206,7 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 		if (!root) return { at: 'outside' };
 		const el = keyTargetOf(e, root, deps);
 		if (deps.isHostChrome(el)) return { at: 'host-chrome' };
-		if (el === root || ownsWindowedOutCaret(root, el)) return { at: 'root' };
+		if (ownsWindowedOutCaret(root, el, deps)) return { at: 'root' };
 		if (!el || !focusInEditor(root, el, deps)) return { at: 'outside' };
 		if (deps.isFindBar(el)) return { at: 'find-bar' };
 		const gap = deps.selection.gapCaret;
@@ -218,7 +230,8 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 		const root = deps.root();
 		if (!root || focus.at === 'host-chrome') return false;
 		const el = keyTargetOf(e, root, deps);
-		if (imeOwnsKey(e)) return focusInEditor(root, el, deps);
+		// The handlers skip what is never a command; an IME key in the editor is the IME's to take.
+		if (neverACommand(e)) return imeOwnsKey(e) && focusInEditor(root, el, deps);
 		const chord = eventToChord(e);
 		if (rootTakes(e, chord, root, el)) return true;
 		switch (focus.at) {
@@ -245,7 +258,8 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 	return { readKeyFocus, claimsAt, claims: (e) => claimsAt(e, readKeyFocus(e)) };
 }
 
-// A plugin's own editor reads these itself, modified or not.
+// A plugin's own editor reads these itself, modified or not; a drawn box takes an Escape its field
+// leaves unhandled, focusing itself whole.
 const PLUGIN_EDITOR_KEYS = new Set(['Enter', 'Tab', 'Escape']);
 
 // An open card's field takes its focus trap and its Enter, modified or not.

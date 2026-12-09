@@ -1,5 +1,5 @@
 /**
- * One editor's inline-menu registry and the single session it can hold open. The session is
+ * One editor's caret menus and the single session they can hold open. The session is
  * identity only (source name, path, trigger start); the query and the replaced range are re-read
  * from the live leaf after every edit and caret move, so nothing here can address bytes that moved.
  */
@@ -8,7 +8,7 @@ import { tick } from 'svelte';
 import { isProseKind } from '../core/inline';
 import { resolvedInlineContent } from '../core/inline/inline-cache';
 import type { DocumentView, NodeView } from '../core/node-views';
-import type { EditorError, EditorEvents } from '../editor-events';
+import type { EditorEvents } from '../editor-events';
 import type { PresentationMode } from '../presentation-mode';
 import type { EditorSelection } from '../selection/primitives';
 import { isGridKind } from '../schema/block-kind-descriptor';
@@ -23,23 +23,32 @@ import {
 	typedRunStart,
 	type InlineMenuSession
 } from './inline-menu-session';
-import type {
-	InlineMenuItem,
-	InlineMenuOpenOptions,
-	InlineMenuRegistry,
-	InlineMenuSource,
-	InlineMenuSourceHandle
-} from './types';
+import type { InlineMenuItem, InlineMenuRowProps, InlineMenuSource } from './types';
 import type { Reading } from '../schema/reading';
-import type { DraftRegistry } from '../components/draft-registry';
-import type { EditorContext } from '../schema/plugin-install';
-import { openPick } from './pick-context';
+import {
+	createMenuPick,
+	type CaretMenu,
+	type ContributedMenu,
+	type MenuRow,
+	type PickDraft
+} from '../schema/caret-menu';
+import type { Editor, PluginError } from '../schema/plugin-unit';
+import { byteOfLeaf, leafAtByte } from '../tree-operations/container-offsets';
+import type { Measured } from '../tree-operations/top-level-starts';
+import type { PluginAsking } from '../schema/plugin-asking';
+import type { PluginView } from '../plugin-view';
 
 export interface InlineMenuStateDeps {
+	/** Refuses writes while a caret menu's `accepts` or `rows` answers. */
+	asking: PluginAsking;
 	getDoc: () => DocumentView;
+	/** That document with the starts the editor keeps for it. */
+	measured: () => Measured;
 	getSelection: () => EditorSelection | null;
 	getMode: () => PresentationMode;
 	events: EditorEvents;
+	/** Where a throw from a plugin's menu goes, naming the plugin. */
+	report: (error: PluginError) => void;
 	/** This instance's id, so two editors on one page never give their lists the same DOM id. */
 	editorId: string;
 	/** The editor's resolver and grammar, so a trigger inside a construct reads as the render drew it. */
@@ -53,20 +62,25 @@ export interface InlineMenuStateDeps {
 		bytes: string,
 		caretAfter: number
 	) => Promise<boolean>;
-	/** One undo entry for a pick and the block its source inserts; `path` and `offset` are where undo
-	 *  puts the caret back when nothing is focused. */
+	/** One undo entry for a pick's removal and the block or command after it; `path` and `offset`
+	 *  are where undo puts the caret back when nothing is focused. */
 	undoStep: (path: number[], offset: number, run: () => Promise<unknown>) => Promise<void>;
-	/** The context of the plugin adding a source now; a pick's commit writes through a copy of it. */
-	ownerOfNewSource: () => EditorContext;
-	/** A pick waiting on its commit is a draft of the note it was made in. */
-	drafts: Pick<DraftRegistry, 'open'>;
 	/** Whether `offset` in the leaf at `path` sits inside an inline widget's shown source, where
 	 *  the bytes are a construct being edited and no trigger opens a list. */
 	showsSource: (path: readonly number[], leaf: NodeView, offset: number) => boolean;
+	/** The scoped editor of a running plugin, which its menu's `rows` reads. */
+	editorFor: (plugin: string) => Editor | undefined;
+	/** A draft for a plugin's pick watching the trigger and the query, refused once the plugin is
+	 *  turned off. */
+	pickDraft: (plugin: string, watch: { from: number; to: number }) => PickDraft;
+	/** Ends the author's typing burst, so what a pick writes later is its own undo step. */
+	endBurst: () => void;
 }
 
 export interface InlineMenuState {
-	registry: InlineMenuRegistry;
+	/** True while a list is on screen, which is also while the editor holds the arrow keys, Enter,
+	 *  Tab and Escape for it. Reactive. */
+	readonly isOpen: boolean;
 	/** The open session's raw range and list, or null. Reactive. */
 	getOpen(): InlineMenuOpenView | null;
 	/** The list element's DOM id, which `aria-controls` names. */
@@ -87,8 +101,13 @@ export interface InlineMenuState {
 	/** Commit the active row, or the row at `index`. False with no row to commit. */
 	commit(index?: number): boolean;
 	close(): void;
-	/** Report a failure of the source named `source` on the `error` event, as its other failures are. */
+	/** Report a failure of the menu named `source` as its plugin's, as its other failures are. */
 	reportSourceError(error: unknown, source: string): void;
+	/** The caret menus the editor's plugin values contribute, replacing the last list. */
+	setMenus(menus: readonly ContributedMenu[]): void;
+	/** Types a menu's trigger and `query` at the caret as one undo entry and opens it there; false,
+	 *  writing nothing, for an unlisted menu, no prose caret, reading mode or a line break. */
+	openMenu(menu: CaretMenu<unknown>, query?: string): boolean;
 	dispose(): void;
 }
 
@@ -102,6 +121,8 @@ export interface InlineMenuCombobox {
 
 export interface InlineMenuOpenView {
 	source: InlineMenuSource;
+	/** The row the caret menu gave for an item. */
+	rowOf(item: InlineMenuItem): unknown;
 	path: number[];
 	start: number;
 	end: number;
@@ -125,8 +146,6 @@ function isGridCell(doc: DocumentView, path: readonly number[]): boolean {
 
 export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuState {
 	const sources = new Map<string, InlineMenuSource>();
-	/** Whose `EditorContext` each source's commit is handed. */
-	const owners = new Map<string, EditorContext>();
 	const listboxId = `${deps.editorId}-inline-menu`;
 	// A row is named after its own item, not its place in the list, so the row a narrower query
 	// leaves active keeps the id the attribute pointing at it already held.
@@ -140,7 +159,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 	let items = $state.raw<InlineMenuItem[]>([]);
 	let activeIndex = $state(0);
 
-	let pendingRead: AbortController | null = null;
+	let pendingRead: object | null = null;
 	/**
 	 * The caret's leaf as the last read saw it. A trigger is the difference from these bytes, so a
 	 * caret that merely arrives beside an existing `#` has typed nothing and opens nothing.
@@ -153,9 +172,10 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 	let scheduled = false;
 	let disposed = false;
 
-	function report(error: unknown, source: string): void {
-		const payload: EditorError = { origin: 'subscriber', error, context: { source } };
-		deps.events.emit('error', payload);
+	// Kept past `setMenus`: a row's `destroy` can reject after its menu is gone.
+	const pluginOfMenu = new Map<string, string>();
+	function report(cause: unknown, source: string, doing: string): void {
+		deps.report({ plugin: pluginOfMenu.get(source) ?? source, doing, cause });
 	}
 
 	/**
@@ -181,7 +201,6 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 	}
 
 	function close(): void {
-		pendingRead?.abort();
 		pendingRead = null;
 		if (session === null) return;
 		session = null;
@@ -205,20 +224,20 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 		if (kept.length !== list.length) {
 			report(
 				new Error(
-					`inlineMenus: source '${source}' offered rows sharing an id; all but the first ` +
-						`of each were dropped`
+					`caret menu '${source}' offered rows sharing an id; all but the first of each ` +
+						`were dropped`
 				),
-				source
+				source,
+				'menu rows'
 			);
 		}
 		return kept;
 	}
 
 	function read(source: InlineMenuSource, live: InlineMenuSession): void {
-		pendingRead?.abort();
-		const controller = new AbortController();
-		pendingRead = controller;
-		const isCurrent = () => session === live && !controller.signal.aborted;
+		const thisRead = {};
+		pendingRead = thisRead;
+		const isCurrent = () => session === live && pendingRead === thisRead;
 		const land = (next: InlineMenuItem[]) => {
 			if (!isCurrent()) return;
 			items = uniqueRows(next, source.name);
@@ -226,17 +245,11 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 		};
 		const fail = (error: unknown) => {
 			if (!isCurrent()) return;
-			report(error, source.name);
+			report(error, source.name, 'menu rows');
 			land([]);
 		};
 		try {
-			const result = source.items({
-				query,
-				path: live.path,
-				start: live.start,
-				end,
-				signal: controller.signal
-			});
+			const result = source.items({ query });
 			// A synchronous list lands in this same turn, so a fast source never paints a frame
 			// of the previous query's rows.
 			if (Array.isArray(result)) land(result);
@@ -346,59 +359,13 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 
 	async function commitItem(item: InlineMenuItem): Promise<void> {
 		const live = session;
-		if (!live) return;
-		// One entry for the pick's own bytes and every block its source writes after them.
-		await deps.undoStep(live.path, live.start, () => writePick(live, item));
+		const contributed = live && menus.get(live.source);
+		if (live && contributed) await pickFromMenu(live, item, contributed);
 	}
 
-	async function writePick(live: InlineMenuSession, item: InlineMenuItem): Promise<void> {
-		const source = sources.get(live.source);
-		const range = { query, path: [...live.path], start: live.start, end };
-		close();
-		// One leaf's raw must not hold a blank line: the tree would say one paragraph where a
-		// reload reads two.
-		if (/[\r\n]/.test(item.insert)) {
-			report(
-				new Error(
-					`inlineMenus: source '${live.source}' offered an insert with a line break; a pick ` +
-						`writes one line of inline bytes, and a block belongs in onCommit`
-				),
-				live.source
-			);
-			return;
-		}
-		const caretAfter = range.start + item.insert.length;
-		// The write is this menu's own, not a keystroke: bytes ending in a trigger reopen nothing.
-		writing = true;
-		try {
-			// A pick whose bytes never landed has nothing for onCommit to follow.
-			if (!(await deps.commitRange(range.path, range.start, range.end, item.insert, caretAfter))) {
-				return;
-			}
-		} catch (error) {
-			// Nobody is waiting on this write, so a refused one has to be reported here or vanish.
-			report(error, live.source);
-			return;
-		} finally {
-			writing = false;
-			resnap();
-		}
-		const owner = owners.get(live.source);
-		if (!source?.onCommit || !owner) return;
-		// A commit can wait on a fetch past a `source` swap; what it writes then belongs to no document.
-		const pick = openPick(owner, deps.drafts);
-		try {
-			await source.onCommit(item, range, pick.editor);
-		} catch (error) {
-			report(error, live.source);
-		} finally {
-			pick.end();
-		}
-	}
-
-	function open(name: string, options?: InlineMenuOpenOptions): boolean {
+	function open(name: string, query = ''): boolean {
 		const source = sources.get(name);
-		const typed = source ? source.trigger + (options?.query ?? '') : '';
+		const typed = source ? source.trigger + query : '';
 		if (!source || deps.getMode() === 'reading' || /[\r\n]/.test(typed)) return false;
 		const caret = caretLeaf();
 		if (!caret) return false;
@@ -410,7 +377,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 			try {
 				if (!(await deps.commitRange(caret.path, start, start, typed, caretAfter))) return;
 			} catch (error) {
-				report(error, name);
+				report(error, name, 'open menu');
 				return;
 			} finally {
 				writing = false;
@@ -422,49 +389,121 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 		return true;
 	}
 
-	const registry: InlineMenuRegistry = {
-		addSource(source): InlineMenuSourceHandle {
-			if (disposed) {
-				throw new Error(
-					`inlineMenus.addSource: this editor is gone, so source '${source.name}' would ` +
-						`never open; add it from an onEditor callback and dispose it when that returns`
-				);
-			}
-			if (sources.has(source.name)) {
-				throw new Error(`inlineMenus.addSource: a source named '${source.name}' already exists`);
-			}
-			if (source.trigger === '' || /[\r\n]/.test(source.trigger)) {
-				throw new Error(
-					`inlineMenus.addSource: source '${source.name}' needs a trigger of one line that is ` +
-						`not empty; an empty trigger would open on every keystroke`
-				);
-			}
-			// Nothing read the leaf while no source was registered, so the baseline is from before
-			// whatever was typed since; the next event takes a fresh one.
-			if (sources.size === 0) {
-				seen = null;
-				heldBack = false;
-			}
-			sources.set(source.name, source);
-			owners.set(source.name, deps.ownerOfNewSource());
-			return {
-				dispose: () => {
-					if (sources.get(source.name) !== source) return;
-					sources.delete(source.name);
-					owners.delete(source.name);
-					if (session?.source === source.name) close();
-				}
-			};
-		},
-		open,
-		close,
-		get isOpen() {
-			return session !== null && items.length > 0;
+	// ── Caret menus from plugin values ─────────────────────────────────────
+
+	const menus = new Map<string, ContributedMenu>();
+	const rowOfItem = new WeakMap<InlineMenuItem, unknown>();
+
+	function setMenus(list: readonly ContributedMenu[]): void {
+		for (const name of menus.keys()) {
+			sources.delete(name);
+			if (session?.source === name) close();
 		}
-	};
+		menus.clear();
+		if (sources.size === 0) {
+			seen = null;
+			heldBack = false;
+		}
+		const counts = new Map<string, number>();
+		for (const entry of list) {
+			// A plugin's first menu goes by the plugin's name, which the list's element carries.
+			const n = counts.get(entry.plugin) ?? 0;
+			counts.set(entry.plugin, n + 1);
+			const name = n === 0 ? entry.plugin : `${entry.plugin}:${n}`;
+			menus.set(name, entry);
+			pluginOfMenu.set(name, entry.plugin);
+			sources.set(name, menuSource(name, entry));
+		}
+	}
+
+	function menuSource(name: string, { plugin, menu }: ContributedMenu): InlineMenuSource {
+		const withEditor = (read: (editor: Editor) => boolean) => {
+			const editor = deps.editorFor(plugin);
+			return editor !== undefined && read(editor);
+		};
+		const toItems = (rows: readonly unknown[]) =>
+			rows.map((row, i) => {
+				const { id, label = '', detail, icon } = (row ?? {}) as Partial<MenuRow>;
+				const key = id ?? (label || String(i));
+				const item: InlineMenuItem = { id: key, label, detail, icon };
+				rowOfItem.set(item, row);
+				return item;
+			});
+		return {
+			name,
+			trigger: menu.trigger,
+			opensAt: OPENS_AT[menu.where ?? 'word-start'],
+			label: menu.label,
+			accepts:
+				menu.accepts &&
+				((query) =>
+					withEditor((editor) => deps.asking.asking(() => menu.accepts!(query, { editor })))),
+			items({ query }) {
+				const editor = deps.editorFor(plugin);
+				if (!editor) return [];
+				const rows = deps.asking.asking(() => menu.rows(query, { editor }));
+				return Array.isArray(rows) ? toItems(rows) : Promise.resolve(rows).then(toItems);
+			},
+			// The list hands every row view the item's `row` beside it, which is what a menu's view reads.
+			row: menu.view as PluginView<InlineMenuRowProps> | undefined
+		};
+	}
+
+	async function pickFromMenu(
+		live: InlineMenuSession,
+		item: InlineMenuItem,
+		{ plugin, menu }: ContributedMenu
+	): Promise<void> {
+		const laid = deps.measured();
+		const raw = nodeRaw(live.path);
+		const from = byteOfLeaf(laid, live.path, live.start);
+		const to = byteOfLeaf(laid, live.path, end);
+		const pickedQuery = query;
+		close();
+		deps.endBurst();
+		if (from === null || to === null) return;
+		const pick = createMenuPick({
+			draft: deps.pickDraft(plugin, { from, to }),
+			trigger: raw.slice(live.start, live.start + live.triggerLength),
+			query: pickedQuery,
+			range: { from, to },
+			removeQuery: (at) => removeQuery(at, raw.slice(live.start, end)),
+			editor: () => deps.editorFor(plugin),
+			undoStep: (run) => deps.undoStep(live.path, live.start, run)
+		});
+		try {
+			await menu.pick(rowOfItem.get(item), pick);
+		} catch (error) {
+			report(error, live.source, 'menu pick');
+		} finally {
+			pick.end();
+		}
+	}
+
+	/** Takes `typed` out of the leaf it starts in at byte `at`, landing the caret where it was. */
+	async function removeQuery(at: number | null, typed: string) {
+		const leaf = at === null ? null : leafAtByte(deps.measured(), at);
+		const raw = leaf ? nodeRaw(leaf.path) : '';
+		const end = leaf ? leaf.offset + typed.length : 0;
+		if (!leaf || raw.slice(leaf.offset, end) !== typed) return false;
+		writing = true;
+		try {
+			return await deps.commitRange(leaf.path, leaf.offset, end, '', leaf.offset);
+		} finally {
+			writing = false;
+			resnap();
+		}
+	}
+
+	function openMenu(menu: CaretMenu<unknown>, typed?: string): boolean {
+		for (const [name, entry] of menus) if (entry.menu === menu) return open(name, typed);
+		return false;
+	}
 
 	return {
-		registry,
+		get isOpen() {
+			return session !== null && items.length > 0;
+		},
 		listboxId,
 		optionId,
 		listKey(e) {
@@ -487,6 +526,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 			if (!source) return null;
 			return {
 				source,
+				rowOf: (item) => rowOfItem.get(item),
 				path: session.path,
 				start: session.start,
 				end,
@@ -511,7 +551,9 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 			return true;
 		},
 		close,
-		reportSourceError: report,
+		reportSourceError: (error, source) => report(error, source, 'menu row'),
+		setMenus,
+		openMenu,
 		primeBaseline,
 		dispose() {
 			disposed = true;
@@ -523,3 +565,11 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 		}
 	};
 }
+
+// ── Internal ─────────────────────────────────────────────────────────────────
+
+const OPENS_AT: Record<NonNullable<CaretMenu<unknown>['where']>, InlineMenuSource['opensAt']> = {
+	'word-start': (raw, pos) => pos === 0 || /\s/.test(raw[pos - 1]),
+	'line-start': (raw, pos) => pos === 0 || raw[pos - 1] === '\n',
+	anywhere: undefined
+};

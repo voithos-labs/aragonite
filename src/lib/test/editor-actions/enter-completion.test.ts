@@ -1,9 +1,9 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { planEnterCompletion, withEnterCompletion } from '#lib/editor-actions/enter-completion.js';
 import { createBlockEditCore } from '#lib/editor-actions/block-edit-core.js';
 import type { CommitScope } from '#lib/editor-actions/block-edit-scope.js';
-import { registerBlockCompleter } from '#lib/schema/block-completions.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
+import type { BlockCompleter } from '#lib/schema/block-completions.js';
+import type { GrammarView } from '#lib/schema/block-openers.js';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { CstNode } from '#lib/core/nodes.js';
@@ -15,11 +15,10 @@ import {
 	makeTopHarness,
 	parseLeaf as leaf
 } from '#lib/test/harness/editor-actions.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 
 // The split command's completion step: which Enters reach a completer at all, and what the
-// commit it routes to writes. The registry's own semantics live in test/schema, the table
-// completer's line predicate in test/blocks/table.
+// commit it routes to writes. The table completer's line predicate lives in test/blocks/table.
 
 const stubScope = (children: CstNode[], refs: (BlockComponent | undefined)[] = []) =>
 	makeCommitScopeStub(children, { refs, collapse: false });
@@ -36,7 +35,7 @@ function seamOver(scope: CommitScope): BlockEditActions {
 	return withEnterCompletion(
 		consulted as BlockEditActions,
 		(index) => scope.children()[index],
-		defaultGrammarView,
+		GRAMMAR,
 		() => '\n'
 	);
 }
@@ -47,40 +46,42 @@ const PAINTS_NOTHING: Record<string, string[]> = {
 	'blank me twice': ['', '']
 };
 
-beforeEach(() => {
+// The completers an editor's block types would contribute, asked before the table's.
+const COMPLETERS: BlockCompleter[] = [
 	// A completer whose caret lands on a line the completion creates, which a table cell cannot
-	// test; it runs before `table` by kind name, so its trigger is prose no other case types.
-	registerBlockCompleter(declarePluginKind('spec-fence'), {
+	// test; it runs before the table's, so its trigger is prose no other case types.
+	{
 		tryComplete: (line) =>
 			line === 'fence me'
 				? { lines: ['```', '', '```'], caret: { path: [], line: 1, column: 0 } }
 				: null
-	});
+	},
 
 	// A completer whose every answer produces bytes the user would see nothing of: no lines at
 	// all, and blank lines, which are bytes and parse back as empty paragraphs.
-	registerBlockCompleter(declarePluginKind('spec-empty'), {
+	{
 		tryComplete: (line) =>
 			line in PAINTS_NOTHING
 				? { lines: PAINTS_NOTHING[line], caret: { path: [], line: 0, column: 0 } }
 				: null
-	});
+	},
 
 	// A non-breaking space draws a character, so its completion is kept.
-	registerBlockCompleter(declarePluginKind('spec-nbsp'), {
+	{
 		tryComplete: (line) =>
 			line === 'nbsp me' ? { lines: ['\u00a0'], caret: { path: [], line: 0, column: 0 } } : null
-	});
-});
+	}
+];
+const GRAMMAR: GrammarView = { ...defaultGrammarView, completers: () => COMPLETERS };
 
 describe('Enter completion: which presses reach a completer', () => {
 	it('claims a lone header row with the caret at its end', () => {
-		expect(planEnterCompletion(leaf('| a | b |\n'), 9, defaultGrammarView, '\n')).not.toBeNull();
+		expect(planEnterCompletion(leaf('| a | b |\n'), 9, GRAMMAR, '\n')).not.toBeNull();
 	});
 
 	it('declines when the caret is anywhere but the end of the line', () => {
 		for (const offset of [0, 4, 8]) {
-			expect(planEnterCompletion(leaf('| a | b |\n'), offset, defaultGrammarView, '\n')).toBeNull();
+			expect(planEnterCompletion(leaf('| a | b |\n'), offset, GRAMMAR, '\n')).toBeNull();
 		}
 	});
 
@@ -89,9 +90,7 @@ describe('Enter completion: which presses reach a completer', () => {
 	it('declines a multi-line paragraph even when its last line would claim', () => {
 		const paragraph = leaf('intro\n| a | b |\n');
 		expect(paragraph.raw).toBe('intro\n| a | b |\n');
-		expect(
-			planEnterCompletion(paragraph, paragraph.raw.length - 1, defaultGrammarView, '\n')
-		).toBeNull();
+		expect(planEnterCompletion(paragraph, paragraph.raw.length - 1, GRAMMAR, '\n')).toBeNull();
 	});
 
 	// A completer fires only for the prose merge role over the whole-raw content range, which keeps
@@ -104,25 +103,25 @@ describe('Enter completion: which presses reach a completer', () => {
 	])('declines %j, which parses as a non-prose kind', (raw, kind) => {
 		const node = leaf(raw);
 		expect(node.kind).toBe(kind);
-		expect(planEnterCompletion(node, node.raw.length - 1, defaultGrammarView, '\n')).toBeNull();
+		expect(planEnterCompletion(node, node.raw.length - 1, GRAMMAR, '\n')).toBeNull();
 	});
 
 	it('declines a line no completer claims, and a missing block', () => {
-		expect(planEnterCompletion(leaf('just prose\n'), 10, defaultGrammarView, '\n')).toBeNull();
-		expect(planEnterCompletion(undefined, 0, defaultGrammarView, '\n')).toBeNull();
+		expect(planEnterCompletion(leaf('just prose\n'), 10, GRAMMAR, '\n')).toBeNull();
+		expect(planEnterCompletion(undefined, 0, GRAMMAR, '\n')).toBeNull();
 	});
 
 	it('takes the block’s own line ending into the created bytes (G4.20)', () => {
-		const plan = planEnterCompletion(leaf('| a | b |\r\n'), 9, defaultGrammarView, '\n')!;
+		const plan = planEnterCompletion(leaf('| a | b |\r\n'), 9, GRAMMAR, '\n')!;
 		expect(plan.replacement[0].raw).toBe('| a | b |\r\n| --- | --- |\r\n|  |  |\r\n');
 	});
 
 	// An unterminated last line has no ending of its own, so the new blocks take the document's
 	// and the document ends terminated; the completion adds lines either way.
 	it('terminates an unterminated tail line in the document ending', () => {
-		const lf = planEnterCompletion(leaf('| a | b |'), 9, defaultGrammarView, '\n')!;
+		const lf = planEnterCompletion(leaf('| a | b |'), 9, GRAMMAR, '\n')!;
 		expect(lf.replacement[0].raw).toBe('| a | b |\n| --- | --- |\n|  |  |\n');
-		const crlf = planEnterCompletion(leaf('| a | b |'), 9, defaultGrammarView, '\r\n')!;
+		const crlf = planEnterCompletion(leaf('| a | b |'), 9, GRAMMAR, '\r\n')!;
 		expect(crlf.replacement[0].raw).toBe('| a | b |\r\n| --- | --- |\r\n|  |  |\r\n');
 	});
 });
@@ -134,14 +133,14 @@ describe('Enter completion: the caret the join resolves', () => {
 		['fence me\n', 4],
 		['fence me\r\n', 5]
 	])('resolves line 1 column 0 against %j to offset %i', (raw, offset) => {
-		const plan = planEnterCompletion(leaf(raw), 8, defaultGrammarView, '\n')!;
+		const plan = planEnterCompletion(leaf(raw), 8, GRAMMAR, '\n')!;
 		expect(plan.caret).toEqual({ path: [], offset });
 	});
 
 	// The table's caret addresses an empty cell, whose raw holds no lines at all: the resolution
 	// must read that as column 0 in the cell rather than falling off the line list.
 	it('resolves a path-addressed caret inside a childless empty cell', () => {
-		const plan = planEnterCompletion(leaf('| a | b |\r\n'), 9, defaultGrammarView, '\n')!;
+		const plan = planEnterCompletion(leaf('| a | b |\r\n'), 9, GRAMMAR, '\n')!;
 		expect(plan.caret).toEqual({ path: [1, 0], offset: 0 });
 	});
 });
@@ -179,7 +178,7 @@ describe('Enter completion: what the composed split commits', () => {
 	// declined so Enter stays the ordinary split; a block count alone cannot see the blank shapes.
 	it.each(Object.keys(PAINTS_NOTHING))('falls through on the %j claim', async (line) => {
 		const raw = `${line}\n`;
-		expect(planEnterCompletion(leaf(raw), line.length, defaultGrammarView, '\n')).toBeNull();
+		expect(planEnterCompletion(leaf(raw), line.length, GRAMMAR, '\n')).toBeNull();
 		const { scope, commits, children } = stubScope([leaf(raw)]);
 		await seamOver(scope).splitBlock(0, line.length);
 		expect(commits[0].op.kind).toBe('split');
@@ -188,7 +187,7 @@ describe('Enter completion: what the composed split commits', () => {
 
 	it('takes a completion whose only line is a non-breaking space, which is content', () => {
 		const raw = 'nbsp me\n';
-		expect(planEnterCompletion(leaf(raw), 7, defaultGrammarView, '\n')).not.toBeNull();
+		expect(planEnterCompletion(leaf(raw), 7, GRAMMAR, '\n')).not.toBeNull();
 	});
 
 	it('falls through on a single-cell row the table scan would reject', async () => {

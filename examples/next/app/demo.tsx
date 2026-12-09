@@ -43,7 +43,7 @@ export function Demo({ uncontrolled }: { uncontrolled: boolean }) {
 			<button data-testid="unmount" onClick={() => setShown(!shown)}>
 				{shown ? 'Unmount' : 'Mount'}
 			</button>
-			<button data-testid="read" onClick={() => setReadOut(editor.current?.getSource() ?? '')}>
+			<button data-testid="read" onClick={() => setReadOut(editor.current?.doc.text ?? '')}>
 				Read
 			</button>
 			{shown && (

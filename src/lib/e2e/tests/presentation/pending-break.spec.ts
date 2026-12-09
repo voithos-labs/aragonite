@@ -4,12 +4,11 @@ import type { EditorPage } from '../../editor-page';
 import { attachIme } from '../../simulation/ime';
 import { clickBlockSettled, clickWordSettled, enterPresentationMode, focusPath } from './helpers';
 import { edgeKey, extendKey } from '../../platform-keys';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 // Shift+Enter at a block's end opens a line and writes nothing; whatever is inserted next writes
 // the break in front of itself, and anything else drops the line without leaving a byte.
 // Requirements: e2e/requirements/presentation/pending-break.md.
-
-const MODES = ['source', 'live'] as const;
 
 /** The block's end, then Shift+Enter `times` over. */
 async function openBreak(ep: EditorPage, page: Page, times = 1): Promise<void> {
@@ -182,6 +181,41 @@ for (const mode of MODES) {
 			await ep.typeSlowly('q');
 
 			await expect.poll(() => ep.bridge.getSource()).toBe('abc\\\nq\n\nnext\n');
+		});
+	});
+}
+
+for (const mode of MODES) {
+	test.describe(`${mode} mode: the line after a hard break, emptied across blocks`, () => {
+		for (const [name, removal] of [
+			['Backspace', 'Backspace'],
+			['a cut', 'ControlOrMeta+x']
+		] as const) {
+			test(`by ${name}, stays open for the next letter`, async ({ page }) => {
+				const ep = await enterPresentationMode(page, mode, 'ab\\\ncd\n\nef\n');
+				await clickWordSettled(ep, page, 'cd');
+				await page.keyboard.press(edgeKey('lineStart'));
+				await page.keyboard.press(extendKey('docEnd'));
+				await page.keyboard.press(removal);
+				await expect.poll(() => ep.bridge.getSource()).toBe('ab\n');
+
+				await ep.typeSlowly('x');
+
+				await expect.poll(() => ep.bridge.getSource()).toBe('ab\\\nx\n');
+			});
+		}
+
+		test('by a composition, writes the run under the break', async ({ page }) => {
+			const ep = await enterPresentationMode(page, mode, 'ab\\\ncd\n\nef\n');
+			await clickWordSettled(ep, page, 'cd');
+			await page.keyboard.press(edgeKey('lineStart'));
+			await page.keyboard.press(extendKey('docEnd'));
+			const ime = await attachIme(page);
+
+			await ime.compose('か');
+			await ime.commit('か');
+
+			await expect.poll(() => ep.bridge.getSource()).toBe('ab\\\nか\n');
 		});
 	});
 }

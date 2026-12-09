@@ -1,13 +1,21 @@
 <script module lang="ts">
-	import { installPlugins } from '#lib';
-	import { definePlugin, registerLanguage } from '#lib/plugin.js';
-	import elixir from 'highlight.js/lib/languages/elixir';
+	import { highlight } from '@voithos-labs/aragonite-highlight';
+	import { highlightJs } from '@voithos-labs/aragonite-highlight/renderer';
+	import { allLanguages } from '@voithos-labs/aragonite-highlight/languages';
 
-	// `?extraLanguage=on` installs a grammar the editor doesn't bundle, the way a host would; off by
-	// default, since the picker specs count languages. One unit, so a later visit's install is a no-op.
-	const elixirPlugin = definePlugin({
-		name: 'harness-elixir',
-		setup: () => registerLanguage('elixir', elixir, ['ex', 'exs'])
+	// The harness highlights code as a host listing the package does. `?languages=all` opts into
+	// every grammar; `?extraLanguage=on` hands the engine one of the host's own, loaded on first use.
+	const highlightPlugin = highlight({ renderer: highlightJs() });
+	const allLanguagesPlugin = highlight({ renderer: highlightJs({ languages: allLanguages }) });
+	const extraLanguagePlugin = highlight({
+		renderer: highlightJs({
+			languages: {
+				elixir: {
+					load: () => import('highlight.js/lib/languages/elixir'),
+					aliases: ['ex', 'exs']
+				}
+			}
+		})
 	});
 </script>
 
@@ -20,10 +28,13 @@
 	import { createPanelState } from '../../debug-panel/panel-state.svelte';
 	import { createDebugPanelFeed } from '../../debug-panel/panel-feed.svelte';
 	import InsertToolbar from '../../InsertToolbar.svelte';
-	import { harnessPasteImage, installTestProbes } from './test-probes';
+	import { harnessPasteImage, installTestProbes, throwProbePlugin } from './test-probes';
 	import { HarnessSource } from './harness-source.svelte';
 	import { trackParityDocument } from '../../parity-documents.svelte';
-	import { slashCommandsPlugin } from '@voithos-labs/aragonite-slash-commands';
+	import { slashCommands } from '@voithos-labs/aragonite-slash-commands';
+	import { localStorageWords, spellcheck } from '@voithos-labs/aragonite-spellcheck';
+	import { countActionPlugin } from './count-action-plugin';
+	import { paintProbePlugin } from './paint-probe-plugin';
 
 	// Harness flags all arrive as URL params; SSR has no location, so the guard lives here once.
 	const param = (name: string): string | null =>
@@ -40,25 +51,52 @@
 	let dragHandlesOn = $state(param('dragHandles') !== 'false');
 
 	function toggleDragHandles() {
-		if (editor) source.load(editor.getSource());
+		if (editor) source.load(editor.doc.text);
 		dragHandlesOn = !dragHandlesOn;
 	}
 
 	// The prop is fixed at mount, so the opt-in is a URL param and the per-image response is
 	// swapped behind this stable function. Off by default, which is the case with no hook at all.
 	const onPasteImage = param('imagePaste') === 'on' ? harnessPasteImage : undefined;
+	// `?imageCrossOrigin=anonymous` draws every image in that CORS mode, so a picture served
+	// cross-origin with CORS headers can be read and copied.
+	const imageCrossOrigin =
+		param('imageCrossOrigin') === 'anonymous' ? () => 'anonymous' as const : undefined;
 
 	// Off by default because anything above the blocks shifts what the geometry specs measure. The
 	// header's toggle sits outside the scroll container, so clicking it cannot scroll the page.
 	const headerOn = param('header') === 'on';
 	let headerTall = $state(false);
 
-	const extraLanguagesOn = param('extraLanguage') === 'on';
-	if (extraLanguagesOn) installPlugins([elixirPlugin]);
-
 	// Off by default: `/` would open a menu in every spec that types one after a space. Created
 	// here because the showcase's plugin module would load KaTeX's stylesheet into this page.
-	const slashPlugins = param('slash') === 'on' ? [slashCommandsPlugin()] : undefined;
+	const slashPlugins = param('slash') === 'on' ? [slashCommands] : [];
+	// `?actions=on` lists one selection action, for the toolbar's and the right-click menu's rows.
+	const actionPlugins = param('actions') === 'on' ? [countActionPlugin] : [];
+	// `?spell=on` keeps added words in localStorage, `?spell=bare` keeps none: Add to dictionary
+	// shows only with the first.
+	const spell = param('spell');
+	const spellPlugins =
+		spell === 'on'
+			? [spellcheck(localStorageWords('aragonite-harness:spelling'))]
+			: spell === 'bare'
+				? [spellcheck]
+				: [];
+	// `?paint=on` lists a plugin whose `paint` a spec sets through `__test.paint`.
+	const paintPlugins = param('paint') === 'on' ? [paintProbePlugin] : [];
+	// The throw probe is listed so `__test.makeBlockThrowOnRender` resolves its block in this editor.
+	const pagePlugins = [
+		param('extraLanguage') === 'on'
+			? extraLanguagePlugin
+			: param('languages') === 'all'
+				? allLanguagesPlugin
+				: highlightPlugin,
+		throwProbePlugin,
+		...slashPlugins,
+		...actionPlugins,
+		...spellPlugins,
+		...paintPlugins
+	];
 
 	// Stand-in host hooks, so the code block gutter's run and overflow buttons render. Off by
 	// default, since the block specs measure that gutter's width.
@@ -84,6 +122,9 @@
 	// `?insertToolbar=on` mounts the shared insert strip above the editor. Off by default: a
 	// standing bar shifts the block geometry the rest of the suite measures.
 	const insertToolbarOn = param('insertToolbar') === 'on';
+
+	// `?selectionToolbar=off` passes the prop false, which leaves a finger's range its clipboard row.
+	const selectionToolbarOn = param('selectionToolbar') !== 'off';
 
 	// `?searchAnchor=on` mounts a fixed pane outside `.aragonite-editor-theme` for the find and
 	// replace bar to sit in. Off by default: it would cover geometry the rest of the suite measures.
@@ -240,6 +281,7 @@
 					bind:this={editor}
 					source={source.text}
 					blockDragHandles={dragHandlesOn}
+					selectionToolbar={selectionToolbarOn}
 					{keybindings}
 					{presentationMode}
 					{placeholder}
@@ -248,10 +290,11 @@
 					{codeMenuItems}
 					onLinkActivate={presentationMode === 'reading' ? recordLinkActivation : undefined}
 					{onPasteImage}
+					{imageCrossOrigin}
 					header={headerOn ? documentHero : undefined}
 					theme={editorTheme}
 					searchBarAnchor={anchorAttached ? searchAnchorEl : null}
-					plugins={slashPlugins}
+					plugins={pagePlugins}
 				/>
 			{/key}
 		</div>

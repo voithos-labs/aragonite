@@ -1,15 +1,15 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import type { Document } from '#lib/core/nodes.js';
-import { registerDetailsKind } from '#packages/details/src/details-kind.js';
 import { expectParseConverged } from '#lib/test/harness/parse-converged.js';
 import { makeSearchReplace, scanCompiled } from '#lib/test/harness/search-replace.js';
-import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 // Miss-analysis (GH #40): the replace escape suites covered fences and cells, never a bodyWrite.
 
 beforeEach(() => {
-	registerDetailsKind(testView());
+	useFixturePlugins([details]);
 });
 
 const scan = (doc: Document, query: string) => scanCompiled(doc, query, { caseSensitive: true });
@@ -25,7 +25,7 @@ describe('search/replace into a details body', () => {
 		expect(serialize(deps.doc)).toBe(
 			'<details>\n<summary>T</summary>\n\n&lt;/details>\n\n</details>\n'
 		);
-		expect(deps.doc.children.map((c) => c.kind)).toEqual(['details']);
+		expect(deps.doc.children.map((c) => c.kind)).toEqual(['details/details']);
 		expectParseConverged(deps.doc);
 	});
 
@@ -39,7 +39,7 @@ describe('search/replace into a details body', () => {
 		await sr.replaceAll(scan(deps.doc, 'title'), '</details>');
 
 		expect(serialize(deps.doc)).toContain('<summary>&lt;/details></summary>');
-		expect(deps.doc.children.map((c) => c.kind)).toEqual(['details']);
+		expect(deps.doc.children.map((c) => c.kind)).toEqual(['details/details']);
 		expectParseConverged(deps.doc);
 	});
 

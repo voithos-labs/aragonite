@@ -79,7 +79,7 @@ describe('the reorder chords at the dispatch', () => {
 	});
 
 	// A key that bubbled to a container was the leaf's to move, so the container, which reports no
-	// path, leaves it to its own `runCommand` and moves nothing.
+	// path and whose keymap binds no move, moves nothing and asks its block nothing.
 	it('moves nothing at a container a key bubbled up to', () => {
 		const reorder = mover();
 		const overrides = normalizeKeybindingOverrides([
@@ -93,7 +93,7 @@ describe('the reorder chords at the dispatch', () => {
 		);
 
 		expect(reorder.nudgeReorderUnit).not.toHaveBeenCalled();
-		expect(runCommand).toHaveBeenCalledWith('block.moveUp', undefined, { afterRemoval: false });
+		expect(runCommand).not.toHaveBeenCalled();
 	});
 
 	it('moves nothing in reading mode', () => {

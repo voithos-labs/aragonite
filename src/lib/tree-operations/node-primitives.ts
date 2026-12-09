@@ -5,15 +5,27 @@
  * ancestors are copied (`unshare.ts`), or through `commitMultiScope` when the change is structural.
  */
 
-import type { CstNode, Document } from '../core/nodes';
+import { makeBlockNode, type CstNode, type Document } from '../core/nodes';
 import type { DocumentView, NodeView } from '../core/node-views';
 import { readBlocks } from '../core/parser';
 import type { GrammarView } from '../schema/block-openers';
-import { documentLineEnding, type LineEnding } from '../core/lines';
+import {
+	displayLength,
+	documentLineEnding,
+	ownTrailingLineEnding,
+	type LineEnding
+} from '../core/lines';
+import { concatChildren } from '../core/serializer';
+import {
+	isReservedChromeChild,
+	reservedChromeKindOf,
+	titleRowWrite
+} from '../schema/reserved-chrome';
 import { tryGetBlockKindDescriptor, type WriteRule } from '../schema/block-kind-descriptor';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
 import { checkWriteRuleKeepsBytes } from '../invariants/write-rule-keeps-bytes';
 import { adoptParsedMetadata } from '../schema/container-raw';
+import { writeContainerRaw } from '../schema/container-writer';
 import { spliceMany } from './splice-many';
 
 // ── Parent shapes and the kind's write rules ──
@@ -21,19 +33,22 @@ import { spliceMany } from './splice-many';
 /** A children array an op mutates structurally: splice, delete, reorder. */
 export type NodeParent = {
 	children: CstNode[];
-	/** Called before each write through {@link spliceList}; a keystroke saves its list here. */
-	beforeWrite?: () => void;
+	/** Called before each write through {@link spliceList} with what it writes: `count` blocks at
+	 *  `at` give way to `added`. A keystroke saves its list here and notes the blocks it changed. */
+	beforeWrite?: ListWatcher;
 };
+
+export type ListWatcher = (at: number, count: number, added: number) => void;
 
 /** The one write to a list of blocks on the fix-up's path (G4.259): `count` blocks at `at`
  *  replaced by `add`, after telling the list's watcher. */
 export function spliceList(
-	parent: { children?: CstNode[]; beforeWrite?: () => void },
+	parent: { children?: CstNode[]; beforeWrite?: ListWatcher },
 	at: number,
 	count: number,
 	add: readonly CstNode[]
 ): void {
-	parent.beforeWrite?.();
+	parent.beforeWrite?.(at, count, add.length);
 	spliceMany((parent.children ??= []), at, count, add);
 }
 
@@ -119,18 +134,36 @@ export function normalizeBodyWrite(
 	return rule ? rule.normalize(raw, { node: owner, mode: 'literal', lineEnding }) : raw;
 }
 
-/** {@link normalizeBodyWrite} for a caller holding the parent rather than the owner. */
-export const forBody = (parent: BodyParentArg, raw: string): string =>
-	normalizeBodyWrite('owner' in parent ? parent.owner : undefined, raw, parentLineEnding(parent));
-
 /**
  * The write rule `node`'s kind declares, the one way to run it: a rule never deletes bytes outside
  * the written span (G1.143), which a dev build checks on every write it makes legal.
  */
 export function kindWriteRule(node: NodeView): WriteRule | undefined {
 	const rule = tryGetBlockKindDescriptor(node.kind)?.rawWrite;
+	return rule && checkedRule(rule);
+}
+
+/** The write rule child `index` of `owner` takes: its kind's, then on a title row the one-line rule,
+ *  which no kind can leave out; each runs under {@link kindWriteRule}'s check. */
+export function writeRuleAt(
+	owner: NodeView | undefined,
+	index: number,
+	node: NodeView
+): WriteRule | undefined {
+	const own = kindWriteRule(node);
+	if (!owner || !isReservedChromeChild(owner, index)) return own;
+	const row = checkedRule(titleRowWrite);
+	if (!own) return row;
+	return {
+		normalize: (raw, ctx) => row.normalize(own.normalize(raw, ctx), ctx),
+		mapOffset: (raw, offset, ctx) =>
+			row.mapOffset(own.normalize(raw, ctx), own.mapOffset(raw, offset, ctx), ctx)
+	};
+}
+
+function checkedRule(rule: WriteRule): WriteRule {
 	// A production build runs the rule bare, so a keystroke pays nothing for the check.
-	if (!rule || !devChecksOn) return rule;
+	if (!devChecksOn) return rule;
 	return {
 		...rule,
 		normalize: (raw, ctx) => {
@@ -142,6 +175,37 @@ export function kindWriteRule(node: NodeView): WriteRule | undefined {
 		}
 	};
 }
+
+/** `raw`, container `node` after an edit in its body, its own lines as its kind writes them for that
+ *  body under `grammar` (a `:::` fence grows past a closing line); the writer writes a copy. */
+export function ownLinesRewritten(node: NodeView, raw: string, grammar: GrammarView): string {
+	const container = tryGetBlockKindDescriptor(node.kind)?.containerContract !== undefined;
+	const children = node.children ?? [];
+	const chrome = reservedChromeKindOf(node.kind) !== undefined ? children.slice(0, 1) : [];
+	const inner =
+		(node.innerPrefix ?? '') +
+		concatChildren(children.slice(chrome.length)) +
+		(node.innerSuffix ?? '');
+	// The body runs from past the opening lines, which the edit left as they were, to the last line.
+	const start = lastLineStart(node.raw) - inner.length;
+	const end = lastLineStart(raw);
+	if (!container || start < 0 || end < start || raw.slice(0, start) !== node.raw.slice(0, start))
+		return raw;
+	const body = makeBlockNode({ kind: 'paragraph', leadingTrivia: '', raw: raw.slice(start, end) });
+	const copy = {
+		...node,
+		children: [...chrome, body],
+		innerPrefix: '',
+		innerSuffix: ''
+	} as CstNode;
+	if (node.metadata) copy.metadata = { ...node.metadata } as CstNode['metadata'];
+	writeContainerRaw(copy, grammar);
+	return copy.raw;
+}
+
+/** Where the last line of `raw` starts, its line ending aside. */
+const lastLineStart = (raw: string) =>
+	raw.lastIndexOf('\n', raw.length - 1 - ownTrailingLineEnding(raw).length) + 1;
 
 /**
  * `raw` made legal as `node`'s own bytes before a reparse replaces the node; the rule runs first
@@ -211,6 +275,12 @@ export function blockNodeAt(doc: DocumentView, path: readonly number[]): NodeVie
 export function blockNodeAt(doc: DocumentView, path: readonly number[]): NodeView | null {
 	const node = nodeAt(doc, path);
 	return node !== null && isBlockNode(node) ? node : null;
+}
+
+/** The display length of the block at `path`, where a caret at its end sits; 0 where none is. */
+export function displayEndAt(doc: DocumentView, path: readonly number[]): number {
+	const node = blockNodeAt(doc, path);
+	return node ? displayLength(node.raw) : 0;
 }
 
 // Structural, not kind-based: a plugin may register `'document'` as a block kind, so only the

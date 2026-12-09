@@ -2,11 +2,11 @@ import { describe, it, expect } from 'vitest';
 
 import fc from 'fast-check';
 import type { InlineNode, InlineNodeKind } from '#lib';
-import { isInlineKindDeclared } from '../../schema/plugin-kind';
-import { installPlugins, parseInline } from '#lib';
-import { footnotesPlugin, FOOTNOTE_REF_KIND } from '#packages/footnotes/src/index.js';
-import { emojiPlugin, EMOJI_KIND } from '#packages/emoji/src/index.js';
-import { latexPlugin, MATH_INLINE } from '#packages/latex/src/index.js';
+import { parseInline } from '#lib';
+import type { AnyInlineKind } from '#lib/core/nodes.js';
+import type { GrammarView } from '#lib/schema/block-openers.js';
+import { listGrammar } from '#lib/schema/own-syntax.js';
+import { emoji } from '#packages/emoji/src/index.js';
 import {
 	arbInlineSource,
 	arbLargeDoc,
@@ -18,6 +18,11 @@ import {
 	assertTotalCoverage,
 	assertConstructCoverage
 } from '../core/inline/scan/scan-test-helpers';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
+import { REFERENCE as FOOTNOTE_REF_KIND } from '#lib/test/harness/footnotes-grammar.js';
+import { MATH_INLINE } from '#lib/test/harness/latex-grammar.js';
 
 // Every byte of [start, end) lands in exactly one top-level node range, construct children cover
 // their parent minus its markers, and every kind is one the editor knows (G2.11). A conformance
@@ -43,23 +48,24 @@ const KIND_VOCABULARY = {
 
 const KNOWN_KINDS: ReadonlySet<string> = new Set(Object.keys(KIND_VOCABULARY));
 
-/** The kind-name half, split from tiling because a registered inline handler emits its own
- *  declared kind, which the built-in union alone would reject before tiling is tested. */
-function assertKindVocabulary(nodes: InlineNode[]): void {
+/** The kind-name half, split from tiling because an editor's own inline emits its own kind,
+ *  which the built-in union alone would reject before tiling is tested. */
+function assertKindVocabulary(nodes: InlineNode[], grammar?: GrammarView): void {
 	for (const node of nodes) {
-		if (!KNOWN_KINDS.has(node.kind) && !isInlineKindDeclared(node.kind)) {
+		const own = grammar?.inlines?.().has(node.kind) ?? false;
+		if (!KNOWN_KINDS.has(node.kind) && !own) {
 			throw new Error(`unknown inline kind '${node.kind}' at [${node.start},${node.end})`);
 		}
-		if (node.children) assertKindVocabulary(node.children);
+		if (node.children) assertKindVocabulary(node.children, grammar);
 	}
 }
 
 /** The tiling half: every byte covered once, constructs covering their parent. */
-function assertScanContract(raw: string, start: number, end: number): void {
-	const nodes = parseInline(raw, start, end);
+function assertScanContract(raw: string, start: number, end: number, grammar?: GrammarView): void {
+	const nodes = parseInline(raw, start, end, undefined, grammar);
 	assertTotalCoverage(nodes, start, end);
 	assertConstructCoverage(nodes);
-	assertKindVocabulary(nodes);
+	assertKindVocabulary(nodes, grammar);
 }
 
 const PARAMS = { numRuns: 1000, seed: freshOrFixedSeed(424242) } as const;
@@ -84,19 +90,31 @@ describe('G2.11 scanner total coverage + construct tiling + kind vocabulary', ()
 		);
 	});
 
-	it('holds with the bundled inline syntax handlers installed', () => {
-		// Registries register once, so the handlers install once for the whole property, and
-		// the scan reads no state the cases mutate.
-		installPlugins([footnotesPlugin(), emojiPlugin(), latexPlugin()]);
-		// Without this a failed setup leaves the bare grammar running and the case passes
+	it('holds with the bundled inline constructs listed', () => {
+		const grammar = useFixturePlugins([footnotes, latex]);
+		// Without this a failed listing leaves the bare grammar running and the case passes
 		// for the wrong reason.
-		for (const kind of [FOOTNOTE_REF_KIND, EMOJI_KIND, MATH_INLINE]) {
-			expect(isInlineKindDeclared(kind), `inline syntax handler not installed: ${kind}`).toBe(true);
+		for (const kind of [FOOTNOTE_REF_KIND, MATH_INLINE]) {
+			expect(grammar.inlines?.().has(kind as AnyInlineKind), `not listed: ${kind}`).toBe(true);
 		}
 
 		fc.assert(
 			fc.property(arbPluginInlineSource, (source) => {
-				assertScanContract(source, 0, source.length);
+				assertScanContract(source, 0, source.length, grammar);
+			}),
+			PARAMS
+		);
+	});
+
+	it("holds with a plugin value's inline constructs listed", () => {
+		const { grammar } = listGrammar([emoji], ({ cause }) => {
+			throw cause;
+		});
+		expect(grammar.inlines?.().has('emoji/emoji' as AnyInlineKind)).toBe(true);
+
+		fc.assert(
+			fc.property(arbPluginInlineSource, (source) => {
+				assertScanContract(source, 0, source.length, grammar);
 			}),
 			PARAMS
 		);

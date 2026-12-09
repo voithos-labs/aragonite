@@ -17,6 +17,10 @@ import { ownTrailingLineEnding, trimTrailingLineEnding } from '../../../core/lin
 import { writtenSpan } from '../../../core/written-span';
 import { mayHoldReference, spellReferenceLabels } from '../../../core/inline/link-source-bytes';
 import type { Reading } from '../../../schema/reading';
+import type { DocumentGetter } from '../../../editor-keys';
+import { typedTitleGap } from '../../../schema/reserved-chrome';
+import { blockNodeAt } from '../../../tree-operations/node-primitives';
+import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 
 /** `typed` is a keystroke's own edit, which can name a new block kind and complete its line;
  *  `command` is a chord, a menu row, a clipboard edit or a shown source's commit, and `repair`
@@ -44,6 +48,9 @@ export interface TextWrite {
 	/** The write already put its bytes on the side of a hidden edge the caret means (the auto-pair),
 	 *  so an insertion in it is not moved again. */
 	inPlace?: true;
+	/** The stretch of the block's text a delete at a caret removed as a selection would (a line
+	 *  delete), handed on as the selection the write replaced. */
+	removes?: { start: number; end: number };
 	/** What the caret memory kept for the block, taken by a route before it forgot or reset the
 	 *  caret's side (a composition, the input read back); spent here instead of a new hold. */
 	held?: HeldInsertion;
@@ -53,6 +60,8 @@ export interface SurfaceWriteDeps {
 	getNode(): NodeView;
 	getIndex(): number;
 	getPath(): number[];
+	/** The document, where the write finds the container the block stands in. */
+	getDoc: DocumentGetter;
 	blockEdit: BlockEditActions;
 	kindCue: KindCue;
 	getPreEditOffset(): number;
@@ -82,8 +91,9 @@ export function createSurfaceWrite(deps: SurfaceWriteDeps): (write: TextWrite) =
 		// The caret the input began at: undo puts it back, and the browser can have put the text
 		// across a hidden run from it.
 		const began = write.sessionAnchor ?? deps.getPreEditOffset();
+		const own = typed && changed ? startingTitle(write, display, index) : write;
 		const spend = (text: string): TextEdit =>
-			write.inPlace ? held.spendInPlace(text, write) : held.spend(text, write, began);
+			own.inPlace ? held.spendInPlace(text, own) : held.spend(text, own, began);
 		const spent = typed && changed ? spend(display) : write;
 		const edit = changed ? keepingReferenceLabels(node, display, spent, deps.reading) : spent;
 		// The block's own ending only: a last line saved without one stays that way.
@@ -101,7 +111,8 @@ export function createSurfaceWrite(deps: SurfaceWriteDeps): (write: TextWrite) =
 					write.mode,
 					write.history,
 					began,
-					edit.caretAfter
+					edit.caretAfter,
+					write.removes
 				);
 		held.finish(changed);
 		if (!written.admitted) return written;
@@ -115,11 +126,21 @@ export function createSurfaceWrite(deps: SurfaceWriteDeps): (write: TextWrite) =
 		if (typed) void deps.kindCue.afterTypedWrite(written, deps.getPath(), before);
 		return written;
 	};
+
+	/** `write` with the space in front of text typed at a title row's `:::name` end that would
+	 *  lengthen the name, so the text starts the title (`schema/reserved-chrome.ts`). */
+	function startingTitle(write: TextWrite, display: string, index: number): TextWrite {
+		const owner = () => blockNodeAt(deps.getDoc(), deps.getPath().slice(0, -1)) ?? undefined;
+		const gap = typedTitleGap(deps.getNode(), index, write.text, owner, deps.reading.grammar);
+		if (!gap) return write;
+		const text = display + gap + write.text.slice(display.length);
+		return { ...write, text, caretAfter: write.caretAfter + gap.length };
+	}
 }
 
 /** `edit` with the label of each reference whose text it changed spelled out, since a caret's
  *  keystroke reaches the text without a range edit (`spellReferenceLabels`). */
-function keepingReferenceLabels<E extends TextEdit>(
+export function keepingReferenceLabels<E extends TextEdit>(
 	node: NodeView,
 	display: string,
 	edit: E,
@@ -172,8 +193,33 @@ export function drawnRangeWrite(
 	return rangeWrite(node, replaceDrawnRange(node, range, typed, store));
 }
 
-/** The removal a typed key makes over a selection, as a write that key's undo step then joins. */
-export function selectionRemoval(
+/** The block's removal of a selection for a cut or a break key over it, written once a shown
+ *  source is, since until then the selected text lives in the DOM only. */
+export function selectionRemover(deps: {
+	getNode(): NodeView;
+	storedAs: () => StoredAs;
+	afterSourceCommit(run: () => void): void;
+	showsSource(): boolean;
+	writeText(write: TextWrite): ContentWrite;
+}): (range: { start: number; end: number }) => Promise<ContentWrite> {
+	return (range) =>
+		new Promise((written) =>
+			deps.afterSourceCommit(() => {
+				assertInvariant('reveal-transition', () =>
+					deps.showsSource()
+						? {
+								code: 'command-during-reveal',
+								message: 'a selection was removed with a source shown'
+							}
+						: null
+				);
+				written(deps.writeText(selectionRemoval(deps.getNode(), range, deps.storedAs())));
+			})
+		);
+}
+
+/** A selection removed as a command, a write the key or command after it then joins in undo. */
+function selectionRemoval(
 	node: NodeView,
 	range: { start: number; end: number },
 	store: StoredAs

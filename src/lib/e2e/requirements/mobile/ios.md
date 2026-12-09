@@ -13,13 +13,40 @@ on-screen keyboard. Each bullet's name before the colon is the row's key, and
 
 ## Touch selection
 
+- a long press makes the editor's range: a long press on the first word turns the word Safari
+  picked into the editor's own range. The editor paints it, no native range stands under it (so
+  Safari draws no handles and shows no menu of its own), the editor draws its two handles, and
+  its toolbar is the only menu. Safari writes its word back just after the press ends, and that
+  write is adopted, not left standing.
 - a long press beside a range across blocks ends it: a long press on a word below a range across
-  the first two leaves the word selected and nothing of the old range painted. Safari ends a long
-  press with a late `pointerup`, which must not clear the word it just selected.
+  the first two leaves that word as the editor's range, painted in its own block alone, with the
+  same handles and menu. Safari ends a long press with a late `pointerup`, which must not clear
+  the word it just selected.
   - Miss-analysis: no row long-pressed, and the tap rule read only the press's end.
 - a range across blocks shows only the editor's handles: a range set across the first two blocks
   leaves no native range for Safari to draw its own handles on, and the editor draws two (the
   screenshot shows no Safari handles).
-- a long press's edge handle crosses into the next block: a long press on the first block's last
-  word, then a drag on the editor's handle beside Safari's into the next block, ends the range
-  there with no native range left beside the painted one.
+- the end handle drags a long-pressed word into the next block: a drag from the editor's end
+  handle on the first word into the next block ends the range there, with no native range left
+  beside the painted one.
+- a long press in a table cell makes the editor's range: the word Safari picked in the cell
+  becomes the editor's own range at the cell's path, painted with the editor's two handles and no
+  native range under it, and the toolbar is the only menu, Safari's callout gone.
+  - Miss-analysis: the touch lane ran its cell row on Android only, so nothing saw a cell keep
+    Safari's word and callout on iOS.
+- the cell menu button deletes a row: a tap in a table cell shows the cell menu's button at that
+  cell; tapping it opens the cell menu, and its Delete row takes the row. iOS fires no
+  `contextmenu` on a long press, so it's the one touch route to the row and column actions.
+  - Miss-analysis: the row's table held one body row, which a table always keeps, so Delete row
+    was disabled and a working menu read as a broken one; the Playwright row used two body rows.
+- the end handle joins a tall outline a line past its edge: on the page with plugins, the end
+  handle of a long-pressed word dragged a little more than a line into a table of contents below
+  it (far short of its middle) takes the outline into the range.
+- the toolbar's copy fills the pasteboard: after a long press on a word, the toolbar's Copy puts
+  the word on the system pasteboard, though no native range stands under it.
+  - The row reads the pasteboard with `simctl` on the host for up to 10 s, a read that fails or
+    stalls is killed and tried again, a read before the copy stands in for setting it, and the row records what the page wrote, so a red names its
+    cause: a page that wrote no `gamma`, no read that answered, or reads that lagged the write.
+  - Miss-analysis: nothing ran a pasteboard read that failed or stalled, so one such read through
+    Appium ended the row; the row's own verdict only knew reads that answered. Then the move to
+    `simctl` retried its reads but kept a seed write, and `simctl pbcopy` hangs inside the Simulator.

@@ -1,12 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { installPlugins } from '#lib';
-import {
-	definePlugin,
-	registerInsertEntry,
-	type EditorContext,
-	type InsertEntry
-} from '#lib/plugin.js';
-import type { SlashCommandEntry } from '#packages/slash-commands/src/index.js';
+import type { InsertRow } from '#lib/plugin.js';
+import { slashCommands, type SlashCommandEntry } from '#packages/slash-commands/src/index.js';
 import { slashHarness } from './slash-harness';
 
 describe('the slash list', () => {
@@ -20,7 +14,7 @@ describe('the slash list', () => {
 
 	it('lists the catalogue, then the headings, then host rows, and hides excluded ids', async () => {
 		const host: SlashCommandEntry = { id: 'stamp', label: 'Stamp', insert: 'ok' };
-		const h = slashHarness('', { entries: [host], exclude: ['divider', 'h3'] });
+		const h = slashHarness('', slashCommands({ entries: [host], exclude: ['divider', 'h3'] }));
 		await h.type('/');
 		expect(h.rows()).toEqual([
 			'Bulleted list',
@@ -37,13 +31,13 @@ describe('the slash list', () => {
 
 	it("a host row with a built-in id takes that row's place, and the pick is the host's", async () => {
 		const pullQuote: SlashCommandEntry = { id: 'quote', label: 'Pull quote', insert: '> Pull: ' };
-		const h = slashHarness('', { entries: [pullQuote] });
+		const h = slashHarness('', slashCommands({ entries: [pullQuote] }));
 		await h.type('/');
 		expect(h.rows()).toContain('Pull quote');
 		expect(h.rows()).not.toContain('Quote');
 		await h.type('pull');
 		await h.pick();
-		expect(h.inserted).toEqual([{ markdown: '> Pull: ', placement: 'caret' }]);
+		expect(h.inserted).toEqual([{ markdown: '> Pull: ', placement: 'below' }]);
 	});
 
 	it('shows the parsed argument on the one row a space kept', async () => {
@@ -60,49 +54,45 @@ describe('the slash list', () => {
 		expect(h.details()).toEqual([undefined]);
 		await h.pick();
 		expect(h.inserted).toEqual([
-			{ markdown: '| Column | Column |\n| --- | --- |\n|  |  |\n', placement: 'caret' }
+			{ markdown: '| Column | Column |\n| --- | --- |\n|  |  |\n', placement: 'below' }
 		]);
 	});
 });
 
 describe('a plugin insert entry with an argument', () => {
-	const stickyNote: InsertEntry = {
-		id: 'sticky',
+	const stickyNote: InsertRow = {
+		id: 'sticky-notes/sticky',
 		label: 'Sticky note',
 		icon: 'plus',
 		keywords: ['postit'],
-		markdown: ':::sticky\n\n:::\n',
-		withArgument: (colour) => ({ markdown: `:::sticky ${colour}\n\n:::\n`, detail: colour })
+		insert: (colour) =>
+			colour
+				? { markdown: `:::sticky ${colour}\n\n:::\n`, detail: colour }
+				: { markdown: ':::sticky\n\n:::\n' }
 	};
 
 	it('offers the argument in the list and inserts the Markdown the entry builds from it', async () => {
-		installPlugins([
-			definePlugin({ name: 'sticky-notes', setup: () => registerInsertEntry(stickyNote) })
-		]);
-		const h = slashHarness('');
+		const h = slashHarness('', undefined, undefined, [stickyNote]);
 		await h.type('/sticky yellow');
 		expect(h.rows()).toEqual(['Sticky note']);
 		expect(h.details()).toEqual(['yellow']);
 		await h.pick();
-		expect(h.inserted).toEqual([{ markdown: ':::sticky yellow\n\n:::\n', placement: 'caret' }]);
+		expect(h.inserted).toEqual([{ markdown: ':::sticky yellow\n\n:::\n', placement: 'below' }]);
 	});
 });
 
 // Miss-analysis: the source was only typed into beside the built-ins, where no two rows share a word.
 describe('an argument beside a row sharing its word', () => {
-	const contents: InsertEntry = {
-		id: 'contents',
+	const contents: InsertRow = {
+		id: 'contents/contents',
 		label: 'Table of contents',
 		icon: 'list-tree',
 		keywords: ['toc'],
-		markdown: '[[toc]]\n'
+		insert: '[[toc]]\n'
 	};
 
 	it('/table 2x3 lists only the table, and Enter inserts the sized grid', async () => {
-		installPlugins([
-			definePlugin({ name: 'contents', setup: () => registerInsertEntry(contents) })
-		]);
-		const h = slashHarness('');
+		const h = slashHarness('', undefined, undefined, [contents]);
 		await h.type('/table');
 		expect(h.rows()).toEqual(['Table', 'Table of contents']);
 		await h.type(' 2x3');
@@ -110,7 +100,7 @@ describe('an argument beside a row sharing its word', () => {
 		expect(h.details()).toEqual(['2×3']);
 		await h.pick();
 		expect(h.inserted).toEqual([
-			{ markdown: '| Column | Column |\n| --- | --- |\n|  |  |\n|  |  |\n', placement: 'caret' }
+			{ markdown: '| Column | Column |\n| --- | --- |\n|  |  |\n|  |  |\n', placement: 'below' }
 		]);
 	});
 });
@@ -118,41 +108,35 @@ describe('an argument beside a row sharing its word', () => {
 // Miss-analysis: every typed query was one word, or one word and an argument, so a label with a
 // space was never typed in full.
 describe('a label typed in full, spaces and all', () => {
-	const contents: InsertEntry = {
-		id: 'contents',
+	const contents: InsertRow = {
+		id: 'contents/contents',
 		label: 'Table of contents',
 		icon: 'list-tree',
 		keywords: ['toc'],
-		markdown: '[[toc]]\n'
+		insert: '[[toc]]\n'
 	};
 
 	// Miss-analysis: the full-label rows typed past the space, never stopped on it before the size.
 	it('/table with a trailing space lists Table first, and Enter inserts the table', async () => {
-		installPlugins([
-			definePlugin({ name: 'contents', setup: () => registerInsertEntry(contents) })
-		]);
-		const h = slashHarness('');
+		const h = slashHarness('', undefined, undefined, [contents]);
 		await h.type('/table ');
 		expect(h.rows()).toEqual(['Table', 'Table of contents']);
 		expect(h.details()).toEqual([undefined, undefined]);
 		await h.pick();
 		expect(h.inserted).toEqual([
-			{ markdown: '| Column | Column |\n| --- | --- |\n|  |  |\n', placement: 'caret' }
+			{ markdown: '| Column | Column |\n| --- | --- |\n|  |  |\n', placement: 'below' }
 		]);
 	});
 
 	it.each(['/table of', '/table of c', '/table of contents'])(
 		'%s lists only Table of contents, and Enter inserts it',
 		async (query) => {
-			installPlugins([
-				definePlugin({ name: 'contents', setup: () => registerInsertEntry(contents) })
-			]);
-			const h = slashHarness('');
+			const h = slashHarness('', undefined, undefined, [contents]);
 			await h.type(query);
 			expect(h.rows()).toEqual(['Table of contents']);
 			expect(h.details()).toEqual([undefined]);
 			await h.pick();
-			expect(h.inserted).toEqual([{ markdown: '[[toc]]\n', placement: 'caret' }]);
+			expect(h.inserted).toEqual([{ markdown: '[[toc]]\n', placement: 'below' }]);
 		}
 	);
 
@@ -161,13 +145,13 @@ describe('a label typed in full, spaces and all', () => {
 		await h.type('/bulleted l');
 		expect(h.rows()).toEqual(['Bulleted list']);
 		await h.pick();
-		expect(h.inserted).toEqual([{ markdown: '- ', placement: 'caret' }]);
+		expect(h.inserted).toEqual([{ markdown: '- ', placement: 'below' }]);
 	});
 
 	it('a host row taking a word gets none when its own label was typed', async () => {
 		const run = vi.fn();
 		const stamp: SlashCommandEntry = { id: 'stamp', label: 'Stamp date', run, takesArgument: true };
-		const h = slashHarness('', { entries: [stamp] });
+		const h = slashHarness('', slashCommands({ entries: [stamp] }));
 		await h.type('/stamp d');
 		expect(h.rows()).toEqual(['Stamp date']);
 		await h.pick();
@@ -184,11 +168,11 @@ describe('a pick', () => {
 		expect(h.ran).toEqual([{ id: 'heading.cycle', arg: 2 }]);
 	});
 
-	it('/quote on an empty line inserts at the caret', async () => {
+	it('/quote on an empty line asks for a block of its own, which the line becomes', async () => {
 		const h = slashHarness('');
 		await h.type('/quote');
 		await h.pick();
-		expect(h.inserted).toEqual([{ markdown: '> ', placement: 'caret' }]);
+		expect(h.inserted).toEqual([{ markdown: '> ', placement: 'below' }]);
 	});
 
 	it('/quote after text inserts below, keeping the text', async () => {
@@ -203,26 +187,27 @@ describe('a pick', () => {
 		const h = slashHarness('');
 		await h.type('/code js');
 		await h.pick();
-		expect(h.inserted).toEqual([{ markdown: '```js\n\n```\n', placement: 'caret' }]);
+		expect(h.inserted).toEqual([{ markdown: '```js\n\n```\n', placement: 'below' }]);
 	});
 
-	it('a host run entry receives the pick’s context and the argument, an insert entry its Markdown', async () => {
+	it('a host run entry receives the pick and the argument, an insert entry its Markdown', async () => {
 		const run = vi.fn();
 		const entries: SlashCommandEntry[] = [
 			{ id: 'cite', label: 'Cite', run, takesArgument: true },
 			{ id: 'stamp', label: 'Stamp', insert: '**ok**' }
 		];
-		const h = slashHarness('', { entries });
+		const h = slashHarness('', slashCommands({ entries }));
 		await h.type('/cite knuth');
 		await h.pick();
-		// The editor's context scoped to the pick, so a run that waits writes nothing after a swap.
 		const [pick, argument] = run.mock.calls[0];
-		expect(Object.getPrototypeOf(pick)).toBe(h.editor);
-		expect(pick.signal).toBeInstanceOf(AbortSignal);
+		expect(pick).toMatchObject({ trigger: '/', query: 'cite knuth', range: { from: 0, to: 11 } });
 		expect(argument).toBe('knuth');
-		await h.type('/stamp');
-		await h.pick();
-		expect(h.inserted).toEqual([{ markdown: '**ok**', placement: 'caret' }]);
+		// The run wrote nothing through the pick, so the query's bytes stay.
+		expect(h.raw()).toBe('/cite knuth');
+		const stamped = slashHarness('', slashCommands({ entries }));
+		await stamped.type('/stamp');
+		await stamped.pick();
+		expect(stamped.inserted).toEqual([{ markdown: '**ok**', placement: 'below' }]);
 	});
 });
 
@@ -240,7 +225,7 @@ describe('leaving the list', () => {
 	it('an empty list holds no key, so Enter is the document’s', async () => {
 		const h = slashHarness('');
 		await h.type('/zzz');
-		expect(h.menu.registry.isOpen).toBe(false);
+		expect(h.menu.isOpen).toBe(false);
 		expect(await h.pick()).toBe(false);
 		expect(h.inserted).toEqual([]);
 	});
@@ -257,13 +242,3 @@ describe('leaving the list', () => {
 export const both: SlashCommandEntry = { id: 'x', label: 'X', insert: 'a', run: () => {} };
 // @ts-expect-error neither insert nor run
 export const neither: SlashCommandEntry = { id: 'y', label: 'Y' };
-
-// A row's `run` takes the pick's context: one written against plain `EditorContext` still fits, and
-// one that reads `signal` needs no cast. `npm run check` holds both.
-const contextRun = (editor: EditorContext) => void editor.editorId;
-export const plainRow: SlashCommandEntry = { id: 'p', label: 'P', run: contextRun };
-export const signalRow: SlashCommandEntry = {
-	id: 's',
-	label: 'S',
-	run: (editor) => void editor.signal.aborted
-};

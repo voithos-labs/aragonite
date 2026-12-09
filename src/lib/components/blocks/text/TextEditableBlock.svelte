@@ -1,37 +1,35 @@
 <script lang="ts">
 	import { imeOwnsInput } from '../../../browser/composition';
 	import { getContext, onDestroy, untrack } from 'svelte';
-	import { type AmbientPrefix, type BlockComponent } from '../../../block-component';
-	import { isTaskItemText } from '../list/task-checkbox';
+	import {
+		type AmbientPrefix,
+		type BlockComponent,
+		type TitleRowLook
+	} from '../../../block-component';
 	import { defaultPrefixIndent } from '../marker-prefix';
 	import type { DocumentView, NodeView } from '../../../core/node-views';
-	import type { EditorRects } from '../../../editor-rects';
 	import { LIST_CONTEXT_KEY } from '../../../editor-keys';
 	import type { IndexedDecoration } from '../../../decorations/buckets';
 	import type { ReplaceDecoration, WidgetDecoration } from '../../../decorations/types';
-	import {
-		getContentRange,
-		isProseKind,
-		sameLineSuffix,
-		structuralSuffix
-	} from '../../../core/inline';
+	import { getContentRange, isProseKind, structuralSuffix } from '../../../core/inline';
 	import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 	import { resolvedInlineContent } from '../../../core/inline/inline-cache';
 	import { trimTrailingLineEnding } from '../../../core/lines';
 	import { FALLBACK_CONTENT_WIDTH } from '../../../windowing/typography-estimates';
 	import { inlineMarkForCommand } from '../../../schema/inline-construct-policy';
+	import { demoteEmptyAtxHeading, hardBreakAt, insertLiteralTab } from './text-keydown';
 	import {
-		cycleHeading,
-		demoteEmptyAtxHeading,
 		demoteToParagraph,
-		insertHardBreak,
-		insertLiteralTab,
+		headingLevelOf,
+		headingWrite,
 		type TextEditResult
-	} from './text-keydown';
-	import { tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
+	} from '../../../tree-operations/heading-level';
+	import { holdsHardBreak, tryGetBlockKindDescriptor } from '../../../schema/block-kind-descriptor';
+	import { isReservedChromeChild } from '../../../schema/reserved-chrome';
 	import { blockNodeAt } from '../../../tree-operations/node-primitives';
 	import { readAsOpened } from '../../../schema/opened-reading';
 	import { createTextClipboard } from './text-clipboard';
+	import { pictureIn } from '../../image/widget-dom';
 	import { createInlineCommands } from './inline-commands';
 	import { createTypedInput } from './typed-input';
 	import { createTextRender } from './text-render';
@@ -49,14 +47,9 @@
 	import { createCompositionSeat } from './composition-seat';
 	import { createConstructReveal } from './construct-reveal';
 	import { handleSharedKeydown } from '../../../selection/shared-keydown';
-	import {
-		rawSelectionIn,
-		rawSelectionFocus,
-		caretOnPendingBreakLine
-	} from '../../../browser/selection-read';
+	import { rawSelectionIn, caretOnPendingBreakLine } from '../../../browser/selection-read';
 	import { createEditableSurface, consumePendingRestore } from '../editable/editable-surface';
-	import { selectionRemoval } from '../editable/surface-write';
-	import type { ContentWrite } from '../../../action-contracts';
+	import { selectionRemover } from '../editable/surface-write';
 	import { wireSurfaceContexts, useParkFocusOnUnmount } from '../editable/surface-wiring.svelte';
 	import { readContent } from '../../../browser/block-text';
 	import { readInput } from '../../../browser/input';
@@ -83,7 +76,7 @@
 		blockClass = 'paragraph-block',
 		sourceAtCaret = false,
 		ambientPrefix = '',
-		rects
+		titleRow = undefined
 	}: {
 		node: NodeView;
 		index: number;
@@ -92,11 +85,10 @@
 		// Shows the block's markers while the caret is in it, in a mode that hides them.
 		sourceAtCaret?: boolean;
 		ambientPrefix?: AmbientPrefix;
+		titleRow?: TitleRowLook;
 		// Accepted so the props match `BlockComponentProps`: this block reads the document
 		// from its own context, and binding here would shadow the global `document`.
 		document?: DocumentView;
-		// Passed on to inline widgets whose own gesture jumps elsewhere in the document.
-		rects?: EditorRects;
 	} = $props();
 
 	const ambientPrefixText = $derived(
@@ -140,18 +132,19 @@
 
 	const {
 		resolveImageUrl,
+		imageCrossOrigin,
 		resolveLinkUrl,
 		imageLoadPolicy,
 		brokenImageUrls: brokenUrlCache,
 		theme: getTheme,
-		activationClick
+		activationClick,
+		browserSpellcheck
 	} = wiring.policies;
-	const { contentVersion: getContentVersion } = wiring.doc;
 	const readOnly = $derived(reading.mode() === 'reading');
 	const combobox = $derived(inlineMenuCombobox(myPath));
 
 	// A shared constant keeps an empty decoration list out of the render key.
-	const NO_ISLANDS: IndexedDecoration<WidgetDecoration | ReplaceDecoration>[] = [];
+	const NO_ISLANDS: readonly IndexedDecoration<WidgetDecoration | ReplaceDecoration>[] = [];
 	let el: HTMLDivElement | undefined = $state();
 	/** Cursor offset to restore after the next $effect render. Null = don't touch cursor. */
 	let pendingCursorOffset = $state<number | null>(null);
@@ -171,7 +164,8 @@
 	const cursor = createSurfaceBackend({
 		getEl: () => el ?? null,
 		caretWriter,
-		getSnapTarget: () => drawnCaret.widgetEdgeFor(widgetEdgeOwner)
+		getSnapTarget: () => drawnCaret.widgetEdgeFor(widgetEdgeOwner),
+		holdsWidget: () => selection.widgetIn(myPath) !== null
 	});
 
 	const edgeStep = createEdgeStep({
@@ -192,7 +186,7 @@
 		reading,
 		caretMemory,
 		heldSpace: () => editableSurface.heldSpace,
-		insideCloser: () => editableSurface.insideCloser
+		ownPairs
 	});
 	// Set on the block's first focus: until then a render has no shown marker to re-apply.
 	let caretHasEntered = false;
@@ -210,11 +204,12 @@
 		backend: cursor,
 		landCaret: (offset, clamp) => widgetInteraction.restoreCaret(offset, clamp),
 		getNode: () => node,
+		getLabel: () => titleRow?.label,
 		getMyPath: () => myPath,
 		getIndex: () => index,
 		requestCaret: (at, { source }) => setPendingCursorOffset(at, source),
 		ownPairs,
-		getFocusOffset: () => (el ? rawSelectionFocus(el) : null),
+		getFocusOffset: cursor.getFocusOffset,
 		getTextLen: () => caretReach(),
 		stepEdge: edgeStep.step,
 		inlineUnits: () => edgeDispatch.inlineUnits,
@@ -234,21 +229,29 @@
 			takeBackOpenLine(pendingBreakKeyDeps) ? 'taken' : edgeDispatch.deleteAtCaret(caret, intent),
 		deleteBeside: (caret, direction) => edgeDispatch.deleteBeside(caret, direction),
 		unitContext: (caret) => edgeDispatch.unitContext(caret),
+		inputOverWidget: (e) => widgetInteraction.inputOverSelected(e),
 		typedInsert: {
-			typeOverSelected: (text) => widgetInteraction.typeOverSelected(text),
 			widgetBeside: (caret) => edgeDispatch.typing.widgetBeside(caret),
 			widgetClosesAt: (caret) => edgeDispatch.typing.widgetClosesAt(caret),
 			typeAt: (caret, text) => edgeDispatch.typing.typeAt(caret, text)
 		},
 		commandTarget: () => keyTarget,
-		// After a shown source is written: until then the selected text lives in the DOM only.
-		removeSelection: (range) =>
-			new Promise<ContentWrite>((written) =>
-				afterSourceCommit(() => written(writeText(selectionRemoval(node, range, storedAs()))))
-			)
+		removeSelection: (range) => removeSelection(range)
 	});
 	const { writeText, blockEdit, pendingBreak } = editableSurface;
+	const removeSelection = selectionRemover({
+		getNode: () => node,
+		storedAs,
+		afterSourceCommit: (run) => commands.afterSourceCommit(run),
+		showsSource: () => widgetInteraction.isRevealing(),
+		writeText
+	});
 	export const afterSelectionRemoved = editableSurface.afterSelectionRemoved;
+	export function openBreak(lines: number): boolean {
+		if (!holdsHardBreak(node.kind)) return false;
+		setPendingCursorOffset(editableSurface.openBreakAtEnd(lines), 'hard-break');
+		return true;
+	}
 
 	const crossBlock = editableSurface.crossBlock;
 	const sharedCtx = editableSurface.sharedCtx;
@@ -274,7 +277,7 @@
 		focusActions,
 		setSnapTarget: holdWidgetEdge,
 		setPendingCursor: (offset) => setPendingCursorOffset(offset, 'widget'),
-		isCrossBlock: () => selection.isCrossBlock,
+		ownsRange: () => selection.ownsRange,
 		shownSource,
 		renderedWidgets: () => textRender.renderedWidgets(),
 		caretMemory,
@@ -300,14 +303,15 @@
 		get myPath() {
 			return myPath;
 		},
-		cursor,
 		surface: editableSurface,
 		selection,
 		setPendingCursor: (offset) => setPendingCursorOffset(offset, 'clipboard'),
+		removeSelection,
 		foldRevealBeforeMutation: () => widgetInteraction.foldRevealBeforeMutation(),
 		get reading() {
 			return reading;
-		}
+		},
+		pictureAt: (sourceStart) => pictureIn(el, sourceStart)
 	});
 
 	const commands = createInlineCommands({
@@ -363,7 +367,8 @@
 			return reading;
 		},
 		getEl: () => el ?? null,
-		isCrossBlock: () => selection.isCrossBlock,
+		caretFocus: () => cursor.getFocusOffset(),
+		ownsRange: () => selection.ownsRange,
 		textMoves,
 		caretWriter
 	});
@@ -386,7 +391,7 @@
 		getEl: () => el ?? null,
 		storedAs,
 		hasIslands: () =>
-			decorationEngine ? decorationEngine.islandsForPath(myPath).length > 0 : false,
+			decorationEngine ? decorationEngine.paintOf(node, myPath).islands.length > 0 : false,
 		getRawSelection: () => cursor.getRawSelection(),
 		writeText,
 		completeMarker: () => void blockEdit.completeMarker(index),
@@ -395,7 +400,6 @@
 		enterWidget: (widget, fromTrailingEdge) =>
 			widgetInteraction.enterWidget(widget, fromTrailingEdge),
 		isReading: () => readOnly,
-		insideCloser: () => editableSurface.insideCloser,
 		pendingMarks: editableSurface.pendingMarks,
 		caretWriter
 	});
@@ -416,18 +420,20 @@
 		getDisplayText: () => getDisplayText(),
 		pendingBreakLines: () => pendingBreak.lines(),
 		resolveImageUrl,
+		imageCrossOrigin,
 		resolveLinkUrl,
 		get imageLoadPolicy() {
 			return imageLoadPolicy();
 		},
 		reading,
 		getTheme,
-		getDocument: () => getDoc(),
-		getContentVersion,
-		navigateTo: (path) => rects?.navigateTo(path) ?? Promise.resolve(false),
 		activationClick,
+		ownWidgets: wiring.ownWidgets(
+			() => node,
+			() => myPath
+		),
 		get islands() {
-			return decorationEngine ? decorationEngine.islandsForPath(myPath) : NO_ISLANDS;
+			return decorationEngine ? decorationEngine.paintOf(node, myPath).islands : NO_ISLANDS;
 		},
 		brokenUrlCache,
 		reportRenderError: (error) =>
@@ -451,6 +457,7 @@
 	export const setSelection = editableSurface.surface.setSelection;
 	export const measurePartialRects = editableSurface.surface.measurePartialRects;
 	export const typeText = editableSurface.surface.typeText;
+	export const holdInsertion = editableSurface.caret.holdInsertion;
 
 	export function isVerticallyTransparent(): boolean {
 		return widgetInteraction.isVerticallyTransparent();
@@ -461,8 +468,7 @@
 	}
 
 	export const claimRootClipboard = clipboardHandlers.claimRootClipboard;
-	export const insertMarkdown = clipboardHandlers.insertMarkdown;
-	export const insertPlainText = clipboardHandlers.insertPlainText;
+	export const preparePaste = clipboardHandlers.preparePaste;
 
 	export const readSnapAtPoint = widgetInteraction.readSnapAtPoint;
 
@@ -471,6 +477,7 @@
 	}
 
 	export const caretBounds = editableSurface.surface.caretBounds;
+	export const stopFrom = editableSurface.surface.stopFrom;
 
 	/** The structural bytes this key gives up before any merge: a declared kind's, in a mode
 	 *  that draws none of them. Null everywhere else, and the merge below takes the key. */
@@ -481,13 +488,22 @@
 	}
 
 	/** At the end of the text's line the break waits for the next insertion to write it; anywhere
-	 *  else it writes its bytes now. */
-	function writeHardBreak(offset: number): void {
+	 *  else it writes its bytes now. A title row holds one line, so it takes none. */
+	function writeHardBreak(offset: number, run: CommandRun): void {
+		const owner = blockNodeAt(getDoc(), myPath.slice(0, -1));
+		if (owner && isReservedChromeChild(owner, index)) return;
 		const content = getContentRange(node);
-		const lineEnd = content.end + sameLineSuffix(node).length;
+		// One line of text gets the line Enter makes instead of a stray backslash.
+		if (
+			tryGetBlockKindDescriptor(node.kind)?.singleLine ||
+			offset < content.start ||
+			offset > content.end
+		) {
+			blockEdit.splitBlock(index, offset, run);
+			return;
+		}
 		// A caret in front of a hidden closer at the end is at the end too: nothing paints past it.
-		const textEnd = Math.min(content.end, caretBounds().end);
-		if (offset >= textEnd && offset <= lineEnd) {
+		if (offset >= Math.min(content.end, caretBounds().end)) {
 			// Asked of the write gate, so no line opens where its insertion would be refused.
 			if (!controller.admitsGesture('hardBreak')) return;
 			// The insertion that writes the break starts its own undo entry.
@@ -496,7 +512,13 @@
 			return;
 		}
 		const ending = editableSurface.lineEnding();
-		const { newRaw, caretOffset } = insertHardBreak(node.raw, offset, ending, content);
+		const { newRaw, caretOffset } = hardBreakAt(
+			node,
+			offset,
+			owner ?? undefined,
+			ending,
+			storedAs()
+		);
 		const write = blockEdit.updateBlockContent(
 			index,
 			newRaw,
@@ -526,7 +548,7 @@
 			case 'chrome.descendToBody':
 				return always(() => blockEdit.descendToBody(index));
 			case 'block.hardBreak':
-				return always(() => writeHardBreak(offset));
+				return always(() => writeHardBreak(offset, run));
 			case 'block.insertTab':
 				return {
 					// Inside a list item Tab is the list's indent, so decline and let it bubble.
@@ -574,18 +596,12 @@
 				return always(() => commands.enterLinkCard(cursor.getRawSelection()));
 			case 'heading.cycle':
 				return {
-					// A heading marks prose. The raw-editable kinds bind this keymap too, and there
-					// an ATX prefix is content: it would destroy a link reference definition.
-					applies: () => isProseKind(node.kind),
+					applies: () => true,
 					perform: () => {
-						// `arg` comes untrusted from the keybinding channel, and an out-of-range level
-						// would throw inside `repeat`, so it falls back to stripping the heading.
-						const level = typeof arg === 'number' && arg >= 0 && arg <= 6 ? arg : 0;
-						const cycled = cycleHeading(node.raw, getContentRange(node), level, offset);
+						const parent = blockNodeAt(getDoc(), myPath.slice(0, -1));
+						const cycled = headingWrite(node, parent, index, headingLevelOf(arg), offset);
 						if (!cycled) return;
-						// Text after a task box is the to-do's own text, so a written `# ` would stay
-						// text there; replacing the block makes the heading and gives the box up.
-						if (isTaskItemText(blockNodeAt(getDoc(), myPath.slice(0, -1)), index)) {
+						if (cycled.replacesBlock) {
 							const heading = readAsOpened(cycled.newRaw, { grammar, scope: 'fragment' }).children;
 							const focus = { replacementIndex: 0, offset: cycled.caretOffset };
 							void blockEdit.replaceBlock(index, heading, focus, { snapshotOffset: offset });
@@ -628,6 +644,7 @@
 
 	export const afterSourceCommit = commands.afterSourceCommit;
 	export const isCommandActive = commands.isCommandActive;
+	export const canRunCommand = commands.canRunCommand;
 
 	const keyTarget = {
 		get kind() {
@@ -654,8 +671,7 @@
 		isVerticallyTransparent,
 		enterEdgeWidget,
 		claimRootClipboard,
-		insertMarkdown,
-		insertPlainText,
+		preparePaste,
 		readSnapAtPoint,
 		runCommand,
 		afterSourceCommit,
@@ -767,8 +783,8 @@
 		// source in the DOM or reaches the commands below, which hide it before writing.
 		if ((await widgetInteraction.handleRevealingKeydown(e)) || editableSurface.isDetached()) return;
 
-		// Before `handleSharedKeydown`: selecting cleared the browser range, so the shared
-		// ArrowLeft branch would read offset 0.
+		// Before `handleSharedKeydown`: no read answers the caret a selected widget keeps, so the
+		// shared ArrowLeft branch would read offset 0.
 		if ((await widgetInteraction.handleSelectedWidgetKeydown(e)) || editableSurface.isDetached())
 			return;
 
@@ -868,9 +884,10 @@
 	keeps the block focusable for arrow traversal. -->
 <div
 	bind:this={el}
-	class="text-editable-block {blockClass}"
+	class={['text-editable-block', blockClass, titleRow?.className]}
 	contenteditable={readOnly ? 'false' : 'true'}
 	data-source-at-caret={sourceAtCaret ? '' : undefined}
+	spellcheck={browserSpellcheck() ? undefined : 'false'}
 	{...editableSurface.attributes(combobox)}
 	style:--md-prefix-indent={ambientPrefixText ? ambientIndent : null}
 	style:text-indent={ambientPrefixText ? 'calc(-1 * var(--md-prefix-indent))' : null}
@@ -880,7 +897,6 @@
 	onbeforeinput={editableSurface.onBeforeInput}
 	oncopy={clipboardHandlers.onCopy}
 	oncut={clipboardHandlers.onCut}
-	onpaste={clipboardHandlers.onPaste}
 	onpointerdown={onPointerDown}
 	onclick={onClick}
 	onblur={onBlur}
@@ -930,16 +946,5 @@
 		font-family: var(--font-code, ui-monospace, monospace);
 		font-size: 0.9em;
 		opacity: 0.85;
-	}
-
-	.text-editable-block :global(.md-marker) {
-		opacity: var(--syntax-marker-dim, 0.65);
-		font-weight: normal;
-		font-style: normal;
-	}
-
-	.text-editable-block :global(.md-autolink) {
-		color: var(--syntax-url, var(--color-accent));
-		text-decoration: underline;
 	}
 </style>

@@ -3,14 +3,12 @@
  * document and nowhere else. No shipped kind has this shape, so the suites need one that does.
  */
 
+import type { PluginBlockKind } from '#lib/core/nodes.js';
 import { joinRaw } from '#lib/core/parser.js';
 import { type BlockOpenerResult, type OpenContext } from '#lib/schema/block-openers.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 
 export const FRONT_MATTER = '---\ntitle: x\n---\n';
-
-type PluginKind = ReturnType<typeof declarePluginKind>;
 
 /** `!== false` so the opener still fires where the parser omits the field, which is the case the
  *  regression suites need to see fail. */
@@ -20,7 +18,7 @@ function atDocumentTop(ctx: OpenContext): boolean {
 	);
 }
 
-function openFrontMatter(ctx: OpenContext, kind: PluginKind): BlockOpenerResult | null {
+function openFrontMatter(ctx: OpenContext, kind: PluginBlockKind): BlockOpenerResult | null {
 	if (!atDocumentTop(ctx) || ctx.line.text !== '---') return null;
 	for (let i = ctx.index + 1; i < ctx.end; i++) {
 		if (ctx.lines[i].text !== '---') continue;
@@ -33,7 +31,7 @@ function openFrontMatter(ctx: OpenContext, kind: PluginKind): BlockOpenerResult 
 }
 
 /** Register the kind and its opener into the freshly-reset registries; returns the kind. */
-export function registerDocumentTopKind(): PluginKind {
+export function registerDocumentTopKind(): PluginBlockKind {
 	const kind = testLeaf('test-front-matter', (kind) => ({
 		opener: {
 			priority: 1,

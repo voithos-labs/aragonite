@@ -6,6 +6,7 @@
 import type { CommitSnapshotArg } from '../action-contracts';
 import { SELECTION_END } from '../block-component';
 import type { RangeCoverage } from './range-coverage';
+import type { RangePaint } from './range-bytes';
 import { comparePaths, pathsEqual } from './path-math';
 import {
 	type DocPath,
@@ -79,6 +80,9 @@ export interface CaretPosition {
 	/** A split's second half: the next letter types outside every construct at the caret's hidden
 	 *  edge until the caret moves, so Enter starts the new block plain. */
 	readonly fresh?: true;
+	/** The open lines of a final hard break the edit dropped under the caret: the block opens them
+	 *  again as the pending break, the caret on the last. */
+	readonly openLines?: number;
 }
 
 /** What an edit hands back for the caret: a position, or a stored selection to put back. */
@@ -94,9 +98,8 @@ export function isWholeBlockEndpoint(endpoint: SelectionEndpoint): endpoint is W
 }
 
 /**
- * Anchor/focus pair. Same path + same offset is collapsed; same path + different offsets
- * is a single-block range the browser owns (SelectionState stays null); different paths
- * is cross-block.
+ * Anchor/focus pair. Same path and offset is a caret, same path and different offsets a range
+ * inside one block, and different paths a range across blocks.
  */
 export interface EditorSelection {
 	anchor: SelectionPoint;
@@ -108,6 +111,11 @@ export interface EditorSelection {
 export function selectionsEqual(a: EditorSelection | null, b: EditorSelection | null): boolean {
 	if (a === null || b === null) return a === b;
 	return pointsEqual(a.anchor, b.anchor) && pointsEqual(a.focus, b.focus);
+}
+
+/** Whether both ends sit at one position: a caret, or one table cell selected. */
+export function isCollapsed(selection: EditorSelection): boolean {
+	return pointsEqual(selection.anchor, selection.focus);
 }
 
 function pointsEqual(a: SelectionPoint, b: SelectionPoint): boolean {
@@ -165,18 +173,19 @@ export function rangeSpansBlocks(coverage: RangeCoverage): boolean {
 	return !pathsEqual(coverage.range.start.path, coverage.range.end.path);
 }
 
-/** Where a block stands in a range, which decides how it paints: a subtree the range covers end to
- *  end is 'whole' even when it holds an endpoint, and nothing inside it paints. */
+/** Where a block stands in a range, which decides how it paints: a block whose bytes lie inside the
+ *  range's is 'whole' even when it holds an endpoint, and nothing inside it paints. */
 export function classifyBlockForSelection(
 	path: readonly number[],
-	coverage: RangeCoverage
+	paint: RangePaint
 ): BlockSelectionClass {
+	const { coverage } = paint;
 	const { start, end } = coverage.range;
 	if (!rangeSpansBlocks(coverage)) {
 		return pathsEqual(path, start.path) ? 'single-block' : 'outside';
 	}
-	const root = coverage.coveredRootHolding(path);
-	if (root) return pathsEqual(root, path) ? 'whole' : 'outside';
+	const box = paint.boxHolding(path);
+	if (box) return pathsEqual(box, path) ? 'whole' : 'outside';
 	if (coverage.startEdge && pathsEqual(path, start.path)) return 'start';
 	if (coverage.endEdge && pathsEqual(path, end.path)) return 'end';
 	return 'outside';
@@ -186,11 +195,11 @@ export function classifyBlockForSelection(
  *  alert's badge), which no child host covers, is painted too; its children then paint nothing. */
 export function blockPaintsWholeBox(
 	path: readonly number[],
-	coverage: RangeCoverage,
+	paint: RangePaint,
 	wholeUnitPath: readonly number[] | null
 ): boolean {
 	if (wholeUnitPath) return pathsEqual(path, wholeUnitPath);
-	return classifyBlockForSelection(path, coverage) === 'whole';
+	return classifyBlockForSelection(path, paint) === 'whole';
 }
 
 /** The end-exclusive offsets an endpoint block measures its highlight between, a kept table edge's

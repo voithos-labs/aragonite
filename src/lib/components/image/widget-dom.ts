@@ -4,13 +4,16 @@
 
 import type { InlineNode } from '../../core/nodes';
 import type { ImageLoadPolicy } from '../../core/inline-render';
+import type { ImageCrossOrigin } from '../../host-hooks';
 import { isAllowedImageSrcScheme } from '../../core/url-policy';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 import { applyCropToWidget } from './image-crop';
+import { widgetSourceRange } from '../../core/inline/widget-shell';
 
 export interface BuildImageWidgetOpts {
 	resolveImageUrl: (rawUrl: string) => string;
+	imageCrossOrigin?: ImageCrossOrigin;
 	imageLoadPolicy?: ImageLoadPolicy;
 	/** URLs that failed to load this session, so a rebuilt <img> renders broken at once instead
 	 *  of flickering until its `error` fires again. */
@@ -65,6 +68,9 @@ export function buildImageWidget(
 	} else if (policy === 'placeholder') {
 		widget.classList.add('md-image-placeholder');
 	} else {
+		// Set before `src`, so the one request the image makes is already in that mode.
+		const crossOrigin = safeCrossOrigin(opts.imageCrossOrigin, resolvedUrl);
+		if (crossOrigin) img.crossOrigin = crossOrigin;
 		img.src = resolvedUrl;
 	}
 	if (node.title) img.title = node.title;
@@ -104,6 +110,33 @@ export function buildImageWidget(
 	widget.appendChild(img);
 
 	return widget;
+}
+
+/** The `<img>` of the picture whose source starts at `sourceStart` in `block`; null where none does. */
+export function pictureIn(
+	block: Element | undefined,
+	sourceStart: number
+): HTMLImageElement | null {
+	const widgets = block?.querySelectorAll('[data-image-widget]') ?? [];
+	const widget = Array.from(widgets).find((w) => widgetSourceRange(w)?.start === sourceStart);
+	return widget?.querySelector('img') ?? null;
+}
+
+/** The element a picture shows its size by: the frame of a cropped picture, else its `<img>`. */
+export function shownImageEl(widget: HTMLElement): HTMLElement | null {
+	return widget.classList.contains('md-image-cropped') ? widget : widget.querySelector('img');
+}
+
+function safeCrossOrigin(
+	hook: ImageCrossOrigin | undefined,
+	url: string
+): ReturnType<ImageCrossOrigin> {
+	try {
+		return hook?.(url) ?? null;
+	} catch (e) {
+		devWarn('image-widget', 'imageCrossOrigin threw', e);
+		return null;
+	}
 }
 
 function safeResolve(resolver: (u: string) => string, url: string): string {

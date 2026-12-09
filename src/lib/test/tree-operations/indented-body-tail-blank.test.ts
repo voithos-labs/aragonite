@@ -1,23 +1,25 @@
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { footnotesPlugin } from '#packages/footnotes/src/index.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { documentLineEnding, trailingLineEnding } from '#lib/core/lines.js';
-import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
 import { settled } from '#lib/test/harness/settle-funnel.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
+import { writeContainerRaw } from '#lib/schema/container-writer.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 // A list item's or footnote's body ends where its indentation ends, so an emptied last block's
 // own line is written with the body's indent and reloads as the empty paragraph it is.
 // Miss-analysis: GH #406, no case blanked the last block of an indent-delimited body.
 
 beforeEach(() => {
-	installPlugins([footnotesPlugin()]);
+	useFixturePlugins([footnotes]);
 });
 
 function containersAlong(doc: Document, path: number[]): CstNode[] {
@@ -44,11 +46,11 @@ function empty(doc: Document, path: number[]): void {
 		},
 		index,
 		text,
-		defaultGrammarView,
+		fixtureGrammar,
 		createSharingState()
 	);
 	for (let i = chain.length - 1; i >= 0; i--) {
-		getBlockKindDescriptor(chain[i].kind).rebuildRaw?.(chain[i]);
+		writeContainerRaw(chain[i], fixtureGrammar);
 	}
 }
 
@@ -92,7 +94,7 @@ describe('blanking the last block of an indent-delimited body', () => {
 
 		settled(
 			doc,
-			() => updateNodeContent(doc, 1, typed, defaultGrammarView, createSharingState()).change
+			() => updateNodeContent(doc, 1, typed, fixtureGrammar, createSharingState()).change
 		);
 
 		expect(doc.children).toHaveLength(2);

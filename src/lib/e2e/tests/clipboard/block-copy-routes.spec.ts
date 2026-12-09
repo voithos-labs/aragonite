@@ -28,8 +28,7 @@ test.describe("a block's clipboard text", () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto('?presentationMode=live');
-		await editor.loadContent(DOC);
+		await editor.openDocument(DOC, '?presentationMode=live');
 	});
 
 	test("the menu's Copy writes what Mod+C writes for the same block", async ({ page }) => {
@@ -51,6 +50,17 @@ test.describe("a block's clipboard text", () => {
 		// The Windows clipboard hands back CRLF for the LF it was given.
 		expect((await editor.readClipboard()).replace(/\r\n/g, '\n')).toBe('```js\nx\n```');
 	});
+
+	test("the code block's Copy code button writes the code without its closing line ending", async ({
+		page
+	}) => {
+		await editor.loadContent('```js\nlet a = 1\n```\n');
+		const code = page.locator('[data-block-kind="fencedCode"]').first();
+		await code.hover();
+		await code.getByRole('button', { name: 'Copy code' }).click();
+		await editor.waitForClipboardContains('let a = 1', 5000);
+		expect(await editor.readClipboard()).toBe('let a = 1');
+	});
 });
 
 // Miss-analysis: every copy test ran with a clipboard that accepts, and the menu's Copy had no
@@ -60,8 +70,7 @@ test.describe('a refused clipboard write changes nothing', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto('?presentationMode=live');
-		await editor.loadContent(DOC);
+		await editor.openDocument(DOC, '?presentationMode=live');
 		await refuseClipboardWrites(page);
 	});
 

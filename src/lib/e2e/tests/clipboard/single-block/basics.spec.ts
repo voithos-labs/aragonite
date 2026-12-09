@@ -27,6 +27,17 @@ test.describe('single-block clipboard: basics', () => {
 		});
 	}
 
+	test('Ctrl+C over a caret leaves the earlier copy on the clipboard', async () => {
+		await editor.loadContent('Start\n');
+		await editor.focusBlockStart(0);
+		for (let i = 0; i < 2; i++) await editor.page.keyboard.press('Shift+ArrowRight');
+		await editor.page.keyboard.press('ControlOrMeta+c');
+		await editor.page.keyboard.press(edgeKey('lineEnd'));
+		await editor.page.keyboard.press('ControlOrMeta+c');
+		await editor.paste();
+		await editor.bridge.waitForSourceContains('StartSt');
+	});
+
 	test('select text then paste replaces selection', async () => {
 		await editor.loadContent('AAABBB\n');
 		await editor.focusBlockStart(0);

@@ -4,21 +4,26 @@
 // Miss-analysis (GH #517): every reading-mode test switched modes before opening a menu.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createRootMenus, type BlockMenuModel } from '#lib/components/editor-root/menus.js';
-import { registerDefaultContextActions } from '#lib/components/menu/default-context-actions.js';
+import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
+import { idleDraftRegistry } from '../harness/drafts';
 import { serialize } from '#lib/core/serializer.js';
 import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { makeTopHarness } from '../harness/editor-actions';
 import { settleEditor } from '../harness/settle';
-import { takeDevWarns } from '../support/warn-gate';
+import { takeDevWarnsOf } from '../support/warn-gate';
+import {
+	noBlockTypes,
+	noMoves,
+	noSelectionActions
+} from '#lib/test/harness/no-selection-actions.js';
 
 const SOURCE = '```\ncode\n```\n\nprose here\n';
 
 beforeEach(() => {
 	document.body.replaceChildren();
-	registerDefaultContextActions();
 });
 
 /** Right-clicks the fence in source mode, switches to reading, then picks "Remove". */
@@ -46,16 +51,22 @@ async function removeFenceAfterSwitchToReading() {
 		blockEdit: editor.actions,
 		placeMenuCaret: () => true,
 		rangeAtContextPress: () => false,
-		holdsWidget: () => false,
-		insertMarkdown: async () => true,
-		aimInsertAtFocus: () => null,
-		insertCatalogue: () => [],
-		activation: everyInstalledPlugin,
+		selection: createSelectionState(),
+		finger: () => false,
+		insertBelow: async () => true,
+		clipboard: { take: () => null, pasteTarget: () => null, copyOf: () => null },
+		openDraft: (spec, path) => idleDraftRegistry().open(spec, path),
+		inserts: () => [],
+		activation: noPlugins,
 		reading: fixtureReading(),
 		stamps: editor.deps.stamps,
 		canEditLinkAtCaret: () => false,
 		editLinkAtCaret: () => {},
-		setMenu: (next) => (menu = next)
+		setMenu: (next) => (menu = next),
+		currentMenu: () => menu,
+		actions: noSelectionActions,
+		blockTypes: noBlockTypes,
+		move: noMoves
 	});
 	root.addEventListener('contextmenu', menus.onRootContextMenu);
 	fence.firstElementChild!.dispatchEvent(
@@ -75,7 +86,7 @@ describe('a block menu left open across a switch to reading mode (#517)', () => 
 		expect(serialize(editor.doc)).toBe(SOURCE);
 		expect(editor.deps.undoManager.canUndo).toBe(false);
 		expect(editor.edits).toEqual([]);
-		const fires = takeDevWarns().filter((w) => w.tag === READING_WRITE_TAG);
+		const fires = takeDevWarnsOf(READING_WRITE_TAG);
 		expect(fires).toHaveLength(1);
 		expect(fires[0].message).toContain("declined 'delete' in reading mode");
 		expect(fires[0].message).toContain('components/editor-root/menus.ts');

@@ -1,12 +1,12 @@
 /**
- * Reactive state for the selections the editor owns: a cross-block range, a gap caret
- * (`gap-caret.ts`), or an inline widget selected whole. At most one is live, since every mutator
- * writes all three through one private writer; all are null while the browser's own selection
- * rules. Transitions: `docs/design/selection.md` § Cross-block selection.
+ * Reactive state for the selections the editor owns: a range (across blocks, or a finger's in one
+ * block), a gap caret (`gap-caret.ts`), or an inline widget selected whole. At most one is live,
+ * since every mutator writes all three through one private writer; all are null while the
+ * browser's own selection rules. Transitions: `docs/design/selection.md` § Cross-block selection.
  */
 
 import type { DocumentView } from '../core/node-views';
-import { isBlockNode, nodeAt } from '../tree-operations/node-primitives';
+import { displayEndAt, isBlockNode, nodeAt } from '../tree-operations/node-primitives';
 import type { GapCaretPosition } from './gap-caret';
 import type {
 	SelectedWidgetRange,
@@ -23,9 +23,11 @@ import {
 } from './table-endpoint-snap';
 import { normalizeCharEndpoint } from './char-endpoint-snap';
 import { comparePaths, pathsEqual } from './path-math';
-import { displayLength } from '../core/lines';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkCrossBlockEndpointCoordinates } from '../invariants/selection-endpoints';
+import { checkOwnedRangeFromFinger } from '../invariants/owned-range-from-finger';
+import { checkCellTextEndpoint } from '../invariants/cell-text-endpoint';
+import { isFingerPress, type FingerPress } from './pointer-gesture';
 import { isWholeBlockUnit } from '../schema/whole-block-unit';
 
 // ── Public factory ──────────────────────────────────────────────────────────
@@ -48,16 +50,19 @@ export function createSelectionState(options?: SelectionStateOptions): Selection
 
 // ── Interface ───────────────────────────────────────────────────────────────
 
-export type RestoreRoute = 'collapsed' | 'single-block' | 'whole-block' | 'custom';
+type RestoreRoute = 'collapsed' | 'single-block' | 'whole-block' | 'custom';
 
 export interface SelectionState {
 	readonly anchor: SelectionPoint | null;
 	readonly focus: SelectionPoint | null;
-	readonly isCrossBlock: boolean;
-	/**
-	 * True when the overlay paints instead of the native browser highlight: every
-	 * cross-block selection, plus a rectangle of two or more cells inside one table.
-	 */
+	/** Whether the editor holds the range rather than the browser's native selection: across
+	 *  blocks, a rectangle of cells, a block held whole, or a finger's range inside one block. */
+	readonly ownsRange: boolean;
+	/** Whether that range is text inside one block (a finger's, G1.170), the one owned range a
+	 *  command made for one block runs on; false across blocks, over cells, or a block held whole. */
+	readonly rangeInOneBlock: boolean;
+	/** Whether the overlay paints the range instead of the browser: every range the editor owns
+	 *  but a single cell and the keyboard's equal-offset starting pair. */
 	readonly isCustomRendered: boolean;
 	readonly start: SelectionPoint | null;
 	readonly end: SelectionPoint | null;
@@ -80,6 +85,9 @@ export interface SelectionState {
 	// Every mutator below is silent when it changes nothing: a reset that clears what is
 	// already clear must not make a subscriber re-read an unmoved selection.
 	enterCrossBlock(anchor: SelectionEndpoint, focus: SelectionEndpoint): void;
+	/** Takes a range inside one block as the editor's, which only a finger makes (a long press's
+	 *  word, a handle dragged back into its block); ends in two blocks enter as `enterCrossBlock`. */
+	ownBlockRange(anchor: SelectionPoint, focus: SelectionPoint, press: FingerPress): void;
 	extendFocus(point: SelectionEndpoint): void;
 	collapse(): void;
 	clear(): void;
@@ -207,12 +215,17 @@ class SelectionStateImpl implements SelectionState {
 	// Copied out, as `setGapCaret` copies in: a consumer that mutates what it reads back
 	// would otherwise write state without notifying anyone.
 	get gapCaret(): GapCaretPosition | null {
-		const gap = this.#gapCaret;
-		return gap && { parentPath: gap.parentPath.slice(), index: gap.index };
+		return this.#gapCaret && copyGap(this.#gapCaret);
 	}
 
-	get isCrossBlock(): boolean {
+	get ownsRange(): boolean {
 		return this.#anchor !== null && this.#focus !== null;
+	}
+
+	get rangeInOneBlock(): boolean {
+		const anchor = this.#anchor;
+		const focus = this.#focus;
+		return !!anchor && !!focus && !this.#wholeUnit && this.#isSamePathProseRange(anchor, focus);
 	}
 
 	get wholeUnitPath(): number[] | null {
@@ -252,8 +265,9 @@ class SelectionStateImpl implements SelectionState {
 		if (!anchor || !focus) return false;
 		if (this.#wholeUnit) return true;
 		if (!pathsEqual(anchor.path, focus.path)) return true;
-		// A same-path pair is one cell (the browser's) or a rectangle of cells (the overlay's).
-		return anchor.offset !== focus.offset && isCellPair(anchor, focus);
+		// A same-path pair is a rectangle of cells or a finger's text range; one cell is the
+		// browser's, and the keyboard's starting pair holds nothing yet.
+		return anchor.offset !== focus.offset;
 	}
 
 	get start(): SelectionPoint | null {
@@ -291,7 +305,7 @@ class SelectionStateImpl implements SelectionState {
 			const a = (doc && wholeTableEndpoint(doc, path, 'start')) ?? { path, offset: 0 };
 			const f = (doc && wholeTableEndpoint(doc, path, 'end')) ?? {
 				path: path.slice(),
-				offset: this.#byteLengthAt(path)
+				offset: doc ? displayEndAt(doc, path) : 0
 			};
 			this.#assertEndpointCoordinates(a, f);
 			this.#claim({ range: { anchor: a, focus: f, wholeUnit: path.slice() } });
@@ -300,8 +314,8 @@ class SelectionStateImpl implements SelectionState {
 		}
 		const a = this.#normalizePoint(anchor, focus.path);
 		const f = this.#normalizePoint(focus, anchor.path);
-		// A same-path text pair is a single-block range the browser owns, refused here where every
-		// entry path passes; a cell rectangle and the keyboard's equal-offset first pair are kept.
+		// A same-path text pair is the browser's here, where every route but a finger's passes (that
+		// one owns it through `ownBlockRange`); a cell rectangle and the keyboard's first pair stay.
 		if (this.#isSamePathProseRange(a, f)) {
 			this.#claim(null);
 		} else {
@@ -311,15 +325,27 @@ class SelectionStateImpl implements SelectionState {
 		this.#notify();
 	}
 
+	ownBlockRange(anchor: SelectionPoint, focus: SelectionPoint, press: FingerPress): void {
+		assertInvariant('owned-range-from-finger', () =>
+			checkOwnedRangeFromFinger(isFingerPress(press))
+		);
+		const a = this.#normalizePoint(anchor, focus.path);
+		const f = this.#normalizePoint(focus, anchor.path);
+		if (!this.#isSamePathProseRange(a, f)) this.#assertEndpointCoordinates(a, f);
+		this.#claim({ range: { anchor: a, focus: f, wholeUnit: null } });
+		this.#notify();
+	}
+
 	extendFocus(point: SelectionEndpoint): void {
 		if (!this.#anchor) {
 			throw new Error('SelectionState.extendFocus called without an anchor');
 		}
-		// Leaving a whole-block range: its anchor is the block as a whole again, so the side it
-		// means (start below the new focus, end above it) is resolved afresh rather than kept at 0.
-		const anchor = this.#wholeUnit
-			? this.#normalizePoint({ path: this.#wholeUnit, wholeBlock: true }, point.path)
-			: this.#anchor;
+		// Read again against the new focus: a whole-block range's anchor resolves its side afresh,
+		// and a finger's word in a cell becomes that cell once the focus leaves it.
+		const anchor = this.#normalizePoint(
+			this.#wholeUnit ? { path: this.#wholeUnit, wholeBlock: true } : this.#anchor,
+			point.path
+		);
 		const f = this.#normalizePoint(point, anchor.path);
 		// A focus back on the anchor's text leaf shrinks to a single-block range, even at the
 		// anchor's own offset: `extendFocus` never starts a pair, so landing there is a collapse.
@@ -332,19 +358,14 @@ class SelectionStateImpl implements SelectionState {
 		this.#notify();
 	}
 
-	#byteLengthAt(path: number[]): number {
-		const doc = this.#getDoc?.();
-		const node = doc ? nodeAt(doc, path) : null;
-		return node && 'raw' in node ? displayLength(node.raw) : 0;
-	}
-
-	// The endpoint coordinate check backs up `#normalizePoint` at every write of anchor and focus.
+	// The endpoint checks back up `#normalizePoint` at every write of anchor and focus.
 	#assertEndpointCoordinates(anchor: SelectionPoint, focus: SelectionPoint): void {
 		const getDoc = this.#getDoc;
 		if (!getDoc) return;
 		assertInvariant('cross-block-endpoint-coordinates', () =>
 			checkCrossBlockEndpointCoordinates(getDoc(), anchor, focus)
 		);
+		assertInvariant('cell-text-endpoint', () => checkCellTextEndpoint(getDoc(), anchor, focus));
 	}
 
 	// Same text leaf, distinct offsets: the shape that must never enter cross-block state.
@@ -368,7 +389,7 @@ class SelectionStateImpl implements SelectionState {
 			);
 		}
 		if (point.cellCoordinate) return point;
-		const snapped = normalizeTableEndpoint(doc, point.path, point.offset);
+		const snapped = normalizeTableEndpoint(doc, point.path, point.offset, otherPath);
 		return snapped.cellCoordinate ? snapped : normalizeCharEndpoint(doc, snapped, otherPath);
 	}
 
@@ -397,7 +418,7 @@ class SelectionStateImpl implements SelectionState {
 
 	// The copy keeps a caller's own position object from writing through.
 	setGapCaret(pos: GapCaretPosition): void {
-		this.#claim({ gap: { parentPath: pos.parentPath.slice(), index: pos.index } });
+		this.#claim({ gap: copyGap(pos) });
 		this.#notify();
 	}
 
@@ -462,6 +483,11 @@ class SelectionStateImpl implements SelectionState {
 	announcePlacement(): void {
 		this.#notify(true);
 	}
+}
+
+function copyGap(pos: GapCaretPosition): GapCaretPosition {
+	const { parentPath, index } = pos;
+	return { parentPath: parentPath.slice(), index, ...(pos.held && { held: true }) };
 }
 
 // Copied at both ends, as the gap caret is: neither a caller's object nor a reader's copy can

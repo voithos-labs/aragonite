@@ -4,30 +4,19 @@ import { svelteView } from '#lib/svelte-view.svelte.js';
 import { afterEach, describe, it, expect } from 'vitest';
 import { flushSync } from 'svelte';
 import { createCellRender, type CellRender } from '#lib/components/blocks/table/cell-render.js';
-import { registerInlineSyntax } from '#lib/plugin.js';
-import { registerInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
-import { declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import ModeReadingWidget from '../fixtures/ModeReadingWidget.svelte';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { fixtureReading, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { percentWidget } from '#lib/test/harness/percent-widget.js';
+import type { Editor } from '#lib/schema/plugin-unit.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 
 const WIDGET_SOURCE = '%%w%%';
 
-/** A `%%…%%` inline handler whose widget renders the presentation mode and theme. */
+/** A `%%…%%` widget that renders the presentation mode and theme. */
 function registerModeWidget(): void {
-	const kind = declarePluginInlineKind('modeReadingWidget');
-	registerInlineSyntax('%', (raw, pos, end) => {
-		if (!raw.startsWith('%%', pos)) return null;
-		const close = raw.indexOf('%%', pos + 2);
-		if (close < 0 || close + 2 > end) return null;
-		return { kind, start: pos, end: close + 2, children: [] };
-	});
-	registerInlineWidgetKind(kind, {
-		isWidget: () => true,
-		view: svelteView(ModeReadingWidget)
-	});
+	useFixturePlugins([percentWidget({ draw: svelteView(ModeReadingWidget) })]);
 }
 
 const rendered: CellRender[] = [];
@@ -55,10 +44,14 @@ function mountCell(raw: string) {
 		reading: fixtureReading({ mode: () => mode }),
 		resolveLinkUrl: (u) => u,
 		getTheme: () => theme,
-		getDocument: () => undefined,
-		getContentVersion: () => 0,
-		navigateTo: async () => false,
 		activationClick: () => false,
+		ownWidgets: {
+			editorFor: () => ({}) as Editor,
+			byteAt: () => -1,
+			keys: () => {
+				throw new Error('no document read in a fixture');
+			}
+		},
 		reportRenderError: () => {},
 		get islands() {
 			return [];

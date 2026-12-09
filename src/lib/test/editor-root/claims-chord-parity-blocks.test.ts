@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Miss-analysis: `claimsChord` was a second computation (every kind's keymap at once) that no test
 // held against what the keydown handlers do where the caret is, so a table chord was claimed in prose.
-import { beforeAll, describe, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
+import { command, container, definePlugin, lineBlock, type Block } from '#lib/plugin.js';
 import { registerBuiltInDescriptors } from '#lib/schema/built-in-descriptors.js';
 import {
 	installLayoutStubs,
@@ -9,7 +10,7 @@ import {
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { cellAt } from '../blocks/table/mount-table';
-import { expectFocusAgrees, expectParity, keysToProbe, type ClaimContext } from './claims-parity';
+import { describeParity, probe, type ClaimContext } from './claims-parity';
 
 beforeAll(installLayoutStubs);
 registerBuiltInDescriptors();
@@ -40,7 +41,28 @@ const CONTEXTS: ClaimContext[] = [
 		focus: { at: 'leaf', path: [0] },
 		enter: caretAt([0], 5)
 	},
-	{ name: 'paragraph, caret at its start', source: DOC, enter: caretAt([6], 0) },
+	{
+		name: 'paragraph, caret at its start',
+		source: DOC,
+		only: [
+			'Backspace',
+			'Alt+Backspace',
+			'Alt+Shift+Backspace',
+			'Mod+Backspace',
+			'Mod+Shift+Backspace',
+			'Mod+Alt+Backspace',
+			'Mod+Alt+Shift+Backspace',
+			'Shift+Backspace',
+			'ArrowLeft',
+			'Shift+ArrowLeft',
+			'ArrowUp',
+			'Shift+ArrowUp',
+			'Mod+ArrowUp',
+			'Mod+Shift+ArrowUp',
+			'Mod+B'
+		],
+		enter: caretAt([6], 0)
+	},
 	{ name: 'heading', source: DOC, enter: caretAt([1], 6) },
 	{
 		name: 'nested list item in a quote',
@@ -72,6 +94,8 @@ const CONTEXTS: ClaimContext[] = [
 		name: 'paragraph, tableCell-scoped override',
 		source: DOC,
 		keybindings: [{ kind: 'tableCell', chord: 'Mod+Shift+J', command: 'table.insertRowBelow' }],
+		pluginChords: ['Mod+Shift+J'],
+
 		enter: caretAt([0], 5)
 	},
 	{
@@ -79,16 +103,99 @@ const CONTEXTS: ClaimContext[] = [
 		source: DOC,
 		keybindings: [
 			{ chord: 'Mod+B', command: null },
-			{ chord: 'Mod+Z', command: null }
+			{ chord: 'Mod+Z', command: null },
+			{ chord: 'Mod+Shift+Z', command: null },
+			{ chord: 'Mod+Y', command: null }
 		],
 		enter: caretAt([0], 5)
 	}
 ];
 
-describe('claimsChord reads the focus its handler stands at', () => {
-	it.each(CONTEXTS.filter((context) => context.focus))('$name', expectFocusAgrees);
-});
+describeParity(CONTEXTS);
 
-describe.each(CONTEXTS)('claimsChord agrees with the keydown: $name', (context) => {
-	it.each(keysToProbe())('%s', (chord) => expectParity(context, chord));
+// A block type's keys whose command's `when` refuses everywhere: claimed exactly where the keydown
+// takes them, at a caret in the type's line, on the box focused whole, and in a box around a line.
+const refuse = command<Block<never>>({
+	id: 'refuse',
+	title: 'Refuse',
+	when: () => false,
+	run: () => {}
+});
+const refusing = definePlugin({
+	name: 'claims-refusing',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		blocks: [
+			lineBlock({
+				name: 'pin',
+				label: 'Pin',
+				match: /^@@ (?<text>.*)$/,
+				sample: '@@ x',
+				insert: { none: 'a test block type' },
+				chords: { 'Mod+Shift+K': refuse, Enter: refuse, 'Shift+Enter': refuse, 'Mod+B': refuse }
+			}),
+			lineBlock({
+				name: 'stone',
+				label: 'Stone',
+				match: /^%%stone$/,
+				sample: '%%stone',
+				insert: { none: 'a test block type' },
+				edit: 'box',
+				draw: () => ({ dom: document.createElement('div') }),
+				chords: { 'Mod+Shift+K': refuse }
+			}),
+			container({
+				name: 'shelf',
+				label: 'Shelf',
+				sample: '%> x',
+				insert: { none: 'a test block type' },
+				lines: { shape: 'marked', first: '%> ', rest: '%> ', reads: /^%> ?/, lazy: false },
+				chords: { 'Mod+Shift+K': refuse }
+			})
+		]
+	})
+});
+const REFUSED = '@@ pin text\n\n%%stone\n\n%> shelf text\n';
+const REFUSED_KEYS = ['Mod+Shift+K', 'Enter', 'Shift+Enter', 'Mod+B'];
+
+// Miss-analysis: every context bound keys whose commands ran, so a key a `when` refused, which the
+// keydown hands on, was never asked of `claimsChord`.
+describeParity([
+	{
+		name: "a type's line, its keys refused",
+		source: REFUSED,
+		plugins: [refusing],
+		only: REFUSED_KEYS,
+		focus: { at: 'leaf', path: [0] },
+		enter: caretAt([0], 5)
+	},
+	{
+		name: "a type's box focused whole, its key refused",
+		source: REFUSED,
+		plugins: [refusing],
+		only: REFUSED_KEYS,
+		focus: { at: 'whole-block', path: [1] },
+		enter: async (editor) => {
+			editor.instance.__test.getBlockComponent([1])!.focus?.(0);
+			await editor.settle();
+			return document.activeElement as HTMLElement;
+		}
+	},
+	{
+		name: "a line in a type's box, the box's key refused",
+		source: REFUSED,
+		plugins: [refusing],
+		only: REFUSED_KEYS,
+		focus: { at: 'leaf', path: [2, 0] },
+		enter: caretAt([2, 0], 3)
+	}
+]);
+
+it('blocks the browser’s undo and redo in a paragraph with both unbound', async () => {
+	const context = CONTEXTS.find((c) => c.name === 'paragraph, global disable')!;
+	for (const chord of ['Mod+Z', 'Mod+Shift+Z', 'Mod+Y']) {
+		const { claimed, prevented } = await probe(context, chord);
+		expect([claimed, prevented], chord).toEqual([true, true]);
+	}
 });

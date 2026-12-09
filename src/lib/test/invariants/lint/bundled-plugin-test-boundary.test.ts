@@ -28,21 +28,49 @@ interface Exemption {
 
 /** Publishing the entry point an entry waits on empties that entry, and a dead one fails below. */
 const ALLOWLIST: Record<string, Exemption> = {
+	'src/lib/test/plugins/admonitions/round-trip.test.ts': {
+		specifiers: ['#lib/core/nodes.js', '#lib/schema/reserved-chrome.js'],
+		reason:
+			'the CST and line helpers it reads left `/plugin` at the freeze, and no entry publishes them'
+	},
+	'src/lib/test/plugins/admonitions/github-alert.test.ts': {
+		specifiers: ['#lib/core/nodes.js'],
+		reason:
+			'the CST and line helpers it reads left `/plugin` at the freeze, and no entry publishes them'
+	},
+	'src/lib/test/plugins/admonitions/editors.svelte.test.ts': {
+		specifiers: ['#lib/core/nodes.js', '#lib/schema/command-id.js'],
+		reason:
+			'the CST and line helpers it reads left `/plugin` at the freeze, and no entry publishes them'
+	},
+	'src/lib/test/plugins/admonitions/converter-parity.test.ts': {
+		specifiers: ['#lib/core/lines.js'],
+		reason:
+			'the CST and line helpers it reads left `/plugin` at the freeze, and no entry publishes them'
+	},
 	'src/lib/test/plugins/admonitions/blockquote-indent-cap.test.ts': {
-		specifiers: ['#lib/schema/block-kind-descriptor.js'],
-		reason: 'no registry read-back: a kind can be registered and probed, never read back'
+		specifiers: ['#lib/schema/container-writer.js'],
+		reason: 'nothing published writes a container from its line shape outside a commit'
+	},
+	'src/lib/test/plugins/admonitions/github-alert-round-trip.test.ts': {
+		specifiers: ['#lib/schema/container-writer.js'],
+		reason: 'nothing published writes a container from its line shape outside a commit'
+	},
+	'src/lib/test/plugins/footnotes/definition-container.test.ts': {
+		specifiers: ['#lib/schema/container-writer.js'],
+		reason: 'nothing published writes a container from its line shape outside a commit'
 	},
 	'src/lib/test/plugins/admonitions/fence-escalation.test.ts': {
 		specifiers: [
-			'#lib/schema/block-kind-descriptor.js',
 			'#lib/invariants/node-shape.js',
 			'#lib/tree-operations/sharing.js',
-			'#lib/tree-operations/chain-rebuild.js'
+			'#lib/tree-operations/chain-rebuild.js',
+			'#lib/schema/container-writer.js'
 		],
 		reason:
-			'no registry read-back, the opaque stale-raw / rebuild-determinism predicates are off the ' +
-			'testing barrel (only checkCopyIsRawByteSlice is published), and nothing published runs ' +
-			'the ancestor rebuild a commit runs over a parsed document'
+			'the opaque stale-raw / rebuild-determinism predicates are off the testing barrel, and ' +
+			'nothing published runs the ancestor rebuild a commit runs over a parsed document or writes ' +
+			'a container alone'
 	},
 	'src/lib/test/plugins/admonitions/formation-harness.ts': {
 		specifiers: [
@@ -88,9 +116,8 @@ const ALLOWLIST: Record<string, Exemption> = {
 			'reads a node by path out of a parsed document'
 	},
 	'src/lib/test/plugins/admonitions/github-alert-unwrap.test.ts': {
-		specifiers: ['#lib/tree-operations/index.js', '#lib/schema/block-openers.js'],
-		reason:
-			'nothing published unwraps a child from its quote off a parsed document, or names the grammar the unwrap reads its remainder with'
+		specifiers: ['#lib/tree-operations/index.js'],
+		reason: 'nothing published unwraps a child from its quote off a parsed document'
 	},
 	'src/lib/test/plugins/details/terminator-collision.test.ts': {
 		specifiers: [
@@ -109,26 +136,28 @@ const ALLOWLIST: Record<string, Exemption> = {
 		specifiers: [
 			'#lib/editor-actions/commit/undo-controller.js',
 			'#lib/editor-actions/paste-coordinator.js',
-			'#lib/invariants/node-shape.js',
-			'#lib/block-lists/state-registry.js',
-			'#lib/schema/block-openers.js',
-			'#lib/tree-operations/paste/dispatch.js'
+			'#lib/block-lists/state-registry.js'
 		],
-		reason:
-			'the paste pipeline publishes applyPasteTransforms alone: no dispatch, and no headless ' +
-			'environment to run it against'
+		reason: 'no headless environment publishes the commit that writes pasted blocks'
 	},
 	'src/lib/test/plugins/details/terminator-collision-structural.test.ts': {
 		specifiers: [
 			'#lib/invariants/node-shape.js',
-			'#lib/selection/cross-block/range-delete/range-delete.js',
-			'#lib/selection/range-coverage.js',
 			'#lib/tree-operations/node-ops.js',
-			'#lib/tree-operations/sharing.js'
+			'#lib/tree-operations/sharing.js',
+			'#lib/schema/container-writer.js'
 		],
 		reason:
-			'nothing published splits, joins or range-deletes a parsed document, and no published opaque ' +
-			'stale-raw predicate to hold the result to'
+			'nothing published splits or joins a parsed document or writes a container alone, and no ' +
+			'published opaque stale-raw predicate to hold the result to'
+	},
+	'src/lib/test/plugins/details/crlf-rebuild.test.ts': {
+		specifiers: ['#lib/schema/container-writer.js'],
+		reason: 'nothing published writes a container from its line shape outside a commit'
+	},
+	'src/lib/test/plugins/details/round-trip.test.ts': {
+		specifiers: ['#lib/schema/container-writer.js', '#lib/core/nodes.js'],
+		reason: 'nothing published writes a container from its line shape outside a commit'
 	},
 	'src/lib/test/plugins/emoji/coexistence.test.ts': {
 		specifiers: ['#lib/core/directive/kinds.js'],
@@ -136,121 +165,106 @@ const ALLOWLIST: Record<string, Exemption> = {
 			'the directive inline level has no published kind name; the plugin barrel publishes the ' +
 			'body wrap and the registration entry points only'
 	},
-	'src/lib/test/plugins/emoji/widget.test.ts': {
-		specifiers: [
-			'#lib/core/inline/inline-widgets.js',
-			'#lib/core/inline/widget-shell.js',
-			'#lib/schema/block-openers.js'
-		],
-		reason:
-			'no registry read-back: a widget kind registers its editing policy but never reads it, ' +
-			'and the read takes a grammar no entry point publishes'
-	},
 	'src/lib/test/plugins/footnotes/definition-split-separator.test.ts': {
 		specifiers: [
 			'#lib/tree-operations/index.js',
 			'#lib/tree-operations/sharing.js',
-			'#lib/testing/parse-convergence.js'
+			'#lib/testing/parse-convergence.js',
+			'#lib/schema/container-writer.js'
 		],
 		reason:
 			'nothing published splits a parsed document (nor makes the sharing state the split takes), ' +
-			'and no published parse convergence'
+			'no published parse convergence, and nothing published writes a container from its line ' +
+			'shape outside a commit'
 	},
-	'src/lib/test/plugins/footnotes/numbering-incremental.test.ts': {
-		specifiers: [
-			'#lib/editor-actions/block-edit.js',
-			'#lib/editor-actions/commit/undo-controller.js',
-			'#lib/perf/instruments.js',
-			'#lib/schema/container-raw.js'
-		],
+	'src/lib/test/plugins/footnotes/editors.svelte.test.ts': {
+		specifiers: ['#lib/perf/instruments.js'],
 		reason:
-			'no headless editor-actions environment, no published ancestry rebuild, and the perf ' +
-			'instruments a plugin proves its own memoization with are unpublished'
-	},
-	'src/lib/test/plugins/footnotes/reference-shared-walk.test.ts': {
-		specifiers: [
-			'#lib/perf/instruments.js',
-			'#lib/components/blocks/text/TextEditableBlock.svelte'
-		],
-		reason:
-			'the perf instruments are unpublished, and so is the built-in text surface a widget ' +
-			'renders into'
+			'the perf instruments are unpublished, and they are what counts the blocks a key asks of `depends`'
 	},
 	'src/lib/test/plugins/footnotes/reference.test.ts': {
-		specifiers: ['#lib/core/inline/inline-widgets.js', '#lib/schema/block-openers.js'],
+		specifiers: ['#lib/core/inline/inline-widgets.js'],
 		reason:
 			'no registry read-back: a widget kind registers its component but never reads it, and ' +
 			'the read takes a grammar no entry point publishes'
 	},
-	'src/lib/test/plugins/highlight-occurrences/wiring.test.ts': {
-		specifiers: ['#lib/schema/plugin-install.js'],
+	'src/lib/test/plugins/highlight-occurrences/paint-wiring.svelte.test.ts': {
+		specifiers: ['#lib/perf/instruments.js'],
 		reason:
-			'no registry read-back: `onEditor` callbacks can be registered but not enumerated, so a ' +
-			'per-instance wiring test cannot run one without mounting an editor'
+			'the perf instruments are unpublished, and they are what counts the blocks a paint was asked for'
 	},
-	'src/lib/test/plugins/latex/block.test.ts': {
-		specifiers: ['#lib/core/inline/scan/plugin-syntax.js'],
-		reason:
-			'no registry read-back: an inline syntax handler registers on a trigger but is never listed back'
-	},
-	'src/lib/test/plugins/latex/inline.test.ts': {
-		specifiers: ['#lib/core/inline/inline-widgets.js', '#lib/schema/block-openers.js'],
-		reason:
-			'no registry read-back for a widget kind, no published core widget shell builder, and ' +
-			'no published grammar for either read'
-	},
-	'src/lib/test/plugins/latex/raw-write-rule.test.ts': {
-		specifiers: ['#lib/tree-operations/node-primitives.js', '#lib/schema/block-kind-descriptor.js'],
-		reason:
-			'a kind declares rawWrite but nothing published applies one, so an author cannot ' +
-			'check what their rule makes of bytes a tree operation wrote, nor read the rule back'
-	},
-	'src/lib/test/plugins/latex/math-shape.property.test.ts': {
+	'src/lib/test/plugins/latex/block-edit.property.test.ts': {
 		specifiers: [
 			'#lib/tree-operations/content-write.js',
-			'#lib/test/invariants/arbitraries/property-seed.js'
+			'#lib/schema/own-syntax.js',
+			'#lib/schema/block-type.js',
+			'#lib/schema/drawing.js',
+			'#lib/schema/block-openers.js',
+			'#lib/test/invariants/arbitraries/property-seed.js',
+			'#lib/core/lines.js'
 		],
 		reason:
-			'nothing published applies a rawWrite the way a leaf commit does (an authored write), and ' +
-			'the fixed property seed is the suite’s own helper, with no published counterpart'
+			'nothing published applies a write the way a leaf commit does, nor hands back a block ' +
+			'type’s reshape and paint, and an editor running the plugin reads through a grammar the published `grammar()` keeps to itself; the fixed property seed is the suite’s own helper'
+	},
+	'src/lib/test/plugins/latex/inline-bounds.test.ts': {
+		specifiers: ['#lib/schema/own-syntax.js', '#lib/schema/block-openers.js'],
+		reason:
+			'a claim inside a range that starts past the block start: an editor running the plugin reads through a grammar the published `grammar()` keeps to itself'
+	},
+	'src/lib/test/plugins/latex/inline.test.ts': {
+		specifiers: [
+			'#lib/core/inline/index.js',
+			'#lib/core/inline/inline-widgets.js',
+			'#lib/schema/own-syntax.js',
+			'#lib/schema/block-openers.js'
+		],
+		reason:
+			'no registry read-back for a widget kind, no published core widget shell builder, and ' +
+			'an editor running the plugin reads through a grammar the published `grammar()` keeps to itself'
 	},
 	'src/lib/test/plugins/latex/math-block-writers.test.ts': {
-		specifiers: ['#lib/schema/block-kind-descriptor.js', '#lib/schema/insert-catalogue.js'],
+		specifiers: ['#lib/schema/block-type.js', '#lib/schema/plugin-unit.js'],
 		reason:
-			'no registry read-back: an insert entry and a kind’s conformance fixture are registered ' +
-			'but never read back, so an author cannot check the bytes they carry'
+			'no read-back: a block type’s insert row and sample are made but never read back, so an ' +
+			'author cannot check the bytes they carry'
 	},
-	'src/lib/test/plugins/latex/math-shape-parity.test.ts': {
-		specifiers: ['#lib/tree-operations/content-write.js', '#lib/schema/block-kind-descriptor.js'],
+	'src/lib/test/plugins/latex/read-table.test.ts': {
+		specifiers: [
+			'#lib/schema/block-type.js',
+			'#lib/schema/plugin-unit.js',
+			'#lib/schema/drawing.js'
+		],
 		reason:
-			'nothing published applies a rawWrite the way a leaf commit does (an authored write), nor ' +
-			'reads a kind’s rule back to ask it for the block’s text'
-	},
-	'src/lib/test/plugins/latex/offset-audit.test.ts': {
-		specifiers: ['#lib/browser/block-text.js'],
-		reason: "no published read of an inline node's raw text out of its parent's bytes"
+			'nothing published applies a block type’s write rule or hands back its reshape, so the ' +
+			'bytes it makes of a write and the shape its source opens in cannot be pinned'
 	},
 	'src/lib/test/plugins/latex/typed-completion.test.ts': {
 		specifiers: [
 			'#lib/editor-actions/enter-completion.js',
 			'#lib/schema/block-completions.js',
+			'#lib/schema/editor-grammar.js',
+			'#lib/schema/own-syntax.js',
+			'#lib/schema/block-type.js',
 			'#lib/schema/block-openers.js'
 		],
 		reason:
-			'a completer registers but nothing published runs one, and the Enter handler that consults ' +
-			'it has no headless entry, nor a published grammar to run it under'
+			'a completion is made but nothing published runs one, the Enter handler that consults it ' +
+			'has no headless entry, and an editor running the plugin reads through a grammar the published `grammar()` keeps to itself'
 	},
-	'src/lib/test/plugins/mermaid/fence-escalation.test.ts': {
-		specifiers: ['#lib/testing/parse-convergence.js'],
-		reason: 'parse convergence lives in src/lib/testing without reaching the testing barrel'
+	'src/lib/test/plugins/mermaid/draft-cost.svelte.test.ts': {
+		specifiers: ['#lib/editor-actions/commit/change-record.js'],
+		reason: 'nothing published counts the records a write makes for the drafts held open'
 	},
 	'src/lib/test/plugins/mermaid/raw-write-rule.test.ts': {
-		specifiers: [
-			'#lib/tree-operations/node-primitives.js',
-			'#lib/selection/cross-block/range-delete/range-delete.js',
-			'#lib/selection/range-coverage.js'
-		],
-		reason: 'nothing published applies a kind’s rawWrite or range-deletes a parsed document'
+		specifiers: ['#lib/schema/block-type.js', '#lib/schema/plugin-unit.js'],
+		reason: 'nothing published applies a block type’s write rule to a write over its bytes'
+	},
+	'src/lib/test/plugins/mermaid/round-trip.property.test.ts': {
+		specifiers: ['#lib/schema/own-syntax.js', '#lib/test/invariants/arbitraries/property-seed.js'],
+		reason:
+			'an editor running the plugin reads through a grammar the published `grammar()` keeps to ' +
+			'itself; the fixed property seed is the suite’s own helper'
 	},
 	'src/lib/test/plugins/parrot/caption.test.ts': {
 		specifiers: ['#lib/schema/block-kind-descriptor.js'],
@@ -260,26 +274,28 @@ const ALLOWLIST: Record<string, Exemption> = {
 		specifiers: [
 			'#lib/editor-events.js',
 			'#lib/inline-menu/inline-menu-state.svelte.js',
+			'#lib/schema/plugin-asking.js',
 			'#lib/schema/insert-catalogue.js',
 			'#lib/schema/plugin-activation.js',
-			'#lib/schema/plugin-editor-context.js',
-			'#lib/schema/plugin-install.js'
+			'#lib/schema/plugin-unit.js',
+			'#lib/schema/caret-menu.js',
+			'#lib/schema/drafts.js',
+			'#lib/tree-operations/top-level-starts.js'
 		],
 		reason:
-			'no headless inline-menu session on the testing barrel: a source can be called directly, ' +
-			'but typing a trigger and the write a pick makes need the menu state of the editor itself; ' +
-			'only a mounted editor or a plugin context lists the insert catalogue, and only a headless ' +
-			"editor context merges an entry's options over the defaults"
+			'no headless caret-menu session on the testing barrel: typing a trigger and the draft a pick ' +
+			"writes through need the editor's own menu state; only an editor's install pass reads a " +
+			"plugin value's options and contribution, and only a mounted editor lists the insert rows"
+	},
+	'src/lib/test/plugins/spellcheck/spelling-action.test.ts': {
+		specifiers: ['#lib/schema/plugin-unit.js'],
+		reason: "only an editor's install pass reads a plugin value's options and contribution"
 	},
 	'src/lib/test/plugins/slash-commands/open-command.test.ts': {
-		specifiers: [
-			'#lib/schema/commands.js',
-			'#lib/schema/keybindings.js',
-			'#lib/schema/plugin-activation.js'
-		],
+		specifiers: ['#lib/schema/plugin-command.js'],
 		reason:
-			'no command dispatch or chord read off a mounted editor: the handler of a global command, ' +
-			'its chord binding and the activation it resolves under are reachable only through the schema registries'
+			"no read of a command's spec: its chord and its `run` against a stand-in editor are " +
+			'reachable only through the schema module that keeps them'
 	}
 };
 
@@ -398,9 +414,9 @@ describe('G4.63 classifier non-vacuity', () => {
 
 	it('allows the suite its own plugin source, and another plugin only where published', () => {
 		expect(isAllowedSpecifier(file, '#packages/details/src/index.js')).toBe(true);
-		expect(isAllowedSpecifier(file, '#packages/details/src/details-kind.js')).toBe(true);
+		expect(isAllowedSpecifier(file, '#packages/details/src/details-plugin.js')).toBe(true);
 		expect(isAllowedSpecifier(file, '#packages/emoji/src/index.js')).toBe(true);
-		expect(isAllowedSpecifier(file, '#packages/emoji/src/emoji-recognizer.js')).toBe(false);
+		expect(isAllowedSpecifier(file, '#packages/emoji/src/emoji-plugin.js')).toBe(false);
 	});
 
 	it('allows the copyable test support and any npm package', () => {
@@ -417,7 +433,7 @@ describe('G4.63 classifier non-vacuity', () => {
 		expect(isAllowedSpecifier(file, '../../harness/scan-growth')).toBe(true);
 		expect(isAllowedSpecifier(file, '../../../../../scripts/build.mjs')).toBe(true);
 		expect(isAllowedSpecifier(file, '../../../core/parser')).toBe(false);
-		expect(isAllowedSpecifier(file, '#packages/emoji/src/emoji-recognizer.js')).toBe(false);
+		expect(isAllowedSpecifier(file, '#packages/emoji/src/emoji-plugin.js')).toBe(false);
 	});
 
 	it('binds per-plugin suites only, leaving the loose platform tests alone', () => {

@@ -10,6 +10,7 @@ import type { StructuralChange } from './tree-operations/structural-change';
 import type { TrackedPosition } from './tree-operations/fix-up/apply';
 import type { SharingState } from './tree-operations/sharing';
 import type { BodyParent } from './tree-operations/node-primitives';
+import type { ListPlace } from './tree-operations/list/ordered-markers';
 import type { EditKind, FixedUpWrite, FixedUpEdit } from './tree-operations/fix-up/apply';
 import type { BlockComponent, FocusPosition } from './block-component';
 import type { OperationDetailMap, OperationKind, ScopedOpDescriptor } from './schema/operations';
@@ -20,6 +21,9 @@ import type { LegalWrite } from './tree-operations/content-write';
 import type { LandingOutcome, RevealPolicy } from './selection/caret-landing';
 import type { RemovalGesture } from './selection/caret-target';
 import type { CommandRun } from './schema/block-commands';
+import type { GapCaretSelection } from './selection/gap-caret';
+import type { ByteChange } from './tree-operations/byte-changes';
+import type { OpDescriptor } from './schema/operations';
 
 /**
  * Where the caret goes back to on undo when nothing is focused: `path` is a document-absolute
@@ -46,7 +50,30 @@ export type DiscardIfNoop = boolean;
  * It returns a value and places nothing; the commit puts the caret there through the editor's
  * caret landing (`selection/caret-landing.ts`), and null leaves the caret where it is.
  */
-export type CommitLanding = () => Landing | null;
+export type CommitLanding = () => Landing | GapCaretSelection | null;
+
+/** Where the caret lands in a byte splice's new bytes: at byte `at`, in a block's text, on the
+ *  block starting there focused whole, or between two of `parent`'s children, the block whose
+ *  children the place sits between (the range-edit core's `Place`). `line` marks the line a pasted
+ *  last line ending opened, where the caret lands as Enter's does; `openLines` the open lines of a
+ *  hard break the edit dropped under the caret, which land as the pending break. */
+export type SpliceCaret = { at: number; line?: true; openLines?: number } & (
+	{ holds: 'text' } | { holds: 'block' | 'boundary'; parent: readonly number[] }
+);
+
+/** A byte splice: sorted, non-overlapping changes to the current bytes and the caret after them,
+ *  or `keep` for the author's caret moved past the changes. The edit event names `op` at its own
+ *  `eventPath`, else at the first block the splice replaced. */
+export interface SourceSplice {
+	changes: readonly ByteChange[];
+	caret: SpliceCaret | 'keep';
+	op: OpDescriptor | ScopedOpDescriptor;
+	snapshot: CommitSnapshotArg;
+	history?: UndoGrouping;
+	reveal?: RevealPolicy;
+	/** The splice removes, so its caret lands as a removal's: no block takes it as someone writing. */
+	removal?: true;
+}
 
 /** A commit's caret kept by `holdLandings` instead of put down; `place` puts it down, unless an
  *  undo or a document swap came in since the commit. */
@@ -80,6 +107,9 @@ export interface AdmittedContentWrite {
 	/** False when the write places the caret itself (a new kind, a merge, a changed container),
 	 *  so the block must not put its own caret back. */
 	readonly keepsCaret: boolean;
+	/** The open lines after a final hard break the write dropped under its caret, which the block
+	 *  keeps open as the pending break. */
+	readonly openLines?: number;
 }
 
 /** Where the caret goes after an edit to one block, relative to it: `path` walks its children
@@ -106,18 +136,19 @@ export interface BlockEditActions {
 	insertParagraph(boundaryIndex: number, text: string): Promise<boolean>;
 	mergeWithPrevious(blockIndex: number): Promise<boolean>;
 	mergeWithNext(blockIndex: number): Promise<boolean>;
-	/** Remove the block; the caret lands once, on the side `gesture` points
-	 *  (`selection/caret-target.ts :: survivorAfterRemoval`), and the caller places none. */
+	/** Remove the block whole through the range-edit core; the caret lands once, where the core puts
+	 *  it on the side `gesture` points, and the caller places none. */
 	deleteBlock(blockIndex: number, gesture: RemovalGesture): Promise<boolean>;
-	/** Write `text` as the block's bytes through its kind's and this list's write rules, in the undo
-	 *  entry `history` names, which undo rewinds to `preEditOffset`; `caret` maps the focus after. */
+	/** Write `text` as the block's bytes, through its kind's and this list's write rules, in the undo
+	 *  entry `history` names (undo rewinds to `preEditOffset`), over the `selection` it replaced. */
 	updateBlockContent(
 		blockIndex: number,
 		text: string,
 		mode: WriteMode,
 		history: UndoGrouping,
 		preEditOffset: number,
-		postEditFocusOffset?: number
+		postEditFocusOffset?: number,
+		selection?: { start: number; end: number }
 	): ContentWrite;
 	/** Write the space that finishes the container's marker in front of the block (`>abc` becomes
 	 *  `> abc`) as one write of the container's line; false where its kind or bytes take none. */
@@ -186,6 +217,9 @@ export interface HistoryActions {
 export interface ContainerScope {
 	node: CstNode;
 	children: CstNode[];
+	/** Where `node` stands among its siblings, read before the mutation; null at the document. A list
+	 *  reads its numbering there, since a loose list counts across the runs beside it. */
+	readonly place: ListPlace | null;
 	sharing: SharingState;
 	/** The document's line ending, which every line the mutation writes takes. */
 	lineEnding: LineEnding;
@@ -194,8 +228,8 @@ export interface ContainerScope {
 	/** Rebuilds `node`'s raw as the commit does, for a node the commit won't rebuild whose bytes
 	 *  the mutation reads before it returns; never the scope, which the commit rebuilds once. */
 	rebuild(node: CstNode): void;
-	/** Tells the commit's fix-up what the mutation did beyond its splice (a content write, a move, a
-	 *  removal); the reader returns the fix-up's result for this list once the commit has run. */
+	/** Tells the commit's fix-up what the mutation did beyond its splice (a move, a removal); the
+	 *  reader returns the fix-up's result for this list once the commit has run. */
 	describeEdit(edit: EditKind): () => FixedUpEdit | null;
 	/** Copies the path `rel` below `node` and returns its nodes, `node`'s child first; the commit
 	 *  rebuilds every container on it once the mutation returns. */
@@ -220,7 +254,7 @@ export interface MultiScopeTarget {
 	/** The `BlockListState` fields the commit writes: ids by assignment, refs only in place,
 	 *  because the array identity is the list's and replacing it strands its teardowns. */
 	state: {
-		innerBlockIds: string[];
+		innerBlockIds: readonly string[];
 		readonly innerBlockRefs: (BlockComponent | undefined)[];
 	};
 	/** Document-absolute path of `node`; the commit copies its ancestor chain before writing. */
@@ -272,7 +306,7 @@ export interface CommitContainerStructuralArgs {
 	 *  rebuilds. */
 	path: number[];
 	state: {
-		innerBlockIds: string[];
+		innerBlockIds: readonly string[];
 		readonly innerBlockRefs: (BlockComponent | undefined)[];
 	};
 	snapshot: CommitSnapshotArg;
@@ -309,6 +343,9 @@ export interface CommitController {
 	commitMultiScope<const S extends readonly MultiScopeTarget[]>(
 		args: CommitMultiScopeArgs<S>
 	): Promise<boolean>;
+	/** The document's bytes changed as given and the blocks they reach read again; no fix-up runs,
+	 *  since the bytes are final (`docs/design/commit-and-undo.md` § The byte splice). */
+	commitSource(splice: SourceSplice): Promise<boolean>;
 	/** The document root as a `MultiScopeTarget`, so a multi-scope commit can include root-level
 	 *  changes (a cross-block delete whose common ancestor is the root). */
 	getDocScope(): MultiScopeTarget;
@@ -318,6 +355,9 @@ export interface CommitController {
 	/** Make every write made while `run` is pending one undo entry, restoring the selection the step
 	 *  opened with (`seed` when unfocused). Ends when `run` settles or at the author's next input. */
 	undoStep(seed: CommitSnapshotArg, run: () => Promise<unknown>): Promise<void>;
+	/** `undoStep` restoring a caret at `at` whatever the selection, for a gesture that knows where its
+	 *  edit began: text over a range inside one block undoes to the range's start. */
+	undoStepFrom(at: CommitSnapshotArg, run: () => Promise<unknown>): Promise<void>;
 	/** Called on the author's own input: every later write opens its own entry, even while a
 	 *  step's run is still pending. */
 	endUndoStep(): void;
@@ -329,12 +369,12 @@ export interface CommitController {
 	continueTypingBurst(): void;
 	/** Ends what `continueTypingBurst` armed, written to or not; called at compositionend. */
 	endContinuedBurst(): void;
-	/** Whether a gesture may write now: false in reading mode, or for a document a `source` swap
-	 *  replaced. A reading-mode refusal names `op` in a dev warning; a null `op` is refused quietly. */
+	/** Whether a gesture may write now: not in reading mode (a dev warning names a non-null `op`),
+	 *  for a swapped-out document, or while another write is open, which `error` hears. */
 	admitsGesture(op: string | null): boolean;
-	/** The keystroke that keeps its leaf's kind, written in place through the commit frame;
-	 *  `relanding` is null when the browser's caret stays where it is. */
-	typeLeaf(leafPath: DocPath, write: LegalWrite, caret: number): InPlaceResult;
+	/** The write that keeps its leaf's kind, in place through the commit frame: a keystroke, or the
+	 *  edit `op` names. `relanding` is null when the browser's caret stays where it is. */
+	typeLeaf(leafPath: DocPath, write: LegalWrite, caret: number, op?: OpDescriptor): InPlaceResult;
 }
 
 /** What a container reaches the editor root for, forwarded unchanged through nested containers.
@@ -342,6 +382,9 @@ export interface CommitController {
 export interface ContainerEditActions {
 	/** The document's line ending, which every line a write below the root creates takes. */
 	lineEnding(): LineEnding;
+	/** Whether a blank line or the document's end stands under the container at `path`, so its own
+	 *  trailing blank line is not what keeps the block after it from reading on. */
+	partedBelow(path: readonly number[]): boolean;
 	/** Change a container's structure as one undo entry. `mutate` receives the copied container
 	 *  with its working children attached; write through it, never through a captured node. */
 	commitContainer(args: CommitContainerStructuralArgs): Promise<boolean>;
@@ -349,12 +392,20 @@ export interface ContainerEditActions {
 	typingKeystroke: CommitController['typingKeystroke'];
 	/** The keystroke's write in place, through the commit frame, for a write that keeps the
 	 *  leaf's kind. */
-	typeLeaf(leafPath: DocPath, write: LegalWrite, caret: number): InPlaceResult;
+	typeLeaf: CommitController['typeLeaf'];
 	/** Put the caret at a document position through the editor's caret landing, for an edit that
 	 *  moves the caret without a commit. */
 	land(pos: CaretPosition): Promise<LandingOutcome>;
-	/** Where the caret goes once the block at `removedPath` is gone, read on the document now. */
-	survivorAfterRemoval(removedPath: DocPath, gesture: RemovalGesture): CaretPosition | null;
+	/** Removes the block at `path` whole through the range-edit core, in one commit; the caret lands
+	 *  where the core puts it on the side `gesture` points. */
+	removeWhole(
+		path: DocPath,
+		gesture: RemovalGesture,
+		commit: Pick<SourceSplice, 'op' | 'snapshot'>
+	): Promise<boolean>;
+	/** Where Backspace at the start of the block at `path` (`dir` -1), or Delete at its end (1),
+	 *  lands when it joins nothing, as the range-edit core places a removal's caret there. */
+	beside(path: DocPath, dir: -1 | 1): Landing | GapCaretSelection | null;
 	/** Report a write refused before its commit to the editor's `error` event. */
 	reportCommitError(error: unknown, op: OperationKind, path: DocPath): void;
 }
@@ -410,8 +461,11 @@ export interface ReplaceOptions {
 	snapshotOffset: number;
 	/** A clipboard's own trailing blank line, landed as the document's when nothing follows. */
 	trailingBlank?: boolean;
-	/** The route a paste or a drop names in the edit event, in place of the block count. */
+	/** The route a drop or text typed over a block names in the edit event, in place of the block
+	 *  count. */
 	source?: ReplaceSource;
+	/** How many blocks a paste landed: the edit event is then `paste` with that count. */
+	pasted?: number;
 }
 
 export type ReplaceSource = Extract<
@@ -480,9 +534,6 @@ export interface TableContext {
 	cycleAlignment(colIdx: number): Promise<void>;
 	/** Set a column's alignment directly, as opposed to cycling it. */
 	setColumnAlignment(colIdx: number, alignment: TableAlignment): Promise<void>;
-	/** Write a grid of cell texts from `origin`, appending the rows and columns it needs, as one
-	 *  commit: a spreadsheet-like paste. Empty grids are a no-op. */
-	pasteGrid(origin: { rowIdx: number; colIdx: number }, grid: string[][]): Promise<void>;
 }
 
 /**

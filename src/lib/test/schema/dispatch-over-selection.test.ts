@@ -29,17 +29,19 @@ describe('the block command dispatch over a selection', () => {
 	it('asks for no removal while a range spans blocks', () => {
 		const runCommand = vi.fn(() => true);
 		const afterSelectionRemoved = vi.fn(() => true);
-		const ctx = commandContextWith(undefined, { isCrossBlockRange: () => true });
+		const ctx = commandContextWith(undefined, { ownsRange: () => true });
 
-		runCommandById(
+		const ran = runCommandById(
 			'block.split',
 			undefined,
 			{ kind: 'paragraph', runCommand, afterSelectionRemoved },
 			ctx
 		);
 
+		// The range's handler removes the range and breaks where text lands; none is wired here.
 		expect(afterSelectionRemoved).not.toHaveBeenCalled();
-		expect(runCommand).toHaveBeenCalledWith('block.split', undefined, { afterRemoval: false });
+		expect(runCommand).not.toHaveBeenCalled();
+		expect(ran).toBe(false);
 	});
 
 	it('warns once when the block has no removal and a selection is live', () => {

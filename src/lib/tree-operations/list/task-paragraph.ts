@@ -1,7 +1,7 @@
 /**
  * How bytes written into one child slot read back in place. A list item's first block sits on its
  * marker line, so bytes written there read as a reload reads that whole line, checkbox included
- * (GFM task lists). Everywhere else they read as a plain fragment.
+ * (GFM task lists); everywhere else they read as a plain fragment.
  */
 
 import {
@@ -15,7 +15,7 @@ import type { DocumentView, NodeView } from '../../core/node-views';
 import { blockNodeAt } from '../node-primitives';
 import { readBlocks, parseTaskItemBody } from '../../core/parser';
 import type { GrammarView } from '../../schema/block-openers';
-import { rebuildListItemRaw } from '../../schema/container-rebuilders';
+import { writeContainerRaw } from '../../schema/container-writer';
 
 export type FragmentReader = (text: string) => Document;
 
@@ -103,7 +103,7 @@ function readMarkerLine(
 		metadata: { ...meta },
 		children: [makeBlockNode({ kind: 'paragraph', leadingTrivia: '', raw: text })]
 	});
-	rebuildListItemRaw(probe);
+	writeContainerRaw(probe, grammar);
 	const doc = readBlocks(probe.raw, { grammar, scope: 'fragment' });
 	const lists = doc.children;
 	const items = lists.length === 1 && lists[0].kind === 'list' ? (lists[0].children ?? []) : [];
@@ -157,14 +157,4 @@ export function childSlotAt(doc: DocumentView, path: readonly number[]): ChildSl
 	const found = path.length > 1 ? blockNodeAt(doc, path.slice(0, -1)) : null;
 	const owner = found ?? undefined;
 	return { owner, index: path[path.length - 1] };
-}
-
-/** {@link fragmentReaderAt} for the slot a document path names. */
-export function slotReaderAt(
-	doc: DocumentView,
-	path: readonly number[],
-	grammar: GrammarView
-): FragmentReader {
-	const { owner, index } = childSlotAt(doc, path);
-	return fragmentReaderAt(owner, index, grammar);
 }

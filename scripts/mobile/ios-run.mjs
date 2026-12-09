@@ -1,7 +1,7 @@
 // Runs every iOS row, then the probes, in Mobile Safari on the iOS Simulator through Appium's
 // XCUITest driver, each on a freshly loaded harness page, and writes `result.json` to the out dir.
 // Exits 1 when any row fails. Usage: node ios-run.mjs <out dir>, with Appium on 127.0.0.1:4723.
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { request } from 'node:http';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -91,6 +91,27 @@ const session = await call('POST', '/session', {
 const s = (route) => `/session/${session.sessionId}${route}`;
 mark('session');
 
+// The Simulator's pasteboard, read by simctl on the host, outside the Appium session. A read still
+// running at `timeout` ms is killed and rejects.
+function simctl(args, timeout) {
+	return new Promise((resolve, reject) => {
+		const child = execFile(
+			'xcrun',
+			['simctl', ...args],
+			{ encoding: 'utf8', timeout, killSignal: 'SIGKILL' },
+			(error, stdout, stderr) => {
+				if (!error) return resolve(stdout);
+				const why = error.killed ? `no answer in ${timeout} ms` : (stderr || error.message).trim();
+				reject(new Error(`simctl ${args[0]}: ${why}`));
+			}
+		);
+		child.stdin.end();
+	});
+}
+const pasteboard = {
+	read: (timeout) => simctl(['pbpaste', sim.udid], timeout)
+};
+
 const native = () => call('POST', s('/context'), { name: 'NATIVE_APP' });
 // Safari's page context id can change on navigation, so each switch looks it up.
 async function web() {
@@ -132,27 +153,44 @@ async function fresh(url, text) {
 	throw new Error('the seeded document never applied, after two page loads');
 }
 
-// Safari's first-run tip ("View Bookmarks, Share Menu, and Open Tabs") covers the page's first
-// blocks. Its close button is the `Close` nearest its text, since the harness page has a `Close`.
+// Safari's first-run tip ("View Bookmarks, Share Menu, and Open Tabs") covers the page and swallows
+// the next touch. It's closed by the button nearest its text's top-right corner, else by a tap on
+// the status bar outside it, which only scrolls a page to its top; a tip that stays fails the row.
 async function dismissSafariTip() {
 	await native();
-	const tip = await tryFind('-ios predicate string', "label BEGINSWITH 'View Bookmarks'");
-	if (tip) {
+	for (let attempt = 1; attempt <= 3; attempt++) {
+		const tip = await tryFind('-ios predicate string', TIP);
+		if (!tip) return web();
+		if (attempt === 1)
+			writeFileSync(path.join(out, 'safari-tip.xml'), String(await call('GET', s('/source'))));
 		const at = await call('GET', s(`/element/${tip}/rect`));
-		const closes = await call('POST', s('/elements'), {
-			using: '-ios predicate string',
-			value: "type == 'XCUIElementTypeButton' AND name == 'Close'"
-		});
-		let nearest = null;
-		for (const found of closes) {
-			const id = found[ELEMENT];
-			const r = await call('GET', s(`/element/${id}/rect`));
-			const d = Math.hypot(r.x - at.x, r.y - at.y);
-			if (!nearest || d < nearest.d) nearest = { id, d };
-		}
-		if (nearest) await click(nearest.id);
+		const close = await nearestButton({ x: at.x + at.width, y: at.y }, 80);
+		if (close) await click(close);
+		else
+			await call('POST', s('/execute/sync'), { script: 'mobile: tap', args: [{ x: 20, y: 12 }] });
+		await sleep(800);
 	}
+	if (await tryFind('-ios predicate string', TIP))
+		throw new Error("Safari's first-run tip stayed over the page after three tries to close it");
 	await web();
+}
+
+const TIP = "label BEGINSWITH 'View Bookmarks'";
+
+// The button whose centre is nearest `point`, within `reach` points.
+async function nearestButton(point, reach) {
+	const buttons = await call('POST', s('/elements'), {
+		using: '-ios predicate string',
+		value: "type == 'XCUIElementTypeButton'"
+	});
+	let nearest = null;
+	for (const found of buttons) {
+		const id = found[ELEMENT];
+		const r = await call('GET', s(`/element/${id}/rect`));
+		const d = Math.hypot(r.x + r.width / 2 - point.x, r.y + r.height / 2 - point.y);
+		if (d <= reach && (!nearest || d < nearest.d)) nearest = { id, d };
+	}
+	return nearest?.id ?? null;
 }
 
 const ctx = {
@@ -170,7 +208,8 @@ const ctx = {
 	editable,
 	screenshot,
 	fresh,
-	dismissSafariTip
+	dismissSafariTip,
+	pasteboard
 };
 const result = { platform: 'ios', simulator: sim, timings, rows: [], probes: [] };
 for (const [name, runRow] of Object.entries(rows)) {

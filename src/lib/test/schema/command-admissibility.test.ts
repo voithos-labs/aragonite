@@ -6,29 +6,17 @@ import {
 	canRunCommandById,
 	runCommandById,
 	dispatchKeyCommand,
-	registerBlockCommand,
 	type KindCommandTarget
 } from '#lib/schema/block-commands.js';
 import { TOOLBAR_COMMANDS } from '#lib/index.js';
 import { normalizeKeybindingOverrides } from '#lib/schema/keybinding-overrides.js';
 import type { AnyCommandId } from '#lib/schema/command-id.js';
-import type { NodeView } from '#lib/core/node-views.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { allowDevWarns } from '../support/warn-gate';
 import { commandContext as context } from '../harness/command-context';
 
 /** A focused block that answers every built-in id, so the answer comes from the dispatch alone. */
 const surface = (): KindCommandTarget => ({ kind: 'paragraph', runCommand: () => true });
-
-/** The same block once it resolves a plugin command: the level the check must not redo itself. */
-const mintedSurface = (): KindCommandTarget => ({
-	...surface(),
-	getCommandContext: () => ({
-		node: { kind: 'paragraph', leadingTrivia: '', raw: '' } as unknown as NodeView,
-		updateMetadata: () => {},
-		replaceRaw: () => {}
-	})
-});
 
 const reading = (): PresentationMode => 'reading';
 const TOOLBAR_IDS = Object.values(TOOLBAR_COMMANDS);
@@ -41,9 +29,11 @@ describe('the toolbar scenario', () => {
 	// With no cross-block router passed in, the rewrites decline rather than falling through to the
 	// focused block's own offsets.
 	it('a painted range with no cross-block branch declines the rewrites and nothing else', () => {
-		const ctx = context({ isCrossBlockRange: () => true });
+		const ctx = context({ ownsRange: () => true });
 		for (const id of TOOLBAR_IDS) expect(canRunCommandById(id, surface(), ctx)).toBe(false);
-		expect(canRunCommandById('block.split', surface(), ctx)).toBe(true);
+		// A line break runs after the range's removal, which only the range's handler makes.
+		expect(canRunCommandById('block.split', surface(), ctx)).toBe(false);
+		expect(canRunCommandById('block.insertTab', surface(), ctx)).toBe(true);
 		expect(canRunCommandById('history.undo', null, ctx)).toBe(true);
 	});
 
@@ -64,31 +54,25 @@ describe('the toolbar scenario', () => {
 		expect(runCommandById('history.undo', undefined, null, empty)).toBe(true);
 	});
 
-	it('an id the entry point cannot reach is never admitted: unknown, or created with no context', () => {
-		const minted = registerBlockCommand('paragraph', 'demo.minted', () => true);
-		expect(canRunCommandById(minted, surface(), context())).toBe(false);
+	it('an id the entry point cannot reach is never admitted', () => {
 		expect(canRunCommandById('nope.nope' as AnyCommandId, surface(), context())).toBe(false);
-		// Whether it can run is the target's to answer: one resolving the plugin handler allows it.
-		expect(canRunCommandById(minted, mintedSurface(), context())).toBe(true);
 	});
 });
 
 describe('the read agrees with the dispatch it describes', () => {
-	// Miss-analysis: no scenario's target had `getCommandContext`, so the missing plugin level hid.
 	it('every (id, scenario) verdict is what the entry point then answers', () => {
-		const minted = registerBlockCommand('paragraph', 'demo.agree', () => true);
 		const scenarios = [
 			{ name: 'collapsed caret', ctx: () => context(), target: surface },
 			{
 				name: 'cross-block range, no arm',
-				ctx: () => context({ isCrossBlockRange: () => true }),
+				ctx: () => context({ ownsRange: () => true }),
 				target: surface
 			},
 			{
 				name: 'cross-block range, arm wired',
 				ctx: () =>
 					context({
-						isCrossBlockRange: () => true,
+						ownsRange: () => true,
 						crossBlockCommands: {
 							canRun: (id) => id.startsWith('format.'),
 							run: (id) => id.startsWith('format.'),
@@ -102,14 +86,12 @@ describe('the read agrees with the dispatch it describes', () => {
 				ctx: () => context({ getPresentationMode: reading }),
 				target: surface
 			},
-			{ name: 'nothing focused', ctx: () => context(), target: () => null },
-			{ name: 'minted-capable surface', ctx: () => context(), target: mintedSurface }
+			{ name: 'nothing focused', ctx: () => context(), target: () => null }
 		];
 		const ids: AnyCommandId[] = [
 			...TOOLBAR_IDS,
 			'block.split',
 			'history.undo',
-			minted,
 			'nope.nope' as AnyCommandId
 		];
 
@@ -128,7 +110,7 @@ describe('the read agrees with the dispatch it describes', () => {
 	});
 
 	it('predicts the chord path too, since both meet the same admissibility', () => {
-		const ctx = context({ isCrossBlockRange: () => true });
+		const ctx = context({ ownsRange: () => true });
 		const overrides = normalizeKeybindingOverrides([
 			{ chord: 'Mod+Alt+G', command: 'format.toggleStrong', kind: 'paragraph' }
 		]);

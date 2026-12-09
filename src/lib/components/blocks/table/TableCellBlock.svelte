@@ -11,7 +11,6 @@
 	import { blockNodeAt } from '../../../tree-operations/node-primitives';
 	import { createCompositionSeat } from '../text/composition-seat';
 	import { storedAsAt } from '../../../tree-operations/stored-as';
-	import { parseClipboardGrid, tileGridTo } from '../../../tree-operations/table-grid-clipboard';
 	import { pathsEqual } from '../../../selection/path-math';
 	import { FALLBACK_CONTENT_WIDTH } from '../../../windowing/typography-estimates';
 	import { rawTextOfNode } from '../../../browser/block-text';
@@ -20,9 +19,8 @@
 		reachableDomTextBounds,
 		type RawRange
 	} from '../../../browser/offsets';
-	import { rawSelectionFocus } from '../../../browser/selection-read';
 	import { readInput } from '../../../browser/input';
-	import { asRawOffset, rowMajorCellIndex, type RawOffset } from '../../../core/coordinate-spaces';
+	import { asRawOffset, rowMajorCellIndex } from '../../../core/coordinate-spaces';
 	import { createSurfaceBackend } from '../editable/surface-backend';
 	import { getCurrentCursorEditorRelativeX } from '../../../caret/sticky-measure';
 	import { handleEdgeStep, handleSharedKeydown } from '../../../selection/shared-keydown';
@@ -30,12 +28,14 @@
 	import { createTextClipboard } from '../text/text-clipboard';
 	import { createInlineCommands } from '../text/inline-commands';
 	import { createTypedInput } from '../text/typed-input';
-	import { selectionRemoval } from '../editable/surface-write';
+	import { selectionRemover } from '../editable/surface-write';
 	import { wireSurfaceContexts, useParkFocusOnUnmount } from '../editable/surface-wiring.svelte';
 	import { resetForPointerDown } from '../../../selection/cross-block/pointer';
+	import { isContextPress } from '../../../selection/held-selection';
+	import { runClipboardAction, type ClipboardAction } from '../../menu/clipboard-actions';
 	import type { PointerPressOptions } from '../../../selection/cross-block/dispatch';
 	import { publishRefSlot, type RefSlots } from '../../../block-lists/child-refs';
-	import { selectWholeDocument, extendFromCell } from '../../../selection/keyboard-extend';
+	import { extendFromCell } from '../../../selection/keyboard-extend';
 	import { isAtFirstVisualLine, isAtLastVisualLine } from '../../../browser/visual-lines';
 	import {
 		cellCommandPlan,
@@ -45,7 +45,6 @@
 	} from './cell-keydown-plan';
 	import { tableAxisCommand } from './cell-table-commands';
 	import { cellPoint } from '../../../selection/primitives';
-	import type { ClipboardAction } from './table-menu-model';
 	import {
 		installCellDragListener,
 		handleCellShiftClick,
@@ -62,8 +61,11 @@
 	import { createEdgeStep } from '../text/edge-step';
 	import { createTypedPlacement } from '../text/edge-seat';
 	import { resolvedInlineContent } from '../../../core/inline/inline-cache';
-	import { getInlineWidgetEditing, widgetElByStart } from '../../../core/inline/inline-widgets';
-	import { readClipboardText } from '../../../editor-actions/system-clipboard';
+	import {
+		getInlineWidgetEditing,
+		revealsOnArrow,
+		widgetElByStart
+	} from '../../../core/inline/inline-widgets';
 
 	type ExitDirection = 'up' | 'down';
 
@@ -101,7 +103,6 @@
 		caretWriter,
 		selection,
 		getDoc,
-		getBlockElByPath,
 		getEditorRoot,
 		events: editorEvents,
 		reading,
@@ -114,25 +115,25 @@
 	const {
 		autoPairs,
 		linkCard,
-		rects,
 		decorations: decorationEngine,
-		rangeCoverage,
 		shownSource,
 		presses,
-		textMoves
+		textMoves,
+		menuClipboard
 	} = wiring.services;
 	const ownPairs = autoPairs.forBlock();
-	const { theme: getTheme, resolveLinkUrl, activationClick } = wiring.policies;
-	const { contentVersion: getContentVersion, lifetime: editorLifetime } = wiring.doc;
+	const { theme: getTheme, resolveLinkUrl, activationClick, browserSpellcheck } = wiring.policies;
+	const { lifetime: editorLifetime } = wiring.doc;
 	const readOnly = $derived(reading.mode() === 'reading');
 
 	// A shared constant keeps an empty decoration list out of the render key.
-	const NO_ISLANDS: IndexedDecoration<WidgetDecoration | ReplaceDecoration>[] = [];
+	const NO_ISLANDS: readonly IndexedDecoration<WidgetDecoration | ReplaceDecoration>[] = [];
 
 	let el: HTMLDivElement | undefined = $state();
 
 	// The cell renders no block host, so its own element carries the decorations addressed to it.
 	const blockDecorations = useBlockDecorations({
+		getNode: () => node,
 		getPath: () => myPath,
 		getEl: () => el ?? null,
 		engine: decorationEngine,
@@ -150,7 +151,8 @@
 
 	const cursor = createSurfaceBackend({
 		getEl: () => el ?? null,
-		caretWriter
+		caretWriter,
+		holdsWidget: () => selection.widgetIn(myPath) !== null
 	});
 
 	const edgeStep = createEdgeStep({
@@ -170,7 +172,7 @@
 		reading,
 		caretMemory,
 		heldSpace: () => editableSurface.heldSpace,
-		insideCloser: () => editableSurface.insideCloser
+		ownPairs
 	});
 
 	const compositionSeat = createCompositionSeat({
@@ -190,7 +192,7 @@
 		getIndex: () => index,
 		requestCaret: (at) => parkCursor(at),
 		ownPairs,
-		getFocusOffset: () => getRawFocusOffset(),
+		getFocusOffset: cursor.getFocusOffset,
 		getTextLen: () => (el ? containerDomTextLength(el) : 0),
 		stepEdge: edgeStep.step,
 		inlineUnits: () => edgeDispatch.inlineUnits,
@@ -204,16 +206,23 @@
 		deleteAtCaret: (caret, intent) => edgeDispatch.deleteAtCaret(caret, intent),
 		unitContext: (caret) => edgeDispatch.unitContext(caret),
 		deleteBeside: (caret, direction) => edgeDispatch.deleteBeside(caret, direction),
+		inputOverWidget: (e) => widgetInteraction.inputOverSelected(e),
 		typedInsert: {
-			typeOverSelected: (text) => widgetInteraction.typeOverSelected(text),
 			widgetBeside: (caret) => edgeDispatch.typing.widgetBeside(caret),
 			widgetClosesAt: (caret) => edgeDispatch.typing.widgetClosesAt(caret),
 			typeAt: (caret, text) => edgeDispatch.typing.typeAt(caret, text)
 		},
 		commandTarget: () => keyTarget,
-		removeSelection: (range) => writeText(selectionRemoval(node, range, storedAs()))
+		removeSelection: (range) => removeSelection(range)
 	});
 	const { writeText } = editableSurface;
+	const removeSelection = selectionRemover({
+		getNode: () => node,
+		storedAs,
+		afterSourceCommit: (run) => commands.afterSourceCommit(run),
+		showsSource: () => widgetInteraction.isRevealing(),
+		writeText
+	});
 
 	const crossBlock = editableSurface.crossBlock;
 	const sharedCtx = editableSurface.sharedCtx;
@@ -242,7 +251,7 @@
 		setSnapTarget: () => {},
 		setPendingCursor: parkCursor,
 		activationClick,
-		isCrossBlock: () => selection.isCrossBlock,
+		ownsRange: () => selection.ownsRange,
 		shownSource,
 		renderedWidgets: () => cellRender.renderedWidgets(),
 		caretMemory,
@@ -275,7 +284,7 @@
 		getEl: () => el ?? null,
 		storedAs,
 		hasIslands: () =>
-			decorationEngine ? decorationEngine.islandsForPath(myPath).length > 0 : false,
+			decorationEngine ? decorationEngine.paintOf(node, myPath).islands.length > 0 : false,
 		getRawSelection: () => cursor.getRawSelection(),
 		writeText,
 		// A cell's row has no marker, so a space at the cell's start finishes nothing.
@@ -285,7 +294,7 @@
 		// An arrow steps over a widget that cannot show its source, since in a cell that is the `<br>`
 		// line break or a construct the cell draws as plain source (an image).
 		enterWidget: (widget, fromTrailingEdge) => {
-			if (widgetEditing(widget.kind)?.revealSource) {
+			if (revealsOnArrow(widgetEditing(widget.kind))) {
 				widgetInteraction.enterWidget(widget, fromTrailingEdge);
 			} else {
 				cursor.setRaw(asRawOffset(fromTrailingEdge ? widget.start : widget.end), {
@@ -303,7 +312,6 @@
 				: undefined;
 		},
 		isReading: () => readOnly,
-		insideCloser: () => editableSurface.insideCloser,
 		pendingMarks: editableSurface.pendingMarks,
 		caretWriter
 	});
@@ -321,6 +329,7 @@
 	export const setSelection = editableSurface.surface.setSelection;
 	export const measurePartialRects = editableSurface.surface.measurePartialRects;
 	export const caretBounds = editableSurface.surface.caretBounds;
+	export const stopFrom = editableSurface.surface.stopFrom;
 
 	const commands = createInlineCommands({
 		getEl: () => el ?? null,
@@ -350,6 +359,7 @@
 	});
 
 	export const isCommandActive = commands.isCommandActive;
+	export const canRunCommand = commands.canRunCommand;
 	export const afterSourceCommit = commands.afterSourceCommit;
 
 	const typedInput = createTypedInput({
@@ -376,9 +386,8 @@
 		// the command that toggles it, so a new one needs no branch here.
 		const marked = inlineMarkForCommand(id);
 		if (marked) return () => commands.toggleFormat(marked.kind, range);
-		// Consumed whether or not a card opens, as in prose; the null selection means a cell never
-		// creates a link.
-		if (id === 'link.openCard') return () => commands.enterLinkCard(null);
+		// Consumed whether or not a card opens, as in prose.
+		if (id === 'link.openCard') return () => commands.enterLinkCard(range);
 		const axisCommand = tableAxisCommand(id);
 		if (axisCommand) {
 			return () =>
@@ -428,16 +437,18 @@
 			setSelection,
 			measurePartialRects,
 			caretBounds,
+			stopFrom,
 			runCommand,
 			isCommandActive,
+			canRunCommand,
 			afterSourceCommit,
 			getSelectionOffsets,
 			applyMenuClipboard,
 			readSnapAtPoint: widgetInteraction.readSnapAtPoint,
-			insertMarkdown: clipboard.insertMarkdown,
-			insertPlainText: clipboard.insertPlainText,
+			preparePaste: clipboard.preparePaste,
 			claimRootClipboard: clipboard.claimRootClipboard,
 			typeText: editableSurface.surface.typeText,
+			holdInsertion: editableSurface.caret.holdInsertion,
 			afterSelectionRemoved: editableSurface.afterSelectionRemoved,
 			landRestoredCaret: (offset: number) => widgetInteraction.restoreCaret(offset, 'reachable')
 		} satisfies BlockComponent & LandsRestoredCaret;
@@ -458,12 +469,13 @@
 		},
 		resolveLinkUrl,
 		getTheme,
-		getDocument: () => getDoc(),
-		getContentVersion,
-		navigateTo: (path) => rects.navigateTo(path),
 		activationClick,
+		ownWidgets: wiring.ownWidgets(
+			() => node,
+			() => myPath
+		),
 		get islands() {
-			return decorationEngine ? decorationEngine.islandsForPath(myPath) : NO_ISLANDS;
+			return decorationEngine ? decorationEngine.paintOf(node, myPath).islands : NO_ISLANDS;
 		},
 		reportRenderError: (error) =>
 			editorEvents?.emit('error', { origin: 'render', error, context: { path: myPath } }),
@@ -507,10 +519,6 @@
 		return el ? rawTextOfNode(el, node.raw) : '';
 	}
 
-	function getRawFocusOffset(): RawOffset | null {
-		return el ? rawSelectionFocus(el) : null;
-	}
-
 	// ── Event handlers ─────────────────────────────────────────────────────
 
 	const onInput = editableSurface.onInput;
@@ -527,8 +535,7 @@
 			offset,
 			contentStart: bounds.start,
 			contentEnd: bounds.end,
-			collapsed: cursor.getRawSelection() === null,
-			selectAllCount: selection.selectAllCount
+			collapsed: cursor.getRawSelection() === null
 		};
 	}
 
@@ -541,14 +548,20 @@
 
 		// Must run before `cellKeydownPlan`, which takes arrows and calls `preventDefault`
 		// without reaching here, leaving a live selection the next keystroke would replace.
-		if (selection.isCrossBlock && (await crossBlock.handleKeyDown(e))) return;
+		if (selection.ownsRange && (await crossBlock.handleKeyDown(e))) return;
 
 		// The source-showing and selection handlers run before the plan, which would otherwise
 		// read an ArrowUp or ArrowDown inside a shown source as cell navigation.
 		if ((await widgetInteraction.handleRevealingKeydown(e)) || editableSurface.isDetached()) return;
 		// Enter is a cell's exception: prose splits, a cell moves a row, and inside a shown source
-		// Enter only leaves it, so the caret stays in the cell.
-		if (widgetInteraction.isRevealing() && e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+		// Enter only leaves it, so the caret stays in the cell. Shift+Enter still breaks the line.
+		if (
+			widgetInteraction.isRevealing() &&
+			e.key === 'Enter' &&
+			!e.shiftKey &&
+			!e.ctrlKey &&
+			!e.metaKey
+		) {
 			e.preventDefault();
 			widgetInteraction.foldRevealBeforeMutation();
 			return;
@@ -573,7 +586,7 @@
 				// The first Shift+ArrowUp or Down at a cell's vertical edge takes a whole row;
 				// the shared prose extend would instead go to the next block in document order.
 				if (
-					!selection.isCrossBlock &&
+					!selection.ownsRange &&
 					e.shiftKey &&
 					!e.altKey &&
 					!e.ctrlKey &&
@@ -590,14 +603,6 @@
 				if (edgeDispatch.handleKeydown(e, cursor.getRaw())) return;
 				return;
 			}
-			// The document's two-stage Ctrl+A, cell first: the step inside the cell is the
-			// browser's, and the second keypress takes the document.
-			case 'select-all-step':
-				selection.incrementSelectAllCount();
-				if (plan.step === 'native') return;
-				e.preventDefault();
-				selectWholeDocument(selection, caretWriter, getDoc(), getBlockElByPath);
-				return;
 			default:
 				e.preventDefault();
 				await applyCellPlan(plan);
@@ -636,7 +641,7 @@
 
 		const anchor = cellPoint(myPath.slice(0, -2), rowMajorCellIndex(rowIdx, colIdx, columnCount));
 		return extendFromCell(
-			{ selection, caretWriter, getDoc, reading, caretLanding },
+			{ selection, caretWriter, getDoc, reading, caretLanding, caretMemory },
 			el,
 			anchor,
 			key
@@ -681,9 +686,9 @@
 
 	function onPointerDown(e: PointerEvent): void {
 		if (!el) return;
-		// The clear + drag-install below would collapse an active rectangle before
-		// contextmenu fires, leaving the menu's Cut/Copy nothing to act on.
-		if (e.button === 2) return;
+		// The editor root keeps or ends the selection under a context press (`editor-root/gestures.ts`);
+		// the cell's own widget press, shift-click and drag are the primary button's.
+		if (isContextPress(e)) return;
 		// A click on a widget that can show its source is this editor's gesture: cancel the
 		// browser's caret default and skip the drag so nothing races its own placement.
 		if (widgetInteraction.notePress(e)) {
@@ -734,23 +739,6 @@
 		};
 	}
 
-	// A pasted grid (spreadsheet tabs or a GFM table) fills cells from the live rectangle's
-	// top-left or this cell, growing the table; a whole-table selection still replaces.
-	async function pasteGridHere(text: string): Promise<boolean> {
-		const grid = parseClipboardGrid(text);
-		if (!grid) return false;
-		const tablePath = myPath.slice(0, -2);
-		const cells = rangeCoverage()?.grid ?? null;
-		if (cells && !pathsEqual(cells.path, tablePath)) return false;
-		if (cells?.kind === 'table') return false;
-		const rect = cells?.rect;
-		const origin = rect ? { rowIdx: rect.top, colIdx: rect.left } : { rowIdx, colIdx };
-		const fitted = rect ? tileGridTo(grid, rect.rows, rect.cols) : grid;
-		if (rect) selection.collapse();
-		await tableContext.pasteGrid(origin, fitted);
-		return true;
-	}
-
 	// While a source is shown the DOM holds an edit `node.raw` has not seen, so a copy reads the
 	// cell's live text.
 	const clipboard = createTextClipboard({
@@ -764,17 +752,16 @@
 		get myPath() {
 			return myPath;
 		},
-		cursor,
 		surface: editableSurface,
 		selection,
 		setPendingCursor: parkCursor,
+		removeSelection,
 		foldRevealBeforeMutation: () => widgetInteraction.foldRevealBeforeMutation(),
 		get reading() {
 			return reading;
-		},
-		pastePreHook: pasteGridHere
+		}
 	});
-	const { onCopy, onCut, onPaste } = clipboard;
+	const { onCopy, onCut } = clipboard;
 
 	// ── Right-click menu clipboard ──────────────────────────────────────────
 
@@ -793,31 +780,18 @@
 		sel: { start: number; end: number }
 	): Promise<void> {
 		if (!el) return;
-		// Right-click deliberately skips the pointerdown reset, so a source may still be showing
-		// and `sel` was captured against that DOM, which is why it is hidden before anything else.
+		// A right-click skips the cell's own press handling, so a source may still be showing and
+		// `sel` was captured against that DOM, which is why it is hidden before anything else.
 		const fold = widgetInteraction.foldRevealBeforeMutation();
 		if (fold) await fold.settled;
-		// A rectangle has no range inside one cell to restore: refocusing keeps it live in
-		// `SelectionState`, where the cell's cut and copy find it.
-		const hasRect = action !== 'paste' && !!rangeCoverage()?.grid;
-		if (action !== 'paste' && !hasRect && sel.start === sel.end) return;
 		// Clicking the menu item moved focus off the cell, so every branch refocuses before
-		// mutating: execCommand needs the restored range, paste needs a focused caret.
+		// mutating: a copy needs the restored range, paste needs a focused caret.
 		caretMemory.forget();
 		el.focus({ preventScroll: true });
-		if (action === 'paste') {
-			const raw = await readClipboardText();
-			// The cell can unmount while the read waits (a delete, a `source` swap).
-			if (!el || !raw) return;
-			// A live range stays as it is; otherwise the paste replaces what the menu was opened on.
-			if (!selection.isCrossBlock) setSelection(sel.start, sel.end);
-			// The same paste step Ctrl+V runs.
-			await clipboard.insertMarkdown(raw);
-			return;
-		}
-		if (!hasRect) setSelection(sel.start, sel.end);
-		// The document's own command fires the clipboard event, so cut and copy run the cell's handlers.
-		document.execCommand(action);
+		// A range the editor holds stays as it is; otherwise the row acts on what the menu was
+		// opened on, and a paste aims there before its clipboard read.
+		if (!selection.ownsRange) setSelection(sel.start, sel.end);
+		await runClipboardAction(action, menuClipboard);
 	}
 
 	// A click past a widget leaves the caret with no text to sit in, so it moves to the
@@ -849,6 +823,7 @@
 	bind:this={el}
 	class={['table-cell', ...blockDecorations.classes]}
 	contenteditable={readOnly ? 'false' : 'true'}
+	spellcheck={browserSpellcheck() ? undefined : 'false'}
 	role={isHeaderRow ? 'columnheader' : 'cell'}
 	style:text-align={alignment === 'none' ? undefined : alignment}
 	oninput={onInput}
@@ -858,7 +833,6 @@
 	onclick={onClick}
 	oncopy={onCopy}
 	oncut={onCut}
-	onpaste={onPaste}
 	onfocus={onFocus}
 	onblur={onBlur}
 	oncompositionstart={editableSurface.onCompositionStart}

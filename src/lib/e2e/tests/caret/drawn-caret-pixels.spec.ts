@@ -121,8 +121,7 @@ for (const scale of [1, 1.25, 1.5]) {
 			browserName
 		}) => {
 			const editor = new EditorPage(page);
-			await editor.goto();
-			await editor.loadContent('first\n\nWide mill thrift right hill bravo quiet\n');
+			await editor.openDocument('first\n\nWide mill thrift right hill bravo quiet\n');
 			await page.addStyleTag({ content: OFF_GRID });
 			await editor.clickBlock(1);
 			await page.keyboard.press(edgeKey('lineStart'));
@@ -154,8 +153,7 @@ for (const scale of [1, 1.25, 1.5]) {
 		test('the bold, italic and strikethrough shapes keep the device grid', async ({ page }) => {
 			const LINE = 'a **bold** *slant* ~~gone~~ z';
 			const editor = new EditorPage(page);
-			await editor.goto();
-			await editor.loadContent(`first\n\n${LINE}\n`);
+			await editor.openDocument(`first\n\n${LINE}\n`);
 			await page.addStyleTag({ content: OFF_GRID });
 			for (const [word, mark, width] of [
 				['bold', 'strong', 3],
@@ -178,8 +176,7 @@ for (const scale of [1, 1.25, 1.5]) {
 
 		test('the gap bar’s top and thickness sit on whole device pixels', async ({ page }) => {
 			const editor = new EditorPage(page);
-			await editor.goto();
-			await editor.loadContent(TABLE_THEN_FENCE);
+			await editor.openDocument(TABLE_THEN_FENCE);
 			await page.addStyleTag({ content: OFF_GRID });
 			await arriveAtBoundary(editor);
 			await expect.poll(async () => (await barPixels(page)).state).toBe('gap');
@@ -197,8 +194,7 @@ test.describe('the drawn caret’s color', () => {
 		page
 	}) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(`# heading here\n\n${LINE}\n`);
+		await editor.openDocument(`# heading here\n\n${LINE}\n`);
 		await page.addStyleTag({
 			content: `
 				.editor { --syntax-heading: rgb(40, 90, 200); }
@@ -227,8 +223,7 @@ test.describe('the drawn caret’s color', () => {
 
 	test('is the theme’s when it sets --md-caret-color', async ({ page }) => {
 		const editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(`first\n\n${LINE}\n`);
+		await editor.openDocument(`first\n\n${LINE}\n`);
 		await page.addStyleTag({
 			content: `.editor { --md-caret-color: rgb(1, 2, 3); }
 				.editor a.md-link-content { color: rgb(30, 160, 60); }`
@@ -250,8 +245,7 @@ test('at 1x the bar stands in the browser’s own caret column at every letter b
 		'WebKit reports the range in whole pixels, losing the fraction its caret rounds'
 	);
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent('first\n\nWide mill thrift right hill bravo quiet\n');
+	await editor.openDocument('first\n\nWide mill thrift right hill bravo quiet\n');
 	const STEPS = 12;
 	const drawn: number[] = [];
 	await editor.clickBlock(1);
@@ -281,8 +275,7 @@ test('on an editable that starts between pixels, the bar stands in the browser�
 		'WebKit reports the range in whole pixels, losing the fraction its caret rounds'
 	);
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent('first\n\nWide mill thrift right hill\n');
+	await editor.openDocument('first\n\nWide mill thrift right hill\n');
 	await page.addStyleTag({ content: '.editor [contenteditable] { margin-left: 0.5px; }' });
 	const STEPS = 8;
 	const drawn: number[] = [];

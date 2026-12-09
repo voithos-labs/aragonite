@@ -18,24 +18,18 @@ import type { BlockPendingMarks } from '#lib/caret/pending-marks.js';
 import type { InlineMarkKind } from '#lib/schema/inline-construct-policy.js';
 import type { EditorActionsDeps, UndoController } from '#lib/editor-actions/deps.js';
 import type { CommitScope, ScopeCommitArgs } from '#lib/editor-actions/block-edit-scope.js';
-import { fixUpEdit, type EditKind, type FixedUpEdit } from '#lib/tree-operations/fix-up/apply.js';
 import type { ContainerBlockComponentDeps } from '#lib/editor-actions/container-block-component.js';
 import { refSlotsOver } from '#lib/block-lists/child-refs.js';
 import { componentAt, type ChildList } from '#lib/block-lists/child-list.js';
-import { caretTargetFor, survivorAfterRemoval } from '#lib/selection/caret-target.js';
+import { caretTargetFor } from '#lib/selection/caret-target.js';
+import type { CaretLanding } from '#lib/selection/caret-landing.js';
 import {
 	delegateMoveFocus,
 	type MoveFocusScope
 } from '#lib/editor-actions/focus/focus-dispatch.js';
-import type { PasteCommitCoordinator } from '#lib/tree-operations/paste/paste-deps.js';
-import {
-	pasteDispatch,
-	type PasteDispatchContext,
-	type PasteDispatchInput,
-	type PasteDispatchResult
-} from '#lib/tree-operations/paste/dispatch.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import type { PasteCommitCoordinator } from '#lib/tree-operations/commit-deps.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
+import type { ReplacedBlocks } from '#lib/editor-actions/commit/emit-edit.js';
 import { createBlockEditActions } from '#lib/editor-actions/block-edit.js';
 import { createContainerEditActions } from '#lib/editor-actions/container-edit.js';
 import { createListContext } from '#lib/editor-actions/list-context.js';
@@ -52,8 +46,7 @@ import type { Reading } from '#lib/schema/reading.js';
 import type { WriteMode } from '#lib/schema/block-kind-descriptor.js';
 import { withStoredCaret } from '#lib/editor-actions/stored-caret.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
-import { fixtureReading } from './fixture-grammar';
-import { parse } from '#lib/core/parser.js';
+import { fixtureReading, parseFixture as parse } from './fixture-grammar';
 import type { EditEvent, EditorEvents } from '#lib/editor-events.js';
 import { mountBlockListState } from '#lib/testing/headless-block-list.svelte.js';
 import type { BlockListState } from '#lib/block-lists/block-list-state.svelte.js';
@@ -156,14 +149,13 @@ export function makeTableStateAt(getDoc: () => Document, index: number): BlockLi
 // ── CommitScope stub ─────────────────────────────────────────────────────────
 
 /** Runs the real mutate against a live children array, recording commits and landing each one's
- *  caret on `refs`; `settle` adds the commit's fix-up after it. The in-place route writes nothing. */
+ *  caret on `refs`; no fix-up runs after it. The in-place route writes nothing. */
 export function makeCommitScopeStub(
 	children: CstNode[],
 	opts: {
 		refs?: (BlockComponent | undefined)[];
 		collapse?: boolean;
 		owner?: CstNode;
-		settle?: boolean;
 	} = {}
 ): { scope: CommitScope; commits: ScopeCommitArgs[]; children: CstNode[] } {
 	const refs = opts.refs ?? [];
@@ -179,35 +171,24 @@ export function makeCommitScopeStub(
 		children: () => children,
 		target: () => ({ children, owner: opts.owner, lineEnding: lineEnding() }),
 		idAt: (i) => `block-${i}`,
-		survivor: (i, gesture) =>
-			survivorAfterRemoval({ kind: 'document', prefix: '', children, suffix: '' }, [i], gesture),
+		removeWhole: vi.fn(async () => false),
+		beside: () => null,
 		collapseEmptyReplaceToDelete: opts.collapse ?? true,
+		partedBelow: () => true,
 		async commit(args) {
 			commits.push(args);
 			const list = { kind: 'document' as const, prefix: '', suffix: '', children };
 			const body = { ...list, owner: opts.owner, lineEnding: lineEnding() };
 			const writer = createScopeWriter(body, sharing, fixtureReading().grammar, body.lineEnding);
-			const before = [...children];
-			let kind: EditKind = {};
-			let settled: FixedUpEdit | null = null;
-			const change = args.mutate({
+			args.mutate({
 				body,
 				sharing,
 				reading: fixtureReading(),
-				unshareChild: (i) => children[i],
-				describeEdit: (edit) => {
-					kind = { ...kind, ...edit };
-					return () => settled;
-				},
+				describeEdit: () => () => null,
 				own: writer.own,
 				writeLeaf: writer.writeLeaf
 			});
 			rebuildOwnedChains([writer], sharing, fixtureReading().grammar);
-			if (opts.settle) {
-				const edit = { change, before, ...kind };
-				const grammar = fixtureReading().grammar;
-				settled = fixUpEdit(body, edit, grammar, sharing, args.trackCaret);
-			}
 			const landing = args.landing?.();
 			if (landing && 'path' in landing) await scope.land(landing);
 			return true;
@@ -329,10 +310,12 @@ export function makeStubContainerEdit(): ContainerEditActions {
 	return {
 		commitContainer: vi.fn(),
 		lineEnding: () => '\n',
+		partedBelow: () => true,
 		typingKeystroke: vi.fn((_path, _offset, _key, _history, work) => work()),
 		typeLeaf: vi.fn(() => ({ wrote: false as const })),
 		land: vi.fn(async () => 'placed' as const),
-		survivorAfterRemoval: vi.fn(() => null),
+		removeWhole: vi.fn(async () => false),
+		beside: () => null,
 		reportCommitError: vi.fn()
 	};
 }
@@ -402,56 +385,79 @@ export function makePasteCommit(
 	return { ...harness, controller: createPasteCoordinator(harness.deps, undo), undo };
 }
 
-/** A paste through `h`'s coordinator, reading as `h` does, with stub block edits unless `fields`
- *  names its own; a stub records an inline paste's write without making it. */
-export function runPasteDispatch(
-	h: PasteCommitHarness,
-	input: PasteDispatchInput,
-	fields: Partial<Omit<PasteDispatchContext, 'doc' | 'controller'>> = {}
-): Promise<PasteDispatchResult> {
-	return pasteDispatch(
-		input,
-		pasteContext({
-			doc: h.doc,
-			controller: h.controller,
-			blockEdit: makeStubBlockEdit(),
-			reading: h.deps.reading,
-			...fields
-		})
-	);
-}
-
 // ── EditorActionsDeps factory ────────────────────────────────────────────────
 
 export interface EditorActionsHarness extends HeadlessActions {
 	/** A plain counter standing in for the editor's content version, so a test can ask whether the
 	 *  function it drove announced its write. */
 	contentVersion: () => number;
+	/** What each write that emitted `edit` said it replaced, in order. */
+	replaced: readonly ReplacedBlocks[];
 }
 
-/** A paste context for an editor with no `plugins` or `syntax` prop: every installed plugin and
- *  the fixture reading, unless the fixture names its own. */
-export function pasteContext(
-	fields: Omit<PasteDispatchContext, 'reading' | 'activePlugins'> &
-		Partial<Pick<PasteDispatchContext, 'reading' | 'activePlugins'>>
-): PasteDispatchContext {
-	return { reading: fixtureReading(), activePlugins: everyInstalledPlugin, ...fields };
+/** A byte write made the way every writer makes one, saying nothing of what it changed. */
+export function writeBytes(
+	deps: Pick<EditorActionsDeps, 'starts'>,
+	write: () => void = () => {}
+): void {
+	deps.starts.duringWrite(() => {
+		write();
+		return { touched: null };
+	});
+}
+
+/** `input` as the harness's document: a string read with the grammar of the reading the harness
+ *  is handed, as that editor would read it. */
+function harnessDocument(
+	input: string | CstNode[] | Document,
+	reading?: Reading
+): CstNode[] | Document {
+	return typeof input === 'string' ? parse(input, { grammar: reading?.grammar }) : input;
 }
 
 /** The published headless deps with spied collaborators and a content-version counter. */
 export function makeEditorActionsDeps(
 	source: string | CstNode[] | Document,
-	options: Omit<HeadlessActionsOptions, 'spy' | 'bumpContentVersion'> = {}
+	options: Omit<HeadlessActionsOptions, 'spy' | 'bumpContentVersion' | 'onReplaced'> = {}
 ): EditorActionsHarness {
 	let contentVersion = 0;
-	const headless = createHeadlessActions(source, {
+	const replaced: ReplacedBlocks[] = [];
+	const reading = options.reading ?? fixtureReading();
+	const headless = createHeadlessActions(harnessDocument(source, reading), {
 		...options,
+		reading,
 		spy: spyEvery,
 		bumpContentVersion: () => {
 			contentVersion++;
-		}
+		},
+		onReplaced: (r) => replaced.push(r)
 	});
-	return { ...headless, contentVersion: () => contentVersion };
+	recordRestores(headless);
+	return { ...headless, contentVersion: () => contentVersion, replaced };
+}
+
+/** Adds a caret put back at its byte (a byte splice's text caret, a stored one) to the recorded
+ *  landings, beside the ones `land` records; a range or a gap caret lands in no one leaf. */
+function recordRestores({ deps, landings }: HeadlessActions): void {
+	const landing = deps.caretLanding;
+	const recorded = (restore: CaretLanding['restore']): CaretLanding['restore'] =>
+		async function (selection, opts) {
+			const outcome = await restore(selection, opts);
+			const caret =
+				'anchor' in selection &&
+				JSON.stringify(selection.anchor) === JSON.stringify(selection.focus)
+					? selection.focus
+					: null;
+			const pos = caret && !caret.cellCoordinate && { ...caret, path: docPathFrom(caret.path) };
+			const target = pos && caretTargetFor(deps.doc, pos);
+			// The headless restore has no block element to write into, so `outcome` reads `unplaced`.
+			if (target) (landings as RecordedLanding[]).push({ ...target, outcome });
+			return outcome;
+		};
+	Object.assign(landing, {
+		restore: recorded(landing.restore),
+		restoreEdit: recorded(landing.restoreEdit)
+	});
 }
 
 // ── Top-level action-bundle harness ──────────────────────────────────────────
@@ -468,8 +474,7 @@ export function makeTopHarness(
 	input: string | CstNode[] | Document,
 	options: Parameters<typeof makeEditorActionsDeps>[1] = {}
 ): TopHarness {
-	const source = typeof input === 'string' ? parse(input) : input;
-	const harness = makeEditorActionsDeps(source, options);
+	const harness = makeEditorActionsDeps(input, options);
 	const controller = createUndoController(harness.deps);
 	const actions = createBlockEditActions(harness.deps, controller);
 	const edits: EditEvent[] = [];
@@ -567,6 +572,7 @@ export interface NestedHarness {
 	contentVersion: () => number;
 	/** Every leaf the editor's caret landing resolved to, in order. */
 	landings: readonly RecordedLanding[];
+	replaced: EditorActionsHarness['replaced'];
 }
 
 export interface NestedHarnessOptions {
@@ -587,15 +593,15 @@ export function makeNestedHarness(
 	input: string | CstNode[] | Document,
 	opts: NestedHarnessOptions = {}
 ): NestedHarness {
-	const source = typeof input === 'string' ? parse(input) : input;
-	const nodes = Array.isArray(source) ? source : source.children;
-	const index = opts.index ?? nodes.length - 1;
 	// One reading for the root and the container, as the editor hands both the same one.
 	const reading =
 		opts.grammar || opts.presentationMode
 			? fixtureReading(opts.grammar ? { grammar: opts.grammar } : {}, opts.presentationMode)
 			: undefined;
-	const { deps, events, contentVersion, landings } = makeEditorActionsDeps(
+	const source = harnessDocument(input, reading);
+	const nodes = Array.isArray(source) ? source : source.children;
+	const index = opts.index ?? nodes.length - 1;
+	const { deps, events, contentVersion, landings, replaced } = makeEditorActionsDeps(
 		source,
 		reading ? { reading } : {}
 	);
@@ -645,7 +651,8 @@ export function makeNestedHarness(
 		bundle,
 		getNode,
 		contentVersion,
-		landings
+		landings,
+		replaced
 	};
 }
 
@@ -656,7 +663,7 @@ export function makeContainerHarness(
 	containerPath: number[],
 	options: { reading?: Reading } = {}
 ) {
-	const harness = makeEditorActionsDeps(parse(source), options);
+	const harness = makeEditorActionsDeps(source, options);
 	const controller = createUndoController(harness.deps);
 	const focus = makeStubFocus();
 	const { bundle, state, getNode } = containerBundleOver(

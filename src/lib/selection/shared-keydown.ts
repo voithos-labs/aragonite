@@ -5,6 +5,8 @@
  * that steps out of the block at its edge.
  */
 
+import type { BlockElLookup } from '../caret/block-el-lookup';
+import type { CaretLanding } from './caret-landing';
 import type { FocusActions, HistoryActions } from '../action-contracts';
 import type { DocumentGetter } from '../editor-keys';
 import type { CaretMemory } from '../caret/caret-memory';
@@ -12,12 +14,17 @@ import type { SelectionState } from './selection-state.svelte';
 import type { CrossBlockHandlers } from './cross-block/dispatch';
 import type { CommandDispatchContext } from '../schema/block-commands';
 import { commandAtBlock, isArrowKey } from './cross-block/keydown';
-import { holdsNativeRange, rawSelectionIn } from '../browser/selection-read';
+import { browserRangeIn } from './held-selection';
 import type { Reading } from '../schema/reading';
-import { extendFocusToNextBlock, extendFocusToPreviousBlock } from './keyboard-extend';
+import { extendLineFromCaret, extendSidewaysFromCaret } from './keyboard-extend';
 import { getCurrentCursorEditorRelativeX } from '../caret/sticky-measure';
 import { reachableRawBounds } from '../browser/offsets';
-import { handleMotion, stepBesideWidget, type MotionKeyContext } from './motion-keys';
+import {
+	handleMotion,
+	leftEdgeArrival,
+	stepBesideWidget,
+	type MotionKeyContext
+} from './motion-keys';
 import { isAtFirstVisualLine, isAtLastVisualLine, lineHeightOf } from '../browser/visual-lines';
 import { caretEdgeKey, endsSelectAllRun, eventToChord, motionKey } from '../schema/keybindings';
 import { isDefaultGlobalChord } from '../schema/commands';
@@ -32,6 +39,9 @@ export interface SharedKeydownContext extends ReachableBoundsContext, MotionKeyC
 	getIndex(): number;
 	getMyPath(): number[];
 	getDoc: DocumentGetter;
+	getBlockElByPath: BlockElLookup;
+	/** Where a key's caret or range end is put down and shown, and a far block mounted first. */
+	caretLanding: Pick<CaretLanding, 'restore' | 'showSelectionEnd' | 'mount'>;
 	crossBlock: CrossBlockHandlers;
 	selection: SelectionState;
 	caretMemory: CaretMemory;
@@ -43,7 +53,7 @@ export interface SharedKeydownContext extends ReachableBoundsContext, MotionKeyC
 	/** How the editor reads its bytes, whose grammar the vertical extension skips leaves by. */
 	reading: Reading;
 	/** What the editor shows, and the one scroll a key may ask for (a tall block with no caret). */
-	scroll: Pick<ScrollOwner, 'visibleBand' | 'showRect'>;
+	scroll: Pick<ScrollOwner, 'visibleBand' | 'showRect' | 'showPosition'>;
 	/** A plain horizontal arrow at a hidden construct edge: true when the press moved which side
 	 *  of the edge the caret means instead of moving the caret (live-mode.md § 4.2). */
 	stepEdge?(e: KeyboardEvent): boolean;
@@ -116,7 +126,7 @@ export async function handleSharedKeydown(
 		if (e.shiftKey) {
 			if (offset !== null && offset <= bounds().start) {
 				e.preventDefault();
-				extendFocusToPreviousBlock(ctx, el, myPath, 'start');
+				extendLineFromCaret(ctx, el, myPath, offset, 'up');
 				return true;
 			}
 		} else if (
@@ -136,7 +146,7 @@ export async function handleSharedKeydown(
 		if (e.shiftKey) {
 			if (offset !== null && offset >= bounds().end) {
 				e.preventDefault();
-				extendFocusToNextBlock(ctx, el, myPath, 'vertical');
+				extendLineFromCaret(ctx, el, myPath, offset, 'down');
 				return true;
 			}
 		} else if (
@@ -158,7 +168,7 @@ export async function handleSharedKeydown(
 		if (offset === null || offset <= bounds().start) {
 			if (e.shiftKey) {
 				e.preventDefault();
-				extendFocusToPreviousBlock(ctx, el, myPath);
+				extendSidewaysFromCaret(ctx, el, myPath, 'backward');
 				return true;
 			}
 			e.preventDefault();
@@ -172,7 +182,7 @@ export async function handleSharedKeydown(
 		if (offset === null || offset >= bounds().end) {
 			if (e.shiftKey) {
 				e.preventDefault();
-				extendFocusToNextBlock(ctx, el, myPath);
+				extendSidewaysFromCaret(ctx, el, myPath, 'forward');
 				return true;
 			}
 			e.preventDefault();
@@ -185,19 +195,21 @@ export async function handleSharedKeydown(
 }
 
 /** A plain arrow over a range in the block collapses it ahead of every check that could leave the
- *  block: Left to its start, Right to its end, Up and Down to its moving end. True if it did. */
+ *  block: Left as `leftEdgeArrival` says, Right to its end, Up and Down to its moving end; true if so. */
 function collapseRangeForArrow(
 	e: KeyboardEvent,
 	ctx: SharedKeydownContext,
 	el: HTMLElement
 ): boolean {
 	if (!isArrowKey(e.key) || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false;
-	// A caret, the common case, costs no walk of the block.
-	if (!holdsNativeRange()) return false;
-	const range = rawSelectionIn(el);
-	if (!range || range.collapsed || range.start === null || range.end === null) return false;
+	const range = browserRangeIn(el);
+	if (!range || range.start === null || range.end === null) return false;
 	const at =
-		e.key === 'ArrowLeft' ? range.start : e.key === 'ArrowRight' ? range.end : ctx.getFocusOffset();
+		e.key === 'ArrowLeft'
+			? leftEdgeArrival(range.start, ctx, el)
+			: e.key === 'ArrowRight'
+				? range.end
+				: ctx.getFocusOffset();
 	if (at === null) return false;
 	// Reading mode declines the caret and drops the range, leaving the arrow at the block's edge.
 	return ctx.caretWriter.placeCaretAtRaw(el, at, { clamp: 'reachable' });
@@ -223,7 +235,7 @@ export function handleEdgeStep(
 	e: KeyboardEvent,
 	ctx: Pick<SharedKeydownContext, 'selection' | 'stepEdge'>
 ): boolean {
-	if (ctx.selection.isCrossBlock || !ctx.stepEdge) return false;
+	if (ctx.selection.ownsRange || !ctx.stepEdge) return false;
 	let stepped = edgeStepByEvent.get(e);
 	if (stepped === undefined) {
 		stepped = ctx.stepEdge(e);

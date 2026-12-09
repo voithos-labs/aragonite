@@ -5,7 +5,7 @@
  * it without the menu or its opener ever holding focus (Safari never focuses a clicked button).
  */
 
-import { imeOwnsKey } from '../../browser/composition';
+import { neverACommand } from '../../browser/composition';
 import { tick, untrack } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
 import { assertInvariant, devWarn } from '@voithos-labs/aragonite/dev-checks';
@@ -14,6 +14,12 @@ import { checkMenuClosed } from '../../invariants/menu-closes';
 /** Why a menu is closing. A swap runs once the new document is in place, so a menu holding a draft
  *  must drop it then; a mode change can still save it. */
 export type MenuCloseCause = 'mode-change' | 'document-swap' | 'escape-key' | 'outside-press';
+
+/** Whether a close keeps what was typed in a menu's field: every close does but Escape, which
+ *  discards it, and a document swap, which lands once the new document is in. */
+export function keepsDraft(cause: MenuCloseCause): boolean {
+	return cause !== 'escape-key' && cause !== 'document-swap';
+}
 
 /** A menu's own close. It returns whether the menu takes the key that closed it: only Escape reads
  *  the answer, and a taken Escape reaches nothing else. */
@@ -81,7 +87,7 @@ export function createMenuPresence(deps: MenuPresenceDeps): MenuPresence {
 	};
 	const onKeyDown = (e: KeyboardEvent) => {
 		// A composing Escape cancels the IME's conversion, not a menu.
-		if (e.key !== 'Escape' || imeOwnsKey(e)) return;
+		if (e.key !== 'Escape' || neverACommand(e)) return;
 		const newest = open.at(-1);
 		if (!newest || !closeMenu(newest, 'escape-key')) return;
 		e.preventDefault();

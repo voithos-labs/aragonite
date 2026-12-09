@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { imeOwnsKey } from '../../browser/composition';
+	import { neverACommand } from '../../browser/composition';
 	import type { BlockComponent } from '../../block-component';
 	import type { NodeView } from '../../core/node-views';
 	import {
@@ -9,6 +9,7 @@
 	import { createWholeBlockInputProxy } from '../../editor-actions/whole-block-focus-surface.svelte';
 	import { blockAccessibleName } from '../../a11y-strings';
 	import { placeCaret } from '../../selection/place-caret';
+	import { selectWholeDocument } from '../../selection/keyboard-extend';
 	import { wireSurfaceContexts } from './editable/surface-wiring.svelte';
 
 	let { node, index, myPath = [] }: { node: NodeView; index: number; myPath?: number[] } = $props();
@@ -20,10 +21,14 @@
 		caretMemory,
 		caretWriter,
 		selection,
+		getDoc,
+		getBlockElByPath,
 		reading,
+		bytes,
 		commands,
 		readingFocus,
-		composition
+		composition,
+		heldRangeInput
 	} = wiring.deps;
 	// Tabindex-focusable independent of contenteditable, so keydown stays live in
 	// reading mode; the edit branches below gate on this instead.
@@ -40,8 +45,6 @@
 		getLabel: () => blockAccessibleName(node),
 		holdTabStop: (proxy) => readingFocus.hold(proxy, () => myPath),
 		mint: (text) => blockEdit.insertParagraph(index + 1, text),
-		paste: (md) =>
-			wiring.services.pasteAsBlocks(() => blockEdit.insertParagraph(index + 1, ''), md, myPath),
 		composition
 	});
 
@@ -82,7 +85,7 @@
 	// ── Event Handlers ──────────────────────────────────────────────────
 
 	function onKeyDown(e: KeyboardEvent): void {
-		if (imeOwnsKey(e)) return;
+		if (neverACommand(e)) return;
 		// Plugin containers run the same handler for undo and redo while focused as a whole.
 		if (dispatchWholeBlockGlobalChord(e, node.kind, commands)) return;
 
@@ -93,6 +96,8 @@
 		handleWholeBlockKeys(e, {
 			getIndex: () => index,
 			getRaw: () => node.raw,
+			bytes,
+			reading,
 			blockEdit,
 			focus: focusActions,
 			isReading,
@@ -101,7 +106,13 @@
 			commandOf: (press) => wiring.resolveChord(press, node.kind),
 			takesKey: inputProxy.takesKey,
 			getPath: () => myPath,
-			containerChords: wiring.services.containerChords
+			containerChords: wiring.services.containerChords,
+			selectDocument: () =>
+				selectWholeDocument(selection, getDoc(), {
+					caretWriter,
+					getBlockElByPath,
+					heldRangeInput
+				})
 		});
 	}
 </script>

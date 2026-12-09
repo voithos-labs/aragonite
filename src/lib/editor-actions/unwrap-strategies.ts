@@ -3,11 +3,9 @@
  * container's blockEdit (`docs/design/structural-edits.md` § Container unwrap).
  */
 
-import { CURSOR_END, CURSOR_START } from '../block-component';
 import type { CstNode } from '../core/nodes';
 import type { UnwrapRole } from '../schema/block-kind-descriptor';
 import {
-	deleteNode as performDelete,
 	unwrapFirstItemFromList,
 	liftFirstChild,
 	plainQuote,
@@ -18,33 +16,25 @@ import {
 import type { BlockListState } from '../block-lists/block-list-state.svelte';
 import type { NestedActionsDeps } from './nested/nested-actions';
 import { removeEmptiedContainer } from './nested/emptied-container';
-import { mergedElsePrevious } from './merge-fallback';
 import { docPathFrom, extendDocPath } from '../core/coordinate-spaces';
 import type { CaretPosition } from '../selection/primitives';
+import type { RemovalGesture } from '../selection/caret-target';
 
 export interface UnwrapStrategyDeps {
 	deps: NestedActionsDeps;
 	state: BlockListState;
 }
 
-/** Drop an empty item; the caret lands at `landAt`, an item of this list after the delete, at
- *  `offset`. */
+/** Drop an empty item; the caret lands beside it on the side `gesture` points. */
 async function deleteEmptyItem(
-	{ deps, state }: UnwrapStrategyDeps,
+	{ deps }: UnwrapStrategyDeps,
 	itemIndex: number,
-	landAt: { item: number; offset: number }
+	gesture: RemovalGesture
 ): Promise<boolean> {
-	return deps.parent.containerEdit.commitContainer({
-		containerNode: deps.node,
-		path: deps.path,
-		state,
-		snapshot: { path: extendDocPath(deps.path, itemIndex), offset: 0 },
-		mutate: (scope) => {
-			scope.describeEdit({ removed: true });
-			return performDelete(scope.body, itemIndex, scope.sharing);
-		},
-		op: { kind: 'delete', eventPath: extendDocPath(deps.path, itemIndex) },
-		landing: () => ({ path: extendDocPath(deps.path, landAt.item), offset: landAt.offset })
+	const item = extendDocPath(deps.path, itemIndex);
+	return deps.parent.containerEdit.removeWhole(item, gesture, {
+		snapshot: { path: item, offset: 0 },
+		op: { kind: 'delete', eventPath: item }
 	});
 }
 
@@ -97,10 +87,11 @@ async function listItemCascadeFirst(strategy: UnwrapStrategyDeps): Promise<boole
 	const firstChildEmpty = isItemUserEmpty(item);
 
 	if (firstChildEmpty && node.children.length > 1) {
-		return deleteEmptyItem(strategy, 0, { item: 0, offset: CURSOR_START });
+		// The caret goes on to the item that moves up, as Delete's does.
+		return deleteEmptyItem(strategy, 0, 'Delete');
 	}
 	if (firstChildEmpty) return removeEmptiedContainer(deps, 'Backspace');
-	const replacement = unwrapFirstItemFromList(node);
+	const replacement = unwrapFirstItemFromList(node, deps.reading.grammar);
 	if (replacement.length === 0) return false;
 	// The caret sat in the first item, which an offset into the list can't name; the live read
 	// records it.
@@ -125,7 +116,7 @@ async function listItemCascadeMiddle(
 
 	const item = node.children[itemIndex];
 	if (isItemUserEmpty(item)) {
-		return deleteEmptyItem(strategy, itemIndex, { item: itemIndex - 1, offset: CURSOR_END });
+		return deleteEmptyItem(strategy, itemIndex, 'Backspace');
 	}
 
 	// A previous leaf with no editable text gives the merge no target, so only the caret moves.
@@ -156,7 +147,9 @@ async function listItemCascadeMiddle(
 			detail: { direction: 'prev' },
 			eventPath: extendDocPath(deps.path, itemIndex)
 		},
-		landing: () => mergedElsePrevious(joinedAt(), extendDocPath(deps.path, itemIndex - 1)),
+		// Nothing merged (no reachable text, or a refused join): the caret goes beside the item above.
+		landing: () =>
+			joinedAt() ?? deps.parent.containerEdit.beside(extendDocPath(deps.path, itemIndex), -1),
 		// A merge with no target changes nothing; discard the undo entry, and the landing still
 		// moves the caret.
 		discardIfNoop: true

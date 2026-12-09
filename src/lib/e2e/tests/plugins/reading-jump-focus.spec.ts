@@ -168,24 +168,6 @@ test.describe('reading mode: a jump lands focus where Tab continues', () => {
 			});
 		}
 	}
-
-	// A host's own navigation button lands through the same `navigateTo` a footnote does.
-	test("a host's navigateTo into a table cell's text leaves no selection either", async ({
-		page
-	}) => {
-		const editor = new JumpPage(page);
-		await editor.load(md, 'reading');
-		const inView = await page.evaluate(
-			([path, offset]) => (window as any).__test.rects.navigateTo(path, offset),
-			[[4], TABLE.indexOf('Cites')] as const
-		);
-		expect(inView).toBe(true);
-
-		await expect.poll(() => focusedTarget(page)).toBe('block [4]');
-		expect(await holdsCaret(page)).toBe(false);
-		expect(await editor.bridge.getSelection()).toBeNull();
-		expect(await capturedErrors(page)).toEqual([]);
-	});
 });
 
 /** Leaves reading mode the way a host does: from its own button, which takes focus out of the

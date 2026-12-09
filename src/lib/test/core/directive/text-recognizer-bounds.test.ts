@@ -1,20 +1,18 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { parseInline } from '#lib/core/inline/index.js';
 import { recognizeTextDirective } from '#lib/core/directive/text-recognizer.js';
-import { declaredPluginInlineKind } from '#lib/schema/plugin-kind.js';
 import type { PluginInlineKind } from '#lib/core/nodes.js';
-import { activateDirectiveGrammar } from '#lib/core/directive/activate.js';
+import { directives } from '#lib/components/blocks/directive/directives.js';
+import { fixtureGrammar, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 import { DIRECTIVE_TEXT } from '#lib/core/directive/kinds.js';
 import { expectBoundedGrowth, measureScanGrowth } from '../../harness/scan-growth';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
-import { testDirectiveViews } from '#lib/test/harness/test-view.js';
 
 let kind: PluginInlineKind;
 beforeEach(() => {
-	activateDirectiveGrammar(testDirectiveViews());
-	kind = declaredPluginInlineKind(DIRECTIVE_TEXT);
+	useFixturePlugins([directives]);
+	kind = DIRECTIVE_TEXT;
 });
-const scan = (raw: string) => parseInline(raw, 0, raw.length);
+const scan = (raw: string) => parseInline(raw, 0, raw.length, undefined, fixtureGrammar);
 
 // An unbalanced `:name[` that searches to the end of the block before declining costs one
 // full block scan per `:`; bracket runs are matched once per block instead.
@@ -36,8 +34,8 @@ describe('text directive decline bounds', () => {
 	// The scan range, not the block string, bounds a claim — a `]` past `end` must
 	// leave the run unbalanced.
 	it('ignores a closing bracket beyond the scan range', () => {
-		expect(recognizeTextDirective(':x[a]', 0, 4, kind, defaultGrammarView)).toBeNull();
-		expect(recognizeTextDirective(':x[a]', 0, 5, kind, defaultGrammarView)).toEqual({
+		expect(recognizeTextDirective(':x[a]', 0, 4, kind)).toBeNull();
+		expect(recognizeTextDirective(':x[a]', 0, 5, kind)).toEqual({
 			kind,
 			start: 0,
 			end: 5

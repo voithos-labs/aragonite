@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
 	createCompositionTracker,
 	imeOwnsKey,
+	neverACommand,
 	type CompositionOwner,
 	type CompositionTracker
 } from '../../browser/composition';
@@ -66,6 +67,22 @@ describe('imeOwnsKey', () => {
 		['Enter', key({ key: 'Enter', keyCode: 13 }), false]
 	])('%s: %s', (_name, e, owned) => {
 		expect(imeOwnsKey(e)).toBe(owned);
+	});
+});
+
+describe('neverACommand', () => {
+	it.each([
+		['a key the IME owns', key({ key: 'Process' }), true],
+		[
+			'a keydown with no key, as Chrome sends when it autofills a field',
+			new Event('keydown'),
+			true
+		],
+		['a keydown with an empty key', key({ key: '' }), true],
+		['a plain letter', key({ key: 'n', keyCode: 78 }), false],
+		['a bare modifier', key({ key: 'Shift', shiftKey: true }), false]
+	])('%s', (_name, e, never) => {
+		expect(neverACommand(e as KeyboardEvent)).toBe(never);
 	});
 });
 
@@ -163,7 +180,7 @@ describe('the composition tracker', () => {
 		open(tracker, a);
 		root.dispatchEvent(key({ key: 'ArrowDown', keyCode: 40 }));
 		expect(a.drops).toEqual(['keydown']);
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['composition']);
 	});
 
 	it('lets an owner whose element left the document go without a commit or a warning', () => {
@@ -183,7 +200,7 @@ describe('the composition tracker', () => {
 		expect(tracker.adopt(input('beforeinput', 'insertCompositionText', true), b.owner)).toBe(true);
 		expect(a.drops).toEqual(['beforeinput']);
 		expect(tracker.openIn(b.el)).toBe(true);
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['composition']);
 	});
 
 	it('closes a composition outside every owner at its compositionend', () => {
@@ -206,6 +223,6 @@ describe('the composition tracker', () => {
 		tracker.adopt(input('beforeinput', 'insertCompositionText', true), b.owner);
 		tracker.end(b.owner);
 		expect(calls).toBe(5);
-		takeDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['composition']);
 	});
 });

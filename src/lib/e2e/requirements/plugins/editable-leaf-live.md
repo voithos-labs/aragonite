@@ -1,6 +1,6 @@
 # Feature: a plugin editable leaf under a marker-hiding mode
 
-The `%%` memo kind (`createEditableLeaf({ mode: 'plain' })`) driven under `live`. The mode is
+The `%%` memo type (a plugin value's one-line text block) driven under `live`. The mode is
 the only thing that changes, so the expected bytes deliberately repeat the plain-leaf battery's.
 What is new is that a plugin's own editable area takes real keystrokes while the mode hides the
 markers. The shared fixture's console watch comes along, so any `[invariant:…]` message fails

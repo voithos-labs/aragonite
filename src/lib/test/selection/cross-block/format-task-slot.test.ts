@@ -9,16 +9,14 @@ import {
 	applyCrossBlockFormat,
 	planCrossBlockFormat
 } from '#lib/selection/cross-block/format-range.js';
-import type { SelectionPoint } from '#lib/selection/primitives.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { coverRange } from '#lib/selection/range-coverage.js';
 import { writtenBelow } from '#lib/test/harness/settle-funnel.js';
+import { at } from '#lib/test/harness/editor-selection.js';
 
 // A format toggle writes each covered leaf in place, and one in a list item's first slot keeps the
 // item's checkbox in step with the text it leaves there, as a reload reads it.
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
 /** Kinds and task flags all the way down: what the tree holds and what its reload must match. */
 function shape(nodes: readonly CstNode[]): unknown[] {

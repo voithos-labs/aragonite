@@ -67,7 +67,13 @@ test('sim gesture reachability: every merge shape merges or exits, and a no-op f
 		expect(source).toContain('quote');
 	});
 
-	await test.step("Backspace at the document's first block fails loudly (no predecessor)", async () => {
+	await test.step('an empty first line goes on Backspace', async () => {
+		await editor.loadContent('\nnext\n');
+		await mergeBackspaceAtStart(await makeCtx(page, editor), [0]);
+		expect(await editor.bridge.getSource()).toBe('next\n');
+	});
+
+	await test.step('Backspace at a first block with text fails loudly (no predecessor)', async () => {
 		await editor.loadContent('only\n\ntail\n');
 		await expect(mergeBackspaceAtStart(await makeCtx(page, editor), [0])).rejects.toThrow(
 			/left the source unchanged/

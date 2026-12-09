@@ -22,6 +22,10 @@ after every move, with a fixed seed so runs repeat.
 - editing the block through its revealed source and clicking away commits one undo
   entry; undo across the reveal then commit, and across the promotion, each restore
   the prior source
+- an IME composition with the caret right after, then right before, rendered inline math
+  leaves the source byte-stable until it commits, commits at that byte beside the `$…$`
+  source, and the widget still draws. Miss-analysis: every composition ran in plain prose
+  at a block's end, so none composed against a widget
 
 ## Math session: caret-entry reveal (0.9.18)
 
@@ -53,7 +57,7 @@ after every move, with a fixed seed so runs repeat.
 ## Math-fence session: structural moves over an opaque leaf
 
 - Alt+Arrow moving the prose above a ` ```math ` fence down past it and back leaves the
-  fence's raw bytes and `mathFence` kind untouched at both positions, its render
+  fence's raw bytes and `latex/block` kind untouched at both positions, its render
   mounted, and the document byte-identical after the round trip. A reorder that
   rebuilt the fence as a plain `fencedCode`, or dropped a byte of the info string or
   body, fails loudly
@@ -105,3 +109,9 @@ after every move, with a fixed seed so runs repeat.
 - the live serializer round-trips the current CST at every checkpoint
 - the nested-state audit finds no `BlockListState` out of sync after any insert,
   reveal, edit, delete, promotion, focus, whole-block delete, or undo
+
+## Miss-analysis
+
+- The diagram's two-step delete warned `derived_inert` twice once mermaid drew on the draw host:
+  the host's save-on-unmount read its own props a tick after the block was gone. No unit row
+  deletes a box with a following block in a way jsdom makes stale, so this session is the guard.

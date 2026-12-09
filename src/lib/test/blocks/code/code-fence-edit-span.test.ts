@@ -3,12 +3,11 @@
 // mode paints the fence lines, its body part where it hides them, and nothing without a body part.
 // Miss-analysis: each route kept its own copy of the span and its own tests, and the removal row
 // ran a no-op command, so the line break Enter writes after a declined removal went unseen.
-import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { asDomTextOffset } from '#lib/core/coordinate-spaces.js';
 import { createRangeAtDomTextOffsets } from '#lib/browser/offsets.js';
-import { codePasteSurface } from '#lib/components/blocks/code/code-paste-surface.js';
+import type { BlockComponent } from '#lib/block-component.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { ensurePasteSurface } from '#lib/test/harness/paste-surface.js';
 import { settleEditor } from '#lib/test/harness/settle.js';
 import { mountCode, type MountedCode } from './mount-code';
 
@@ -25,15 +24,17 @@ interface Shape {
 	hidden: Span | null;
 }
 
-const SHAPES: Shape[] = [
+// Where the lines are hidden, one range per outcome of `editSpan` (kept, clamped, refused); its
+// other shapes are that function's own table in code-fence-boundary.test.ts.
+const HIDDEN_SHAPES: Shape[] = [
 	{ name: 'inside the body', range: [7, 12], hidden: [7, 12] },
-	{ name: 'over the info string', range: [3, 5], hidden: [3, 5] },
-	{ name: 'from the opener into the body', range: [2, 10], hidden: [6, 10] },
 	{ name: 'from the body into the closer', range: [12, 20], hidden: [12, 17] },
-	{ name: 'over the whole block', range: [0, 21], hidden: [6, 17] },
-	{ name: 'over the closer alone', range: [18, 21], hidden: null },
-	{ name: 'over the opener marker run', range: [0, 3], hidden: null },
-	{ name: "over the body's line ending", range: [17, 18], hidden: null }
+	{ name: 'over the closer alone', range: [18, 21], hidden: null }
+];
+
+// Where they are shown the span is the range itself, whatever it crosses.
+const SHOWN_SHAPES: Shape[] = [
+	{ name: 'from the body into the closer', range: [12, 20], hidden: [12, 17] }
 ];
 
 let mounted: MountedCode;
@@ -49,7 +50,7 @@ function input(inputType: string, data?: string): Event {
 	);
 }
 
-function clipboard(type: 'cut' | 'paste', text = ''): Event {
+function clipboard(type: 'cut', text = ''): Event {
 	const data = new Map([['text/plain', text]]);
 	const e = new Event(type, { bubbles: true, cancelable: true });
 	Object.defineProperty(e, 'clipboardData', {
@@ -120,13 +121,6 @@ const ROUTES: Route[] = [
 		browserWhereShown: false
 	},
 	{
-		name: 'paste',
-		act: () => clipboard('paste', 'Y'),
-		write: () => 'Y',
-		caret: 1,
-		browserWhereShown: false
-	},
-	{
 		// Enter is a command, so the selection's removal is the first of its two writes.
 		name: 'Enter',
 		act: () =>
@@ -155,20 +149,19 @@ function firstWrite(): { text: string; caret: number } | null {
 	return call ? { text: (call[1] as string).replace(/\n$/, ''), caret: call[5] as number } : null;
 }
 
-beforeAll(() => ensurePasteSurface(codePasteSurface));
 afterEach(async () => {
 	await mounted.dispose();
 	document.body.innerHTML = '';
 });
 
-const MODES: { label: string; mode: PresentationMode; shown: boolean }[] = [
-	{ label: 'shown', mode: 'source', shown: true },
-	{ label: 'hidden', mode: 'live', shown: false }
+const MODES: { label: string; mode: PresentationMode; shown: boolean; shapes: Shape[] }[] = [
+	{ label: 'shown', mode: 'source', shown: true, shapes: SHOWN_SHAPES },
+	{ label: 'hidden', mode: 'live', shown: false, shapes: HIDDEN_SHAPES }
 ];
 
-describe.each(MODES)('code block write routes, fence lines $label', ({ mode, shown }) => {
+describe.each(MODES)('code block write routes, fence lines $label', ({ mode, shown, shapes }) => {
 	for (const route of ROUTES) {
-		it.each(SHAPES)(`${route.name} over a range $name`, async ({ range, hidden }) => {
+		it.each(shapes)(`${route.name} over a range $name`, async ({ range, hidden }) => {
 			mounted = mountCode(`${DISPLAY}\n`, { mode: () => mode });
 			select(range);
 			const e = route.act();
@@ -194,4 +187,12 @@ describe.each(MODES)('code block write routes, fence lines $label', ({ mode, sho
 			}
 		});
 	}
+
+	// A paste arrives at the editor root, which asks the block which of its bytes it replaces.
+	it.each(shapes)('a paste over a range $name is aimed at the span', ({ range, hidden }) => {
+		mounted = mountCode(`${DISPLAY}\n`, { mode: () => mode });
+		select(range);
+		const answer = (mounted.instance as BlockComponent).preparePaste?.();
+		expect(answer ? [answer.start, answer.end] : null).toEqual(shown ? range : hidden);
+	});
 });

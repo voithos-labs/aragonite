@@ -2,12 +2,13 @@
 // then the gesture that hands the view new props and the one that drops it.
 import type { PluginView } from '#lib/plugin-view.js';
 import type { EditorError } from '#lib/editor-events.js';
-import type { InlineWidgetComponentProps } from '#lib/core/inline/inline-widgets.js';
-import { registerInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
-import { registerInlineSyntax } from '#lib/plugin.js';
-import { declarePluginInlineKind } from '#lib/schema/plugin-kind.js';
-import type { Decoration, DecorationSourceHandle } from '#lib/decorations/types.js';
+import type { WidgetProps } from '#lib/schema/inline-type.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
+import { percentWidget } from '#lib/test/harness/percent-widget.js';
+import { definePlugin, type Editor } from '#lib/plugin.js';
+import type { BlockPaint, Paint, WidgetPaint } from '#lib/decorations/paint.js';
 import type { InlineMenuRowProps } from '#lib/inline-menu/types.js';
+import { tagsMenu } from '#lib/test/harness/tags-menu.js';
 import {
 	blockHostAt,
 	mountEditor,
@@ -38,11 +39,14 @@ export interface Slot<P> {
 	run(view: PluginView<P>): Promise<SlotRun>;
 }
 
-async function editorWith(source: string): Promise<{ m: MountedEditor; errors: EditorError[] }> {
+async function editorWith(
+	source: string,
+	plugins?: PluginsProp
+): Promise<{ m: MountedEditor; errors: EditorError[] }> {
 	// Listening before the document loads, since a widget mounts with the first render.
-	const m = mountEditor({ source: '', presentationMode: 'live' });
+	const m = mountEditor({ source: '', presentationMode: 'live', plugins });
 	const errors: EditorError[] = [];
-	m.instance.getEvents().on('error', (error) => errors.push(error));
+	m.instance.__test.getEventChannel().on('error', (error) => errors.push(error));
 	m.props.source = source;
 	await m.settle();
 	return { m, errors };
@@ -50,19 +54,11 @@ async function editorWith(source: string): Promise<{ m: MountedEditor; errors: E
 
 const probeIn = (root: Element) => root.querySelector(`.${PROBE_CLASS}`);
 
-export const inlineWidgetSlot: Slot<InlineWidgetComponentProps> = {
+export const inlineWidgetSlot: Slot<WidgetProps<string>> = {
 	name: 'an inline widget',
 	mountFailureWarns: [],
 	async run(view) {
-		const kind = declarePluginInlineKind('viewSlotWidget');
-		registerInlineSyntax('%', (raw, pos, end) => {
-			if (!raw.startsWith('%%', pos)) return null;
-			const close = raw.indexOf('%%', pos + 2);
-			if (close < 0 || close + 2 > end) return null;
-			return { kind, start: pos, end: close + 2, children: [] };
-		});
-		registerInlineWidgetKind(kind, { isWidget: () => true, view });
-		const { m, errors } = await editorWith('a %%w%% b\n');
+		const { m, errors } = await editorWith('a %%w%% b\n', [percentWidget({ draw: view })]);
 		const surface = () => surfaceAt(m, [0]);
 		let typed = '';
 		return {
@@ -85,23 +81,32 @@ export const inlineWidgetSlot: Slot<InlineWidgetComponentProps> = {
 	}
 };
 
-/** Decorations from one source whose `invalidate` hands back fresh objects at the same place. */
-async function decorated(
+/** A plugin's paint on the first block, whose repaint hands back fresh objects at the same place. */
+async function painted(
 	source: string,
-	provide: () => Decoration[]
-): Promise<{ m: MountedEditor; errors: EditorError[]; handle: DecorationSourceHandle }> {
-	const { m, errors } = await editorWith(source);
-	const handle = m.instance.getDecorations().addSource({ name: 'probe', provide });
-	await m.settle();
-	return { m, errors, handle };
+	paint: (from: number) => Paint[]
+): Promise<{ m: MountedEditor; errors: EditorError[]; repaint(): void }> {
+	let editor: Editor | undefined;
+	const painter = definePlugin({
+		name: 'painter',
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			setup: (e) => void (editor = e),
+			// The empty document the editor mounts with first paints nothing.
+			paint: (block) => (block.index === 0 && block.text.trim() ? paint(block.from) : [])
+		})
+	});
+	const { m, errors } = await editorWith(source, [painter]);
+	return { m, errors, repaint: () => editor!.repaint() };
 }
 
-export const islandSlot: Slot<{ decoration: Decoration }> = {
+export const islandSlot: Slot<{ paint: WidgetPaint }> = {
 	name: 'a decoration widget',
 	mountFailureWarns: ['decorations'],
 	async run(view) {
-		const { m, errors, handle } = await decorated('hello world\n', () => [
-			{ type: 'widget', path: [0], offset: 5, widget: { view } }
+		const { m, errors, repaint } = await painted('hello world\n', (from) => [
+			{ type: 'widget', at: from + 5, view }
 		]);
 		const island = () => surfaceAt(m, [0]).querySelector('[data-decoration-island]');
 		return {
@@ -109,34 +114,34 @@ export const islandSlot: Slot<{ decoration: Decoration }> = {
 			drawn: () => probeIn(surfaceAt(m, [0])),
 			fellBack: () => island() === null || island()!.childElementCount === 0,
 			async update() {
-				handle.invalidate();
+				repaint();
 				await m.settle();
 			},
 			async remove() {
-				handle.dispose();
+				m.instance.use([]);
 				await m.settle();
 			}
 		};
 	}
 };
 
-export const badgeSlot: Slot<{ decoration: Decoration }> = {
+export const badgeSlot: Slot<{ paint: BlockPaint }> = {
 	name: 'a block badge',
 	mountFailureWarns: [],
 	async run(view) {
-		const { m, errors, handle } = await decorated('# Title\n', () => [
-			{ type: 'block', path: [0], badge: { view } }
+		const { m, errors, repaint } = await painted('# Title\n', () => [
+			{ type: 'block', badge: view }
 		]);
 		return {
 			errors,
 			drawn: () => probeIn(blockHostAt(m, [0])),
 			fellBack: () => blockHostAt(m, [0]).querySelector('.decoration-badge') === null,
 			async update() {
-				handle.invalidate();
+				repaint();
 				await m.settle();
 			},
 			async remove() {
-				handle.dispose();
+				m.instance.use([]);
 				await m.settle();
 			}
 		};
@@ -147,11 +152,10 @@ export const menuRowSlot: Slot<InlineMenuRowProps> = {
 	name: 'an inline menu row',
 	mountFailureWarns: [],
 	async run(view) {
-		const { m, errors } = await editorWith('see\n');
-		const items = () => ['a', 'b'].map((id) => ({ id, label: id, insert: `#${id}` }));
-		m.instance.getInlineMenus().addSource({ name: 'tags', trigger: '#', items, row: view });
+		const tags = tagsMenu(['a', 'b'], view);
+		const { m, errors } = await editorWith('see\n', [tags.plugin]);
 		placeCaret(surfaceAt(m, [0]), 3);
-		m.instance.getInlineMenus().open('tags');
+		m.instance.openMenu(tags.menu);
 		await m.settle();
 		const firstRow = () => m.target.ownerDocument.querySelector<HTMLElement>('[role="option"]');
 		return {

@@ -161,6 +161,8 @@ function marksAround(text: string, at: number): string[] {
 async function promiseAndDelivery(
 	c: Case
 ): Promise<{ promised: string[]; typed: string[]; result: string } | null> {
+	// Enter in a cell is the table's own key, so only a paragraph splits to a fresh start.
+	if (c.memory.kind === 'fresh' && c.host !== TEXT_HOSTS[0]) return null;
 	const editor = mountEditor<DrawnCaretSeam>({
 		source: c.host.source(c.line) + DEFINITION,
 		presentationMode: c.mode
@@ -170,8 +172,6 @@ async function promiseAndDelivery(
 		el.focus();
 		testCaretWriter.placeCaretAtRaw(el, Math.min(c.caret, c.line.length), { clamp: 'reachable' });
 		await editor.settle();
-		// Enter in a cell is the table's own key, so only a paragraph splits to a fresh start.
-		if (c.memory.kind === 'fresh' && c.host !== TEXT_HOSTS[0]) return null;
 		await arrive(el, c.memory);
 		// An arrow at the block's end leaves it, and the promise is then another block's; Enter's is
 		// the new block's.
@@ -291,6 +291,29 @@ const PINNED: [name: string, c: Omit<Case, 'host'>][] = [
 			mode: 'live',
 			memory: { kind: 'chord', init: CHORDS[1] },
 			route: 'replacement'
+		}
+	],
+	[
+		// Miss-analysis: no pinned case typed a delimiter right after a construct's own closer.
+		'a backtick typed right after a code span’s closer',
+		{
+			line: 'b `cd` e',
+			caret: 6,
+			mode: 'source',
+			memory: { kind: 'closer', delimiter: '`' },
+			route: 'hardware key'
+		}
+	],
+	[
+		// Miss-analysis: the trial letter skipped the label respelling the write does, and no pinned
+		// case typed inside a reference label.
+		'a letter typed in a reference label holding a star, inside bold runs',
+		{
+			line: 'b **b[foo\\]b*]**b b',
+			caret: 7,
+			mode: 'live',
+			memory: { kind: 'none' },
+			route: 'hardware key'
 		}
 	],
 	[

@@ -5,8 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import type { NodeView } from '#lib/core/node-views.js';
 import { blockAccessibleName, blockKindLabel } from '#lib/a11y-strings.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import { testLeaf } from '#lib/test/harness/test-kinds.js';
+import { kindNamed, testLeaf } from '#lib/test/harness/test-kinds.js';
 
 const first = (md: string): NodeView => parse(md).children[0];
 
@@ -43,7 +42,7 @@ describe('blockKindLabel for plugin kinds', () => {
 	});
 
 	it('falls back to the kind name in words', () => {
-		expect(blockKindLabel(declarePluginKind('mysteryWidget'))).toBe('Mystery widget');
-		expect(blockKindLabel(declarePluginKind('details-summary'))).toBe('Details summary');
+		expect(blockKindLabel(kindNamed('mysteryWidget'))).toBe('Mystery widget');
+		expect(blockKindLabel(kindNamed('details-summary'))).toBe('Details summary');
 	});
 });

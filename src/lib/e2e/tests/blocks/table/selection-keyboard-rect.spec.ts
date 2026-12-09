@@ -10,8 +10,7 @@ test.describe('table block: rectangular selection by keyboard', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.openDocument(DOC);
 	});
 
 	test('Shift+ArrowDown extends the rectangle one row per press, then exits', async ({ page }) => {
@@ -36,6 +35,18 @@ test.describe('table block: rectangular selection by keyboard', () => {
 		sel = await editor.bridge.getSelectionPaths();
 		expect(sel!.anchor.path).toEqual([1]);
 		expect(sel!.focus.path).not.toEqual([1]);
+	});
+
+	test('a letter typed over the rectangle lands in its first cell and empties the rest', async ({
+		page
+	}) => {
+		await page.locator('.table-cell').nth(4).click();
+		await page.keyboard.press('Shift+ArrowDown');
+		await editor.waitForCrossBlock(true);
+		await page.keyboard.type('x');
+		await editor.bridge.waitForSourceEquals(
+			'before\n\n| A | B | C |\n| --- | --- | --- |\n| 1 | x | 3 |\n| 4 |  | 6 |\n| 7 | 8 | 9 |\n\nafter\n'
+		);
 	});
 
 	test('Shift+ArrowUp extends up one row per press, then exits upward', async ({ page }) => {

@@ -1,8 +1,8 @@
 <script lang="ts">
 	// A render-primary editable leaf whose `singleLine`, painter and source-change callback are
 	// props, so one fixture drives both Enter contracts and the painted source.
-	import { type NodeView } from '#lib/plugin.js';
-	import { createEditableLeaf } from '#lib/svelte.js';
+	import { type NodeView } from '#lib/core/node-views.js';
+	import { createSourceLeaf } from '#lib/components/blocks/editable/editable-leaf.js';
 
 	let {
 		node,
@@ -31,18 +31,21 @@
 	// svelte-ignore state_referenced_locally
 	const reportSourceEdit = onSourceEdit;
 
-	const leaf = createEditableLeaf({
-		getNode: () => node,
-		getIndex: () => index,
-		getPath: () => myPath,
-		getEl: () => sourceEl ?? null,
-		mode: 'render-primary',
-		singleLine: oneLine,
-		renderSource,
-		onSourceEdit: reportSourceEdit,
-		isRevealed: () => revealed,
-		setRevealed: (next) => (revealed = next)
-	});
+	const leaf = createSourceLeaf(
+		{
+			getNode: () => node,
+			getIndex: () => index,
+			getPath: () => myPath,
+			getEl: () => sourceEl ?? null,
+			mode: 'render-primary',
+			singleLine: oneLine,
+			renderSource,
+			onSourceEdit: reportSourceEdit,
+			isRevealed: () => revealed,
+			setRevealed: (next) => (revealed = next)
+		},
+		true
+	);
 
 	export const blockApi = leaf.blockApi;
 </script>

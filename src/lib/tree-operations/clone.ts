@@ -1,22 +1,7 @@
-import type { CstNode, Document } from '../core/nodes';
-import type { DocumentView, NodeView } from '../core/node-views';
+import type { CstNode } from '../core/nodes';
+import type { NodeView } from '../core/node-views';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkCloneSafeMetadata } from '../invariants/node-shape';
-
-// ── Document ────────────────────────────────────────────────────────────────
-
-// A deep clone of a view is a fully owned mutable tree, the one clone path `core/node-views.ts`
-// allows.
-export function cloneDocument(doc: DocumentView): Document {
-	return {
-		kind: 'document',
-		prefix: doc.prefix,
-		children: doc.children.map(cloneNode),
-		suffix: doc.suffix
-	};
-}
-
-// ── Node ────────────────────────────────────────────────────────────────────
 
 export function cloneNode(node: NodeView): CstNode {
 	// `kind` is a runtime value spanning every union member, so no literal member matches; the

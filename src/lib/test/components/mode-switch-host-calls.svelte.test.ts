@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
@@ -26,8 +26,7 @@ afterEach(async () => {
 
 /** An editor holding `paraXX\n`, whose last edit (the `XX`) is on the undo stack. */
 async function editedEditor(mode: PresentationMode = 'source') {
-	const mounted = mountEditor({ source: 'para\n' });
-	await mounted.settle();
+	const mounted = await mountSettled({ source: 'para\n' });
 	placeCaret(surfaceAt(mounted, [0]), 4);
 	expect(await mounted.instance.insertMarkdown('XX')).toBe(true);
 	await mounted.settle();
@@ -40,8 +39,7 @@ async function editedEditor(mode: PresentationMode = 'source') {
 
 describe('a call in the same task as a mode switch', () => {
 	it('insertMarkdown right after switching to reading writes nothing and answers false', async () => {
-		const mounted = mountEditor({ source: 'para\n' });
-		await mounted.settle();
+		const mounted = await mountSettled({ source: 'para\n' });
 		placeCaret(surfaceAt(mounted, [0]), 4);
 
 		mounted.props.presentationMode = 'reading';
@@ -56,7 +54,7 @@ describe('a call in the same task as a mode switch', () => {
 		const mounted = await editedEditor();
 
 		mounted.props.presentationMode = 'reading';
-		const ran = mounted.instance.runCommand('history.undo');
+		const ran = mounted.instance.run('history.undo');
 		await mounted.settle();
 
 		expect(ran).toBe(false);
@@ -67,7 +65,7 @@ describe('a call in the same task as a mode switch', () => {
 		const mounted = await editedEditor('reading');
 
 		mounted.props.presentationMode = 'source';
-		const ran = mounted.instance.runCommand('history.undo');
+		const ran = mounted.instance.run('history.undo');
 		await mounted.settle();
 
 		expect(ran).toBe(true);
@@ -78,8 +76,7 @@ describe('a call in the same task as a mode switch', () => {
 // Miss-analysis: every insertMarkdown test wrote or was refused before its first await.
 describe('insertMarkdown across a switch to reading', () => {
 	it('answers false when the switch lands before its write, which is refused', async () => {
-		const mounted = mountEditor({ source: 'para\n' });
-		await mounted.settle();
+		const mounted = await mountSettled({ source: 'para\n' });
 		placeCaret(surfaceAt(mounted, [0]), 4);
 
 		const inserting = mounted.instance.insertMarkdown('XX');

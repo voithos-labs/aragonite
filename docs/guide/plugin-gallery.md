@@ -1,6 +1,6 @@
 # Plugin Gallery
 
-The template, the plugin check and the listing are a preview until 0.12.0, since the plugin API under them can still break in any 0.11 release.
+The template, the plugin check and the listing follow the plugin API: from 0.12.0 a break lands only in a minor release.
 
 Plugins other people wrote for aragonite, plus the bundled ones. Every one is an ordinary npm package that lives in its author's own repository; this page only lists them, and the editor checks each one against every release. The table is [at the bottom](#the-plugins).
 
@@ -11,7 +11,7 @@ Plugins other people wrote for aragonite, plus the bundled ones. Every one is an
 
 ## What "passed" means
 
-"Passed on 0.12.3" means one thing: on editor release 0.12.3, `aragonite-plugin-check` installed the plugin beside the editor, ran the conformance kits over the suite the package publishes, and every cell passed. Those are the checks every built-in block is held to: the bytes round-trip, one edit is one undo step, a copy invents nothing, and the rest of [the kits](plugin-testing.md#the-conformance-kits).
+"Passed on 0.12.3" means one thing: on editor release 0.12.3, the plugin was installed beside the editor, `aragonite-plugin-check` ran the editor's checks over the suite its package publishes, and nothing failed. Those are the checks every built-in block is held to: the bytes round-trip, one edit is one undo step, a copy invents nothing, and the rest of [the list](plugin-testing.md#the-checks). The ones that need a browser or a DOM don't run there.
 
 It isn't a code review, and it isn't a security check. The plugin's own code runs during the check, so a plugin out to fool it could. A plugin runs inside your app with everything your app can do, the way any npm package does, so read what you install. A plugin that fails at the next release, or whose peer range leaves that release out, says so in the table instead of "passed".
 
@@ -23,20 +23,18 @@ Not every plugin is listed here. Search npm for the [`aragonite-plugin` keyword]
 
 Start from the [plugin guide](plugin-guide.md#the-first-fifteen-minutes)'s template if you haven't yet, since it comes with everything below wired up. To be listed, a plugin needs:
 
-- **A package on npm**, named `aragonite-<name>` or `@your-scope/aragonite-<name>`, with the `aragonite-plugin` keyword.
-- **A `./conformance` export** whose default export is your [conformance suite](plugin-testing.md#the-whole-plugin-at-once-runpluginconformance): your plugins, plus a profile for each container or inline kind they declare.
+- **A package on npm** with the `aragonite-plugin` keyword. An `aragonite-<name>` name helps people spot it too.
+- **Two fields in its `package.json`**, which the gallery reads straight off npm: `repository`, pointing at its source on GitHub, GitLab or Codeberg, and a peer dependency on `@voithos-labs/aragonite`, whose range is what the table says your plugin supports.
+- **A `./conformance` export** whose default export is a [`Conformance`](plugin-testing.md#the-same-run-as-data-conformance) holding your plugin value.
 - **A passing check.** `npx aragonite-plugin-check your-package` in a project with both installed runs exactly what the listing runs.
 
-Then open a pull request on the editor's repository that adds one entry to [`listing.json`](plugin-gallery/listing.json), in order by package name, and regenerates the table below with `node scripts/plugins/listing.mjs --write`:
+Then open a pull request on the editor's repository that adds your package's name to [`listing.json`](plugin-gallery/listing.json), in alphabetical order (an `@` scope sorts before any letter). That one line is the whole pull request, plus a comma on the line above if yours lands last:
 
-| Field        | What goes there                                              |
-| ------------ | ------------------------------------------------------------ |
-| `package`    | Your npm package's name                                      |
-| `repository` | Its source repository's https URL                            |
-| `editor`     | The editor versions you support, as an npm range (`^0.12.0`) |
-| `verified`   | `null`. The check fills this one in at each release          |
+```json
+	"@you/aragonite-thing"
+```
 
-The pull request runs the check over your published package. Your code stays in your repository, and so do your releases: the listing never hosts a plugin's source.
+The pull request checks that npm's copy of your package carries the keyword and both fields, then runs the plugin check over it. Your row shows up in the table at the editor's next release, once that release's check has recorded it. Your code stays in your repository, and so do your releases: the listing never hosts a plugin's source.
 
 ## The plugins
 
@@ -44,15 +42,17 @@ The pull request runs the check over your published package. Your code stays in 
 
 | Plugin | Source | Supports the editor at | Conformance check |
 | --- | --- | --- | --- |
-| [`@voithos-labs/aragonite-admonitions`](https://www.npmjs.com/package/@voithos-labs/aragonite-admonitions) | [repository](https://github.com/voithos-labs/aragonite) | `>=0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-details`](https://www.npmjs.com/package/@voithos-labs/aragonite-details) | [repository](https://github.com/voithos-labs/aragonite) | `>=0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-emoji`](https://www.npmjs.com/package/@voithos-labs/aragonite-emoji) | [repository](https://github.com/voithos-labs/aragonite) | `>=0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-footnotes`](https://www.npmjs.com/package/@voithos-labs/aragonite-footnotes) | [repository](https://github.com/voithos-labs/aragonite) | `>=0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-highlight-occurrences`](https://www.npmjs.com/package/@voithos-labs/aragonite-highlight-occurrences) | [repository](https://github.com/voithos-labs/aragonite) | `>=0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-latex`](https://www.npmjs.com/package/@voithos-labs/aragonite-latex) | [repository](https://github.com/voithos-labs/aragonite) | `>=0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-mermaid`](https://www.npmjs.com/package/@voithos-labs/aragonite-mermaid) | [repository](https://github.com/voithos-labs/aragonite) | `>=0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-parrot`](https://www.npmjs.com/package/@voithos-labs/aragonite-parrot) | [repository](https://github.com/voithos-labs/aragonite) | `>=0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-slash-commands`](https://www.npmjs.com/package/@voithos-labs/aragonite-slash-commands) | [repository](https://github.com/voithos-labs/aragonite) | `>=0.11.5` | passed on 0.11.5 |
-| [`@voithos-labs/aragonite-toc`](https://www.npmjs.com/package/@voithos-labs/aragonite-toc) | [repository](https://github.com/voithos-labs/aragonite) | `>=0.11.5` | passed on 0.11.5 |
+| [`@voithos-labs/aragonite-admonitions`](https://www.npmjs.com/package/@voithos-labs/aragonite-admonitions) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 12 unchecked |
+| [`@voithos-labs/aragonite-details`](https://www.npmjs.com/package/@voithos-labs/aragonite-details) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 5 unchecked |
+| [`@voithos-labs/aragonite-emoji`](https://www.npmjs.com/package/@voithos-labs/aragonite-emoji) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0 |
+| [`@voithos-labs/aragonite-footnotes`](https://www.npmjs.com/package/@voithos-labs/aragonite-footnotes) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 5 unchecked |
+| [`@voithos-labs/aragonite-highlight`](https://www.npmjs.com/package/@voithos-labs/aragonite-highlight) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0 |
+| [`@voithos-labs/aragonite-highlight-occurrences`](https://www.npmjs.com/package/@voithos-labs/aragonite-highlight-occurrences) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 1 unchecked |
+| [`@voithos-labs/aragonite-latex`](https://www.npmjs.com/package/@voithos-labs/aragonite-latex) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 5 unchecked |
+| [`@voithos-labs/aragonite-mermaid`](https://www.npmjs.com/package/@voithos-labs/aragonite-mermaid) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 7 unchecked |
+| [`@voithos-labs/aragonite-parrot`](https://www.npmjs.com/package/@voithos-labs/aragonite-parrot) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 5 unchecked |
+| [`@voithos-labs/aragonite-slash-commands`](https://www.npmjs.com/package/@voithos-labs/aragonite-slash-commands) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0 |
+| [`@voithos-labs/aragonite-spellcheck`](https://www.npmjs.com/package/@voithos-labs/aragonite-spellcheck) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 1 unchecked |
+| [`@voithos-labs/aragonite-toc`](https://www.npmjs.com/package/@voithos-labs/aragonite-toc) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.0` | passed on 0.12.0, 5 unchecked |
 
 <!-- end of listing table -->

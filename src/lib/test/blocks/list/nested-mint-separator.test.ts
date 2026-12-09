@@ -4,7 +4,8 @@
 // Miss-analysis: the Tab suite nested only items with content, and no Enter test pressed Tab.
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import { parse } from '#lib/core/parser.js';
-import { assertParseConverged } from '#lib/testing/parse-convergence.js';
+import { expectParseConverged } from '#lib/test/harness/parse-converged.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import {
 	installLayoutStubs,
 	mountEditor,
@@ -30,7 +31,7 @@ describe('Enter then Tab creates a readable sublist', () => {
 		await pressKeyAt(mounted, [0, 1, 0], 0, TAB);
 
 		expect(mounted.source()).toBe('- alpha\n\n  - \n');
-		assertParseConverged(parse(mounted.source()));
+		expectParseConverged(parse(mounted.source()), defaultGrammarView);
 	});
 
 	it('the tree the editor shows survives its own bytes', async () => {
@@ -93,6 +94,6 @@ describe('Enter then Tab creates a readable sublist', () => {
 		await pressKeyAt(mounted, [0, 0, 1, 1, 0], 0, TAB);
 
 		expect(mounted.source()).toBe('- alpha\n  - beta\n\n    - \n');
-		assertParseConverged(parse(mounted.source()));
+		expectParseConverged(parse(mounted.source()), defaultGrammarView);
 	});
 });

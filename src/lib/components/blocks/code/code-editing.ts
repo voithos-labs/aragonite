@@ -2,7 +2,7 @@
 
 // ── Pair tables ─────────────────────────────────────────────────────────────
 
-export const BRACKET_PAIRS: Readonly<Record<string, string>> = {
+const BRACKET_PAIRS: Readonly<Record<string, string>> = {
 	'(': ')',
 	'[': ']',
 	'{': '}'
@@ -12,13 +12,13 @@ export const BRACKET_PAIRS: Readonly<Record<string, string>> = {
  * Backtick is safe to pair: terminating a fence needs a bare-line run of
  * ≥ fenceLength at column 0, which a single typed `` ` `` can never be.
  */
-export const QUOTE_CHARS: ReadonlySet<string> = new Set(["'", '"', '`']);
+const QUOTE_CHARS: ReadonlySet<string> = new Set(["'", '"', '`']);
 
 /**
  * Opening brackets are deliberately excluded: typing `(` when the next char
  * is `(` should produce nesting, not a skip.
  */
-export const SKIP_CLOSE_CHARS: ReadonlySet<string> = new Set([
+const SKIP_CLOSE_CHARS: ReadonlySet<string> = new Set([
 	...Object.values(BRACKET_PAIRS),
 	...QUOTE_CHARS
 ]);

@@ -48,11 +48,16 @@ describe('readCurrentSelection: an image selected whole', () => {
 		const imageEnd = { path: [0], offset: 41 };
 		const blockRefs = [stubBlockComponent({ getCursorOffset: () => 0 })];
 		const selection = createSelectionState({ widgetSpan: () => ({ start: 30, end: 41 }) });
-		selectWidgetWhole(selection, testCaretWriter, {
-			paragraphPath: [0],
-			sourceStart: 30,
-			preSelectOffset: 41
-		});
+		selectWidgetWhole(
+			selection,
+			testCaretWriter,
+			{
+				paragraphPath: [0],
+				sourceStart: 30,
+				preSelectOffset: 41
+			},
+			() => null
+		);
 
 		const result = readCurrentSelection(selection, blockRefs);
 
@@ -144,7 +149,7 @@ describe('applySelectionToDom: restore routing', () => {
 			getDoc: () => doc,
 			onChange: () => {
 				onChangeCount++;
-				if (s.isCrossBlock) sawCrossBlock = true;
+				if (s.ownsRange) sawCrossBlock = true;
 			}
 		});
 
@@ -155,7 +160,7 @@ describe('applySelectionToDom: restore routing', () => {
 
 		expect(onChangeCount).toBe(1);
 		expect(sawCrossBlock).toBe(false);
-		expect(s.isCrossBlock).toBe(false);
+		expect(s.ownsRange).toBe(false);
 	});
 
 	// A backward snapshot keeps its direction on restore; a range built from its two ends in
@@ -217,7 +222,7 @@ describe('applySelectionToDom: restore routing', () => {
 			{ anchor: { path: [0], offset: 0, cellCoordinate: true }, focus: { path: [0], offset: 3 } },
 			restoreTarget(s, (p) => {
 				requested.push(p);
-				return document.createElement('div');
+				return editableCell();
 			})
 		);
 
@@ -244,6 +249,13 @@ describe('applySelectionToDom: restore routing', () => {
 		);
 
 		expect(requested).toEqual([[0, 1, 1]]);
-		expect(s.isCrossBlock).toBe(false);
+		expect(s.ownsRange).toBe(false);
 	});
 });
+
+/** A table cell's text surface, where a parked caret can sit. */
+function editableCell(): HTMLElement {
+	const el = document.createElement('div');
+	el.setAttribute('contenteditable', 'true');
+	return el;
+}

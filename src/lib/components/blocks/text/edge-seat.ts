@@ -2,7 +2,8 @@
  * Where a byte typed at a construct's hidden edge goes: a marker run drawn at zero width leaves one
  * screen position standing for several raw offsets. The letter joins what the visible character
  * before the position is in (at a line start, the one after) unless the caret memory's record says
- * otherwise; a `never-extend` kind takes nothing at its edge, and the render has the last word
+ * otherwise; a `never-extend` kind takes nothing at its edge, a plugin's marker side gives every
+ * letter to the side its pair calls its text, and the render has the last word
  * (live-mode.md § 2), since a position that reads right can parse wrong.
  */
 
@@ -18,7 +19,8 @@ import {
 import type { ContentRange } from '../../../core/inline';
 import {
 	getInlineConstructPolicy,
-	getInlineMarkPolicy
+	getInlineMarkPolicy,
+	markerSideEdge
 } from '../../../schema/inline-construct-policy';
 import type { GrammarView } from '../../../schema/block-openers';
 import type { Reading } from '../../../schema/reading';
@@ -30,13 +32,14 @@ import {
 	type PlacedEdit
 } from '../../../caret/next-insertion';
 import type { HeldSpaceView } from '../../../caret/held-space';
-import type { InsideCloserView } from '../../../caret/inside-closer';
 import type { NodeView } from '../../../core/node-views';
 import { resolvedInlineContent } from '../../../core/inline/inline-cache';
 import { withOwnEnding } from '../editable/surface-write';
 import { hidingScreenOf } from '../../../browser/painted';
 import { resolveMarkedInsertion } from './pending-mark-insert';
 import { recordMarkerRunRead } from '../../../perf/instruments';
+import { trimTrailingLineEnding } from '../../../core/lines';
+import { isBetweenRuns, type BlockAutoPairs } from './auto-pair-record';
 
 /** One block's hidden marker runs on one screen, read once for every edge question a key press
  *  asks. `reading` must be the one `inlines` was read with, or a reference link reads as brackets. */
@@ -104,12 +107,32 @@ export function hiddenEdges(
 				{ grammar }
 			);
 		const before = (shownBefore ??= shown(raw, content.end));
-		const holds = (offset: number): boolean => {
-			const candidate = raw.slice(0, offset) + typed + raw.slice(offset);
-			return insertsExactly(before, shown(candidate, content.end + typed.length), typed);
-		};
-		const position = screenPosition(run, runs);
-		return candidateOffsets(position, record, caret, raw, inlines).find(holds) ?? null;
+		const alone = renderedText(
+			readInline(typed, 0, typed.length, reading.resolver, grammar),
+			typed,
+			CONTENT_VISIBILITY,
+			{ grammar }
+		);
+		// Text holding syntax shows less than its bytes, so an offset where the screen gains what
+		// those bytes show on their own holds too.
+		const holdsFor =
+			(text: string, shows: string) =>
+			(offset: number): boolean => {
+				const after = shown(
+					raw.slice(0, offset) + text + raw.slice(offset),
+					content.end + text.length
+				);
+				return (
+					insertsExactly(before, after, text) ||
+					(shows !== text && insertsExactly(before, after, shows))
+				);
+			};
+		const holds = holdsFor(typed, alone);
+		const candidates = candidateOffsets(screenPosition(run, runs), record, caret, raw, inlines);
+		// A paste holding syntax goes where a letter goes, wherever the screen holds it there too.
+		const letter = alone === typed ? undefined : candidates.find(holdsFor(PROBE_BYTE, PROBE_BYTE));
+		if (letter !== undefined && holds(letter)) return letter;
+		return candidates.find(holds) ?? null;
 	}
 	const typingOffset = (caret: number, record: EdgeAffinity | null, typed = PROBE_BYTE): number =>
 		seat(caret, record, typed) ?? caret;
@@ -180,8 +203,8 @@ export interface TypedPlacementDeps {
 	caretMemory: Pick<CaretMemory, 'side' | 'noteOutside'>;
 	/** The block's held space (`caret/held-space.ts`), read lazily: the block makes it later. */
 	heldSpace: () => HeldSpaceView;
-	/** The caret Edit link left before a hidden closer (`caret/inside-closer.ts`), read lazily too. */
-	insideCloser: () => InsideCloserView;
+	/** The block's view of the empty pair the auto-pair wrote, whose middle holds what is typed. */
+	ownPairs: Pick<BlockAutoPairs, 'ownPair'>;
 }
 
 /** Where text typed into a block lands while its screen hides markers, and how a pending mark wraps
@@ -204,9 +227,16 @@ export function createTypedPlacement(deps: TypedPlacementDeps): TypedPlacement {
 		const raw = withOwnEnding(node, text);
 		return resolvedInlineContent(raw === node.raw ? node : { ...node, raw }, deps.reading);
 	};
+	// Text typed between the twins of the auto-pair's own empty pair stays there, however it arrives,
+	// even where a later run makes a twin a hidden marker.
+	const inOwnPair = (text: string, at: number): boolean => {
+		const pair = deps.ownPairs.ownPair(text);
+		return pair !== null && isBetweenRuns(pair, at);
+	};
 	return {
 		insertion: {
 			place: (before, edit, at, side, caret) => {
+				if (inOwnPair(before, at)) return null;
 				const screen = hidingScreenOf(deps.getEl());
 				if (!screen) return null;
 				const edges = hiddenEdges(inlinesOf(before), before, screen, deps.reading);
@@ -216,11 +246,9 @@ export function createTypedPlacement(deps: TypedPlacementDeps): TypedPlacement {
 				const screen = hidingScreenOf(deps.getEl());
 				if (!screen) return null;
 				const inlines = inlinesOf(before);
-				// The marks apply where a letter would land, which Edit link's caret keeps inside the URL.
-				const seat =
-					deps.insideCloser().at() === at
-						? at
-						: hiddenEdges(inlines, before, screen, deps.reading).typingOffset(at, side);
+				const seat = inOwnPair(before, at)
+					? at
+					: hiddenEdges(inlines, before, screen, deps.reading).typingOffset(at, side);
 				const typed = insertedText(before, edit, at);
 				const marked = resolveMarkedInsertion(before, seat, typed, marks, inlines, deps.reading);
 				return marked && { text: marked.raw, caretAfter: marked.caret };
@@ -229,12 +257,11 @@ export function createTypedPlacement(deps: TypedPlacementDeps): TypedPlacement {
 		offsetFor: (caret, typed) => {
 			const screen = hidingScreenOf(deps.getEl());
 			if (!screen) return caret;
-			// Edit link's caret types inside the URL, which no edge rule would choose.
-			if (deps.insideCloser().at() === caret) return caret;
 			const node = deps.getNode();
 			// The closer a held space was written past is still the caret's to type over.
 			const inside = deps.heldSpace().at() === caret ? deps.heldSpace().inside() : null;
 			if (inside !== null && node.raw[inside] === typed) return inside;
+			if (inOwnPair(trimTrailingLineEnding(node.raw), caret)) return caret;
 			const inlines = resolvedInlineContent(node, deps.reading);
 			const edges = hiddenEdges(inlines, node.raw, screen, deps.reading);
 			return (
@@ -285,6 +312,8 @@ interface MarkerRun {
 	span: ContentRange;
 	/** What the construct shows; a letter typed from its start to its end joins it. */
 	content: ContentRange;
+	/** A plugin's marker side: all marker, its content the edge where a typed letter always goes. */
+	marker: boolean;
 }
 
 /** One screen position: its boundary offsets ascending, and the runs that meet there. */
@@ -319,8 +348,8 @@ function candidateOffsets(
 	);
 }
 
-/** The offset where a letter joins exactly the constructs, of those meeting here, that the visible
- *  character beside the position is in: the one before it, or at a line start the one after. */
+/** The offset where a letter joins exactly what the visible character beside the position is in
+ *  (before it, or after it at a line start), and the text of every marker side meeting here. */
 function neighbourOffset(
 	position: ScreenPosition,
 	raw: string,
@@ -337,7 +366,7 @@ function neighbourOffset(
 	);
 	const order = lineStart ? [...offsets].reverse() : offsets;
 	const found = order.find((offset) =>
-		position.runs.every((run) => joins(run, offset) === wanted.has(run.node))
+		position.runs.every((run) => joins(run, offset) === (run.marker || wanted.has(run.node)))
 	);
 	return found ?? (lineStart ? hi : lo);
 }
@@ -349,9 +378,12 @@ function outsideOffset(position: ScreenPosition): number {
 	return position.offsets.reduce((best, offset) => (depth(offset) < depth(best) ? offset : best));
 }
 
-/** Whether a letter typed at `offset` lands in `run`'s construct. */
-const joins = (run: MarkerRun, offset: number): boolean =>
-	run.content.start <= offset && offset <= run.content.end;
+/** Whether a letter typed at `offset` lands in `run`'s construct: for a marker side, anywhere on
+ *  its text's side of it, so sides stacked at one position share an offset. */
+const joins = (run: MarkerRun, offset: number): boolean => {
+	if (run.marker) return run.leading ? offset >= run.content.start : offset <= run.content.end;
+	return run.content.start <= offset && offset <= run.content.end;
+};
 
 /** Whether `offset` lies outside every never-extend construct meeting at the position, which is all
  *  such a row allows: half a URL is not a URL, and half an escape is a literal backslash. */
@@ -402,9 +434,12 @@ function markerRuns(
 	recordMarkerRunRead();
 	const runs: MarkerRun[] = [];
 	for (const node of inlineDescendants(inlines)) {
-		const content = constructContentRange(node) ?? paintedRange(node, raw, screen, grammar);
+		const own = constructContentRange(node);
+		const side = own ? null : markerSideEdge(node);
+		const content = own ?? side ?? paintedRange(node, raw, screen, grammar);
 		if (!content) continue;
-		const run = { kind: node.kind, node, span: { start: node.start, end: node.end }, content };
+		const span = { start: node.start, end: node.end };
+		const run = { kind: node.kind, node, span, content, marker: side !== null };
 		if (node.start < content.start) {
 			runs.push({ ...run, start: node.start, end: content.start, leading: true });
 		}

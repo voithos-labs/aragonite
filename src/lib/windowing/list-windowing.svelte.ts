@@ -14,7 +14,12 @@ import { runMeasureBatch, type MeasureEntry } from './measure-batch';
 import { focusedIndexIn, type HeightTable } from './steady-block';
 import type { ListLevel } from './list-tree';
 import type { NodeView } from '../core/node-views';
-import { recordHeightTableBuild } from '../perf/instruments';
+import { perfEnabled, recordHeightTableBuild } from '../perf/instruments';
+import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
+import { checkKeptChildren } from '../invariants/kept-children';
+import type { TopLevelChange } from '../tree-operations/top-level-starts';
+import { slotsPastRuns } from '../tree-operations/top-level-slots';
+import { changedRun, heldBytes, type ContainerBytes } from './child-bytes';
 
 /** How a list reaches the editor's scroll owner. A list writes heights, never a scroll: the owner
  *  keeps one block still across each flush of them. */
@@ -31,7 +36,7 @@ export interface ListScrollWrites {
 export interface ListWindowingDeps {
 	oracle: HeightOracle;
 	getChildren: () => readonly NodeView[];
-	getChildIds: () => string[];
+	getChildIds: () => readonly string[];
 	/** This list's own element; its top within the scroll content converts the scroll
 	 *  container's `scrollTop` into this list's coordinates. */
 	getListEl: () => HTMLElement | null;
@@ -56,7 +61,22 @@ export interface ListWindowingDeps {
 	pinExtensionCap: number;
 	activateAbovePx: number;
 	deactivateBelowPx: number;
+	/** The root list's feed of each write's top-level runs, so a rebuild reads again only the
+	 *  children a write put in. */
+	follow?: FollowWrites;
+	/** A container's own bytes, so a rebuild reads again only the children whose bytes changed. A
+	 *  list with neither this nor `follow` reads every child. */
+	getBytes?: () => ContainerBytes;
 }
+
+/** Tells `follower` of every write's runs of top-level blocks, or null where a write can't say. */
+export type FollowWrites = (follower: {
+	heard(write: { readonly runs: readonly TopLevelChange[] | null }): void;
+	readsBefore(): boolean;
+}) => () => void;
+
+/** Writes kept unheard by a build before they count as one that can't say what it changed. */
+const UNREAD_WRITES = 64;
 
 /** A child of this list, measured under its own id at its index. */
 export interface MeasuredChild {
@@ -136,25 +156,43 @@ interface BuiltTable extends HeightTable {
 	widthVersion: number;
 	/** False when the list had no element yet, so every estimate used the scroll container's width. */
 	atListWidth: boolean;
+	/** The child each height was taken for, index-aligned with `ids`. */
+	nodes: NodeView[];
+	/** A container's bytes as this table read them, for the next build to compare. */
+	bytes: ContainerBytes | null;
+	/** Children an edit or a measure reached since the build, which `bytes` can't show: the node
+	 *  the table holds may have been written where it stands. Read again at the next build. */
+	rereadNext: Set<number>;
 }
 
-/** The heights a table holds, keyed by id, for the next build to keep. */
-function heightsById(table: HeightTable): Map<string, number> {
-	const carried = new Map<string, number>();
+/** Where each id sits in a table, for the next build to keep its height. */
+function indexById(table: HeightTable): Map<string, number> {
+	const at = new Map<string, number>();
 	const known = Math.min(table.ids.length, table.model.size);
-	for (let i = 0; i < known; i++) carried.set(table.ids[i], table.model.heightOf(i));
-	return carried;
+	for (let i = 0; i < known; i++) at.set(table.ids[i], i);
+	return at;
 }
+
+const rewritten = (was: NodeView, now: NodeView) => was !== now && was.raw !== now.raw;
 
 export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 	// One batched pass per list, not an effect per child, which would interleave each layout read
 	// with the previous write and reflow once per mounted block. `pending` awaits a first measure.
 	const registry = new Map<string, RegisteredChild>();
 	const pending = new Set<string>();
+	// The writes since the last build, oldest first; null once one couldn't say what it changed.
+	let writes: (readonly TopLevelChange[])[] | null = [];
+	const unfollow = deps.follow?.({
+		heard({ runs }) {
+			if (writes && runs && writes.length < UNREAD_WRITES) writes.push(runs);
+			else writes = null;
+		},
+		readsBefore: () => false
+	});
 
-	/** A block that survives a rebuild keeps its measured height (`carried`), or the user scrolls by
-	 *  the estimate error (VR-15). Null once a width or font-size change has made them wrong. */
-	function buildTable(carried: Map<string, number> | null, widthVersion: number): BuiltTable {
+	/** A block that survives a rebuild keeps its height from `previous`, or the user scrolls by the
+	 *  estimate error (VR-15). Null once a width or font-size change has made them wrong. */
+	function buildTable(previous: BuiltTable | null, widthVersion: number): BuiltTable {
 		const listEl = deps.getListEl();
 		const width = estimateWidth(listEl, deps.getPort()?.contentWidth() ?? 0);
 		recordHeightTableBuild(deps.getParentPath(), width);
@@ -163,12 +201,70 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		const ids = deps.getChildIds().slice();
 		const count = children.length;
 		const heights = new Array<number>(count);
+		const bytes = deps.getBytes ? heldBytes(deps.getBytes()) : null;
+		const runs = changedSince(previous, bytes, count);
+		const followed = deps.follow && previous;
+		const past = runs && previous ? slotsPastRuns<NodeView>(previous.nodes, runs, null!) : null;
+		// The children a write put in, and the last, which a write may rewrite with no run of its own.
+		const reread = past?.slots.length === count ? new Set([...past.asks, count - 1]) : null;
+		const nodes = reread ? past!.slots.slice() : new Array<NodeView>(count);
+		if (devChecksOn && !perfEnabled() && reread && bytes) {
+			assertInvariant('kept-children-current', () => checkKeptChildren(nodes, children, reread));
+		}
+		const kept = previous && indexById(previous);
 		for (let i = 0; i < count; i++) {
 			const id = ids[i];
-			heights[i] =
-				deps.oracle.measured(id) ?? carried?.get(id) ?? deps.oracle.estimate(children[i], width);
+			const at = kept?.get(id);
+			// Past a write that couldn't say what it changed, each id of the root keeps the node it had,
+			// as the height it had already did; a container reads every child again.
+			const node = reread
+				? reread.has(i)
+					? (nodes[i] = children[i])
+					: nodes[i]
+				: (nodes[i] = followed && at !== undefined ? previous.nodes[at] : children[i]);
+			// An unmounted block whose bytes changed under its id has outgrown its old height; a
+			// mounted one is measured again.
+			if (at !== undefined && rewritten(previous!.nodes[at], node) && !registry.has(id)) {
+				deps.oracle.forgetMeasured(id);
+				heights[i] = deps.oracle.estimate(node, width);
+			} else {
+				const carried = at === undefined ? undefined : previous!.model.heightOf(at);
+				heights[i] = deps.oracle.measured(id) ?? carried ?? deps.oracle.estimate(node, width);
+			}
 		}
-		return { model: new HeightModel(heights), ids, widthVersion, atListWidth: listEl !== null };
+		const atListWidth = listEl !== null;
+		const rereadNext = new Set<number>();
+		return {
+			model: new HeightModel(heights),
+			ids,
+			widthVersion,
+			atListWidth,
+			nodes,
+			bytes,
+			rereadNext
+		};
+	}
+
+	/** The runs of children changed since `previous` was built, oldest first: the root's writes, or
+	 *  a container's measured children then its run between kept ends. Null where none can be said. */
+	function changedSince(
+		previous: BuiltTable | null,
+		bytes: ContainerBytes | null,
+		count: number
+	): (readonly TopLevelChange[])[] | null {
+		const heard = writes;
+		writes = [];
+		if (!previous) return null;
+		if (deps.follow) return heard;
+		const was = previous.bytes;
+		// Spans out of step with the children can't say which child changed, so every child is read.
+		if (!was || !bytes || was.spans?.length !== previous.nodes.length * 2) return null;
+		if (bytes.spans?.length !== count * 2) return null;
+		const run = changedRun(was, bytes);
+		// Re-reading most of the children one by one costs more than reading every child.
+		if (!run || run.inserted + previous.rereadNext.size > count / 2) return null;
+		const reached = [...previous.rereadNext].sort((a, b) => a - b);
+		return [reached.map((at) => ({ at, removed: 1, inserted: 1 })), [run]];
 	}
 
 	// A derived, so new children window from their own table (VR-14); it tracks ids, not estimates,
@@ -185,7 +281,7 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 			if (previous !== null) deps.scroll.beginRound();
 			const keepsHeights =
 				previous !== null && previous.widthVersion === widthVersion && previous.atListWidth;
-			latestTable = buildTable(keepsHeights ? heightsById(previous) : null, widthVersion);
+			latestTable = buildTable(keepsHeights ? previous : null, widthVersion);
 			return latestTable;
 		});
 	});
@@ -279,9 +375,12 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		const recorded = deps.oracle.measured(id);
 		const height = recorded !== undefined && !heightMoved(recorded, measured) ? recorded : measured;
 		deps.oracle.recordMeasured(id, height);
+		if (table.ids[index] !== id) return;
+		table.nodes[index] = deps.getChildren()[index];
+		if (table.bytes) table.rereadNext.add(index);
 		// A height the table already holds moves nothing, so a keystroke that doesn't re-wrap opens
 		// no round.
-		if (table.ids[index] !== id || table.model.heightOf(index) === height) return;
+		if (table.model.heightOf(index) === height) return;
 		deps.scroll.beginRound();
 		table.model.setHeight(index, height);
 		heightVersion++;
@@ -357,6 +456,9 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		},
 		// No check first: the raw changed, so the height almost certainly did too.
 		measureChildNow(id) {
+			// Read again even where no height reads back: the edit may have written its node in place.
+			const child = registry.get(id);
+			if (child && table.bytes && table.ids[child.index] === id) table.rereadNext.add(child.index);
 			measureOne(id);
 		},
 		// For growth that arrives later. The check reads the last applied height, not the DOM, so
@@ -385,6 +487,7 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		},
 		isInWindow,
 		dispose() {
+			unfollow?.();
 			win.dispose();
 		}
 	};

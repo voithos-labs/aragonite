@@ -2,8 +2,8 @@ import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { boxesOf, dragBetweenBoxes, dragBetweenCells } from './helpers';
 import { edgeKey } from '../../../platform-keys';
+import { TABLE_2X2 as TABLE_2BODY } from '../../../test-content';
 
-const TABLE_2BODY = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
 const TABLE_ALIGNED = '| A | B | C |\n| :--- | :---: | ---: |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n';
 
 test.describe('table block: clipboard cut', () => {
@@ -126,7 +126,7 @@ test.describe('table block: clipboard cut', () => {
 		await editor.bridge.waitForSourceNotContains('| 1 | 2 |');
 		await editor.bridge.waitForSourceNotContains('| 3 | 4 |');
 		await editor.bridge.waitForSourceContains('| A | B |');
-		expect(await editor.bridge.isCrossBlockActive()).toBe(false);
+		expect(await editor.bridge.ownsRange()).toBe(false);
 
 		await editor.undo();
 		await editor.bridge.waitForSourceContains('| 1 | 2 |');

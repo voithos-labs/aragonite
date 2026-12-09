@@ -2,8 +2,8 @@
 // A render-primary leaf's hint judges its shown source only while that source is open: once it
 // folds, an undo that empties the block brings the hint back without reopening it.
 import { describe, it, expect, afterEach } from 'vitest';
-import { definePlugin, simpleLeafClosure, OPENER_PRIORITIES } from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
+import { OPENER_PRIORITIES } from '#lib/schema/opener-priorities.js';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import { displayLength } from '#lib/core/lines.js';
 import {
 	destroyMountedEditors,
@@ -21,42 +21,32 @@ afterEach(destroyMountedEditors);
 
 const MARKER = '@@';
 
-/** A one-line kind spelled `@@ <body>`, whose body is what follows the marker and its space. */
-const hintRevealPlugin = definePlugin({
-	name: 'hint-reveal',
-	setup: () => {
-		testLeaf('hint-reveal', (kind) => ({
-			opener: {
-				priority: OPENER_PRIORITIES.thematicBreak - 5,
-				interruptsParagraph: false,
-				tryOpen: (ctx) =>
-					ctx.lines[ctx.index].text.startsWith(MARKER)
-						? {
-								node: { kind, raw: ctx.lines[ctx.index].raw, leadingTrivia: ctx.leadingTrivia },
-								consumed: 1
-							}
-						: null
-			},
-			view: svelteBlockView(HintRevealBlock),
-			closure: simpleLeafClosure({
-				focus: { mode: 'implemented', via: 'the render-primary leaf under test' },
-				searchPaint: { mode: 'inherit-default' },
-				undo: { mode: 'inherit-default' },
-				simOracle: { mode: 'inherit-default' }
-			}),
-			bodyRange: (node) =>
-				node.raw.startsWith(`${MARKER} `)
-					? { start: MARKER.length + 1, end: displayLength(node.raw) }
+/** A one-line test kind spelled `@@ <body>`, whose body is what follows the marker and its space. */
+const registerHintReveal = () =>
+	testLeaf('hint-reveal', (kind) => ({
+		opener: {
+			priority: OPENER_PRIORITIES.thematicBreak - 5,
+			interruptsParagraph: false,
+			tryOpen: (ctx) =>
+				ctx.lines[ctx.index].text.startsWith(MARKER)
+					? {
+							node: { kind, raw: ctx.lines[ctx.index].raw, leadingTrivia: ctx.leadingTrivia },
+							consumed: 1
+						}
 					: null
-		}));
-	}
-});
+		},
+		view: svelteBlockView(HintRevealBlock),
+		bodyRange: (node) =>
+			node.raw.startsWith(`${MARKER} `)
+				? { start: MARKER.length + 1, end: displayLength(node.raw) }
+				: null
+	}));
 
 describe('placeholder: a folded render-primary leaf', () => {
 	it('an undo while folded brings the hint back, judged against the node', async () => {
+		registerHintReveal();
 		const editor = mountEditor<BlockLookup>({
 			source: `${MARKER} \n`,
-			plugins: [hintRevealPlugin],
 			placeholder: (block) => block.kind,
 			scrollMode: 'host'
 		});
@@ -74,7 +64,7 @@ describe('placeholder: a folded render-primary leaf', () => {
 		expect(editor.source()).toBe(`${MARKER} x\n`);
 		expect(folded()).toBe('');
 
-		editor.instance.runCommand('history.undo');
+		editor.instance.run('history.undo');
 		await editor.settle();
 		expect(editor.source()).toBe(`${MARKER} \n`);
 		expect(folded()).toBe('hint-reveal');

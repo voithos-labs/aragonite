@@ -1,6 +1,6 @@
 import type { DocumentView, NodeView } from '../core/node-views';
 import { getBlockKindDescriptor, type BlockKindDescriptor } from '../schema/block-kind-descriptor';
-import type { CompiledMatcher, RawRange } from './matcher';
+import type { CompiledMatcher } from './matcher';
 
 /** `start`/`end` are raw offsets into the matched block's own raw; public API, so they
  *  stay `number`, and the DOM entry points brand them. */
@@ -22,45 +22,25 @@ export interface ScanTarget {
 	raw: string;
 }
 
-/** The searchable leaves in document order. Split out from matching so one target list can
- *  be matched here or shipped to the off-thread executor and re-joined against its ranges. */
-export function collectScanTargets(doc: DocumentView): ScanTarget[] {
-	const out: ScanTarget[] = [];
-	const walk = (nodes: readonly NodeView[], prefix: number[]): void => {
-		nodes.forEach((node, i) => {
-			const path = [...prefix, i];
-			const desc = getBlockKindDescriptor(node.kind);
-			if (desc.isContainer && !scansOwnRaw(node, desc)) {
-				walk(node.children ?? [], path);
-				return; // container raw duplicates child content; only leaves carry text
-			}
-			if (!desc.editable) return; // non-editable kinds have no searchable text
-			out.push({ path, raw: node.raw });
-		});
-	};
-	walk(doc.children, []);
-	return out;
-}
-
-/** Joins per-target ranges back onto their paths by position: the ranges must
- *  come from the same target list, in the same order. */
-export function matchesFromRanges(
-	targets: readonly ScanTarget[],
-	perTarget: readonly RawRange[][]
-): Match[] {
-	const out: Match[] = [];
-	targets.forEach((target, i) => {
-		for (const r of perTarget[i] ?? []) {
-			out.push({ path: target.path, start: r.start, end: r.end, groups: r.groups });
-		}
-	});
+/** The searchable leaves of `node`, at `path`, in document order. */
+export function leavesOf(node: NodeView, path: number[], out: ScanTarget[] = []): ScanTarget[] {
+	const desc = getBlockKindDescriptor(node.kind);
+	if (desc.isContainer && !scansOwnRaw(node, desc)) {
+		// A container's raw repeats its children's text; only leaves carry it.
+		(node.children ?? []).forEach((child, i) => leavesOf(child, [...path, i], out));
+	} else if (desc.editable) {
+		out.push({ path, raw: node.raw });
+	}
 	return out;
 }
 
 export function scanDocument(doc: DocumentView, matcher: CompiledMatcher): Match[] {
-	const targets = collectScanTargets(doc);
-	return matchesFromRanges(
-		targets,
-		targets.map((t) => matcher.findAll(t.raw))
-	);
+	const out: Match[] = [];
+	doc.children.forEach((node, i) => {
+		for (const { path, raw } of leavesOf(node, [i])) {
+			for (const r of matcher.findAll(raw))
+				out.push({ path, start: r.start, end: r.end, groups: r.groups });
+		}
+	});
+	return out;
 }

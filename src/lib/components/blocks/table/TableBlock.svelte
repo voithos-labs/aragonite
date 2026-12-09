@@ -19,8 +19,8 @@
 	import { metadataOf } from '../../../core/nodes';
 	import { asEditorX, docPathFrom } from '../../../core/coordinate-spaces';
 	import { observeResize } from '../../../windowing/observe-resize';
-	import { pathsEqual } from '../../../selection/path-math';
 	import { placeCaret } from '../../../selection/place-caret';
+	import { holdsSelection } from '../../../selection/held-selection';
 	import { columnNearestX } from './cell-x-mapping';
 	import { cellAtPoint, installCellDragListener, mountedRowEls, rowCellEls } from './cell-pointer';
 	import { tableCaretAtPoint } from './table-caret-at-point';
@@ -34,8 +34,12 @@
 	import TableRowBlock from './TableRowBlock.svelte';
 	import TableActionMenu from './TableActionMenu.svelte';
 	import MenuIcon from '../../menu/MenuIcon.svelte';
-	import { ADD_COLUMN_RIGHT, ADD_ROW_BELOW } from '../../../a11y-strings';
-	import { tableMenuItems, type ClipboardAction } from './table-menu-model';
+	import { ADD_COLUMN_RIGHT, ADD_ROW_BELOW, TABLE_ACTIONS } from '../../../a11y-strings';
+	import { POINTER_GESTURE_ATTR } from '../../../selection/pointer-gesture';
+	import { tableMenuItems } from './table-menu-model';
+	import { anchorOn } from '../../menu/menu-anchor.svelte';
+	import type { ClipboardAction } from '../../menu/clipboard-actions';
+	import { showSideways } from '../../../windowing/scroll-owner';
 
 	let {
 		node,
@@ -65,7 +69,8 @@
 		caretWriter,
 		menuPresence,
 		caretLanding,
-		rangeCoverage
+		rangeCoverage,
+		finger
 	} = getContext<EditorServices>(EDITOR_SERVICES_KEY);
 	const {
 		editorRoot: getEditorRoot,
@@ -107,6 +112,7 @@
 		getParentPath: () => myPath,
 		getChildren: () => node.children ?? [],
 		getChildIds: () => rowsState.innerBlockIds,
+		getBytes: () => ({ raw: node.raw, spans: node.childSpans }),
 		// The .table-block grid is the content origin: it holds the spacers and the rows.
 		getListEl: () => tableEl ?? null
 	});
@@ -189,11 +195,8 @@
 	// The grid is its own horizontal scroller and a cell's focus never scrolls (a click must not
 	// jump the page), so a column reached by keyboard or by a move is brought into the box here.
 	function revealColumn(rowIdx: number, colIdx: number): void {
-		const cell = cellElementAt(rowIdx, colIdx)?.getBoundingClientRect();
-		if (!tableEl || !cell) return;
-		const grid = tableEl.getBoundingClientRect();
-		if (cell.right > grid.right) tableEl.scrollLeft += cell.right - grid.right;
-		else if (cell.left < grid.left) tableEl.scrollLeft -= grid.left - cell.left;
+		const cell = cellElementAt(rowIdx, colIdx);
+		if (cell) showSideways(cell, () => cell.getBoundingClientRect());
 	}
 
 	const mutations = createTableMutationsContext({
@@ -259,18 +262,16 @@
 		x: number;
 		y: number;
 		clipboardSel: CellSelection | null;
+		/** Whether the user held a selection as the menu opened, which Cut and Copy act on. */
+		selected: boolean;
+		/** Whether the editor held that selection (a rectangle, a range across blocks), which the
+		 *  cell's own offsets don't describe. */
+		editorRange: boolean;
 		/** Where the cell's caret sat when Mod+K there would edit a link or widget, else null. */
 		editLinkAt: number | null;
 		/** Re-reads the open point where its element is now (scroll, resize). */
 		anchor?: () => { x: number; y: number } | null;
 	} | null>(null);
-
-	// A live rectangle suppresses the cell-local selection, so the menu reads it
-	// separately to keep Cut/Copy enabled.
-	const rectActive = $derived.by(() => {
-		const grid = rangeCoverage()?.grid;
-		return !!grid && pathsEqual(grid.path, myPath);
-	});
 
 	const menuItems = $derived(
 		menu
@@ -278,10 +279,7 @@
 					menu.target,
 					{ rowCount, colCount: columnCount },
 					meta.alignments ?? [],
-					{
-						hasSelection: !!menu.clipboardSel && menu.clipboardSel.start !== menu.clipboardSel.end,
-						hasRect: rectActive
-					},
+					menu.selected,
 					menu.editLinkAt !== null
 				)
 			: []
@@ -314,16 +312,40 @@
 		return observeResize(el, measure);
 	});
 
-	// The open point as an offset into an element's box, so a scroll re-reads it where the
-	// element is now rather than where the viewport left it.
-	function anchorOn(el: Element, point: { x: number; y: number }): () => { x: number; y: number } {
-		const rect = el.getBoundingClientRect();
-		const dx = point.x - rect.left;
-		const dy = point.y - rect.top;
-		return () => {
-			const now = el.getBoundingClientRect();
-			return { x: now.left + dx, y: now.top + dy };
+	// A finger has no right-click, so the focused cell carries a button to its menu, centred on
+	// the cell's top-right corner and hidden while the grid's scroll hides that corner.
+	const showCellButton = $derived(finger() && !readOnly && !menu && caretCell !== null);
+	let cellButtonAt = $state<{ left: number; top: number } | null>(null);
+	$effect(() => {
+		const el = tableEl;
+		const host = el?.parentElement;
+		const cell = showCellButton ? caretCell : null;
+		if (!el || !host || !cell) {
+			cellButtonAt = null;
+			return;
+		}
+		const measure = () => {
+			const corner = cellElementAt(cell.rowIdx, cell.colIdx)?.getBoundingClientRect();
+			const grid = el.getBoundingClientRect();
+			const box = host.getBoundingClientRect();
+			const seen = corner && corner.right >= grid.left && corner.right <= grid.right + 1;
+			cellButtonAt = seen
+				? { left: corner.right - box.left - host.clientLeft, top: corner.top - box.top }
+				: null;
 		};
+		measure();
+		el.addEventListener('scroll', measure, { passive: true });
+		const stopResize = observeResize(el, measure);
+		return () => {
+			el.removeEventListener('scroll', measure);
+			stopResize();
+		};
+	});
+
+	// The button cancels its mousedown, not its pointerdown, so the cell keeps focus and WebKit
+	// still sends the click, which it drops after a cancelled touch pointerdown.
+	function openFocusedCellMenu(): void {
+		if (caretCell) ctx.openCellMenu(caretCell.rowIdx, caretCell.colIdx);
 	}
 
 	function cellRefAt(rowIdx: number, colIdx: number): BlockComponent | null {
@@ -337,17 +359,21 @@
 		const clipboardSel = cell?.getSelectionOffsets?.() ?? null;
 		const cellEl = cellElementAt(rowIdx, colIdx);
 		const anchor = cellEl ? anchorOn(cellEl, { x, y }) : undefined;
-		// The press left the caret where it landed unless a range or rectangle held it; a live
-		// rectangle keeps the menu to Cut/Copy.
-		const editsLink = !rectActive && (cell?.isCommandActive?.('link.openCard') ?? false);
+		const root = getEditorRoot();
+		const selected = !!root && holdsSelection(selection, root);
+		// The press left the caret where it landed unless the selection held it; a range the editor
+		// holds keeps the menu to the clipboard rows.
+		const editsLink = !selection.ownsRange && (cell?.isCommandActive?.('link.openCard') ?? false);
 		const editLinkAt = editsLink ? (cell?.getCursorOffset() ?? null) : null;
-		menu = { target: { rowIdx, colIdx }, x, y, clipboardSel, editLinkAt, anchor };
+		const target = { rowIdx, colIdx };
+		const editorRange = selection.ownsRange;
+		menu = { target, x, y, clipboardSel, selected, editorRange, editLinkAt, anchor };
 	}
 
 	// `preventDefault` only over a cell, so a right-click in the table's padding gaps keeps
-	// the browser's menu.
+	// the browser's menu. A finger's long press is left to the editor root, which opens nothing.
 	function openCellMenu(e: MouseEvent): void {
-		if (readOnly || !tableEl) return;
+		if (readOnly || !tableEl || finger()) return;
 		const cell = cellAtPoint(e.clientX, e.clientY, tableEl);
 		if (!cell) return;
 		e.preventDefault();
@@ -355,15 +381,20 @@
 	}
 
 	// Through the caret landing, which mounts the row: it can scroll out of the row window while
-	// the menu is open.
+	// the menu is open. A range the cell held comes back whole, as Escape leaves it.
 	async function closeMenuRestoringFocus(): Promise<void> {
-		const target = menu?.target;
-		const offset = menu?.clipboardSel?.start ?? CURSOR_START;
+		if (!menu) return;
+		const { target, clipboardSel: held, editorRange } = menu;
 		menu = null;
-		if (!target) return;
 		await tick();
-		const path = docPathFrom([...myPath, target.rowIdx, target.colIdx]);
-		await caretLanding.land({ path, offset }, { reveal: 'mount' });
+		const path = [...myPath, target.rowIdx, target.colIdx];
+		if (held && held.start !== held.end && !editorRange) {
+			const ends = { anchor: { path, offset: held.start }, focus: { path, offset: held.end } };
+			await caretLanding.restore(ends, { reveal: 'mount' });
+			return;
+		}
+		const offset = held?.start ?? CURSOR_START;
+		await caretLanding.land({ path: docPathFrom(path), offset }, { reveal: 'mount' });
 	}
 
 	// A right-click places no caret, so without this an action's follow-the-focus reads no
@@ -612,8 +643,9 @@
 			title={ADD_COLUMN_RIGHT}
 			onmousedown={(e) => e.preventDefault()}
 			onclick={() => void ctx.insertColumnRight(columnCount - 1)}
-			><MenuIcon name="plus" size={12} /></button
 		>
+			<MenuIcon name="plus" size={12} />
+		</button>
 	</div>
 	<div
 		class="table-add-zone table-add-zone-row"
@@ -628,9 +660,23 @@
 			title={ADD_ROW_BELOW}
 			onmousedown={(e) => e.preventDefault()}
 			onclick={() => void ctx.insertRowBelow(rowCount - 1)}
-			><MenuIcon name="plus" size={12} /></button
 		>
-	</div>{/if}
+			<MenuIcon name="plus" size={12} />
+		</button>
+	</div>{/if}{#if cellButtonAt}<button
+		type="button"
+		class="table-cell-menu"
+		tabindex="-1"
+		aria-label={TABLE_ACTIONS}
+		aria-haspopup="menu"
+		{...{ [POINTER_GESTURE_ATTR]: '' }}
+		style:left="{cellButtonAt.left}px"
+		style:top="{cellButtonAt.top}px"
+		onmousedown={(e) => e.preventDefault()}
+		onclick={openFocusedCellMenu}
+	>
+		<MenuIcon name="ellipsis-vertical" size={14} />
+	</button>{/if}
 
 <style>
 	.table-block {
@@ -696,6 +742,30 @@
 		.table-add {
 			transition: none;
 		}
+	}
+	/* A quiet dot on the cell's corner; a wider box would take taps on the next cell's text. */
+	.table-cell-menu {
+		position: absolute;
+		z-index: 3;
+		width: 30px;
+		height: 30px;
+		margin: -15px 0 0 -15px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--color-ui-muted);
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.table-cell-menu :global(svg) {
+		box-sizing: content-box;
+		padding: 3px;
+		border: 1px solid var(--color-border);
+		border-radius: 50%;
+		background: var(--color-bg-secondary);
 	}
 	/* Spacers are direct grid children; span all columns to reserve a full row band. */
 	.vr-spacer {

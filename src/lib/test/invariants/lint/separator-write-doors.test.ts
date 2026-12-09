@@ -15,6 +15,8 @@ import { SOURCE } from './source-paths';
  * being created is a fresh node, not a separator anybody relied on, so it is not a write.
  */
 const TRIVIA_WRITERS: Record<string, string> = {
+	'src/lib/tree-operations/paste/paste-rewrites.ts':
+		'a rewrite’s answer, in a copy of the clipboard no document holds, takes the line the range-edit core’s join question asks for',
 	'src/lib/tree-operations/separator-writes.ts': 'the one separator write lives here',
 	'src/lib/tree-operations/node-ops.ts':
 		'the merge-installed leaf and the reparsed halves carry the slot’s own line',
@@ -33,9 +35,6 @@ const TRIVIA_WRITERS: Record<string, string> = {
 		'same head normalization, per promoted item and the item’s first block, plus the lines a dissolving item’s blocks take where no splice probe can infer them: above each list it leaves, which the paragraph above decides, and above a paragraph under the items before it',
 	'src/lib/tree-operations/list/item-moves.ts':
 		'a block carried in after a lifted item’s sublist takes the line it needs to read back where it now stands',
-	'src/lib/tree-operations/paste/list-break-out.ts': 'head normalization inside the built halves',
-	'src/lib/tree-operations/paste/paste-replacement.ts':
-		'positional: the before/after slots around an inline paste each answer for their own line',
 	'src/lib/editor-actions/list-context.ts': 'head normalization of a split item’s second half',
 	'src/lib/tree-operations/chain-rebuild.ts':
 		'a node whose bytes read as several blocks carries its line onto the first of them'
@@ -49,23 +48,20 @@ const HAND_SETTLE_CALLERS: Record<string, string> = {
 	'src/lib/tree-operations/list/sublist-separator.ts': 'defines the empty-marker sublist door',
 	'src/lib/tree-operations/chain-rebuild.ts':
 		'the chain rebuild is where a list rebuilt down to an empty marker becomes visible',
-	'src/lib/editor-actions/block-edit-core.ts':
+	'src/lib/tree-operations/opened-paragraph.ts':
 		'the gap-caret paragraph is a block of its own on both sides, which a splice window cannot say: the displaced follower’s line is the join rule’s placed row',
 	'src/lib/tree-operations/list/item-moves.ts':
 		'the nesting move settles the sublist it creates, and a lift the blocks it carries in'
 };
 
-/** The ops whose fix-up runs a step of its own (a content write, a removal, a move), named only
- *  where the mutation reports that kind through `describeEdit`; unreported, the step is skipped. */
+/** The ops whose fix-up runs a step of its own (a removal, a move), named only where the mutation
+ *  reports that kind through `describeEdit`; unreported, the step is skipped. */
 const KIND_REPORTING_CALLERS: Record<string, string> = {
-	'src/lib/tree-operations/content-write.ts': 'defines `writeNodeContent`',
 	'src/lib/tree-operations/node-ops.ts':
 		'defines `deleteNode`, and the join whose delete its caller reports',
 	'src/lib/tree-operations/reorder.ts': 'defines the move',
 	'src/lib/tree-operations/index.ts': 're-exports the delete and the join',
-	'src/lib/editor-actions/block-edit-core.ts':
-		'the delete, the join and the neighbour delete report `removed`',
-	'src/lib/editor-actions/unwrap-strategies.ts': 'the emptied item’s delete reports `removed`',
+	'src/lib/editor-actions/block-edit-core.ts': 'the join reports `removed`',
 	'src/lib/editor-actions/reorder-action.ts': 'both moves report `moved`'
 };
 
@@ -102,17 +98,15 @@ describeManifests(
 		},
 		{
 			id: 'G4.208 an op whose fix-up runs a step of its own is called where its kind is reported',
-			matches:
-				/(?<![\w'"])(writeNodeContent|deleteNode|mergeIntoPrevDeepLeaf|reorderChildrenWithTrivia)\b/,
+			matches: /(?<![\w'"])(deleteNode|mergeIntoPrevDeepLeaf|reorderChildrenWithTrivia)\b/,
 			declared: KIND_REPORTING_CALLERS,
 			reason:
-				'the commit runs this op’s own fix-up step only when told: report it through `describeEdit` (`written`, `removed` or `moved`) and declare the file, or write through `updateNodeContent` where no commit settles the body',
+				'the commit runs this op’s own fix-up step only when told: report it through `describeEdit` (`removed` or `moved`) and declare the file, or write through `updateNodeContent` where no commit settles the body',
 			hits: [
-				'const { change, written } = writeNodeContent(body, i, write, grammar, sharing);',
 				"import { deleteNode as performDelete } from '../tree-operations';",
 				'const moved = reorderChildrenWithTrivia(scope.body, from, to, sharing);'
 			],
-			misses: ['// writeNodeContent leaves the fix-up to the commit', 'const deleteNodeLater = 1;']
+			misses: ['// deleteNode leaves the fix-up to the commit', 'const deleteNodeLater = 1;']
 		}
 	],
 	collectEditorSources()
@@ -181,7 +175,7 @@ describe('every separator entry point retires the child spans it invalidates', (
 		installMergedLeaf: 'writes the survivor’s line inside a merge splice; the count moves',
 		writeParsedContent: 'carries the target’s line onto its own fresh reparse',
 		installReplacement: 'carries the line onto the replacement, byte for byte',
-		spliceSpill: 'carries the line onto the first block of a splice; the count moves',
+		writeSpill: 'carries the line onto the first block of a splice; the count moves',
 		normalizeReplacementTrivia: 'the same carry, for a replacement built elsewhere'
 	};
 

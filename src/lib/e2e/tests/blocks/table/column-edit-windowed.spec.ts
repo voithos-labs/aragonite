@@ -22,8 +22,7 @@ test.describe('table block: column edits on a row-windowed table', () => {
 		// Fixed viewport so the mounted set is deterministic (matches the VR suites).
 		await page.setViewportSize({ width: 1280, height: 720 });
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TALL_TABLE);
+		await editor.openDocument(TALL_TABLE);
 		const scrollHeight = await page.evaluate(
 			() => (document.querySelector('.editor') as HTMLElement).scrollHeight
 		);

@@ -15,7 +15,8 @@ Cross-block scenarios load their own two-block seeds.
 ## Happy paths
 
 - caret to the right of the widget, ArrowLeft: the source is shown at the trailing edge with the
-  bytes unchanged, and a typed character lands after the closing `$`
+  bytes unchanged, and a typed character lands after the closing `$`, past the formula, which
+  draws again
 - caret to the left of the widget, ArrowRight: the source is shown at the leading edge, and a
   typed character lands before the opening `$`
 

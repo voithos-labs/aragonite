@@ -3,7 +3,7 @@ import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { isBlankParagraph, parse } from '#lib/core/parser.js';
+import { isBlankParagraph } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { mergeWithNext, splitNode } from '#lib/tree-operations/index.js';
 import { isMergeEligible } from '#lib/schema/merge-rules.js';
@@ -17,9 +17,6 @@ import {
 	arbRespelledPluginContainerDoc,
 	freshOrFixedSeed
 } from './arbitraries';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { footnotesPlugin } from '#packages/footnotes/src/index.js';
 import {
 	displayLength,
 	documentLineEnding,
@@ -38,10 +35,16 @@ import { blockNodeAt, documentBody } from '#lib/tree-operations/node-primitives.
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { rebuildUnsharedChain } from '#lib/tree-operations/chain-rebuild.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { fixtureReading } from '../harness/fixture-grammar';
+import {
+	useFixturePlugins,
+	fixtureGrammar,
+	parseFixture as parse
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 // An edit on a loaded document leaves a tree that reloads to the same block shape (G2.13), which
 // byte round-trip cannot see: bytes can survive exactly while a block disappears.
@@ -102,7 +105,7 @@ function applyGesture(doc: Document, gesture: Gesture, mode: PresentationMode | 
 			// The content-write path does carry the suffix (`block-edit.updateBlockContent`).
 			settled(
 				doc,
-				() => updateNodeContent(doc, at, node.raw, defaultGrammarView, createSharingState()).change
+				() => updateNodeContent(doc, at, node.raw, fixtureGrammar, createSharingState()).change
 			);
 			return;
 	}
@@ -117,7 +120,7 @@ function applyFill(doc: Document, at: number): void {
 	const text = 'x' + trailingLineEnding(doc.children[target].raw, documentLineEnding(doc));
 	settled(
 		doc,
-		() => updateNodeContent(doc, target, text, defaultGrammarView, createSharingState()).change
+		() => updateNodeContent(doc, target, text, fixtureGrammar, createSharingState()).change
 	);
 }
 
@@ -148,17 +151,17 @@ function proseLeafSlots(node: Document | CstNode, chain: CstNode[] = []): LeafSl
 	});
 }
 
-/** A prose leaf becoming the blank line, as the typing write sends for an emptied block. Container
- *  bodies are included, since a body's start answers to its container's opener line. */
+/** A prose leaf emptied, as the typing write sends it: its own line ending alone, which is nothing
+ *  at an open end. Container bodies are included, since a body's start answers to its opener line. */
 function applyEmpty(doc: Document, at: number): void {
 	const slots = proseLeafSlots(doc);
 	if (slots.length === 0) return;
 	const slot = slots[at % slots.length];
-	writeLeaf(
-		doc,
-		slot,
-		trailingLineEnding(slot.holder.children![slot.index].raw, documentLineEnding(doc))
-	);
+	const own = ownTrailingLineEnding(slot.holder.children![slot.index].raw);
+	// A body emptied whole at an open end keeps an empty block no reload reads, as a reload's own
+	// editable paragraph would be (`keepOneBlock`, `ensureEditableContainers`).
+	if (own === '' && slot.index === 0) return;
+	writeLeaf(doc, slot, own);
 }
 
 /** A prose leaf's bytes written back as the page holds them, plus its own ending as the surface
@@ -178,7 +181,7 @@ function writeLeaf(doc: Document, { holder, index, chain }: LeafSlot, text: stri
 	if (holder === doc)
 		settled(
 			doc,
-			() => updateNodeContent(doc, index, text, defaultGrammarView, createSharingState()).change
+			() => updateNodeContent(doc, index, text, fixtureGrammar, createSharingState()).change
 		);
 	else {
 		const owner = holder as CstNode;
@@ -186,12 +189,12 @@ function writeLeaf(doc: Document, { holder, index, chain }: LeafSlot, text: stri
 			{ children, owner, lineEnding: documentLineEnding(doc) },
 			index,
 			text,
-			defaultGrammarView,
+			fixtureGrammar,
 			createSharingState()
 		);
 	}
 	// The rebuild typing runs, which recomputes the blank line a changed opener line needs above it.
-	rebuildUnsharedChain(doc, chain, createSharingState(), null, defaultGrammarView);
+	rebuildUnsharedChain(doc, chain, createSharingState(), null, fixtureGrammar);
 }
 
 /** Every non-blank prose leaf's path, at any depth. */
@@ -221,7 +224,7 @@ function keystrokeMovesOneLine(source: string, pick: number, offset: number): vo
 		leaf.at(-1)!,
 		raw.slice(0, at) + 'Q' + raw.slice(at),
 		'authored',
-		defaultGrammarView
+		fixtureGrammar
 	);
 	const before = splitLines(serialize(deps.doc)).map((line) => line.raw);
 	createUndoController(deps).typeLeaf(docPathFrom(leaf), write, at);
@@ -252,6 +255,8 @@ function keystrokeMovesOneLine(source: string, pick: number, offset: number): vo
  *  because the setext rule moves the underline up to follow the first half. */
 const survivingBytes = (bytes: string) => [...bytes.replace(/\r?\n/g, '')].sort().join('');
 const lineCount = (t: string) => t.split('\n').length;
+// A hard break's backslash goes with its line ending: a split on the line after it drops it.
+const withoutBreakBackslashes = (t: string) => t.replace(/(?<!\\)((?:\\\\)*)\\(?=\r?\n)/g, '$1');
 
 /** Which line endings `text` holds; an edit on a one-ending document must keep it one-ending. */
 function endingMix(text: string): 'none' | 'lf' | 'crlf' | 'mixed' {
@@ -305,10 +310,9 @@ function divergenceAfterEdit(
 	}
 	// A split that drops lines leaves halves that reload as themselves, so only a byte check sees
 	// it; a live split may duplicate a delimiter run across the halves, never lose one.
+	const [from, to] = [before, bytes].map(withoutBreakBackslashes);
 	const keptBytes =
-		mode === 'live'
-			? keepsEveryByte(before, bytes)
-			: survivingBytes(bytes) === survivingBytes(before);
+		mode === 'live' ? keepsEveryByte(from, to) : survivingBytes(to) === survivingBytes(from);
 	if (gesture.op === 'split' && !keptBytes) {
 		return `split dropped non-line-ending bytes: ${JSON.stringify(before)} → ${JSON.stringify(bytes)}`;
 	}
@@ -411,7 +415,9 @@ describe('G2.13 shape fixed point across load → edit → reload', () => {
 	// G2.16. Miss-analysis: the property drew core kinds only, so the bundled alert and footnote
 	// respelled every body line per edit with no row to see it.
 	it('a keystroke in a bundled strip container changes only the line it types on', () => {
-		installPlugins([admonitionsPlugin(), footnotesPlugin()]);
+		useFixturePlugins([admonitions, footnotes]);
+		// The drawn documents read as the listed plugins' containers, or the row tests nothing.
+		expect(parse('> [!NOTE]\n> x\n').children[0].kind).toBe('admonitions/alert');
 		fc.assert(
 			fc.property(arbRespelledPluginContainerDoc, fc.nat(), fc.nat(), keystrokeMovesOneLine),
 			PARAMS

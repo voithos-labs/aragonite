@@ -1,26 +1,28 @@
 // A kind's keymap chords are checked when the kind registers, in every build, so a mistyped
-// `Ctrl+B` never collapses to a bare `B` that fires on each plain keypress.
-// Miss-analysis: no test registered a malformed chord and read the stored keymap.
+// `Ctrl+B` never collapses to a bare `B` that fires on each plain keypress; and the commands a
+// kind binds, read once per kind and kept, follow a later registration.
+// Miss-analysis: no test registered a malformed chord and read the stored keymap, and no test
+// changed a keymap after the kept read.
 import { describe, it, expect } from 'vitest';
-import { augmentBlockKind } from '#lib/plugin.js';
-import { resolveBinding } from '#lib/schema/commands.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { augmentBuiltin } from '#lib/schema/block-kind-descriptor.js';
+import { kindBindsCommand, resolveBinding } from '#lib/schema/commands.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { testLeaf } from '../harness/test-kinds';
 
 const MALFORMED = ['Ctrl+B', 'Mod+', 'Cmd+Shift+K'];
 
 describe('a malformed kind keymap chord', () => {
-	it.each(MALFORMED)('%s throws at registerBlockKind', (chord) => {
+	it.each(MALFORMED)('%s throws at registerKindWithView', (chord) => {
 		expect(() =>
 			testLeaf('spec-malformed-chord', { keymap: [{ chord, command: 'format.toggleStrong' }] })
 		).toThrow(/malformed/);
 	});
 
-	it.each(MALFORMED)('%s throws at augmentBlockKind', (chord) => {
+	it.each(MALFORMED)('%s throws at augmentBuiltin', (chord) => {
 		const kind = testLeaf('spec-augmented-chord');
 
 		expect(() =>
-			augmentBlockKind(kind, { keymap: [{ chord, command: 'format.toggleStrong' }] })
+			augmentBuiltin(kind, { keymap: [{ chord, command: 'format.toggleStrong' }] })
 		).toThrow(/malformed/);
 	});
 
@@ -36,10 +38,21 @@ describe('a malformed kind keymap chord', () => {
 		const keymap = [{ chord: 'Shift+Mod+b', command: 'format.toggleStrong' as const }];
 		const kind =
 			entry === 'register' ? testLeaf('spec-order', { keymap }) : testLeaf('spec-order-aug');
-		if (entry === 'augment') augmentBlockKind(kind, { keymap });
+		if (entry === 'augment') augmentBuiltin(kind, { keymap });
 
-		expect(resolveBinding('Mod+Shift+B', kind, undefined, everyInstalledPlugin)?.command).toBe(
+		expect(resolveBinding('Mod+Shift+B', kind, undefined, noPlugins)?.command).toBe(
 			'format.toggleStrong'
 		);
+	});
+});
+
+describe('the commands a kind binds', () => {
+	it('follow a keymap augmented after the first read', () => {
+		const kind = testLeaf('spec-bound-later');
+		expect(kindBindsCommand(kind, 'format.toggleStrong')).toBe(false);
+
+		augmentBuiltin(kind, { keymap: [{ chord: 'Mod+B', command: 'format.toggleStrong' }] });
+
+		expect(kindBindsCommand(kind, 'format.toggleStrong')).toBe(true);
 	});
 });

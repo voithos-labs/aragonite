@@ -1,10 +1,9 @@
-// A fixture for BlockDecoration through the public API only: every heading block gets a class
-// and a badge widget, at any depth, which is what `blockDecorationsForPath` serves.
-import { definePlugin, type Decoration, type DocumentView, type PluginView } from '#lib/plugin.js';
-import { forEachLeaf } from '../../../walk-views';
+// A fixture for a block paint's class and badge: every heading block gets a class and a badge view,
+// at any depth, which each block's own paint carries.
+import { builtin, definePlugin, type BlockPaint, type PluginView } from '#lib/plugin.js';
 
 // One view for every badge, so a badge whose heading is still there keeps its element.
-const headingBadge: PluginView<{ decoration: Decoration }> = (target) => {
+const headingBadge: PluginView<{ paint: BlockPaint }> = (target) => {
 	const el = document.createElement('span');
 	el.className = 'badge-h';
 	el.textContent = 'H';
@@ -12,30 +11,15 @@ const headingBadge: PluginView<{ decoration: Decoration }> = (target) => {
 	return {};
 };
 
+const BADGE: readonly BlockPaint[] = [
+	{ type: 'block', class: 'badge-heading', badge: headingBadge }
+];
+
 export const blockBadgePlugin = definePlugin({
 	name: 'block-badge',
-	setup(ctx) {
-		ctx.onEditor((editor) => {
-			const handle = editor.decorations.addSource({
-				name: 'block-badge',
-				provide: (doc) => headingBadges(doc)
-			});
-			return () => handle.dispose();
-		});
-	}
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		paint: (block) => (block.is(builtin.blocks.heading) ? BADGE : [])
+	})
 });
-
-function headingBadges(doc: DocumentView): Decoration[] {
-	const badges: Decoration[] = [];
-	// Headings are always leaf blocks, so a leaf walk reaches every one at any depth.
-	forEachLeaf(doc.children, (node, path) => {
-		if (node.kind !== 'heading') return;
-		badges.push({
-			type: 'block',
-			path,
-			class: 'badge-heading',
-			badge: { view: headingBadge }
-		});
-	});
-	return badges;
-}

@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	selectRange,
 	surfaceAt,
@@ -13,6 +13,8 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { dispatchPaste, pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { endTypingBatchesForTests } from '#lib/editor-actions/commit/text-batch.js';
+import { pressInCell } from '../blocks/table/mount-table';
+import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -28,7 +30,7 @@ async function press(editor: MountedEditor, path: number[], offset: number, key:
 }
 
 async function run(editor: MountedEditor, command: string): Promise<string> {
-	editor.instance.runCommand(command);
+	editor.instance.run(command);
 	await editor.settle();
 	return editor.source();
 }
@@ -63,8 +65,7 @@ const NET_EMPTY: [string, (editor: MountedEditor) => Promise<void>][] = [
 
 describe('a gesture whose net change is nothing is no undo step', () => {
 	it.each(NET_EMPTY)('%s: one undo takes back the step before it', async (_name, gesture) => {
-		const editor = mountEditor({ source: SOURCE, presentationMode: 'source' });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, presentationMode: 'source' });
 		await press(editor, [1], 2, 'x');
 		endTypingBatchesForTests();
 		await gesture(editor);
@@ -72,17 +73,35 @@ describe('a gesture whose net change is nothing is no undo step', () => {
 		expect(editor.source(), 'the gesture changed the bytes').toBe(STEPPED);
 
 		expect(await run(editor, 'history.undo')).toBe(SOURCE);
-		expect(editor.instance.canRunCommand('history.undo')).toBe(false);
+		expect(editor.instance.can('history.undo')).toBe(false);
+	});
+});
+
+describe('a swap of two identical table rows is no undo step', () => {
+	it('one undo takes back the step before it', async () => {
+		const source = '| h |\n| - |\n| a |\n| a |\n\ncd\n';
+		const editor = await mountSettled({ source, presentationMode: 'source' });
+		await press(editor, [1], 2, 'x');
+		endTypingBatchesForTests();
+		const stepped = editor.source();
+		const entries = () => (editor.instance.__test as EditorTestSurface).getUndoStack().undo.length;
+		const before = entries();
+		await pressInCell(editor, 1, 0, { key: 'ArrowDown', altKey: true });
+		await editor.settle();
+		expect(entries(), 'the swap pushed its entry').toBe(before + 1);
+		expect(editor.source(), 'the swap changed the bytes').toBe(stepped);
+
+		expect(await run(editor, 'history.undo')).toBe(source);
+		expect(editor.instance.can('history.undo')).toBe(false);
 	});
 });
 
 describe('canRunCommand for undo and redo', () => {
 	it('is false with nothing to undo or redo, and true while there is', async () => {
-		const editor = mountEditor({ source: SOURCE, presentationMode: 'source' });
-		await editor.settle();
+		const editor = await mountSettled({ source: SOURCE, presentationMode: 'source' });
 		const can = () => ({
-			undo: editor.instance.canRunCommand('history.undo'),
-			redo: editor.instance.canRunCommand('history.redo')
+			undo: editor.instance.can('history.undo'),
+			redo: editor.instance.can('history.redo')
 		});
 		expect(can(), 'a fresh document').toEqual({ undo: false, redo: false });
 		await press(editor, [1], 2, 'x');

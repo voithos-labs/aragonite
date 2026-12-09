@@ -12,11 +12,11 @@ import {
 	readInline,
 	type ContentRange
 } from '../../../core/inline';
-import { pairsItself } from '../../../core/inline/scan/plugin-syntax';
+import { inlineTable } from '../../../core/inline/scan/inline-table';
 import { isCharacterBackspace, readInput } from '../../../browser/input';
 import type { GrammarView } from '../../../schema/block-openers';
 import type { Reading } from '../../../schema/reading';
-import type { BlockAutoPairs } from './auto-pair-record';
+import { isBetweenRuns, type BlockAutoPairs } from './auto-pair-record';
 
 export type AutoPairEdit =
 	/** `pair` is the empty pair the write leaves around the caret, which the auto-pair owns. */
@@ -57,9 +57,13 @@ const BUILTIN: Record<string, PairPolicy> = {
 
 const isWordByte = (ch: string | undefined) => ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
 
-// A plugin's delimiter pairs only in an editor that lists the plugin.
+// A plugin's delimiter pairs only in an editor that lists the plugin; a mark's grows as `~` does.
 function policyOf(ch: string, grammar: GrammarView): PairPolicy | null {
-	return BUILTIN[ch] ?? (pairsItself(ch, grammar) ? STEP : null);
+	if (BUILTIN[ch]) return BUILTIN[ch];
+	const table = inlineTable(grammar);
+	const mark = table.mark(ch);
+	if (mark) return { single: mark.length === 1, inside: 'grow' };
+	return table.pairs(ch) ? STEP : null;
 }
 
 // ── The resolver ─────────────────────────────────────────────────────────────
@@ -113,6 +117,8 @@ export function resolveDelimiterAutoPair(
 		}
 		return null;
 	}
+	// A byte that leaves its span's closer a run that cannot close the span pairs with nothing.
+	if (before === typed && !closerEndsAt(paired, pairedContent, caret, typed, reading)) return null;
 	if (!policy.single || (policy.notAfterWord && isWordByte(before))) return null;
 	const opened = text.slice(0, caret) + typed + typed + text.slice(caret);
 	return pair(opened, { start: caret, end: caret + 2 });
@@ -149,11 +155,6 @@ export function resolveEmptyPairBackspace(
 
 const write = (text: string, caret: number, pair?: ContentRange): AutoPairEdit =>
 	pair ? { kind: 'write', text, caret, pair } : { kind: 'write', text, caret };
-
-// The caret splits the empty pair into its two equal runs.
-function isBetweenRuns(pair: ContentRange, caret: number): boolean {
-	return caret > pair.start && caret - pair.start === pair.end - caret;
-}
 
 // ── The beforeinput handler ──────────────────────────────────────────────────
 

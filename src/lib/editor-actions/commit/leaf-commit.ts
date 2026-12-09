@@ -6,12 +6,10 @@
 
 import type { InPlaceResult, Relanding } from '../../action-contracts';
 import type { CstNode } from '../../core/nodes';
+import type { NodeView } from '../../core/node-views';
 import { documentLineEnding } from '../../core/lines';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { assertLeafLineEndingPairsKept, assertWrittenUnshared } from '../../invariants/install';
-import { docPathFrom } from '../../core/coordinate-spaces';
-import { caretTargetFor } from '../../selection/caret-target';
-import type { CaretPosition } from '../../selection/primitives';
 import type { DocPath } from '../../core/coordinate-spaces';
 import {
 	settledCaretPosition,
@@ -20,8 +18,17 @@ import {
 	type FixedUpWrite
 } from '../../tree-operations/content-write';
 import { ensureUnsharedPath } from '../../tree-operations/unshare';
-import { documentBody, type BodyParent } from '../../tree-operations/node-primitives';
-import { rawOffsetOfLeaf } from '../../tree-operations/container-offsets';
+import type { OpDescriptor } from '../../schema/operations';
+import {
+	documentBody,
+	type BodyParent,
+	type ListWatcher
+} from '../../tree-operations/node-primitives';
+import {
+	widenRun,
+	widenRunOver,
+	type TopLevelChange
+} from '../../tree-operations/top-level-starts';
 import { keepOneBlock, keepOpenTail } from '../../tree-operations/fix-up/apply';
 import { spliceMany } from '../../tree-operations/splice-many';
 import {
@@ -29,24 +36,35 @@ import {
 	type AncestrySeamFold,
 	type ContainerReclassification
 } from '../../tree-operations/chain-rebuild';
-import { attachedChainPrefix } from '../../tree-operations/node-primitives';
+import { attachedChainPrefix, blockNodeAt } from '../../tree-operations/node-primitives';
 import {
+	caretAt,
 	foldLandingFor,
+	leafByteIn,
 	publishAncestryFolds,
 	publishScopeChange,
-	restoreFoldedChildren
+	relandAt,
+	restoreFoldedChildren,
+	windowAt
 } from '../ancestry-folds';
-import { saveBytes } from './saved-bytes';
+import { saveFields } from './saved-bytes';
+import { pairsStay } from './change-record';
+import { unfinishedReadings, waitingInto, type GrammarView } from '../../schema/block-openers';
 import type { EditorActionsDeps } from '../deps';
 import type { FrameOutcome, FrameWrite } from './commit-frame';
 
-export type TypeLeaf = (leafPath: DocPath, write: LegalWrite, caret: number) => InPlaceResult;
+export type TypeLeaf = (
+	leafPath: DocPath,
+	write: LegalWrite,
+	caret: number,
+	op?: OpDescriptor
+) => InPlaceResult;
 
 export function createLeafCommit(
 	deps: EditorActionsDeps,
 	runFrame: (write: FrameWrite) => FrameOutcome
 ): TypeLeaf {
-	return function typeLeaf(leafPath, write, caret) {
+	return function typeLeaf(leafPath, write, caret, op = { kind: 'input' }) {
 		const depth = leafPath.length;
 		const index = leafPath[depth - 1];
 		let chain: CstNode[] = [];
@@ -58,14 +76,37 @@ export function createLeafCommit(
 		let restoreChain: (() => void) | null = null;
 		let restoreIds = () => {};
 		let unwindFolds: (() => void) | null = null;
+		let leafBefore: NodeView | null = null;
+		// Whether the write reached past the leaf: blocks fixed up beside it, or an ancestor read again.
+		const moved = () => settled.change.op !== 'noop' || folds.length > 0 || reclassified.length > 0;
+		// The top-level blocks the keystroke changed: the leaf's own, until a write beside it widens it.
+		const run: TopLevelChange = { at: leafPath[0], removed: 1, inserted: 1 };
 
 		const outcome = runFrame({
 			entry: 'updateContent',
 			// `input` promises a listener the leaf kept its kind, which the trial reparse checked.
-			op: { kind: 'input', eventPath: leafPath },
+			op: { ...op, eventPath: leafPath },
 			snapshot: { path: leafPath, offset: caret },
 			history: 'burst',
+			// A top-level write that opens, closes or moves a fence re-pairs blocks however far below,
+			// and one under a block that still waits there can change blocks above it.
+			reach: () => {
+				const before = blockNodeAt(deps.doc, leafPath)?.raw ?? '';
+				const own = depth > 1 || pairsStay(before, write.text, deps.reading.grammar);
+				const written = depth > 1 ? null : write.text;
+				return own && !waitedOn(deps.doc.children, leafPath[0], written, deps.reading.grammar)
+					? { from: leafPath[0], to: leafPath[0] + 1 }
+					: null;
+			},
+			// Inside a container the caret's byte can cost a walk over its lines, so the record counts
+			// every place the typed text could have gone instead.
+			typedEnd: () => {
+				if (depth > 1 || settled.change.op !== 'noop') return null;
+				const top = deps.doc.children[index];
+				return top ? { block: index, offset: top.leadingTrivia.length + caret } : null;
+			},
 			prepare() {
+				leafBefore = blockNodeAt(deps.doc, leafPath);
 				chain = ensureUnsharedPath(deps.doc, leafPath, deps.sharing);
 				// A chain of another depth leaves the leaf's container shared with an undo entry, and
 				// writing it would rewrite that entry.
@@ -81,8 +122,12 @@ export function createLeafCommit(
 			},
 			apply(wasOpen) {
 				const owner = depth > 1 ? chain[depth - 2] : undefined;
-				// The chain reached the leaf through the owner's children, so below the root they exist.
-				const siblings = savedOnWrite(owner ? owner.children! : deps.doc.children);
+				// Below the root the chain reached the leaf through the owner's children, so they exist;
+				// a container keeps its fix-up inside its own block, so only the document's list widens the run.
+				const siblings = savedOnWrite(
+					owner ? owner.children! : deps.doc.children,
+					owner ? null : run
+				);
 				body = owner
 					? { children: siblings.list, owner, lineEnding: documentLineEnding(deps.doc) }
 					: documentBody(deps.doc, siblings.list);
@@ -104,15 +149,24 @@ export function createLeafCommit(
 						deps.sharing,
 						folds,
 						deps.reading.grammar,
-						{ path: leafPath, leafPreviousRaw }
+						{ path: leafPath, leafPreviousRaw, selection: write.selection }
 					);
 					unwindFolds = publishAncestryFolds(deps, folds);
+					// A collapse at the top level merged the leaf's block with the blocks beside it.
+					for (const fold of folds) if (!fold.owner) widenRunOver(run, fold.change);
 				}
 				keepOpenTail(deps.doc, wasOpen, deps.sharing, deps.reading.grammar);
 				// An ancestor's new bytes reach the view once Svelte re-reads doc.children.
 				if (depth > 1) deps.doc.children = [...deps.doc.children];
-				return settled.change.op !== 'noop' || folds.length > 0 || reclassified.length > 0;
+				return moved();
 			},
+			replaced() {
+				const leaf = blockNodeAt(deps.doc, leafPath);
+				return moved() || !leafBefore || !leaf
+					? 'unknown'
+					: { before: [leafBefore], after: [leaf] };
+			},
+			touched: () => [run],
 			// The ancestors still in the tree, any a kind change swapped in, and the leaf where it
 			// settled; the top block reads back only above a container, as a top-level leaf keeps its kind.
 			written() {
@@ -138,21 +192,36 @@ export function createLeafCommit(
 			}
 		});
 		if (outcome !== 'written') return { wrote: false };
-		const moved = settled.change.op !== 'noop' || folds.length > 0 || reclassified.length > 0;
 		return {
 			wrote: true,
-			relanding: moved
+			relanding: moved()
 				? relandingAfter(deps, { leafPath, chain, body, caret, settled, folds, reclassified })
 				: null
 		};
 	};
 }
 
+/** Whether a block above top-level block `index` still waits where it starts, under a reading no
+ *  line closes, as the block stands or with `written` as its bytes. */
+function waitedOn(
+	tops: readonly CstNode[],
+	index: number,
+	written: string | null,
+	grammar: GrammarView
+): boolean {
+	const readings = unfinishedReadings(grammar);
+	const { leadingTrivia, kind } = tops[index];
+	const as = (raw: string) => (i: number) => (i === index ? { raw, leadingTrivia, kind } : tops[i]);
+	return [tops[index].raw, ...(written === null ? [] : [written])].some(
+		(raw) => waitingInto(as(raw), index, 0, readings) >= 0
+	);
+}
+
 // ── Rollback ─────────────────────────────────────────────────────────────────
 
 /**
- * What a rolled-back keystroke puts back: the chain's bytes and each chain node in its slot
- * (O(depth)), and the leaf's list as `restoreSiblings` saved it.
+ * What a rolled-back keystroke puts back: every field of each chain node and each chain node in
+ * its slot (O(depth)), and the leaf's list as `restoreSiblings` saved it.
  */
 function saveChain(
 	deps: EditorActionsDeps,
@@ -160,28 +229,32 @@ function saveChain(
 	chain: CstNode[],
 	restoreSiblings: () => void
 ): () => void {
-	const restoreBytes = saveBytes(chain);
-	// A write that reads the leaf as another kind in place swaps its children for the new reading's.
-	const leaf = chain[chain.length - 1];
-	const leafChildren = leaf.children;
+	// Stamped, so the frame keeps no chain node: one asked about later in the write would be kept
+	// half written and put back over the fields saved here.
+	for (const node of chain) deps.sharing.stamp(node);
+	const restoreFields = chain.map(saveFields);
 	return () => {
-		if (leaf.children !== leafChildren) leaf.children = leafChildren;
+		for (const restore of restoreFields) restore();
 		restoreSiblings();
 		for (let i = 0; i < chain.length; i++) {
 			const parent = i === 0 ? deps.doc.children : chain[i - 1].children!;
 			if (parent[leafPath[i]] !== chain[i]) parent[leafPath[i]] = chain[i];
 		}
-		restoreBytes();
 	};
 }
 
-/** The leaf's list, copied at the fix-up's first write to it and put back by `restore`. */
-function savedOnWrite(list: CstNode[]): { list: CstNode[]; save(): void; restore(): void } {
+/** The leaf's list, copied at the fix-up's first write to it and put back by `restore`; each
+ *  write to it widens `run`, when the list is the document's. */
+function savedOnWrite(
+	list: CstNode[],
+	run: TopLevelChange | null
+): { list: CstNode[]; save: ListWatcher; restore(): void } {
 	let before: CstNode[] | null = null;
 	return {
 		list,
-		save: () => {
+		save(at, count, added) {
 			before ??= list.slice();
+			if (run) widenRun(run, at, count, added);
 		},
 		restore: () => {
 			if (before) spliceMany(list, 0, list.length, before);
@@ -208,38 +281,25 @@ function relandingAfter(deps: EditorActionsDeps, written: InPlaceWritten): Relan
 	const parentPath = leafPath.slice(0, -1);
 	const leafAt = settledCaretPosition(settled, leafPath.at(-1)!, caret, written.body.children);
 	const settledPath = [...parentPath, leafAt.index];
-	const byteIn = (level: number) =>
-		rawOffsetOfLeaf(written.chain[level], settledPath.slice(level + 1), leafAt.offset);
+	// The leaf's byte in the ancestor as it now stands.
+	const byteIn = (depth: number): number =>
+		leafByteIn(written.chain[depth], settledPath.slice(depth + 1), leafAt.offset);
 
 	// A container that read its bytes again holds the caret by its byte position, the leaf's offset
 	// having moved with whatever the re-read took (a space a widened marker swallowed).
 	const fold = written.folds.at(-1);
 	const foldLanding = foldLandingFor(written.folds, parentPath);
 	if (fold && foldLanding) {
-		return resolved(deps, foldLanding.path, foldLanding.offset + (byteIn(fold.depth) ?? 0), 1);
+		return relandAt(deps, foldLanding.path, foldLanding.offset + byteIn(fold.depth));
 	}
 	const outermost = written.reclassified.at(-1);
 	const level = outermost ? written.chain.indexOf(outermost.previous) : -1;
-	if (level >= 0) return resolved(deps, leafPath.slice(0, level + 1), byteIn(level) ?? 0, 1);
+	if (level >= 0) return relandAt(deps, leafPath.slice(0, level + 1), byteIn(level));
 
 	const { change } = settled;
 	const window = change.op === 'replace' ? { at: change.at, count: change.newCount } : null;
-	return resolved(deps, settledPath, leafAt.offset, window?.count ?? 1, window?.at);
-}
-
-/** The position at `path` resolved to a leaf, with the window of `count` blocks from `at` (the
- *  path's own index by default) in the list that holds it. */
-function resolved(
-	deps: EditorActionsDeps,
-	path: readonly number[],
-	offset: number,
-	count: number,
-	at = path[path.length - 1]
-): Relanding {
-	const block: CaretPosition = { path: docPathFrom(path), offset };
-	const leaf = caretTargetFor(deps.doc, block);
 	return {
-		caret: leaf ? { path: leaf.leafPath, offset: leaf.offset } : block,
-		window: { list: docPathFrom(path.slice(0, -1)), at, count }
+		caret: caretAt(deps, settledPath, leafAt.offset),
+		window: windowAt(settledPath, window?.count ?? 1, window?.at)
 	};
 }

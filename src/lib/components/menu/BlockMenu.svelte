@@ -5,13 +5,13 @@
 	 * flyout (rows insert Markdown into a new paragraph). Pointer- and keyboard-driven without
 	 * ever taking focus, so the caret it acts on stays exactly where it is.
 	 */
-	import type { MenuIconName } from '../../menu-icons';
-	import { imeOwnsKey } from '../../browser/composition';
+	import type { Icon } from '../../menu-icons';
+	import { neverACommand } from '../../browser/composition';
 
 	export interface MenuEntry {
 		id: string;
 		label: string;
-		icon?: MenuIconName;
+		icon?: Icon;
 		danger?: boolean;
 		disabled?: boolean;
 		/** A separator row; nothing else on the entry is read. */
@@ -22,7 +22,7 @@
 </script>
 
 <script lang="ts">
-	import { clampMenuToViewport } from '../blocks/table/table-menu-model';
+	import { followAnchor } from './menu-anchor.svelte';
 	import { BLOCK_MENU_LABEL } from '../../a11y-strings';
 	import { keepFlyoutOnScreen } from './flyout-placement';
 	import MenuIcon from './MenuIcon.svelte';
@@ -35,6 +35,7 @@
 		items,
 		label = BLOCK_MENU_LABEL,
 		onPick,
+		onPointer,
 		onClose,
 		menuPresence
 	}: {
@@ -45,6 +46,7 @@
 		items: MenuEntry[];
 		label?: string;
 		onPick: (id: string) => void;
+		onPointer?: (inside: boolean) => void;
 		onClose: () => void;
 		menuPresence: MenuPresence;
 	} = $props();
@@ -82,34 +84,8 @@
 		return true;
 	}
 
-	// Positioned like the table's menu: follows the content, clamped once when first sized.
 	// svelte-ignore state_referenced_locally
-	let at = $state({ x, y });
-	let shift = $state<{ x: number; y: number } | null>(null);
-	$effect(() => {
-		const follow = () => {
-			const next = anchor?.();
-			if (next) at = next;
-		};
-		window.addEventListener('scroll', follow, { capture: true, passive: true });
-		window.addEventListener('resize', follow, { passive: true });
-		return () => {
-			window.removeEventListener('scroll', follow, { capture: true });
-			window.removeEventListener('resize', follow);
-		};
-	});
-	$effect(() => {
-		if (!menuEl || shift) return;
-		const rect = menuEl.getBoundingClientRect();
-		const clamped = clampMenuToViewport(
-			{ x, y },
-			{ width: rect.width, height: rect.height },
-			{ width: window.innerWidth, height: window.innerHeight }
-		);
-		shift = { x: clamped.x - x, y: clamped.y - y };
-	});
-	const left = $derived(at.x + (shift?.x ?? 0));
-	const top = $derived(at.y + (shift?.y ?? 0));
+	const place = followAnchor(x, y, () => anchor?.() ?? null);
 
 	// Keys are read at the document in the capture phase: the block with the caret keeps focus,
 	// and the menu answers first while it is open. Anything it ignores reaches the editor.
@@ -121,7 +97,7 @@
 			e.stopImmediatePropagation();
 		};
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (imeOwnsKey(e)) return;
+			if (neverACommand(e)) return;
 			if (e.altKey || e.ctrlKey || e.metaKey) return;
 			const open = flyout;
 			const children = open ? (items[open.row].children ?? []) : [];
@@ -149,7 +125,7 @@
 					return;
 				case 'Enter':
 					claim(e);
-					if (open) onPick(children[open.child].id);
+					if (open) pick(children[open.child]);
 					else pick(items[activeIndex]);
 					return;
 			}
@@ -159,14 +135,19 @@
 	});
 </script>
 
+<!-- No tabindex: the menu never takes focus, and its keys are read at the document above. -->
+<!-- svelte-ignore a11y_interactive_supports_focus -->
 <div
 	bind:this={menuEl}
 	class="md-menu block-menu"
 	role="menu"
 	aria-label={label}
 	{@attach menuPresence.track(dismiss, { edits: true })}
-	style:left="{left}px"
-	style:top="{top}px"
+	{@attach place.attach}
+	style:left="{place.left}px"
+	style:top="{place.top}px"
+	onpointerenter={() => onPointer?.(true)}
+	onpointerleave={() => onPointer?.(false)}
 >
 	{#each items as item, i (item.id)}
 		{#if item.divider}
@@ -193,9 +174,9 @@
 				>
 					{#if item.icon}<span class="md-menu-icon"><MenuIcon name={item.icon} /></span>{/if}
 					<span class="block-menu-label">{item.label}</span>
-					{#if item.children}<span class="md-menu-icon"
-							><MenuIcon name="chevron-right" size={13} /></span
-						>{/if}
+					{#if item.children}<span class="md-menu-icon">
+							<MenuIcon name="chevron-right" size={13} />
+						</span>{/if}
 				</button>
 				{#if item.children && flyout?.row === i}
 					<div
@@ -210,14 +191,16 @@
 								role="menuitem"
 								tabindex="-1"
 								class="md-menu-item block-menu-item"
+								disabled={child.disabled}
 								data-active={flyout.child === j ? 'true' : undefined}
 								data-testid="block-menu-{child.id}"
 								onmousedown={(e) => e.preventDefault()}
 								onpointerenter={() => (flyout = { row: i, child: j })}
-								onclick={() => onPick(child.id)}
+								onclick={() => pick(child)}
 							>
-								{#if child.icon}<span class="md-menu-icon"><MenuIcon name={child.icon} /></span
-									>{/if}
+								{#if child.icon}<span class="md-menu-icon">
+										<MenuIcon name={child.icon} />
+									</span>{/if}
 								<span class="block-menu-label">{child.label}</span>
 							</button>
 						{/each}

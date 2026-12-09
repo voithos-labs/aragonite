@@ -1,11 +1,11 @@
 <script lang="ts">
 	/** The drawn chip: the name between the braces. */
-	import type { InlineWidgetComponentProps } from '#lib/plugin.js';
+	import type { WidgetProps } from '#lib/plugin.js';
 
-	let { source }: InlineWidgetComponentProps = $props();
+	let { data }: WidgetProps<{ name: string }> = $props();
 </script>
 
-<span class="harness-chip">{source.slice(2, -2)}</span>
+<span class="harness-chip">{data.name}</span>
 
 <style>
 	.harness-chip {

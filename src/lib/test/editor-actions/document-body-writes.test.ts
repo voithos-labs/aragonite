@@ -2,8 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { serialize } from '#lib/core/serializer.js';
 import { displayLength, documentLineEnding } from '#lib/core/lines.js';
 import { asDocPath } from '#lib/core/coordinate-spaces.js';
-import { writeNodeContent } from '#lib/tree-operations/content-write.js';
-import { ensureUnsharedChild } from '#lib/tree-operations/unshare.js';
 import { stampStructuralChange } from '#lib/tree-operations/structural-change.js';
 import { makeTopHarness, type TopHarness } from '#lib/test/harness/editor-actions.js';
 import { expectParseConverged } from '#lib/test/harness/parse-converged.js';
@@ -96,10 +94,7 @@ describe('the document scope of a multi-scope commit', () => {
 			scopes: [h.controller.getDocScope()],
 			snapshot: { path: asDocPath([1]), offset: 0 },
 			mutate: ([scope]) => {
-				ensureUnsharedChild(scope, 1, scope.sharing);
-				const grammar = h.deps.reading.grammar;
-				const { change, written } = writeNodeContent(scope.body, 1, '\n', grammar, scope.sharing);
-				scope.describeEdit({ written });
+				const { change } = scope.writeLeaf([1], '\n');
 				stampStructuralChange(scope.children, change, scope.sharing);
 				return [change];
 			},

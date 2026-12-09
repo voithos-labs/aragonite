@@ -1,9 +1,10 @@
 // The Android emulator rows, keyed by the scenario each one runs in
 // `src/lib/e2e/requirements/mobile/android.md`; the probes are reported and judge nothing. A row
 // gets a freshly loaded page and returns the reasons it failed, none when it passed.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { centre, sleep } from './android-device.mjs';
+import { centre, HARNESS_URL, sleep } from './android-device.mjs';
+import { markInputLog, START_INPUT_LOG, STOP_INPUT_LOG } from './input-log.mjs';
 import { distinguishable, shape, softKeyboardReasons } from './judge.mjs';
 
 const WORD = 'hello';
@@ -14,7 +15,32 @@ const RANGE = { anchor: { path: [0], offset: 2 }, focus: { path: [1], offset: 5 
 // The range's formatting toolbar sits over the first paragraphs and takes a tap as a command, so a
 // gesture meant for the text lands on `filler line 4`, well below it.
 const BELOW_RANGE = 6;
-const TABLE = 'lead line\n\n| apple | berry |\n| --- | --- |\n| cherry | damson |\n';
+// Two body rows, since a table's last body row can't be deleted.
+const TABLE =
+	'lead line\n\n| apple | berry |\n| --- | --- |\n| cherry | damson |\n| elder | fig |\n';
+// `epsilon zeta`: the paste row's second word.
+const PASTE_INTO = 2;
+// A table of contents a dozen headings long, most of a phone's screen, on the page with plugins.
+const HEADINGS = Array.from({ length: 12 }, (_, i) => `## Heading number ${i + 1}`);
+const OUTLINE = `alpha beta gamma\n\n[[toc]]\n\n${HEADINGS.join('\n\n')}\n`;
+const OUTLINE_URL = HARNESS_URL.replace('/test/editor', '/test/plugins?seed=toc');
+// Past a block's top edge by more than a line and well short of its middle.
+const PAST_EDGE = 40;
+// A last paragraph of one word, tight under a code block: the third block, which only a finger's
+// range empties whole.
+const TIGHT_END = 'alpha beta\n\n```\ncode\n```\nomega\n';
+const EMPTIED_END = 'alpha beta\n\n```\ncode\n```\n\n';
+// A callout under a lead line, on the page with plugins: its title row shows `:::tip ` once the
+// caret is on it, which moves the title.
+const CALLOUT = 'lead line\n\n:::tip Title words\nbody\n:::\n';
+const CALLOUT_URL = HARNESS_URL.replace('/test/editor', '/test/plugins?seed=admonitions');
+const CALLOUT_ROW = [1, 0];
+// `words` in the row's bytes.
+const TITLE_WORD = [13, 18];
+// A heading's one line takes no hard break, whichever line break the keyboard sends.
+const HEADING = '# heading words\n\nalpha beta\n';
+const HEADING_MID = { path: [0], offset: 9 };
+const HEADING_SPLIT = '# heading\n words\n\nalpha beta\n';
 
 // ── Rows ──────────────────────────
 
@@ -72,53 +98,79 @@ export const rows = {
 		return { reasons, evidence: { before, after, pointerLog: log } };
 	},
 
+	"a long press makes the editor's range": async (ctx) => {
+		await ctx.fresh(LONG);
+		const pressed = await longPress(ctx, 0, 'takeover');
+		const nodes = menuNodes(ctx, 'takeover-menus');
+		return { reasons: ownedWordReasons(pressed.after, 0, nodes), evidence: { ...pressed, nodes } };
+	},
+
 	'a long press beside a range across blocks ends it': async (ctx) => {
 		const { before, pressed } = await pressBesideRange(ctx, 'press-beside');
-		const { editor, painted } = pressed.after;
-		const reasons = [];
-		const word = editor && !same(editor, { anchor: editor.focus, focus: editor.focus });
-		if (!word || editor.anchor.path[0] !== BELOW_RANGE)
-			reasons.push(`the long press left ${json(editor)}, not the word in block ${BELOW_RANGE}`);
-		if (painted > 0) reasons.push(`the old range still paints ${painted} rect(s)`);
+		const reasons = ownedWordReasons(
+			pressed.after,
+			BELOW_RANGE,
+			menuNodes(ctx, 'press-beside-menus')
+		);
 		return { reasons, evidence: { before, ...pressed } };
 	},
 
-	"the editor menu's cut takes the long-pressed word": async (ctx) => {
-		const { pressed } = await pressBesideRange(ctx, 'menu-cut');
-		const cut = ctx.device
-			.dumpNodes('menu-cut-menu')
-			.find((n) => n.pkg === 'com.android.chrome' && n.text === 'Cut');
-		if (!cut) return { reasons: ['the editor menu showed no Cut'], evidence: pressed };
-		ctx.device.tap(centre(cut.box).x, centre(cut.box).y);
-		await sleep(1000);
-		const text = await source(ctx);
+	"the toolbar's cut takes the long-pressed word": async (ctx) => {
+		const { pressed } = await pressBesideRange(ctx, 'toolbar-cut');
+		const word = rangeIn(pressed.after.editor, BELOW_RANGE);
+		if (!word) {
+			const left = json(pressed.after.editor);
+			return { reasons: [`the long press left ${left}, not a word in block ${BELOW_RANGE}`] };
+		}
+		if (!(await tapToolbar(ctx, 'cut', BELOW_RANGE)))
+			return { reasons: ['the toolbar showed no Cut'], evidence: pressed };
+		const before = lineText(LONG, BELOW_RANGE);
+		const want = before.slice(0, word.start) + before.slice(word.end);
+		let text = await source(ctx);
+		for (let i = 0; i < 40 && lineText(text, BELOW_RANGE) === before; i++) {
+			await sleep(250);
+			text = await source(ctx);
+		}
+		const after = lineText(text, BELOW_RANGE);
 		const reasons = [];
 		if (!text.startsWith('alpha beta\n\ngamma delta\n\n'))
 			reasons.push('Cut took text from the old range across the first two blocks');
-		if (lineText(text, BELOW_RANGE) === lineText(LONG, BELOW_RANGE))
-			reasons.push(`Cut left block ${BELOW_RANGE} as it was`);
-		return {
-			reasons,
-			evidence: { word: pressed.after.dom.text, after: lineText(text, BELOW_RANGE) }
-		};
+		if (after !== want)
+			reasons.push(`Cut left block ${BELOW_RANGE} as ${json(after)}, not ${json(want)}`);
+		return { reasons, evidence: { word: before.slice(word.start, word.end), after } };
 	},
 
-	"a long press's edge handle crosses into the next block": async (ctx) => {
+	"the toolbar's paste puts a copied word in place of another": async (ctx) => {
 		await ctx.fresh(LONG);
-		await longPress(ctx, 0, 'edge-press');
-		// The browser's own end handle, dragged to the block's end, where it stops.
-		const end = await rangeEndOnScreen(ctx, 0);
-		if (end) ctx.device.swipe(end.x + 4, end.bottom + 25, end.x + 400, end.bottom + 25, 800);
+		const copied = await longPress(ctx, 0, 'toolbar-copy');
+		if (!(await tapToolbar(ctx, 'copy', 0)))
+			return { reasons: ['the toolbar showed no Copy'], evidence: copied };
+		await sleep(800);
+		const pressed = await longPress(ctx, PASTE_INTO, 'toolbar-paste');
+		const { missed } = pressed;
+		if (!(await tapToolbar(ctx, 'paste', PASTE_INTO)))
+			return { reasons: ['the toolbar showed no Paste'], evidence: { missed, ...pressed } };
+		const want = lineText(LONG, PASTE_INTO).replace('epsilon', 'alpha');
+		const prompt = await allowClipboardRead(ctx, 'toolbar-paste', async () => {
+			return lineText(await source(ctx), PASTE_INTO) === want;
+		});
 		await sleep(1000);
-		const atEdge = await ctx.page.evaluate(SNAPSHOT);
+		const after = lineText(await source(ctx), PASTE_INTO);
+		const reasons = after === want ? [] : [`Paste left block ${PASTE_INTO} reading ${json(after)}`];
+		return { reasons, evidence: { missed, prompt, after } };
+	},
+
+	'the end handle drags a long-pressed word into the next block': async (ctx) => {
+		await ctx.fresh(LONG);
+		await longPress(ctx, 0, 'end-press');
 		const handle = await handleOnScreen(ctx, 0, 'end');
-		ctx.device.screenshot('edge-handle');
+		ctx.device.screenshot('end-handle');
 		if (!handle)
 			return {
-				reasons: ['no editor handle at the block end'],
-				evidence: { atEdge, page: await ctx.page.evaluate(HANDLES_STATE) }
+				reasons: ['no editor handle at the end of the long-pressed word'],
+				evidence: { page: await ctx.page.evaluate(HANDLES_STATE) }
 			};
-		const next = await ctx.device.paragraphBox(lineText(await source(ctx), 1), 'edge-next');
+		const next = await ctx.device.paragraphBox(lineText(await source(ctx), 1), 'end-next');
 		const to = { x: next.x1 + 120, y: centre(next).y };
 		const log = await logPointers(ctx, async () =>
 			ctx.device.swipe(
@@ -129,54 +181,165 @@ export const rows = {
 				800
 			)
 		);
-		ctx.device.screenshot('edge-crossed');
+		ctx.device.screenshot('end-crossed');
 		const after = await ctx.page.evaluate(SNAPSHOT);
 		const reasons = [];
 		if (!log.counts.pointerdown) reasons.push("the swipe never reached the editor's handle");
 		if (after.editor?.focus.path[0] !== 1) reasons.push(`the swipe left ${json(after.editor)}`);
 		if (!after.nativeCollapsed) reasons.push('a native range stands beside the painted one');
-		return { reasons, evidence: { atEdge, handle, after, pointerLog: log } };
+		return { reasons, evidence: { handle, after, pointerLog: log } };
 	},
 
-	'a handle swipe across cells grows a rectangle': async (ctx) => {
+	"a long press in a table cell makes the editor's range": async (ctx) => {
 		await ctx.fresh(TABLE);
 		const toScreen = await screenMap(ctx, 0);
-		const cell = (row, col) =>
-			ctx.page.evaluate(`(() => {
-				const cells = document.querySelectorAll('[role="table"] [data-table-row-idx="${row}"] > :is([role="cell"], [role="columnheader"])');
-				const r = cells[${col}].getBoundingClientRect();
-				return { x: r.left + 24, y: (r.top + r.bottom) / 2, cx: (r.left + r.right) / 2 };
-			})()`);
-		const apple = await cell(0, 0);
+		const apple = await ctx.page.evaluate(cellPoint(0, 0));
 		const press = toScreen(apple.x, apple.y);
-		await pressReport(ctx, 'cells-press', () =>
+		const pressed = await pressReport(ctx, 'cells-press', () =>
 			ctx.device.swipe(press.x, press.y, press.x, press.y, 1500)
 		);
-		const handle = await handleOnScreen(ctx, 0, 'end');
-		ctx.device.screenshot('cells-handle');
-		if (!handle)
-			return {
-				reasons: ['no editor handle at the cell end'],
-				evidence: { page: await ctx.page.evaluate(HANDLES_STATE) }
-			};
-		const damson = await cell(1, 1);
-		const to = toScreen(damson.cx, damson.y);
-		ctx.device.swipe(
-			handle.x,
-			handle.y,
-			handle.x + to.x - handle.pointX,
-			handle.y + to.y - handle.pointY,
-			800
+		const nodes = menuNodes(ctx, 'cells-menus');
+		const reasons = ownedWordReasons(pressed.after, 1, nodes, [1, 0, 0]);
+		return { reasons, evidence: { ...pressed, nodes } };
+	},
+
+	"a long press on a callout's title takes the word pressed": async (ctx) => {
+		await ctx.fresh(CALLOUT, CALLOUT_URL);
+		const toScreen = await screenMap(ctx, 0);
+		const word = await ctx.page.evaluate(TITLE_WORD_POINT);
+		const press = toScreen(word.x, word.y);
+		const pressed = await pressReport(ctx, 'callout-press', () =>
+			ctx.device.swipe(press.x, press.y, press.x, press.y, 1500)
 		);
-		await sleep(1200);
-		ctx.device.screenshot('cells-rectangle');
-		const after = await ctx.page.evaluate('window.__test.getSelection()');
-		const want = {
-			anchor: { path: [1], offset: 0, cellCoordinate: true },
-			focus: { path: [1], offset: 3, cellCoordinate: true }
-		};
-		const reasons = json(after) === json(want) ? [] : [`the swipe left ${json(after)}`];
+		const { editor } = pressed.after;
+		const ends = editor ? [editor.anchor, editor.focus] : [];
+		const inRow = ends.length === 2 && ends.every((end) => json(end.path) === json(CALLOUT_ROW));
+		const offsets = ends.map((end) => end.offset).sort((a, b) => a - b);
+		const reasons = [];
+		if (!inRow || json(offsets) !== json(TITLE_WORD))
+			reasons.push(`the long press left ${json(editor)}, not \`words\` in the title row`);
+		if ((await source(ctx)) !== CALLOUT) reasons.push('the long press changed the bytes');
+		return { reasons, evidence: pressed };
+	},
+
+	'the cell menu button deletes a row': async (ctx) => {
+		await ctx.fresh(TABLE);
+		const cherry = await ctx.page.evaluate(cellPoint(1, 0));
+		const tapped = (await screenMap(ctx, 0))(cherry.x, cherry.y);
+		ctx.device.tap(tapped.x, tapped.y);
+		await sleep(1500);
+		const button = await ctx.page.evaluate(boxOf('.table-cell-menu'));
+		ctx.device.screenshot('cell-button');
+		if (!button) return { reasons: ['no cell menu button after a tap in a cell'] };
+		const at = (await screenMap(ctx, 0))(button.x, button.y);
+		ctx.device.tap(at.x, at.y);
+		await sleep(1000);
+		ctx.device.screenshot('cell-button-menu');
+		const del = await ctx.page.evaluate(menuItemBox('Delete row'));
+		if (!del) return { reasons: ['the button opened no menu with Delete row'] };
+		if (!del.enabled) return { reasons: ['the menu shows Delete row disabled'] };
+		const delAt = (await screenMap(ctx, 0))(del.x, del.y);
+		ctx.device.tap(delAt.x, delAt.y);
+		await sleep(1000);
+		const after = await source(ctx);
+		const deleted = !after.includes('cherry') && after.includes('elder');
+		const reasons = deleted ? [] : [`Delete row left ${json(after)}`];
 		return { reasons, evidence: { after } };
+	},
+
+	'the end handle joins a tall outline a line past its edge': async (ctx) => {
+		await ctx.fresh(OUTLINE, OUTLINE_URL);
+		await longPress(ctx, 0, 'outline-press');
+		const handle = await handleOnScreen(ctx, 0, 'end');
+		if (!handle) return { reasons: ['no editor handle at the end of the long-pressed word'] };
+		const top = await ctx.page.evaluate(
+			`document.querySelector("[data-block-path='[1]']").getBoundingClientRect().top`
+		);
+		const into = (await screenMap(ctx, 0))(0, top + PAST_EDGE).y;
+		const log = await logPointers(ctx, async () =>
+			ctx.device.swipe(handle.x, handle.y, handle.x, handle.y + into - handle.pointY, 800)
+		);
+		ctx.device.screenshot('outline-joined');
+		const after = await ctx.page.evaluate(SNAPSHOT);
+		const reasons = [];
+		if (!log.counts.pointerdown) reasons.push("the swipe never reached the editor's handle");
+		if (after.editor?.focus.path[0] !== 1)
+			reasons.push(`a drag a line into the outline left ${json(after.editor)}`);
+		return { reasons, evidence: { handle, after, pointerLog: log } };
+	},
+
+	'Backspace over a long-pressed last paragraph leaves a caret under the code block': async (
+		ctx
+	) => {
+		await ctx.fresh(TIGHT_END);
+		// A caret first, so the keyboard is up before the long press takes the word.
+		await tapCaret(ctx, 0, 'held-gap');
+		const pressed = await pressOn(ctx, 'omega', 'held-gap-press');
+		if (!rangeIn(pressed.after.editor, 2))
+			return { reasons: [`the long press left ${json(pressed.after.editor)}, not the last word`] };
+		const reasons = await tapGboardKey(ctx, 'held-gap-backspace', 'Backspace', EMPTIED_END);
+		const gap = await ctx.page.evaluate('window.__test.getGapCaret()');
+		if (reasons.length === 0 && !(gap?.parentPath.length === 0 && gap.index === 2))
+			reasons.push(`Backspace left the caret at ${json(gap)}, not the gap under the code block`);
+		if (reasons.length === 0 && !ctx.device.imeShown())
+			reasons.push('the keyboard went down with the caret in the gap');
+		// Gboard shifts at the gap as at any paragraph's start, so its h key types the capital.
+		if (reasons.length === 0)
+			reasons.push(...(await tapGboardKey(ctx, 'held-gap-letter', 'h', `${EMPTIED_END}H\n`)));
+		return { reasons, evidence: { ...pressed, gap, after: await source(ctx) } };
+	},
+
+	'Backspace over a long-pressed word removes the word': (ctx) =>
+		overHeldWord(ctx, 'held-word-backspace', {
+			doc: 'alpha beta gamma\n\ndelta\n',
+			select: pressWord(0, 'beta'),
+			press: 'backspace',
+			want: 'alpha  gamma\n\ndelta\n'
+		}),
+
+	'a clipboard entry over a long-pressed word replaces the word': (ctx) =>
+		overHeldWord(ctx, 'held-word-clip', {
+			doc: 'alpha beta\n\ngamma delta\n',
+			select: copyThenPress(0, 'alpha', 1, 'gamma'),
+			press: 'clip',
+			word: 'alpha',
+			want: 'alpha beta\n\nalpha delta\n'
+		}),
+
+	"the strip's word as typed leaves a long-pressed word as it was": (ctx) =>
+		overHeldWord(ctx, 'held-word-typed', {
+			doc: TYPO,
+			select: pressWord(0, 'wrold'),
+			press: 'typed',
+			word: 'wrold',
+			want: TYPO
+		}),
+
+	"the strip's correction replaces a long-pressed word": (ctx) =>
+		overHeldWord(ctx, 'held-word-correction', {
+			doc: TYPO,
+			select: pressWord(0, 'wrold'),
+			press: 'correction',
+			word: 'wrold',
+			want: TYPO.replace('wrold', 'world')
+		}),
+
+	'a letter over a divider a handle reached keeps the keyboard': (ctx) =>
+		letterOverHeldDivider(ctx, 'held-divider-handle', dragEndHandleOntoDivider, 'Q\n\nomega\n'),
+
+	'a letter over a divider held whole keeps the keyboard': (ctx) =>
+		letterOverHeldDivider(ctx, 'held-divider-whole', holdDividerWhole, 'alpha\n\nQ\n\nomega\n'),
+
+	"Gboard's Enter inside a heading splits it with no backslash": async (ctx) => {
+		await ctx.fresh(HEADING);
+		await tapCaret(ctx, 0, 'heading-enter');
+		await bridgeSelection({ anchor: HEADING_MID, focus: HEADING_MID })(ctx);
+		await ctx.page.evaluate('window.__test.startInputRecording({ includeText: true })');
+		const reasons = await tapGboardKey(ctx, 'heading-enter', 'Enter', HEADING_SPLIT);
+		const recording = await ctx.page
+			.evaluate('window.__test.stopInputRecording()')
+			.catch(() => null);
+		return { reasons, evidence: { after: await source(ctx), shape: shape(recording) } };
 	}
 };
 
@@ -210,8 +373,263 @@ export const probes = {
 		});
 		ctx.device.screenshot('double-tap');
 		return { after: await ctx.page.evaluate(SELECTION), pointerLog: log };
-	}
+	},
+
+	// Gboard over a selection the editor holds: what each key or strip tap sends, event by event.
+	'gboard letter over a long-pressed bold run': (ctx) =>
+		keyboardOver(ctx, 'over-bold', { ...RUN('**bold**', 'bold'), presses: ['letter', 'space'] }),
+	'gboard letter over a long-pressed italic run': (ctx) =>
+		keyboardOver(ctx, 'over-italic', { ...RUN('*ital*', 'ital'), presses: ['letter', 'space'] }),
+	'gboard letter over a long-pressed code run': (ctx) =>
+		keyboardOver(ctx, 'over-code', { ...RUN('`code`', 'code'), presses: ['letter', 'space'] }),
+	"gboard letter over a long-pressed setext heading's text": (ctx) =>
+		keyboardOver(ctx, 'over-setext', {
+			source: 'lead line\n\nheading\n====\n',
+			select: pressWord(1, 'heading'),
+			presses: ['letter', 'space']
+		}),
+	'gboard letter over a long-pressed open last line': (ctx) =>
+		keyboardOver(ctx, 'over-open-end', {
+			source: 'above\n\npara',
+			select: pressWord(1, 'para'),
+			presses: ['letter', 'space']
+		}),
+	'gboard letter then Enter over a range across blocks': (ctx) =>
+		keyboardOver(ctx, 'over-range-letter', {
+			source: SHORT,
+			select: bridgeSelection(RANGE),
+			presses: ['letter', 'enter']
+		}),
+	"gboard's Enter over a range across blocks": (ctx) =>
+		keyboardOver(ctx, 'over-range-enter', {
+			source: SHORT,
+			select: bridgeSelection(RANGE),
+			presses: ['enter']
+		})
 };
+
+// ── A divider held ──────────────────────────
+
+const DIVIDER = 'alpha\n\n---\n\nomega\n';
+
+// A caret in `alpha` so Gboard is up, `hold` makes a range over the divider, then Gboard's `q`,
+// which shifts to a capital at an empty host or a paragraph's start. Fails unless the keyboard
+// stayed up and the bytes read `want`.
+async function letterOverHeldDivider(ctx, name, hold, want) {
+	await ctx.fresh(DIVIDER);
+	await tapCaret(ctx, 0, `${name}-caret`);
+	const held = await hold(ctx, name);
+	ctx.device.screenshot(`${name}-held`);
+	if (!ctx.device.imeShown())
+		return {
+			reasons: ['the keyboard went down when the range reached the divider'],
+			evidence: held
+		};
+	const reasons = await tapGboardKey(ctx, `${name}-letter`, 'q', want);
+	return { reasons, evidence: { held, after: await source(ctx) } };
+}
+
+// A long press on `alpha`, then its end handle dragged a few pixels short of the divider's bottom:
+// the range ends on the divider, whose box holds no text.
+async function dragEndHandleOntoDivider(ctx, name) {
+	await pressOn(ctx, 'alpha', `${name}-press`);
+	const handle = await handleOnScreen(ctx, 0, 'end');
+	if (!handle) throw new Error('no end handle after the long press');
+	const bottom = await ctx.page.evaluate(
+		`document.querySelector('[data-block-path="[1]"]').getBoundingClientRect().bottom`
+	);
+	const y = (await screenMap(ctx, 0))(0, bottom - 4).y;
+	await logPointers(ctx, async () =>
+		ctx.device.swipe(handle.x, handle.y, handle.x, handle.y + y - handle.pointY, 800)
+	);
+	return ctx.page.evaluate(SNAPSHOT);
+}
+
+// No finger gesture found holds the divider alone (a tap focuses it, a swipe scrolls), so the
+// bridge sets the range, as a mouse drag or an undo leaves it.
+async function holdDividerWhole(ctx) {
+	const whole = { anchor: { path: [1], offset: 0 }, focus: { path: [1], offset: 3 } };
+	await ctx.page.evaluate(`window.__test.setSelection(${json(whole)})`);
+	await sleep(1000);
+	return ctx.page.evaluate(SNAPSHOT);
+}
+
+// ── Keyboard probes ──────────────────────────
+
+// A misspelled first word, so Gboard's strip offers it as typed and corrected.
+const TYPO = 'wrold beta\n\ngamma delta\n';
+
+// A caret tapped into block 0 so Gboard is up, `select` makes the editor's range over a word, then
+// one `press` on Gboard; the row fails unless the bytes read `want` and the range has ended.
+async function overHeldWord(ctx, name, { doc, select, press, word, want }) {
+	await ctx.fresh(doc);
+	await tapCaret(ctx, 0, `${name}-caret`);
+	const held = await select(ctx, name);
+	if (!held.editor || same(held.editor, { anchor: held.editor.focus, focus: held.editor.focus }))
+		return { reasons: [`the long press left ${json(held.editor)}, not a word`], evidence: held };
+	const pressed = await pressGboard(ctx, `${name}-${press}`, press, word);
+	let text = await source(ctx);
+	for (let i = 0; i < 40 && text !== want; i++) {
+		await sleep(250);
+		text = await source(ctx);
+	}
+	ctx.device.screenshot(name);
+	const reasons = pressed.tapped ? [] : [pressed.why];
+	if (text !== want) reasons.push(`${press} left ${json(text)}, not ${json(want)}`);
+	if (await ctx.page.evaluate('window.__test.ownsRange()'))
+		reasons.push('the editor still holds its range');
+	return { reasons, evidence: { held, pressed, after: text } };
+}
+
+const LIVE_URL = `${HARNESS_URL}?presentationMode=live`;
+// A run that is a paragraph's middle word, under a plain lead line the screen is mapped through.
+const RUN = (run, word) => ({
+	source: `lead line\n\na ${run} c\n`,
+	url: LIVE_URL,
+	select: pressWord(1, word)
+});
+const SOFT_LETTER = 'q';
+// The time a key's events take to arrive and the editor's write to land.
+const SETTLE_MS = 2500;
+
+// One keyboard probe: a caret tapped into block 0 so Gboard is up, `select` makes the selection,
+// then each of `presses` on Gboard (`word` names the strip entry a press looks for). The page logs
+// every event from the tap on, marked at each phase; the device's view is read at each phase too.
+// Written to `<name>.probe.json` as it ends.
+async function keyboardOver(ctx, name, { source, url = HARNESS_URL, select, presses, word }) {
+	const phases = [];
+	let error;
+	const phase = async (label, seen = {}) => {
+		await ctx.page.evaluate(markInputLog(label)).catch(() => {});
+		phases.push({ label, ime: ctx.device.imeShown(), keyboard: ctx.device.gboardMode(), ...seen });
+	};
+	try {
+		await ctx.fresh(source, url);
+		await tapCaret(ctx, 0, `${name}-caret`);
+		await ctx.page.evaluate(START_INPUT_LOG);
+		await phase('caret');
+		await phase('selected', await select(ctx, name));
+		for (const press of presses) {
+			const pressed = await pressGboard(ctx, `${name}-${press}`, press, word);
+			await sleep(SETTLE_MS);
+			await phase(press, pressed);
+		}
+	} catch (caught) {
+		error = String(caught?.stack ?? caught);
+	}
+	const log = await ctx.page.evaluate(STOP_INPUT_LOG).catch((caught) => String(caught));
+	ctx.device.screenshot(`${name}-end`);
+	const outcome = { source, phases, log, ...(error && { error }) };
+	writeFileSync(path.join(ctx.out, `${name}.probe.json`), json(outcome));
+	return outcome;
+}
+
+// A long press on `word` in block `index`, found as a text range on the page and mapped to the
+// screen through block 0.
+const pressWord = (index, word) => async (ctx, name) => {
+	const toScreen = await screenMap(ctx, 0);
+	const at = await ctx.page.evaluate(wordPoint(index, word));
+	if (!at) throw new Error(`no "${word}" in block ${index}`);
+	const press = toScreen(at.x, at.y);
+	const { after, pointerLog } = await pressReport(ctx, `${name}-press`, () =>
+		ctx.device.swipe(press.x, press.y, press.x, press.y, 1500)
+	);
+	const seen = {
+		editor: after.editor,
+		nativeCollapsed: after.nativeCollapsed,
+		menus: after.menus,
+		pointerdowns: pointerLog.counts.pointerdown ?? 0
+	};
+	return seen;
+};
+
+// The toolbar's Copy on `copied` in block `copyFrom`, then a long press on `word` in block `index`.
+const copyThenPress = (copyFrom, copied, index, word) => async (ctx, name) => {
+	await pressWord(copyFrom, copied)(ctx, `${name}-copy`);
+	const copiedThere = await tapToolbar(ctx, 'copy', copyFrom);
+	await sleep(800);
+	return { copied: copiedThere, ...(await pressWord(index, word)(ctx, name)) };
+};
+
+// A selection set through the bridge, as the range rows set theirs, with the keyboard left up.
+const bridgeSelection = (selection) => async (ctx) => {
+	await ctx.page.evaluate(`window.__test.setSelection(${json(selection)})`);
+	await sleep(500);
+	return { editor: await ctx.page.evaluate('window.__test.getSelection()') };
+};
+
+// The middle of `word`'s second letter in block `index`, in page coordinates.
+const wordPoint = (index, word) => `(() => {
+	const editable = document.querySelector('[data-block-path="[${index}]"] [contenteditable="true"]');
+	const walk = editable && document.createTreeWalker(editable, NodeFilter.SHOW_TEXT);
+	for (let n = walk?.nextNode(); n; n = walk.nextNode()) {
+		const i = n.data.indexOf(${json(word)});
+		if (i < 0) continue;
+		const range = document.createRange();
+		range.setStart(n, i + 1);
+		range.setEnd(n, i + 2);
+		const r = range.getBoundingClientRect();
+		return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+	}
+	return null;
+})()`;
+
+// Gboard as one dump of its window shows it: its suggestions left to right, every label on its
+// strip (suggestions, or the toolbar when it offers none), and its keys below the strip.
+function gboardScreen(ctx, name) {
+	const nodes = ctx.device
+		.dumpNodes(name, '--windows')
+		.filter((n) => n.pkg.includes('inputmethod'));
+	const boxOf = (id) => nodes.find((n) => n.id.endsWith(`:id/${id}`))?.box;
+	const within = (box, outer) =>
+		outer && box.x1 >= outer.x1 && box.x2 <= outer.x2 && box.y1 >= outer.y1 && box.y2 <= outer.y2;
+	const header = boxOf('keyboard_header_view_holder');
+	const candidates = boxOf('softkey_holder_fixed_candidates');
+	const labelled = nodes.filter((n) => n.desc);
+	const onStrip = labelled.filter((n) => within(n.box, header));
+	return {
+		suggestions: labelled
+			.filter((n) => within(n.box, candidates))
+			.sort((a, b) => a.box.x1 - b.box.x1),
+		onStrip,
+		strip: onStrip.map((n) => n.desc),
+		keys: labelled.filter((n) => !header || n.box.y1 >= header.y2)
+	};
+}
+
+const GBOARD_PICK = {
+	letter: (screen) => screen.keys.find((n) => n.desc.toLowerCase() === SOFT_LETTER),
+	space: (screen) => screen.keys.find((n) => n.desc === 'Space'),
+	enter: (screen) => screen.keys.find((n) => n.desc === 'Enter'),
+	backspace: (screen) => screen.keys.find((n) => n.desc === 'Delete'),
+	// The strip's entry for the word as typed.
+	typed: (screen, word) => screen.suggestions.find((n) => n.desc === word),
+	// The first word on the strip other than the one long-pressed.
+	correction: (screen, word) =>
+		screen.suggestions.find((n) => n.desc !== word && /^[\p{L}' -]+$/u.test(n.desc)),
+	// The strip's chip offering what was copied.
+	clip: (screen, word) =>
+		screen.onStrip.find((n) => n.desc.includes(word) || /\bpaste\b/i.test(n.desc))
+};
+
+// Taps `press` on Gboard once its whole keyboard is on screen, never tapping the keyboard up: a tap
+// on the page would end the selection. Returns what it tapped, or why nothing, with the strip.
+async function pressGboard(ctx, name, press, word) {
+	const whole = (screen) => ['Space', 'Enter'].every((d) => screen.keys.some((n) => n.desc === d));
+	let screen = gboardScreen(ctx, `${name}-windows`);
+	for (let i = 0; i < 10 && !whole(screen); i++) {
+		await sleep(300);
+		screen = gboardScreen(ctx, `${name}-windows`);
+	}
+	ctx.device.screenshot(`${name}-keyboard`);
+	const target = whole(screen) ? GBOARD_PICK[press](screen, word) : null;
+	if (!target) {
+		const why = whole(screen) ? `Gboard showed no ${press}` : 'Gboard showed no whole keyboard';
+		return { press, tapped: null, why, strip: screen.strip };
+	}
+	ctx.device.tap(centre(target.box).x, centre(target.box).y);
+	return { press, tapped: target.desc, strip: screen.strip };
+}
 
 // ── Steps ──────────────────────────
 
@@ -223,6 +641,12 @@ const same = (a, b) =>
 	json(a && [point(a.anchor), point(a.focus)]) === json(b && [point(b.anchor), point(b.focus)]);
 const source = (ctx) => ctx.page.evaluate('window.__test.getSource()');
 const lineText = (text, index) => text.split('\n\n')[index].trimEnd();
+// The span a range covers inside block `index`, or null when it is empty or leaves the block.
+const rangeIn = (sel, index) => {
+	if (sel?.anchor.path[0] !== index || sel.focus.path[0] !== index) return null;
+	const [start, end] = [sel.anchor.offset, sel.focus.offset].sort((a, b) => a - b);
+	return start < end ? { start, end } : null;
+};
 const collapsedIn = (sel, index) =>
 	sel?.anchor.path[0] === index && json(point(sel.anchor)) === json(point(sel.focus));
 
@@ -301,9 +725,19 @@ async function pressBesideRange(ctx, name) {
 
 // A held finger: `input swipe` from a point on block `index`'s first word to itself.
 async function longPress(ctx, index, name) {
-	const box = await ctx.device.paragraphBox(lineText(await source(ctx), index), `${name}-target`);
+	return pressOn(ctx, lineText(await source(ctx), index), name);
+}
+
+// The same on the paragraph reading `text`, for a block no blank line sets apart. Android's
+// clipboard chip, up after any copy or cut, takes the next touch anywhere on screen, so a press
+// the page never heard is made once more; `missed` says it happened.
+async function pressOn(ctx, text, name) {
+	const box = await ctx.device.paragraphBox(text, `${name}-target`);
 	const [x, y] = [box.x1 + 50, centre(box).y].map(Math.round);
-	return pressReport(ctx, name, () => ctx.device.swipe(x, y, x, y, 1500));
+	const press = () => ctx.device.swipe(x, y, x, y, 1500);
+	const first = await pressReport(ctx, name, press);
+	if (first.pointerLog.counts.pointerdown) return { ...first, missed: false };
+	return { ...(await pressReport(ctx, `${name}-again`, press)), missed: true };
 }
 
 // What a gesture leaves: the page's selection and the editor's, and what the overlay paints.
@@ -328,13 +762,119 @@ const HANDLES_STATE = `(() => {
 
 const SNAPSHOT = `(() => {
 	const s = document.getSelection();
+	const paint = [...document.querySelectorAll('.selection-overlay')];
 	return {
 		dom: { text: String(s) },
 		nativeCollapsed: !s || s.rangeCount === 0 || s.isCollapsed,
 		editor: window.__test.getSelection(),
-		painted: document.querySelectorAll('.selection-overlay').length
+		painted: paint.length,
+		paintedIn: [...new Set(paint.map((el) => el.closest('[data-block-path]')?.dataset.blockPath ?? null))],
+		handles: [...document.querySelectorAll('.selection-handle')].map((h) => h.dataset.handle),
+		menus: [...document.querySelectorAll('.md-menu')].map((m) => ({ toolbar: m.classList.contains('selection-toolbar'), items: [...m.querySelectorAll('.md-menu-item')].map((i) => i.textContent.trim()) }))
 	};
 })()`;
+
+// The centre of the element `selector` names, in page coordinates.
+const boxOf = (selector) => `(() => {
+	const b = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
+	return b && { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 };
+})()`;
+
+// The middle of the first word in the table's cell at `row`, `col`, in page coordinates.
+const cellPoint = (row, col) => `(() => {
+	const cell = document.querySelectorAll('[role="table"] [data-table-row-idx="${row}"] > :is([role="cell"], [role="columnheader"])')[${col}];
+	const r = cell.getBoundingClientRect();
+	return { x: r.left + 24, y: (r.top + r.bottom) / 2 };
+})()`;
+
+// The middle of the `r` in the callout title's `words`, in page coordinates.
+const TITLE_WORD_POINT = `(() => {
+	const row = document.querySelector('[data-block-path="${JSON.stringify(CALLOUT_ROW)}"] [contenteditable="true"]');
+	const title = [...row.childNodes].find((n) => n.nodeType === 3 && n.data.includes('words'));
+	const range = document.createRange();
+	range.setStart(title, title.data.indexOf('words') + 2);
+	range.setEnd(title, title.data.indexOf('words') + 3);
+	const r = range.getBoundingClientRect();
+	return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+})()`;
+
+// The centre of the open menu's row labelled `label`, in page coordinates, and whether it's enabled.
+const menuItemBox = (label) => `(() => {
+	const item = [...document.querySelectorAll('.md-menu-item')].find((i) => i.textContent.trim() === ${JSON.stringify(label)});
+	const b = item?.getBoundingClientRect();
+	return b && { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, enabled: !item.disabled };
+})()`;
+
+// A tap on the toolbar's `action` row, mapped to the screen through block `index`; false when the
+// toolbar shows no such row.
+async function tapToolbar(ctx, action, index) {
+	const row = await ctx.page.evaluate(boxOf(`[data-testid="toolbar-${action}"]`));
+	if (!row) return false;
+	const at = (await screenMap(ctx, index))(row.x, row.y);
+	ctx.device.tap(at.x, at.y);
+	return true;
+}
+
+// Chrome asks once per site before a page reads the clipboard; this taps Allow on that prompt, and
+// stops early once `landed` says the read went through without one.
+async function allowClipboardRead(ctx, name, landed) {
+	for (let i = 0; i < 16; i++) {
+		const allow = ctx.device.dumpNodes(`${name}-prompt`).find((n) => /^Allow/.test(n.text));
+		if (allow) {
+			ctx.device.screenshot(`${name}-prompt`);
+			ctx.device.tap(centre(allow.box).x, centre(allow.box).y);
+			return { shown: allow.text, afterTries: i + 1 };
+		}
+		if (await landed()) return { shown: null, afterTries: i + 1 };
+		await sleep(500);
+	}
+	return { shown: null, afterTries: 16 };
+}
+
+// What a long press leaves: the word as the editor's range at `path` (a cell's, inside a table),
+// painted in block `index` alone with no native range under it, the editor's two handles, and
+// the toolbar as the only menu.
+function ownedWordReasons(after, index, nodes, path = [index]) {
+	const reasons = [];
+	const { editor } = after;
+	const inBlock =
+		editor && json(editor.anchor.path) === json(path) && json(editor.focus.path) === json(path);
+	if (!inBlock || same(editor, { anchor: editor.focus, focus: editor.focus }))
+		reasons.push(`the long press left ${json(editor)}, not the word at ${json(path)}`);
+	if (!after.nativeCollapsed) reasons.push('a native range stands under the word');
+	if (!after.painted || after.paintedIn.some((path) => path !== `[${index}]`))
+		reasons.push(`the paint covers ${json(after.paintedIn)}, not block ${index} alone`);
+	if (after.handles.length !== 2) reasons.push(`${after.handles.length} editor handle(s), not 2`);
+	const chrome = nodes.filter((n) => !n.inPage).map((n) => n.text || n.desc);
+	if (chrome.length) reasons.push(`Chrome's own menu shows (${chrome.join(', ')})`);
+	const menus = after.menus.map((m) => (m.toolbar ? 'toolbar' : 'menu'));
+	if (json(menus) !== json(['toolbar']))
+		reasons.push(`the editor shows ${json(menus)}, not the toolbar alone`);
+	return reasons;
+}
+
+const MENU_WORDS = new Set(['Cut', 'Copy', 'Paste', 'Paste as plain text', 'Select all', 'Share']);
+
+// Every menu item on screen, from a dump of every window, and whether it sits inside Chrome's web
+// content (the editor's) or outside it (Chrome's own floating toolbar).
+function menuNodes(ctx, name) {
+	ctx.device.dumpNodes(name, '--windows');
+	const xml = readFileSync(path.join(ctx.out, `${name}.xml`), 'utf8');
+	const open = [];
+	const found = [];
+	for (const [tag, selfClosing] of xml.matchAll(/<node\b[^>]*?(\/?)>|<\/node>/g)) {
+		if (tag === '</node>') {
+			open.pop();
+			continue;
+		}
+		const attr = (key) => tag.match(new RegExp(` ${key}="([^"]*)"`))?.[1] ?? '';
+		const node = { text: attr('text'), desc: attr('content-desc'), cls: attr('class') };
+		if (MENU_WORDS.has(node.text || node.desc))
+			found.push({ ...node, inPage: open.some((n) => n.cls === 'android.webkit.WebView') });
+		if (!selfClosing) open.push(node);
+	}
+	return found;
+}
 
 // Page coordinates to screen pixels, through block `index`'s editable and its screen box.
 async function screenMap(ctx, index) {
@@ -347,49 +887,64 @@ async function screenMap(ctx, index) {
 	return (x, y) => ({ x: box.x1 + (x - ed.left) * scale, y: box.y1 + (y - ed.top) * scale });
 }
 
-// The editor's handle at `end` in screen pixels: its centre, and the range end it drags.
+// The editor's handle at `end` in screen pixels: its centre, and the range end it drags, which it
+// hangs below, beside the end's side.
 async function handleOnScreen(ctx, index, end) {
 	const toScreen = await screenMap(ctx, index);
 	const r = await ctx.page.evaluate(`(() => {
 		const b = document.querySelector('.selection-handle[data-handle="${end}"]')?.getBoundingClientRect();
-		return b && { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 };
+		return b && { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, pointX: ${end === 'end' ? 'b.left' : 'b.right'}, pointY: b.top - 8 };
 	})()`);
 	if (!r) return null;
 	const at = toScreen(r.x, r.y);
-	const point = await rangeEndOnScreen(ctx, index);
-	return { x: at.x, y: at.y, pointX: point?.x ?? at.x, pointY: point?.mid ?? at.y };
-}
-
-// The live range's end in screen pixels.
-async function rangeEndOnScreen(ctx, index) {
-	const toScreen = await screenMap(ctx, index);
-	const r = await ctx.page.evaluate(`(() => {
-		const s = document.getSelection();
-		if (!s || s.rangeCount === 0) return null;
-		const rects = s.getRangeAt(0).getClientRects();
-		const last = rects[rects.length - 1];
-		return last && { x: last.right, top: last.top, bottom: last.bottom };
-	})()`);
-	if (!r) return null;
-	const top = toScreen(r.x, r.top);
-	const bottom = toScreen(r.x, r.bottom);
-	return { x: top.x, bottom: bottom.y, mid: (top.y + bottom.y) / 2 };
+	const point = toScreen(r.pointX, r.pointY);
+	return { x: at.x, y: at.y, pointX: point.x, pointY: point.y };
 }
 
 // Types on Gboard's own keys. A keyboard that isn't on screen is brought up by tapping the caret's
-// paragraph again, since a tap at a key's spot would land on the page instead.
+// paragraph again, since a tap at a key's spot would land on the page instead. One still sliding
+// in lists its top rows first, so it is read again, never tapped at.
 async function typeOnGboard(ctx, name, index) {
+	const whole = (keys) => keys.has('h') && keys.has(' ');
 	let keys = ctx.device.gboardKeys(`${name}-windows`);
-	for (let attempt = 1; !keys.has('h') && attempt <= 2; attempt++) {
-		await tapCaret(ctx, index, `${name}-retap`);
+	for (let attempt = 1; !whole(keys) && attempt <= 4; attempt++) {
+		if (keys.has('h')) await sleep(300);
+		else await tapCaret(ctx, index, `${name}-retap`);
 		keys = ctx.device.gboardKeys(`${name}-windows`);
 	}
 	ctx.device.screenshot(`${name}-keyboard`);
-	if (!keys.has('h') || !keys.has(' ')) throw new Error('Gboard never showed its keys on screen');
+	if (!whole(keys))
+		throw new Error(`Gboard never showed its keys on screen (${ctx.device.gboardMode()})`);
 	for (const ch of ` ${WORD} `) {
 		ctx.device.tap(keys.get(ch).x, keys.get(ch).y);
 		await sleep(400);
 	}
+}
+
+// Taps one of Gboard's keys once the whole keyboard is on screen, then waits for the source to read
+// `want`. The keyboard is waited for and never tapped up: a tap on the page would end the range or
+// the caret the row holds. Returns the reasons it failed.
+async function tapGboardKey(ctx, name, key, want) {
+	// Space sits on the last row, which a keyboard still sliding in lists last.
+	const whole = (keys) => keys.has(' ') && keys.has(key);
+	let keys = ctx.device.gboardKeys(`${name}-windows`);
+	for (let i = 0; i < 10 && !whole(keys); i++) {
+		await sleep(300);
+		keys = ctx.device.gboardKeys(`${name}-windows`);
+	}
+	ctx.device.screenshot(`${name}-keyboard`);
+	if (!whole(keys))
+		return [
+			`Gboard showed no ${key} key (${ctx.device.gboardMode()}, ime ${ctx.device.imeShown()})`
+		];
+	ctx.device.tap(keys.get(key).x, keys.get(key).y);
+	let text = await source(ctx);
+	for (let i = 0; i < 40 && text !== want; i++) {
+		await sleep(250);
+		text = await source(ctx);
+	}
+	ctx.device.screenshot(name);
+	return text === want ? [] : [`${key} left ${json(text)}, not ${json(want)}`];
 }
 
 // Taps block `index`, records the typing, and expects the word (between spaces) at the caret.

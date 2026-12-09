@@ -86,6 +86,16 @@ describe('a cut inside a symmetric pair closes it and reopens it', () => {
 			secondRaw: '**ld**\n'
 		});
 	});
+
+	// Miss-analysis: every row at a run's close ended the block there, so none had a soft break
+	// right past the closer, which the second half then started with and failed to read back.
+	it('at a run’s close with a soft break past it, the break ends the first half', () => {
+		const node = parse('*oneo*\ntwo\n', { scope: 'fragment' }).children[0];
+		expect(rebalanceLiveSplit(node, 5, '*oneo\n', '*\ntwo\n', topLevelSplit(node))).toEqual({
+			firstRaw: '*oneo*\n',
+			secondRaw: 'two\n'
+		});
+	});
 });
 
 describe('a split link duplicates its destination', () => {
@@ -337,6 +347,12 @@ describe('a construct whose row splits it whole is taken whole', () => {
 
 	it('an escape goes with the half it leans into', () => {
 		expect(split('a\\*b\n', 2)).toEqual({ firstRaw: 'a\n', secondRaw: '\\*b\n' });
+	});
+
+	// Miss-analysis: an entity and a `<br>` have no row, so the move never asked about them.
+	it('a widget no row covers goes whole to its nearer half: an entity, a line break tag', () => {
+		expect(split('a &amp; z\n', 5)).toEqual({ firstRaw: 'a &amp;\n', secondRaw: ' z\n' });
+		expect(split('a <br> z\n', 4)).toEqual({ firstRaw: 'a \n', secondRaw: '<br> z\n' });
 	});
 
 	// A hard break's own bytes are a line ending, so either moved cut reparses as a shape the

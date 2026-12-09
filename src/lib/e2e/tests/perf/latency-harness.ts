@@ -126,12 +126,13 @@ function leafRawLength(page: Page, path: number[]): Promise<number> {
 	}, path);
 }
 
-async function block0Length(page: Page): Promise<number> {
-	return page.evaluate(() => {
-		const c = (window as any).__test.getDocument().children[0];
-		return c.leadingTrivia.length + c.raw.length;
-	});
+/** Block 0's bytes, blank lines included. Runs in the page. */
+function block0LengthInPage(): number {
+	const block = (window as any).__test.getDocument().children[0];
+	return block.leadingTrivia.length + block.raw.length;
 }
+
+const block0Length = (page: Page): Promise<number> => page.evaluate(block0LengthInPage);
 
 /** One `x` per sample, each timed to block 0 growing by one character, which it must whichever
  *  child took the keystroke, since the rebuild carries it up to the root. */
@@ -206,6 +207,118 @@ export async function measureTypingLatency(
 		? PROSE_TARGET + '\n' + generateFixture(shape, bytes)
 		: generateFixture(shape, bytes);
 	return measureTypingIntoDocument(page, editor, fixture, keystrokes);
+}
+
+/** A JavaScript fence of `lines` lines, then a paragraph, as one document. */
+function codeFenceFixture(lines: number): string {
+	const body = Array.from({ length: lines }, (_, i) => `const value${i} = compute(${i}, "row");`);
+	return '```js\n' + body.join('\n') + '\n```\n\nafter\n';
+}
+
+/**
+ * Letters typed at the end of a fence's last line, in live mode, where the fence lines hide; the
+ * harness highlights it through the package, as 0.11.5's did through the core.
+ */
+export async function measureCodeFenceTyping(
+	page: Page,
+	editor: EditorPage,
+	lines: number,
+	keystrokes: number
+): Promise<LatencyMeasurement> {
+	await editor.goto('?presentationMode=live');
+	const fixture = codeFenceFixture(lines);
+	const loadMs = await loadFixture(page, editor, fixture);
+	const lastLineEnd = fixture.indexOf('\n```\n');
+	await page.evaluate(
+		(offset) => (window as any).__test.parkCaretInBlockComponent([0], offset),
+		lastLineEnd
+	);
+	const base0 = await block0Length(page);
+	const samples = await sampleKeystrokes(page, editor, base0, keystrokes);
+	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+}
+
+/**
+ * {@link measureTypingLatency} with a listener that asks where the edited block starts on every
+ * edit, the way a plugin following the caret does. A row whose listener placed no byte fails.
+ */
+export async function measureTypingWithPositionReads(
+	page: Page,
+	editor: EditorPage,
+	shape: FixtureShape,
+	bytes: number,
+	keystrokes: number
+): Promise<LatencyMeasurement> {
+	await editor.goto('');
+	const loadMs = await loadFixture(page, editor, generateFixture(shape, bytes));
+	await editor.focusBlockEnd(0);
+	await assertMounted(page, [0], 'perf target block');
+	const base0 = await block0Length(page);
+	await page.evaluate(() => (window as any).__test.startPositionReads());
+	const samples = await sampleKeystrokes(page, editor, base0, keystrokes);
+	const reads: (number | null)[] = await page.evaluate(() =>
+		(window as any).__test.stopPositionReads()
+	);
+	if (reads.length < keystrokes || reads.includes(null)) {
+		throw new Error(`the listener placed ${reads.length} bytes over ${keystrokes} keystrokes`);
+	}
+	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+}
+
+/**
+ * The first letter of a paragraph Enter just opened under block 0, timed alone and then with the
+ * position listener of {@link measureTypingWithPositionReads}; each sample's Enter and letter are undone.
+ */
+export async function measureNewParagraphLetter(
+	page: Page,
+	editor: EditorPage,
+	shape: FixtureShape,
+	bytes: number,
+	letters: number
+): Promise<{ loadMs: number; alone: LatencyMeasurement; reading: LatencyMeasurement }> {
+	await editor.goto('');
+	const loadMs = await loadFixture(page, editor, generateFixture(shape, bytes));
+	const count = await page.evaluate(topLevelCountInPage);
+	const sample = async (): Promise<number[]> => {
+		const samples: number[] = [];
+		for (let i = 0; i < letters; i++) {
+			await editor.focusBlockEnd(0);
+			await page.keyboard.press('Enter');
+			await waitForTopLevelCount(page, count + 1);
+			const keyStart = performance.now();
+			await editor.typeSlowly('x');
+			await page.waitForFunction(
+				() => (window as any).__test.getDocument().children[1].raw.startsWith('x'),
+				undefined,
+				{ timeout: KEYSTROKE_TIMEOUT_MS, polling: 16 }
+			);
+			samples.push(performance.now() - keyStart);
+			// The letter and the Enter are undo entries of their own, or one, by the typing pause.
+			for (let undo = 0; undo < 3 && (await page.evaluate(topLevelCountInPage)) !== count; undo++) {
+				await editor.undo();
+			}
+			await waitForTopLevelCount(page, count);
+		}
+		return samples;
+	};
+	const measured = (samples: number[]): LatencyMeasurement => ({
+		loadMs,
+		samples,
+		p50Ms: percentileMs(samples, 50),
+		p95Ms: percentileMs(samples, 95)
+	});
+	const alone = await sample();
+	await page.evaluate(() => (window as any).__test.startPositionReads());
+	const reading = await sample();
+	const reads: (number | null)[] = await page.evaluate(() =>
+		(window as any).__test.stopPositionReads()
+	);
+	// An undo's edit names no block, so only the letters' reads count: each placed the new block.
+	const placed = reads.filter((at) => at !== null && at > 0).length;
+	if (placed !== letters) {
+		throw new Error(`the listener placed ${placed} new paragraphs over ${letters} letters`);
+	}
+	return { loadMs, alone: measured(alone), reading: measured(reading) };
 }
 
 /**
@@ -347,7 +460,12 @@ export async function measureVerticalArrival(
 	return { loadMs, fromAbove, fromBelow };
 }
 
-/** Whether the document has exactly `count` top-level blocks: an O(1) read, whatever its size. */
+/** The top-level block count: one read, whatever the document's size. Runs in the page. */
+function topLevelCountInPage(): number {
+	return (window as any).__test.getDocument().children.length;
+}
+
+/** Whether the document has exactly `count` top-level blocks. */
 async function waitForTopLevelCount(page: Page, count: number): Promise<void> {
 	await page.waitForFunction(
 		(n) => (window as any).__test.getDocument().children.length === n,
@@ -371,9 +489,7 @@ export async function measureStructuralRebuild(
 	const loadMs = await loadFixture(page, editor, generateFixture(shape, bytes));
 	await editor.focusBlockEnd(0);
 	await assertMounted(page, [0], 'structural edit target block');
-	const baseCount = await page.evaluate(
-		() => (window as any).__test.getDocument().children.length as number
-	);
+	const baseCount = await page.evaluate(topLevelCountInPage);
 
 	const samples: number[] = [];
 	for (let i = 0; i < edits; i++) {
@@ -390,4 +506,445 @@ export async function measureStructuralRebuild(
 		p50Ms: percentileMs(samples, 50),
 		p95Ms: percentileMs(samples, 95)
 	};
+}
+
+/** Copies of a range across `items` items of a giant list, from item `item` down, each timed from
+ *  the copy command to its return: the copy writes before anything awaits. */
+export async function measureListCopy(
+	page: Page,
+	editor: EditorPage,
+	bytes: number,
+	item: number,
+	items: number,
+	copies: number
+): Promise<LatencyMeasurement> {
+	await editor.goto();
+	const loadMs = await loadFixture(page, editor, generateFixture('giant-single-list', bytes));
+	const leaf = [0, item, 0];
+	await assertMounted(page, leaf, 'list item');
+	await editor.focusBlockAtPath(leaf, 0);
+	for (let i = 0; i < items; i++) await page.keyboard.press('Shift+ArrowDown');
+	await editor.waitForCrossBlock(true);
+	const samples: number[] = [];
+	for (let i = 0; i < copies; i++) samples.push(await timedCopy(page));
+	return {
+		loadMs,
+		samples,
+		p50Ms: percentileMs(samples, 50),
+		p95Ms: percentileMs(samples, 95)
+	};
+}
+
+// ── Edits inside a giant container ──────────────────────────────────────────
+
+export type GiantContainer = 'giant-single-list' | 'giant-single-blockquote' | 'giant-single-table';
+
+/** Where child `child` of each giant container fixture sits: the text block a caret takes in it,
+ *  and the source line its text starts on. */
+const CONTAINER_CHILD: Record<
+	GiantContainer,
+	{ leaf: (child: number) => number[]; line: (child: number) => number }
+> = {
+	'giant-single-list': { leaf: (c) => [0, c, 0], line: (c) => c },
+	'giant-single-blockquote': { leaf: (c) => [0, c], line: (c) => 2 * c },
+	// The header is row 0 and the delimiter line follows it, so body row `c` sits on line `c + 1`.
+	'giant-single-table': { leaf: (c) => [0, c, 2], line: (c) => c + 1 }
+};
+
+/** How far below today's edit the splice makes the same edit, on bytes today's left alone. */
+const SPLICE_CHILDREN_BELOW = 8;
+
+/** A byte as a line and a column, counted from the line's end when it sits nearer that end, so
+ *  it lands alike on another line of the fixture whatever that line's length. */
+interface LinePlace {
+	line: number;
+	column: number;
+	fromEnd: boolean;
+}
+
+interface LineEdit {
+	from: LinePlace;
+	to: LinePlace;
+	insert: string;
+}
+
+/** The edit that turned `before` into `after`, its two ends placed by line. Runs in the page. */
+function lineEditOf(before: string, after: string): LineEdit {
+	const shorter = Math.min(before.length, after.length);
+	let from = 0;
+	while (from < shorter && before[from] === after[from]) from++;
+	let tail = 0;
+	while (
+		tail < shorter - from &&
+		before[before.length - 1 - tail] === after[after.length - 1 - tail]
+	)
+		tail++;
+	const place = (at: number): LinePlace => {
+		let line = 0;
+		let start = 0;
+		for (;;) {
+			const end = before.indexOf('\n', start);
+			if (end < 0 || end >= at) {
+				const length = (end < 0 ? before.length : end) - start;
+				const column = at - start;
+				return column * 2 > length
+					? { line, column: length - column, fromEnd: true }
+					: { line, column, fromEnd: false };
+			}
+			line++;
+			start = end + 1;
+		}
+	};
+	return {
+		from: place(from),
+		to: place(before.length - tail),
+		insert: after.slice(from, after.length - tail)
+	};
+}
+
+/** `edit` made again `lines` lines below where it was made, in `source`, the bytes it left: the
+ *  new bytes and the caret after the insert. Runs in the page. */
+function lineEditAt(
+	source: string,
+	edit: LineEdit,
+	lines: number
+): { next: string; caret: number } {
+	// The lines `edit` added or took, since `lines` counts the lines before it was made.
+	const moved = edit.insert.split('\n').length - 1 - (edit.to.line - edit.from.line);
+	const byteOf = ({ line, column, fromEnd }: LinePlace): number => {
+		let start = 0;
+		for (let i = 0; i < line + lines + moved; i++) start = source.indexOf('\n', start) + 1;
+		const end = source.indexOf('\n', start);
+		return fromEnd ? (end < 0 ? source.length : end) - column : start + column;
+	};
+	const from = byteOf(edit.from);
+	return {
+		next: source.slice(0, from) + edit.insert + source.slice(byteOf(edit.to)),
+		caret: from + edit.insert.length
+	};
+}
+
+/** An edit at a giant container's child made today's way (a paste at its end, or Backspace over three
+ *  lines), then the same bytes spliced a few children lower; each timed to the frame after it lands. */
+export async function measureContainerEdit(
+	page: Page,
+	editor: EditorPage,
+	row: {
+		shape: GiantContainer;
+		bytes: number;
+		child: number;
+		edit: 'paste' | 'removal';
+		samples: number;
+		mode: PresentationMode;
+	}
+): Promise<{ loadMs: number; today: LatencyMeasurement; splice: LatencyMeasurement }> {
+	await editor.goto(row.mode === 'source' ? '' : `?presentationMode=${row.mode}`);
+	const loadMs = await loadFixture(page, editor, generateFixture(row.shape, row.bytes));
+	const at = CONTAINER_CHILD[row.shape];
+	const leaf = at.leaf(row.child);
+	await assertMounted(page, leaf, `${row.shape} child`);
+	const lines = at.line(row.child + SPLICE_CHILDREN_BELOW) - at.line(row.child);
+	const today: number[] = [];
+	const splice: number[] = [];
+	for (let i = 0; i < row.samples; i++) {
+		if (row.edit === 'paste') {
+			await editor.focusBlockAtPath(leaf, Number.MAX_SAFE_INTEGER);
+		} else {
+			await editor.focusBlockAtPath(leaf, 3);
+			for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowDown');
+			await editor.waitForCrossBlock(true);
+		}
+		await page.evaluate(() => {
+			(window as any).__editBefore = (window as any).__test.getSource();
+		});
+		today.push(
+			row.edit === 'paste' ? await timedPaste(page) : await timedBackspace(page, block0LengthInPage)
+		);
+		splice.push(
+			await page.evaluate(
+				async ({ editOf, editAt, lines }) => {
+					const w = window as any;
+					const source: string = w.__test.getSource();
+					const edit = new Function(`return (${editOf})`)()(w.__editBefore, source);
+					const { next, caret } = new Function(`return (${editAt})`)()(source, edit, lines);
+					const start = performance.now();
+					// A splice that wrote nothing would time as fast as one that did.
+					if (!(await w.__test.spliceSource(next, caret)))
+						throw new Error('the byte splice wrote nothing');
+					await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+					return performance.now() - start;
+				},
+				{ editOf: lineEditOf.toString(), editAt: lineEditAt.toString(), lines }
+			)
+		);
+		// Both edits undone, so each sample starts on the bytes the first did: a table's cell clear
+		// leaves its rows, and a second clear of them would write nothing.
+		await editor.undo();
+		await editor.undo();
+		await page.waitForFunction(
+			(fnSrc) => new Function(`return (${fnSrc})();`)() === (window as any).__editBefore.length,
+			docLengthInPage.toString(),
+			{ timeout: KEYSTROKE_TIMEOUT_MS, polling: 16 }
+		);
+	}
+	const measured = (samples: number[]): LatencyMeasurement => ({
+		loadMs,
+		samples,
+		p50Ms: percentileMs(samples, 50),
+		p95Ms: percentileMs(samples, 95)
+	});
+	return { loadMs, today: measured(today), splice: measured(splice) };
+}
+
+async function timedPaste(page: Page): Promise<number> {
+	return page.evaluate(async () => {
+		const start = performance.now();
+		await (window as any).__test.insertMarkdown('one\ntwo');
+		await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+		return performance.now() - start;
+	});
+}
+
+/** Backspace over the live range, timed in the page from its keydown to the frame after `size`
+ *  drops; a removal that took nothing fails the row rather than reading fast. */
+async function timedBackspace(page: Page, size: () => number): Promise<number> {
+	await page.evaluate(
+		({ timeout, sizeSrc }) => {
+			const w = window as any;
+			const size = new Function(`return (${sizeSrc})`)() as () => number;
+			const before = size();
+			w.__removal = new Promise<number>((done, fail) => {
+				const listen = () => {
+					const start = performance.now();
+					const poll = () =>
+						requestAnimationFrame(() => {
+							if (size() < before) requestAnimationFrame(() => done(performance.now() - start));
+							else if (performance.now() - start > timeout)
+								fail(new Error('the removal wrote nothing'));
+							else poll();
+						});
+					poll();
+				};
+				window.addEventListener('keydown', listen, { capture: true, once: true });
+			});
+		},
+		{ timeout: KEYSTROKE_TIMEOUT_MS, sizeSrc: size.toString() }
+	);
+	await page.keyboard.press('Backspace');
+	return page.evaluate(() => (window as any).__removal as Promise<number>);
+}
+
+// ── A removal over a range across top-level blocks ──────────────────────────
+
+/** Backspace over a range across three paragraphs in the middle of a `many-small-blocks` document,
+ *  each timed from its keydown to the frame after two blocks go, then undone. */
+export async function measureRangeRemoval(
+	page: Page,
+	editor: EditorPage,
+	bytes: number,
+	removals: number
+): Promise<LatencyMeasurement> {
+	await editor.goto();
+	const loadMs = await loadFixture(page, editor, generateFixture('many-small-blocks', bytes));
+	const count = await page.evaluate(topLevelCountInPage);
+	const first = Math.floor(count / 2);
+	const samples: number[] = [];
+	for (let i = 0; i < removals; i++) {
+		await page.evaluate(
+			(path) => (window as any).__test.rects.scrollTo(path, { block: 'center' }),
+			[first]
+		);
+		await editor.waitForRenderFlush();
+		for (const block of [first, first + 1, first + 2]) {
+			await assertMounted(page, [block], 'range removal block');
+		}
+		const anchor = { path: [first], offset: (await leafRawLength(page, [first])) >> 1 };
+		const focus = { path: [first + 2], offset: (await leafRawLength(page, [first + 2])) >> 1 };
+		await editor.focusBlockAtPath(anchor.path, anchor.offset);
+		// Placed through the bridge: an arrow key stops at each block's end, never mid-paragraph.
+		const held = await page.evaluate(
+			async (range) => {
+				const t = (window as any).__test;
+				return (
+					(await t.setSelection(range)) && t.getSelection()?.focus.path[0] === range.focus.path[0]
+				);
+			},
+			{ anchor, focus }
+		);
+		if (!held) throw new Error(`no range held from block ${first} to block ${first + 2}`);
+		await editor.waitForRenderFlush();
+		samples.push(await timedBackspace(page, topLevelCountInPage));
+		await waitForTopLevelCount(page, count - 2);
+		// No read of the document's text from here to the next key: the editor makes it once per
+		// content version, and a key handed one already made reads fast.
+		await editor.undo();
+		await waitForTopLevelCount(page, count);
+		await editor.waitForRenderFlush();
+	}
+	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+}
+
+// ── A paste ──────────────────────────────────────────────────────────────────
+
+/** Where each shape's pasted block sits: a list item's paragraph, a quote's, a top-level one. */
+const PASTE_LEAF: Record<string, (child: number) => number[]> = {
+	'giant-single-list': (child) => [0, child, 0],
+	'giant-single-blockquote': (child) => [0, child],
+	'many-small-blocks': (child) => [child]
+};
+
+/** `clip` pasted at a block's end, its middle, or over a range from there into the second block
+ *  after it, each timed from the call to its promise and undone. No sample reads the source. */
+export async function measurePaste(
+	page: Page,
+	editor: EditorPage,
+	shape: keyof typeof PASTE_LEAF & FixtureShape,
+	bytes: number,
+	clip: string,
+	at: 'end' | 'middle' | 'range',
+	pastes: number
+): Promise<LatencyMeasurement> {
+	await editor.goto();
+	const loadMs = await loadFixture(page, editor, generateFixture(shape, bytes));
+	const leaf = PASTE_LEAF[shape](6);
+	const far = PASTE_LEAF[shape](8);
+	const length = await leafRawLength(page, leaf);
+	const offset = at === 'end' ? length : length >> 1;
+	const focus = { path: far, offset: (await leafRawLength(page, far)) >> 1 };
+	const before = await page.evaluate(docLengthInPage);
+	const samples: number[] = [];
+	// One unmeasured paste first: the first range edit after a load pays for the document's layout.
+	for (let i = -1; i < pastes; i++) {
+		await editor.focusBlockAtPath(leaf, offset);
+		if (at === 'range') {
+			const range = { anchor: { path: leaf, offset }, focus };
+			const held = await page.evaluate((r) => (window as any).__test.setSelection(r), range);
+			if (!held) throw new Error('no range held for the paste');
+		}
+		await editor.waitForRenderFlush();
+		const ms = await page.evaluate(async (text) => {
+			const start = performance.now();
+			if (!(await (window as any).__test.insertMarkdown(text))) throw new Error('nothing pasted');
+			return performance.now() - start;
+		}, clip);
+		if (i >= 0) samples.push(ms);
+		await editor.undo();
+		await waitForDocLength(page, before, KEYSTROKE_TIMEOUT_MS);
+		await editor.waitForRenderFlush();
+	}
+	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+}
+
+// ── The first range edit after a write inside a giant container ─────────────
+
+/** A shape whose first copy after a write is timed: a giant container, or top-level paragraphs. */
+export type FirstCopyShape = GiantContainer | 'many-small-blocks';
+
+/** The text block `child` names: a container's child, or a top-level paragraph. */
+const copyLeaf = (shape: FirstCopyShape) =>
+	shape === 'many-small-blocks' ? (child: number) => [child] : CONTAINER_CHILD[shape].leaf;
+
+/** Holds a range from the middle of child 3 to the middle of child 4 of the shape. */
+async function holdChildren(page: Page, editor: EditorPage, shape: FirstCopyShape): Promise<void> {
+	const at = { leaf: copyLeaf(shape) };
+	const middle = async (path: number[]) => ({
+		path,
+		offset: (await leafRawLength(page, path)) >> 1
+	});
+	const anchor = await middle(at.leaf(3));
+	const focus = await middle(at.leaf(4));
+	await editor.focusBlockAtPath(anchor.path, anchor.offset);
+	const held = await page.evaluate(
+		async (range) => {
+			const t = (window as any).__test;
+			const got = (await t.setSelection(range)) && t.getSelection()?.focus.path;
+			return !!got && got.join() === range.focus.path.join();
+		},
+		{ anchor, focus }
+	);
+	if (!held) throw new Error(`no range held across children 3 and 4 of a ${shape}`);
+	await editor.waitForRenderFlush();
+}
+
+/** A copy across two children of the shape right after a write (a letter typed in the first and
+ *  taken back), and the same copy made again. */
+export async function measureFirstCopy(
+	page: Page,
+	editor: EditorPage,
+	shape: FirstCopyShape,
+	bytes: number,
+	copies: number
+): Promise<{ loadMs: number; first: LatencyMeasurement; again: LatencyMeasurement }> {
+	await editor.goto();
+	const loadMs = await loadFixture(page, editor, generateFixture(shape, bytes));
+	const at = { leaf: copyLeaf(shape) };
+	await assertMounted(page, at.leaf(4), `${shape} child`);
+	const first: number[] = [];
+	const again: number[] = [];
+	for (let i = 0; i < copies; i++) {
+		const base0 = await block0Length(page);
+		await editor.focusBlockAtPath(at.leaf(0), Number.MAX_SAFE_INTEGER);
+		await editor.typeSlowly('x');
+		await waitForBlock0Len(page, base0 + 1, KEYSTROKE_TIMEOUT_MS);
+		await page.keyboard.press('Backspace');
+		await waitForBlock0Back(page, base0);
+		await holdChildren(page, editor, shape);
+		first.push(await timedCopy(page));
+		again.push(await timedCopy(page));
+	}
+	const measured = (samples: number[]): LatencyMeasurement => ({
+		loadMs,
+		samples,
+		p50Ms: percentileMs(samples, 50),
+		p95Ms: percentileMs(samples, 95)
+	});
+	return { loadMs, first: measured(first), again: measured(again) };
+}
+
+/** One copy of the range the editor holds, timed around the command, which writes before it returns. */
+function timedCopy(page: Page): Promise<number> {
+	return page.evaluate(() => {
+		let written = '';
+		const read = (e: ClipboardEvent) => (written = e.clipboardData?.getData('text/plain') ?? '');
+		window.addEventListener('copy', read, { once: true });
+		const start = performance.now();
+		document.execCommand('copy');
+		const ms = performance.now() - start;
+		// A copy that wrote nothing would time as fast as one that did.
+		if (written === '') throw new Error('the copy wrote nothing');
+		return ms;
+	});
+}
+
+/** Backspace over a range across children 3 and 4 of a giant container, each right after the
+ *  undo of the last, timed from its keydown to the frame after the container shrinks. */
+export async function measureContainerRangeRemoval(
+	page: Page,
+	editor: EditorPage,
+	shape: GiantContainer,
+	bytes: number,
+	removals: number
+): Promise<LatencyMeasurement> {
+	await editor.goto();
+	const loadMs = await loadFixture(page, editor, generateFixture(shape, bytes));
+	await assertMounted(page, CONTAINER_CHILD[shape].leaf(4), `${shape} child`);
+	const base0 = await block0Length(page);
+	const samples: number[] = [];
+	for (let i = 0; i < removals; i++) {
+		await holdChildren(page, editor, shape);
+		samples.push(await timedBackspace(page, block0LengthInPage));
+		await editor.undo();
+		await waitForBlock0Back(page, base0);
+		await editor.waitForRenderFlush();
+	}
+	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+}
+
+/** Waits until block 0 is `length` long again. */
+async function waitForBlock0Back(page: Page, length: number): Promise<void> {
+	await page.waitForFunction(
+		({ fnSrc, length }) => (new Function(`return (${fnSrc})();`)() as number) === length,
+		{ fnSrc: block0LengthInPage.toString(), length },
+		{ timeout: KEYSTROKE_TIMEOUT_MS, polling: 16 }
+	);
 }

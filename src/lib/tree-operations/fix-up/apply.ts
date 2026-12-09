@@ -13,10 +13,13 @@ import { dropChildSpans } from '../../schema/child-spans';
 import { ensureEditableContainers } from '../../schema/opened-reading';
 import { assignChildIdsDeep } from '../../block-id';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
-import { recordSettlePass } from '../../perf/instruments';
+import { perfEnabled, recordSettlePass } from '../../perf/instruments';
 import { checkStructuralDescriptor } from '../../invariants/structural-descriptor';
 import { noteBodySettled } from '../../invariants/settle-once';
-import { checkSettledWindowReadsBack } from '../../invariants/settled-window-reads-back';
+import {
+	checkSettledWindowReadsBack,
+	checkWrittenInPlaceReadsBack
+} from '../../invariants/settled-window-reads-back';
 import { checkSplicedOpenersClosed } from '../written-openers';
 import type { SharingState } from '../sharing';
 import { cloneMetadata } from '../clone';
@@ -30,11 +33,12 @@ import {
 	keepLastLineOpen,
 	lastLineOpen,
 	mergeJoins,
+	settleWaitAt,
 	withOneBlock
 } from './index';
 import type { ListEdit, ListResult, SiblingList } from './types';
 
-export { caretInBlocks, lastLineOpen };
+export { caretInBlocks };
 
 /** A caret the fix-up keeps on the same byte through every merge, written in place. */
 export interface TrackedPosition {
@@ -42,12 +46,10 @@ export interface TrackedPosition {
 	offset: number;
 }
 
-/** What an edit did to one body: its splice, the children before it, and a write, a move or a
- *  removal. */
+/** What an edit did to one body: its splice, the children before it, and a move or a removal. */
 export interface BodyEdit {
 	change: StructuralChange;
 	before: readonly CstNode[];
-	written?: WrittenSlot;
 	/** Where the moved block stands before the fix-up, and the lower block of the pair it left. */
 	moved?: { to: number; uncovered: number | null };
 	/** A block removed by `deleteNode`, on its own or after a join wrote it into the block above. */
@@ -55,13 +57,11 @@ export interface BodyEdit {
 }
 
 /** What an edit did beyond its splice, which a mutation reports to the commit that fixes it up. */
-export type EditKind = Pick<BodyEdit, 'written' | 'moved' | 'removed'>;
+export type EditKind = Pick<BodyEdit, 'moved' | 'removed'>;
 
-/** The edit's change widened by the fix-up, the write's own result, and where a moved block
- *  stands after it. */
+/** The edit's change widened by the fix-up, and where a moved block stands after it. */
 export interface FixedUpEdit {
 	change: StructuralChange;
-	written: FixedUpWrite | null;
 	moved: number | null;
 }
 
@@ -77,6 +77,8 @@ export interface WrittenSlot {
 export interface FixedUpWrite {
 	change: StructuralChange;
 	textStart: number;
+	/** Offsets into the written text of bytes the fix-up took out of it. */
+	dropped?: readonly number[];
 }
 
 // ── Entry points ─────────────────────────────────────────────────────────────
@@ -92,12 +94,10 @@ export function fixUpEdit(
 	recordSettlePass();
 	const { change, before } = edit;
 	assertInvariant('structural-descriptor', () => checkStructuralDescriptor(change, before.length));
-	const { written } = edit;
 	checkSplicedOpeners(body, edit, grammar);
 	const listEdit: ListEdit = {
 		before,
 		span: spanOf(change),
-		...(written ? { written: { ...written, previous: written.previous as CstNode } } : {}),
 		...(edit.moved ? { moved: edit.moved } : {}),
 		...(edit.removed ? { removed: true as const } : {})
 	};
@@ -105,14 +105,7 @@ export function fixUpEdit(
 	const widened = writePatch(body, result, change, sharing, (i) => before[i]);
 	if (tracked && result.caret) Object.assign(tracked, result.caret);
 	checkReadsBack(body, widened, grammar);
-	const start = written && (result.writtenStart ?? { index: written.index, offset: 0 });
-	return {
-		change: widened,
-		written: start
-			? { change: widened, textStart: offsetInWindow(body.children, widened, start) }
-			: null,
-		moved: result.movedTo ?? null
-	};
+	return { change: widened, moved: result.movedTo ?? null };
 }
 
 /** A content write's fix-up, for a write no commit fixes up: the keystroke written in place, the
@@ -136,8 +129,14 @@ export function fixUpWrite(
 		i === slot.index ? written.previous : given[i < slot.index ? i : i + shift];
 	const widened = writePatch(body, result, change, sharing, before);
 	checkReadsBack(body, widened, grammar);
+	// Not while the perf rows count a keystroke's parses, since the check reads the blocks beside it.
+	if (widened.op === 'noop' && !perfEnabled())
+		assertInvariant('settled-window-reads-back', () =>
+			checkWrittenInPlaceReadsBack(body, slot.index, grammar)
+		);
 	const start = result.writtenStart ?? { index: slot.index, offset: 0 };
-	return { change: widened, textStart: offsetInWindow(body.children, widened, start) };
+	const textStart = offsetInWindow(body.children, widened, start);
+	return { change: widened, textStart, dropped: result.dropped };
 }
 
 /** A splice into a container found by walking the live tree, outside a commit's own list, and its
@@ -184,6 +183,30 @@ export function mergeJoinsAt(
 	beforeWrite?: () => void
 ): StructuralChange {
 	const result = mergeJoins(listOf(body), at, added, editorHost(grammar), tracked);
+	return writeJoinPatch(body, result, sharing, tracked, beforeWrite);
+}
+
+/** Re-reads from a block left waiting where the container at `at` starts, by a reading no line
+ *  closes, after the container took new bytes that no fix-up of this list follows. */
+export function rereadWaitAt(
+	body: BodyParent,
+	at: number,
+	grammar: GrammarView,
+	sharing: SharingState,
+	tracked?: TrackedPosition,
+	beforeWrite?: () => void
+): StructuralChange {
+	const result = settleWaitAt(listOf(body), at, editorHost(grammar), tracked);
+	return writeJoinPatch(body, result, sharing, tracked, beforeWrite);
+}
+
+function writeJoinPatch(
+	body: BodyParent,
+	result: ListResult,
+	sharing: SharingState,
+	tracked?: TrackedPosition,
+	beforeWrite?: () => void
+): StructuralChange {
 	if (result.removed === 0 && result.blocks.length === 0) return { op: 'noop' };
 	beforeWrite?.();
 	const merged = writePatch(body, result, { op: 'noop' }, sharing, (i) => body.children[i]);
@@ -420,9 +443,9 @@ function offsetInWindow(
 }
 
 /** G1.158 over the blocks a commit's edit put in place, asked against the bytes they replaced; a
- *  content write was made legal on its way in, and a removal puts nothing new. */
+ *  removal puts nothing new. */
 function checkSplicedOpeners(body: BodyParent, edit: BodyEdit, grammar: GrammarView): void {
-	if (edit.written || edit.removed) return;
+	if (edit.removed) return;
 	const span = edit.moved ? { at: edit.moved.to, removed: 0, added: 1 } : spanOf(edit.change);
 	if (!span) return;
 	const replaced = edit.moved ? [] : edit.before.slice(span.at, span.at + span.removed);
@@ -432,8 +455,7 @@ function checkSplicedOpeners(body: BodyParent, edit: BodyEdit, grammar: GrammarV
 	);
 }
 
-/** G1.145 over the window a fix-up reports; a write that kept its block in place reports none,
- *  and a keystroke never pays for reading its neighbours again. */
+/** G1.145 over the window a fix-up reports; a write that kept its block in place reports none. */
 function checkReadsBack(body: BodyParent, change: StructuralChange, grammar: GrammarView): void {
 	const window = spanOf(change);
 	if (!window) return;

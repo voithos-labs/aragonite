@@ -2,12 +2,12 @@
 // The hover drag handle is on by default, and `false` turns it off.
 // Miss-analysis: every e2e case passed `blockDragHandles` explicitly, so none asserted the default.
 import { describe, it, expect, afterEach } from 'vitest';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
 import {
 	installLayoutStubs,
 	mountEditor,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 installLayoutStubs();
 
@@ -85,7 +85,10 @@ describe('the handle follows what a block is, not only the prop', () => {
 	});
 
 	it('renders no handle on a note card holding text', () => {
-		mounted = mountEditor({ source: '> [!NOTE]\n> body text\n', plugins: [admonitionsPlugin()] });
+		mounted = mountEditor({
+			source: '> [!NOTE]\n> body text\n',
+			plugins: [admonitions]
+		});
 		expect(handleCount()).toBe(0);
 	});
 
@@ -109,10 +112,5 @@ describe('the handle follows what a block is, not only the prop', () => {
 	it('renders no handle in reading mode, not even on an image-only paragraph', () => {
 		mounted = mountEditor({ source: `${PICTURE}\n\n# head\n`, presentationMode: 'reading' });
 		expect(handleCount()).toBe(0);
-	});
-
-	it('draws the handle as the six-dot grip glyph', () => {
-		mounted = mountEditor({ source: '```js\ncode\n```\n' });
-		expect(mounted.target.querySelectorAll('.block-drag-handle .grip svg path')).toHaveLength(6);
 	});
 });

@@ -10,7 +10,7 @@ import { fenceReading, matchFenceOpen } from './fence-syntax';
 import { parseFencedCode } from './fenced-code';
 import { matchHeading } from './heading';
 import { matchThematicBreak } from './thematic-break';
-import { matchBlockquote, parseBlockquote } from './blockquote';
+import { quoteOpener } from './blockquote';
 import { matchListItem, parseList, canInterruptParagraph as listCanInterrupt } from './list';
 import { matchIndentedCode, parseIndentedCode } from './indented-code';
 import {
@@ -18,7 +18,11 @@ import {
 	parseHtmlBlock,
 	canInterruptParagraph as htmlCanInterrupt
 } from './html-block';
-import { definitionReadingNotFinal, parseLinkReferenceDefinition } from './link-reference';
+import {
+	definitionCrosses,
+	definitionReadingNotFinal,
+	parseLinkReferenceDefinition
+} from './link-reference';
 
 export const BUILT_IN_OPENERS = {
 	fencedCode: {
@@ -74,22 +78,7 @@ export const BUILT_IN_OPENERS = {
 		}
 	},
 
-	blockquote: {
-		priority: OPENER_PRIORITIES.blockquote,
-		tryOpen(ctx) {
-			if (!matchBlockquote(ctx.line.text)) return null;
-			return parseBlockquote(
-				ctx.lines,
-				ctx.index,
-				ctx.end,
-				ctx.leadingTrivia,
-				ctx.grammar,
-				ctx.depth,
-				ctx.isDocumentParse
-			);
-		},
-		interruptsParagraph: matchBlockquote
-	},
+	blockquote: quoteOpener(OPENER_PRIORITIES.blockquote),
 
 	list: {
 		priority: OPENER_PRIORITIES.list,
@@ -132,10 +121,20 @@ export const BUILT_IN_OPENERS = {
 	linkReferenceDefinition: {
 		priority: OPENER_PRIORITIES.linkReferenceDefinition,
 		tryOpen(ctx) {
-			return parseLinkReferenceDefinition(ctx.lines, ctx.index, ctx.end, ctx.leadingTrivia);
+			return parseLinkReferenceDefinition(
+				ctx.lines,
+				ctx.index,
+				ctx.end,
+				ctx.leadingTrivia,
+				ctx.grammar
+			);
 		},
 		interruptsParagraph: false,
 		// A definition ends at a blank line, so no line past one finishes it.
-		readingNotFinal: { notFinal: definitionReadingNotFinal, mayClose: () => false, closer: null }
+		readingNotFinal: {
+			notFinal: definitionReadingNotFinal,
+			closer: null,
+			crosses: definitionCrosses
+		}
 	}
 } satisfies Partial<Record<BlockKind, BlockOpener>>;

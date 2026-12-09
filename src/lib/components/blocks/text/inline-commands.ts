@@ -15,11 +15,15 @@ import { inlineMarkForCommand, type InlineMarkKind } from '../../../schema/inlin
 import type { CommandId } from '../../../schema/commands';
 import type { Reading } from '../../../schema/reading';
 import type { SelectionState } from '../../../selection/selection-state.svelte';
+import { pathsEqual } from '../../../selection/path-math';
 import type { UndoController } from '../../../editor-actions/deps';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
-import { asRawOffset } from '../../../core/coordinate-spaces';
 import type { RawRange } from '../../../browser/offsets';
-import { editTargetAt, enterLinkCardAtCaret } from '../../link-card/link-card-entry';
+import {
+	editTargetAt,
+	enterLinkCardAtCaret,
+	linkCardEntryAt
+} from '../../link-card/link-card-entry';
 import type { LinkCardState } from '../../link-card/link-card-state.svelte';
 import type { EditableSurface } from '../editable/editable-surface';
 import type { SurfaceBackend } from '../editable/surface-backend';
@@ -33,9 +37,9 @@ export interface InlineCommandsDeps {
 	get path(): number[];
 	reading: Reading;
 	cursor: SurfaceBackend;
-	selection: Pick<SelectionState, 'isCrossBlock'>;
+	selection: Pick<SelectionState, 'ownsRange' | 'rangeInOneBlock' | 'start' | 'end' | 'widgetIn'>;
 	widgets: Pick<WidgetInteraction, 'isRevealing' | 'foldRevealBeforeMutation' | 'enterWidget'>;
-	surface: Pick<EditableSurface, 'blockEdit' | 'pendingMarks' | 'insideCloser'>;
+	surface: Pick<EditableSurface, 'blockEdit' | 'pendingMarks'>;
 	controller: Pick<UndoController, 'flushDebouncedCheckpoint'>;
 	linkCard: LinkCardState;
 	/** The text a format toggle rewrites, and the part of it that is the block's content. */
@@ -47,11 +51,13 @@ export interface InlineCommands {
 	/** Whether a button shows as pressed: the same text and selection the toggle itself uses, and
 	 *  for the card the same construct its own entry resolves. */
 	isCommandActive(id: CommandId): boolean;
+	/** Whether a command would act now: Edit link only where its card or a widget's source opens. */
+	canRunCommand(id: CommandId): boolean;
 	/** `range` is read before the command runs and never again: hiding a shown source collapses the
 	 *  live selection. */
 	toggleFormat(format: InlineMarkKind, range: RawRange): void;
-	/** Edit link at the caret; `selection` is the range a new link would wrap, null where the block
-	 *  creates none. */
+	/** Edit link at the caret; `selection` is the range a new link would wrap, null or empty at a
+	 *  caret. */
 	enterLinkCard(selection: RawRange | null): void;
 	/** Runs `run` once a shown source is closed and its widget drawn again, with the caret parked
 	 *  at `offset`. */
@@ -61,14 +67,21 @@ export interface InlineCommands {
 }
 
 export function createInlineCommands(deps: InlineCommandsDeps): InlineCommands {
-	const linkCardQuery = (contentEl: HTMLElement, range: RawRange | null) => ({
-		contentEl,
-		block: deps.node,
-		path: deps.path,
-		reading: deps.reading,
-		selection: range,
-		crossBlockRange: deps.selection.isCrossBlock
-	});
+	// The editor's own range in this block is the one a link wraps, the browser's then a caret.
+	function linkCardQuery(contentEl: HTMLElement, range: RawRange | null) {
+		const start = deps.selection.rangeInOneBlock ? deps.selection.start : null;
+		const end = start && deps.selection.end;
+		const inThisBlock = !!start && !!end && pathsEqual(start.path, deps.path);
+		return {
+			contentEl,
+			block: deps.node,
+			path: deps.path,
+			reading: deps.reading,
+			holdsWidget: deps.selection.widgetIn(deps.path) !== null,
+			selection: inThisBlock ? { start: start.offset, end: end.offset } : range,
+			spansBlocks: deps.selection.ownsRange && !inThisBlock
+		};
+	}
 
 	// A toolbar asks once per button on every selection change, so the buttons share the parse.
 	const formatActive = createInlineFormatActiveMemo();
@@ -85,6 +98,12 @@ export function createInlineCommands(deps: InlineCommandsDeps): InlineCommands {
 		const caret = deps.cursor.getRaw() ?? 0;
 		const selection = deps.cursor.getRawSelection() ?? { start: caret, end: caret };
 		return formatActive({ ...deps.formatText(), selection, reading: deps.reading }, marked.kind);
+	}
+
+	function canRunCommand(id: CommandId): boolean {
+		const el = deps.getEl();
+		if (id !== 'link.openCard' || !el) return true;
+		return linkCardEntryAt(linkCardQuery(el, deps.cursor.getRawSelection())) !== null;
 	}
 
 	function toggleFormat(format: InlineMarkKind, range: RawRange): void {
@@ -122,11 +141,7 @@ export function createInlineCommands(deps: InlineCommandsDeps): InlineCommands {
 		enterLinkCardAtCaret({
 			...linkCardQuery(el, selection),
 			card: deps.linkCard,
-			enterWidget: deps.widgets.enterWidget,
-			placeCaretInText: (offset) => {
-				deps.cursor.setRaw(asRawOffset(offset), { clamp: 'exact' });
-				deps.surface.insideCloser.open(offset);
-			}
+			enterWidget: deps.widgets.enterWidget
 		});
 	}
 
@@ -149,5 +164,12 @@ export function createInlineCommands(deps: InlineCommandsDeps): InlineCommands {
 		}, offset);
 	}
 
-	return { isCommandActive, toggleFormat, enterLinkCard, afterSourceCommit, perform };
+	return {
+		isCommandActive,
+		canRunCommand,
+		toggleFormat,
+		enterLinkCard,
+		afterSourceCommit,
+		perform
+	};
 }

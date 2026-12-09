@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { imeOwnsKey } from '../browser/composition';
+	import { neverACommand } from '../browser/composition';
 	import { getContext } from 'svelte';
 	import { EDITOR_SERVICES_KEY, type EditorServices } from '../editor-keys';
 	import { keepCornerControlsClear } from './corner-controls';
@@ -53,7 +53,7 @@
 	// can't keep focus, so focus moves to the field in the same row.
 	let barEl = $state<HTMLElement>();
 	$effect(() => {
-		if (search.matches.length || !barEl) return;
+		if (search.count || !barEl) return;
 		const focused = barEl.ownerDocument.activeElement;
 		if (focused instanceof HTMLButtonElement && focused.disabled && barEl.contains(focused)) {
 			fieldInRow(focused)?.focus();
@@ -74,7 +74,7 @@
 	}
 
 	function onFindKeydown(e: KeyboardEvent) {
-		if (imeOwnsKey(e)) return;
+		if (neverACommand(e)) return;
 		if (e.key === 'Enter') {
 			e.preventDefault();
 			e.shiftKey ? search.prev() : search.next();
@@ -85,7 +85,7 @@
 	}
 
 	function onReplaceKeydown(e: KeyboardEvent) {
-		if (imeOwnsKey(e)) return;
+		if (neverACommand(e)) return;
 		if (e.key === 'Enter') {
 			e.preventDefault();
 			search.replaceCurrent();
@@ -121,20 +121,21 @@
 				class:error={!!search.error}
 				role="status"
 				title={search.error ?? undefined}
-				>{#if search.error}
+			>
+				{#if search.error}
 					{search.error}
 				{:else if !search.query}
 					<!-- Nothing to count yet. -->
 				{:else if search.isScanning}
 					Searching…
-				{:else if search.matches.length}
-					{search.activeIndex + 1} of {search.matches.length}
+				{:else if search.count}
+					{search.activeIndex + 1} of {search.count}
 				{:else if search.replacedCount != null}
 					{search.replacedCount} replaced
 				{:else}
 					No results
-				{/if}</span
-			>
+				{/if}
+			</span>
 			<span class="search-controls">
 				{#each OPTION_TOGGLES as toggle (toggle.key)}
 					<button
@@ -145,8 +146,9 @@
 						aria-label={toggle.text}
 						aria-pressed={search.options[toggle.key]}
 						onclick={() => search.setOptions({ [toggle.key]: !search.options[toggle.key] })}
-						><MenuIcon name={toggle.icon} size={15} /></button
 					>
+						<MenuIcon name={toggle.icon} size={15} />
+					</button>
 				{/each}
 				<span class="search-gap" aria-hidden="true"></span>
 				<button
@@ -154,17 +156,21 @@
 					class="search-icon-btn"
 					title={SEARCH_PREVIOUS_TITLE}
 					aria-label={SEARCH_PREVIOUS_LABEL}
-					disabled={!search.matches.length}
-					onclick={() => search.prev()}><MenuIcon name="arrow-up" size={15} /></button
+					disabled={!search.count}
+					onclick={() => search.prev()}
 				>
+					<MenuIcon name="arrow-up" size={15} />
+				</button>
 				<button
 					type="button"
 					class="search-icon-btn"
 					title={SEARCH_NEXT_TITLE}
 					aria-label={SEARCH_NEXT_LABEL}
-					disabled={!search.matches.length}
-					onclick={() => search.next()}><MenuIcon name="arrow-down" size={15} /></button
+					disabled={!search.count}
+					onclick={() => search.next()}
 				>
+					<MenuIcon name="arrow-down" size={15} />
+				</button>
 				<button
 					type="button"
 					class="search-icon-btn search-tog"
@@ -172,15 +178,19 @@
 					title={SEARCH_TOGGLE_REPLACE}
 					aria-label={SEARCH_TOGGLE_REPLACE}
 					aria-expanded={replaceExpanded}
-					onclick={() => onToggleReplace?.()}><MenuIcon name="replace" size={15} /></button
+					onclick={() => onToggleReplace?.()}
 				>
+					<MenuIcon name="replace" size={15} />
+				</button>
 				<button
 					type="button"
 					class="search-icon-btn"
 					title={SEARCH_CLOSE_TITLE}
 					aria-label={SEARCH_CLOSE_LABEL}
-					onclick={() => search.close()}><MenuIcon name="x" size={15} /></button
+					onclick={() => search.close()}
 				>
+					<MenuIcon name="x" size={15} />
+				</button>
 			</span>
 		</div>
 		{#if replaceExpanded}
@@ -197,15 +207,19 @@
 					<button
 						type="button"
 						class="search-btn"
-						disabled={!search.matches.length}
-						onclick={() => search.replaceCurrent()}>Replace</button
+						disabled={!search.count}
+						onclick={() => search.replaceCurrent()}
 					>
+						Replace
+					</button>
 					<button
 						type="button"
 						class="search-btn"
-						disabled={!search.matches.length}
-						onclick={() => search.replaceAll()}>All</button
+						disabled={!search.count}
+						onclick={() => search.replaceAll()}
 					>
+						All
+					</button>
 				</span>
 			</div>
 		{/if}

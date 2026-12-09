@@ -1,14 +1,14 @@
 <!-- The adapter suite's `?block-views` page (`examples/adapter-suite/requirements/block-views.md`):
-     five blocks drawn by Vue components through `vueBlockView`, and an inline widget and a
+     five block types drawn by Vue components through `vueBlock`, and an inline widget and a
      decoration badge through `vueView`. -->
 <script setup lang="ts">
 import { inject, ref } from 'vue';
 import { Aragonite } from '@voithos-labs/aragonite-vue';
-import type { EditorPluginEntry } from '@voithos-labs/aragonite';
+import type { PluginsProp } from '@voithos-labs/aragonite';
 import { BLOCK_VIEWS_SOURCE, LONG_SOURCE } from '../../../adapter-suite/block-view-kinds';
 
 const ANOTHER = '%% another memo\n\nplain text\n';
-const plugins = inject<EditorPluginEntry[]>('block-view-plugins');
+const plugins = inject<PluginsProp>('block-view-plugins');
 const value = ref(BLOCK_VIEWS_SOURCE);
 const shown = ref(true);
 </script>

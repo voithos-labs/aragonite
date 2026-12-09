@@ -1,22 +1,77 @@
-// The editor reading a unit fixture uses when it models an editor with no `plugins` or `syntax`
-// prop: every installed plugin, no link definitions, styled source. Each shape that carries the
-// grammar or the reading gets it from here.
+// The editor a unit fixture models when it mounts nothing: the built-ins, plus the plugin list a
+// test hands `useFixturePlugins` (none by default), no link definitions, styled source. Every shape
+// that carries the grammar or the reading gets it from here, so one call in a test's `beforeEach`
+// sets what the harness, `parseFixture` and `fixtureReading` read with.
 import type { RenderInlineOptions } from '#lib/core/inline-render.js';
-import { defaultGrammarView, type GrammarView } from '#lib/schema/block-openers.js';
+import type { Document } from '#lib/core/nodes.js';
+import { parse, type ParseScope } from '#lib/core/parser.js';
+import { type GrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView, type EditorGrammar } from '#lib/schema/editor-grammar.js';
+import { listGrammar } from '#lib/schema/own-syntax.js';
+import { listedGrammar, listedPlugins, setListed } from '#lib/test/harness/fixture-list.js';
+import type { PluginList } from '#lib/schema/plugin-unit.js';
+import type { PluginActivation } from '#lib/schema/plugin-activation.js';
 import type { Reading } from '#lib/schema/reading.js';
-import type { ChildSlot } from '#lib/tree-operations/list/task-paragraph.js';
 import type { NodeView } from '#lib/core/node-views.js';
 import type { StoredAs } from '#lib/schema/stored-as.js';
 import type { SplitStores } from '#lib/core/inline/live-edit/live-split.js';
 import { storedAsIn } from '#lib/tree-operations/stored-as.js';
 import { hidesDelimitersAtCaret, type PresentationMode } from '#lib/presentation-mode.js';
 
-/** The grammar itself, for a tree operation that takes it bare. */
-export const fixtureGrammar: GrammarView = defaultGrammarView;
+const current = (): EditorGrammar => listedGrammar() ?? defaultGrammarView;
+
+/** Adds `plugins` to the list the fixture editor runs for the current test, read as an editor
+ *  listing them would; the setup file's reset clears the list before the next test. */
+export function useFixturePlugins(plugins: PluginList): EditorGrammar {
+	const all = [...listedPlugins(), ...plugins.filter((p) => !listedPlugins().includes(p))];
+	const { grammar } = listGrammar(all, ({ cause }) => {
+		throw cause;
+	});
+	setListed({ plugins: all, grammar });
+	return grammar;
+}
+
+/** The fixture editor's grammar, following the current test's list at each read. */
+export const fixtureGrammar: EditorGrammar = {
+	get setextHeading() {
+		return current().setextHeading;
+	},
+	get activation() {
+		return current().activation;
+	},
+	orderedOpeners: () => current().orderedOpeners(),
+	interruptsParagraph: (lineText) => current().interruptsParagraph(lineText),
+	completers: () => current().completers?.() ?? [],
+	markedLines: () => current().markedLines(),
+	colonTypes: () => current().colonTypes(),
+	inlines: () => current().inlines?.() ?? new Map(),
+	blockView: (kind) => current().blockView(kind),
+	descriptor: (kind) => current().descriptor(kind),
+	tryDescriptor: (kind) => current().tryDescriptor(kind)
+};
+
+/** The fixture editor's activation, following the current test's list at each read. */
+export const fixtureActivation: PluginActivation = {
+	isActive: (name) => current().activation.isActive(name),
+	get generation() {
+		return current().activation.generation;
+	},
+	get contributions() {
+		return current().activation.contributions;
+	}
+};
+
+/** `parse` with the fixture editor's grammar unless `options` names another. */
+export function parseFixture(
+	source: string,
+	options: { grammar?: GrammarView; scope?: ParseScope } = {}
+): Document {
+	return parse(source, { ...options, grammar: options.grammar ?? fixtureGrammar });
+}
 
 /** Render options with the fixture grammar, plus the fixture's own. */
 export function renderOptions(over: Partial<RenderInlineOptions> = {}): RenderInlineOptions {
-	return { grammar: defaultGrammarView, ...over };
+	return { grammar: fixtureGrammar, ...over };
 }
 
 /**
@@ -25,7 +80,7 @@ export function renderOptions(over: Partial<RenderInlineOptions> = {}): RenderIn
  */
 export function fixtureReading(over: Partial<Reading> = {}, mode?: PresentationMode): Reading {
 	const reading = {
-		grammar: defaultGrammarView,
+		grammar: fixtureGrammar as GrammarView,
 		resolver: undefined,
 		resolverSignature: '',
 		resolverEpoch: 0,
@@ -37,9 +92,6 @@ export function fixtureReading(over: Partial<Reading> = {}, mode?: PresentationM
 	reading.hidesDelimitersAtCaret = () => hidesDelimitersAtCaret(reading.mode());
 	return reading;
 }
-
-/** A slot at the top level, where no task marker stands in front of anything. */
-export const TOP_SLOT: ChildSlot = { owner: undefined, index: 0 };
 
 /** Where `node` keeps its bytes standing alone at a document's top level, in `reading`. */
 export function topLevelStore(node: NodeView, reading: Reading = fixtureReading()): StoredAs {

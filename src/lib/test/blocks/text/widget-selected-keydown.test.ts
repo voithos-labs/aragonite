@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { augmentInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
 import { imageWidgetOnSelectedKey } from '#lib/components/image/image-widget-editing.js';
-import { harness } from './widget-selected-fixture';
+import { drawnPicture, harness } from './widget-selected-fixture';
 import { fixtureReading } from '../../harness/fixture-grammar';
 
 beforeAll(() => {
@@ -21,7 +21,9 @@ function shiftRight(): KeyboardEvent {
 
 describe('handleSelectedWidgetKeydown: Shift+Arrow through the editing policy', () => {
 	it('resizes a selected image via its onSelectedKey handler', async () => {
-		const { interaction, commits } = harness('![a](x)\n', 0);
+		const { interaction, commits } = harness('![a](x)\n', 0, fixtureReading(), {
+			getEl: () => drawnPicture(0, 400)
+		});
 		expect(await interaction.handleSelectedWidgetKeydown(shiftRight())).toBe(true);
 		expect(commits).toHaveLength(1);
 		expect(commits[0]).toMatchObject({ index: 0, before: 0, after: 11 });
@@ -41,7 +43,8 @@ describe('handleSelectedWidgetKeydown: Shift+Arrow through the editing policy', 
 			fixtureReading({
 				resolver: resolve,
 				resolverSignature: 'shot|repo'
-			})
+			}),
+			{ getEl: () => drawnPicture(1, 400) }
 		);
 		expect(await interaction.handleSelectedWidgetKeydown(shiftRight())).toBe(true);
 		expect(commits).toHaveLength(1);

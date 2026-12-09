@@ -49,7 +49,7 @@ A container's `raw` holds the whole subtree's source. Its children hold slices o
 parse('> Hello\n> World\n').children[0];
 // {
 //   kind: 'blockquote', leadingTrivia: '', raw: '> Hello\n> World\n',
-//   metadata: { quoteDepth: 1 }, innerPrefix: '', innerSuffix: '',
+//   innerPrefix: '', innerSuffix: '',
 //   children: [{ kind: 'paragraph', leadingTrivia: '', raw: 'Hello\nWorld\n' }]
 // }
 ```
@@ -106,12 +106,12 @@ The fields, by category:
 | `markerWidths` | lists | How many items open with a marker of each width, which sizes the list's marker column without reading every item. Derived; the parse fills it and the list's rebuild keeps it. |
 | `ownerEpoch` | every node | Whether an undo snapshot still shares this node, so a write copies it first. See `commit-and-undo.md` § Undo / redo. |
 
-`innerPrefix` is the one field you won't see on a built-in. With the bundled admonitions plugin installed:
+`innerPrefix` is the one field you won't see on a built-in. A `:::note` box, read with the grammar of an editor listing the bundled admonitions plugin:
 
 ```ts
-parse(':::note My title\n\nbody\n:::\n').children[0];
+parse(':::note My title\n\nbody\n:::\n', { grammar }).children[0];
 // {
-//   kind: 'admonition', raw: ':::note My title\n\nbody\n:::\n', innerPrefix: '\n',
+//   kind: 'admonitions/admonition', raw: ':::note My title\n\nbody\n:::\n', innerPrefix: '\n',
 //   children: [
 //     { kind: 'directiveOpenerLine', leadingTrivia: '', raw: ':::note My title\n' },
 //     { kind: 'paragraph', leadingTrivia: '', raw: 'body\n' }
@@ -147,7 +147,6 @@ A strip container keeps its metadata on its first line, and nowhere else. A list
 ```ts
 parse('-  b\n').children[0].children[0].metadata; // { marker: '-  ', taskItem: false, ... }
 parse('- [ ]  b\n').children[0].children[0].metadata.taskMarker; // '[ ]  '
-parse('> > a\n').children[0].metadata; // { quoteDepth: 2 }
 ```
 
 An edit that leaves spaces between an item's marker and its text keeps exactly those bytes, so the item reads the same in the editor as it will after a reload. How, and what it costs, is in `structural-edits.md` § The container `raw` contract.
@@ -204,12 +203,6 @@ Markdown has no malformed-input case that needs a tree-sitter-style error node. 
 
 A single-pass, line-oriented scanner. It splits the source into lines and offers each one to the registered block **openers** in priority order (an opener is the part of the parser that recognizes the syntax a block starts with). A kind registers its opener as `{priority, tryOpen, interruptsParagraph}` (`schema/block-openers.ts`), and both the order openers are tried in and the check for "does this line cut an open paragraph short" are built from those registrations. So a plugin's opener sits in the same priority order as the built-ins, not bolted on at the end.
 
-```ts
-OPENER_PRIORITIES; // schema/opener-priorities.ts; lower dispatches first, ties break by kind name
-// { fencedCode: 10, heading: 20, thematicBreak: 30, blockquote: 40,
-//   list: 50, indentedCode: 60, htmlBlock: 70, linkReferenceDefinition: 80 }
-```
-
 The built-in priorities, in order, with the notes that matter:
 
 1. Fenced code: consume until a matching close fence, or EOF
@@ -220,7 +213,7 @@ The built-in priorities, in order, with the notes that matter:
 6. Indented code. It can't interrupt a paragraph, since an open paragraph takes the indented line first as lazy continuation (the spec's term for a paragraph swallowing the next line as plain text). After any other block it opens with no blank line needed
 7. HTML block
 8. Link reference definition
-9. Nothing claimed it: start a paragraph and consume continuation lines (this fallback also detects setext headings and tables)
+9. Nothing claimed it: start a paragraph and consume continuation lines (this fallback also detects setext headings and tables). A table can cut the paragraph short: a delimiter row turns the line above it into the header, as on GitHub. Also as on GitHub, a delimiter row that makes no table (the cell counts differ) leaves the rest of that paragraph text
 
 Number 1 in action, on a fence nobody closed:
 
@@ -262,19 +255,21 @@ That means a blank block does two jobs at once: it's a block, and it's the separ
 
 - **The two hold exactly one separator between them, on the first block of the run.** That's where a load puts it (the snippet above), and every edit leaves it there too, so the tree after an edit matches a reload line for line, not just block for block. Carrying it twice would reload as a second empty paragraph, and carrying it nowhere would swallow the blank block.
 - **A line you erase to nothing stays the block's own.** Backspace through `b` in `a\nb\n\nc` leaves `a` with an empty line and the caret on it, and that empty line is the run's separator now, so `c` gives its own up: `a\n\nc`, which reloads as the same two blocks. Erase the empty line too and the separator goes back to `c`.
-- **When a blank block gets text, its slot and its follower each need a separator of their own**, since the one line was doing both jobs. The exception is text that makes it a list item right next to a list of the same type: the separator on that side goes and the two lists become one, so a to-do typed on a new line over a to-do list lands in that list. "Same type" is what GitHub reads as one list: the same bullet (`-`, `*`, `+`) or the same ordered delimiter (`.`, `)`), and a to-do counts as a bullet. It's the same when a paste or an inserted block fills the line, or when you turn a line that already has text into a list item.
+- **When a blank block gets text, its slot and its follower each need a separator of their own**, since the one line was doing both jobs. The exception is text that makes it a list item right next to a list of the same type: the separator on that side goes and the two lists become one, so a to-do typed on a new line over a to-do list lands in that list. "Same type" is what GitHub reads as one list: the same bullet (`-`, `*`, `+`) or the same ordered delimiter (`.`, `)`), and a to-do counts as a bullet. It's the same when you turn a line that already has text into a list item. A paste or an inserted block reads the type more loosely: any bullet joins a bullet list and any ordered list an ordered one, its items rewritten in the list's glyph.
 - **When a block turns blank, the run it joins gives one separator back.** The count belongs to the whole run, not to one pair: a run of blank blocks and the block below it hold exactly one separator between them.
 - A run at the top of the document, or at the top of a plain container's body, holds none, because there's nothing above it to separate from. A title or fence line above a body counts as something, so under one the run keeps its separator.
 
 #### The last line
 
-The last line is the one line allowed to have no line ending, and a file saved without a final line break keeps it that way through any structural edit and through typing (an inline paste still adds one, for now). The commit ends the lines of every block an edit places, then takes the break back off whichever block ends up last (`docs/design/commit-and-undo.md` § The commit primitive).
+The last line is the one line allowed to have no line ending, and a file saved without a final line break keeps it that way through any structural edit, typing and pasting (a paste over a range that takes the last line from a line's start still adds one, for now). The commit ends the lines of every block an edit places, then takes the break back off whichever block ends up last (`docs/design/commit-and-undo.md` § The commit primitive).
 
-One exception, on purpose: when the new last line is blank, it keeps its break, since a blank line is nothing but its break and dropping it would drop the block too. That covers Enter at the very end, ArrowDown past the last block, an empty inserted paragraph, and the empty line Enter leaves in a last quote or list item.
+One exception, on purpose: when the new last line is blank, it keeps its break, since a blank line is nothing but its break and dropping it would drop the block too. That covers Enter at the very end and a clipboard's last line ending pasted there (it lands as Enter does), ArrowDown past the last block, an empty inserted paragraph, the empty line Enter leaves in a last quote, list item or code block, and a last line you empty, whole paragraph or one line of several, so the next letter lands there instead of joining the line above. Put shortly: an edit at an open end does what it does in the same file with a final line break, then the break comes off unless the line left last is blank.
+
+An emptied file has no last line, so nothing is kept or lost: a file that had no final break types its next letter, or takes a paste over all of it, with none.
 
 #### Where the separators get fixed up
 
-The fix-up after an edit does the counting, and it lives in `tree-operations/fix-up/`. Its run layout (`tree-operations/fix-up/runs.ts :: layOutRun`) takes every run an edit touched and lays it out the way a reload would. It keeps what you can see (the run's blank blocks, and a block's own erased last line) and rewrites the rest: each separator, the lines a container's fence lines take (below), and the document's trailing blank line, which becomes a blank block once one stands above it. A unit row holds its layout to the parser's own reading of every run (`blank-run-layout.test.ts`), so the two can't drift apart.
+The fix-up after an edit does the counting, and it lives in `tree-operations/fix-up/`. Its run layout (`tree-operations/fix-up/runs.ts :: layOutRun`) takes every run an edit touched and lays it out the way a reload would. It keeps what you can see (the run's blank blocks, and a block's own erased last line) and rewrites the rest: each separator, the lines a container's fence lines take (below), and the document's trailing blank line, which goes once a blank block stands above it, as the separator under any blank block does. A unit row holds its layout to the parser's own reading of every run (`blank-run-layout.test.ts`), so the two can't drift apart.
 
 Around it sit the steps a count can't infer, since they depend on what the edit did rather than what's left:
 
@@ -285,11 +280,12 @@ Around it sit the steps a count can't infer, since they depend on what the edit 
 
 An edit splices and writes, and then the commit runs one fix-up, `fixUpEdit`, over each child list it wrote: these steps around the edited stretch, then the run layout, then the merges. The fix-up itself never writes the tree. It returns the list's new stretch, and `tree-operations/fix-up/apply.ts` splices that in. A few edits still call a step themselves (the gap-caret insert, and the list moves that leave an empty-marker sublist), and `docs/contributing/codebase-map.md` § Blank lines and separators says why for each. A write, a move or a removal tells the commit what it did first, since each asks a step of its own before the separators get recomputed (a removed block's separator going to the block that takes its place, for one). A write that no commit follows, like the keystroke written in place, runs the write's part of that fix-up itself.
 
-Three separators have nothing to re-derive from, so the edits that need them write them on purpose:
+Four separators have nothing to re-derive from, so the edits that need them write them on purpose:
 
 1. **A list whose first item is empty, right under a paragraph.** A list marker with nothing after it can't interrupt a paragraph (GFM § 5.2), so an item reading `- x` followed by an indented bare `- ` reloads as `x` with a `-` underline, which is a setext heading; `para` over an emptied `- ` reloads the same way. The marker is the only evidence the item ever existed, and there's no neighbouring line to merge it into. So every path that reaches that shape (the Enter-then-Tab nesting move, emptying the first item, a replace or splice that lands such a list) writes a blank line above the list. That's why nesting an empty item leaves a loose list (a list whose items render with paragraph spacing, because a blank line sits inside it).
 2. **A block an edit turns into text right under a table.** A table takes any line below it that opens no other block as one more row (GFM example 201). It decides that in the editor's grammar: a `$$` block with its closing line opens one, an indented line with indented code switched off opens none. So unwrapping a quote there, turning a heading into text, or deleting the block in between would hand the text to the table. Instead, the merge that joins the neighbours writes a blank line above the block: the edit made a paragraph, and your next key belongs in it.
-3. **The line between the two blocks a move leaves side by side.** If a blank line separated either of them from the block that moved, the move writes one between them whenever the two, flush, would reload as something else: an HTML block reading every line below it as its own, a table or a rule under a paragraph read as its continuation or its setext underline, two quotes read as one. Two blocks that were flush against both sides of the moved block end up flush against each other, same as deleting it would leave them, unless being flush would change one of their kinds (a table read as paragraph text, a rule as a setext underline). Then they get the line too, and a delete writes it the same way.
+3. **The line between the two blocks a move leaves side by side.** If a blank line separated either of them from the block that moved, the move writes one between them whenever the two, flush, would reload as something else: an HTML block reading every line below it as its own, a rule under a paragraph read as its setext underline, two quotes read as one. Two blocks that were flush against both sides of the moved block end up flush against each other, same as deleting it would leave them, unless being flush would change one of their kinds (a rule read as a setext underline). Then they get the line too, and a delete writes it the same way.
+4. **The line under a title that has started.** A link definition's title can start on a later line and run on over every line a paragraph would take. A move or a removal that leaves two blocks flush under it writes a blank line between them wherever the title, read on, would take them in, so they stay the blocks they were. A key there reads the way its bytes do instead.
 
 #### Inside containers
 
@@ -360,7 +356,7 @@ Every GFM block type is implemented with its own kind:
 | Thematic breaks | `thematicBreak` | `---`, `***`, `___` |
 | HTML blocks | `htmlBlock` | Raw `<div>`, `<table>`, ... |
 | Link reference definitions | `linkReferenceDefinition` | `[ref]: url "title"`. The label and title may span lines, and all three parts read with the inline link grammar (`inline-parsing.md` § One grammar per construct), processed values in `metadata` |
-| Tables | `table` | GFM pipe syntax. A header/delimiter cell-count mismatch is not a table |
+| Tables | `table` | GFM pipe syntax. A header/delimiter cell-count mismatch is not a table. A table interrupts a paragraph, its header taken from the paragraph's last line |
 | Unrecognized | `unrecognized` | Reserved; not parser-emitted (see § 2) |
 
 Inline: emphasis and strong (`*`, `_`, `**`, `__`), strikethrough, inline code, links, images, autolinks (bare URLs and emails), hard line breaks, and reference-style links and images.
@@ -375,13 +371,19 @@ parse('| a | b |\n| - |\n').children.map((c) => c.kind); // ['paragraph']
 
 ### Pinned divergences from cmark-gfm
 
-Coverage is by block type; agreement with the reference implementation is close but not total. These three differences are pinned, not accidental, and each is byte-safe (the round trip holds either way):
+Coverage is by block type; agreement with the reference implementation is close but not total. These differences are pinned, not accidental, and each is byte-safe (the round trip holds either way):
 
 | Source | Here | cmark-gfm |
 | --- | --- | --- |
 | `-` followed by five spaces and content | a list item whose content is that text | a list item holding indented code |
 | A bare `-` on its own line | a paragraph | an empty list item |
 | `- a`, blank line, `- b` | two sibling `list` nodes | one loose list of two items |
+| `> text`, `> \| a \|`, then a delimiter row `\| - \|` with no `>` (or below a list item's or a footnote's indent) | a table inside the quote | the quote's paragraph text |
+| `text`, then a header line that opens a block on its own (`    a \| b`, `2. a \| b`, a link definition, a plugin's line), then a delimiter row | paragraph text | a paragraph, then a table |
+| A link definition right above a table, or a definition's title running over one | the definition | paragraph text, then a table |
+| A header with no pipe over a one-column delimiter row (`a`, then `\|---\|`) | paragraph text | a table |
+
+The quote row and the row under it share a cause: a block reads the same from its own bytes. A quote's body is read without its markers, so it can't tell a line that had none, and a table has to read as a table without the text above it. In the definition row, cmark-gfm reads definitions only when a paragraph closes, so a table that splits the paragraph first leaves the definition as text; here a definition is its own block from its first line. The last row is the editor's row reader, which needs a pipe to see a cell.
 
 ```ts
 parse('-     text\n').children[0].children[0].children[0].raw; // 'text\n'
@@ -389,11 +391,11 @@ parse('-\n').children.map((c) => c.kind); // ['paragraph']
 parse('- a\n\n- b\n').children.map((c) => c.kind); // ['list', 'list']
 ```
 
-The last one falls out of the design rather than being a preference: the blank-line rule above is universal, so a blank line between two top-level blocks is the follower's separator wherever it appears. Folding the two items into one loose list would put that separator inside a node whose reload splits it again, and the tree's shape would stop surviving a save and reload.
+The last one falls out of the design rather than being a preference: the blank-line rule above is universal, so a blank line between two top-level blocks is the follower's separator wherever it appears. Folding the two items into one loose list would put that separator inside a node whose reload splits it again, and the tree's shape would stop surviving a save and reload. An edit that must read the runs as the one list GFM sees, such as an ordered list's renumber, asks `tree-operations/list/list-runs.ts` :: `readsAsOneList`.
 
 ## 6. Extending the tree
 
-The tree itself doesn't care about kind strings: the parser, the serializer, and the node model treat a kind registered this morning like a built-in. A new block kind is one registration, `registerBlockKind`: its descriptor, its view and, when a line opens it, its opener. The built-ins register on the first read of the grammar, so a `parse` finds them whichever module a host imported first. `docs/design/plugin-contract.md` specifies the API, and `docs/contributing/adding-a-block.md` walks the steps. That's the whole section; the detail lives there.
+The tree itself doesn't care about kind strings: the parser, the serializer, and the node model treat a kind registered this morning like a built-in. A new block kind brings its descriptor, its view and, when a line opens it, its opener, in one place: a built-in's registration (`registerBuiltinBlockKind`), or a plugin's maker call, which derives all three from the type's spec. The built-ins register on the first read of the grammar, so a `parse` finds them whichever module a host imported first. `docs/design/plugin-contract.md` specifies the API, and `docs/contributing/adding-a-block.md` walks the steps. That's the whole section; the detail lives there.
 
 ## Appendix: the architecture that was rejected
 

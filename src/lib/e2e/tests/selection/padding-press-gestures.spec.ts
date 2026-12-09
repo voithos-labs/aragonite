@@ -48,8 +48,7 @@ type Target = (typeof TARGETS)[number];
 
 async function open(page: Page): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.goto('?presentationMode=live');
-	await editor.loadContent(DOC);
+	await editor.openDocument(DOC, '?presentationMode=live');
 	return editor;
 }
 

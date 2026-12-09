@@ -4,23 +4,19 @@ import {
 	focusMovedOutsideReplacement,
 	previewContentReparse
 } from '#lib/editor-actions/replacement-focus.js';
-import { parse } from '#lib/core/parser.js';
-import { registerDetailsKind, DETAILS } from '#packages/details/src/details-kind.js';
-import { declaredPluginKind } from '#lib/schema/plugin-kind.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { legalizeWrite } from '#lib/tree-operations/content-write.js';
 import type { NodeView } from '#lib/core/node-views.js';
-import { testView } from '#lib/test/harness/test-view.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
+import { DETAILS } from '#lib/test/harness/details-grammar.js';
 
 /** `text` made legal as the only child of `owner`, the way the write hands it to the trial. */
 const legalIn = (node: NodeView, text: string, owner?: NodeView) =>
-	legalizeWrite(
-		{ children: [node], owner, lineEnding: '\n' },
-		0,
-		text,
-		'literal',
-		defaultGrammarView
-	);
+	legalizeWrite({ children: [node], owner, lineEnding: '\n' }, 0, text, 'literal', fixtureGrammar);
 
 function focusBlockAt(path: number[]): void {
 	focusHostWithRawPath(JSON.stringify(path));
@@ -78,7 +74,14 @@ describe('focusMovedOutsideReplacement', () => {
 // bytes the write stores, which differ when a container rewrites its body's bytes.
 describe('previewContentReparse reads the write the owning container made legal', () => {
 	beforeEach(() => {
-		registerDetailsKind(testView());
+		useFixturePlugins([details]);
+	});
+
+	// The rows read the plugins listed above; a list lost on the way would leave them green.
+	it('reads with the plugins it lists', () => {
+		expect(parse('<details>\n<summary>s</summary>\n\nx\n</details>\n').children[0].kind).toBe(
+			'details/details'
+		);
 	});
 
 	const bodyParagraph = () => parse('body\n').children[0];
@@ -87,15 +90,15 @@ describe('previewContentReparse reads the write the owning container made legal'
 		const node = bodyParagraph();
 		const write = legalIn(node, '</details>\n');
 		const target = { children: [node], owner: undefined, lineEnding: '\n' as const };
-		expect(previewContentReparse(target, 0, write, defaultGrammarView).op).not.toBe('noop');
+		expect(previewContentReparse(target, 0, write, fixtureGrammar).op).not.toBe('noop');
 	});
 
 	it('reports a same-kind edit once the details owner escapes the same text', () => {
 		const node = bodyParagraph();
-		const owner = { kind: declaredPluginKind(DETAILS), leadingTrivia: '', raw: '' };
+		const owner = { kind: DETAILS, leadingTrivia: '', raw: '' };
 		const write = legalIn(node, '</details>\n', owner);
 		const target = { children: [node], owner, lineEnding: '\n' as const };
-		expect(previewContentReparse(target, 0, write, defaultGrammarView).op).toBe('noop');
+		expect(previewContentReparse(target, 0, write, fixtureGrammar).op).toBe('noop');
 	});
 });
 
@@ -107,13 +110,13 @@ describe('previewContentReparse reads a task paragraph as the commit does', () =
 		const item = todo();
 		const write = legalIn(item.children![0], '# beta\n', item);
 		const target = { children: item.children!, owner: item, lineEnding: '\n' as const };
-		expect(previewContentReparse(target, 0, write, defaultGrammarView).op).toBe('noop');
+		expect(previewContentReparse(target, 0, write, fixtureGrammar).op).toBe('noop');
 	});
 
 	it('reports the kind change for the same text in a plain item', () => {
 		const item = parse('- beta\n').children[0].children![0];
 		const write = legalIn(item.children![0], '# beta\n', item);
 		const target = { children: item.children!, owner: item, lineEnding: '\n' as const };
-		expect(previewContentReparse(target, 0, write, defaultGrammarView).op).not.toBe('noop');
+		expect(previewContentReparse(target, 0, write, fixtureGrammar).op).not.toBe('noop');
 	});
 });

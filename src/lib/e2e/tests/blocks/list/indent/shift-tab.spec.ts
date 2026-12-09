@@ -74,4 +74,28 @@ test.describe('list Shift+Tab', () => {
 		await editor.bridge.waitForSourceMatches(/- one\n- Xlonely nested\n- three/);
 		expect(await editor.bridge.getSource()).not.toMatch(/- one\n {2}-\s*\n/);
 	});
+
+	// The blank line above the lifted item stays, so the item starts a run of the loose list, and the
+	// runs after it count on from it.
+	test('ordered: Shift+Tab in a loose list keeps the blank line and numbers the runs on', async () => {
+		await editor.loadContent('1. top\n\n   1. i0\n\n2. end\n\n3. last\n');
+		await editor.focusBlockAtPath([0, 0, 1, 0, 0], 0);
+		await editor.page.keyboard.press('Shift+Tab');
+		await editor.bridge.waitForSourceEquals('1. top\n\n2. i0\n\n3. end\n\n4. last\n');
+
+		await editor.typeText('X');
+		await editor.bridge.waitForSourceEquals('1. top\n\n2. Xi0\n\n3. end\n\n4. last\n');
+	});
+
+	test('Tab then Shift+Tab on a loose run’s first item gives back the bytes it had', async () => {
+		await editor.loadContent('- a\n\n- b\n- c\n');
+		await editor.focusBlockAtPath([1, 0, 0], 0);
+		await editor.page.keyboard.press('Tab');
+		await editor.bridge.waitForSourceEquals('- a\n\n  - b\n- c\n');
+		await editor.page.keyboard.press('Shift+Tab');
+		await editor.bridge.waitForSourceEquals('- a\n\n- b\n- c\n');
+
+		await editor.typeText('X');
+		await editor.bridge.waitForSourceEquals('- a\n\n- Xb\n- c\n');
+	});
 });

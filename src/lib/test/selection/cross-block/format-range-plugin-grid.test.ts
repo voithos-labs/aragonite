@@ -3,7 +3,7 @@
 // plugin contract, so the toggle's grid branch is reached by kinds with no table metadata, whose
 // endpoints never snap to cell space and arrive as deep `[grid, row, col]` paths.
 // Miss-analysis: every case fed the branch a parsed table lying wholly inside the range.
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { describe, expect, it } from 'vitest';
 import { setPluginMetadata } from '#lib/core/nodes.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
@@ -12,13 +12,11 @@ import {
 	crossBlockActiveFormats,
 	planCrossBlockFormat
 } from '#lib/selection/cross-block/format-range.js';
-import type { SelectionPoint } from '#lib/selection/primitives.js';
 import { docAround, gridOf, planStored, registerPluginGrid } from './plugin-grid-kind';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { coverRange } from '#lib/selection/range-coverage.js';
 import { writtenBelow } from '#lib/test/harness/settle-funnel.js';
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
+import { at } from '#lib/test/harness/editor-selection.js';
 
 describe('a grid whose kind carries no table metadata', () => {
 	it('contributes its cells instead of throwing out of the plan', () => {

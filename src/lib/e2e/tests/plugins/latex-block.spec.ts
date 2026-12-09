@@ -80,7 +80,7 @@ test.describe('plugin block math: render-primary, source-on-focus', () => {
 	test('renders the KaTeX display by default without exposing the source', async () => {
 		await expect(editor.renderedKatex).toHaveCount(1);
 		await expect(editor.source).toHaveCount(0);
-		expect(await editor.bridge.getBlockKind(1)).toBe('mathBlock');
+		expect(await editor.bridge.getBlockKind(1)).toBe('latex/block');
 		expect(await editor.bridge.getSource()).toContain('$$x^2$$');
 	});
 
@@ -131,6 +131,20 @@ test.describe('plugin block math: render-primary, source-on-focus', () => {
 		// The edit stays uncommitted until blur, which commits it and the document round-trips.
 		await editor.getBlock(2).click();
 		expect(await roundTripStable(editor.page)).toBe(true);
+	});
+
+	test('a table pasted into the shown source lands at blur as the body’s text', async ({
+		page
+	}) => {
+		await editor.revealByClick();
+		await page.keyboard.press(edgeKey('lineStart'));
+		for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+		await editor.seedClipboard('| a |\n| - |');
+		await editor.paste();
+		await editor.getBlock(2).click();
+
+		// The range-edit core's answer for the same paste (`named-rows.ts`, a math block's body).
+		await editor.bridge.waitForSourceEquals('Before\n\n$$\nx| a |\n| - |^2\n$$\n\nAfter\n');
 	});
 
 	test('A1: the reveal caret lands at the source edge and a typed char lands inside it', async ({

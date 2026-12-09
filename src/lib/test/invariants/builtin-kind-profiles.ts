@@ -6,10 +6,10 @@
 
 import type { BlockKind } from '#lib/core/nodes.js';
 import { metadataOf } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { copyRectangleAsSubTable } from '#lib/tree-operations/sub-table-copy.js';
-import type { KindCellContext, KindConformanceProfile } from '#lib/testing.js';
+import type { KindCellContext, KindConformanceProfile } from '#lib/testing/kind-conformance.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 // ── table: rectangular copy → synthesized sub-table ──────────────────────────
 
@@ -29,7 +29,7 @@ function parsesToTable(payload: string, columns: number, rows: number, label: st
 		throw new Error(`${label}: payload is not lossless GFM`);
 }
 
-/** Drives `copyRectangleAsSubTable`, the closure's `via`; only a synthesized copy, never a byte
+/** Drives `copyRectangleAsSubTable`, the table's copy; only a synthesized copy, never a byte
  *  slice, reparses a single-column sub-rectangle as a narrower table. */
 function checkTableRectCopy(ctx: KindCellContext): void {
 	const table = ctx.node;

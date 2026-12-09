@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { type EditorSelection } from '#lib';
+	import type { EditorSelection } from '#lib/selection/primitives.js';
+	import { createDocPaints } from '../editor/doc-paints';
 	import { Editor } from '#lib/svelte.js';
 	import { nodeAt } from '#lib/tree-operations/node-primitives.js';
 	import { trackParityDocument } from '../../parity-documents.svelte';
@@ -51,8 +52,11 @@
 	// to one editor, which cannot describe a route holding several.
 	$effect(() => {
 		if (!ids.every((id) => editors[id])) return;
+		const docPaints = Object.fromEntries(
+			ids.map((id) => [id, createDocPaints(editors[id]!)] as const)
+		);
 		(window as unknown as { __flow?: unknown }).__flow = {
-			getSource: (id: string) => editors[id]?.getSource() ?? null,
+			getSource: (id: string) => editors[id]?.doc.text ?? null,
 			blockCount: (id: string) => editors[id]?.__test.getDocument().children.length ?? null,
 			// The children of the node at `path`: the count in the CST that a nested list's
 			// mounted DOM is compared against.
@@ -61,19 +65,19 @@
 				return doc ? (nodeAt(doc, path)?.children?.length ?? null) : null;
 			},
 			scrollTo: (id: string, path: number[], opts?: { block?: 'nearest' | 'center' }) =>
-				editors[id]?.getRects().scrollTo(path, opts) ?? Promise.resolve(null),
+				editors[id]?.__test.getEditorRects().scrollTo(path, opts) ?? Promise.resolve(null),
 			// Its promise that a block given real focus ends up in view goes through the same
 			// in-view read as scrollTo, which depends on the scroll mode.
 			setSelection: (id: string, selection: EditorSelection) =>
-				editors[id]?.setSelection(selection) ?? Promise.resolve(null),
+				editors[id]?.__test.setPathSelection(selection) ?? Promise.resolve(null),
 			blockRect: (id: string, path: number[]) => {
-				const r = editors[id]?.getRects().blockRect(path);
+				const r = editors[id]?.__test.getEditorRects().blockRect(path);
 				return r ? { top: r.top, bottom: r.bottom } : null;
 			},
-			// A spec registers decoration sources on one entry, the way a host does.
-			decorations: (id: string) => editors[id]?.getDecorations(),
+			// A spec paints over one entry's document, each through its own plugin.
+			docPaint: (id: string) => docPaints[id],
 			rangeRects: (id: string, path: number[], start: number, end: number) =>
-				(editors[id]?.getRects().rangeRects(path, start, end) ?? []).map((r) => ({
+				(editors[id]?.__test.getEditorRects().rangeRects(path, start, end) ?? []).map((r) => ({
 					left: r.left,
 					top: r.top,
 					right: r.right,

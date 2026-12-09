@@ -25,7 +25,9 @@ function swapHarness(source: string) {
 	const { props } = mounted;
 	placeCaret(surfaceAt(mounted, [0]), 3);
 	const seen: (EditorSelection | null)[] = [];
-	mounted.instance.getEvents().on('selectionChange', (selection) => seen.push(selection));
+	mounted.instance.__test
+		.getEventChannel()
+		.on('selectionChange', (selection) => seen.push(selection));
 	return { props, seen, editor: mounted };
 }
 
@@ -43,7 +45,7 @@ describe('a `source` prop swap announces the selection it drops', () => {
 	// notification and the announcement must coalesce rather than emit the transition twice.
 	it('emits once when the outgoing document held a cross-block selection', async () => {
 		const { props, seen, editor } = swapHarness('alpha one\n\nbeta two\n');
-		await editor.instance.setSelection({
+		await editor.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 0 },
 			focus: { path: [1], offset: 2 }
 		});

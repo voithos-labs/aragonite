@@ -21,6 +21,23 @@ export interface PerfSnapshot {
 	stripLinesRead: number;
 	/** Children a list's full rebuild joined, one pass over its items. */
 	joinedChildReads: number;
+	/** Children the byte splice's closer lookup compared to find which ones its change reached. */
+	siblingsCompared: number;
+	/** Lines a byte map paired between a container's bytes and its children's, to find a leaf or a byte. */
+	linesPaired: number;
+	/** Container lines a range edit's layout placed in the document's bytes, each counted once. */
+	linesLaid: number;
+	/** Windows the byte splice read from a document's bytes; a reading a caller took from the one
+	 *  its document kept is `spliceReadsKept`. */
+	spliceReads: number;
+	spliceReadsKept: number;
+	/** Top-level blocks read to find where one starts in the document's bytes: flat per edit,
+	 *  however long the document. */
+	topBlocksMeasured: number;
+	/** Top-level blocks copied off a document's list whole, the editor's `$state` one included. */
+	topListCopied: number;
+	/** Times the document's text was read off the tree, every top-level block's strings once. */
+	textReads: number;
 	/** List items whose marker the marker-width counts read, the column's own cost. */
 	listMarkerReads: number;
 	parseCount: number;
@@ -31,6 +48,10 @@ export interface PerfSnapshot {
 	inlineComputeCount: number;
 	/** Inline parses that built scan state: the ones plain text could not skip. */
 	inlineScanCount: number;
+	/** Inline tables read with no plugin list, which no editor's own parse should ask. */
+	everyPluginTableReads: number;
+	/** Inline tables built: once per change to what an editor reads, never per keystroke. */
+	inlineTableBuilds: number;
 	/** Inline-format coverage reads that actually parsed: what a toolbar's pressed state costs. */
 	formatCoverageReads: number;
 	/** Renders of inline content read back for what the screen shows: what a hidden edge costs. */
@@ -41,6 +62,25 @@ export interface PerfSnapshot {
 	referenceWalks: number;
 	/** Walks up a block's containers for a chord one of them may bind: none for a typed letter. */
 	containerChordWalks: number;
+	/** Asks whether a block type places a command a key resolved: none for a typed letter. */
+	placedLookups: number;
+	/** Containers whose lines the document byte map paired to place one byte. A caret move pairs
+	 *  none. */
+	byteMapReads: number;
+	/** Walks of a whole document's blocks; a plugin's read of a block makes none. */
+	documentWalks: number;
+	/** Writes whose runs the document read logged to move a held block: none until a plugin holds one. */
+	hintRunsLogged: number;
+	/** Block views made for a plugin: one per node read, never one per block of a list nobody reads. */
+	blocksBuilt: number;
+	/** Block views handed to a plugin, one already built included: what a walk of the document costs. */
+	blocksRead: number;
+	/** Top-level strings a write kept so a `Doc` it replaced can still read its text. */
+	stringsKept: number;
+	/** Blocks a surface's `depends` was asked about: one per key typed, none with no surface. */
+	keysAsked: number;
+	/** Writes a watch of `depends` answers heard: none from one nobody reads any more. */
+	keyWritesHeard: number;
 	undoLiveBytes: number;
 	undoEntryCount: number;
 	blockRenderCount: number;
@@ -66,7 +106,10 @@ export interface PerfSnapshot {
 	caretLookParses: number;
 	blockRenderPaths: string[];
 	mountedBlockCount: number;
-	decorationRuns: number;
+	/** One path per call of a paint source for a block: a keystroke should add the edited block's. */
+	paintCallPaths: string[];
+	/** One path per mark overlay measure that held a mark: what a keystroke re-measures. */
+	markMeasurePaths: string[];
 	islandRebuilds: number;
 	islandKeyScans: number;
 	/** Code units a collapsed delete segmented around the caret, summed over deletes. */
@@ -95,6 +138,14 @@ function emptySnapshot(): PerfSnapshot {
 		openerLineReads: 0,
 		stripLinesRead: 0,
 		joinedChildReads: 0,
+		siblingsCompared: 0,
+		linesPaired: 0,
+		linesLaid: 0,
+		spliceReads: 0,
+		spliceReadsKept: 0,
+		topBlocksMeasured: 0,
+		topListCopied: 0,
+		textReads: 0,
 		listMarkerReads: 0,
 		parseCount: 0,
 		parseMsTotal: 0,
@@ -102,11 +153,22 @@ function emptySnapshot(): PerfSnapshot {
 		parseBytes: 0,
 		inlineComputeCount: 0,
 		inlineScanCount: 0,
+		everyPluginTableReads: 0,
+		inlineTableBuilds: 0,
 		formatCoverageReads: 0,
 		screenReads: 0,
 		markerRunReads: 0,
 		referenceWalks: 0,
 		containerChordWalks: 0,
+		placedLookups: 0,
+		byteMapReads: 0,
+		documentWalks: 0,
+		hintRunsLogged: 0,
+		blocksBuilt: 0,
+		blocksRead: 0,
+		stringsKept: 0,
+		keysAsked: 0,
+		keyWritesHeard: 0,
 		undoLiveBytes: 0,
 		undoEntryCount: 0,
 		blockRenderCount: 0,
@@ -124,7 +186,8 @@ function emptySnapshot(): PerfSnapshot {
 		caretLookParses: 0,
 		blockRenderPaths: [],
 		mountedBlockCount: 0,
-		decorationRuns: 0,
+		paintCallPaths: [],
+		markMeasurePaths: [],
 		islandRebuilds: 0,
 		islandKeyScans: 0,
 		deleteWindowUnits: 0,
@@ -161,6 +224,8 @@ export function perfSnapshot(): PerfSnapshot {
 		keystrokeInPageMs: [...counters.keystrokeInPageMs],
 		caretPaintMs: [...counters.caretPaintMs],
 		blockRenderPaths: [...counters.blockRenderPaths],
+		paintCallPaths: [...counters.paintCallPaths],
+		markMeasurePaths: [...counters.markMeasurePaths],
 		heightTableBuilds: [...counters.heightTableBuilds]
 	};
 }
@@ -199,6 +264,42 @@ export function recordJoinedChildReads(children: number): void {
 	counters.joinedChildReads += children;
 }
 
+export function recordSiblingsCompared(children: number): void {
+	if (!enabled) return;
+	counters.siblingsCompared += children;
+}
+
+export function recordLinesPaired(lines: number): void {
+	if (!enabled) return;
+	counters.linesPaired += lines;
+}
+
+export function recordLinesLaid(lines: number): void {
+	if (!enabled) return;
+	counters.linesLaid += lines;
+}
+
+export function recordSpliceRead(kept: boolean): void {
+	if (!enabled) return;
+	if (kept) counters.spliceReadsKept += 1;
+	else counters.spliceReads += 1;
+}
+
+export function recordTopBlocksMeasured(blocks: number): void {
+	if (!enabled) return;
+	counters.topBlocksMeasured += blocks;
+}
+
+export function recordTopListCopied(blocks: number): void {
+	if (!enabled) return;
+	counters.topListCopied += blocks;
+}
+
+export function recordTextRead(): void {
+	if (!enabled) return;
+	counters.textReads += 1;
+}
+
 export function recordListMarkerReads(items: number): void {
 	if (!enabled) return;
 	counters.listMarkerReads += items;
@@ -220,6 +321,16 @@ export function recordInlineCompute(): void {
 export function recordInlineScan(): void {
 	if (!enabled) return;
 	counters.inlineScanCount++;
+}
+
+export function recordEveryPluginTable(): void {
+	if (!enabled) return;
+	counters.everyPluginTableReads++;
+}
+
+export function recordInlineTableBuild(): void {
+	if (!enabled) return;
+	counters.inlineTableBuilds++;
 }
 
 export function recordFormatCoverageRead(): void {
@@ -247,6 +358,48 @@ export function recordContainerChordWalk(): void {
 	counters.containerChordWalks++;
 }
 
+export function recordPlacedLookup(): void {
+	if (!enabled) return;
+	counters.placedLookups++;
+}
+
+export function recordByteMapRead(): void {
+	if (!enabled) return;
+	counters.byteMapReads++;
+}
+
+/** Counts a walk whose `root` is a whole document; asks `root` nothing while recording is off. */
+export function recordDocumentWalk(root: object): void {
+	if (enabled && 'suffix' in root) counters.documentWalks++;
+}
+
+export function recordHintRunsLogged(): void {
+	if (!enabled) return;
+	counters.hintRunsLogged++;
+}
+
+export function recordStringsKept(count: number): void {
+	if (enabled) counters.stringsKept += count;
+}
+
+export function recordKeyAsked(): void {
+	if (enabled) counters.keysAsked++;
+}
+
+export function recordKeyWriteHeard(): void {
+	if (enabled) counters.keyWritesHeard++;
+}
+
+export function recordBlockBuilt(): void {
+	if (!enabled) return;
+	counters.blocksBuilt++;
+}
+
+export function recordBlockRead(): void {
+	if (!enabled) return;
+	counters.blocksRead++;
+}
+
 export function setUndoGauge(liveBytes: number, entryCount: number): void {
 	if (!enabled) return;
 	counters.undoLiveBytes = liveBytes;
@@ -260,11 +413,14 @@ export function recordBlockRender(ms: number, path?: number[]): void {
 	if (path) counters.blockRenderPaths.push(path.join(','));
 }
 
-// `notifyEdit` runs every source, so a typing pass records keystrokes × sources, the ceiling
-// that catches one block's change cascading into the rest.
-export function recordDecorationRun(): void {
+export function recordPaintCall(path: readonly number[]): void {
 	if (!enabled) return;
-	counters.decorationRuns++;
+	counters.paintCallPaths.push(path.join(','));
+}
+
+export function recordMarkMeasure(path: readonly number[]): void {
+	if (!enabled) return;
+	counters.markMeasurePaths.push(path.join(','));
 }
 
 export function recordIslandRebuild(): void {

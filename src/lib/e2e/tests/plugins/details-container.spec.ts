@@ -11,6 +11,9 @@ import {
 	OPEN_WITH_BELOW
 } from './details-helpers';
 import { edgeKey } from '../../platform-keys';
+import { textRunCenter, textRunStart } from '../../text-runs';
+import { dragSelection } from '../../selection-drag';
+import { multiClick } from '../../multi-click';
 
 /**
  * The `<details>` collapsible, the second block with an editable title row. Collapsing clamps the
@@ -218,13 +221,30 @@ test.describe('plugin container: <details> collapsible', () => {
 		await editor.focusBlockAtPath([0, 0], 7); // end of "Summary"
 		await editor.typeText('Z');
 		await editor.bridge.waitForSourceContains('<summary>SummaryZ</summary>');
-		expect((await readDetails(page, 0)).childKinds[0]).toBe('details-summary');
+		expect((await readDetails(page, 0)).childKinds[0]).toBe('details/details.title');
 
 		await page.keyboard.press('Enter');
 		await expect.poll(() => activeBlockPath(page)).toEqual([0, 1]);
 		await editor.typeText('q');
 		await editor.bridge.waitForSourceContains('qBody');
 		expect((await readDetails(page, 0)).childTexts).toEqual(['SummaryZ', 'qBody']);
+		expect(await capturedErrors(page)).toEqual([]);
+	});
+
+	test('a word dragged from the body into the summary lands in its text, the row kept', async ({
+		page
+	}) => {
+		await editor.loadContent(
+			'<details open>\n<summary>Summary</summary>\n\nBody text\n\n</details>\n'
+		);
+		const word = await textRunCenter(page, 'Body');
+		await multiClick(page, word, 2);
+		await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('Body');
+		await dragSelection(page, word, await textRunStart(page, 'Summary'));
+		await editor.bridge.waitForSourceEquals(
+			'<details open>\n<summary>BodySummary</summary>\n\n text\n\n</details>\n'
+		);
+		expect((await readDetails(page, 0)).childKinds).toEqual(['details/details.title', 'paragraph']);
 		expect(await capturedErrors(page)).toEqual([]);
 	});
 
@@ -244,8 +264,8 @@ test.describe('plugin container: <details> collapsible', () => {
 		// Still one details holding the typed line, and the line is still prose, because the
 		// escape runs before the reparse that picks the kind.
 		const d = await readDetails(page, 0);
-		expect(d.kind).toBe('details');
-		expect(d.childKinds).toEqual(['details-summary', 'paragraph', 'paragraph']);
+		expect(d.kind).toBe('details/details');
+		expect(d.childKinds).toEqual(['details/details.title', 'paragraph', 'paragraph']);
 		expect(await page.locator('.details-block .block-host').last().innerText()).toBe('</details>');
 
 		// The caret sits after the typed `>`, past the entity the escape grew. This offset is the only
@@ -264,7 +284,7 @@ test.describe('plugin container: <details> collapsible', () => {
 
 		// Drag-select from the prose above into the middle of the summary, then copy.
 		await editor.dragFromTo([0], 2, [1, 0], 3);
-		expect(await editor.bridge.isCrossBlockActive()).toBe(true);
+		expect(await editor.bridge.ownsRange()).toBe(true);
 		await page.keyboard.press('ControlOrMeta+c');
 		await editor.waitForClipboardWrite();
 
@@ -279,7 +299,7 @@ test.describe('plugin container: <details> collapsible', () => {
 		const pasted = await page.evaluate(() => {
 			const notes = (window as any).__test
 				.getDocument()
-				.children.filter((c: { kind: string }) => c.kind === 'details');
+				.children.filter((c: { kind: string }) => c.kind === 'details/details');
 			return { count: notes.length, lastRaw: notes[notes.length - 1]?.raw ?? '' };
 		});
 		expect(pasted.count).toBe(2);

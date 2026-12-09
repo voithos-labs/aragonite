@@ -8,7 +8,7 @@
 import type { BlockComponent } from '../block-component';
 import type { CstNode } from '../core/nodes';
 import type { SharingState } from './sharing';
-import { generateBlockId, assignChildIdsDeep, assignIds } from '../block-id';
+import { generateBlockId, assignChildIdsDeep, assignIds, keepsId } from '../block-id';
 import { spliceMany } from './splice-many';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkStructuralDescriptor } from '../invariants/structural-descriptor';
@@ -38,6 +38,14 @@ export function replacePreservingFirst(
 	return { op: 'replace', at, count, newCount, idMap: { 0: 0 } };
 }
 
+/** Replace [at, at+count) with the blocks a re-read made of them, each block {@link keepsId} names
+ *  keeping the id and ref in its place. */
+export function replaceReadBack(at: number, count: number, newCount: number): StructuralChange {
+	const idMap: Record<number, number> = {};
+	for (let i = 0; i < newCount; i++) if (keepsId(count, newCount, i)) idMap[i] = i;
+	return { op: 'replace', at, count, newCount, idMap };
+}
+
 /**
  * Mark the nodes the change's window created as owned by the live tree, and give every container
  * in them `childIds`, since a reused component's keyed `{#each}` renders before its re-init.
@@ -47,12 +55,21 @@ export function stampStructuralChange(
 	change: StructuralChange,
 	sharing: SharingState
 ): void {
-	if (change.op !== 'insert' && change.op !== 'replace') return;
+	for (const node of stampOwned(children, change, sharing)) assignChildIdsDeep(node);
+}
+
+/** Mark the nodes the change's window created as owned by the live tree, for a caller whose nodes
+ *  already carry their child ids; returns them. */
+function stampOwned(
+	children: CstNode[],
+	change: StructuralChange,
+	sharing: SharingState
+): CstNode[] {
+	if (change.op !== 'insert' && change.op !== 'replace') return [];
 	const count = change.op === 'insert' ? change.count : change.newCount;
-	for (let i = change.at; i < change.at + count; i++) {
-		sharing.stamp(children[i]);
-		assignChildIdsDeep(children[i]);
-	}
+	const created = children.slice(change.at, change.at + count);
+	for (const node of created) sharing.stamp(node);
+	return created;
 }
 
 /**

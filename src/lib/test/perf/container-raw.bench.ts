@@ -4,13 +4,13 @@
 import { describe, test } from 'vitest';
 import { BENCH_TIMEOUT } from './fixtures/bench-timeout';
 import type { CstNode } from '../../core/nodes';
-import { parse } from '../../core/parser';
 import { enablePerfInstruments } from '../../perf/instruments';
 import { dropChildSpans } from '../../schema/child-spans';
 import { createSharingState } from '../../tree-operations/sharing';
 import { rebuildUnsharedChain } from '../../tree-operations/chain-rebuild';
 import { generateDeepNested, generateDeepProse, generateFixture } from './fixtures/generate';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 // Keeps the dev-only check that re-derives each splice (G1.38) out of every row's timing.
 enablePerfInstruments();

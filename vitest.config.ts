@@ -51,7 +51,8 @@ export default defineConfig({
 	test: {
 		setupFiles: [
 			'./src/lib/test/support/plugin-platform.ts',
-			'./src/lib/test/support/warn-gate.ts'
+			'./src/lib/test/support/warn-gate.ts',
+			'./src/lib/test/support/focus-keeps-selection.ts'
 		],
 		// A test file's afterEach hooks claim the dev warnings it expected, so they must run before
 		// the warn gate's verdict hook in the setup file; 'stack' runs "after" hooks in that order.
@@ -75,7 +76,9 @@ export default defineConfig({
 						DEEP_STACK,
 						...NODE_REALM,
 						// The behavior suites only record rows, for `npm run behavior`.
-						...(process.env.BEHAVIOR_RECORD ? [] : ['src/lib/test/behavior/**'])
+						...(process.env.BEHAVIOR_RECORD ? [] : ['src/lib/test/behavior/**']),
+						// The law report is a deep run, for `npm run test:laws:report`.
+						...(process.env.LAW_REPORT ? [] : ['src/lib/test/range-laws/report/**'])
 					]
 				}
 			},

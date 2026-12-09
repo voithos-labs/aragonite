@@ -11,16 +11,18 @@ import { blockNodeAt } from '../../tree-operations/node-primitives';
 import {
 	buildImageEditBytes,
 	imageFieldsFromInline,
+	resizedImageFields,
 	sameImageFields
 } from '../../core/inline/image-source-bytes';
 import { selectWidgetWhole } from '../../selection/place-caret';
 import type { WidgetTarget } from '../../selection/primitives';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import type { CaretWriter } from '../../browser/caret-writer';
-import { widgetElAt } from '../../caret/block-el-lookup';
+import { blockContentElAt, widgetElAt } from '../../caret/block-el-lookup';
 import type { Reading } from '../../schema/reading';
 import { widgetNodeIn, widgetSpanAt } from '../blocks/text/widget-adjacency';
 import { observeResizeNow } from '../../windowing/observe-resize';
+import type { TextMoves } from '../overlays/text-moves';
 
 // ── Public API ──────────────────────────────────────────────────────────
 
@@ -35,6 +37,7 @@ export interface ImageEditCommitterDeps {
 	/** How the editor reads its bytes: the image is found in the block as drawn, and the block's
 	 *  own raw-write rule reads its grammar. */
 	reading: Reading;
+	textMoves: TextMoves;
 }
 
 export interface SelectedImageFields {
@@ -89,13 +92,7 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		if (!paragraph) return null;
 		const image = findImageInParagraph(paragraph, target.sourceStart, deps.reading);
 		if (!image) return null;
-		// Keep the reference form when the url and title are untouched: writing the resolved
-		// url inline would leave the definition unused. Changing either is the user asking.
-		const fields: ImageFields =
-			image.label !== undefined && newFields.url === image.url && newFields.title === image.title
-				? { ...newFields, label: image.label }
-				: newFields;
-		const bytes = buildImageEditBytes(image, paragraph.raw, fields);
+		const bytes = buildImageEditBytes(image, paragraph.raw, newFields);
 		return bytes === null ? null : { image, bytes };
 	}
 
@@ -142,21 +139,7 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		if (!sel) return;
 		const ctx = getSelectedImageFields();
 		if (!ctx) return;
-		const { image } = ctx;
-		// A cropped frame keeps its shape through a resize: the height follows the width.
-		const framedHeight =
-			image.crop && image.width !== undefined && image.height !== undefined
-				? Math.round((image.height * newWidth) / image.width)
-				: newHeight;
-		const newFields: ImageFields = {
-			alt: image.alt ?? '',
-			url: image.url ?? '',
-			...(image.title !== undefined ? { title: image.title } : {}),
-			width: newWidth,
-			...(framedHeight !== undefined ? { height: framedHeight } : {}),
-			...(image.crop !== undefined && framedHeight !== undefined ? { crop: image.crop } : {})
-		};
-		writeImageEdit(sel, newFields);
+		writeImageEdit(sel, resizedImageFields(ctx.image, newWidth, newHeight));
 	}
 
 	/** The whole `![...](...)` span goes and the caret lands where the image was, as a Delete on it
@@ -187,7 +170,12 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		const root = getEditorEl();
 		if (!root) return () => {};
 		const handler = (e: Event) =>
-			selectWidgetWhole(selection, deps.caretWriter, (e as CustomEvent).detail as WidgetTarget);
+			selectWidgetWhole(
+				selection,
+				deps.caretWriter,
+				(e as CustomEvent).detail as WidgetTarget,
+				(path) => blockContentElAt(root, path)
+			);
 		root.addEventListener('image-widget-select', handler);
 		return () => root.removeEventListener('image-widget-select', handler);
 	}
@@ -243,6 +231,8 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		};
 		update();
 
+		// Text moving above the widget (a font load) shifts its y without resizing it.
+		const unwatchMoves = deps.textMoves.watch(overlayEl, update);
 		// Edits above the widget shift its y without resizing it.
 		const unsubscribeEdit = events.on('edit', update);
 		window.addEventListener('resize', update);
@@ -257,6 +247,7 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 
 		return () => {
 			stopObserving?.();
+			unwatchMoves();
 			unsubscribeEdit();
 			window.removeEventListener('resize', update);
 			editorEl.removeEventListener('load', onImgSettle, true);

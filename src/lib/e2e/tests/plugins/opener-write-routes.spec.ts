@@ -22,17 +22,20 @@ interface Opener {
 }
 
 const OPENERS: Opener[] = [
-	{ opener: '$$', below: { raw: '$$\nx\n$$\n', kind: 'mathBlock' }, written: '$$\n$$', cut: 1 },
+	{ opener: '$$', below: { raw: '$$\nx\n$$\n', kind: 'latex/block' }, written: '$$\n$$', cut: 1 },
 	{
 		opener: ':::note',
-		below: { raw: ':::tip\nbody\n:::\n', kind: 'admonition' },
+		below: { raw: ':::tip\nbody\n:::\n', kind: 'admonitions/admonition' },
 		written: ':::note\n:::',
 		cut: 3
 	},
 	// An HTML block ends at a blank line, so `<details>` alone never waits on the block below.
 	{
 		opener: '<details>',
-		below: { raw: '<details>\n<summary>S</summary>\n\nbody\n\n</details>\n', kind: 'details' },
+		below: {
+			raw: '<details>\n<summary>S</summary>\n\nbody\n\n</details>\n',
+			kind: 'details/details'
+		},
 		written: '<details>',
 		cut: 4
 	}
@@ -87,7 +90,8 @@ const ROUTES: Route[] = [
 			await editor.seedClipboard(o.opener);
 			await editor.paste();
 		},
-		after: (o) => writtenInto(o)
+		// Pasted blocks take the empty paragraph's line, so no extra blank line stays under them.
+		after: writtenAbove
 	},
 	{
 		name: 'pasted as the first of two blocks',
@@ -97,6 +101,7 @@ const ROUTES: Route[] = [
 			await editor.seedClipboard(`${o.opener}\n\nfoo`);
 			await editor.paste();
 		},
+		// The pair takes the empty paragraph's line, and `foo` keeps the row under it, as text does.
 		after: (o) => writtenInto(o, `${o.written}\n\nfoo`)
 	},
 	{
@@ -111,7 +116,8 @@ const ROUTES: Route[] = [
 			if (!line) throw new Error('the empty line has no box');
 			await dragSelection(page, from, { x: line.x + 2, y: line.y + line.height / 2 });
 		},
-		after: (o) => writtenInto(o, o.written, 'from ')
+		// A drop is a paste at the drop point, so it takes the empty line as a paste there does.
+		after: (o) => `from \n\n${o.written}\n\n${tail(o)}`
 	},
 	{
 		name: 'pasted over a range of two blocks',
@@ -164,6 +170,15 @@ const ROUTES: Route[] = [
 			await page.locator('[data-block-kind="fencedCode"]').first().click({ button: 'right' });
 			const menu = page.getByRole('menu', { name: 'Block actions' });
 			await menu.getByRole('menuitem', { name: 'Replace with clipboard' }).click();
+		},
+		after: writtenAbove
+	},
+	{
+		name: 'written by a plugin through edit()',
+		doc: (o) => `Top\n\nwrite ${o.opener}\n\n${tail(o)}`,
+		act: async (editor, page) => {
+			await editor.focusBlockEnd(1);
+			await page.keyboard.press('ControlOrMeta+Shift+Y');
 		},
 		after: writtenAbove
 	},

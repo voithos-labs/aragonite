@@ -18,9 +18,11 @@ import {
 	type KindCommandTarget
 } from '../schema/block-commands';
 import type { Reading } from '../schema/reading';
-import { eventToChord, isCharacterKey } from '../schema/keybindings';
+import { eventToChord, isCharacterKey, isSelectAllChord } from '../schema/keybindings';
 import { displayLength } from '../core/lines';
-import { copyBlockToClipboard } from './system-clipboard';
+import { copyBlockToClipboard } from '../browser/clipboard';
+import type { DocumentBytes } from '../selection/range-bytes';
+import { wholeBlockClipboard } from '../selection/range-clipboard';
 import { isVerticallyTransparentNode } from '../core/inline/transparency';
 import type { CaretMemory } from '../caret/caret-memory';
 import type { AnyCommandId } from '../schema/command-id';
@@ -60,9 +62,10 @@ export function dispatchOwnKindChord(
 	return true;
 }
 
-/** Mod+C or Mod+X on a block focused as a whole, which copies its own Markdown through writeText:
- *  a keydown carries no ClipboardEvent. `claimsChord` asks the same. */
-export function wholeBlockClipboardKey(e: KeyboardEvent): 'copy' | 'cut' | null {
+/** The chords a block focused whole takes itself: Mod+C and Mod+X copy its Markdown (a keydown
+ *  carries no ClipboardEvent), Mod+A selects the document. `claimsChord` asks the same. */
+export function wholeBlockChord(e: KeyboardEvent): 'copy' | 'cut' | 'selectAll' | null {
+	if (isSelectAllChord(e)) return 'selectAll';
 	const chord = eventToChord(e);
 	return chord === 'Mod+C' ? 'copy' : chord === 'Mod+X' ? 'cut' : null;
 }
@@ -74,7 +77,7 @@ export interface BlockEdgeExitDeps {
 
 /** The plain-arrow exits out of a block, shared by whole-block focus and a plugin container's
  *  `moveFocusOut`, so a plugin editor leaves its edge as the built-ins do. False for other keys. */
-export function focusAcrossBlockEdge(key: string, deps: BlockEdgeExitDeps): boolean {
+function focusAcrossBlockEdge(key: string, deps: BlockEdgeExitDeps): boolean {
 	const index = deps.getIndex();
 	if (key === 'ArrowUp') void deps.focus.moveFocus(index - 1, { stickyColumnFrom: 'below' });
 	else if (key === 'ArrowLeft') void deps.focus.moveFocus(index - 1, 'end');
@@ -99,9 +102,12 @@ export function moveFocusOutByArrow(
 
 export interface WholeBlockKeyDeps extends BlockEdgeExitDeps {
 	getRaw: () => string;
+	/** The document's bytes and how the editor reads them, which a copy of the block reads. */
+	bytes: DocumentBytes;
+	reading: Reading;
 	blockEdit: Pick<BlockEditActions, 'splitBlock' | 'deleteBlock' | 'insertParagraph'>;
 	isReading: () => boolean;
-	selection: Pick<SelectionState, 'isCrossBlock'>;
+	selection: Pick<SelectionState, 'ownsRange'>;
 	caretMemory: Pick<CaretMemory, 'noteKey'>;
 	/** What the keypress resolves to at this block's kind, overrides included. */
 	commandOf: (e: KeyboardEvent) => AnyCommandId | null;
@@ -110,6 +116,8 @@ export interface WholeBlockKeyDeps extends BlockEdgeExitDeps {
 	takesKey: CaretHostInput['takesKey'];
 	getPath: () => number[];
 	containerChords: Pick<ContainerChords, 'take'>;
+	/** Selects the whole document, what Mod+A does on a block focused whole. */
+	selectDocument: () => void;
 }
 
 /**
@@ -136,12 +144,17 @@ export function handleWholeBlockKeys(e: KeyboardEvent, deps: WholeBlockKeyDeps):
 		return;
 	}
 
-	// A range across blocks is left to the copy event the editor's handlers take.
-	const clipboard = wholeBlockClipboardKey(e);
-	if (clipboard) {
-		if (deps.selection.isCrossBlock) return;
+	const own = wholeBlockChord(e);
+	if (own === 'selectAll') {
 		e.preventDefault();
-		void copyFocusedWholeBlock(deps, clipboard === 'cut');
+		deps.selectDocument();
+		return;
+	}
+	// A range the editor holds is left to the copy event the editor's handlers take.
+	if (own) {
+		if (deps.selection.ownsRange) return;
+		e.preventDefault();
+		void copyFocusedWholeBlock(deps, own === 'cut');
 		return;
 	}
 
@@ -161,7 +174,8 @@ export function handleWholeBlockKeys(e: KeyboardEvent, deps: WholeBlockKeyDeps):
 // Copy is a read, so it is never blocked; cut's delete is blocked in reading mode and only
 // runs once the clipboard write lands, so a refused write leaves the block in place.
 async function copyFocusedWholeBlock(deps: WholeBlockKeyDeps, cut: boolean): Promise<void> {
-	if (!(await copyBlockToClipboard(deps.getRaw()))) return;
+	const write = wholeBlockClipboard(deps.bytes, deps.getPath(), deps.reading);
+	if (!write || !(await copyBlockToClipboard(write))) return;
 	if (cut && !deps.isReading()) void deps.blockEdit.deleteBlock(deps.getIndex(), 'cut');
 }
 

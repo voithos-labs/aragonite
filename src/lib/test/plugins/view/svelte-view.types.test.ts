@@ -4,37 +4,24 @@
  */
 import { it, expect } from 'vitest';
 import type { Component } from 'svelte';
-import type {
-	DecorationWidgetSpec,
-	InlineMenuSource,
-	InlineWidgetDescriptor,
-	InlineWidgetComponentProps,
-	InlineMenuRowProps,
-	Decoration
-} from '#lib/plugin.js';
+import { type DecorationWidgetSpec, type Decoration } from '#lib/decorations/types.js';
+import { type InlineMenuSource, type InlineMenuRowProps } from '#lib/inline-menu/types.js';
+import type { PluginView } from '#lib/plugin.js';
+import type { WidgetProps } from '#lib/schema/inline-type.js';
 import { svelteView } from '#lib/svelte.js';
 
 const sourceOnly = null as unknown as Component<{ source: string }>;
-const fullWidget = null as unknown as Component<InlineWidgetComponentProps>;
-const overAsking = null as unknown as Component<InlineWidgetComponentProps & { extra: string }>;
+const fullWidget = null as unknown as Component<WidgetProps<number>>;
+const overAsking = null as unknown as Component<WidgetProps<number> & { extra: string }>;
 const decorationWidget = null as unknown as Component<{ decoration: Decoration }>;
 const row = null as unknown as Component<InlineMenuRowProps>;
 
-export const subsetWidget: InlineWidgetDescriptor = {
-	isWidget: () => true,
-	view: svelteView(sourceOnly)
-};
+export const subsetWidget: PluginView<WidgetProps<number>> = svelteView(sourceOnly);
 
-export const widget: InlineWidgetDescriptor = {
-	isWidget: () => true,
-	view: svelteView(fullWidget)
-};
+export const widget: PluginView<WidgetProps<number>> = svelteView(fullWidget);
 
-export const overAskingWidget: InlineWidgetDescriptor = {
-	isWidget: () => true,
-	// @ts-expect-error the slot never passes `extra`
-	view: svelteView(overAsking)
-};
+// @ts-expect-error the slot never passes `extra`
+export const overAskingWidget: PluginView<WidgetProps<number>> = svelteView(overAsking);
 
 export const decoration: DecorationWidgetSpec = { view: svelteView(decorationWidget) };
 

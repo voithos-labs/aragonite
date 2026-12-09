@@ -21,9 +21,9 @@ The strongest level: the violation doesn't compile. Enforced by `npm run check`.
 | G3.13 | A Vue wrapper prop that isn't an editor option, or a boolean Vue would read as false | T |
 | G3.14 | A Svelte view whose component wants a prop its slot never passes | T |
 | G3.15 | A block kind registered without the view that draws it | T |
-| G3.18 | A block member with no word on who supplies it for a DOM block view | T |
+| G3.18 | _Retired_: the DOM `'none'` surface went, and with it the table of who supplies each block member to one | T |
 | G3.19 | A leaf or container factory input a DOM block view has no way to supply | T |
-| G3.20 | A required hand-built block member with no answer before the view publishes | T |
+| G3.20 | _Retired_: no block view publishes members by hand once the `'none'` surface went | T |
 
 ### The entries
 
@@ -45,7 +45,7 @@ The strongest level: the violation doesn't compile. Enforced by `npm run check`.
 
 **G3.9 · One caret memory.** `src/lib/caret/caret-memory.ts` :: `createCaretMemory` holds the sticky column, the edge record and the pending marks. A keydown updates them through `noteKey`, and every other caret move (a click, a paste, an undo, a swap, a blur, a mode switch, a restore) calls `forget`, which drops all three. There's no method that forgets one alone, so clearing the column and leaving the side behind doesn't compile. Retired: G4.31's reset half and G2.10's capture-without-reset pairing.
 
-**G3.10 · Coherent registration pairs.** A `BlockKindRegistration` with `blockFocus: 'whole-block'` takes no inline content, `contentStart` or title row; any other is a leaf or a container whose children hold the text. `contentStart` pairs a content range with its Backspace, a title-row container declares only its middle-child unwrap, and a `contextDependentKind` takes no `opener`. Plain JS meets runtime throws (`INCOHERENT_REGISTRATION_PAIRS`, `FIXED_AT_REGISTRATION`). `descriptor-groups.types.test.ts` pins each pair, `registration-pairs.test.ts` the table.
+**G3.10 · Coherent registration pairs.** A `BlockKindRegistration` with `blockFocus: 'whole-block'` takes no inline content, `contentStart` or title row; any other is a leaf or a container whose children hold the text. `contentStart` pairs a content range with its Backspace, a title-row container declares only its middle-child unwrap, and a `contextDependentKind` takes no `opener`. Plain JS meets runtime throws (`INCOHERENT_REGISTRATION_PAIRS`). `descriptor-groups.types.test.ts` pins each pair the types refuse, `registration-pairs.test.ts` the table.
 
 **G3.11 · Every option has a spec.** `EDITOR_OPTION_SPECS` gives each editor option, `header` included, a timing (`live`, or `once`: read at mount) and marks the booleans; typed against `EditorOptions` plus `header`, a missing, stray or mismarked row doesn't compile, and neither does an option `Editor.svelte`'s `$props()` destructure leaves unnamed. `createEditor` skips the `once` keys on `update`, the Vue wrapper declares props from it (G3.13), and the consumer guide's Props section lists the split. Pins in `create-editor.test.ts :: compileTimePins`.
 
@@ -55,10 +55,6 @@ The strongest level: the violation doesn't compile. Enforced by `npm run check`.
 
 **G3.14 · A Svelte view fits its slot.** `svelte-view.svelte.ts :: svelteView` takes its props type from the component, so `view: svelteView(C)` compiles in any slot whose props cover what `C` declares and fails where `C` asks for one the slot never passes. `src/lib/test/plugins/view/svelte-view.types.test.ts` holds the `@ts-expect-error`s.
 
-**G3.15 · A kind comes with its view.** `BlockKindRegistration` requires `view`; only a built-in may use the viewless `registerBuiltinBlockKind`, and built-ins get views through `attachBuiltinViews`, typed over every kind BlockHost mounts, so one missing from `built-in-blocks.ts` fails to compile. For a cast or plain JS, `registerBlockKind` refuses a missing or unbranded view and `augmentBlockKind` any `view`. `descriptor-groups.types.test.ts`, `kind-view-registration.test.ts`, `augment-guard.test.ts`. G1.2's and G1.18's component halves retired here.
+**G3.15 · A kind comes with its view.** `BlockKindRegistration` requires `view`; only a built-in may use the viewless `registerBuiltinBlockKind`, and built-ins get views through `attachBuiltinViews`, typed over every kind BlockHost mounts, so one missing from `built-in-blocks.ts` fails to compile. A block type always gets its maker's view, and `augmentBuiltin`'s type refuses any `view`. `descriptor-groups.types.test.ts`, `kind-view-registration.test.ts`, `augment-guard.test.ts`. G1.2's and G1.18's component halves retired here.
 
-**G3.18 · Every block member says who supplies it.** `schema/block-view.ts :: MEMBER_SOURCES` is a `Record<keyof BlockComponent, MemberSource>`, so a member added to `BlockComponent` fails to compile until it says who supplies it for a DOM view: a hand-built view's handle, the view's host, the leaf or container surface, or only the editor. `HAND_BUILT_MEMBERS` and `HandBuiltBlock` read off it, so the publication's type and the members its ref carries can't drift apart. `block-view.types.test.ts`, `block-view-none.test.ts`.
-
-**G3.19 · Every factory input has a DOM route.** `components/dom-block-view/factory-inputs.ts` maps each input of `createContainerBlock` and `createEditableLeaf` to where a block drawn by `defineBlockView` gets it: the DOM host, the view's spec, a call on its surface, its handle, or the kind's descriptor. An input added to either factory fails to compile until it's given one, so a feature reached only through Svelte (whole-block focus and the ambient prefix were) can't come back. `block-view-whole-block.test.ts`, `block-view-ambient-prefix.test.ts`.
-
-**G3.20 · A hand-built block answers before it publishes.** A `'none'` view hands its members over with `ctx.block.publish`, and until it does (or after `publish(null)`) the ref answers from `NOTHING_PUBLISHED` in `components/dom-block-view/hand-built-ref.ts`: no focus, no caret, and a `focus` that does nothing. The constant `satisfies HandBuiltBlock`, so a new required member fails to compile until it has an answer, and focus dispatch never calls a member that isn't there. `block-view-none.test.ts`.
+**G3.19 · Every factory input has a route outside Svelte.** `components/drawn-block/factory-inputs.ts` says where the draw host gets each input of `createSourceLeaf` (or that a drawing has no route to it yet). A new input fails to compile until it's given one, so a feature reached only through Svelte (whole-block focus and the ambient prefix were) can't come back. `draw-host-text.svelte.test.ts`.

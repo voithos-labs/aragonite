@@ -2,6 +2,8 @@
  * Writes the ancestor fix-up's results to state (`tree-operations/chain-rebuild.ts`): a
  * container that collapsed after an edit (an `AncestrySeamFold`) splices its parent's children,
  * a list the commit's own change never covers, so that list's ids and refs are resynced here.
+ * It also says where the caret goes once a container read its bytes again: at the same byte,
+ * in whichever block those bytes now read as.
  */
 
 import type { CstNode } from '../core/nodes';
@@ -16,6 +18,14 @@ import { getStateForNode } from '../block-lists/state-registry';
 import { replaceRefs } from '../block-lists/child-refs';
 import type { BlockComponent } from '../block-component';
 import type { EditorActionsDeps } from './deps';
+import type { NodeView } from '../core/node-views';
+import type { Relanding } from '../action-contracts';
+import { docPathFrom } from '../core/coordinate-spaces';
+import { assertInvariant, type InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
+import { blockByteOfLeaf, leafAtBlockByte } from '../tree-operations/container-offsets';
+import { blockNodeAt, nodeAt } from '../tree-operations/node-primitives';
+import { caretTargetFor } from '../selection/caret-target';
+import type { CaretPosition } from '../selection/primitives';
 
 /** Where the collapsed container's first byte ended up, as a document path. */
 export interface FoldLanding {
@@ -63,6 +73,71 @@ export function foldLandingFor(
 	};
 }
 
+/** The byte of `container`'s raw that offset `offset` of its leaf at `leafPath` sits at, an opaque
+ *  body included (G1.237); 0, the container's first byte, where none does. */
+export function leafByteIn(
+	container: NodeView,
+	leafPath: readonly number[],
+	offset: number
+): number {
+	const byte = blockByteOfLeaf(container, leafPath, offset);
+	assertInvariant('relanding-byte', () => checkRelandingByte(byte, leafPath));
+	return byte ?? 0;
+}
+
+/** The caret at byte `byte` of the block at `path`, read on into the blocks after it where the
+ *  byte lies past that block's bytes, with the blocks it crossed as the window. */
+export function relandAt(
+	deps: EditorActionsDeps,
+	path: readonly number[],
+	byte: number
+): Relanding {
+	const list = nodeAt(deps.doc, path.slice(0, -1))?.children ?? [];
+	let index = path[path.length - 1];
+	let rest = byte;
+	// Each later block's bytes start after its own leading blank lines.
+	while (index + 1 < list.length && rest >= list[index].raw.length) {
+		rest = Math.max(0, rest - list[index].raw.length - list[index + 1].leadingTrivia.length);
+		index++;
+	}
+	const at = [...path.slice(0, -1), index];
+	const node = blockNodeAt(deps.doc, at);
+	const inner = node?.children?.length ? leafAtBlockByte(node, rest) : null;
+	return {
+		caret: inner ? caretAt(deps, [...at, ...inner.path], inner.offset) : caretAt(deps, at, rest),
+		window: windowAt(path, index - path[path.length - 1] + 1)
+	};
+}
+
+/** The position at `path` resolved to a leaf. */
+export function caretAt(
+	deps: EditorActionsDeps,
+	path: readonly number[],
+	offset: number
+): CaretPosition {
+	const block: CaretPosition = { path: docPathFrom(path), offset };
+	const leaf = caretTargetFor(deps.doc, block);
+	return leaf ? { path: leaf.leafPath, offset: leaf.offset } : block;
+}
+
+/** `count` blocks from `at` (the path's own index by default) in the list that holds `path`. */
+export function windowAt(path: readonly number[], count: number, at = path[path.length - 1]) {
+	return { list: docPathFrom(path.slice(0, -1)), at, count };
+}
+
+/** G1.237: a relanding found the leaf's byte in its container; null means the leaf is not in that
+ *  container, and the caret would go to the container's first byte. */
+function checkRelandingByte(
+	byte: number | null,
+	leafPath: readonly number[]
+): InvariantViolation | null {
+	if (byte !== null) return null;
+	return {
+		code: 'relanding-byte',
+		message: `relanding: no byte for the leaf at [${leafPath.join(',')}] in its container`
+	};
+}
+
 /** A splice made outside a structural commit, written to ids and refs as a commit writes its
  *  change; returns their undo. `owner` is the container whose children moved, or none. */
 export function publishScopeChange(
@@ -72,7 +147,7 @@ export function publishScopeChange(
 ): () => void {
 	if (change.op === 'noop') return () => {};
 	if (!owner) {
-		const savedIds = [...deps.blockIds];
+		const savedIds = deps.blockIds;
 		const savedRefs = [...deps.blockRefs];
 		publishDocScope(deps, change);
 		return () => {

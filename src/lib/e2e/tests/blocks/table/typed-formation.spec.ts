@@ -27,8 +27,7 @@ test.describe('table block: typed formation', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('\n');
+		await editor.openDocument('\n');
 	});
 
 	test('a header row plus Enter becomes a table with a delimiter and one empty body row', async ({

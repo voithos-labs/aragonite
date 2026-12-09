@@ -1,22 +1,24 @@
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { footnotesPlugin } from '#packages/footnotes/src/index.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
-import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
 import { describeConvergence } from '#lib/test/harness/parse-converged.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { documentLineEnding } from '#lib/core/lines.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
+import { writeContainerRaw } from '#lib/schema/container-writer.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 
 // A rebuild writes a body's blank lines the way the parser reads them: the separator after a
 // block bare, an empty paragraph's own line indented, so one keystroke moves no other byte.
 // Miss-analysis: no case typed into a loaded body with a bare separator, checking the other bytes.
 
 beforeEach(() => {
-	installPlugins([footnotesPlugin()]);
+	useFixturePlugins([footnotes]);
 });
 
 /** Types `x` at the end of the block at `path`, then rebuilds every container above it whole. */
@@ -38,11 +40,11 @@ function typeX(doc: Document, path: number[]): void {
 		},
 		index,
 		text,
-		defaultGrammarView,
+		fixtureGrammar,
 		createSharingState()
 	);
 	for (let i = chain.length - 1; i >= 0; i--) {
-		getBlockKindDescriptor(chain[i].kind).rebuildRaw?.(chain[i]);
+		writeContainerRaw(chain[i], fixtureGrammar);
 	}
 }
 

@@ -24,7 +24,7 @@ async function addActivateSource(page: Page, name: string, marks: MarkSpec[]): P
 		({ name, marks }) => {
 			const w = window as any;
 			w.__activations ??= [];
-			w.__test.decorations.addSource({
+			w.__test.docPaint.add({
 				name,
 				provide: () =>
 					marks.map((m) => ({
@@ -162,7 +162,7 @@ test.describe('mark activation from the keyboard', () => {
 		await page.evaluate(() => {
 			const w = window as any;
 			w.__test.startErrorCapture();
-			w.__test.decorations.addSource({
+			w.__test.docPaint.add({
 				name: 'boom',
 				provide: () => [
 					{
@@ -185,6 +185,6 @@ test.describe('mark activation from the keyboard', () => {
 		await page.keyboard.press(CHORD);
 		await expect
 			.poll(() => page.evaluate(() => (window as any).__test.getCapturedErrors()))
-			.toEqual(['decoration']);
+			.toEqual(['subscriber']);
 	});
 });

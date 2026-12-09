@@ -1,7 +1,7 @@
 # Feature: a drawn widget selected whole
 
-`{{name}}` renders as a chip. The harness plugin (`routes/test/plugins/chips`) registers it with
-`claimsActivationClick` and no `revealSource`, so it never shows its source: Mod+K beside it selects
+`{{name}}` renders as a chip. The harness plugin (`routes/test/plugins/chips`) makes it an
+`inline()` widget with `arrows: 'select'` and `click: 'follow'`, so it never shows its source: Mod+K beside it selects
 it whole, the way the caret selects any drawn widget. Seed `chips`: a chip in a paragraph (block 0)
 and one in a table cell (block 1, first body cell).
 

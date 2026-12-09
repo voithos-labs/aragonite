@@ -32,7 +32,7 @@ describe('two-stage Mod+A', () => {
 				await pressKey(el, { key, ctrlKey: true });
 				await pressKey(el, { key, ctrlKey: true });
 
-				expect(mounted.instance.getSelection()?.focus.path).toEqual(last);
+				expect(mounted.instance.__test.getPathSelection()?.focus.path).toEqual(last);
 			});
 		}
 	}
@@ -47,7 +47,7 @@ describe('two-stage Mod+A', () => {
 		const third = await pressKey(el, { key: 'A', ctrlKey: true });
 
 		expect(third.defaultPrevented).toBe(true);
-		const selection = mounted.instance.getSelection();
+		const selection = mounted.instance.__test.getPathSelection();
 		expect([selection?.anchor.path, selection?.focus.path]).toEqual([[0], [1]]);
 	});
 });

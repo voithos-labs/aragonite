@@ -8,9 +8,8 @@ import {
 	mountEditor,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { readingTabOrderProblem } from '#lib/testing.js';
-import { definePlugin } from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
+import { tabOrder } from '#lib/testing.js';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 import PlainLeafBlock from '../plugins/fixtures/PlainLeafBlock.svelte';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
@@ -23,22 +22,18 @@ afterEach(async () => {
 	mounted = null;
 });
 
-const plainLeaf = definePlugin({
-	name: 'reading-focus-plain-leaf',
-	setup: () => {
-		testLeaf('reading-focus-plain-leaf', (kind) => ({
-			opener: {
-				priority: 25,
-				interruptsParagraph: false,
-				tryOpen: (ctx) =>
-					ctx.line.text.startsWith('@@ ')
-						? { node: { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw }, consumed: 1 }
-						: null
-			},
-			view: svelteBlockView(PlainLeafBlock)
-		}));
-	}
-});
+const registerPlainLeaf = () =>
+	testLeaf('reading-focus-plain-leaf', (kind) => ({
+		opener: {
+			priority: 25,
+			interruptsParagraph: false,
+			tryOpen: (ctx) =>
+				ctx.line.text.startsWith('@@ ')
+					? { node: { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw }, consumed: 1 }
+					: null
+		},
+		view: svelteBlockView(PlainLeafBlock)
+	}));
 
 const DOC = [
 	'## Heading',
@@ -73,7 +68,7 @@ describe('reading mode keeps one tab stop', () => {
 		await mounted.settle();
 
 		expect(blockStops()).toEqual(['[0]']);
-		expect(readingTabOrderProblem(root())).toBeNull();
+		expect(tabOrder(root())).toBeNull();
 	});
 
 	it("moves to a block whose own element takes focus, a cell or a divider's host included", async () => {
@@ -98,11 +93,8 @@ describe('reading mode keeps one tab stop', () => {
 	});
 
 	it("covers a plugin's editable leaf, which renders no tabindex of its own", async () => {
-		mounted = mountEditor({
-			source: 'First.\n\n@@ leaf text\n',
-			presentationMode: 'reading',
-			plugins: [plainLeaf]
-		});
+		registerPlainLeaf();
+		mounted = mountEditor({ source: 'First.\n\n@@ leaf text\n', presentationMode: 'reading' });
 		await mounted.settle();
 
 		expect(root().querySelector('.plain-leaf-block')?.getAttribute('tabindex')).toBe('-1');
@@ -116,7 +108,7 @@ describe('reading mode keeps one tab stop', () => {
 		await mounted.settle();
 
 		root().querySelector<HTMLElement>('[data-block-path="[2]"]')!.tabIndex = 0;
-		expect(readingTabOrderProblem(root())).toMatch(/2 tab stops that aren't controls/);
+		expect(tabOrder(root())).toMatch(/2 tab stops that aren't controls/);
 
 		leaf('[1]').focus();
 		await mounted.settle();
@@ -131,12 +123,12 @@ describe('reading mode keeps one tab stop', () => {
 		header.setAttribute('data-host-content', '');
 		header.innerHTML = '<div tabindex="0"></div><div contenteditable="true"></div>';
 		root().append(header);
-		expect(readingTabOrderProblem(root())).toBeNull();
+		expect(tabOrder(root())).toBeNull();
 
 		const field = document.createElement('div');
 		field.setAttribute('contenteditable', 'true');
 		root().querySelector('[data-block-path="[2]"]')!.append(field);
-		expect(readingTabOrderProblem(root())).toMatch(/2 tab stops that aren't controls/);
+		expect(tabOrder(root())).toMatch(/2 tab stops that aren't controls/);
 	});
 });
 

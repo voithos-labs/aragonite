@@ -5,16 +5,28 @@
  * text, so the key repeats.
  */
 
+import { parkRangeCaret } from '../native-bridge';
 import type { CstNode, Document } from '../../core/nodes';
 import { ownTrailingLineEnding } from '../../core/lines';
 import type { CrossBlockDispatchContext } from './dispatch';
-import { charOffsetOf, deleteSnapshot, type SelectionPoint } from '../primitives';
+import { deleteSnapshot, type SelectionPoint } from '../primitives';
 import { comparePaths } from '../path-math';
-import { coverRange, rangeCoverage, type RangeCoverage } from '../range-coverage';
+import {
+	coverRange,
+	forEachCoveredLeaf,
+	rangeCoverage,
+	type RangeCoverage
+} from '../range-coverage';
 import { blockNodeAt, isBlockNode, nodeAt } from '../../tree-operations/node-primitives';
-import { containerScopeState } from '../../tree-operations/paste/parent-scope';
-import { nestListItem, liftNestedItem } from '../../tree-operations/list/item-moves';
+import { containerScopeState } from '../../tree-operations/parent-scope';
+import { firstRun } from '../../tree-operations/list/list-runs';
+import {
+	nestListItem,
+	liftNestedItem,
+	type ItemMoveCommits
+} from '../../tree-operations/list/item-moves';
 import { commandForKey } from '../../schema/commands';
+import type { ChordKeys } from '../../schema/keybindings';
 import type { CommandDispatchContext } from '../../schema/block-commands';
 import {
 	rangeIndentForm,
@@ -31,6 +43,9 @@ export type RangeIndentContext = Pick<
 	| 'controller'
 	| 'reading'
 	| 'caretLanding'
+	| 'caretWriter'
+	| 'getBlockElByPath'
+	| 'heldRangeInput'
 	| 'caretMemory'
 	| 'commands'
 	| 'pasteCoordinator'
@@ -38,9 +53,9 @@ export type RangeIndentContext = Pick<
 
 // ── Public API ─────────────────────────────────────────────────────────────
 
-export async function indentRange(ctx: RangeIndentContext, e: KeyboardEvent): Promise<void> {
+export async function indentRange(ctx: RangeIndentContext, e: ChordKeys): Promise<void> {
 	const { anchor, focus, start } = ctx.selection;
-	if (!ctx.selection.isCrossBlock || !anchor || !focus || !start) return;
+	if (!ctx.selection.ownsRange || !anchor || !focus || !start) return;
 	if (!ctx.controller.admitsGesture('rangeIndent')) return;
 	ctx.caretMemory.forget();
 	ctx.selection.resetSelectAllCount();
@@ -50,8 +65,8 @@ export async function indentRange(ctx: RangeIndentContext, e: KeyboardEvent): Pr
 	const plan = planIndent(doc, coverage, indentFormsFor(e, ctx.commands));
 	if (plan.items.length === 0 && plan.lines.length === 0) return;
 
-	const tops = [coverage.range.start.path[0], coverage.range.end.path[0]] as const;
-	const before = devChecksOn ? leafText(doc, tops) : null;
+	const scan = scanOf(doc, coverage.range.start.path[0], coverage.range.end.path[0]);
+	const before = devChecksOn ? leafText(doc, topsOf(doc, scan)) : null;
 	const unit = ctx.selection.wholeUnitPath;
 	let shifted: Shifted = { ends: { anchor, focus }, wrote: false };
 	// Seeded with the range, so one Ctrl+Z puts it back as it stood.
@@ -59,13 +74,13 @@ export async function indentRange(ctx: RangeIndentContext, e: KeyboardEvent): Pr
 		// The range is put back once, at the end, so no move's own caret is put down.
 		await ctx.controller.holdLandings(async () => {
 			const lines = await shiftLines(ctx, plan.lines, shifted.ends);
-			const items = await moveItems(ctx, plan.items, lines.ends, tops);
+			const items = await moveItems(ctx, plan.items, lines.ends, scan);
 			shifted = { ends: items.ends, wrote: lines.wrote || items.wrote };
 		});
 	});
 	if (before) {
 		assertInvariant('range-indent-keeps-text', () =>
-			checkIndentKeepsText(before, leafText(ctx.getDoc(), tops))
+			checkIndentKeepsText(before, leafText(ctx.getDoc(), topsOf(ctx.getDoc(), scan)))
 		);
 	}
 	if (shifted.wrote) await restoreRange(ctx, shifted.ends, unit);
@@ -78,14 +93,14 @@ export type IndentFormOf = (node: CstNode) => RangeIndentForm | null;
 
 /** {@link IndentFormOf} for one keypress, read once per kind. */
 export function indentFormsFor(
-	e: KeyboardEvent,
+	e: ChordKeys,
 	commands: Pick<CommandDispatchContext, 'keybindingOverrides' | 'activation'>
 ): IndentFormOf {
 	const byKind = new Map<string, RangeIndentForm | null>();
 	return (node) => {
 		if (!byKind.has(node.kind)) {
 			const command = commandForKey(e, node.kind, commands);
-			byKind.set(node.kind, rangeIndentForm(node.kind, command, commands.activation));
+			byKind.set(node.kind, rangeIndentForm(node.kind, command));
 		}
 		return byKind.get(node.kind) ?? null;
 	};
@@ -162,39 +177,6 @@ export function bindsIndentAt(doc: Document, path: number[], formOf: IndentFormO
 	return indentTargetAt(doc, path, formOf) !== null;
 }
 
-/** Each leaf the range covers with the text offsets it covers, until `visit` answers true. A grid
- *  holds nothing to indent, so it visits none. */
-function forEachCoveredLeaf(
-	doc: Document,
-	coverage: RangeCoverage,
-	visit: (path: number[], from: number, to: number) => boolean
-): void {
-	if (coverage.grid) return;
-	const { start, end } = coverage.range;
-	if (coverage.startEdge && visit(start.path, textOffset(start), Infinity)) return;
-	for (const root of coverage.wholeRoots) {
-		for (const leaf of leavesUnder(doc, root)) if (visit(leaf, 0, Infinity)) return;
-	}
-	// An end at its block's first byte holds none of that block.
-	const endAt = textOffset(end);
-	if (coverage.endEdge && endAt !== 0) visit(end.path, 0, endAt);
-}
-
-/** A cell endpoint names no text offset, and no cell holds a line to shift. */
-const textOffset = (point: SelectionPoint): number =>
-	point.cellCoordinate ? Infinity : charOffsetOf(point, 'range-indent');
-
-function leavesUnder(doc: Document, root: readonly number[]): number[][] {
-	const leaves: number[][] = [];
-	const walk = (node: CstNode, path: number[]) => {
-		if (!node.children?.length) return void leaves.push(path);
-		node.children.forEach((child, i) => walk(child, [...path, i]));
-	};
-	const node = blockNodeAt(doc, [...root]);
-	if (node) walk(node, [...root]);
-	return leaves;
-}
-
 // ── The writes ─────────────────────────────────────────────────────────────
 
 /** Where the range's two ends sit, each tracked by the block it is in. */
@@ -247,7 +229,7 @@ async function moveItems(
 	ctx: RangeIndentContext,
 	shifts: ItemShift[],
 	ends: Ends,
-	tops: readonly [number, number]
+	scan: TopScan
 ): Promise<Shifted> {
 	if (shifts.length === 0) return { ends, wrote: false };
 	const doc = ctx.getDoc();
@@ -262,7 +244,7 @@ async function moveItems(
 	const moved = new Set<unknown>();
 	for (const shift of order) {
 		if (!shift.first) continue;
-		const paths = pathsOf(ctx.getDoc(), tops);
+		const paths = pathsOf(ctx.getDoc(), scan);
 		const firstPath = paths.get(shift.first);
 		if (!firstPath) continue;
 		const itemPath = firstPath.slice(0, -1);
@@ -273,7 +255,7 @@ async function moveItems(
 	}
 	if (moved.size === 0) return { ends, wrote: false };
 
-	const paths = pathsOf(ctx.getDoc(), tops);
+	const paths = pathsOf(ctx.getDoc(), scan);
 	const follow = (point: SelectionPoint, node: unknown): SelectionPoint => {
 		const path = paths.get(node);
 		return path ? { ...point, path } : point;
@@ -287,6 +269,12 @@ async function moveItems(
 	};
 }
 
+const moveCommits = (ctx: RangeIndentContext): ItemMoveCommits => ({
+	commitMultiScope: (args) => ctx.pasteCoordinator.commitMultiScope(args),
+	resolveState: (node) => ctx.pasteCoordinator.resolveState(node),
+	getDocScope: () => ctx.controller.getDocScope()
+});
+
 function nestItem(ctx: RangeIndentContext, itemPath: number[]): Promise<boolean> {
 	const listPath = itemPath.slice(0, -1);
 	const list = blockNodeAt(ctx.getDoc(), listPath);
@@ -296,7 +284,7 @@ function nestItem(ctx: RangeIndentContext, itemPath: number[]): Promise<boolean>
 		state: containerScopeState(ctx.pasteCoordinator, list),
 		path: listPath
 	};
-	return nestListItem(ctx.pasteCoordinator, target, itemPath[itemPath.length - 1]);
+	return nestListItem(moveCommits(ctx), ctx.reading.grammar, target, itemPath[itemPath.length - 1]);
 }
 
 /** Lifts the item out of the sublist its parent item holds; a list with no item above it, or one
@@ -314,7 +302,8 @@ function liftItem(ctx: RangeIndentContext, itemPath: number[]): Promise<boolean>
 		path: outerPath
 	};
 	return liftNestedItem(
-		ctx.pasteCoordinator,
+		moveCommits(ctx),
+		ctx.reading.grammar,
 		target,
 		nestedPath[nestedPath.length - 2],
 		nested,
@@ -331,14 +320,30 @@ function carriedBy(doc: Document, itemPath: number[], moved: Set<unknown>): bool
 	return false;
 }
 
-/** Every node under the top-level blocks the range spans, by identity; a move never changes a
- *  top-level index. */
-function pathsOf(doc: Document, tops: readonly [number, number]): Map<unknown, number[]> {
+/** The top-level blocks a press reads: from the first run of the range's loose list, where a nested
+ *  item can land, to its last block, counted from the end since a nest can take a run away. */
+interface TopScan {
+	first: number;
+	fromEnd: number;
+}
+
+function scanOf(doc: Document, start: number, end: number): TopScan {
+	return { first: firstRun(doc.children, start), fromEnd: doc.children.length - 1 - end };
+}
+
+const topsOf = (doc: Document, scan: TopScan): readonly [number, number] => [
+	scan.first,
+	doc.children.length - 1 - scan.fromEnd
+];
+
+/** Every node under the scan's top-level blocks, by identity. */
+function pathsOf(doc: Document, scan: TopScan): Map<unknown, number[]> {
 	const paths = new Map<unknown, number[]>();
 	const walk = (node: CstNode, path: number[]) => {
 		paths.set(node, path);
 		node.children?.forEach((child, i) => walk(child, [...path, i]));
 	};
+	const tops = topsOf(doc, scan);
 	for (let i = tops[0]; i <= tops[1]; i++) {
 		const top = doc.children[i];
 		if (top && isBlockNode(top)) walk(top, [i]);
@@ -355,6 +360,7 @@ async function restoreRange(
 	if (unit && comparePaths(ends.anchor.path, ends.focus.path) === 0) {
 		const path = ends.anchor.path;
 		ctx.selection.enterCrossBlock({ path, wholeBlock: true }, { path, wholeBlock: true });
+		parkRangeCaret(ctx.selection, (point) => ctx.selection.cellLandingFor(point), ctx);
 		return;
 	}
 	await ctx.caretLanding.restore({ anchor: ends.anchor, focus: ends.focus });

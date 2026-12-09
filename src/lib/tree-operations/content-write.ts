@@ -15,10 +15,11 @@ import {
 } from '../schema/container-raw';
 import { documentLineEnding, ownTrailingLineEnding, type LineEnding } from '../core/lines';
 import { openLinesAtEnd } from '../core/inline';
-import { assignChildIdsDeep, idsAcrossReread } from '../block-id';
+import { assignChildIdsDeep, keepUnchanged } from '../block-id';
 import {
 	getBlockKindDescriptor,
 	mustHoldChild,
+	holdsHardBreak,
 	tryGetBlockKindDescriptor,
 	type WriteContext,
 	type WriteMode,
@@ -33,7 +34,7 @@ import {
 	NEXT_PROSE_LINE,
 	asBody,
 	installOwnRaw,
-	kindWriteRule,
+	writeRuleAt,
 	type BodyParent,
 	type BodyParentArg,
 	type NodeParent,
@@ -50,7 +51,7 @@ import { caretInBlocks, fixUpWrite, type FixedUpWrite, type WrittenSlot } from '
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkWriteInWindow } from '../invariants/structural-descriptor';
 
-export type { FixedUpWrite, WrittenSlot };
+export type { FixedUpWrite };
 
 // ── Making written bytes legal ──
 
@@ -62,8 +63,15 @@ declare const legalWrite: unique symbol;
  */
 export interface LegalWrite {
 	readonly text: string;
+	/** True when `text` is the block's bytes as they stand, so the write commits nothing. */
+	readonly unchanged: boolean;
 	/** Where an offset into the text as the writer wrote it lands in the stored `text`. */
 	storedOffset(offset: number): number;
+	/** The selection the write replaced, in the block's bytes before it, where it replaced one. */
+	readonly selection?: { start: number; end: number };
+	/** How many open lines after a final hard break the write dropped with a caret at `offset` on
+	 *  them, which stay open as the pending break; 0 where the caret is elsewhere. */
+	openLinesAt(offset: number): number;
 	readonly [legalWrite]: true;
 }
 
@@ -76,8 +84,8 @@ export type WriteTarget =
 	  }
 	| DocumentView;
 
-/** `text` made legal as the bytes of the block at `index`, among the siblings as they stand once it
- *  lands: the prose rule, the kind's `rawWrite`, the container's `bodyWrite`, then a written opener's closer. */
+/** `text` made legal as the bytes of the block at `index` among its siblings: the prose rule, the
+ *  position's rule (the kind's `rawWrite`, a title row's one line), `bodyWrite`, a written closer. */
 export function legalizeWrite(
 	parent: WriteTarget,
 	index: number,
@@ -90,7 +98,7 @@ export function legalizeWrite(
 	const lineEnding = 'lineEnding' in parent ? parent.lineEnding : documentLineEnding(parent);
 	const dropped = droppedOpenLines(node, text);
 	const prose = dropped ? dropped.text + text.slice(dropped.end) : text;
-	const ownRule = kindWriteRule(node);
+	const ownRule = writeRuleAt(owner, index, node);
 	const ownCtx: WriteContext = { node, mode, lineEnding };
 	const own = ownRule ? ownRule.normalize(prose, ownCtx) : prose;
 	const bodyRule = owner ? tryGetBlockKindDescriptor(owner.kind)?.bodyWrite : undefined;
@@ -108,7 +116,8 @@ export function legalizeWrite(
 		const inBody = bodyRule && bodyCtx ? bodyRule.mapOffset(own, inOwn, bodyCtx) : inOwn;
 		return Math.max(offsetPastClosers(inBody, closers) + markerShift, 0);
 	};
-	return { text: stored, storedOffset } as LegalWrite;
+	const openLinesAt = (offset: number) => (dropped && offset === dropped.end ? dropped.lines : 0);
+	return { text: stored, unchanged: stored === node.raw, storedOffset, openLinesAt } as LegalWrite;
 }
 
 // A kind with no reading of its own (a table cell, a title row) holds no block opener.
@@ -166,11 +175,11 @@ export function closeWrittenOpeners(
 
 /** The empty lines after a final hard break that a write of `text` over prose block `node` drops,
  *  since a reload reads that break as a backslash; `end` is where they end in `text`. */
-export function droppedOpenLines(
+function droppedOpenLines(
 	node: NodeView,
 	text: string
 ): { text: string; lines: number; end: number } | null {
-	if (!tryGetBlockKindDescriptor(node.kind)?.supportsInline) return null;
+	if (!holdsHardBreak(node.kind)) return null;
 	const own = ownTrailingLineEnding(node.raw);
 	// A block saved without a final line ending has none to take off, so a last line break is open.
 	const end = own && text.endsWith(own) ? text.length - own.length : text.length;
@@ -180,34 +189,9 @@ export function droppedOpenLines(
 
 // ── Update Content ──
 
-/** A content write before its fix-up: the change the reparse made, and what was written where. */
-export interface UnsettledWrite {
-	change: StructuralChange;
-	written: WrittenSlot;
-}
-
 /**
- * Write and reparse the block, leaving its fix-up to the commit that reports `written`; only a
- * same-kind single-block edit writes in place, so typing keeps the node's identity.
- */
-export function writeNodeContent(
-	parent: BodyParentArg,
-	blockIndex: number,
-	text: string | LegalWrite,
-	grammar: GrammarView,
-	sharing: SharingState
-): UnsettledWrite {
-	const body = asBody(parent);
-	const legal = legalText(body, blockIndex, text, grammar);
-	// Reconciled before the container's raw rebuild writes the list item's marker.
-	return writeKeepingTaskMarker(body.owner, body.children, blockIndex, sharing, () =>
-		writeLegal(body, blockIndex, legal, grammar)
-	);
-}
-
-/**
- * {@link writeNodeContent} plus its fix-up, for a write no commit settles: the keystroke written in
- * place, the trial before it, and a body below a commit's scope. A plain string is made legal here.
+ * Write and reparse the block, then fix it up, for a write no commit settles: the keystroke written
+ * in place, the trial before it, and a body below a commit's scope. A plain string is made legal here.
  */
 export function updateNodeContent(
 	parent: BodyParentArg,
@@ -237,13 +221,14 @@ function writeLegal(
 	blockIndex: number,
 	text: string,
 	grammar: GrammarView
-): UnsettledWrite {
+): { change: StructuralChange; written: WrittenSlot } {
 	// Copied, since an in-place write swaps the node's metadata and children for the new reading's.
 	const previous = { ...parent.children[blockIndex] };
 	const change = writeParsedContent(parent, blockIndex, text, grammar);
 	return { change, written: { index: blockIndex, previous, text } };
 }
 
+// Only a same-kind single-block edit writes in place, so typing keeps the node's identity.
 function writeParsedContent(
 	parent: BodyParent,
 	blockIndex: number,
@@ -356,9 +341,8 @@ export function installReading(
 	const node = parent.children[index];
 	if (!node || reading.outcome === 'kept') return null;
 	if (reading.outcome === 'reread') {
-		// A child the re-read left alone keeps its id, so the block there stays mounted.
-		const children = reading.node.children ?? [];
-		reading.node.childIds = idsAcrossReread(node.children ?? [], node.childIds, children);
+		// A child the re-read left alone stays as it was, so the block there stays mounted.
+		keepUnchanged(node, reading.node);
 		return installReplacement(parent, index, reading.node, reading.filled, grammar);
 	}
 	if (!hasOwnOpener(node.kind)) return null;
@@ -411,9 +395,10 @@ export function settledCaretPosition(
 	children: readonly NodeView[]
 ): { index: number; offset: number } {
 	const { change, textStart } = settled;
-	if (change.op !== 'replace') return { index: at, offset };
+	const gone = settled.dropped?.filter((byte) => byte < offset).length ?? 0;
+	if (change.op !== 'replace') return { index: at, offset: offset - gone };
 	assertInvariant('write-in-window', () => checkWriteInWindow(change, at));
-	const shifted = offset + textStart;
+	const shifted = offset - gone + textStart;
 	if (change.newCount <= 1) return { index: change.at, offset: shifted };
 	const blocks = children.slice(change.at, change.at + change.newCount);
 	const target = caretInBlocks(blocks, shifted);

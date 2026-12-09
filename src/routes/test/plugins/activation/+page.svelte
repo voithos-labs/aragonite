@@ -1,20 +1,15 @@
 <script module lang="ts">
-	import { parrotPlugin } from '@voithos-labs/aragonite-parrot';
-	import { emojiPlugin } from '@voithos-labs/aragonite-emoji';
-	import { admonitionsPlugin } from '@voithos-labs/aragonite-admonitions';
+	import { parrot } from '@voithos-labs/aragonite-parrot';
+	import { emoji } from '@voithos-labs/aragonite-emoji';
+	import { admonitions } from '@voithos-labs/aragonite-admonitions';
 	import { DEMO_FOOTNOTES, DEMO_LATEX, DEMO_TOC } from '../../../demo-plugins';
 	import { blockBadgePlugin } from '../block-badge/block-badge-plugin';
 	import { docStatsPlugin } from '../doc-stats/doc-stats-plugin';
+	import { chordCountPlugin } from '../chord-count/chord-count-plugin';
 
 	// Module scope so the entry arrays stay identity-stable across (SSR) renders.
-	const listedPlugins = [
-		parrotPlugin(),
-		blockBadgePlugin,
-		emojiPlugin(),
-		admonitionsPlugin(),
-		DEMO_LATEX
-	];
-	const unlistedPlugins = [docStatsPlugin];
+	const listedPlugins = [parrot, blockBadgePlugin, emoji, admonitions, DEMO_LATEX];
+	const unlistedPlugins = [docStatsPlugin, chordCountPlugin];
 
 	// The `?reads` variant: live mode, so the link card and pending marks run, and the toc and
 	// footnotes in both editors, so their labels and numbers show which inline syntax each reads.
@@ -33,7 +28,7 @@
 <script lang="ts">
 	import { serialize } from '#lib';
 	import { Editor } from '#lib/svelte.js';
-	import { parseConverges } from '#lib/testing/parse-convergence.js';
+	import { describeConvergence } from '#lib/testing/parse-convergence.js';
 	import { trackParityDocument } from '../../../parity-documents.svelte';
 	import type { PageData } from './$types';
 
@@ -54,8 +49,8 @@
 	$effect(() => {
 		const record = (event: KeyboardEvent) => {
 			claims.push({
-				listing: listing?.claimsChord(event) ?? false,
-				notListing: notListing?.claimsChord(event) ?? false
+				listing: listing?.claims(event) ?? false,
+				notListing: notListing?.claims(event) ?? false
 			});
 		};
 		document.addEventListener('keydown', record, true);
@@ -66,7 +61,10 @@
 			claims: () => claims,
 			converged: (pane: 'listing' | 'notListing') => {
 				const editor = pane === 'listing' ? listing : notListing;
-				return !!editor && parseConverges(editor.__test.getDocument(), editor.__test.getGrammar());
+				return (
+					!!editor &&
+					describeConvergence(editor.__test.getDocument(), editor.__test.getGrammar()) === null
+				);
 			},
 			source: (pane: 'listing' | 'notListing') => {
 				const editor = pane === 'listing' ? listing : notListing;

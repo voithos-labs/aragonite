@@ -1,21 +1,35 @@
 // The parse-comparison check, offered to unit suites under the name `expectParseConverged`. The
 // comparison itself lives in the published testing folder (`testing/parse-convergence.ts`), so
-// the kit, this harness and the e2e bridge all share one implementation; that module's header
-// says what it replaces and what it tolerates.
+// the kit, this harness and the e2e bridge all share one implementation. Here a suite that names
+// no grammar reads with every installed plugin, as its editor does.
 
 import type { CstNode, Document } from '#lib/core/nodes.js';
 import type { NodeView } from '#lib/core/node-views.js';
 import { endsInBlankLine } from '#lib/core/lines.js';
 import { isBlankParagraph, parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
-import { defaultGrammarView, type GrammarView } from '#lib/schema/block-openers.js';
+import { type GrammarView } from '#lib/schema/block-openers.js';
+import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 import { fragmentReaderAt } from '#lib/tree-operations/list/task-paragraph.js';
+import * as convergence from '#lib/testing/parse-convergence.js';
 
-export {
-	assertParseConverged as expectParseConverged,
-	parseConverges,
-	describeConvergence
-} from '#lib/testing/parse-convergence.js';
+// ── Shape against a reload ───────────────────────────────────────────────────
+
+export const describeConvergence = (doc: Document, grammar: GrammarView = fixtureGrammar) =>
+	convergence.describeConvergence(doc, grammar);
+
+export const parseConverges = (doc: Document, grammar: GrammarView = fixtureGrammar) =>
+	describeConvergence(doc, grammar) === null;
+
+/** Throws a plain `Error` naming the first difference, so any runner can use it. */
+export function expectParseConverged(
+	doc: Document,
+	grammar: GrammarView = fixtureGrammar,
+	label = 'parse convergence'
+): void {
+	const divergence = describeConvergence(doc, grammar);
+	if (divergence) throw new Error(`${label}: ${divergence}`);
+}
 
 // ── The views the separator suites assert against ────────────────────────────
 
@@ -31,7 +45,7 @@ export const triviaRawOf = (nodes: readonly CstNode[]): [string, string][] =>
  *  line counting toward the gap below it; read only a tree whose shape already converges. */
 export function describeRunDivergence(
 	doc: Document,
-	grammar: GrammarView = defaultGrammarView
+	grammar: GrammarView = fixtureGrammar
 ): string | null {
 	return bodyRunDivergence(doc, parse(serialize(doc), { grammar }), [], grammar);
 }

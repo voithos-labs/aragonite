@@ -105,6 +105,7 @@
 
 	// The item renders no block host, so its own box carries the decorations addressed to it.
 	const blockDecorations = useBlockDecorations({
+		getNode: () => node,
 		getPath: () => myPath,
 		getEl: () => boxEl ?? null,
 		engine: decorations,
@@ -119,7 +120,7 @@
 		const meta = metadataOf(node, 'listItem');
 		if (!meta?.taskItem) return false;
 
-		if (selection?.isCrossBlock) {
+		if (selection?.ownsRange) {
 			selection.clear();
 		}
 
@@ -178,6 +179,7 @@
 		getParentPath: () => myPath,
 		getChildren: () => node.children ?? [],
 		getChildIds: () => listState.innerBlockIds,
+		getBytes: () => ({ raw: node.raw, spans: node.childSpans }),
 		// .block-list is a direct child of .list-item-content, reached through `contentEl`.
 		getListEl: () => contentEl?.querySelector(':scope > .block-list') ?? null
 	});

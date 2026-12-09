@@ -1,32 +1,37 @@
 // @vitest-environment jsdom
 // A plugin's inline read in a mounted editor resolves the document's link reference definitions.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { definePlugin, type EditorContext } from '#lib/plugin.js';
-import { installEditorDomStubsForTests } from '#lib/testing.js';
-import { tocPlugin } from '#packages/toc/src/index.js';
-import { collectHeadings } from '#packages/toc/src/heading-outline.js';
-import { footnotesPlugin } from '#packages/footnotes/src/index.js';
+import { definePlugin, type Editor, type Piece } from '#lib/plugin.js';
+import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
+import { headless } from '#lib/testing.js';
+import { toc } from '#packages/toc/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
 import {
 	destroyMountedEditors,
 	mountEditor,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 
-let editorContext: EditorContext | undefined;
+let probed: Editor | undefined;
 const probe = definePlugin({
 	name: 'inline-read-probe',
-	setup(ctx) {
-		ctx.onEditor((editor) => {
-			editorContext = editor;
-		});
-	}
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({ setup: (editor) => void (probed = editor) })
 });
 
+/** Whether the first block, read from the plugin's editor as it stands, holds a link. */
+const linked = (): boolean => {
+	const holds = (pieces: readonly Piece[]): boolean =>
+		pieces.some((piece) => piece.kind === 'link' || holds(piece.children));
+	return holds(probed!.doc.blocks[0].pieces);
+};
+
 // Short fixtures, so every block stays under the windowing watermark and mounts.
-function mountWith(source: string): MountedEditor {
-	return mountEditor({
+function mountWith(source: string): MountedEditor<EditorTestSurface> {
+	return mountEditor<EditorTestSurface>({
 		source,
-		plugins: [tocPlugin(), footnotesPlugin(), probe],
+		plugins: [toc, footnotes, probe],
 		scrollMode: 'host'
 	});
 }
@@ -46,8 +51,8 @@ async function replaceText(mounted: MountedEditor, from: string, to: string): Pr
 }
 
 beforeEach(() => {
-	installEditorDomStubsForTests();
-	editorContext = undefined;
+	headless();
+	probed = undefined;
 });
 
 afterEach(async () => {
@@ -76,36 +81,71 @@ describe('a reader held across a commit reads the definitions current at the cal
 	it('resolves a reference once a commit adds its definition', async () => {
 		const mounted = mountWith('# See [docs][r]\n\ntail\n');
 		await mounted.settle();
-		const read = editorContext!.computeInlineContent;
-		const label = () => collectHeadings(editorContext!.document, 6, read)[0].label;
-		expect(label()).toBe('See [docs][r]');
+		expect(linked()).toBe(false);
 
 		await replaceText(mounted, 'tail', '[r]: /x');
 
-		expect(label()).toBe('See docs');
+		expect(linked()).toBe(true);
+	});
+
+	it('resolves a reference once a byte splice adds its definition', async () => {
+		const mounted = mountWith('# See [docs][r]\n\ntail\n');
+		await mounted.settle();
+		expect(linked()).toBe(false);
+		const op = { kind: 'replaceBlock', detail: { source: 'draft' } } as const;
+		const after = '# See [docs][r]\n\n[r]: /x\n';
+
+		await mounted.instance.__test.spliceSource(after, { at: after.length, holds: 'text' }, op);
+		await mounted.settle();
+
+		expect(linked()).toBe(true);
 	});
 });
 
-// Miss-analysis: every cache test changed the bytes a plugin had read, never only a definition
-// elsewhere in the document, which leaves every block the plugin read untouched.
-describe('plugin caches refresh when only a definition changes', () => {
-	it('relabels the toc entry', async () => {
-		const mounted = mountWith('# See [docs][r]\n\n[[toc]]\n\n[q]: /x\n');
-		await mounted.settle();
-		expect(shown(mounted, '.toc-block-item')).toEqual(['See [docs][r]']);
+// Miss-analysis: the definition-only rows ran one write route; Replace All refreshes the definitions
+// after its commits were read, which no row did, so caches keyed on the version alone went stale.
+describe('a drawing that reads other blocks redraws when only a definition changes', () => {
+	const DRAWINGS = [
+		['toc', '# See [docs][r]\n\n[[toc]]\n\n[q]: /x\n', '[q]', '[r]', '.toc-block-item'],
+		['footnotes', 'a [t [^x]][q] b [^y]\n\n[p]: /z\n', '[p]', '[q]', '.footnote-ref'],
+		[
+			'footnotes in a table cell',
+			'| a |\n| - |\n| [t [^x]][q] [^y] |\n\n[p]: /z\n',
+			'[p]',
+			'[q]',
+			'.footnote-ref'
+		]
+	] as const;
+	const ROUTES = {
+		'Replace All': (m: MountedEditor, from: string, to: string) => replaceText(m, from, to),
+		'a write through a draft': async (m: MountedEditor, from: string, to: string) => {
+			const at = m.source().indexOf(from);
+			await m.instance
+				.edit()
+				.replace({ from: at, to: at + from.length }, to)
+				.commit();
+			await m.settle();
+		},
+		'an undo of Replace All': async (m: MountedEditor, from: string, to: string) => {
+			await replaceText(m, from, to);
+			m.instance.run('history.undo');
+			await m.settle();
+		}
+	};
 
-		await replaceText(mounted, '[q]', '[r]');
-
-		expect(shown(mounted, '.toc-block-item')).toEqual(['See docs']);
-	});
-
-	it('renumbers a footnote reference in an unchanged paragraph', async () => {
-		const mounted = mountWith('a [t [^x]][q] b [^y]\n\n[p]: /z\n');
-		await mounted.settle();
-		expect(shown(mounted, '.footnote-ref')).toEqual(['1']);
-
-		await replaceText(mounted, '[p]', '[q]');
-
-		expect(shown(mounted, '.footnote-ref')).toEqual(['1', '2']);
-	});
+	for (const [drawing, source, from, to, selector] of DRAWINGS) {
+		for (const [route, write] of Object.entries(ROUTES)) {
+			it(`${drawing} draws what a fresh mount draws after ${route}`, async () => {
+				const mounted = mountWith(source);
+				await mounted.settle();
+				const before = shown(mounted, selector);
+				await write(mounted, from, to);
+				const after = shown(mounted, selector);
+				const fresh = mountWith(mounted.source());
+				await fresh.settle();
+				expect(after).toEqual(shown(fresh, selector));
+				if (route !== 'an undo of Replace All') expect(after).not.toEqual(before);
+			});
+		}
+	}
 });

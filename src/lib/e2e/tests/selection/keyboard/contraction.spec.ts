@@ -18,20 +18,20 @@ test.describe('selection: keyboard: shift+arrow contraction (D1)', () => {
 		for (let i = 0; i < 5; i++) await editor.page.keyboard.press('Shift+ArrowRight');
 		await editor.page.keyboard.press('Shift+ArrowLeft');
 
-		expect(await editor.bridge.isCrossBlockActive()).toBe(false);
+		expect(await editor.bridge.ownsRange()).toBe(false);
 		const selectedText = await editor.page.evaluate(() => window.getSelection()?.toString() ?? '');
 		expect(selectedText).toBe('Hell');
 	});
 
 	test('Shift+ArrowRight contracts a backward single-block selection without crossing block boundary', async () => {
 		// The backward counterpart: focus sits at the block start, which a path that ignores the
-		// focus mistakes for a boundary and sends into `extendFocusToPreviousBlock`.
+		// focus mistakes for a boundary and steps out of the block.
 		await editor.loadContent('above\n\nHello world\n');
 		await editor.focusBlock(1, 5);
 		for (let i = 0; i < 5; i++) await editor.page.keyboard.press('Shift+ArrowLeft');
 		await editor.page.keyboard.press('Shift+ArrowRight');
 
-		expect(await editor.bridge.isCrossBlockActive()).toBe(false);
+		expect(await editor.bridge.ownsRange()).toBe(false);
 		const selectedText = await editor.page.evaluate(() => window.getSelection()?.toString() ?? '');
 		expect(selectedText).toBe('ello');
 	});
@@ -40,15 +40,17 @@ test.describe('selection: keyboard: shift+arrow contraction (D1)', () => {
 	// collapse to a native single-block range, not keep a cross-block state with two equal paths.
 	test('contracting a cross-block selection back into the anchor block restores the native range', async () => {
 		await editor.loadContent('Hello world\n\nsecond\n');
-		await editor.focusBlockEnd(0);
+		await editor.focusBlock(0, 6);
+		// The first to the line's end, as inside one block; the second into the next block.
+		await editor.page.keyboard.press('Shift+ArrowDown');
 		await editor.page.keyboard.press('Shift+ArrowDown');
 		await editor.waitForCrossBlock(true);
 
-		await editor.page.keyboard.press('Shift+ArrowUp');
+		await contractIntoWorld(editor);
 		await editor.waitForCrossBlock(false);
 
 		const selectedText = await editor.page.evaluate(() => window.getSelection()?.toString() ?? '');
-		expect(selectedText).toBe('Hello world');
+		expect(selectedText).toBe('world');
 	});
 
 	test('contracting after a backward cross-block entry restores the range from the true anchor', async () => {
@@ -68,10 +70,12 @@ test.describe('selection: keyboard: shift+arrow contraction (D1)', () => {
 
 	test('copy after contracting into the anchor block yields the single-block range', async () => {
 		await editor.loadContent('Hello world\n\ntarget\n');
-		await editor.focusBlockEnd(0);
+		await editor.focusBlock(0, 6);
+		// The first to the line's end, as inside one block; the second into the next block.
+		await editor.page.keyboard.press('Shift+ArrowDown');
 		await editor.page.keyboard.press('Shift+ArrowDown');
 		await editor.waitForCrossBlock(true);
-		await editor.page.keyboard.press('Shift+ArrowUp');
+		await contractIntoWorld(editor);
 		await editor.waitForCrossBlock(false);
 
 		await editor.page.keyboard.press('ControlOrMeta+c');
@@ -79,6 +83,13 @@ test.describe('selection: keyboard: shift+arrow contraction (D1)', () => {
 		await editor.clickBlock(1);
 		await editor.page.keyboard.press(edgeKey('lineEnd'));
 		await editor.paste();
-		await editor.bridge.waitForSourceContains('targetHello world');
+		await editor.bridge.waitForSourceContains('targetworld');
 	});
 });
+
+/** From an end in the second block, one character at a time to that block's start, then one stop
+ *  over its edge, which folds the range back to `Hello |world|`. */
+async function contractIntoWorld(editor: EditorPage): Promise<void> {
+	const end = (await editor.bridge.getSelection())!.focus.offset;
+	for (let i = 0; i < end + 1; i++) await editor.page.keyboard.press('Shift+ArrowLeft');
+}

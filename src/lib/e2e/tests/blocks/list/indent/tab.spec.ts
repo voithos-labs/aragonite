@@ -103,4 +103,35 @@ test.describe('list Tab', () => {
 		await editor.typeText('X');
 		await editor.bridge.waitForSourceMatches(/- one\n {2}- Xtwo/);
 	});
+
+	// A blank line between items starts a list node of its own in the tree, so the item heading
+	// that run has no sibling above it there, only the run above's last item.
+	test('Tab on the first item of a loose list’s run nests it under the run above', async () => {
+		await editor.loadContent('- a\n\n- b\n- c\n');
+		await editor.focusBlockAtPath([1, 0, 0], 0);
+		await editor.page.keyboard.press('Tab');
+		await editor.bridge.waitForSourceEquals('- a\n\n  - b\n- c\n');
+
+		await editor.typeText('X');
+		await editor.bridge.waitForSourceEquals('- a\n\n  - Xb\n- c\n');
+		await editor.undo();
+		await editor.bridge.waitForSourceEquals('- a\n\n  - b\n- c\n');
+		await editor.undo();
+		await editor.bridge.waitForSourceEquals('- a\n\n- b\n- c\n');
+	});
+});
+
+test.describe('list Tab in live mode', () => {
+	test('Tab on an ordered run’s first item nests it, and the runs below count on', async ({
+		page
+	}) => {
+		const editor = new EditorPage(page);
+		await editor.openDocument('1. a\n\n2. b\n\n3. c\n', '?presentationMode=live');
+		await editor.focusBlockAtPath([1, 0, 0], 0);
+		await editor.page.keyboard.press('Tab');
+		await editor.bridge.waitForSourceEquals('1. a\n\n   1. b\n\n2. c\n');
+
+		await editor.typeText('X');
+		await editor.bridge.waitForSourceEquals('1. a\n\n   1. Xb\n\n2. c\n');
+	});
 });

@@ -181,7 +181,7 @@ test.describe('gap caret arrival', () => {
 		await editor.page.mouse.click(point.x, point.y);
 
 		await editor.bridge.waitForGapCaret(AT_DOC_START);
-		expect(await editor.bridge.isCrossBlockActive()).toBe(false);
+		expect(await editor.bridge.ownsRange()).toBe(false);
 		expect(await editor.bridge.getSource()).toBe(LEADING_TABLE);
 	});
 });
@@ -225,8 +225,7 @@ test.describe('gap caret in reading mode', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto('?presentationMode=reading');
-		await editor.loadContent(LEADING_TABLE);
+		await editor.openDocument(LEADING_TABLE, '?presentationMode=reading');
 	});
 
 	// Reading mode focuses no block, so no traversal runs and the click tells the cases apart; that

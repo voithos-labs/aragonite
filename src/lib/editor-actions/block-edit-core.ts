@@ -5,29 +5,28 @@
  */
 
 import { tick } from 'svelte';
-import { CURSOR_END, CURSOR_START } from '../block-component';
+import { CURSOR_END } from '../block-component';
 import type { CstNode } from '../core/nodes';
+import type { NodeView } from '../core/node-views';
 import {
 	displayLength,
 	documentLineEnding,
+	firstDisplayLine,
 	ownTrailingLineEnding,
 	withLineEnding
 } from '../core/lines';
 import type { BodyParent } from '../tree-operations/node-primitives';
 import type { OpDescriptor } from '../schema/operations';
 import { normalizeReplacementForBody } from '../tree-operations/paste/body-write';
-import { landedPastePosition, trackedPasteCaret } from '../tree-operations/paste/focus-target';
+import { landedPastePosition, trackedPasteCaret } from './focus-target';
 import {
 	splitNode as performSplit,
 	type SplitResult,
 	mergeWithNext as performMergeNext,
 	type MergeResult,
 	mergeIntoPrevDeepLeaf,
-	deleteNode as performDelete,
 	normalizeReplacementTrivia,
-	restoreSeparatorOnFill,
 	emptyParagraph,
-	paragraphNode,
 	landAtTaskStart,
 	writeKeepingTaskMarker
 } from '../tree-operations';
@@ -38,10 +37,12 @@ import {
 	type StructuralChange
 } from '../tree-operations/structural-change';
 import { spliceMany } from '../tree-operations/splice-many';
+import { openParagraph } from '../tree-operations/opened-paragraph';
 import type { TrackedPosition } from '../tree-operations/fix-up/apply';
 import type { TaskStartLanding } from '../tree-operations/list/reconcile-task';
 import { isMergeEligible, isBlockEditable } from '../schema/merge-rules';
 import { getBlockKindDescriptor } from '../schema/block-kind-descriptor';
+import { rowContentRange, rowIsOpenerLine } from '../schema/reserved-chrome';
 import type {
 	BlockCaret,
 	BlockEditActions,
@@ -50,7 +51,6 @@ import type {
 	LeafWriteResult,
 	ReplaceFocus,
 	ReplaceOptions,
-	ReplaceSource,
 	UndoGrouping
 } from '../action-contracts';
 import {
@@ -60,10 +60,9 @@ import {
 	type LegalWrite,
 	type FixedUpWrite
 } from '../tree-operations/content-write';
-import { createPathScope, type CommitScope } from './block-edit-scope';
+import { createPathScope, type CommitScope, type ScopeCommitArgs } from './block-edit-scope';
 import type { EditorRoot } from './deps';
-import { docPathFrom, extendDocPath } from '../core/coordinate-spaces';
-import { mergedElseNext, mergedElsePrevious } from './merge-fallback';
+import { docPathFrom } from '../core/coordinate-spaces';
 import { previewContentReparse, unlessFocusMoved } from './replacement-focus';
 import type { CaretPosition, Landing } from '../selection/primitives';
 import type { RevealPolicy } from '../selection/caret-landing';
@@ -72,6 +71,26 @@ import { admitsWrite } from './commit/reading-write-gate';
 import { refusedWrite, withStoredCaret } from './stored-caret';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkCaretInWrittenText } from '../invariants/write-caret';
+import { holdOrderedRun } from '../tree-operations/list/ordered-markers';
+
+/** A commit at child `i` that may join it with its neighbour on `dir`'s side: the caret lands where
+ *  `joined` says, else beside the neighbour; one that changed nothing leaves no undo entry. */
+function commitJoin(
+	scope: CommitScope,
+	i: number,
+	dir: -1 | 1,
+	args: Omit<ScopeCommitArgs, 'eventTarget' | 'landing' | 'discardIfNoop'> & {
+		joined?: () => CaretPosition | null;
+	}
+): Promise<boolean> {
+	const { joined, ...commit } = args;
+	return scope.commit({
+		...commit,
+		eventTarget: i,
+		landing: () => joined?.() ?? scope.beside(i, dir),
+		discardIfNoop: true
+	});
+}
 
 /** What both merge directions do when the neighbour cannot merge; `dir` names its side. */
 async function handleIneligibleNeighbor(
@@ -87,38 +106,43 @@ async function handleIneligibleNeighbor(
 		await scope.land(scope.at(neighbor, [], 0));
 		return false;
 	}
-	if (isBlockEditable(neighborKind)) {
-		await scope.land(scope.at(neighbor, [], dir < 0 ? CURSOR_END : CURSOR_START));
-		return false;
-	}
-	return scope.commit({
+	// Joins nothing: the commit changes no byte and only lands the caret beside the neighbour.
+	if (isBlockEditable(neighborKind))
+		return commitJoin(scope, i, dir, {
+			snapshot: { index: i, offset: dir < 0 ? 0 : CURSOR_END },
+			op: { kind: 'merge', detail: { direction: dir < 0 ? 'prev' : 'next' } },
+			mutate: () => ({ op: 'noop' })
+		});
+	// The caret stays in the block the key was pressed in, on the removed block's far side.
+	return scope.removeWhole(neighbor, dir < 0 ? 'Delete' : 'Backspace', {
 		snapshot: { index: i, offset: dir < 0 ? 0 : CURSOR_END },
-		eventTarget: neighbor,
-		op: { kind: 'delete' },
-		mutate: (view) => {
-			view.describeEdit({ removed: true });
-			return performDelete(view.body, neighbor, view.sharing);
-		},
-		// The block the key was pressed in, which a delete above has moved up to `neighbor`.
-		landing: () => scope.at(dir < 0 ? neighbor : i, [], dir < 0 ? CURSOR_START : CURSOR_END),
-		discardIfNoop: true
+		op: { kind: 'delete' }
 	});
 }
 
 // ── The keystroke ────────────────────────────────────────────────────────────
 
 /** Every level's `updateBlockContent`: a commit when the trial reparse sees the block change, an
- *  in-place write otherwise, both in the entry `typeIn` pushed before the work's first await. */
-export function contentUpdate(scope: CommitScope): BlockEditActions['updateBlockContent'] {
-	return (index, text, mode, history, preEditOffset, postEditFocusOffset) => {
+ *  in-place write otherwise, both in `typeIn`'s entry. `op` names a write that is no keystroke. */
+export function contentUpdate(
+	scope: CommitScope,
+	op?: OpDescriptor
+): BlockEditActions['updateBlockContent'] {
+	return (index, text, mode, history, preEditOffset, postEditFocusOffset, selection) => {
 		scope.caretMemory.forget();
 		assertInvariant('caret-in-written-text', () =>
 			checkCaretInWrittenText(text, postEditFocusOffset ?? preEditOffset)
 		);
 		const kind = () => scope.children()[index]?.kind;
 		if (!admitsWrite(scope, 'updateContent', kind)) return refusedWrite();
-		const write = legalizeWrite(scope.target(), index, text, mode, scope.reading.grammar);
+		const legal = legalizeWrite(scope.target(), index, text, mode, scope.reading.grammar);
+		const write = selection ? { ...legal, selection } : legal;
 		const caret = write.storedOffset(postEditFocusOffset ?? preEditOffset);
+		const open = postEditFocusOffset === undefined ? 0 : write.openLinesAt(postEditFocusOffset);
+		// Before `typeIn` pushes an entry for it: the block holds these bytes already, so the key
+		// resolves as a write that landed and the block puts its caret back without a repaint.
+		if (write.unchanged)
+			return withStoredCaret(Promise.resolve(true), caret, write.storedOffset, true, open);
 		// Decided before `work` first yields, which `typeIn` runs up to before it returns.
 		let keepsCaret = false;
 		const done = scope.typeIn(index, preEditOffset, history, async () => {
@@ -128,11 +152,12 @@ export function contentUpdate(scope: CommitScope): BlockEditActions['updateBlock
 					snapshotOffset: preEditOffset,
 					caret,
 					landing: unlessFocusMoved,
-					history: 'join-typing'
+					history: 'join-typing',
+					op
 				});
 				return landed.wrote;
 			}
-			const written = scope.typeLeaf(index, write, caret);
+			const written = scope.typeLeaf(index, write, caret, op);
 			if (!written.wrote) return false;
 			keepsCaret = !written.relanding;
 			if (!written.relanding) return true;
@@ -141,15 +166,15 @@ export function contentUpdate(scope: CommitScope): BlockEditActions['updateBlock
 			if (relanding) await scope.land(relanding);
 			return true;
 		});
-		return withStoredCaret(done, caret, write.storedOffset, keepsCaret);
+		return withStoredCaret(done, caret, write.storedOffset, keepsCaret, open);
 	};
 }
 
 // ── One leaf's new text through a commit ─────────────────────────────────────
 
 /**
- * Commit new text into child `index`. Offsets are in stored bytes: `snapshotOffset` is where undo
- * puts the caret back when nothing is focused, `caret` where it goes after the write.
+ * Commit new text into child `index`, nothing when it is the child's bytes already. Offsets are
+ * stored bytes: `snapshotOffset` is undo's caret when nothing is focused, `caret` the one after.
  */
 export async function commitLeafText(
 	scope: CommitScope,
@@ -163,8 +188,10 @@ export async function commitLeafText(
 		reveal?: RevealPolicy;
 		/** `join-typing` for a keystroke, whose typing push already made the entry. */
 		history?: UndoGrouping;
+		op?: OpDescriptor;
 	}
 ): Promise<LeafWriteResult> {
+	if (write.unchanged) return { wrote: false };
 	let readSettled = (): FixedUpWrite | null => null;
 	let landed: LeafWriteLanded | null = null;
 	// Read after the commit: the list's fix-up can move the written block.
@@ -187,7 +214,7 @@ export async function commitLeafText(
 	const wrote = await scope.commit({
 		snapshot: { index, offset: opts.snapshotOffset },
 		eventTarget: index,
-		op: { kind: 'updateContent', detail: { length: write.text.length } },
+		op: opts.op ?? { kind: 'updateContent', detail: { length: write.text.length } },
 		mutate: (view) => {
 			const settled = view.writeLeaf([index], write);
 			readSettled = () => settled;
@@ -251,13 +278,11 @@ export interface BlockEditCore {
 	): Promise<number | null>;
 }
 
-/** The edit event a replace names: a paste route's source, else how many blocks landed. A
- *  container reports an empty replace as the delete it is. */
-function replaceOp(
-	scope: CommitScope,
-	count: number,
-	source: ReplaceSource | undefined
-): OpDescriptor {
+/** The edit event a replace names: a paste and the blocks it landed, a drop's or a draft's source,
+ *  else how many blocks landed. A container reports an empty replace as the delete it is. */
+function replaceOp(scope: CommitScope, count: number, options?: ReplaceOptions): OpDescriptor {
+	const { pasted, source } = options ?? {};
+	if (pasted !== undefined) return { kind: 'paste', detail: { count: pasted } };
 	if (source) return { kind: 'replaceBlock', detail: { source } };
 	if (count === 0 && scope.collapseEmptyReplaceToDelete) return { kind: 'delete' };
 	return { kind: 'replaceBlock', detail: { count } };
@@ -283,17 +308,42 @@ function landedFocus(
 	return { replacementIndex: moved.index, offset: moved.offset };
 }
 
-/** A leaf's metadata is what its opener reads from its bytes, so a metadata write there could not
- *  survive a reload; it is refused, in every build, before anything is written (G1.110). */
-function refuseLeafMetadata(scope: CommitScope, i: number, kind: string): void {
-	const message =
-		`updateBlockMetadata wrote nothing: '${kind}' is a leaf, whose metadata comes from its ` +
-		"bytes. A leaf's command rewrites them with replaceRaw.";
+/** A metadata write that no bytes would carry could not survive a reload: a leaf's metadata is what
+ *  its opener reads, and a type may have no spelling for the data. Refused in every build (G1.110). */
+function refuseMetadata(scope: CommitScope, i: number, why: string): void {
+	const message = `updateBlockMetadata wrote nothing: ${why}. A command rewrites bytes with replaceRaw.`;
 	assertInvariant('metadata-without-rebuild', () => ({
 		code: 'metadata-without-rebuild',
 		message
 	}));
 	scope.reportCommitError(new Error(`aragonite: ${message}`), 'metadataUpdate', i);
+}
+
+// A row that is the opening line spells the data (a `:::` type's name), so the type's writer
+// rewrites it; null: no spelling for the data; undefined: the rebuild writes it from metadata.
+function spelledRow(
+	scope: CommitScope,
+	node: NodeView,
+	data: Record<string, unknown>
+): LegalWrite | null | undefined {
+	const row = node.children?.[0];
+	if (!row || !rowIsOpenerLine(node.kind)) return undefined;
+	const written = getBlockKindDescriptor(node.kind).writeData?.(node, data, scope.reading.grammar);
+	if (written === undefined || written === null) return written;
+	const target = scope.target();
+	const lineEnding = 'lineEnding' in target ? target.lineEnding : documentLineEnding(target);
+	const text = firstDisplayLine(written).text + ownTrailingLineEnding(row.raw);
+	const parent = { children: node.children, owner: node, lineEnding };
+	return legalizeWrite(parent, 0, text, 'literal', scope.reading.grammar);
+}
+
+/** Where a caret at `offset` on a title row that held `before` lands on `now`'s: through the row's
+ *  rewrite, and never on the marker in front of the title. */
+function titleRowOffset(before: string | undefined, now: NodeView | undefined, offset: number) {
+	const after = now?.children?.[0];
+	if (!now || before === undefined || !after) return offset;
+	const kept = offsetThroughRewrite(before, after.raw, offset);
+	return Math.max(kept, rowContentRange(now, after).start);
 }
 
 /** Where an offset in `before` sits in `after`: on the same text when it is outside the span the
@@ -336,11 +386,13 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 
 		async descendToBody(i) {
 			const children = scope.children();
-			// A body child already exists: a focus move, no undo entry.
-			if (i + 1 < children.length) {
-				await scope.land(scope.at(i + 1, [], CURSOR_START));
-				return false;
-			}
+			// A body child already exists: the caret goes on as Delete at the row's end lands, no undo entry.
+			if (i + 1 < children.length)
+				return commitJoin(scope, i, 1, {
+					snapshot: { index: i, offset: CURSOR_END },
+					op: { kind: 'appendBlock' },
+					mutate: () => ({ op: 'noop' })
+				});
 			return scope.commit({
 				snapshot: { index: i, offset: 0 },
 				eventTarget: i + 1,
@@ -365,19 +417,7 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 				snapshot: { index: i, offset: 0 },
 				eventTarget: i,
 				op: { kind: 'insertBlock' },
-				mutate: (view) => {
-					const lineEnding = view.body.lineEnding;
-					// Only a list's first block has no separator; anywhere else the new paragraph needs
-					// a blank line after its predecessor, whatever the displaced sibling carried.
-					const trivia = i > 0 ? lineEnding : (view.body.children[0]?.leadingTrivia ?? '');
-					view.body.children.splice(i, 0, paragraphNode(trivia, text, lineEnding));
-					const change: StructuralChange = { op: 'insert', at: i, count: 1 };
-					stampStructuralChange(view.body.children, change, view.sharing);
-					// The commit's blank-line fix-up cannot infer that the displaced sibling, pushed off
-					// the first position, needs a separator.
-					restoreSeparatorOnFill(view.body, i + 1, view.sharing);
-					return change;
-				},
+				mutate: (view) => openParagraph(view.body, i, text, view.sharing, scope.partedBelow()),
 				landing: () => scope.at(i, [], displayLength(text))
 			});
 		},
@@ -396,9 +436,8 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 				const join = mergeResult.landing(scope.children());
 				return scope.at(join.index, join.targetPath, join.joinOffset);
 			};
-			return scope.commit({
+			return commitJoin(scope, i, -1, {
 				snapshot: { index: i, offset: 0 },
-				eventTarget: i,
 				op: { kind: 'merge', detail: { direction: 'prev' } },
 				mutate: (view) => {
 					mergeResult = mergeIntoPrevDeepLeaf(view.body, i, view.sharing, view.reading, tracked);
@@ -409,10 +448,7 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 				trackCaret: tracked,
 				// The primitive's answer, since the fix-up after the delete can merge the joined
 				// block into the one above it.
-				landing: () => mergedElsePrevious(joinedAt(), extendDocPath(scope.path, i - 1)),
-				// A merge with no target changes nothing; discard the undo entry, and the landing
-				// still moves the caret.
-				discardIfNoop: true
+				joined: joinedAt
 			});
 		},
 
@@ -426,53 +462,48 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 			// The caret offset is the primitive's answer, not `displayLength` read beforehand: live
 			// mode's clean-up at the join can drop marker runs and move where the two blocks met.
 			let merged: MergeResult = { change: { op: 'noop' }, joinOffset: 0 };
-			return scope.commit({
+			return commitJoin(scope, i, 1, {
 				snapshot: { index: i, offset: CURSOR_END },
-				eventTarget: i,
 				op: { kind: 'merge', detail: { direction: 'next' } },
 				mutate: (view) => {
 					merged = performMergeNext(view.body, i, view.reading, view.sharing);
 					stampStructuralChange(view.body.children, merged.change, view.sharing);
 					return merged.change;
 				},
-				landing: () =>
-					mergedElseNext(
-						merged.change,
-						scope.at(i, [], merged.joinOffset),
-						extendDocPath(scope.path, i + 1)
-					),
-				discardIfNoop: true
+				// A refused join (the joined bytes read as several blocks) changes nothing.
+				joined: () => (merged.change.op !== 'noop' ? scope.at(i, [], merged.joinOffset) : null)
 			});
 		},
 
-		async deleteInterior(i, gesture) {
-			return scope.commit({
-				snapshot: { index: i, offset: 0 },
-				eventTarget: i,
-				op: { kind: 'delete' },
-				mutate: (view) => {
-					view.describeEdit({ removed: true });
-					return performDelete(view.body, i, view.sharing);
-				},
-				landing: () => scope.survivor(i, gesture),
-				discardIfNoop: true
-			});
-		},
+		deleteInterior: (i, gesture) =>
+			scope.removeWhole(i, gesture, { snapshot: { index: i, offset: 0 }, op: { kind: 'delete' } }),
 
 		async updateBlockMetadata(i, metadata, options) {
 			const children = scope.children();
 			if (i < 0 || i >= children.length) return false;
 			const fields = Object.keys(metadata);
 			if (fields.length === 0) return false;
-			if (!getBlockKindDescriptor(children[i].kind).isContainer) {
-				refuseLeafMetadata(scope, i, children[i].kind);
+			const node = children[i];
+			if (!getBlockKindDescriptor(node.kind).isContainer) {
+				refuseMetadata(scope, i, `'${node.kind}' is a leaf, whose metadata comes from its bytes`);
 				return false;
 			}
+			const row = spelledRow(scope, node, { ...(node.metadata ?? {}), ...metadata });
+			if (row === null) {
+				refuseMetadata(scope, i, `'${node.kind}' has no spelling for that data`);
+				return false;
+			}
+			if (row?.unchanged) return false;
+			const rowBefore = node.children?.[0]?.raw;
 			return scope.commit({
 				snapshot: { index: i, offset: 0 },
 				eventTarget: i,
 				op: { kind: 'metadataUpdate', detail: { fields } },
 				mutate: (view) => {
+					if (row) {
+						view.writeLeaf([i, 0], row);
+						return { op: 'noop' };
+					}
 					// Owned, so the commit rebuilds it and re-derives its kind: metadata can rewrite the
 					// opener line (an alert's type).
 					const [node] = view.own([i]);
@@ -481,7 +512,12 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 				},
 				landing: () => {
 					const caret = options?.caret;
-					return caret ? scope.at(i, caret.path, caret.offset) : null;
+					if (!caret) return null;
+					const onRow = caret.path.length === 1 && caret.path[0] === 0;
+					const offset = onRow
+						? titleRowOffset(rowBefore, scope.children()[i], caret.offset)
+						: caret.offset;
+					return scope.at(i, caret.path, offset);
 				}
 			});
 		},
@@ -522,16 +558,17 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 				? trackedPasteCaret(replacement, i, focusIndex, caret.offset)
 				: undefined;
 			const snapshot = { index: i, offset: options.snapshotOffset };
+			const op = replaceOp(scope, replacement.length, options);
+			if (replacement.length === 0) {
+				// None is `deleteBlock`, a delete no key asked for.
+				return (await scope.removeWhole(i, 'keyless', { snapshot, op })) ? 0 : null;
+			}
 			const wrote = await scope.commit({
 				snapshot,
 				eventTarget: i,
-				op: replaceOp(scope, replacement.length, options?.source),
+				op,
 				trackCaret: tracked,
 				mutate: (view) => {
-					if (replacement.length === 0) {
-						view.body.children.splice(i, 1);
-						return { op: 'delete', at: i, count: 1 };
-					}
 					const old = view.body.children[i];
 					const trivia = normalizeReplacementTrivia(old, replacement);
 					for (const node of trivia) ensureEditableContainers(node, view.body.lineEnding);
@@ -543,6 +580,8 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 						scope.reading.grammar
 					);
 					const { children, owner } = view.body;
+					// An ordered list replaced whole (an item it dissolves) hands its count to the runs after it.
+					const carry = holdOrderedRun(view.body, i);
 					const change = writeKeepingTaskMarker(owner, children, i, view.sharing, () => {
 						spliceMany(children, i, 1, normalized);
 						// The first id carries over only to a block of the same kind, whose component
@@ -554,6 +593,7 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 						stampStructuralChange(children, replaced, view.sharing);
 						return replaced;
 					});
+					carry?.(true, view.sharing, scope.reading.grammar);
 					if (options?.trailingBlank) {
 						landTrailingBlank(
 							view.body,
@@ -564,7 +604,7 @@ export function createBlockEditCore(scope: CommitScope): BlockEditCore {
 					return change;
 				},
 				landing: () => {
-					if (!caret || !tracked || replacement.length === 0) return null;
+					if (!caret || !tracked) return null;
 					if (caret.path) return scope.at(i + focusIndex, caret.path, caret.offset);
 					const at = landedPastePosition(scope.children()[tracked.index], tracked, caret.offset);
 					return scope.at(tracked.index, at.path, at.offset);

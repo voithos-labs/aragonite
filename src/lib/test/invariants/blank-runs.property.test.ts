@@ -3,16 +3,12 @@
 // it where a reload puts them, inside bodies between fence lines too (G2.13, G1.145).
 // Miss-analysis: the shape property drew top-level blocks only and compared block counts, so a
 // body under a fence line and a separator on the wrong block of a run went unread.
-import { describe, it, beforeEach } from 'vitest';
+import { describe, it, beforeEach, expect } from 'vitest';
 import fc from 'fast-check';
 import type { CstNode, Document } from '#lib/core/nodes.js';
-import { isBlankParagraph, parse } from '#lib/core/parser.js';
-import { documentLineEnding, trailingLineEnding } from '#lib/core/lines.js';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { detailsPlugin } from '#packages/details/src/index.js';
+import { isBlankParagraph } from '#lib/core/parser.js';
+import { documentLineEnding, ownTrailingLineEnding } from '#lib/core/lines.js';
 import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
 import { updateNodeContent } from '#lib/tree-operations/content-write.js';
 import { rebuildUnsharedChain } from '#lib/tree-operations/chain-rebuild.js';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
@@ -20,6 +16,13 @@ import { settled } from '#lib/test/harness/settle-funnel.js';
 import { describeConvergence, describeRunDivergence } from '#lib/test/harness/parse-converged.js';
 import { freshOrFixedSeed } from './arbitraries';
 import { arbFencedBodyDoc } from './arbitraries/plugin-syntax';
+import {
+	useFixturePlugins,
+	fixtureGrammar,
+	parseFixture as parse
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
 
 const PARAMS = { numRuns: 300, seed: freshOrFixedSeed(632632) } as const;
 
@@ -36,15 +39,17 @@ function leafSlots(node: Document | CstNode, chain: CstNode[] = []): LeafSlot[] 
 	});
 }
 
-/** The text each write puts in the leaf, or null when the leaf can't take it. */
+/** The text each write puts in the leaf, its own line ending after it as the typing write sends
+ *  it (none at an open end), or null when the leaf can't take it. */
 function textFor(write: Write, raw: string, ending: string): string | null {
 	const blank = isBlankParagraph({ kind: 'paragraph', raw });
-	if (write === 'empty') return blank ? null : trailingLineEnding(raw, ending as '\n');
-	if (write === 'fill') return blank ? 'x' + trailingLineEnding(raw, ending as '\n') : null;
+	const own = ownTrailingLineEnding(raw);
+	if (write === 'empty') return blank ? null : own;
+	if (write === 'fill') return blank ? 'x' + own : null;
 	// The last line's text goes and its line stays, as Backspace leaves it.
 	const lines = raw.replace(/\r?\n$/, '').split(/\r?\n/);
 	if (lines.length < 2 || lines.at(-1) === '') return null;
-	return lines.slice(0, -1).join(ending) + ending + ending;
+	return lines.slice(0, -1).join(ending) + ending + own;
 }
 
 function writeLeaf(doc: Document, slot: LeafSlot, text: string): void {
@@ -52,7 +57,7 @@ function writeLeaf(doc: Document, slot: LeafSlot, text: string): void {
 	if (holder === doc) {
 		settled(
 			doc,
-			() => updateNodeContent(doc, index, text, defaultGrammarView, createSharingState()).change
+			() => updateNodeContent(doc, index, text, fixtureGrammar, createSharingState()).change
 		);
 		return;
 	}
@@ -61,10 +66,10 @@ function writeLeaf(doc: Document, slot: LeafSlot, text: string): void {
 		{ children: owner.children!, owner, lineEnding: documentLineEnding(doc) },
 		index,
 		text,
-		defaultGrammarView,
+		fixtureGrammar,
 		createSharingState()
 	);
-	rebuildUnsharedChain(doc, chain, createSharingState(), null, defaultGrammarView);
+	rebuildUnsharedChain(doc, chain, createSharingState(), null, fixtureGrammar);
 }
 
 function divergenceAfter(source: string, write: Write, pick: number): string | null {
@@ -72,7 +77,10 @@ function divergenceAfter(source: string, write: Write, pick: number): string | n
 	const slots = leafSlots(doc).flatMap((slot) => {
 		const raw = slot.holder.children![slot.index].raw;
 		const text = textFor(write, raw, documentLineEnding(doc));
-		return text === null ? [] : [{ slot, text }];
+		// A body emptied whole at an open end keeps an empty block no reload reads, as a reload's own
+		// editable paragraph would be (`keepOneBlock`, `ensureEditableContainers`).
+		const whole = text === '' && slot.index === 0;
+		return text === null || whole ? [] : [{ slot, text }];
 	});
 	if (slots.length === 0) return null;
 	const { slot, text } = slots[pick % slots.length];
@@ -83,7 +91,12 @@ function divergenceAfter(source: string, write: Write, pick: number): string | n
 
 describe('the blank lines a write leaves read back as they stand', () => {
 	beforeEach(() => {
-		installPlugins([admonitionsPlugin(), detailsPlugin()]);
+		useFixturePlugins([admonitions, details]);
+	});
+
+	// The rows read the plugins listed above; a list lost on the way would leave them green.
+	it('reads with the plugins it lists', () => {
+		expect(parse(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
 	});
 
 	it.each(['empty', 'fill', 'erase'] as const)('%s, at any depth', (write) => {

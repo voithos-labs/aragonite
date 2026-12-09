@@ -24,7 +24,7 @@ interface KindRow {
 // to the registrations.
 const KINDS: KindRow[] = [
 	{
-		kind: 'harness-tag',
+		kind: 'harness-tags/tag',
 		seed: 'tags',
 		doc: 'few words here\n',
 		at: 0,
@@ -32,7 +32,7 @@ const KINDS: KindRow[] = [
 		source: '#few'
 	},
 	{
-		kind: 'footnote-ref',
+		kind: 'footnotes/ref',
 		seed: 'footnotes',
 		doc: 'Ref ^a] here.\n\n[^a]: Body.\n',
 		at: 4,
@@ -40,7 +40,7 @@ const KINDS: KindRow[] = [
 		source: '[^a]'
 	},
 	{
-		kind: 'harness-wikilink',
+		kind: 'harness-wikilinks/wikilink',
 		seed: 'wikilinks',
 		doc: 'See [Meeting notes]] today\n',
 		at: 4,

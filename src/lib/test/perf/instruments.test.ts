@@ -12,7 +12,6 @@ import {
 	markKeystrokeStart,
 	perfSnapshot,
 	recordBlockRender,
-	recordDecorationRun,
 	recordFormatCoverageRead,
 	recordInlineCompute,
 	recordHeightTableBuild,
@@ -32,7 +31,7 @@ import {
 	resetPerfInstruments,
 	setUndoGauge
 } from '../../perf/instruments';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 
 const EMPTY: PerfSnapshot = {
 	snapshotCount: 0,
@@ -42,8 +41,25 @@ const EMPTY: PerfSnapshot = {
 	containerReparseBytes: 0,
 	openerLineReads: 0,
 	containerChordWalks: 0,
+	placedLookups: 0,
+	byteMapReads: 0,
+	documentWalks: 0,
+	hintRunsLogged: 0,
+	blocksBuilt: 0,
+	blocksRead: 0,
+	stringsKept: 0,
+	keysAsked: 0,
+	keyWritesHeard: 0,
 	stripLinesRead: 0,
 	joinedChildReads: 0,
+	siblingsCompared: 0,
+	linesPaired: 0,
+	linesLaid: 0,
+	spliceReads: 0,
+	spliceReadsKept: 0,
+	topBlocksMeasured: 0,
+	topListCopied: 0,
+	textReads: 0,
 	listMarkerReads: 0,
 	parseCount: 0,
 	parseMsTotal: 0,
@@ -51,6 +67,8 @@ const EMPTY: PerfSnapshot = {
 	parseBytes: 0,
 	inlineComputeCount: 0,
 	inlineScanCount: 0,
+	everyPluginTableReads: 0,
+	inlineTableBuilds: 0,
 	formatCoverageReads: 0,
 	screenReads: 0,
 	markerRunReads: 0,
@@ -72,7 +90,8 @@ const EMPTY: PerfSnapshot = {
 	caretLookParses: 0,
 	blockRenderPaths: [],
 	mountedBlockCount: 0,
-	decorationRuns: 0,
+	paintCallPaths: [],
+	markMeasurePaths: [],
 	islandRebuilds: 0,
 	islandKeyScans: 0,
 	deleteWindowUnits: 0,
@@ -90,7 +109,6 @@ function recordOneOfEach(): void {
 	recordScreenRead();
 	setUndoGauge(1000, 2);
 	recordBlockRender(2);
-	recordDecorationRun();
 	recordIslandRebuild();
 	recordIslandKeyScan();
 	recordDeleteWindow(8);
@@ -186,16 +204,13 @@ describe('perf instruments', () => {
 		expect(s.blockRenderMsTotal).toBeCloseTo(4);
 	});
 
-	it('accumulates decoration and widget counters while enabled', () => {
+	it('accumulates widget counters while enabled', () => {
 		enablePerfInstruments();
-		recordDecorationRun();
-		recordDecorationRun();
 		recordIslandRebuild();
 		recordIslandKeyScan();
 		recordIslandKeyScan();
 		recordIslandKeyScan();
 		const s = perfSnapshot();
-		expect(s.decorationRuns).toBe(2);
 		expect(s.islandRebuilds).toBe(1);
 		expect(s.islandKeyScans).toBe(3);
 	});

@@ -1,17 +1,21 @@
 // Miss-analysis: the opaque stale-raw check compared kind and children with the reparse, never
 // metadata, so a rebuild that left a fence count behind its bytes passed every dev build.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins, parse } from '#lib';
-import { getPluginMetadata, setPluginMetadata } from '#lib/plugin.js';
+import { getPluginMetadata, setPluginMetadata } from '#lib/core/nodes.js';
 import { checkOpaqueStaleRaw } from '#lib/invariants/node-shape.js';
-import { getBlockKindDescriptor } from '#lib/schema/block-kind-descriptor.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { registerMermaidKind, type MermaidMetadata } from '#packages/mermaid/src/mermaid-kind.js';
+import { registerMermaidKind, type MermaidMetadata } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
+import { writeContainerRaw } from '#lib/schema/container-writer.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin()]);
+	useFixturePlugins([admonitions]);
 	registerMermaidKind(testView());
 });
 
@@ -24,9 +28,9 @@ describe('the opaque stale-raw check compares metadata with the reparse (#640)',
 	])('fires on %s whose bare rebuild lengthened the fence', (_label, source, bodyIndex) => {
 		const node = parse(source).children[0];
 		node.children![bodyIndex].raw = node.children![bodyIndex].raw + ':::\n';
-		getBlockKindDescriptor(node.kind).rebuildRaw!(node);
+		writeContainerRaw(node, fixtureGrammar);
 
-		const violation = checkOpaqueStaleRaw(node, defaultGrammarView);
+		const violation = checkOpaqueStaleRaw(node, fixtureGrammar);
 		expect(violation?.code).toBe('opaque-stale-raw');
 		expect(violation?.message).toContain('stale relative to its children');
 	});
@@ -38,13 +42,18 @@ describe('the opaque stale-raw check compares metadata with the reparse (#640)',
 			fenceLength: 4
 		});
 
-		expect(checkOpaqueStaleRaw(node, defaultGrammarView)?.message).toContain(
+		expect(checkOpaqueStaleRaw(node, fixtureGrammar)?.message).toContain(
 			'mermaid.fenceLength: live 4 != reparsed 3'
 		);
 	});
 
 	it('stays silent on a freshly parsed container', () => {
 		const node = parse(':::spoiler\nhidden\n:::\n').children[0];
-		expect(checkOpaqueStaleRaw(node, defaultGrammarView)).toBeNull();
+		expect(checkOpaqueStaleRaw(node, fixtureGrammar)).toBeNull();
 	});
+});
+
+// The suite's rows read the plugins it lists; a list lost on the way would leave them green.
+it('reads with the plugins it lists', () => {
+	expect(parseFixture(':::note\nx\n:::\n').children[0].kind).toBe('admonitions/admonition');
 });

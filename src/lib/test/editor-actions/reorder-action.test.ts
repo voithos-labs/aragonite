@@ -1,11 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { rangeSelectionOf } from '#lib/test/harness/undo-entry.js';
 import { makeReorderContainer, makeReorderHarness } from './reorder-harness';
 import { expectParseConverged } from '#lib/test/harness/parse-converged.js';
-import type { CstNode } from '#lib/core/nodes.js';
-import { testChromeContainer } from '#lib/test/harness/test-kinds.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
 // ── Top-level harness ─────────────────────────────────────────────────────────
 
@@ -123,41 +123,39 @@ describe('reorder action: blockquote', () => {
 	});
 });
 
-describe('reorder action: plugin (opaque) container declines', () => {
-	// A resolver that does not decline hands back the container's document index, so a body-leaf
-	// gesture would permute the top-level array instead.
+// A drag stops at the container's boundary; a one-step move from its body moves it whole.
+describe('reorder action: plugin (opaque) container', () => {
+	beforeEach(() => useFixturePlugins([admonitions]));
+
 	function makeDeclineHarness() {
-		const { container: containerKind, chrome: chromeKind } = testChromeContainer(
-			'spec-container',
-			'spec-chrome'
-		);
-		const container: CstNode = {
-			kind: containerKind,
-			leadingTrivia: '\n',
-			raw: ':::spec\nBody\n:::\n',
-			children: [
-				{ kind: chromeKind, leadingTrivia: '', raw: '\n' },
-				{ kind: 'paragraph', leadingTrivia: '', raw: 'Body\n' }
-			]
-		};
-		const harness = makeReorderHarness([
-			{ kind: 'paragraph', leadingTrivia: '', raw: 'TOP\n' },
-			container,
-			{ kind: 'paragraph', leadingTrivia: '\n', raw: 'BOTTOM\n' }
-		]);
+		const harness = makeReorderHarness('TOP\n\n:::tip\nBody\n:::\n\nBOTTOM\n');
 		return { harness, reorder: harness.reorder };
 	}
 
-	it('a body-leaf nudge is a no-op: no permutation, no undo entry, no edit event', async () => {
+	it('a body-leaf nudge moves the container whole, one undo entry, its body inside', async () => {
+		const { harness, reorder } = makeDeclineHarness();
+		const before = serialize(harness.doc);
+
+		expect(await reorder.nudgeReorderUnit([1, 1], -1)).toBe(true);
+
+		expect(serialize(harness.doc)).toBe(':::tip\nBody\n:::\n\nTOP\n\nBOTTOM\n');
+		expect(harness.doc.children[0].children?.map((child) => child.raw)).toEqual([
+			':::tip\n',
+			'Body\n'
+		]);
+		expect(harness.deps.undoManager.getStacks().undo).toHaveLength(1);
+		await harness.undo();
+		expect(serialize(harness.doc)).toBe(before);
+	});
+
+	it('a nudge with nowhere to go is a no-op: no undo entry, no edit event', async () => {
 		const { harness, reorder } = makeDeclineHarness();
 		const before = serialize(harness.doc);
 		let edits = 0;
 		harness.events.on('edit', () => edits++);
 
-		await reorder.nudgeReorderUnit([1, 1], -1);
+		expect(await reorder.nudgeReorderUnit([0], -1)).toBe(false);
 
-		// Ordered so each fails independently: the commit emits an edit and pushes an undo
-		// entry before the permutation reaches the bytes.
 		expect(edits).toBe(0);
 		expect(harness.deps.undoManager.getStacks().undo).toHaveLength(0);
 		expect(serialize(harness.doc)).toBe(before);
@@ -174,5 +172,33 @@ describe('reorder action: plugin (opaque) container declines', () => {
 		expect(edits).toBe(0);
 		expect(harness.deps.undoManager.getStacks().undo).toHaveLength(0);
 		expect(serialize(harness.doc)).toBe(before);
+	});
+});
+
+// A loose list is one list to a move though each run is a list of its own in the tree.
+describe('reorder action: a loose list', () => {
+	it('an item trades places across a blank line, the runs renumbered, one undo entry', async () => {
+		const h = makeReorderHarness('1. a\n\n2. b\n\n3. c\n');
+
+		expect(await h.reorder.nudgeReorderUnit([1, 0, 0], 1)).toBe(true);
+
+		expect(serialize(h.doc)).toBe('1. a\n\n2. c\n\n3. b\n');
+		expectParseConverged(h.doc);
+		expect(h.deps.undoManager.getStacks().undo).toHaveLength(1);
+		await h.undo();
+		expect(serialize(h.doc)).toBe('1. a\n\n2. b\n\n3. c\n');
+	});
+
+	it('a tight pair keeps its spacing when its last item trades with the loose run below', async () => {
+		const h = makeReorderHarness('- a\n- b\n\n- c\n');
+		await h.reorder.nudgeReorderUnit([0, 1, 0], 1);
+		expect(serialize(h.doc)).toBe('- a\n- c\n\n- b\n');
+	});
+
+	it("the whole list's last item takes every run past the block below", async () => {
+		const h = makeReorderHarness('1. a\n\n2. b\n\npara\n');
+		await h.reorder.nudgeReorderUnit([1, 0, 0], 1);
+		expect(serialize(h.doc)).toBe('para\n\n1. a\n\n2. b\n');
+		expectParseConverged(h.doc);
 	});
 });

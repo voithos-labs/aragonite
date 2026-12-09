@@ -6,25 +6,35 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 `test/invariants/`, and the arbitraries they draw random documents from live in
 `test/invariants/arbitraries/`.
 
-| ID    | What stays true                                                              | Codes |
-| ----- | ---------------------------------------------------------------------------- | ----- |
-| G2.1  | Any string parses without throwing and serializes back to itself             | P·N   |
-| G2.2  | The end-of-file edge states round-trip                                       | P·N   |
-| G2.3  | The inline parser holds against its conformance corpus                       | P     |
-| G2.4  | A rendered block's DOM text equals its ambient prefix plus its raw           | P     |
-| G2.5  | The inline tree's offsets partition the block's raw                          | P·N   |
-| G2.6  | Serialization ignores metadata and editor-level fields                       | P     |
-| G2.7  | The range coverage partitions a selection cleanly, and the overlay reads it  | P     |
-| G2.8  | Split and merge round-trip; ids, refs and children stay aligned              | P·N   |
-| G2.9  | Paste emits its op kind by strategy, never by target depth                   | P     |
-| G2.10 | Every keydown path hands its key to the caret memory's classifier            | P·A   |
-| G2.11 | The inline scan covers every byte with known construct kinds, tiled          | P     |
-| G2.12 | A caret placement ends every editor-owned selection, unless it's an extend   | L     |
-| G2.13 | An edit leaves a tree whose serialization reparses to the same block shape   | P·N   |
-| G2.14 | A format toggle applies exactly where the active-read says it isn't applied  | N     |
-| G2.15 | A container rebuilt right after a parse writes back the bytes it read        | P·N   |
-| G2.16 | A leaf written its own bytes changes nothing, and a keystroke moves one line | P·N   |
-| G2.17 | A commit that throws leaves the document and the undo stacks as they were    | N     |
+| ID     | What stays true                                                              | Codes |
+| ------ | ---------------------------------------------------------------------------- | ----- |
+| G2.1   | Any string parses without throwing and serializes back to itself             | P·N   |
+| G2.2   | The end-of-file edge states round-trip                                       | P·N   |
+| G2.3   | The inline parser holds against its conformance corpus                       | P     |
+| G2.4   | A rendered block's DOM text equals its ambient prefix plus its raw           | P     |
+| G2.5   | The inline tree's offsets partition the block's raw                          | P·N   |
+| G2.6   | Serialization ignores metadata and editor-level fields                       | P     |
+| G2.7   | The range coverage partitions a selection cleanly, and the overlay reads it  | P     |
+| G2.8   | Split and merge round-trip; ids, refs and children stay aligned              | P·N   |
+| G2.9   | A paste emits one `paste` op, over a range across blocks too                 | P     |
+| G2.10  | Every keydown path hands its key to the caret memory's classifier            | P·A   |
+| G2.11  | The inline scan covers every byte with known construct kinds, tiled          | P     |
+| G2.12  | A caret placement ends every editor-owned selection, unless it's an extend   | L     |
+| G2.13  | An edit leaves a tree whose serialization reparses to the same block shape   | P·N   |
+| G2.14  | A format toggle applies exactly where the active-read says it isn't applied  | N     |
+| G2.15  | A container rebuilt right after a parse writes back the bytes it read        | P·N   |
+| G2.16  | A leaf written its own bytes changes nothing, and a keystroke moves one line | P·N   |
+| G2.17  | A commit that throws leaves the document and the undo stacks as they were    | N     |
+| G2.18  | Copy, cut, paste, typing and deleting over a range keep the range-edit laws  | P·N   |
+| G2.19  | A keystroke asks the edited block's paint and measures only its marks        | N     |
+| G2.20  | A `use` that fails part way leaves the editor running the list it ran        | N     |
+| G1.250 | Every block of a CRLF document reads at its LF twin's bytes                  | P·N   |
+| G1.264 | A box marker on a paragraph's lazy line is text to the range core            | N     |
+| G1.268 | An after-removal command's `when` is asked before the removal                | N     |
+| G1.290 | Outside bytes read back in place keep every block's id, at every depth       | N     |
+| G1.291 | A range into a fence keeps its opening whether a line closes the fence       | N     |
+| G1.292 | A lone quote marker pasted in a quote writes the typed marker's bytes        | N     |
+| G4.442 | A break after its own key's keydown writes nothing, at a caret or a range    | N     |
 
 ### The entries
 
@@ -49,17 +59,16 @@ jsdom. `textcontent-spine.property.test.ts`.
 
 **G2.7 · Selection partition.** Every block strictly between a range's endpoints sits in exactly one
 subtree `rangeCoverage` holds whole, inside an endpoint's block, or is an ancestor of the end's
-block, and the overlay's class for every block is the one that coverage gives it: a subtree the
-range covers end to end paints one box, an endpoint's block included, and nothing under a box
-paints. `walkBetween` visits the blocks in order. `selection-partition.property.test.ts`.
+block. `walkBetween` visits the blocks in order. How the overlay paints the range is G1.187's.
+`selection-partition.property.test.ts`.
 
 **G2.8 · Structural alignment.** Split and merge round-trip, and the id, ref and children arrays
 stay aligned, in all scopes. `structural-id-ref-alignment.test.ts`.
 
-**G2.9 · Paste op kinds.** Paste emits its op kind by strategy, never by target depth: the default
-structural paste emits `replaceBlock`, container absorb and merge emit `paste`, and the cross-block
-inline paste emits `updateContent`. A consumer counting pastes watches all three.
-`paste-op-kind.test.ts`.
+**G2.9 · Paste op kinds.** Every paste emits one `paste` op whose `count` is the number of blocks
+it landed as, 0 where it went in as text, whichever commit took it, over a range across blocks too.
+A grid pasted into cells emits `tablePasteGrid`. `paste-op-kind.test.ts`,
+`blocks/table/cell-paste-routing.test.ts`.
 
 **G2.10 · Sticky-column keys.** The sticky column (the X position a vertical caret walk tries to
 keep across shorter lines) is captured by a vertical arrow, kept through PageUp, PageDown and a
@@ -109,7 +118,71 @@ holding a table. The container kit holds a third-party `rebuildRaw` to the same 
 
 **G2.17 · A throwing commit changes nothing.** A commit mutation that throws publishes no partial
 tree, leaves the undo and redo stacks as they were (`UndoManager.restoreStacks`), puts back each
-scope's children, child ids and the bytes, metadata and list counts it saved, emits
-`error{origin:'commit'}`, then re-throws in dev and swallows in production. A write deeper than a
-scope's direct children stays written; only an internal bug reaches it.
-`commit-rollback.test.ts`, `commit-rollback-bytes.test.ts`.
+scope's children, child ids, bytes, metadata and list counts, and every node `sharing.isShared`
+cleared for a write where it stood, at any depth, emits `error{origin:'commit'}`, then re-throws
+in dev and swallows in production. The table rebuild writes rows without asking (G1.9).
+`commit-rollback.test.ts`, `commit-rollback-bytes.test.ts`, `failed-write-restores.test.ts`.
+
+**G2.18 · The range-edit laws.** The gestures that copy, remove, replace or paste a range agree:
+a copy and a cut write the same clipboard, a cut pasted back gives the bytes back, Backspace leaves
+what a cut leaves, and so on, ten laws as properties through the editor's event routes, a drop in
+the browser rows. A class that breaks one today is a row of `range-laws/known-failures.ts`
+(its repro must still fail). `range-edit-laws.property.test.ts`, `range-law-cases.test.ts`.
+
+**G2.19 · A keystroke paints one block.** Typing or a byte splice changes only the edited block's
+node and its containers' bytes (rows for a paragraph, a list item and a quote). Each mounted block
+reads its paint through `DecorationEngine.paintOf`, kept while its bytes hold and equal answers as
+the same arrays, so a keystroke asks only the edited block's `paint` (a container goes to
+`paintContainer`) and measures only its marks; a block is first asked once it mounts.
+`e2e/tests/decorations/paint.spec.ts`, `paint-reactivity.svelte.test.ts`, `plugin-paint.svelte.test.ts`.
+
+**G2.20 · A failed `use` changes nothing.** A `use` that fails part way (its list can't install,
+the re-read throws, a plugin throws as it starts) leaves the editor running the list it ran: names,
+definitions, block types, grammar, the undo stacks, each plugin attached once. Every `setup` and
+cleanup finds the names and the document of one list, and `error` hears each throw once the list
+is back, the failure last. A cleanup that throws fails nothing: it is reported and its plugin goes.
+`failed-use-restores.test.ts`.
+
+**G1.250 · A CRLF block reads at its LF twin's bytes.** Every block of a CRLF or mixed-ending
+document reads its bounds, each character's `byteAt`, `offsetAt` back, its pieces and its title
+where its LF twin does, carried past the endings before it (a `\r\n` takes two bytes where a `\n`
+took one). A miss is the byte map clamping a line ending (`container-offsets.ts :: pairLines`).
+`crlf-twin-positions.property.test.ts`, `block-at.svelte.test.ts`.
+
+**G1.264 · A box marker on a lazy line is text.** A marker that can't interrupt a paragraph, on a line
+under that paragraph's text, is the paragraph's lazy text, as the parser reads it, so a removal or
+a paste beside it leaves what it leaves beside plain text. Under a list item, a marker at the item's
+own column opens its box; one indented into the item's text is that text. The parser decides, and
+the range host's marker read asks it (`range-edit/host.ts :: pastMarkers`).
+`lazy-marker-text.svelte.test.ts`.
+
+**G1.268 · A command's `when` is asked before the removal.** An `overRange: 'afterRemoval'`
+command's `when` is asked of the block where text would land, as it stands, before the selection
+goes: by the key's claim, `run`, `can` and a break that came as input (`refusedAtLanding`), and
+inside one block by the dispatch (`runBlockLocalCommand`). An answer given stands after. A refused
+command writes nothing; over a selection across blocks its key then does what it does with no plugin
+binding (`commandAtLanding`, `landingBeneath`). `run-after-removal.svelte.test.ts`.
+
+**G1.290 · A block read back in place keeps its id.** Bytes written from outside the tree (a splice,
+Replace All) keep the id of every block a run reads back block for block, at every depth
+(`block-id.ts :: keepUnchangedDeep`). A run that grows or shrinks keeps its first id only. A keystroke's
+re-read keeps ids at its own level only, since its typed block can show text the re-read moved. The
+scroll correction finds the block it holds by id, so a lost one moved the view. `reread-keeps-nodes.test.ts`.
+
+**G1.291 · An open fence keeps its opening too.** A range from text into a fenced block's body keeps the
+opening line whether or not a line closes the fence; with none, it does so while some of the body is
+left (`range-edit/removal.ts :: enteredBlocks`). Otherwise a fence left open at the document's end lost
+its opening and its code joined the paragraph. A paragraph whose first line only reads like an opener
+(`:::note` with nothing closing it) is text. `open-fence-kept.test.ts`.
+
+**G1.292 · A pasted quote marker is never taken in empty.** One line of quote markers alone (`>`,
+`> >`) pasted in a quote goes in as text, the bytes typing it writes (`range-edit/paste.ts ::
+perLineMarkersAlone`). Taken in by the quote around it, as a quote holding text is, it left no byte. A
+list's bare item marker still joins the caret's item, and a clipboard with a line ending reads as
+blocks. `paste-marker-alone.test.ts`, `clipboard/quote-marker-paste.spec.ts`.
+
+**G4.442 · A key's default break writes nothing.** A break input after its own key's keydown is that
+key's default, which the keymap already answered (ran it, or found it disabled), so it writes nothing at
+a caret or over a range (`editable-surface.ts :: isEnterDefault`). Chromium and WebKit send it after the
+key's handler returns. A prevented keydown sends no default, so a break after it, like a soft
+keyboard's with no keydown, stands for its key. `keybinding-overrides.spec.ts`, every engine.

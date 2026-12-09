@@ -14,6 +14,8 @@ export interface Work {
 	leading: string;
 	trailing: string;
 	marks: Partial<Record<Mark, Caret>>;
+	/** Offsets into a write's text of the bytes the fix-up took out of it. */
+	dropped?: number[];
 }
 
 /**
@@ -63,6 +65,11 @@ export class Blocks {
 		const k = at - this.lo;
 		spliceMany(this.mid, k, removed, add);
 		spliceMany(this.origins, k, removed, origins);
+	}
+
+	/** The blocks a write has reached so far, as `[from, to)`, or null before the first one. */
+	touched(): [number, number] | null {
+		return this.taken === 0 && this.mid.length === 0 ? null : [this.lo, this.lo + this.mid.length];
 	}
 
 	/** The window that differs from the list as given, its unchanged edges left out. */
@@ -178,5 +185,6 @@ export function finish(work: Work): ListResult {
 		const atEnd = mark.offset === blocks.at(mark.index)?.raw.length && next?.leadingTrivia === '';
 		return [name, name === 'writtenStart' && atEnd ? { index: mark.index + 1, offset: 0 } : mark];
 	});
-	return { ...blocks.window(), ...trailing, ...Object.fromEntries(marks) };
+	const { dropped } = work;
+	return { ...blocks.window(), ...trailing, dropped, ...Object.fromEntries(marks) };
 }

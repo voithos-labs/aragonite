@@ -1,5 +1,5 @@
 /**
- * A component built on `createEditableLeaf` publishes the leaf's block methods as its one
+ * A component built on `createSourceLeaf` publishes the leaf's block methods as its one
  * `blockApi` export and none of them flat (G4.73). A flat copy is still a valid `BlockComponent`,
  * so it compiles while dropping whatever it skipped. Test fixtures are in the scan too, since they
  * model a plugin author's leaf.
@@ -9,7 +9,7 @@ import { balancedBlock, collectEditorSources, readSource } from './scan-source';
 import { describeFileRules, svelteOnly, type FileRule, type Probe } from './file-rule';
 import { SOURCE } from './source-paths';
 
-const LEAF_FACTORY_RE = /\bcreateEditableLeaf\s*\(/;
+const LEAF_FACTORY_RE = /\bcreateSourceLeaf\s*\(/;
 
 /** `BlockComponent`'s members, read off its declaration so a member added there joins the scan. */
 function blockComponentMembers(): Set<string> {
@@ -50,17 +50,18 @@ const LEAF_EXPORT: FileRule = {
 	population: (file) => svelteOnly(file) && LEAF_FACTORY_RE.test(file.code),
 	matches: (file) => !publishesOnlyBlockApi(file.code),
 	allowed: {
-		[SOURCE.domBlockView]: 'publishes the leaf’s blockApi whole, through viewRef'
+		'src/lib/components/drawn-block/DrawnBody.svelte':
+			'publishes the leaf’s blockApi whole, through viewRef'
 	},
 	reason:
 		'export the leaf as `export const blockApi = leaf.blockApi;` and nothing else from its block surface: a flat copy compiles while dropping whatever it skipped (afterSourceCommit loses an open edit on editor.runCommand, insertMarkdown declines)',
-	reaches: [SOURCE.latexBlockMath, SOURCE.revealLeafFixture, SOURCE.memoReferenceBlock],
-	atLeast: 9,
+	reaches: [SOURCE.revealLeafFixture],
+	atLeast: 7,
 	hits: [
-		at('const leaf = createEditableLeaf({});'),
+		at('const leaf = createSourceLeaf({});'),
 		at(
 			[
-				'const leaf = createEditableLeaf({});',
+				'const leaf = createSourceLeaf({});',
 				'export const editable = true;',
 				'export const focusable = true;',
 				'export const focus = leaf.blockApi.focus;',
@@ -69,28 +70,22 @@ const LEAF_EXPORT: FileRule = {
 			].join('\n')
 		),
 		at(
-			'createEditableLeaf({}); export const blockApi = leaf.blockApi; export function afterSourceCommit() {}'
+			'createSourceLeaf({}); export const blockApi = leaf.blockApi; export function afterSourceCommit() {}'
 		),
-		at('createEditableLeaf({}); const { focus } = leaf.blockApi; export { focus };')
+		at('createSourceLeaf({}); const { focus } = leaf.blockApi; export { focus };')
 	],
 	misses: [
-		at('const leaf = createEditableLeaf({});\nexport const blockApi = leaf.blockApi;'),
-		at('createEditableLeaf({}); const { blockApi } = leaf; export { blockApi };'),
-		at('createEditableLeaf({}); export const blockApi = leaf.blockApi; export const caption = 1;'),
-		{ relPath: 'x.ts', code: 'createEditableLeaf({}); export const focus = f;' },
+		at('const leaf = createSourceLeaf({});\nexport const blockApi = leaf.blockApi;'),
+		at('createSourceLeaf({}); const { blockApi } = leaf; export { blockApi };'),
+		at('createSourceLeaf({}); export const blockApi = leaf.blockApi; export const caption = 1;'),
+		{ relPath: 'x.ts', code: 'createSourceLeaf({}); export const focus = f;' },
 		at('const s = createEditableSurface({}); export const focus = s.focus;')
 	]
 };
 
 describe('G4.73 reads the block surface off its declaration', () => {
 	it('finds the required and the optional members', () => {
-		for (const member of [
-			'editable',
-			'focus',
-			'parkCaret',
-			'afterSourceCommit',
-			'insertMarkdown'
-		]) {
+		for (const member of ['editable', 'focus', 'parkCaret', 'afterSourceCommit', 'preparePaste']) {
 			expect(MEMBERS.has(member), member).toBe(true);
 		}
 		expect(MEMBERS.has('path'), 'a nested field is not a member').toBe(false);

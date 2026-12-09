@@ -1,8 +1,7 @@
 import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { edgeKey } from '../../../platform-keys';
-
-const TABLE_2BODY = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
+import { TABLE_2X2 as TABLE_2BODY } from '../../../test-content';
 
 test.describe('table block: cell input escapes pipes', () => {
 	let editor: EditorPage;

@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { collectReservedChords } from '#lib/schema/reserved-chords.js';
 import { registerBuiltInDescriptors } from '#lib/schema/built-in-descriptors.js';
 import { registeredChord } from '#lib/schema/keybindings.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { HARDCODED_CHORD_SITES } from './hardcoded-chord-sites';
 import { collectEditorSources, LIBRARY_ROOTS, type SourceFile } from './scan-source';
 import { SOURCE, SOURCE_DIR } from './source-paths';
@@ -83,7 +83,7 @@ describe('G4.29 hardcoded-chord manifest ↔ library keydown sites', () => {
 	const takers = HARDCODED_CHORD_SITES.filter((site) => site.takes);
 	it.each(takers)('$file: every chord it takes is evidenced and published', (site) => {
 		registerBuiltInDescriptors();
-		const reserved = collectReservedChords({ searchBar: true, activation: everyInstalledPlugin });
+		const reserved = collectReservedChords({ searchBar: true, activation: noPlugins });
 		for (const chord of site.takes!) {
 			expect(
 				() => registeredChord(chord, site.file),
@@ -123,9 +123,9 @@ describe('G4.29 scan non-vacuity', () => {
 	// registry; a card host reading a modifier flag would be a second, unlisted claim on the chord.
 	it('Mod+K reaches reservedChords from the keymaps, not from a hand-written branch', () => {
 		registerBuiltInDescriptors();
-		expect(
-			collectReservedChords({ searchBar: true, activation: everyInstalledPlugin }).has('Mod+K')
-		).toBe(true);
+		expect(collectReservedChords({ searchBar: true, activation: noPlugins }).has('Mod+K')).toBe(
+			true
+		);
 		const cardHost = byPath.get(libRelative(SOURCE.linkCardHost));
 		expect(cardHost, 'LinkCardHost.svelte not found').toBeDefined();
 		expect(MODIFIER_READ.test(cardHost!.code)).toBe(false);

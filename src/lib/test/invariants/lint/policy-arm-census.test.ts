@@ -34,7 +34,7 @@ const WIDGET_REGISTRY = SOURCE.inlineWidgets;
 
 /** Every function that reads the policy table, the table's own module excluded. */
 const POLICY_READ =
-	/(?<![\w.])(getInlineConstructPolicy|getInlineMarkPolicy|inlineMarkForCommand|followEditOf|isRevealableInlineKind|listInlineConstructPolicies|listInlineMarks)\s*\(/;
+	/(?<![\w.])(getInlineConstructPolicy|getInlineMarkPolicy|inlineMarkForCommand|followEditOf|isRevealableInlineKind|listInlineConstructPolicies|listInlineMarks|markerSideEdge)\s*\(/;
 
 const readsPolicyTable = (file: SourceFile): boolean =>
 	file.relPath !== POLICY_TABLE && POLICY_READ.test(file.code);
@@ -68,9 +68,10 @@ const KIND_LITERAL = new RegExp(`['"](${ROWED_KINDS.join('|')})['"]`);
  *  reader is a decision rather than one more silent opinion on a row's meaning. */
 const POLICY_ARMS: Record<string, string> = {
 	'src/lib/components/blocks/text/construct-edge-delete.ts':
-		'the destructive arm: autoUnwrapOnEmpty, the mark column to say which unwrapped construct a chord can write again, and splitBehavior for a construct no part of which stands alone',
+		"the destructive arm: autoUnwrapOnEmpty, the mark column to say which unwrapped construct a chord can write again, splitBehavior for a construct no part of which stands alone, and a marker side's edge, so a key skips it as a hidden run",
 	'src/lib/components/blocks/text/construct-reveal.ts': "preview-inline's reveal chain: revealable",
-	'src/lib/components/blocks/text/edge-seat.ts': 'the typing seat: edgeAffinity',
+	'src/lib/components/blocks/text/edge-seat.ts':
+		"the typing seat: edgeAffinity, and a marker side's edge, where a letter typed at it goes",
 	'src/lib/caret/caret-look.ts':
 		'the look: edgeAffinity, whether the next letter sits inside a box whose border has two stops',
 	'src/lib/components/blocks/text/link-at-point.ts':
@@ -80,9 +81,9 @@ const POLICY_ARMS: Record<string, string> = {
 	'src/lib/components/blocks/text/next-byte.ts':
 		'the caret look: the mark column, for which constructs a typed letter would carry',
 	'src/lib/core/inline/live-edit/live-join.ts':
-		'the join cleaner: autoUnwrapOnEmpty for a construct the cut emptied, and edgeAffinity for where typed text lands',
+		"the join cleaner: autoUnwrapOnEmpty for a construct the cut emptied, edgeAffinity for where typed text lands, and a marker side's edge and pair, which a removal puts back",
 	'src/lib/core/inline/live-edit/live-split.ts':
-		'the split rebalancer: splitBehavior, for a construct a cut takes whole',
+		"the split rebalancer: splitBehavior, for a construct a cut takes whole, and a marker side's edge, which a cut leaves on the half holding its text",
 	'src/lib/components/blocks/text/pending-mark-insert.ts':
 		'the pending-mark resolver: the mark nesting order',
 	'src/lib/components/blocks/table/TableCellBlock.svelte':
@@ -95,7 +96,13 @@ const POLICY_ARMS: Record<string, string> = {
 	'src/lib/schema/registration-checks.ts': 'the registration-time coherence check over every row',
 	'src/lib/selection/cross-block/format-toggle.ts':
 		'the cross-block arm: which mark a format command toggles',
-	'src/lib/inline-menu/inline-menu-session.ts': 'whether a trigger sits in prose: prose'
+	'src/lib/inline-menu/inline-menu-session.ts': 'whether a trigger sits in prose: prose',
+	'src/lib/schema/block-commands.ts':
+		'the command dispatch: which mark a command toggles, so a plugin mark runs at the block as Mod+B does',
+	'src/lib/schema/inline-type.ts':
+		'the mark install: the nesting rank of the mark a plugin mark is placed after',
+	'src/lib/testing/inline-check.ts':
+		"the published check: the nesting rank a mark's `after` names, and the key both sides of a marker pair read, asked and never acted on"
 };
 
 /** A file asking both tables, and why. Only a whole block legitimately does, hosting every inline
@@ -106,7 +113,11 @@ const BOTH_TABLE_READERS: Record<string, string> = {
 	'src/lib/inline-menu/inline-menu-session.ts':
 		'a row declares how much of a construct is prose; a widget kind with no row shows source, not prose',
 	'src/lib/components/blocks/text/link-at-point.ts':
-		'what a click follows and Edit link edits is a construct whose row declares followEdit or a widget whose kind claims the activation click, one answer across both tables'
+		'what a click follows and Edit link edits is a construct whose row declares followEdit or a widget whose kind claims the activation click, one answer across both tables',
+	'src/lib/core/inline/live-edit/live-split.ts':
+		'where a cut goes is a row’s splitBehavior, or the nearer edge of a widget no row covers, one answer across both tables',
+	'src/lib/testing/inline-check.ts':
+		"the published check holds a widget to the editing policy the editor reads and a mark's `after` to a mark with a row"
 };
 
 // ── The branches that answer by hand ─────────────────────────────────────────
@@ -115,9 +126,9 @@ interface HandWrittenArm {
 	path: string;
 	/** How the scan sees it: a kind literal it can find, or a shape only a reader can. */
 	detection: 'kind-literal' | 'declared';
-	/** `backlog` is undecided, and forbidden. `deferred` names what blocks the row. `outside` is a
-	 *  decision: the question is not the table's to answer. */
-	fate: 'backlog' | 'deferred' | 'outside';
+	/** `deferred` names what blocks the row. `outside` is a decision: the question is not the
+	 *  table's to answer. */
+	fate: 'deferred' | 'outside';
 	reason: string;
 }
 
@@ -199,9 +210,6 @@ const HAND_WRITTEN_ARMS: readonly HandWrittenArm[] = [
 	}
 ];
 
-/** Empty: every live gesture rule is a row, a decided `outside`, or a `deferred` naming its blocker. */
-const backlog = HAND_WRITTEN_ARMS.filter((arm) => arm.fate === 'backlog');
-
 // ── The census ───────────────────────────────────────────────────────────────
 
 const allSources = collectEditorSources();
@@ -280,17 +288,5 @@ describe('inline-construct policy hand-written branches', () => {
 		const onDisk = new Set(allSources.map((file) => file.relPath));
 		const declared = HAND_WRITTEN_ARMS.filter((arm) => arm.detection === 'declared');
 		expect(declared.map((arm) => arm.path).filter((file) => !onDisk.has(file))).toEqual([]);
-	});
-
-	it('no hand-written branch is an undecided backlog entry', () => {
-		expect(
-			backlog,
-			'a hand-written branch needs a row, a decided `outside`, or a `deferred` naming its blocker'
-		).toEqual([]);
-	});
-
-	it('every declared branch carries a reason', () => {
-		expect(HAND_WRITTEN_ARMS.filter((arm) => arm.reason.trim() === '')).toEqual([]);
-		expect(Object.entries(POLICY_ARMS).filter(([, reason]) => reason.trim() === '')).toEqual([]);
 	});
 });

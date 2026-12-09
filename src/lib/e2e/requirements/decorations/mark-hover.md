@@ -57,5 +57,5 @@ pointer aims at the text the mark covers, through Playwright's mouse.
 
 ## Error cases
 
-- An `onHover` that throws reaches the `error` event as origin `decoration`, and the editor keeps
+- An `onHover` that throws reaches the `error` event as its plugin's (origin `subscriber`), and the editor keeps
   working: a typed character still lands

@@ -1,11 +1,8 @@
 <script lang="ts">
-	import { imeOwnsKey } from '../../../browser/composition';
+	import { neverACommand } from '../../../browser/composition';
 	import { keepFlyoutOnScreen } from '../../menu/flyout-placement';
-	import {
-		clampMenuToViewport,
-		type TableMenuItem,
-		type ClipboardAction
-	} from './table-menu-model';
+	import type { TableMenuItem } from './table-menu-model';
+	import { followAnchor } from '../../menu/menu-anchor.svelte';
 	import type { TableAxisAction } from '../../../action-contracts';
 	import {
 		ALIGN_CENTER,
@@ -18,10 +15,11 @@
 	import type { MenuIconName } from '../../../menu-icons';
 	import { tick, untrack } from 'svelte';
 	import type { MenuCloseCause, MenuPresence } from '../../menu/menu-presence.svelte';
+	import type { ClipboardAction } from '../../menu/clipboard-actions';
 
 	// Every entry carries an icon, and the destructive ones take the accent colour, as the host
 	// app's context menus do.
-	const ICONS: Record<TableAxisAction | ClipboardAction, MenuIconName> = {
+	const ICONS: Record<TableAxisAction, MenuIconName> = {
 		insertRowAbove: 'plus',
 		insertRowBelow: 'plus',
 		insertColumnLeft: 'plus',
@@ -32,10 +30,7 @@
 		moveColumnRight: 'arrow-right',
 		deleteRow: 'trash',
 		deleteColumn: 'trash',
-		cycleAlignment: 'align-left',
-		cut: 'scissors',
-		copy: 'copy',
-		paste: 'clipboard'
+		cycleAlignment: 'align-left'
 	};
 
 	let {
@@ -69,34 +64,8 @@
 	/** The open flyout, if any: hover or ArrowRight on its row opens it, ArrowLeft closes it. */
 	let openGroup = $state<'row' | 'column' | null>(null);
 
-	// Clamped into the viewport once, when its size is known: re-clamping would float it away.
 	// svelte-ignore state_referenced_locally
-	let at = $state({ x, y });
-	let shift = $state<{ x: number; y: number } | null>(null);
-	$effect(() => {
-		const follow = () => {
-			const next = anchor?.();
-			if (next) at = next;
-		};
-		window.addEventListener('scroll', follow, { capture: true, passive: true });
-		window.addEventListener('resize', follow, { passive: true });
-		return () => {
-			window.removeEventListener('scroll', follow, { capture: true });
-			window.removeEventListener('resize', follow);
-		};
-	});
-	$effect(() => {
-		if (!menuEl || shift) return;
-		const rect = menuEl.getBoundingClientRect();
-		const clamped = clampMenuToViewport(
-			{ x, y },
-			{ width: rect.width, height: rect.height },
-			{ width: window.innerWidth, height: window.innerHeight }
-		);
-		shift = { x: clamped.x - x, y: clamped.y - y };
-	});
-	const left = $derived(at.x + (shift?.x ?? 0));
-	const top = $derived(at.y + (shift?.y ?? 0));
+	const place = followAnchor(x, y, () => anchor?.() ?? null);
 
 	// Focus starts on the first enabled item. Untracked, or opening a flyout would re-run this and
 	// pull focus back out of it.
@@ -163,7 +132,7 @@
 	}
 
 	function onMenuKeyDown(e: KeyboardEvent): void {
-		if (imeOwnsKey(e)) return;
+		if (neverACommand(e)) return;
 		const stops = focusableStops();
 		if (stops.length === 0) return;
 		const current = activeStopIndex(stops);
@@ -253,9 +222,10 @@
 	role="menu"
 	aria-label={TABLE_ACTIONS}
 	{@attach menuPresence.track(close, { edits: true })}
+	{@attach place.attach}
 	tabindex="-1"
-	style:left="{left}px"
-	style:top="{top}px"
+	style:left="{place.left}px"
+	style:top="{place.top}px"
 	onkeydown={onMenuKeyDown}
 >
 	{#each items as item, i (i)}
@@ -274,9 +244,9 @@
 					onpointerenter={() => (openGroup = item.id)}
 					onclick={() => openFlyout(item.id)}
 				>
-					<span class="md-menu-icon"
-						><MenuIcon name={item.id === 'row' ? 'rows-2' : 'columns-2'} /></span
-					>
+					<span class="md-menu-icon">
+						<MenuIcon name={item.id === 'row' ? 'rows-2' : 'columns-2'} />
+					</span>
 					<span class="table-action-menu-label">{item.label}</span>
 					<span class="md-menu-icon"><MenuIcon name="chevron-right" size={13} /></span>
 				</button>
@@ -323,8 +293,10 @@
 						aria-label={seg.name}
 						aria-pressed={active}
 						title={seg.name}
-						onclick={() => onalign(seg.value)}><MenuIcon name={seg.icon} /></button
+						onclick={() => onalign(seg.value)}
 					>
+						<MenuIcon name={seg.icon} />
+					</button>
 				{/each}
 			</div>
 		{/if}
@@ -348,7 +320,9 @@
 		}}
 		onclick={activate}
 	>
-		<span class="md-menu-icon"><MenuIcon name={ICONS[item.action]} /></span>
+		<span class="md-menu-icon">
+			<MenuIcon name={item.kind === 'clipboard' ? item.icon : ICONS[item.action]} />
+		</span>
 		<span class="table-action-menu-label">{item.label}</span>
 	</button>
 {/snippet}

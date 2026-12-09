@@ -34,6 +34,22 @@ export function widgetsIn(node: NodeView, reading: InlineReading): InlineNode[] 
 	return widgetsAmong(resolvedInlineContent(node, reading), node.raw, reading.grammar);
 }
 
+/** Whether `widget` would take text typed at `offset`, at or past its end: its own last character
+ *  typed there joins its claim. True at the end of a construct with no closer (`#tag`, `%12`). */
+export function widgetTakesTextAt(
+	node: NodeView,
+	widget: InlineNode,
+	offset: number,
+	reading: InlineReading
+): boolean {
+	const last = node.raw[widget.end - 1];
+	if (offset < widget.end || last === undefined) return false;
+	const typed = { ...node, raw: node.raw.slice(0, offset) + last + node.raw.slice(offset) };
+	return widgetsIn(typed, reading).some(
+		(w) => w.start === widget.start && w.kind === widget.kind && w.end > offset
+	);
+}
+
 /** {@link widgetsIn} over an inline list already parsed, as the render path holds one. */
 export function widgetsAmong(nodes: InlineNode[], raw: string, grammar: GrammarView): InlineNode[] {
 	return flattenInlineWidgets(nodes, raw, grammar);

@@ -1,6 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { installPlugins, parse, serialize } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
+import { serialize } from '#lib';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import { configureEditorEnv } from '@voithos-labs/aragonite/dev-checks';
@@ -11,8 +10,10 @@ import {
 	makeTopHarness,
 	mountEveryBlock
 } from '#lib/test/harness/editor-actions.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
 
-// rebuildListItemRaw no-ops without `children`, so raw-assertion cases need a child.
+// The container writer writes nothing without `children`, so raw-assertion cases need a child.
 function makeTaskListItem(text: string, taskMarker: string): any {
 	const checked = taskMarker.trim().toLowerCase() === '[x]';
 	return {
@@ -36,7 +37,7 @@ const ALERT = '> [!NOTE]\n> body\n';
 const TIP = { alertType: 'TIP' };
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin()]);
+	useFixturePlugins([admonitions]);
 });
 
 describe('updateBlockMetadata', () => {
@@ -117,8 +118,7 @@ const CONTAINERS = {
 	blockquote: () => ({
 		inner: makeNode('paragraph', 'hello\n'),
 		kind: 'blockquote',
-		raw: '> hello\n',
-		metadata: { quoteDepth: 1 }
+		raw: '> hello\n'
 	}),
 	list: () => ({
 		inner: makeTaskListItem('pending', '[ ] '),
@@ -132,7 +132,8 @@ function makeContainerSetup(containerIndex: number, container: keyof typeof CONT
 	const spec = CONTAINERS[container]();
 	const containerNode: any = {
 		kind: spec.kind,
-		leadingTrivia: '',
+		// A blank line above, as a list under paragraph text needs to stand as one.
+		leadingTrivia: '\n',
 		raw: spec.raw,
 		...('metadata' in spec ? { metadata: spec.metadata } : {}),
 		children: [spec.inner],
@@ -225,19 +226,23 @@ describe('updateBlockMetadata: container scope', () => {
 // the block. Miss-analysis: no test counted the carets a metadata write placed.
 describe('updateBlockMetadata with a caret', () => {
 	it('lands once at the path below the block, after the write', async () => {
-		const h = makeTopHarness('a\n\n> one\n>\n> two\n');
+		const h = makeTopHarness('a\n\n- one\n- two\n');
 		mountEveryBlock(h.deps);
 
-		await h.actions.updateBlockMetadata(1, { quoteDepth: 1 }, { caret: { path: [1], offset: 2 } });
+		await h.actions.updateBlockMetadata(
+			1,
+			{ ordered: false },
+			{ caret: { path: [1, 0], offset: 2 } }
+		);
 
-		expect(h.landings).toEqual([{ leafPath: [1, 1], offset: 2, outcome: 'placed' }]);
+		expect(h.landings).toEqual([{ leafPath: [1, 1, 0], offset: 2, outcome: 'placed' }]);
 	});
 
 	it('leaves the caret where it is when none is asked for', async () => {
-		const h = makeTopHarness('a\n\n> one\n');
+		const h = makeTopHarness('a\n\n- one\n');
 		mountEveryBlock(h.deps);
 
-		await h.actions.updateBlockMetadata(1, { quoteDepth: 1 });
+		await h.actions.updateBlockMetadata(1, { ordered: false });
 
 		expect(h.landings).toEqual([]);
 	});

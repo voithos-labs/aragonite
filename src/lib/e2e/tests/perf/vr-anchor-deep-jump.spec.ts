@@ -55,8 +55,7 @@ test('a deep jump into an unmeasured band holds the viewport via scroll-anchor c
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(buildNonUniformDoc());
+	await editor.openDocument(buildNonUniformDoc());
 
 	// Without windowing there is no spacer to jump into and the test proves nothing.
 	expect(await spacerCount(page)).toBeGreaterThan(0);
@@ -83,8 +82,7 @@ test('a deep jump into a giant blockquote holds the viewport via the nested scop
 	page
 }) => {
 	const editor = new EditorPage(page);
-	await editor.goto();
-	await editor.loadContent(buildNonUniformBlockquoteDoc());
+	await editor.openDocument(buildNonUniformBlockquoteDoc());
 
 	expect(await cstBlockCount(page)).toBe(1);
 	expect(await spacerCount(page, '.blockquote-block')).toBeGreaterThan(0);

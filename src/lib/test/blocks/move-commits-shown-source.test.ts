@@ -8,12 +8,15 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey } from '#lib/test/harness/settle.js';
-import { latexPlugin, MATH_BLOCK } from '#packages/latex/src/index.js';
-import { parrotPlugin } from '#packages/parrot/src/index.js';
-import { revealLeafPlugin } from './fixtures/reveal-leaf';
+import { latex } from '#packages/latex/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
+import { markerLeaf } from '../plugins/fixtures/marker-leaf';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
+import RevealLeafBlock from './fixtures/RevealLeafBlock.svelte';
 import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
 import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
@@ -43,7 +46,7 @@ async function move(
 	via: 'host' | 'key',
 	key: KeyboardEventInit
 ) {
-	if (via === 'host') mounted.instance.runCommand('block.moveDown');
+	if (via === 'host') mounted.instance.run('block.moveDown');
 	else await pressKey(surface, key);
 	await mounted.settle();
 	await mounted.settle();
@@ -54,14 +57,14 @@ describe('a move from a plugin leaf showing its source', () => {
 		chord: 'Alt+ArrowDown',
 		command: 'block.moveDown',
 		// The latex plugin declares the kind when the editor mounts, so the override names its string.
-		kind: MATH_BLOCK as AnyBlockKind
+		kind: 'latex/block' as AnyBlockKind
 	};
 
 	/** Show the `$$` block's source and edit `old` to `new` in the DOM, where the edit lives until blur. */
 	async function mountWithEditedMath(keybindings: KeybindingOverride[] = []) {
 		const mounted = mountEditor<Seam>({
 			source: '$$\nold\n$$\n\nnext\n',
-			plugins: [latexPlugin({ renderer: stubRenderer })],
+			plugins: [latex({ renderer: stubRenderer })],
 			keybindings
 		});
 		await mounted.settle();
@@ -80,25 +83,28 @@ describe('a move from a plugin leaf showing its source', () => {
 			await move(mounted, source, via, { key: 'ArrowDown', altKey: true });
 
 			expect(mounted.source()).toBe('next\n\n$$\nnew\n$$\n');
-			mounted.instance.runCommand('history.undo');
+			mounted.instance.run('history.undo');
 			await mounted.settle();
 			expect(mounted.source()).toBe('$$\nnew\n$$\n\nnext\n');
 		});
 	}
+
+	// A test kind every editor reads, so a mount lists nothing for it.
+	const revealLeaf = () => markerLeaf(svelteBlockView(RevealLeafBlock), 'move-leaf');
 
 	// Miss-analysis: the host rows moved only the math block, whose component re-exported the hook
 	// by hand, so a leaf component that didn't lost the edit with every suite green.
 	const LEAVES = [
 		{
 			name: 'the parrot',
-			plugin: () => parrotPlugin(),
+			plugins: () => [parrot],
 			raw: '%%parrot old',
 			edited: '%%parrot new',
 			sourceSelector: '.parrot-source'
 		},
 		{
 			name: 'a test leaf',
-			plugin: () => revealLeafPlugin('move-leaf'),
+			plugins: () => (revealLeaf(), []),
 			raw: '@@ old',
 			edited: '@@ new',
 			sourceSelector: '.reveal-leaf-source'
@@ -109,7 +115,7 @@ describe('a move from a plugin leaf showing its source', () => {
 		it(`writes the source first from runCommand on ${leaf.name}`, async () => {
 			const mounted = mountEditor<Seam>({
 				source: `${leaf.raw}\n\nnext\n`,
-				plugins: [leaf.plugin()]
+				plugins: leaf.plugins()
 			});
 			await mounted.settle();
 			mounted.instance.__test.getBlockComponent([0]).focus?.(3);
@@ -124,13 +130,17 @@ describe('a move from a plugin leaf showing its source', () => {
 		});
 	}
 
-	it('keeps the edit when the kind binds no move key', async () => {
-		const { mounted, source } = await mountWithEditedMath();
+	// Every caret-holding kind takes the move chords by default (G4.434), its own keymap or none.
+	it('moves a kind that binds no move key of its own, the edit written first', async () => {
+		revealLeaf();
+		const mounted = await mountSettled<Seam>({ source: '@@ old\n\nnext\n', plugins: [] });
+		mounted.instance.__test.getBlockComponent([0]).focus?.(3);
+		await mounted.settle();
+		const source = mounted.target.querySelector<HTMLElement>('.reveal-leaf-source')!;
+		source.textContent = '@@ new';
 
 		await pressKey(source, { key: 'ArrowDown', altKey: true });
-		expect(mounted.source()).toBe('$$\nold\n$$\n\nnext\n');
-		source.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 		await mounted.settle();
-		expect(mounted.source()).toBe('$$\nnew\n$$\n\nnext\n');
+		expect(mounted.source()).toBe('next\n\n@@ new\n');
 	});
 });

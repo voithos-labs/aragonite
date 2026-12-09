@@ -1,10 +1,10 @@
 import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { openFlyout } from './helpers';
+import { TABLE_2X2 as TABLE } from '../../../test-content';
 
 // Cells render row-major with the header cells first, so for `TABLE` the `.table-cell`
 // order is: 0=A 1=B (header) · 2="1" 3="2" (body row 1) · 4="3" 5="4" (body row 2).
-const TABLE = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
 const TABLE_3COL = '| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n';
 const TABLE_1X1 = '| A |\n| --- |\n| 1 |\n';
 
@@ -13,8 +13,7 @@ test.describe('table block: cell right-click menu', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE);
+		await editor.openDocument(TABLE);
 	});
 
 	test('right-click a cell opens the menu with both row and column actions', async ({ page }) => {
@@ -57,12 +56,12 @@ test.describe('table block: cell right-click menu', () => {
 			.locator('.table-cell')
 			.nth(5)
 			.click({ modifiers: ['Shift'] }); // ("4"), row 2 col 1
-		expect(await editor.bridge.isCrossBlockActive()).toBe(true);
+		expect(await editor.bridge.ownsRange()).toBe(true);
 
 		// onPointerDown's selection clear must skip the right button, not run for any.
 		await page.locator('.table-cell').nth(2).click({ button: 'right' });
 		await expect(page.getByRole('menu')).toBeVisible();
-		expect(await editor.bridge.isCrossBlockActive()).toBe(true);
+		expect(await editor.bridge.ownsRange()).toBe(true);
 	});
 
 	// ── Row and Column flyouts ─────────────────────────────────────────────

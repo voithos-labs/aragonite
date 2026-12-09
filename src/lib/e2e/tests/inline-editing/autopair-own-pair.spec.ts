@@ -2,6 +2,7 @@ import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { gotoReady } from '../../goto-ready';
 import { edgeKey } from '../../platform-keys';
+import { attachIme } from '../../simulation/ime';
 
 // The auto-pair steps over, collapses or deletes only the empty pair it wrote itself. Two
 // delimiters it did not write as a pair are the user's, and a key between them touches one byte.
@@ -82,4 +83,43 @@ test('a key in another editor leaves the pair the auto-pair wrote its own', asyn
 	await page.keyboard.type('*');
 
 	await expect(alpha).toHaveText('Alpha paragraph ****');
+});
+
+// A later run with a lone closer makes the pair's twin a hidden marker in live mode; what is typed
+// between the twins still stays there, by a key, an IME commit or a paste.
+test.describe('inline editing, typing inside the pair before a later run, live', () => {
+	const ROUTES: [string, (editor: EditorPage) => Promise<void>][] = [
+		['a key', (editor) => editor.page.keyboard.type('q')],
+		[
+			'an IME commit',
+			async (editor) => {
+				const ime = await attachIme(editor.page);
+				await ime.compose('q');
+				await ime.commit('q');
+			}
+		],
+		[
+			'a paste',
+			async (editor) => {
+				await editor.seedClipboard('q');
+				await editor.paste();
+			}
+		]
+	];
+
+	for (const [route, type] of ROUTES) {
+		test(`${route} lands between the twins`, async ({ page }) => {
+			const editor = new EditorPage(page);
+			await editor.goto();
+			await editor.setPresentationMode('live');
+			await editor.loadContent('*a `b` **c***\n');
+			await editor.focusBlock(0, 3);
+			await page.keyboard.type('*');
+			await editor.bridge.waitForSourceEquals('*a **`b` **c***\n');
+
+			await type(editor);
+
+			await expect.poll(() => editor.bridge.getSource()).toBe('*a *q*`b` **c***\n');
+		});
+	}
 });

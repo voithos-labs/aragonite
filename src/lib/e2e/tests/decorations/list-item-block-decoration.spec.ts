@@ -12,13 +12,12 @@ test.describe('block decorations on a list item', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('- one\n- two\n');
+		await editor.openDocument('- one\n- two\n');
 	});
 
 	test('class, attrs and badge land on the addressed item box', async ({ page }) => {
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-item',
 				provide: () => [
 					{
@@ -51,7 +50,7 @@ test.describe('block decorations on a list item', () => {
 		);
 		expect(badgeIsFirst).toBe(true);
 
-		await page.evaluate(() => (window as any).__test.decorations.disposeSource('e2e-item'));
+		await page.evaluate(() => (window as any).__test.docPaint.drop('e2e-item'));
 		await expect(page.locator(`${ITEMS}.e2e-item-dec`)).toHaveCount(0);
 		await expect(page.locator(`${ITEMS}[data-e2e-item]`)).toHaveCount(0);
 		await expect(page.locator(`${ITEMS} > .decoration-badge`)).toHaveCount(0);
@@ -70,7 +69,7 @@ test.describe('block decorations on a list item', () => {
 		const before = await leftEdges();
 
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-item-badge',
 				provide: () => [
 					{
@@ -104,7 +103,7 @@ test.describe('block decorations on a list item', () => {
 
 	test('a decoration on the list lands on its host and on none of its items', async ({ page }) => {
 		await page.evaluate(() => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name: 'e2e-list',
 				provide: () => [{ type: 'block', path: [0], class: 'e2e-list-dec' }]
 			});
@@ -121,7 +120,7 @@ test.describe('block decorations on a list item', () => {
 		test('is refused on the item, the rest still land', async ({ page }) => {
 			await editor.loadContent('- [ ] task\n');
 			await page.evaluate(() => {
-				(window as any).__test.decorations.addSource({
+				(window as any).__test.docPaint.add({
 					name: 'e2e-task',
 					provide: () => [
 						{

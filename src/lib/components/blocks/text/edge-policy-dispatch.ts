@@ -16,7 +16,6 @@ import { getInlineWidgetEditing } from '../../../core/inline/inline-widgets';
 import { isBlankText, trimTrailingLineEnding } from '../../../core/lines';
 import { type RawOffset } from '../../../core/coordinate-spaces';
 import type { BlockPendingMarks } from '../../../caret/pending-marks';
-import type { InsideCloserView } from '../../../caret/inside-closer';
 import { keptBlockText, hidesBlockPrefix, type EditedBlock } from '../../../browser/block-text';
 import { reachableRawBounds, visibleWalkText } from '../../../browser/offsets';
 import { markerPrefixOf, hidingScreenOf } from '../../../browser/painted';
@@ -29,8 +28,10 @@ import {
 	type DeleteSpan
 } from '../../../caret/delete-extent';
 import type { DeleteDirection, DeleteIntent } from '../../../browser/input';
+import { titleDeleteFloor } from '../../../schema/reserved-chrome';
 import { recordIslandKeyScan } from '../../../perf/instruments';
-import { hasModifier, isBareKey, isPlainTypingKey } from './click-snap-guard';
+import { hasModifier, isBareKey } from './click-snap-guard';
+import { typesCharacter } from '../../../schema/keybindings';
 import { caretIsInTextContent, readNativeSelection } from '../../../browser/selection-read';
 import { createMarkerCompletion } from './marker-completion';
 import { resolveEdgeDeletion, type EdgeDeletion } from './construct-edge-delete';
@@ -106,8 +107,6 @@ export interface EdgePolicyDispatchDeps {
 	pendingMarks: BlockPendingMarks;
 	/** The editor's caret writer, which selects a decoration widget whole. */
 	caretWriter: CaretWriter;
-	/** The caret Edit link left before a hidden closer, which a letter taken back keeps there. */
-	insideCloser: () => InsideCloserView;
 }
 
 export interface EdgePolicyDispatch {
@@ -122,7 +121,7 @@ export interface EdgePolicyDispatch {
 	readonly inlineUnits: CaretUnitSource;
 	/** The block's half of the typed-insert decision (`editable/typed-insert.ts`): which widgets
 	 *  face the caret, and the write. A widget selected whole is the widget interaction's. */
-	readonly typing: Omit<TypedInsertWrites, 'typeOverSelected'>;
+	readonly typing: TypedInsertWrites;
 	/** A collapsed delete that reached `beforeinput`, by the rules the keys above follow, then the
 	 *  delete rule; declined while a shown source holds bytes the tree hasn't seen. */
 	deleteAtCaret(caret: number, intent: DeleteIntent): DeleteAnswer;
@@ -220,8 +219,8 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 		});
 	}
 
-	/** `span` replaced by `insert` as a selection of it would be, the store read at the key: a word
-	 *  delete leaves what selecting the word and pressing Delete leaves. */
+	/** `span` replaced by `insert` as a selection of it would be: a word delete leaves what selecting
+	 *  the word and pressing Delete leaves, save that it never unwraps a broken `:::` opening row. */
 	function rangeEdit(span: DeleteSpan, insert: string): Pick<TextWrite, 'text' | 'caretAfter'> {
 		return drawnRangeWrite(deps.node, span, insert, deps.storedAs());
 	}
@@ -267,14 +266,9 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 
 	/** A keypress with no safe rewrite writes nothing: the browser's version would show the
 	 *  delimiters the rule was hiding. */
-	function applyEdgeDeletion(deletion: EdgeDeletion, caret: number): void {
+	function applyEdgeDeletion(deletion: EdgeDeletion): void {
 		if ('swallow' in deletion) return;
-		// A letter taken back from Edit link's caret leaves the caret inside the URL still; the
-		// write ends every record, so it is opened again where the cut left the caret.
-		const tookOnlyBefore = deletion.caret + display().length - deletion.raw.length === caret;
-		const stillInside = deps.insideCloser().at() === caret && tookOnlyBefore;
 		writeDisplay(deletion.raw, deletion.caret, 'construct-delete');
-		if (stillInside) deps.insideCloser().open(deletion.caret);
 		// Pended after the write, since the write clears pending marks; the caret has not moved, so
 		// the format waits for the next insertion (live-mode.md § 4.4).
 		for (const kind of deletion.unwrappedMarks) deps.pendingMarks.toggle(kind);
@@ -294,7 +288,7 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 		if (deps.isRevealing()) return false;
 		if (caretOffset === null) return false;
 		const arrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
-		if (!arrow && !isPlainTypingKey(e)) return false;
+		if (!arrow && !typesCharacter(e)) return false;
 		const node = deps.node;
 		// ArrowRight enters the widget after the caret, every other key the one before, so a caret
 		// between two adjacent widgets enters the one the key is aimed at.
@@ -318,7 +312,7 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 		// A key over a range that opens at the widget replaces the range through the join rules; a
 		// key at a caret beside it is the typed-insert decision's.
 		const el = deps.getEl();
-		if (range && el && !caretIsInTextContent(el) && isPlainTypingKey(e) && !deps.isReading()) {
+		if (range && el && !caretIsInTextContent(el) && typesCharacter(e) && !deps.isReading()) {
 			e.preventDefault();
 			deps.setSnapTarget(null);
 			writeTypedByte(caretOffset, e.key, 'widget');
@@ -364,7 +358,7 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 		// A collapsed delete is the `delete-beside` arm's; this one takes a held range's delete.
 		const isDestructive = !hasModifier(e) && (e.key === 'Backspace' || e.key === 'Delete');
 		// A key typed at a caret beside a decoration is the typed-insert decision's, not this arm's.
-		const isTyping = isPlainTypingKey(e) && heldRange() !== null;
+		const isTyping = typesCharacter(e) && heldRange() !== null;
 		if (!isDestructive && !isTyping) return false;
 
 		// Blocks with no decoration widgets, the common case, skip the per-keystroke DOM scan.
@@ -531,7 +525,7 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 		const deletion = edgeDeletionAt(el, caret, intent.direction);
 		if (!deletion) return false;
 		deps.setSnapTarget(null);
-		applyEdgeDeletion(deletion, caret);
+		applyEdgeDeletion(deletion);
 		return true;
 	}
 
@@ -567,8 +561,12 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 		reachable: DeleteSpan | null
 	): boolean {
 		const text = display();
-		const span = deleteExtent(intent, contextAt(el, caret, reachable));
-		if (!span) return false;
+		const extent = deleteExtent(intent, contextAt(el, caret, reachable));
+		if (!extent) return false;
+		const floor = wideBackward(intent) && live() ? titleFloor(caret) : null;
+		// A word or line delete in a title stops at its start; with nothing left the key takes nothing.
+		if (floor !== null && caret <= floor && extent.start < floor) return true;
+		const span = floor !== null && extent.start < floor ? { ...extent, start: floor } : extent;
 		deps.setSnapTarget(null);
 		const written = rangeEdit(span, '');
 		const kept = keptBlockText(editedBlock(el, text, span, written.text));
@@ -579,10 +577,17 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 				intent: 'typed',
 				history: 'join-typing',
 				mode: 'authored',
-				source: 'delete'
+				source: 'delete',
+				// A line delete removes a stretch as a selection would, so the bytes it took are the
+				// removal a broken opener reads.
+				...(intent.unit === 'character' || intent.unit === 'word' ? {} : { removes: span })
 			});
 		return true;
 	}
+
+	const live = () => deps.reading.mode() === 'live';
+	const titleFloor = (caret: number) =>
+		titleDeleteFloor(deps.containerParent, deps.index, deps.node, caret);
 
 	/** What the delete rule and the motion rule read at `caret`: the text as the key's write sees
 	 *  it, the offsets a caret reaches, the visual line's edges and the text as the screen shows it. */
@@ -660,4 +665,9 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 	}
 
 	return { handleKeydown, arms, inlineUnits, typing, deleteAtCaret, deleteBeside, unitContext };
+}
+
+/** A delete wider than a character that reaches back toward the line's start. */
+function wideBackward(intent: DeleteIntent): boolean {
+	return intent.unit !== 'character' && intent.direction === 'backward';
 }

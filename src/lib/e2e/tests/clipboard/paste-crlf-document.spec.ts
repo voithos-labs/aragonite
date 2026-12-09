@@ -13,8 +13,7 @@ test.describe('a paste into a CRLF document', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('abc\r\nAfter\r\n');
+		await editor.openDocument('abc\r\nAfter\r\n');
 		await editor.focusBlockAtPath([0], 0);
 		await editor.page.keyboard.press(edgeKey('lineEnd'));
 	});
@@ -24,9 +23,7 @@ test.describe('a paste into a CRLF document', () => {
 		await editor.paste();
 		await editor.bridge.waitForSourceContains('y');
 
-		expect(escaped(await editor.bridge.getSource())).toBe(
-			escaped('abc\r\n\r\nx\r\n\r\ny\r\nAfter\r\n')
-		);
+		expect(escaped(await editor.bridge.getSource())).toBe(escaped('abcx\r\n\r\ny\r\nAfter\r\n'));
 		expect(await editor.parseConverged()).toBe(true);
 	});
 

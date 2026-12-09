@@ -5,28 +5,34 @@
  */
 
 import type { BlockComponent } from '../../block-component';
+import type { CaretTarget } from '../../schema/block-kind-descriptor';
 import type { CaretMemory } from '../../caret/caret-memory';
 import type { CaretWriter } from '../../browser/caret-writer';
 import type { CaretLanding } from '../../selection/caret-landing';
 import type { UserScrollport } from '../../windowing/scroll-ancestors';
 import type { DocumentGetter } from '../../editor-keys';
 import type { BlockElLookup } from '../../caret/block-el-lookup';
+import type { HeldRangeInput } from '../../selection/native-bridge';
 import { BLOCK_TEXT_SELECTOR } from '../../caret/block-content-selector';
 import {
 	planPaddingPress,
-	rangeCoversPoint,
 	resetForPointerDown,
 	resetForPress
 } from '../../selection/cross-block/pointer';
-import { nativeRangeIn } from '../../browser/selection-read';
-import { createDeadSpaceCaret } from '../../selection/dead-space-caret';
+import {
+	holdsSelection,
+	isContextPress,
+	pressLandsOnSelection
+} from '../../selection/held-selection';
+import { createDeadSpaceCaret, type DropPoint } from '../../selection/dead-space-caret';
 import { installDragListener } from '../../selection/drag-pointer';
 import { installMultiClickSelect } from '../../selection/multi-click';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
-import { claimsPointerGesture } from '../../selection/pointer-gesture';
+import { claimsPointerGesture, PRESS_CONTROLS } from '../../selection/pointer-gesture';
+import { RANGE_DRAG_ATTR } from '../../browser/point';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import { isBlockNode, nodeAt } from '../../tree-operations/node-primitives';
-import { isSecondaryPress, pressesSelectedWidget } from '../../selection/widget-press';
+import { pressesSelectedWidget } from '../../selection/widget-press';
 import {
 	LINK_ELEMENT_SELECTOR,
 	clickFollowsAt,
@@ -35,6 +41,7 @@ import {
 } from '../blocks/text/link-at-point';
 import { rawOffsetAt } from '../../browser/offsets';
 import { onRoot, removeAll } from './listeners';
+import { menuHostOf } from './menus';
 import type { LinkCardState } from '../link-card/link-card-state.svelte';
 import type { Reading } from '../../schema/reading';
 import type { ReadingFocus } from './reading-focus.svelte';
@@ -46,6 +53,8 @@ export interface RootGesturesDeps {
 	caretWriter: CaretWriter;
 	caretMemory: Pick<CaretMemory, 'forget'>;
 	getBlockElByPath: BlockElLookup;
+	/** Where a drag's parked caret goes for a range with no text at either end. */
+	heldRangeInput: HeldRangeInput;
 	getBlockComponent(path: number[]): BlockComponent | null;
 	/** How a click below the last mounted block puts the caret at the document's end. */
 	land: CaretLanding['land'];
@@ -64,10 +73,10 @@ export interface RootGesturesDeps {
 	readingFocus: Pick<ReadingFocus, 'noteClick'>;
 }
 
-/** What a secondary press means, read at the press: it can move the caret out of a shown source,
+/** What a context press means, read at the press: it can move the caret out of a shown source,
  *  which redraws the line before `contextmenu` arrives. */
 interface ContextPress {
-	/** The press landed on the user's own range. */
+	/** The press landed on the user's selection. */
 	range: boolean;
 	onWidget: boolean;
 	/** The caret for the press's point, as a click there would place it. */
@@ -81,20 +90,24 @@ export interface RootGestures {
 	install(root: HTMLElement): () => void;
 	/** Where a click on empty space puts the caret, for a point the caller chose to answer. */
 	placeCaretAtPoint(root: HTMLElement, x: number, y: number): boolean;
+	/** Where `placeCaretAtPoint` would put the caret, placing nothing. */
+	caretTargetAtPoint(root: HTMLElement, x: number, y: number): CaretTarget | null;
+	/** `placeCaretAtPoint` read now and placed when the returned call runs; null where it places
+	 *  nothing. */
+	planCaretAtPoint(root: HTMLElement, x: number, y: number): (() => void) | null;
+	/** Where a drop at the point lands, the caret its drop caret draws (`dead-space-caret.ts`). */
+	dropPointAt(root: HTMLElement, x: number, y: number): DropPoint | null;
 	/** The caret a context menu opens over: where its press pointed, read at the press, or at the
 	 *  menu event's point when no press opened it (the keyboard's menu key). */
 	placeMenuCaret(root: HTMLElement, x: number, y: number): boolean;
-	/** Whether a context menu's press landed on a selected range (Safari selects the word under a
-	 *  right-click before `contextmenu`); a menu the keyboard opened asks of the live selection. */
+	/** Whether a context menu's press landed on the user's selection (Safari selects the word under
+	 *  a right-click before `contextmenu`); a menu the keyboard opened asks whether one is held. */
 	rangeAtContextPress(root: HTMLElement): boolean;
 }
 
 // Empty space and a block's non-editable parts (a rendered equation, a diagram, a whole-block
 // input proxy) grow no native selection, so the editor runs the drag from there.
-const NOT_A_DRAG_START =
-	`${BLOCK_TEXT_SELECTOR}, ` +
-	'button:not(.editor-tail-row), input, textarea, select, a, summary, [role="checkbox"], ' +
-	'.code-rail, .table-add-zone, .md-menu, .block-drag-handle';
+const NOT_A_DRAG_START = `${BLOCK_TEXT_SELECTOR}, ${PRESS_CONTROLS}, [${RANGE_DRAG_ATTR}]`;
 
 export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 	const deadSpaceCaret = createDeadSpaceCaret({
@@ -125,7 +138,9 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 		const block = nodeAt(deps.getDoc(), path);
 		if (block === null || !isBlockNode(block)) return null;
 		const contentEl = deps.getBlockElByPath(path);
-		return contentEl ? { contentEl, block, path, reading: deps.reading } : null;
+		if (!contentEl) return null;
+		const holdsWidget = deps.selection.widgetIn(path) !== null;
+		return { contentEl, block, path, reading: deps.reading, holdsWidget };
 	}
 
 	/** Open the card on the link `el` renders, or report that nothing there is one. The caret
@@ -222,7 +237,17 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 			// Reading mode places no caret, and the browser's own drag selects there.
 			if (deps.reading.mode() === 'reading') return;
 			marginDrag = true;
-			resetForPress(deps.selection, deps.caretWriter, deps.caretMemory, e, deps.getLifetime());
+			resetForPress(
+				{
+					selection: deps.selection,
+					caretWriter: deps.caretWriter,
+					caretMemory: deps.caretMemory,
+					editorRoot: root,
+					getBlockElByPath: deps.getBlockElByPath,
+					lifetimeSignal: deps.getLifetime()
+				},
+				e
+			);
 			// A block that runs its own drag from a nearby click (a table's cell rectangle) takes
 			// it; the generic drag is for blocks that have none.
 			if (!('offset' in anchor)) {
@@ -237,6 +262,7 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 					selection: deps.selection,
 					caretWriter: deps.caretWriter,
 					getBlockElByPath: deps.getBlockElByPath,
+					heldRangeInput: deps.heldRangeInput,
 					lifetimeSignal: deps.getLifetime(),
 					paintSameBlock: () => true
 				},
@@ -263,6 +289,7 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 				selection: deps.selection,
 				caretWriter: deps.caretWriter,
 				getBlockElByPath: deps.getBlockElByPath,
+				heldRangeInput: deps.heldRangeInput,
 				getScrollContainer: () => deps.getScrollHost() ?? root,
 				lifetimeSignal: deps.getLifetime(),
 				marginBlockAt: (target, x, y) =>
@@ -275,7 +302,7 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 			onRoot(root, 'mousedown', handleMouseDown),
 			// Every pointerdown writes the record, since a widget showing its source cancels it and no
 			// mousedown follows; a mousedown re-reads only the range, after the block's own pointerdown.
-			onRoot<PointerEvent>(root, 'pointerdown', (e) => (contextPress = notePress(root, e, null)), {
+			onRoot<PointerEvent>(root, 'pointerdown', (e) => noteContextPointerDown(root, e), {
 				capture: true
 			}),
 			onRoot<MouseEvent>(
@@ -291,20 +318,22 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 		);
 	}
 
+	// Ahead of every block's own pointerdown: a context press keeps the selection it lands on for
+	// its menu, and ends one it misses only where a menu then opens for what it pressed.
+	function noteContextPointerDown(root: HTMLElement, e: PointerEvent): void {
+		contextPress = notePress(root, e, null);
+		if (!contextPress || contextPress.range || !menuHostOf(e, deps.isHostChrome)) return;
+		resetForPointerDown(deps.selection, deps.caretWriter, deps.caretMemory, false);
+	}
+
 	/** `planned` is the record this press's pointerdown wrote, whose caret plans it keeps. */
 	function notePress(
 		root: HTMLElement,
 		e: MouseEvent,
 		planned: ContextPress | null
 	): ContextPress | null {
-		if (!isSecondaryPress(e)) return null;
-		// A widget the editor holds selected is the user's own selection, as a range is. A range
-		// across blocks is painted by the editor, so the browser's rectangles don't show it.
-		const range =
-			pressesSelectedWidget(deps.selection, e.target) ||
-			(deps.selection.isCrossBlock
-				? nativeRangeIn(root)
-				: rangeCoversPoint(root, e.clientX, e.clientY));
+		if (!isContextPress(e)) return null;
+		const range = pressLandsOnSelection(deps.selection, root, e);
 		const onWidget = e.target instanceof Element && !!e.target.closest('[data-inline-widget]');
 		if (planned) return { ...planned, range, onWidget };
 		return {
@@ -318,19 +347,22 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 	// Before any menu reads the caret: Safari's word select stays for the clipboard rows, while a
 	// widget it selected whole gives way to the caret every other engine puts beside it.
 	function placeCaretForMenu(): void {
-		if (!contextPress || contextPress.range || deps.selection.isCrossBlock) return;
+		if (!contextPress || contextPress.range) return;
 		if (deps.reading.mode() === 'reading') return;
 		if (contextPress.onWidget) contextPress.atPoint?.();
 		else contextPress.inPadding?.();
 	}
 
 	function rangeAtContextPress(root: HTMLElement): boolean {
-		return contextPress?.range ?? nativeRangeIn(root);
+		return contextPress?.range ?? holdsSelection(deps.selection, root);
 	}
 
 	return {
 		install,
 		placeCaretAtPoint: (root, x, y) => deadSpaceCaret.placeAtPoint(root, x, y),
+		caretTargetAtPoint: (root, x, y) => deadSpaceCaret.positionAt(root, x, y),
+		planCaretAtPoint: (root, x, y) => deadSpaceCaret.planAtPoint(root, x, y),
+		dropPointAt: (root, x, y) => deadSpaceCaret.dropAt(root, x, y),
 		placeMenuCaret: (root, x, y) => {
 			const place = contextPress ? contextPress.atPoint : deadSpaceCaret.planAtPoint(root, x, y);
 			place?.();

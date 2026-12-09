@@ -41,8 +41,7 @@ test('a host-scroll entry windows its blocks against the ancestor scrollport', a
 	// not mount all 200.
 	const source = await flowSource(page, 'a');
 	const selfMode = new EditorPage(page);
-	await selfMode.goto();
-	await selfMode.loadContent(source);
+	await selfMode.openDocument(source);
 	expect(await spacerCount(page)).toBeGreaterThan(0);
 	const selfMounted = await selfMode.getDomBlockCount();
 	expect(selfMounted).toBeLessThan(count);

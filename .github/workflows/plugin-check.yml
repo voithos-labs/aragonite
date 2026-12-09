@@ -2,7 +2,8 @@ name: Plugin check
 # The editor's conformance check for one plugin package, as a reusable workflow. A plugin's own CI
 # calls it on its packed package; this repo calls it on every bundled plugin and on the template.
 # It installs the plugin beside the editor in an empty project and runs `aragonite-plugin-check`,
-# which runs the conformance kits over the package's `./conformance` suite.
+# which runs `check` (or, for a suite of `setup` plugins, the old kits) over the package's
+# `./conformance` suite.
 #
 # This workflow runs a plugin's code, so four rules hold here and in every caller in this repo: the
 # job that runs it asks for no permissions and reads no secrets, no action runs after the plugin in
@@ -110,7 +111,7 @@ jobs:
           if [ -f "$plugin" ]; then
             manifest=$(tar -xzOf "$plugin" package/package.json)
           else
-            manifest=$(npm view "$plugin" name peerDependencies --json)
+            manifest=$(npm view "$plugin" name peerDependencies peerDependenciesMeta --json)
           fi
           name=$(node -e 'const m = JSON.parse(process.argv[1]); console.log(m.name)' "$manifest")
           # The name lands in step outputs, so it's held to npm's shape before anything reads it.
@@ -128,9 +129,11 @@ jobs:
           fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "editor-version=$version" >> "$GITHUB_OUTPUT"
+          # npm leaves an optional peer out, and a package's own suite may run it (a renderer's library).
+          mapfile -t optional < <(node -e 'const m = JSON.parse(process.argv[1]); const peers = m.peerDependencies ?? {}; for (const [n, o] of Object.entries(m.peerDependenciesMeta ?? {})) if (o?.optional && peers[n] && n !== "@voithos-labs/aragonite") console.log(`${n}@${peers[n]}`)' "$manifest")
           mkdir -p "$CHECK" && cd "$CHECK" && npm init -y > /dev/null
           # A peer range that excludes the editor fails the install; that's a result, not an error.
-          if ! npm install --no-save --ignore-scripts "$plugin" "$editor" 2> install.log; then
+          if ! npm install --no-save --ignore-scripts "$plugin" "$editor" "${optional[@]}" 2> install.log; then
             cat install.log
             if grep -q ERESOLVE install.log; then echo "outcome=out-of-range" >> "$GITHUB_OUTPUT"; else exit 1; fi
           fi
@@ -144,7 +147,7 @@ jobs:
           EDITOR_VERSION: ${{ steps.install.outputs.editor-version }}
         run: |
           if [ "$OUTCOME" = out-of-range ]; then
-            node -e 'const [p, editor] = process.argv.slice(1); console.log(JSON.stringify({ package: p, version: null, editor, result: "out-of-range", failures: null }))' "$NAME" "$EDITOR_VERSION" > result.json
+            node -e 'const [p, editor] = process.argv.slice(1); console.log(JSON.stringify({ package: p, version: null, editor, result: "out-of-range", rows: [], warnings: [] }))' "$NAME" "$EDITOR_VERSION" > result.json
             echo "result=out-of-range" >> "$GITHUB_OUTPUT"
             echo "record=$(cat result.json)" >> "$GITHUB_OUTPUT"
             echo "$NAME: its peer range excludes this editor, so nothing was checked" >> "$GITHUB_STEP_SUMMARY"
@@ -171,11 +174,14 @@ jobs:
         env:
           NAME: ${{ needs.check.outputs.name }}
           RECORD: ${{ needs.check.outputs.record }}
+        # The file takes the artifact's name, so a listing run that merges every artifact into one
+        # folder still knows whose result each one is.
         run: |
-          printf '%s\n' "$RECORD" > "$RUNNER_TEMP/result.json"
-          echo "name=plugin-check-$(echo "$NAME" | tr '@/' '-_')" >> "$GITHUB_OUTPUT"
+          artifact="plugin-check-$(echo "$NAME" | tr '@/' '-_')"
+          printf '%s\n' "$RECORD" > "$RUNNER_TEMP/$artifact.json"
+          echo "name=$artifact" >> "$GITHUB_OUTPUT"
       - if: needs.check.outputs.record != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.artifact.outputs.name }}
-          path: ${{ runner.temp }}/result.json
+          path: ${{ runner.temp }}/${{ steps.artifact.outputs.name }}.json

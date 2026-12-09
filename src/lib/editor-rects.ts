@@ -5,7 +5,7 @@
  * the geometry and a unit test covers the answers that are not geometry.
  */
 import type { BlockComponent } from './block-component';
-import type { ScrollOwner } from './windowing/scroll-owner';
+import type { PlaceBlock, PositionRead, ScrollOwner } from './windowing/scroll-owner';
 import type { NativeSelectionRead } from './browser/selection-read';
 
 export interface EditorRects {
@@ -15,55 +15,63 @@ export interface EditorRects {
 	 *  one per grid cell. `end` accepts `SELECTION_END`; empty when the block isn't mounted. */
 	rangeRects(path: number[], start: number, end: number): DOMRect[];
 	/**
-	 * The browser's caret when it sits in one block, or null. Null in cross-block mode too,
-	 * where the held range is not a caret and must not leak out as one.
+	 * The browser's caret when it sits in one block, or null. Null under a range across blocks or
+	 * a widget selected whole too: the caret the browser keeps there is hidden, and nobody's.
 	 */
 	caretRect(): DOMRect | null;
 	/** Scroll a block that is not rendered yet into the mounted range and await its mount.
 	 *  Resolves true once the block's element is present. */
 	reveal(path: number[]): Promise<boolean>;
-	/** Mount the block at `path` and scroll to it (`block` defaults to `'nearest'`); `hold`, default
+	/** Mount `path` and scroll to it (`'nearest'` by default), then to `at` inside it; `hold`, default
 	 *  true, keeps it where it landed against later layout shifts. True once in view and settled. */
 	scrollTo(
 		path: readonly number[],
-		opts?: { block?: 'nearest' | 'center'; hold?: boolean }
+		opts?: { block?: PlaceBlock; hold?: boolean; at?: TextSpan }
 	): Promise<boolean>;
-	/** Mount `path` (opening a closed `<details>`), scroll there and land the caret at `offset`, default
-	 *  0, as an edit does. Reading mode moves focus there instead. True once in view. */
-	navigateTo(path: readonly number[], offset?: number): Promise<boolean>;
+}
+
+/** Raw offsets `[start, end)` in the text block at `path`, the scrolled block itself when absent. */
+export interface TextSpan {
+	path?: readonly number[];
+	start: number;
+	end: number;
 }
 
 export function createEditorRects(deps: {
 	/** The element the block measures as, chrome included. */
 	getBlockBoxByPath: (path: number[]) => HTMLElement | null;
+	/** The block's own text element, where its raw offsets live. */
+	getBlockElByPath: (path: number[]) => HTMLElement | null;
+	/** The caret's box at raw `offset` of `el`, injected as `caretRectAt` is. */
+	caretRectAtRaw: (el: HTMLElement, offset: number) => DOMRect | null;
 	getBlockComponent: (path: number[]) => BlockComponent | null;
-	/** Mounts `path`, opening a collapsed body on the way: every caller here is a navigation. */
+	/** Mounts `path`, opening a collapsed body on the way: every caller here is a reveal. */
 	revealPath: (path: number[]) => Promise<unknown>;
 	getEditorRoot: () => HTMLElement | null;
 	scroll: Pick<ScrollOwner, 'place'>;
-	isCrossBlock: () => boolean;
+	ownsRange: () => boolean;
+	/** Whether a widget is selected whole. */
+	holdsWidget: () => boolean;
 	/** True for nodes in the host's `header` snippet: inside the root, but not this
 	 *  editor's content. */
 	isHostChrome: (node: Node | null) => boolean;
-	/** Put a caret at a raw offset in `path` through the caret landing, as a navigation. Injected
-	 *  because this file owns geometry, not the selection model. */
-	landCaretAt: (path: number[], offset: number) => Promise<boolean>;
-	/** The editor's one measure of a collapsed caret, injected as `landCaretAt` is. */
+	/** The editor's one measure of a collapsed caret, injected because this file owns geometry,
+	 *  not the selection model. */
 	caretRectAt: (root: ParentNode, node: Node, offset: number) => DOMRect | null;
-	/** The editor's reader of the browser's selection, injected as `landCaretAt` is. */
+	/** The editor's reader of the browser's selection, injected as `caretRectAt` is. */
 	readSelection: () => NativeSelectionRead | null;
 }): EditorRects {
+	const rangeRects = (path: number[], start: number, end: number): DOMRect[] =>
+		deps.getBlockComponent(path)?.measurePartialRects?.(start, end) ?? [];
 	return {
 		blockRect(path) {
 			return deps.getBlockBoxByPath(path)?.getBoundingClientRect() ?? null;
 		},
-		rangeRects(path, start, end) {
-			return deps.getBlockComponent(path)?.measurePartialRects?.(start, end) ?? [];
-		},
+		rangeRects,
 		caretRect() {
-			// Read `SelectionState`, not the `data-cross-block` attribute: a deferred `$effect`
+			// Read `SelectionState`, not the `data-painted-range` attribute: a deferred `$effect`
 			// writes the attribute, so it lags the synchronous `selectionChange` emit.
-			if (deps.isCrossBlock()) return null;
+			if (deps.ownsRange() || deps.holdsWidget()) return null;
 			const root = deps.getEditorRoot();
 			if (!root) return null;
 			const range = deps.readSelection()?.range;
@@ -86,14 +94,21 @@ export function createEditorRects(deps: {
 		async scrollTo(path, opts) {
 			const p = [...path];
 			const block = opts?.block ?? 'nearest';
+			const at = opts?.at;
+			const show: PositionRead | 'block' = !at
+				? 'block'
+				: () => {
+						const leaf = [...(at.path ?? p)];
+						const el = deps.getBlockElByPath(leaf);
+						if (!el) return null;
+						const range = () => (at.end > at.start ? rangeRects(leaf, at.start, at.end)[0] : null);
+						return { el, rect: () => range() ?? deps.caretRectAtRaw(el, at.start) };
+					};
 			// Placed before the first await so the hold survives the gesture that started this
 			// scroll (a match click's pointerdown releases, then this places again).
-			const placement = deps.scroll.place(p, { block, hold: opts?.hold !== false });
+			const placement = deps.scroll.place(p, { block, hold: opts?.hold !== false, show });
 			await deps.revealPath(p);
 			return placement.scroll();
-		},
-		navigateTo(path, offset = 0) {
-			return deps.landCaretAt([...path], offset);
 		}
 	};
 }

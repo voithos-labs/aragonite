@@ -85,8 +85,7 @@ async function rowOnBottomEdge(ep: EditorPage, page: Page, row: number): Promise
 
 async function open(page: Page, doc: string): Promise<EditorPage> {
 	const ep = new EditorPage(page);
-	await ep.goto();
-	await ep.loadContent(doc);
+	await ep.openDocument(doc);
 	return ep;
 }
 
@@ -100,19 +99,22 @@ test.describe('a range folded back into one block', () => {
 		await press(ep, page, 'Shift+ArrowUp', 25);
 		const end = await endOnScreen(page);
 		expect(end.crossBlock).toBe(false);
+		// The vertical keys keep the column, so the end comes back to where it started.
 		expect(end.anchor).toEqual({ path: [10], offset: para(10).length });
-		expect(end.focus).toEqual({ path: [10], offset: 0 });
+		expect(end.focus).toEqual({ path: [10], offset: para(10).length });
 	});
 
-	test('one more Shift+ArrowUp after the fold extends into the block above', async ({ page }) => {
+	test('two more Shift+ArrowUp after the fold: to the line start, then into the block above', async ({
+		page
+	}) => {
 		const ep = await open(page, SIXTY);
 		await ep.focusBlockEnd(10);
 		await press(ep, page, 'Shift+ArrowDown', 25);
-		await press(ep, page, 'Shift+ArrowUp', 26);
+		await press(ep, page, 'Shift+ArrowUp', 27);
 		const end = await endOnScreen(page);
 		expect(end.crossBlock).toBe(true);
 		expect(end.anchor).toEqual({ path: [10], offset: para(10).length });
-		expect(end.focus).toEqual({ path: [9], offset: 0 });
+		expect(end.focus).toEqual({ path: [9], offset: para(9).length });
 	});
 
 	test('Shift+ArrowDown back into the starting block shows it', async ({ page }) => {
@@ -153,7 +155,8 @@ test.describe('a range across blocks', () => {
 		await ep.focusBlockEnd(5);
 		await press(ep, page, 'Shift+ArrowDown', 30);
 		const end = await endOnScreen(page);
-		expect(end.focus).toEqual({ path: [35], offset: 0 });
+		// The offset is the kept column's, which the column rows pin.
+		expect(end.focus.path).toEqual([35]);
 	});
 
 	test('the document end mounts a block never rendered and shows it', async ({ page }) => {
@@ -204,7 +207,7 @@ test.describe('a range into a container', () => {
 		await ep.focusBlockEnd(5);
 		await press(ep, page, 'Shift+ArrowDown', 30);
 		const end = await endOnScreen(page);
-		expect(end.focus).toEqual({ path: [20, 15], offset: 0 });
+		expect(end.focus.path).toEqual([20, 15]);
 	});
 });
 

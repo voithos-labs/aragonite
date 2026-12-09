@@ -29,7 +29,7 @@ test.describe('Tab and Shift+Tab over a selection', () => {
 		await editor.pressDeclined('Shift+Tab');
 
 		expect(await editor.bridge.getSource()).toBe(SECTION);
-		expect(await editor.bridge.isCrossBlockActive()).toBe(true);
+		expect(await editor.bridge.ownsRange()).toBe(true);
 	});
 
 	test('Tab over two sibling items nests both, and one undo puts both back', async () => {
@@ -43,13 +43,30 @@ test.describe('Tab and Shift+Tab over a selection', () => {
 		await editor.bridge.waitForSourceEquals(SIBLINGS, 3000);
 	});
 
+	test('Tab over a loose run’s first items nests both under the run above', async () => {
+		await editor.loadContent('- a\n\n- b\n- c\n');
+		await select([[1, 0, 0], 0], [[1, 1, 0], 1]);
+
+		await editor.page.keyboard.press('Tab');
+		await editor.bridge.waitForSourceEquals('- a\n\n  - b\n  - c\n', 3000);
+		expect(await editor.bridge.ownsRange()).toBe(true);
+		await editor.page.keyboard.press('Shift+Tab');
+		await editor.bridge.waitForSourceEquals('- a\n\n- b\n- c\n', 3000);
+		expect(await editor.bridge.ownsRange()).toBe(true);
+
+		await editor.undo();
+		await editor.bridge.waitForSourceEquals('- a\n\n  - b\n  - c\n', 3000);
+		await editor.undo();
+		await editor.bridge.waitForSourceEquals('- a\n\n- b\n- c\n', 3000);
+	});
+
 	test('the selection stays, so a second Tab nests the last item again', async () => {
 		await editor.loadContent(SIBLINGS);
 		await select([[0, 1, 0], 1], [[0, 2, 0], 2]);
 
 		await editor.page.keyboard.press('Tab');
 		await editor.bridge.waitForSourceEquals('- alpha\n  - beta\n  - gamma\n', 3000);
-		expect(await editor.bridge.isCrossBlockActive()).toBe(true);
+		expect(await editor.bridge.ownsRange()).toBe(true);
 		await editor.page.keyboard.press('Tab');
 		await editor.bridge.waitForSourceEquals('- alpha\n  - beta\n    - gamma\n', 3000);
 	});
@@ -72,7 +89,7 @@ test.describe('Tab and Shift+Tab over a selection', () => {
 
 		await editor.page.keyboard.press('ControlOrMeta+]');
 		await editor.bridge.waitForSourceEquals('- alpha\n  - beta\n  - gamma\n', 3000);
-		expect(await editor.bridge.isCrossBlockActive()).toBe(true);
+		expect(await editor.bridge.ownsRange()).toBe(true);
 	});
 
 	test('Tab from inside a code block down into prose indents the code lines it covers', async () => {

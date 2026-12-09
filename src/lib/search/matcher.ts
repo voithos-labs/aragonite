@@ -57,27 +57,48 @@ export function compileMatcher(query: string, opts: MatcherOptions): CompileResu
 		return { ok: true, matcher: { findAll: (text) => execAll(re, text) } };
 	}
 
-	const needle = opts.caseSensitive ? query : query.toLowerCase();
+	const literal = literalMatcher(query, opts);
 	return {
 		ok: true,
 		matcher: {
 			findAll(text) {
-				const hay = opts.caseSensitive ? text : text.toLowerCase();
-				// Case folding is not length-preserving ('İ' → 2 code units), so a folded
-				// haystack's indices can drift off the original string.
-				if (hay.length !== text.length) return foldSafeFindAll(text, query, opts.wholeWord);
+				const pairs: number[] = [];
+				literal(text, opts.caseSensitive ? text : foldCase(text), pairs);
 				const out: RawRange[] = [];
-				let from = 0;
-				let at: number;
-				while ((at = hay.indexOf(needle, from)) !== -1) {
-					const end = at + needle.length;
-					if (!opts.wholeWord || (!isWordChar(text[at - 1]) && !isWordChar(text[end]))) {
-						out.push({ start: at, end });
-					}
-					from = end;
-				}
+				for (let i = 0; i < pairs.length; i += 2) out.push({ start: pairs[i], end: pairs[i + 1] });
 				return out;
 			}
+		}
+	};
+}
+
+/** `text` lowercased, or null where lowercasing changes its length ('İ' is two code units then),
+ *  which would move a match's offsets off the text. */
+export function foldCase(text: string): string | null {
+	const folded = text.toLowerCase();
+	return folded.length === text.length ? folded : null;
+}
+
+/** A literal query, matched over `hay` (the text itself when case counts, else `foldCase`'s
+ *  answer) and written to `out` as start and end pairs in `text`. */
+export function literalMatcher(
+	query: string,
+	opts: MatcherOptions
+): (text: string, hay: string | null, out: number[]) => void {
+	const needle = opts.caseSensitive ? query : query.toLowerCase();
+	return (text, hay, out) => {
+		if (query === '') return;
+		if (hay === null) {
+			for (const r of foldSafeFindAll(text, query, opts.wholeWord)) out.push(r.start, r.end);
+			return;
+		}
+		let from = 0;
+		let at: number;
+		while ((at = hay.indexOf(needle, from)) !== -1) {
+			const end = at + needle.length;
+			if (!opts.wholeWord || (!isWordChar(text[at - 1]) && !isWordChar(text[end])))
+				out.push(at, end);
+			from = end;
 		}
 	};
 }

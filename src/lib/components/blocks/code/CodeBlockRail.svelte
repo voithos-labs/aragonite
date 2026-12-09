@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { imeOwnsKey } from '../../../browser/composition';
+	import { neverACommand } from '../../../browser/composition';
 	import { onDestroy, tick } from 'svelte';
 	import {
 		CODE_COPY_LABEL,
@@ -12,10 +12,9 @@
 	} from '../../../a11y-strings';
 	import type { CodeMenuItem } from '../../../host-hooks';
 	import type { MenuCloseCause, MenuPresence } from '../../menu/menu-presence.svelte';
-	import type { DraftRegistry } from '../../draft-registry';
-	import type { Draft } from '../../../schema/drafts';
+	import type { Draft, DraftSpec } from '../../../schema/drafts';
 	import type { PluginActivation } from '../../../schema/plugin-activation';
-	import { getLanguageAliases, getLanguageGrammar, listLanguages } from './code-languages';
+	import { languageOwner, pickerAliases, pickerLanguages } from './code-languages';
 	import { fenceLanguage } from '../../../core/parsers/fence-syntax';
 	import MenuIcon from '../../menu/MenuIcon.svelte';
 
@@ -33,7 +32,7 @@
 		onCopy,
 		menuItems,
 		menuPresence,
-		drafts
+		openDraft
 	}: {
 		/** The opener's full info string; the button shows its first token. */
 		info: string;
@@ -56,8 +55,8 @@
 		/** Consulted on each open, so items read live state. Empty renders no affordance. */
 		menuItems?: () => readonly CodeMenuItem[];
 		menuPresence: MenuPresence;
-		/** The open field is a draft of the info string, dropped by a swap or a write to the block. */
-		drafts: Pick<DraftRegistry, 'open'>;
+		/** The open field is a draft of the block, dropped by a swap or a write to the block. */
+		openDraft: (spec: DraftSpec) => Draft;
 	} = $props();
 
 	const language = $derived(fenceLanguage(info) || 'text');
@@ -73,7 +72,7 @@
 	let filtering = $state(false);
 	let activeIndex = $state(0);
 	/** The user moved the highlight, so the row it sits on wins over whatever they typed. */
-	let highlightMoved = false;
+	let highlightMoved = $state(false);
 	let copied = $state(false);
 	let openMenuItems = $state<readonly CodeMenuItem[]>([]);
 
@@ -86,33 +85,41 @@
 	let menuButtonEl: HTMLElement | undefined = $state();
 
 	// The picker offers what the renderer can highlight. `text` is always offered: it is how a
-	// user clears a language, and no grammar registers under that name.
-	const suggestions = $derived.by(() => {
-		const all = ['text', ...listLanguages(activation).filter((name) => name !== 'text')];
+	// user clears a language, and no highlighter answers to that name.
+	const listing = $derived.by(() => {
+		const all = ['text', ...pickerLanguages(activation).filter((name) => name !== 'text')];
 		const needle = filtering ? draft.trim().toLowerCase() : '';
 		if (needle.length > 0) {
 			// An alternate spelling is a search key, never a row of its own: `rs` finds `rust`,
 			// and the list still carries one entry per language.
-			const spellings = (name: string) => [name, ...getLanguageAliases(name, activation)];
-			const starts = all.filter((name) => spellings(name).some((s) => s.startsWith(needle)));
-			const seated = new Set(starts);
+			const spellings = (name: string) => [name, ...pickerAliases(name, activation)];
+			// A spelling typed whole leads, then the rows it starts, then the rows that merely
+			// contain it, which are never marked until the user moves the highlight.
+			const exact = all.filter((name) => spellings(name).includes(needle));
+			const starts = all.filter(
+				(name) => !exact.includes(name) && spellings(name).some((s) => s.startsWith(needle))
+			);
+			const seated = new Set([...exact, ...starts]);
 			const contains = all.filter(
 				(name) => !seated.has(name) && spellings(name).some((s) => s.includes(needle))
 			);
-			return [...starts, ...contains];
+			return { rows: [...exact, ...starts, ...contains], marksTop: seated.size > 0 };
 		}
 		// Unfiltered, the block's own language leads, spelled as the fence spells it, so the
 		// row that matters is where the eye already is and its canonical form is not below it.
 		const current = language;
 		const rest = all.filter((name) => name !== current && !isCurrentLanguage(name));
-		return [current, ...rest];
+		return { rows: [current, ...rest], marksTop: true };
 	});
+	const suggestions = $derived(listing.rows);
+	/** Enter takes the marked row; with none marked, it writes the text as typed. */
+	const rowMarked = $derived(highlightMoved || listing.marksTop);
 
-	/** One language in two spellings is still the block's own, so the check compares what the
-	 *  registry resolves rather than the text. */
+	/** One language in two spellings is still the block's own, so the check compares the
+	 *  language each spelling names rather than the text. */
 	function isCurrentLanguage(name: string): boolean {
 		const canonical = (spelling: string) =>
-			getLanguageGrammar(spelling, activation)?.name ?? spelling.toLowerCase();
+			languageOwner(spelling, activation)?.name ?? spelling.toLowerCase();
 		return canonical(name) === canonical(language);
 	}
 
@@ -138,7 +145,7 @@
 		popout = 'languages';
 		fieldDraft?.end();
 		// The field never saves on its own, so a close for either cause just closes it.
-		fieldDraft = drafts.open({ seed: info, current: () => info, close });
+		fieldDraft = openDraft({ close });
 		// Row 0 is the block's own language (see `suggestions`), so the highlight starts where
 		// a bare Enter re-commits what is already set.
 		activeIndex = 0;
@@ -176,7 +183,7 @@
 	}
 
 	function commit(value: string): void {
-		const writable = fieldDraft?.canWrite() ?? true;
+		const writable = !fieldDraft?.stale;
 		close();
 		if (!writable) return;
 		// `text` is the picker's way of saying "no language"; the info string says it with ''.
@@ -187,27 +194,29 @@
 		// The field owns its keys while open: an Escape that closes it must not reach anything
 		// else listening for one. An Enter or Escape during a composition belongs to the IME.
 		e.stopPropagation();
-		if (imeOwnsKey(e)) return;
+		if (neverACommand(e)) return;
 		if (e.key === 'Enter') {
 			e.preventDefault();
-			// A spelling the registry resolves is a name, not a search: it commits as typed, so
+			// A spelling a highlighter answers is a name, not a search: it commits as typed, so
 			// `js` survives a picker whose rows are canonical. A moved highlight takes the row.
 			const typed = draft.trim();
 			const namesLanguage =
-				!highlightMoved && typed !== '' && getLanguageGrammar(typed, activation) !== null;
-			commit(
-				namesLanguage ? typed : (suggestions[activeIndex] ?? (typed === '' ? language : typed))
-			);
+				!highlightMoved && typed !== '' && languageOwner(typed, activation) !== null;
+			const row = rowMarked ? suggestions[activeIndex] : undefined;
+			commit(namesLanguage ? typed : (row ?? (typed === '' ? language : typed)));
 		} else if (e.key === 'ArrowDown') {
 			e.preventDefault();
+			// With nothing marked yet, the first press marks the top row.
+			const next = rowMarked ? activeIndex + 1 : 0;
+			activeIndex = suggestions.length === 0 ? 0 : next % suggestions.length;
 			highlightMoved = true;
-			activeIndex = suggestions.length === 0 ? 0 : (activeIndex + 1) % suggestions.length;
 			scrollActiveIntoView();
 		} else if (e.key === 'ArrowUp') {
 			e.preventDefault();
-			highlightMoved = true;
+			const previous = rowMarked ? activeIndex - 1 : -1;
 			activeIndex =
-				suggestions.length === 0 ? 0 : (activeIndex - 1 + suggestions.length) % suggestions.length;
+				suggestions.length === 0 ? 0 : (previous + suggestions.length) % suggestions.length;
+			highlightMoved = true;
 			scrollActiveIntoView();
 		}
 	}
@@ -370,8 +379,10 @@
 				aria-haspopup="listbox"
 				aria-expanded={popout === 'languages'}
 				aria-label={codeLanguageLabel(language)}
-				onclick={toggleLanguages}>{language}<MenuIcon name="chevron-down" /></button
+				onclick={toggleLanguages}
 			>
+				{language}<MenuIcon name="chevron-down" />
+			</button>
 		{:else}
 			<span class="code-lang-label">{language}</span>
 		{/if}
@@ -449,7 +460,7 @@
 							type="button"
 							role="option"
 							aria-selected={isCurrentLanguage(name)}
-							data-active={i === activeIndex}
+							data-active={rowMarked && i === activeIndex}
 							tabindex="-1"
 							onmouseenter={() => {
 								highlightMoved = true;
@@ -495,8 +506,10 @@
 					type="button"
 					role="menuitem"
 					disabled={item.disabled}
-					onclick={() => activateMenuItem(item)}>{item.label}</button
+					onclick={() => activateMenuItem(item)}
 				>
+					{item.label}
+				</button>
 			</li>
 		{/each}
 	</ul>

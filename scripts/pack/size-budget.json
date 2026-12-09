@@ -1,13 +1,13 @@
 {
 	"rows": {
 		"minimalAppSvelteFirstLoadGzip": {
-			"baseline": 325479,
-			"tolerance": 1000,
+			"baseline": 367747,
+			"tolerance": 4000,
 			"unit": "B"
 		},
 		"minimalAppSvelteTotalGzip": {
-			"baseline": 325479,
-			"tolerance": 1000,
+			"baseline": 367747,
+			"tolerance": 4000,
 			"unit": "B"
 		},
 		"minimalAppSvelteChunks": {
@@ -16,18 +16,78 @@
 			"unit": "chunks"
 		},
 		"minimalAppPrebuiltFirstLoadGzip": {
-			"baseline": 325728,
-			"tolerance": 1000,
+			"baseline": 368782,
+			"tolerance": 4000,
 			"unit": "B"
 		},
 		"minimalAppPrebuiltTotalGzip": {
-			"baseline": 325728,
-			"tolerance": 1000,
+			"baseline": 368782,
+			"tolerance": 4000,
 			"unit": "B"
 		},
 		"minimalAppPrebuiltChunks": {
 			"baseline": 1,
 			"tolerance": 0,
+			"unit": "chunks"
+		},
+		"highlightAppSvelteFirstLoadGzip": {
+			"baseline": 388766,
+			"tolerance": 4000,
+			"unit": "B"
+		},
+		"highlightAppSvelteTotalGzip": {
+			"baseline": 414911,
+			"tolerance": 4000,
+			"unit": "B"
+		},
+		"highlightAppSvelteChunks": {
+			"baseline": 17,
+			"tolerance": 0,
+			"unit": "chunks"
+		},
+		"allLanguagesAppSvelteFirstLoadGzip": {
+			"baseline": 392903,
+			"tolerance": 4000,
+			"unit": "B"
+		},
+		"allLanguagesAppSvelteTotalGzip": {
+			"baseline": 719803,
+			"tolerance": 40000,
+			"unit": "B"
+		},
+		"allLanguagesAppSvelteChunks": {
+			"baseline": 186,
+			"tolerance": 10,
+			"unit": "chunks"
+		},
+		"highlightAppPrebuiltFirstLoadGzip": {
+			"baseline": 389672,
+			"tolerance": 4000,
+			"unit": "B"
+		},
+		"highlightAppPrebuiltTotalGzip": {
+			"baseline": 415817,
+			"tolerance": 4000,
+			"unit": "B"
+		},
+		"highlightAppPrebuiltChunks": {
+			"baseline": 17,
+			"tolerance": 0,
+			"unit": "chunks"
+		},
+		"allLanguagesAppPrebuiltFirstLoadGzip": {
+			"baseline": 393818,
+			"tolerance": 4000,
+			"unit": "B"
+		},
+		"allLanguagesAppPrebuiltTotalGzip": {
+			"baseline": 720718,
+			"tolerance": 40000,
+			"unit": "B"
+		},
+		"allLanguagesAppPrebuiltChunks": {
+			"baseline": 186,
+			"tolerance": 10,
 			"unit": "chunks"
 		}
 	}

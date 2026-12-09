@@ -4,16 +4,21 @@ import { splitLines } from '../../core/lines';
 import { tableTakesLine } from '../../core/parsers/table';
 import {
 	unfinishedReadings,
+	waitRunsPast,
+	closedWaitsOf,
 	waitingAboveClosedBy,
+	waitingInto,
 	type GrammarView
 } from '../../schema/block-openers';
 import { readAsOpened } from '../../schema/opened-reading';
 import { isGridKind, tryGetBlockKindDescriptor } from '../../schema/block-kind-descriptor';
 import { childHoldingLastLine, followBytes } from '../../schema/container-raw';
+import { endsOnOwnBlankLine } from '../../schema/container-writer';
 import { dropChildSpans } from '../../schema/child-spans';
 import { cloneMetadata } from '../clone';
 import { fragmentReaderAt } from '../list/task-paragraph';
-import { itemsShareList } from '../list/ordered-markers';
+import { itemsShareList } from '../list/list-runs';
+import { strandedBreaks } from '../stranded-breaks';
 import type { Host } from './types';
 import { reservedChromeKindOf } from '../../schema/reserved-chrome';
 
@@ -34,8 +39,12 @@ function createHost(grammar: GrammarView): Host {
 			return lines.length > 0 && tableTakesLine(lines, 0, lines.length, grammar);
 		},
 		readingsThatMayChange: () => unfinishedReadings(grammar),
-		waitingAboveClosedBy: (written, rawAbove, count) =>
-			waitingAboveClosedBy(written, rawAbove, count, unfinishedReadings(grammar)),
+		closedWaitsOf,
+		waitingAboveClosedBy: (written, above, count) =>
+			waitingAboveClosedBy(written, above, count, unfinishedReadings(grammar)),
+		waitingInto: (block, at, floor) => waitingInto(block, at, floor, unfinishedReadings(grammar)),
+		waitRunsPast: (read, block, from, last) =>
+			waitRunsPast(read, block, from, last, unfinishedReadings(grammar)),
 		kindTraits: (kind) => {
 			const descriptor = tryGetBlockKindDescriptor(kind as CstNode['kind']);
 			return {
@@ -44,6 +53,7 @@ function createHost(grammar: GrammarView): Host {
 				container: descriptor?.isContainer === true,
 				contextDependent: descriptor?.contextDependentKind === true,
 				stripContainer: descriptor?.containerContract === 'strip',
+				firstLineMarker: descriptor?.lines?.shape === 'indented',
 				grid: isGridKind(kind as CstNode['kind'])
 			};
 		},
@@ -55,6 +65,8 @@ function createHost(grammar: GrammarView): Host {
 			return { node: copy };
 		},
 		listsContinue: (upper, lower) => itemsShareList(upper.children?.at(-1), lower.children?.[0]),
-		childWithLastLine: (node) => childHoldingLastLine(node)
+		childWithLastLine: (node) => childHoldingLastLine(node),
+		endsOnOwnBlankLine,
+		strandedBreaks
 	};
 }

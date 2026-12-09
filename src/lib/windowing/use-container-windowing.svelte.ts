@@ -1,4 +1,4 @@
-import { getContext, onDestroy, setContext, tick } from 'svelte';
+import { getContext, onDestroy, setContext } from 'svelte';
 import {
 	CHILD_MEASURE_KEY,
 	EDITOR_DOC_KEY,
@@ -8,12 +8,14 @@ import {
 	type EditorServices
 } from '../editor-keys';
 import type { NodeView } from '../core/node-views';
-import type { RootListScroll } from './scroll-owner';
+import type { ContainerBytes } from './child-bytes';
+import { measureAfterTick, type RootListScroll } from './scroll-owner';
 import { laidOutBox, observeResize } from './observe-resize';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { foreignMeasureViolation } from '../invariants/measures-in-own-list';
 import {
 	createListWindowing,
+	type FollowWrites,
 	type ListScrollWrites,
 	type ListWindowing
 } from './list-windowing.svelte';
@@ -22,11 +24,13 @@ export interface ContainerWindowingOpts {
 	/** This list's path. */
 	getParentPath: () => number[];
 	getChildren: () => readonly NodeView[];
-	getChildIds: () => string[];
+	getChildIds: () => readonly string[];
 	/** The element that scrolls with this list's children. Never the viewport. */
 	getListEl: () => HTMLElement | null;
 	/** True while collapsed; see `ListWindowingDeps.isCollapsed`. */
 	isCollapsed?: () => boolean;
+	/** The container's own bytes; see `ListWindowingDeps.getBytes`. */
+	getBytes: () => ContainerBytes;
 }
 
 /** One windowing unit per nested container, whether it renders a `BlockList` or its own
@@ -41,8 +45,8 @@ export function useRootWindowing(
 	opts: Pick<ContainerWindowingOpts, 'getChildren' | 'getChildIds' | 'getListEl'>
 ): { windowing: ListWindowing; scroll: RootListScroll | null } {
 	const scrollOwner = getContext<EditorServices | undefined>(EDITOR_SERVICES_KEY)?.scrollOwner;
-	const { listTree } = getContext<EditorDoc>(EDITOR_DOC_KEY);
-	const windowing = windowingUnit({ ...opts, getParentPath: () => [] });
+	const { listTree, followWrites } = getContext<EditorDoc>(EDITOR_DOC_KEY);
+	const windowing = windowingUnit({ ...opts, getParentPath: () => [], follow: followWrites });
 	let scroll: RootListScroll | null = null;
 	if (scrollOwner && listTree) {
 		scroll = scrollOwner.resolveTargetsWith({
@@ -57,7 +61,11 @@ export function useRootWindowing(
 	return { windowing, scroll };
 }
 
-function windowingUnit(opts: ContainerWindowingOpts): ListWindowing {
+/** A container passes its bytes, the root the editor's writes. */
+type UnitOpts = Omit<ContainerWindowingOpts, 'getBytes'> &
+	({ getBytes: () => ContainerBytes } | { follow: FollowWrites | undefined });
+
+function windowingUnit(opts: UnitOpts): ListWindowing {
 	const {
 		heightOracle: oracle,
 		scrollport: getPort,
@@ -78,7 +86,7 @@ function windowingUnit(opts: ContainerWindowingOpts): ListWindowing {
 		: {
 				beginRound: () => {},
 				roundOpen: () => false,
-				measureSoon: (run) => void tick().then(run),
+				measureSoon: measureAfterTick,
 				scrollToMount: () => {}
 			};
 
@@ -94,6 +102,8 @@ function windowingUnit(opts: ContainerWindowingOpts): ListWindowing {
 		getViewportHeightVersion: () => getViewportHeightVersion?.() ?? 0,
 		getParentPath: opts.getParentPath,
 		isCollapsed: opts.isCollapsed,
+		follow: 'follow' in opts ? opts.follow : undefined,
+		getBytes: 'getBytes' in opts ? opts.getBytes : undefined,
 		// Wide enough that a fast scroll rarely outruns the window recompute and paints an empty
 		// spacer (VR-8), narrow enough to keep the count of mounted blocks low.
 		overscan: 6,

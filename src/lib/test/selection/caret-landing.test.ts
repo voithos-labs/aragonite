@@ -19,10 +19,11 @@ import {
 } from '../../selection/caret-landing';
 import { createSelectionState } from '../../selection/selection-state.svelte';
 import { stubBlockComponent } from '../../testing/headless-actions';
-import { installEditorDomStubsForTests } from '#lib/testing.js';
+import { headless } from '#lib/testing.js';
 import { stubScrollport } from '../harness/stub-scrollport';
 import { takeDevWarns } from '../support/warn-gate';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
+import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 interface Placement {
 	path: number[];
@@ -61,21 +62,15 @@ function mountingList(
 
 function recordingScroll(visible: boolean) {
 	const calls: string[] = [];
-	const scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'place' | 'port'> = {
+	const scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'showSideways' | 'port'> = {
 		port: () => null,
 		shows: () => visible,
-		// Records a write only when the landing's read asks for one.
+		// Each records a write only when the landing's read asks for one.
+		showSideways: (_el, read) => {
+			if (read()) calls.push('showSideways');
+		},
 		showRect: (read) => {
 			if (read()) calls.push('showRect');
-		},
-		place: (_path, { hold }) => {
-			calls.push(hold ? 'place, held' : 'place');
-			return {
-				scroll: async () => {
-					calls.push('scroll');
-					return true;
-				}
-			};
 		}
 	};
 	return { scroll, calls };
@@ -101,6 +96,7 @@ function landingOver(source: string, over: Partial<CaretLandingDeps> = {}) {
 		getBlockElByPath: () => STAND_IN,
 		getBlockBoxByPath: () => STAND_IN,
 		getEditorRoot: () => null,
+		heldRangeInput: unmountedRangeInput,
 		scroll: null,
 		isReading: () => false,
 		...over
@@ -150,6 +146,7 @@ describe('landing a caret', () => {
 			getBlockElByPath: () => null,
 			getBlockBoxByPath: () => null,
 			getEditorRoot: () => null,
+			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => false
 		});
@@ -169,6 +166,15 @@ describe('landing a caret', () => {
 		expect(caretMemory.side()).toBe('outside');
 		await landing.land(at([0], 2));
 		expect(caretMemory.side()).toBeNull();
+	});
+
+	// Miss-analysis: only browser rows read a removal's mark, so no unit row held it past the forget.
+	it('a removal’s landing is recorded past the forget, and the next landing clears it', async () => {
+		const { landing, caretMemory } = landingOver('a\n\nb\n');
+		await landing.land(at([0], 0), { removal: true });
+		expect(caretMemory.arrivedByRemoval()).toBe(true);
+		await landing.land(at([1], 0));
+		expect(caretMemory.arrivedByRemoval()).toBe(false);
 	});
 });
 
@@ -195,26 +201,6 @@ describe('bringing a landing into view', () => {
 		expect(placements).toHaveLength(1);
 	});
 
-	// Miss-analysis: any landing could ask to be held, and the menus and the link card did, which
-	// is how a slash pick came to drag its line to the top of the page.
-	it('only a navigation can hold: no landing option asks for it', () => {
-		const tryToHold = (landing: CaretLanding) => {
-			const held: LandOptions = {
-				// @ts-expect-error a held landing is `navigate`'s alone; widening `RevealPolicy` fails check.
-				reveal: 'into-view-held'
-			};
-			void landing.land(at([0], 0), held);
-		};
-		expect(tryToHold).toBeTypeOf('function');
-	});
-
-	it('a navigation holds its block, even one already in view', async () => {
-		const { scroll, calls } = recordingScroll(true);
-		const { landing } = landingOver('a\n', { scroll });
-		await landing.navigate(at([0], 0));
-		expect(calls).toEqual(['place, held', 'scroll']);
-	});
-
 	// Miss-analysis: the landing's focus call scrolled natively, and no test watched the scroll
 	// position across it, so a second writer sat beside the reveal policy unseen.
 	it('a focus call that scrolls fails the landing-focus check', async () => {
@@ -235,6 +221,7 @@ describe('bringing a landing into view', () => {
 			getBlockElByPath: () => STAND_IN,
 			getBlockBoxByPath: () => STAND_IN,
 			getEditorRoot: () => null,
+			heldRangeInput: unmountedRangeInput,
 			scroll: { ...scroll, port: () => port },
 			isReading: () => false
 		});
@@ -276,6 +263,7 @@ describe('the other entry points', () => {
 			getBlockElByPath: () => null,
 			getBlockBoxByPath: () => null,
 			getEditorRoot: () => null,
+			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => false
 		});
@@ -286,7 +274,7 @@ describe('the other entry points', () => {
 
 	// Parking moves focus to the end's block, and a rule's own keys would then win over the range's.
 	it('showing a range end mounts it and shows it, the caret left where the range began', async () => {
-		installEditorDomStubsForTests();
+		headless();
 		const { scroll, calls } = recordingScroll(false);
 		const { landing, placements, selectionState } = landingOver('a\n\nbc\n\n---\n', {
 			scroll,
@@ -301,7 +289,7 @@ describe('the other entry points', () => {
 			await landing.showSelectionEnd();
 		}
 		expect(placements).toEqual([]);
-		expect(selectionState.isCrossBlock).toBe(true);
+		expect(selectionState.ownsRange).toBe(true);
 		expect(calls).toEqual(['showRect', 'showRect']);
 	});
 
@@ -370,6 +358,7 @@ describe('a landing in reading mode', () => {
 			getBlockElByPath: () => el,
 			getBlockBoxByPath: () => el,
 			getEditorRoot: () => document.body,
+			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => true
 		});
@@ -380,18 +369,18 @@ describe('a landing in reading mode', () => {
 	// which Firefox starts Tab from, had nothing to fail.
 	it('focuses the widget ending at the landing point, else the block, and leaves no caret', async () => {
 		const { landing, el, sup } = readingBlock();
-		expect(await landing.navigate(at([0], 8))).toEqual([0]);
+		expect(await landing.land(at([0], 8))).toBe('placed');
 		expect(document.activeElement).toBe(sup);
 		expect(getSelection()!.rangeCount).toBe(0);
 
-		await landing.navigate(at([0], 4));
+		await landing.land(at([0], 4));
 		expect(document.activeElement).toBe(el);
 		expect(getSelection()!.rangeCount).toBe(0);
 	});
 
 	it('a caret still there after the landing fails the reading-landing check', async () => {
 		const { landing } = readingBlock(() => {});
-		await landing.navigate(at([0], 0));
+		await landing.land(at([0], 0));
 		expect(takeDevWarns().map((w) => w.tag)).toEqual(['invariant:reading-landing-leaves-no-caret']);
 	});
 
@@ -404,7 +393,18 @@ describe('a landing in reading mode', () => {
 			document.body.append(other);
 			getSelection()!.collapse(other.firstChild!, 2);
 		});
-		await landing.navigate(at([0], 0));
+		await landing.land(at([0], 0));
 		expect(takeDevWarns()).toEqual([]);
 	});
 });
+
+/** Never called: `npm run check` fails once a directive inside goes unused. */
+export function compileTimePins(landing: CaretLanding): void {
+	// Miss-analysis: any landing could ask to be held, and the menus and the link card did, which
+	// is how a slash pick came to drag its line to the top of the page.
+	const held: LandOptions = {
+		// @ts-expect-error a landing is never held; widening `RevealPolicy` fails check.
+		reveal: 'into-view-held'
+	};
+	void landing.land(at([0], 0), held);
+}

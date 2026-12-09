@@ -4,32 +4,13 @@
  */
 import { it, expect } from 'vitest';
 import type { Component } from 'svelte';
-import type {
-	DecorationWidgetSpec,
-	InlineMenuSource,
-	InlineWidgetDescriptor,
-	InlineWidgetComponentProps,
-	InlineMenuRowProps,
-	PluginView
-} from '#lib/plugin.js';
+import type { PluginView } from '#lib/plugin.js';
+import { type DecorationWidgetSpec } from '#lib/decorations/types.js';
+import { type InlineMenuSource, type InlineMenuRowProps } from '#lib/inline-menu/types.js';
 
-const widgetComponent = null as unknown as Component<InlineWidgetComponentProps>;
+const widgetComponent = null as unknown as Component<{ source: string }>;
 const rowComponent = null as unknown as Component<InlineMenuRowProps>;
 const view: PluginView<InlineMenuRowProps> = () => ({});
-
-export const inlineBuilder: InlineWidgetDescriptor = {
-	isWidget: () => true,
-	view: () => ({}),
-	// @ts-expect-error an inline widget draws through `view`, not a builder
-	buildWidget: () => document.body
-};
-
-export const inlineComponent: InlineWidgetDescriptor = {
-	isWidget: () => true,
-	view: () => ({}),
-	// @ts-expect-error a Svelte widget goes through `svelteView`, as `view`
-	component: widgetComponent
-};
 
 // @ts-expect-error a decoration widget draws through `view`, not a builder
 export const decorationBuilder: DecorationWidgetSpec = { buildDom: () => document.body };
@@ -45,6 +26,6 @@ export const rowAsBuilder: InlineMenuSource['row'] = { buildDom: () => document.
 
 export const rowAsView: InlineMenuSource['row'] = view;
 
-it('keeps the builder-free descriptor usable', () => {
-	expect(inlineBuilder.isWidget({} as never, '')).toBe(true);
+it('keeps the builder-free row usable', () => {
+	expect(typeof rowAsView).toBe('function');
 });

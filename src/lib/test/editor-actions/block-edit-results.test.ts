@@ -3,34 +3,24 @@
 // Miss-analysis: the results were typed, never tested, so a true after a refusal passed.
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { BlockEditActions } from '#lib/action-contracts.js';
-import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
-import { registerBlockCompleter } from '#lib/schema/block-completions.js';
 import type { EditorActionsDeps } from '#lib/editor-actions/deps.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { serialize } from '#lib/core/serializer.js';
 import { paragraphNode } from '#lib/tree-operations/index.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { footnotesPlugin } from '#packages/footnotes/src/index.js';
 import { makeContainerHarness, makeNestedHarness, makeTopHarness } from '../harness/editor-actions';
 import { fixtureReading } from '../harness/fixture-grammar';
-import { drainDevWarns } from '../support/warn-gate';
+import { takeDevWarns } from '../support/warn-gate';
+import { READING_WRITE_TAG } from '#lib/editor-actions/commit/reading-write-gate.js';
+import { useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 
 type Edit = (actions: BlockEditActions) => Promise<boolean>;
 
-// An on-type completer that takes the second paragraph's line, so completing it is a write.
-const twoBox = definePlugin({
-	name: 'two-box',
-	setup() {
-		registerBlockCompleter(declarePluginKind('two-box'), {
-			onType: true,
-			tryComplete: (line) =>
-				line === 'two' ? { lines: ['two', 'x'], caret: { path: [], line: 1, column: 0 } } : null
-		});
-	}
-});
+// Latex completes a typed lone `$$` into its pair, so completing it is a write.
 beforeEach(() => {
-	installPlugins([twoBox]);
+	useFixturePlugins([latex]);
 });
 
 /** One call per member, each a real write on the second of two paragraphs; the marker's space and
@@ -46,7 +36,7 @@ const WRITES: Record<
 	mergeWithNext: (a) => a.mergeWithNext(0),
 	deleteBlock: (a) => a.deleteBlock(1, 'keyless'),
 	updateBlockContent: (a) => a.updateBlockContent(1, 'twox\n', 'authored', 'join-typing', 3, 4),
-	completeLineOnType: (a) => a.completeLineOnType(1, 'two\n', 3, 3),
+	completeLineOnType: (a) => a.completeLineOnType(1, '$$\n', 2, 2),
 	replaceRaw: (a) => a.replaceRaw(1, 'twox\n'),
 	replaceBlock: (a) =>
 		a.replaceBlock(1, [paragraphNode('', 'new', '\n')], undefined, { snapshotOffset: 0 })
@@ -99,7 +89,7 @@ describe.each(Object.keys(LEVELS) as Level[])('every block edit at %s', (level) 
 	);
 
 	it('updateBlockMetadata resolves true when it writes, false when reading mode refuses it', async () => {
-		installPlugins([admonitionsPlugin()]);
+		useFixturePlugins([admonitions]);
 		const { source: metadataSource, write } = METADATA_WRITES[level];
 		const h = actionsAt(level, metadataSource);
 		expect(await write(h.actions)).toBe(true);
@@ -109,7 +99,7 @@ describe.each(Object.keys(LEVELS) as Level[])('every block edit at %s', (level) 
 		const reading = actionsAt(level, metadataSource, 'reading');
 		expect(await write(reading.actions)).toBe(false);
 		expect(reading.bytes()).toBe(metadataSource);
-		drainDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual([READING_WRITE_TAG]);
 	});
 
 	it.each(Object.keys(WRITES) as (keyof typeof WRITES)[])(
@@ -118,7 +108,7 @@ describe.each(Object.keys(LEVELS) as Level[])('every block edit at %s', (level) 
 			const h = actionsAt(level, source, 'reading');
 			expect(await WRITES[member](h.actions)).toBe(false);
 			expect(h.bytes()).toBe(source);
-			drainDevWarns();
+			expect(takeDevWarns().map((w) => w.tag)).toEqual([READING_WRITE_TAG]);
 		}
 	);
 
@@ -132,6 +122,17 @@ describe.each(Object.keys(LEVELS) as Level[])('every block edit at %s', (level) 
 		const h = actionsAt(level, focusOnly);
 		expect(await h.actions.mergeWithPrevious(1)).toBe(false);
 		expect(h.bytes()).toBe(focusOnly);
+	});
+
+	// A write of the block's own bytes commits nothing; the key resolves as landed, keeping its caret.
+	it('a write of the block’s own bytes adds no undo entry', async () => {
+		const h = actionsAt(level, source);
+		expect(await h.actions.updateBlockContent(1, 'two\n', 'authored', 'join-typing', 1, 1)).toBe(
+			true
+		);
+		expect(await h.actions.replaceRaw(1, 'two\n')).toBe(false);
+		expect(h.bytes()).toBe(source);
+		expect(h.entries()).toBe(0);
 	});
 });
 
@@ -151,7 +152,7 @@ describe('completeMarker, the space that finishes a container marker', () => {
 		const h = actionsAt(level, source, mode);
 		expect(await h.actions.completeMarker(0)).toBe(false);
 		expect(h.bytes()).toBe(source);
-		drainDevWarns();
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(mode === 'reading' ? [READING_WRITE_TAG] : []);
 	});
 
 	// Miss-analysis: the press and this action each tested the marker their own way and only the
@@ -162,7 +163,7 @@ describe('completeMarker, the space that finishes a container marker', () => {
 	])(
 		'resolves false and writes nothing in %s, whose marker takes no space',
 		async (_name, source) => {
-			installPlugins([admonitionsPlugin(), footnotesPlugin()]);
+			useFixturePlugins([admonitions, footnotes]);
 			const h = makeContainerHarness(source, [0]);
 			expect(await h.bundle.blockEdit.completeMarker(0)).toBe(false);
 			expect(serialize(h.deps.doc)).toBe(source);

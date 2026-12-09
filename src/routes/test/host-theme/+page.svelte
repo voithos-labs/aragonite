@@ -244,8 +244,10 @@ An admonition picks its own palette; only the chrome around it is the host's.
 								type="button"
 								class:active={mode === value}
 								aria-pressed={mode === value}
-								onclick={() => (mode = value)}>{label}</button
+								onclick={() => (mode = value)}
 							>
+								{label}
+							</button>
 						{/each}
 					</div>
 				{/snippet}

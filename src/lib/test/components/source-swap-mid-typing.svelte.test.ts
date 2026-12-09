@@ -8,7 +8,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { installLayoutStubs, placeCaret } from '#lib/test/harness/mount-editor.svelte.js';
 import { dispatchKey, settleEditor } from '#lib/test/harness/settle.js';
 import { UNDO_DEBOUNCE_MS } from '#lib/editor-actions/commit/text-batch.js';
-import type { EditEvent } from '#lib/editor-events.js';
+import type { EditInfo } from '#lib/editor-events.js';
 import SourceHost from './fixtures/SourceHost.svelte';
 
 beforeAll(installLayoutStubs);
@@ -26,8 +26,8 @@ function mountHost(text: string, echo = false) {
 	hosts.push(host);
 	flushSync();
 	const editor = host.getEditor();
-	const edits: EditEvent[] = [];
-	editor.getEvents().on('edit', (e) => edits.push(e));
+	const edits: EditInfo[] = [];
+	editor.on('edit', (e) => edits.push(e));
 	const surface = () => target.querySelector<HTMLElement>('.text-editable-block')!;
 	return {
 		host,
@@ -66,7 +66,7 @@ describe('a document swap inside the typing pause', () => {
 		const beforeSwap = h.edits.map((e) => e.op);
 		await h.loadThenPause('other\n');
 
-		expect(h.editor.getSource()).toBe('other\n');
+		expect(h.editor.doc.text).toBe('other\n');
 		expect(beforeSwap).toEqual(['input']);
 		expect(h.edits).toHaveLength(1);
 	});
@@ -75,8 +75,8 @@ describe('a document swap inside the typing pause', () => {
 		const notes: Record<string, string> = { A: 'a\n', B: 'other\n' };
 		let current = 'A';
 		const h = mountHost(notes.A);
-		h.editor.getEvents().on('edit', () => {
-			notes[current] = h.editor.getSource();
+		h.editor.on('edit', () => {
+			notes[current] = h.editor.doc.text;
 		});
 
 		await h.type('ab');
@@ -95,14 +95,14 @@ describe('a document swap inside the typing pause', () => {
 
 		dispatchKey(h.surface(), { key: 'z', ctrlKey: true });
 		// The swap goes in as soon as the undo has written, while its caret placement still waits.
-		for (let i = 0; i < 50 && h.editor.getSource() === 'ab\n'; i++) await Promise.resolve();
-		expect(h.editor.getSource()).toBe('a\n');
+		for (let i = 0; i < 50 && h.editor.doc.text === 'ab\n'; i++) await Promise.resolve();
+		expect(h.editor.doc.text).toBe('a\n');
 		const beforeSwap = h.edits.map((e) => e.op);
 		h.host.load('other\n');
 		flushSync();
 		await settleEditor();
 
-		expect(h.editor.getSource()).toBe('other\n');
+		expect(h.editor.doc.text).toBe('other\n');
 		expect(beforeSwap).toEqual(['undo']);
 		expect(h.edits.map((e) => e.op)).toEqual(['undo']);
 	});

@@ -41,14 +41,14 @@ describe('claimsChord answers for where the caret is', () => {
 		const editor = mount();
 		await editor.settle();
 		caretInParagraph(editor);
-		expect(editor.instance.claimsChord(press(ALT_LEFT))).toBe(false);
+		expect(editor.instance.claims(press(ALT_LEFT))).toBe(false);
 	});
 
 	it('takes Alt+← in a table cell, where it moves the column', async () => {
 		const editor = mount();
 		await editor.settle();
 		caretInCell(editor);
-		expect(editor.instance.claimsChord(press(ALT_LEFT))).toBe(true);
+		expect(editor.instance.claims(press(ALT_LEFT))).toBe(true);
 	});
 
 	it('takes the caret keys in a paragraph', async () => {
@@ -62,7 +62,7 @@ describe('claimsChord answers for where the caret is', () => {
 			{ key: 'End', shiftKey: true },
 			{ key: 'ArrowLeft', metaKey: true }
 		]) {
-			expect(editor.instance.claimsChord(press(init)), JSON.stringify(init)).toBe(true);
+			expect(editor.instance.claims(press(init)), JSON.stringify(init)).toBe(true);
 		}
 	});
 
@@ -73,9 +73,9 @@ describe('claimsChord answers for where the caret is', () => {
 		]);
 		await editor.settle();
 		caretInParagraph(editor);
-		expect(editor.instance.claimsChord(press(chord))).toBe(false);
+		expect(editor.instance.claims(press(chord))).toBe(false);
 		caretInCell(editor);
-		expect(editor.instance.claimsChord(press(chord))).toBe(true);
+		expect(editor.instance.claims(press(chord))).toBe(true);
 	});
 
 	it('answers false with focus outside the editor, and for the editor without focus', async () => {
@@ -83,10 +83,10 @@ describe('claimsChord answers for where the caret is', () => {
 		const other = mount();
 		await editor.settle();
 		caretInParagraph(editor);
-		expect(other.instance.claimsChord(press({ key: 'b', ctrlKey: true }))).toBe(false);
+		expect(other.instance.claims(press({ key: 'b', ctrlKey: true }))).toBe(false);
 		const field = document.body.appendChild(document.createElement('input'));
 		field.focus();
-		expect(editor.instance.claimsChord(press({ key: 'b', ctrlKey: true }))).toBe(false);
+		expect(editor.instance.claims(press({ key: 'b', ctrlKey: true }))).toBe(false);
 		field.remove();
 	});
 
@@ -96,16 +96,16 @@ describe('claimsChord answers for where the caret is', () => {
 		await editor.settle();
 		(document.activeElement as HTMLElement | null)?.blur();
 		expect(document.activeElement).toBe(document.body);
-		expect(editor.instance.claimsChord(press({ key: 'z', ctrlKey: true }))).toBe(true);
-		expect(editor.instance.claimsChord(press({ key: 'b', ctrlKey: true }))).toBe(false);
-		expect(editor.instance.claimsChord(press(ALT_LEFT))).toBe(false);
+		expect(editor.instance.claims(press({ key: 'z', ctrlKey: true }))).toBe(true);
+		expect(editor.instance.claims(press({ key: 'b', ctrlKey: true }))).toBe(false);
+		expect(editor.instance.claims(press(ALT_LEFT))).toBe(false);
 	});
 
 	it('takes a key that belongs to a composition', async () => {
 		const editor = mount();
 		await editor.settle();
 		caretInParagraph(editor);
-		expect(editor.instance.claimsChord(press({ key: 'Process' }))).toBe(true);
+		expect(editor.instance.claims(press({ key: 'Process' }))).toBe(true);
 	});
 
 	it('reads Ctrl and Cmd alike, and a CapsLock letter as its binding', async () => {
@@ -117,10 +117,10 @@ describe('claimsChord answers for where the caret is', () => {
 			{ key: 'b', metaKey: true },
 			{ key: 'B', ctrlKey: true }
 		]) {
-			expect(editor.instance.claimsChord(press(init)), JSON.stringify(init)).toBe(true);
+			expect(editor.instance.claims(press(init)), JSON.stringify(init)).toBe(true);
 		}
-		expect(editor.instance.claimsChord(press({ key: 'q', ctrlKey: true }))).toBe(false);
-		expect(editor.instance.claimsChord(press({ key: 'Control', ctrlKey: true }))).toBe(false);
+		expect(editor.instance.claims(press({ key: 'q', ctrlKey: true }))).toBe(false);
+		expect(editor.instance.claims(press({ key: 'Control', ctrlKey: true }))).toBe(false);
 	});
 });
 
@@ -131,8 +131,27 @@ describe('claimsChord on a Mac', () => {
 		const editor = mount();
 		await editor.settle();
 		caretInParagraph(editor);
-		expect(editor.instance.claimsChord(press(ALT_LEFT))).toBe(true);
+		expect(editor.instance.claims(press(ALT_LEFT))).toBe(true);
 		caretInCell(editor);
-		expect(editor.instance.claimsChord(press(ALT_LEFT))).toBe(true);
+		expect(editor.instance.claims(press(ALT_LEFT))).toBe(true);
+	});
+});
+
+// Off a Mac no text field types Alt+letter, so an app's Alt accelerator runs; Option types one.
+describe('claimsChord on Alt and a letter', () => {
+	it('leaves Alt+F to the host off a Mac', async () => {
+		vi.stubGlobal('navigator', { platform: 'Win32' });
+		const editor = mount();
+		await editor.settle();
+		caretInParagraph(editor);
+		expect(editor.instance.claims(press({ key: 'f', altKey: true }))).toBe(false);
+	});
+
+	it('takes Option+F as typing on a Mac', async () => {
+		vi.stubGlobal('navigator', { platform: 'MacIntel' });
+		const editor = mount();
+		await editor.settle();
+		caretInParagraph(editor);
+		expect(editor.instance.claims(press({ key: 'ƒ', altKey: true }))).toBe(true);
 	});
 });

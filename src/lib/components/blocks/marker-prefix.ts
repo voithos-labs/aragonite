@@ -3,7 +3,7 @@
  * draws in front of its first prose child's text. Reading it back is `browser/offsets.ts`.
  */
 
-import { imeOwnsKey } from '../../browser/composition';
+import { neverACommand } from '../../browser/composition';
 import type { AmbientPrefix } from '../../block-component';
 import { DRAG_ANCHOR_ATTR } from '../../caret/block-content-selector';
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
@@ -67,13 +67,21 @@ export function buildAmbientSpan(prefix: AmbientPrefix): HTMLSpanElement {
 	return outer;
 }
 
+/** Whether a key follows the focused link or button it lands on: Enter or Space, and never a key
+ *  an IME composition owns. */
+export function followsKey(e: KeyboardEvent): boolean {
+	return !neverACommand(e) && activates(e.key);
+}
+
 // ── Internal ────────────────────────────────────────────────────────────────
 
-// Enter and Space, the keys a link or button answers; the block below must not see them too.
-function activateOnKey(e: KeyboardEvent, onActivate: () => void): void {
-	if (imeOwnsKey(e)) return;
-	if (e.key !== 'Enter' && e.key !== ' ') return;
+const activates = (key: string) => key === 'Enter' || key === ' ';
+
+// The block below must not see the key too.
+function activateOnKey(e: KeyboardEvent, onActivate: (event: KeyboardEvent) => void): void {
+	if (neverACommand(e)) return;
+	if (!activates(e.key)) return;
 	e.preventDefault();
 	e.stopPropagation();
-	onActivate();
+	onActivate(e);
 }

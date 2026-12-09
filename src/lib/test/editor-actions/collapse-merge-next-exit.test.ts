@@ -2,8 +2,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createStandardNestedActions } from '#lib/editor-actions/nested/nested-actions.js';
 import { createFocusActions } from '#lib/editor-actions/focus/focus.js';
 import { createBlockListState } from '#lib/block-lists/block-list-state.svelte.js';
-import { parse } from '#lib/core/parser.js';
-import { registerDetailsKind } from '#packages/details/src/details-kind.js';
 import {
 	makeNestedActionsDeps,
 	makeStubBlockEdit,
@@ -12,7 +10,8 @@ import {
 	makeTopHarness
 } from '#lib/test/harness/editor-actions.js';
 import type { CstNode } from '#lib/core/nodes.js';
-import { testView } from '#lib/test/harness/test-view.js';
+import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 // Forward Delete at the end of a collapsed summary must exit past the container rather
 // than stop on the unmounted body (refAt(i+1) does nothing): a focus move, no edit.
@@ -36,7 +35,7 @@ function nestedFor(node: CstNode) {
 
 describe('collapsed container forward-merge exit', () => {
 	beforeEach(() => {
-		registerDetailsKind(testView());
+		useFixturePlugins([details]);
 	});
 
 	it('mergeWithNext from a collapsed summary exits past the container without mutating', async () => {

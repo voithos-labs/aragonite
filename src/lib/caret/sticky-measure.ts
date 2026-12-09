@@ -17,6 +17,8 @@ import {
 	domTextOffsetAtNode,
 	findDomTextLanding,
 	holdsTextPast,
+	rawOfWalkOffset,
+	walkOffsetOfRaw,
 	widgetSpanContainingOffset
 } from '../browser/offsets';
 import {
@@ -143,6 +145,19 @@ export function findOffsetNearestX(
 	}
 
 	return bestOffset;
+}
+
+/** Where a vertical move arriving at column `x` lands in `el`: on its first line coming from above,
+ *  its last from below, at a raw offset from `start` to `end`. */
+export function columnLanding(
+	el: HTMLElement,
+	x: EditorX,
+	from: StickyColumnDirection,
+	start: number,
+	end?: number
+): number {
+	const max = end === undefined ? undefined : walkOffsetOfRaw(el, end);
+	return rawOfWalkOffset(el, findOffsetNearestX(el, x, from, walkOffsetOfRaw(el, start), max));
 }
 
 // ── Internal ─────────────────────────────────────────────────────────────────

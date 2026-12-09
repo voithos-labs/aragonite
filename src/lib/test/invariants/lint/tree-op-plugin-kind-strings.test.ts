@@ -1,8 +1,9 @@
 /**
  * No plugin kind name in a core dispatch layer (`editor.md` § What this is). Core naming a plugin kind
  * reads correctly and passes every behavioral test, so only a scan catches it. Scope is
- * `tree-operations/`, `editor-actions/` and `selection/`; the forbidden set derives from
- * what the first-party plugins brand, and built-in kinds are core's own vocabulary.
+ * `tree-operations/`, `editor-actions/` and `selection/`; the forbidden set is every block type the
+ * first-party plugins make, by the name an editor gives it (`admonitions/admonition`), and built-in
+ * kinds are core's own vocabulary.
  */
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
@@ -17,34 +18,20 @@ const DISPATCH_SRCS = [
 
 // ── Forbidden-set derivation (plugin block-kind literals) ─────────────────────
 
-/** `const NAME = 'value'` or `export const NAME = 'value'`, read as `{ NAME: value }`. */
-function constStringMap(sources: SourceFile[]): Map<string, string> {
-	const map = new Map<string, string>();
-	const re = /(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(['"])([^'"]*)\2/g;
-	for (const f of sources) {
-		for (const [, name, , value] of f.code.matchAll(re)) map.set(name, value);
-	}
-	return map;
-}
+const PLUGIN_NAME = /\bdefinePlugin(?:<[^>]*>)?\(\s*\{\s*name:\s*(['"])([^'"]+)\1/g;
+const MAKER_CALL = /\b(?:lineBlock|fencedBlock|container)(?:<[^>]*>)?\(/g;
+const TYPE_NAME =
+	/\b(?:lineBlock|fencedBlock|container)(?:<[^>]*>)?\(\s*\{\s*name:\s*(['"])([^'"]+)\1/g;
 
-/**
- * Every literal branded via `declarePluginKind(...)`, direct or resolved through the
- * plugin sources' const map. Inline kinds are excluded: they never enter the block tree.
- */
-function pluginBlockKindLiterals(sources: SourceFile[]): Set<string> {
-	const consts = constStringMap(sources);
+/** Each block type a package's maker calls name, qualified by the package's plugin name. Inline
+ *  types are left out: they never enter the block tree. */
+function pluginBlockKindLiterals(packages: SourceFile[][]): Set<string> {
 	const kinds = new Set<string>();
-	const re = /(?<!Inline)\bdeclarePluginKind\s*\(\s*(['"]([^'"]*)['"]|[A-Za-z_$][\w$]*)\s*\)/g;
-	for (const f of sources) {
-		for (const m of f.code.matchAll(re)) {
-			const literal = m[2];
-			if (literal !== undefined) {
-				kinds.add(literal);
-				continue;
-			}
-			const resolved = consts.get(m[1]);
-			if (resolved !== undefined) kinds.add(resolved);
-		}
+	for (const sources of packages) {
+		const code = sources.map((f) => f.code).join('\n');
+		const plugins = [...code.matchAll(PLUGIN_NAME)].map((m) => m[2]);
+		for (const [, , type] of code.matchAll(TYPE_NAME))
+			for (const plugin of plugins) kinds.add(`${plugin}/${type}`);
 	}
 	return kinds;
 }
@@ -74,16 +61,20 @@ function violations(
 // ── The scan ──────────────────────────────────────────────────────────────────
 
 describe('G4.x no plugin kind name in a core dispatch layer', () => {
-	const pluginSources = collectEditorSources(PLUGIN_SOURCE_ROOTS);
+	const packages = PLUGIN_SOURCE_ROOTS.map((root) => collectEditorSources(root));
 	const dispatchSources = DISPATCH_SRCS.flatMap((dir) => collectEditorSources(dir));
-	const forbidden = pluginBlockKindLiterals(pluginSources);
+	const forbidden = pluginBlockKindLiterals(packages);
 	const layerSizes = DISPATCH_SRCS.map((dir) => collectEditorSources(dir).length);
 	const found = violations(dispatchSources, forbidden);
 
 	it('derived a non-trivial forbidden set including the known instance', () => {
-		expect(forbidden.size).toBeGreaterThan(3);
-		expect(forbidden.has('githubAlert')).toBe(true);
-		expect(forbidden.has('admonition')).toBe(true);
+		expect(forbidden.size).toBeGreaterThan(1);
+		// A maker call whose `name` isn't its first field would slip past the derivation.
+		const code = packages.flat().map((f) => f.code);
+		const calls = code.flatMap((c) => [...c.matchAll(MAKER_CALL)]).length;
+		expect(code.flatMap((c) => [...c.matchAll(TYPE_NAME)]).length).toBe(calls);
+		expect(forbidden.has('admonitions/alert')).toBe(true);
+		expect(forbidden.has('admonitions/admonition')).toBe(true);
 		// Built-in kinds are core's own vocabulary: never forbidden.
 		expect(forbidden.has('blockquote')).toBe(false);
 	});
@@ -108,23 +99,23 @@ describe('G4.x no plugin kind name in a core dispatch layer', () => {
 // ── Non-vacuity ───────────────────────────────────────────────────────────────
 
 describe('G4.x no plugin kind name in a core dispatch layer: non-vacuity', () => {
-	const forbidden = pluginBlockKindLiterals(collectEditorSources(PLUGIN_SOURCE_ROOTS));
+	const forbidden = pluginBlockKindLiterals(
+		PLUGIN_SOURCE_ROOTS.map((root) => collectEditorSources(root))
+	);
 
-	it('resolves a const-defined plugin kind and a directly-quoted one', () => {
-		const sources: SourceFile[] = [
-			{ relPath: 'a.ts', text: '', code: "const FOO = 'fooKind';\ndeclarePluginKind(FOO);" },
-			{ relPath: 'b.ts', text: '', code: "declarePluginKind('barKind');" }
+	it("qualifies each maker's name by the package's plugin, across its files", () => {
+		const pkg: SourceFile[] = [
+			{ relPath: 'a.ts', text: '', code: "const box = container({ name: 'box', lines });" },
+			{ relPath: 'b.ts', text: '', code: "export const p = definePlugin({ name: 'boxes' });" }
 		];
-		const kinds = pluginBlockKindLiterals(sources);
-		expect(kinds.has('fooKind')).toBe(true);
-		expect(kinds.has('barKind')).toBe(true);
+		expect([...pluginBlockKindLiterals([pkg])]).toEqual(['boxes/box']);
 	});
 
-	it('does not brand an inline kind as a block kind', () => {
-		const sources: SourceFile[] = [
-			{ relPath: 'i.ts', text: '', code: "const EMO = 'emoji';\ndeclarePluginInlineKind(EMO);" }
+	it('does not brand an inline type as a block kind', () => {
+		const pkg: SourceFile[] = [
+			{ relPath: 'i.ts', text: '', code: "inline({ name: 'emoji' }); definePlugin({ name: 'e' });" }
 		];
-		expect(pluginBlockKindLiterals(sources).has('emoji')).toBe(false);
+		expect(pluginBlockKindLiterals([pkg]).size).toBe(0);
 	});
 
 	it('catches a planted plugin kind literal in a tree-op source', () => {
@@ -132,20 +123,12 @@ describe('G4.x no plugin kind name in a core dispatch layer: non-vacuity', () =>
 			{
 				relPath: 'src/lib/tree-operations/blockquote.ts',
 				text: '',
-				code: "const QUOTE_KINDS = new Set(['blockquote', 'githubAlert']);"
+				code: "const QUOTE_KINDS = new Set(['blockquote', 'admonitions/alert']);"
 			}
 		];
 		const found = violations(planted, forbidden);
 		expect(found).toEqual([
-			{ file: 'src/lib/tree-operations/blockquote.ts', kinds: ['githubAlert'] }
+			{ file: 'src/lib/tree-operations/blockquote.ts', kinds: ['admonitions/alert'] }
 		]);
-	});
-
-	it('ignores a plugin kind name that appears only in a comment', () => {
-		// scan-source blanks comments to whitespace, so a kind name in prose can't trip.
-		const commented: SourceFile[] = [
-			{ relPath: 'src/lib/tree-operations/x.ts', text: '', code: '   ' }
-		];
-		expect(violations(commented, forbidden)).toEqual([]);
 	});
 });

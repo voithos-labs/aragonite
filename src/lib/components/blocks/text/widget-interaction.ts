@@ -11,6 +11,7 @@ import type { AnyInlineKind, InlineNode } from '../../../core/nodes';
 import type { NodeView } from '../../../core/node-views';
 import type { SurfaceBackend } from '../editable/surface-backend';
 import { selectWidgetWhole } from '../../../selection/place-caret';
+import { aimsAtSpan, heldInputOf } from '../../../selection/held-input';
 import {
 	rawSelectionIn,
 	rawSelectionFocus,
@@ -21,13 +22,16 @@ import type { SelectionState } from '../../../selection/selection-state.svelte';
 import {
 	getInlineWidgetEditing,
 	isCharacterLikeWidget,
+	revealsOnArrow,
+	revealsOnClick,
 	widgetActivates,
 	widgetElByStart
 } from '../../../core/inline/inline-widgets';
+import { keyOwnWidget } from '../widget-portal';
 import { isVerticallyTransparentNode } from '../../../core/inline/transparency';
 import { widgetSourceRange } from '../../../core/inline/widget-shell';
 import { asRawOffset } from '../../../core/coordinate-spaces';
-import { rawRangeToDomRange, type RawRange } from '../../../browser/offsets';
+import { arrivalRawStart, rawRangeToDomRange, type RawRange } from '../../../browser/offsets';
 import type { CaretClamp, CaretWriter } from '../../../browser/caret-writer';
 import { createSourceReveal, type SourceReveal } from '../../../caret/reveal-source';
 import {
@@ -47,26 +51,28 @@ import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkWidgetCaretLanding } from '../../../invariants/widget-caret-landing';
 import { checkMotionLeftWidget } from '../../../invariants/selected-widget-motion';
 import type { RevealFold } from '../editable/surface-clipboard';
-import { hasModifier, isPlainTypingKey, surfaceHoldsRange } from './click-snap-guard';
-import { caretEdgeKey, pageKey } from '../../../schema/keybindings';
-import { elementAtPoint } from '../../../browser/point';
+import { hasModifier, surfaceHoldsRange } from './click-snap-guard';
+import { hidesRowSource } from '../../../browser/painted';
+import { spanAround } from '../../../selection/multi-click';
+import { selectedWidgetKeeps } from './selected-widget-keys';
+import { caretEdgeKey, pageKey, typesCharacter } from '../../../schema/keybindings';
+import { viewportPointAt, elementAtPoint } from '../../../browser/point';
 import {
 	findFirstEdgeWidget,
 	findLastEdgeWidget,
 	rawHasNoTextBefore,
 	rawHasNoTextAfter,
 	widgetNodeIn,
-	widgetsIn
+	widgetsIn,
+	widgetTakesTextAt
 } from './widget-adjacency';
 import type { StoredAs } from '../../../schema/stored-as';
 import { replaceRangeInLeaf, type LeafRangeEdit } from '../../../tree-operations/leaf-range';
 import type { Reading } from '../../../schema/reading';
 import { rangeWrite, type TextWrite } from '../editable/surface-write';
 import type { ShownSourceState } from './shown-source.svelte';
-import type { ActivationClick, ClickInput } from '../../../activation-click';
+import { PLAIN_CLICK, type ActivationClick, type ClickInput } from '../../../activation-click';
 import type { TextMoves } from '../../overlays/text-moves';
-
-const PLAIN_CLICK: ClickInput = { ctrlKey: false, metaKey: false };
 
 export interface WidgetInteractionDeps {
 	get node(): NodeView;
@@ -86,7 +92,7 @@ export interface WidgetInteractionDeps {
 	/** Remember a caret offset, counted in the stored bytes, for the restore after the next render. */
 	setPendingCursor: (offset: number | null) => void;
 	/** Closing a shown source mid-selection would strand a selection endpoint anchored in it. */
-	isCrossBlock: () => boolean;
+	ownsRange: () => boolean;
 	/** The editor's one shown source, which this block's render draws when it is this block's. */
 	shownSource: ShownSourceState;
 	/** The inline widgets the block's last render drew: what the DOM holds, read without the cache. */
@@ -125,9 +131,9 @@ export interface WidgetInteraction {
 	/** Keydown while a widget is selected. Every key is consumed in that state, so a
 	 *  true return must not fall through to the shared pipeline. */
 	handleSelectedWidgetKeydown(e: KeyboardEvent): Promise<boolean>;
-	/** Text typed with no key at a widget selected whole replaces it, as a typed key does; false
-	 *  when no widget in the block is selected. */
-	typeOverSelected(text: string): boolean;
+	/** Input over a widget selected whole, as its keys: text replaces it, a delete removes it, the
+	 *  rest is refused. False for input `heldInputOf` leaves alone or aims past the widget. */
+	inputOverSelected(e: InputEvent): boolean;
 	/** Enter a widget at a caret edge: show its source or select it, as the kind's policy
 	 *  says. The caret-edge dispatch decides which edge and calls this. */
 	enterWidget(
@@ -346,7 +352,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 	// Compared by raw offset, bounds included: a caret at the source's edge is still in it.
 	function selectionEscapedSource(): boolean {
 		if (!showing || showing.settling) return false;
-		if (deps.isCrossBlock()) return false;
+		if (deps.ownsRange()) return false;
 		const range = shownRange();
 		// The block changed kind under the source, so nothing is shown any more.
 		if (!range) return true;
@@ -388,7 +394,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		const start = widgetSourceRange(island)?.start;
 		if (start === undefined) return null;
 		const inline = widgetsOf().find(
-			(n) => n.start === start && widgetEditing(n.kind)?.revealSource
+			(n) => n.start === start && revealsOnClick(widgetEditing(n.kind))
 		);
 		return inline ? { inline } : null;
 	}
@@ -407,7 +413,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		const atPoint = widgetEditing(inline.kind)?.revealOffsetAtPoint;
 		if (!widget || !atPoint) return null;
 		const source = deps.node.raw.slice(inline.start, inline.end);
-		const seat = atPoint(widget, source, x, y);
+		const seat = atPoint(widget, source, x, y, viewportPointAt(x, y));
 		return seat === null ? null : Math.max(0, Math.min(seat, source.length));
 	}
 
@@ -420,7 +426,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		if (painted) return painted;
 		// The box test, for a point the DOM cannot answer, such as a synthetic call.
 		for (const inline of widgetsOf()) {
-			if (!widgetEditing(inline.kind)?.revealSource) continue;
+			if (!revealsOnClick(widgetEditing(inline.kind))) continue;
 			const widget = widgetElByStart(el, inline.start);
 			if (!widget) continue;
 			const rect = widget.getBoundingClientRect();
@@ -450,6 +456,8 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		/** What the press means at a hidden edge, for a press that doesn't travel. */
 		side: ClickSide;
 		edgeSeat: WidgetEdgeSeat | null;
+		/** The press went down on a row not yet showing its source, which the release shows. */
+		showsSourceOnRelease: boolean;
 	}
 
 	function readPress(el: HTMLElement, x: number, y: number): PressReading {
@@ -458,7 +466,8 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 			reveal: hit && { inline: hit.inline, seat: seatFromPoint(el, hit.inline, x, y) },
 			onShownSource: pointOnShownSource(el, x, y),
 			side: clickSide(el, x, y, false),
-			edgeSeat: nearestWidgetEdgeSeat(measuredWidgets(el), x, y)
+			edgeSeat: nearestWidgetEdgeSeat(measuredWidgets(el), x, y),
+			showsSourceOnRelease: hidesRowSource(el)
 		};
 	}
 
@@ -491,6 +500,8 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 	// Selecting the whole token belongs to the double-click that opened the source, and nothing
 	// in the second click's own shape tells it apart from a later one inside that source.
 	let revealOpenedByLastClick = false;
+	// Where the first click of a run landed on a row whose source its release showed.
+	let rowShownAt: number | null = null;
 
 	// Closing the current source writes nothing, so the offsets the press read still hold after.
 	function revealFromPress(el: HTMLElement, reveal: NonNullable<PressReading['reveal']>): void {
@@ -520,7 +531,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 	// A cross-block drag keeps the source shown, so its rectangles measure real text and no
 	// endpoint in it is stranded (`selectionEscapedSource` holds the same rule).
 	function commitRevealOnBlur(): void {
-		if (showing && !deps.isCrossBlock()) closeShownSource('blur', null);
+		if (showing && !deps.ownsRange()) closeShownSource('blur', null);
 	}
 
 	// The caret is returned because a caret left on an element-level edge would land a paste at
@@ -591,11 +602,22 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		);
 	}
 
-	function typeOverSelected(text: string): boolean {
+	function inputOverSelected(e: InputEvent): boolean {
 		const selected = deps.selection.widgetIn(deps.myPath);
 		const widget = selected && widgetNodeIn(deps.node, selected.sourceStart, deps.reading);
-		if (!selected || !widget) return false;
-		spliceSelected(widget, selected, text);
+		if (!selected || !widget || !e.cancelable) return false;
+		const input = heldInputOf(e, (target, toward) => {
+			const span = deps.cursor.rawRangeOf(target);
+			return !span || aimsAtSpan(span.start, span.end, widget, (a, b) => a - b, toward);
+		});
+		if (!input) return false;
+		if (input.kind === 'elsewhere') {
+			deps.selection.clearWidget();
+			return false;
+		}
+		e.preventDefault();
+		if (input.kind === 'text' && input.text) spliceSelected(widget, selected, input.text);
+		else if (input.kind === 'delete') spliceSelected(widget, selected, '');
 		return true;
 	}
 
@@ -606,28 +628,33 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		const widget = widgetNodeIn(node, selectedWidget.sourceStart, deps.reading);
 		if (widget === null) return false;
 
-		// The kind's editing policy takes its own keys first.
-		const consumed = widgetEditing(widget.kind)?.onSelectedKey?.(e, {
-			node,
-			inline: widget,
-			widgetStart: widget.start,
-			widgetEnd: widget.end,
-			index: deps.index,
-			preSelectOffset: selectedWidget.preSelectOffset,
-			editorContentWidth: deps.getEditorContentWidth(),
-			presentationMode: deps.reading.mode(),
-			// The widget stays selected through its own key, so the write leaves the caret alone.
-			updateContent: (newRaw, caretBefore, caretAfter) =>
-				void deps.writeText({
-					...rangeWrite(node, { raw: newRaw, caret: caretAfter }),
-					intent: 'typed',
-					history: 'join-typing',
-					mode: 'authored',
-					source: 'widget-key',
-					sessionAnchor: caretBefore,
-					leavesCaret: true
-				})
-		});
+		// The kind's editing policy takes its own keys first; an `inline()` widget's `key` gets the
+		// props its drawing holds.
+		const shell = deps.getEl() && widgetElByStart(deps.getEl()!, widget.start);
+		const consumed =
+			(shell && keyOwnWidget(shell, e)) ??
+			widgetEditing(widget.kind)?.onSelectedKey?.(e, {
+				node,
+				inline: widget,
+				widgetStart: widget.start,
+				widgetEnd: widget.end,
+				index: deps.index,
+				preSelectOffset: selectedWidget.preSelectOffset,
+				editorContentWidth: deps.getEditorContentWidth(),
+				widgetEl: shell || null,
+				presentationMode: deps.reading.mode(),
+				// The widget stays selected through its own key, so the write leaves the caret alone.
+				updateContent: (newRaw, caretBefore, caretAfter) =>
+					void deps.writeText({
+						...rangeWrite(node, { raw: newRaw, caret: caretAfter }),
+						intent: 'typed',
+						history: 'join-typing',
+						mode: 'authored',
+						source: 'widget-key',
+						sessionAnchor: caretBefore,
+						leavesCaret: true
+					})
+			});
 		// Prevented here, so no step after the block's keydown writes the key again.
 		if (consumed) {
 			e.preventDefault();
@@ -639,10 +666,10 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 			leaveWidgetBy(motion, widget);
 			return false;
 		}
-		// A modified chord goes on to the keymap dispatch, which owns undo and redo. Arrows stop here:
-		// selecting cleared the browser range, so a later handler would read offset 0.
+		// A modified arrow a later handler would read a caret for stops here: no read answers the caret
+		// a selected widget keeps, so it would read offset 0. Any other modified chord goes on.
+		if (!selectedWidgetKeeps(e)) return false;
 		if (hasModifier(e)) {
-			if (!e.key.startsWith('Arrow')) return false;
 			e.preventDefault();
 			return true;
 		}
@@ -678,7 +705,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 			leaveWidget(widget.end);
 			return true;
 		}
-		if (isPlainTypingKey(e)) {
+		if (typesCharacter(e)) {
 			e.preventDefault();
 			spliceWidget(e.key);
 			return true;
@@ -696,14 +723,15 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		fromTrailingEdge: boolean
 	): void {
 		const enteredOffset = fromTrailingEdge ? widget.end : widget.start;
-		if (widgetEditing(widget.kind)?.revealSource) {
+		if (revealsOnArrow(widgetEditing(widget.kind))) {
 			void startReveal(widget, fromTrailingEdge ? widget.end - widget.start : 0);
 		} else {
-			selectWidgetWhole(deps.selection, deps.caretWriter, {
+			const target = {
 				paragraphPath: deps.myPath,
 				sourceStart: widget.start,
 				preSelectOffset: enteredOffset
-			});
+			};
+			selectWidgetWhole(deps.selection, deps.caretWriter, target, deps.getEl);
 		}
 	}
 
@@ -715,7 +743,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		// A source still opening places its own caret once drawn.
 		if (showing?.settling) return;
 		if (showing) {
-			if (deps.shownSource.holds(deps.myPath, deps.node, offset)) {
+			if (deps.shownSource.holds(deps.myPath, deps.node, offset) && !pastShownConstruct(offset)) {
 				deps.cursor.setRaw(asRawOffset(offset), { clamp: 'exact' });
 				return;
 			}
@@ -757,6 +785,15 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		return true;
 	}
 
+	// A shown source still read as its construct ends where the construct stops taking typed text,
+	// so a letter typed past a formula's closing `$` draws the formula again.
+	function pastShownConstruct(offset: number): boolean {
+		const range = deps.shownSource.rangeIn(deps.myPath, deps.node);
+		const construct = range && widgetsOf().find((w) => w.start === range.start);
+		if (!construct || !widgetEditing(construct.kind)?.revealSource) return false;
+		return offset > construct.end && !widgetTakesTextAt(deps.node, construct, offset, deps.reading);
+	}
+
 	function enterEdgeWidget(side: 'start' | 'end'): boolean {
 		const target =
 			side === 'start'
@@ -783,7 +820,10 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		const clickCount = press.clickCount ?? 1;
 		// Every double-click starts with a single click, so that first click is where the flag
 		// is set and any flag left over from an earlier gesture is cleared.
-		if (clickCount === 1) revealOpenedByLastClick = false;
+		if (clickCount === 1) {
+			revealOpenedByLastClick = false;
+			rowShownAt = null;
+		}
 		const el = deps.getEl();
 		if (!el || !reading) return;
 		// A third click selects the block (`selection/multi-click.ts`), and showing a source under
@@ -799,9 +839,22 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		// The first click of a double-click showed the source, and the browser's word rule would take
 		// `[` or `$` alone, so the second click selects the whole token.
 		if (clickCount === 2 && revealOpenedByLastClick && selectShownSource(el, reading)) return;
+		// The first click's release showed the row's source and moved its text under the pointer, so
+		// the second click takes the word where the first landed.
+		if (clickCount === 2 && rowShownAt !== null) {
+			const word = spanAround(el, 'word', rowShownAt);
+			if (word && deps.caretWriter.selectRawRange(el, word.start, word.end)) return;
+		}
 		// The snap below places a caret, so it does nothing while this block shows a selected
 		// range, which it would collapse; `clampOutOfMarkerPrefix` already holds that rule.
 		if (surfaceHoldsRange(el)) return;
+		const floor = arrivalRawStart(el);
+		const below = floor > 0 && (deps.cursor.getRaw() ?? floor) < floor;
+		if (below) deps.cursor.setRaw(asRawOffset(floor), { clamp: 'reachable' });
+		if (clickCount === 1 && reading.showsSourceOnRelease && !press.moved) {
+			rowShownAt = deps.cursor.getRaw();
+		}
+		if (below) return;
 		const side = press.moved ? null : reading.side;
 		if (side === 'fresh') deps.caretMemory.noteOutside();
 		else if (side) deps.pinChipSide(side === 'chip-inside' ? 'inside' : 'outside');
@@ -864,7 +917,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 	return {
 		isVerticallyTransparent,
 		handleSelectedWidgetKeydown,
-		typeOverSelected,
+		inputOverSelected,
 		enterWidget,
 		restoreCaret,
 		enterEdgeWidget,

@@ -8,29 +8,30 @@ import type {
 } from '#lib';
 import type { Editor, EditorProps } from '#lib/svelte.js';
 import { readBlocks } from '#lib/core/parser.js';
-import { hashSource } from '#lib/debug/input-recording.js';
+import { hashSource } from '#lib/core/string-hash.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
 import { serialize } from '#lib/core/serializer.js';
-import { parseConverges } from '#lib/testing/parse-convergence.js';
+import { describeConvergence } from '#lib/testing/parse-convergence.js';
 import { nodeAt } from '#lib/tree-operations/node-primitives.js';
 import { spliceChildren } from '#lib/tree-operations/children.js';
 import { getStateForNode, isUnmountedBlockListState } from '#lib/block-lists/state-registry.js';
 import type { CstNode, Document, PluginBlockKind } from '#lib/core/nodes.js';
+import type { Block } from '#lib/schema/doc-view.js';
 import type { GapCaretPosition } from '#lib/selection/gap-caret.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
-import type { DecorationSource, DecorationSourceHandle } from '#lib/decorations/types.js';
+import { createDocPaints } from './doc-paints';
 import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
 import {
 	augmentBuiltin,
 	getAllRegisteredKinds,
 	getBlockKindDescriptor,
-	registerBlockKind,
+	isBlockKindRegistered,
+	registerKindWithView,
 	tryGetBlockKindDescriptor
 } from '#lib/schema/block-kind-descriptor.js';
-import { svelteBlockView } from '#lib/components/svelte-block-view.js';
-import { textBlockView } from '#lib/components/blocks/text/text-block-view.js';
-import { declarePluginKind, declaredPluginKind } from '#lib/schema/plugin-kind.js';
-import { definePlugin, installPlugins } from '#lib/schema/plugin-install.js';
+import { definePlugin, fencedBlock } from '#lib/plugin.js';
+import { registerAsCore } from '#lib/schema/plugin-registry.js';
+import type { PluginsProp } from '#lib/schema/plugin-unit.js';
 import type { HarnessSource } from './harness-source.svelte';
 import {
 	dumpTree,
@@ -54,7 +55,6 @@ import {
 	interactionTraceKeydownCount,
 	interactionTraceSnapshot
 } from '#lib/debug/interaction-trace.js';
-import type { ClosureBlock } from '#lib/schema/closure.js';
 import { blockContentElAt } from '#lib/caret/block-el-lookup.js';
 import { TABLE_CELL_SELECTOR } from '#lib/caret/block-content-selector.js';
 import { domDescendants } from '#lib/browser/dom-descendants.js';
@@ -62,88 +62,57 @@ import { isHiddenMarkerText } from '#lib/browser/painted.js';
 import { childIdDrifts } from '#lib/invariants/child-id-parity.js';
 import { isProseLeaf } from '#lib/schema/page-role.js';
 import { definitionsOf } from '#lib/core/inline/scan/definitions.js';
-import ThrowOnRenderBlock from './ThrowOnRenderBlock.svelte';
+import { probeEditor, setProbePaint } from './paint-probe-plugin';
 
 type EditorInstance = ReturnType<typeof Editor>;
 
-// These kinds only reach BlockHost's fallback paths, never a real editable block, so every
-// cross-cutting system is honestly not-supported.
-const HARNESS_PROBE_CLOSURE: ClosureBlock = {
-	roundTrip: { mode: 'inherit-default' },
-	focus: {
-		mode: 'not-supported',
-		reason: 'harness probe — a single BlockHost fallback path, not an editing surface'
-	},
-	mergeBackspace: { mode: 'not-supported', reason: 'harness probe — not a real editing surface' },
-	selectionPaint: { mode: 'not-supported', reason: 'harness probe — visible-raw fallback' },
-	searchPaint: { mode: 'not-supported', reason: 'harness probe — not exercised by search' },
-	reorder: { mode: 'not-supported', reason: 'harness probe — not reorder-tested' },
-	undo: { mode: 'not-supported', reason: 'harness probe — not undo-tested' },
-	clipboard: { mode: 'not-supported', reason: 'harness probe — not clipboard-tested' },
-	simOracle: { mode: 'not-supported', reason: 'harness probe — drives the fallback path only' }
-};
-
-// A kind whose component throws on render: a throwing stub isn't a full BlockComponent, but it
-// throws before any method is read.
-const throwProbePlugin = definePlugin({
-	name: 'throw-probe',
-	setup() {
-		registerBlockKind(declarePluginKind('throwTest'), {
-			gapEdges: 'none',
-			mergeRole: 'not-mergeable',
-			editable: false,
-			supportsInline: false,
-			closure: HARNESS_PROBE_CLOSURE,
-			view: svelteBlockView(ThrowOnRenderBlock as never)
-		});
+// A block type whose drawing throws, so a block made one reaches BlockHost's error boundary. A
+// route lists the plugin for `makeBlockThrowOnRender` to find the type in its editor.
+const throwTest = fencedBlock({
+	name: 'throw-test',
+	label: 'Throw test',
+	fence: { info: 'throw-test' },
+	sample: '```throw-test\n```',
+	insert: { none: 'a test probe' },
+	edit: 'box',
+	draw: () => {
+		throw new Error('throw probe: its drawing fails on purpose');
 	}
 });
 
-let orphanKind: PluginBlockKind | undefined;
-let quoteRebuildThrows = false;
-let quoteThrowProbeInstalled = false;
+export const throwProbePlugin = definePlugin({
+	name: 'throw-probe',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({ blocks: [throwTest] })
+});
 
-// The blockquote's own rebuild, wrapped once per page to throw while the probe is on.
-const quoteThrowProbePlugin = definePlugin({
-	name: 'quote-throw-probe',
-	setup() {
-		const original = tryGetBlockKindDescriptor('blockquote')!.rebuildRaw!;
-		augmentBuiltin('blockquote', {
+// A kind stored with no view draws none in any editor, as a block type whose plugin left does.
+const ORPHAN_KIND = 'orphanTest' as PluginBlockKind;
+
+function orphanKind(): PluginBlockKind {
+	if (isBlockKindRegistered(ORPHAN_KIND)) return ORPHAN_KIND;
+	const fields = { gapEdges: 'none', mergeRole: 'not-mergeable', editable: true } as const;
+	const registration = { ...fields, supportsInline: false, view: undefined as never };
+	registerAsCore(() => registerKindWithView(ORPHAN_KIND, registration));
+	return ORPHAN_KIND;
+}
+let listRebuildThrows = false;
+let listThrowProbeInstalled = false;
+
+// The list's own rebuild, wrapped once per page to throw while the probe is on.
+function wrapListRebuild(): void {
+	const original = tryGetBlockKindDescriptor('list')!.rebuildRaw!;
+	registerAsCore(() =>
+		augmentBuiltin('list', {
 			container: {
 				rebuildRaw: (...args: Parameters<typeof original>) => {
-					if (quoteRebuildThrows) throw new Error('probe rebuildRaw blew up');
+					if (listRebuildThrows) throw new Error('probe rebuildRaw blew up');
 					return original(...args);
 				}
 			}
-		});
-	}
-});
-
-// The plugin installs once per page, and a failed install can't be retried, so the kind is kept.
-function installOrphanKind(): PluginBlockKind {
-	try {
-		installPlugins([
-			definePlugin({
-				name: 'orphan-probe',
-				setup() {
-					orphanKind = declarePluginKind('orphanTest');
-					registerBlockKind(orphanKind, {
-						gapEdges: 'none',
-						mergeRole: 'not-mergeable',
-						editable: true,
-						supportsInline: false,
-						closure: HARNESS_PROBE_CLOSURE,
-						view: textBlockView()
-					});
-					throw new Error('orphan-probe: setup fails on purpose');
-				}
-			})
-		]);
-	} catch {
-		// The failed setup is the point: it leaves the kind registered under a plugin that never
-		// installed.
-	}
-	return orphanKind!;
+		})
+	);
 }
 
 export interface TestProbeDeps {
@@ -155,12 +124,14 @@ export interface TestProbeDeps {
 	setPlaceholder?: (placeholder: EditorProps['placeholder']) => void;
 	/** Only the editor harness takes it, like `setPlaceholder`. */
 	setCaret?: (mode: NonNullable<EditorProps['caret']>) => void;
+	/** The plugins the route mounted with, which `usePlugins` picks from by name. */
+	plugins?: PluginsProp;
 }
 
 // ── Conformance sweep entries (backs the browser sweep e2e) ────────────────
 
-// The three closure columns the headless suite records as `boundary`: they work only against
-// mounted DOM, so the browser sweep runs them per kind.
+// The focus, selection and search cells the headless suite records as `boundary`: they work only
+// against mounted DOM, so the browser sweep runs them per kind.
 interface ConformanceSweepEntry {
 	kind: string;
 	fixture: string;
@@ -169,11 +140,8 @@ interface ConformanceSweepEntry {
 	token: string | null;
 	/** Focused as one unit, so arrival puts DOM focus on the block's hidden editing host. */
 	wholeBlock: boolean;
-	cells: {
-		focus: { mode: string };
-		selectionPaint: { mode: string };
-		searchPaint: { mode: string };
-	};
+	/** Search reads its text: it's editable, or a container whose children are. */
+	searchable: boolean;
 }
 
 function firstNodeOfKind(node: CstNode | Document, kind: string): CstNode | null {
@@ -204,7 +172,7 @@ function collectConformanceEntries(grammar: GrammarView): ConformanceSweepEntry[
 	const entries: ConformanceSweepEntry[] = [];
 	for (const kind of getAllRegisteredKinds()) {
 		const descriptor = getBlockKindDescriptor(kind);
-		const fixture = descriptor.conformanceFixture;
+		const fixture = descriptor.samples?.[0];
 		if (fixture === undefined) continue;
 		const node = firstNodeOfKind(readBlocks(fixture, { grammar, scope: 'document' }), kind);
 		entries.push({
@@ -212,17 +180,13 @@ function collectConformanceEntries(grammar: GrammarView): ConformanceSweepEntry[
 			fixture,
 			token: node ? firstTextLeafToken(node) : null,
 			wholeBlock: descriptor.blockFocus === 'whole-block',
-			cells: {
-				focus: { mode: descriptor.closure.focus.mode },
-				selectionPaint: { mode: descriptor.closure.selectionPaint.mode },
-				searchPaint: { mode: descriptor.closure.searchPaint.mode }
-			}
+			searchable: descriptor.editable || descriptor.isContainer
 		});
 	}
 	// A sweep over zero rows checks nothing about any kind, so this fails loudly instead.
 	if (entries.length === 0) {
 		throw new Error(
-			'collectConformanceEntries: no registered kind declares a conformanceFixture; the browser sweep would run over an empty set'
+			'collectConformanceEntries: no registered kind declares a sample; the browser sweep would run over an empty set'
 		);
 	}
 	return entries;
@@ -356,6 +320,7 @@ const menuProbe = createSessionProbe<boolean[]>(() => []);
 const sourceSwapProbe = createSessionProbe<number[]>(() => []);
 const caretProbe = createSessionProbe<CaretProbeState>(() => ({ captured: false, rect: null }));
 const selectionProbe = createSessionProbe<SelectionChangeRecord[]>(() => []);
+const positionProbe = createSessionProbe<(number | null)[]>(() => []);
 
 /** A container whose registered BlockListState has drifted from its children. */
 interface StateDrift {
@@ -413,9 +378,29 @@ export async function harnessPasteImage(image: PastedImage): Promise<string | nu
 }
 
 let capturedBlockRef: ReturnType<EditorInstance['__test']['getBlockComponent']> = null;
+const viewProbe: { held: Block | null; drop: (() => void) | null } = { held: null, drop: null };
+type KeyRead = { anchor: number | null; head: number | null };
+const keyProbe: {
+	keys: { key: string; live: KeyRead | null; selection: KeyRead | null }[] | null;
+	stop: (() => void) | null;
+} = { keys: null, stop: null };
+
+/** The block at a path of child indices, read through the document's blocks. */
+function blockAtPath(blocks: readonly Block[], path: readonly number[]): Block | null {
+	let block: Block | undefined = blocks[path[0]];
+	for (const index of path.slice(1)) block = block?.children[index];
+	return block ?? null;
+}
+
+/** A path-and-offset point as a document byte; null where no block sits at the path. */
+function byteAtPoint(
+	blocks: readonly Block[],
+	point: { path: readonly number[]; offset: number }
+): number | null {
+	return blockAtPath(blocks, point.path)?.byteAt(point.offset) ?? null;
+}
 // Handles kept by source name so a spec can dispose or invalidate a source it registered:
 // the handle holds functions and cannot cross page.evaluate.
-const decorationHandles = new Map<string, DecorationSourceHandle>();
 
 // Installs the e2e probes on `window.__test`. What they do must stay exactly as it is:
 // the e2e suite drives the editor through them.
@@ -425,7 +410,8 @@ export function installTestProbes({
 	setKeybindings,
 	setPresentationMode,
 	setPlaceholder,
-	setCaret
+	setCaret,
+	plugins = []
 }: TestProbeDeps): void {
 	if (typeof window === 'undefined' || !editor) return;
 
@@ -439,16 +425,24 @@ export function installTestProbes({
 	sourceSwapProbe.invalidate(remounted);
 	caretProbe.invalidate(remounted);
 	selectionProbe.invalidate(remounted);
+	positionProbe.invalidate(remounted);
 
 	// Nothing is filtered out: the requirement files claim "exactly one edit event per user
 	// gesture" with no exceptions, so a filter would let a second commit go uncounted.
 	const subscribeEditOps = (ops: string[]): (() => void) =>
-		editor.getEvents().on('edit', (e: { op: string }) => {
+		editor.__test.getEventChannel().on('edit', (e: { op: string }) => {
 			ops.push(e.op);
 		});
 
+	// The plugin each `error` event names, from mount on, so a spec counts one failure's reports.
+	const errorPlugins: (string | null)[] = [];
+	editor.__test.getEventChannel().on('error', (e: { context?: { plugin?: string } }) => {
+		errorPlugins.push(e.context?.plugin ?? null);
+	});
+
 	(window as any).__test = {
-		getSource: () => editor.getSource(),
+		getSource: () => editor.__test.readSource(),
+		errorPlugins: () => [...errorPlugins],
 		getDocument: () => editor.__test.getDocument(),
 		// The height guesses a windowed list's spacers are built from, so a spec can recompute them.
 		getHeightOracle: () => editor.__test.getHeightOracle(),
@@ -456,9 +450,9 @@ export function installTestProbes({
 		// text, so that write goes through another document first; a load that never swapped throws.
 		setSource: async (md: string): Promise<void> => {
 			let swaps = 0;
-			const off = editor.getEvents().on('sourceSwap', () => swaps++);
+			const off = editor.__test.getEventChannel().on('sourceSwap', () => swaps++);
 			try {
-				if (editor.getSource() === md) {
+				if (editor.__test.readSource() === md) {
 					source.load(md === '' ? '\n' : '');
 					await tick();
 				}
@@ -472,6 +466,9 @@ export function installTestProbes({
 		setKeybindings: (overrides: KeybindingOverride[] | undefined) => {
 			setKeybindings(overrides);
 		},
+		// The route's own plugins, keeping only the named ones, through the editor's `use`.
+		usePlugins: (names: string[]) =>
+			editor.use(plugins.filter((entry) => names.includes(entry.name))),
 		// Changes the prop without moving DOM focus, the one path that exercises how the editor
 		// reconciles data-focused on a mode change (the header toggles blur instead).
 		setPresentationMode: (mode: PresentationMode) => {
@@ -523,50 +520,47 @@ export function installTestProbes({
 		},
 		getConformanceEntries: (): ConformanceSweepEntry[] =>
 			collectConformanceEntries(editor.__test.getGrammar()),
-		// A kind whose plugin's setup threw resolves no view in any editor, so it reaches BlockHost's
-		// visible-raw fallback, the way a broken plugin's blocks do.
+		// A kind with no view reaches BlockHost's visible-raw fallback, the way a block type whose
+		// plugin left does.
 		makeBlockOrphan: (index: number): void => {
-			const kind = orphanKind ?? installOrphanKind();
+			const kind = orphanKind();
 			const doc = editor.__test.getDocument();
 			const node = doc.children[index] as CstNode | undefined;
 			if (!node) return;
 			node.kind = kind;
 			doc.children = [...doc.children];
 		},
-		// A blockquote whose rebuild throws, as a broken plugin container's would, until it is
-		// turned off; a keystroke inside one rolls back.
-		throwOnQuoteRebuild: (on: boolean): void => {
-			if (on && !quoteThrowProbeInstalled) {
-				installPlugins([quoteThrowProbePlugin]);
-				quoteThrowProbeInstalled = true;
+		// A list whose rebuild throws, as a broken plugin container's would, until it is turned
+		// off; a keystroke inside one rolls back.
+		throwOnListRebuild: (on: boolean): void => {
+			if (on && !listThrowProbeInstalled) {
+				wrapListRebuild();
+				listThrowProbeInstalled = true;
 			}
-			quoteRebuildThrows = on;
+			listRebuildThrows = on;
 		},
-		// A component that throws during render reaches BlockHost's <svelte:boundary>
-		// failed-snippet path.
+		// A drawing that throws reaches BlockHost's <svelte:boundary> failed-snippet path.
 		makeBlockThrowOnRender: (index: number): void => {
-			installPlugins([throwProbePlugin]);
-			const kind = declaredPluginKind('throwTest');
 			const doc = editor.__test.getDocument();
 			const node = doc.children[index] as CstNode | undefined;
 			if (!node) return;
-			node.kind = kind;
+			node.kind = throwTest.name as PluginBlockKind;
 			doc.children = [...doc.children];
 		},
-		// Reads SelectionState, not the `data-cross-block` attribute: the attribute lags a tick,
+		// Reads SelectionState, not the `data-painted-range` attribute: the attribute lags a tick,
 		// which turns every `false` check into a pass, and can answer for another editor.
-		isCrossBlockActive: (): boolean => editor.__test.isCrossBlockActive(),
+		ownsRange: (): boolean => editor.__test.ownsRange(),
 		// The third selection mode, read from the state for the same reason as above.
 		getGapCaret: (): GapCaretPosition | null => editor.__test.getGapCaret(),
 		// Narrower than the check above: a rectangle inside one table turns that on while both
 		// endpoints keep the table's own path.
 		isCrossBlockSelection: (): boolean => {
-			const sel = editor?.getSelection();
+			const sel = editor?.__test.getPathSelection();
 			if (!sel) return false;
 			return isCrossBlockSnapshot(sel);
 		},
 		getSelectionPaths: () => {
-			const sel = editor?.getSelection();
+			const sel = editor?.__test.getPathSelection();
 			if (!sel) return null;
 			return {
 				anchor: { path: sel.anchor.path, offset: sel.anchor.offset },
@@ -575,26 +569,27 @@ export function installTestProbes({
 		},
 		// Exact copies, unlike getSelectionPaths above: a round-trip spec has to hand back the
 		// same endpoint variant it got, and the path-only form drops `cellCoordinate`.
-		getSelection: (): EditorSelection | null => editor.getSelection(),
-		setSelection: (selection: EditorSelection): Promise<boolean> => editor.setSelection(selection),
+		getSelection: (): EditorSelection | null => editor.__test.getPathSelection(),
+		setSelection: (selection: EditorSelection): Promise<boolean> =>
+			editor.__test.setPathSelection(selection),
 		// Through the editor's own block lookup, so a table cell, which has no path attribute, counts.
 		isBlockMounted: (path: number[]): boolean => {
 			const root = editorRoot();
 			return !!root && blockContentElAt(root, path) !== null;
 		},
-		// Spec setup's one caret placement: through `setSelection`, the call every real placement
+		// Spec setup's one caret placement: through the path-form placement every real one
 		// ends in, at a raw offset of the leaf a caret at `path` goes to. It clamps past the end.
 		placeCaret: (path: number[], position: 'start' | 'end' | number): Promise<boolean> => {
 			const leaf = editableLeafAt(path, position === 'end' ? 'last' : 'first');
 			if (!leaf) throw new Error(`placeCaret: no block content at ${JSON.stringify(path)}`);
 			const offset = position === 'start' ? 0 : position === 'end' ? Infinity : position;
 			leaf.el.focus();
-			return editor.setSelection({
+			return editor.__test.setPathSelection({
 				anchor: { path: leaf.path, offset },
 				focus: { path: leaf.path, offset }
 			});
 		},
-		// Measured through `getRects().rangeRects` so a click there lands at the offset; falls
+		// Measured through the rects' `rangeRects` so a click there lands at the offset; falls
 		// back to the other side of the offset, then to the end of the leaf.
 		pointAtRaw: (
 			path: number[],
@@ -604,8 +599,8 @@ export function installTestProbes({
 			const leaf = editableLeafAt(path, 'first');
 			if (!leaf) return null;
 			const painted = (start: number, end: number) =>
-				editor
-					.getRects()
+				editor.__test
+					.getEditorRects()
 					.rangeRects(leaf.path, start, end)
 					.filter((r) => r.width > 0);
 			const after = () => {
@@ -629,15 +624,22 @@ export function installTestProbes({
 		undoDepth: (): number => editor.__test.getUndoStack().undo.length,
 		// The real call on the instance, made the way an app answering a click on its own UI
 		// makes it: viewport coordinates the app read off its own element.
-		placeCaretAtPoint: (x: number, y: number): boolean => editor.placeCaretAtPoint(x, y),
+		placeCaretAtPoint: (x: number, y: number): boolean => editor.__test.placeCaretAtPoint(x, y),
 		// The insertion call, made the way a consumer's toolbar makes it.
 		insertMarkdown: (md: string): Promise<boolean> => editor.insertMarkdown(md),
+		// The byte splice with a text caret, which the perf rows time beside today's paste.
+		spliceSource: (md: string, at: number): Promise<boolean> =>
+			editor.__test.spliceSource(
+				md,
+				{ at, holds: 'text' },
+				{ kind: 'paste', detail: { count: 1 } }
+			),
 		// The command call, made the way a toolbar's button makes it: an id and its argument,
 		// no key combination, no keydown.
-		runCommand: (commandId: string, arg?: unknown): boolean => editor.runCommand(commandId, arg),
-		canRunCommand: (commandId: string): boolean => editor.canRunCommand(commandId),
+		runCommand: (commandId: string, arg?: unknown): boolean => editor.run(commandId, arg),
+		canRunCommand: (commandId: string): boolean => editor.can(commandId),
 		roundTripStable: (): boolean => {
-			const src = editor.getSource();
+			const src = editor.__test.readSource();
 			return (
 				serialize(readBlocks(src, { grammar: editor.__test.getGrammar(), scope: 'document' })) ===
 				src
@@ -646,7 +648,7 @@ export function installTestProbes({
 		// Unlike roundTripStable, compares the live CST with a reparse of its serialization, so
 		// it catches a tree that has drifted from its raw.
 		parseConverged: (): boolean =>
-			parseConverges(editor.__test.getDocument(), editor.__test.getGrammar()),
+			describeConvergence(editor.__test.getDocument(), editor.__test.getGrammar()) === null,
 		// The bar shows a match count instead of "N replaced" whenever matches survive a
 		// replace (skipped container matches), so specs read the replaced count here.
 		getSearchReplacedCount: (): number | null => editor.getSearch().replacedCount,
@@ -666,41 +668,88 @@ export function installTestProbes({
 				releaseHeldImport = null;
 			}
 		},
-		// ── Decoration source probe (register sources without a plugin) ────
-		decorations: {
-			addSource: (source: DecorationSource): void => {
-				decorationHandles.set(source.name, editor.getDecorations().addSource(source));
-			},
-			disposeSource: (name: string): void => {
-				decorationHandles.get(name)?.dispose();
-				decorationHandles.delete(name);
-			},
-			invalidateSource: (name: string): void => {
-				decorationHandles.get(name)?.invalidate();
-			}
+		// ── Paint probe (with `?paint=on`: the probe plugin's paint and its repaint) ────
+		// A spec builds the paint inside the page; `repaint` takes document bytes, one per block.
+		paint: {
+			set: (paint: Parameters<typeof setProbePaint>[0]) => setProbePaint(paint),
+			repaint: (at?: number[]) =>
+				probeEditor().repaint(at?.flatMap((byte) => probeEditor().blockAt(byte) ?? [])),
+			blockAt: (at: number) => probeEditor().blockAt(at)
 		},
-		// ── Rect API probe (drives editor.getRects() from e2e) ─────────────
+		// ── Paint over the whole document, by block path, listed after the route's plugins ────
+		docPaint: createDocPaints(editor, () => plugins),
+		// ── Rect probe: geometry by block path, for specs that scroll or measure ──
 		// DOMRects don't survive page.evaluate as class instances, so each spec extracts
 		// the numeric fields it needs inside its own evaluate.
 		rects: {
-			blockRect: (path: number[]): DOMRect | null => editor.getRects().blockRect(path),
+			blockRect: (path: number[]): DOMRect | null => editor.__test.getEditorRects().blockRect(path),
 			rangeRects: (path: number[], start: number, end: number): DOMRect[] =>
-				editor.getRects().rangeRects(path, start, end),
-			caretRect: (): DOMRect | null => editor.getRects().caretRect(),
-			reveal: (path: number[]): Promise<boolean> => editor.getRects().reveal(path),
+				editor.__test.getEditorRects().rangeRects(path, start, end),
+			caretRect: (): DOMRect | null => editor.__test.getEditorRects().caretRect(),
+			reveal: (path: number[]): Promise<boolean> => editor.__test.getEditorRects().reveal(path),
 			scrollTo: (path: number[], opts?: { block?: 'nearest' | 'center' }): Promise<boolean> =>
-				editor.getRects().scrollTo(path, opts),
-			navigateTo: (path: number[], offset?: number): Promise<boolean> =>
-				editor.getRects().navigateTo(path, offset)
+				editor.__test.getEditorRects().scrollTo(path, opts)
+		},
+		// ── What a host's key handler reads, beside what the editor's own key commands read ──
+		keyReads: {
+			start: (): void => {
+				keyProbe.keys = [];
+				const listen = (e: KeyboardEvent) => {
+					const live = editor.__test.getPathSelection();
+					const sel = editor.selection;
+					keyProbe.keys!.push({
+						key: e.key,
+						live: live && {
+							anchor: byteAtPoint(editor.doc.blocks, live.anchor),
+							head: byteAtPoint(editor.doc.blocks, live.focus)
+						},
+						selection: sel && { anchor: sel.anchor, head: sel.head }
+					});
+				};
+				editor.element.addEventListener('keydown', listen, true);
+				keyProbe.stop = () => editor.element.removeEventListener('keydown', listen, true);
+			},
+			stop: () => {
+				keyProbe.stop?.();
+				return keyProbe.keys;
+			}
+		},
+		// ── The view probe (drives `editor.view` from e2e) ──────────────────
+		// A held block and an overlay can't cross page.evaluate, so the probe keeps them.
+		view: {
+			hold: (index: number): void => void (viewProbe.held = editor.doc.blocks[index] ?? null),
+			// A command run on the held block, as a toolbar's button over that block runs it.
+			run: (commandId: string): boolean => editor.run(commandId, viewProbe.held),
+			head: (): number | null => editor.selection?.head ?? null,
+			posAt: (x: number, y: number): number | null => editor.view.posAt({ x, y }),
+			caretBox: (): PlainRect | null => {
+				const box = editor.view.caretBox();
+				return box && plainRect(box);
+			},
+			boxOf: (): PlainRect | null => {
+				const box = viewProbe.held && editor.view.boxOf(viewProbe.held);
+				return box ? plainRect(box) : null;
+			},
+			boxesOf: (from: number, to: number): PlainRect[] =>
+				editor.view.boxesOf({ from, to }).map(plainRect),
+			reveal: (at: number | null, align?: 'nearest' | 'center' | 'start'): Promise<boolean> =>
+				editor.view.reveal(at ?? viewProbe.held!, { align }),
+			overlay: (at: number | null, html = 'pinned'): void => {
+				const el = document.createElement('div');
+				el.dataset.testid = 'view-overlay';
+				el.innerHTML = html;
+				viewProbe.drop = editor.view.overlay(el, at ?? viewProbe.held!);
+			},
+			dropOverlay: (): void => viewProbe.drop?.()
 		},
 		// ── Cross-block caretRect timing probe ─────────────────────────────
-		// Read inside the synchronous handler, before the data-cross-block attribute updates, so
+		// Read inside the synchronous handler, before the data-painted-range attribute updates, so
 		// the probe fails if caretRect reads the attribute instead of SelectionState.
 		startCrossBlockCaretProbe: (): void =>
 			caretProbe.start((state) =>
-				editor.getEvents().on('selectionChange', (sel) => {
+				editor.__test.getEventChannel().on('selectionChange', (sel) => {
 					if (state.captured || !sel || !isCrossBlockSnapshot(sel)) return;
-					const r = editor.getRects().caretRect();
+					const r = editor.__test.getEditorRects().caretRect();
 					state.captured = true;
 					state.rect = r ? { top: r.top, left: r.left, width: r.width, height: r.height } : null;
 				})
@@ -711,7 +760,7 @@ export function installTestProbes({
 		// whole run of events, not only the last one.
 		startSelectionChangeCapture: (): void =>
 			selectionProbe.start((records) =>
-				editor.getEvents().on('selectionChange', (sel) => {
+				editor.__test.getEventChannel().on('selectionChange', (sel) => {
 					const node = sel
 						? (nodeAt(editor.__test.getDocument(), sel.focus.path) as CstNode | null)
 						: null;
@@ -748,7 +797,7 @@ export function installTestProbes({
 			inputRecording?.stop();
 			inputRecording = editor.getDiagnostics().recordInput(options);
 		},
-		getSourceHash: (): string => hashSource(editor.getSource()),
+		getSourceHash: (): string => hashSource(editor.__test.readSource()),
 		stopInputRecording: (): InputRecording | null => {
 			const recording = inputRecording?.stop() ?? null;
 			inputRecording = null;
@@ -762,6 +811,15 @@ export function installTestProbes({
 		dumpUndoStack: (n = 10) => dumpUndoStack(editor.__test.getUndoStack(), n),
 		dumpOperationsLog: (n = 20) => dumpOperationsLog(editor.__test.getOperationsLog(), n),
 		dumpInteractionTrace: (n = 50) => dumpInteractionTrace(interactionTraceSnapshot(), n),
+		// ── Position-read probe ───────────────────────────────────────────
+		// Asks where the edited block starts on every edit, as a plugin following the caret asks.
+		startPositionReads: (): void =>
+			positionProbe.start((bytes) =>
+				editor.__test.getEventChannel().on('edit', (e: { path: readonly number[] }) => {
+					bytes.push(editor.__test.byteOf(e.path, 0));
+				})
+			),
+		stopPositionReads: (): (number | null)[] => positionProbe.stop(),
 		// ── Edit-event capture probe ──────────────────────────────────────
 		// One array; a second start replaces the first. A caller wanting a count takes the
 		// array's length.
@@ -772,7 +830,7 @@ export function installTestProbes({
 		// failure shows up here.
 		startErrorCapture: (): void =>
 			errorProbe.start((origins) =>
-				editor.getEvents().on('error', (e) => {
+				editor.__test.getEventChannel().on('error', (e) => {
 					origins.push(e.origin);
 				})
 			),
@@ -780,7 +838,7 @@ export function installTestProbes({
 		// ── Menu-change capture probe ─────────────────────────────────────
 		startMenuChangeCapture: (): void =>
 			menuProbe.start((changes) =>
-				editor.getEvents().on('menuChange', (open) => {
+				editor.__test.getEventChannel().on('menuChange', (open) => {
 					changes.push(open);
 				})
 			),
@@ -788,7 +846,7 @@ export function installTestProbes({
 		// ── Source-swap capture probe ─────────────────────────────────────
 		startSourceSwapCapture: (): void =>
 			sourceSwapProbe.start((generations) =>
-				editor.getEvents().on('sourceSwap', ({ generation }) => {
+				editor.__test.getEventChannel().on('sourceSwap', ({ generation }) => {
 					generations.push(generation);
 				})
 			),

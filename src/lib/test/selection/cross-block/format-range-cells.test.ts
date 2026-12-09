@@ -3,7 +3,7 @@
 // a range covers is the grid's own question: a run to the endpoint cell with one side outside,
 // a rectangle with both inside. Every cell span is whole-cell.
 // Miss-analysis: no test in either suite handed the plan a table endpoint, in either space.
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
+import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { describe, it, expect } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
@@ -17,8 +17,7 @@ import type { SelectionPoint } from '#lib/selection/primitives.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { coverRange } from '#lib/selection/range-coverage.js';
 import { writtenBelow } from '#lib/test/harness/settle-funnel.js';
-
-const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
+import { at } from '#lib/test/harness/editor-selection.js';
 
 /** An endpoint inside a table: the table's path, a row-major cell index, flagged. */
 const cell = (path: number[], index: number): SelectionPoint => ({
@@ -50,8 +49,8 @@ function toggle(
 }
 
 describe('a range with one endpoint inside a table', () => {
-	// Row-major run to the endpoint cell inclusive, the reading `range-delete-table` takes for the
-	// same shape. Cell 3 is `a2`, the last column — where the whole-row snap lands a real endpoint.
+	// Row-major run to the endpoint cell inclusive, the reading `rangeCoverage` takes for the
+	// same shape. Cell 3 is `a2`, the last column, where the whole-row snap lands a real endpoint.
 	it('marks the prose tail and every cell up to the end cell', () => {
 		expect(toggle(`head\n\n${TWO_COL}\ntail\n`, at([0], 0), cell([1], 3))).toBe(
 			'**head**\n\n| **Ha** | **Hb** |\n| --- | --- |\n| **a1** | **a2** |\n| b1 | b2 |\n\ntail\n'
@@ -91,7 +90,7 @@ describe('a table wholly inside the range', () => {
 
 describe('both endpoints inside one table', () => {
 	// The rectangle, not the row-major run between the two indices: the overlay paints a rect and
-	// `range-delete-table` clears one, so the toggle must mark the cells the user sees lit.
+	// `grid-removal` clears one, so the toggle must mark the cells the user sees lit.
 	it('marks the rectangle the two corners span, not the cells between their indices', () => {
 		expect(toggle(THREE_COL, cell([0], 4), cell([0], 7))).toBe(
 			'| Ha | Hb | Hc |\n| --- | --- | --- |\n| a1 | **a2** | a3 |\n| b1 | **b2** | b3 |\n'

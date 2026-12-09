@@ -199,6 +199,22 @@ describeManifests(
 				'await page.touchscreen.tap(x, y);'
 			]
 		},
+		// Miss-analysis: the cell menu button's spec tapped with no skip, and every row went red on
+		// Firefox, whose BiDi driver delivers no touch event at all.
+		{
+			id: 'every e2e spec that touches the screen skips where the driver has no touch',
+			population: SCANNED_SPECS,
+			matches: (file) =>
+				/\btouchscreen\s*\./.test(file.code) &&
+				!/skipUnlessSupported\(\s*page\s*,\s*'touch'\s*\)|\bopenTouch\s*\(/.test(file.code),
+			declared: {},
+			reason: `skip with skipUnlessSupported(page, 'touch'), or open through openTouch (${TOUCH_HELPER}): Firefox over BiDi delivers no touch event, so every tap is lost`,
+			hits: ['await page.touchscreen.tap(x, y);'],
+			misses: [
+				"skipUnlessSupported(page, 'touch');\nawait page.touchscreen.tap(x, y);",
+				'const editor = await openTouch(page, DOC);\nawait page.touchscreen.tap(x, y);'
+			]
+		},
 		// Miss-analysis: Playwright's Firefox insert fires a bare input no browser sends, and the
 		// specs that typed through it went red only on real Firefox.
 		{
@@ -260,6 +276,24 @@ describeManifests(
 				press('ControlOrMeta+a'),
 				"await link.click({ modifiers: ['ControlOrMeta'] });",
 				"await page.keyboard.down('ControlOrMeta');"
+			]
+		},
+		// Miss-analysis: a word delete pressed Ctrl or Cmd with Backspace, a line delete on macOS that
+		// unwraps a callout's row, and the edge-key row read only Home, End and Cmd+Arrow.
+		{
+			id: 'G4.226 every e2e word key names the platform word modifier',
+			matches: /(['"`])ControlOrMeta\+(?:Backspace|Delete|(?:Shift\+)?Arrow(?:Left|Right))\1/,
+			declared: {},
+			reason: `press WORD_MODIFIER (${PLATFORM_KEYS}): on macOS Cmd with Backspace or an arrow reaches the line's edge`,
+			hits: [
+				press(`ControlOrMeta+${'Backspace'}`),
+				press(`ControlOrMeta+Shift+${'ArrowLeft'}`),
+				`const keys = [['ControlOrMeta+${'Delete'}']];`
+			],
+			misses: [
+				press('ControlOrMeta+Shift+Backspace'),
+				'await page.keyboard.press(`${WORD_MODIFIER}+Backspace`);',
+				press('ControlOrMeta+ArrowUp')
 			]
 		},
 		// Miss-analysis: a wall-clock wait split undo steps on a quiet runner and joined them on a

@@ -5,7 +5,7 @@ import { edgeKey } from '../../platform-keys';
 import { insertText } from '../../insert-text';
 
 // Editing keys at the edges of an open `$$` source whose fence lines live mode hides: the ends of
-// the line, Enter, Backspace and Tab must all stay inside the body.
+// the line, Enter and Backspace stay inside the body, and Tab leaves the block.
 // Requirements: e2e/requirements/plugins/latex-block-live-editing.md.
 
 const BODY = '\\begin{aligned}\na &= b \\\\\nc &= d\n\\end{aligned}';
@@ -105,11 +105,9 @@ test.describe('block math editing edges (live)', () => {
 		expect(await editor.bridge.getSource()).toBe(DOC);
 	});
 
-	// The same as prose: nothing built in binds Tab, so it is the browser's focus step out of the
-	// block, and the block closes on the blur that causes, committing the draft whole.
-	test('Tab leaves the block as it leaves a paragraph, and the draft commits whole', async ({
-		page
-	}) => {
+	// A drawn block's text runs no tab command, so Tab is the browser's focus step out of the block,
+	// and the block closes on the blur that causes, committing the draft whole.
+	test('Tab leaves the block, and the draft commits whole', async ({ page }) => {
 		await enterFromAbove(page);
 		await page.keyboard.type('X');
 		await page.keyboard.press('Tab');
@@ -134,8 +132,13 @@ test.describe('block math editing edges (live)', () => {
 	});
 });
 
-// A one-line `$$x^2$$` keeps its closer on the body's line, so a range through the body reaches
-// it; the closer comes back and the block absorbs the range, as a fenced code block does.
+/** The top-level block the range's moving end is in. */
+async function focusBlock(editor: BlockMathPage): Promise<number | undefined> {
+	return (await editor.bridge.getSelectionPaths())?.focus.path[0];
+}
+
+// A one-line `$$x^2$$` keeps its closer on the body's line; a range from the body to the first byte
+// of the paragraph below stops at the body's end, since a math block takes no joined text.
 test.describe('a range out of the body keeps the block (live)', () => {
 	let editor: BlockMathPage;
 
@@ -144,25 +147,34 @@ test.describe('a range out of the body keeps the block (live)', () => {
 		await editor.gotoMathSeed('mathblock');
 		await editor.setPresentationMode('live');
 		await editor.revealByClick();
-		// Six real steps out of the body and into the paragraph below, so the range ends where
-		// keyboard extension actually put it rather than at a computed offset.
+		// Real steps out of the body until the end reaches the paragraph below, so the range ends
+		// where keyboard extension actually put it rather than at a computed offset.
 		await page.keyboard.press(edgeKey('lineStart'));
-		for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
+		for (let i = 0; i < 10 && (await focusBlock(editor)) !== 2; i++)
+			await page.keyboard.press('Shift+ArrowRight');
+		expect(await editor.bridge.getSelectionPaths()).toMatchObject({
+			focus: { path: [2], offset: 0 }
+		});
 	});
 
-	test('Backspace absorbs the text the range reached and the block stays math', async ({
+	// Both fences stay on the body’s line around an empty body, and the paragraph keeps its blank line.
+	const EMPTIED = 'Before\n\n$$$$\n\nAfter\n';
+
+	test('Backspace empties the body, the block stays math and the paragraph stays', async ({
 		page
 	}) => {
 		await page.keyboard.press('Backspace');
 
-		await editor.bridge.waitForSourceEquals('Before\n\n$$After$$\n');
-		expect(await editor.bridge.getBlockKind(1)).toBe('mathBlock');
+		await editor.bridge.waitForSourceEquals(EMPTIED);
+		expect(await editor.bridge.getBlockKind(1)).toBe('latex/block');
+		const last = (await editor.bridge.getBlockCount()) - 1;
+		expect(await editor.bridge.getBlockKind(last)).toBe('paragraph');
 		expect(await roundTripStable(page)).toBe(true);
 	});
 
 	test('undo puts the paragraph back in one step', async ({ page }) => {
 		await page.keyboard.press('Backspace');
-		await editor.bridge.waitForSourceEquals('Before\n\n$$After$$\n');
+		await editor.bridge.waitForSourceEquals(EMPTIED);
 
 		await editor.undo();
 		await editor.bridge.waitForSourceEquals('Before\n\n$$x^2$$\n\nAfter\n');

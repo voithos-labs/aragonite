@@ -6,7 +6,7 @@ import { flushSync } from 'svelte';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountEditor,
+	mountSettled,
 	placeCaret,
 	surfaceAt,
 	type MountedEditor
@@ -34,8 +34,11 @@ describe('a host hook swapped after mount', () => {
 	it('runs the newest onRunCode in a code block built before the swap', async () => {
 		const first = vi.fn();
 		const newest = vi.fn();
-		const editor = mountEditor({ source: FENCE, presentationMode: 'live', onRunCode: first });
-		await editor.settle();
+		const editor = await mountSettled({
+			source: FENCE,
+			presentationMode: 'live',
+			onRunCode: first
+		});
 
 		await swap(editor, () => (editor.props.onRunCode = newest));
 		railButton(editor, CODE_RUN_LABEL)!.click();
@@ -48,8 +51,11 @@ describe('a host hook swapped after mount', () => {
 		const items: CodeMenuItem[] = [{ id: 'a', label: 'A', run: () => {} }];
 		const first = vi.fn(() => items);
 		const newest = vi.fn(() => items);
-		const editor = mountEditor({ source: FENCE, presentationMode: 'live', codeMenuItems: first });
-		await editor.settle();
+		const editor = await mountSettled({
+			source: FENCE,
+			presentationMode: 'live',
+			codeMenuItems: first
+		});
 
 		await swap(editor, () => (editor.props.codeMenuItems = newest));
 		railButton(editor, CODE_MENU_LABEL)!.click();
@@ -65,8 +71,7 @@ describe('a host hook swapped after mount', () => {
 	])('hands an image paste in $block to the newest onPasteImage', async ({ source, path }) => {
 		const first = vi.fn<PasteImageHook>(async () => null);
 		const newest = vi.fn<PasteImageHook>(async () => null);
-		const editor = mountEditor({ source, onPasteImage: first });
-		await editor.settle();
+		const editor = await mountSettled({ source, onPasteImage: first });
 
 		await swap(editor, () => (editor.props.onPasteImage = newest));
 		const el = surfaceAt(editor, path);
@@ -80,11 +85,10 @@ describe('a host hook swapped after mount', () => {
 	it('hands an image paste over a range across blocks to the newest onPasteImage', async () => {
 		const first = vi.fn<PasteImageHook>(async () => null);
 		const newest = vi.fn<PasteImageHook>(async () => null);
-		const editor = mountEditor({ source: 'hello\n\nworld\n', onPasteImage: first });
-		await editor.settle();
+		const editor = await mountSettled({ source: 'hello\n\nworld\n', onPasteImage: first });
 
 		await swap(editor, () => (editor.props.onPasteImage = newest));
-		await editor.instance.setSelection({
+		await editor.instance.__test.setPathSelection({
 			anchor: { path: [0], offset: 1 },
 			focus: { path: [1], offset: 2 }
 		});
@@ -97,8 +101,7 @@ describe('a host hook swapped after mount', () => {
 
 describe('a host hook added or removed after mount', () => {
 	it('shows and hides the run button on a code block built before the change', async () => {
-		const editor = mountEditor({ source: FENCE, presentationMode: 'live' });
-		await editor.settle();
+		const editor = await mountSettled({ source: FENCE, presentationMode: 'live' });
 		expect(railButton(editor, CODE_RUN_LABEL)).toBeNull();
 
 		await swap(editor, () => (editor.props.onRunCode = () => {}));

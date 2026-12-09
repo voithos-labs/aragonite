@@ -9,7 +9,7 @@ import type { DocumentView, NodeView } from '../core/node-views';
 import { displayLength } from '../core/lines';
 import { metadataOf } from '../core/nodes';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
-import { cellIndexOf, normalize, type SelectionPoint } from './primitives';
+import { cellIndexOf, charOffsetOf, normalize, type SelectionPoint } from './primitives';
 import { snapCrossBlockTableEndpoints } from './table-endpoint-snap';
 import { collapsedContainerHiding } from './path-lookup';
 import {
@@ -25,7 +25,7 @@ import {
 	docPathFrom,
 	type CellRect
 } from '../core/coordinate-spaces';
-import { isBlockNode, nodeAt } from '../tree-operations/node-primitives';
+import { blockNodeAt, isBlockNode, nodeAt } from '../tree-operations/node-primitives';
 import { isBlankParagraph } from '../core/parser';
 import { countsCells, isGridKind, tableCellCount } from '../schema/block-kind-descriptor';
 import { isWholeBlockUnit } from '../schema/whole-block-unit';
@@ -98,12 +98,19 @@ export function coverRange(doc: DocumentView, a: SelectionPoint, b: SelectionPoi
 	return sealed(start, end, units);
 }
 
+/** Whether `point` reads in `doc`: a cell endpoint names a table. After a commit that moves the
+ *  table, and before the selection moves with it, one names whatever stands at its old path. */
+export function readsIn(doc: DocumentView, point: SelectionPoint): boolean {
+	if (!point.cellCoordinate) return true;
+	const node = nodeAt(doc, point.path);
+	return !!node && isBlockNode(node) && countsCells(node);
+}
+
 /** What a covered range holds, read once by the delete, the copy, the format toggle and the
  *  overlay. Built by `rangeCoverage` only, so no consumer can be handed a hand-made answer. */
 export class RangeCoverage {
 	// Private, so the type is nominal as `CoveredRange` is; keyed so a lookup costs the path's depth.
 	readonly #wholeByKey: ReadonlyMap<string, DocPath>;
-	readonly #coveredByKey: ReadonlyMap<string, DocPath>;
 	readonly range: CoveredRange;
 	/** The start block's kept head, from its first byte or cell to the start; null where the
 	 *  range holds the block whole. */
@@ -112,9 +119,6 @@ export class RangeCoverage {
 	readonly endEdge: SelectionPoint | null;
 	/** Every subtree the range removes whole, outermost only, in document order. */
 	readonly wholeRoots: readonly DocPath[];
-	/** Every subtree whose bytes the range covers end to end, outermost only: the whole roots and
-	 *  a kept edge at its block's first or last byte, with the containers they complete. */
-	readonly coveredWhole: readonly DocPath[];
 	/** For a pair inside one table, which of its cells the range holds; null otherwise. */
 	readonly grid: GridCoverage | null;
 	/** The cells a kept table edge hands to the range, as a half-open row-major run: from the
@@ -129,23 +133,16 @@ export class RangeCoverage {
 		this.startEdge = fields.startEdge;
 		this.endEdge = fields.endEdge;
 		this.wholeRoots = fields.wholeRoots;
-		this.coveredWhole = fields.coveredWhole;
 		this.grid = fields.grid;
 		this.startCells = fields.startCells;
 		this.endCells = fields.endCells;
 		this.#wholeByKey = byKey(fields.wholeRoots);
-		this.#coveredByKey = byKey(fields.coveredWhole);
 		Object.freeze(this);
 	}
 
 	/** The whole root holding `path`, or null. */
 	rootHolding(path: readonly number[]): DocPath | null {
 		return rootAmong(this.#wholeByKey, path);
-	}
-
-	/** The subtree in `coveredWhole` holding `path`, or null. */
-	coveredRootHolding(path: readonly number[]): DocPath | null {
-		return rootAmong(this.#coveredByKey, path);
 	}
 }
 
@@ -164,15 +161,10 @@ export function rangeCoverage(doc: DocumentView, range: CoveredRange): RangeCove
 	const endHeld = range.unitHolding(end.path) !== null || endConsumed(doc, range);
 	if (startHeld) held.push(start.path);
 	if (endHeld) held.push(end.path);
-	// A kept edge still hands over every byte of its block when it sits on that block's edge.
-	const covered = held.slice();
-	if (!startHeld && edgeCoversBlock(doc, start, 'start')) covered.push(start.path);
-	if (!endHeld && edgeCoversBlock(doc, end, 'end')) covered.push(end.path);
 	return new RangeCoverage(SEAL, range, {
 		startEdge: startHeld ? null : start,
 		endEdge: endHeld ? null : end,
-		wholeRoots: outermost(withWholeParents(doc, held)),
-		coveredWhole: outermost(withWholeParents(doc, covered)),
+		wholeRoots: outermost(withWholeParents(doc, held, start.path)),
 		grid: null,
 		startCells: startHeld ? null : keptTableRun(doc, start, 'start'),
 		endCells: endHeld ? null : keptTableRun(doc, end, 'end')
@@ -203,6 +195,29 @@ export function walkBetween(
 	return result;
 }
 
+/** Whether the range starts on a block with no text that it holds whole, outside a closed unit. */
+export function startsOnAtom(coverage: RangeCoverage): boolean {
+	return !coverage.startEdge && !coverage.range.unitHolding(coverage.range.start.path);
+}
+
+/** Each leaf the range covers, with the text offsets it covers, until `visit` answers true; Tab and
+ *  a block type's command both read it. A pair inside one table covers cells, so it visits none. */
+export function forEachCoveredLeaf(
+	doc: DocumentView,
+	coverage: RangeCoverage,
+	visit: (path: number[], from: number, to: number) => boolean
+): void {
+	if (coverage.grid) return;
+	const { start, end } = coverage.range;
+	if (coverage.startEdge && visit(start.path, textOffset(start), Infinity)) return;
+	for (const root of coverage.wholeRoots) {
+		for (const leaf of leavesUnder(doc, root)) if (visit(leaf, 0, Infinity)) return;
+	}
+	// An end at its block's first byte holds none of that block.
+	const endAt = textOffset(end);
+	if (coverage.endEdge && endAt !== 0) visit(end.path, 0, endAt);
+}
+
 // ── Title-line containers ───────────────────────────────────────────────────
 
 /** A container whose kind reserves its first child as a title row (a details block's summary). */
@@ -212,7 +227,7 @@ export interface ChromeContainer {
 }
 
 /** The deepest strict ancestor of `path` whose kind reserves a title row. */
-export function nearestChromeContainer(
+function nearestChromeContainer(
 	doc: DocumentView,
 	path: readonly number[]
 ): ChromeContainer | null {
@@ -227,7 +242,7 @@ export function nearestChromeContainer(
 	return found;
 }
 
-export function isChromeChild(container: ChromeContainer, leafPath: readonly number[]): boolean {
+function isChromeChild(container: ChromeContainer, leafPath: readonly number[]): boolean {
 	return (
 		leafPath.length === container.path.length + 1 &&
 		isReservedChromeChild(container.node, leafPath[container.path.length])
@@ -241,6 +256,21 @@ export function titleRowOwner(doc: DocumentView, path: readonly number[]): NodeV
 }
 
 // ── Internal ────────────────────────────────────────────────────────────────
+
+/** A cell endpoint names no text offset; its table is covered from or to its edge. */
+const textOffset = (point: SelectionPoint): number =>
+	point.cellCoordinate ? Infinity : charOffsetOf(point, 'forEachCoveredLeaf');
+
+function leavesUnder(doc: DocumentView, root: readonly number[]): number[][] {
+	const leaves: number[][] = [];
+	const walk = (node: NodeView, path: number[]) => {
+		if (!node.children?.length) return void leaves.push(path);
+		node.children.forEach((child, i) => walk(child, [...path, i]));
+	};
+	const node = blockNodeAt(doc, root);
+	if (node) walk(node, [...root]);
+	return leaves;
+}
 
 function sealed(start: SelectionPoint, end: SelectionPoint, wholeUnits: DocPath[]): CoveredRange {
 	return new CoveredRange(SEAL, start, end, wholeUnits);
@@ -263,7 +293,6 @@ interface CoverageFields {
 	startEdge: SelectionPoint | null;
 	endEdge: SelectionPoint | null;
 	wholeRoots: readonly DocPath[];
-	coveredWhole: readonly DocPath[];
 	grid: GridCoverage | null;
 	startCells: CellRun | null;
 	endCells: CellRun | null;
@@ -280,14 +309,16 @@ function samePathCoverage(
 		const grid = gridCoverage(node, path, start.offset, end.offset);
 		return grid.kind === 'table' ? heldWhole(path, grid) : { ...kept(start, end), grid };
 	}
-	// A paragraph emptied stays as the blank line between its neighbours; another kind emptied
-	// reads back as no block of that kind at all, so it goes.
+	// A paragraph emptied stays as the blank line between its neighbours, and a grid's cell as an
+	// empty cell; another kind emptied reads back as no block of that kind at all, so it goes.
+	const grid = start.path.length > 2 ? nodeAt(doc, start.path.slice(0, -2)) : null;
 	const heldAsUnit =
 		node !== null &&
 		isBlockNode(node) &&
 		start.offset === 0 &&
 		end.offset >= displayLength(node.raw) &&
-		!isBlankParagraph({ kind: node.kind, raw: '' });
+		!isBlankParagraph({ kind: node.kind, raw: '' }) &&
+		!(grid && isBlockNode(grid) && isGridKind(grid.kind));
 	return heldAsUnit ? heldWhole(path, null) : kept(start, end);
 }
 
@@ -296,7 +327,6 @@ function kept(start: SelectionPoint, end: SelectionPoint): CoverageFields {
 		startEdge: start,
 		endEdge: end,
 		wholeRoots: [],
-		coveredWhole: [],
 		grid: null,
 		startCells: null,
 		endCells: null
@@ -308,7 +338,6 @@ function heldWhole(path: DocPath, grid: GridCoverage | null): CoverageFields {
 		startEdge: null,
 		endEdge: null,
 		wholeRoots: [path],
-		coveredWhole: [path],
 		grid,
 		startCells: null,
 		endCells: null
@@ -371,14 +400,6 @@ function edgeHeld(doc: DocumentView, point: SelectionPoint, side: 'start' | 'end
 	return side === 'start' ? point.offset === 0 : point.offset >= displayLength(node.raw);
 }
 
-/** A text edge at its block's first byte (a start) or last (an end), so a copy takes the block. */
-function edgeCoversBlock(doc: DocumentView, point: SelectionPoint, side: 'start' | 'end'): boolean {
-	if (point.cellCoordinate) return false;
-	const node = nodeAt(doc, point.path);
-	if (!node || !isBlockNode(node)) return false;
-	return side === 'start' ? point.offset === 0 : point.offset >= displayLength(node.raw);
-}
-
 /** The end holds its block whole as a start does, and also on the last byte of a title-line
  *  container's last block with the start outside it, since nothing merges across that edge. */
 function endConsumed(doc: DocumentView, range: CoveredRange): boolean {
@@ -401,8 +422,13 @@ function lastChildDescendant(container: ChromeContainer, path: readonly number[]
 	return node;
 }
 
-/** `held` plus every container all of whose children it holds, up to the document, each once. */
-function withWholeParents(doc: DocumentView, held: readonly (readonly number[])[]): number[][] {
+/** `held` plus every container all of whose children it holds, up to the document, each once,
+ *  save those around `start`: a range keeps the containers it starts in. */
+function withWholeParents(
+	doc: DocumentView,
+	held: readonly (readonly number[])[],
+	start: readonly number[]
+): number[][] {
 	const all: number[][] = [];
 	const keys = new Set<string>();
 	const add = (path: readonly number[]): void => {
@@ -423,7 +449,7 @@ function withWholeParents(doc: DocumentView, held: readonly (readonly number[])[
 			tally = { held: 0, of: nodeAt(doc, parentPath)?.children?.length ?? 0 };
 			heldChildren.set(parentKey, tally);
 		}
-		if (++tally.held === tally.of) add(parentPath);
+		if (++tally.held === tally.of && !pathHasPrefix(start, parentPath)) add(parentPath);
 	}
 	return all;
 }

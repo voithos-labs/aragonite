@@ -7,11 +7,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createEditorRects } from '../editor-rects';
 import type { PlaceOptions } from '../windowing/scroll-owner';
-import { installEditorDomStubsForTests } from '#lib/testing.js';
+import { headless } from '#lib/testing.js';
 import { caretRectAt } from '../browser/visual-lines';
 import { readNativeSelection } from '../browser/selection-read';
 
-installEditorDomStubsForTests();
+headless();
 
 function makeRects(over: Partial<Parameters<typeof createEditorRects>[0]> = {}) {
 	const order: string[] = [];
@@ -24,23 +24,24 @@ function makeRects(over: Partial<Parameters<typeof createEditorRects>[0]> = {}) 
 			}
 		};
 	});
-	const landCaretAt = vi.fn(async (_path: number[], _offset: number) => true);
 	const rects = createEditorRects({
 		getBlockBoxByPath: () => null,
+		getBlockElByPath: () => null,
+		caretRectAtRaw: () => null,
 		getBlockComponent: () => null,
 		revealPath: async () => {
 			order.push('reveal');
 		},
 		getEditorRoot: () => null,
 		scroll: { place },
-		isCrossBlock: () => false,
+		ownsRange: () => false,
+		holdsWidget: () => false,
 		isHostChrome: () => false,
-		landCaretAt,
 		caretRectAt,
 		readSelection: readNativeSelection,
 		...over
 	});
-	return { rects, order, place, landCaretAt };
+	return { rects, order, place };
 }
 
 describe('EditorRects.scrollTo', () => {
@@ -55,36 +56,13 @@ describe('EditorRects.scrollTo', () => {
 	it('defaults to a held nearest placement at the full path', async () => {
 		const { rects, place } = makeRects();
 		expect(await rects.scrollTo([4, 2])).toBe(true);
-		expect(place).toHaveBeenCalledWith([4, 2], { block: 'nearest', hold: true });
+		expect(place).toHaveBeenCalledWith([4, 2], { block: 'nearest', hold: true, show: 'block' });
 	});
 
 	it('passes a centred, unheld request through as asked', async () => {
 		const { rects, place } = makeRects();
 		await rects.scrollTo([4], { block: 'center', hold: false });
-		expect(place).toHaveBeenCalledWith([4], { block: 'center', hold: false });
-	});
-});
-
-describe('EditorRects.navigateTo', () => {
-	it('lands the caret at the target through the restore path', async () => {
-		const { rects, landCaretAt } = makeRects();
-		expect(await rects.navigateTo([4, 1])).toBe(true);
-		expect(landCaretAt).toHaveBeenCalledWith([4, 1], 0);
-	});
-
-	it('carries an offset to the landing, for a caller aiming past the block start', async () => {
-		const { rects, landCaretAt } = makeRects();
-		expect(await rects.navigateTo([4, 1], 13)).toBe(true);
-		expect(landCaretAt).toHaveBeenCalledWith([4, 1], 13);
-	});
-
-	it('copies the path so a caller mutating its array cannot re-aim the landing', async () => {
-		const { rects, landCaretAt } = makeRects();
-		const path = [4, 1];
-		const done = rects.navigateTo(path);
-		path[1] = 7;
-		await done;
-		expect(landCaretAt).toHaveBeenCalledWith([4, 1], 0);
+		expect(place).toHaveBeenCalledWith([4], { block: 'center', hold: false, show: 'block' });
 	});
 });
 
@@ -141,7 +119,15 @@ describe('EditorRects.caretRect', () => {
 	// held-aside range of a cross-block selection was never asked for as a caret below e2e.
 	it('is null while a cross-block selection is active, however the browser selection reads', () => {
 		const { root } = rootWithCaret();
-		const { rects } = makeRects({ getEditorRoot: () => root, isCrossBlock: () => true });
+		const { rects } = makeRects({ getEditorRoot: () => root, ownsRange: () => true });
+		expect(rects.caretRect()).toBeNull();
+	});
+
+	// Miss-analysis: a selected widget held no browser caret until it kept one for input, and no
+	// row asked the public rect for a caret nobody sees.
+	it('is null while a widget is selected whole, whose caret is hidden under it', () => {
+		const { root } = rootWithCaret();
+		const { rects } = makeRects({ getEditorRoot: () => root, holdsWidget: () => true });
 		expect(rects.caretRect()).toBeNull();
 	});
 

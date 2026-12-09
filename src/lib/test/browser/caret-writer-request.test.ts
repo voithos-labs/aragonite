@@ -3,6 +3,7 @@
 // one caret writer, called once, requests exactly one paint, a refused write none, and a read none.
 import { describe, expect, it } from 'vitest';
 import { createCaretWriter, type CaretWriter } from '#lib/browser/caret-writer.js';
+import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 
 function paragraph(text: string): HTMLElement {
 	const el = document.createElement('div');
@@ -13,9 +14,15 @@ function paragraph(text: string): HTMLElement {
 	return el;
 }
 
-/** The writer's read and its record of a decided key, which leave the selection as it stood. */
+/** The writer's reads and its records of a key, which leave the selection as it stood. */
 type WriterRead =
-	'focusEndsLine' | 'noteDecidedMotion' | 'checkDecidedMotion' | 'forgetDecidedMotion';
+	| 'focusEndsLine'
+	| 'holdsWrittenCaret'
+	| 'noteStep'
+	| 'stepsLeftStartAt'
+	| 'noteDecidedMotion'
+	| 'checkDecidedMotion'
+	| 'forgetDecidedMotion';
 
 /** One call per writer method; typed over every key, so a new method cannot skip its row. A row
  *  that needs the writer's own caret first calls `fresh` after placing it, to count only its call. */
@@ -24,6 +31,7 @@ const CALLS: Record<
 	(writer: CaretWriter, el: HTMLElement, fresh: () => void) => void
 > = {
 	placeCaretAtRaw: (writer, el) => writer.placeCaretAtRaw(el, 2, { clamp: 'exact' }),
+	placeUnshownCaret: (writer, el) => writer.placeUnshownCaret(el, 2),
 	selectRawRange: (writer, el) => writer.selectRawRange(el, 1, 3),
 	extendSelectionToRaw: (writer, el) => writer.extendSelectionToRaw(el, 4),
 	selectSurfaceContent: (writer, el) => writer.selectSurfaceContent(el),
@@ -64,6 +72,9 @@ describe('every caret writer method requests one paint', () => {
 		);
 		const read: WriterRead[] = [
 			'focusEndsLine',
+			'holdsWrittenCaret',
+			'noteStep',
+			'stepsLeftStartAt',
 			'noteDecidedMotion',
 			'checkDecidedMotion',
 			'forgetDecidedMotion'
@@ -112,6 +123,7 @@ describe('every caret writer method requests one paint', () => {
 		window.getSelection()!.collapse(text, 2);
 		expect(writer.rewriteCaret(text.parentElement!)).toBe(false);
 		expect(requests).toBe(0);
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['caret-write']);
 	});
 });
 
@@ -139,5 +151,20 @@ describe('in reading mode the writer writes no caret', () => {
 
 		expect(writer.selectRawRange(el, 1, 3)).toBe(true);
 		expect(window.getSelection()!.toString()).toBe('el');
+	});
+});
+
+// Miss-analysis: the refused write returned false and said nothing, so an offset past a node's end
+// showed only as a caret that did not move, and no row asked the writer why.
+describe('a write the browser refuses', () => {
+	it('warns in a dev build, naming the write', () => {
+		const writer = createCaretWriter(
+			() => {},
+			() => false
+		);
+		const text = paragraph('hello').firstChild!;
+		const pastTheEnd = { startContainer: text, startOffset: 0, endContainer: text, endOffset: 99 };
+		expect(writer.selectDomRange(pastTheEnd as unknown as Range)).toBe(false);
+		expect(takeDevWarns().map((w) => w.tag)).toEqual(['caret-write']);
 	});
 });

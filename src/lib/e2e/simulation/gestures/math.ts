@@ -52,7 +52,10 @@ export async function clickInlineWidget(page: Page, nth: number, xFraction = 0.5
 	const box = await target.boundingBox();
 	if (!box) throw new Error('inline math widget has no bounding box');
 	const x = Math.min(box.width * xFraction, box.width - 1);
-	await target.click({ position: { x, y: box.height / 2 } });
+	const position = { x, y: box.height / 2 };
+	// The paint of a held range lets a press through to a widget once the mouse rests on it.
+	await target.hover({ position, force: true });
+	await target.click({ position });
 }
 
 /**
@@ -260,10 +263,10 @@ export async function reorderPastMathFence(
 
 	const movedRaw = await blockRaw(ctx, proseIndex);
 	const movedKind = await editor.bridge.getBlockKind(proseIndex);
-	if (movedRaw !== fenceRaw || movedKind !== 'mathFence') {
+	if (movedRaw !== fenceRaw || movedKind !== 'latex/block') {
 		throw new Error(
 			`[${ctx.label}] the sibling reorder corrupted the math fence it moved past.\n` +
-				`EXPECTED: mathFence ${JSON.stringify(fenceRaw)}\n` +
+				`EXPECTED: latex/block ${JSON.stringify(fenceRaw)}\n` +
 				`ACTUAL:   ${movedKind} ${JSON.stringify(movedRaw)}`
 		);
 	}

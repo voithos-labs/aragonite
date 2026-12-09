@@ -1,14 +1,16 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parse } from '../../core/parser';
 import { mergeListItemIntoPrevious } from '#lib/test/harness/list-merge.js';
-import { registerDetailsKind } from '#packages/details/src/details-kind.js';
 import type { CstNode } from '../../core/nodes';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { createSharingState } from '#lib/tree-operations/sharing.js';
 import { initDocument } from '#lib/components/editor-root/document-swap.js';
 import { describeShapeDivergence } from '#lib/core/shape-divergence.js';
-import { defaultGrammarView } from '#lib/schema/block-openers.js';
-import { testView } from '#lib/test/harness/test-view.js';
+import {
+	useFixturePlugins,
+	fixtureGrammar,
+	parseFixture as parse
+} from '#lib/test/harness/fixture-grammar.js';
+import { details } from '#packages/details/src/index.js';
 
 // Backspace-at-start-of-list-item merge semantics. The worked examples mirror the table
 // in e2e/requirements/blocks/list/backspace/m1-merge.md.
@@ -210,7 +212,7 @@ describe('mergeListItemIntoPrevious', () => {
 // the summary child as opaque.
 describe('mergeListItemIntoPrevious: collapsed container as previous leaf', () => {
 	beforeEach(() => {
-		registerDetailsKind(testView());
+		useFixturePlugins([details]);
 	});
 
 	it('previous item ends in a collapsed <details>: returns null without mutating', () => {
@@ -219,7 +221,7 @@ describe('mergeListItemIntoPrevious: collapsed container as previous leaf', () =
 		const list = parse(
 			'- <details>\n  <summary>Sum</summary>\n\n  Hidden\n\n  </details>\n- text\n'
 		).children[0];
-		expect(list.children?.[0].children?.at(-1)?.kind).toBe('details');
+		expect(list.children?.[0].children?.at(-1)?.kind).toBe('details/details');
 		const children = list.children!.slice();
 		const before = children.length;
 
@@ -240,13 +242,13 @@ describe('mergeListItemIntoPrevious: collapsed container as previous leaf', () =
 describe('mergeListItemIntoPrevious above an emptied item', () => {
 	// Miss-analysis (GH #685): the merge re-read the list without the editor's empty paragraphs.
 	it('keeps the emptied item holding the paragraph a reload gives it', () => {
-		const list = initDocument('- a\n- b\n- ', defaultGrammarView).doc.children[0];
+		const list = initDocument('- a\n- b\n- ', fixtureGrammar).doc.children[0];
 		const children = list.children!.slice();
 
 		mergeListItemIntoPrevious(list, children, 1, createSharingState(), fixtureReading());
 
 		list.children = children;
-		const reload = initDocument(list.raw, defaultGrammarView).doc;
+		const reload = initDocument(list.raw, fixtureGrammar).doc;
 		expect(describeShapeDivergence({ children: [list] }, reload)).toBeNull();
 		expect(list.raw).toBe('- ab\n- ');
 	});

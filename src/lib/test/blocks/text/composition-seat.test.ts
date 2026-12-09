@@ -72,3 +72,50 @@ describe('a selection captured at noteStart is written as a key over it', () => 
 		expect(seat.relocate('Some かん** text')).toEqual(keyOver({ start: 7, end: 11 }, 'かん'));
 	});
 });
+
+// Miss-analysis: every row here opened over the browser's selection, whose text the browser takes
+// first, so none read a run beside a word the editor holds and the DOM still shows.
+describe("a range the editor holds is written over as the browser's selection is", () => {
+	const held = { range: { start: 7, end: 11 }, at: 11 };
+
+	it('writes the run the IME composed at the caret beside the word over the word', () => {
+		const seat = makeSeat({ range: null });
+		seat.noteStart(held);
+		expect(seat.relocate('Some **boldかん** text')).toEqual(keyOver(held.range, 'かん'));
+	});
+
+	it('takes the word out when the composition is abandoned, as over a mouse selection', () => {
+		const seat = makeSeat({ range: null });
+		seat.noteStart(held);
+		expect(seat.relocate(BOLD)).toEqual(keyOver(held.range, ''));
+	});
+
+	it('rewrites a reading the mode would keep verbatim over the browser selection', () => {
+		const seat = makeSeat({ range: null });
+		seat.noteStart(held);
+		expect(seat.relocate('Some **boldかん** text', true)).toEqual(keyOver(held.range, 'かん'));
+		const browser = makeSeat({ range: held.range });
+		browser.noteStart();
+		expect(browser.relocate('Some **かん** text', true)).toBeNull();
+	});
+
+	// A composing keyboard can take the word before the caret as the text it composes over.
+	it('writes the run over the word when the IME composed over the word itself', () => {
+		const seat = makeSeat({ range: null });
+		seat.noteStart(held);
+		expect(seat.relocate('Some **かん** text')).toEqual(keyOver(held.range, 'かん'));
+	});
+
+	it('writes only the typed letters when the IME took the word and added to it', () => {
+		const seat = makeSeat({ range: null });
+		seat.noteStart(held);
+		expect(seat.relocate('Some **bolds** text')).toEqual(keyOver(held.range, 's'));
+	});
+
+	it('writes the committed run when the IME took part of the word', () => {
+		const seat = makeSeat({ range: null });
+		seat.noteStart(held);
+		seat.noteCommit('かん');
+		expect(seat.relocate('Some **boかん** text')).toEqual(keyOver(held.range, 'かん'));
+	});
+});

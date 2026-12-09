@@ -134,7 +134,6 @@ describe('state-registry', () => {
 				kind: 'blockquote',
 				leadingTrivia: '',
 				raw: '',
-				metadata: { quoteDepth: 1 },
 				innerPrefix: '',
 				children: ['a\n', 'b\n', 'c\n'].map((raw) => ({
 					kind: 'paragraph',

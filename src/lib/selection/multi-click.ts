@@ -17,11 +17,17 @@ import {
 import { isWholeBlockInputProxy } from './whole-block-input';
 import type { BlockElLookup } from '../caret/block-el-lookup';
 import { installDragListener, type DragGranularity } from './drag-pointer';
-import { applySingleBlockRange, applySurfaceContentRange } from './native-bridge';
+import {
+	applySingleBlockRange,
+	applySurfaceContentRange,
+	type HeldRangeInput
+} from './native-bridge';
 import type { CaretWriter } from '../browser/caret-writer';
 import { blockNearPoint, type NearestBlock } from './nearest-block';
 import type { SelectionEndpoint, SelectionPoint } from './primitives';
 import type { SelectionState } from './selection-state.svelte';
+import { fingerPress } from './pointer-gesture';
+import { takeOverBrowserRange } from './finger-takeover';
 
 export type ClickGranularity = 'word' | 'block';
 
@@ -52,7 +58,7 @@ function spanOf(segment: WordSegment): Span {
 
 /** The raw span `granularity` takes around a raw offset in `surface`; null where the word rule
  *  has nothing to read. */
-function spanAround(
+export function spanAround(
 	surface: HTMLElement,
 	granularity: ClickGranularity,
 	rawOffset: number
@@ -79,6 +85,7 @@ export interface MultiClickDeps {
 	selection: SelectionState;
 	caretWriter: CaretWriter;
 	getBlockElByPath: BlockElLookup;
+	heldRangeInput: HeldRangeInput;
 	getScrollContainer(): UserScrollport;
 	lifetimeSignal?: AbortSignal;
 	/** A click outside every editable element (the margin, a container's own box) names the
@@ -126,6 +133,13 @@ export function installMultiClickSelect(deps: MultiClickDeps): () => void {
 		if (!anchorSpan) return;
 		e.preventDefault();
 		claimed = true;
+		// A finger's double tap picks the word as a long press does, so it's the editor's range too;
+		// a finger's drag after it is a scroll, not a selection.
+		const finger = lastPointerDown && fingerPress(lastPointerDown);
+		if (finger) {
+			takeOverBrowserRange({ ...deps, lifetimeSignal: deps.lifetimeSignal ?? null }, finger);
+			return;
+		}
 		const anchor =
 			press.anchor ?? blockNearPoint(deps.editorRoot, e.clientX, e.clientY)?.endpointHere();
 		if (!anchor || !lastPointerDown) return;
@@ -137,6 +151,7 @@ export function installMultiClickSelect(deps: MultiClickDeps): () => void {
 				selection: deps.selection,
 				caretWriter: deps.caretWriter,
 				getBlockElByPath: deps.getBlockElByPath,
+				heldRangeInput: deps.heldRangeInput,
 				lifetimeSignal: deps.lifetimeSignal,
 				granularity: createGranularity(
 					deps.getBlockElByPath,

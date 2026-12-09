@@ -45,8 +45,10 @@ A text block's own pointer-down (`src/lib/components/blocks/text/TextEditableBlo
 A press is read when it goes down, not at the click or the menu that comes after it. The press itself can move the caret out of an open formula source, which closes it. The formula draws again, the rest of the line shifts, and by the time the click arrives there's something else under the pointer. Firefox always closes the source before the click, and Chromium does too when the press is held about as long as a person holds one. Three places measure at pointer-down and act later:
 
 - the text block's reading for stage 4 (`widget-interaction.ts` :: `notePress`, guarded by G4.252);
-- the root's right-click record (`gestures.ts` :: `notePress`), which places the menu's caret;
+- the root's right-click record (`gestures.ts` :: `notePress`), which keeps the selection the press lands on, ends one it misses where a menu opens, and places the menu's caret;
 - the dead-space click (`dead-space-caret.ts` :: `planAtPoint`), which also reads the block's own snap before it places a caret.
+
+One line would move its own text under the press: a `:::` opener line shows its `:::name` once the caret is on it, which pushes the title right. So a line with a title shows the name when the press ends, not when it starts (`src/lib/components/editor-root/focus.ts` holds the focused block's paint while a button is down), and the browser reads the click, the drag or the long press against the text you saw.
 
 ## 2. Which block, and where in it
 
@@ -64,6 +66,8 @@ Reading mode runs the same walk. There's no caret to write there, so the block i
 
 Firefox leaves a caret in two more spots Chromium never does: inside an inline widget (a click right of a formula), and on the far side of a marker run live mode hides (ArrowLeft out of ` text` after `**bold**`). Neither is a spot the editor writes, and inside a widget no key even types. So the caret writer's `canonicalizeCaret` (`browser/caret-writer.ts`) moves a caret like that, and the one in a CRLF pair, to where the editor would put it for that pixel, on the `selectionchange` and again at the next keydown, since a fast key can beat the event. A caret the editor wrote itself stays where it is, far side included, and so does a range.
 
+The same pass catches a caret the browser puts before a `:::` opener line's title in live mode: Tab or Shift+Tab onto the line (Firefox and WebKit land at byte 0), a script's `focus()` on it, ArrowUp inside a title that wraps. That caret moves to the title's start, as an arrival does (§ 3). It stays where it is only when the caret before it was already on that line at or before the title's start, so ArrowLeft, a letter and Backspace still work inside the name. The writer remembers that line, one per editor, and forgets it when focus leaves the line.
+
 The probe, for the curious:
 
 - `caretOffsetAtPoint` clamps the point into the element's box and hands it to the exact probe, `offsetFromViewportPoint`. A shift-click and stage 1's two presses call the exact one directly.
@@ -78,16 +82,17 @@ The probe, for the curious:
 - `focus` ends whatever the editor had selected (a live range, a gap caret, a widget selected whole), then places the caret. It also announces where it put it, so a `selectionChange` subscriber hears the arrival before anything can be typed there (`commit-and-undo.md` § The event channel).
 - `parkCaret` only places. It's reserved for the selection-extend paths, where the range has to stay live while an endpoint moves, and its callers are an allowlist.
 
-Edits' carets come through here too. The commit hands its position to `src/lib/selection/caret-landing.ts`, which mounts the block, calls its `focus`, and scrolls it into view if it's off screen. A stored selection (undo, `setSelection`, a collapsing range) comes back through the same file's `restore`, at its exact bytes rather than through `focus`, and the moving end of a Shift+Arrow range through its `park`.
+Edits' carets come through here too. The commit hands its position to `src/lib/selection/caret-landing.ts`, which mounts the block, calls its `focus`, and scrolls the caret into view if it's off screen, sideways first in a long code line (`windowing/scroll-owner.ts` :: `showSideways`). A stored selection (undo, a host's `select`, a collapsing range) comes back through the same file's `restore`, at its exact bytes rather than through `focus`, and the moving end of a Shift+Arrow range through its `park`. An edit's caret at an exact byte takes `restoreEdit`, which focuses the block before the write, so a caret on a `:::` row's name stays there.
 
 Below the verbs:
 
-- The placement itself is `src/lib/components/blocks/editable/editable-surface.ts` :: `parkCaret`. It focuses the element without scrolling the page, runs the block's own landing rule if it has one (a code block keeps a caret arriving from outside off its fence lines), and resolves the `CURSOR_START` and `CURSOR_END` codes.
+- The placement itself is `src/lib/components/blocks/editable/editable-surface.ts` :: `parkCaret`. It focuses the element without scrolling the page, runs the block's own landing rule if it has one (a code block keeps a caret arriving from outside off its fence lines), and resolves the `CURSOR_START` and `CURSOR_END` codes. In live mode `CURSOR_START` on a `:::` opener line means its title's start (`src/lib/browser/offsets.ts` :: `arrivalRawStart`); that rule moves no byte offset.
 - Then `src/lib/browser/caret-writer.ts` :: `placeCaretAtRaw` turns the raw offset into a DOM position: past the container's marker prefix, never behind a hidden marker run, and only where a caret can actually sit. A line's start lands in the text after the line break, not at the end of the node that holds it, since WebKit and Firefox draw a caret there on the line above. In an empty block that's before its placeholder `<br>` (the line break an empty editable holds so it has a line at all, alone or after a list item's marker), since Chromium drops an IME composition started after it.
 - Last, the writer checks that something will actually show the caret there (`src/lib/browser/caret-spot.ts` :: `caretSpotOf`). Text, a `<br>`'s line and the spot beside a widget all have a line the browser can paint on, since every widget lays out inline, pictures included. A widget laid out as a block would have no line beside it (the letter lands on the next line and Chromium starts no composition there), and in a dev build G1.160 fails a caret written beside one. Beside a picture the drawn caret shows the caret itself (`docs/design/selection.md` § The drawn caret). A caret with nothing but hidden marker runs around it moves to visible text at the same offset, and if there's none the write is refused (G1.159), which only a plugin block drawing nothing but markers ever hits.
 - A browser range put down inside one block without a pointer (a first Mod+A, a block's `setSelection`) goes through `selectInBlock` in `place-caret.ts`, which ends what the editor had selected the way `focus` does.
-- The two selections the editor keeps without a DOM caret have their own entries in the same file: `placeGapCaret` for the gap between blocks, and `selectWidgetWhole` for an inline widget selected whole (an image, say). Each ends the others the way `focus` does, and a lint fails any other file that writes either.
+- The two selections the editor keeps without a caret on screen have their own entries in the same file: `placeGapCaret` for the gap between blocks, and `selectWidgetWhole` for an inline widget selected whole (an image, say). Each ends the others the way `focus` does, and a lint fails any other file that writes either.
 - A lint (G4.270) fails any native selection write outside the caret writer, `browser/caret-writer.ts`.
+- A caret put down with no byte in hand is an arrival: a landing, Home, a click, ArrowLeft over a selection, a page step. On a `:::` opener line in live mode an arrival rests no earlier than the title's start, so each of those sites reads `arrivalRawStart`, and the caret writer moves one the browser puts there (§ 2). A step (ArrowLeft into the name) and a byte in hand (undo, a host's `select`) are left alone. ArrowLeft over a selection is a step where a caret stood at the selection's start or Shift+Arrow steps took it there, and an arrival where Shift+Home, Mod+A or a press put it there (`browser/caret-writer.ts` :: `stepsLeftStartAt`). A lint (G4.389) fails a caret write nobody has said is which.
 
 ## 4. The snap
 
@@ -109,7 +114,7 @@ The widgets it measures are every widget the block draws, a picture inside a lin
 
 The snap does nothing when the browser already put the caret in visible text, or when the surface holds a range (the second and third clicks of a run are a word or block selection, `src/lib/selection/multi-click.ts`, not a caret).
 
-The same click also moves a caret that landed inside the container's marker prefix (the `[^label]: ` in front of a footnote definition's text) back into the content. And while a widget is selected whole, a caret the browser puts in its block is dropped, so the document has no caret until a key places one or a press lands elsewhere (`docs/design/selection.md`).
+The same click also moves a caret that landed inside the container's marker prefix (the `[^label]: ` in front of a footnote definition's text) back into the content, and in live mode one that landed on a `:::` opener line's `:::name` to the title's start, where Home and an arrow from another line land too. A double-click on such a line needs one more step: its first click shows the name and moves the title, so the second selects the word where the first landed, not the one now under the pointer. And while a widget is selected whole, a caret the browser puts in its block goes back to the widget's edge, where it stays hidden until a key places one or a press lands elsewhere (`docs/design/selection.md`).
 
 That's the caret placed. Now the keyboard.
 
@@ -141,7 +146,7 @@ A letter typed at a caret beside a widget is decided at `beforeinput` too, outsi
 The answer is the word processor's: the byte takes the format of the visible character before the position (at a line start, the one after), whichever of the two raw offsets the browser left the caret at. Three things can change that, in order:
 
 1. **The construct's own row** in `src/lib/schema/inline-construct-policy.ts`. A link never extends, whichever side you type on, and a code chip (`boxed`) has two stops either side of its border, which an arrow key, a click or `End` picks between (`src/lib/components/blocks/text/edge-step.ts`).
-2. **A record on the caret memory** (`src/lib/caret/caret-memory.ts`): a fresh start (Enter's new block, a click past a line's end) or a typed closer means outside, a held space means inside, Edit link's caret before a URL's hidden `>` means inside the URL, a chip stop means its side. Any key that moves the caret ends the record, and so does any caret move that isn't a key. So Backspace on an empty list item under `- **a**` lands on text and types bold, same as at the top level.
+2. **A record on the caret memory** (`src/lib/caret/caret-memory.ts`): a fresh start (Enter's new block, a click past a line's end) or a typed closer means outside, a held space means inside, a chip stop means its side. Any key that moves the caret ends the record, and so does any caret move that isn't a key. So Backspace on an empty list item under `- **a**` lands on text and types bold, same as at the top level.
 3. **The renderer.** A candidate offset is accepted only if what shows on screen afterwards is exactly what showed before, plus the typed byte.
 
 If no candidate passes, it declines and the browser's own placement stands. That's the honest fallback, since it's where the byte was going anyway.
@@ -162,7 +167,7 @@ A chord bound to a block move (Alt+ArrowUp, unless a consumer rebinds it) moves 
 
 `src/lib/selection/gap-caret.ts` :: `tryGapStop`, asked by `src/lib/editor-actions/focus/focus.ts` :: `moveFocus` on every directional move, at the boundary the move crosses. Some boundaries have no block on either side that can host a caret (a table right above a code fence, say), so without this there'd be nowhere to type between them.
 
-The stop leaves the caret at the boundary instead of entering the next block only when both kinds facing the boundary declared that edge in their descriptor's `gapEdges` (no kind is named at the read site). Never in reading mode, and never for a targeted landing (a numeric offset, a consumer's `setSelection`). A stopped move goes through the gap's own entry (`placeGapCaret`, stage 3) and never reaches stage 9. The caret then sits on a hidden proxy, the drawn caret's bar lies across the boundary, and a typed character makes a paragraph there; the rest of that story is `docs/design/selection.md` § The gap caret.
+The stop leaves the caret at the boundary instead of entering the next block only when both kinds facing the boundary declared that edge in their descriptor's `gapEdges` (no kind is named at the read site). Never in reading mode, and never for a targeted landing (a numeric offset, a host's `select`). A stopped move goes through the gap's own entry (`placeGapCaret`, stage 3) and never reaches stage 9. The caret then sits on a hidden proxy, the drawn caret's bar lies across the boundary, and a typed character makes a paragraph there; the rest of that story is `docs/design/selection.md` § The gap caret.
 
 ## 9. Arriving
 
@@ -176,7 +181,7 @@ A horizontal arrival at a block that starts or ends with a widget enters the wid
 
 Then the landing itself:
 
-- A sticky x, with a block that can take one, goes to `focusAtColumn`: the pixel x on the first or last visual line that can show a caret, which skips a line holding only a widget and a code block's fence lines. The scan behind it (`src/lib/caret/sticky-measure.ts` :: `findOffsetNearestX`) walks in from the edge you arrive at and stops a few lines past it. Each box it reads comes from `src/lib/browser/visual-lines.ts` :: `caretRectAt`, the one measure of a caret, which puts a caret right after a `\n` at the next line's start; WebKit and Firefox measure that spot on the line above, and the scan would land every column at a code body's first offset.
+- A sticky x, with a block that can take one, goes to `focusAtColumn`: the pixel x on the first or last visual line that can show a caret, which skips a line holding only a widget and a code block's fence lines, and starts a live-mode opener line at its title. The scan behind it (`src/lib/caret/sticky-measure.ts` :: `findOffsetNearestX`) walks in from the edge you arrive at and stops a few lines past it. Each box it reads comes from `src/lib/browser/visual-lines.ts` :: `caretRectAt`, the one measure of a caret, which puts a caret right after a `\n` at the next line's start; WebKit and Firefox measure that spot on the line above, and the scan would land every column at a code body's first offset.
 - Otherwise `focus` at the start or the end.
 - A numeric position passes through untouched, since a caller with a byte in hand (a split's second half) knows better than the classifier.
 

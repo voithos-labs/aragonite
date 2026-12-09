@@ -3,25 +3,36 @@
 // other text.
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { quoteLines } from '#lib/core/parsers/blockquote.js';
-import { listItemLines } from '#lib/core/parsers/list.js';
-import { FIRST_LINE, INNER_LINE, type LineCodec, type LinePlace } from '#lib/core/strip-lines.js';
+import { QUOTE_LINES } from '#lib/core/parsers/blockquote.js';
+import { LIST_ITEM_LINES, type ItemLineShape } from '#lib/core/parsers/list.js';
+import {
+	codecFromShape,
+	FIRST_LINE,
+	INNER_LINE,
+	type LineCodec,
+	type LinePlace
+} from '#lib/core/strip-lines.js';
 import { freshOrFixedSeed } from '../../invariants/arbitraries';
 
 const PARAMS = { numRuns: 2000, seed: freshOrFixedSeed(626262) } as const;
 
+const item = (data: ItemLineShape): LineCodec => codecFromShape(LIST_ITEM_LINES, data);
+
 const CODECS: [string, LineCodec][] = [
-	['quote', quoteLines],
-	['bullet item', listItemLines({ indent: '', marker: '- ', taskMarker: null })],
-	['wide ordered item', listItemLines({ indent: ' ', marker: '10. ', taskMarker: null })],
-	['tab-gapped item', listItemLines({ indent: '', marker: '-\t', taskMarker: null })],
-	['to-do', listItemLines({ indent: '', marker: '* ', taskMarker: '[ ] ' })]
+	['quote', codecFromShape(QUOTE_LINES)],
+	['bullet item', item({ indent: '', marker: '- ', taskMarker: null })],
+	['wide ordered item', item({ indent: ' ', marker: '10. ', taskMarker: null })],
+	['tab-gapped item', item({ indent: '', marker: '-\t', taskMarker: null })],
+	['to-do', item({ indent: '', marker: '* ', taskMarker: '[ ] ' })]
 ];
 
 const PLACES: LinePlace[] = [FIRST_LINE, INNER_LINE, { first: false, trailingBlank: true }];
 
+// A stray `\r` stands for a CRLF ending left on a line; the empty text is the bare marker's.
 const arbText = fc
-	.array(fc.constantFrom(' ', '\t', '>', '-', '*', '1.', '[ ] ', 'a', 'x y'), { maxLength: 5 })
+	.array(fc.constantFrom(' ', '\t', '>', '-', '*', '1.', '[ ] ', 'a', 'x y', '\r'), {
+		maxLength: 5
+	})
 	.map((units) => units.join(''));
 
 describe('a line syntax spelling a text', () => {
@@ -56,4 +67,27 @@ describe('a line syntax spelling a text', () => {
 			}
 		});
 	}
+
+	// A marked syntax answers without building the line, so its answer is held to the comparison.
+	it('answers as comparing the line with its own spelling, for a quote', () => {
+		const codec = codecFromShape(QUOTE_LINES);
+		const arbLine = fc.oneof(
+			arbText,
+			fc.tuple(fc.constantFrom('>', '> ', '>\t', ' > ', ''), arbText).map(([m, t]) => m + t)
+		);
+		// The line is often the text's own spelling, so a yes is drawn as often as a no.
+		const arbCase = fc
+			.tuple(arbText, fc.constantFrom(...PLACES))
+			.chain(([text, place]) =>
+				fc
+					.oneof(fc.constant(codec.write(text, place)), arbLine)
+					.map((line) => ({ line, text, place }))
+			);
+		fc.assert(
+			fc.property(arbCase, ({ line, text, place }) => {
+				expect(codec.spells(line, text, place)).toBe(line === codec.write(text, place));
+			}),
+			PARAMS
+		);
+	});
 });

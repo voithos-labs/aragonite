@@ -7,7 +7,7 @@
 
 import type { CaretWriter } from '../browser/caret-writer';
 import { widgetTouching } from '../browser/painted';
-import { holdsNativeRange, rawSelectionIn, readNativeSelection } from '../browser/selection-read';
+import { readNativeSelection } from '../browser/selection-read';
 import { lineStepBesideWidget, WIDGET_SHELLS } from '../browser/visual-lines';
 import { motionTarget, type CaretUnitSource } from '../caret/caret-motion';
 import type { DeleteContext } from '../caret/delete-extent';
@@ -18,6 +18,7 @@ import { usesMacEditingConventions } from '../schema/platform-conventions';
 import type { ScrollOwner } from '../windowing/scroll-owner';
 import type { CaretLanding } from './caret-landing';
 import { extendWithinBlock } from './keyboard-extend';
+import { browserRangeIn } from './held-selection';
 import type { SelectionState } from './selection-state.svelte';
 import { showCaret } from './show-caret';
 
@@ -29,16 +30,19 @@ export interface MotionKeyContext {
 	getCursorOffset(): number | null;
 	/** Shift-selection focus offset in raw-content coordinates (the marker prefix excluded). */
 	getFocusOffset(): number | null;
-	selection: Pick<SelectionState, 'isCrossBlock'>;
+	selection: Pick<SelectionState, 'ownsRange'>;
 	caretWriter: CaretWriter;
 	/** Shows each end a Shift+Arrow moves, and restores a range folded back into one block. */
 	caretLanding: Pick<CaretLanding, 'restore' | 'showSelectionEnd'>;
-	scroll: Pick<ScrollOwner, 'showRect'>;
+	scroll: Pick<ScrollOwner, 'showPosition'>;
 	/** The spans in this block a caret can't stop inside, which a horizontal arrow crosses whole. */
 	caretUnits: CaretUnitSource;
 	/** What the block's delete reads at `caret`, which a word or edge key lands by too; null where
 	 *  the block leaves those keys to the browser. */
 	unitContext(caret: number): DeleteContext | null;
+	/** The first offset a caret put down on the block rests at (`browser/offsets.ts ::
+	 *  arrivalRawStart`), where Home and Mod+Home stop. */
+	arrivalStart?(): number;
 }
 
 /** A horizontal caret key the editor lands itself, its Shift twin selecting what the matching
@@ -49,17 +53,22 @@ export function handleMotion(
 	ctx: MotionKeyContext,
 	el: HTMLElement
 ): boolean {
-	if (ctx.selection.isCrossBlock) return false;
+	if (ctx.selection.ownsRange) return false;
+	// Before the move, the editor's below or the browser's, so where it takes the start reads as a step.
+	if (key.extend && !edgeKey(key)) ctx.caretWriter.noteStep(el);
 	// Over a range a Mac's Cmd+Shift+Arrow grows the range's own end, the platform's way, left to it.
-	if (key.arrow && key.extend && usesMacEditingConventions() && heldRange(el)) return false;
+	if (key.arrow && key.extend && usesMacEditingConventions() && browserRangeIn(el)) return false;
 	if (key.unit === 'word' && !hasWordSegmenter()) return false;
 	// With Shift the moving end; over a range, its edge on the key's side, as a plain arrow collapses it.
-	const held = key.extend ? null : heldRange(el);
-	const edges = held && held.start !== null && held.end !== null ? held : null;
+	const held = key.extend ? null : browserRangeIn(el);
+	const edges =
+		held && held.start !== null && held.end !== null ? { start: held.start, end: held.end } : null;
 	const from = key.extend
 		? ctx.getFocusOffset()
 		: edges
-			? edges[key.direction === 'backward' ? 'start' : 'end']
+			? key.direction === 'backward'
+				? leftEdgeArrival(edges.start, ctx, el)
+				: edges.end
 			: ctx.getCursorOffset();
 	if (from === null) return false;
 	const context = key.unit === 'character' ? null : ctx.unitContext(from);
@@ -70,11 +79,16 @@ export function handleMotion(
 		if (el.getClientRects().length === 0) return false;
 		e.preventDefault();
 		moveToLineEdge(key, ctx, el, from, context.text, () => motionTarget(key, motion));
+		const floor = arrivalFloor(key, ctx);
+		if (floor > 0 && (ctx.getCursorOffset() ?? floor) < floor) {
+			ctx.caretWriter.placeCaretAtRaw(el, floor, { clamp: 'reachable' });
+		}
 		decided(ctx, el);
 		return true;
 	}
-	const target = motionTarget(key, motion);
-	if (target === null) return false;
+	const reached = motionTarget(key, motion);
+	if (reached === null) return false;
+	const target = Math.max(reached, arrivalFloor(key, ctx));
 	e.preventDefault();
 	if (key.extend) extendWithinBlock(ctx, el, target);
 	else
@@ -103,19 +117,32 @@ export function stepBesideWidget(
 	return true;
 }
 
+/** Where a backward key over a range starting at raw `start` in `el` starts from: there, unless an
+ *  arrival, not steps, put that start before the arrival start (a `:::` row's title start). */
+export function leftEdgeArrival(start: number, ctx: MotionKeyContext, el: HTMLElement): number {
+	const floor = ctx.arrivalStart?.() ?? 0;
+	return start < floor && !ctx.caretWriter.stepsLeftStartAt(el, start) ? floor : start;
+}
+
 // ── Internals ──────────────────────────────────────────────────────────────
+
+/** A line or block edge key puts the caret, or a range's moving end, down at an edge, an arrival;
+ *  the character and word keys step from where it stood. */
+function edgeKey(key: MotionKey): boolean {
+	return key.unit === 'line-edge' || key.unit === 'block-edge';
+}
+
+/** Where a plain Home or Mod+Home stops at the earliest, and 0 leaves the key alone. */
+function arrivalFloor(key: MotionKey, ctx: MotionKeyContext): number {
+	const home = edgeKey(key) && key.direction === 'backward' && !key.extend;
+	return home ? (ctx.arrivalStart?.() ?? 0) : 0;
+}
 
 /** A caret key the editor landed: the check that the browser's own move didn't run as well, and
  *  the scroll that move would have made to show the caret. */
 function decided(ctx: Pick<MotionKeyContext, 'caretWriter' | 'scroll'>, el: HTMLElement): void {
 	ctx.caretWriter.noteDecidedMotion();
 	showCaret(el, ctx.scroll);
-}
-
-/** The range the selection holds in `el`; null for a caret, which costs no walk of the block. */
-function heldRange(el: HTMLElement): ReturnType<typeof rawSelectionIn> {
-	const range = holdsNativeRange() ? rawSelectionIn(el) : null;
-	return range && !range.collapsed ? range : null;
 }
 
 /** The line's edge by the browser's own move, which keeps a soft wrap's side; `target` (a layout

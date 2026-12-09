@@ -15,7 +15,18 @@
 
 - Click-and-release on handle without movement does nothing (no undo entry)
 - Drag near 25/50/75/100% snaps to those percentages (snap math unit-covered in `image-resize.test.ts`)
-- Keyboard resize shares the drag path's limits: Shift+ArrowRight caps at editor content width, Shift+ArrowLeft holds at the keyboard minimum (the arithmetic is unit-covered in `image-resize.test.ts`)
+- Shift+Arrow steps from the width the picture shows, as a drag does: an unsized 200 px picture
+  grows to `|220` and shrinks to `|180`, an unsized 600 px one shrinks to `|580`, and a sized
+  picture wider than the column shrinks from the column's width
+- A picture with no layout takes Shift+Arrow and writes nothing, as a drag on it does
+- A zoomed crop steps from its frame, not the wider picture panned inside it:
+  `|300x200@10,10,2`, Shift+ArrowRight, writes `|320x213@10,10,2`
+- A drag of a `|WxH` box keeps its shape, as its preview showed: `|400x100`, dragged 50 px narrower,
+  writes `|350x88`. Shift+Arrow scales the box the same way, and a cropped frame does too
+  - Miss-analysis: every keyboard row started from `|400`, where the written width and the one on
+    screen agree, and the drag and the keyboard each built their own fields, so no row compared
+    the height the two wrote for one box.
+- Keyboard resize shares the drag path's limits: Shift+ArrowRight caps at the editor content width, Shift+ArrowLeft holds at the keyboard minimum (unit-covered in `image-widget-editing.test.ts` and `image-resize.test.ts`: the key steps from the width shown, which the column holds under that cap in this harness, so no e2e row can reach it)
 - Broken image (load failed) shows the popover for URL editing but hides the resize handles; they come back if the URL is corrected and the image loads
 
 ## Miss-analysis

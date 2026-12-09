@@ -18,10 +18,7 @@ import { describeManifests } from './file-rule';
 /** Every file naming the cleaner, and what it joins. */
 const CLEANER_READERS: Record<string, string> = {
 	'src/lib/tree-operations/leaf-range.ts':
-		'defines it, and crosses it from every in-leaf range replace and `joinLeaves`, the merge’s join',
-	'src/lib/selection/cross-block/range-delete/range-delete.ts':
-		'the same-block and cross-block range merges',
-	'src/lib/selection/cross-block/range-delete/range-delete-ceremony.ts': 'the shared endpoint join'
+		'defines it, and crosses it from every in-leaf range replace and `joinLeaves`, the merge’s join'
 };
 
 /** Every file calling the one join into a leaf, and what it joins. */
@@ -33,7 +30,6 @@ const JOIN_INTO_LEAF_CALLERS: Record<string, string> = {
 /** Files whose byte expressions concatenate several sources without a destructive join, each with
  *  the reason; a kind re-emitting its own bytes from its own children joins nothing. */
 const NON_JOIN_CONCATENATIONS: Record<string, string> = {
-	'packages/mermaid/src/mermaid-kind.ts': "the mermaid leaf's own rebuildRaw, fence and code",
 	'src/lib/testing/container-conformance.ts':
 		'the conformance kit adds a marked line to a fixture leaf to find it after a rebuild: no join',
 	'src/lib/tree-operations/list/reconcile-task.ts':
@@ -44,12 +40,12 @@ const NON_JOIN_CONCATENATIONS: Record<string, string> = {
 		'the first-slot reader gives back the spaces a marker line takes from the bytes it was handed: one write’s bytes, re-split',
 	'src/lib/schema/child-spans.ts':
 		"a container splicing ONE child's region back into its own raw: both surrounding operands are bytes that container already emitted",
+	'src/lib/schema/colon-lines.ts':
+		"a `:::` container writing its fence lines around its children's bytes: no two leaves' bytes meet",
+	'src/lib/schema/fenced-lines.ts':
+		"a container writing its own lines around its children's bytes: no two leaves' bytes meet",
 	'src/lib/schema/strip-rebuild.ts':
-		'a quote or list item writing its rewritten lines between the head and tail lines it kept: both kept operands are bytes that container already emitted',
-	'src/lib/tree-operations/paste/container-match.ts':
-		'a paste INSERTS between the target’s own halves; its delete half, the one place a cut can strand a run, is `preDelete`, cut by `replaceRangeInLeaf` before the container routes run',
-	'src/lib/selection/cross-block/range-replace.ts':
-		'a key typed over a selection across blocks is a range removal, then the character at the caret it left: the removal cleans its join without the typed text in it, a known gap until the range replace carries the text into the join (T18 slice 5)'
+		'a quote or list item writing its rewritten lines between the head and tail lines it kept: both kept operands are bytes that container already emitted'
 };
 
 /** Operand names that terminate a line rather than contribute a source's bytes. */

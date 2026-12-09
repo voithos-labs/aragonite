@@ -47,8 +47,8 @@ export const ALL_BLOCK_KINDS = Object.keys(BLOCK_KIND_TABLE) as BlockKind[];
 
 declare const PluginKindBrand: unique symbol;
 /**
- * A plugin-declared block kind, a plain string at runtime. The brand keeps `BlockKind` switches
- * exhaustive over built-ins while the registries key plugin kinds. Create via `declarePluginKind`.
+ * A plugin's block kind (`plugin/name`), a plain string at runtime. The brand keeps `BlockKind`
+ * switches exhaustive over built-ins while the registries key plugin kinds.
  */
 export type PluginBlockKind = string & { readonly [PluginKindBrand]: true };
 
@@ -102,10 +102,6 @@ export interface TableRowMetadata {
 	surplusCells?: readonly string[];
 }
 
-export interface BlockquoteMetadata {
-	quoteDepth: number;
-}
-
 export interface ListMetadata {
 	ordered: boolean;
 }
@@ -125,7 +121,6 @@ export type BlockMetadata =
 	| LinkReferenceDefinitionMetadata
 	| TableMetadata
 	| TableRowMetadata
-	| BlockquoteMetadata
 	| ListMetadata
 	| ListItemMetadata;
 
@@ -138,7 +133,6 @@ export interface BlockMetadataByKind {
 	linkReferenceDefinition: LinkReferenceDefinitionMetadata;
 	table: TableMetadata;
 	tableRow: TableRowMetadata;
-	blockquote: BlockquoteMetadata;
 	list: ListMetadata;
 	listItem: ListItemMetadata;
 }
@@ -284,7 +278,7 @@ export interface UnrecognizedNode extends LeafBlockNodeBase {
 
 export interface BlockquoteNode extends ContainerBlockNodeBase {
 	kind: 'blockquote';
-	metadata: BlockquoteMetadata;
+	metadata?: undefined;
 }
 export interface ListNode extends ContainerBlockNodeBase {
 	kind: 'list';
@@ -398,7 +392,7 @@ export type InlineNodeKind =
 	| 'rawHtml';
 
 declare const InlineKindBrand: unique symbol;
-/** The inline sibling of `PluginBlockKind`; create via `declarePluginInlineKind`. */
+/** The inline sibling of `PluginBlockKind`. */
 export type PluginInlineKind = string & { readonly [InlineKindBrand]: true };
 
 export type AnyInlineKind = InlineNodeKind | PluginInlineKind;
@@ -449,6 +443,8 @@ export interface InlineNode {
 	 * persisted. Write paths read it to re-serialize in the claiming syntax, not built-in GFM.
 	 */
 	syntaxClaim?: InlineSyntaxClaim;
+	/** What an `inline()` construct's `read` returned for these bytes, derived per scan. */
+	data?: unknown;
 }
 
 /**
@@ -489,4 +485,10 @@ export interface InlineSyntaxClaim {
 	/** The claiming handler's prefix: its bare trigger, or its multi-character prefix. */
 	prefix: string;
 	rewriteImage?: ImageSyntaxRewriter;
+	/** An `inline()` link's writer: the bytes showing `text` and linking to `url`, or null. */
+	rewriteLink?: (fields: { text: string; url: string; title?: string }) => string | null;
+	/** What a cut inside an `inline()` claim of a built-in kind does, which its kind's row can't say. */
+	split?: 'whole' | 'plain';
+	/** Set on a link an `inline()` construct made: the generic unwrap may write its text. */
+	link?: true;
 }

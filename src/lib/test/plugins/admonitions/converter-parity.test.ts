@@ -1,23 +1,27 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins, parse } from '#lib';
-import { admonitionsPlugin, convertGithubAlerts } from '#packages/admonitions/src/index.js';
+import { parse as parseDoc } from '#lib';
+import { convertGithubAlerts } from '#packages/admonitions/src/index.js';
 import { convertAlertBlockquoteRaw } from '#packages/admonitions/src/gh-alert.js';
-import { documentLineEnding } from '#lib/plugin.js';
-import { convertGithubAlertsInDocument } from '#packages/admonitions/src/convert-document.js';
+import { documentLineEnding } from '#lib/core/lines.js';
+import { ALERT, admonitionsGrammar } from '#lib/test/harness/admonitions-grammar.js';
+
+let grammar: ReturnType<typeof admonitionsGrammar>;
+const parse = (source: string) => parseDoc(source, { grammar });
+const same = (body: string) => body;
 
 beforeEach(() => {
-	installPlugins([admonitionsPlugin()]);
+	grammar = admonitionsGrammar();
 });
 
 /** The single-blockquote core, fed the extent the parser decided for the alert. */
 function convertedAlertRegion(source: string): string {
-	const alert = parse(source).children.find((child) => child.kind === 'githubAlert');
+	const alert = parse(source).children.find((child) => child.kind === ALERT);
 	if (!alert) throw new Error(`fixture parses to no githubAlert: ${JSON.stringify(source)}`);
-	return convertAlertBlockquoteRaw(alert.raw, documentLineEnding(parse(source)))!;
+	return convertAlertBlockquoteRaw(alert.raw, documentLineEnding(parse(source)), same)!;
 }
 
-// Both converters take their extent from `blockquoteExtent`, so they must agree on lazy
-// continuation; the last two rows are the shapes a line-by-line regex gets wrong.
+// The conversion takes its extent from the parse, so it holds the region the parser read; the last
+// two rows are the shapes a line-by-line regex gets wrong.
 const AGREEING_SOURCES: [string, string][] = [
 	['plain quoted body', '> [!NOTE]\n> a\n> b\n'],
 	['tab-indented continuation line', '> [!NOTE]\n\t> body\n'],
@@ -33,11 +37,9 @@ const AGREEING_SOURCES: [string, string][] = [
 	['over-indented quote line after the paragraph closed', '> [!NOTE]\n> - item\n    > b\n']
 ];
 
-describe('every alert converter agrees on the same source', () => {
+describe('the conversion holds the alert the parser read', () => {
 	it.each(AGREEING_SOURCES)('%s', (_label, source) => {
-		const stream = convertGithubAlerts(source).converted;
-		expect(stream).toBe(convertGithubAlertsInDocument(source).converted);
-		expect(stream).toContain(convertedAlertRegion(source));
+		expect(convertGithubAlerts(source).converted).toContain(convertedAlertRegion(source));
 	});
 });
 
@@ -54,13 +56,17 @@ describe('the alert extent is the parser’s, byte for byte', () => {
 
 	it('emits CRLF endings on the opener, body and synthesized closer', () => {
 		expect(convertGithubAlerts('> [!NOTE]\r\n> a\r\n').converted).toBe(':::note\r\na\r\n:::\r\n');
-		expect(convertAlertBlockquoteRaw('> [!NOTE]\r\n> a\r\n', '\n')).toBe(':::note\r\na\r\n:::\r\n');
+		expect(convertAlertBlockquoteRaw('> [!NOTE]\r\n> a\r\n', '\n', same)).toBe(
+			':::note\r\na\r\n:::\r\n'
+		);
 	});
 
 	it('gives each emitted line the ending of the source line it replaces', () => {
 		// A document-level ending would emit one ending throughout and still pass
 		// every uniform-ending fixture; only a mixed source discriminates.
-		expect(convertAlertBlockquoteRaw('> [!NOTE]\r\n> a\n', '\n')).toBe(':::note\r\na\n:::\n');
-		expect(convertAlertBlockquoteRaw('> [!NOTE]\n> a\r\n', '\n')).toBe(':::note\na\r\n:::\r\n');
+		expect(convertAlertBlockquoteRaw('> [!NOTE]\r\n> a\n', '\n', same)).toBe(':::note\r\na\n:::\n');
+		expect(convertAlertBlockquoteRaw('> [!NOTE]\n> a\r\n', '\n', same)).toBe(
+			':::note\na\r\n:::\r\n'
+		);
 	});
 });

@@ -1,16 +1,14 @@
 import type { DocumentView } from '../core/node-views';
 import { buildRegexSpec, compileMatcher } from './matcher';
-import { collectScanTargets, matchesFromRanges, scanDocument, type Match } from './document-scan';
+import type { Match } from './document-scan';
+import { createMatchIndex, type MatchIndex, type RunFollower } from './match-index';
 import { createRegexExecutor, type RegexExecutor } from './regex-executor';
-import { groupByPathKey, pathKey } from '../decorations/buckets';
-import type {
-	DecorationRegistry,
-	DecorationSourceHandle,
-	MarkDecoration,
-	ProvideContext
-} from '../decorations/types';
+import type { BlockSource } from '../decorations/block-paint';
+import type { MarkDecoration } from '../decorations/types';
 
 const EMPTY_MATCHES: IndexedMatch[] = [];
+const NO_MATCHES: Match[] = [];
+const NO_MARKS: readonly MarkDecoration[] = [];
 
 // Both reuse the invalid-regex readout: a scan with no usable answer is one state to the
 // user, whatever ended it.
@@ -35,16 +33,15 @@ interface SearchDeps {
 	/** Bumped when the whole document is replaced, never on an in-place edit or undo,
 	 *  since those leave the tree under a position the user still owns. */
 	getDocumentGeneration: () => number;
-	/** Highlights ship as marks under source 'editor:search', registered on open and
-	 *  disposed on close, so a closed bar costs nothing. */
-	decorations: DecorationRegistry;
+	/** Tells a follower of every write until the returned call. */
+	follow: (follower: RunFollower) => () => void;
 	// Both resolve to the count actually replaced: the replace path may skip matches, so
 	// the caller must not infer it.
 	replace: {
 		replaceOne(m: Match, t: string): Promise<number>;
 		replaceAll(m: Match[], t: string): Promise<number>;
 	};
-	reveal: (path: number[]) => Promise<unknown>;
+	reveal: (match: Match) => Promise<unknown>;
 	/** Injected by tests; production builds the worker-backed executor internally. */
 	regexExecutor?: RegexExecutor;
 	// Returns focus to the document. Without it, closing removes the focused find input and
@@ -57,18 +54,19 @@ export function createSearchState(deps: SearchDeps): EditorSearchState {
 	let query = $state('');
 	let replacement = $state('');
 	let options = $state<SearchOptions>({ caseSensitive: false, wholeWord: false, regex: false });
-	let matches = $state<Match[]>([]);
-	// One grouping per rescan, shared by every matchesForPath read.
-	const matchesByPath = $derived(groupByPathKey(matches, (match, index) => ({ match, index })));
+	// The kept matches are no signal; this is bumped once they change, so readers read again.
+	let version = $state(0);
+	// A read during a render may move the index, which may not write a signal there.
+	let unpublished = false;
 	let activeIndex = $state(0);
 	let error = $state<string | null>(null);
-	// Cleared on the next search action, not in rescan: the decoration registry's re-run
+	// Cleared on the next search action, not in a rescan: the decoration registry's re-run
 	// after a commit would otherwise wipe it instantly.
 	let replacedCount = $state<number | null>(null);
 	// A replace commits block by block, each in its own flush; the matches between are not final.
 	let replacing = $state(false);
 
-	// A regex scan lands asynchronously, so `matches` can trail its query: every rescan and close
+	// A regex scan lands asynchronously, so the matches can trail its query: every rescan and close
 	// bumps `scanEpoch`, and an outcome tagged with an older epoch is dropped.
 	let scanning = $state(false);
 	let scanEpoch = 0;
@@ -77,42 +75,73 @@ export function createSearchState(deps: SearchDeps): EditorSearchState {
 
 	let lastGeneration = deps.getDocumentGeneration();
 
-	let handle: DecorationSourceHandle | null = null;
-
+	// Made by the first scan and dropped at close; a bar never opened keeps one only for a query set
+	// through `getSearch()`.
+	let index: MatchIndex | null = null;
+	const kept = (): MatchIndex =>
+		(index ??= createMatchIndex({ getDoc: deps.getDoc, follow: deps.follow }));
 	// The scan runs for its side effects, so only the current key may skip it; cleared on
 	// close() so a reopen at the same key rescans rather than serving the empty set.
 	let lastScanKey: string | null = null;
 
-	// Keyed on editEpoch, never doc.children identity: typing mutates children in place, so
-	// identity only changes on structural commits and would serve stale matches.
-	function provide(doc: DocumentView, ctx: ProvideContext): MarkDecoration[] {
-		const { caseSensitive, wholeWord, regex } = options;
-		const key = `${ctx.editEpoch}\0${+caseSensitive}${+wholeWord}${+regex}\0${query}`;
-		if (key !== lastScanKey) {
-			// Scan the document the registry is providing for, not whatever the deps getter resolves to.
-			rescan(doc);
-			lastScanKey = key;
-		}
-		return matches.map((m, i): MarkDecoration => ({
-			type: 'mark',
-			path: m.path,
-			start: m.start,
-			end: m.end,
-			class: i === activeIndex ? 'match-overlay match-overlay-active' : 'match-overlay'
-		}));
+	/** The index brought up to the writes, for a read that subscribes to its changes. */
+	function read(): MatchIndex | null {
+		void version;
+		if (index?.settle()) unpublished = true;
+		return index;
 	}
 
-	function rescan(doc: DocumentView = deps.getDoc()): void {
-		// A whole-document replacement restarts navigation at the first match. Edits, undo and option
-		// toggles keep the user's position through applyMatches' clamp.
-		const generation = deps.getDocumentGeneration();
-		const documentReplaced = generation !== lastGeneration;
-		lastGeneration = generation;
+	const count = (): number => read()?.count() ?? 0;
 
+	/** Tells every reader the matches moved, and keeps the active match among them. */
+	function publish(moved: boolean): void {
+		if (moved || unpublished) version++;
+		unpublished = false;
+		if (activeIndex >= (index?.count() ?? 0)) activeIndex = 0;
+	}
+
+	// A whole-document replacement restarts navigation at the first match. Edits, undo and option
+	// toggles keep the user's position through publish's clamp.
+	function noteGeneration(): void {
+		const generation = deps.getDocumentGeneration();
+		if (generation !== lastGeneration) activeIndex = 0;
+		lastGeneration = generation;
+	}
+
+	// Synchronous, so setQuery's callers see fresh matches on return, even before open.
+	function refresh(): void {
+		const { caseSensitive, wholeWord, regex } = options;
+		const key = `${+caseSensitive}${+wholeWord}${+regex}\0${query}`;
+		if (key !== lastScanKey) {
+			lastScanKey = key;
+			rescan();
+		} else if (index) {
+			publish(index.settle());
+		}
+	}
+
+	// Each block's highlights, read from its own matches while it renders.
+	const highlights: BlockSource = {
+		name: 'editor:search',
+		decorationsOf(_node, path) {
+			const own = read()?.matchesOf(path);
+			if (!own?.length) return NO_MARKS;
+			const active = activeIndex;
+			return own.map(({ match, index }): MarkDecoration => ({
+				type: 'mark',
+				path: match.path,
+				start: match.start,
+				end: match.end,
+				class: index === active ? 'match-overlay match-overlay-active' : 'match-overlay'
+			}));
+		}
+	};
+
+	function rescan(): void {
+		noteGeneration();
 		scanEpoch++;
 		pendingScan = null;
 		scanning = false;
-		if (documentReplaced) activeIndex = 0;
 
 		const r = compileMatcher(query, options);
 		if (!r.ok) {
@@ -121,59 +150,64 @@ export function createSearchState(deps: SearchDeps): EditorSearchState {
 		}
 		error = null;
 		if (options.regex && query !== '') {
-			startRegexScan(doc);
+			startRegexScan();
 			return;
 		}
-		applyMatches(scanDocument(doc, r.matcher));
+		const at = kept();
+		at.settle();
+		publish(at.matchLiteral(query, options));
 	}
 
-	function applyMatches(found: Match[]): void {
-		matches = found;
-		if (activeIndex >= matches.length) activeIndex = 0;
+	/** After a write: the blocks it changed are matched again, or the regex scan starts over. */
+	function afterWrite(): void {
+		if (options.regex && query !== '' && !error) {
+			rescan();
+			return;
+		}
+		noteGeneration();
+		if (index) publish(index.settle());
 	}
 
 	function failScan(message: string): void {
 		error = message;
-		matches = [];
+		index?.clear();
 		activeIndex = 0;
+		publish(true);
 	}
 
 	// Regex is the only path that can run away, so the only one that leaves the main thread.
 	// Matches clear at kickoff so stale overlays don't sit over the document mid-scan.
-	function startRegexScan(doc: DocumentView): void {
+	function startRegexScan(): void {
 		const epoch = scanEpoch;
-		const targets = collectScanTargets(doc);
+		const at = kept();
+		at.settle();
+		const scanned = at.texts();
 		const { pattern, flags } = buildRegexSpec(query, options);
-		matches = [];
+		at.clear();
+		publish(true);
 		scanning = true;
 		pendingScan = regexExecutor
-			.scan({ texts: targets.map((t) => t.raw), pattern, flags, epoch })
+			.scan({ texts: scanned.texts, pattern, flags, epoch })
 			.then((outcome) => {
 				if (epoch !== scanEpoch) return; // a newer scan, or a close, owns the state now
 				if (!outcome.ok && outcome.reason === 'cancelled') return;
 				scanning = false;
 				pendingScan = null;
-				if (outcome.ok) applyMatches(matchesFromRanges(targets, outcome.ranges));
-				else failScan(outcome.reason === 'timeout' ? REGEX_TOO_SLOW : REGEX_SCAN_FAILED);
-				// invalidate, not refresh(): refresh's no-handle fallback re-runs rescan, which
-				// would start a second scan from inside this one's completion.
-				handle?.invalidate();
+				if (!outcome.ok)
+					failScan(outcome.reason === 'timeout' ? REGEX_TOO_SLOW : REGEX_SCAN_FAILED);
+				// A write between kickoff and outcome moved the blocks the ranges were read from.
+				else if (at.adopt(scanned.stamp, outcome.ranges)) publish(true);
+				else rescan();
 			});
-	}
-
-	// Every change goes through the decoration registry so the marks follow; invalidate is
-	// synchronous, so setQuery's callers see fresh matches on return, even before open.
-	function refresh(): void {
-		if (handle) handle.invalidate();
-		else rescan();
 	}
 
 	/** Walk the match list, wrapping at either end. */
 	function step(delta: 1 | -1): void {
 		replacedCount = null;
-		if (!matches.length) return;
-		activeIndex = (activeIndex + delta + matches.length) % matches.length;
 		refresh();
+		const n = count();
+		if (!n) return;
+		activeIndex = (activeIndex + delta + n) % n;
 		void revealActive();
 	}
 
@@ -181,10 +215,8 @@ export function createSearchState(deps: SearchDeps): EditorSearchState {
 		replacing = true;
 		try {
 			const n = await write();
-			// The edit-epoch bump is deferred, so an invalidate-only refresh would hit the
-			// memo and republish the pre-replace matches.
-			rescan();
-			refresh();
+			// `documentChanged` waits for the flush, so the replaced bytes are matched now.
+			afterWrite();
 			replacedCount = n;
 		} finally {
 			replacing = false;
@@ -193,8 +225,8 @@ export function createSearchState(deps: SearchDeps): EditorSearchState {
 
 	async function revealActive(): Promise<void> {
 		await pendingScan; // a regex scan lands async; reveal the match we will actually show
-		const m = matches[activeIndex];
-		if (m) await deps.reveal(m.path);
+		const m = read()?.matchAt(activeIndex);
+		if (m) await deps.reveal(m);
 	}
 
 	return {
@@ -211,10 +243,13 @@ export function createSearchState(deps: SearchDeps): EditorSearchState {
 			return options;
 		},
 		get matches() {
-			return matches;
+			return read()?.all() ?? NO_MATCHES;
 		},
-		matchesForPath(path: number[]): IndexedMatch[] {
-			return matchesByPath.get(pathKey(path)) ?? EMPTY_MATCHES;
+		get count() {
+			return count();
+		},
+		matchesForPath(path: readonly number[]): IndexedMatch[] {
+			return read()?.matchesOf(path) ?? EMPTY_MATCHES;
 		},
 		get activeIndex() {
 			return activeIndex;
@@ -229,15 +264,15 @@ export function createSearchState(deps: SearchDeps): EditorSearchState {
 			return replacedCount;
 		},
 		open() {
-			if (isOpen) return; // Ctrl+H over an open find bar reuses the live source
+			if (isOpen) return; // Ctrl+H over an open find bar keeps its matches
 			isOpen = true;
-			handle = deps.decorations.addSource({ name: 'editor:search', provide });
+			refresh();
 		},
 		close() {
 			isOpen = false;
-			handle?.dispose();
-			handle = null;
-			matches = [];
+			index?.dispose();
+			index = null;
+			version++;
 			replacedCount = null;
 			// Bump before releasing: a scan settling after close must find its epoch spent.
 			scanEpoch++;
@@ -268,20 +303,27 @@ export function createSearchState(deps: SearchDeps): EditorSearchState {
 		prev: () => step(-1),
 		async replaceCurrent() {
 			await pendingScan; // regex matches land async; replacing needs the settled set
-			const m = matches[activeIndex];
+			const m = read()?.matchAt(activeIndex);
 			if (!m) return;
 			await commitReplace(() => deps.replace.replaceOne(m, replacement));
 		},
 		async replaceAll() {
 			await pendingScan;
-			if (!matches.length) return;
-			await commitReplace(() => deps.replace.replaceAll(matches, replacement));
+			const all = read()?.all() ?? NO_MATCHES;
+			if (!all.length) return;
+			await commitReplace(() => deps.replace.replaceAll(all, replacement));
+		},
+		get highlights() {
+			return isOpen ? highlights : null;
+		},
+		documentChanged() {
+			if (isOpen) afterWrite();
 		},
 		viewKey() {
 			if (scanning || replacing) return null;
 			const { caseSensitive, wholeWord, regex } = options;
 			const flags = `${+isOpen}${+caseSensitive}${+wholeWord}${+regex}`;
-			return [flags, activeIndex, matches.length, error, replacedCount, query].join('\0');
+			return [flags, activeIndex, count(), error, replacedCount, query].join('\0');
 		}
 	};
 }
@@ -294,8 +336,8 @@ export interface SearchState {
 	readonly replacement: string;
 	readonly options: SearchOptions;
 	readonly matches: Match[];
-	/** Matches owned by `path`'s leaf, grouped once per rescan so readers skip the scan. */
-	matchesForPath(path: number[]): IndexedMatch[];
+	/** Matches owned by `path`'s leaf, read from its block's kept matches. */
+	matchesForPath(path: readonly number[]): IndexedMatch[];
 	readonly activeIndex: number;
 	readonly error: string | null;
 	/** True while a regex scan is off the main thread; literal search never sets it. */
@@ -314,6 +356,12 @@ export interface SearchState {
 
 /** The search state the editor holds: the public controller, plus the key `searchChange` compares. */
 export interface EditorSearchState extends SearchState {
+	/** How many matches there are, read without building `matches`. */
+	readonly count: number;
+	/** Each block's match highlights while the bar is open, a reactive read; null while closed. */
+	readonly highlights: BlockSource | null;
+	/** Brings an open bar up to an edit, once the edit's flush is done. */
+	documentChanged(): void;
 	/** What a find bar shows, as one value; null while a regex scan or a replace is in flight, since
 	 *  the matches it will show are not in yet. */
 	viewKey(): string | null;

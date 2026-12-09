@@ -15,8 +15,7 @@ test.describe('table block: pointer selection', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(TABLE_3x3);
+		await editor.openDocument(TABLE_3x3);
 	});
 
 	test('drag cell A → cell B enters cross-block selection on the table', async ({ page }) => {
@@ -192,7 +191,7 @@ test.describe('table block: pointer selection', () => {
 		expect(await cells.nth(3).textContent()).toContain('LEFT_MARK');
 	});
 
-	test('Ctrl+Shift+End then ArrowDown collapses to end without wiping the table body', async ({
+	test('Ctrl+Shift+End then ArrowDown moves past the table without wiping its body', async ({
 		page
 	}) => {
 		await editor.loadContent(TABLE_MULTICHAR);
@@ -201,15 +200,11 @@ test.describe('table block: pointer selection', () => {
 		await page.locator('.table-cell').nth(3).click(); // first body cell "aaa"
 		await page.keyboard.press(extendKey('docEnd'));
 		await editor.waitForCrossBlock(true);
-		await page.keyboard.press('ArrowDown'); // collapse to the end (last cell)
+		// From the last cell, the document's last line, ArrowDown opens a paragraph as a caret's does.
+		await page.keyboard.press('ArrowDown');
 		await editor.waitForCrossBlock(false);
 		await editor.typeText('DOWN_MARK');
-		await editor.bridge.waitForSourceContains('DOWN_MARK');
-
-		const source = await editor.bridge.getSource();
-		expect(source, `middle row wiped:\n${source}`).toContain('| eee |');
-		const cells = page.locator('.table-cell');
-		expect(await cells.last().textContent()).toContain('DOWN_MARK');
+		await editor.bridge.waitForSourceEquals(`${TABLE_MULTICHAR}\nDOWN_MARK\n`);
 	});
 
 	// The stepped Ctrl+A must survive the cross-block-first dispatch: its third keypress routes

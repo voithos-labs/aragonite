@@ -8,6 +8,7 @@ import {
 	destroyMountedEditors,
 	installLayoutStubs,
 	mountEditor,
+	mountSettled,
 	selectRange,
 	placeCaret,
 	surfaceAt,
@@ -15,11 +16,10 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { dispatchKey } from '#lib/test/harness/settle.js';
 import { newestEntryCaret } from '../harness/undo-entry';
-import { definePlugin } from '#lib/plugin.js';
-import { svelteBlockView } from '#lib/svelte.js';
-import { testLeaf } from '#lib/test/harness/test-kinds.js';
+import { svelteBlockView } from '#lib/components/svelte-block-view.js';
+import { markerLeaf } from '../plugins/fixtures/marker-leaf';
 import PlainLeafBlock from '../plugins/fixtures/PlainLeafBlock.svelte';
-import { latexPlugin } from '#packages/latex/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 
@@ -41,7 +41,12 @@ type Editor = MountedEditor<EditorTestSurface>;
 function paste(target: EventTarget, text: string): void {
 	const e = new Event('paste', { bubbles: true, cancelable: true });
 	Object.defineProperty(e, 'clipboardData', {
-		value: { getData: (type: string) => (type === 'text/plain' ? text : ''), files: [], items: [] }
+		value: {
+			types: ['text/plain'],
+			getData: (type: string) => (type === 'text/plain' ? text : ''),
+			files: [],
+			items: []
+		}
 	});
 	target.dispatchEvent(e);
 }
@@ -104,7 +109,7 @@ describe.each(['live', 'source'] as const)(
 				const editor: Editor = mountEditor({
 					source,
 					presentationMode: mode,
-					plugins: [latexPlugin({ renderer: stubRenderer })]
+					plugins: [latex({ renderer: stubRenderer })]
 				});
 				await editor.settle();
 				const el = await show(editor);
@@ -121,22 +126,7 @@ describe.each(['live', 'source'] as const)(
 );
 
 /** A plain-mode editable leaf whose block is one `@@ ` line; it commits each edit as it lands. */
-const plainLeaf = definePlugin({
-	name: 'paste-plain-leaf',
-	setup: () => {
-		testLeaf('paste-plain-leaf', (kind) => ({
-			opener: {
-				priority: 25,
-				interruptsParagraph: false,
-				tryOpen: (ctx) =>
-					ctx.line.text.startsWith('@@ ')
-						? { node: { kind, leadingTrivia: ctx.leadingTrivia, raw: ctx.line.raw }, consumed: 1 }
-						: null
-			},
-			view: svelteBlockView(PlainLeafBlock)
-		}));
-	}
-});
+const plainLeaf = () => markerLeaf(svelteBlockView(PlainLeafBlock), 'paste-plain-leaf');
 
 // A menu's Paste fires no key, so the caret the last key recorded must not stand in for the paste's.
 describe('a paste’s undo caret is where it began, after a key at another caret', () => {
@@ -148,6 +138,14 @@ describe('a paste’s undo caret is where it began, after a key at another caret
 		at: number;
 	}[] = [
 		{ name: 'a paragraph', source: 'abcd\n', surface: (e) => surfaceAt(e, [0]), path: [0], at: 1 },
+		// Below the top level a paste commits as a byte splice, whose entry the live range can't fill.
+		{
+			name: 'a list item',
+			source: '- abcd\n',
+			surface: (e) => surfaceAt(e, [0, 0, 0]),
+			path: [0, 0, 0],
+			at: 1
+		},
 		{
 			name: 'a table cell',
 			source: '| h |\n| --- |\n| abcd |\n',
@@ -172,7 +170,7 @@ describe('a paste’s undo caret is where it began, after a key at another caret
 	];
 	for (const { name, source, surface, path, at } of SURFACES) {
 		it.each(['a caret', 'a range'] as const)(`${name}, at %s`, async (shape) => {
-			const editor: Editor = mountEditor({ source, plugins: [plainLeaf] });
+			const editor: Editor = (plainLeaf(), mountEditor({ source, plugins: [] }));
 			await editor.settle();
 			const el = surface(editor);
 			placeCaret(el, at + 2);
@@ -186,4 +184,17 @@ describe('a paste’s undo caret is where it began, after a key at another caret
 			expect(newestEntryCaret(editor)).toEqual({ path, offset: at });
 		});
 	}
+
+	// The block's own write can't land a title the paste leaves blank, so the splice takes it.
+	it('a top-level block the splice writes, at a range', async () => {
+		const editor: Editor = await mountSettled({ source: 'Plan\n---\n\nnext\n' });
+		const el = surfaceAt(editor, [0]);
+		selectRange(el, 0, 4);
+
+		paste(el, ' ');
+		await editor.settle();
+
+		expect(editor.source()).toBe(' \nnext\n');
+		expect(newestEntryCaret(editor)).toEqual({ path: [0], offset: 0 });
+	});
 });

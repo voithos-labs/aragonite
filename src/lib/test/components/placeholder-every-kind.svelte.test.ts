@@ -10,35 +10,35 @@ import {
 	type BlockLookup,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { bundledPluginDirs } from '../invariants/lint/scan-source';
+import { bundledPluginDirs, PLUGIN_VALUE_DIRS } from '../invariants/lint/scan-source';
 import { getAllRegisteredKinds } from '#lib/schema/block-kind-descriptor.js';
-import type { EditorPluginEntry, PlaceholderBlock } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { detailsPlugin } from '#packages/details/src/index.js';
-import { emojiPlugin } from '#packages/emoji/src/index.js';
-import { footnotesPlugin } from '#packages/footnotes/src/index.js';
-import { highlightOccurrencesPlugin } from '#packages/highlight-occurrences/src/index.js';
-import { latexPlugin } from '#packages/latex/src/index.js';
-import { mermaidPlugin } from '#packages/mermaid/src/index.js';
-import { parrotPlugin } from '#packages/parrot/src/index.js';
-import { slashCommandsPlugin } from '#packages/slash-commands/src/index.js';
-import { tocPlugin } from '#packages/toc/src/index.js';
+import type { PlaceholderBlock, PluginsProp } from '#lib';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { emoji } from '#packages/emoji/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { highlightOccurrences } from '#packages/highlight-occurrences/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
+import { mermaid } from '#packages/mermaid/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
+import { slashCommands } from '#packages/slash-commands/src/index.js';
+import { toc } from '#packages/toc/src/index.js';
 
 installLayoutStubs();
 afterEach(destroyMountedEditors);
 
 /** Every bundled plugin by its directory, so a plugin added on disk fails until it is listed. */
-const BUNDLED: Record<string, () => EditorPluginEntry> = {
-	admonitions: admonitionsPlugin,
-	details: detailsPlugin,
-	emoji: emojiPlugin,
-	footnotes: footnotesPlugin,
-	'highlight-occurrences': () => highlightOccurrencesPlugin(),
-	latex: latexPlugin,
-	mermaid: mermaidPlugin,
-	parrot: parrotPlugin,
-	'slash-commands': slashCommandsPlugin,
-	toc: tocPlugin
+const BUNDLED: Record<string, () => PluginsProp[number]> = {
+	admonitions: () => admonitions,
+	details: () => details,
+	emoji: () => emoji,
+	footnotes: () => footnotes,
+	'highlight-occurrences': () => highlightOccurrences,
+	latex: () => latex,
+	mermaid: () => mermaid,
+	parrot: () => parrot,
+	'slash-commands': () => slashCommands,
+	toc: () => toc
 };
 
 /** A kind that can be empty: the source holding one empty block of it and that block's path, and
@@ -49,12 +49,12 @@ const EMPTY_FIXTURES: Record<string, { source: string; path: number[]; openAt?: 
 	fencedCode: { source: '```\n\n```\n', path: [0] },
 	directiveLeaf: { source: '::spoiler\n', path: [0] },
 	directiveOpenerLine: { source: ':::note\n\nbody\n\n:::\n', path: [0, 0] },
-	'details-summary': {
+	'details/details.title': {
 		source: '<details>\n<summary></summary>\n\nbody\n\n</details>\n',
 		path: [0, 0]
 	},
-	mathBlock: { source: '$$\n\n$$\n', path: [0], openAt: 3 },
-	mathFence: { source: '```math\n\n```\n', path: [0], openAt: 8 }
+	'latex/block': { source: '$$\n\n$$\n', path: [0], openAt: 3 },
+	'parrot/parrot': { source: '%%parrot\n', path: [0], openAt: 8 }
 };
 
 const CONTAINER = 'a container: its empty child blocks are asked under their own kinds';
@@ -67,8 +67,7 @@ const NEVER_ASKED: Record<string, string> = {
 	indentedCode: 'an indented code block starts at its first non-blank line',
 	htmlBlock: NO_BLANK_FORM,
 	linkReferenceDefinition: NO_BLANK_FORM,
-	toc: NO_BLANK_FORM,
-	parrot: NO_BLANK_FORM,
+	'toc/toc': NO_BLANK_FORM,
 	unrecognized: 'no opener produces it, and it keeps the bytes it was given',
 	table: 'its cells are not blocks and are not asked',
 	tableRow: 'rendered inside its table, whose cells are not asked',
@@ -77,11 +76,11 @@ const NEVER_ASKED: Record<string, string> = {
 	list: CONTAINER,
 	listItem: CONTAINER,
 	directiveContainer: CONTAINER,
-	admonition: CONTAINER,
-	githubAlert: CONTAINER,
-	details: CONTAINER,
-	'footnote-def': CONTAINER,
-	mermaid: 'edited in its own textarea, which is not the shared editable element'
+	'admonitions/admonition': CONTAINER,
+	'admonitions/alert': CONTAINER,
+	'details/details': CONTAINER,
+	'footnotes/definition': CONTAINER,
+	'mermaid/diagram': 'edited in its own textarea, which is not the shared editable element'
 };
 
 function mountWithEveryPlugin(source: string): MountedEditor<BlockLookup> {
@@ -94,7 +93,7 @@ function mountWithEveryPlugin(source: string): MountedEditor<BlockLookup> {
 
 describe('placeholder: every registered kind', () => {
 	it('enrolls every bundled plugin directory', () => {
-		expect(Object.keys(BUNDLED).sort()).toEqual(bundledPluginDirs());
+		expect([...Object.keys(BUNDLED), ...PLUGIN_VALUE_DIRS].sort()).toEqual(bundledPluginDirs());
 	});
 
 	it('names every registered kind once, as one that shows the hint or one never asked', () => {

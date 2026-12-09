@@ -6,6 +6,7 @@ import { attachErrorCollector } from '../../simulation/error-collector';
 import { makeRng } from '../../simulation/rng';
 import { assertCheckpoint } from '../../simulation/invariants';
 import { makeSimContext } from './helpers';
+import { attachIme } from '../../simulation/ime';
 
 // Math, run in the default gate: an inline widget with real text inside it (KaTeX renders
 // characters) and a block that shows a render rather than its source, so these checks watch their
@@ -93,6 +94,23 @@ test.describe('math-ops simulation', () => {
 		await assertCheckpoint(ctx, 'block-insert-undo');
 	});
 
+	// A composition on either side of rendered inline math lands at the caret and keeps the widget.
+	test('a composition beside inline math stays corruption-free', async ({ page }) => {
+		const errors = attachErrorCollector(page);
+		await errors.start();
+		await editor.loadContent('One $x^2$ two\n');
+		await editor.waitForRenderFlush();
+		const ime = await attachIme(page);
+		const ctx = await makeSimContext(page, editor, 'math-compose', { errors, ime });
+		const g = new Gestures(ctx, makeRng(1));
+		const math = { source: '$x^2$', selector: '.math-inline-widget' };
+
+		await g.composeBesideWidget(0, { ...math, side: 'after' }, { updates: ['か'], commit: 'か' });
+		await assertCheckpoint(ctx, 'after-math');
+		await g.composeBesideWidget(0, { ...math, side: 'before' }, { updates: ['に'], commit: '日' });
+		await assertCheckpoint(ctx, 'before-math');
+	});
+
 	test('mermaid whole-block focus, two-step delete, and Enter-below stay corruption-free', async ({
 		page
 	}) => {
@@ -130,7 +148,7 @@ test.describe('math-ops simulation', () => {
 		await editor.loadContent(MATH_FENCE_DOC);
 		await editor.waitForRenderFlush();
 		await expect(page.locator('.math-block-render')).toHaveCount(1);
-		expect(await editor.bridge.getBlockKind(1)).toBe('mathFence');
+		expect(await editor.bridge.getBlockKind(1)).toBe('latex/block');
 
 		const ctx = await makeSimContext(page, editor, 'math-fence', { errors });
 		const g = new Gestures(ctx, makeRng(1));
@@ -140,13 +158,13 @@ test.describe('math-ops simulation', () => {
 		// Moves the prose above the fence down past it and back; the fence never takes focus, and its
 		// raw text and kind must come back untouched, which the gesture checks halfway through.
 		await g.reorderPastMathFence(0, 1);
-		expect(await editor.bridge.getBlockKind(1)).toBe('mathFence');
+		expect(await editor.bridge.getBlockKind(1)).toBe('latex/block');
 		await assertCheckpoint(ctx, 'reordered-past');
 
 		// Delete a range covering the whole fence, then undo. The gesture checks that no byte of
 		// the fence survived and that the undo restored the document exactly.
 		await g.deleteAcrossMathFence(1);
-		expect(await editor.bridge.getBlockKind(1)).toBe('mathFence');
+		expect(await editor.bridge.getBlockKind(1)).toBe('latex/block');
 		await assertCheckpoint(ctx, 'deleted-across-undone');
 	});
 });

@@ -42,7 +42,7 @@ const RULES: FileRule[] = [
 		reaches: [SOURCE.nativeBridge, SOURCE.commands, SOURCE.pointLookup],
 		mustMatch: [SOURCE.selectionRead],
 		reason:
-			'engines differ in what the selection reports (a caret inside a widget, an anchor inside a CRLF pair), so the editor reads it in one place, browser/ included: call a reader in browser/selection-read.ts (`readNativeSelection`, `rawSelectionIn`, `rawSelectionFocus`, `nativeRangeIn`, `holdsNativeRange`), or take one as a parameter where your directory cannot import browser/',
+			'engines differ in what the selection reports (a caret inside a widget, an anchor inside a CRLF pair), so the editor reads it in one place, browser/ included: call a reader in browser/selection-read.ts (`readNativeSelection`, `rawSelectionIn`, `rawSelectionFocus`), ask `selection/held-selection.ts` whether a selection is held, or take one as a parameter where your directory cannot import browser/',
 		hits: [
 			'const sel = window.getSelection();',
 			'if (window.getSelection()?.isCollapsed) return;',
@@ -189,7 +189,7 @@ const RULES: FileRule[] = [
 		mustMatch: [SOURCE.compositionTracker],
 		reaches: [SOURCE.editableSurface, SOURCE.typedInput, SOURCE.delimiterAutopair],
 		reason:
-			'engines disagree about when a key is the IME’s (Chromium and WebKit send the key that opens a composition with `isComposing: false`), so the editor asks in one place: `imeOwnsKey` for a key, `imeOwnsInput` for an input, in browser/composition.ts',
+			'engines disagree about when a key is the IME’s (Chromium and WebKit send the key that opens a composition with `isComposing: false`), so the editor asks in one place: `neverACommand` for a key, `imeOwnsInput` for an input, in browser/composition.ts',
 		hits: [
 			'if (e.isComposing) return;',
 			"e: Pick<KeyboardEvent, 'key' | 'isComposing'>",
@@ -197,6 +197,7 @@ const RULES: FileRule[] = [
 			inBrowser('if (e.isComposing) return;')
 		],
 		misses: [
+			'if (neverACommand(e)) return;',
 			'if (imeOwnsKey(e)) return;',
 			'if (imeOwnsInput(e)) return;',
 			at(SOURCE.compositionTracker, 'return e.isComposing;'),

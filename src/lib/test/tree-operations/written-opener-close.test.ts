@@ -4,16 +4,21 @@
 // opener whose old closer still stood below.
 // Miss-analysis (#800): every fresh row typed a fence, so none typed an opener that backs out.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { installPlugins } from '#lib';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { registerDetailsKind } from '#packages/details/src/details-kind.js';
-import { registerMathBlock } from '#packages/latex/src/latex-kind.js';
-import { registerMermaidKind } from '#packages/mermaid/src/mermaid-kind.js';
+import { legalizeWrite } from '#lib/tree-operations/content-write.js';
+import { registerMermaidKind } from '#lib/test/harness/diagram-kind.js';
 import { testView } from '#lib/test/harness/test-view.js';
 import { typingOver } from '#lib/test/harness/typing.js';
+import {
+	useFixturePlugins,
+	parseFixture as parse,
+	fixtureGrammar
+} from '#lib/test/harness/fixture-grammar.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
 
 beforeEach(() => {
-	registerMathBlock(testView());
+	useFixturePlugins([latex]);
 	registerMermaidKind(testView());
 });
 
@@ -22,9 +27,9 @@ describe('closing a fence a write leaves open', () => {
 	const RESTORES: Array<[kind: string, raw: string]> = [
 		['fencedCode', '```js\ncode\n```\n'],
 		['fencedCode', '~~~js\ncode\n~~~\n'],
-		['mathFence', '```math\nx\n```\n'],
+		['latex/block', '```math\nx\n```\n'],
 		['mermaid', '```mermaid\nA\n```\n'],
-		['mathBlock', '$$\nx\n$$\n']
+		['latex/block', '$$\nx\n$$\n']
 	];
 	for (const [kind, raw] of RESTORES) {
 		it(`restores ${kind} (${raw.slice(0, 3)}) when its opener's backspaced marker is typed back`, () => {
@@ -98,8 +103,7 @@ describe('closing a fence a write leaves open', () => {
 // rows that close one are `written-opener-routes.test.ts`, one per write route.
 describe('an opener that backs out, with nothing below to close it', () => {
 	beforeEach(() => {
-		installPlugins([admonitionsPlugin()]);
-		registerDetailsKind(testView());
+		useFixturePlugins([admonitions, details]);
 	});
 
 	// Leaving it text is what a reload of those bytes reads, so nothing has to close it.
@@ -115,5 +119,23 @@ describe('an opener that backs out, with nothing below to close it', () => {
 		const { type } = typingOver(source);
 
 		expect(type(0, written)).toBe(expected);
+	});
+});
+
+// Miss-analysis: every row wrote an opener into a slot that reads one, so none wrote bytes that
+// open a fence alone into a to-do's first line, which the item reads as text behind its checkbox.
+describe('bytes that open a fence alone, written into a to-do’s first line', () => {
+	const firstLine = (source: string, text: string) => {
+		const item = parse(source).children[0].children![0];
+		const slot = { children: item.children!, owner: item, lineEnding: '\n' as const };
+		return legalizeWrite(slot, 0, text, 'authored', fixtureGrammar).text;
+	};
+
+	it('get no closer: the checkbox makes them text', () => {
+		expect(firstLine('- [ ] ```js\n\n  next\n', '```jsx\n')).toBe('```jsx\n');
+	});
+
+	it('get one in a plain item, where they open a fence', () => {
+		expect(firstLine('- a\n\n  next\n', '```\n')).toBe('```\n```\n');
 	});
 });

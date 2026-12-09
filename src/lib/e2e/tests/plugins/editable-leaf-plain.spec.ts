@@ -7,10 +7,9 @@ import { edgeKey, extendKey } from '../../platform-keys';
 import { attachIme } from '../../simulation/ime';
 
 /**
- * A plain-mode editable leaf (requirements/plugins/editable-leaf-plain.md): the `%%` memo harness
- * kind proves `createEditableLeaf({ mode: 'plain' })` gives a plugin block everything a built-in
- * text block has, through the public factory alone: typing, moving the caret, undo batching,
- * cross-block selection and the clipboard.
+ * A plugin text leaf (requirements/plugins/editable-leaf-plain.md): the `%%` memo harness type, a
+ * plugin value's one-line block drawn as text, proves a plugin block gets everything a built-in
+ * text block has: typing, moving the caret, undo batching, cross-block selection and the clipboard.
  */
 
 const FAMILY = String.fromCodePoint(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
@@ -108,6 +107,8 @@ test.describe('plain-mode editable leaf: the %% memo kind', () => {
 		await page.keyboard.press('Shift+ArrowUp');
 		await editor.waitForCrossBlock(true);
 		expect(await activeBlockPath(page)).toEqual([1]);
+		// The line key keeps the memo's column; the line's start takes the whole line above.
+		await page.keyboard.press(extendKey('lineStart'));
 
 		await page.keyboard.type('x');
 
@@ -125,7 +126,7 @@ test.describe('plain-mode editable leaf: the %% memo kind', () => {
 		await page.keyboard.type('tail');
 
 		const doc = await waitForDoc(page, (s) => s.rootCount === 4);
-		expect(doc.kinds).toEqual(['paragraph', 'memo', 'paragraph', 'paragraph']);
+		expect(doc.kinds).toEqual(['paragraph', 'memo/memo', 'paragraph', 'paragraph']);
 		expect(doc.texts[1]).toBe('%% memo text');
 		expect(doc.texts[2]).toBe('tail');
 		// The caret followed the edit into the split-off paragraph.
@@ -185,8 +186,6 @@ test.describe('plain-mode editable leaf: the %% memo kind', () => {
 	// memo registers no paste handling, so the dispatch takes the default hooks and reports that;
 	// declaring it is what makes the fallthrough an asserted path rather than an assumption.
 	test.describe('paste over a cross-block selection anchored in the memo', () => {
-		test.use({ expectWarns: ['paste-dispatch'] });
-
 		test('clears it and lands the text', async ({ page }) => {
 			await editor.memo.click();
 			await page.keyboard.press(edgeKey('lineEnd'));

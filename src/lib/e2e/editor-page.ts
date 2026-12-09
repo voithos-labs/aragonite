@@ -40,6 +40,12 @@ export class EditorPage {
 		if (mode !== null) await expectPresentationMode(this.editorContainer, mode as PresentationMode);
 	}
 
+	/** The editor route at `query`, holding `md`. */
+	async openDocument(md: string, query: '' | `?${string}` = '') {
+		await this.goto(query);
+		await this.loadContent(md);
+	}
+
 	/** Loads `md` as a fresh document, whatever the page or the editor held before. */
 	async loadContent(md: string) {
 		await this.page.evaluate((content) => (window as any).__test.setSource(content), md);
@@ -136,9 +142,9 @@ export class EditorPage {
 	// Every harness wait defaults to 5s, like expect(): a wait is a ceiling, not a measurement.
 	async waitForCrossBlock(active: boolean): Promise<void> {
 		if (active) {
-			await this.page.waitForSelector('[data-cross-block]', { state: 'attached', timeout: 5000 });
+			await this.page.waitForSelector('[data-painted-range]', { state: 'attached', timeout: 5000 });
 		} else {
-			await this.page.waitForSelector('[data-cross-block]', { state: 'detached', timeout: 5000 });
+			await this.page.waitForSelector('[data-painted-range]', { state: 'detached', timeout: 5000 });
 		}
 	}
 
@@ -272,6 +278,19 @@ export class EditorPage {
 			const t = i / steps;
 			await this.page.mouse.move(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
 		}
+	}
+
+	/** A held drag across the middle of a block with no caret position (a divider, an equation)
+	 *  holds it whole as a range. */
+	async holdBlockWhole(selector: string): Promise<void> {
+		const box = await this.page.locator(selector).boundingBox();
+		if (!box) throw new Error(`no box for ${selector}`);
+		const y = box.y + box.height / 2;
+		await this.page.mouse.move(box.x + 8, y);
+		await this.page.mouse.down();
+		await this.page.mouse.move(box.x + box.width - 8, y, { steps: 8 });
+		await this.page.mouse.up();
+		await this.waitForCrossBlock(true);
 	}
 
 	async shiftClickBlock(path: number[], offset: number): Promise<void> {

@@ -1,21 +1,24 @@
 /**
  * The one registry of which inline kinds render as live widgets (non-editable spans marked
- * `[data-inline-widget]`) and how each is recognized. A plugin's kind draws through its `view`,
- * mounted in a shell the render layer makes; the editor's own kinds draw here, and the image is
- * built per render.
+ * `[data-inline-widget]`) and how each is recognized. An `inline()` widget draws through its
+ * `draw`, mounted in a shell the render layer makes; the editor's own kinds draw here, and the image
+ * is built per render.
  */
 
 import { isBuiltinInlineKind, type AnyInlineKind, type InlineNode } from '../nodes';
-import type { DocumentView, NodeView } from '../node-views';
+import type { NodeView } from '../node-views';
 import type { PresentationMode } from '../../presentation-mode';
 import type { ActivationClick, ClickInput } from '../../activation-click';
 import { isLiveHtmlTag, buildLiveHtmlWidget } from './raw-html-widget';
 import { entityRendersGlyph, buildEntityWidget } from './entity-widget';
-import { createInlineKindRegistry } from '../../schema/plugin-kind';
-import { registerAsCore } from '../../schema/plugin-install';
+import { createPluginRegistry, registerAsCore } from '../../schema/plugin-registry';
 import type { GrammarView } from '../../schema/block-openers';
 import { inlineDescendants } from './walk';
 import type { PluginView } from '../../plugin-view';
+import type { WidgetProps } from '../../schema/inline-type';
+import type { Editor } from '../../schema/plugin-unit';
+import type { Block } from '../../schema/doc-view';
+import type { ViewportPoint } from '../../schema/drawing';
 
 /** The inline-widget element whose source starts at `start`, or null. The only place this
  *  selector is written: a mistyped copy would fail silently as a null `querySelector`. */
@@ -27,7 +30,11 @@ export function widgetElByStart(el: HTMLElement, start: number): HTMLElement | n
  *  at `offset` focuses, so a jump back to a reference lands on the reference. */
 export function widgetTabStopEndingAt(el: HTMLElement, offset: number): HTMLElement | null {
 	const widget = el.querySelector(`[data-inline-widget][data-source-end="${offset}"]`);
-	if (!widget) return null;
+	return widget && widgetTabStop(widget);
+}
+
+/** A widget's own tab stop: its element or the first descendant that takes focus. */
+export function widgetTabStop(widget: Element): HTMLElement | null {
 	return (
 		[widget, ...widget.querySelectorAll('*')].find(
 			(node): node is HTMLElement => node instanceof HTMLElement && node.tabIndex >= 0
@@ -35,38 +42,8 @@ export function widgetTabStopEndingAt(el: HTMLElement, offset: number): HTMLElem
 	);
 }
 
-/**
- * Props an inline widget's view gets. The editor mounts a new view when the widget's source
- * changes, so `source` never shifts under one, and sends `update` with the new `inline` when typing
- * beside the widget moves it. The getters stay live between updates, since the mode, theme and
- * document change without touching the widget.
- */
-export interface InlineWidgetComponentProps {
-	inline: InlineNode;
-	source: string;
-	getPresentationMode: () => PresentationMode;
-	/** A widget whose body a renderer such as KaTeX draws emits colors no stylesheet reaches, so
-	 *  it keys its render on this. One styled with CSS tokens needs nothing. */
-	getTheme: () => string;
-	/** The pool keys on `${kind} ${source}`, so a widget whose value derives from the document
-	 *  (footnote numbering) needs this to survive edits elsewhere that change no source. */
-	getDocument: () => DocumentView | undefined;
-	/** Memo key for a whole-document derivation, since the `$state` document mutates in place and
-	 *  keeps its identity. Read it inside the widget's `$derived` to re-run on edits anywhere. */
-	getContentVersion: () => number;
-	/** `EditorRects.navigateTo`: mount, scroll to and put the caret at a raw offset in a block
-	 *  path. Resolves false where it can't land, so a widget never needs a fallback. */
-	navigateTo: (path: number[], offset?: number) => Promise<boolean>;
-	/** `EditorContext.computeInlineContent` for the widget's editor: it parses as that editor draws,
-	 *  and it's a new function whenever the document's definitions change. */
-	computeInlineContent: (node: NodeView) => InlineNode[];
-	/** Whether a click is this widget's to act on: false unless the kind claims the activation
-	 *  click, then the host's gesture in the mode in force. The editor shows no source for these. */
-	isActivationClick: (click: ClickInput) => boolean;
-}
-
-/** The closed vocabularies as values, so the published conformance kit checks a registration
- *  against the type's own members rather than a copy that ages out of step with it. */
+/** The closed vocabularies as values, so `check` reads a policy against the type's own members
+ *  rather than a copy that ages out of step with it. */
 export const DELETE_GRANULARITIES = ['atomic', 'select-then-delete'] as const;
 export const ON_EDGE_POLICIES = ['select', 'step-over'] as const;
 
@@ -107,7 +84,7 @@ export function claimsActivationClick(policy: InlineWidgetEditingPolicy | undefi
 }
 
 /** The one answer both sides of a click on a widget read: the editable element leaves the source
- *  hidden for it, and the widget's component (its `isActivationClick` prop) acts on it. */
+ *  hidden for it, and the editor runs the widget's `follow`. */
 export function widgetActivates(
 	policy: InlineWidgetEditingPolicy | undefined,
 	click: ClickInput,
@@ -125,59 +102,66 @@ export interface InlineWidgetEditingContext {
 	index: number;
 	preSelectOffset: number;
 	editorContentWidth: number;
+	/** The widget as drawn, which a kind measures or reads; null when it isn't mounted. */
+	widgetEl: HTMLElement | null;
 	/** Effective mode at dispatch; a handler declines edits in 'reading'. */
 	presentationMode: PresentationMode;
 	/** Bound by the caller: core cannot reach the editor-actions block API. */
 	updateContent: (newRaw: string, caretBefore: number, caretAfter: number) => void;
 }
 
-export interface InlineWidgetDescriptor {
+/** A widget's editing policy as the editor reads it: `revealOn` names the one route that shows the
+ *  source, where an `inline()` widget shows it on an arrow or on a click alone, and the point a
+ *  click names comes as one that turns itself into an offset as well. */
+export type WidgetEditing = Omit<InlineWidgetEditingPolicy, 'revealOffsetAtPoint'> & {
+	revealOn?: 'arrows' | 'click';
+	revealOffsetAtPoint?: (
+		widgetEl: HTMLElement,
+		source: string,
+		clientX: number,
+		clientY: number,
+		point?: ViewportPoint
+	) => number | null;
+};
+
+/** How a kind draws as a widget: the editor's own kinds with a builder here, or none for the image,
+ *  which the render builds per block; an `inline()` widget through `own`, which gets `WidgetProps`. */
+export interface WidgetEntry {
 	isWidget(node: InlineNode, raw: string): boolean;
-	/** Draws the widget into the shell the editor makes for it, the element that carries its bytes. */
-	view: PluginView<InlineWidgetComponentProps>;
-	editing?: InlineWidgetEditingPolicy;
+	editing?: WidgetEditing;
 	/** The widget stands in its line as a picture does, its box taller than the text beside it;
 	 *  a caret beside it draws at that text's height. */
 	frame?: boolean;
-}
-
-/** The editor's own kinds draw without a view: a builder here, or none for the image, which the
- *  render builds per block. */
-interface WidgetEntry extends Omit<InlineWidgetDescriptor, 'view'> {
-	view?: InlineWidgetDescriptor['view'];
 	draw?(node: InlineNode, raw: string): HTMLElement;
+	own?: {
+		draw: PluginView<WidgetProps<unknown>>;
+		follow?(data: unknown, editor: Editor, event: MouseEvent | KeyboardEvent): void;
+		key?(event: KeyboardEvent, props: WidgetProps<unknown>): boolean;
+		depends?(block: Block): string;
+		textContent?(data: unknown): string;
+		/** The plugin whose editor the drawing gets. */
+		plugin: string;
+	};
 }
 
-const registry = createInlineKindRegistry<WidgetEntry>({
-	label: 'registerInlineWidgetKind',
+const registry = createPluginRegistry<AnyInlineKind, WidgetEntry>({
+	label: 'inline widget kinds',
 	isBuiltin: isBuiltinInlineKind
 });
 
-/** The kind's descriptor under an editor's grammar: absent where the editor left out the plugin
- *  the entry answers to, so a node of that kind renders as its source. */
-function widgetOf(kind: AnyInlineKind, grammar: GrammarView): WidgetEntry | undefined {
-	return registry.get(kind, grammar.activation);
+/** The kind's descriptor under an editor's grammar: the editor's own construct's, else the
+ *  editor's own widget kind's; absent for a plugin's construct the editor doesn't list. */
+export function widgetOf(kind: AnyInlineKind, grammar: GrammarView): WidgetEntry | undefined {
+	return grammar.inlines?.().get(kind)?.widget ?? registry.get(kind);
 }
 
-/** The message a plugin gets when it passes a drawing field where a `view` belongs. */
-export const UPGRADE_HINT =
-	'buildWidget, buildDom and component became `view`; svelteView wraps a Svelte component';
+/** Whether a click on the widget shows its source. */
+export const revealsOnClick = (editing: WidgetEditing | undefined): boolean =>
+	editing?.revealSource === true && editing.revealOn !== 'arrows';
 
-export function registerInlineWidgetKind(
-	kind: AnyInlineKind,
-	descriptor: InlineWidgetDescriptor
-): void {
-	if (typeof descriptor.view !== 'function') {
-		throw new TypeError(`registerInlineWidgetKind: "${kind}" needs a \`view\` (${UPGRADE_HINT})`);
-	}
-	// Only the published fields, so a stray `draw` on the object can't skip the view's wrapper.
-	registerWidgetEntry(kind, {
-		isWidget: (node, raw) => descriptor.isWidget(node, raw),
-		view: descriptor.view,
-		editing: descriptor.editing,
-		frame: descriptor.frame
-	});
-}
+/** Whether an arrow into the widget shows its source. */
+export const revealsOnArrow = (editing: WidgetEditing | undefined): boolean =>
+	editing?.revealSource === true && editing.revealOn !== 'click';
 
 /** For a kind the editor draws itself (`core/directive/kinds.ts`), never a plugin's. */
 export function registerCoreInlineWidget(kind: AnyInlineKind, entry: WidgetEntry): void {
@@ -185,12 +169,7 @@ export function registerCoreInlineWidget(kind: AnyInlineKind, entry: WidgetEntry
 }
 
 function registerWidgetEntry(kind: AnyInlineKind, descriptor: WidgetEntry): void {
-	registry.register(
-		kind,
-		descriptor,
-		`registerInlineWidgetKind: "${kind}" is already registered. Inline-widget kinds are ` +
-			`register-once — a re-registration would clobber a built-in (image/rawHtml).`
-	);
+	registry.register(kind, descriptor, `inline widget "${kind}" is already registered`);
 }
 
 /** Lets the editor layer (`components/built-in-blocks.ts`) attach editing behavior without a core
@@ -199,7 +178,7 @@ export function augmentInlineWidgetKind(
 	kind: AnyInlineKind,
 	editing: Partial<InlineWidgetEditingPolicy>
 ): void {
-	const descriptor = registry.getIgnoringActivation(kind);
+	const descriptor = registry.get(kind);
 	if (!descriptor) {
 		throw new Error(
 			`augmentInlineWidgetKind: "${kind}" is not registered; register the widget kind before ` +
@@ -241,7 +220,7 @@ function matchesWidget(
 export function getInlineWidgetEditing(
 	kind: AnyInlineKind,
 	grammar: GrammarView
-): InlineWidgetEditingPolicy | undefined {
+): WidgetEditing | undefined {
 	return widgetOf(kind, grammar)?.editing;
 }
 
@@ -254,13 +233,6 @@ export function isCharacterLikeWidget(kind: AnyInlineKind, grammar: GrammarView)
 /** Whether the kind's widget stands in its line as a picture does (its descriptor's `frame`). */
 export function isFrameWidget(kind: AnyInlineKind, grammar: GrammarView): boolean {
 	return widgetOf(kind, grammar)?.frame === true;
-}
-
-export function getInlineWidgetView(
-	kind: AnyInlineKind,
-	grammar: GrammarView
-): InlineWidgetDescriptor['view'] | undefined {
-	return widgetOf(kind, grammar)?.view;
 }
 
 /** Descends into non-widget parents (the `image` inside `[![alt][ref]][repo]`) but never into a
@@ -318,7 +290,7 @@ export function buildCoreInlineWidget(
 	const entry = widgetOf(node.kind, opts.grammar);
 	if (!entry || !matchesWidget(entry, node, raw, opts.reportWidgetError)) return null;
 	if (entry.draw) return entry.draw(node, raw);
-	return entry.view ? (opts.acquireViewWidget?.(node, raw) ?? null) : null;
+	return entry.own ? (opts.acquireViewWidget?.(node, raw) ?? null) : null;
 }
 
 registerCoreInlineWidget('image', {

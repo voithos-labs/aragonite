@@ -1,12 +1,24 @@
 import type { AnyBlockKind } from '../core/nodes';
 import type { NodeView } from '../core/node-views';
-import { displayLength, trimTrailingLineEnding } from '../core/lines';
+import {
+	displayLength,
+	oneLine,
+	ownTrailingLineEnding,
+	trimTrailingLineEnding
+} from '../core/lines';
 import {
 	tryGetBlockKindDescriptor,
 	type BlockKindDescriptor,
-	type UnwrapRole
+	type UnwrapRole,
+	type WriteRule
 } from './block-kind-descriptor';
-import { isDirectiveContainerKind } from '../core/directive/registry';
+import type { GrammarView } from './block-openers';
+import {
+	isDirectiveContainerKind,
+	resolveDirective,
+	startsContainerName
+} from '../core/directive/registry';
+import { matchDirectiveOpener } from '../core/directive/grammar';
 import { DIRECTIVE_OPENER_LINE } from '../core/directive/container-shape';
 
 /**
@@ -61,38 +73,50 @@ export function rowMarker(
 	return row ? row.raw.slice(0, rowContentRange(container, row).start) : '';
 }
 
-/** The title row's text, line ending aside, keeping only the title from offset `from` on: the
- *  marker always stays, and a row left with no title drops the spaces after the name. */
-export function rowKeepingTitleFrom(container: NodeView, row: NodeView, from: number): string {
-	const marker = rowMarker(container, row);
-	const title = trimTrailingLineEnding(row.raw).slice(Math.max(from, marker.length));
-	return title ? marker + title : withoutTrailingSpaces(marker);
-}
-
-/** The title row's text, line ending aside, up to offset `to`; a cut inside the marker keeps it. */
-export function rowKeepingTitleTo(container: NodeView, row: NodeView, to: number): string {
-	return trimTrailingLineEnding(row.raw).slice(0, Math.max(to, rowMarker(container, row).length));
-}
-
-/** Where text put on a title row at `offset` lands, and the space it needs in front: a spot in or at
- *  the end of a `:::name` marker moves to the title's start, so the text never joins the name. */
-export function titleInsertionPoint(
-	container: NodeView,
+/** The space to put before text typed at the end of an untitled row's held name, so it starts the
+ *  title instead of a longer name no held one starts with; empty everywhere else. */
+export function typedTitleGap(
 	row: NodeView,
-	offset: number
-): { offset: number; gap: string } {
-	const marker = rowMarker(container, row);
-	const nameEnd = withoutTrailingSpaces(marker).length;
-	const spaced = marker.length > nameEnd;
-	if (nameEnd === 0 || offset > marker.length || (offset === marker.length && spaced)) {
-		return { offset, gap: '' };
-	}
-	return { offset: marker.length, gap: spaced ? '' : ' ' };
+	index: number,
+	written: string,
+	container: () => NodeView | undefined,
+	grammar: GrammarView
+): string {
+	// The row's own bytes first: the walk to its container is paid only by a line that could be one.
+	const line = trimTrailingLineEnding(row.raw);
+	const fence = index === 0 ? matchDirectiveOpener(line) : null;
+	if (!fence || written.length <= line.length || !written.startsWith(line)) return '';
+	const owner = container();
+	if (!owner || !isReservedChromeChild(owner, index) || !rowIsOpenerLine(owner.kind)) return '';
+	if (!resolveDirective(fence.name, grammar)) return '';
+	// The grammar's own matcher says what joins a name, so a `!` or an `é` ends it as it reads.
+	const joined = matchDirectiveOpener(written)!.name;
+	return joined === fence.name || startsContainerName(joined, grammar) ? '' : ' ';
 }
 
-function withoutTrailingSpaces(text: string): string {
-	return text.replace(/[ \t]+$/, '');
+/** Where a backward word or line delete at `caret` on a `:::` opener row stops: the title's start,
+ *  for a caret in a title past the gap; null elsewhere, an untitled name's end deleting as text. */
+export function titleDeleteFloor(
+	container: NodeView | null,
+	index: number,
+	row: NodeView,
+	caret: number
+): number | null {
+	if (!container || !isReservedChromeChild(container, index) || !rowIsOpenerLine(container.kind)) {
+		return null;
+	}
+	const fence = matchDirectiveOpener(trimTrailingLineEnding(row.raw));
+	if (!fence || !/^[ \t]/.test(fence.info)) return null;
+	const start = rowContentRange(container, row).start;
+	return caret >= start ? start : null;
 }
+
+/** The write rule every title row takes by its position, after its kind's own: the row's text on
+ *  {@link oneLine} (its last break dropped), then the row's own ending back on. */
+export const titleRowWrite: WriteRule = {
+	normalize: (raw, ctx) => oneLine(raw).text + ownTrailingLineEnding(ctx.node.raw),
+	mapOffset: (raw, offset) => oneLine(raw).at(offset)
+};
 
 /** True only when the kind declares an `isCollapsed` check and that check reports it collapsed. */
 export function isCollapsedContainer(node: NodeView): boolean {

@@ -12,6 +12,11 @@ export interface ClipboardArm {
 	seed(data: ClipboardPayload): Promise<void>;
 	/** The clipboard's text of one type, or '' when the clipboard holds none. */
 	read(type?: ClipboardType): Promise<string>;
+	/** Every type the clipboard holds, an image's included. */
+	types(): Promise<string[]>;
+	/** The pixel size of the PNG the clipboard holds; null with none, and always in the in-page
+	 *  store, which keeps text alone. */
+	pngSize(): Promise<{ width: number; height: number } | null>;
 	paste(): Promise<void>;
 	waitForContains(expected: string, timeout: number): Promise<void>;
 }
@@ -72,12 +77,22 @@ export function menuAtClipboardRead(page: Page): Promise<boolean | undefined> {
 	return page.evaluate(() => (window as any).__menuAtClipboardRead);
 }
 
-/** Make every clipboard write the page tries fail, as a webview without clipboard access does. */
+/** Make every clipboard write the page tries fail, as a webview without clipboard access does;
+ *  `refusedClipboardWrites` counts them. */
 export async function refuseClipboardWrites(page: Page): Promise<void> {
 	await page.evaluate(() => {
-		navigator.clipboard.writeText = () =>
-			Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
+		(window as any).__refusedWrites = 0;
+		const refused = () => {
+			(window as any).__refusedWrites += 1;
+			return Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
+		};
+		navigator.clipboard.writeText = refused;
+		navigator.clipboard.write = refused;
 	});
+}
+
+export function refusedClipboardWrites(page: Page): Promise<number> {
+	return page.evaluate(() => (window as any).__refusedWrites);
 }
 
 // ── A paste event carrying data ─────────────────────────────────────────────
@@ -142,6 +157,21 @@ function systemClipboard(page: Page): ClipboardArm {
 				return '';
 			}, type);
 		},
+		types(): Promise<string[]> {
+			return page.evaluate(async () =>
+				(await navigator.clipboard.read()).flatMap((item) => [...item.types])
+			);
+		},
+		pngSize() {
+			return page.evaluate(async () => {
+				for (const item of await navigator.clipboard.read()) {
+					if (!item.types.includes('image/png')) continue;
+					const bitmap = await createImageBitmap(await item.getType('image/png'));
+					return { width: bitmap.width, height: bitmap.height };
+				}
+				return null;
+			});
+		},
 		async paste(): Promise<void> {
 			await page.keyboard.press('ControlOrMeta+v');
 		},
@@ -192,12 +222,17 @@ function installClipboardStore(): void {
 			w.__e2eClipboard = Object.fromEntries((data?.types ?? []).map((t) => [t, data!.getData(t)]));
 			return;
 		}
-		// An event nobody prevented copies the selection after the listeners, as the browser does.
+		// An event nobody prevented copies the selection after the listeners, as the browser does,
+		// and over a caret copies nothing.
 		const field = document.activeElement;
-		const text =
-			field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
-				? field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)
-				: (window.getSelection()?.toString() ?? '');
+		const inField = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
+		const collapsed = inField
+			? field.selectionStart === field.selectionEnd
+			: (window.getSelection()?.isCollapsed ?? true);
+		if (collapsed) return;
+		const text = inField
+			? field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)
+			: (window.getSelection()?.toString() ?? '');
 		w.__e2eClipboard = { 'text/plain': text };
 	};
 	window.addEventListener('copy', record);
@@ -216,6 +251,12 @@ function storeClipboard(page: Page): ClipboardArm {
 			return page.evaluate(
 				(t) => (window as unknown as { __e2eClipboard?: Store }).__e2eClipboard?.[t] ?? '',
 				type
+			);
+		},
+		pngSize: async () => null,
+		types(): Promise<string[]> {
+			return page.evaluate(() =>
+				Object.keys((window as unknown as { __e2eClipboard?: Store }).__e2eClipboard ?? {})
 			);
 		},
 		async paste(): Promise<void> {

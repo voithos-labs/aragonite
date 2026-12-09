@@ -5,9 +5,9 @@
 	 * block, so it adds nothing to any block's text content. Text and Enter create a paragraph at
 	 * the boundary; every other input is refused at `beforeinput`.
 	 */
-	import { imeOwnsKey } from '../browser/composition';
+	import { neverACommand } from '../browser/composition';
 	import { getContext } from 'svelte';
-	import type { BlockEditActions, FocusActions } from '../action-contracts';
+	import type { BlockEditActions, FocusActions, MoveFocusOptions } from '../action-contracts';
 	import { GAP_CARET_LABEL } from '../a11y-strings';
 	import {
 		EDITOR_DOC_KEY,
@@ -55,8 +55,8 @@
 	// The move that leaves must not be re-captured by the boundary it is leaving.
 	const EXIT = { skipGapStop: true } as const;
 
-	function leaveForward(): void {
-		void focusActions?.moveFocus(index, 'start', EXIT);
+	function leaveForward(more?: MoveFocusOptions): void {
+		void focusActions?.moveFocus(index, 'start', { ...EXIT, ...more });
 	}
 
 	function leaveBackward(): void {
@@ -78,7 +78,7 @@
 	}
 
 	function onKeyDown(event: KeyboardEvent): void {
-		if (imeOwnsKey(event)) return;
+		if (neverACommand(event)) return;
 		// The composed text's paragraph sits at this gap, so Enter opens the one after it.
 		const after = composedAt + 1;
 		if (hostInput.takesKey(event, () => mint('', after))) return;
@@ -97,9 +97,12 @@
 			// is not a representable cross-block state (docs/design/selection.md § The gap caret).
 			case 'ArrowDown':
 			case 'ArrowRight':
-			case 'Delete':
 				event.preventDefault();
 				return leaveForward();
+			case 'Delete':
+				event.preventDefault();
+				// Delete writes nothing, so past the document's last block the caret stays.
+				return leaveForward({ append: false });
 			case 'ArrowUp':
 			case 'ArrowLeft':
 			case 'Backspace':
@@ -119,14 +122,7 @@
 			composedAt = index;
 			return mint(text);
 		},
-		services!.composition,
-		(md) => {
-			const gap = selection?.gapCaret;
-			if (!gap) return;
-			// Undo puts the caret back on the block beside the gap, the nearest place one can stand.
-			const beside = [...gap.parentPath, Math.max(0, gap.index - 1)];
-			return services!.pasteAsBlocks(async () => !!(await mint('')), md, beside);
-		}
+		services!.composition
 	);
 
 	function onFocusOut(event: FocusEvent): void {
@@ -152,7 +148,6 @@
 		onbeforeinput={hostInput.onBeforeInput}
 		oncompositionstart={hostInput.onCompositionStart}
 		oncompositionend={hostInput.onCompositionEnd}
-		onpaste={hostInput.onPaste}
 		onfocusout={onFocusOut}
 	></div>
 </div>

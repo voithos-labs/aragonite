@@ -20,7 +20,7 @@ async function addSource(
 ): Promise<void> {
 	await page.evaluate(
 		({ name, decoration, withBadge }) => {
-			(window as any).__test.decorations.addSource({
+			(window as any).__test.docPaint.add({
 				name,
 				provide: () => [
 					{
@@ -52,8 +52,7 @@ test.describe('block decorations on table rows and cells', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent('| a | b |\n| - | - |\n| c | d |\n');
+		await editor.openDocument('| a | b |\n| - | - |\n| c | d |\n');
 	});
 
 	test('class and attrs land on the addressed row and cell, and leave on dispose', async ({
@@ -80,8 +79,8 @@ test.describe('block decorations on table rows and cells', () => {
 		await expect(page.locator(`${CELLS}.e2e-cell-dec`)).toHaveCount(1);
 
 		await page.evaluate(() => {
-			(window as any).__test.decorations.disposeSource('e2e-row');
-			(window as any).__test.decorations.disposeSource('e2e-cell');
+			(window as any).__test.docPaint.drop('e2e-row');
+			(window as any).__test.docPaint.drop('e2e-cell');
 		});
 		await expect(page.locator(`${TABLE} .e2e-row-dec, ${TABLE} .e2e-cell-dec`)).toHaveCount(0);
 		await expect(page.locator(`${TABLE} [data-e2e-row], ${TABLE} [data-e2e-cell]`)).toHaveCount(0);
@@ -150,7 +149,7 @@ test.describe('block decorations on table rows and cells', () => {
 			await expect.poll(() => warnings.some((w) => w.includes("'class' is reserved"))).toBe(true);
 			await expect(bodyRow).toHaveClass(/\btable-row\b/);
 			await expect(bodyRow).not.toHaveClass(/\be2e-clobber\b/);
-			await page.evaluate(() => (window as any).__test.decorations.disposeSource('e2e-row-class'));
+			await page.evaluate(() => (window as any).__test.docPaint.drop('e2e-row-class'));
 			await expect(bodyRow).toHaveClass(/\btable-row\b/);
 		});
 
@@ -165,7 +164,7 @@ test.describe('block decorations on table rows and cells', () => {
 			const cellC = page.locator(CELLS).nth(2);
 			await expect(cellC).toHaveAttribute('data-e2e-kept', '1');
 			await expect(cellC).toHaveAttribute('contenteditable', 'true');
-			await page.evaluate(() => (window as any).__test.decorations.disposeSource('e2e-cell-attr'));
+			await page.evaluate(() => (window as any).__test.docPaint.drop('e2e-cell-attr'));
 			await expect(cellC).not.toHaveAttribute('data-e2e-kept');
 			await expect(cellC).toHaveAttribute('contenteditable', 'true');
 		});

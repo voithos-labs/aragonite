@@ -40,7 +40,7 @@ describe('selectionChange around a selected image', () => {
 	it('setSelection announces once', async () => {
 		const h = await mountImageSelected(SOURCE);
 
-		await h.editor.instance.setSelection({
+		await h.editor.instance.__test.setPathSelection({
 			anchor: { path: [1], offset: 1 },
 			focus: { path: [1], offset: 1 }
 		});
@@ -61,13 +61,13 @@ describe('selectionChange around a selected image', () => {
 	it('a cross-block range entered announces once', async () => {
 		const h = await mountImageSelected(SOURCE);
 
-		await h.editor.instance.setSelection({
+		await h.editor.instance.__test.setPathSelection({
 			anchor: { path: [1], offset: 0 },
 			focus: { path: [3], offset: 1 }
 		});
 		await h.editor.settle();
 
-		expect(h.editor.instance.__test.isCrossBlockActive()).toBe(true);
+		expect(h.editor.instance.__test.ownsRange()).toBe(true);
 		expect(h.seen).toHaveLength(1);
 	});
 });

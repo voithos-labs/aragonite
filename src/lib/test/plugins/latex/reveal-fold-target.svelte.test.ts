@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import type { EditorInstance } from '#lib';
 import { Editor } from '#lib/svelte.js';
-import { installEditorDomStubsForTests } from '#lib/testing.js';
-import { latexPlugin } from '#packages/latex/src/index.js';
+import { headless } from '#lib/testing.js';
+import { latex } from '#packages/latex/src/index.js';
 import type { MathRenderer } from '#packages/latex/src/math-renderer.js';
 import { installLayoutStubs } from '#lib/test/harness/mount-editor.svelte.js';
 
@@ -17,7 +17,7 @@ let target: HTMLElement | null = null;
 let instance: EditorInstance | null = null;
 
 beforeEach(() => {
-	installEditorDomStubsForTests();
+	headless();
 	installLayoutStubs();
 });
 
@@ -31,7 +31,7 @@ afterEach(async () => {
 /** An editor whose `source` prop is live, so a case can swap the document under an open
  *  source the way a host does. */
 function mountEditorWithLiveSource(initial: string) {
-	const props = $state({ source: initial, plugins: [latexPlugin({ renderer: stubRenderer })] });
+	const props = $state({ source: initial, plugins: [latex({ renderer: stubRenderer })] });
 	target = document.createElement('div');
 	document.body.appendChild(target);
 	instance = mount(Editor, { target, props }) as EditorInstance;
@@ -61,20 +61,19 @@ async function revealWithDraft(
 }
 
 describe('a render-primary fold writes back only what its reveal measured', () => {
-	// An undo or `source` swap replaces the node at this index before the blur arrives; rewriting
-	// the live node's bytes with no tick in between reproduces that state.
+	// A write from elsewhere (an undo, a host's write) lands on the block before the blur arrives;
+	// the blur runs with no tick after the write, before the shown source repaints.
 	it('declines the fold when the document at the index moved under the open reveal', async () => {
 		const editor = mountEditorWithLiveSource(OPENED);
 		const el = await revealWithDraft(editor, '$$\ndraft\n$$');
 
-		const doc = (
-			instance as unknown as { __test: { getDocument(): { children: { raw: string }[] } } }
-		).__test.getDocument();
-		doc.children[0].raw = '$$\nrestored\n$$\n';
+		const draft = instance!.edit().replace({ from: 0, to: OPENED.length }, '$$\nrestored\n$$\n');
+		const writing = draft.commit();
 		el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+		await writing;
 		await editor.settle();
 
-		expect(instance!.getSource()).toBe('$$\nrestored\n$$\n');
+		expect(instance!.doc.text).toBe('$$\nrestored\n$$\n');
 	});
 
 	it('still commits an edit made over the document the reveal opened on', async () => {
@@ -84,7 +83,7 @@ describe('a render-primary fold writes back only what its reveal measured', () =
 		el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 		await editor.settle();
 
-		expect(instance!.getSource()).toBe('$$\nnew\n$$\n');
+		expect(instance!.doc.text).toBe('$$\nnew\n$$\n');
 	});
 });
 
@@ -95,7 +94,7 @@ describe('a render-primary block answers chords in either half of the swap', () 
 		const el = await revealWithDraft(editor, '$$\nnew\n$$');
 		el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 		await editor.settle();
-		expect(instance!.getSource()).toBe('$$\nnew\n$$\n');
+		expect(instance!.doc.text).toBe('$$\nnew\n$$\n');
 
 		const rendered = target!.querySelector<HTMLElement>('.math-block-render');
 		expect(rendered, 'the block did not fold back to its rendered view').not.toBeNull();
@@ -105,6 +104,6 @@ describe('a render-primary block answers chords in either half of the swap', () 
 		);
 		await editor.settle();
 
-		expect(instance!.getSource()).toBe(OPENED);
+		expect(instance!.doc.text).toBe(OPENED);
 	});
 });

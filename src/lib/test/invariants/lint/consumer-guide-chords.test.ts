@@ -10,55 +10,63 @@ import path from 'node:path';
 import type { AnyBlockKind } from '#lib/core/nodes.js';
 import {
 	GLOBAL_KEYMAP,
+	kindKeymap,
 	pluginGlobalBindings,
 	resolveBinding,
 	type CommandId
 } from '#lib/schema/commands.js';
-import {
-	getAllRegisteredKinds,
-	tryGetBlockKindDescriptor
-} from '#lib/schema/block-kind-descriptor.js';
+import { getAllRegisteredKinds } from '#lib/schema/block-kind-descriptor.js';
 import { normalizeChord } from '#lib/schema/keybindings.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
+import { noPlugins, type PluginActivation } from '#lib/schema/plugin-activation.js';
+import { createEditorContributions } from '#lib/schema/editor-contributions.js';
+import { installPluginList } from '#lib/schema/plugin-unit.js';
+import { installOwnSyntax } from '#lib/schema/own-syntax.js';
 import { HARDCODED_CHORD_SITES } from './hardcoded-chord-sites';
-import { installPlugins } from '#lib';
-import { declaredPluginKind } from '#lib/plugin.js';
-import { admonitionsPlugin } from '#packages/admonitions/src/index.js';
-import { ADMONITION } from '#packages/admonitions/src/kinds.js';
-import { detailsPlugin, DETAILS_SUMMARY } from '#packages/details/src/index.js';
-import { emojiPlugin } from '#packages/emoji/src/index.js';
-import { footnotesPlugin } from '#packages/footnotes/src/index.js';
-import { highlightOccurrencesPlugin } from '#packages/highlight-occurrences/src/index.js';
-import { latexPlugin } from '#packages/latex/src/index.js';
-import { mermaidPlugin, MERMAID } from '#packages/mermaid/src/index.js';
-import { parrotPlugin } from '#packages/parrot/src/index.js';
-import { slashCommandsPlugin, SLASH_COMMANDS_OPEN } from '#packages/slash-commands/src/index.js';
-import { tocPlugin } from '#packages/toc/src/index.js';
+import { admonitions } from '#packages/admonitions/src/index.js';
+import { details } from '#packages/details/src/index.js';
+import { emoji } from '#packages/emoji/src/index.js';
+import { footnotes } from '#packages/footnotes/src/index.js';
+import { latex } from '#packages/latex/src/index.js';
+import { mermaid } from '#packages/mermaid/src/index.js';
+import { parrot } from '#packages/parrot/src/index.js';
+import { slashCommands } from '#packages/slash-commands/src/index.js';
+import { toc } from '#packages/toc/src/index.js';
 import { readSource } from './scan-source';
 import { SOURCE, SOURCE_DIR } from './source-paths';
+import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
-// Every bundled plugin, so its kinds' keymaps and its global chords join the sweep. Third-party
-// chords stay out: the gate only sees code this repo ships.
-const BUNDLED_PLUGINS = [
-	admonitionsPlugin(),
-	detailsPlugin(),
-	emojiPlugin(),
-	footnotesPlugin(),
-	highlightOccurrencesPlugin(),
-	// The sweep reads keymaps only, so no formula is ever rendered.
-	latexPlugin({
-		renderer: () => {
-			throw new Error('the chord sweep renders no math');
-		}
-	}),
-	mermaidPlugin(),
-	parrotPlugin(),
-	slashCommandsPlugin(),
-	tocPlugin()
-];
-// Installed as the file loads too, so the row tables below can name the bundled kinds.
-installPlugins(BUNDLED_PLUGINS);
-beforeEach(() => installPlugins(BUNDLED_PLUGINS));
+// Every bundled plugin, read as one editor reads its list, so its chords and keymaps join the sweep;
+// third-party chords stay out, since the gate only sees code this repo ships.
+const contributions = createEditorContributions({
+	asking: createPluginAsking(),
+	editorFor: () => undefined,
+	blocksAround: () => ({ blocks: [] }),
+	controlsOf: () => undefined,
+	blockOf: () => {
+		throw new Error('no block is read here');
+	},
+	pastedReader: () => {
+		throw new Error('no block is read here');
+	},
+	report: ({ cause }) => {
+		throw cause;
+	}
+});
+const VALUES = installPluginList(
+	[admonitions, details, footnotes, slashCommands, parrot, latex, toc, emoji, mermaid],
+	({ cause }) => {
+		throw cause;
+	}
+);
+contributions.read(VALUES);
+const BUNDLED: PluginActivation = { isActive: noPlugins.isActive, contributions };
+// The values' syntax lent to the page, as an editor running them lends it (the generic directive
+// kinds a colon type brings included), so their keys join the sweep.
+beforeEach(() => {
+	installOwnSyntax(VALUES, ({ cause }) => {
+		throw cause;
+	});
+});
 
 // ── Doc parsing ─────────────────────────────────────────────────────────────
 // Map the display key names the doc uses to the event key names the code sees.
@@ -197,23 +205,23 @@ const ROW_TARGETS: Record<string, { kind: AnyBlockKind; commands: CommandId[] }>
 	// A plugin-global chord resolves on any kind that binds nothing of its own.
 	'Open the list at the caret': {
 		kind: 'paragraph',
-		commands: [SLASH_COMMANDS_OPEN as CommandId]
+		commands: ['slash-commands/open' as CommandId]
 	},
 	'Cycle the admonition kind': {
-		kind: declaredPluginKind(ADMONITION),
-		commands: ['admonition.cycleKind' as CommandId]
+		kind: 'admonitions/admonition' as AnyBlockKind,
+		commands: ['admonitions/next-kind' as CommandId]
 	},
 	'Move from the title into the body': {
-		kind: declaredPluginKind('directiveOpenerLine'),
+		kind: 'directiveOpenerLine' as AnyBlockKind,
 		commands: ['chrome.descendToBody']
 	},
 	'Move from the summary into the body': {
-		kind: declaredPluginKind(DETAILS_SUMMARY),
+		kind: 'details/details.title' as AnyBlockKind,
 		commands: ['chrome.descendToBody']
 	},
 	"Open the diagram's focus view": {
-		kind: declaredPluginKind(MERMAID),
-		commands: ['mermaid.focus' as CommandId]
+		kind: 'mermaid/diagram' as AnyBlockKind,
+		commands: ['mermaid/focus' as CommandId]
 	}
 };
 
@@ -254,7 +262,7 @@ const TOKEN_FAMILIES: Record<string, TokenFamily> = {
 	Clipboard: {
 		files: [SOURCE.containerBlockComponent, SOURCE.textClipboard],
 		tokens: {
-			'Mod+C': ["chord === 'Mod+C'", 'widget.inline.start'],
+			'Mod+C': ["chord === 'Mod+C'", 'copyRange(widget.inline)'],
 			'Mod+X': ["chord === 'Mod+X'", "replaceSelectedWidget(deps, inline, ''"]
 		}
 	},
@@ -299,7 +307,7 @@ interface BoundClaim {
 
 function boundClaims(): BoundClaim[] {
 	const kindClaims = getAllRegisteredKinds().flatMap((kind) =>
-		(tryGetBlockKindDescriptor(kind)?.keymap ?? []).map(({ chord, command }) => ({
+		kindKeymap(kind).map(({ chord, command }) => ({
 			chord,
 			owner: kind,
 			ownerKind: kind,
@@ -311,13 +319,11 @@ function boundClaims(): BoundClaim[] {
 		owner: 'global',
 		command
 	}));
-	const pluginClaims = pluginGlobalBindings(everyInstalledPlugin).map(
-		({ chord, command, plugin }) => ({
-			chord: normalizeChord(chord),
-			owner: plugin ?? 'global',
-			command
-		})
-	);
+	const pluginClaims = pluginGlobalBindings(BUNDLED).map(({ chord, command, plugin }) => ({
+		chord: normalizeChord(chord),
+		owner: plugin ?? 'global',
+		command
+	}));
 	return [...kindClaims, ...globalClaims, ...pluginClaims];
 }
 
@@ -393,7 +399,7 @@ export function claimRowProblem(docRows: DocRow[], key: ClaimKey, entry: ClaimRo
 	if (!target.commands.includes(entry.command)) {
 		return `the row "${entry.row}" documents ${target.commands.join(', ')}, not ${entry.command}`;
 	}
-	const resolved = resolveBinding(chord, entry.kind, undefined, everyInstalledPlugin)?.command;
+	const resolved = resolveBinding(chord, entry.kind, undefined, BUNDLED)?.command;
 	if (resolved !== entry.command) {
 		return `${chord} runs ${resolved} on ${entry.kind}, not ${entry.command}`;
 	}
@@ -459,8 +465,7 @@ describe('consumer-guide § Keyboard shortcuts → code', () => {
 		const target = ROW_TARGETS[row.action];
 		expect(target, `no ROW_TARGETS entry for "${row.action}"`).toBeDefined();
 		const resolved = row.chords.map(
-			(chord) =>
-				resolveBinding(chord, target.kind, undefined, everyInstalledPlugin)?.command ?? null
+			(chord) => resolveBinding(chord, target.kind, undefined, BUNDLED)?.command ?? null
 		);
 		expect(
 			[...new Set(resolved)].sort(),
@@ -574,16 +579,12 @@ describe('consumer-guide chord coherence: self-tests', () => {
 	});
 
 	it('reads a kind-scoped binding, so one chord is three commands across three rows', () => {
-		expect(resolveBinding('Tab', 'listItem', undefined, everyInstalledPlugin)?.command).toBe(
-			'list.indent'
-		);
-		expect(resolveBinding('Tab', 'fencedCode', undefined, everyInstalledPlugin)?.command).toBe(
-			'code.indent'
-		);
-		expect(resolveBinding('Tab', 'paragraph', undefined, everyInstalledPlugin)?.command).toBe(
+		expect(resolveBinding('Tab', 'listItem', undefined, noPlugins)?.command).toBe('list.indent');
+		expect(resolveBinding('Tab', 'fencedCode', undefined, noPlugins)?.command).toBe('code.indent');
+		expect(resolveBinding('Tab', 'paragraph', undefined, noPlugins)?.command).toBe(
 			'block.insertTab'
 		);
-		expect(resolveBinding('Mod+Q', 'paragraph', undefined, everyInstalledPlugin)).toBeNull();
+		expect(resolveBinding('Mod+Q', 'paragraph', undefined, noPlugins)).toBeNull();
 	});
 
 	it('finds a non-empty claim set on both code axes', () => {
@@ -596,7 +597,7 @@ describe('consumer-guide chord coherence: self-tests', () => {
 		const keys = boundClaims().map(({ chord, owner }) => claimKey(chord, owner));
 		expect(keys).toContain('Mod+Z @ global');
 		expect(keys).toContain('Mod+/ @ slash-commands');
-		expect(keys).toContain('Mod+M @ mermaid');
+		expect(keys).toContain('Mod+M @ mermaid/diagram');
 	});
 
 	// Miss-analysis: a file-owned exemption was checked against the claim list, never the rows.
@@ -620,7 +621,7 @@ describe('consumer-guide chord coherence: self-tests', () => {
 
 	// Miss-analysis: claims were keyed by chord and command alone; no case had two kinds share one.
 	it('matches a bound claim to a row for its own kind, not a sibling kind running the same command', () => {
-		const summary = declaredPluginKind(DETAILS_SUMMARY);
+		const summary = 'details/details.title' as AnyBlockKind;
 		const summaryEnter = {
 			chord: 'Enter',
 			owner: summary,

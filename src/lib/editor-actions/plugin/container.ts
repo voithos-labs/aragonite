@@ -1,11 +1,10 @@
 /**
- * What a plugin's container component builds on: the built-in container wiring in one
- * factory, so a plugin never touches an editor context key. Call synchronously during
- * component init: `getContext` reads the ancestor contexts and `useContainerWindowing`
- * sets its own.
+ * The wiring every container's component builds on, in one factory, so no component touches an
+ * editor context key. Call synchronously during component init: `getContext` reads the ancestor
+ * contexts and `useContainerWindowing` sets its own.
  */
 
-import { imeOwnsKey } from '../../browser/composition';
+import { neverACommand } from '../../browser/composition';
 import { devChecksOn, devWarn } from '@voithos-labs/aragonite/dev-checks';
 import { getContext } from 'svelte';
 import type { ComponentProps } from 'svelte';
@@ -14,14 +13,15 @@ import type { ComponentProps } from 'svelte';
 import type BlockList from '../../components/BlockList.svelte';
 import type { BlockEditActions, FocusActions, MoveFocusOptions } from '../../action-contracts';
 import type { NodeView } from '../../core/node-views';
-import type { AmbientPrefix, BlockComponent, ContainerBlockComponent } from '../../block-component';
+import type {
+	AmbientPrefix,
+	BlockComponent,
+	ContainerBlockComponent,
+	TitleRowLook
+} from '../../block-component';
 import { getBlockKindDescriptor } from '../../schema/block-kind-descriptor';
 import { expandContainerPatch, isCollapsedContainer } from '../../schema/reserved-chrome';
-import {
-	blockCommandTarget,
-	type BlockCommandWrites,
-	type KindCommandTarget
-} from '../../schema/block-commands';
+import type { KindCommandTarget } from '../../schema/block-commands';
 import { commandForKey } from '../../schema/commands';
 import { isReadingMode, type PresentationMode } from '../../presentation-mode';
 import { blockAccessibleName } from '../../a11y-strings';
@@ -33,12 +33,11 @@ import {
 	type EditorPolicies,
 	type EditorServices
 } from '../../editor-keys';
-import type { EditorContext } from '../../schema/plugin-install';
-import { componentPluginEditor } from '../../schema/block-kind-plugin';
 import type { WindowResult } from '../../windowing/block-window.svelte';
 import type { RefSlots } from '../../block-lists/child-refs';
 import { componentAt, type ChildList } from '../../block-lists/child-list';
 import { findBlockPathForElement } from '../../selection/path-lookup';
+import { selectWholeDocument } from '../../selection/keyboard-extend';
 import { useContainerWindowing } from '../../windowing/use-container-windowing.svelte';
 import { createContainerExitOverrides } from '../container-exit-overrides';
 import { delegateMoveFocus } from '../focus/focus-dispatch';
@@ -76,10 +75,10 @@ export interface ContainerBlockDeps {
 	getFocusEl?: () => HTMLElement | null | undefined;
 	/** Escape hatch only: the collapsed state comes from a declared `reservedChrome.isCollapsed`. */
 	isCollapsed?: () => boolean;
-	/** View-state hooks handed to a block command as `ctx.hooks`; typed `unknown`. */
-	commandHooks?: () => unknown;
 	/** The marker prefix drawn before the first child's bytes, like a list item's `- `. */
 	getAmbientPrefix?: () => AmbientPrefix;
+	/** The look its title row takes, where the row's kind is shared by several container types. */
+	titleRow?: TitleRowLook;
 }
 
 /**
@@ -89,12 +88,13 @@ export interface ContainerBlockDeps {
  */
 export interface ContainerBlockListProps {
 	children: readonly NodeView[];
-	blockIds: string[];
+	blockIds: readonly string[];
 	slots: RefSlots<BlockComponent>;
 	parentPath?: number[];
 	window?: WindowResult;
 	reorderable?: boolean;
 	ambientPrefixForFirst?: AmbientPrefix;
+	titleRowForFirst?: TitleRowLook;
 }
 
 // Two-way: BlockList accepts everything the contract promises (contract within component),
@@ -115,9 +115,6 @@ type _ContractCovers =
 		: never;
 const _conforms: [_BlockListAccepts, _ContractCovers] = [true, true];
 
-// Re-exported so the plugin barrel exports it from the module an author actually calls.
-export type { ContainerBlockComponent };
-
 export interface ContainerBlock {
 	/** Spread onto `<BlockList {...blockListProps} />` inside the block's box. */
 	blockListProps: ContainerBlockListProps;
@@ -128,16 +125,10 @@ export interface ContainerBlock {
 	 * rather than CSS must key its render on this and re-render when it changes.
 	 */
 	getTheme(): string;
-	/** This editor's options for the plugin owning this block's kind (its `{ plugin, options }`
-	 *  entry), so two editors can configure one kind differently. `unknown`: the plugin narrows it. */
-	getOptions(): unknown;
-	/** This editor's context for the plugin that owns this block's kind; undefined in a bare
-	 *  harness. Its `computeInlineContent` reads the inline syntax this editor draws. */
-	getEditor(): EditorContext | undefined;
 	/** The `BlockComponent` the host re-exports for BlockHost. */
 	containerApi: ContainerBlockComponent;
-	/** Commit a shallow metadata patch as one undo entry, through the kind's `rebuildRaw`; the commit
-	 *  puts the caret at `caret`, relative to this container (`[]` is the block), once it renders. */
+	/** Commit a shallow metadata patch as one undo entry, written into the container's bytes; the
+	 *  caret lands at `caret`, relative to this container (`[]` is the block), once it renders. */
 	updateOwnMetadata(
 		patch: Record<string, unknown>,
 		options?: { caret?: { path: number[]; offset: number } }
@@ -151,7 +142,7 @@ export interface ContainerBlock {
 	/** Read the scroll position before swapping this block's view for one of another height, and
 	 *  await the returned restore after the swap renders. A scroll-into-view in progress wins. */
 	captureScrollPosition(): () => Promise<void>;
-	/** `EditorContext.openDraft`, passed through so a component needs no context to hold one. */
+	/** A draft of the block's own bytes, for an edit its view holds outside the document. */
 	openDraft(spec: DraftSpec): Draft;
 }
 
@@ -247,15 +238,14 @@ export function composeCollapseGates(
 
 /** The kind-command target a plugin container hands to `dispatchKindCommand`. It has no
  *  `runCommand`, since a plugin container owns no built-in kind commands. */
-export function buildContainerKindTarget(
-	deps: Pick<ContainerBlockDeps, 'getNode' | 'getIndex' | 'commandHooks'>,
-	parentBlockEdit: BlockCommandWrites
+function buildContainerKindTarget(
+	deps: Pick<ContainerBlockDeps, 'getNode' | 'getPath'>
 ): KindCommandTarget {
 	return {
 		get kind() {
 			return deps.getNode().kind;
 		},
-		getCommandContext: () => blockCommandTarget(deps, parentBlockEdit)
+		getBlockPlace: () => ({ node: deps.getNode(), path: deps.getPath() })
 	};
 }
 
@@ -265,22 +255,18 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 	const {
 		caretMemory,
 		caretWriter,
+		heldRangeInput,
 		selection,
 		scrollOwner,
 		commands,
 		drafts,
 		readingFocus,
 		composition,
-		containerChords,
-		pasteAsBlocks
+		containerChords
 	} = getContext<EditorServices>(EDITOR_SERVICES_KEY);
 	const { theme: getTheme } = getContext<EditorPolicies>(EDITOR_POLICIES_KEY);
-	const { pluginEditor, reading } = getContext<EditorDoc>(EDITOR_DOC_KEY);
+	const { reading, bytes, doc: getDoc, blockElLookup } = getContext<EditorDoc>(EDITOR_DOC_KEY);
 	const getPresentationMode = reading.mode;
-
-	const getEditor = (): EditorContext | undefined =>
-		componentPluginEditor(pluginEditor, deps.getNode().kind);
-	const getOptions = (): unknown => getEditor()?.options;
 
 	const collapsed = composeCollapseProbe(deps.isCollapsed, deps.getNode, getPresentationMode);
 
@@ -317,6 +303,7 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		getParentPath: deps.getPath,
 		getChildren: () => deps.getNode().children ?? [],
 		getChildIds: () => listState.innerBlockIds,
+		getBytes: () => ({ raw: deps.getNode().raw, spans: deps.getNode().childSpans }),
 		getListEl: () => deps.getBoxEl()?.querySelector(':scope > .block-list') ?? null,
 		isCollapsed: collapsed
 	});
@@ -341,12 +328,6 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 				getLabel: () => blockAccessibleName(deps.getNode()),
 				holdTabStop: (proxy) => readingFocus.hold(proxy, deps.getPath),
 				mint: (text) => parentBlockEdit.insertParagraph(deps.getIndex() + 1, text),
-				paste: (md) =>
-					pasteAsBlocks(
-						() => parentBlockEdit.insertParagraph(deps.getIndex() + 1, ''),
-						md,
-						deps.getPath()
-					),
 				composition
 			})
 		: undefined;
@@ -407,7 +388,8 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		},
 		get ambientPrefixForFirst() {
 			return deps.getAmbientPrefix?.() ?? '';
-		}
+		},
+		titleRowForFirst: deps.titleRow
 	};
 
 	// Reading mode declines at the commit, which names the write in a dev build.
@@ -415,14 +397,14 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		await parentBlockEdit.updateBlockMetadata(deps.getIndex(), patch, options);
 	};
 
-	const kindTarget = buildContainerKindTarget(deps, parentBlockEdit);
+	const kindTarget = buildContainerKindTarget(deps);
 	// Focused as a whole, the block is the one a reorder chord moves; a key bubbling from an
 	// inner leaf was that leaf's to move.
 	const wholeBlockTarget: KindCommandTarget = {
 		get kind() {
 			return kindTarget.kind;
 		},
-		getCommandContext: kindTarget.getCommandContext,
+		getBlockPlace: kindTarget.getBlockPlace,
 		getPath: deps.getPath
 	};
 
@@ -440,7 +422,7 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 	const commandOf = (e: KeyboardEvent) => commandForKey(e, deps.getNode().kind, commands);
 
 	const handleKeydown = (e: KeyboardEvent): void => {
-		if (imeOwnsKey(e) || e.defaultPrevented) return;
+		if (neverACommand(e) || e.defaultPrevented) return;
 		// A whole-block kind has no child blocks, so an editable target is the plugin's own
 		// editor (its textarea), and the key is that editor's.
 		if (wholeBlockSurface && isEditableEventTarget(e.target)) return;
@@ -478,6 +460,8 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		handleWholeBlockKeys(e, {
 			getIndex: deps.getIndex,
 			getRaw: () => deps.getNode().raw,
+			bytes,
+			reading,
 			blockEdit: parentBlockEdit,
 			focus: parentFocus,
 			isReading: () => isReadingMode(getPresentationMode),
@@ -486,7 +470,13 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 			commandOf,
 			takesKey: (press, openAfter) => inputProxy?.takesKey(press, openAfter) ?? false,
 			getPath: deps.getPath,
-			containerChords
+			containerChords,
+			selectDocument: () =>
+				selectWholeDocument(selection, getDoc(), {
+					caretWriter,
+					getBlockElByPath: blockElLookup,
+					heldRangeInput
+				})
 		});
 	}
 
@@ -497,10 +487,8 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		handleKeydown,
 		moveFocusOut,
 		captureScrollPosition: scrollOwner.keep,
-		openDraft: drafts.open,
+		openDraft: (spec) => drafts.open(spec, deps.getPath()),
 		getPresentationMode,
-		getTheme,
-		getOptions,
-		getEditor
+		getTheme
 	};
 }

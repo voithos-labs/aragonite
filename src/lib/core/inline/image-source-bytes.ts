@@ -44,6 +44,23 @@ export function imageFieldsFromInline(image: InlineNode): ImageFields {
 	};
 }
 
+/** The fields a resize to `width` writes: an unlocked drag's `draggedHeight` where it showed one,
+ *  else a `|WxH` box keeps its shape by its own ratio. A crop goes along wherever a height does. */
+export function resizedImageFields(
+	image: InlineNode,
+	width: number,
+	draggedHeight?: number
+): ImageFields {
+	const { height: _height, crop, ...fields } = imageFieldsFromInline(image);
+	const height =
+		draggedHeight ??
+		(image.height !== undefined && image.width
+			? Math.round((image.height * width) / image.width)
+			: undefined);
+	if (height === undefined) return { ...fields, width };
+	return { ...fields, width, height, ...(crop ? { crop } : {}) };
+}
+
 export function sameImageFields(a: ImageFields, b: ImageFields): boolean {
 	return (
 		a.alt === b.alt &&

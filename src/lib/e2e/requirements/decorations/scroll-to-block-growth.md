@@ -15,8 +15,6 @@ target and 90 paragraphs after it, so the target starts windowed out.
   and ends within 2px of where it landed.
 - `scrollTo(path, { block: 'center' })`, both release points: the same, and the
   target is still centered (within 30% of the viewport) after the growth.
-- `navigateTo(path)`, the call a heading or footnote link makes, from a focused
-  editor, both release points: resolves `true`, and the target stays put.
 - The search bar's jump to the target's only match, both release points: the
   target stays put.
 - Undo landing its caret in the far target (the edit made there, the view scrolled
@@ -32,8 +30,8 @@ target and 90 paragraphs after it, so the target starts windowed out.
   resolved, so the two release points can't silently be one case.
 - A mid-scroll row checks only the settled page: a read between a photo's growth
   and the same frame's correction sees a page no frame paints.
-- A picture above the target grows and, in the same task, `scrollTo` nearest or
-  `navigateTo` jumps to the target, before the browser has reported the growth:
+- A picture above the target grows and, in the same task, `scrollTo` nearest
+  jumps to the target, before the browser has reported the growth:
   once the report arrives, the target is still where it landed, within 2px.
 
 ## Miss-analysis

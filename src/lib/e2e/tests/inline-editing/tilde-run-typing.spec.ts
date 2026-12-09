@@ -1,10 +1,9 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
+import { EDITING_MODES as MODES } from '../../mode-switch';
 
 // A tilde pairs only as a double run, so two single tildes are the user's bytes and a key typed
 // between them keeps both, in every mode that shows them.
-
-const MODES = ['source', 'live'] as const;
 
 test.describe('inline editing, typing between two tildes', () => {
 	let editor: EditorPage;

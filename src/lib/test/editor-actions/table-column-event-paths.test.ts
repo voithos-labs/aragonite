@@ -3,19 +3,19 @@ import { takeDevWarns } from '../support/warn-gate';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
-import { commitGridLineDelete } from '#lib/selection/cross-block/range-delete/range-delete-table-coverage.js';
+import { commitGridLineDelete } from '#lib/selection/cross-block/grid-removal.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
 import { registerBlockListState } from '#lib/block-lists/state-registry.js';
 import { makeBlockListState, makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { makeTableMutations } from './table-mutations-harness';
 import type { EditEvent } from '#lib/editor-events.js';
-import type { GridLineCoverage } from '#lib/selection/cross-block/range-delete/range-delete-table-coverage.js';
+import type { GridLineCoverage } from '#lib/selection/cross-block/grid-removal.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 
 // A column is not a child node, so column edits address the table and carry the column
 // index in the event detail. Two sites share the contract: the alignment edits
 // (editor-actions/table-context) and the coverage-driven column delete
-// (selection/range-delete-table-coverage).
+// (selection/cross-block/grid-removal).
 
 const TABLE = '| a | b |\n| --- | --- |\n| c | d |\n';
 
@@ -51,7 +51,7 @@ describe('alignment ops emit the table path with colIdx in the detail', () => {
 	});
 });
 
-// ── Coverage-driven column delete (range-delete-table-coverage) ───────────────
+// ── Coverage-driven column delete (grid-removal) ──────────────────────────────
 
 function makeColumnCoverageEnv(source = TABLE) {
 	const { deps, events } = makeEditorActionsDeps([parse(source).children[0]]);

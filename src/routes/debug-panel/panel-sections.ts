@@ -29,7 +29,7 @@ export function dumpFocusedInlineTree(editor: EditorInstance): string {
 	const path = getFocusedBlockPath();
 	if (!path) return '';
 	const grammar = editor.__test.getGrammar();
-	const doc = readBlocks(editor.getSource(), { grammar, scope: 'document' });
+	const doc = readBlocks(editor.doc.text, { grammar, scope: 'document' });
 	const node = nodeAt(doc, path);
 	if (!node || !isBlockNode(node) || !isProseKind(node.kind)) return '';
 	const range = getContentRange(node);
@@ -37,10 +37,10 @@ export function dumpFocusedInlineTree(editor: EditorInstance): string {
 	return dumpInlineTree(inline);
 }
 
-// editor.getSelection() fills in its cross-block half only while SelectionState is active, so
+// The path-form selection fills in its cross-block half only while SelectionState is active, so
 // a caret inside one block falls back to reading the browser's own selection.
 export function liveSelectionText(editor: EditorInstance | undefined): string {
-	const editorSel = editor?.getSelection();
+	const editorSel = editor?.__test.getPathSelection();
 	if (editorSel && isCrossBlockSnapshot(editorSel)) {
 		const fmt = (p: { path: number[]; offset: number }) => `[${p.path.join(',')}]@${p.offset}`;
 		return `anchor=${fmt(editorSel.anchor)} focus=${fmt(editorSel.focus)} cross-block=true`;

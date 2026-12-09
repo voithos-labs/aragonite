@@ -23,5 +23,5 @@ it('ArrowDown from a selection ending at the block end moves to the next block',
 
 	await pressKey(el, { key: 'ArrowDown' });
 
-	expect(mounted.instance.getSelection()?.focus.path).toEqual([1]);
+	expect(mounted.instance.__test.getPathSelection()?.focus.path).toEqual([1]);
 });

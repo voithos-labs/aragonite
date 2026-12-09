@@ -2,9 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { parse } from '../../core/parser';
 import { serialize } from '../../core/serializer';
 import { type BlockOpenerResult, type OpenContext } from '../../schema/block-openers';
-import { declarePluginKind } from '../../schema/plugin-kind';
 import { takeDevWarns } from '../support/warn-gate';
-import type { Document } from '../../core/nodes';
+import type { Document, PluginBlockKind } from '../../core/nodes';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
 
 // Drives the parser's dev-mode trust checks without a real misbehaving plugin. The kind name is
@@ -12,7 +11,7 @@ import { testLeaf } from '#lib/test/harness/test-kinds.js';
 function registerSyntheticOpener(
 	kindName: string,
 	sentinel: string,
-	build: (ctx: OpenContext, kind: ReturnType<typeof declarePluginKind>) => BlockOpenerResult
+	build: (ctx: OpenContext, kind: PluginBlockKind) => BlockOpenerResult
 ): void {
 	testLeaf(kindName, (kind) => ({
 		opener: {

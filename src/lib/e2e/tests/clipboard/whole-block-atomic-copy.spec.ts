@@ -16,8 +16,7 @@ test.describe('whole-block atomic copy/cut: thematic break', () => {
 
 	test.beforeEach(async ({ page }) => {
 		editor = new EditorPage(page);
-		await editor.goto();
-		await editor.loadContent(DOC);
+		await editor.openDocument(DOC);
 	});
 
 	const breakBlock = () => editor.page.locator('.thematic-break-block');
@@ -35,7 +34,7 @@ test.describe('whole-block atomic copy/cut: thematic break', () => {
 		await editor.waitForClipboardWrite();
 		expect(await editor.readClipboard()).toBe(BREAK_MD);
 		expect(await editor.bridge.getSource()).toBe(before);
-		expect(await editor.bridge.isCrossBlockActive()).toBe(false);
+		expect(await editor.bridge.ownsRange()).toBe(false);
 	});
 
 	test('Mod+X copies the markdown, deletes the block, and one undo restores it', async () => {

@@ -10,10 +10,10 @@ import {
 	isDefaultGlobalChord,
 	resolveGlobalBinding
 } from '#lib/schema/commands.js';
-import { mintCommandId } from '#lib/schema/command-id.js';
-import { everyInstalledPlugin } from '#lib/schema/plugin-activation.js';
-import { declarePluginKind } from '#lib/schema/plugin-kind.js';
+import type { PluginCommandId } from '#lib/schema/command-id.js';
+import { noPlugins } from '#lib/schema/plugin-activation.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
+import { kindNamed } from '#lib/test/harness/test-kinds.js';
 
 describe('normalizeKeybindingOverrides', () => {
 	it('compiles a global rebind', () => {
@@ -32,15 +32,15 @@ describe('normalizeKeybindingOverrides', () => {
 		});
 	});
 
-	it('carries a non-number arg through normalization (widened for created commands)', () => {
-		const command = mintCommandId('demo.setKind');
+	it('carries a non-number arg through normalization (widened for plugin commands)', () => {
+		const command = 'demo/set-kind' as PluginCommandId;
 		const map = normalizeKeybindingOverrides([{ chord: 'Mod+Shift+K', command, arg: 'warning' }]);
 		expect(lookupOverride(map, 'global', 'Mod+Shift+K')).toMatchObject({ command, arg: 'warning' });
 	});
 
-	it('scopes a created command chord to a declared plugin kind (widened kind)', () => {
-		const kind = declarePluginKind('kb-override-demo');
-		const command = mintCommandId('demo.run');
+	it('scopes a plugin command chord to a declared plugin kind (widened kind)', () => {
+		const kind = kindNamed('kb-override-demo');
+		const command = 'demo/run' as PluginCommandId;
 		const map = normalizeKeybindingOverrides([{ chord: 'Mod+Shift+M', command, kind }]);
 		expect(lookupOverride(map, 'global', 'Mod+Shift+M')).toBeUndefined();
 		expect(lookupOverride(map, kind, 'Mod+Shift+M')).toMatchObject({ command });
@@ -80,24 +80,18 @@ describe('override-aware resolution (commands.ts)', () => {
 		const map = normalizeKeybindingOverrides([
 			{ chord: 'Enter', command: 'history.undo', kind: 'paragraph' }
 		]);
-		expect(resolveBinding('Enter', 'paragraph', map, everyInstalledPlugin)?.command).toBe(
-			'history.undo'
-		);
-		expect(resolveBinding('Enter', 'paragraph', undefined, everyInstalledPlugin)?.command).toBe(
-			'block.split'
-		);
+		expect(resolveBinding('Enter', 'paragraph', map, noPlugins)?.command).toBe('history.undo');
+		expect(resolveBinding('Enter', 'paragraph', undefined, noPlugins)?.command).toBe('block.split');
 	});
 
 	it('a global override shadows a built-in kind binding (source dominates specificity)', () => {
 		const map = normalizeKeybindingOverrides([{ chord: 'Enter', command: 'history.undo' }]);
-		expect(resolveBinding('Enter', 'paragraph', map, everyInstalledPlugin)?.command).toBe(
-			'history.undo'
-		);
+		expect(resolveBinding('Enter', 'paragraph', map, noPlugins)?.command).toBe('history.undo');
 	});
 
 	it('a global disable suppresses a chord everywhere and does not consult the built-in', () => {
 		const map = normalizeKeybindingOverrides([{ chord: 'Mod+Z', command: null }]);
-		expect(resolveBinding('Mod+Z', 'paragraph', map, everyInstalledPlugin)).toBeNull();
+		expect(resolveBinding('Mod+Z', 'paragraph', map, noPlugins)).toBeNull();
 	});
 
 	it('resolveKindBinding honors a kind override and disable', () => {
@@ -129,13 +123,11 @@ describe('override-aware resolution (commands.ts)', () => {
 
 	it('adds a brand-new chord for a built-in command', () => {
 		const map = normalizeKeybindingOverrides([{ chord: 'Mod+Alt+S', command: 'history.undo' }]);
-		expect(resolveBinding('Mod+Alt+S', 'paragraph', map, everyInstalledPlugin)?.command).toBe(
-			'history.undo'
-		);
+		expect(resolveBinding('Mod+Alt+S', 'paragraph', map, noPlugins)?.command).toBe('history.undo');
 	});
 
 	it('no overrides leaves built-in resolution unchanged', () => {
-		expect(resolveBinding('Mod+Z', 'paragraph', undefined, everyInstalledPlugin)?.command).toBe(
+		expect(resolveBinding('Mod+Z', 'paragraph', undefined, noPlugins)?.command).toBe(
 			'history.undo'
 		);
 		expect(resolveKindBinding('Enter', 'paragraph')?.command).toBe('block.split');
@@ -144,43 +136,35 @@ describe('override-aware resolution (commands.ts)', () => {
 
 describe('isDefaultGlobalChord', () => {
 	it('matches the exact default history chords only', () => {
-		expect(isDefaultGlobalChord('Mod+Z', everyInstalledPlugin)).toBe(true);
-		expect(isDefaultGlobalChord('Mod+Y', everyInstalledPlugin)).toBe(true);
-		expect(isDefaultGlobalChord('Mod+Shift+Z', everyInstalledPlugin)).toBe(true);
+		expect(isDefaultGlobalChord('Mod+Z', noPlugins)).toBe(true);
+		expect(isDefaultGlobalChord('Mod+Y', noPlugins)).toBe(true);
+		expect(isDefaultGlobalChord('Mod+Shift+Z', noPlugins)).toBe(true);
 	});
 
 	it('does not match a modified variant: the Ctrl+Alt+Y interception bug guard', () => {
-		expect(isDefaultGlobalChord('Mod+Alt+Y', everyInstalledPlugin)).toBe(false);
-		expect(isDefaultGlobalChord('Mod+Alt+Z', everyInstalledPlugin)).toBe(false);
-		expect(isDefaultGlobalChord('Mod+B', everyInstalledPlugin)).toBe(false);
+		expect(isDefaultGlobalChord('Mod+Alt+Y', noPlugins)).toBe(false);
+		expect(isDefaultGlobalChord('Mod+Alt+Z', noPlugins)).toBe(false);
+		expect(isDefaultGlobalChord('Mod+B', noPlugins)).toBe(false);
 	});
 });
 
 describe('resolveGlobalBinding', () => {
 	it('returns the default global binding when no override', () => {
-		expect(resolveGlobalBinding('Mod+Z', undefined, everyInstalledPlugin)?.command).toBe(
-			'history.undo'
-		);
-		expect(resolveGlobalBinding('Mod+Y', undefined, everyInstalledPlugin)?.command).toBe(
-			'history.redo'
-		);
+		expect(resolveGlobalBinding('Mod+Z', undefined, noPlugins)?.command).toBe('history.undo');
+		expect(resolveGlobalBinding('Mod+Y', undefined, noPlugins)?.command).toBe('history.redo');
 	});
 
 	it('honors a global rebind and disable', () => {
 		const rebind = normalizeKeybindingOverrides([{ chord: 'Mod+Z', command: 'history.redo' }]);
-		expect(resolveGlobalBinding('Mod+Z', rebind, everyInstalledPlugin)?.command).toBe(
-			'history.redo'
-		);
+		expect(resolveGlobalBinding('Mod+Z', rebind, noPlugins)?.command).toBe('history.redo');
 		const disable = normalizeKeybindingOverrides([{ chord: 'Mod+Z', command: null }]);
-		expect(resolveGlobalBinding('Mod+Z', disable, everyInstalledPlugin)).toBeNull();
+		expect(resolveGlobalBinding('Mod+Z', disable, noPlugins)).toBeNull();
 	});
 
 	it('ignores a kind-scoped override (global scope only)', () => {
 		const kindScoped = normalizeKeybindingOverrides([
 			{ chord: 'Mod+Z', command: 'history.redo', kind: 'paragraph' }
 		]);
-		expect(resolveGlobalBinding('Mod+Z', kindScoped, everyInstalledPlugin)?.command).toBe(
-			'history.undo'
-		);
+		expect(resolveGlobalBinding('Mod+Z', kindScoped, noPlugins)?.command).toBe('history.undo');
 	});
 });

@@ -9,7 +9,7 @@ import type { DocumentView, NodeView } from './core/node-views';
 import type { EditorRects } from './editor-rects';
 import type { ChildList } from './block-lists/child-list';
 import type { AnyCommandId } from './schema/command-id';
-import type { BlockCommandTarget, CommandRun, KindCommandTarget } from './schema/block-commands';
+import type { CommandRun, KindCommandTarget } from './schema/block-commands';
 
 // ── Sentinels ──────────────────────────────────────────────────────────────
 
@@ -102,9 +102,9 @@ export type AmbientInteractiveRange = AmbientRangeBase &
 				 *  interrupts the caret's Tab, so the footnote marker takes one in reading mode only. */
 				focusable: true;
 				/** Enter or Space on the focused span. */
-				onActivate: () => void;
+				onActivate: (event: KeyboardEvent) => void;
 		  }
-		| { focusable?: false; onActivate?: () => void }
+		| { focusable?: false; onActivate?: (event: KeyboardEvent) => void }
 	);
 
 interface AmbientRangeBase {
@@ -118,8 +118,15 @@ interface AmbientRangeBase {
 	/** The block's drag handle centres on this span's box rather than on its text line. */
 	dragAnchor?: boolean;
 	/** The click lands on the range's own span, before the leaf's caret handling; a handler
-	 *  that follows on `EditorContext.isActivationClick(e)` stops propagation to keep the gesture. */
+	 *  that follows the link stops propagation to keep the gesture. */
 	onClick: (e: MouseEvent) => void;
+}
+
+/** What a container calls its title row (child 0) and a class for its text, for a row kind several
+ *  container types share. */
+export interface TitleRowLook {
+	readonly label: string;
+	readonly className?: string;
 }
 
 export type AmbientPrefix =
@@ -149,6 +156,8 @@ export interface BlockComponentProps {
 	myPath: number[];
 	/** Container-contributed read-only prefix rendered before the block's own raw (a footnote's `[^label]: `). */
 	ambientPrefix: AmbientPrefix;
+	/** The look its container gives it as its title row. */
+	titleRow?: TitleRowLook;
 	/** The root document, readonly by type; changing it is the commit path's business. */
 	document?: DocumentView;
 	/** The owning instance's `EditorRects`: measure, scroll into view, or scroll to a path.
@@ -157,6 +166,30 @@ export interface BlockComponentProps {
 }
 
 // ── BlockComponent ─────────────────────────────────────────────────────────
+
+/** What a block answers a paste with: the raw range of its own bytes the paste replaces, a caret
+ *  where `start === end`. A block showing a source the document doesn't hold yet takes the text
+ *  through `draft` instead, and the document changes when that source is written. Only the
+ *  editor's own text blocks answer one. */
+export interface PreparedPaste {
+	start: number;
+	end: number;
+	/** Settles once the block's view is ready for the write. */
+	settled?: Promise<unknown>;
+	/** Where undo puts the caret back, where that isn't `start`. */
+	caretBefore?: number;
+	draft?(text: string): void;
+	/** What the caret memory kept for the block's next insertion, spent on the pasted text. */
+	spend?(
+		before: string,
+		edit: { text: string; caretAfter: number }
+	): {
+		text: string;
+		caretAfter: number;
+	};
+	/** Lets those records go once the paste is over; `changed` is whether it wrote. */
+	finish?(changed: boolean): void;
+}
 
 export interface BlockComponent {
 	/**
@@ -214,7 +247,7 @@ export interface BlockComponent {
 	startDragAtPoint?(clientX: number, clientY: number, event: PointerEvent): boolean;
 	/**
 	 * This block's children as the editor walks down to one: their refs, the render window that
-	 * mounts them, and the collapse a navigation may open. Containers, tables and rows have one.
+	 * mounts them, and the collapse a reveal may open. Containers, tables and rows have one.
 	 */
 	childList?(): ChildList;
 	/**
@@ -232,6 +265,10 @@ export interface BlockComponent {
 	/** The first and last offsets a caret can reach in this block's text, the one answer every
 	 *  check at the block's edge reads: hidden markers put bytes out of reach. */
 	caretBounds?(): { start: number; end: number };
+	/** Where a key moving a range's end from raw `offset` stops inside the block, as the same key
+	 *  does over a range in the block; null at the edge it faces. `'edge'` is where an end arriving
+	 *  from outside lands. */
+	stopFrom?(offset: number, unit: RangeEndUnit, direction: 'backward' | 'forward'): number | null;
 	/**
 	 * Viewport-space rect of a single cell by row and column: whole-cell highlighting in a
 	 * grid, skipping `measurePartialRects`' selection-aware range logic. Null when the cell
@@ -267,16 +304,15 @@ export interface BlockComponent {
 	/** What a chord this container's kind binds runs against when it's pressed in the block at
 	 *  `from`, inside it or in this block's own controls; null or absent, it takes none from there. */
 	containerChordTarget?(from: readonly number[]): KindCommandTarget | null;
-	/** What a plugin's block command runs against at this block, for a command the editor runs
-	 *  here itself (a key over a selection, after the selection's removal). Its `replaceRaw`
-	 *  rewrites the block's bytes in the block's own list. */
-	getCommandContext?(): BlockCommandTarget;
 	/**
 	 * Whether the command's toggle reads on at this block's own caret or selection: the read
 	 * a toolbar paints a pressed state from. Absent, or an id with no toggle state, reads
 	 * inactive.
 	 */
 	isCommandActive?(id: AnyCommandId): boolean;
+	/** Whether a built-in this block runs would act at its caret or selection now: the read a
+	 *  toolbar greys a button from. Absent, it would. */
+	canRunCommand?(id: AnyCommandId): boolean;
 	/**
 	 * Run `run` once this block's shown widget source, which lives in the DOM only, is written
 	 * back. A block that never shows one omits it; a command from outside the block waits on it.
@@ -289,13 +325,16 @@ export interface BlockComponent {
 	 * and the method still returns true. A block that omits it runs every command at the caret.
 	 */
 	afterSelectionRemoved?(run: (removed: boolean) => boolean): boolean;
+	/** Opens `lines` empty lines past the text's end as the pending break, the caret on the last, as
+	 *  Shift+Enter there does; false where the block holds no such line. */
+	openBreak?(lines: number): boolean;
 	/**
 	 * Current raw-offset selection in an editable leaf, a collapsed caret as
 	 * `{start: n, end: n}`. Captured before a right-click menu steals focus.
 	 */
 	getSelectionOffsets?(): { start: number; end: number } | null;
 	/**
-	 * Take a copy, cut or paste the editor root received because a selection this block owns
+	 * Take a copy or a cut the editor root received because a selection this block owns
 	 * puts no caret in the DOM: a selected inline widget in a block with no text position
 	 * leaves the browser's selection empty, so the event fires at `<body>`. Taking it always
 	 * succeeds once the root has picked this block, so there is nothing to report back: the
@@ -303,32 +342,32 @@ export interface BlockComponent {
 	 */
 	claimRootClipboard?(event: ClipboardEvent): void;
 	/**
-	 * Insert markdown at this block's caret exactly as pasting it would, minus the clipboard:
-	 * the block half of `EditorInstance.insertMarkdown`. Return a promise that resolves once
-	 * the insert has landed, so the editor can keep it in the undo entry of the gesture that
-	 * asked for it; a plain true means only that the text was taken.
-	 * Omitted by non-editable blocks.
+	 * Get this block ready for a paste and say which of its bytes the paste replaces, as raw
+	 * offsets: its selection, or its caret as an empty range. The block may hide a source it shows;
+	 * it writes nothing to the document, and the editor pastes once `settled` resolves. Null
+	 * refuses the paste. Omitted by a block that takes no text.
 	 */
-	insertMarkdown?(md: string): boolean | Promise<boolean>;
-	/**
-	 * Paste `text` as plain text at this block's caret: escaped where the block reads Markdown, as
-	 * is where it takes text literally (a code body). The block half of the menu's Paste as plain
-	 * text; resolves as `insertMarkdown` does. Omitted by non-editable blocks.
-	 */
-	insertPlainText?(text: string): boolean | Promise<boolean>;
+	preparePaste?(): PreparedPaste | null;
 	/**
 	 * Type `text` at raw `offset` as a keystroke would: the write a typed character makes, with the
 	 * name a new block kind gets and the line an on-type completer finishes. The editor calls it
-	 * for a character typed over a range, once the range is removed. Resolves once it lands.
-	 * Omitted by a block that takes no text.
+	 * for a character typed over table cells it cleared, and to finish a line a key left over a
+	 * range. Resolves once it lands. Omitted by a block that takes no text: the editor drops the text.
 	 */
 	typeText?(text: string, offset: number): Promise<boolean>;
+	/**
+	 * Hold the step text written into this block passes, as a typed letter's write does: `spend`
+	 * moves it across a hidden edge and spends the caret memory's records on it, and `finish` lets
+	 * them go once the write is over. The editor holds it for text written over a range that lands
+	 * here. Omitted by a block that takes no text.
+	 */
+	holdInsertion?(): Required<Pick<PreparedPaste, 'spend' | 'finish'>>;
 	/**
 	 * Run a clipboard action from the table cell's right-click menu against the offsets
 	 * captured at menu-open (focus/selection may have moved since).
 	 */
 	applyMenuClipboard?(
-		action: 'cut' | 'copy' | 'paste',
+		action: 'cut' | 'copy' | 'paste' | 'paste-plain',
 		sel: { start: number; end: number }
 	): Promise<void>;
 	/**
@@ -362,12 +401,16 @@ export type ContainerBlockComponent = BlockComponent &
 		>
 	>;
 
+/** How far a key moves a range's end inside a block: a character, a word, its line's edge, or the
+ *  block's edge. */
+export type RangeEndUnit = 'character' | 'word' | 'line-edge' | 'edge';
+
 /** The optional `BlockComponent` members every editable surface publishes, a hand-built one and
  *  the editable leaf alike: each is an entry point a route reaches only through the instance. */
 export const EDITABLE_SURFACE_MEMBERS = [
-	'insertMarkdown',
-	'insertPlainText',
+	'preparePaste',
 	'typeText',
+	'holdInsertion',
 	'afterSelectionRemoved'
 ] as const satisfies readonly (keyof BlockComponent)[];
 
@@ -384,8 +427,8 @@ export type EditableLeafBlockApi = BlockComponent &
 			| 'setSelection'
 			| 'measurePartialRects'
 			| 'caretBounds'
+			| 'stopFrom'
 			| 'afterSourceCommit'
-			| 'getCommandContext'
 		>
 	>;
 
@@ -401,14 +444,14 @@ export type BlockComponentExports =
 	| { readonly blockApi: EditableLeafBlockApi }
 	| { readonly containerApi: ContainerBlockComponent };
 
-/** What a component BlockHost renders publishes: a block component's exports, or a DOM view
- *  host's `viewRef`, whose ref arrives once the view has mounted. */
+/** What a component BlockHost renders publishes: a block component's exports, or a draw host's
+ *  `viewRef`, whose ref arrives once the drawing has mounted. */
 export type HostedBlockExports =
 	BlockComponentExports | { readonly viewRef: () => BlockComponent | undefined };
 
 /**
  * The `BlockComponent` behind a published instance: the one place that knows a factory's object
- * sits under `blockApi` or `containerApi`, and a DOM view's behind `viewRef`. Returns the object it
+ * sits under `blockApi` or `containerApi`, and a drawing's behind `viewRef`. Returns the object it
  * was handed, never a wrapper, because `publishRefSlot` compares identity.
  */
 export function resolveBlockSurface(

@@ -62,9 +62,12 @@ test.describe('plugin container: extending a selection past a closed <details>',
 		const undoDepth = await editor.bridge.getUndoDepth();
 
 		const edits = await countEditEvents(editor, async () => {
+			// Each line key keeps the column it started at, so only the block it reaches is read.
 			await page.keyboard.press('Shift+ArrowDown');
-			await expect.poll(() => focusPath(editor)).toEqual({ path: [1, 0], offset: 0 });
+			await expect.poll(async () => (await focusPath(editor))?.path).toEqual([1, 0]);
 			await page.keyboard.press('Shift+ArrowDown');
+			await expect.poll(async () => (await focusPath(editor))?.path).toEqual([2]);
+			await page.keyboard.press(extendKey('lineStart'));
 			await expect.poll(() => focusPath(editor)).toEqual({ path: [2], offset: 0 });
 		});
 
@@ -143,9 +146,11 @@ test.describe('plugin container: extending a selection past a closed <details>',
 		await expect.poll(() => focusPath(editor)).toEqual({ path: [1, 0], offset: 0 });
 
 		await page.keyboard.press('Backspace');
-		await editor.bridge.waitForSourceEquals('Above\n\nBelow\n');
+		// The range stops at the text before `Below`, which the title row can't join, so it empties
+		// `Mid`, whose line stays and takes the caret.
+		await editor.bridge.waitForSourceEquals('Above\n\n\nBelow\n');
 		await editor.typeText('x');
-		await editor.bridge.waitForSourceEquals('Above\n\nxBelow\n');
+		await editor.bridge.waitForSourceEquals('Above\n\nx\n\nBelow\n');
 		expect(await capturedErrors(page)).toEqual([]);
 	});
 
@@ -194,8 +199,9 @@ test.describe('plugin container: extending a selection past a closed <details>',
 		await expect.poll(() => focusPath(editor)).toEqual({ path: [1, 0], offset: 0 });
 
 		await page.keyboard.press('Backspace');
+		// The paragraph the range empties keeps its line, with the blank line after it.
 		await editor.bridge.waitForSourceEquals(
-			'Above\n\n<details open>\n<summary></summary>\n</details>\n\nMid\n'
+			'Above\n\n<details open>\n<summary></summary>\n\n\n</details>\n\nMid\n'
 		);
 		expect(await editor.parseConverged()).toBe(true);
 		expect(await capturedErrors(page)).toEqual([]);

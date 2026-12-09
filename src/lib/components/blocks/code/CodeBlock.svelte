@@ -20,13 +20,13 @@
 	} from '../../../browser/input';
 	import { CONTENT_EMPTY_ATTR, holdsOnlyMarkerChrome } from '../../../browser/painted';
 	import type { RawRange } from '../../../browser/offsets';
-	import { createSurfaceBackend } from '../editable/surface-backend';
+	import { anchoredEnds, createSurfaceBackend } from '../editable/surface-backend';
 	import { handleSharedKeydown } from '../../../selection/shared-keydown';
 	import { createEditableSurface, consumePendingRestore } from '../editable/editable-surface';
-	import { writeShownSelection, type ClipboardCopy } from '../editable/clipboard-step';
 	import { wireSurfaceContexts, useParkFocusOnUnmount } from '../editable/surface-wiring.svelte';
 	import { anchorTrailingNewline, plainTextOf } from '../editable/plain-text-backend';
 	import { renderCodeBlock, sliceFencedCode } from './code-renderer';
+	import { createCodePainter } from './code-painter';
 	import {
 		getCloserFor,
 		getLineLeadingWhitespace,
@@ -56,10 +56,9 @@
 	import type { WriteIntent } from '../editable/surface-write';
 	import type { ContentWrite } from '../../../action-contracts';
 	import type { CommandRun } from '../../../schema/block-commands';
-	import { isInlineFormatCommand } from '../../../schema/built-in-descriptors';
 	import { nodeAt, emptyParagraph } from '../../../tree-operations';
 	import { type CommandId } from '../../../schema/commands';
-	import { writeClipboardText } from '../../../editor-actions/system-clipboard';
+	import { copyBlockToClipboard } from '../../../browser/clipboard';
 
 	const ELECTRIC_INDENT_UNIT = '\t';
 
@@ -85,7 +84,7 @@
 	const fenceLinesShown = $derived(paintsFocusedMarkers(presentationMode));
 	let el: HTMLDivElement | undefined = $state();
 	let pendingCursorOffset = $state<number | null>(null);
-	let pendingSelection = $state<{ start: number; end: number } | null>(null);
+	let pendingSelection = $state<{ anchor: number; focus: number } | null>(null);
 	let lastRenderedRaw = '';
 
 	const backend = createSurfaceBackend({ getEl: () => el ?? null, caretWriter });
@@ -135,7 +134,9 @@
 	export const setSelection = editableSurface.surface.setSelection;
 	export const measurePartialRects = editableSurface.surface.measurePartialRects;
 	export const caretBounds = editableSurface.surface.caretBounds;
+	export const stopFrom = editableSurface.surface.stopFrom;
 	export const typeText = editableSurface.surface.typeText;
+	export const holdInsertion = editableSurface.caret.holdInsertion;
 
 	// ── Render pipeline ───────────────────────────────────────────────────────
 
@@ -163,11 +164,15 @@
 		});
 	}
 
-	/** Selects `range` after its write, moved by however far the fence rule moved its start. */
-	function selectAfter(written: ContentWrite, range: RawRange): void {
+	/** Selects `range` after its write, moved by however far the fence rule moved its start, running
+	 *  the way the selection `before` it ran. */
+	function selectAfter(written: ContentWrite, range: RawRange, before: RawRange): void {
 		if (!written.admitted || !written.keepsCaret) return;
-		const shift = written.caret - range.start;
-		pendingSelection = { start: written.caret, end: range.end + shift };
+		const start = written.caret;
+		const end = range.end + written.caret - range.start;
+		const ran = anchoredEnds(before, backend.getFocusOffset());
+		pendingSelection =
+			ran.anchor === before.start ? { anchor: start, focus: end } : { anchor: end, focus: start };
 	}
 
 	/** An edit made on the way out of the block: the caret goes to the next block, not back here. */
@@ -185,12 +190,19 @@
 
 	function paintCode(): void {
 		if (!el) return;
-		el.replaceChildren(renderCodeBlock(node, activePlugins));
+		el.replaceChildren(renderCodeBlock(node, painter));
 		anchorTrailingNewline(el);
 		// The marker-hiding CSS and the caret traversal read this attribute; the side gutter does
 		// not, since an empty fence gets one either way.
 		el.toggleAttribute(CONTENT_EMPTY_ATTR, holdsOnlyMarkerChrome(el));
 		lastRenderedRaw = node.raw;
+	}
+
+	// Tokens arrived after the block painted plain. A composition's commit repaints on its own.
+	const painter = createCodePainter(() => activePlugins, repaintWhenReady);
+	function repaintWhenReady(): void {
+		if (!el?.isConnected || !isStillCode() || editableSurface.composing()) return;
+		backend.repaintKeepingSelection(paintCode);
 	}
 
 	$effect(() => {
@@ -204,7 +216,7 @@
 		// the caret to the split-off sibling. The pending fields clear either way.
 		if (pendingSelection !== null) {
 			consumePendingRestore(el, pendingSelection, (range) =>
-				caretWriter.selectRawRange(el!, range.start, range.end)
+				caretWriter.selectRawRange(el!, range.anchor, range.focus)
 			);
 			pendingSelection = null;
 			pendingCursorOffset = null;
@@ -244,17 +256,23 @@
 		};
 	}
 
-	/** Offers the language picker on the first focus of an empty fence with no language. Keyed on
-	 *  focus, since a block an insert command creates mounts after that commit. */
+	/** Completes a fence with no body line on every arrival, and offers an empty fence with no
+	 *  language its picker on first focus: an insert command's block mounts after that commit. */
 	let autoOpenLanguage = $state(false);
 	let languageOffered = false;
 	function onSurfaceFocus(): void {
-		if (languageOffered || readOnly || !showRail) return;
+		if (readOnly || !showRail) return;
+		const firstFocus = !languageOffered;
 		languageOffered = true;
 		// A caret that stepped into an existing fence is passing through, and a picker would trap
-		// it; a click or an insert command is the user authoring.
+		// it; a click or an insert command is the user authoring, and a removal's landing is an edit.
 		const steppedIn = metadataOf(node, 'fencedCode').closed && caretMemory.arrivedByKey();
-		const offerLanguage = infoString === '' && isBlankText(bodyText()) && !steppedIn;
+		const offerLanguage =
+			firstFocus &&
+			!caretMemory.arrivedByRemoval() &&
+			infoString === '' &&
+			isBlankText(bodyText()) &&
+			!steppedIn;
 		// Deferred past the commit's own caret placement, which focuses this block a second time
 		// and would blur a picker opened on the first. A bare fence is completed before it opens.
 		void tick().then(async () => {
@@ -297,7 +315,7 @@
 	}
 
 	// A refused write reports nothing copied.
-	const copyBody = (): Promise<boolean> => writeClipboardText(bodyText());
+	const copyBody = (): Promise<boolean> => copyBlockToClipboard({ text: bodyText() });
 
 	// What the language chip writes: the opener's info string, through the surface's write so the
 	// fence rule runs over it, kept apart so no typing on either side joins its undo entry.
@@ -414,7 +432,7 @@
 			// Both endpoints sit inside the body, so whatever is inserted ahead of the
 			// wrap's start moves its end by the same amount.
 			const written = writeCode(result.newText, result.selection.start, 'auto-pair');
-			selectAfter(written, result.selection);
+			selectAfter(written, result.selection, rawSelection ?? result.selection);
 		} else {
 			void writeCode(result.newText, result.caretOffset, 'auto-pair');
 		}
@@ -501,9 +519,6 @@
 
 	export const runCommand = editableSurface.command(
 		(id: CommandId, _arg?: unknown, run: CommandRun = { afterRemoval: false }): boolean => {
-			// A code block carries no inline constructs, so a format chord is swallowed to stop the
-			// browser's own bold or link.
-			if (isInlineFormatCommand(id)) return true;
 			switch (id) {
 				case 'code.newline':
 					return codeNewline(run);
@@ -702,8 +717,7 @@
 		parkCaret,
 		getCursorOffset,
 		focusAtColumn,
-		insertMarkdown,
-		insertPlainText,
+		preparePaste,
 		runCommand,
 		afterSelectionRemoved
 	} satisfies BlockComponent);
@@ -719,27 +733,20 @@
 	// `el` is checked only because `currentRange()` reads the DOM selection through it.
 	function shiftSelection(direction: 'indent' | 'dedent'): void {
 		if (!el) return;
-		const result = shiftCodeLines(node, currentRange(), direction);
+		const before = currentRange();
+		const result = shiftCodeLines(node, before, direction);
 		if (!result) return;
 		const written = writeCode(result.text, result.selection.start, 'indent');
 		// Both endpoints sit inside the body, so an escalation inserting at the opener
 		// run moves them by the same delta.
-		if (result.selection.start !== result.selection.end) selectAfter(written, result.selection);
+		if (result.selection.start !== result.selection.end)
+			selectAfter(written, result.selection, before);
 	}
 
 	// ── Pointer + clipboard ─────────────────────────────────────────────
 
 	function onPointerDown(e: PointerEvent): void {
 		void crossBlock.handlePointerDown(e);
-	}
-
-	// Copy writes what the browser shows, which leaves out hidden fence lines; the removal clamps to
-	// the body there, so a cut takes what its copy wrote.
-	function copySelection(e: ClipboardEvent): ClipboardCopy<RawRange> {
-		const range = el ? backend.getRawSelection() : null;
-		if (!range) return null;
-		writeShownSelection(e);
-		return { held: range };
 	}
 
 	function removeRange(range: RawRange, source: string): ContentWrite | null {
@@ -749,27 +756,14 @@
 	}
 
 	const clipboard = editableSurface.clipboard({
-		rangeArm: { copy: copySelection, remove: (range: RawRange) => void removeRange(range, 'cut') },
-		pasteTail: (pastedText, { range }) => {
-			// Paste refuses where typing refuses; the tree-op owns the splice.
-			const span = editSpan(node, range ?? { start: 0, end: 0 }, fenceLinesShown);
-			if (!span) return;
-			return editableSurface.pasteInline({
-				pastedText,
-				offset: span.start,
-				preDelete: span.start !== span.end ? span : undefined,
-				caretBefore: editableSurface.caret.getPreEditOffset()
-			});
-		}
+		removeRange: (range: RawRange) => void removeRange(range, 'cut'),
+		// A paste is refused where typing is.
+		pasteRange: (selection) => editSpan(node, selection ?? { start: 0, end: 0 }, fenceLinesShown)
 	});
-	const { onCopy, onCut, onPaste } = clipboard;
+	const { onCopy, onCut } = clipboard;
 
-	export function insertMarkdown(md: string): Promise<boolean> {
-		return clipboard.insertMarkdown(md);
-	}
-
-	export function insertPlainText(text: string): Promise<boolean> {
-		return clipboard.insertPlainText(text);
+	export function preparePaste() {
+		return clipboard.preparePaste();
 	}
 </script>
 
@@ -785,7 +779,6 @@
 	onbeforeinput={editableSurface.onBeforeInput}
 	oncopy={onCopy}
 	oncut={onCut}
-	onpaste={onPaste}
 	onpointerdown={onPointerDown}
 	oncompositionstart={onCompositionStart}
 	oncompositionend={onCompositionEnd}
@@ -804,7 +797,7 @@
 		onCopy={copyBody}
 		menuItems={codeMenuItems() ? () => codeMenuItems()?.(runRequest()) ?? [] : undefined}
 		{menuPresence}
-		{drafts}
+		openDraft={(spec) => drafts.open(spec, myPath)}
 	/>
 {/if}
 
@@ -844,14 +837,5 @@
 		.code-block {
 			transition: none;
 		}
-	}
-
-	.code-block :global(.md-marker) {
-		opacity: var(--syntax-marker-dim, 0.65);
-	}
-
-	.code-block :global(.md-marker.md-lang) {
-		color: var(--color-accent);
-		opacity: 0.7;
 	}
 </style>

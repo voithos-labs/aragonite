@@ -11,15 +11,19 @@ import type { EditorSelection, Landing } from '../../selection/primitives';
 import type { LandOptions } from '../../selection/caret-landing';
 import type { UndoEntry } from '../../undo/types';
 import type { SelectionPoint } from '../../selection/primitives';
-import { digestDoc } from '../../invariants/snapshot-integrity';
+import { checkSnapshotList, digestDoc } from '../../invariants/snapshot-integrity';
+import { snapshotTops } from '../../tree-operations/top-level-starts';
+import { grammarStamp } from './grammar-stamp';
 import { readCurrentSelection } from '../../selection/native-bridge';
 import { pathsEqual } from '../../selection/path-math';
 import { checkLandingIsAValue, readCaretWhereabouts } from '../../invariants/landing-value';
 import { createTextBatch } from './text-batch';
 import { createStructuralCommit, type CommitArgs } from './structural-commit';
-import { admitsSnapshot, admitsWrite } from './reading-write-gate';
+import { admitsSnapshot, admitsWrite, startsAlone } from './reading-write-gate';
 import { createCommitFrame, reportWriteError, type FrameHistory } from './commit-frame';
 import { createLeafCommit } from './leaf-commit';
+import { createByteSplice } from './byte-splice';
+import type { GapCaretSelection } from '../../selection/gap-caret';
 import type { EditorActionsDeps, UndoController } from '../deps';
 import type {
 	CommitLanding,
@@ -64,15 +68,24 @@ export function createUndoController(
 
 	/** Snapshots share the live tree's nodes and copy only the top-level children array, so an
 	 *  edit copies the path it writes first (G1.9, `tree-operations/unshare.ts`). */
-	function shareSnapshot(): Pick<UndoEntry, 'snapshot' | 'integrity'> {
+	function shareSnapshot(): Pick<UndoEntry, 'snapshot' | 'integrity' | 'grammar'> {
 		deps.sharing.markSnapshotTaken();
 		const snapshot: Document = {
 			kind: 'document',
 			prefix: deps.doc.prefix,
-			children: [...deps.doc.children],
+			children: snapshotTops(deps.bytes.measured()),
 			suffix: deps.doc.suffix
 		};
-		return { snapshot, integrity: devChecksOn ? digestDoc(snapshot) : undefined };
+		if (devChecksOn && !perfEnabled()) {
+			assertInvariant('snapshot-integrity', () =>
+				checkSnapshotList(snapshot.children, deps.doc.children)
+			);
+		}
+		return {
+			snapshot,
+			integrity: devChecksOn ? digestDoc(snapshot) : undefined,
+			grammar: grammarStamp(deps.reading.grammar)
+		};
 	}
 
 	function recordSnapshotPerf(): void {
@@ -138,11 +151,20 @@ export function createUndoController(
 		return inOpenStep() && stepSelection ? stepSelection : own();
 	}
 
-	async function undoStep(seed: CommitSnapshotArg, run: () => Promise<unknown>): Promise<void> {
+	const undoStep = (seed: CommitSnapshotArg, run: () => Promise<unknown>) =>
+		openStep(() => entrySelection(() => collapsedSelectionAtPath(seed.path, seed.offset)), run);
+
+	const undoStepFrom = (at: CommitSnapshotArg, run: () => Promise<unknown>) =>
+		openStep(() => collapsedSelectionAtPath(at.path, at.offset), run);
+
+	async function openStep(
+		opened: () => EntrySelection,
+		run: () => Promise<unknown>
+	): Promise<void> {
 		// A step opened after the author's input is a new gesture, so it groups its own writes.
 		if (stepDepth === 0 || stepEnded) {
 			stepEntry = null;
-			stepSelection = entrySelection(() => collapsedSelectionAtPath(seed.path, seed.offset));
+			stepSelection = opened();
 			stepEnded = false;
 		}
 		stepDepth++;
@@ -196,7 +218,7 @@ export function createUndoController(
 		if (isJoinedPush(history) || !admitsSnapshot(deps)) return;
 		pushEntry({
 			...shareSnapshot(),
-			blockIds: [...deps.blockIds],
+			blockIds: deps.blockIds,
 			selection: selectionFor(() =>
 				entrySelection(() => collapsedSelectionAtPath(fallbackPath, offset))
 			)
@@ -226,7 +248,7 @@ export function createUndoController(
 				? collapsedSelectionAtPath(live.anchor.path, offset)
 				: collapsedSelectionAtPath(leafPath, offset);
 		});
-		const entry = { ...shareSnapshot(), blockIds: [...deps.blockIds], selection };
+		const entry = { ...shareSnapshot(), blockIds: deps.blockIds, selection };
 		burstStacks = deps.undoManager.getStacks();
 		pushEntry(entry);
 		typingEntry = entry;
@@ -264,7 +286,7 @@ export function createUndoController(
 	});
 
 	/** The commit's landing, checked in dev to have moved no caret while it was read. */
-	function readLanding(landing: CommitLanding | undefined): Landing | null {
+	function readLanding(landing: CommitLanding | undefined): Landing | GapCaretSelection | null {
 		if (!landing) return null;
 		if (!devChecksOn) return landing();
 		const before = readCaretWhereabouts();
@@ -287,7 +309,8 @@ export function createUndoController(
 				endings = documentLineEndings(deps.doc);
 				return args.apply(wasOpen);
 			},
-			check: () => {
+			check: (written) => {
+				args.check?.(written);
 				assertLineEndingPairsKept(deps.doc, endings);
 				// A missed copy before write corrupts the newest undo entry, so the commit catches it
 				// rather than some distant undo (G1.9). Never throws.
@@ -312,12 +335,17 @@ export function createUndoController(
 		return true;
 	}
 
-	function placementOf(args: CommitArgs, landing: Landing, stamp: number): HeldLanding {
-		const opts: LandOptions = { stamp, reveal: args.reveal };
+	function placementOf(
+		args: CommitArgs,
+		landing: Landing | GapCaretSelection,
+		stamp: number
+	): HeldLanding {
+		const opts: LandOptions = { stamp, reveal: args.reveal, removal: args.removal };
 		return {
 			async place() {
 				try {
-					if ('anchor' in landing) await deps.caretLanding.restore(landing, opts);
+					if ('anchor' in landing || 'gapCaret' in landing)
+						await deps.caretLanding.restoreEdit(landing, opts);
 					else await deps.caretLanding.land(landing, opts);
 				} catch (err) {
 					reportWriteError(deps, args, err);
@@ -347,6 +375,7 @@ export function createUndoController(
 
 	const { commitStructural, commitContainerStructural, commitMultiScope, getDocScope } =
 		createStructuralCommit(deps, __commit);
+	const commitSource = createByteSplice(deps, __commit);
 
 	// ── State capture / checkpoint control ──────────────────────────────────
 
@@ -355,7 +384,7 @@ export function createUndoController(
 		// pushes onto the opposite stack, so a gap caret or a selected image's caret survives.
 		return {
 			...shareSnapshot(),
-			blockIds: [...deps.blockIds],
+			blockIds: deps.blockIds,
 			// Fallback when nothing is focused (a headless harness, a programmatic capture).
 			selection: entrySelection(() => collapsedSelectionAt(0, 0))
 		};
@@ -367,10 +396,12 @@ export function createUndoController(
 		commitStructural,
 		commitContainerStructural,
 		commitMultiScope,
+		commitSource,
 		getDocScope,
 		captureCurrentState,
 		flushDebouncedCheckpoint: textBatch.interrupt,
 		undoStep,
+		undoStepFrom,
 		endUndoStep,
 		continueTypingBurst,
 		endContinuedBurst: () => {
@@ -378,6 +409,7 @@ export function createUndoController(
 		},
 		holdLandings,
 		// The snapshot's answer is the write gate's, with no warning.
-		admitsGesture: (op) => (op === null ? admitsSnapshot(deps) : admitsWrite(deps, op))
+		admitsGesture: (op) =>
+			startsAlone(deps) && (op === null ? admitsSnapshot(deps) : admitsWrite(deps, op))
 	};
 }

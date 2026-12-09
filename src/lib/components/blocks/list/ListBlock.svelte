@@ -59,6 +59,7 @@
 		getParentPath: () => myPath,
 		getChildren: () => node.children ?? [],
 		getChildIds: () => listState.innerBlockIds,
+		getBytes: () => ({ raw: node.raw, spans: node.childSpans }),
 		// The .list-block is the content origin: it holds the spacers and the items.
 		getListEl: () => boxEl ?? null
 	});

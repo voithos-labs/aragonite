@@ -13,8 +13,7 @@ import { skipUnlessSupported } from '../../browser-engine';
 
 async function loadReading(page: Page, md: string): Promise<EditorPage> {
 	const editor = new EditorPage(page);
-	await editor.goto('?presentationMode=reading');
-	await editor.loadContent(md);
+	await editor.openDocument(md, '?presentationMode=reading');
 	return editor;
 }
 

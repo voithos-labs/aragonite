@@ -35,8 +35,59 @@ export function buildLinkEditBytes(
 	fields: LinkFields,
 	reading: Reading
 ): string | null {
-	if (declineClaimed(link, 'edit')) return null;
+	if (link.syntaxClaim) return claimedLinkBytes(link, fields, 'edit');
+	if (link.kind === 'autolink') return autolinkBytes(link, display, fields.url, reading);
 	return verified(buildLinkSourceBytes(fields), link.start, link.end, display, reading);
+}
+
+/** Bytes giving autolink `link` the destination `url`, which its text follows: spelled as `link` is
+ *  (an email without its `mailto:`), else `url` in either form, else brackets showing `url`. */
+function autolinkBytes(
+	link: InlineNode,
+	display: string,
+	url: string,
+	reading: Reading
+): string | null {
+	if (url === link.url) return display.slice(link.start, link.end);
+	const own = schemeless(link, display, url);
+	return (
+		(own !== null && autolinkShowing(link, display, own, url, reading)) ||
+		autolinkShowing(link, display, url, undefined, reading) ||
+		showsLink(
+			buildLinkSourceBytes({ text: asLinkText(url), url }),
+			link.start,
+			link.end,
+			display,
+			url,
+			reading
+		)
+	);
+}
+
+/** Autolink `link` showing `text`, in its own form or the other one; given `url`, only one that
+ *  links there. */
+function autolinkShowing(
+	link: InlineNode,
+	display: string,
+	text: string,
+	url: string | undefined,
+	reading: Reading
+): string | null {
+	for (const candidate of link.angle ? [`<${text}>`, text] : [text, `<${text}>`]) {
+		const shown = showsLink(candidate, link.start, link.end, display, text, reading, url);
+		if (shown) return shown;
+	}
+	return null;
+}
+
+/** `url` without the scheme the parse adds to `link`'s text (an email's `mailto:`, a `www.` link's
+ *  `http://`), or null where it adds none or `url` has another. */
+function schemeless(link: InlineNode, display: string, url: string): string | null {
+	const [start, end] = linkTextRange(link, display);
+	const text = display.slice(start, end);
+	if (!link.url || link.url === text || !link.url.endsWith(text)) return null;
+	const scheme = link.url.slice(0, -text.length);
+	return url.startsWith(scheme) && url.length > scheme.length ? url.slice(scheme.length) : null;
 }
 
 /** Bytes that unwrap `link` to the text the user already sees (remove link). An autolink has no
@@ -46,7 +97,7 @@ export function buildLinkUnwrapBytes(
 	display: string,
 	reading: Reading
 ): string | null {
-	if (declineClaimed(link, 'remove')) return null;
+	if (link.syntaxClaim && !link.syntaxClaim.link) return claimedLinkBytes(link, null, 'remove');
 	const [textStart, textEnd] = linkTextRange(link, display);
 	const plain = display.slice(textStart, textEnd);
 	return verified(
@@ -90,7 +141,17 @@ export function buildLinkRetitleBytes(
 	url: string,
 	reading: Reading
 ): string | null {
-	if (declineClaimed(link, 'edit') || text === '') return null;
+	if (text === '') return null;
+	if (link.syntaxClaim) {
+		const title = link.title === undefined ? {} : { title: link.title };
+		return claimedLinkBytes(link, { text, url, ...title }, 'edit');
+	}
+	// An autolink's text is its URL, so a text naming the URL (an email without `mailto:` too) keeps
+	// it an autolink.
+	if (link.kind === 'autolink' && (text === url || text === schemeless(link, display, url))) {
+		const kept = autolinkShowing(link, display, text, text === url ? undefined : url, reading);
+		if (kept) return kept;
+	}
 	const { reference, title, url: current } = linkFieldsFromInline(link, display);
 	const [start, end] = linkTextRange(link, display);
 	const label =
@@ -198,14 +259,22 @@ function buildLinkSourceBytes(fields: LinkFields): string {
 
 // ── Verification ────────────────────────────────────────────────────────────
 
-function declineClaimed(link: InlineNode, what: string): boolean {
-	const claim = link.syntaxClaim;
-	if (!claim) return false;
-	devWarn(
-		'link-edit',
-		`${what} declined: the "${claim.prefix}" inline syntax handler owns these bytes and registered no link rewriter`
-	);
-	return true;
+/** A claimed link's bytes from its construct's writer; null, with a dev warning, where it has none
+ *  or can't hold the edit, since GFM written over the claim would destroy its syntax. */
+function claimedLinkBytes(
+	link: InlineNode,
+	fields: { text: string; url: string; title?: string } | null,
+	what: string
+): string | null {
+	const claim = link.syntaxClaim!;
+	const bytes = fields && claim.rewriteLink ? claim.rewriteLink(fields) : null;
+	if (bytes === null) {
+		devWarn(
+			'link-edit',
+			`${what} declined: the "${claim.prefix}" inline syntax owns these bytes and ${claim.rewriteLink ? 'its writer cannot hold this edit' : 'has no link writer'}`
+		);
+	}
+	return bytes;
 }
 
 /** What the user sees for `raw` in the content reading: the link editor may edit a destination
@@ -234,21 +303,23 @@ function verified(
 	return before === after ? candidate : null;
 }
 
-/** A retitle's own check, where `verified` would refuse the visible change it makes: spliced over
- *  `[start, end)`, the candidate reads as one link there, no wider, showing exactly `text`. */
+/** A retitle's check, as `verified` refuses the visible change: spliced over `[start, end)`, the
+ *  candidate reads as one link there, no wider, showing `text` (and given `url`, linking to it). */
 function showsLink(
 	candidate: string,
 	start: number,
 	end: number,
 	display: string,
 	text: string,
-	reading: Reading
+	reading: Reading,
+	url?: string
 ): string | null {
 	const raw = spliced(candidate, start, end, display);
 	const link = flattenInline(
 		readInline(raw, 0, raw.length, reading.resolver, reading.grammar)
-	).find((node) => node.kind === 'link' && node.start === start);
+	).find((node) => (node.kind === 'link' || node.kind === 'autolink') && node.start === start);
 	if (!link || link.end !== start + candidate.length) return null;
+	if (url !== undefined && link.url !== url) return null;
 	const shown = linkTextShown(link, raw, reading);
 	return shown.editable && shown.text === text ? candidate : null;
 }
@@ -261,7 +332,7 @@ function spliced(candidate: string, start: number, end: number, display: string)
 
 /** The bytes between a construct's opener and its hidden tail: `[…]` for a link, the angle
  *  brackets for an autolink, the whole node for the bare forms. */
-export function linkTextRange(link: InlineNode, display: string): [number, number] {
+function linkTextRange(link: InlineNode, display: string): [number, number] {
 	if (link.kind === 'autolink') {
 		const text = constructContentRange(link)!;
 		return [text.start, text.end];

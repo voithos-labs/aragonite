@@ -11,6 +11,10 @@
 - Click-drag that stays inside one block: no cross-block mode entered
 - Click without shift while cross-block active: collapses selection
 - Click collapse restores native caret in the clicked block: typing inserts at click point
+- Shift+click back into the anchor's block of a range across blocks leaves a range in that block,
+  from the anchor to the click
+  - Miss-analysis: the Shift+click rows only went into another block; the extend's fold back into
+    one block left no range anywhere, since only the keyboard's route writes it back.
 
 - A block with no positions inside it (a rendered equation, a diagram, a rule) joins a drag's
   range as a unit once the pointer has crossed its centre line coming from the anchor's side.
@@ -18,8 +22,8 @@
   pointer commits; the rule is symmetric for drags coming down onto it and up onto it.
 - A drag that starts on such a block (on the equation or beside it in its box) selects that block
   alone as soon as the pointer moves, painted as a whole unit; leaving the block grows the range
-  from it, and coming back takes it whole again. Focus rests on the editor root when the drag
-  ends, so copy yields the block's source and Backspace removes the block, leaving the document
+  from it, and coming back takes it whole again. Focus rests on the editor's hidden input when the
+  drag ends, so copy yields the block's source and Backspace removes the block, leaving the document
   the reload reads (no rule holding a bare line ending).
 
 ## User interactions

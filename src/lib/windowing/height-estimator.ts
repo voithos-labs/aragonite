@@ -7,11 +7,7 @@
 import type { NodeView } from '../core/node-views';
 import { isCollapsedByDescriptor } from '../schema/reserved-chrome';
 import { tryGetBlockKindDescriptor } from '../schema/block-kind-descriptor';
-import {
-	containerEstimate,
-	proseEstimate,
-	type HeightEstimateEnv
-} from '../schema/height-estimates';
+import { containerEstimate, proseEstimate, type HeightMetrics } from '../schema/height-estimates';
 
 export interface HeightOracleOptions {
 	lineHeight: number; // px per wrapped prose line
@@ -25,6 +21,8 @@ export interface HeightOracle {
 	estimate(node: NodeView, width: number): number;
 	measured(id: string): number | undefined;
 	recordMeasured(id: string, height: number): void;
+	/** Drops `id`'s measured height, once its block's bytes have changed while it was unmounted. */
+	forgetMeasured(id: string): void;
 }
 
 /** The editor's own estimator, which can also drop and list what it has measured. */
@@ -40,7 +38,7 @@ export function createHeightOracle(opts: HeightOracleOptions): MeasuredHeightOra
 
 	// One object for every call, since the height table estimates each block of the document: the
 	// metrics read through to `opts`, whose getters follow the editor's type scale.
-	const env: HeightEstimateEnv = {
+	const env = {
 		width: 0,
 		get lineHeight() {
 			return opts.lineHeight;
@@ -57,7 +55,7 @@ export function createHeightOracle(opts: HeightOracleOptions): MeasuredHeightOra
 		get imageBlockMinHeight() {
 			return opts.imageBlockMinHeight;
 		}
-	};
+	} satisfies HeightMetrics;
 
 	function estimate(node: NodeView, width: number): number {
 		const descriptor = tryGetBlockKindDescriptor(node.kind);
@@ -76,6 +74,7 @@ export function createHeightOracle(opts: HeightOracleOptions): MeasuredHeightOra
 		recordMeasured: (id, height) => {
 			measuredById.set(id, height);
 		},
+		forgetMeasured: (id) => measuredById.delete(id),
 		dropMeasured: () => measuredById.clear(),
 		measuredIds: () => [...measuredById.keys()]
 	};
