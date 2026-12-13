@@ -56,6 +56,7 @@ describe("a nested list's first heights", () => {
 		owner.resolveTargetsWith({
 			resolve: tree.resolve,
 			holdForRound: tree.holdForRound,
+			follow: tree.follow,
 			mountTop: tree.mountTop,
 			pathAt: tree.pathAt,
 			syncScrollTop: () => {}

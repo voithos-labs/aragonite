@@ -1,0 +1,267 @@
+import { test, expect } from '../../fixtures';
+import type { Page } from '@playwright/test';
+import { EditorPage } from '../../editor-page';
+import { clickInPlace } from '../../click-in-place';
+import { edgeKey } from '../../platform-keys';
+import { findInput, count } from '../search/helpers';
+import { gotoPageScroll, settleFrames } from './vr-helpers';
+
+// A host's write lands in a document the reader is scrolled into, through the call a host makes
+// (requirements/perf/vr-unauthored-write.md). Each row reads the block at the top of the view
+// before the write and finds it again after.
+
+interface Fixture {
+	name: string;
+	host: boolean;
+	blocks: number;
+	windowed: boolean;
+}
+
+const FIXTURES: Fixture[] = [
+	{ name: 'self, windowed', host: false, blocks: 300, windowed: true },
+	{ name: 'self, all mounted', host: false, blocks: 50, windowed: false },
+	{ name: 'host, windowed', host: true, blocks: 300, windowed: true },
+	{ name: 'host, all mounted', host: true, blocks: 50, windowed: false }
+];
+
+// Uneven, so a hold that slips onto a neighbour shows as a jump of that neighbour's height.
+const paragraph = (i: number) =>
+	`Paragraph ${i} ${'lorem ipsum dolor sit amet '.repeat(1 + (i % 5) * 3)}end`;
+const documentOf = (blocks: number) =>
+	Array.from({ length: blocks }, (_, i) => paragraph(i)).join('\n\n') + '\n';
+const inserted = (n: number) =>
+	Array.from({ length: n }, (_, j) => `Inserted ${j} ${'new words '.repeat(1 + (j % 4) * 4)}`).join(
+		'\n\n'
+	) + '\n\n';
+
+const BLOCKS_ABOVE = 6;
+// Far enough down that the find bar's match scrolls the view, short of the document's end.
+const MATCH_AT = 0.7;
+
+/** Where a block sits below the top of what the reader sees, by the label it starts with. */
+type Line = { index: number; y: number };
+
+async function settle(page: Page): Promise<void> {
+	await settleFrames(page);
+	// Layout settling: a block put in mounts, then measures a frame after its size watch starts.
+	await page.waitForTimeout(150);
+	await settleFrames(page);
+}
+
+function scrollTo(page: Page, top: number): Promise<void> {
+	return page.evaluate((top) => {
+		const root = document.querySelector('.editor') as HTMLElement;
+		if (root.dataset.scrollMode === 'host') window.scrollTo(0, top);
+		else root.scrollTop = top;
+	}, top);
+}
+
+function scrollTopNow(page: Page): Promise<number> {
+	return page.evaluate(() => {
+		const root = document.querySelector('.editor') as HTMLElement;
+		return root.dataset.scrollMode === 'host' ? window.scrollY : root.scrollTop;
+	});
+}
+
+/** The view's top and bottom in viewport pixels: the editor's box in self mode, the window's in
+ *  host mode. */
+function viewBand(page: Page): Promise<{ top: number; bottom: number; height: number }> {
+	return page.evaluate(() => {
+		const root = document.querySelector('.editor') as HTMLElement;
+		if (root.dataset.scrollMode === 'host') {
+			return { top: 0, bottom: window.innerHeight, height: document.documentElement.scrollHeight };
+		}
+		const top = root.getBoundingClientRect().top + root.clientTop;
+		return { top, bottom: top + root.clientHeight, height: root.scrollHeight };
+	});
+}
+
+/** The first top-level block with any of it below the view's top. */
+async function topLine(page: Page): Promise<Line> {
+	const band = await viewBand(page);
+	const line = await page.evaluate((top) => {
+		for (const el of document.querySelectorAll<HTMLElement>('.editor [data-block-path]')) {
+			const path = JSON.parse(el.dataset.blockPath!) as number[];
+			const r = el.getBoundingClientRect();
+			if (path.length !== 1 || r.bottom <= top || r.height === 0) continue;
+			const label = /^Paragraph (\d+)/.exec(el.textContent ?? '');
+			if (label) return { index: Number(label[1]), y: r.top - top };
+		}
+		return null;
+	}, band.top);
+	expect(line).not.toBeNull();
+	return line!;
+}
+
+/** Where the paragraph labelled `index` sits below the view's top now, or null when unmounted. */
+async function yOf(page: Page, index: number): Promise<number | null> {
+	const band = await viewBand(page);
+	return page.evaluate(
+		({ index, top }) => {
+			for (const el of document.querySelectorAll<HTMLElement>('.editor [data-block-path]')) {
+				if (JSON.parse(el.dataset.blockPath!).length !== 1) continue;
+				if ((el.textContent ?? '').startsWith(`Paragraph ${index} `)) {
+					return el.getBoundingClientRect().top - top;
+				}
+			}
+			return null;
+		},
+		{ index, top: band.top }
+	);
+}
+
+async function expectStill(page: Page, line: Line): Promise<void> {
+	await settle(page);
+	const y = await yOf(page, line.index);
+	expect(y, `paragraph ${line.index} was ${line.y}px below the view's top`).not.toBeNull();
+	expect(Math.abs(y! - line.y)).toBeLessThanOrEqual(1);
+}
+
+/** The host's call: replace bytes `from` to `to` of the document with `text`. */
+async function hostReplace(page: Page, from: number, to: number, text: string): Promise<void> {
+	const ok = await page.evaluate(
+		({ from, to, text }) => (window as any).__test.hostReplace(from, to, text),
+		{ from, to, text }
+	);
+	expect(ok).toBe(true);
+}
+
+async function startOf(editor: EditorPage, index: number): Promise<number> {
+	const at = (await editor.bridge.getSource()).indexOf(`${paragraph(index)}\n`);
+	expect(at).toBeGreaterThanOrEqual(0);
+	return at;
+}
+
+const putParagraphAt = async (editor: EditorPage, index: number) => {
+	const at = await startOf(editor, index);
+	await hostReplace(editor.page, at, at, inserted(1));
+};
+
+// The shape a host relaying another writer's change verbatim sends: the whole block, rewritten.
+const putThirtyOver = async (editor: EditorPage, index: number) => {
+	const at = await startOf(editor, index);
+	await hostReplace(editor.page, at, at + paragraph(index).length, inserted(30) + paragraph(index));
+};
+
+// A view's height above the middle, so a row can scroll a view further down and back.
+async function scrollToMiddle(page: Page): Promise<void> {
+	const band = await viewBand(page);
+	await scrollTo(page, Math.round(band.height / 2 - (band.bottom - band.top)));
+	await settle(page);
+}
+
+/** Clicks into the paragraph labelled `index`, which must be on screen. */
+async function caretInto(editor: EditorPage, index: number): Promise<void> {
+	await clickInPlace(editor.page.locator(`.editor [data-block-path='[${index}]']`));
+	await settle(editor.page);
+}
+
+/** The find bar's Enter on the paragraph labelled `index`, which holds the match where it lands. */
+async function findParagraph(editor: EditorPage, index: number): Promise<void> {
+	await caretInto(editor, 1);
+	await editor.page.keyboard.press('ControlOrMeta+f');
+	await findInput(editor.page).waitFor({ state: 'visible' });
+	await editor.page.keyboard.type(`Paragraph ${index} `);
+	await expect(count(editor.page)).toHaveText(/1\s+of\s+1/);
+	await editor.page.keyboard.press('Enter');
+	await settle(editor.page);
+}
+
+for (const fixture of FIXTURES) {
+	test.describe(`a host's write, ${fixture.name}`, () => {
+		let editor: EditorPage;
+		let page: Page;
+
+		test.beforeEach(async ({ page: p }) => {
+			page = p;
+			editor = new EditorPage(page);
+			if (fixture.host) await gotoPageScroll(page);
+			else await editor.goto();
+			await editor.loadContent(documentOf(fixture.blocks));
+			await settle(page);
+			const windowing = await page.evaluate(() =>
+				document.querySelector('.editor')!.getAttribute('data-windowing')
+			);
+			expect(windowing === 'active').toBe(fixture.windowed);
+		});
+
+		test('a paragraph put in above the view leaves the top line where it is', async () => {
+			await scrollToMiddle(page);
+			const line = await topLine(page);
+			await putParagraphAt(editor, line.index - BLOCKS_ABOVE);
+			await expectStill(page, line);
+		});
+
+		test('thirty paragraphs written over a block above the view leave the top line', async () => {
+			await scrollToMiddle(page);
+			const line = await topLine(page);
+			await putThirtyOver(editor, line.index - BLOCKS_ABOVE);
+			await expectStill(page, line);
+		});
+
+		test('a paragraph put in above a held find match leaves the top line', async () => {
+			await findParagraph(editor, Math.round(fixture.blocks * MATCH_AT));
+			const line = await topLine(page);
+			await putParagraphAt(editor, line.index - BLOCKS_ABOVE);
+			await expectStill(page, line);
+		});
+
+		test('thirty paragraphs written over a block above a held find match', async () => {
+			await findParagraph(editor, Math.round(fixture.blocks * MATCH_AT));
+			const line = await topLine(page);
+			await putThirtyOver(editor, line.index - BLOCKS_ABOVE);
+			await expectStill(page, line);
+		});
+
+		test('control: a caret on screen, a paragraph put in above the view', async () => {
+			await scrollToMiddle(page);
+			const line = await topLine(page);
+			await caretInto(editor, line.index + 3);
+			await putParagraphAt(editor, line.index - BLOCKS_ABOVE);
+			await expectStill(page, line);
+		});
+
+		test('control: a caret on screen keeps its line when a paragraph goes in above it', async () => {
+			await scrollToMiddle(page);
+			const line = await topLine(page);
+			const caret = line.index + 3;
+			await caretInto(editor, caret);
+			const caretLine = { index: caret, y: (await yOf(page, caret))! };
+			await putParagraphAt(editor, line.index + 2);
+			await expectStill(page, caretLine);
+			expect((await yOf(page, line.index))! - line.y).toBeLessThan(-10);
+		});
+
+		test('control: the author’s own Enter and typing leave the top line', async () => {
+			await scrollToMiddle(page);
+			const line = await topLine(page);
+			await caretInto(editor, line.index + 3);
+			await page.keyboard.press(edgeKey('lineEnd'));
+			await page.keyboard.press('Enter');
+			await page.keyboard.type('typed');
+			await expectStill(page, line);
+		});
+
+		test('control: undo after a host’s write brings the caret back on screen', async () => {
+			await scrollToMiddle(page);
+			const line = await topLine(page);
+			await caretInto(editor, line.index + 1);
+			const before = await editor.bridge.getSource();
+			const band = await viewBand(page);
+			await scrollTo(page, (await scrollTopNow(page)) + (band.bottom - band.top) * 1.5);
+			await settle(page);
+			await putParagraphAt(editor, line.index - BLOCKS_ABOVE);
+			await settle(page);
+			await page.keyboard.press('ControlOrMeta+z');
+			await editor.bridge.waitForSourceEquals(before);
+			await settle(page);
+			const caret = await page.evaluate(() => {
+				const r = (window as any).__test.rects.caretRect() as DOMRect | null;
+				return r && { top: r.top, bottom: r.bottom };
+			});
+			expect(caret).not.toBeNull();
+			expect(caret!.top).toBeGreaterThanOrEqual(band.top - 1);
+			expect(caret!.bottom).toBeLessThanOrEqual(band.bottom + 1);
+		});
+	});
+}

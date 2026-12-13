@@ -17,7 +17,7 @@ declare const picked: unique symbol;
 declare const measured: unique symbol;
 
 /** The block a list keeps still, with its index in the table it was picked from. Only
- *  `heldBlock` makes one. */
+ *  `heldBlock` and `placedBlock` make one. */
 export type HeldBlock = {
 	readonly id: string;
 	readonly index: number;
@@ -54,6 +54,11 @@ export function heldBlock(
 	if (focused >= topIndex && focused < table.ids.length) return pick(table, focused, true);
 	// At 0 the viewport's top is above this list, in its container's chrome or further up.
 	return localTop === 0 ? null : pick(table, topIndex, false);
+}
+
+/** The block at `index`, held because something placed it there rather than picked it. */
+export function placedBlock(table: HeightTable, index: number): HeldBlock | null {
+	return index < table.ids.length ? pick(table, index, false) : null;
 }
 
 /** Where `held` sits in `after`, or -1 when the change removed it, or moved the caret's block

@@ -134,6 +134,7 @@ describe('editor-root geometry: header slot compensation', () => {
 		const root = owner.resolveTargetsWith({
 			resolve: () => null,
 			holdForRound: () => null,
+			follow: (path) => () => [...path],
 			mountTop: () => null,
 			pathAt: () => null,
 			syncScrollTop: () => {}

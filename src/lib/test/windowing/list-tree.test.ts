@@ -229,3 +229,52 @@ describe('list tree: one round over nested lists', () => {
 		expect(moved?.()).toBe(30);
 	});
 });
+
+// Miss-analysis: a held reveal kept its target as indices, and no row asked the tree where that
+// block went once a write shifted them, so a write above moved the hold onto another block.
+describe('list tree: a placed block followed across a change', () => {
+	/** Root and inner lists whose tables `change` replaces after the follow is taken. */
+	function followAcross(
+		path: number[],
+		change: (tables: { root: HeightTable; inner: HeightTable }) => {
+			root?: HeightTable;
+			inner?: HeightTable;
+		},
+		innerMounted = true
+	) {
+		const built = { root: tableOf(ROOT), inner: tableOf(INNER) };
+		const now = { ...built };
+		const tree = createListTree({ getScrollTop: () => 0, getFocusPath: () => null });
+		tree.add({ ...levelOf([], built.root, 0), built: () => built.root, current: () => now.root });
+		if (innerMounted) {
+			tree.add({
+				...levelOf([2], built.inner, CHROME),
+				built: () => built.inner,
+				current: () => now.inner
+			});
+		}
+		const read = tree.follow(path);
+		Object.assign(now, change(built));
+		return read();
+	}
+	const withIds = (ids: string[]) => ({ model: new HeightModel(ids.map(() => 100)), ids });
+
+	it('finds a top-level block past a block put in above it', () => {
+		const root = withIds(['b0', 'bx', 'b1', 'b2', 'b3']);
+		expect(followAcross([3], () => ({ root }))).toEqual([4]);
+	});
+
+	it('finds a nested block past a block put in above it in its own list', () => {
+		const inner = withIds(['n0', 'nx', 'n1', 'n2']);
+		expect(followAcross([2, 1], () => ({ inner }))).toEqual([2, 2]);
+	});
+
+	it('answers null once the change removed the block', () => {
+		expect(followAcross([1], () => ({ root: withIds(['b0', 'b2', 'b3']) }))).toBeNull();
+	});
+
+	it('keeps the indices below a container whose list is not mounted', () => {
+		const root = withIds(['bx', 'b0', 'b1', 'b2', 'b3']);
+		expect(followAcross([2, 1], () => ({ root }), false)).toEqual([3, 1]);
+	});
+});

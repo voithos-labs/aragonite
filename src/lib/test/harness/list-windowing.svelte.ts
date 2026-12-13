@@ -124,6 +124,7 @@ export function mountListWindowing(options: MountListWindowingOptions): MountedL
 	const rootScroll = owner.resolveTargetsWith({
 		resolve: tree.resolve,
 		holdForRound: tree.holdForRound,
+		follow: tree.follow,
 		mountTop: tree.mountTop,
 		pathAt: tree.pathAt,
 		syncScrollTop: () => windowing.syncScrollTop()
