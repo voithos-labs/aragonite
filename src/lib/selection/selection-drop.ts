@@ -80,7 +80,7 @@ const release = (stash: DragStash | null) => void (stash !== DECLINED && stash?.
 
 export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	let source: DragStash | null = null;
-	// The hold another editor's drop takes the range out through; a drop here lets go of it.
+	// The hold another editor's drop takes the range out through, until the drag ends.
 	let removal: DraggedRange | null = null;
 	// Where the painted caret stands. A drag fires `dragover` over and over at one position,
 	// and only a move to a different drop point has a new caret to draw.
@@ -199,6 +199,8 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	const onDragEnd = () => {
 		release(source);
 		source = null;
+		// Another editor's drop may still run the removal, which lets go of it; else it is collected.
+		removal = null;
 		hideCaret();
 		noteEditorDrag(null);
 	};
