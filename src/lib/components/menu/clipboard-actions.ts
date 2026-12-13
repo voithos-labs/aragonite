@@ -4,7 +4,12 @@
  * inside its press's click.
  */
 
-import { readClipboard, writeClipboardPayload, type ClipboardWrite } from '../../browser/clipboard';
+import {
+	readClipboard,
+	scriptedClip,
+	writeClipboardPayload,
+	type ClipboardWrite
+} from '../../browser/clipboard';
 import type { AimedPaste } from '../editor-root/paste';
 import type { RawRange } from '../../browser/offsets';
 import type { MenuIconName } from '../../menu-icons';
@@ -66,8 +71,9 @@ export async function runClipboardAction(
 		case 'paste-plain': {
 			const paste = clipboard.pasteTarget();
 			if (!paste) return;
-			const clip = await readClipboard(action === 'paste-plain');
-			if (clip?.text) await paste(clip);
+			// Answered even when empty, so the paste lets go of the place it holds; it writes nothing.
+			const clip = (await readClipboard(action === 'paste-plain')) ?? scriptedClip('', false);
+			await paste(clip);
 		}
 	}
 }

@@ -49,11 +49,17 @@ describe('a menu Paste hands the clipboard text to the paste step', () => {
 		expect(events).toEqual([]);
 	});
 
-	it('an empty clipboard pastes nothing', async () => {
-		seedClipboard('');
+	// The paste lands nothing for no text (the editor-level row is in `menu-clipboard.spec.ts`).
+	it('an empty or unreadable clipboard still answers the paste, with no text', async () => {
 		const pasted: string[] = [];
+		seedClipboard('');
 		await runClipboardAction('paste', menu(aimed(pasted)));
-		expect(pasted).toEqual([]);
+		Object.defineProperty(navigator, 'clipboard', {
+			value: { readText: async () => Promise.reject(new Error('denied')) },
+			configurable: true
+		});
+		await runClipboardAction('paste', menu(aimed(pasted)));
+		expect(pasted).toEqual(['markdown:', 'markdown:']);
 	});
 });
 

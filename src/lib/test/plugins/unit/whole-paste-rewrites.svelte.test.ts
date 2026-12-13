@@ -269,19 +269,41 @@ describe("the host's answer to a pasted image is its own insert", () => {
 		expect(editor.source()).toBe('inpicter\n');
 	});
 
-	it('lands nowhere, and says so, once the text it was pasted over changed', async () => {
+	// Miss-analysis: the one mid-import write was this row's, which pinned any write at all as
+	// losing the range, so a write outside it dropped the image.
+	it('lands over the range where a write outside it moved it', async () => {
 		const { editor } = await mounted(TEXT);
 		const heard: string[] = [];
 		editor.instance.on('error', (e) => void heard.push(e.origin));
 		await acrossText(editor);
 		const answer = pasteImage(editor);
 		await editor.settle();
-		const end = TEXT.length - 1;
+		await editor.instance.edit().replace({ from: 0, to: 0 }, 'new\n\n').commit();
+		const end = TEXT.length - 1 + 'new\n\n'.length;
 		await editor.instance.edit().replace({ from: end, to: end }, '!').commit();
 		answer('pic');
 		await editor.settle();
 		await editor.settle();
-		expect(editor.source()).toBe('intro\n\nmiddle\n\nafter!\n');
+		expect(editor.source()).toBe('new\n\ninpicter!\n');
+		expect(heard).toEqual([]);
+	});
+
+	it('lands nowhere, and says so, once a write replaced text inside the range', async () => {
+		const { editor } = await mounted(TEXT);
+		const heard: string[] = [];
+		editor.instance.on('error', (e) => void heard.push(e.origin));
+		await acrossText(editor);
+		const answer = pasteImage(editor);
+		await editor.settle();
+		const at = TEXT.indexOf('middle');
+		await editor.instance
+			.edit()
+			.replace({ from: at, to: at + 6 }, 'MIDDLE')
+			.commit();
+		answer('pic');
+		await editor.settle();
+		await editor.settle();
+		expect(editor.source()).toBe('intro\n\nMIDDLE\n\nafter\n');
 		expect(heard).toEqual(['clipboard']);
 	});
 });
