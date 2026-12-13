@@ -671,7 +671,7 @@ const RULES: FileRule[] = [
 	},
 	{
 		id: 'G4.243 the caret’s line is decided through the soft-wrap read',
-		matches: /\bcaretRectAt(?:Raw)?\s*\(/,
+		matches: /\b(?:caretRectAt(?:Raw)?|caretBoxOf)\s*\(/,
 		allowed: {
 			'src/lib/browser/visual-lines.ts':
 				'`caretRectAt` itself, and the line decisions, which ask the browser at a soft wrap first',
@@ -697,7 +697,8 @@ const RULES: FileRule[] = [
 		hits: [
 			'const top = caretRectAt(el, node, offset)?.top;',
 			'const box = caretRectAtRaw(el, raw);',
-			'deps.caretRectAt(root, n, o)'
+			'deps.caretRectAt(root, n, o)',
+			'const rect = caretBoxOf(el, node, offset);'
 		],
 		misses: ['import { caretRectAt } from "./lines";', 'caretRectAt,']
 	},

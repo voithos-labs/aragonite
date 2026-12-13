@@ -43,10 +43,16 @@ export function caretRectAt(root: ParentNode, node: Node, offset: number): DOMRe
 }
 
 /** The box a caret at raw offset `raw` in the block element `el` sits in, measured where placing the
- *  caret there would put it; beside a widget or in an empty block it borrows its neighbour's box. */
+ *  caret there would put it. */
 export function caretRectAtRaw(el: HTMLElement, raw: number): DOMRect | null {
 	const { node, offset } = caretPointAtRaw(el, clampToReachableRaw(el, Math.max(0, raw)));
-	const own = caretRectAt(el, node, offset);
+	return caretBoxOf(el, node, offset);
+}
+
+/** The box a collapsed caret at `(node, offset)` in `root` is drawn in: its own, else (beside a
+ *  widget, in an empty block) its neighbour's; null where neither measures. */
+export function caretBoxOf(root: ParentNode, node: Node, offset: number): DOMRect | null {
+	const own = caretRectAt(root, node, offset);
 	if (own) return own;
 	const borrowed = neighbourCaretRect({ startContainer: node, startOffset: offset });
 	return borrowed && new DOMRect(borrowed.left, borrowed.top, 0, borrowed.bottom - borrowed.top);

@@ -35,7 +35,7 @@
 	import { createCaretWriter } from '../browser/caret-writer';
 	import { createDrawnCaret } from '../caret/drawn-caret.svelte';
 	import { createCompositionTracker } from '../browser/composition';
-	import { caretRectAt, caretRectAtRaw } from '../browser/visual-lines';
+	import { caretBoxOf, caretRectAtRaw } from '../browser/visual-lines';
 	import { docPathFrom } from '../core/coordinate-spaces';
 	import { changesBetween } from '../tree-operations/byte-changes';
 	import { createAutoPairRecord } from './blocks/text/auto-pair-record';
@@ -926,7 +926,7 @@
 		ownsRange: () => selectionState.ownsRange,
 		holdsWidget: () => selectionState.widget !== null,
 		isHostChrome,
-		caretRectAt,
+		caretBoxOf,
 		caretRectAtRaw,
 		readSelection: readNativeSelection
 	});

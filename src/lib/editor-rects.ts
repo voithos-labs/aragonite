@@ -45,7 +45,7 @@ export function createEditorRects(deps: {
 	getBlockBoxByPath: (path: number[]) => HTMLElement | null;
 	/** The block's own text element, where its raw offsets live. */
 	getBlockElByPath: (path: number[]) => HTMLElement | null;
-	/** The caret's box at raw `offset` of `el`, injected as `caretRectAt` is. */
+	/** The caret's box at raw `offset` of `el`, injected as `caretBoxOf` is. */
 	caretRectAtRaw: (el: HTMLElement, offset: number) => DOMRect | null;
 	getBlockComponent: (path: number[]) => BlockComponent | null;
 	/** Mounts `path`, opening a collapsed body on the way: every caller here is a reveal. */
@@ -58,10 +58,10 @@ export function createEditorRects(deps: {
 	/** True for nodes in the host's `header` snippet: inside the root, but not this
 	 *  editor's content. */
 	isHostChrome: (node: Node | null) => boolean;
-	/** The editor's one measure of a collapsed caret, injected because this file owns geometry,
-	 *  not the selection model. */
-	caretRectAt: (root: ParentNode, node: Node, offset: number) => DOMRect | null;
-	/** The editor's reader of the browser's selection, injected as `caretRectAt` is. */
+	/** The editor's one measure of a collapsed caret, a neighbour's box where it has none; injected
+	 *  because this file owns geometry, not the selection model. */
+	caretBoxOf: (root: ParentNode, node: Node, offset: number) => DOMRect | null;
+	/** The editor's reader of the browser's selection, injected as `caretBoxOf` is. */
 	readSelection: () => NativeSelectionRead | null;
 }): EditorRects {
 	const rangeRects = (path: number[], start: number, end: number): DOMRect[] =>
@@ -85,10 +85,7 @@ export function createEditorRects(deps: {
 			if (deps.isHostChrome(range.commonAncestorContainer)) return null;
 			if (!range.collapsed) return range.getBoundingClientRect();
 			const block = range.startContainer.parentElement?.closest<HTMLElement>('[data-block-path]');
-			return (
-				deps.caretRectAt(block ?? root, range.startContainer, range.startOffset) ??
-				range.getBoundingClientRect()
-			);
+			return deps.caretBoxOf(block ?? root, range.startContainer, range.startOffset);
 		},
 		caretRectAt(path, raw) {
 			const el = deps.getBlockElByPath([...path]);

@@ -3,8 +3,8 @@ import { EditorPage } from '../../editor-page';
 import { drawnBar, setCaretProp } from '../../carets-showing';
 
 /**
- * `view.caretBoxAt` in a browser (requirements/plugins/caret-box-at.md): where the local caret would
- * sit at a byte, asked with the caret elsewhere, then compared with the caret put there.
+ * The caret's box in a browser (requirements/plugins/caret-box-at.md): `caretBox()` on the drawn
+ * caret, and `caretBoxAt` asked with the caret elsewhere, then compared with the caret put there.
  */
 
 type Box = { top: number; left: number; height: number } | null;
@@ -44,7 +44,7 @@ async function select(editor: EditorPage, at: number): Promise<void> {
 	await editor.waitForRenderFlush();
 }
 
-test.describe('view.caretBoxAt', () => {
+test.describe("the caret's box", () => {
 	let editor: EditorPage;
 
 	test.beforeEach(async ({ page }) => {
@@ -63,18 +63,25 @@ test.describe('view.caretBoxAt', () => {
 		});
 	}
 
-	// The caret's own box reads nothing in an empty paragraph, so the drawn caret's bar is compared.
 	test('answers where the caret sits: an empty paragraph made by Enter', async ({ page }) => {
-		await setCaretProp(page, 'drawn');
 		await editor.loadContent('alpha\n\nbeta\n');
 		await editor.focusBlockEnd(0);
 		await page.keyboard.press('Enter');
 		await editor.waitForRenderFlush();
 		const head = (await view<number>(page, 'head'))!;
-		await expect.poll(() => drawnBar(page)).not.toBeNull();
-		const bar = (await drawnBar(page))!.box;
+		const caret = await view<Box>(page, 'caretBox');
 		await select(editor, 0);
-		expectSameCaret(await view<Box>(page, 'caretBoxAt', head), bar);
+		expectSameCaret(await view<Box>(page, 'caretBoxAt', head), caret);
+	});
+
+	test('caretBox sits on the drawn caret in an empty paragraph made by Enter', async ({ page }) => {
+		await setCaretProp(page, 'drawn');
+		await editor.loadContent('alpha\n\nbeta\n');
+		await editor.focusBlockEnd(0);
+		await page.keyboard.press('Enter');
+		await editor.waitForRenderFlush();
+		await expect.poll(() => drawnBar(page)).not.toBeNull();
+		expectSameCaret(await view<Box>(page, 'caretBox'), (await drawnBar(page))!.box);
 	});
 
 	test('is null while the byte is windowed out, and a rect once it scrolls in', async ({
@@ -92,7 +99,7 @@ test.describe('view.caretBoxAt', () => {
 	});
 });
 
-test.describe('view.caretBoxAt in live mode', () => {
+test.describe("the caret's box in live mode", () => {
 	let editor: EditorPage;
 
 	test.beforeEach(async ({ page }) => {
@@ -106,15 +113,23 @@ test.describe('view.caretBoxAt in live mode', () => {
 		['an inline star', 'other line\n\nsay **bold** word\n', '**', 'bold'],
 		["a heading's #", 'other line\n\n# Title\n', '#', 'Title']
 	]) {
+		test(`caretBox sits on the drawn caret put at a hidden marker byte: ${name}`, async ({
+			page
+		}) => {
+			await editor.loadContent(source);
+			await select(editor, source.indexOf(marker) + marker.length - 1);
+			expect(await view(page, 'head')).toBe(source.indexOf(lands));
+			await expect.poll(() => drawnBar(page)).not.toBeNull();
+			expectSameCaret(await view<Box>(page, 'caretBox'), (await drawnBar(page))!.box);
+		});
+
 		test(`answers a hidden marker byte where the caret lands: ${name}`, async ({ page }) => {
 			await editor.loadContent(source);
 			const byte = source.indexOf(marker) + marker.length - 1;
 			await select(editor, 0);
 			const box = await view<Box>(page, 'caretBoxAt', byte);
 			await select(editor, byte);
-			expect(await view(page, 'head')).toBe(source.indexOf(lands));
-			await expect.poll(() => drawnBar(page)).not.toBeNull();
-			expectSameCaret(box, (await drawnBar(page))!.box);
+			expectSameCaret(box, await view<Box>(page, 'caretBox'));
 		});
 	}
 });
