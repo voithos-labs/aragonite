@@ -55,9 +55,16 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
   range stays
   - Miss-analysis: the suite's Firefox fires its drags by hand and Chromium sends no such click,
     so only a probe on Playwright's own Firefox met it
-- a write from the host mid-drag (`setSource`): the drop writes nothing
+- a source swap mid-drag (`setSource`): the drop writes nothing
   - Miss-analysis: the drop's check that the document still holds the dragged bytes had no row,
     and removing it left every suite green
+- a host's draft committed mid-drag above the range, between it and the drop, or below both: the
+  drop moves the range's own text, wherever the write left it, and the editor stops recording
+  writes for the drag
+  - Miss-analysis: the only mid-drag write was a swap, so a drop that gave up on any write at all
+    passed it
+- the same draft written inside the range: the drop writes nothing
+- with nothing written mid-drag: the drop lands as before
 - a press and a move shorter than the browser's drag threshold (3 px on WebKit, 4 on Chromium
   and Firefox, measured): a click
 - the selection toolbar hides while a drag is in flight, so a drop under it lands in the text

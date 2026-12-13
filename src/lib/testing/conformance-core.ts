@@ -16,6 +16,7 @@ import { measured } from '../tree-operations/top-level-starts';
 import { serialize } from '../core/serializer';
 import { coverRange, rangeCoverage } from '../selection/range-coverage';
 import { writeContainerRaw } from '../schema/container-writer';
+import { heldWhileUnchanged } from './held-while-unchanged';
 
 export { show };
 
@@ -250,7 +251,8 @@ export function copyThroughFunnel(
 		source: () => serialize(doc),
 		measured: () => laid,
 		// A document measured for this one read keeps nothing a write could leave wrong.
-		vouch: () => true
+		vouch: () => true,
+		hold: heldWhileUnchanged(() => serialize(doc))
 	});
 	const coverage = rangeCoverage(doc, coverRange(doc, start, end));
 	return rangeClipboard(bytes, coverage, context.reading())?.text ?? '';

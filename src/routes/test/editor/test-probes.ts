@@ -627,6 +627,10 @@ export function installTestProbes({
 		placeCaretAtPoint: (x: number, y: number): boolean => editor.__test.placeCaretAtPoint(x, y),
 		// The insertion call, made the way a consumer's toolbar makes it.
 		insertMarkdown: (md: string): Promise<boolean> => editor.insertMarkdown(md),
+		recordsWrites: (): boolean => editor.__test.recordsWrites(),
+		// A host's draft write, made the way a collaborator's change arrives: true once it landed.
+		hostEdit: async (from: number, to: number, text: string): Promise<boolean> =>
+			(await editor.edit().replace({ from, to }, text).commit()).ok,
 		// The byte splice with a text caret, which the perf rows time beside today's paste.
 		spliceSource: (md: string, at: number): Promise<boolean> =>
 			editor.__test.spliceSource(

@@ -298,7 +298,64 @@ test.describe('dragging a range across blocks', () => {
 		expect(await editor.bridge.getSelectionPaths()).toEqual(ACROSS);
 	});
 
-	test('a write from the host mid-drag: the drop writes nothing', async ({ page }) => {
+	// A write landing mid-drag, from the host or a collaborator, moves the range with its bytes; only
+	// a write inside it declines the drop. The drop point is read at the release, after the write.
+	const MOVED =
+		'first alarlie line\n\nfourth delta linepha line\n\nsecond bravo line\n\nthird ch\n\nfifth echo line\n';
+	const MID_DRAG: { name: string; write: [string, string, string] | null; landed: string }[] = [
+		{ name: 'nothing written', write: null, landed: MOVED },
+		{
+			name: 'a paragraph written above the range',
+			write: ['first', '', 'zero line\n\n'],
+			landed: `zero line\n\n${MOVED}`
+		},
+		{
+			name: 'a paragraph written between the range and the drop',
+			write: ['fourth', '', 'inserted line\n\n'],
+			landed: MOVED.replace('fourth', 'inserted line\n\nfourth')
+		},
+		{
+			name: 'a word rewritten below both',
+			write: ['echo', 'echo', 'ECHO'],
+			landed: MOVED.replace('echo', 'ECHO')
+		},
+		{
+			name: 'a word rewritten inside the range',
+			write: ['bravo', 'bravo', 'BRAVO'],
+			landed: PARAS.replace('bravo', 'BRAVO')
+		}
+	];
+	for (const row of MID_DRAG) {
+		test(`a draft committed mid-drag, ${row.name}: the drop lands on what the range holds`, async ({
+			page
+		}) => {
+			await editor.loadContent(PARAS);
+			await selectAcross(editor, ACROSS.anchor, ACROSS.focus);
+			const held = await holdSelectionDrag(
+				page,
+				await pointAtRaw(page, [1], 9),
+				await pastLineEnd(page, 'fourth delta')
+			);
+			if (row.write) {
+				const [at, replaced, text] = row.write;
+				const from = PARAS.indexOf(at);
+				const landed = await page.evaluate(
+					([f, t, x]) => (window as any).__test.hostEdit(f, t, x),
+					[from, from + replaced.length, text] as const
+				);
+				expect(landed).toBe(true);
+			}
+			await held.moveTo(await pastLineEnd(page, 'fourth delta'), 2);
+			await held.release();
+			await editor.bridge.waitForSourceEquals(row.landed);
+			await editor.waitForNoSourceMutation();
+			expect(await editor.bridge.getSource()).toBe(row.landed);
+			// The drop let go of what the drag held, so writes stop being recorded for it.
+			expect(await page.evaluate(() => (window as any).__test.recordsWrites())).toBe(false);
+		});
+	}
+
+	test('a source swap mid-drag: the drop writes nothing', async ({ page }) => {
 		await editor.loadContent(PARAS);
 		await selectAcross(editor, ACROSS.anchor, ACROSS.focus);
 		const held = await holdSelectionDrag(

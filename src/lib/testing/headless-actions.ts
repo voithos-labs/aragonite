@@ -33,6 +33,7 @@ import { createSharingState } from '../tree-operations/sharing';
 import { createUndoManager } from '../undo/manager';
 import { createDocumentStamps } from '../editor-actions/commit/document-stamp';
 import type { ReplacedBlocks } from '../editor-actions/commit/emit-edit';
+import { heldWhileUnchanged } from './held-while-unchanged';
 
 // ── Stubs ────────────────────────────────────────────────────────────────────
 
@@ -206,7 +207,8 @@ export function createHeadlessActions(
 			doc: () => doc,
 			source: starts.source,
 			measured: starts.read,
-			vouch: starts.vouch
+			vouch: starts.vouch,
+			hold: heldWhileUnchanged(starts.source)
 		}),
 		// Nothing here draws a reference link, so the blocks a write replaced reach only a listener.
 		refreshDefinitions: (replaced) => options.onReplaced?.(replaced),

@@ -53,6 +53,7 @@ import {
 import { caretOf } from '../range-laws/through-splice';
 import { landingAt } from '#lib/selection/range-bytes.js';
 import { caretTargetFor } from '#lib/selection/caret-target.js';
+import { heldWhileUnchanged } from '#lib/testing/held-while-unchanged.js';
 
 /** How today's editor gets the paste: a route of its own, Ctrl+Shift+V, or a cut by its chord and
  *  then Ctrl+V (or the menu's plain paste) of what the cut wrote, at the caret it left. */
@@ -127,7 +128,8 @@ function placeFor(doc: Document, source: string, via: Place, mode: Mode): PasteP
 		doc: () => doc,
 		source: () => source,
 		measured: () => laid,
-		vouch: () => true
+		vouch: () => true,
+		hold: heldWhileUnchanged(() => source)
 	});
 	if ('whole' in via) return placeAfterBlock(bytes, via.whole);
 	if ('gap' in via) return placeOfGap(bytes, via.gap);

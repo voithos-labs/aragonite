@@ -12,6 +12,7 @@ import {
 } from '#lib/selection/range-bytes.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { registerCalloutForTests } from './chrome-plugins';
+import { heldWhileUnchanged } from '#lib/testing/held-while-unchanged.js';
 
 function bytesOf(source: string) {
 	const doc = parse(source);
@@ -21,7 +22,8 @@ function bytesOf(source: string) {
 		doc: () => doc,
 		source: () => source,
 		measured: () => laid,
-		vouch: () => true
+		vouch: () => true,
+		hold: heldWhileUnchanged(() => source)
 	});
 }
 

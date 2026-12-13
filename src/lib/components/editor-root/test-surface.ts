@@ -36,6 +36,8 @@ export interface EditorTestSurface {
 	/** Whether the editor holds the range, read off the state, not the `data-painted-range`
 	 *  mirror a deferred `$effect` writes. */
 	ownsRange(): boolean;
+	/** Whether a write records what it changed: true while a draft or a gesture holds bytes. */
+	recordsWrites(): boolean;
 	/** The gap caret has no public selection shape and no paint, so arrival is observable
 	 *  only here. */
 	getGapCaret(): GapCaretPosition | null;

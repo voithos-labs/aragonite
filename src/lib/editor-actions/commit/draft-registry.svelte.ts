@@ -1,5 +1,6 @@
 /**
- * The editor's open drafts, and the record of what each write changed, kept only while one is open.
+ * The editor's open drafts, and the record of what each write changed, kept only while a draft is
+ * open or a gesture holds bytes across an await (`hold`).
  * A draft holds its ranges in the bytes it opened on and maps them through every write since; a
  * write that touched one makes it stale, and its commit is one byte splice, refused with a reason
  * rather than thrown, except that a dev build also throws one started inside another write
@@ -28,6 +29,7 @@ import { makingOf } from '../../schema/block-type';
 import { nodeOfBlock, type Block } from '../../schema/doc-view';
 import type { Measured } from '../../tree-operations/top-level-starts';
 import type { KeptStarts } from './kept-starts';
+import type { HeldBytes } from '../../selection/range-bytes';
 import type { PluginAsking } from '../../schema/plugin-asking';
 import {
 	blockRange,
@@ -49,6 +51,8 @@ export interface DraftRegistry {
 	/** A block's draft over the bytes of the block at `path`, or over none, which the editor closes
 	 *  through `spec` until it ends. */
 	open(spec: DraftSpec, path?: readonly number[]): Draft;
+	/** `range` of the document as it stands now, held across a gesture's await. */
+	hold(range: { from: number; to: number }): HeldBytes;
 	/** Run by a swap, a re-read, a mode change, an undo and a redo: the held saves first, but at a
 	 *  swap or a re-read (G1.246), then each block draft ends, landing nothing at those two. */
 	closeAll(cause: DraftCloseCause): void;
@@ -120,18 +124,29 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 		base = oldest;
 	}
 
+	/** A place in the record opened now: the writes since, and a range mapped through them. */
+	function mark() {
+		const opened: Opened = { start: base + log.length, on: deps.stamps.current() };
+		open.add(opened);
+		const since = () => (open.has(opened) ? log.slice(opened.start - base) : []);
+		const current = (range: PartRange): PartRange | null => {
+			let at: PartRange | null = range;
+			for (const change of since()) if (!(at = at && rangeThrough(at, change))) return null;
+			return at;
+		};
+		return { opened, since, current };
+	}
+
 	function draft(
 		watched: PartRange | null,
 		onEnd: (made: Draft) => void,
 		plugin?: string
 	): InternalDraft {
-		const openedOn = deps.stamps.current();
 		// The bytes it opened on, for the dev check that no write went unrecorded.
 		const openedText = devChecksOn ? serialize(deps.doc()) : '';
-		const opened = { start: base + log.length, on: openedOn };
+		const { opened, since, current } = mark();
+		const openedOn = opened.on;
 		const gone = () => !openedOn.live || torn.has(made);
-		open.add(opened);
-		const since = () => (open.has(opened) ? log.slice(opened.start - base) : []);
 		const writes: { range: PartRange; text: string }[] = [];
 		const datas: { block: Block<unknown>; data: unknown }[] = [];
 		const bodies: { block: Block<unknown>; text: string }[] = [];
@@ -145,12 +160,6 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 		saving?.push({ committed: () => answered || ended });
 		// Fixed at its end, since an ended draft stops hearing writes.
 		let touchedAtEnd = false;
-
-		const current = (range: PartRange): PartRange | null => {
-			let at: PartRange | null = range;
-			for (const change of since()) if (!(at = at && rangeThrough(at, change))) return null;
-			return at;
-		};
 
 		const touched = () =>
 			touchedAtEnd || [watched, ...writes.map((w) => w.range)].some((r) => r && !current(r));
@@ -391,6 +400,32 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				for (const opened of [...open]) if (!opened.on.live) drop(opened);
 				version++;
 			});
+		},
+		hold(range) {
+			const { opened, current } = mark();
+			const was = partLengths(deps.doc());
+			const at = ({ from, to }: { from: number; to: number }) => ({
+				from: positionAt(was, from),
+				to: positionAt(was, to)
+			});
+			const watched = at(range);
+			let released = false;
+			const held: HeldBytes = {
+				now(asked = range) {
+					if (released || !opened.on.live || !current(watched)) return null;
+					const mapped = current(at(asked));
+					const lengths = mapped && partLengths(deps.doc());
+					return lengths && { from: byteAt(lengths, mapped.from), to: byteAt(lengths, mapped.to) };
+				},
+				release() {
+					released = true;
+					drop(opened);
+					collected.unregister(held);
+				}
+			};
+			// A gesture that never ends its hold stops costing writes once nothing can read it.
+			collected.register(held, opened, held);
+			return held;
 		},
 		holdSave(save) {
 			saves.add(save);
