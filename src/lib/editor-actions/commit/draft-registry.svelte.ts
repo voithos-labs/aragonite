@@ -58,7 +58,7 @@ export interface DraftRegistry {
 	closeAll(cause: DraftCloseCause): void;
 	/** A mounted drawing's save, held until the returned release. */
 	holdSave(save: () => void): () => void;
-	/** Whether a write must record what it changed: true while a draft is open. */
+	/** Whether a write must record what it changed: true while a draft is open or bytes are held. */
 	watching(): boolean;
 	record(change: RecordedChange | null): void;
 }

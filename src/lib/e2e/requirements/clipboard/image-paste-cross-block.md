@@ -41,7 +41,8 @@ leaves. The cross-block code addresses the survivor by path.
 - A write outside the range while the import ran moves the range with its bytes, and the
   Markdown lands over it there (`held-paste-follows-bytes.md`). A write inside the range
   leaves the Markdown nowhere to land, and the editor reports it on the `error` channel
-  (`origin: 'clipboard'`) so the host can release the asset. Pinned there too.
+  (`origin: 'clipboard'`) so the host can release the asset. Pinned in
+  `whole-paste-rewrites.svelte.test.ts` too.
 - The hook still decides first: an import that returns `null` for every image destroys
   nothing, since the selection is only replaced once there is markdown to insert. The
   rejection half of that guarantee shares the same code path and is pinned against a

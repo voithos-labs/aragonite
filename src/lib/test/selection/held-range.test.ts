@@ -76,6 +76,15 @@ describe('a held range', () => {
 		});
 	});
 
+	it('held backward, keeps text written at either edge outside it', async () => {
+		const { write, h } = editorOver();
+		const back = { anchor: ENDS.focus, focus: ENDS.anchor, start: ENDS.start };
+		const held = holdRange(h.deps.bytes, back, () => COVERED)!;
+		await write(COVERED.to, COVERED.to, '+');
+		await write(COVERED.from, COVERED.from, '-');
+		expect(held.now()).toMatchObject({ anchor: at([2], 4), focus: at([1], 4), start: at([1], 4) });
+	});
+
 	it('is lost once a write replaced bytes inside it', async () => {
 		const { write, held } = editorOver();
 		await write(TEXT.indexOf('two'), TEXT.indexOf('two') + 3, '2');
