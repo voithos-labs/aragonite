@@ -73,6 +73,12 @@
 		if (r.clickMark) engine?.clickMark(r.clickMark, ev);
 	}
 
+	// The mark's own style goes first, so the editor's placement wins over any it sets.
+	function placed(r: Painted): string {
+		const own = r.attrs?.style ?? '';
+		return `${own};left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;`;
+	}
+
 	// Untracked: the hit-test runs plugin code, whose reads must not subscribe this effect.
 	function paintHover(el: HTMLElement | null, targets: HoverTarget[]): void {
 		untrack(() => engine?.markHover.paint(owner, el, targets));
@@ -190,7 +196,7 @@
 		class="decoration-overlay {r.cls}"
 		class:decoration-overlay-interactive={!!r.clickMark}
 		contenteditable="false"
-		style="left:{r.left}px;top:{r.top}px;width:{r.width}px;height:{r.height}px;"
+		style={placed(r)}
 		onclick={r.clickMark ? (ev) => click(r, ev) : undefined}
 		onmousedown={r.clickMark ? (ev) => ev.preventDefault() : undefined}
 	></div>
