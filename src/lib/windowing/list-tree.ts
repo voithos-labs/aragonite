@@ -33,6 +33,7 @@ export interface ListLevel {
 
 export interface ListTreeDeps {
 	getScrollTop: () => number | null;
+	getViewportHeight: () => number;
 	getFocusPath: () => readonly number[] | null;
 }
 
@@ -110,14 +111,16 @@ export function createListTree(deps: ListTreeDeps): ListTree {
 		const steps: HeldStep[] = [];
 		let level = levelAt([]);
 		let top = localTop;
+		let bottom = localTop + deps.getViewportHeight();
 		while (level) {
 			const table = level.built();
-			const held = heldBlock(table, top, focusedIndexIn(focus, level.path()));
+			const held = heldBlock(table, { top, bottom }, focusedIndexIn(focus, level.path()));
 			if (!held) break;
 			steps.push({ level, held, table });
 			const inner = levelAt([...level.path(), held.index]);
 			const chrome = inner?.top() ?? null;
 			if (!inner || chrome === null) break;
+			bottom -= table.model.offsetOf(held.index) + chrome;
 			top = Math.max(0, top - table.model.offsetOf(held.index) - chrome);
 			level = inner;
 		}

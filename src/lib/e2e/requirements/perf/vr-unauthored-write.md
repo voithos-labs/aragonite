@@ -11,6 +11,12 @@ Fixtures: `/test/editor` (the editor scrolls itself) and `/test/page-scroll` (th
 - Scrolled to a find match (the find bar's Enter, which holds the match where it lands), a paragraph put in above the view: the top line holds. Miss-analysis: the held reveal kept its target as indices, and every placement row put its write below the target or in a rebuilt table with no new block above, so none saw a write above hand the hold to the block before it.
 - The same with thirty paragraphs, as a whole-block replace: the top line holds.
 
+## Edge cases
+
+- The top line's block starts less than a pixel below the viewport's top, so a sliver of the block above still shows, and a paragraph goes in at that boundary: the top line holds. Miss-analysis: every hold row put a block across the viewport's top, so none saw the pick land on a sliver of the block above.
+  - Skipped in host mode below the windowing budget: there the browser's own scroll anchoring holds the page, and it anchors on that sliver.
+- A caret off screen below the viewport, and a paragraph put in between the top line and the caret: the top line holds. Miss-analysis: the rule for the caret's block only asked whether it sat below the viewport's top, and no row put the caret past the bottom.
+
 ## User interactions
 
 - Control: a caret on screen, a paragraph put in above the view: the top line holds.

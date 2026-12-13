@@ -20,24 +20,30 @@ const tableOf = (ids: string[], heightOf: (id: string) => number = () => 100): H
 
 const INSIDE = 250; // the viewport's top inside block c
 const PAST_END = 700;
+// Tall enough to show every block below any top these rows use.
+const VIEW = 1000;
+const viewAt = (top: number, height = VIEW) => ({ top, bottom: top + height });
 
 interface Row {
 	name: string;
 	localTop: number;
 	focus: number[] | null;
 	held: string | null;
+	height?: number;
 }
 
 const caseOf = (
 	name: string,
 	localTop: number,
 	focus: number[] | null,
-	held: string | null
+	held: string | null,
+	height?: number
 ): Row => ({
 	name,
 	localTop,
 	focus,
-	held
+	held,
+	height
 });
 
 // Nothing in the list sits above a viewport top at 0, and nothing below one past the end.
@@ -55,11 +61,22 @@ const ROWS: Row[] = [
 	caseOf('past the end, focused on its last block', PAST_END, [2, 5], null),
 	caseOf('past the end, focused above the top', PAST_END, [2, 1], null),
 	caseOf('past the end, focus outside this list', PAST_END, [3, 4], null),
-	caseOf('past the end, no focus', PAST_END, null, null)
+	caseOf('past the end, no focus', PAST_END, null, null),
+	// Miss-analysis: every focused row had a view tall enough to show the caret's block, so none
+	// saw a caret off screen below hold the page while the lines in view moved.
+	caseOf('top inside, focused past the bottom', INSIDE, [2, 5], 'c', 200),
+	caseOf('top inside, focused across the bottom', INSIDE, [2, 4], 'e', 200),
+	caseOf('top inside, focused just past the bottom', INSIDE, [2, 4], 'c', 150),
+	caseOf('lst 0, focused past the bottom', 0, [2, 4], null, 300),
+	// Miss-analysis: every top sat well inside a block, so none saw a sliver of the block above
+	// taken for the top line.
+	caseOf('top half a pixel above c', 199.5, null, 'c'),
+	caseOf('top two pixels above c', 198, null, 'b'),
+	caseOf('top half a pixel above c, focused on b', 199.5, [2, 1], 'c')
 ];
 
 function pickFor(row: Row, table: HeightTable) {
-	return heldBlock(table, row.localTop, focusedIndexIn(row.focus, LIST_PATH));
+	return heldBlock(table, viewAt(row.localTop, row.height), focusedIndexIn(row.focus, LIST_PATH));
 }
 
 describe('heldBlock', () => {
@@ -70,20 +87,20 @@ describe('heldBlock', () => {
 	}
 
 	it('an empty list holds nothing', () => {
-		expect(heldBlock(tableOf([]), INSIDE, 0)).toBeNull();
+		expect(heldBlock(tableOf([]), viewAt(INSIDE), 0)).toBeNull();
 	});
 
 	it('marks the caret’s block, so a change that moves it can cancel the hold', () => {
 		const table = tableOf(IDS);
-		expect(heldBlock(table, INSIDE, 4)?.focused).toBe(true);
-		expect(heldBlock(table, INSIDE, 0)?.focused).toBe(false);
+		expect(heldBlock(table, viewAt(INSIDE), 4)?.focused).toBe(true);
+		expect(heldBlock(table, viewAt(INSIDE), 0)?.focused).toBe(false);
 	});
 });
 
 describe('heldIndexIn', () => {
 	const before = tableOf(IDS);
-	const top = () => heldBlock(before, INSIDE, null)!;
-	const caretOn = (index: number) => heldBlock(before, INSIDE, index)!;
+	const top = () => heldBlock(before, viewAt(INSIDE), null)!;
+	const caretOn = (index: number) => heldBlock(before, viewAt(INSIDE), index)!;
 
 	it('a measure keeps the table, so the index stands without a lookup', () => {
 		expect(heldIndexIn(top(), before, before)).toBe(2);

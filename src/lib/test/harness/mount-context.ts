@@ -227,7 +227,11 @@ function stubbedDoc(emptyDoc: Document): EditorDoc {
 		// No write reaches a bare mount's tree.
 		followWrites: () => () => {},
 		// No root list registers in a bare mount, so the tree holds nothing to read.
-		listTree: createListTree({ getScrollTop: () => null, getFocusPath: () => null }),
+		listTree: createListTree({
+			getScrollTop: () => null,
+			getViewportHeight: () => 0,
+			getFocusPath: () => null
+		}),
 		scrollHost: () => null,
 		// Replaced by `editorMountContext` with the scroll owner's port.
 		scrollport: () => null,

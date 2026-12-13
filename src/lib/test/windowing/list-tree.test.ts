@@ -32,12 +32,15 @@ function levelOf(
 const ROOT = { b0: 100, b1: 100, b2: 300, b3: 100 };
 const INNER = { n0: 100, n1: 100, n2: 100 };
 const CHROME = 20;
+// Taller than the document, so every block shows.
+const VIEWPORT = 1000;
 
 function treeWith(opts: { scrollTop?: number; focus?: number[] | null; inner?: ListLevel | null }) {
 	const root = tableOf(ROOT);
 	const inner = tableOf(INNER);
 	const tree = createListTree({
 		getScrollTop: () => opts.scrollTop ?? 0,
+		getViewportHeight: () => VIEWPORT,
 		getFocusPath: () => opts.focus ?? null
 	});
 	tree.add(levelOf([], root, 0));
@@ -138,7 +141,11 @@ describe('list tree: a round over one list', () => {
 	): number | null {
 		const state = { built: table(IDS), now: table(IDS) };
 		state.now = state.built;
-		const tree = createListTree({ getScrollTop: () => scrollTop, getFocusPath: () => focus });
+		const tree = createListTree({
+			getScrollTop: () => scrollTop,
+			getViewportHeight: () => VIEWPORT,
+			getFocusPath: () => focus
+		});
 		tree.add({
 			path: () => [],
 			built: () => state.built,
@@ -202,6 +209,7 @@ describe('list tree: one round over nested lists', () => {
 		const built = inner;
 		const tree = createListTree({
 			getScrollTop: () => 200 + CHROME + 150,
+			getViewportHeight: () => VIEWPORT,
 			getFocusPath: () => null
 		});
 		tree.add(levelOf([], root, 0));
@@ -219,6 +227,7 @@ describe('list tree: one round over nested lists', () => {
 		let chrome = CHROME;
 		const tree = createListTree({
 			getScrollTop: () => 200 + CHROME + 150,
+			getViewportHeight: () => VIEWPORT,
 			getFocusPath: () => null
 		});
 		tree.add(levelOf([], root, 0));
@@ -244,7 +253,11 @@ describe('list tree: a placed block followed across a change', () => {
 	) {
 		const built = { root: tableOf(ROOT), inner: tableOf(INNER) };
 		const now = { ...built };
-		const tree = createListTree({ getScrollTop: () => 0, getFocusPath: () => null });
+		const tree = createListTree({
+			getScrollTop: () => 0,
+			getViewportHeight: () => VIEWPORT,
+			getFocusPath: () => null
+		});
 		tree.add({ ...levelOf([], built.root, 0), built: () => built.root, current: () => now.root });
 		if (innerMounted) {
 			tree.add({

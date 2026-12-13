@@ -199,6 +199,23 @@ for (const fixture of FIXTURES) {
 			await expectStill(page, line);
 		});
 
+		test('a paragraph put in at a block boundary under a pixel below the view’s top', async () => {
+			test.skip(
+				fixture.host && !fixture.windowed,
+				'the browser’s own scroll anchoring holds this page, and it anchors on the sliver above'
+			);
+			await scrollToMiddle(page);
+			const next = (await topLine(page)).index + 1;
+			const top = (await scrollTopNow(page)) + (await yOf(page, next))!;
+			await scrollTo(page, Math.floor(top));
+			await settle(page);
+			const y = (await yOf(page, next))!;
+			expect(y).toBeGreaterThanOrEqual(0);
+			expect(y).toBeLessThan(1);
+			await putParagraphAt(editor, next);
+			await expectStill(page, { index: next, y });
+		});
+
 		test('a paragraph put in above a held find match leaves the top line', async () => {
 			await findParagraph(editor, Math.round(fixture.blocks * MATCH_AT));
 			const line = await topLine(page);
@@ -210,6 +227,22 @@ for (const fixture of FIXTURES) {
 			await findParagraph(editor, Math.round(fixture.blocks * MATCH_AT));
 			const line = await topLine(page);
 			await putThirtyOver(editor, line.index - BLOCKS_ABOVE);
+			await expectStill(page, line);
+		});
+
+		test('a caret below the view doesn’t hold the page against a write above it', async () => {
+			await scrollToMiddle(page);
+			const band = await viewBand(page);
+			const start = await scrollTopNow(page);
+			await scrollTo(page, start + band.bottom - band.top);
+			await settle(page);
+			const caret = (await topLine(page)).index + 2;
+			await caretInto(editor, caret);
+			await scrollTo(page, start);
+			await settle(page);
+			expect((await yOf(page, caret))!).toBeGreaterThan(band.bottom - band.top);
+			const line = await topLine(page);
+			await putParagraphAt(editor, line.index + 2);
 			await expectStill(page, line);
 		});
 

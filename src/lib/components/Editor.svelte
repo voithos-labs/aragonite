@@ -1603,6 +1603,7 @@
 
 	const listTree = createListTree({
 		getScrollTop: () => scrollOwner.port()?.scrollTop() ?? null,
+		getViewportHeight: () => scrollOwner.port()?.viewportHeight() ?? 0,
 		getFocusPath: focusAttribution.getFocusedPath
 	});
 

@@ -41,19 +41,30 @@ export function focusedIndexIn(
 	return focusPath[listPath.length];
 }
 
-/** The focused block when it sits at or below `localTop`, else the block at the top, else none. */
+/** The viewport's top and bottom in a list's own coordinates. */
+export interface ListView {
+	readonly top: number;
+	readonly bottom: number;
+}
+
+/** The focused block while any of it shows in `view`, else the block at the view's top, else none. */
 export function heldBlock(
 	table: HeightTable,
-	localTop: number,
+	view: ListView,
 	focusedIndex: number | null
 ): HeldBlock | null {
+	const total = table.model.total();
 	// Past the end the viewport's top is below this list, so the pick stays with its container.
-	if (table.model.size === 0 || localTop >= table.model.total()) return null;
-	const topIndex = table.model.indexAtOffset(localTop);
+	if (table.model.size === 0 || view.top >= total) return null;
+	// A sliver under a pixel isn't the line the reader sees at the top.
+	const topIndex = table.model.indexAtOffset(Math.min(view.top + 1, total - 1));
+	const bottomIndex = table.model.indexAtOffset(Math.min(view.bottom, total) - 1);
 	const focused = focusedIndex ?? -1;
-	if (focused >= topIndex && focused < table.ids.length) return pick(table, focused, true);
+	if (focused >= topIndex && focused <= bottomIndex && focused < table.ids.length) {
+		return pick(table, focused, true);
+	}
 	// At 0 the viewport's top is above this list, in its container's chrome or further up.
-	return localTop === 0 ? null : pick(table, topIndex, false);
+	return view.top === 0 ? null : pick(table, topIndex, false);
 }
 
 /** The block at `index`, held because something placed it there rather than picked it. */
