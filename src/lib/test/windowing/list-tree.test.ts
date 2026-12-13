@@ -121,6 +121,19 @@ describe('list tree: the block a round holds', () => {
 	it('holds nothing past the root table’s end', () => {
 		expect(movedAfter({ scrollTop: 900 }, growN0)).toBeNull();
 	});
+
+	// Miss-analysis: every round read a root list starting at the top of the scroll content, so
+	// none saw the viewport's bottom measured from a top clamped down to the list's.
+	it('holds no caret below the fold while the root list starts below the viewport’s top', () => {
+		const tree = createListTree({
+			getScrollTop: () => 0,
+			// The list starts at 400 and the viewport ends 50px into it, inside b0.
+			getViewportHeight: () => 450,
+			getFocusPath: () => [1]
+		});
+		tree.add(levelOf([], tableOf(ROOT), 400));
+		expect(tree.holdForRound()).toBeNull();
+	});
 });
 
 describe('list tree: a round over one list', () => {

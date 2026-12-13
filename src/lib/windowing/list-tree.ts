@@ -111,17 +111,18 @@ export function createListTree(deps: ListTreeDeps): ListTree {
 		const steps: HeldStep[] = [];
 		let level = levelAt([]);
 		let top = localTop;
-		let bottom = localTop + deps.getViewportHeight();
+		const height = deps.getViewportHeight();
 		while (level) {
 			const table = level.built();
-			const held = heldBlock(table, { top, bottom }, focusedIndexIn(focus, level.path()));
+			// Only the top clamps to the list: one starting below the viewport's top still ends at the fold.
+			const view = { top: Math.max(0, top), bottom: top + height };
+			const held = heldBlock(table, view, focusedIndexIn(focus, level.path()));
 			if (!held) break;
 			steps.push({ level, held, table });
 			const inner = levelAt([...level.path(), held.index]);
 			const chrome = inner?.top() ?? null;
 			if (!inner || chrome === null) break;
-			bottom -= table.model.offsetOf(held.index) + chrome;
-			top = Math.max(0, top - table.model.offsetOf(held.index) - chrome);
+			top -= table.model.offsetOf(held.index) + chrome;
 			level = inner;
 		}
 		return steps;
@@ -145,7 +146,7 @@ export function createListTree(deps: ListTreeDeps): ListTree {
 		const scrollTop = deps.getScrollTop();
 		const rootTop = levelAt([])?.top() ?? null;
 		if (scrollTop === null || rootTop === null) return null;
-		const localTop = Math.max(0, scrollTop - rootTop);
+		const localTop = scrollTop - rootTop;
 		const focus = deps.getFocusPath();
 		const candidates = [descend(localTop, focus)];
 		if (candidates[0].some((step) => step.held.focused)) candidates.push(descend(localTop, null));

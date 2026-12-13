@@ -16,6 +16,7 @@ Fixtures: `/test/editor` (the editor scrolls itself) and `/test/page-scroll` (th
 - The top line's block starts less than a pixel below the viewport's top, so a sliver of the block above still shows, and a paragraph goes in at that boundary: the top line holds. Miss-analysis: every hold row put a block across the viewport's top, so none saw the pick land on a sliver of the block above.
   - Skipped in host mode below the windowing budget: there the browser's own scroll anchoring holds the page, and it anchors on that sliver.
 - A caret off screen below the viewport, and a paragraph put in between the top line and the caret: the top line holds. Miss-analysis: the rule for the caret's block only asked whether it sat below the viewport's top, and no row put the caret past the bottom.
+- The page above the editor in view, a caret just below the view, and a paragraph put in between the editor's top and the caret: the top line holds. Host mode only, since the editor's own scroll has nothing above its first block. Miss-analysis: every caret row scrolled the editor's top out of view, so none saw the view's bottom measured from the editor's top instead of the page's.
 
 ## User interactions
 

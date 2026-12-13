@@ -246,6 +246,29 @@ for (const fixture of FIXTURES) {
 			await expectStill(page, line);
 		});
 
+		test('a caret below the view, with the page above the editor in view', async () => {
+			test.skip(!fixture.host, 'the editor’s own scroll has nothing above its first block');
+			const ABOVE_SHOWING = 200;
+			await scrollTo(page, ABOVE_SHOWING);
+			await settle(page);
+			const band = await viewBand(page);
+			const caret = await page.evaluate((bottom) => {
+				for (const el of document.querySelectorAll<HTMLElement>('.editor [data-block-path]')) {
+					if (el.getBoundingClientRect().top > bottom) return JSON.parse(el.dataset.blockPath!)[0];
+				}
+				return null;
+			}, band.bottom);
+			await scrollTo(page, ABOVE_SHOWING + (band.bottom - band.top) / 2);
+			await settle(page);
+			await caretInto(editor, caret);
+			await scrollTo(page, ABOVE_SHOWING);
+			await settle(page);
+			expect((await yOf(page, caret))!).toBeGreaterThan(band.bottom - band.top);
+			const line = await topLine(page);
+			await putParagraphAt(editor, line.index + 2);
+			await expectStill(page, line);
+		});
+
 		test('control: a caret on screen, a paragraph put in above the view', async () => {
 			await scrollToMiddle(page);
 			const line = await topLine(page);
