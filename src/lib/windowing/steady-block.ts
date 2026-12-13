@@ -58,11 +58,13 @@ export function heldBlock(
 	if (table.model.size === 0 || view.top >= total) return null;
 	// A sliver under a pixel isn't the line the reader sees at the top.
 	const topIndex = table.model.indexAtOffset(Math.min(view.top + 1, total - 1));
-	const bottomIndex = table.model.indexAtOffset(Math.min(view.bottom, total) - 1);
 	const focused = focusedIndex ?? -1;
-	if (focused >= topIndex && focused <= bottomIndex && focused < table.ids.length) {
-		return pick(table, focused, true);
-	}
+	// The bottom asks the caret's block for the same pixel the top does.
+	const focusShows =
+		focused >= topIndex &&
+		focused < table.ids.length &&
+		table.model.offsetOf(focused) <= view.bottom - 1;
+	if (focusShows) return pick(table, focused, true);
 	// At 0 the viewport's top is above this list, in its container's chrome or further up.
 	return view.top === 0 ? null : pick(table, topIndex, false);
 }

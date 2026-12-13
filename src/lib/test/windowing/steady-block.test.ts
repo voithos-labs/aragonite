@@ -68,6 +68,8 @@ const ROWS: Row[] = [
 	caseOf('top inside, focused across the bottom', INSIDE, [2, 4], 'e', 200),
 	caseOf('top inside, focused just past the bottom', INSIDE, [2, 4], 'c', 150),
 	caseOf('lst 0, focused past the bottom', 0, [2, 4], null, 300),
+	// A nested list starting below the fold reads a view whose bottom sits above it.
+	caseOf('lst 0, the list below the bottom, focused on its first block', 0, [2, 0], null, -50),
 	// Miss-analysis: every top sat well inside a block, so none saw a sliver of the block above
 	// taken for the top line.
 	caseOf('top half a pixel above c', 199.5, null, 'c'),
