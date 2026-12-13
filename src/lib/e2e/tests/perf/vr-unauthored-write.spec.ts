@@ -321,3 +321,63 @@ for (const fixture of FIXTURES) {
 		});
 	});
 }
+
+// A container in the middle of a windowed document, so the held block sits in a nested list.
+const words = (j: number) => 'lorem ipsum dolor sit amet '.repeat(1 + (j % 5) * 3) + 'end';
+const CONTAINERS = {
+	blockquote: { marker: '> ', join: '\n>\n', leaf: [] as number[] },
+	list: { marker: '- ', join: '\n', leaf: [0] }
+};
+const CONTAINER_AT = 100;
+const containerDocument = (kind: keyof typeof CONTAINERS) => {
+	const { marker, join } = CONTAINERS[kind];
+	const inner = Array.from({ length: 80 }, (_, j) => `${marker}Inner ${j} ${words(j)}`);
+	const blocks = Array.from({ length: 200 }, (_, i) => paragraph(i));
+	blocks.splice(CONTAINER_AT, 0, inner.join(join));
+	return blocks.join('\n\n') + '\n';
+};
+
+/** Where the innermost block starting with `label` sits below the view's top. */
+async function nestedYOf(page: Page, label: string): Promise<number | null> {
+	const band = await viewBand(page);
+	return page.evaluate(
+		({ label, top }) => {
+			let found: { depth: number; y: number } | null = null;
+			for (const el of document.querySelectorAll<HTMLElement>('.editor [data-block-path]')) {
+				const depth = JSON.parse(el.dataset.blockPath!).length;
+				if (!(el.textContent ?? '').trimStart().startsWith(label)) continue;
+				if (!found || depth > found.depth)
+					found = { depth, y: el.getBoundingClientRect().top - top };
+			}
+			return found?.y ?? null;
+		},
+		{ label, top: band.top }
+	);
+}
+
+for (const host of [false, true]) {
+	for (const kind of Object.keys(CONTAINERS) as (keyof typeof CONTAINERS)[]) {
+		test(`a write above a held reveal inside a ${kind}, ${host ? 'host' : 'self'}`, async ({
+			page
+		}) => {
+			const editor = new EditorPage(page);
+			if (host) await gotoPageScroll(page);
+			else await editor.goto();
+			await editor.loadContent(containerDocument(kind));
+			await settle(page);
+			const { marker, join, leaf } = CONTAINERS[kind];
+			const revealed = await page.evaluate(
+				(path) => (window as any).__test.rects.scrollTo(path, { block: 'start' }),
+				[CONTAINER_AT, 50, ...leaf]
+			);
+			expect(revealed).toBe(true);
+			await settle(page);
+			const y = (await nestedYOf(page, 'Inner 50 '))!;
+			// Inside the container, six of its blocks above the target.
+			const at = (await editor.bridge.getSource()).indexOf(`${marker}Inner 44 `);
+			await hostReplace(page, at, at, `${marker}Put in ${words(1)}${join}`);
+			await settle(page);
+			expect(Math.abs((await nestedYOf(page, 'Inner 50 '))! - y)).toBeLessThanOrEqual(1);
+		});
+	}
+}

@@ -10,6 +10,7 @@ Fixtures: `/test/editor` (the editor scrolls itself) and `/test/page-scroll` (th
 - The same with thirty paragraphs, written as a replace of a whole block (the shape a host relaying a write verbatim sends): the top line holds.
 - Scrolled to a find match (the find bar's Enter, which holds the match where it lands), a paragraph put in above the view: the top line holds. Miss-analysis: the held reveal kept its target as indices, and every placement row put its write below the target or in a rebuilt table with no new block above, so none saw a write above hand the hold to the block before it.
 - The same with thirty paragraphs, as a whole-block replace: the top line holds.
+- A held reveal on a block inside a blockquote or a list item, and a block put in above it inside the same container: the revealed block holds. Miss-analysis: the find rows held top-level blocks only, so no row followed a held block through a nested list.
 
 ## Edge cases
 
