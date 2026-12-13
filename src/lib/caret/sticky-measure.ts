@@ -22,6 +22,7 @@ import {
 	widgetSpanContainingOffset
 } from '../browser/offsets';
 import {
+	caretBoxOf,
 	caretRectAt,
 	focusCaretAtWrap,
 	movingEnd,
@@ -40,8 +41,7 @@ export function getCurrentCursorEditorRelativeX(
 
 	const rect =
 		focusCaretAtWrap(el, range, lineRead) ??
-		caretRectAt(el, range.startContainer, range.startOffset) ??
-		neighbourCaretRect(range);
+		caretBoxOf(el, range.startContainer, range.startOffset);
 	const viewportX = asViewportX(rect ? rect.left : el.getBoundingClientRect().left);
 	return toEditorX(viewportX, editorLeftOf(el));
 }
