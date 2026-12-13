@@ -406,8 +406,9 @@ export function holdRange(
 	const covered = range as Range | null;
 	if (!read || !covered) return null;
 	// The columns a tab spans are one byte, so an end keeps how far past that byte's first it stands.
+	const map = documentByteMap(read.measured);
 	const first = (end: SelectionPoint, i: number) =>
-		endAtByte(read.measured.doc, documentByteMap(read.measured), at[i], end, 0)?.offset;
+		endAtByte(read.measured.doc, map, at[i], end, 0)?.offset;
 	const past = points.map((end, i) => end.offset - (first(end, i) ?? end.offset));
 	const [anchorAt, focusAt, startAt] = at;
 	const forward = anchorAt <= focusAt;

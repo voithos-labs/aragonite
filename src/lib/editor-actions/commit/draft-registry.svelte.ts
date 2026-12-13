@@ -402,7 +402,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			});
 		},
 		hold(range) {
-			const { opened, current } = mark();
+			const { opened, since, current } = mark();
 			const was = partLengths(deps.doc());
 			const at = ({ from, to }: { from: number; to: number }) => ({
 				from: positionAt(was, from),
@@ -413,6 +413,8 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			const held: HeldBytes = {
 				now(asked = range) {
 					if (released || !opened.on.live || !current(watched)) return null;
+					// A drag asks at every move, and with no write since, the bytes are where they were.
+					if (since().length === 0) return asked;
 					const mapped = current(at(asked));
 					const lengths = mapped && partLengths(deps.doc());
 					return lengths && { from: byteAt(lengths, mapped.from), to: byteAt(lengths, mapped.to) };
