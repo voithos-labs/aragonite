@@ -109,15 +109,17 @@ test.describe("the caret's box in live mode", () => {
 	});
 
 	// A hidden marker's byte answers where a caret put there is drawn: past the hidden marker.
-	for (const [name, source, marker, lands] of [
-		['an inline star', 'other line\n\nsay **bold** word\n', '**', 'bold'],
-		["a heading's #", 'other line\n\n# Title\n', '#', 'Title']
-	]) {
+	const HIDDEN: [name: string, source: string, at: (s: string) => number, lands: string][] = [
+		['an inline star', 'other line\n\nsay **bold** word\n', (s) => s.indexOf('**') + 1, 'bold'],
+		["a heading's #", 'other line\n\n# Title\n', (s) => s.indexOf('#'), 'Title'],
+		['a closing star at the end', 'other line\n\nsay **bold**\n', (s) => s.length - 1, '**\n']
+	];
+	for (const [name, source, at, lands] of HIDDEN) {
 		test(`caretBox sits on the drawn caret put at a hidden marker byte: ${name}`, async ({
 			page
 		}) => {
 			await editor.loadContent(source);
-			await select(editor, source.indexOf(marker) + marker.length - 1);
+			await select(editor, at(source));
 			expect(await view(page, 'head')).toBe(source.indexOf(lands));
 			await expect.poll(() => drawnBar(page)).not.toBeNull();
 			expectSameCaret(await view<Box>(page, 'caretBox'), (await drawnBar(page))!.box);
@@ -125,7 +127,7 @@ test.describe("the caret's box in live mode", () => {
 
 		test(`answers a hidden marker byte where the caret lands: ${name}`, async ({ page }) => {
 			await editor.loadContent(source);
-			const byte = source.indexOf(marker) + marker.length - 1;
+			const byte = at(source);
 			await select(editor, 0);
 			const box = await view<Box>(page, 'caretBoxAt', byte);
 			await select(editor, byte);

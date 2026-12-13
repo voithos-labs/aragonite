@@ -14,6 +14,7 @@ When a key moves the end of a selection you're growing, the page scrolls just fa
 ## Edge cases
 
 - Two hundred paragraphs, Mod+Shift+End from the first: the last paragraph, never rendered yet, mounts and comes on screen, and a plain ArrowLeft still collapses the range
+- In live mode, a paragraph and then an eighty-line code block, Mod+Shift+End from the paragraph: the end goes past the code's hidden closing fence, and the code's last line comes on screen. Miss-analysis: every row measured an end on a byte the caret can sit at, so none met an end past a hidden marker, which measured to nothing and showed the block's top
 - Twenty paragraphs and then a quote holding forty paragraphs, Shift+ArrowDown 30 times from the sixth paragraph's end: the moving end goes into the quote's sixteenth paragraph, and the page follows it
 - Two hundred paragraphs, Mod+Shift+End from the first, then a scroll back to the top, which takes the last paragraph out of the rendered window: Shift+Home still moves the end to the start of its line and brings it back on screen
 - A range from the first paragraph down onto a long paragraph that wraps, then Shift+End: the moving end goes to the end of the first visual line, not the paragraph's end
