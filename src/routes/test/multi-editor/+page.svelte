@@ -13,6 +13,9 @@
 
 	$effect(() => {
 		if (left && right) (window as unknown as { __editorsReady?: boolean }).__editorsReady = true;
+		// Whether each editor records what a write changed, which a held drag or paste makes it do.
+		(window as unknown as { __recordsWrites?: () => boolean[] }).__recordsWrites = () =>
+			[left, right].map((editor) => !!editor?.__test.recordsWrites());
 	});
 </script>
 

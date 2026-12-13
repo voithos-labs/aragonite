@@ -80,8 +80,6 @@ const release = (stash: DragStash | null) => void (stash !== DECLINED && stash?.
 
 export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	let source: DragStash | null = null;
-	// The hold another editor's drop takes the range out through, until the drag ends.
-	let removal: DraggedRange | null = null;
 	// Where the painted caret stands. A drag fires `dragover` over and over at one position,
 	// and only a move to a different drop point has a new caret to draw.
 	let caretAt: { path: number[]; offset: number } | null = null;
@@ -147,8 +145,10 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		e.preventDefault();
 		const clip = readDropEvent(e);
 		if (!at) return;
-		// Another editor's selection moves unless a copy key is held: that editor takes it out.
+		// Another editor's selection moves unless a copy key is held: that editor takes it out, and
+		// the drag in flight ends here, so its own end leaves the range held for the removal.
 		const moved = isCopyDrag(e) ? undefined : editorDragInFlight()?.remove;
+		if (moved) noteEditorDrag(null);
 		at.place();
 		// A block that shows its source on arrival takes focus a tick after the caret lands.
 		void tick()
@@ -162,10 +162,10 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		const painted = deps.paintedRangeAt(e.target);
 		const span = painted ? null : readSelectionSource(deps, e.target);
 		const taken = span === DECLINED ? null : span;
-		const carry = () =>
-			painted ? draggedRange(paste, painted) : taken && draggedSpan(paste, taken);
+		// A start the page cancelled has no end, so its range is let go of at the next.
 		release(source);
-		source = painted || span ? (carry() ?? DECLINED) : null;
+		const carried = painted ? draggedRange(paste, painted) : taken && draggedSpan(paste, taken);
+		source = painted || span ? (carried ?? DECLINED) : null;
 		const write = painted
 			? rangeClipboard(paste.bytes, painted, paste.reading)
 			: taken && blockRangeClipboard(paste.bytes, taken.path, taken, paste.reading);
@@ -174,9 +174,8 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		// A drop outside the editors copies, since no engine tells the source a move from a cancel.
 		if (painted && e.dataTransfer) e.dataTransfer.effectAllowed = 'copyMove';
 		// Reading mode writes nothing, so another editor's drop of its range is a copy.
-		const moves = source !== null && source !== DECLINED && !deps.isReadOnly();
-		removal = moves ? carry() : null;
-		const remove = removal ? remover(removal) : undefined;
+		const dragged = source === DECLINED || deps.isReadOnly() ? null : source;
+		const remove = dragged ? remover(dragged) : undefined;
 		noteEditorDrag({ root: deps.editorRoot, remove }, e);
 		// A `dragend` comes to the node the drag started on, even one unmounted mid-drag, which the
 		// page's own listener below never hears.
@@ -184,7 +183,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	};
 
 	/** `dragged`'s removal once a drop into another editor moved it, one entry on this editor's
-	 *  own undo stack. It holds the range apart from the drag, whose end comes before the removal. */
+	 *  own undo stack; it lets go of the range once run. */
 	function remover(dragged: DraggedRange): () => Promise<void> {
 		const remove = dragRemoval(deps.paste, dragged);
 		return async () => {
@@ -196,13 +195,13 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 			}
 		};
 	}
+	// Every editor hears a drag's end, and only the dragging one ends its record. A record another
+	// editor's drop ended already has a removal pending, which lets go of the range itself.
 	const onDragEnd = () => {
-		release(source);
+		if (editorDragInFlight()) release(source);
 		source = null;
-		// Another editor's drop may still run the removal, which lets go of it; else it is collected.
-		removal = null;
 		hideCaret();
-		noteEditorDrag(null);
+		if (editorDragInFlight()?.root === deps.editorRoot) noteEditorDrag(null);
 	};
 	/** This editor's selection drag in flight: a stash whose start the page cancelled is none. */
 	const ownDrag = (): DragStash | null =>
@@ -226,8 +225,6 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		source = null;
 		hideCaret();
 		if (!from) return dropFromOutside(e);
-		removal?.release();
-		removal = null;
 		// Before every decline below, not after: the browser's two edits land separately and its
 		// undo is not the editor's, so a declined shape changes nothing rather than half of it.
 		e.preventDefault();
@@ -258,7 +255,8 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	return () => {
 		// A reinstall mid-drag hands the new listeners no caret to clear, so it goes here.
 		hideCaret();
-		release(source);
+		// A drag in flight from here lets go of its range at its end, which still comes.
+		if (editorDragInFlight()?.root !== deps.editorRoot) release(source);
 		page.removeEventListener('dragend', onDragEnd, true);
 		deps.editorRoot.removeEventListener('dragstart', onDragStart);
 		deps.editorRoot.removeEventListener('dragenter', onDragOver);

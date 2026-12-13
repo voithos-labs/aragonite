@@ -32,7 +32,12 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
   - Skipped on Firefox over BiDi and on macOS WebKit, where the drag is fired by hand and a fired
     drop lands nothing in a textarea
 - drag a range from one editor into another on `/test/multi-editor`: it leaves the first and lands
-  in the second
+  in the second, also when the drag ends before the paste does, and neither editor records writes
+  for it after
+  - Miss-analysis: Playwright's Chromium ends a drag after the paste and the removal have run, so
+    a drag that let go of its range at its end passed every Chromium row
+- drag a range out of the second editor on `/test/multi-editor` and cancel it: neither editor
+  records writes for it
 - with the copy key held, drop a range in this editor: the range stays and a copy lands
   - Skipped on Windows WebKit, which drops a held Ctrl or Alt from the drop
 
@@ -50,7 +55,9 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 - a drop onto a table cell: nothing is written
 - a drop onto block math or a table of contents, drawn in place of its source: no drop caret, and
   nothing is written
-- Escape mid-drag: nothing is written, the range stays, and Backspace then removes it
+- Escape mid-drag: nothing is written, the range stays, Backspace then removes it, and the editor
+  records no writes for the drag
+  - Miss-analysis: only a drop checked that the drag let go of its range
 - a click sent at a cancelled drag's release over the range (Firefox sends one after Escape): the
   range stays
   - Miss-analysis: the suite's Firefox fires its drags by hand and Chromium sends no such click,
