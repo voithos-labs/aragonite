@@ -18,9 +18,9 @@ import {
 import { blockRangeClipboard, rangeClipboard } from './range-clipboard';
 import type { RangeCoverage } from './range-coverage';
 import type { DropPoint } from './dead-space-caret';
-import { rawOffsetAt, rawRangeToDomRange } from '../browser/offsets';
+import { rawOffsetAt } from '../browser/offsets';
 import { blockContentElAt, drawnWithoutText } from '../caret/block-el-lookup';
-import { caretRectAt } from '../browser/visual-lines';
+import { caretRectAtRaw } from '../browser/visual-lines';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import { blockNearPoint } from './nearest-block';
 import { findSurfacePathForElement } from './path-lookup';
@@ -291,8 +291,7 @@ function dropCaretRect(root: HTMLElement, path: number[], offset: number): DropC
 	const el = blockContentElAt(root, path);
 	if (!el) return null;
 	const at = charOffsetOf({ path, offset }, 'selection-drop:caret');
-	const range = rawRangeToDomRange(el, at, at);
-	const rect = range && caretRectAt(el, range.startContainer, range.startOffset);
+	const rect = caretRectAtRaw(el, at);
 	if (rect && rect.height > 0) return { left: rect.left, top: rect.top, height: rect.height };
 	const box = el.getBoundingClientRect();
 	return box.height > 0 ? { left: box.left, top: box.top, height: box.height } : null;

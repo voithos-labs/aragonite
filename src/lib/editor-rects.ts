@@ -19,6 +19,9 @@ export interface EditorRects {
 	 * a widget selected whole too: the caret the browser keeps there is hidden, and nobody's.
 	 */
 	caretRect(): DOMRect | null;
+	/** The box a collapsed caret at raw offset `raw` of the text block at `path` would sit in; null
+	 *  when the block isn't mounted. */
+	caretRectAt(path: readonly number[], raw: number): DOMRect | null;
 	/** Scroll a block that is not rendered yet into the mounted range and await its mount.
 	 *  Resolves true once the block's element is present. */
 	reveal(path: number[]): Promise<boolean>;
@@ -63,7 +66,7 @@ export function createEditorRects(deps: {
 }): EditorRects {
 	const rangeRects = (path: number[], start: number, end: number): DOMRect[] =>
 		deps.getBlockComponent(path)?.measurePartialRects?.(start, end) ?? [];
-	return {
+	const rects: EditorRects = {
 		blockRect(path) {
 			return deps.getBlockBoxByPath(path)?.getBoundingClientRect() ?? null;
 		},
@@ -87,6 +90,10 @@ export function createEditorRects(deps: {
 				range.getBoundingClientRect()
 			);
 		},
+		caretRectAt(path, raw) {
+			const el = deps.getBlockElByPath([...path]);
+			return el && deps.caretRectAtRaw(el, raw);
+		},
 		async reveal(path) {
 			await deps.revealPath(path);
 			return deps.getBlockBoxByPath(path) != null;
@@ -102,7 +109,7 @@ export function createEditorRects(deps: {
 						const el = deps.getBlockElByPath(leaf);
 						if (!el) return null;
 						const range = () => (at.end > at.start ? rangeRects(leaf, at.start, at.end)[0] : null);
-						return { el, rect: () => range() ?? deps.caretRectAtRaw(el, at.start) };
+						return { el, rect: () => range() ?? rects.caretRectAt(leaf, at.start) };
 					};
 			// Placed before the first await so the hold survives the gesture that started this
 			// scroll (a match click's pointerdown releases, then this places again).
@@ -111,4 +118,5 @@ export function createEditorRects(deps: {
 			return placement.scroll();
 		}
 	};
+	return rects;
 }
