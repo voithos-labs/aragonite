@@ -5,10 +5,11 @@
  * costs the runs near it, not the whole body. What the browser changed itself is read off mutation
  * records, never off the runs' text, so a run it restyled without changing its text is rebuilt too.
  * Colour spans are drawn only on runs near what the editor shows, and follow it as it scrolls.
+ * A body of one run is drawn whole, its text straight in the element as every reader knows it.
  * The element's text is exactly the block's (G1.28).
  */
 
-import { assertInvariant, devWarn } from '@voithos-labs/aragonite/dev-checks';
+import { assertInvariant, devChecksOn, devWarn } from '@voithos-labs/aragonite/dev-checks';
 import { checkRenderedTextFidelity } from '../../../invariants/render-fidelity';
 import type { CodeToken } from '../../../schema/code-highlighter';
 import { anchorTrailingNewline } from '../editable/plain-text-backend';
@@ -65,7 +66,7 @@ export function createCodeView(deps: CodeViewDeps): CodeView {
 	let shares: CodeToken[][] | null = null;
 	let bodyStart = 0;
 	let frame: string | null = null;
-	// The nodes the last paint drew beside the body.
+	// The nodes the last paint drew beside the body, for the dev warning.
 	let around: Node[] = [];
 	let observer: MutationObserver | null = null;
 	// What the browser changed since the last paint, delivered or still queued.
@@ -77,20 +78,47 @@ export function createCodeView(deps: CodeViewDeps): CodeView {
 		tokens: readonly CodeToken[] | null,
 		edited: boolean
 	): void {
-		body ??= document.createElement('span');
 		if (!observer) {
 			observer = new MutationObserver((records) => (unread = unread.concat(records)));
 			observer.observe(host, { subtree: true, childList: true, characterData: true });
 		}
 		const records = unread.concat(observer.takeRecords());
 		unread = [];
+		if (pastOneRun(parts.body)) drawRuns(host, parts, tokens, edited, records);
+		else {
+			host.replaceChildren(renderFencedSource(parts.source, (text) => drawn(text, tokens)));
+			anchorTrailingNewline(host);
+			runs = [];
+			shares = null;
+			frame = null;
+			around = [];
+		}
+		assertInvariant('rendered-text-fidelity', () =>
+			checkRenderedTextFidelity(
+				host.textContent ?? '',
+				parts.source.opener + parts.source.body + parts.source.closer
+			)
+		);
+		// The paint's own writes are not the browser's.
+		observer.takeRecords();
+	}
+
+	function drawRuns(
+		host: HTMLElement,
+		parts: CodeBlockParts,
+		tokens: readonly CodeToken[] | null,
+		edited: boolean,
+		records: MutationRecord[]
+	): void {
+		body ??= document.createElement('span');
 		const outside = records.some((r) => r.target !== body && !body!.contains(r.target));
 		const mounted = body.parentNode === host;
 		// A rewrite of the whole element (a script, a select-all) draws whole as it must; a body lost
 		// beside fence lines that survived is a browser's edit escaping the body.
-		const escaped = !mounted && around.some((node) => node.parentNode === host);
-		if (escaped && edited && frame !== null && parts.frame === frame) {
-			devWarn('code-body-dropped', 'the browser took the code body out; the block drew whole');
+		if (devChecksOn && !mounted && edited && frame !== null && parts.frame === frame) {
+			if (around.some((node) => node.parentNode === host)) {
+				devWarn('code-body-dropped', 'the browser took the code body out; the block drew whole');
+			}
 		}
 		bodyStart = parts.source.opener.length;
 		showBody(body, parts.body, tokens, touchedRuns(body, records));
@@ -102,15 +130,7 @@ export function createCodeView(deps: CodeViewDeps): CodeView {
 		}
 		colourRuns(null);
 		frame = parts.frame;
-		around = [...host.childNodes].filter((node) => node !== body);
-		assertInvariant('rendered-text-fidelity', () =>
-			checkRenderedTextFidelity(
-				host.textContent ?? '',
-				parts.source.opener + parts.source.body + parts.source.closer
-			)
-		);
-		// The paint's own writes are not the browser's.
-		observer.takeRecords();
+		if (devChecksOn) around = [...host.childNodes].filter((node) => node !== body);
 	}
 
 	/** The runs a record touched, by index; a run out of the body counts too. Strays go. */
@@ -212,9 +232,20 @@ export function createCodeView(deps: CodeViewDeps): CodeView {
 
 function draw(run: Run, colour: readonly CodeToken[] | null): void {
 	run.drawn = colour;
-	run.el.replaceChildren(
-		colour && colour.length > 0 ? drawTokens(run.text, colour) : document.createTextNode(run.text)
-	);
+	run.el.replaceChildren(drawn(run.text, colour));
+}
+
+const drawn = (text: string, colour: readonly CodeToken[] | null): Node =>
+	colour && colour.length > 0 ? drawTokens(text, colour) : document.createTextNode(text);
+
+/** Whether `text` is cut into more than one run. */
+export function pastOneRun(text: string): boolean {
+	let at = 0;
+	for (let n = 0; n < RUN_LINES; n++) {
+		at = text.indexOf('\n', at) + 1;
+		if (at === 0) return false;
+	}
+	return text.includes('\n', at);
 }
 
 const widen = (band: Band, by: number): Band => {

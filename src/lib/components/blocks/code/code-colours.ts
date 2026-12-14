@@ -8,7 +8,8 @@
 
 import type { CodeToken } from '../../../schema/code-highlighter';
 import { drawableTokens, type TokenSource } from './code-painter';
-import { RUN_LINES } from './code-body';
+import { pastOneRun } from './code-body';
+import { writtenSpan } from '../../../core/written-span';
 
 /** Half a frame: an answer predicted to take longer waits for the burst to end. */
 export const COLOUR_BUDGET_MS = 8;
@@ -61,15 +62,6 @@ export function createCodeColours(deps: CodeColoursDeps): CodeColours {
 	};
 }
 
-function pastOneRun(body: string): boolean {
-	let at = 0;
-	for (let line = 0; line < RUN_LINES; line++) {
-		at = body.indexOf('\n', at) + 1;
-		if (at === 0) return false;
-	}
-	return at < body.length;
-}
-
 /** `tokens` of `before` moved onto `after`, which differs from it in one span: tokens before the
  *  span stay, tokens after it shift, a token ending where text is inserted takes the insertion. */
 export function moveTokens(
@@ -77,18 +69,7 @@ export function moveTokens(
 	before: string,
 	after: string
 ): CodeToken[] {
-	const max = Math.min(before.length, after.length);
-	let head = 0;
-	while (head < max && before.charCodeAt(head) === after.charCodeAt(head)) head++;
-	let tail = 0;
-	while (
-		tail < max - head &&
-		before.charCodeAt(before.length - 1 - tail) === after.charCodeAt(after.length - 1 - tail)
-	) {
-		tail++;
-	}
-	const removedEnd = before.length - tail;
-	const insertedEnd = after.length - tail;
+	const { start: head, end: insertedEnd, removedEnd } = writtenSpan(before, after);
 	const move = (at: number, isStart: boolean): number => {
 		if (at < head) return at;
 		if (at > removedEnd || (at === removedEnd && head === removedEnd)) {

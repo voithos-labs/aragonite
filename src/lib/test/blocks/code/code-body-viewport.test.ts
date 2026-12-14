@@ -57,9 +57,9 @@ describe('code body: colours near what the editor shows', () => {
 		expect(coloured()).toEqual([true, true, false, false, false, false]);
 	});
 
-	it('a body of one run is coloured whole, wherever it is', () => {
-		const { coloured } = mounted(1);
-		expect(coloured()).toEqual([true]);
+	it('a body of one run is drawn whole and coloured, its spans straight in the element', () => {
+		mounted(1);
+		expect(host.querySelectorAll(':scope > .code-tok-keyword')).toHaveLength(RUN_LINES);
 	});
 
 	it('follows a scroll: runs coming near are coloured, runs far past it go plain', () => {

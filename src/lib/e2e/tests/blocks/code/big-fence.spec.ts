@@ -159,7 +159,10 @@ test.describe('a big code fence', () => {
 			await page.mouse.move(press.x + 1, press.y + press.height / 2);
 			await page.mouse.down();
 			const bottom = page.viewportSize()!.height - 2;
-			for (let i = 0; i < 60; i++) await page.mouse.move(press.x + 40, bottom - (i % 2));
+			// Held until the focus passes line 100, since each engine autoscrolls at its own pace.
+			for (let i = 0; i < 600 && (await selection(page))!.focus <= lineStart(100); i++) {
+				await page.mouse.move(press.x + 40, bottom - (i % 2));
+			}
 			await page.mouse.up();
 			const after = (await selection(page))!;
 			expect(after.anchor).toBe(lineStart(2));

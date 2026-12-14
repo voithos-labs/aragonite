@@ -11,7 +11,7 @@ import type { CodeToken } from '#lib/schema/code-highlighter.js';
 
 const tok = (from: number, to: number, cls = 'k'): CodeToken => ({ from, to, class: cls });
 /** A body longer than one run, opening with `head`. */
-const long = (head: string) => head + '\n'.repeat(RUN_LINES) + 'z';
+const long = (head: string) => head + '\n'.repeat(RUN_LINES + 1) + 'z';
 
 describe('moveTokens', () => {
 	it('shifts a token after an insertion and keeps one before it', () => {

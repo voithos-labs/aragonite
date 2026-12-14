@@ -30,16 +30,37 @@ function mounted(body: string[], tokens: (text: string) => CodeToken[] | null = 
 }
 
 /** The body's run spans: the host's one span that isn't a fence line. */
-function bodyOf(host: HTMLElement): HTMLElement {
-	return [...host.children].find(
-		(c) => c.tagName === 'SPAN' && !c.classList.contains('md-fence-line')
-	) as HTMLElement;
+function bodyOf(host: HTMLElement): HTMLElement | undefined {
+	return [...host.children].find((c) => c.tagName === 'SPAN' && c.className === '') as
+		HTMLElement | undefined;
 }
-const runsOf = (host: HTMLElement) => [...bodyOf(host).children] as HTMLElement[];
+/** The run spans, none for a body drawn whole. */
+const runsOf = (host: HTMLElement) => [...(bodyOf(host)?.children ?? [])] as HTMLElement[];
 
 /** Which of `before`'s run nodes `after` still holds, by index into `before`. */
 const kept = (before: HTMLElement[], after: HTMLElement[]) =>
 	before.map((run) => after.includes(run));
+
+describe('code body: a body of one run', () => {
+	// Miss-analysis: no row pinned a small body's nodes, and the placeholder spec reading them as
+	// the element's own text was outside the specs the lane ran.
+	it('draws its text straight in the element, as a small block always drew it', () => {
+		const { host } = mounted(['']);
+		expect([...host.childNodes].map((n) => n.nodeType)).toEqual([
+			Node.ELEMENT_NODE,
+			Node.TEXT_NODE,
+			Node.ELEMENT_NODE
+		]);
+	});
+
+	it('is cut into runs once it grows past one, and drawn whole again once it shrinks back', () => {
+		const { host, paint } = mounted(lines(3));
+		expect(paint(lines(LINES))).toHaveLength(4);
+		paint(lines(3));
+		expect(host.querySelector(':scope > span:not([class])')).toBeNull();
+		expect(paint(lines(LINES))).toHaveLength(4);
+	});
+});
 
 describe('code body: an edit rebuilds the runs it reaches', () => {
 	it('cuts the body into runs of whole lines', () => {
@@ -89,7 +110,7 @@ describe('code body: an edit rebuilds the runs it reaches', () => {
 		body[RUN_LINES * 2] = 'x' + body[RUN_LINES * 2];
 		const after = paint(body);
 		expect(after).toHaveLength(runs.length);
-		expect(bodyOf(host).childNodes).toHaveLength(runs.length);
+		expect(bodyOf(host)!.childNodes).toHaveLength(runs.length);
 	});
 });
 
@@ -118,7 +139,7 @@ describe('code body: what the browser changed is drawn back from the bytes', () 
 	it('a body edit that took the body out beside the fence lines warns, since it drew whole', () => {
 		const body = lines(LINES);
 		const { host, paint } = mounted(body);
-		bodyOf(host).replaceWith(document.createTextNode(body.join('\n') + 'x'));
+		bodyOf(host)!.replaceWith(document.createTextNode(body.join('\n') + 'x'));
 		paint([...body.slice(0, -1), body[body.length - 1] + 'x']);
 		expect(takeDevWarnsOf('code-body-dropped')).toHaveLength(1);
 	});
