@@ -1,6 +1,8 @@
 /**
- * Changes to a text as runs of bytes: the change between two texts, a text with changes made, and
- * the whole lines a change writes or takes. The byte splice reads its windows from these.
+ * Changes to a text as runs of bytes: the change between two texts, a text with changes made, the
+ * whole lines a change writes or takes, and one write moved past another, composed or undone.
+ * A write's changes are in the bytes before it, in order, each starting at or past the last one's
+ * end; inserts at one byte land in the order given. At a tie the remote write's bytes go first.
  */
 
 import { splitLines } from '../core/lines';
@@ -62,3 +64,95 @@ export function takenLines(before: string, change: ByteChange): string[] {
 	const end = before.indexOf('\n', change.to);
 	return splitLines(before.slice(from, end < 0 ? before.length : end + 1)).map((l) => l.text);
 }
+
+/** Where `pos`, a byte before `changes`, stands after them: past text written at it, or before that
+ *  text when `assoc` is -1. A byte inside a replaced run lands past what replaced it. */
+export function mapPos(pos: number, changes: readonly ByteChange[], assoc: 1 | -1 = 1): number {
+	let moved = 0;
+	for (const { from, to, insert } of changes) {
+		if (from > pos || (from === pos && assoc < 0)) break;
+		moved += insert.length - (Math.min(to, pos) - from);
+	}
+	return pos + moved;
+}
+
+/** `changes` moved past `past`, another write on the same bytes; `remote` names the write whose
+ *  bytes go first where both insert at one byte. A delete keeps clear of the other's inserts. */
+export function mapChanges(
+	changes: readonly ByteChange[],
+	past: readonly ByteChange[],
+	remote: 'past' | 'changes'
+): ByteChange[] {
+	const moved: ByteChange[] = [];
+	for (const { from, to, insert } of changes) {
+		const at = mapPos(from, past, remote === 'past' ? 1 : -1);
+		if (insert) moved.push({ from: at, to: at, insert });
+		let start = from;
+		for (const other of past) {
+			if (other.from >= to) break;
+			if (other.to <= from) continue;
+			if (other.from > start) moved.push(deleted(start, other.from, past));
+			start = Math.max(start, other.to);
+		}
+		if (start < to) moved.push(deleted(start, to, past));
+	}
+	return moved;
+}
+
+/** `first`, then `then` in the bytes `first` left, as one write on the bytes before `first`. */
+export function composeChanges(
+	first: readonly ByteChange[],
+	then: readonly ByteChange[]
+): ByteChange[] {
+	const out: ByteChange[] = [];
+	const add = (change: ByteChange) => {
+		const last = out.at(-1);
+		if (last?.to === change.from) [last.to, last.insert] = [change.to, last.insert + change.insert];
+		else out.push({ ...change });
+	};
+	const rest = [...first];
+	let i = 0;
+	// What `first`'s changes before `i` grew: `rest[i]` stands at its `from` plus that.
+	let grown = 0;
+	const startOf = () => (i < rest.length ? rest[i].from + grown : Infinity);
+	const endOf = () => startOf() + (rest[i]?.insert.length ?? 0);
+	const take = () => {
+		const change = rest[i++];
+		grown += change.insert.length - (change.to - change.from);
+		return change;
+	};
+	for (const { from, to, insert } of then) {
+		while (endOf() <= from) add(take());
+		const head = startOf() < from ? rest[i].insert.slice(0, from - startOf()) : '';
+		const change = { from: head ? rest[i].from : from - grown, to: 0, insert: head + insert };
+		while (startOf() < to && endOf() <= to) take();
+		if (startOf() < to) {
+			// `then` ends inside text `first` wrote: what's left of that text stays for later.
+			const { from: start, to: end, insert: text } = rest[i];
+			const tail = text.slice(to - startOf());
+			grown += text.length - tail.length - (end - start);
+			rest[i] = { from: end, to: end, insert: tail };
+		}
+		change.to = to - grown;
+		add(change);
+	}
+	while (i < rest.length) add(take());
+	return out;
+}
+
+/** The write that undoes `changes`, which were made to `before`. */
+export function invertChanges(changes: readonly ByteChange[], before: string): ByteChange[] {
+	let grown = 0;
+	return changes.map(({ from, to, insert }) => {
+		const at = from + grown;
+		grown += insert.length - (to - from);
+		return { from: at, to: at + insert.length, insert: before.slice(from, to) };
+	});
+}
+
+// Bytes `[from, to)` that `past` left whole, deleted where `past` left them.
+const deleted = (from: number, to: number, past: readonly ByteChange[]): ByteChange => ({
+	from: mapPos(from, past, 1),
+	to: mapPos(to, past, -1),
+	insert: ''
+});
