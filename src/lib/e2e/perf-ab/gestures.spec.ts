@@ -90,13 +90,17 @@ const ROWS = {
 		label: 'Enter at the first item end, 2,000 ordered items with a blank line between each'
 	},
 	'fence-letter': { label: 'a letter typed at the end of a 60-line code fence, live mode' },
-	'code-letter-500': { label: 'a letter typed at the end of a 500-line code fence, live mode' },
-	'code-letter-2000': { label: 'a letter typed at the end of a 2,000-line code fence, live mode' },
+	'code-letter-500': {
+		label: 'main-thread ms: a letter typed at the end of a 500-line code fence, live mode'
+	},
+	'code-letter-2000': {
+		label: 'main-thread ms: a letter typed at the end of a 2,000-line code fence, live mode'
+	},
 	'code-letter-10000': {
-		label: 'a letter typed at the end of a 10,000-line code fence, live mode'
+		label: 'main-thread ms: a letter typed at the end of a 10,000-line code fence, live mode'
 	},
 	'code-letter-10000-start': {
-		label: 'a letter typed at line 1 of a 10,000-line code fence, live mode',
+		label: 'main-thread ms: a letter typed at line 1 of a 10,000-line code fence, live mode',
 		key: ['code-letter-10000']
 	},
 	'code-colours-10000': {
@@ -1364,7 +1368,8 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		await letterRow(editor, 'fence-letter', { path: [0] }, TYPED_KEYS);
 	});
 
-	// A letter at the end of the fence's last line, or at the start of its first.
+	// A letter at the end of the fence's last line, or at the start of its first, read on the main
+	// thread, since a frame-stopped timer reads a frame whatever the key costs below one.
 	const codeRow = (id: RowId, lines: number, at: 'end' | 'start') =>
 		test(id, async ({ page }) => {
 			const fence = codeFence(lines);
@@ -1376,7 +1381,7 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 				(offset) => (window as any).__test.parkCaretInBlockComponent([0], offset),
 				offset
 			);
-			await letterRow(editor, id, { path: [0] }, TYPED_KEYS);
+			await letterRow(editor, id, { path: [0] }, TYPED_KEYS, await workMeter(page));
 		});
 	codeRow('code-letter-500', 500, 'end');
 	codeRow('code-letter-2000', 2000, 'end');
