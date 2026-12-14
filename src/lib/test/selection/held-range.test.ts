@@ -34,7 +34,7 @@ function editorOver(source = TEXT) {
 	const stamps = createDocumentStamps();
 	const drafts = draftRegistryOver(h, stamps);
 	h.deps.drafts = drafts;
-	h.deps.bytes.hold = (range) => drafts.hold(range);
+	h.deps.bytes.hold = (range) => drafts.edit(undefined, range);
 	const write = async (from: number, to: number, text: string) =>
 		expect(await drafts.edit().replace({ from, to }, text).commit()).toEqual({ ok: true });
 	const held = holdRange(h.deps.bytes, ENDS, () => COVERED)!;

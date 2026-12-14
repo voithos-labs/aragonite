@@ -64,18 +64,18 @@ export interface DocumentBytes {
 	/** Whether what is kept of top-level blocks `[from, to]` is what the tree holds; a record found
 	 *  wrong is forgotten, so the next read is fresh (`KeptStarts.vouch`). */
 	vouch(from: number, to: number): boolean;
-	/** `range` of the document as it stands now, held across a gesture's await. */
+	/** `range` of the document as it stands now, held across a gesture's await by a draft that
+	 *  writes nothing. */
 	hold(range: Range): HeldBytes;
 }
 
-/** Bytes held across an await: they follow every write since, and are lost once a write replaced
- *  bytes inside them or another document replaced this one. */
+/** Bytes held across an await: `stale` once a write replaced bytes inside them or another document
+ *  replaced this one; until then `now` maps a range of them through every write since. */
 export interface HeldBytes {
-	/** `range`, in the bytes as they were held, where the document holds it now: null once the held
-	 *  bytes are lost, or a write replaced bytes inside `range`. Text written at an edge is outside. */
-	now(range?: Range): Range | null;
+	readonly stale: boolean;
+	now(range: Range): Range | null;
 	/** Stops holding them, which the gesture's end does. */
-	release(): void;
+	end(): void;
 }
 
 /** The layout is made once per measured document, which every byte writer's announcement
@@ -412,11 +412,12 @@ export function holdRange(
 	const past = points.map((end, i) => end.offset - (first(end, i) ?? end.offset));
 	const [anchorAt, focusAt, startAt] = at;
 	const forward = anchorAt <= focusAt;
-	const held = bytes.hold(read.range);
+	let held: HeldBytes | null = bytes.hold(read.range);
 	const pair = forward ? { from: anchorAt, to: focusAt } : { from: focusAt, to: anchorAt };
 	return {
 		now() {
-			const all = held.now();
+			if (!held || held.stale) return null;
+			const all = held.now(read.range);
 			const range = held.now(covered);
 			const sides = held.now(pair);
 			const start = held.now({ from: startAt, to: startAt });
@@ -431,7 +432,10 @@ export function holdRange(
 			const begun = endAtByte(doc, map, start.from, ends.start, past[2]);
 			return anchor && focus && begun && { range, anchor, focus, start: begun };
 		},
-		release: held.release
+		release() {
+			held?.end();
+			held = null;
+		}
 	};
 }
 

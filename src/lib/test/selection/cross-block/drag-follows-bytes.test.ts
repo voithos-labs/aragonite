@@ -31,7 +31,7 @@ function editorOver(source: string) {
 	const drafts = draftRegistryOver(h);
 	h.deps.drafts = drafts;
 	const ctx = rangeContext(h.deps, h.controller);
-	ctx.bytes.hold = (range) => drafts.hold(range);
+	ctx.bytes.hold = (range) => drafts.edit(undefined, range);
 	const edit: Edit = async (from, to, text) =>
 		expect(await drafts.edit().replace({ from, to }, text).commit()).toEqual({ ok: true });
 	return { h, drafts, ctx, edit };

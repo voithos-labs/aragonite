@@ -1,6 +1,6 @@
 /**
  * Bytes held where nothing records what a write changed (a headless suite, a one-off read): they
- * stand while the document holds the text they were held over, and any write loses them.
+ * stand while the document holds the text they were held over, and any write makes them stale.
  */
 
 import type { HeldBytes } from '../selection/range-bytes';
@@ -8,12 +8,14 @@ import type { HeldBytes } from '../selection/range-bytes';
 export function heldWhileUnchanged(
 	source: () => string
 ): (range: { from: number; to: number }) => HeldBytes {
-	return (range) => {
+	return () => {
 		const over = source();
-		let released = false;
 		return {
-			now: (asked = range) => (released || source() !== over ? null : asked),
-			release: () => void (released = true)
+			get stale() {
+				return source() !== over;
+			},
+			now: (range) => range,
+			end() {}
 		};
 	};
 }

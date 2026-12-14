@@ -418,7 +418,7 @@
 		source: starts.source,
 		measured: starts.read,
 		vouch: starts.vouch,
-		hold: (range) => drafts.hold(range)
+		hold: (range) => drafts.edit(undefined, range)
 	});
 	const linkReferences = createLinkReferences(initial);
 	/** This editor's one reading context, shared by the block components (through context) and
