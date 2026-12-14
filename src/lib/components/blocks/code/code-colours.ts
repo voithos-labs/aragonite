@@ -2,8 +2,8 @@
  * Which colours a code block draws on a repaint. The highlighter's exact answer, while working it
  * out fits a frame; past that, a key typed in a burst draws the last answer moved with its
  * edit, and the block draws the exact one once the burst ends. How long an answer takes is
- * measured on each one the block asks for. A body of one run always gets the exact answer, so a
- * slow first answer (a cold engine) never leaves a small block waiting for its colours.
+ * measured on each one the block asks for, the first held to a looser budget since it runs cold.
+ * A body of one run always gets the exact answer.
  */
 
 import type { CodeToken } from '../../../schema/code-highlighter';
@@ -13,6 +13,10 @@ import { writtenSpan } from '../../../core/written-span';
 
 /** A frame: an answer predicted to take longer waits for the burst to end. */
 export const COLOUR_BUDGET_MS = 16;
+
+// A block's first answer is cold (the engine compiling its grammar, many times a warm one), so it
+// rules the next key out only when it took more than four frames.
+const COLD_BUDGET_MS = COLOUR_BUDGET_MS * 4;
 
 export interface CodeColoursDeps {
 	tokens: TokenSource;
@@ -31,6 +35,7 @@ export interface CodeColours {
 export function createCodeColours(deps: CodeColoursDeps): CodeColours {
 	let last: { body: string; language: string; tokens: readonly CodeToken[] | null } | null = null;
 	let msPerChar = 0;
+	let answers = 0;
 	let moved = false;
 
 	function exact(body: string, language: string): readonly CodeToken[] | null {
@@ -38,6 +43,7 @@ export function createCodeColours(deps: CodeColoursDeps): CodeColours {
 		const answer = deps.tokens.tokens(body, language);
 		const tokens = answer && drawableTokens(body.length, answer);
 		if (body.length > 0) msPerChar = (deps.now() - start) / body.length;
+		answers++;
 		last = { body, language, tokens };
 		moved = false;
 		return tokens;
@@ -49,7 +55,7 @@ export function createCodeColours(deps: CodeColoursDeps): CodeColours {
 				last?.tokens &&
 				last.language === language &&
 				deps.inBurst() &&
-				msPerChar * body.length > COLOUR_BUDGET_MS &&
+				msPerChar * body.length > (answers > 1 ? COLOUR_BUDGET_MS : COLD_BUDGET_MS) &&
 				pastOneRun(body);
 			if (!moves) return exact(body, language);
 			if (last!.body !== body) {

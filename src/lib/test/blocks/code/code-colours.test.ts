@@ -77,8 +77,28 @@ describe('createCodeColours', () => {
 		expect(colours.stale()).toBe(false);
 	});
 
+	// Miss-analysis: every row priced the first answer like any other, so none saw a cold engine's
+	// first answer (12x a warm one at 100 lines) move a fresh page's first burst.
+	it('a cold first answer under four frames still asks the next key exactly', () => {
+		let clock = 0;
+		const asked: string[] = [];
+		const costs = [COLOUR_BUDGET_MS * 3, 1, 1];
+		const tokens = {
+			tokens(body: string) {
+				asked.push(body);
+				clock += costs[asked.length - 1];
+				return [tok(0, 1)];
+			}
+		};
+		const colours = createCodeColours({ tokens, inBurst: () => true, now: () => clock });
+		colours.colours(long('ab'), 'js');
+		colours.colours(long('Xab'), 'js');
+		colours.colours(long('XYab'), 'js');
+		expect(asked).toEqual([long('ab'), long('Xab'), long('XYab')]);
+	});
+
 	it('past the budget, a key in a burst draws moved colours, the exact ones still to come', () => {
-		const s = source(COLOUR_BUDGET_MS * 4);
+		const s = source(COLOUR_BUDGET_MS * 5);
 		const colours = createCodeColours({ tokens: s.tokens, inBurst: () => true, now: s.now });
 		colours.colours(long('ab'), 'js');
 		expect(colours.colours(long('Xab'), 'js')).toEqual([tok(1, 2)]);
@@ -87,7 +107,7 @@ describe('createCodeColours', () => {
 	});
 
 	it('past the budget, a write outside a burst colours exactly, nothing left to come', () => {
-		const s = source(COLOUR_BUDGET_MS * 4);
+		const s = source(COLOUR_BUDGET_MS * 5);
 		let burst = true;
 		const colours = createCodeColours({ tokens: s.tokens, inBurst: () => burst, now: s.now });
 		colours.colours(long('ab'), 'js');
@@ -99,7 +119,7 @@ describe('createCodeColours', () => {
 	});
 
 	it('past the budget, a body of one run still colours exactly on every key', () => {
-		const s = source(COLOUR_BUDGET_MS * 4);
+		const s = source(COLOUR_BUDGET_MS * 5);
 		const colours = createCodeColours({ tokens: s.tokens, inBurst: () => true, now: s.now });
 		colours.colours('ab', 'js');
 		colours.colours('Xab', 'js');
@@ -107,7 +127,7 @@ describe('createCodeColours', () => {
 	});
 
 	it('a new language is asked for exactly, even mid-burst', () => {
-		const s = source(COLOUR_BUDGET_MS * 4);
+		const s = source(COLOUR_BUDGET_MS * 5);
 		const colours = createCodeColours({ tokens: s.tokens, inBurst: () => true, now: s.now });
 		colours.colours('ab', 'js');
 		colours.colours('ab', 'ts');
