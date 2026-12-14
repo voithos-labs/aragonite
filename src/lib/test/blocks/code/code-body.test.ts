@@ -17,7 +17,8 @@ const fence = (body: string[], info = 'js') =>
 /** A host painted with `body`, and a repaint to new body lines that returns the runs after it. */
 function mounted(body: string[], tokens: (text: string) => CodeToken[] | null = () => null) {
 	const host = document.createElement('div');
-	const view = createCodeView();
+	// Without layout every run counts as shown, so every row here colours the whole body.
+	const view = createCodeView({ visibleBand: () => null, selectionEnds: () => [] });
 	const paint = (next: string[], info = 'js', edited = true) => {
 		const node = fence(next, info);
 		const parts = codeBlockParts(node);

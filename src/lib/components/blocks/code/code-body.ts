@@ -4,6 +4,7 @@
  * runs whose text, colours or nodes changed and redraws the small nodes around the body, so an edit
  * costs the runs near it, not the whole body. What the browser changed itself is read off mutation
  * records, never off the runs' text, so a run it restyled without changing its text is rebuilt too.
+ * Colour spans are drawn only on runs near what the editor shows, and follow it as it scrolls.
  * The element's text is exactly the block's (G1.28).
  */
 
@@ -17,16 +18,37 @@ import { renderFencedSource, type CodeBlockParts } from './code-renderer';
 /** The lines one run holds when the body is cut; edits then grow or shrink runs in place. */
 export const RUN_LINES = 64;
 
+/** A band of viewport pixels, top above bottom. */
+export interface Band {
+	top: number;
+	bottom: number;
+}
+
+export interface CodeViewDeps {
+	/** What the editor shows, or null before it lays out; colours are drawn near it. */
+	visibleBand(): Band | null;
+	/** The selection's ends as offsets into the block's text, read only when a run holding one
+	 *  would be redrawn as the view follows a scroll. */
+	selectionEnds(): readonly number[];
+}
+
 export interface CodeView {
-	/** Draws `parts` into `host`, coloured by `tokens` (plain where null). `edited` says the block's
-	 *  bytes changed since the last paint, which a dev check reads. */
+	/** Draws `parts` into `host`, coloured by `tokens` (plain where null) near what the editor
+	 *  shows. `edited` says the block's bytes changed since the last paint, which a dev check reads. */
 	drawCodeBlock(
 		host: HTMLElement,
 		parts: CodeBlockParts,
 		tokens: readonly CodeToken[] | null,
 		edited: boolean
 	): void;
+	/** Colours the runs near what the editor shows, drops colours far from it, and colours a run
+	 *  holding a selection end only inside `keep`, which puts the selection back. */
+	followViewport(keep: (write: () => void) => void): void;
 }
+
+// How far past what the editor shows, in viewport heights, runs are coloured, and kept coloured.
+const NEAR = 1;
+const KEPT = 3;
 
 interface Run {
 	el: HTMLSpanElement;
@@ -35,10 +57,13 @@ interface Run {
 	drawn: readonly CodeToken[] | null;
 }
 
-export function createCodeView(): CodeView {
+export function createCodeView(deps: CodeViewDeps): CodeView {
 	// Made on the first paint, so the module loads without a DOM.
 	let body: HTMLSpanElement | null = null;
 	let runs: Run[] = [];
+	// Each run's share of the tokens, for the runs as they stand; null draws the body plain.
+	let shares: CodeToken[][] | null = null;
+	let bodyStart = 0;
 	let frame: string | null = null;
 	// The nodes the last paint drew beside the body.
 	let around: Node[] = [];
@@ -67,6 +92,7 @@ export function createCodeView(): CodeView {
 		if (escaped && edited && frame !== null && parts.frame === frame) {
 			devWarn('code-body-dropped', 'the browser took the code body out; the block drew whole');
 		}
+		bodyStart = parts.source.opener.length;
 		showBody(body, parts.body, tokens, touchedRuns(body, records));
 		if (!mounted) {
 			host.replaceChildren(renderFencedSource(parts.source, () => body!));
@@ -74,6 +100,7 @@ export function createCodeView(): CodeView {
 		} else if (outside || parts.frame !== frame) {
 			drawAround(host, body, parts);
 		}
+		colourRuns(null);
 		frame = parts.frame;
 		around = [...host.childNodes].filter((node) => node !== body);
 		assertInvariant('rendered-text-fidelity', () =>
@@ -126,31 +153,104 @@ export function createCodeView(): CodeView {
 			if (hi < runs.length) end += runs[hi++].text.length;
 			else if (lo > 0) at -= runs[--lo].text.length;
 		}
-		const fresh = cutRuns(text.slice(at, end)).map((slice): Run => ({
-			el: document.createElement('span'),
-			text: slice,
-			drawn: null
-		}));
+		const fresh = cutRuns(text.slice(at, end)).map((slice): Run => {
+			const el = document.createElement('span');
+			el.append(slice);
+			return { el, text: slice, drawn: null };
+		});
 		for (const run of runs.slice(lo, hi)) run.el.remove();
 		const before = runs[hi]?.el ?? null;
 		for (const run of fresh) el.insertBefore(run.el, before);
 		runs = [...runs.slice(0, lo), ...fresh, ...runs.slice(hi)];
 
-		const colours = tokens ? tokensByRun(drawableTokens(text.length, tokens), runs) : null;
-		runs.forEach((run, i) => {
-			const colour = colours ? colours[i] : null;
-			// A fresh run holds no node yet, so it draws even when plain.
-			if (run.el.firstChild && sameTokens(run.drawn, colour)) return;
-			run.drawn = colour;
-			run.el.replaceChildren(
-				colour && colour.length > 0
-					? drawTokens(run.text, colour)
-					: document.createTextNode(run.text)
-			);
-		});
+		shares = tokens ? tokensByRun(drawableTokens(text.length, tokens), runs) : null;
 	}
 
-	return { drawCodeBlock };
+	/** Each run drawn with its share where it is near what the editor shows, plain where it is far.
+	 *  A body of one run is coloured whole. Every rect is read before any run is written. */
+	function colourRuns(keep: ((write: () => void) => void) | null): void {
+		const band = runs.length > 1 ? deps.visibleBand() : null;
+		const near = band && indexRange(runs, widen(band, NEAR));
+		const kept = band && indexRange(runs, widen(band, KEPT));
+		const holdsEnd = keep ? endsIn() : () => false;
+		const free: (() => void)[] = [];
+		const held: (() => void)[] = [];
+		runs.forEach((run, i) => {
+			const share = shares ? shares[i] : null;
+			const isNear = !near || (i >= near.lo && i < near.hi);
+			const isKept = !kept || (i >= kept.lo && i < kept.hi);
+			const want = isNear || (isKept && sameTokens(run.drawn, share)) ? share : null;
+			if (sameTokens(run.drawn, want)) return;
+			const write = () => draw(run, want);
+			if (!holdsEnd(i)) free.push(write);
+			else if (want !== null) held.push(write);
+		});
+		for (const write of free) write();
+		if (held.length > 0) keep!(() => held.forEach((write) => write()));
+	}
+
+	/** Whether run `i` holds an end of the selection; a caret on a boundary is in both runs. */
+	function endsIn(): (i: number) => boolean {
+		let starts: number[] | null = null;
+		let ends: number[] | null = null;
+		return (i) => {
+			starts ??= startsOf(runs);
+			ends ??= deps.selectionEnds().map((end) => end - bodyStart);
+			const from = starts[i];
+			const to = from + runs[i].text.length;
+			return ends.some((end) => end >= from && end <= to);
+		};
+	}
+
+	function followViewport(keep: (write: () => void) => void): void {
+		if (!shares || runs.length < 2) return;
+		colourRuns(keep);
+	}
+
+	return { drawCodeBlock, followViewport };
+}
+
+function draw(run: Run, colour: readonly CodeToken[] | null): void {
+	run.drawn = colour;
+	run.el.replaceChildren(
+		colour && colour.length > 0 ? drawTokens(run.text, colour) : document.createTextNode(run.text)
+	);
+}
+
+const widen = (band: Band, by: number): Band => {
+	const height = band.bottom - band.top;
+	return { top: band.top - by * height, bottom: band.bottom + by * height };
+};
+
+/** The runs whose boxes meet `band`, found by halving over their rects; every run when they have
+ *  no layout. */
+function indexRange(runs: readonly Run[], band: Band): { lo: number; hi: number } {
+	const first = runs[0].el.getBoundingClientRect();
+	if (first.width === 0 && first.height === 0) return { lo: 0, hi: runs.length };
+	const firstPast = (past: (rect: DOMRect) => boolean) => {
+		let lo = 0;
+		let hi = runs.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >> 1;
+			if (past(runs[mid].el.getBoundingClientRect())) hi = mid;
+			else lo = mid + 1;
+		}
+		return lo;
+	};
+	return {
+		lo: firstPast((rect) => rect.bottom > band.top),
+		hi: firstPast((rect) => rect.top >= band.bottom)
+	};
+}
+
+function startsOf(runs: readonly { text: string }[]): number[] {
+	const starts: number[] = [];
+	let at = 0;
+	for (const run of runs) {
+		starts.push(at);
+		at += run.text.length;
+	}
+	return starts;
 }
 
 /** The fence lines and caret anchors drawn again around `body`, which stays where it is: moving it
@@ -187,12 +287,7 @@ export function tokensByRun(
 	tokens: readonly CodeToken[],
 	runs: readonly { text: string }[]
 ): CodeToken[][] {
-	const starts: number[] = [];
-	let at = 0;
-	for (const run of runs) {
-		starts.push(at);
-		at += run.text.length;
-	}
+	const starts = startsOf(runs);
 	const out: CodeToken[][] = runs.map(() => []);
 	for (const token of tokens) {
 		for (let i = runAt(starts, token.from); i < runs.length && starts[i] < token.to; i++) {
@@ -217,8 +312,9 @@ function runAt(starts: readonly number[], offset: number): number {
 	return lo;
 }
 
+/** Whether two drawings match; no colours and no tokens both draw plain text. */
 function sameTokens(a: readonly CodeToken[] | null, b: readonly CodeToken[] | null): boolean {
-	if (a === b) return true;
-	if (!a || !b || a.length !== b.length) return false;
+	if (!a?.length || !b?.length) return !a?.length && !b?.length;
+	if (a.length !== b.length) return false;
 	return a.every((t, i) => t.from === b[i].from && t.to === b[i].to && t.class === b[i].class);
 }

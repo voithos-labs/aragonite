@@ -28,6 +28,7 @@
 	import { codeBlockParts, sliceFencedCode } from './code-renderer';
 	import { createTokenSource } from './code-painter';
 	import { createCodeView } from './code-body';
+	import { observeResize } from '../../../windowing/observe-resize';
 	import {
 		getCloserFor,
 		getLineLeadingWhitespace,
@@ -74,7 +75,8 @@
 		getDoc,
 		getEditorRoot,
 		activePlugins,
-		reading
+		reading,
+		scrollOwner
 	} = wiring.deps;
 	const { menuPresence, drafts } = wiring.services;
 	const { onRunCode, codeMenuItems } = wiring.policies;
@@ -189,7 +191,14 @@
 		});
 	}
 
-	const view = createCodeView();
+	const view = createCodeView({
+		visibleBand: () => scrollOwner.visibleBand(),
+		selectionEnds: () => {
+			const range = backend.getRawSelection();
+			const caret = range ? null : backend.getRaw();
+			return range ? [range.start, range.end] : caret === null ? [] : [caret];
+		}
+	});
 	function paintCode(): void {
 		if (!el) return;
 		const parts = codeBlockParts(node);
@@ -232,6 +241,25 @@
 	});
 
 	useParkFocusOnUnmount(() => el ?? null, getEditorRoot);
+
+	// Colours follow what the editor shows: a scroll, a resized window, and the block's own first
+	// layout and later resizes. A composition's runs stay as the IME left them.
+	$effect(() => {
+		const port = scrollOwner.port();
+		if (!port || !el) return;
+		const follow = () => {
+			if (!el?.isConnected || !isStillCode() || editableSurface.composing()) return;
+			view.followViewport(backend.repaintKeepingSelection);
+		};
+		const stopScroll = port.subscribe(follow);
+		const stopResize = observeResize(el, follow);
+		window.addEventListener('resize', follow, { passive: true });
+		return () => {
+			stopScroll();
+			stopResize();
+			window.removeEventListener('resize', follow);
+		};
+	});
 
 	// A commit can turn this block into another kind (a `math` info string makes a math fence),
 	// and a step deferred past that commit then has no code block left to act on.
