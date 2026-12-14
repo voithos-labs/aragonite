@@ -15,6 +15,10 @@ A fence of 2,000 highlighted lines. Its body is drawn as runs of lines, and colo
 - a letter typed at the end of a run's last line lands there
 - a range across a run boundary removed with Backspace takes exactly its lines; Ctrl+Z gives them back
 
+## Colours keep up with a layout that moves without a scroll
+
+- a tall paragraph above the fence deleted, the caret staying in view: the fence comes up into view with its colours. Miss-analysis: every colour row moved the view by scrolling, and no row moved the fence under a still view.
+
 ## The selection survives the colours following the scroll
 
 - a range selected in the fence is the same range after a wheel scroll to the fence's end and back

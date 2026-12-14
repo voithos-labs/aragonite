@@ -160,7 +160,7 @@ test.describe('a big code fence', () => {
 			await page.mouse.down();
 			const bottom = page.viewportSize()!.height - 2;
 			// Held until the focus passes line 100, since each engine autoscrolls at its own pace.
-			for (let i = 0; i < 600 && (await selection(page))!.focus <= lineStart(100); i++) {
+			for (let i = 0; i < 600 && ((await selection(page))?.focus ?? 0) <= lineStart(100); i++) {
 				await page.mouse.move(press.x + 40, bottom - (i % 2));
 			}
 			await page.mouse.up();
@@ -168,6 +168,33 @@ test.describe('a big code fence', () => {
 			expect(after.anchor).toBe(lineStart(2));
 			expect(after.focus).toBeGreaterThan(lineStart(100));
 		});
+	});
+
+	test('a tall paragraph above deleted brings the fence into view coloured, with no scroll', async ({
+		page
+	}) => {
+		const tall = Array.from({ length: 120 }, (_, i) => `remove ${i}`).join('\n');
+		await editor.loadContent(`${tall}\n\n${SOURCE}`);
+		// The focus at the paragraph's start keeps the caret in view, so the delete scrolls nothing.
+		await page.evaluate(
+			(end) =>
+				(window as any).__test.setSelection({
+					anchor: { path: [0], offset: end },
+					focus: { path: [0], offset: 0 }
+				}),
+			tall.length
+		);
+		const fence = editor.getBlock(1);
+		await expect(fence).not.toBeInViewport();
+		await page.keyboard.press('Backspace');
+		await expect(fence).toBeInViewport();
+		await expect(
+			fence
+				.locator(':scope > span:not([class]) > span')
+				.first()
+				.locator('.code-tok-keyword')
+				.first()
+		).toBeVisible();
 	});
 
 	test('an IME composition at a run boundary commits where it was composed', async ({ page }) => {

@@ -257,8 +257,8 @@
 
 	useParkFocusOnUnmount(() => el ?? null, getEditorRoot);
 
-	// Colours follow what the editor shows: a scroll, a resized window, and the block's own first
-	// layout and later resizes. A composition's runs stay as the IME left them.
+	// Colours follow what the editor shows as a scroll, a height round or a resize moves it; a
+	// composition's runs stay as the IME left them.
 	$effect(() => {
 		const port = scrollOwner.port();
 		if (!port || !el) return;
@@ -267,10 +267,12 @@
 			view.followViewport(backend.repaintKeepingSelection);
 		};
 		const stopScroll = port.subscribe(follow);
+		const stopRounds = wiring.services.scrollOwner.onRoundClosed(follow);
 		const stopResize = observeResize(el, follow);
 		window.addEventListener('resize', follow, { passive: true });
 		return () => {
 			stopScroll();
+			stopRounds();
 			stopResize();
 			window.removeEventListener('resize', follow);
 		};
