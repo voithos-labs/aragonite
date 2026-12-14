@@ -16,31 +16,58 @@ export function createCodePainter(
 	activation: () => PluginActivation,
 	repaint: () => void
 ): CodePainter {
+	const source = createTokenSource(activation, repaint);
+	return {
+		code(body, language) {
+			const tokens = source.tokens(body, language);
+			return tokens ? drawTokens(body, tokens) : document.createTextNode(body);
+		}
+	};
+}
+
+/** The highlighters' answer for one surface, for a surface that draws the tokens itself. */
+export interface TokenSource {
+	/** `body`'s tokens in `language`, or null to draw it plain: no highlighter, or one still
+	 *  answering, whose answer then calls the source's `repaint`. */
+	tokens(body: string, language: string): readonly CodeToken[] | null;
+}
+
+export function createTokenSource(
+	activation: () => PluginActivation,
+	repaint: () => void
+): TokenSource {
 	let asked: string | null = null;
 	let arrived: { key: string; tokens: readonly CodeToken[] } | null = null;
 	return {
-		code(body, language) {
+		tokens(body, language) {
 			const key = `${language}\n${body}`;
 			asked = key;
-			if (arrived?.key === key) return drawTokens(body, arrived.tokens);
+			if (arrived?.key === key) return arrived.tokens;
 			const owner = languageOwner(language, activation());
 			const answer = !owner || body === '' ? null : owner.highlight(body);
-			if (!isThenable(answer)) return answer ? drawTokens(body, answer) : plain(body);
+			if (!isThenable(answer)) return answer;
 			void answer.then((tokens) => {
 				if (asked !== key || !tokens) return;
 				arrived = { key, tokens };
 				repaint();
 			});
-			return plain(body);
+			return null;
 		}
 	};
 }
 
-const plain = (body: string): Node => document.createTextNode(body);
+/** `tokens` as `body` draws them, in drawing order; each one dropped gets a dev warning. */
+export function drawableTokens(length: number, tokens: readonly CodeToken[]): CodeToken[] {
+	const { kept, dropped } = nestedTokens(length, tokens);
+	for (const token of dropped) {
+		devWarn('code-token-order', `dropped the token at ${token.from}..${token.to}: out of order`);
+	}
+	return kept;
+}
 
 /** Each token as a span around its slice of `body`, nested as the tokens nest; every character of
  *  `body` is drawn once, so a token `nestedTokens` drops is dropped here with a dev warning. */
-function drawTokens(body: string, tokens: readonly CodeToken[]): DocumentFragment {
+export function drawTokens(body: string, tokens: readonly CodeToken[]): DocumentFragment {
 	const frag = document.createDocumentFragment();
 	const open: { el: ParentNode; to: number }[] = [{ el: frag, to: body.length }];
 	let at = 0;
@@ -55,11 +82,7 @@ function drawTokens(body: string, tokens: readonly CodeToken[]): DocumentFragmen
 			open[open.length - 1].el.appendChild(document.createTextNode(body.slice(at, end)));
 		at = Math.max(at, end);
 	};
-	const { kept, dropped } = nestedTokens(body.length, tokens);
-	for (const token of dropped) {
-		devWarn('code-token-order', `dropped the token at ${token.from}..${token.to}: out of order`);
-	}
-	for (const token of kept) {
+	for (const token of drawableTokens(body.length, tokens)) {
 		while (open.length > 1 && open[open.length - 1].to <= token.from) close();
 		textTo(token.from);
 		const span = document.createElement('span');

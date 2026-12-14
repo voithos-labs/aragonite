@@ -24,9 +24,10 @@
 	import { handleSharedKeydown } from '../../../selection/shared-keydown';
 	import { createEditableSurface, consumePendingRestore } from '../editable/editable-surface';
 	import { wireSurfaceContexts, useParkFocusOnUnmount } from '../editable/surface-wiring.svelte';
-	import { anchorTrailingNewline, plainTextOf } from '../editable/plain-text-backend';
-	import { renderCodeBlock, sliceFencedCode } from './code-renderer';
-	import { createCodePainter } from './code-painter';
+	import { plainTextOf } from '../editable/plain-text-backend';
+	import { codeBlockParts, sliceFencedCode } from './code-renderer';
+	import { createTokenSource } from './code-painter';
+	import { createCodeView } from './code-body';
 	import {
 		getCloserFor,
 		getLineLeadingWhitespace,
@@ -188,10 +189,12 @@
 		});
 	}
 
+	const view = createCodeView();
 	function paintCode(): void {
 		if (!el) return;
-		el.replaceChildren(renderCodeBlock(node, painter));
-		anchorTrailingNewline(el);
+		const parts = codeBlockParts(node);
+		const tokens = painter.tokens(parts.body, parts.language);
+		view.drawCodeBlock(el, parts, tokens, node.raw !== lastRenderedRaw);
 		// The marker-hiding CSS and the caret traversal read this attribute; the side gutter does
 		// not, since an empty fence gets one either way.
 		el.toggleAttribute(CONTENT_EMPTY_ATTR, holdsOnlyMarkerChrome(el));
@@ -199,7 +202,7 @@
 	}
 
 	// Tokens arrived after the block painted plain. A composition's commit repaints on its own.
-	const painter = createCodePainter(() => activePlugins, repaintWhenReady);
+	const painter = createTokenSource(() => activePlugins, repaintWhenReady);
 	function repaintWhenReady(): void {
 		if (!el?.isConnected || !isStillCode() || editableSurface.composing()) return;
 		backend.repaintKeepingSelection(paintCode);

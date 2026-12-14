@@ -95,8 +95,14 @@ describe('a fenced block’s fence lines', () => {
 			draw: placed
 		});
 		const code = await mountSettled({ source: '```demo\nx\n```\n', plugins: [] });
-		const html = (editor: MountedEditor, at: string) =>
-			editor.target.querySelector<HTMLElement>(`[data-block-path="[0]"] ${at}`)!.innerHTML;
+		// The code block holds its body in runs of lines, plain spans the twin's body has no need of.
+		const html = (editor: MountedEditor, at: string) => {
+			const el = editor.target.querySelector<HTMLElement>(`[data-block-path="[0]"] ${at}`)!;
+			const copy = el.cloneNode(true) as HTMLElement;
+			for (const run of copy.querySelectorAll('span:not([class])'))
+				run.replaceWith(...run.childNodes);
+			return copy.innerHTML;
+		};
 		expect(html(twin, `[${VIEW_TEXT_ATTR}]`)).toBe(html(code, '.code-block'));
 	});
 

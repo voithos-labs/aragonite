@@ -113,7 +113,9 @@ const NON_EDITING_RENDERERS: Record<string, string> = {
 	'src/lib/core/inline/visibility.ts':
 		'renders into a detached fragment to read what paints, and mounts nothing',
 	'src/lib/components/blocks/code/code-renderer.ts':
-		'defines renderCodeBlock and hands the fragment back; the caller mounts it'
+		'defines renderCodeBlock and hands the fragment back; the caller mounts it',
+	'src/lib/components/blocks/code/code-body.ts':
+		'defines drawCodeBlock; the code block calls it and stamps the attribute after'
 };
 
 const SYNTHETIC_STAMPERS: Record<string, string> = {
@@ -122,7 +124,8 @@ const SYNTHETIC_STAMPERS: Record<string, string> = {
 };
 
 // `renderSource` is the editable leaf's injected painter (`EditableLeafDeps.renderSource`).
-const RENDERER_CALL = /(?<![\w'"])(renderInlineNodes|renderCodeBlock|renderSource)\s*\(/;
+const RENDERER_CALL =
+	/(?<![\w'"])(renderInlineNodes|renderCodeBlock|drawCodeBlock|renderSource)\s*\(/;
 const STAMP_WRITE = /\.(?:toggle|set)Attribute\(\s*CONTENT_EMPTY_ATTR\b/;
 
 // ── G4.30 hidden-run classification ──────────────────────────────────────────
