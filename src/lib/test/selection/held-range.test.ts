@@ -14,6 +14,8 @@ import { rangeHost } from '#lib/range-edit/host.js';
 import { countsCells, tableCellCount } from '#lib/schema/block-kind-descriptor.js';
 import { cellPoint, type SelectionPoint } from '#lib/selection/primitives.js';
 import { documentBytes, holdRange } from '#lib/selection/range-bytes.js';
+import { holdSelection } from '#lib/selection/cross-block/range-replace.js';
+import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { heldWhileUnchanged } from '#lib/testing/held-while-unchanged.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { makeTopHarness } from '#lib/test/harness/editor-actions.js';
@@ -21,6 +23,7 @@ import { draftRegistryOver } from '#lib/test/harness/drafts.js';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
 import { arbLawDocument } from '../range-laws/shapes';
 import { testReading } from '../range-edit/test-host';
+import { rangeContext } from './cross-block/range-context';
 
 const TEXT = 'alpha one\n\nbravo two\n\ncharlie three\n\ndelta four\n';
 const at = (path: number[], offset: number): SelectionPoint => ({ path, offset });
@@ -110,6 +113,21 @@ describe('a held range', () => {
 		expect(drafts.watching()).toBe(true);
 		held.release();
 		expect(drafts.watching()).toBe(false);
+		expect(held.now()).toBeNull();
+	});
+});
+
+describe('a held selection of table cells', () => {
+	// The cells' ends stand at their rows' first bytes, so only the whole table covers the last row.
+	it('is lost once a write replaced a cell in its last row', async () => {
+		const grid = 'above\n\n| a | b |\n| - | - |\n| c | d |\n';
+		const { h, write } = editorOver(grid);
+		const selection = createSelectionState({ getDoc: () => h.deps.doc });
+		selection.enterCrossBlock(cellPoint([1], 0), cellPoint([1], 3));
+		const ctx = { ...rangeContext(h.deps, h.controller), selection, bytes: h.deps.bytes };
+		const held = holdSelection(ctx)!;
+		expect(held.now()).not.toBeNull();
+		await write(grid.indexOf('d'), grid.indexOf('d') + 1, 'D');
 		expect(held.now()).toBeNull();
 	});
 });
