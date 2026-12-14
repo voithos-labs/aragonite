@@ -66,6 +66,17 @@ describe('createCodeColours', () => {
 		expect(colours.stale()).toBe(false);
 	});
 
+	// Miss-analysis: every row priced answers as multiples of the budget, so its number met no
+	// evidence, and fences of a few hundred lines moved their colours at half a frame.
+	it('an answer of three quarters of a frame stays exact on every key', () => {
+		const s = source(12);
+		const colours = createCodeColours({ tokens: s.tokens, inBurst: () => true, now: s.now });
+		colours.colours(long('ab'), 'js');
+		colours.colours(long('Xab'), 'js');
+		expect(s.asked).toEqual([long('ab'), long('Xab')]);
+		expect(colours.stale()).toBe(false);
+	});
+
 	it('past the budget, a key in a burst draws moved colours, the exact ones still to come', () => {
 		const s = source(COLOUR_BUDGET_MS * 4);
 		const colours = createCodeColours({ tokens: s.tokens, inBurst: () => true, now: s.now });

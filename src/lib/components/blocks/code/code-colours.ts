@@ -1,6 +1,6 @@
 /**
  * Which colours a code block draws on a repaint. The highlighter's exact answer, while working it
- * out fits half a frame; past that, a key typed in a burst draws the last answer moved with its
+ * out fits a frame; past that, a key typed in a burst draws the last answer moved with its
  * edit, and the block draws the exact one once the burst ends. How long an answer takes is
  * measured on each one the block asks for. A body of one run always gets the exact answer, so a
  * slow first answer (a cold engine) never leaves a small block waiting for its colours.
@@ -11,8 +11,8 @@ import { drawableTokens, type TokenSource } from './code-painter';
 import { pastOneRun } from './code-body';
 import { writtenSpan } from '../../../core/written-span';
 
-/** Half a frame: an answer predicted to take longer waits for the burst to end. */
-export const COLOUR_BUDGET_MS = 8;
+/** A frame: an answer predicted to take longer waits for the burst to end. */
+export const COLOUR_BUDGET_MS = 16;
 
 export interface CodeColoursDeps {
 	tokens: TokenSource;
