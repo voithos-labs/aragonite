@@ -86,9 +86,9 @@ test.describe('what a key writes to a big fence', () => {
 			const small = await nodesWritten(page, editor, 500, gesture);
 			const big = await nodesWritten(page, editor, 10_000, gesture);
 			expect(small).toBeGreaterThan(0);
-			// A run of 64 lines draws about 800 nodes, the whole 10,000-line body about 120,000; the big
-			// fence's key can draw moved colours and their landing a run each where the small one's is exact.
-			expect(big).toBeLessThanOrEqual(small + 2_000);
+			// A run of 64 lines draws about 800 nodes, the whole 10,000-line body about 120,000. Either
+			// fence's key may draw exact colours or moved ones and their landing, so four runs is the slack.
+			expect(big).toBeLessThanOrEqual(small + 4 * 800);
 		});
 	}
 });

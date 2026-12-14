@@ -1,6 +1,6 @@
 # Feature: colours in a big fence while typing
 
-A fence of 2,000 highlighted lines, too big to work its colours out within a frame. A key typed in a burst there draws the colours the block had, moved with the edit; the exact colours land when the burst ends. Any other write colours exactly at once.
+A fence of 5,000 highlighted lines, too big to work its colours out within a frame. A key typed in a burst there draws the colours the block had, moved with the edit; the exact colours land when the burst ends. Any other write colours exactly at once.
 
 ## A burst
 

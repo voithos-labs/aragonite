@@ -6,7 +6,7 @@ import { endTypingBatch } from '../../../typing-batch';
 
 // A fence too big to colour within a frame. Every page holds its typing bursts open until
 // `endTypingBatch`, so a key's moved colours stay on screen until the spec ends the burst.
-const LINES = 2000;
+const LINES = 5000;
 const line = (i: number) => `const value${i} = compute(${i}, "row");`;
 const SOURCE =
 	'```js\n' + Array.from({ length: LINES }, (_, i) => line(i)).join('\n') + '\n```\n\nafter\n';
