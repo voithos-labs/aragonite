@@ -12,7 +12,7 @@ import { assertInvariant, devWarn } from '@voithos-labs/aragonite/dev-checks';
 import { checkRenderedTextFidelity } from '../../../invariants/render-fidelity';
 import type { CodeToken } from '../../../schema/code-highlighter';
 import { anchorTrailingNewline } from '../editable/plain-text-backend';
-import { drawableTokens, drawTokens } from './code-painter';
+import { drawTokens } from './code-painter';
 import { renderFencedSource, type CodeBlockParts } from './code-renderer';
 
 /** The lines one run holds when the body is cut; edits then grow or shrink runs in place. */
@@ -33,8 +33,8 @@ export interface CodeViewDeps {
 }
 
 export interface CodeView {
-	/** Draws `parts` into `host`, coloured by `tokens` (plain where null) near what the editor
-	 *  shows. `edited` says the block's bytes changed since the last paint, which a dev check reads. */
+	/** Draws `parts` into `host`, coloured by `tokens` (in drawing order, plain where null) near
+	 *  what the editor shows. `edited` says the bytes changed since the last paint, for a dev check. */
 	drawCodeBlock(
 		host: HTMLElement,
 		parts: CodeBlockParts,
@@ -163,7 +163,7 @@ export function createCodeView(deps: CodeViewDeps): CodeView {
 		for (const run of fresh) el.insertBefore(run.el, before);
 		runs = [...runs.slice(0, lo), ...fresh, ...runs.slice(hi)];
 
-		shares = tokens ? tokensByRun(drawableTokens(text.length, tokens), runs) : null;
+		shares = tokens ? tokensByRun(tokens, runs) : null;
 	}
 
 	/** Each run drawn with its share where it is near what the editor shows, plain where it is far.

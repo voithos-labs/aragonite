@@ -7,7 +7,7 @@
  */
 
 import type { CodeToken } from '../../../schema/code-highlighter';
-import type { TokenSource } from './code-painter';
+import { drawableTokens, type TokenSource } from './code-painter';
 import { RUN_LINES } from './code-body';
 
 /** Half a frame: an answer predicted to take longer waits for the burst to end. */
@@ -21,7 +21,7 @@ export interface CodeColoursDeps {
 }
 
 export interface CodeColours {
-	/** The colours `body` is drawn with now. */
+	/** The colours `body` is drawn with now, in drawing order. */
 	colours(body: string, language: string): readonly CodeToken[] | null;
 	/** Whether the last colours drawn were moved ones, the exact ones still to come. */
 	stale(): boolean;
@@ -34,7 +34,8 @@ export function createCodeColours(deps: CodeColoursDeps): CodeColours {
 
 	function exact(body: string, language: string): readonly CodeToken[] | null {
 		const start = deps.now();
-		const tokens = deps.tokens.tokens(body, language);
+		const answer = deps.tokens.tokens(body, language);
+		const tokens = answer && drawableTokens(body.length, answer);
 		if (body.length > 0) msPerChar = (deps.now() - start) / body.length;
 		last = { body, language, tokens };
 		moved = false;
