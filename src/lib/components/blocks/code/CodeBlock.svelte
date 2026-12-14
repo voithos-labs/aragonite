@@ -28,6 +28,7 @@
 	import { codeBlockParts, sliceFencedCode } from './code-renderer';
 	import { createTokenSource } from './code-painter';
 	import { createCodeView } from './code-body';
+	import { createCodeColours } from './code-colours';
 	import { observeResize } from '../../../windowing/observe-resize';
 	import {
 		getCloserFor,
@@ -76,7 +77,8 @@
 		getEditorRoot,
 		activePlugins,
 		reading,
-		scrollOwner
+		scrollOwner,
+		controller
 	} = wiring.deps;
 	const { menuPresence, drafts } = wiring.services;
 	const { onRunCode, codeMenuItems } = wiring.policies;
@@ -202,7 +204,7 @@
 	function paintCode(): void {
 		if (!el) return;
 		const parts = codeBlockParts(node);
-		const tokens = painter.tokens(parts.body, parts.language);
+		const tokens = colours.colours(parts.body, parts.language);
 		view.drawCodeBlock(el, parts, tokens, node.raw !== lastRenderedRaw);
 		// The marker-hiding CSS and the caret traversal read this attribute; the side gutter does
 		// not, since an empty fence gets one either way.
@@ -216,6 +218,19 @@
 		if (!el?.isConnected || !isStillCode() || editableSurface.composing()) return;
 		backend.repaintKeepingSelection(paintCode);
 	}
+
+	// Keys typed in a burst past the budget drew moved colours; the exact ones land as it ends, after
+	// the flush of whatever write ended it.
+	const colours = createCodeColours({
+		tokens: painter,
+		inBurst: () => controller.typingBurstOpen(),
+		now: () => performance.now()
+	});
+	$effect(() =>
+		controller.onTypingBurstEnd(() => {
+			if (colours.stale()) void tick().then(() => colours.stale() && repaintWhenReady());
+		})
+	);
 
 	$effect(() => {
 		if (!el) return;
