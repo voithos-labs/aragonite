@@ -24,6 +24,15 @@ describe('a trail part moved past a remote write', () => {
 		expect([mapPos(7, w), mapPos(7, w, -1)]).toEqual([8, 8]);
 	});
 
+	it('a position at a replaced run: past the new text, before it at the start with assoc -1', () => {
+		const w = [at(4, 6, 'xyz')];
+		expect([4, 5, 6].map((p) => [mapPos(p, w), mapPos(p, w, -1)])).toEqual([
+			[7, 4],
+			[7, 7],
+			[7, 7]
+		]);
+	});
+
 	it('A deletes [a,b); W inserts at p, a < p < b: A splits into [a,p) and [p+n, b+n)', () => {
 		const w = [at(4, 4, 'PP')];
 		const moved = past([at(2, 6)], w);
@@ -61,6 +70,7 @@ describe('a trail part moved past a remote write', () => {
 			[at(2, 2, 'P')],
 			[at(6, 6, 'P')],
 			[at(1, 3, 'Q')],
+			[at(2, 4, 'q')],
 			[at(5, 8)]
 		];
 		for (const w of remotes) {
