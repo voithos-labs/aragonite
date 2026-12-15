@@ -56,8 +56,7 @@ export function strandedBreaks(
 	return out;
 }
 
-/** The byte of the bytes before `changes` that byte `at` of the bytes after them stood at, or -1
- *  where a change wrote it. */
+/** Where byte `at` of the bytes after `changes` stood before them, or -1 where a change wrote it. */
 function stoodAt(changes: readonly ByteChange[], at: number): number {
 	let shift = 0;
 	for (const { from, to, insert } of changes) {

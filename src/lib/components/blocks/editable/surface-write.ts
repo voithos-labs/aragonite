@@ -80,6 +80,13 @@ export interface SurfaceWriteDeps {
 	reading: Reading;
 }
 
+/** Whether the tree still holds `block`'s node at its path; a block a write tore down writes nothing. */
+export function standsInTree(
+	block: Pick<SurfaceWriteDeps, 'getNode' | 'getPath' | 'getDoc'>
+): boolean {
+	return blockNodeAt(block.getDoc(), block.getPath()) === block.getNode();
+}
+
 export function createSurfaceWrite(deps: SurfaceWriteDeps): (write: TextWrite) => ContentWrite {
 	return function writeText(write) {
 		const node = deps.getNode();
@@ -87,7 +94,7 @@ export function createSurfaceWrite(deps: SurfaceWriteDeps): (write: TextWrite) =
 		const typed = write.intent === 'typed';
 		// A block torn down by an earlier write still blurs, with the node and index of its old place;
 		// a key reaches only a live block, so a keystroke reads nothing of the tree here.
-		if (!typed && blockNodeAt(deps.getDoc(), deps.getPath()) !== node) {
+		if (!typed && !standsInTree(deps)) {
 			assertInvariant('stale-block-write', () => checkStaleCommand(write, deps.getPath()));
 			return refusedWrite();
 		}

@@ -73,15 +73,39 @@ for (const mode of MODES) {
 	});
 }
 
-test('a letter after an empty heading inside a :::foo container writes only itself', async ({
+for (const mode of MODES) {
+	test(`a letter after an empty heading inside a :::foo container writes only itself, ${mode} mode`, async ({
+		page
+	}) => {
+		const ep = new PluginsPage(page);
+		await ep.gotoPlugins();
+		await ep.setPresentationMode(mode);
+		await ep.loadContent(':::foo\nfirst\n#\nlast\n:::\n');
+		await ep.focusBlockAtPath([0, 2], 1);
+		await ep.typeSlowly('y');
+		await expect.poll(() => ep.bridge.getSource()).toBe(':::foo\nfirst\n#y\nlast\n:::\n');
+	});
+}
+
+// Source mode only: the keys below delete the marker where it shows.
+test('Enter in a shown source its commit folds into the paragraph above splits nothing', async ({
 	page
 }) => {
+	const START = 'Before\n%%parrot hi\n\nTail text here\n';
 	const ep = new PluginsPage(page);
-	await ep.gotoPlugins();
-	await ep.loadContent(':::foo\nfirst\n#\nlast\n:::\n');
-	await ep.focusBlockAtPath([0, 2], 1);
-	await ep.typeSlowly('y');
-	await expect.poll(() => ep.bridge.getSource()).toBe(':::foo\nfirst\n#y\nlast\n:::\n');
+	await ep.gotoPlugins('parrot');
+	await ep.loadContent(START);
+	await ep.focusBlockAtPath([0], 'Before'.length);
+	await page.keyboard.press('ArrowRight');
+	await expect(page.locator('.parrot-source')).toBeFocused();
+	await page.keyboard.press(edgeKey('lineStart'));
+	for (let i = 0; i < '%%parrot '.length; i++) await page.keyboard.press('Delete');
+	await page.keyboard.press(edgeKey('lineEnd'));
+	await page.keyboard.press('Enter');
+	await expect.poll(() => ep.bridge.getSource()).toBe('Before\nhi\n\nTail text here\n');
+
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect.poll(() => ep.bridge.getSource()).toBe(START);
 });
 
 test.describe('a table cell whose shown formula closes on blur', () => {

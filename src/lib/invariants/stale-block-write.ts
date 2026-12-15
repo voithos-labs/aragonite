@@ -1,7 +1,7 @@
 /**
- * G1.377: a write from a block whose node is not the tree's at its path writes nothing. Only the
- * blur of a block a write tore down makes one, as a repair; a command runs from a live block's own
- * gesture, so a refused command is a live write the check took for a torn-down one.
+ * G1.377: a write from a block whose node isn't the tree's at its path writes nothing. Only a
+ * torn-down block's blur makes one, and that's a repair. A command comes from a live block, so a
+ * refused command means the check turned away a write it should have let through.
  */
 
 import { type InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
