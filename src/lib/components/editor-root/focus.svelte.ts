@@ -31,7 +31,7 @@ export interface FocusAttribution {
 	 *  focus renumbers the block, so a path noted when focus arrived would name its old neighbour. */
 	getFocusedPath(): number[] | null;
 	/** `getFocusedPath`, read so a derived re-runs once focus moves to another block. Focus leaving
-	 *  the editor isn't a move: the browser hands it back to the same block. */
+	 *  the editor isn't a move: a window switch hands it back to the same block. */
 	trackFocusedPath(): number[] | null;
 }
 
