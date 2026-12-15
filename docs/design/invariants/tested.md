@@ -183,11 +183,11 @@ list's bare item marker still joins the caret's item, and a clipboard with a lin
 blocks. `paste-marker-alone.test.ts`, `clipboard/quote-marker-paste.spec.ts`.
 
 **G1.345 · Two writes moved past each other converge.** Two writes on one text, each moved past the
-other (`tree-operations/byte-changes.ts :: mapChanges`), give one text, with the remote write's bytes
-first where both insert at one byte. An inverse undoes its write, a composed write is the two in turn,
-`mapPos` lands where an insert would but before the new text of a run replaced from it (or, with
-`assoc` -1, around it), and in text with no lone `\r` or surrogate nothing splits a pair no input did.
-`byte-changes.property.test.ts`; the older mapping routes' ties, `byte-change-ties.test.ts`.
+other (`tree-operations/byte-changes.ts :: mapChanges`), give one text, the remote write's bytes
+first where both insert at one byte. An inverse undoes its write, and a composed write is the two in
+turn. `mapPos` keeps a position before the new text of a run replaced from it, else on its `assoc`
+side of text written at or over it. In text with no lone `\r` or surrogate, nothing splits a pair no
+input did. `byte-changes.property.test.ts`; the older routes' ties, `byte-change-ties.test.ts`.
 
 **G4.442 · A key's default break writes nothing.** A break input after its own key's keydown is that
 key's default, which the keymap already answered (ran it, or found it disabled), so it writes nothing at

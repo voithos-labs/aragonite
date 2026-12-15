@@ -57,7 +57,7 @@ function malformed(doc: string, changes: readonly ByteChange[]): string | null {
 const inserted = (changes: readonly ByteChange[]) => changes.map((c) => c.insert).join('');
 
 describe('G1.345 a write moved, composed and inverted keeps its bytes', () => {
-	it('converges both ways, the remote bytes first at a tie, and keeps every inserted byte', () => {
+	it('converges both ways, keeps every inserted byte and splits no pair', () => {
 		fc.assert(
 			fc.property(text(10), spec, spec, (doc, as, ws) => {
 				const a = writeOn(doc, as);
