@@ -147,7 +147,9 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 		controller: {
 			flushDebouncedCheckpoint: () => {},
 			undoStep: async (_seed: unknown, run: () => Promise<unknown>) => void (await run()),
-			endContinuedBurst: () => {}
+			endContinuedBurst: () => {},
+			typingBurstOpen: (): boolean => false,
+			onTypingBurstEnd: (_listener: () => void) => () => {}
 		} as EditorServices['controller'],
 		caretLanding: {} as EditorServices['caretLanding'],
 		rootFocus: makeStubFocus(),

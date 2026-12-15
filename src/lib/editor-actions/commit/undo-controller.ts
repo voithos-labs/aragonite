@@ -254,10 +254,13 @@ export function createUndoController(
 		typingEntry = entry;
 	}
 
+	// Told when a burst ends, so a view that drew a burst's keys cheaply can catch up.
+	const burstEnds = new Set<() => void>();
 	const textBatch = createTextBatch({
 		pushSnapshot: pushTypingSnapshot,
 		onEnd: () => {
 			continued = null;
+			for (const listener of [...burstEnds]) listener();
 		}
 	});
 
@@ -406,6 +409,11 @@ export function createUndoController(
 		continueTypingBurst,
 		endContinuedBurst: () => {
 			continued = null;
+		},
+		typingBurstOpen: textBatch.isOpen,
+		onTypingBurstEnd: (listener) => {
+			burstEnds.add(listener);
+			return () => void burstEnds.delete(listener);
 		},
 		holdLandings,
 		// The snapshot's answer is the write gate's, with no warning.

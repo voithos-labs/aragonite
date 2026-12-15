@@ -1,6 +1,6 @@
 // Editor activations whose plugins highlight code, for a block that reads the editor's
 // highlighters (the code block's picker, its painter), and a stub highlighter the core's own
-// rows paint with, so they need no grammar engine.
+// rows paint with, so they need no grammar engine; a code block's element drawn with it.
 import {
 	definePlugin,
 	type CodeHighlighter,
@@ -11,7 +11,11 @@ import { installPluginList, type PluginError } from '#lib/schema/plugin-unit.js'
 import { createEditorContributions } from '#lib/schema/editor-contributions.js';
 import { DETACHED_READING } from '#lib/schema/doc-view.js';
 import { createEditorActivation, type PluginActivation } from '#lib/schema/plugin-activation.js';
-import { createCodePainter } from '#lib/components/blocks/code/code-painter.js';
+import { createCodePainter, createTokenSource } from '#lib/components/blocks/code/code-painter.js';
+import { createCodeView } from '#lib/components/blocks/code/code-body.js';
+import { createCodeColours } from '#lib/components/blocks/code/code-colours.js';
+import { codeBlockParts } from '#lib/components/blocks/code/code-renderer.js';
+import type { NodeView } from '#lib/core/node-views.js';
 import { createPluginAsking } from '#lib/schema/plugin-asking.js';
 
 /** An activation listing one plugin per highlighter, in order; `errors` collects what they report. */
@@ -90,3 +94,28 @@ export const stubHighlighter: CodeHighlighter = {
 /** A painter that highlights `javascript` through {@link stubHighlighter}. */
 export const stubPainter = () =>
 	painterOver(activationWith({ name: 'stub', code: stubHighlighter }).activation);
+
+/** Draws `node` into `host` as the code block draws it, coloured by {@link stubHighlighter}, every
+ *  run treated as shown. */
+export function drawCodeInto(host: HTMLElement, node: NodeView): void {
+	const { activation } = activationWith({ name: 'stub', code: stubHighlighter });
+	const tokens = createTokenSource(
+		() => activation,
+		() => {}
+	);
+	const colours = createCodeColours({ tokens, inBurst: () => false, now: () => 0 });
+	const parts = codeBlockParts(node);
+	createCodeView({ visibleBand: () => null, selectionEnds: () => [] }).drawCodeBlock(
+		host,
+		parts,
+		colours.colours(parts.body, parts.language),
+		false
+	);
+}
+
+/** {@link drawCodeInto} a detached element, returned. */
+export function drawnCode(node: NodeView): HTMLElement {
+	const host = document.createElement('div');
+	drawCodeInto(host, node);
+	return host;
+}
