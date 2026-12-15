@@ -153,7 +153,8 @@
 		registerEditor,
 		unregisterEditor,
 		markEditorInteracted,
-		releaseInteractedEditor
+		releaseInteractedEditor,
+		isFormField
 	} from '../active-editor';
 	import {
 		canRunCommandById,
@@ -925,7 +926,8 @@
 		scroll: scrollOwner,
 		ownsRange: () => selectionState.ownsRange,
 		holdsWidget: () => selectionState.widget !== null,
-		holdsSelection: () => getSelection() !== null,
+		// A form field's caret, a plugin's textarea too, is drawn by the browser where nothing measures it.
+		caretInDocument: () => getSelection() !== null && !isFormField(document.activeElement),
 		caretBoxOf,
 		caretRectAtRaw,
 		readSelection: readNativeSelection

@@ -3,6 +3,7 @@ import { EditorPage } from '../../editor-page';
 import { caretsShowing, drawnBar, setCaretProp } from '../../carets-showing';
 import { clickInPlace } from '../../click-in-place';
 import { openImageField, waitForFirstImageLoaded } from '../blocks/image/helpers';
+import { PluginsPage } from './helpers';
 
 /**
  * The caret's box in a browser (requirements/plugins/caret-box-at.md): `caretBox()` on the drawn
@@ -177,7 +178,40 @@ test.describe("the caret's box while a field holds the selection", () => {
 		await editor.waitForRenderFlush();
 		expect((await view<Box>(page, 'caretBox'))!.height).toBeGreaterThan(0);
 	});
+
+	// The browser draws a form field's caret itself, so a plugin's textarea in a block has no box.
+	test("is null in a plugin's textarea, and the text caret beside it is unmoved", async ({
+		page
+	}) => {
+		await new PluginsPage(page).gotoPlugins('drawn');
+		await page.evaluate(() => (window as any).__test.placeCaret([0], 10));
+		const beside = await nativeCaret(page);
+		expectSameCaret(await view<Box>(page, 'caretBox'), beside);
+		await page.keyboard.press('ArrowDown');
+		await expect(page.locator('.editor textarea:focus')).toHaveCount(1);
+		expect(await view<number | null>(page, 'head')).not.toBeNull();
+		expect(await view<Box>(page, 'caretBox')).toBeNull();
+		await page.keyboard.press('ArrowUp');
+		await expect.poll(() => view<Box>(page, 'caretBox')).not.toBeNull();
+	});
+
+	// A gap caret sits between two blocks, not in one.
+	test('is null at a gap caret between two containers', async ({ page }) => {
+		const editor = new PluginsPage(page);
+		await editor.gotoPlugins();
+		await editor.loadContent(':::note Alpha\nalpha\n:::\n\n:::tip Beta\nbeta\n:::\n\ntail\n');
+		await editor.focusBlockAtPath([0, 1], 5);
+		await page.keyboard.press('ArrowDown');
+		await editor.bridge.waitForGapCaret({ parentPath: [], index: 1 });
+		expect(await view<Box>(page, 'caretBox')).toBeNull();
+	});
 });
+
+const nativeCaret = (page: Page): Promise<Box> =>
+	page.evaluate(() => {
+		const rect = window.getSelection()!.getRangeAt(0).getClientRects()[0];
+		return rect ? { top: rect.top, left: rect.left, height: rect.height } : null;
+	});
 
 // A line holding only its line break: the caret's box is where the next letter typed there lands.
 test.describe("the caret's box on an empty line", () => {

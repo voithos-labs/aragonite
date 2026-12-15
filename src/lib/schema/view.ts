@@ -12,7 +12,8 @@ export interface View {
 	boxOf(block: Block): DOMRect | null;
 	/** The boxes covering bytes `[from, to)`: one per line of text it crosses, one per cell. */
 	boxesOf(range: { readonly from: number; readonly to: number }): readonly DOMRect[];
-	/** The caret's box while it sits in one block; null with none, or a range across blocks. */
+	/** The caret's box while it sits in one block; null with none, under a range across blocks, at a
+	 *  caret between blocks, and in a form field (an input or textarea, yours too) the browser draws. */
 	caretBox(): DOMRect | null;
 	/** The box the caret would have at byte `at`, placing nothing; null while its block isn't
 	 *  mounted, or outside the document. */

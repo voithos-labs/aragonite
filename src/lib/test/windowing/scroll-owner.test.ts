@@ -163,7 +163,7 @@ function scrollToB4(f: Fixture): Promise<boolean> {
 		scroll: f.owner,
 		ownsRange: () => false,
 		holdsWidget: () => false,
-		holdsSelection: () => true,
+		caretInDocument: () => true,
 		caretBoxOf,
 		readSelection: readNativeSelection
 	});

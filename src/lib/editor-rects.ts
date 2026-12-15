@@ -55,9 +55,9 @@ export function createEditorRects(deps: {
 	ownsRange: () => boolean;
 	/** Whether a widget is selected whole. */
 	holdsWidget: () => boolean;
-	/** Whether the editor's own selection is in the document, as `editor.selection` reads it: false
-	 *  while a field (the find bar, a host's header, a link card) holds the browser's. */
-	holdsSelection: () => boolean;
+	/** Whether the editor's own selection is in the document, outside any form field: false while the
+	 *  find bar, a host's header, a link card or a plugin's textarea holds the browser's caret. */
+	caretInDocument: () => boolean;
 	/** The editor's one measure of a collapsed caret, a neighbour's box where it has none; injected
 	 *  because this file owns geometry, not the selection model. */
 	caretBoxOf: (root: ParentNode, node: Node, offset: number) => DOMRect | null;
@@ -74,7 +74,7 @@ export function createEditorRects(deps: {
 		caretRect() {
 			// Read `SelectionState`, not the `data-painted-range` attribute: a deferred `$effect`
 			// writes the attribute, so it lags the synchronous `selectionChange` emit.
-			if (!deps.holdsSelection() || deps.ownsRange() || deps.holdsWidget()) return null;
+			if (!deps.caretInDocument() || deps.ownsRange() || deps.holdsWidget()) return null;
 			const root = deps.getEditorRoot();
 			if (!root) return null;
 			const range = deps.readSelection()?.range;

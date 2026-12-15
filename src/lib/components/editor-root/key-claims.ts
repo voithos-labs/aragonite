@@ -5,6 +5,7 @@
  * runs exactly where the editor would do nothing with the key.
  */
 
+import { isFormField } from '../../active-editor';
 import { imeOwnsKey, neverACommand } from '../../browser/composition';
 import type { InlineMenuState } from '../../inline-menu/inline-menu-state.svelte';
 import type { AnyBlockKind, Document } from '../../core/nodes';
@@ -213,7 +214,7 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 		if (gap && el.closest('[data-gap-caret]')) return { at: 'gap', gap };
 		const path = findSurfacePathForElement(el);
 		const kind = (path && blockNodeAt(deps.getDoc(), path)?.kind) ?? null;
-		const field = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+		const field = isFormField(el);
 		if (path === null || kind === null) return { at: field ? 'field' : 'control', path: null };
 		if (tryGetBlockKindDescriptor(kind)?.blockFocus === 'whole-block') {
 			return isEditableEventTarget(el)

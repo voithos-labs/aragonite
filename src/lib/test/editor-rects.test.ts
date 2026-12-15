@@ -36,7 +36,7 @@ function makeRects(over: Partial<Parameters<typeof createEditorRects>[0]> = {}) 
 		scroll: { place },
 		ownsRange: () => false,
 		holdsWidget: () => false,
-		holdsSelection: () => true,
+		caretInDocument: () => true,
 		caretBoxOf,
 		readSelection: readNativeSelection,
 		...over
@@ -157,7 +157,7 @@ describe('EditorRects.caretRect', () => {
 	// bar, a link card) answered the field's box through a caret check written for one of them.
 	it('is null while the editor holds no selection, whatever field holds the browser’s', () => {
 		const { root } = rootWithCaret();
-		const { rects } = makeRects({ getEditorRoot: () => root, holdsSelection: () => false });
+		const { rects } = makeRects({ getEditorRoot: () => root, caretInDocument: () => false });
 		expect(rects.caretRect()).toBeNull();
 	});
 
