@@ -2,6 +2,7 @@ import { test, expect } from '../../../fixtures';
 import type { Page } from '@playwright/test';
 import { EditorPage } from '../../../editor-page';
 import { extendKey } from '../../../platform-keys';
+import { textRunRect } from '../../../text-runs';
 
 // Whatever key moves a selection's moving end, and whatever shape the range takes, the end lands on
 // screen. Requirements: `e2e/requirements/selection/keyboard/moving-end-on-screen.md`.
@@ -58,6 +59,13 @@ function movingEnd(page: Page): Promise<MovingEnd> {
 			onScreen: !!box && box.top >= top - 1 && box.bottom <= bottom + 1
 		};
 	});
+}
+
+/** Whether `text`'s own box sits inside the editor's viewport. */
+async function textOnScreen(page: Page, text: string): Promise<boolean> {
+	const box = await textRunRect(page, text);
+	const port = (await page.locator('.editor').boundingBox())!;
+	return box.top >= port.y - 1 && box.bottom <= port.y + port.height + 1;
 }
 
 async function press(ep: EditorPage, page: Page, key: string, times = 1): Promise<void> {
@@ -169,6 +177,16 @@ test.describe('a range across blocks', () => {
 		expect(end.focus).toEqual({ path: [199], offset: para(199).length });
 		await press(ep, page, 'ArrowLeft');
 		expect(await ep.bridge.isCrossBlockSelection()).toBe(false);
+	});
+
+	test('the document end inside a tall live code block shows its last line', async ({ page }) => {
+		const code = Array.from({ length: 80 }, (_, i) => `code line ${i}`).join('\n');
+		const ep = new EditorPage(page);
+		await ep.openDocument(`intro\n\n\`\`\`\n${code}\n\`\`\`\n`, '?presentationMode=live');
+		await ep.focusBlock(0, 0);
+		await press(ep, page, extendKey('docEnd'));
+		// The end sits past the hidden closing fence, so the code's last line is what must show.
+		await expect.poll(() => textOnScreen(page, 'code line 79')).toBe(true);
 	});
 
 	test('Shift+Home on an end scrolled out of the rendered window still moves it', async ({

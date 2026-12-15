@@ -19,6 +19,9 @@ export interface EditorRects {
 	 * a widget selected whole too: the caret the browser keeps there is hidden, and nobody's.
 	 */
 	caretRect(): DOMRect | null;
+	/** The box a collapsed caret at raw offset `raw` of the text block at `path` would sit in; null
+	 *  when the block isn't mounted. */
+	caretRectAt(path: readonly number[], raw: number): DOMRect | null;
 	/** Scroll a block that is not rendered yet into the mounted range and await its mount.
 	 *  Resolves true once the block's element is present. */
 	reveal(path: number[]): Promise<boolean>;
@@ -42,7 +45,7 @@ export function createEditorRects(deps: {
 	getBlockBoxByPath: (path: number[]) => HTMLElement | null;
 	/** The block's own text element, where its raw offsets live. */
 	getBlockElByPath: (path: number[]) => HTMLElement | null;
-	/** The caret's box at raw `offset` of `el`, injected as `caretRectAt` is. */
+	/** The caret's box at raw `offset` of `el`, injected as `caretBoxOf` is. */
 	caretRectAtRaw: (el: HTMLElement, offset: number) => DOMRect | null;
 	getBlockComponent: (path: number[]) => BlockComponent | null;
 	/** Mounts `path`, opening a collapsed body on the way: every caller here is a reveal. */
@@ -52,18 +55,18 @@ export function createEditorRects(deps: {
 	ownsRange: () => boolean;
 	/** Whether a widget is selected whole. */
 	holdsWidget: () => boolean;
-	/** True for nodes in the host's `header` snippet: inside the root, but not this
-	 *  editor's content. */
-	isHostChrome: (node: Node | null) => boolean;
-	/** The editor's one measure of a collapsed caret, injected because this file owns geometry,
-	 *  not the selection model. */
-	caretRectAt: (root: ParentNode, node: Node, offset: number) => DOMRect | null;
-	/** The editor's reader of the browser's selection, injected as `caretRectAt` is. */
+	/** Whether the editor's own selection is in the document, outside any form field: false while the
+	 *  find bar, a host's header, a link card or a plugin's textarea holds the browser's caret. */
+	caretInDocument: () => boolean;
+	/** The editor's one measure of a collapsed caret, a neighbour's box where it has none; injected
+	 *  because this file owns geometry, not the selection model. */
+	caretBoxOf: (root: ParentNode, node: Node, offset: number) => DOMRect | null;
+	/** The editor's reader of the browser's selection, injected as `caretBoxOf` is. */
 	readSelection: () => NativeSelectionRead | null;
 }): EditorRects {
 	const rangeRects = (path: number[], start: number, end: number): DOMRect[] =>
 		deps.getBlockComponent(path)?.measurePartialRects?.(start, end) ?? [];
-	return {
+	const rects: EditorRects = {
 		blockRect(path) {
 			return deps.getBlockBoxByPath(path)?.getBoundingClientRect() ?? null;
 		},
@@ -71,21 +74,19 @@ export function createEditorRects(deps: {
 		caretRect() {
 			// Read `SelectionState`, not the `data-painted-range` attribute: a deferred `$effect`
 			// writes the attribute, so it lags the synchronous `selectionChange` emit.
-			if (deps.ownsRange() || deps.holdsWidget()) return null;
+			if (!deps.caretInDocument() || deps.ownsRange() || deps.holdsWidget()) return null;
 			const root = deps.getEditorRoot();
 			if (!root) return null;
 			const range = deps.readSelection()?.range;
 			if (!range) return null;
 			if (!root.contains(range.commonAncestorContainer)) return null;
-			// A caret in the host's header snippet is inside the root but is not a document
-			// caret; reporting it would float caret-following controls over the host's field.
-			if (deps.isHostChrome(range.commonAncestorContainer)) return null;
 			if (!range.collapsed) return range.getBoundingClientRect();
 			const block = range.startContainer.parentElement?.closest<HTMLElement>('[data-block-path]');
-			return (
-				deps.caretRectAt(block ?? root, range.startContainer, range.startOffset) ??
-				range.getBoundingClientRect()
-			);
+			return deps.caretBoxOf(block ?? root, range.startContainer, range.startOffset);
+		},
+		caretRectAt(path, raw) {
+			const el = deps.getBlockElByPath([...path]);
+			return el && deps.caretRectAtRaw(el, raw);
 		},
 		async reveal(path) {
 			await deps.revealPath(path);
@@ -102,7 +103,7 @@ export function createEditorRects(deps: {
 						const el = deps.getBlockElByPath(leaf);
 						if (!el) return null;
 						const range = () => (at.end > at.start ? rangeRects(leaf, at.start, at.end)[0] : null);
-						return { el, rect: () => range() ?? deps.caretRectAtRaw(el, at.start) };
+						return { el, rect: () => range() ?? rects.caretRectAt(leaf, at.start) };
 					};
 			// Placed before the first await so the hold survives the gesture that started this
 			// scroll (a match click's pointerdown releases, then this places again).
@@ -111,4 +112,5 @@ export function createEditorRects(deps: {
 			return placement.scroll();
 		}
 	};
+	return rects;
 }
