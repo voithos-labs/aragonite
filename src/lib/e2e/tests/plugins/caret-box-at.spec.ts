@@ -1,6 +1,6 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
-import { drawnBar, setCaretProp } from '../../carets-showing';
+import { caretsShowing, drawnBar, setCaretProp } from '../../carets-showing';
 import { clickInPlace } from '../../click-in-place';
 import { openImageField, waitForFirstImageLoaded } from '../blocks/image/helpers';
 
@@ -241,6 +241,20 @@ test.describe("the caret's box on an empty line", () => {
 				expectSameCaret(at, letter);
 			});
 		}
+	}
+
+	for (const mode of ['source', 'preview-block', 'live']) {
+		test(`the drawn caret draws on an empty fence's line, where caretBox sits: ${mode}`, async ({
+			page
+		}) => {
+			const editor = new EditorPage(page);
+			await editor.goto(`?presentationMode=${mode}`);
+			await setCaretProp(page, 'drawn');
+			await editor.loadContent('alpha\n\n```\n\n```\n');
+			await down(editor, 1);
+			await expect.poll(() => caretsShowing(page)).toEqual({ native: false, drawn: 1 });
+			expectSameCaret(await view<Box>(page, 'caretBox'), (await drawnBar(page))!.box);
+		});
 	}
 });
 
