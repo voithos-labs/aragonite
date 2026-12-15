@@ -1,7 +1,7 @@
 // G1.345: over random documents (CRLF and LF lines, astral characters) and random writes on them,
 // two writes moved past each other converge, an inverted write undoes it, a composed write is the
-// two in turn, a position maps as an insert there does, and no output splits a `\r\n` or a
-// surrogate pair when no input did.
+// two in turn, a position maps as an insert there does except at a replaced run, and no output
+// splits a `\r\n` or a surrogate pair when no input did.
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
@@ -101,14 +101,25 @@ describe('G1.345 a write moved, composed and inverted keeps its bytes', () => {
 		);
 	});
 
-	it('maps a position where an insert at it lands, before or after a tie', () => {
+	it('maps a position where an insert at it lands, but before a run replaced from or around it', () => {
 		fc.assert(
 			fc.property(text(10), spec, (doc, ws) => {
 				const w = writeOn(doc, ws);
+				const textStart = (run: ByteChange) =>
+					apply(doc.slice(0, run.from), w.slice(0, w.indexOf(run))).length;
 				for (const p of stopsOf(doc)) {
 					const point = [{ from: p, to: p, insert: '·' }];
-					expect(mapPos(p, w, 1)).toBe(mapChanges(point, w, 'past')[0].from);
-					expect(mapPos(p, w, -1)).toBe(mapChanges(point, w, 'changes')[0].from);
+					for (const [assoc, remote] of [
+						[1, 'past'],
+						[-1, 'changes']
+					] as const) {
+						const run = w.find(
+							(c) => c.to > c.from && (assoc > 0 ? c.from === p : c.from < p && p < c.to)
+						);
+						const at = mapPos(p, w, assoc);
+						if (run) expect(at).toBe(textStart(run));
+						else expect(at).toBe(mapChanges(point, w, remote)[0].from);
+					}
 				}
 			}),
 			PARAMS

@@ -2,7 +2,7 @@
  * Changes to a text as runs of bytes: the change between two texts, a text with changes made, the
  * whole lines a change writes or takes, and one write moved past another, composed or undone.
  * A write's changes are in the bytes before it, in order, each starting at or past the last one's
- * end; inserts at one byte land in the order given. At a tie the remote write's bytes go first.
+ * end; inserts at one byte land in the order given.
  */
 
 import { splitLines } from '../core/lines';
@@ -65,19 +65,20 @@ export function takenLines(before: string, change: ByteChange): string[] {
 	return splitLines(before.slice(from, end < 0 ? before.length : end + 1)).map((l) => l.text);
 }
 
-/** Where `pos`, a byte before `changes`, stands after them: past text written at it, or before that
- *  text when `assoc` is -1. A byte inside a replaced run lands past what replaced it. */
+/** Where `pos`, a byte before `changes`, stands after them: before a replaced run's new text when
+ *  the run starts at it, else on the `assoc` side of text written at it or over it. */
 export function mapPos(pos: number, changes: readonly ByteChange[], assoc: 1 | -1 = 1): number {
 	let moved = 0;
 	for (const { from, to, insert } of changes) {
-		if (from > pos || (from === pos && assoc < 0)) break;
-		moved += insert.length - (Math.min(to, pos) - from);
+		if (from > pos || (from === pos && (to > from || assoc < 0))) break;
+		if (to > pos) return from + moved + (assoc < 0 ? 0 : insert.length);
+		moved += insert.length - (to - from);
 	}
 	return pos + moved;
 }
 
-/** `changes` moved past `past`, another write on the same bytes; `remote` names the write whose
- *  bytes go first where both insert at one byte. A delete keeps clear of the other's inserts. */
+/** `changes` moved past `past`, another write on the same bytes; where both write text from one
+ *  byte, `remote` names the write whose text goes first. A delete keeps clear of the other's text. */
 export function mapChanges(
 	changes: readonly ByteChange[],
 	past: readonly ByteChange[],
@@ -85,7 +86,7 @@ export function mapChanges(
 ): ByteChange[] {
 	const moved: ByteChange[] = [];
 	for (const { from, to, insert } of changes) {
-		const at = mapPos(from, past, remote === 'past' ? 1 : -1);
+		const at = textAt(from, past, remote === 'past');
 		if (insert) moved.push({ from: at, to: at, insert });
 		let start = from;
 		for (const other of past) {
@@ -148,6 +149,17 @@ export function invertChanges(changes: readonly ByteChange[], before: string): B
 		grown += insert.length - (to - from);
 		return { from: at, to: at + insert.length, insert: before.slice(from, to) };
 	});
+}
+
+// Where text written at `pos` lands among `past`'s: after the text of a past change at `pos` when
+// `pastFirst`, and after a past replace's text when `pos` is inside its run, so both ways converge.
+function textAt(pos: number, past: readonly ByteChange[], pastFirst: boolean): number {
+	let moved = 0;
+	for (const { from, to, insert } of past) {
+		if (from > pos || (from === pos && !pastFirst)) break;
+		moved += insert.length - (Math.min(to, pos) - from);
+	}
+	return pos + moved;
 }
 
 // Bytes `[from, to)` that `past` left whole, deleted where `past` left them.

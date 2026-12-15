@@ -42,7 +42,7 @@ const REPLACED = {
 };
 type Write = typeof TYPED | typeof REPLACED;
 
-/** The primitive's answer for a range: its start past text written there, its end before it. */
+/** The primitive's answer for a range, which keeps text written at either end outside it. */
 const rangePast = ([from, to]: [number, number], w: ByteChange[]) =>
 	from === to ? [mapPos(from, w), mapPos(from, w)] : [mapPos(from, w), mapPos(to, w, -1)];
 
@@ -98,9 +98,9 @@ describe('a draft range through a write (rangeThrough)', () => {
 		expect(rangePast([4, 4], [TYPED.change])).toEqual([5, 5]);
 	});
 
-	it('leaves an empty range at a replaced run start before the new text: disagrees', () => {
+	it('leaves an empty range at a replaced run start before the new text: agrees', () => {
 		expect(draftRange(REPLACED, [4, 4])).toEqual([4, 4]);
-		expect(rangePast([4, 4], [REPLACED.change])).toEqual([9, 9]);
+		expect(rangePast([4, 4], [REPLACED.change])).toEqual([4, 4]);
 	});
 
 	it('moves an empty range at a replaced run end past the new text: agrees', () => {
@@ -124,9 +124,9 @@ describe("a menu draft's opening byte now (InternalDraft.now)", () => {
 		expect(mapPos(4, [TYPED.change])).toBe(5);
 	});
 
-	it('stays before text that replaced the run it starts: disagrees', () => {
+	it('stays before text that replaced the run it starts: agrees', () => {
 		expect(draftNow(REPLACED, 4)).toBe(4);
-		expect(mapPos(4, [REPLACED.change])).toBe(9);
+		expect(mapPos(4, [REPLACED.change])).toBe(4);
 	});
 
 	it('is lost inside a replaced run: disagrees, the primitive maps it', () => {
@@ -137,11 +137,18 @@ describe("a menu draft's opening byte now (InternalDraft.now)", () => {
 
 describe("the author's caret kept through a draft landing (byte-splice.ts :: caretKept)", () => {
 	it.each([
-		['a key written at it', 4, { from: 4, to: 4 }, 'X', 5],
-		['a run replaced from it', 4, { from: 4, to: 7 }, 'THREE', 9],
-		['a run replaced around it', 5, { from: 4, to: 7 }, 'THREE', 9],
-		['a run replaced up to it', 7, { from: 4, to: 7 }, 'THREE', 9]
-	])('lands past %s: agrees', async (_, caret, range, text, expected) => {
+		['lands past a key written at it: agrees', 4, { from: 4, to: 4 }, 'X', 5, 5],
+		[
+			'lands past a run replaced from it: disagrees, its own rule for its own write',
+			4,
+			{ from: 4, to: 7 },
+			'THREE',
+			9,
+			4
+		],
+		['lands past a run replaced around it: agrees', 5, { from: 4, to: 7 }, 'THREE', 9, 9],
+		['lands past a run replaced up to it: agrees', 7, { from: 4, to: 7 }, 'THREE', 9, 9]
+	])('%s', async (_, caret, range, text, expected, mapped) => {
 		const editor = await mountSettled<{ getPathSelection(): { focus: { offset: number } } }>({
 			source: DOC
 		});
@@ -150,7 +157,7 @@ describe("the author's caret kept through a draft landing (byte-splice.ts :: car
 		await editor.settle();
 
 		expect(editor.instance.__test.getPathSelection().focus.offset).toBe(expected);
-		expect(mapPos(caret, [{ ...range, insert: text }])).toBe(expected);
+		expect(mapPos(caret, [{ ...range, insert: text }])).toBe(mapped);
 	});
 });
 
@@ -167,9 +174,9 @@ describe('a selected image through its own rewrite (SelectionState.followWidgetE
 		expect(mapPos(7, [REPLACED.change])).toBe(9);
 	});
 
-	it('keeps an image at the rewrite start: agrees only with assoc -1', () => {
+	it('keeps an image at the rewrite start: agrees', () => {
 		expect(widgetAfter(4)).toBe(4);
-		expect([mapPos(4, [REPLACED.change], -1), mapPos(4, [REPLACED.change])]).toEqual([4, 9]);
+		expect([mapPos(4, [REPLACED.change], -1), mapPos(4, [REPLACED.change])]).toEqual([4, 4]);
 	});
 });
 

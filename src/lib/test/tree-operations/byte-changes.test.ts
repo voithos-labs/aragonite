@@ -1,5 +1,5 @@
-// A write's changes moved past another write on the same bytes, where at a tie the remote write's
-// bytes go first; and two writes composed into one, and a write inverted.
+// A position, and a write's changes, moved past another write on the same bytes; two writes
+// composed into one; a write inverted.
 import { describe, expect, it } from 'vitest';
 import {
 	changedBytes,
@@ -17,22 +17,31 @@ const at = (from: number, to: number, insert = ''): ByteChange => ({ from, to, i
 /** `a` moved past `w`, the remote write. */
 const past = (a: ByteChange[], w: ByteChange[]) => mapChanges(a, w, 'past');
 
+// `one two\n`, with `two` at [4, 7) replaced by `THREE`, or `XX` typed at 4.
+describe('a position moved through one write (mapPos)', () => {
+	const replaced = [at(4, 7, 'THREE')];
+	const typed = [at(4, 4, 'XX')];
+	const cells = [
+		{ where: 'before a change', pos: 3, changes: replaced, before: 3, after: 3 },
+		{ where: "at a replaced run's start", pos: 4, changes: replaced, before: 4, after: 4 },
+		{ where: 'inside a replaced run', pos: 5, changes: replaced, before: 4, after: 9 },
+		{ where: 'inside a replaced run', pos: 6, changes: replaced, before: 4, after: 9 },
+		{ where: "at a replaced run's end", pos: 7, changes: replaced, before: 9, after: 9 },
+		{ where: 'past a replaced run', pos: 8, changes: replaced, before: 10, after: 10 },
+		{ where: 'at a plain insert', pos: 4, changes: typed, before: 4, after: 6 }
+	];
+	it.each(cells)('$where (pos $pos), assoc -1: $before', ({ pos, changes, before }) => {
+		expect(mapPos(pos, changes, -1)).toBe(before);
+	});
+	it.each(cells)(
+		'$where (pos $pos), assoc 1 and the default: $after',
+		({ pos, changes, after }) => {
+			expect([mapPos(pos, changes, 1), mapPos(pos, changes)]).toEqual([after, after]);
+		}
+	);
+});
+
 describe('a trail part moved past a remote write', () => {
-	it('a position before / after a change: unchanged / moved by the change growth', () => {
-		const w = [at(4, 6, 'xyz')];
-		expect([mapPos(2, w), mapPos(2, w, -1)]).toEqual([2, 2]);
-		expect([mapPos(7, w), mapPos(7, w, -1)]).toEqual([8, 8]);
-	});
-
-	it('a position at a replaced run: past the new text, before it at the start with assoc -1', () => {
-		const w = [at(4, 6, 'xyz')];
-		expect([4, 5, 6].map((p) => [mapPos(p, w), mapPos(p, w, -1)])).toEqual([
-			[7, 4],
-			[7, 7],
-			[7, 7]
-		]);
-	});
-
 	it('A deletes [a,b); W inserts at p, a < p < b: A splits into [a,p) and [p+n, b+n)', () => {
 		const w = [at(4, 4, 'PP')];
 		const moved = past([at(2, 6)], w);
@@ -64,7 +73,7 @@ describe('a trail part moved past a remote write', () => {
 		expect(past([at(4, 4, 'r')], [at(2, 6)])).toEqual([at(2, 2, 'r')]);
 	});
 
-	it("A replaces: a delete, then an insert at the delete's start", () => {
+	it('A replaces: its bytes are a delete, then an insert at its start; a position sees one replace', () => {
 		const remotes = [
 			[at(4, 4, 'P')],
 			[at(2, 2, 'P')],
@@ -82,6 +91,13 @@ describe('a trail part moved past a remote write', () => {
 		expect(apply(apply(X, [at(4, 4, 'P')]), past([at(2, 6, 'new')], [at(4, 4, 'P')]))).toBe(
 			'abnewPgh'
 		);
+		expect([mapPos(2, [at(2, 6, 'new')]), mapPos(2, [at(2, 2, 'new'), at(2, 6)])]).toEqual([2, 5]);
+	});
+
+	it("A and W replace from one byte: the remote write's text first", () => {
+		const [a, w] = [[at(2, 6, 'new')], [at(2, 4, 'q')]];
+		expect(apply(apply(X, w), mapChanges(a, w, 'past'))).toBe('abqnewgh');
+		expect(apply(apply(X, w), mapChanges(a, w, 'changes'))).toBe('abnewqgh');
 	});
 
 	it('both ways: apply(apply(X, A), W/A) === apply(apply(X, W), A/W)', () => {
