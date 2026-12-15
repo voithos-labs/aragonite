@@ -26,6 +26,8 @@ export interface TextBatch {
 	armPause(): void;
 	/** End the batch now: cancel the pause timer, and make the next keystroke push a fresh snapshot. */
 	interrupt(): void;
+	/** Whether a batch is open: a keystroke has pushed its snapshot and nothing has ended it yet. */
+	isOpen(): boolean;
 }
 
 /** 250 ms, matching Obsidian: longer reverts entire half-words at typical typing speeds. */
@@ -70,7 +72,8 @@ export function createTextBatch(deps: TextBatchDeps): TextBatch {
 			needsCheckpoint = true;
 			openBatches.delete(batch);
 			deps.onEnd?.();
-		}
+		},
+		isOpen: () => !needsCheckpoint
 	};
 	return batch;
 }

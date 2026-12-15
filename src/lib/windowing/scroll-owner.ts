@@ -89,6 +89,9 @@ export interface ScrollOwner {
 	beginRound(): void;
 	/** True from a round's first height write until it closes. */
 	roundOpen(): boolean;
+	/** Calls `listener` as each round closes, its correction written: what the editor shows can
+	 *  have moved with no scroll. Returns the unsubscribe. */
+	onRoundClosed(listener: () => void): () => void;
 	/** Runs `run` after the current flush, with every other list's and block overlay's reads, so
 	 *  blocks mounting together cost one layout. */
 	measureSoon(run: () => void): void;
@@ -172,6 +175,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	let roundsOpened = 0;
 	let open: Round | null = null;
 	const soon = new Set<() => void>();
+	const closed = new Set<() => void>();
 
 	function writable(): Scrollport | null {
 		if (port) return port;
@@ -268,6 +272,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			p.setScrollTop(placed);
 			resolver?.syncScrollTop();
 		} else if (delta !== 0) p.scrollBy(delta);
+		for (const listener of [...closed]) listener();
 	}
 
 	// Whether the editor corrects at all is asked at the close: the root list's own table opens a
@@ -377,6 +382,10 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		},
 		beginRound,
 		roundOpen: () => open !== null,
+		onRoundClosed(listener) {
+			closed.add(listener);
+			return () => void closed.delete(listener);
+		},
 		watchSize: (el, onHeight) => sizes.watch(el, onHeight),
 		measureSoon(run) {
 			if (soon.size === 0) void tick().then(measureQueued);

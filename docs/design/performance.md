@@ -5,7 +5,7 @@ The tour:
 1. [The one idea](#the-one-idea): why typing cost doesn't grow with document size, and the exceptions this doc refuses to hide.
 2. [Scale claims](#scale-claims): what a keystroke and a load cost, qualitatively.
 3. [The four axes windowing does not bound](#the-four-axes-windowing-does-not-bound): the exceptions, and what each one costs.
-4. [Costs beside the keystroke rows](#costs-beside-the-keystroke-rows): selection coverage, toolbar reads, kind re-derivation, and a byte splice inside a big container.
+4. [Costs beside the keystroke rows](#costs-beside-the-keystroke-rows): selection coverage, toolbar reads, kind re-derivation, a byte splice inside a big container, and a key in a big code fence.
 5. [The numbers and the gate](#the-numbers-and-the-gate): where the exact numbers live, the three commands, what's gated versus report-only, and why a red run on your machine is expected.
 6. [Two architectural decisions](#two-architectural-decisions): why containers store their full source, and why windowing is the only lever that matters.
 
@@ -28,7 +28,7 @@ Four keystroke axes read something other than the mounted set. Their statuses di
 
 ### 1. Editing one long paragraph
 
-A single block's span rebuild scales with paragraph length, because windowing windows blocks, not the interior of one block. It's transient: any Enter splits the paragraph into viewport-bounded blocks, so it only surfaces from pasting a multi-MB blob into one block. The lever, if a real workload ever needs it, is intra-block DOM reconciliation of the rebuilt span run. The inline scan itself holds linear across this axis, emphasis-dense shapes included, so the rebuild is the whole term.
+A single block's span rebuild scales with paragraph length, because windowing windows blocks, not the interior of one block. It's transient: any Enter splits the paragraph into viewport-bounded blocks, so it only surfaces from pasting a multi-MB blob into one block. The lever, if a real workload ever needs it, is intra-block DOM reconciliation of the rebuilt span run. The inline scan itself holds linear across this axis, emphasis-dense shapes included, so the rebuild is the whole term. A code fence already has that lever: its costs are under [Costs beside the keystroke rows](#costs-beside-the-keystroke-rows).
 
 ### 2. Typing inside a large container
 
@@ -59,7 +59,7 @@ It's the interior-typing axis's twin at the other end, and a different cost: the
 
 ## Costs beside the keystroke rows
 
-Five more costs are measured without being keystroke axes.
+Six more costs are measured without being keystroke axes.
 
 **What a range covers** gets worked out once per selection change (`rangeCoverage`, what the overlay paints from; a copy or a delete asks again when it runs). It walks every block the range covers, so it grows with the selection rather than the screen, but it grows linearly. Ctrl+Shift+End from the top of a 2MB single list (about 51k items) takes **~115 ms** in node, measured 2026-09-29, and `src/lib/test/selection/range-coverage-cost.test.ts` keeps it linear by pricing the same selection at N and 4N blocks. Not gated.
 
@@ -76,6 +76,8 @@ Over a grid the walk is per covered cell: a whole-table selection across a 180k-
 - **A wider marker that moves lines out of the item** is the one case that reads more: the list then reads whole, and the blocks it read go to the list around it, which asks the joins beside them.
 
 **A byte splice inside a big container** (a plugin's `edit()`, and the range gestures moving onto it) reads only the children its change reaches, so its read doesn't grow with the container. `src/lib/test/perf/splice-window-cost.test.ts` counts the bytes parsed at N and 4N children for a list, a quote and a table. Putting the caret down afterwards works the same way: the child spans say which child holds the caret's byte, and only that child's lines get matched up with the container's, so the whole commit is ~10 ms at 10 MB in node for all three (measured 2026-11-08; `byte-map-growth.test.ts` counts those lines at N and 4N). A splice deeper than one level, or one that might reach past its children, reads the whole top-level block (`commit-and-undo.md` § The byte splice says when). A copy in there is still O(container), though: it reads the marker off every line of the container it sits in, ~150-200 ms at 10 MB.
+
+**A key in a big code fence** rewrites the runs of 64 lines it touches, and colour spans sit only on the runs within a screen of what's shown, so what a key writes doesn't grow with the fence (`blocks/code/big-fence-writes.spec.ts` counts the nodes at 500 and 10,000 lines). Two things still do. The body's text is read back and laid out whole, about 0.1 s a key at 10,000 lines. And highlight.js can't start from the edited line, so working the colours out reads the whole body. While that fits a frame (a few hundred lines of JavaScript on a laptop), every key colours exactly. Past it, a key in a typing burst keeps the colours it had, moved with its edit, and the exact ones land when the burst ends: about 0.2 s of main thread at 10,000 lines, read by the `code-colours-10000` A/B row. A letter at the end of a 10,000-line fence went from about 1.3 s to about 0.17 s in Chromium on a production build (measured 2026-12-13, on battery).
 
 **And flat documents**, since someone always asks: a keystroke there is O(viewport) like every other shape, unless a whole-document derivation is live (the third axis above). A byte splice there measures only the blocks its windows hold (`src/lib/test/perf/splice-top-level-cost.test.ts`), though it still copies the top-level list once. A range gesture reads the document's text off what the editor keeps of each block across writes, and `doc.text` checks those blocks against the tree once a write, so the first read after a keystroke costs what the next one does. If a harness of yours says otherwise, check it isn't reading the whole `$state` children array while it waits for the edit to land: that once passed for an O(top-level count) axis.
 

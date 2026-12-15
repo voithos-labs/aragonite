@@ -1,18 +1,16 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { renderCodeBlock } from '#lib/components/blocks/code/code-renderer.js';
-import { stubPainter } from '#lib/test/harness/code-highlighters.js';
+import { drawnCode } from '#lib/test/harness/code-highlighters.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { fencedCode } from './fenced-code-fixture';
 
 // The body paints through a stub highlighter, so the rows hold the drawing, not a grammar.
-const painter = stubPainter();
 
-describe('renderCodeBlock', () => {
+describe('the code block drawn', () => {
 	it('renders opener marker + tokenized body + closer marker', () => {
 		const node = fencedCode('```javascript\nconst x = 42;\n```\n', 'javascript');
-		const frag = renderCodeBlock(node, painter);
+		const frag = drawnCode(node);
 
 		const markers = frag.querySelectorAll('.md-marker');
 		expect(markers.length).toBeGreaterThan(0);
@@ -24,7 +22,7 @@ describe('renderCodeBlock', () => {
 
 	it('renders info string with .md-lang class', () => {
 		const node = fencedCode('```python\nprint()\n```\n', 'python');
-		const frag = renderCodeBlock(node, painter);
+		const frag = drawnCode(node);
 
 		const langSpan = frag.querySelector('.md-lang');
 		expect(langSpan).not.toBeNull();
@@ -47,21 +45,21 @@ describe('renderCodeBlock', () => {
 
 	for (const [name, node] of shapes) {
 		it(`preserves textContent invariant: ${name}`, () => {
-			expect(renderCodeBlock(node, painter).textContent).toBe(trimTrailingLineEnding(node.raw));
+			expect(drawnCode(node).textContent).toBe(trimTrailingLineEnding(node.raw));
 		});
 	}
 });
 
 // Each fence line is wrapped so reading/preview modes can collapse the whole line with
 // `display: none`; the wrappers must keep every raw byte in document order.
-describe('renderCodeBlock: fence-line wrappers', () => {
-	function fenceLines(frag: DocumentFragment): HTMLElement[] {
+describe('the code block drawn: fence-line wrappers', () => {
+	function fenceLines(frag: ParentNode): HTMLElement[] {
 		return Array.from(frag.querySelectorAll('.md-fence-line'));
 	}
 
 	it('wraps opener and closer, opener owns its trailing `\\n`', () => {
 		const node = fencedCode('```javascript\nconst x = 42;\n```\n', 'javascript');
-		const lines = fenceLines(renderCodeBlock(node, painter));
+		const lines = fenceLines(drawnCode(node));
 
 		expect(lines.length).toBe(2);
 		const [opener] = lines;
@@ -74,7 +72,7 @@ describe('renderCodeBlock: fence-line wrappers', () => {
 
 	it('closer wrapper owns the line break that precedes it (bottom blank collapses)', () => {
 		const node = fencedCode('```\nhello\n```\n');
-		const lines = fenceLines(renderCodeBlock(node, painter));
+		const lines = fenceLines(drawnCode(node));
 		const closer = lines[1];
 
 		// The closer line starts with the body's last line ending, then the fence marker.
@@ -85,7 +83,7 @@ describe('renderCodeBlock: fence-line wrappers', () => {
 
 	it('empty-body closer carries no leading `\\n` (opener `\\n` is the only separator)', () => {
 		const node = fencedCode('```\n```\n');
-		const lines = fenceLines(renderCodeBlock(node, painter));
+		const lines = fenceLines(drawnCode(node));
 
 		expect(lines.length).toBe(2);
 		expect(lines[1].textContent).toBe('```');
@@ -94,14 +92,14 @@ describe('renderCodeBlock: fence-line wrappers', () => {
 
 	it('an unclosed fence wraps only the opener line', () => {
 		const node = fencedCode('```js\nconst x = 1\n', 'js', { closed: false });
-		const lines = fenceLines(renderCodeBlock(node, painter));
+		const lines = fenceLines(drawnCode(node));
 
 		expect(lines.length).toBe(1);
 		expect(lines[0].textContent).toBe('```js\n');
 	});
 });
 
-describe('renderCodeBlock: indented opener fence (parser accepts 0–3 spaces)', () => {
+describe('the code block drawn: indented opener fence (parser accepts 0–3 spaces)', () => {
 	// CodeBlock reads the block back through el.textContent and commits it, so indent bytes
 	// rendered out of order corrupt the fence on the first keystroke (indent 0 is the control).
 	for (const marker of ['`', '~'] as const) {
@@ -111,7 +109,7 @@ describe('renderCodeBlock: indented opener fence (parser accepts 0–3 spaces)',
 			it(`preserves textContent: ${indent}-space ${marker} opener`, () => {
 				const raw = `${pad}${fence}js\ncode\n${fence}\n`;
 				const node = fencedCode(raw, 'js', { fenceMarker: marker });
-				const frag = renderCodeBlock(node, painter);
+				const frag = drawnCode(node);
 				expect(frag.textContent).toBe(trimTrailingLineEnding(node.raw));
 			});
 		}
@@ -120,15 +118,13 @@ describe('renderCodeBlock: indented opener fence (parser accepts 0–3 spaces)',
 	it('round-trips indented-opener bytes through the textContent readback (CodeBlock readText)', () => {
 		const raw = '  ```js\nconst x = 1\n```\n';
 		const node = fencedCode(raw, 'js');
-		const host = document.createElement('div');
-		host.appendChild(renderCodeBlock(node, painter));
-		expect(host.textContent + '\n').toBe(raw);
+		expect(drawnCode(node).textContent + '\n').toBe(raw);
 	});
 });
 
 // CodeBlock reads its rendered textContent back as raw on commit, so a stray or dropped
 // trailing `\r` corrupts a CRLF round trip.
-describe('renderCodeBlock: CRLF trailing line ending', () => {
+describe('the code block drawn: CRLF trailing line ending', () => {
 	const shapes: Array<[string, CstNode]> = [
 		['closed no-info', fencedCode('```\r\nhello\r\nworld\r\n```\r\n')],
 		['no-body', fencedCode('```\r\n```\r\n')],
@@ -140,32 +136,32 @@ describe('renderCodeBlock: CRLF trailing line ending', () => {
 
 	for (const [name, node] of shapes) {
 		it(`preserves textContent: ${name}`, () => {
-			expect(renderCodeBlock(node, painter).textContent).toBe(trimTrailingLineEnding(node.raw));
+			expect(drawnCode(node).textContent).toBe(trimTrailingLineEnding(node.raw));
 		});
 	}
 });
 
 // An all-blank body keeps its separator so it renders N blank lines, not N−1, and textContent
 // must still equal the raw without its trailing line ending.
-describe('renderCodeBlock: all-blank body byte parity', () => {
+describe('the code block drawn: all-blank body byte parity', () => {
 	for (const blanks of [1, 2, 3]) {
 		it(`preserves textContent: ${blanks} blank line(s)`, () => {
 			const node = fencedCode('```\n' + '\n'.repeat(blanks) + '```\n');
-			expect(renderCodeBlock(node, painter).textContent).toBe(trimTrailingLineEnding(node.raw));
+			expect(drawnCode(node).textContent).toBe(trimTrailingLineEnding(node.raw));
 		});
 	}
 });
 
 // A closer with no final line ending has nothing to trim, so textContent must equal the raw
 // verbatim or the closer is lost on readback.
-describe('renderCodeBlock: closer without a final line ending', () => {
+describe('the code block drawn: closer without a final line ending', () => {
 	for (const [name, raw] of [
 		['LF', '```\ncode\n```'],
 		['CRLF', '```\r\ncode\r\n```']
 	] as const) {
 		it(`preserves textContent: ${name}`, () => {
 			const node = fencedCode(raw);
-			const frag = renderCodeBlock(node, painter);
+			const frag = drawnCode(node);
 			expect(frag.textContent).toBe(raw);
 			expect(frag.textContent).toBe(trimTrailingLineEnding(node.raw));
 		});
@@ -174,7 +170,7 @@ describe('renderCodeBlock: closer without a final line ending', () => {
 
 // A highlighter's offsets count the body's own characters, so each `\r` draws inside the run that
 // holds it.
-describe('renderCodeBlock: CRLF interior in the language path', () => {
+describe('the code block drawn: CRLF interior in the language path', () => {
 	const shapes: Array<[string, CstNode]> = [
 		['multi-line tagged body', fencedCode('```js\r\nlet a = 1\r\nlet b = 2\r\n```\r\n', 'js')],
 		[
@@ -195,26 +191,26 @@ describe('renderCodeBlock: CRLF interior in the language path', () => {
 
 	for (const [name, node] of shapes) {
 		it(`preserves textContent: ${name}`, () => {
-			expect(renderCodeBlock(node, painter).textContent).toBe(trimTrailingLineEnding(node.raw));
+			expect(drawnCode(node).textContent).toBe(trimTrailingLineEnding(node.raw));
 		});
 	}
 
 	it('keeps the interior `\\r` while the tokens paint', () => {
 		const node = fencedCode('```js\r\nlet a = 1\r\nlet b = 2\r\n```\r\n', 'js');
-		const frag = renderCodeBlock(node, painter);
+		const frag = drawnCode(node);
 		expect(frag.querySelector('.code-tok-keyword')?.textContent).toBe('let');
 		expect(frag.textContent).toContain('let a = 1\r\nlet b = 2');
 	});
 
 	it('a token span wraps the whole multi-line literal, its CRLF inside', () => {
 		const node = fencedCode('```js\r\nconst s = `a\r\nb`\r\n```\r\n', 'js');
-		const frag = renderCodeBlock(node, painter);
+		const frag = drawnCode(node);
 		expect(frag.querySelector('.code-tok-string')?.textContent).toBe('`a\r\nb`');
 	});
 
 	it('a run nested in a multi-line run keeps both its line endings', () => {
 		const node = fencedCode('```js\r\nconst s = `a\r\n${b}\r\nc`\r\n```\r\n', 'js');
-		const frag = renderCodeBlock(node, painter);
+		const frag = drawnCode(node);
 		const outer = frag.querySelector('.code-tok-string');
 		expect(outer?.textContent).toBe('`a\r\n${b}\r\nc`');
 		expect(outer?.querySelector('.code-tok-subst')?.textContent).toBe('${b}');
