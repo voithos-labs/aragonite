@@ -108,15 +108,23 @@ describe('the default resolver', () => {
 	});
 });
 
+// A spawned node takes seconds to start under a full parallel run, past the default limit.
+const SPAWN_TIMEOUT = 60_000;
+
 describe('the catalog', () => {
-	it("matches highlight.js's grammar files", () => {
-		const run = spawnSync(process.execPath, ['packages/highlight/scripts/catalog.mjs', '--check'], {
-			timeout: 60_000,
-			encoding: 'utf8'
-		});
-		expect(run.stderr).toBe('');
-		expect(run.status).toBe(0);
-	});
+	it(
+		"matches highlight.js's grammar files",
+		() => {
+			const run = spawnSync(
+				process.execPath,
+				['packages/highlight/scripts/catalog.mjs', '--check'],
+				{ timeout: SPAWN_TIMEOUT, encoding: 'utf8' }
+			);
+			expect(run.stderr).toBe('');
+			expect(run.status).toBe(0);
+		},
+		SPAWN_TIMEOUT
+	);
 });
 
 describe('tokensOf', () => {
