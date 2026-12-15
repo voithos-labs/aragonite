@@ -24,9 +24,12 @@
 	import { handleSharedKeydown } from '../../../selection/shared-keydown';
 	import { createEditableSurface, consumePendingRestore } from '../editable/editable-surface';
 	import { wireSurfaceContexts, useParkFocusOnUnmount } from '../editable/surface-wiring.svelte';
-	import { anchorTrailingNewline, plainTextOf } from '../editable/plain-text-backend';
-	import { renderCodeBlock, sliceFencedCode } from './code-renderer';
-	import { createCodePainter } from './code-painter';
+	import { plainTextOf } from '../editable/plain-text-backend';
+	import { codeBlockParts, sliceFencedCode } from './code-renderer';
+	import { createTokenSource } from './code-painter';
+	import { createCodeView } from './code-body';
+	import { createCodeColours } from './code-colours';
+	import { observeResize } from '../../../windowing/observe-resize';
 	import {
 		getCloserFor,
 		getLineLeadingWhitespace,
@@ -73,7 +76,9 @@
 		getDoc,
 		getEditorRoot,
 		activePlugins,
-		reading
+		reading,
+		scrollOwner,
+		controller
 	} = wiring.deps;
 	const { menuPresence, drafts } = wiring.services;
 	const { onRunCode, codeMenuItems } = wiring.policies;
@@ -188,10 +193,19 @@
 		});
 	}
 
+	const view = createCodeView({
+		visibleBand: () => scrollOwner.visibleBand(),
+		selectionEnds: () => {
+			const range = backend.getRawSelection();
+			const caret = range ? null : backend.getRaw();
+			return range ? [range.start, range.end] : caret === null ? [] : [caret];
+		}
+	});
 	function paintCode(): void {
 		if (!el) return;
-		el.replaceChildren(renderCodeBlock(node, painter));
-		anchorTrailingNewline(el);
+		const parts = codeBlockParts(node);
+		const tokens = colours.colours(parts.body, parts.language);
+		view.drawCodeBlock(el, parts, tokens, node.raw !== lastRenderedRaw);
 		// The marker-hiding CSS and the caret traversal read this attribute; the side gutter does
 		// not, since an empty fence gets one either way.
 		el.toggleAttribute(CONTENT_EMPTY_ATTR, holdsOnlyMarkerChrome(el));
@@ -199,11 +213,24 @@
 	}
 
 	// Tokens arrived after the block painted plain. A composition's commit repaints on its own.
-	const painter = createCodePainter(() => activePlugins, repaintWhenReady);
+	const painter = createTokenSource(() => activePlugins, repaintWhenReady);
 	function repaintWhenReady(): void {
 		if (!el?.isConnected || !isStillCode() || editableSurface.composing()) return;
 		backend.repaintKeepingSelection(paintCode);
 	}
+
+	// Keys typed in a burst past the budget drew moved colours; the exact ones land as it ends, after
+	// the flush of whatever write ended it.
+	const colours = createCodeColours({
+		tokens: painter,
+		inBurst: () => controller.typingBurstOpen(),
+		now: () => performance.now()
+	});
+	$effect(() =>
+		controller.onTypingBurstEnd(() => {
+			if (colours.stale()) void tick().then(() => colours.stale() && repaintWhenReady());
+		})
+	);
 
 	$effect(() => {
 		if (!el) return;
@@ -229,6 +256,27 @@
 	});
 
 	useParkFocusOnUnmount(() => el ?? null, getEditorRoot);
+
+	// Colours follow what the editor shows as a scroll, a height round or a resize moves it; a
+	// composition's runs stay as the IME left them.
+	$effect(() => {
+		const port = scrollOwner.port();
+		if (!port || !el) return;
+		const follow = () => {
+			if (!el?.isConnected || !isStillCode() || editableSurface.composing()) return;
+			view.followViewport(backend.repaintKeepingSelection);
+		};
+		const stopScroll = port.subscribe(follow);
+		const stopRounds = wiring.services.scrollOwner.onRoundClosed(follow);
+		const stopResize = observeResize(el, follow);
+		window.addEventListener('resize', follow, { passive: true });
+		return () => {
+			stopScroll();
+			stopRounds();
+			stopResize();
+			window.removeEventListener('resize', follow);
+		};
+	});
 
 	// A commit can turn this block into another kind (a `math` info string makes a math fence),
 	// and a step deferred past that commit then has no code block left to act on.

@@ -457,6 +457,7 @@ const NON_WRITES = [
 	'release',
 	'watchSize',
 	'roundOpen',
+	'onRoundClosed',
 	'pathAt',
 	// Scrolls a box inside the document sideways; the editor's own position stays.
 	'showSideways'
@@ -686,6 +687,21 @@ describe('scroll owner: the edges', () => {
 		await tick();
 		expect(f.port.scrollTop()).toBe(START + 200 + GROWTH);
 		f.cleanup();
+	});
+
+	it('a closing round tells its listeners though it wrote no scroll, and a stopped one nothing', async () => {
+		const owner = stubScrollOwner(stubScrollport({ viewportHeight: 500 }));
+		const heard: string[] = [];
+		const stop = owner.onRoundClosed(() => heard.push('a'));
+		owner.onRoundClosed(() => heard.push('b'));
+		owner.beginRound();
+		expect(heard).toEqual([]);
+		await tick();
+		expect(heard).toEqual(['a', 'b']);
+		stop();
+		owner.beginRound();
+		await tick();
+		expect(heard).toEqual(['a', 'b', 'b']);
 	});
 
 	it('the port is opened once, and not before the root mounts', async () => {

@@ -90,7 +90,23 @@ const ROWS = {
 		label: 'Enter at the first item end, 2,000 ordered items with a blank line between each'
 	},
 	'fence-letter': { label: 'a letter typed at the end of a 60-line code fence, live mode' },
-	'code-letter-500': { label: 'a letter typed at the end of a 500-line code fence, live mode' },
+	'code-letter-500': {
+		label: 'main-thread ms: a letter typed at the end of a 500-line code fence, live mode'
+	},
+	'code-letter-2000': {
+		label: 'main-thread ms: a letter typed at the end of a 2,000-line code fence, live mode'
+	},
+	'code-letter-10000': {
+		label: 'main-thread ms: a letter typed at the end of a 10,000-line code fence, live mode'
+	},
+	'code-letter-10000-start': {
+		label: 'main-thread ms: a letter typed at line 1 of a 10,000-line code fence, live mode',
+		key: ['code-letter-10000']
+	},
+	'code-colours-10000': {
+		label:
+			'main-thread ms of the exact colours landing as a burst of letters pauses, 10,000-line fence'
+	},
 	'fixed-fence-letter': {
 		label: 'a letter typed at the end of a 500-line `%%%` block a plugin draws, live mode'
 	},
@@ -1352,17 +1368,25 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		await letterRow(editor, 'fence-letter', { path: [0] }, TYPED_KEYS);
 	});
 
-	test('code-letter-500', async ({ page }) => {
-		const fence = codeFence(500);
-		const live = (editor: EditorPage) => editor.goto('?presentationMode=live');
-		const needs = [...BRIDGE, 'parkCaretInBlockComponent'];
-		const editor = await load(page, 'code-letter-500', fence, live, needs);
-		await page.evaluate(
-			(offset) => (window as any).__test.parkCaretInBlockComponent([0], offset),
-			fence.indexOf('\n```\n')
-		);
-		await letterRow(editor, 'code-letter-500', { path: [0] }, TYPED_KEYS);
-	});
+	// A letter at the end of the fence's last line, or at the start of its first, read on the main
+	// thread, since a frame-stopped timer reads a frame whatever the key costs below one.
+	const codeRow = (id: RowId, lines: number, at: 'end' | 'start') =>
+		test(id, async ({ page }) => {
+			const fence = codeFence(lines);
+			const live = (editor: EditorPage) => editor.goto('?presentationMode=live');
+			const needs = [...BRIDGE, 'parkCaretInBlockComponent'];
+			const editor = await load(page, id, fence, live, needs);
+			const offset = at === 'end' ? fence.indexOf('\n```\n') : fence.indexOf('\n') + 1;
+			await page.evaluate(
+				(offset) => (window as any).__test.parkCaretInBlockComponent([0], offset),
+				offset
+			);
+			await letterRow(editor, id, { path: [0] }, TYPED_KEYS, await workMeter(page));
+		});
+	codeRow('code-letter-500', 500, 'end');
+	codeRow('code-letter-2000', 2000, 'end');
+	codeRow('code-letter-10000', 10_000, 'end');
+	codeRow('code-letter-10000-start', 10_000, 'start');
 
 	// The fence lines the editor draws around a plugin's body, against the code block's own.
 	test('fixed-fence-letter', async ({ page }) => {
@@ -2112,6 +2136,56 @@ async function pauseRow(page: Page, id: RowId, bytes: number, paused: boolean): 
 	if (entries !== wanted)
 		throw new Error(`the letters opened ${entries} undo entries, not ${wanted}`);
 }
+
+const LANDINGS = 5;
+
+/** The main-thread time from a burst's last letter in a 10,000-line fence to the frame after its
+ *  pause, when a build draws the exact colours the burst's keys held back. */
+async function landingRow(page: Page, id: RowId): Promise<void> {
+	const fence = codeFence(10_000);
+	const live = (editor: EditorPage) => editor.goto('?presentationMode=live');
+	const editor = await load(page, id, fence, live, [...BRIDGE, 'parkCaretInBlockComponent']);
+	await page.evaluate(
+		(offset) => (window as any).__test.parkCaretInBlockComponent([0], offset),
+		fence.indexOf('\n```\n')
+	);
+	const meter = await workMeter(page);
+	const watch = { path: [0] };
+	const work: Work[] = [];
+	const frames: number[] = [];
+	const base = await snapshot(page, watch);
+	let typed = 0;
+	for (let i = -1; i < LANDINGS; i++) {
+		await editor.typeSlowly('xyz');
+		typed += 3;
+		await page.waitForFunction(
+			({ path, bytes }) =>
+				(window as any).__test.getDocument().children[path[0]].raw.length >= bytes,
+			{ path: watch.path, bytes: base.bytes + typed },
+			{ timeout: DEADLINE_MS }
+		);
+		const before = await meter();
+		const start = Date.now();
+		await page.waitForTimeout(PAUSE_MS);
+		await page.evaluate(
+			() =>
+				new Promise<void>((done) =>
+					requestAnimationFrame(() => requestAnimationFrame(() => done()))
+				)
+		);
+		if (i < 0) continue;
+		work.push(workBetween(before, await meter()));
+		frames.push(Date.now() - start);
+	}
+	const end = await snapshot(page, watch);
+	reportWork(id, work, frames, { blocks: end.blocks - base.blocks, bytes: end.bytes - base.bytes });
+}
+
+test.describe('perf a/b, main thread: the colours landing after a burst in a big fence', () => {
+	test('code-colours-10000', async ({ page }) => {
+		await landingRow(page, 'code-colours-10000');
+	});
+});
 
 test.describe('perf a/b, main thread: a letter typed after a pause', () => {
 	test('pause-letter-10mb', async ({ page }) => {
