@@ -162,6 +162,7 @@ These checks run in three kinds of place:
 | G1.321 | Every route over a range inside one block leaves one answer | harness |
 | G1.329 | A table left under a paragraph lands as a heading or a fence does there | harness |
 | G1.337 | A container's height table keeps a child past a write only where its bytes stand | A·N |
+| G1.377 | A block the tree no longer holds at its path writes nothing to its old place | A·N |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
 ### The entries
@@ -455,5 +456,7 @@ These checks run in three kinds of place:
 **G1.329 · A table lands as its twins.** A table interrupts a paragraph as a heading or a fence does, so a move, a removal or a range that leaves one under a paragraph line writes what it writes for those two: no blank line. A paragraph holding a delimiter row that made no table can't take a table under it, so there the blank line stays. `tree-operations/table-lands-as-heading.test.ts` runs each route with all three and compares.
 
 **G1.337 · A container's table keeps only unchanged children** (`kept-children-current`). A list, quote or table finds the children a write changed from its bytes and child spans, reads again any an edit or a measure reached since its last build, and keeps the rest with their heights. A span left stale would keep a child whose bytes moved, with its old text's height. Dev compares each kept child's bytes with the tree's after each rebuild. `checkKeptChildren` · `windowing/list-windowing.svelte.ts` · `list-windowing-container-reads.svelte.test.ts`.
+
+**G1.377 · A torn-down block writes nothing** (`stale-block-write`). Typing can fold a block into its neighbour, and the removed block still blurs with its old node and index, so an empty heading's demote would land on whatever stands there now. The surface write refuses a repair or a command from a block whose node isn't the tree's at its path; a key reaches only a live block, so a typed write skips the read. Dev names a refused command, since one runs from a live block. `checkStaleCommand` · `surface-write.ts` · `stale-block-write.test.ts`, `torn-down-block-write.spec.ts`.
 
 **G4.371 · A held block reads only its node's place** (`held-block-place`). A held block moves where it was last seen through the runs each write reports and answers only where its own node stands, so a block a write replaced reads -1, never a neighbour. Dev compares each moved read with a fresh walk once per version: a read the walk disagrees with, or a block lost from a slot no run named, means a write under-reported. `checkHeldBlockPlace` · `commit/document-read.ts` · `held-block.svelte.test.ts`, `held-block-routes.svelte.test.ts`.

@@ -10,6 +10,7 @@
 	import type { NodeView } from '../core/node-views';
 	import { useBlockDecorations } from '../decorations/use-block-decorations.svelte';
 	import SelectionOverlay from './overlays/SelectionOverlay.svelte';
+	import { childPaths } from '../selection/path-math';
 	import DecorationOverlay from './overlays/DecorationOverlay.svelte';
 	import BlockDragHandle from './BlockDragHandle.svelte';
 	import { showsDragHandle } from './drag-handle';
@@ -81,7 +82,8 @@
 		reorderable && !isReading && showsDragHandle(node, dragHandles, inlineReading)
 	);
 
-	let myPath = $derived([...parentPath, index]);
+	const childPath = childPaths();
+	let myPath = $derived(childPath(parentPath, index));
 
 	let descriptor = $derived(grammar.descriptor(node.kind));
 	let isContainer = $derived(descriptor.isContainer);

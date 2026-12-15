@@ -3,7 +3,8 @@ import {
 	pathHasPrefix,
 	isStrictAncestorOf,
 	pathsEqual,
-	isPathBetween
+	isPathBetween,
+	childPaths
 } from '../../selection/path-math';
 import { asDocPath, extendDocPath, docPathFrom } from '../../core/coordinate-spaces';
 import { checkCommitPathAddressable } from '../../invariants/commit-paths';
@@ -95,5 +96,24 @@ describe('DocPath brand', () => {
 		expect(minted).toEqual([0]);
 		expect(extended).toEqual([0, 1]);
 		expect(composed).toEqual([0, 1]);
+	});
+});
+
+// A recomputed container path that reads the same must not hand its children new arrays, or a
+// block torn down by the same write recomputes its own path, which Svelte warns about.
+describe('childPaths', () => {
+	it('hands back the same array while parent and index read the same', () => {
+		const pathOf = childPaths();
+		const first = pathOf([0], 1);
+		expect(pathOf([0], 1)).toBe(first);
+		expect(first).toEqual([0, 1]);
+	});
+
+	it('hands a new array once the parent or the index reads differently', () => {
+		const pathOf = childPaths();
+		const first = pathOf([0], 1);
+		expect(pathOf([0], 2)).toEqual([0, 2]);
+		expect(pathOf([1], 1)).toEqual([1, 1]);
+		expect(pathOf([0], 1)).not.toBe(first);
 	});
 });
