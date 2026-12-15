@@ -1,6 +1,8 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { drawnBar, setCaretProp } from '../../carets-showing';
+import { clickInPlace } from '../../click-in-place';
+import { openImageField, waitForFirstImageLoaded } from '../blocks/image/helpers';
 
 /**
  * The caret's box in a browser (requirements/plugins/caret-box-at.md): `caretBox()` on the drawn
@@ -96,6 +98,84 @@ test.describe("the caret's box", () => {
 		const box = await view<Box>(page, 'caretBoxAt', byte);
 		await select(editor, byte);
 		expectSameCaret(box, await view<Box>(page, 'caretBox'));
+	});
+});
+
+// A field the editor draws holds the browser's selection but no caret in a block, so no box.
+test.describe("the caret's box while a field holds the selection", () => {
+	const FIELDS: [
+		name: string,
+		modes: string[],
+		source: string,
+		open: (page: Page) => Promise<void>
+	][] = [
+		[
+			'the find bar',
+			['source', 'preview-block', 'live'],
+			'alpha beta\n\nbelow\n',
+			async (page) => {
+				await select(new EditorPage(page), 3);
+				await page.keyboard.press('ControlOrMeta+f');
+			}
+		],
+		[
+			"a fence's language chip",
+			['preview-block', 'live'],
+			'alpha\n\n```js\nlet x = 1;\n```\n',
+			async (page) => {
+				await page.locator('[data-block-path="[1]"]').hover();
+				await page.locator('.code-lang-button').click();
+			}
+		],
+		[
+			'the language picker an empty untagged fence opens',
+			['preview-block', 'live'],
+			'alpha\n\n```\n\n```\n',
+			(page) => select(new EditorPage(page), 'alpha\n\n```\n'.length)
+		],
+		[
+			'the link card',
+			['live'],
+			'Visit [example](https://example.com) now.\n\nbelow\n',
+			async (page) => {
+				await page.locator('a.md-link-content').first().click();
+				await page.locator('[data-link-card] input').first().click();
+			}
+		],
+		[
+			"a picture's alt field",
+			['source', 'live'],
+			'alpha\n\n![cat](/test-fixtures/sample.png)\n',
+			async (page) => {
+				await waitForFirstImageLoaded(page);
+				await page.locator('[data-image-widget]').first().click();
+				await (await openImageField(page)).click();
+			}
+		]
+	];
+
+	for (const [name, modes, source, open] of FIELDS) {
+		for (const mode of modes) {
+			test(`is null in ${name}, and back once the caret is in text: ${mode}`, async ({ page }) => {
+				const editor = new EditorPage(page);
+				await editor.openDocument(source, `?presentationMode=${mode}`);
+				await open(page);
+				await expect(page.locator('.editor input:focus')).toHaveCount(1);
+				expect(await view<Box>(page, 'caretBox')).toBeNull();
+				await clickInPlace(editor.getBlock(0));
+				await expect.poll(() => view<Box>(page, 'caretBox')).not.toBeNull();
+			});
+		}
+	}
+
+	test('a slash menu filter is typed in text, so the caret keeps its box', async ({ page }) => {
+		const editor = new EditorPage(page);
+		await editor.openDocument('alpha\n', '?slash=on');
+		await editor.focusBlockEnd(0);
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('/hea');
+		await editor.waitForRenderFlush();
+		expect((await view<Box>(page, 'caretBox'))!.height).toBeGreaterThan(0);
 	});
 });
 

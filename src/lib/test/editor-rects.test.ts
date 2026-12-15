@@ -36,7 +36,7 @@ function makeRects(over: Partial<Parameters<typeof createEditorRects>[0]> = {}) 
 		scroll: { place },
 		ownsRange: () => false,
 		holdsWidget: () => false,
-		isHostChrome: () => false,
+		holdsSelection: () => true,
 		caretBoxOf,
 		readSelection: readNativeSelection,
 		...over
@@ -153,9 +153,11 @@ describe('EditorRects.caretRect', () => {
 		expect(rects.caretRect()).toBeNull();
 	});
 
-	it('is null for a caret in the host’s own header', () => {
+	// Miss-analysis: the only field row was the host's header, so the editor's own fields (the find
+	// bar, a link card) answered the field's box through a caret check written for one of them.
+	it('is null while the editor holds no selection, whatever field holds the browser’s', () => {
 		const { root } = rootWithCaret();
-		const { rects } = makeRects({ getEditorRoot: () => root, isHostChrome: () => true });
+		const { rects } = makeRects({ getEditorRoot: () => root, holdsSelection: () => false });
 		expect(rects.caretRect()).toBeNull();
 	});
 

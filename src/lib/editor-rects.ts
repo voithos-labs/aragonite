@@ -55,9 +55,9 @@ export function createEditorRects(deps: {
 	ownsRange: () => boolean;
 	/** Whether a widget is selected whole. */
 	holdsWidget: () => boolean;
-	/** True for nodes in the host's `header` snippet: inside the root, but not this
-	 *  editor's content. */
-	isHostChrome: (node: Node | null) => boolean;
+	/** Whether the editor's own selection is in the document, as `editor.selection` reads it: false
+	 *  while a field (the find bar, a host's header, a link card) holds the browser's. */
+	holdsSelection: () => boolean;
 	/** The editor's one measure of a collapsed caret, a neighbour's box where it has none; injected
 	 *  because this file owns geometry, not the selection model. */
 	caretBoxOf: (root: ParentNode, node: Node, offset: number) => DOMRect | null;
@@ -74,15 +74,12 @@ export function createEditorRects(deps: {
 		caretRect() {
 			// Read `SelectionState`, not the `data-painted-range` attribute: a deferred `$effect`
 			// writes the attribute, so it lags the synchronous `selectionChange` emit.
-			if (deps.ownsRange() || deps.holdsWidget()) return null;
+			if (!deps.holdsSelection() || deps.ownsRange() || deps.holdsWidget()) return null;
 			const root = deps.getEditorRoot();
 			if (!root) return null;
 			const range = deps.readSelection()?.range;
 			if (!range) return null;
 			if (!root.contains(range.commonAncestorContainer)) return null;
-			// A caret in the host's header snippet is inside the root but is not a document
-			// caret; reporting it would float caret-following controls over the host's field.
-			if (deps.isHostChrome(range.commonAncestorContainer)) return null;
 			if (!range.collapsed) return range.getBoundingClientRect();
 			const block = range.startContainer.parentElement?.closest<HTMLElement>('[data-block-path]');
 			return deps.caretBoxOf(block ?? root, range.startContainer, range.startOffset);

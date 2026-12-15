@@ -925,7 +925,7 @@
 		scroll: scrollOwner,
 		ownsRange: () => selectionState.ownsRange,
 		holdsWidget: () => selectionState.widget !== null,
-		isHostChrome,
+		holdsSelection: () => getSelection() !== null,
 		caretBoxOf,
 		caretRectAtRaw,
 		readSelection: readNativeSelection
