@@ -355,7 +355,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 `lint/manifest-rules.test.ts`.
 
-**G4.37 · Content-empty stamp parity.** The files rendering a fragment into a contenteditable the caret walk reads (`renderInlineNodes`, `renderCodeBlock`) are exactly the files stamping `data-content-empty`; a surface without the stamp paints a marker-only block as an empty line nobody can reach. A file naming a renderer that mounts nothing carries a reason. `lint/manifest-rules.test.ts`.
+**G4.37 · Content-empty stamp parity.** The files rendering a fragment into a contenteditable the caret walk reads (`renderInlineNodes`, `drawCodeBlock`) are exactly the files stamping `data-content-empty`; a surface without the stamp paints a marker-only block as an empty line nobody can reach. A file naming a renderer that mounts nothing carries a reason. `lint/manifest-rules.test.ts`.
 
 **G4.38 · Editable surface parity.** Every component mounting the text surface (`createEditableSurface`) publishes each member of `src/lib/block-component.ts` :: `EDITABLE_SURFACE_MEMBERS`, as an instance export or in the surface literal it hands `publishRefSlot`. `BlockComponent` declares them optional, so a missing one compiles and silently declines (every paste into the block, say). A `createSourceLeaf` leaf is G4.73's. Add a member to the tuple and both rules take it. `lint/insert-door-surface-parity.test.ts`.
 

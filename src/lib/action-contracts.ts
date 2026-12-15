@@ -369,6 +369,10 @@ export interface CommitController {
 	continueTypingBurst(): void;
 	/** Ends what `continueTypingBurst` armed, written to or not; called at compositionend. */
 	endContinuedBurst(): void;
+	/** Whether keystrokes are joining one undo entry now, until a pause or another write ends it. */
+	typingBurstOpen(): boolean;
+	/** Calls `listener` each time a typing burst may have ended; returns the unsubscribe. */
+	onTypingBurstEnd(listener: () => void): () => void;
 	/** Whether a gesture may write now: not in reading mode (a dev warning names a non-null `op`),
 	 *  for a swapped-out document, or while another write is open, which `error` hears. */
 	admitsGesture(op: string | null): boolean;
