@@ -80,6 +80,17 @@ function widened(model: HeightModel, next: WindowResult, shown: WindowResult): W
 	};
 }
 
+function sameWindow(a: WindowResult, b: WindowResult): boolean {
+	return (
+		a.active === b.active &&
+		a.start === b.start &&
+		a.end === b.end &&
+		a.topSpacerPx === b.topSpacerPx &&
+		a.bottomSpacerPx === b.bottomSpacerPx &&
+		a.floorPx === b.floorPx
+	);
+}
+
 export interface BlockWindowDeps {
 	getModel: () => HeightModel;
 	getPort: () => ScrollportReader | null;
@@ -151,8 +162,10 @@ export function createBlockWindow(deps: BlockWindowDeps): BlockWindow {
 			deps.holdsRange()
 				? widened(model, next, shown)
 				: next;
-		last = { result: kept, scrollTop };
-		return kept;
+		// The same object when nothing moved, so a focus move re-renders no list it didn't change.
+		const same = last && sameWindow(last.result, kept) ? last.result : kept;
+		last = { result: same, scrollTop };
+		return same;
 	});
 
 	// Hysteresis: `result` reads `active` and this effect writes it, so the write is untracked
