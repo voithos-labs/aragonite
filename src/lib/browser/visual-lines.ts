@@ -39,7 +39,12 @@ export function caretRectAt(root: ParentNode, node: Node, offset: number): DOMRe
 	}
 	range.collapse(true);
 	// A collapsed range has no width, so a box with width and no height is not a caret's.
-	return firstUsefulRect(range, false);
+	const own = firstUsefulRect(range, false);
+	if (own || !(node instanceof Text) || node.data[offset] !== '\n') return own;
+	// On a line holding only its `\n`, Chromium measures the caret before it as nothing; the `\n`'s
+	// own box is where the caret sits.
+	const lineBreak = charRect(node, offset);
+	return lineBreak && new DOMRect(lineBreak.left, lineBreak.top, 0, lineBreak.height);
 }
 
 /** The box a caret at raw offset `raw` in the block element `el` sits in, measured where placing the

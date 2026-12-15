@@ -179,6 +179,71 @@ test.describe("the caret's box while a field holds the selection", () => {
 	});
 });
 
+// A line holding only its line break: the caret's box is where the next letter typed there lands.
+test.describe("the caret's box on an empty line", () => {
+	const LINES: [name: string, source: string, reach: (editor: EditorPage) => Promise<void>][] = [
+		[
+			'a fence typed after a paragraph',
+			'alpha\n',
+			async (editor) => {
+				await editor.focusBlockEnd(0);
+				await editor.page.keyboard.press('Enter');
+				await editor.page.keyboard.type('```');
+				await editor.page.keyboard.press('Enter');
+			}
+		],
+		['an empty fence, by ArrowDown', 'alpha\n\n```\n\n```\n', (editor) => down(editor, 1)],
+		[
+			'an empty line between two code lines',
+			'alpha\n\n```js\nlet\n\nx\n```\n',
+			(editor) => down(editor, 2)
+		],
+		['an empty last code line', 'alpha\n\n```js\nlet\n\n```\n', (editor) => down(editor, 2)],
+		[
+			'an empty line between two hard breaks',
+			'alpha\n',
+			async (editor) => {
+				await editor.focusBlockEnd(0);
+				await editor.page.keyboard.press('Shift+Enter');
+				await editor.page.keyboard.press('Shift+Enter');
+				await editor.page.keyboard.type('b');
+				await editor.page.keyboard.press('ArrowUp');
+			}
+		]
+	];
+
+	async function down(editor: EditorPage, times: number): Promise<void> {
+		await editor.focusBlockEnd(0);
+		for (let i = 0; i < times; i++) await editor.page.keyboard.press('ArrowDown');
+	}
+
+	for (const [name, source, reach] of LINES) {
+		for (const mode of ['source', 'preview-block', 'live']) {
+			test(`caretBox and caretBoxAt answer where the next letter lands: ${name}, ${mode}`, async ({
+				page
+			}) => {
+				const editor = new EditorPage(page);
+				await editor.openDocument(source, `?presentationMode=${mode}`);
+				await reach(editor);
+				await editor.waitForRenderFlush();
+				const head = (await view<number>(page, 'head'))!;
+				const box = await view<Box>(page, 'caretBox');
+				const at = await view<Box>(page, 'caretBoxAt', head);
+				const before = await editor.bridge.getSource();
+				await page.keyboard.type('x');
+				await editor.waitForRenderFlush();
+				// Typing beside a hidden marker writes on its far side, so the letter is found in the bytes.
+				const after = await editor.bridge.getSource();
+				let typed = 0;
+				while (before[typed] === after[typed]) typed++;
+				const [letter] = await view<NonNullable<Box>[]>(page, 'boxesOf', typed, typed + 1);
+				expectSameCaret(box, letter);
+				expectSameCaret(at, letter);
+			});
+		}
+	}
+});
+
 test.describe("the caret's box in live mode", () => {
 	let editor: EditorPage;
 
