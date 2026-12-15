@@ -3375,7 +3375,7 @@ const FOLLOW_ROUTE: FileRule = {
 
 // ── G4.165 a write that moves text without resizing its block reports it ────
 
-const FOCUS_ATTRIBUTION = `${SOURCE_DIR.components}editor-root/focus.ts`;
+const FOCUS_ATTRIBUTION = `${SOURCE_DIR.components}editor-root/focus.svelte.ts`;
 const CONSTRUCT_REVEAL = `${SOURCE_DIR.textBlock}construct-reveal.ts`;
 
 const TEXT_MOVES: FileRule = {

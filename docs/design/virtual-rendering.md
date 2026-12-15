@@ -127,7 +127,7 @@ Three more things about revealing, for the curious:
   - Where the browser's anchoring is already holding the reader (host mode, under the windowing budget), the editor writes no scroll at all, held target or not.
   - A key, a press or a wheel turn in the scroll container releases it (a gesture, not the `scroll` event, which the correction fires itself).
   - One target at a time: a newer scroll takes the slot and the superseded one just stops, since two things fighting over one scroll position is how you get jitter.
-- **The pin.** The block you're typing in stays mounted even if you scroll it out of view, so focus and an in-flight IME composition survive. It has a cap: park the caret, scroll a hundred-odd blocks away, and the pin lets go and focus blurs. Rare, and fine.
+- **The pin.** The block you're typing in stays mounted even if you scroll it out of view, so focus and an in-flight IME composition survive. It has a cap: park the caret, scroll a hundred-odd blocks away, and the pin lets go and focus blurs. Rare, and fine. The pin follows focus to another block at once, so the one focus left unmounts if it's out of view.
 
 ## Selection
 

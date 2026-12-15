@@ -402,7 +402,7 @@ const MANIFESTS: ManifestRule[] = [
 		matches: namesToken('checkCaretCanLand'),
 		declared: {
 			'src/lib/invariants/caret-can-land.ts': 'defines the predicate',
-			'src/lib/components/editor-root/focus.ts':
+			'src/lib/components/editor-root/focus.svelte.ts':
 				'the editor root focusin listener: the one place the question is asked'
 		},
 		reason:
