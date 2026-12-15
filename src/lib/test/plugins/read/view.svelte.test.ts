@@ -150,9 +150,8 @@ describe('an overlay', () => {
 	});
 });
 
-/** What an overlay at each byte of `source` measures: the offset of the character its rect is read
- *  over, or `block` where it takes its block's box. */
-function overlaysAt(source: string, bytes: readonly number[]): (number | 'block')[] {
+/** `editor.view` over `source` with no editor mounted, measuring through `rects`. */
+function viewOver(source: string, rects: Partial<Parameters<typeof createEditorView>[0]['rects']>) {
 	const { doc, resolver, signature } = initDocument(source, defaultGrammarView);
 	const of = measured(doc);
 	const read = createDocumentRead({
@@ -163,15 +162,16 @@ function overlaysAt(source: string, bytes: readonly number[]): (number | 'block'
 		version: () => 0,
 		source: () => source
 	});
-	const seen: (number | 'block')[] = [];
 	const root = document.body.appendChild(document.createElement('div'));
 	const layer = root.appendChild(document.createElement('div'));
-	const { view, dispose } = createEditorView({
+	const built = createEditorView({
 		rects: {
-			rangeRects: (_path, start) => (seen.push(start), [new DOMRect()]),
-			blockRect: () => (seen.push('block'), new DOMRect()),
+			rangeRects: () => [],
+			blockRect: () => null,
 			caretRect: () => null,
-			scrollTo: async () => false
+			caretRectAt: () => null,
+			scrollTo: async () => false,
+			...rects
 		},
 		read,
 		root: () => root,
@@ -180,9 +180,19 @@ function overlaysAt(source: string, bytes: readonly number[]): (number | 'block'
 		resized: () => () => {},
 		events: { on: () => () => {} }
 	});
+	return { view: built.view, dispose: () => (built.dispose(), root.remove()) };
+}
+
+/** What an overlay at each byte of `source` measures: the offset of the character its rect is read
+ *  over, or `block` where it takes its block's box. */
+function overlaysAt(source: string, bytes: readonly number[]): (number | 'block')[] {
+	const seen: (number | 'block')[] = [];
+	const { view, dispose } = viewOver(source, {
+		rangeRects: (_path, start) => (seen.push(start), [new DOMRect()]),
+		blockRect: () => (seen.push('block'), new DOMRect())
+	});
 	for (const at of bytes) view.overlay(pinned(), at);
 	dispose();
-	root.remove();
 	return seen;
 }
 
@@ -201,6 +211,20 @@ describe('an overlay at a byte', () => {
 			expect(overlaysAt(source, bytes)).toEqual([7, 7 + eol.length - 1, 'block']);
 		}
 	);
+});
+
+describe('caretBoxAt', () => {
+	it('asks the caret box of the text a byte lands in, and answers none outside the document', () => {
+		const source = '- ant\n- bee\n';
+		const asked: unknown[] = [];
+		const { view, dispose } = viewOver(source, {
+			caretRectAt: (path, raw) => (asked.push([path, raw]), new DOMRect(1, 2, 0, 3))
+		});
+		const outside = [-1, source.length + 1, 0.5].map((at) => view.caretBoxAt(at));
+		const end = view.caretBoxAt(source.indexOf('ant') + 3);
+		dispose();
+		expect([outside, end?.height, asked]).toEqual([[null, null, null], 3, [[[0, 0, 0], 3]]]);
+	});
 });
 
 describe('posAt', () => {

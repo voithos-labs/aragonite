@@ -220,6 +220,7 @@ const OFF_SCREEN: View = {
 	boxOf: () => null,
 	boxesOf: () => [],
 	caretBox: () => null,
+	caretBoxAt: () => null,
 	posAt: () => null,
 	reveal: async () => false,
 	overlay: () => () => {}
@@ -345,6 +346,7 @@ function standIn(
 			boxOf: asked('view.boxOf', OFF_SCREEN.boxOf),
 			boxesOf: asked('view.boxesOf', OFF_SCREEN.boxesOf),
 			caretBox: asked('view.caretBox', OFF_SCREEN.caretBox),
+			caretBoxAt: asked('view.caretBoxAt', OFF_SCREEN.caretBoxAt),
 			posAt: asked('view.posAt', OFF_SCREEN.posAt),
 			reveal: asked('view.reveal', OFF_SCREEN.reveal),
 			overlay: asked('view.overlay', OFF_SCREEN.overlay)

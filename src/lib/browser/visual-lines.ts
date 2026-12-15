@@ -6,7 +6,7 @@
 
 import { domDescendants } from './dom-descendants';
 import { caretAnchorAfter, isBlockLineText, widgetTouching } from './painted';
-import { rawRangeToDomRange } from './offsets';
+import { caretPointAtRaw, clampToReachableRaw } from './offsets';
 import { rawSelectionFocus, readNativeSelection } from './selection-read';
 import type { CaretWriter } from './caret-writer';
 import { caretOffsetAtPoint, offsetFromViewportPoint } from './point';
@@ -39,13 +39,28 @@ export function caretRectAt(root: ParentNode, node: Node, offset: number): DOMRe
 	}
 	range.collapse(true);
 	// A collapsed range has no width, so a box with width and no height is not a caret's.
-	return firstUsefulRect(range, false);
+	const own = firstUsefulRect(range, false);
+	if (own || !(node instanceof Text) || node.data[offset] !== '\n') return own;
+	// On a line holding only its `\n`, Chromium measures the caret before it as nothing; the `\n`'s
+	// own box is where the caret sits.
+	const lineBreak = charRect(node, offset);
+	return lineBreak && new DOMRect(lineBreak.left, lineBreak.top, 0, lineBreak.height);
 }
 
-/** The box a collapsed caret at raw offset `raw` in the block element `el` sits in. */
+/** The box a caret at raw offset `raw` in the block element `el` sits in, measured where placing the
+ *  caret there would put it. */
 export function caretRectAtRaw(el: HTMLElement, raw: number): DOMRect | null {
-	const at = rawRangeToDomRange(el, raw, raw);
-	return at && caretRectAt(el, at.startContainer, at.startOffset);
+	const { node, offset } = caretPointAtRaw(el, clampToReachableRaw(el, Math.max(0, raw)));
+	return caretBoxOf(el, node, offset);
+}
+
+/** The box a collapsed caret at `(node, offset)` in `root` is drawn in: its own, else (beside a
+ *  widget, in an empty block) its neighbour's; null where neither measures. */
+export function caretBoxOf(root: ParentNode, node: Node, offset: number): DOMRect | null {
+	const own = caretRectAt(root, node, offset);
+	if (own) return own;
+	const borrowed = neighbourCaretRect({ startContainer: node, startOffset: offset });
+	return borrowed && new DOMRect(borrowed.left, borrowed.top, 0, borrowed.bottom - borrowed.top);
 }
 
 /** The box of the one character at `at` in `text`, null past its end or where it paints nothing. */
@@ -136,10 +151,7 @@ export function caretLineBox(el: HTMLElement, raw: number, lineRead: LineRead): 
 		const atWrap = focusCaretAtWrap(el, focus, lineRead);
 		if (atWrap) return atWrap;
 	}
-	const at = rawRangeToDomRange(el, raw, raw);
-	if (!at) return null;
-	// Beside a widget no text holds the caret, so it borrows the widget's box.
-	return caretRectAt(el, at.startContainer, at.startOffset) ?? neighbourCaretRect(at);
+	return caretRectAtRaw(el, raw);
 }
 
 /** The raw edge of the widget or replace decoration that opens or closes `line` in `el`, null with

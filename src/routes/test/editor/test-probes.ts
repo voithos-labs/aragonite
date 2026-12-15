@@ -729,6 +729,11 @@ export function installTestProbes({
 				const box = editor.view.caretBox();
 				return box && plainRect(box);
 			},
+			caretBoxAt: (at: number): PlainRect | null => {
+				const box = editor.view.caretBoxAt(at);
+				return box && plainRect(box);
+			},
+			select: (at: number): Promise<boolean> => editor.select(at),
 			boxOf: (): PlainRect | null => {
 				const box = viewProbe.held && editor.view.boxOf(viewProbe.held);
 				return box ? plainRect(box) : null;

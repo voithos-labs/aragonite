@@ -671,7 +671,7 @@ const RULES: FileRule[] = [
 	},
 	{
 		id: 'G4.243 the caret’s line is decided through the soft-wrap read',
-		matches: /\bcaretRectAt(?:Raw)?\s*\(/,
+		matches: /\b(?:caretRectAt(?:Raw)?|caretBoxOf)\s*\(/,
 		allowed: {
 			'src/lib/browser/visual-lines.ts':
 				'`caretRectAt` itself, and the line decisions, which ask the browser at a soft wrap first',
@@ -688,14 +688,17 @@ const RULES: FileRule[] = [
 			'src/lib/selection/page-step.ts':
 				'the line a page step starts from, a line high at a soft wrap (ledger: a page step from a soft wrap starts a line high)',
 			'src/lib/editor-rects.ts':
-				'`rects.caretRect()` for a consumer, the measured line at a soft wrap (ledger: `caretRect()` at a soft wrap reports the measured line)'
+				'`rects.caretRect()` for a consumer, the measured line at a soft wrap (ledger: `caretRect()` at a soft wrap reports the measured line)',
+			'src/lib/editor-view.ts':
+				'the box a plugin draws another caret or an overlay at, where no browser caret stands to ask: the measured line at a soft wrap'
 		},
 		reason:
 			'at a soft wrap a caret’s one DOM position is on two lines and a measure reads one of them whatever the browser shows, so a line decided off `caretRectAt` is wrong there: use `isAtFirstVisualLine`, `isAtLastVisualLine`, `lineEdgeOffset` or `focusCaretAtWrap`, which ask the browser',
 		hits: [
 			'const top = caretRectAt(el, node, offset)?.top;',
 			'const box = caretRectAtRaw(el, raw);',
-			'deps.caretRectAt(root, n, o)'
+			'deps.caretRectAt(root, n, o)',
+			'const rect = caretBoxOf(el, node, offset);'
 		],
 		misses: ['import { caretRectAt } from "./lines";', 'caretRectAt,']
 	},

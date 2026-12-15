@@ -26,7 +26,7 @@ import {
 } from '../harness/list-windowing.svelte';
 import { stubScrollOwner, stubScrollport } from '../harness/stub-scrollport';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
-import { caretRectAt } from '../../browser/visual-lines';
+import { caretBoxOf } from '../../browser/visual-lines';
 import { readNativeSelection } from '../../browser/selection-read';
 import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
@@ -163,8 +163,8 @@ function scrollToB4(f: Fixture): Promise<boolean> {
 		scroll: f.owner,
 		ownsRange: () => false,
 		holdsWidget: () => false,
-		isHostChrome: () => false,
-		caretRectAt,
+		caretInDocument: () => true,
+		caretBoxOf,
 		readSelection: readNativeSelection
 	});
 	return rects.scrollTo([4]);
