@@ -37,6 +37,36 @@ test.describe('decoration mark overlay', () => {
 		]);
 	});
 
+	test('a mark keeps its own style, and the editor still places it over its word', async ({
+		page
+	}) => {
+		await editor.loadContent('hello world\n');
+		await page.evaluate(() => {
+			(window as any).__test.docPaint.add({
+				name: 'e2e-styled',
+				provide: () => [
+					{
+						type: 'mark',
+						path: [0],
+						start: 0,
+						end: 5,
+						class: 'e2e-styled',
+						attrs: { style: 'background: rgb(1, 2, 3); left: 300px; top: 40px' }
+					}
+				]
+			});
+		});
+
+		const overlay = page.locator('.decoration-overlay.e2e-styled');
+		await expect(overlay).toHaveCSS('background-color', 'rgb(1, 2, 3)');
+		const box = (await overlay.boundingBox())!;
+		const word = await textRunRect(page, 'hello', { path: [0] });
+		expect([box.x, box.y + box.height / 2]).toEqual([
+			expect.closeTo(word.left, 0),
+			expect.closeTo((word.top + word.bottom) / 2, 0)
+		]);
+	});
+
 	test('a mark spanning a soft-wrapped range paints one rect per visual line', async ({ page }) => {
 		const line = 'word '.repeat(120).trim();
 		await editor.loadContent(`${line}\n`);

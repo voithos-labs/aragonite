@@ -19,7 +19,7 @@ import type { EditorEvents } from './editor-events';
 // ── Public API ───────────────────────────────────────────────────────────────
 
 export function createEditorView(deps: {
-	rects: Pick<EditorRects, 'blockRect' | 'rangeRects' | 'caretRect' | 'scrollTo'>;
+	rects: Pick<EditorRects, 'blockRect' | 'rangeRects' | 'caretRect' | 'caretRectAt' | 'scrollTo'>;
 	read: Pick<DocumentRead, 'blockAt' | 'byteOf' | 'leafAt' | 'leavesIn' | 'pathOf'>;
 	root(): HTMLElement | null;
 	/** The element overlays go in, which the editor reads as the host's. */
@@ -80,9 +80,12 @@ export function createEditorView(deps: {
 		const measure: Measure = (origin) => {
 			const path = read.pathOf(block);
 			if (!path) return off;
-			const box =
-				(offset === null ? null : rects.rangeRects([...path], offset, offset + 1)[0]) ??
-				rects.blockRect([...path]);
+			// A byte with no character of its own (a list item's end) sits where the caret would.
+			const char =
+				offset === null
+					? null
+					: (rects.rangeRects([...path], offset, offset + 1)[0] ?? rects.caretRectAt(path, offset));
+			const box = char ?? rects.blockRect([...path]);
 			return () => {
 				el.style.visibility = box ? '' : 'hidden';
 				if (!box) return;
@@ -119,6 +122,10 @@ export function createEditorView(deps: {
 				.flatMap(({ path, start, end }) => rects.rangeRects(path, start, end));
 		},
 		caretBox: () => rects.caretRect(),
+		caretBoxAt(at) {
+			const leaf = read.leafAt(at);
+			return leaf && rects.caretRectAt(leaf.path, leaf.offset);
+		},
 		posAt({ x, y }) {
 			const root = deps.root();
 			const box = root?.getBoundingClientRect();

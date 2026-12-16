@@ -50,6 +50,11 @@ export function isForeignTextEntry(active: Element | null): boolean {
 	return true;
 }
 
+/** A form field: the browser keeps its text and draws its caret, outside the document's selection. */
+export function isFormField(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement {
+	return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+}
+
 /** True when `el` takes text input: the elements a programmatic focus move must yield to. */
 export function isTextEntrySurface(el: Element | null): boolean {
 	if (el instanceof HTMLTextAreaElement) return true;
