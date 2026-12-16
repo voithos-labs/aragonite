@@ -3,7 +3,7 @@
  * every box around the block that scrolls sideways (a long code line, a wide table), then the page.
  */
 
-import { caretRectAt, neighbourCaretRect } from '../browser/visual-lines';
+import { caretBoxOf } from '../browser/visual-lines';
 import { readNativeSelection } from '../browser/selection-read';
 import type { ScrollOwner } from '../windowing/scroll-owner';
 
@@ -14,10 +14,8 @@ export function showCaret(el: HTMLElement, scroll: Pick<ScrollOwner, 'showPositi
 	scroll.showPosition(() => ({
 		el,
 		rect() {
-			const rect =
-				caretRectAt(el, focus.node, focus.offset) ??
-				neighbourCaretRect({ startContainer: focus.node, startOffset: focus.offset });
-			return rect && new DOMRect(rect.left, rect.top, 1, rect.bottom - rect.top);
+			const rect = caretBoxOf(el, focus.node, focus.offset);
+			return rect && new DOMRect(rect.left, rect.top, 1, rect.height);
 		}
 	}));
 }

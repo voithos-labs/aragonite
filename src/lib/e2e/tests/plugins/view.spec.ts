@@ -173,6 +173,24 @@ test.describe('editor.view', () => {
 		await expect.poll(drift).toBe(0);
 	});
 
+	test('an overlay at a byte with no character sits where the caret would', async ({ page }) => {
+		await editor.loadContent('alpha\n\nbeta\n');
+		await editor.focusBlockEnd(0);
+		await page.keyboard.press('Enter');
+		await editor.waitForRenderFlush();
+		// The empty paragraph Enter made: its one byte draws no character.
+		const empty = (await view<number>(page, 'head'))!;
+		await view(page, 'overlay', empty, '<span>here</span>');
+		const caret = (await view<Box>(page, 'caretBoxAt', empty))!;
+		const off = async () => {
+			const pinned = await overlayBox(page);
+			return (
+				pinned && Math.round(Math.abs(pinned.left - caret.left) + Math.abs(pinned.top - caret.top))
+			);
+		};
+		await expect.poll(off).toBe(0);
+	});
+
 	test('typing in an input inside an overlay leaves the document alone', async ({ page }) => {
 		await editor.loadContent('first\n\nsecond\n');
 		await editor.focusBlockEnd(1);

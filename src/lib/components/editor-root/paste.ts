@@ -7,7 +7,7 @@
  * something else already handled keep the browser's paste.
  */
 
-import { claimsBodyChord } from '../../active-editor';
+import { claimsBodyChord, isFormField } from '../../active-editor';
 import type { BlockComponent, PreparedPaste } from '../../block-component';
 import {
 	isEditorCopy,
@@ -132,7 +132,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	 *  host's header. */
 	function leftAlone(target: Element, root: HTMLElement): boolean {
 		if (!root.contains(target) || deps.isHostChrome(target)) return true;
-		return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+		return isFormField(target);
 	}
 
 	/** Whether an editable `host` is one the editor focuses in place of text: a gap caret's, or a

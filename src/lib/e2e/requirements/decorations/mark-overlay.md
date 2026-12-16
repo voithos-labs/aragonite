@@ -14,6 +14,10 @@ Sources register through the public registry, here through the e2e bridge rather
 - A mark spanning a soft-wrapped range paints one rect per visual line (2+ rects), each with
   positive width: the per-line measurement the leaf's `measurePartialRects` returns
 - Two marks in one table cell (`[0,row,col]`) paint two overlays, each over its own word
+- A mark's `style` attribute is kept: a mark styled `background: rgb(1, 2, 3); left: 300px; top: 40px`
+  paints that colour and still sits over its word, since the editor's placement comes last.
+  Miss-analysis: every mark row painted with a class alone, so none saw the overlay write its own
+  `style` over the mark's
 
 ## User interactions
 
