@@ -38,7 +38,10 @@ import type { RefSlots } from '../../block-lists/child-refs';
 import { componentAt, type ChildList } from '../../block-lists/child-list';
 import { findBlockPathForElement } from '../../selection/path-lookup';
 import { selectWholeDocument } from '../../selection/keyboard-extend';
-import { useContainerWindowing } from '../../windowing/use-container-windowing.svelte';
+import {
+	useContainerWindowing,
+	useMountedChildren
+} from '../../windowing/use-container-windowing.svelte';
 import { createContainerExitOverrides } from '../container-exit-overrides';
 import { delegateMoveFocus } from '../focus/focus-dispatch';
 import {
@@ -299,14 +302,17 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 				)
 	});
 
-	const windowing = useContainerWindowing({
-		getParentPath: deps.getPath,
-		getChildren: () => deps.getNode().children ?? [],
-		getChildIds: () => listState.innerBlockIds,
-		getBytes: () => ({ raw: deps.getNode().raw, spans: deps.getNode().childSpans }),
-		getListEl: () => deps.getBoxEl()?.querySelector(':scope > .block-list') ?? null,
-		isCollapsed: collapsed
-	});
+	const windowing =
+		getBlockKindDescriptor(deps.getNode().kind).windows === false
+			? useMountedChildren(collapsed)
+			: useContainerWindowing({
+					getParentPath: deps.getPath,
+					getChildren: () => deps.getNode().children ?? [],
+					getChildIds: () => listState.innerBlockIds,
+					getBytes: () => ({ raw: deps.getNode().raw, spans: deps.getNode().childSpans }),
+					getListEl: () => deps.getBoxEl()?.querySelector(':scope > .block-list') ?? null,
+					isCollapsed: collapsed
+				});
 
 	// One composed focus element feeds the component and the keydown check, so a box focused
 	// by the fallback passes the same containment check the key handling uses.

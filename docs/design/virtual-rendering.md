@@ -112,6 +112,8 @@ Drops the measured cache. That's it actually, so we only eat a little drift inst
 
 **Why does aragonite nest windowing?** I don't know who keeps asking these stupid questions, but here goes: because large containers need it, for example a long flat list with thousands of items (i dunno, some people are freaky like that). Each layer only ever sees its own children, so a huge nested list is one entry, one height, in its parent's model, and nobody has to look inside. It's also nice this way, because the wiring is just one hook (`windowing/use-container-windowing.svelte.ts`), so a plugin container inherits windowing by declaring only what's different about it (its DOM selectors, where its children come from, etc.).
 
+A plugin container that lays its children out side by side (a carousel) can't be windowed down the page, so its type says `windows: false`. Every child then mounts, and the list above reads the box as one block, never its children stacked.
+
 ## Doing something to a block you can't see
 
 Example: undo lands the caret five thousand blocks away, search jumps to the next match, focus moves off the bottom of the window. To account for that, anything that must touch a block's DOM first reveals it: the editor walks its path (remember how absolute indices allow for stable, absolute paths? yeah, this is one of the uses) from the top, scrolling each windowed scope to the target, waiting for that target to mount, rinse and repeat till we finally get to the thing we touch. A level whose target is already mounted (in the window, in the overscan band (the few extra blocks mounted past each edge), or pinned) is skipped for free, so the common short hop resolves in a tick with no scroll.

@@ -98,6 +98,8 @@ The title row is a line you type in like any other, with a few manners: a select
 
 Your drawing supplies only its own chrome: the border, the title's styling, a stamp. The editor handles everything else, the child list and its windowing (it only mounts the blocks in view) included.
 
+A drawing that lays its children side by side (a carousel, say) sets `windows: false` and a `height` on its type. Every child then stays mounted, and the editor reads the box as one block, so your CSS has to hold the box at a height that doesn't grow with its children.
+
 ```css
 /* conspiracy.css */
 .conspiracy-block {
