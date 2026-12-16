@@ -31,7 +31,7 @@ import {
 } from './ordered-markers';
 import { buildListShell } from './list-builders';
 import { lacksSublistSeparator, settleSublistSeparator } from './sublist-separator';
-import { documentLineEnding, isBlankText, ownTrailingLineEnding } from '../../core/lines';
+import { isBlankText, ownTrailingLineEnding } from '../../core/lines';
 import { keepingListOrder } from './keeping-order';
 import type { MultiScopeTarget, PasteCommitCoordinator } from '../commit-deps';
 import type { OperationDetailMap } from '../../schema/operations';
@@ -190,11 +190,8 @@ function homeScope(view: ContainerScope, doc: DocumentView, home: readonly numbe
 		return path.slice(home.length);
 	};
 	return {
-		body: {
-			children: readOnly(doc.children, home),
-			owner: undefined,
-			lineEnding: documentLineEnding(doc)
-		} as unknown as BodyParent,
+		// Read only: the moves read the list's place and numbering there.
+		body: readOnly(doc, home) as unknown as BodyParent,
 		own: (path) =>
 			path.length < home.length
 				? path.map((_, d) => readOnly(nodeIn(doc, path.slice(0, d + 1)) as CstNode, home))
