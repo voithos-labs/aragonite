@@ -4,7 +4,7 @@
  */
 
 import type { Editor, MarkAt, SelectionAction } from '@voithos-labs/aragonite/plugin';
-import { createSpellHover } from './hover';
+import { createSpellHover, type SpellHoverTiming } from './hover';
 import { wordAt } from './misspelling';
 
 export interface HoverCard {
@@ -13,27 +13,34 @@ export interface HoverCard {
 	dispose(): void;
 }
 
-export function createHoverCard(editor: Editor, action: SelectionAction): HoverCard {
+export function createHoverCard(
+	editor: Editor,
+	action: SelectionAction,
+	timing?: SpellHoverTiming
+): HoverCard {
 	let menusOpen = false;
 	let onCard = false;
 	editor.on('menu', (open) => (menusOpen = open));
 
-	const card = createSpellHover({
-		open(misspelling, anchor) {
-			onCard = false;
-			const rows = editor.openRows(action, misspelling, anchor, (inside) => {
-				onCard = inside;
-				if (!inside) card.menuLeft();
-			});
-			return rows.isOpen ? { isOpen: () => rows.isOpen, close: () => rows.close() } : null;
+	const card = createSpellHover(
+		{
+			open(misspelling, anchor) {
+				onCard = false;
+				const rows = editor.openRows(action, misspelling, anchor, (inside) => {
+					onCard = inside;
+					if (!inside) card.menuLeft();
+				});
+				return rows.isOpen ? { isOpen: () => rows.isOpen, close: () => rows.close() } : null;
+			},
+			menusOpen: () => menusOpen,
+			rangeSelected() {
+				const selection = editor.selection;
+				return !!selection && !selection.empty && !selection.cells;
+			},
+			pointerOnMenu: () => onCard
 		},
-		menusOpen: () => menusOpen,
-		rangeSelected() {
-			const selection = editor.selection;
-			return !!selection && !selection.empty && !selection.cells;
-		},
-		pointerOnMenu: () => onCard
-	});
+		timing
+	);
 
 	return {
 		hover(at) {

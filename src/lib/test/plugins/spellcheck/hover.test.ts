@@ -3,6 +3,7 @@ import {
 	createSpellHover,
 	HOVER_GRACE_MS,
 	HOVER_OPEN_MS,
+	type SpellHoverTiming,
 	type SpellMenuHandle
 } from '#packages/spellcheck/src/hover.js';
 import type { Misspelling } from '#packages/spellcheck/src/words.js';
@@ -11,7 +12,10 @@ const word: Misspelling = { from: 4, to: 8, word: 'tset' };
 const other: Misspelling = { from: 12, to: 19, word: 'speling' };
 const rect = (x: number) => ({ left: x, top: 10, right: x + 30, bottom: 30 }) as DOMRect;
 
-function harness(state: { menus?: boolean; range?: boolean; onMenu?: boolean } = {}) {
+function harness(
+	state: { menus?: boolean; range?: boolean; onMenu?: boolean } = {},
+	timing?: SpellHoverTiming
+) {
 	const opened: { word: string; x: number }[] = [];
 	const closed: string[] = [];
 	let live: SpellMenuHandle | null = null;
@@ -28,12 +32,15 @@ function harness(state: { menus?: boolean; range?: boolean; onMenu?: boolean } =
 		live = handle;
 		return handle;
 	});
-	const hoverer = createSpellHover({
-		open,
-		menusOpen: () => (state.menus ?? false) || !!live?.isOpen(),
-		rangeSelected: () => state.range ?? false,
-		pointerOnMenu: () => state.onMenu ?? false
-	});
+	const hoverer = createSpellHover(
+		{
+			open,
+			menusOpen: () => (state.menus ?? false) || !!live?.isOpen(),
+			rangeSelected: () => state.range ?? false,
+			pointerOnMenu: () => state.onMenu ?? false
+		},
+		timing
+	);
 	// The pointer settles on the word: hover, then the rest the menu waits for.
 	const rest = (m: Misspelling, x: number) => {
 		hoverer.hover(m, rect(x));
@@ -129,6 +136,53 @@ describe('createSpellHover', () => {
 		expect(h.opened).toHaveLength(1);
 		expect(h.closed).toEqual([]);
 	});
+
+	it('rests 400 ms before opening and gives the pointer 300 ms to reach the menu', () => {
+		const h = harness();
+		h.hoverer.hover(word, rect(40));
+		vi.advanceTimersByTime(399);
+		expect(h.opened).toEqual([]);
+		vi.advanceTimersByTime(1);
+		expect(h.opened).toHaveLength(1);
+		h.hoverer.left();
+		vi.advanceTimersByTime(299);
+		expect(h.isOpen()).toBe(true);
+		vi.advanceTimersByTime(1);
+		expect(h.isOpen()).toBe(false);
+	});
+
+	it('a given rest and grace replace the two defaults', () => {
+		const h = harness({}, { openDelay: 100, closeDelay: 50 });
+		h.hoverer.hover(word, rect(40));
+		vi.advanceTimersByTime(99);
+		expect(h.opened).toEqual([]);
+		vi.advanceTimersByTime(1);
+		expect(h.opened).toHaveLength(1);
+		h.hoverer.left();
+		vi.advanceTimersByTime(49);
+		expect(h.isOpen()).toBe(true);
+		vi.advanceTimersByTime(1);
+		expect(h.isOpen()).toBe(false);
+	});
+
+	it('a rest of zero opens as soon as the pointer settles', () => {
+		const h = harness({}, { openDelay: 0 });
+		h.hoverer.hover(word, rect(40));
+		vi.advanceTimersByTime(0);
+		expect(h.opened).toHaveLength(1);
+	});
+
+	it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+		'a rest of %s is no delay at all, so the default stands',
+		(openDelay) => {
+			const h = harness({}, { openDelay });
+			h.hoverer.hover(word, rect(40));
+			vi.advanceTimersByTime(HOVER_OPEN_MS - 1);
+			expect(h.opened).toEqual([]);
+			vi.advanceTimersByTime(1);
+			expect(h.opened).toHaveLength(1);
+		}
+	);
 
 	it('dispose closes what is open and drops a pending open and close', () => {
 		const h = harness();
