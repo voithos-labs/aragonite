@@ -70,8 +70,8 @@ export const CONTENT_EMPTY_ATTR = 'data-content-empty';
  *  container's opener line); `chromeStampPaints` says when, mirrored in `styles/editor.css`. */
 export const SOURCE_AT_CARET_ATTR = 'data-source-at-caret';
 
-/** Set on the editor root while a primary press is held (`components/editor-root/focus.ts`), so a
- *  row the press focuses keeps the paint the press began with until the release. */
+/** Set on the editor root while a primary press is held (`components/editor-root/focus.svelte.ts`),
+ *  so a row the press focuses keeps the paint the press began with until the release. */
 export const PRESS_HELD_ATTR = 'data-press-held';
 
 /** The class the preview-inline reveal trigger sets and this walk's hiding rule reads, defined

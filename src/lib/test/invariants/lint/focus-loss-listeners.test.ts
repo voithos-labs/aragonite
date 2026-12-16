@@ -31,7 +31,7 @@ const FOCUS_LOSS: FileRule = {
 			'a shown source and a pending line break end as the block loses focus',
 		'src/lib/components/blocks/editable/editable-leaf.ts':
 			'a shown source commits as its leaf loses focus',
-		'src/lib/components/editor-root/focus.ts': 'tracks which block holds focus',
+		'src/lib/components/editor-root/focus.svelte.ts': 'tracks which block holds focus',
 		'src/lib/components/editor-root/listeners.ts':
 			'announces the editor losing focus, and ends a press as the window loses it',
 		'src/lib/components/menu/InlineMenuHost.svelte':

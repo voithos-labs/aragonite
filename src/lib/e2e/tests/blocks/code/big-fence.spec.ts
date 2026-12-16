@@ -197,6 +197,48 @@ test.describe('a big code fence', () => {
 		).toBeVisible();
 	});
 
+	test('a host write of 30 paragraphs above a fence a reveal holds half in view', async ({
+		page
+	}) => {
+		const fence = '```js\n' + Array.from({ length: 300 }, (_, i) => line(i)).join('\n') + '\n```';
+		const paragraphs = (label: string, n: number) =>
+			Array.from({ length: n }, (_, i) => `${label} paragraph ${i}.`);
+		await editor.loadContent(
+			[...paragraphs('Before', 40), fence, ...paragraphs('After', 10)].join('\n\n') + '\n'
+		);
+		// The paragraph after the fence centred, so the fence's last lines fill the top half.
+		const revealed = await page.evaluate(
+			(path) => (window as any).__test.rects.scrollTo(path, { block: 'center' }),
+			[41]
+		);
+		expect(revealed).toBe(true);
+		const after = page.getByText('After paragraph 0.');
+		const fenceBox = page.locator('.code-block');
+		const positions = async () => {
+			const box = (await fenceBox.boundingBox())!;
+			return {
+				after: Math.round((await after.boundingBox())!.y),
+				fenceBottom: Math.round(box.y + box.height)
+			};
+		};
+		const before = await positions();
+		// The fence ends inside the view, so its last runs are what the reader sees.
+		expect(before.fenceBottom).toBeGreaterThan(0);
+		expect(before.fenceBottom).toBeLessThan(before.after);
+		await expect(fenceBox).toBeInViewport();
+		const stop = await watchPlainFrames(page);
+		const ok = await page.evaluate(
+			(text) => (window as any).__test.hostReplace(0, 0, text),
+			paragraphs('Inserted', 30).join('\n\n') + '\n\n'
+		);
+		expect(ok).toBe(true);
+		await expect.poll(() => editor.bridge.getSource()).toContain('Inserted paragraph 29.');
+		await expect.poll(positions).toEqual(before);
+		const seen = await stop();
+		expect(seen.frames).toBeGreaterThan(0);
+		expect(seen.plain).toBe(0);
+	});
+
 	test('an IME composition at a run boundary commits where it was composed', async ({ page }) => {
 		const ime = await attachIme(page);
 		await park(page, lineStart(128));

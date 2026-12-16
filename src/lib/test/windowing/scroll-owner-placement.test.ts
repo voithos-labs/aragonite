@@ -54,6 +54,7 @@ function makeOwner(scripts: Record<string, number[]> = {}, opts: { withRoot?: bo
 			return { top: TABLE_TOP, height: EL_HEIGHT };
 		},
 		holdForRound: () => null,
+		follow: (path) => () => [...path],
 		mountTop: () => null,
 		pathAt: () => null,
 		syncScrollTop: () => {}

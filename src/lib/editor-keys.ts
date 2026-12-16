@@ -240,8 +240,8 @@ export interface EditorDoc {
 	 *  Null only before the root mounts; `EditorServices.scrollOwner` writes it. */
 	scrollport: () => ScrollportReader | null;
 	blockElLookup: BlockElLookup;
-	/** Live getter for the focused block's full path; it decides which block each level of
-	 *  windowing holds in place. */
+	/** The focused block's full path, which each level of windowing keeps mounted; a tracked
+	 *  read, so a list lets the block go once focus moves to another. */
 	focusedPath: FocusedPathGetter;
 	/** Per-kind height estimator, built by the root and read by nested block lists. */
 	heightOracle: HeightOracle;

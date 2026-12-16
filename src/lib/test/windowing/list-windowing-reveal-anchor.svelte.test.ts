@@ -51,7 +51,9 @@ async function growOnResize(
 }
 
 describe('list-windowing reveal anchor', () => {
-	it('re-places the held target through a structural rebuild', async () => {
+	// Miss-analysis: this row pinned the re-place by index, so a write above moved the hold onto
+	// the block before the target and the view jumped a block, with no row asking for the same id.
+	it('re-places the held target by id through a structural rebuild', async () => {
 		const children = $state(sixParas());
 		const ids = $state(sixIds());
 		const scope = mountScope({ children, ids });
@@ -63,15 +65,40 @@ describe('list-windowing reveal anchor', () => {
 		expect(port.scrollTop()).toBe(10);
 		hold(scope, [5]);
 
-		// A 10px block goes in first, so path [5] now names b4, at 110; holding b1 instead would
-		// move the page by 10.
+		// A 10px block goes in first, so b5 moves to 160 while path [5] now names b4, at 110.
 		children.splice(0, 0, makePara('new\n'));
 		ids.splice(0, 0, 'bNew');
 		flushSync();
 		await tick();
 
-		expect(port.scrollTop()).toBe(110);
+		expect(port.scrollTop()).toBe(160);
 		cleanup();
+	});
+
+	// A write landing while the target mounts moves the scroll's aim with the block.
+	it('scrolls to the block it was asked for when a write lands before the scroll', async () => {
+		const children = $state(sixParas());
+		const ids = $state(sixIds());
+		const asked: string[] = [];
+		const scope = mountScope({
+			children,
+			ids,
+			ownerDeps: {
+				getBlockBoxByPath: (path) => {
+					asked.push(JSON.stringify(path));
+					return null;
+				}
+			}
+		});
+		const placement = scope.owner.place([5], { block: 'start', hold: true, show: 'block' });
+		children.splice(0, 0, makePara('new\n'));
+		ids.splice(0, 0, 'bNew');
+		flushSync();
+		await tick();
+
+		await placement.scroll();
+		expect(asked[0]).toBe('[6]');
+		scope.cleanup();
 	});
 
 	// Miss-analysis (GH #32): no case drove a container above the target growing, only corrections.

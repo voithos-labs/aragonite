@@ -51,11 +51,16 @@ describe("a nested list's first heights", () => {
 			});
 		});
 		// The owner works out a mount scroll through the tree the list joins.
-		const tree = createListTree({ getScrollTop: () => port.scrollTop(), getFocusPath: () => null });
+		const tree = createListTree({
+			getScrollTop: () => port.scrollTop(),
+			getViewportHeight: () => port.viewportHeight(),
+			getFocusPath: () => null
+		});
 		tree.add(windowing.level);
 		owner.resolveTargetsWith({
 			resolve: tree.resolve,
 			holdForRound: tree.holdForRound,
+			follow: tree.follow,
 			mountTop: tree.mountTop,
 			pathAt: tree.pathAt,
 			syncScrollTop: () => {}
