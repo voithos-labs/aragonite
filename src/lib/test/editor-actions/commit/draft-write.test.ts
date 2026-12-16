@@ -270,6 +270,35 @@ describe('a draft writing an opener above a block of its family', () => {
 	});
 });
 
+// Miss-analysis: every draft row that moved a break's line carried one change, so a backslash left
+// between two changes of one draft read as the draft's own and stayed.
+describe('a draft moving a hard break’s line out of its block', () => {
+	const SOURCE = 'ab\\\ncd\n';
+	describe.each(['source', 'live'] as const)('in %s mode', (presentationMode) => {
+		it.each([
+			[
+				'beside a change before it',
+				[
+					[0, 0, 'X'],
+					[4, 4, '# y\n']
+				],
+				'Xab\n# y\ncd\n'
+			],
+			['alone', [[4, 4, '# y\n']], 'ab\n# y\ncd\n'],
+			['with the backslash its own', [[0, 4, 'Xab\\\n# y\n']], 'Xab\\\n# y\ncd\n']
+		] as const)('%s', async (_, replaces, after) => {
+			const editor = await mountSettled<Surface>({ source: SOURCE, presentationMode });
+			const draft = editor.instance.edit();
+			for (const [from, to, text] of replaces) draft.replace({ from, to }, text);
+			expect(await draft.commit()).toEqual({ ok: true });
+			await editor.settle();
+
+			expect(editor.source()).toBe(after);
+			expect(await undo(editor)).toBe(SOURCE);
+		});
+	});
+});
+
 describe('a draft refused', () => {
 	const refusals: [
 		string,

@@ -28,6 +28,8 @@ target. Each scenario below runs once with Tab and once with Shift+Tab, on all t
 - **Marker back to a reference in a table cell:** focus is on the `[^c]` reference in the cell,
   through the cell's own focus; Tab leaves the editor (#759: a cell's Tab took the key), and
   Shift+Tab reaches the cell, the editor's stop
+- **The same jump after a wheel pass has measured every block:** the same landing and the same
+  Tab and Shift+Tab, so the far definitions the jump mounted are gone once focus leaves them
 
 ## User interactions
 
@@ -51,5 +53,8 @@ target. Each scenario below runs once with Tab and once with Shift+Tab, on all t
 - A footnote jump that revealed its target before landing left the block it jumped from reachable
   by Tab; only the table-cell row has no tab stop nearer than that block, and the jump's own
   specs, run alone, never press Tab after it.
+- The table-cell row always jumped back over blocks never measured, so the scroll correcting their
+  heights re-worked the window by luck, and no row saw it keep the far definitions mounted for a
+  focus that had already left them.
 - No row typed after leaving reading mode, so a switch out that put the caret back where it was
   before reading, offscreen, or nowhere at all, read as fine.

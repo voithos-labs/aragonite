@@ -30,8 +30,13 @@ keeps words) show in the right-click menu, in the selection toolbar, and on a ho
   paragraph carries `spellcheck="false"` while the plugin runs
 - resting the pointer on the word opens its rows alone, leaving both closes them, and a pick
   rewrites it: the hover card shows the suggestions without the clipboard rows; the pointer moving
-  onto the card and then off both closes it; a pick rewrites the word (its 800 ms rest, its 300 ms
-  grace and a pointer passing over opening nothing are the hover unit's rows)
+  onto the card and then off both closes it; a pick rewrites the word (its 400 ms rest, its 300 ms
+  grace, the two options that replace them and a pointer passing over opening nothing are the hover
+  unit's rows)
+- a right-click menu ends the rest, so Escape leaves no card under the pointer: right-click the
+  word, press Escape, keep the pointer still past the rest, and no menu shows. Miss-analysis: the
+  one Escape row checked the instant the menu closed, which an 800 ms rest always outlasted; the
+  400 ms rest opened the card under it in Firefox on CI
 - the keyboard opens the rows from the caret, and Escape closes them: with
   `decorations.activateAtCaret` bound to a chord, the chord in the word opens its suggestions
   alone; Escape closes them, writing nothing

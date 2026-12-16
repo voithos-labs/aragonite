@@ -99,7 +99,11 @@ export function mountListWindowing(options: MountListWindowingOptions): MountedL
 	const listEl = stubListEl(port, listHeight, chromeAbove);
 
 	const getFocusPath = deps.getFocusPath ?? (() => null);
-	const tree = createListTree({ getScrollTop: () => port.scrollTop(), getFocusPath });
+	const tree = createListTree({
+		getScrollTop: () => port.scrollTop(),
+		getViewportHeight: () => port.viewportHeight(),
+		getFocusPath
+	});
 	let windowing!: ListWindowing;
 	const cleanup = $effect.root(() => {
 		windowing = createListWindowing({
@@ -124,6 +128,7 @@ export function mountListWindowing(options: MountListWindowingOptions): MountedL
 	const rootScroll = owner.resolveTargetsWith({
 		resolve: tree.resolve,
 		holdForRound: tree.holdForRound,
+		follow: tree.follow,
 		mountTop: tree.mountTop,
 		pathAt: tree.pathAt,
 		syncScrollTop: () => windowing.syncScrollTop()

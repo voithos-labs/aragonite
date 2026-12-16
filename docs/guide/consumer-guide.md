@@ -808,7 +808,7 @@ import { spellcheck } from '@voithos-labs/aragonite-spellcheck';
 | `mermaid` or `mermaid({ renderer? })` | A ` ```mermaid ` fence renders as a diagram through an injected engine; without one, the fence renders statically (the source, styled). Each editor keeps its own renderings |
 | `parrot` | A `%%parrot` line renders as an animated ASCII party parrot, with whatever follows the marker as its caption |
 | `slashCommands` or `slashCommands({ entries?, exclude? })` | `/` at the start of a line or after a space opens a list of blocks to insert and headings to turn the line into |
-| `spellcheck` or `spellcheck({ words?, onAddWord?, dictionary? })` | Misspelled words in prose get a red wave (an English dictionary unless you pass your own), with their suggestions in the right-click menu, in the selection toolbar when the word is selected, and on a card the pointer opens by resting on the word. "Add to dictionary" shows when `onAddWord` keeps the word. The browser's own checker is off while it runs |
+| `spellcheck` or `spellcheck({ words?, onAddWord?, dictionary?, hoverOpenDelay?, hoverCloseDelay? })` | Misspelled words in prose get a red wave (an English dictionary unless you pass your own), with their suggestions in the right-click menu, in the selection toolbar when the word is selected, and on a card the pointer opens by resting on the word (400 ms, or your `hoverOpenDelay`; it stays 300 ms after the pointer leaves, or your `hoverCloseDelay`). "Add to dictionary" shows when `onAddWord` keeps the word. The browser's own checker is off while it runs |
 
 A few of them take options or need a word more.
 

@@ -13,10 +13,12 @@
 	import { createContainerBlockComponent } from '../../../editor-actions/container-block-component';
 	import ListItemBlock from './ListItemBlock.svelte';
 	import { markerColumn } from './marker-column';
+	import { childPaths } from '../../../selection/path-math';
 	import { hidesMarkers } from '../../../presentation-mode';
 	import type { ChildList } from '../../../block-lists/child-list';
 
 	let { node, index, myPath = [] }: { node: NodeView; index: number; myPath?: number[] } = $props();
+	const itemPath = childPaths();
 
 	const { controller, selection, caretWriter } = getContext<EditorServices>(EDITOR_SERVICES_KEY);
 
@@ -106,7 +108,7 @@
 			node={entry.node}
 			index={entry.index}
 			id={entry.id}
-			myPath={[...myPath, entry.index]}
+			myPath={itemPath(myPath, entry.index)}
 			itemCount={(node.children ?? []).length}
 			slots={listState.refSlots}
 		/>

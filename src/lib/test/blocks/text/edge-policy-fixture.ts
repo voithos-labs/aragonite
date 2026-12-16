@@ -16,7 +16,7 @@ import { stubBlockEdit } from '#lib/testing/headless-actions.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { recordingPendingMarks } from '#lib/test/harness/editor-actions.js';
 import { asPresentationMode } from '#lib/presentation-mode.js';
-import { fixtureReading, topLevelStore } from '../../harness/fixture-grammar';
+import { documentOf, fixtureReading, topLevelStore } from '../../harness/fixture-grammar';
 import { createInsertionRecords } from '#lib/caret/next-insertion.js';
 import { createTypedPlacement } from '#lib/components/blocks/text/edge-seat.js';
 import type { EdgeAffinity } from '#lib/caret/edge-affinity.js';
@@ -103,7 +103,7 @@ export function makeEdgeDispatch(
 			getNode: readNode,
 			getIndex: () => 0,
 			getPath: () => [0],
-			getDoc: () => parse(''),
+			getDoc: () => documentOf(readNode()),
 			blockEdit,
 			kindCue: { afterTypedWrite: async () => {}, labelAt: () => undefined, dismiss: () => {} },
 			getPreEditOffset: () => keyCaret,

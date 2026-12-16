@@ -117,7 +117,7 @@
 	import { scriptedClip } from '../browser/clipboard';
 	import { createModeFlip } from './editor-root/mode-flip';
 	import { aroundRender } from '../around-render.svelte';
-	import { createFocusAttribution } from './editor-root/focus';
+	import { createFocusAttribution } from './editor-root/focus.svelte';
 	import { createRootGestures } from './editor-root/gestures';
 	import { createRootMenus, type BlockMenuModel, type OpenRows } from './editor-root/menus';
 	import { createSelectionActions } from './editor-root/selection-actions';
@@ -1605,6 +1605,7 @@
 
 	const listTree = createListTree({
 		getScrollTop: () => scrollOwner.port()?.scrollTop() ?? null,
+		getViewportHeight: () => scrollOwner.port()?.viewportHeight() ?? 0,
 		getFocusPath: focusAttribution.getFocusedPath
 	});
 
@@ -1621,7 +1622,7 @@
 		scrollHost: getScrollHost,
 		scrollport: scrollOwner.port,
 		blockElLookup: getBlockElByPath,
-		focusedPath: focusAttribution.getFocusedPath,
+		focusedPath: focusAttribution.trackFocusedPath,
 		heightOracle,
 		followWrites: starts.follow,
 		listTree,

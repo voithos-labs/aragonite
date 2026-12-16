@@ -12,7 +12,7 @@ import { createSurfaceBackend } from '#lib/components/blocks/editable/surface-ba
 import { rawOffsetAt } from '#lib/browser/offsets.js';
 import type { CaretClamp } from '#lib/browser/caret-writer.js';
 import { withStoredCaret } from '#lib/editor-actions/stored-caret.js';
-import { fixtureReading } from './fixture-grammar';
+import { documentOf, fixtureReading } from './fixture-grammar';
 import { stubBlockEdit, stubCaretMemory } from '#lib/testing/headless-actions.js';
 import type { CaretMemory } from '#lib/caret/caret-memory.js';
 import { commandContext } from './command-context';
@@ -46,6 +46,7 @@ export function makeSurface(
 		overrides?: Partial<EditableSurfaceDeps>;
 	} = {}
 ): SurfaceHarness {
+	const emptyLine: NodeView = { kind: 'paragraph', leadingTrivia: '', raw: '' };
 	const el = document.createElement('div');
 	el.setAttribute('contenteditable', 'true');
 	if (options.presentationMode) {
@@ -86,7 +87,7 @@ export function makeSurface(
 		backend,
 		landCaret: (offset: number, clamp: CaretClamp) =>
 			backend.setRaw(asRawOffset(offset), { clamp }),
-		getNode: options.getNode ?? (() => ({ kind: 'paragraph', leadingTrivia: '', raw: '' })),
+		getNode: options.getNode ?? (() => emptyLine),
 		getMyPath: () => [0],
 		getIndex: () => 0,
 		composition,
@@ -97,7 +98,7 @@ export function makeSurface(
 		kindCue: { afterTypedWrite: async () => {}, labelAt: () => undefined, dismiss: () => {} },
 		focusActions: {},
 		caretLanding: { mount: async () => null },
-		getDoc: () => ({ kind: 'document', prefix: '', children: [], suffix: '' }),
+		getDoc: () => documentOf(deps.getNode()),
 		getBlockElByPath: () => null,
 		getEditorRoot: () => null,
 		getEditorLifetime: () => null,
