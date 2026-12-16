@@ -3,7 +3,7 @@
 // that carries the grammar or the reading gets it from here, so one call in a test's `beforeEach`
 // sets what the harness, `parseFixture` and `fixtureReading` read with.
 import type { RenderInlineOptions } from '#lib/core/inline-render.js';
-import type { Document } from '#lib/core/nodes.js';
+import type { CstNode, Document } from '#lib/core/nodes.js';
 import { parse, type ParseScope } from '#lib/core/parser.js';
 import { type GrammarView } from '#lib/schema/block-openers.js';
 import { defaultGrammarView, type EditorGrammar } from '#lib/schema/editor-grammar.js';
@@ -91,6 +91,11 @@ export function fixtureReading(over: Partial<Reading> = {}, mode?: PresentationM
 	if (mode !== undefined) reading.mode = () => mode;
 	reading.hidesDelimitersAtCaret = () => hidesDelimitersAtCaret(reading.mode());
 	return reading;
+}
+
+/** A document holding `node` alone at its top level, where a surface write at path `[0]` finds it. */
+export function documentOf(node: NodeView): Document {
+	return { kind: 'document', prefix: '', children: [node as CstNode], suffix: '' };
 }
 
 /** Where `node` keeps its bytes standing alone at a document's top level, in `reading`. */

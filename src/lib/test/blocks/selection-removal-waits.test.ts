@@ -81,7 +81,12 @@ function mountHeld({ component, options }: Surface) {
 	vi.mocked(blockEdit.updateBlockContent).mockImplementation((_index, _text, _mode, pre, saved) =>
 		withStoredCaret(new Promise<boolean>((done) => (settle = done)), saved ?? pre)
 	);
-	mounted = mountBlock(component, { ...options, overrides: { blockEdit } });
+	// Fresh props: the mount fills them in place, and a node kept from another mount is no block here.
+	mounted = mountBlock(component, {
+		...options,
+		props: { ...options.props },
+		overrides: { blockEdit }
+	});
 	const calls = () =>
 		Object.values(blockEdit)
 			.filter((spy) => vi.isMockFunction(spy))

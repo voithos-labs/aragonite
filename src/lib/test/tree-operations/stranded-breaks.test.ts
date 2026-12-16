@@ -2,7 +2,11 @@
 import { describe, it, expect } from 'vitest';
 import { checkNoStrandedBreak, strandedBreaks } from '#lib/tree-operations/stranded-breaks.js';
 import { closedSplice } from '#lib/tree-operations/spliced-openers.js';
-import { changedBytes, type ByteChange } from '#lib/tree-operations/byte-changes.js';
+import {
+	changedBytes,
+	changesBetween,
+	type ByteChange
+} from '#lib/tree-operations/byte-changes.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { fixtureGrammar, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
@@ -41,7 +45,7 @@ const ROWS: [string, string, string, [number, number][]][] = [
 describe('strandedBreaks', () => {
 	for (const [name, was, now, expected] of ROWS)
 		it(name, () => {
-			const found = strandedBreaks(parse(was).children, parse(now).children);
+			const found = strandedBreaks(parse(was).children, parse(now).children, changesBetween);
 			expect(found.map(({ index, offset }) => [index, offset])).toEqual(expected);
 		});
 });
@@ -63,6 +67,44 @@ describe('closedSplice', () => {
 	it('leaves a backslash a change names to that change', () => {
 		const insert = `ab${BR}# cd${LF}`;
 		expect(spliced({ from: 0, to: before.length, insert })).toBe(insert);
+	});
+});
+
+// Miss-analysis: every splice row handed one change, so nothing told a byte between two changes of
+// one write from a byte a change wrote, and the kept backslash between them read as written.
+describe('closedSplice over a write of several changes', () => {
+	const splicedOver = (before: string, changes: ByteChange[]) => {
+		const was = measured(readAsOpened(before, { grammar: fixtureGrammar, scope: 'document' }));
+		const closed = closedSplice(was, before, changes, fixtureGrammar).changes;
+		return changedBytes(before, 0, before.length, closed);
+	};
+	const before = `ab${BR}cd${LF}`;
+	const X = { from: 0, to: 0, insert: 'X' };
+	const HEADING = { from: 4, to: 4, insert: `# y${LF}` };
+
+	it('drops a break left alone between two changes', () => {
+		expect(splicedOver(before, [X, HEADING])).toBe(`Xab${LF}# y${LF}cd${LF}`);
+	});
+
+	it('drops it between three', () => {
+		const Y = { from: 1, to: 1, insert: 'Y' };
+		expect(splicedOver(before, [X, Y, HEADING])).toBe(`XaYb${LF}# y${LF}cd${LF}`);
+	});
+
+	it('drops it in a CRLF document', () => {
+		const crlf = `ab\\\r\ncd\r\n`;
+		const heading = { from: 5, to: 5, insert: '# y\r\n' };
+		expect(splicedOver(crlf, [X, heading])).toBe('Xab\r\n# y\r\ncd\r\n');
+	});
+
+	it('keeps a backslash one change wrote whole, as the author’s', () => {
+		const whole = { from: 0, to: 4, insert: `Xab${BR}# y${LF}` };
+		expect(splicedOver(before, [whole])).toBe(`Xab${BR}# y${LF}cd${LF}`);
+	});
+
+	it('keeps a backslash a change wrote over its own byte', () => {
+		const own = { from: 2, to: 3, insert: '\\' };
+		expect(splicedOver(before, [X, own, HEADING])).toBe(`Xab${BR}# y${LF}cd${LF}`);
 	});
 });
 

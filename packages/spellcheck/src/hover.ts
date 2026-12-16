@@ -6,10 +6,16 @@
 
 import type { Misspelling } from './words';
 
-/** How long the pointer rests on a word before its menu opens. */
-export const HOVER_OPEN_MS = 800;
+/** How long the pointer rests on a word before its menu opens, unless the plugin is told. */
+export const HOVER_OPEN_MS = 400;
 /** How long the menu outlives the hover that opened it, for the pointer to reach it. */
 export const HOVER_GRACE_MS = 300;
+
+/** The two waits in milliseconds; one left out, or not a count of time, keeps its default. */
+export interface SpellHoverTiming {
+	openDelay?: number;
+	closeDelay?: number;
+}
 
 /** The spelling menu once opened; `isOpen` goes false when any other route closes it. */
 export interface SpellMenuHandle {
@@ -36,12 +42,16 @@ export interface SpellHover {
 	activate(misspelling: Misspelling, anchor: DOMRect): void;
 	/** The pointer left the open menu: it closes after the grace, unless a hover takes it back. */
 	menuLeft(): void;
+	/** Another menu opened, which ends the rest: that menu closing opens nothing. */
+	menuOpened(): void;
 	dispose(): void;
 }
 
 type Timer = ReturnType<typeof setTimeout>;
 
-export function createSpellHover(deps: SpellHoverDeps): SpellHover {
+export function createSpellHover(deps: SpellHoverDeps, timing: SpellHoverTiming = {}): SpellHover {
+	const openMs = wait(timing.openDelay, HOVER_OPEN_MS);
+	const graceMs = wait(timing.closeDelay, HOVER_GRACE_MS);
 	let menu: SpellMenuHandle | null = null;
 	let shown: Misspelling | null = null;
 	let opening: Timer | null = null;
@@ -81,7 +91,7 @@ export function createSpellHover(deps: SpellHoverDeps): SpellHover {
 			opening = null;
 			if (deps.rangeSelected()) return;
 			open(misspelling, anchor);
-		}, HOVER_OPEN_MS);
+		}, openMs);
 	}
 
 	function closeAfterGrace(): void {
@@ -91,7 +101,7 @@ export function createSpellHover(deps: SpellHoverDeps): SpellHover {
 			if (deps.pointerOnMenu()) return;
 			menu?.close();
 			menu = null;
-		}, HOVER_GRACE_MS);
+		}, graceMs);
 	}
 
 	return {
@@ -104,6 +114,7 @@ export function createSpellHover(deps: SpellHoverDeps): SpellHover {
 		menuLeft() {
 			if (menu?.isOpen()) closeAfterGrace();
 		},
+		menuOpened: cancelOpen,
 		dispose() {
 			cancelOpen();
 			cancelClose();
@@ -114,3 +125,6 @@ export function createSpellHover(deps: SpellHoverDeps): SpellHover {
 }
 
 const sameWord = (a: Misspelling, b: Misspelling): boolean => a.from === b.from && a.to === b.to;
+
+const wait = (given: number | undefined, standing: number): number =>
+	given !== undefined && Number.isFinite(given) && given >= 0 ? given : standing;

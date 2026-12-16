@@ -44,6 +44,17 @@ export function pathsEqual(a: readonly number[], b: readonly number[]): boolean 
 	return true;
 }
 
+/** The path of each child of a list, the same array while it reads the same: a block whose path
+ *  never went stale reads it without a recompute, even after a write tore the block down. */
+export function childPaths(): (parent: readonly number[], index: number) => number[] {
+	let base: readonly number[] = [];
+	let kept: number[][] = [];
+	return (parent, index) => {
+		if (!pathsEqual(base, parent)) [base, kept] = [parent, []];
+		return (kept[index] ??= [...parent, index]);
+	};
+}
+
 // ── Range predicates ───────────────────────────────────────────────────────
 
 /** True if `path` is strictly between `start` and `end` in document order. */
