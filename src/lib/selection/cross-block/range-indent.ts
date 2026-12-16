@@ -21,14 +21,16 @@ import {
 import { blockNodeAt, isBlockNode } from '../../tree-operations/node-primitives';
 import { firstRun } from '../../tree-operations/list/list-runs';
 import {
+	documentTarget,
 	itemMoveOp,
 	liftItemBelow,
+	moveTarget,
 	nestItemBelow,
 	type MoveScope
 } from '../../tree-operations/list/item-moves';
+import { getStateForNode } from '../../block-lists/state-registry';
 import { legalizeWrite } from '../../tree-operations/content-write';
 import type { GrammarView } from '../../schema/block-openers';
-import { trackChildIds } from '../../tree-operations/structural-change';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import type { ScopedOpDescriptor } from '../../schema/operations';
 import { commandForKey } from '../../schema/commands';
@@ -77,18 +79,23 @@ export async function indentRange(ctx: RangeIndentContext, e: ChordKeys): Promis
 	const unit = ctx.selection.wholeUnitPath;
 	let ends: Ends = { anchor, focus };
 	let wrote = false;
+	const commits = {
+		commitMultiScope: ctx.controller.commitMultiScope.bind(ctx.controller),
+		getDocScope: () => ctx.controller.getDocScope(),
+		resolveState: getStateForNode
+	};
+	// A line shift writes its own top-level block, so only items alone can stay in one list.
+	const target = plan.lines.length > 0 ? documentTarget(commits) : moveTarget(commits, plan.items);
 	// Seeded with the range, so one Ctrl+Z puts it back as it stood.
 	await ctx.controller.undoStep(deleteSnapshot(start.path, start.offset), async () => {
 		wrote = await ctx.controller.commitMultiScope({
-			scopes: [ctx.controller.getDocScope()],
+			scopes: [target.scope],
 			snapshot: deleteSnapshot(start.path, start.offset),
-			mutate: ([docScope]) => {
-				const ledger = trackChildIds(docScope.body);
-				ends = writePress(docScope, plan, ends, scan, ctx.reading.grammar);
-				const change = ledger.read();
-				ledger.release();
-				return [change];
-			},
+			mutate: ([view]) => [
+				target.write(view, (scope) => {
+					ends = writePress(scope, plan, ends, scan, ctx.reading.grammar);
+				})
+			],
 			op
 		});
 	});
@@ -199,18 +206,25 @@ interface Ends {
 	focus: SelectionPoint;
 }
 
-/** The event a press reports: its first item move's, as that move's own key would, else its line
- *  shifts' as a write over the range; null when the press writes nothing. */
+/** The event a press reports: its first moved item's, marked `crossBlock` when it moves more, else
+ *  its line shifts' as a write over the range; null when the press writes nothing. */
 function pressOp(ctx: RangeIndentContext, plan: IndentPlan): ScopedOpDescriptor | null {
 	const doc = ctx.getDoc();
-	for (const shift of moveOrder(plan.items)) {
-		const op = itemMoveOp(doc, shift.move, shift.path);
-		if (op) return op;
-	}
 	const written = plan.lines.flatMap((shift) => {
 		const write = lineWrite(blockNodeAt(doc, shift.path), shift);
 		return write ? [{ shift, write }] : [];
 	});
+	const movable = plan.items.filter((shift) => itemMoveOp(doc, shift.move, shift.path));
+	// An item inside a moving item goes with it rather than moving on its own.
+	const moved = movable.filter(
+		({ path }) =>
+			!movable.some((outer) => outer.path.length < path.length && within(outer.path, path))
+	);
+	const first = moved[0] && itemMoveOp(doc, moved[0].move, moved[0].path);
+	if (first) {
+		const more = moved.length > 1 || written.length > 0;
+		return more ? { ...first, detail: { ...first.detail, crossBlock: true } } : first;
+	}
 	if (written.length === 0) return null;
 	const { shift, write } = written[0];
 	// The event names the first block's length once its write rule has run, as its own write does.
@@ -411,3 +425,6 @@ async function restoreRange(
 	}
 	await ctx.caretLanding.restore({ anchor: ends.anchor, focus: ends.focus });
 }
+
+const within = (outer: readonly number[], path: readonly number[]) =>
+	outer.every((index, depth) => path[depth] === index);

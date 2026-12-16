@@ -168,3 +168,75 @@ describe('an indent key over a range is one edit', () => {
 		expect(editor.source()).toBe(row.after);
 	});
 });
+
+interface EventRow {
+	name: string;
+	source: string;
+	range: EditorSelection;
+	key: 'Tab' | 'Shift+Tab';
+	detail: object;
+}
+
+const caretAt = (path: number[], offset: number) => over(at(path, offset), at(path, offset));
+
+const events: EventRow[] = [
+	{
+		name: 'Tab over two items names the first and marks the range',
+		source: '- a\n- b\n- c\n',
+		range: over(at([0, 1, 0], 0), at([0, 2, 0], 1)),
+		key: 'Tab',
+		detail: { action: 'indentItem', itemIndex: 1, crossBlock: true }
+	},
+	{
+		name: 'Shift+Tab over two nested items names the first, not the last',
+		source: '- a\n  - b\n  - c\n',
+		range: over(at([0, 0, 1, 0, 0], 0), at([0, 0, 1, 1, 0], 1)),
+		key: 'Shift+Tab',
+		detail: { action: 'promoteNestedItem', parentItemIdx: 0, nestedItemIdx: 0, crossBlock: true }
+	},
+	{
+		name: 'Tab over an item and code lines marks the range',
+		source: 'para\n\n- a\n- b\n\n```\nx\n```\n',
+		range: over(at([0], 0), at([2], 5)),
+		key: 'Tab',
+		detail: { action: 'indentItem', itemIndex: 1, crossBlock: true }
+	},
+	{
+		name: 'Tab over an item that stays and one that moves reads as that one move',
+		source: '- a\n- b\n- c\n',
+		range: over(at([0, 0, 0], 0), at([0, 1, 0], 1)),
+		key: 'Tab',
+		detail: { action: 'indentItem', itemIndex: 1 }
+	},
+	{
+		name: 'a caret Tab is unmarked',
+		source: '- a\n- b\n- c\n',
+		range: caretAt([0, 1, 0], 1),
+		key: 'Tab',
+		detail: { action: 'indentItem', itemIndex: 1 }
+	},
+	{
+		name: 'a caret Shift+Tab is unmarked',
+		source: '- a\n  - b\n- c\n',
+		range: caretAt([0, 0, 1, 0, 0], 1),
+		key: 'Shift+Tab',
+		detail: { action: 'promoteNestedItem', parentItemIdx: 0, nestedItemIdx: 0 }
+	}
+];
+
+describe("a press's one edit says what it covered", () => {
+	it.each(events)('$name', async (row) => {
+		const editor = mountCase(row.source, 'source');
+		await editor.settle();
+		expect(await placeRange(editor, row.range)).toBe(true);
+		const details: unknown[] = [];
+		const off = editor.instance.on('edit', (e) => details.push(e.detail));
+
+		const shift = row.key === 'Shift+Tab';
+		await pressHardwareKey(document.activeElement as HTMLElement, { key: 'Tab', shiftKey: shift });
+		await editor.settle();
+		off();
+
+		expect(details).toStrictEqual([row.detail]);
+	});
+});

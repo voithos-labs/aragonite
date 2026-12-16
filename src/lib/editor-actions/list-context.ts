@@ -29,7 +29,7 @@ import {
 	type ItemMoveCommits
 } from '../tree-operations/list/item-moves';
 import type { BlockListState } from '../block-lists/block-list-state.svelte';
-import { expectStateForNode } from '../block-lists/state-registry';
+import { expectStateForNode, getStateForNode } from '../block-lists/state-registry';
 import type { NodeScope } from './nested/nested-actions';
 
 export interface ListContextDeps {
@@ -54,6 +54,7 @@ export function createListContext(deps: ListContextDeps): ListContext {
 
 	const itemMoves: ItemMoveCommits = {
 		commitMultiScope: (args) => deps.controller.commitMultiScope(args),
+		resolveState: getStateForNode,
 		getDocScope: () => deps.controller.getDocScope()
 	};
 
