@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // Miss-analysis: the item moves were timed on a long list in a dev build only, and no counter saw a
 // move inside one list rebuild the document's own height table, a cost that grows with the document.
-// An item move that stays inside one list, at a caret or over a range, commits over that list: the
-// document's own block list rebuilds no height table. A press across top-level blocks still does.
+// An item move or line shift that stays inside one top-level block, at a caret or over a range,
+// commits below the document: the document's own block list rebuilds no height table. A press
+// across top-level blocks still does.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { EditorSelection, SelectionPoint } from '#lib/selection/primitives.js';
 import {
@@ -91,6 +92,41 @@ const rows: Row[] = [
 		place: over(at([2, 0, 1, 0, 0], 0), at([2, 0, 1, 1, 0], 1)),
 		keys: [SHIFT_TAB],
 		after: '- a\n- b\n- c\n'
+	},
+	{
+		name: 'a caret Tab in an ordered list whose later run counts on',
+		list: '1. a\n2. b\n\n3. c\n',
+		place: caret([2, 1, 0], 1),
+		keys: [TAB],
+		after: '1. a\n   1. b\n\n2. c\n'
+	},
+	{
+		name: "Tab on a nested run's first item, which joins the run above",
+		list: '- a\n  - b\n\n  - c\n- d\n',
+		place: caret([2, 0, 2, 0, 0], 1),
+		keys: [TAB],
+		after: '- a\n  - b\n\n    - c\n- d\n'
+	},
+	{
+		name: 'Shift+Tab on a nested item whose lift starts a run',
+		list: '- t\n  - a\n\n    - b\n- u\n',
+		place: caret([2, 0, 1, 0, 1, 0, 0], 1),
+		keys: [SHIFT_TAB],
+		after: '- t\n  - a\n\n  - b\n- u\n'
+	},
+	{
+		name: 'Tab in a nested ordered list whose later run counts on',
+		list: '- t\n  1. a\n  2. b\n\n  3. c\n',
+		place: caret([2, 0, 1, 1, 0], 1),
+		keys: [TAB],
+		after: '- t\n  1. a\n     1. b\n\n  2. c\n'
+	},
+	{
+		name: 'Tab over an item and the code lines it holds',
+		list: '- a\n- b\n\n  ```\n  x\n  ```\n',
+		place: over(at([2, 1, 0], 0), at([2, 1, 1], 5)),
+		keys: [TAB],
+		after: '- a\n  - b\n\n    ```\n    \tx\n    ```\n'
 	},
 	{
 		name: 'Tab over list items and code lines, across top-level blocks',

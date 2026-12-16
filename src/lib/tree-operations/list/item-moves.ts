@@ -2,8 +2,8 @@
  * The two list item moves Tab and Shift+Tab make: nest an item under the item above it, or lift a
  * nested item out to its parent's list. Each writes through a commit's scope, never a node read
  * before it: a caret's key commits one move, a range's key all of its moves in one commit, so an
- * item moves the same way whichever asked. The scope is the one list the moves stay in, or the
- * document where a move writes beside that list (`moveTarget`).
+ * item moves the same way whichever asked. The scope is the narrowest block holding every write,
+ * the document only when one lands at the top level (`moveTarget`).
  */
 
 import type { CommitLanding, ContainerScope } from '../../action-contracts';
@@ -35,10 +35,10 @@ import { isBlankText, ownTrailingLineEnding } from '../../core/lines';
 import { keepingListOrder } from './keeping-order';
 import type { MultiScopeTarget, PasteCommitCoordinator } from '../commit-deps';
 import type { OperationDetailMap } from '../../schema/operations';
-import { blockNodeAt, type BodyParent } from '../node-primitives';
+import type { BodyParent } from '../node-primitives';
 import { containerScopeState } from '../parent-scope';
 
-/** What item moves commit through: the scope of the list they stay in, or the document's. */
+/** What item moves commit through: the scope of the block holding their writes, or the document's. */
 export type ItemMoveCommits = Pick<PasteCommitCoordinator, 'commitMultiScope' | 'resolveState'> & {
 	getDocScope(): MultiScopeTarget;
 };
@@ -123,23 +123,29 @@ export interface MoveTarget {
 	write(view: ContainerScope, moves: (scope: MoveScope) => void): StructuralChange;
 }
 
-/** The document's scope: what a press that writes across top-level blocks commits over. */
-export function documentTarget(commits: Pick<ItemMoveCommits, 'getDocScope'>): MoveTarget {
-	return {
-		scope: commits.getDocScope(),
-		write: (view, moves) => tracked(view.body, () => moves(view))
-	};
-}
-
-/** The scope of the one list `moves` stay in, so a move in a long document commits over its list
- *  alone; the document's where a move writes beside that list or no one list holds them all. */
-export function moveTarget(commits: ItemMoveCommits, moves: readonly PlannedMove[]): MoveTarget {
+/** The scope of the narrowest block holding every block a press writes, its moves' and those of the
+ *  `leaves` whose lines it shifts: the document's only when one is at the top level. */
+export function moveTarget(
+	commits: ItemMoveCommits,
+	moves: readonly PlannedMove[],
+	leaves: readonly (readonly number[])[] = []
+): MoveTarget {
 	const doc = commits.getDocScope().node as unknown as DocumentView;
-	const home = movesHome(doc, moves);
-	const list = home && blockNodeAt(doc, home);
-	if (!home || !list) return documentTarget(commits);
+	const roots: (readonly number[])[] = leaves.map((leaf) => leaf.slice(0, -1));
+	for (const planned of moves) {
+		const root = moveRoot(doc, planned);
+		if (root) roots.push(root);
+	}
+	const home = roots.length > 0 ? roots.reduce(sharedPrefix) : [];
+	if (home.length === 0) {
+		return {
+			scope: commits.getDocScope(),
+			write: (view, write) => tracked(view.body, () => write(view))
+		};
+	}
+	const node = nodeIn(doc, home) as NodeView;
 	return {
-		scope: { node: list, state: containerScopeState(commits, list), path: home },
+		scope: { node, state: containerScopeState(commits, node), path: [...home] },
 		write: (view, write) => {
 			const live = commits.getDocScope().node as unknown as DocumentView;
 			return tracked(view.node, () => write(homeScope(view, live, home)));
@@ -155,35 +161,23 @@ function tracked(ids: { children?: CstNode[]; childIds?: string[] }, write: () =
 	return change;
 }
 
-/** The outermost list `moves` write, when every move stays inside it: none joins a loose list's
- *  run to the run above, starts a run beside it, or counts on an ordered run after it. */
-function movesHome(doc: DocumentView, moves: readonly PlannedMove[]): number[] | null {
-	const homes: { list: readonly number[]; move: PlannedMove }[] = [];
-	for (const planned of moves) {
-		const { move, path } = planned;
-		const at = move === 'nest' ? nestPlace(doc, path) : liftPlace(doc, path);
-		if (at)
-			homes.push({ list: move === 'nest' ? path.slice(0, -1) : path.slice(0, -3), move: planned });
-	}
-	if (homes.length === 0) return null;
-	const home = homes.reduce((a, b) => (b.list.length < a.list.length ? b : a)).list;
-	const inside = (list: readonly number[]) => home.every((i, d) => list[d] === i);
-	if (!homes.every(({ list }) => inside(list))) return null;
-	const parent = home.length > 1 ? blockNodeAt(doc, home.slice(0, -1)) : doc;
-	const listAt = home[home.length - 1];
-	if (!parent?.children || holdOrderedRun(parent as CstNode, listAt)) return null;
-	const writesBeside = homes.some(({ list, move }) => {
-		if (list.length !== home.length) return false;
-		if (move.move === 'nest') return move.path[move.path.length - 1] === 0;
-		const [parentItemIdx, nestedIdxInParent, nestedItemIdx] = move.path.slice(-3);
-		const holder = nodeIn(doc, [...home, parentItemIdx])?.children ?? [];
-		return liftStartsRun(holder, nestedIdxInParent, nestedItemIdx);
-	});
-	return writesBeside ? null : [...home];
+/** The block list a planned move writes: its own list, or the one holding that list where the move
+ *  writes beside it (a loose list's run joins the run above, or a lift starts a run). */
+function moveRoot(doc: DocumentView, { move, path }: PlannedMove): number[] | null {
+	const at = move === 'nest' ? nestPlace(doc, path) : liftPlace(doc, path);
+	if (!at) return null;
+	const list = path.slice(0, move === 'nest' ? -1 : -3);
+	const beside = 'startsRun' in at ? at.startsRun : at.runAt !== null;
+	return beside ? list.slice(0, -1) : list;
 }
 
-/** `view`, the commit's scope over the list at `home`, as a move scope read from the document root:
- *  paths stay the document's, and a write anywhere but below `home` throws. */
+const sharedPrefix = (a: readonly number[], b: readonly number[]) => {
+	const at = a.findIndex((i, d) => b[d] !== i);
+	return at === -1 ? a : a.slice(0, at);
+};
+
+/** `view`, the commit's scope over the block at `home`, as a move scope read from the document
+ *  root: paths stay the document's, and a copy, splice or write outside `home` throws. */
 function homeScope(view: ContainerScope, doc: DocumentView, home: readonly number[]): MoveScope {
 	const below = (path: readonly number[]) => {
 		if (home.some((i, d) => path[d] !== i)) throw outside(home);
@@ -194,7 +188,7 @@ function homeScope(view: ContainerScope, doc: DocumentView, home: readonly numbe
 		body: readOnly(doc, home) as unknown as BodyParent,
 		own: (path) =>
 			path.length < home.length
-				? path.map((_, d) => readOnly(nodeIn(doc, path.slice(0, d + 1)) as CstNode, home))
+				? [readOnly(nodeIn(doc, path) as CstNode, home)]
 				: [view.node, ...view.own(below(path))],
 		splice: (path, at, count, add) => view.splice(below(path), at, count, add),
 		writeLeaf: (path, write) => view.writeLeaf(below(path), write),
@@ -204,14 +198,14 @@ function homeScope(view: ContainerScope, doc: DocumentView, home: readonly numbe
 }
 
 const outside = (home: readonly number[]) =>
-	new Error(`a list move wrote outside its list at [${home.join(',')}]`);
+	new Error(`a list move wrote outside its scope at [${home.join(',')}]`);
 
-/** `target`, and the children it holds, refusing every write: what lies above a move's list. */
+/** `target`, and the children it holds, refusing every write: what lies above a move's scope. */
 function readOnly<T extends object>(target: T, home: readonly number[]): T {
 	const refuse = () => {
 		throw outside(home);
 	};
-	return new Proxy(target, {
+	const view = new Proxy(target, {
 		get: (on, key) => {
 			const value = Reflect.get(on, key);
 			return key === 'children' && value ? readOnly(value, home) : value;
@@ -220,7 +214,16 @@ function readOnly<T extends object>(target: T, home: readonly number[]): T {
 		defineProperty: refuse,
 		deleteProperty: refuse
 	});
+	aboveScope.add(view);
+	return view;
 }
+
+const aboveScope = new WeakSet<object>();
+
+/** The carry of the list at `at` in `parent`'s later runs, for a move to run; none above the move's
+ *  scope, where the commit counts the scope's own later runs on. */
+const carryBelow = (parent: { children?: CstNode[] }, at: number) =>
+	aboveScope.has(parent) ? null : holdOrderedRun(parent as CstNode, at);
 
 // ── Moves inside a commit ──────────────────────────────────────────────────
 
@@ -285,7 +288,7 @@ function nestInList(scope: MoveScope, at: NestPlace, grammar: GrammarView): numb
 	const lastIdx = prev.children!.length - 1;
 	const intoSublist = isListOfKind(prev.children![lastIdx], ordered);
 	// A list's later runs count on from it, whichever block list holds it.
-	const carry = holdOrderedRun(parent as CstNode, listAt);
+	const carry = carryBelow(parent, listAt);
 	const outerNumbering = numberingOfList({ siblings: parent.children!, index: listAt });
 	const movedItem = list.children![index];
 	spliceChildren(list, index, 1, []);
@@ -333,7 +336,7 @@ function nestAcrossRuns(scope: MoveScope, at: RunPlace, grammar: GrammarView): n
 	const ordered = metadataOf(own, 'list').ordered;
 	const numbering = numberingOfList({ siblings: parent.children!, index: runAt });
 	// The runs below count on from the run above once this one is gone.
-	const carry = holdOrderedRun(parent as CstNode, listAt);
+	const carry = carryBelow(parent, listAt);
 	// The blank paragraphs between the runs, then the run itself, leave the parent.
 	const gap = parent.children!.slice(runAt + 1, listAt);
 	spliceChildren(parent as CstNode, runAt + 1, listAt - runAt, []);
@@ -376,15 +379,14 @@ export function liftItemBelow(
 ): number[] | null {
 	const at = liftPlace(scope.body, itemPath);
 	if (!at) return null;
-	const { outerPath, item } = at;
+	const { outerPath, item, startsRun } = at;
 	const outerParentPath = outerPath.slice(0, -1);
 	const outerParent = blockListAt(scope, outerParentPath);
 	const outerAt = outerPath[outerPath.length - 1];
 	const parentPath = [...outerPath, item.parentItemIdx];
 	const parent = ownedAt(scope, parentPath);
-	const startsRun = liftStartsRun(parent.children!, item.nestedIdxInParent, item.nestedItemIdx);
 	// A list's later runs count on from it, whichever block list holds it.
-	const carry = holdOrderedRun(outerParent as CstNode, outerAt);
+	const carry = carryBelow(outerParent, outerAt);
 	const [listAt, index] = liftItemOut(
 		item,
 		{
@@ -438,10 +440,12 @@ function liftPlace(top: BlockList, itemPath: readonly number[]) {
 		nestedItemIdx: itemPath[itemPath.length - 1]
 	};
 	const outer = nodeIn(top, outerPath);
-	const nested = outer?.children?.[item.parentItemIdx]?.children?.[item.nestedIdxInParent];
+	const holder = outer?.children?.[item.parentItemIdx]?.children;
+	const nested = holder?.[item.nestedIdxInParent];
 	// An item lifts out of a list in another list's item, never out of a quote in that item.
-	const lifts = outer?.kind === 'list' && !!nested?.children?.[item.nestedItemIdx];
-	return lifts ? { outerPath, item } : null;
+	if (outer?.kind !== 'list' || !nested?.children?.[item.nestedItemIdx]) return null;
+	const startsRun = liftStartsRun(holder!, item.nestedIdxInParent, item.nestedItemIdx);
+	return { outerPath, item, startsRun };
 }
 
 function nodeIn(top: BlockList, path: readonly number[]): BlockList | undefined {
@@ -505,7 +509,7 @@ export interface LiftWrites extends Pick<ContainerScope, 'sharing' | 'rebuild' |
 	outerPlace: ListPlace;
 	nested: CstNode;
 	parent: CstNode;
-	/** Puts `blocks` right after `outer` in its parent; needed only where `liftStartsRun` holds. */
+	/** Puts `blocks` right after `outer` in its parent; given only where the lift starts a run. */
 	besideOuter?: (blocks: CstNode[]) => void;
 }
 
@@ -518,8 +522,7 @@ export function liftItemOut(
 ): [number, number] {
 	const { parentItemIdx, nestedIdxInParent, nestedItemIdx } = at;
 	const { outer, outerPlace, nested, parent, sharing, rebuild } = writes;
-	const startsRun =
-		!!writes.besideOuter && liftStartsRun(parent.children!, nestedIdxInParent, nestedItemIdx);
+	const startsRun = !!writes.besideOuter;
 	const trivia = nested.leadingTrivia;
 	// The promoted item is moved and written (marker normalization, renumbering), so copy it
 	// before it leaves the nested list.

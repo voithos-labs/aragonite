@@ -21,12 +21,12 @@ import {
 import { blockNodeAt, isBlockNode } from '../../tree-operations/node-primitives';
 import { firstRun } from '../../tree-operations/list/list-runs';
 import {
-	documentTarget,
 	itemMoveOp,
 	liftItemBelow,
 	moveTarget,
 	nestItemBelow,
-	type MoveScope
+	type MoveScope,
+	type PlannedMove
 } from '../../tree-operations/list/item-moves';
 import { getStateForNode } from '../../block-lists/state-registry';
 import { legalizeWrite } from '../../tree-operations/content-write';
@@ -84,8 +84,11 @@ export async function indentRange(ctx: RangeIndentContext, e: ChordKeys): Promis
 		getDocScope: () => ctx.controller.getDocScope(),
 		resolveState: getStateForNode
 	};
-	// A line shift writes its own top-level block, so only items alone can stay in one list.
-	const target = plan.lines.length > 0 ? documentTarget(commits) : moveTarget(commits, plan.items);
+	const target = moveTarget(
+		commits,
+		plan.items,
+		plan.lines.map((shift) => shift.path)
+	);
 	// Seeded with the range, so one Ctrl+Z puts it back as it stood.
 	await ctx.controller.undoStep(deleteSnapshot(start.path, start.offset), async () => {
 		wrote = await ctx.controller.commitMultiScope({
@@ -127,11 +130,6 @@ export function indentFormsFor(
 	};
 }
 
-interface ItemShift {
-	path: number[];
-	move: 'nest' | 'lift';
-}
-
 interface LineShift {
 	path: number[];
 	from: number;
@@ -141,7 +139,7 @@ interface LineShift {
 
 interface IndentPlan {
 	/** Every item the range reaches into, in document order. */
-	items: ItemShift[];
+	items: PlannedMove[];
 	lines: LineShift[];
 }
 
@@ -214,13 +212,16 @@ function pressOp(ctx: RangeIndentContext, plan: IndentPlan): ScopedOpDescriptor 
 		const write = lineWrite(blockNodeAt(doc, shift.path), shift);
 		return write ? [{ shift, write }] : [];
 	});
-	const movable = plan.items.filter((shift) => itemMoveOp(doc, shift.move, shift.path));
+	const movable = plan.items.flatMap(({ move, path }) => {
+		const op = itemMoveOp(doc, move, path);
+		return op ? [{ path, op }] : [];
+	});
 	// An item inside a moving item goes with it rather than moving on its own.
 	const moved = movable.filter(
 		({ path }) =>
 			!movable.some((outer) => outer.path.length < path.length && within(outer.path, path))
 	);
-	const first = moved[0] && itemMoveOp(doc, moved[0].move, moved[0].path);
+	const first = moved[0]?.op;
 	if (first) {
 		const more = moved.length > 1 || written.length > 0;
 		return more ? { ...first, detail: { ...first.detail, crossBlock: true } } : first;
@@ -244,7 +245,7 @@ function pressOp(ctx: RangeIndentContext, plan: IndentPlan): ScopedOpDescriptor 
 
 /** Nesting runs top down, so an item lands under the one above as it now stands; lifting runs
  *  outermost first, then bottom up, so lifted siblings keep their order. */
-function moveOrder(items: ItemShift[]): ItemShift[] {
+function moveOrder(items: PlannedMove[]): PlannedMove[] {
 	if (items[0]?.move !== 'lift') return items;
 	return [...items].sort((a, b) => a.path.length - b.path.length || comparePaths(b.path, a.path));
 }
@@ -298,7 +299,7 @@ function writePress(
  *  move already carried moves no further. Returns every node's path once they all moved. */
 function moveItems(
 	scope: MoveScope,
-	items: ItemShift[],
+	items: PlannedMove[],
 	scan: TopScan,
 	grammar: GrammarView
 ): Map<unknown, number[]> {
@@ -352,7 +353,7 @@ function itemFinder(top: NodeParentView, scan: TopScan, firsts: readonly unknown
 			const now = known.get(first) ?? [];
 			return holds(now, first) ? now : null;
 		},
-		moved(itemPath: number[], move: ItemShift['move']) {
+		moved(itemPath: number[], move: PlannedMove['move']) {
 			if (move !== 'nest') return;
 			const list = itemPath.slice(0, -1).join(',');
 			taken.set(list, (taken.get(list) ?? 0) + 1);
