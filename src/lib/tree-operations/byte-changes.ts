@@ -120,8 +120,8 @@ export function takenLines(before: string, change: ByteChange): string[] {
 	return splitLines(before.slice(from, end < 0 ? before.length : end + 1)).map((l) => l.text);
 }
 
-/** Where `pos`, a byte before `changes`, stands after them: before a replaced run's new text when
- *  the run starts at it, else on the `assoc` side of text written at it or over it. */
+/** Where `pos` stands after `changes`, one write's in the bytes before it: before a replaced run's
+ *  new text when the run starts at `pos`, else on the `assoc` side of text written at it or over it. */
 export function mapPos(pos: number, changes: readonly ByteChange[], assoc: 1 | -1 = 1): number {
 	let moved = 0;
 	for (const { from, to, insert } of changes) {

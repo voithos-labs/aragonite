@@ -14,7 +14,8 @@ import type { Selection } from './schema/selection-read';
 
 // ── What `Editor.on` hears ───────────────────────────────────────────────
 
-/** Bytes `from` to `to` of the document before a write gave way to `insert`. */
+/** Bytes `from` to `to` of the document before a write gave way to `insert`; a write's changes
+ *  cover only the bytes it changed. */
 export interface Change {
 	readonly from: number;
 	readonly to: number;

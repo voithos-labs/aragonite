@@ -102,6 +102,7 @@ export const RUNTIME_EDGES: readonly string[] = [
 	'index.ts -> create-editor.ts',
 	'index.ts -> editor-props.ts',
 	'index.ts -> schema',
+	'index.ts -> tree-operations',
 	'inline-menu -> core',
 	'inline-menu -> schema',
 	'inline-menu -> tree-operations',
