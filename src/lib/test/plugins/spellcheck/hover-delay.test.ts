@@ -14,7 +14,7 @@ import { readingEditor } from './reading-editor';
 beforeAll(() => installLayoutStubs());
 afterEach(() => {
 	vi.useRealTimers();
-	destroyMountedEditors();
+	return destroyMountedEditors();
 });
 
 const DOC = 'say teh cat\n';
