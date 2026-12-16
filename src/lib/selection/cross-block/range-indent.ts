@@ -1,13 +1,14 @@
 /**
  * An indent key over a live range: each block it covers does what its kind registered for the
  * command its keymap binds the key to (a list item nests or lifts, code lines shift), and a kind
- * with no such form is left as it is. One undo entry per press, and the range stays over the same
- * text, so the key repeats.
+ * with no such form is left as it is. A press is one commit (one undo entry, one `edit`), and the
+ * range stays over the same text, so the key repeats.
  */
 
 import { parkRangeCaret } from '../native-bridge';
 import type { CstNode, Document } from '../../core/nodes';
-import { ownTrailingLineEnding } from '../../core/lines';
+import type { NodeParentView, NodeView } from '../../core/node-views';
+import { documentLineEnding, ownTrailingLineEnding } from '../../core/lines';
 import type { CrossBlockDispatchContext } from './dispatch';
 import { deleteSnapshot, type SelectionPoint } from '../primitives';
 import { comparePaths } from '../path-math';
@@ -17,14 +18,20 @@ import {
 	rangeCoverage,
 	type RangeCoverage
 } from '../range-coverage';
-import { blockNodeAt, isBlockNode, nodeAt } from '../../tree-operations/node-primitives';
-import { containerScopeState } from '../../tree-operations/parent-scope';
+import { blockNodeAt, isBlockNode } from '../../tree-operations/node-primitives';
 import { firstRun } from '../../tree-operations/list/list-runs';
 import {
-	nestListItem,
-	liftNestedItem,
-	type ItemMoveCommits
+	liftItemBelow,
+	liftOpAt,
+	nestItemBelow,
+	nestOpAt,
+	type MoveScope
 } from '../../tree-operations/list/item-moves';
+import { legalizeWrite } from '../../tree-operations/content-write';
+import type { GrammarView } from '../../schema/block-openers';
+import { trackChildIds } from '../../tree-operations/structural-change';
+import { docPathFrom } from '../../core/coordinate-spaces';
+import type { ScopedOpDescriptor } from '../../schema/operations';
 import { commandForKey } from '../../schema/commands';
 import type { ChordKeys } from '../../schema/keybindings';
 import type { CommandDispatchContext } from '../../schema/block-commands';
@@ -48,7 +55,6 @@ export type RangeIndentContext = Pick<
 	| 'heldRangeInput'
 	| 'caretMemory'
 	| 'commands'
-	| 'pasteCoordinator'
 >;
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -66,16 +72,25 @@ export async function indentRange(ctx: RangeIndentContext, e: ChordKeys): Promis
 	if (plan.items.length === 0 && plan.lines.length === 0) return;
 
 	const scan = scanOf(doc, coverage.range.start.path[0], coverage.range.end.path[0]);
+	const op = pressOp(ctx, plan);
+	if (!op) return;
 	const before = devChecksOn ? leafText(doc, topsOf(doc, scan)) : null;
 	const unit = ctx.selection.wholeUnitPath;
-	let shifted: Shifted = { ends: { anchor, focus }, wrote: false };
+	let ends: Ends = { anchor, focus };
+	let wrote = false;
 	// Seeded with the range, so one Ctrl+Z puts it back as it stood.
 	await ctx.controller.undoStep(deleteSnapshot(start.path, start.offset), async () => {
-		// The range is put back once, at the end, so no move's own caret is put down.
-		await ctx.controller.holdLandings(async () => {
-			const lines = await shiftLines(ctx, plan.lines, shifted.ends);
-			const items = await moveItems(ctx, plan.items, lines.ends, scan);
-			shifted = { ends: items.ends, wrote: lines.wrote || items.wrote };
+		wrote = await ctx.controller.commitMultiScope({
+			scopes: [ctx.controller.getDocScope()],
+			snapshot: deleteSnapshot(start.path, start.offset),
+			mutate: ([docScope]) => {
+				const ledger = trackChildIds(docScope.body);
+				ends = writePress(docScope, plan, ends, scan, ctx.reading.grammar);
+				const change = ledger.read();
+				ledger.release();
+				return [change];
+			},
+			op
 		});
 	});
 	if (before) {
@@ -83,7 +98,7 @@ export async function indentRange(ctx: RangeIndentContext, e: ChordKeys): Promis
 			checkIndentKeepsText(before, leafText(ctx.getDoc(), topsOf(ctx.getDoc(), scan)))
 		);
 	}
-	if (shifted.wrote) await restoreRange(ctx, shifted.ends, unit);
+	if (wrote) await restoreRange(ctx, ends, unit);
 }
 
 // ── The plan ───────────────────────────────────────────────────────────────
@@ -185,139 +200,171 @@ interface Ends {
 	focus: SelectionPoint;
 }
 
-interface Shifted {
-	ends: Ends;
-	wrote: boolean;
-}
-
-/** Line shifts first: their paths hold until an item moves, and a shifted line moves an end inside
- *  it by what was written before it. */
-async function shiftLines(
-	ctx: RangeIndentContext,
-	shifts: LineShift[],
-	ends: Ends
-): Promise<Shifted> {
-	let { anchor, focus } = ends;
-	let wrote = false;
-	for (const shift of shifts) {
-		const node = blockNodeAt(ctx.getDoc(), shift.path);
-		if (!node) continue;
-		const range = { start: shift.from, end: Math.min(shift.to, node.raw.length) };
-		const result = shift.shift(node, range);
-		if (!result) continue;
-		const written = await ctx.pasteCoordinator.commitLeafText(
-			shift.path,
-			result.text + ownTrailingLineEnding(node.raw),
-			{ caret: result.selection.start, snapshotOffset: shift.from, landing: () => null }
-		);
-		if (!written.wrote) continue;
-		wrote = true;
-		const moved = (point: SelectionPoint): SelectionPoint => {
-			if (comparePaths(point.path, shift.path) !== 0 || point.cellCoordinate) return point;
-			const lead = point.offset <= range.start;
-			return { ...point, offset: lead ? result.selection.start : result.selection.end };
-		};
-		anchor = moved(anchor);
-		focus = moved(focus);
+/** The event a press reports: its first item move's, as that move's own key would, else its line
+ *  shifts' as a write over the range; null when the press writes nothing. */
+function pressOp(ctx: RangeIndentContext, plan: IndentPlan): ScopedOpDescriptor | null {
+	const doc = ctx.getDoc();
+	for (const shift of moveOrder(plan.items)) {
+		const op = shift.move === 'nest' ? nestOpAt(doc, shift.path) : liftOpAt(doc, shift.path);
+		if (op) return op;
 	}
-	return { ends: { anchor, focus }, wrote };
+	const written = plan.lines.flatMap((shift) => {
+		const write = lineWrite(blockNodeAt(doc, shift.path), shift);
+		return write ? [{ shift, write }] : [];
+	});
+	if (written.length === 0) return null;
+	const { shift, write } = written[0];
+	// The event names the first block's length once its write rule has run, as its own write does.
+	const owner = blockNodeAt(doc, shift.path.slice(0, -1));
+	const target = owner
+		? { children: owner.children!, owner, lineEnding: documentLineEnding(doc) }
+		: doc;
+	const index = shift.path[shift.path.length - 1];
+	const length = legalizeWrite(target, index, write.text, 'literal', ctx.reading.grammar).text
+		.length;
+	return {
+		kind: 'updateContent',
+		detail: written.length > 1 ? { length, crossBlock: true } : { length },
+		eventPath: docPathFrom(shift.path)
+	};
 }
 
 /** Nesting runs top down, so an item lands under the one above as it now stands; lifting runs
- *  outermost first, then bottom up, so lifted siblings keep their order; a carried item moves once. */
-async function moveItems(
-	ctx: RangeIndentContext,
-	shifts: ItemShift[],
-	ends: Ends,
-	scan: TopScan
-): Promise<Shifted> {
-	if (shifts.length === 0) return { ends, wrote: false };
-	const doc = ctx.getDoc();
-	// An item is found again by its first block, which a move carries along unwritten.
-	const firstOf = (path: number[]) => blockNodeAt(doc, path)?.children?.[0] ?? null;
-	const order = shifts.map((s) => ({ ...s, first: firstOf(s.path) }));
-	if (shifts[0].move === 'lift') {
-		order.sort((a, b) => a.path.length - b.path.length || comparePaths(b.path, a.path));
-	}
-	const endNodes = { anchor: nodeAt(doc, ends.anchor.path), focus: nodeAt(doc, ends.focus.path) };
+ *  outermost first, then bottom up, so lifted siblings keep their order. */
+function moveOrder(items: ItemShift[]): ItemShift[] {
+	if (items[0]?.move !== 'lift') return items;
+	return [...items].sort((a, b) => a.path.length - b.path.length || comparePaths(b.path, a.path));
+}
 
+/** The text a line shift writes in the leaf at its path, its own line ending kept, and where the
+ *  covered lines end up; null when no line changes. */
+function lineWrite(node: NodeView | undefined | null, shift: LineShift) {
+	if (!node) return null;
+	const range = { start: shift.from, end: Math.min(shift.to, node.raw.length) };
+	const result = shift.shift(node, range);
+	return result && { text: result.text + ownTrailingLineEnding(node.raw), range, result };
+}
+
+/** The whole press, written through the commit's document scope: the item moves, then the line
+ *  shifts, each in the leaf it planned on, wherever a move carried it. Returns the range's ends. */
+function writePress(
+	scope: MoveScope,
+	plan: IndentPlan,
+	ends: Ends,
+	scan: TopScan,
+	grammar: GrammarView
+): Ends {
+	const top = scope.body;
+	// Read by identity before anything moves: a move carries leaves along unwritten.
+	const endLeaves = {
+		anchor: blockIn(top, ends.anchor.path),
+		focus: blockIn(top, ends.focus.path)
+	};
+	const lines = plan.lines.flatMap((shift) => {
+		const write = lineWrite(blockIn(top, shift.path), shift);
+		return write ? [{ leaf: blockIn(top, shift.path), path: shift.path, write }] : [];
+	});
+	const paths = plan.items.length > 0 ? moveItems(scope, plan.items, scan, grammar) : null;
+	const pathOf = (leaf: unknown, was: number[]) => paths?.get(leaf) ?? was;
+	let anchor = { ...ends.anchor, path: pathOf(endLeaves.anchor, ends.anchor.path) };
+	let focus = { ...ends.focus, path: pathOf(endLeaves.focus, ends.focus.path) };
+	for (const { leaf, path, write } of lines) {
+		scope.writeLeaf(pathOf(leaf, path), write.text);
+		const moved = (point: SelectionPoint, at: unknown): SelectionPoint => {
+			if (at !== leaf || point.cellCoordinate) return point;
+			const lead = point.offset <= write.range.start;
+			return { ...point, offset: lead ? write.result.selection.start : write.result.selection.end };
+		};
+		anchor = moved(anchor, endLeaves.anchor);
+		focus = moved(focus, endLeaves.focus);
+	}
+	return { anchor, focus };
+}
+
+/** Each planned item's move, one at a time on the tree as the moves before it left it; an item a
+ *  move already carried moves no further. Returns every node's path once they all moved. */
+function moveItems(
+	scope: MoveScope,
+	items: ItemShift[],
+	scan: TopScan,
+	grammar: GrammarView
+): Map<unknown, number[]> {
+	const top = scope.body;
+	// An item is found again by its first block, which a move carries along unwritten.
+	const order = moveOrder(items).map((s) => ({ ...s, first: blockIn(top, s.path)?.children?.[0] }));
+	const find = itemFinder(
+		top,
+		scan,
+		order.map((s) => s.first)
+	);
 	const moved = new Set<unknown>();
 	for (const shift of order) {
-		if (!shift.first) continue;
-		const paths = pathsOf(ctx.getDoc(), scan);
-		const firstPath = paths.get(shift.first);
-		if (!firstPath) continue;
-		const itemPath = firstPath.slice(0, -1);
-		if (carriedBy(ctx.getDoc(), itemPath, moved)) continue;
+		const itemPath = shift.first && find.pathOf(shift.first);
+		if (!itemPath || carriedBy(top, itemPath, moved)) continue;
 		const ok =
-			shift.move === 'nest' ? await nestItem(ctx, itemPath) : await liftItem(ctx, itemPath);
-		if (ok) moved.add(shift.first);
+			shift.move === 'nest'
+				? nestItemBelow(scope, itemPath, grammar)
+				: liftItemBelow(scope, itemPath, grammar);
+		if (ok) {
+			moved.add(shift.first);
+			find.moved(itemPath, shift.move);
+		}
 	}
-	if (moved.size === 0) return { ends, wrote: false };
+	return pathsOf(top, scan);
+}
 
-	const paths = pathsOf(ctx.getDoc(), scan);
-	const follow = (point: SelectionPoint, node: unknown): SelectionPoint => {
-		const path = paths.get(node);
-		return path ? { ...point, path } : point;
+/** Finds a planned item by its first block without walking the scan per move: a nest takes its
+ *  item out of its list, so the later items there stand one place up; any other move reads again. */
+function itemFinder(top: NodeParentView, scan: TopScan, firsts: readonly unknown[]) {
+	let known = new Map<unknown, number[]>();
+	// Items nested out of each list since the paths were read, keyed by the list's path then.
+	const taken = new Map<string, number>();
+	const read = () => {
+		const paths = pathsOf(top, scan);
+		known = new Map(firsts.map((first) => [first, paths.get(first)?.slice(0, -1) ?? []]));
+		taken.clear();
 	};
+	const holds = (path: number[], first: unknown) =>
+		path.length > 0 && blockIn(top, path)?.children?.[0] === first;
+	const guess = (path: number[]) => {
+		const shift = taken.get(path.slice(0, -1).join(',')) ?? 0;
+		return [...path.slice(0, -1), path[path.length - 1] - shift];
+	};
+	read();
 	return {
-		ends: {
-			anchor: follow(ends.anchor, endNodes.anchor),
-			focus: follow(ends.focus, endNodes.focus)
+		pathOf(first: unknown): number[] | null {
+			const at = guess(known.get(first) ?? []);
+			if (holds(at, first)) return at;
+			read();
+			const now = known.get(first) ?? [];
+			return holds(now, first) ? now : null;
 		},
-		wrote: true
+		moved(itemPath: number[], move: ItemShift['move']) {
+			if (move !== 'nest') return;
+			const list = itemPath.slice(0, -1).join(',');
+			taken.set(list, (taken.get(list) ?? 0) + 1);
+		}
 	};
-}
-
-const moveCommits = (ctx: RangeIndentContext): ItemMoveCommits => ({
-	commitMultiScope: (args) => ctx.pasteCoordinator.commitMultiScope(args),
-	resolveState: (node) => ctx.pasteCoordinator.resolveState(node),
-	getDocScope: () => ctx.controller.getDocScope()
-});
-
-function nestItem(ctx: RangeIndentContext, itemPath: number[]): Promise<boolean> {
-	const listPath = itemPath.slice(0, -1);
-	const list = blockNodeAt(ctx.getDoc(), listPath);
-	if (!list) return Promise.resolve(false);
-	const target = {
-		node: list,
-		state: containerScopeState(ctx.pasteCoordinator, list),
-		path: listPath
-	};
-	return nestListItem(moveCommits(ctx), ctx.reading.grammar, target, itemPath[itemPath.length - 1]);
-}
-
-/** Lifts the item out of the sublist its parent item holds; a list with no item above it, or one
- *  inside another container, has nowhere to lift to. */
-function liftItem(ctx: RangeIndentContext, itemPath: number[]): Promise<boolean> {
-	const doc = ctx.getDoc();
-	const nestedPath = itemPath.slice(0, -1);
-	const outerPath = nestedPath.slice(0, -2);
-	const nested = blockNodeAt(doc, nestedPath);
-	const outer = outerPath.length > 0 ? blockNodeAt(doc, outerPath) : null;
-	if (!nested || !outer) return Promise.resolve(false);
-	const target = {
-		node: outer,
-		state: containerScopeState(ctx.pasteCoordinator, outer),
-		path: outerPath
-	};
-	return liftNestedItem(
-		moveCommits(ctx),
-		ctx.reading.grammar,
-		target,
-		nestedPath[nestedPath.length - 2],
-		nested,
-		itemPath[itemPath.length - 1]
-	);
 }
 
 /** Whether an item holding `itemPath` already moved this press, taking this one with it. */
-function carriedBy(doc: Document, itemPath: number[], moved: Set<unknown>): boolean {
+function carriedBy(top: NodeParentView, itemPath: number[], moved: Set<unknown>): boolean {
 	for (let depth = itemPath.length - 1; depth > 0; depth--) {
-		const first = blockNodeAt(doc, itemPath.slice(0, depth))?.children?.[0];
+		const first = blockIn(top, itemPath.slice(0, depth))?.children?.[0];
 		if (first && moved.has(first)) return true;
 	}
 	return false;
+}
+
+/** The block at `path` below `top`, the commit's working list or the document. */
+function blockIn(top: NodeParentView, path: readonly number[]): NodeView | undefined {
+	let node: NodeView | undefined;
+	let list: readonly NodeView[] | undefined = top.children;
+	for (const i of path) {
+		node = list?.[i];
+		list = node?.children;
+	}
+	return node;
 }
 
 /** The top-level blocks a press reads: from the first run of the range's loose list, where a nested
@@ -331,15 +378,15 @@ function scanOf(doc: Document, start: number, end: number): TopScan {
 	return { first: firstRun(doc.children, start), fromEnd: doc.children.length - 1 - end };
 }
 
-const topsOf = (doc: Document, scan: TopScan): readonly [number, number] => [
+const topsOf = (doc: NodeParentView, scan: TopScan): readonly [number, number] => [
 	scan.first,
 	doc.children.length - 1 - scan.fromEnd
 ];
 
 /** Every node under the scan's top-level blocks, by identity. */
-function pathsOf(doc: Document, scan: TopScan): Map<unknown, number[]> {
+function pathsOf(doc: NodeParentView, scan: TopScan): Map<unknown, number[]> {
 	const paths = new Map<unknown, number[]>();
-	const walk = (node: CstNode, path: number[]) => {
+	const walk = (node: NodeView, path: number[]) => {
 		paths.set(node, path);
 		node.children?.forEach((child, i) => walk(child, [...path, i]));
 	};

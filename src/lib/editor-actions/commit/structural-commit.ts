@@ -600,9 +600,13 @@ export function createStructuralCommit(
 				// A set: a doc scope's caller can name a block the scope's change already placed.
 				const tops = new Set<CstNode>();
 				// Appended one by one, never spread: a giant table's row list outnumbers an argument
-				// list (G4.60).
+				// list (G4.60). Each node once, however many owned paths reach it.
+				const seen = new Set<CstNode>();
 				const add = (into: CstNode[], from: readonly CstNode[]) =>
-					from.forEach((node) => into.push(node));
+					from.forEach((node) => {
+						if (into !== nodes || !seen.has(node)) into.push(node);
+						if (into === nodes) seen.add(node);
+					});
 				prepared.forEach((p, i) => {
 					if (p.isDoc) {
 						const placed = writtenTopLevel(
