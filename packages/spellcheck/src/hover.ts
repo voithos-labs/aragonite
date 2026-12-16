@@ -42,6 +42,8 @@ export interface SpellHover {
 	activate(misspelling: Misspelling, anchor: DOMRect): void;
 	/** The pointer left the open menu: it closes after the grace, unless a hover takes it back. */
 	menuLeft(): void;
+	/** Another menu opened, which ends the rest: that menu closing opens nothing. */
+	menuOpened(): void;
 	dispose(): void;
 }
 
@@ -112,6 +114,7 @@ export function createSpellHover(deps: SpellHoverDeps, timing: SpellHoverTiming 
 		menuLeft() {
 			if (menu?.isOpen()) closeAfterGrace();
 		},
+		menuOpened: cancelOpen,
 		dispose() {
 			cancelOpen();
 			cancelClose();

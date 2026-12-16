@@ -173,6 +173,16 @@ test.describe('the waves and the hover card', () => {
 		await editor.bridge.waitForSourceEquals('This is a test of speling.\n');
 	});
 
+	test('a right-click menu ends the rest, so Escape leaves no card under the pointer', async ({
+		page
+	}) => {
+		await open(page, '?spell=on', TEXT, 2);
+		await rightClickWord(page, 'tset');
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(600); // past the 400 ms rest; a rest that opens nothing changes no state
+		await expect(page.getByRole('menu')).toHaveCount(0);
+	});
+
 	test('the keyboard opens the rows from the caret, and Escape closes them', async ({ page }) => {
 		const editor = await open(page, '?spell=on', TEXT, 2);
 		await page.evaluate(

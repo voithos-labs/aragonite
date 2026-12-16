@@ -20,7 +20,10 @@ export function createHoverCard(
 ): HoverCard {
 	let menusOpen = false;
 	let onCard = false;
-	editor.on('menu', (open) => (menusOpen = open));
+	editor.on('menu', (open) => {
+		menusOpen = open;
+		if (open) card.menuOpened();
+	});
 
 	const card = createSpellHover(
 		{

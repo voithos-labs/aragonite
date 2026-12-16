@@ -129,6 +129,22 @@ describe('createSpellHover', () => {
 		expect(selecting.opened).toEqual([{ word: 'tset', x: 40 }]);
 	});
 
+	// Missed: every row held the other menu open or shut for the whole rest; none closed it mid-rest.
+	it('another menu opening ends the rest, so its closing before the rest is up opens nothing', () => {
+		const state = { menus: false };
+		const h = harness(state);
+		h.hoverer.hover(word, rect(40));
+		vi.advanceTimersByTime(HOVER_OPEN_MS / 4);
+		state.menus = true;
+		h.hoverer.menuOpened();
+		vi.advanceTimersByTime(HOVER_OPEN_MS / 4);
+		state.menus = false;
+		vi.advanceTimersByTime(HOVER_OPEN_MS);
+		expect(h.opened).toEqual([]);
+		h.rest(word, 40);
+		expect(h.opened).toEqual([{ word: 'tset', x: 40 }]);
+	});
+
 	it('the keyboard route on the word whose menu shows keeps that menu', () => {
 		const h = harness();
 		h.rest(word, 40);
