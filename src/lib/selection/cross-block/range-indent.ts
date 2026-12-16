@@ -259,7 +259,7 @@ function lineWrite(node: NodeView | undefined | null, shift: LineShift) {
 	return result && { text: result.text + ownTrailingLineEnding(node.raw), range, result };
 }
 
-/** The whole press, written through the commit's document scope: the item moves, then the line
+/** The whole press, written through the commit's scope: the item moves, then the line
  *  shifts, each in the leaf it planned on, wherever a move carried it. Returns the range's ends. */
 function writePress(
 	scope: MoveScope,

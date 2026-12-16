@@ -177,7 +177,7 @@ const sharedPrefix = (a: readonly number[], b: readonly number[]) => {
 };
 
 /** `view`, the commit's scope over the block at `home`, as a move scope read from the document
- *  root: paths stay the document's, and a copy, splice or write outside `home` throws. */
+ *  root: paths stay the document's, and a copy, splice or leaf write outside `home` throws. */
 function homeScope(view: ContainerScope, doc: DocumentView, home: readonly number[]): MoveScope {
 	const below = (path: readonly number[]) => {
 		if (home.some((i, d) => path[d] !== i)) throw outside(home);
@@ -200,7 +200,7 @@ function homeScope(view: ContainerScope, doc: DocumentView, home: readonly numbe
 const outside = (home: readonly number[]) =>
 	new Error(`a list move wrote outside its scope at [${home.join(',')}]`);
 
-/** `target`, and the children it holds, refusing every write: what lies above a move's scope. */
+/** `target` and its children array, each refusing every write: what lies above a move's scope. */
 function readOnly<T extends object>(target: T, home: readonly number[]): T {
 	const refuse = () => {
 		throw outside(home);
