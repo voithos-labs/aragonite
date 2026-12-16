@@ -2,6 +2,7 @@
  * The one write a block's editable element makes to its own text: the text block, a table cell,
  * the code block and an editable leaf. The caller hands over the new displayed text and where the
  * caret goes; the write picks the undo caret, adds the block's line ending and puts the caret back.
+ * A repair or a command from a block whose node is not the tree's at its path writes nothing.
  */
 
 import type { BlockEditActions, ContentWrite, UndoGrouping } from '../../../action-contracts';
@@ -21,6 +22,8 @@ import type { DocumentGetter } from '../../../editor-keys';
 import { typedTitleGap } from '../../../schema/reserved-chrome';
 import { blockNodeAt } from '../../../tree-operations/node-primitives';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
+import { refusedWrite } from '../../../editor-actions/stored-caret';
+import { checkStaleCommand } from '../../../invariants/stale-block-write';
 
 /** `typed` is a keystroke's own edit, which can name a new block kind and complete its line;
  *  `command` is a chord, a menu row, a clipboard edit or a shown source's commit, and `repair`
@@ -77,11 +80,24 @@ export interface SurfaceWriteDeps {
 	reading: Reading;
 }
 
+/** Whether the tree still holds `block`'s node at its path; a block a write tore down writes nothing. */
+export function standsInTree(
+	block: Pick<SurfaceWriteDeps, 'getNode' | 'getPath' | 'getDoc'>
+): boolean {
+	return blockNodeAt(block.getDoc(), block.getPath()) === block.getNode();
+}
+
 export function createSurfaceWrite(deps: SurfaceWriteDeps): (write: TextWrite) => ContentWrite {
 	return function writeText(write) {
 		const node = deps.getNode();
 		const index = deps.getIndex();
 		const typed = write.intent === 'typed';
+		// A block torn down by an earlier write still blurs, with the node and index of its old place;
+		// a key reaches only a live block, so a keystroke reads nothing of the tree here.
+		if (!typed && !standsInTree(deps)) {
+			assertInvariant('stale-block-write', () => checkStaleCommand(write, deps.getPath()));
+			return refusedWrite();
+		}
 		const before = shownKind(node);
 		// Held through every write: a typed one spends it, a write that changes nothing leaves it
 		// waiting, and any other write ends it.

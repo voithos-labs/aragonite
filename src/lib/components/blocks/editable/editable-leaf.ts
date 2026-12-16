@@ -20,6 +20,7 @@ import {
 	type EditableSurfaceAttributes
 } from './editable-surface';
 import { wireSurfaceContexts } from './surface-wiring.svelte';
+import { standsInTree } from './surface-write';
 import { deleteSnapshot } from '../../../selection/primitives';
 import { anchorTrailingNewline, plainTextOf } from './plain-text-backend';
 import {
@@ -696,6 +697,8 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 		// `node.raw` after it. One key, so the two writes are one undo entry.
 		await wiring.deps.controller.undoStep(deleteSnapshot(deps.getPath(), offset), async () => {
 			await commitReveal();
+			// The commit can fold the block into the one above, and a neighbour then stands here.
+			if (!standsInTree({ ...deps, getDoc: wiring.deps.getDoc })) return;
 			await blockEdit.splitBlock(deps.getIndex(), offset, run);
 		});
 	}

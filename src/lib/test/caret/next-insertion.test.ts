@@ -2,7 +2,7 @@
 // record the write extends waits on for the next one, and anything else ends it.
 // Miss-analysis: each record kept its own "deaf while held" flag, so a second record could forget
 // it, and the hold cleared the record it took, so a composition unpainted the pending break.
-import { fixtureReading } from '../harness/fixture-grammar';
+import { documentOf, fixtureReading } from '../harness/fixture-grammar';
 import { describe, it, expect } from 'vitest';
 import {
 	createInsertionRecords,
@@ -16,7 +16,6 @@ import { createCaretMemory } from '#lib/caret/caret-memory.js';
 import { createHeldSpace } from '#lib/caret/held-space.js';
 import { createPendingBreak } from '#lib/caret/pending-break.svelte.js';
 import { createSurfaceWrite } from '#lib/components/blocks/editable/surface-write.js';
-import { parse } from '#lib/core/parser.js';
 import { stubBlockEdit } from '#lib/testing/headless-actions.js';
 import type { NodeView } from '#lib/core/node-views.js';
 
@@ -195,17 +194,17 @@ describe('writeText and a record the write extends', () => {
 	it('spends it on every typed write it grows with', async () => {
 		const { state, record } = growingRun(2);
 		const records = createInsertionRecords([record]);
-		let raw = 'ab\n';
+		const node = { kind: 'paragraph', leadingTrivia: '', raw: 'ab\n' };
 		const writeText = createSurfaceWrite({
 			reading: fixtureReading(),
-			getNode: () => ({ kind: 'paragraph', leadingTrivia: '', raw }) as NodeView,
+			getNode: () => node as NodeView,
 			getIndex: () => 0,
 			getPath: () => [0],
-			getDoc: () => parse(''),
+			getDoc: () => documentOf(node as NodeView),
 			blockEdit: {
 				...stubBlockEdit(),
 				updateBlockContent: (...args) => {
-					raw = args[1];
+					node.raw = args[1];
 					// The write's own forget, which a held record has to outlast.
 					records.end();
 					return stubBlockEdit().updateBlockContent(...args);
