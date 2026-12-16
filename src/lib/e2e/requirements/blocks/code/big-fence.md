@@ -18,6 +18,7 @@ A fence of 2,000 highlighted lines. Its body is drawn as runs of lines, and colo
 ## Colours keep up with a layout that moves without a scroll
 
 - a tall paragraph above the fence deleted, the caret staying in view: the fence comes up into view with its colours. Miss-analysis: every colour row moved the view by scrolling, and no row moved the fence under a still view.
+- a host's write of 30 paragraphs above, while a reveal holds the paragraph after a 300-line fence centred, so the fence's last lines fill the view's top half: the fence stays where it was, and no frame shows a line in view without its colours
 
 ## The selection survives the colours following the scroll
 

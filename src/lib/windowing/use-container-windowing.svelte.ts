@@ -52,6 +52,7 @@ export function useRootWindowing(
 		scroll = scrollOwner.resolveTargetsWith({
 			resolve: listTree.resolve,
 			holdForRound: listTree.holdForRound,
+			follow: listTree.follow,
 			mountTop: listTree.mountTop,
 			pathAt: listTree.pathAt,
 			syncScrollTop: () => windowing.syncScrollTop()

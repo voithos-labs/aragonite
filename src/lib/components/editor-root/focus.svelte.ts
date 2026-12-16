@@ -1,10 +1,12 @@
 /**
  * Tracks which block host holds the caret. Each windowing list keeps that block mounted, so a
- * scroll that pushes the caret off-screen never drops native focus or the IME. The preview modes
- * style the focused block's markers off `data-focused`, and live mode a `:::` opener line's; the
- * attribute moves only while no pointer is down.
+ * scroll that pushes the caret off-screen never drops native focus or the IME, and lets it go
+ * once focus moves to another block. The preview modes style the focused block's markers off
+ * `data-focused`, and live mode a `:::` opener line's; the attribute moves only while no pointer
+ * is down.
  */
 
+import { tick } from 'svelte';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkCaretCanLand } from '../../invariants/caret-can-land';
 import { isPreviewMode, type PresentationMode } from '../../presentation-mode';
@@ -28,6 +30,9 @@ export interface FocusAttribution {
 	/** The focused block's path as it stands now, read off its element: a keyed move that keeps
 	 *  focus renumbers the block, so a path noted when focus arrived would name its old neighbour. */
 	getFocusedPath(): number[] | null;
+	/** `getFocusedPath`, read so a derived re-runs once focus moves to another block. Focus leaving
+	 *  the editor isn't a move: a window switch hands it back to the same block. */
+	trackFocusedPath(): number[] | null;
 }
 
 export function createFocusAttribution(deps: FocusAttributionDeps): FocusAttribution {
@@ -41,6 +46,7 @@ export function createFocusAttribution(deps: FocusAttributionDeps): FocusAttribu
 	let onSourceRow = false;
 	let readAttr: string | null = null;
 	let readPath: number[] | null = null;
+	let moves = $state(0);
 
 	// Never in source or reading, whose DOM stays byte-identical; a held press keeps the prior
 	// paint so markers can't move the text the caret is about to land in.
@@ -65,6 +71,8 @@ export function createFocusAttribution(deps: FocusAttributionDeps): FocusAttribu
 		}
 		focusedHostEl = host;
 		applyFocusedAttr();
+		// A tick later, since focus can move inside a render, which may not write state.
+		if (host) void tick().then(() => moves++);
 	}
 
 	function clear(): void {
@@ -144,6 +152,10 @@ export function createFocusAttribution(deps: FocusAttributionDeps): FocusAttribu
 	return {
 		install,
 		applyForMode: applyFocusedAttr,
-		getFocusedPath: focusedPath
+		getFocusedPath: focusedPath,
+		trackFocusedPath() {
+			void moves;
+			return focusedPath();
+		}
 	};
 }

@@ -291,6 +291,10 @@ const ALLOWLIST: Record<string, Exemption> = {
 		specifiers: ['#lib/schema/plugin-unit.js'],
 		reason: "only an editor's install pass reads a plugin value's options and contribution"
 	},
+	'src/lib/test/plugins/spellcheck/hover-delay.test.ts': {
+		specifiers: ['#lib/schema/plugin-unit.js'],
+		reason: "only an editor's install pass reads a plugin value's options and contribution"
+	},
 	'src/lib/test/plugins/slash-commands/open-command.test.ts': {
 		specifiers: ['#lib/schema/plugin-command.js'],
 		reason:

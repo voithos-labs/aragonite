@@ -6,7 +6,7 @@ These checks run in three kinds of place:
 
 - **The commit primitive**: `invariants/install.ts :: assertCommittedNodes`, invoked from `editor-actions/commit/undo-controller.ts` after each commit's raw rebuild. Anything shaped like "a committed node is coherent" runs here.
 - **Bootstrap**: the registration-check flush (`schema/registration-checks.ts`), first at Editor mount via `runStartupInvariantChecks`, then at the next mount or grammar read (`grammarRecords`), never mid-batch, so forward references inside one registration batch stay quiet. Registry completeness (G1.2) checks built-ins only, the one closed set of kinds.
-- **Its own machinery**: the guard fires inside the code it protects. One exception: G1.33 fires in the editor root's focus handler (`components/editor-root/focus.ts`), above every caret entry, so a consumer's own caret component inherits it.
+- **Its own machinery**: the guard fires inside the code it protects. One exception: G1.33 fires in the editor root's focus handler (`components/editor-root/focus.svelte.ts`), above every caret entry, so a consumer's own caret component inherits it.
 
 | ID | What stays true | Codes |
 | --- | --- | --- |
@@ -227,7 +227,7 @@ These checks run in three kinds of place:
 
 **G1.31 · Inline-construct policy coherence.** Each policy row (how an inline kind splits, unwraps, reveals) names a kind the inline vocabulary holds (a typo silently keeps the defaults), gives the `close-and-reopen` split and the empty auto-unwrap only to a revealable kind, and claims a nesting rank and command no other mark row does; a plugin row can't take a built-in command id. Checked at mount, once the hooks load. `checkInlineConstructPolicy` · `runStartupInvariantChecks` · `inline-construct-policy-coherence.test.ts`, `inline-construct-policy.test.ts`.
 
-**G1.33 · The caret can land.** In a mode that hides markers and edits (live, preview-inline), a block holding the caret has a spot a caret shows at, read by G1.159's own check at its start; one that's all hidden markers takes the next key between `display:none` spans. Built-ins hold by construction (`docs/design/live-mode.md` § 4.1). It fires from the root's `focusin`, so a caret no writer placed (a consumer's own component) is covered. `checkCaretCanLand` · `editor-root/focus.ts` · `caret-can-land.test.ts`, `caret-can-land-placements.test.ts`.
+**G1.33 · The caret can land.** In a mode that hides markers and edits (live, preview-inline), a block holding the caret has a spot a caret shows at, read by G1.159's own check at its start; one that's all hidden markers takes the next key between `display:none` spans. Built-ins hold by construction (`docs/design/live-mode.md` § 4.1). It fires from the root's `focusin`, so a caret no writer placed (a consumer's own component) is covered. `checkCaretCanLand` · `editor-root/focus.svelte.ts` · `caret-can-land.test.ts`, `caret-can-land-placements.test.ts`.
 
 **G1.35 · Single-node sink.** A slot that installs exactly one node never installs bytes that reparse to several (bytes arriving plural are fine). Every join (Backspace, Delete, the list-item merge) writes through `joinIntoLeaf`, which refuses a join whose bytes read as two blocks: nothing changes, and the caret moves across the boundary instead. Predicate `checkSingleNodeSink` (`single-node-sink.ts`) · `tree-operations/node-ops.ts :: mergedLeafFor` · `test/tree-operations/merge-multi-block-refusal.test.ts`.
 
