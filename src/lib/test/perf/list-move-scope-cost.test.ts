@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // Miss-analysis: the item moves were timed on a long list in a dev build only, and no counter saw a
-// move inside one list rebuild the document's own height table, a cost that grows with the document.
-// An item move or line shift that stays inside one top-level block, at a caret or over a range,
-// commits below the document: the document's own block list rebuilds no height table. A press
+// move inside one list rebuild the document's own height table, a cost that grows with the document;
+// the rows drew no ordered list with a later run, which the document scope took over from its list.
+// A press whose item moves and line shifts stay inside one top-level block, at a caret or over a
+// range, commits below the document: the document's own block list rebuilds no height table. A press
 // across top-level blocks still does.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { EditorSelection, SelectionPoint } from '#lib/selection/primitives.js';
