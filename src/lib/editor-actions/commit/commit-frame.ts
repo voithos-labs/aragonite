@@ -28,7 +28,8 @@ import {
 } from '../../invariants/install';
 import { lastLineOf } from '../../invariants/open-tail';
 import type { UndoManager } from '../../undo/types';
-import { captureChange, changeAfter, type BlockReach } from './change-record';
+import { byteIn, captureChange, changeAfter, type BlockReach } from './change-record';
+import type { ByteChange } from '../../tree-operations/byte-changes';
 import { admitsWrite, failWrite, startsAlone } from './reading-write-gate';
 import { keepOwnedNodes } from './saved-bytes';
 import type { EditorActionsDeps } from '../deps';
@@ -60,6 +61,9 @@ export interface FrameWrite {
 	/** Where the text a keystroke typed ends, after it: a top-level block and an offset into its
 	 *  blank lines and bytes. */
 	typedEnd?(): { block: number; offset: number } | null;
+	/** The write's own changes, in the bytes before it, where it knows them: asked after `prepare`
+	 *  and before `apply`, only while an open draft or an `edit` listener reads what it changed. */
+	exact?(): readonly ByteChange[] | null;
 	history: FrameHistory;
 	/** Works out what the write will write, before its undo entry; false when it can't, which
 	 *  writes nothing. A throw fails the write as one in `apply` does. */
@@ -137,6 +141,10 @@ export function createCommitFrame(
 			? captureChange(deps.doc, write.reach?.() ?? null)
 			: null;
 		const whole = capture && devChecksOn ? captureChange(deps.doc, null) : null;
+		const heard = capture !== null || deps.starts.changesRead();
+		const exact = heard ? (write.exact?.() ?? null) : null;
+		const exactAt =
+			capture && exact && byteIn(deps.bytes.measured(), { part: capture.lo, offset: 0 });
 		// Not for a keystroke written in place, which keeps its block whole, and up to the size the
 		// other whole-document checks read.
 		const bytesBefore =
@@ -166,14 +174,16 @@ export function createCommitFrame(
 						assertListMarkerWidths(written.tops);
 						write.check?.(written);
 					}
+					const typedEnd = heard ? (write.typedEnd?.() ?? null) : null;
 					if (capture) {
-						const change = changeAfter(deps.doc, capture, write.typedEnd?.() ?? null);
+						const own = exact && { changes: exact, at: exactAt || 0 };
+						const change = changeAfter(deps.doc, capture, typedEnd, own);
 						if (devChecksOn && whole) {
 							assertChangeInReach(changeAfter(deps.doc, whole, null), change);
 						}
 						deps.drafts.record(change);
 					}
-					return { touched: () => write.touched() };
+					return { touched: () => write.touched(), exact, typedEnd };
 				});
 				if (bytesBefore !== null && ended === 'written')
 					assertInvariant('stranded-break', () =>

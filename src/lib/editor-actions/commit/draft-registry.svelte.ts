@@ -11,7 +11,7 @@ import { tick, untrack } from 'svelte';
 import type { Draft, DraftCloseCause, DraftResult, DraftSpec } from '../../schema/drafts';
 import type { DocumentView, NodeView } from '../../core/node-views';
 import type { CommitSnapshotArg, SourceSplice } from '../../action-contracts';
-import type { ByteChange } from '../../tree-operations/byte-changes';
+import { trimmedChange, type ByteChange } from '../../tree-operations/byte-changes';
 import type { DocumentStamps } from './document-stamp';
 import { startsAlone, type OpenWriteCheck } from './reading-write-gate';
 import { serialize } from '../../core/serializer';
@@ -255,6 +255,8 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				if (seed) {
 					landed = await writer.commitSource({
 						changes,
+						// A block's data or body is written as whole lines, so each is cut to what differs.
+						exact: () => changes.flatMap((c) => trimmedChange(deps.source(), c, null)),
 						caret: caret === undefined ? 'keep' : { at: caret, holds: 'text' },
 						op: { kind: 'replaceBlock', detail: { source: 'draft' } },
 						snapshot: seed

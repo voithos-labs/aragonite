@@ -394,7 +394,8 @@ async function landAnswer(
 			caret: answer.caret,
 			op: { kind: 'paste', detail: { count: answer.blocks ?? 0, ...(drop && { drop }) } },
 			snapshot: undo,
-			history
+			history,
+			exact: answer.exact
 		});
 	// Text in one block undoes to the caret it began at, as the block's own write records it.
 	const asTyped = () =>

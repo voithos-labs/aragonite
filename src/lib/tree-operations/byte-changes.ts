@@ -8,6 +8,8 @@
 import { splitLines, splitsSurrogatePair } from '../core/lines';
 import { splitsLineEndingPair } from '../core/line-ending-pairs';
 import { sharedPrefixLength, sharedSuffixLength } from '../core/written-span';
+import { devChecksOn } from '@voithos-labs/aragonite/dev-checks';
+import { changeCuts } from '../perf/instruments';
 
 /** One run of the current bytes replaced: `[from, to)` gives way to `insert`. */
 export interface ByteChange {
@@ -19,7 +21,7 @@ export interface ByteChange {
 /** `after` as changes to `before`: none when they're equal, else the one run between their
  *  shared start and end. */
 export const changesBetween = (before: string, after: string): ByteChange[] =>
-	trimmedChange(before, { from: 0, to: before.length, insert: after }, null);
+	trimmedChange(before, over(before, after), null);
 
 /** `change` cut to the one run it changes; `typedEnd`, where typed text ends in its `insert`, says
  *  which of several equal places the text went in. */
@@ -70,6 +72,20 @@ export function smallestChanges(
 	pair(a.slice(head, a.length - tail).join(''), b.slice(head, b.length - tail).join(''));
 	for (let i = tail; i > 0; i--) pair(a[a.length - i], b[b.length - i]);
 	return out;
+}
+
+/** `after` as changes to `before`, one write's whole run: its `exact` changes, its own, with what
+ *  else it wrote cut to the bytes that differ; else `smallestChanges` over the run. */
+export function writeChanges(
+	before: string,
+	after: string,
+	exact: readonly ByteChange[] | null,
+	typedEnd: number | null,
+	lineKey: (line: string) => string
+): ByteChange[] {
+	if (!exact?.length) return smallestChanges(before, over(before, after), typedEnd, lineKey);
+	const made = changedBytes(before, 0, before.length, exact);
+	return composeChanges(exact, smallestChanges(made, over(made, after), null, lineKey));
 }
 
 /** `before[from, to)` with `made`, the changes inside it, made. */
@@ -233,21 +249,28 @@ function trim(a: string, b: string, typed: number): [number, number, number] {
 // One line pair's changes, `x` standing at byte `at`: the trimmed run, or the bytes either side of
 // one text found whole inside the other, as a format chord's two markers.
 function pieces(x: string, y: string, at: number, typed: number): ByteChange[] {
+	if (devChecksOn) changeCuts.pairsTrimmed++;
 	const [head, xEnd, yEnd] = trim(x, y, typed);
 	const [old, now] = [x.slice(head, xEnd), y.slice(head, yEnd)];
 	const run = (from: number, to: number, insert: string) =>
 		from < to || insert ? [{ from: at + from, to: at + to, insert }] : [];
-	const inNew = old ? now.indexOf(old) : -1;
-	if (inNew > 0 && whole(y, head + inNew) && whole(y, head + inNew + old.length))
-		return [
-			...run(head, head, now.slice(0, inNew)),
-			...run(xEnd, xEnd, now.slice(inNew + old.length))
-		];
-	const inOld = now ? old.indexOf(now) : -1;
-	if (inOld > 0 && whole(x, head + inOld) && whole(x, head + inOld + now.length))
-		return [...run(head, head + inOld, ''), ...run(head + inOld + now.length, xEnd, '')];
+	const grew = old.length < now.length;
+	const [inner, outer, text] = grew ? [old, now, y] : [now, old, x];
+	const k = inner ? outer.indexOf(inner) : -1;
+	if (k > 0 && whole(text, head + k) && whole(text, head + k + inner.length)) {
+		const [pre, post] = [outer.slice(0, k), outer.slice(k + inner.length)];
+		return grew
+			? [...run(head, head, pre), ...run(xEnd, xEnd, post)]
+			: [...run(head, head + k, ''), ...run(xEnd - post.length, xEnd, '')];
+	}
 	return run(head, xEnd, now);
 }
+
+const over = (before: string, after: string): ByteChange => ({
+	from: 0,
+	to: before.length,
+	insert: after
+});
 
 const whole = (text: string, at: number) =>
 	!splitsLineEndingPair(text, at) && !splitsSurrogatePair(text, at);

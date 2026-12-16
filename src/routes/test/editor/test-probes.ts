@@ -384,6 +384,11 @@ const keyProbe: {
 	keys: { key: string; live: KeyRead | null; selection: KeyRead | null }[] | null;
 	stop: (() => void) | null;
 } = { keys: null, stop: null };
+type HeardEdit = {
+	before: string;
+	changes: readonly { from: number; to: number; insert: string }[];
+};
+const editProbe: { heard: HeardEdit[]; stop: (() => void) | null } = { heard: [], stop: null };
 
 /** The block at a path of child indices, read through the document's blocks. */
 function blockAtPath(blocks: readonly Block[], path: readonly number[]): Block | null {
@@ -689,6 +694,21 @@ export function installTestProbes({
 			reveal: (path: number[]): Promise<boolean> => editor.__test.getEditorRects().reveal(path),
 			scrollTo: (path: number[], opts?: { block?: 'nearest' | 'center' }): Promise<boolean> =>
 				editor.__test.getEditorRects().scrollTo(path, opts)
+		},
+		// ── Each `edit`'s changes, with the text before it, as a host relaying them reads them ──
+		edits: {
+			start: (): void => {
+				let text = editor.doc.text;
+				editProbe.heard = [];
+				editProbe.stop = editor.on('edit', (info) => {
+					editProbe.heard.push({ before: text, changes: info.changes });
+					text = info.doc.text;
+				});
+			},
+			stop: (): HeardEdit[] => {
+				editProbe.stop?.();
+				return editProbe.heard;
+			}
 		},
 		// ── What a host's key handler reads, beside what the editor's own key commands read ──
 		keyReads: {

@@ -70,7 +70,7 @@ describe('edit', () => {
 		const [info] = await heard(editor, 'edit', () => typeAt(m, [2], 'para oneX'));
 		expect(other[0]).toBe(info);
 		expect([info.op, info.doc.text, info.doc.current]).toEqual(['input', m.source(), true]);
-		expect(info.changes).toEqual([{ from: 19, to: 29, insert: '\npara oneX\n' }]);
+		expect(info.changes).toEqual([{ from: 28, to: 28, insert: 'X' }]);
 		expect(applied(DOC, info.changes)).toBe(m.source());
 	});
 

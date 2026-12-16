@@ -27,6 +27,8 @@ const TEXT_READERS: Record<string, string> = {
 		'an undo read again under another grammar vouches its reading, and reads once more',
 	'src/lib/testing/check-context.ts':
 		'the editor a check hands a plugin, whose drafts vouch the blocks they name and land through the byte splice',
+	'src/lib/editor-actions/reorder-action.ts':
+		'a move’s own changes for `edit`, which write no byte; what they leave is diffed against what the move wrote',
 	'src/lib/components/Editor.svelte':
 		'the wiring: a draft vouches the blocks it names, and it and the test door land through the byte splice; the selection toolbar hands its text to a plugin, which writes through a draft'
 };
@@ -66,6 +68,11 @@ const POSITION_READERS: Record<string, string> = {
 		'the selection toolbar’s box, which writes no byte',
 	'src/lib/testing/check-context.ts':
 		'the document a check hands a plugin, which writes no byte; its drafts vouch their ranges as they commit',
+	'src/lib/editor-actions/commit/commit-frame.ts':
+		'where a write’s own changes start in an open draft’s record, which writes no byte',
+	'src/lib/editor-actions/reorder-action.ts':
+		'a move’s own changes for `edit`, which write no byte',
+	'src/lib/editor-actions/search-replace.ts': 'each hit’s byte for `edit`, which writes no byte',
 	'src/lib/inline-menu/inline-menu-state.svelte.ts':
 		'a pick’s draft vouches its range as it commits; a query taken out is written by its leaf’s path'
 };

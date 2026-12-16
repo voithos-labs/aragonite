@@ -19,7 +19,9 @@ import {
 	replacePreservingFirst,
 	stampStructuralChange
 } from '../tree-operations/structural-change';
-import { applyRangesToText } from '../search/replace';
+import { applyRangesToText, expandReplacement } from '../search/replace';
+import { documentByteMap } from '../tree-operations/container-offsets';
+import type { ByteChange } from '../tree-operations/byte-changes';
 import type { Match } from '../search/document-scan';
 import type { EditorActionsDeps, UndoController } from './deps';
 import { toEditEvent } from '../editor-events';
@@ -55,10 +57,11 @@ export function createSearchReplace(deps: EditorActionsDeps, controller: UndoCon
 		topIndex: number,
 		matches: Match[],
 		template: string
-	): { nodes: CstNode[]; applied: number } {
+	): { nodes: CstNode[]; applied: number; hits: Match[] } {
 		const child = cloneNode(deps.doc.children[topIndex]);
 		const byLeaf = groupBy(matches, (m) => m.path.slice(1).join(','));
 		const installed: number[][] = [];
+		const hits: Match[] = [];
 		let applied = 0;
 		for (const ranges of byLeaf.values()) {
 			const rel = ranges[0].path.slice(1);
@@ -76,9 +79,10 @@ export function createSearchReplace(deps: EditorActionsDeps, controller: UndoCon
 			if (!keepsItsKind(leaf, legal.text)) continue;
 			installOwnRaw(leaf, legal.text, deps.reading.grammar);
 			installed.push(rel);
+			for (const range of ranges) hits.push(range);
 			applied += ranges.length;
 		}
-		if (applied === 0) return { nodes: [], applied };
+		if (applied === 0) return { nodes: [], applied, hits };
 		// Each nested leaf's edit is written up the clone's containers before the reparse, each container
 		// once and after every leaf under it, so no rebuild re-reads a node another chain still holds.
 		const cloneSharing = createSharingState();
@@ -103,7 +107,7 @@ export function createSearchReplace(deps: EditorActionsDeps, controller: UndoCon
 			scope: 'fragment'
 		}).children;
 		// leadingTrivia is positional and lives off `raw`, so parsing `child.raw` alone drops it.
-		return { nodes: normalizeReplacementTrivia(child, newNodes), applied };
+		return { nodes: normalizeReplacementTrivia(child, newNodes), applied, hits };
 	}
 
 	/** A childless container matched as a leaf is reparsed, so its metadata follows the new bytes;
@@ -136,7 +140,7 @@ export function createSearchReplace(deps: EditorActionsDeps, controller: UndoCon
 		await controller.undoStep({ path: docPathFrom(seed.path), offset: seed.start }, async () => {
 			for (const topIndex of indices) {
 				const group = groups.get(topIndex)!;
-				let built: { nodes: CstNode[]; applied: number };
+				let built: ReturnType<typeof buildSubtree>;
 				try {
 					built = buildSubtree(topIndex, group, template);
 				} catch (error) {
@@ -153,6 +157,7 @@ export function createSearchReplace(deps: EditorActionsDeps, controller: UndoCon
 				const newNodes = built.nodes;
 				const wrote = await controller.commitStructural({
 					snapshot: { path: docPathFrom([topIndex]), offset: 0 },
+					exact: () => hitBytes(built.hits, template),
 					mutate: (children) => {
 						// The blocks the replacement left alone stay as they were, so they stay mounted.
 						keepUnchangedDeep(children[topIndex], newNodes[0]);
@@ -175,6 +180,18 @@ export function createSearchReplace(deps: EditorActionsDeps, controller: UndoCon
 		// The batch's commits carry no op, so none named the blocks it replaced.
 		emitEdit(deps, toEditEvent(op, eventPath, Date.now()), 'unknown');
 		return applied;
+	}
+
+	/** Each hit as a change to the document's bytes, its template filled in. */
+	function hitBytes(hits: readonly Match[], template: string): ByteChange[] | null {
+		const map = documentByteMap(deps.bytes.measured());
+		const out: ByteChange[] = [];
+		for (const hit of hits) {
+			const [from, to] = [map.byteOf(hit.path, hit.start), map.byteOf(hit.path, hit.end)];
+			if (from === null || to === null) return null;
+			out.push({ from, to, insert: expandReplacement(template, hit.groups) });
+		}
+		return out.sort((a, b) => a.from - b.from);
 	}
 
 	return {
