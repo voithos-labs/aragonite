@@ -23,6 +23,7 @@ Fixtures: `/test/editor` (the editor scrolls itself) and `/test/page-scroll` (th
 
 - Control: a caret on screen, a paragraph put in above the view: the top line holds.
 - Control: a caret on screen, a paragraph put in between the top line and the caret: the caret's block holds and the top line moves down by the paragraph.
+  - Skipped in Firefox and WebKit in host mode below the windowing budget: there the browser's own scroll anchoring holds the page, and those two anchor on the top line, so the caret's line moves (#904).
 - Control: the author presses Enter at an on-screen caret and types: the top line holds.
 - Control: a caret scrolled off screen, a paragraph put in above it by the host, then Ctrl+Z: the paragraph is gone and the caret is on screen again.
 

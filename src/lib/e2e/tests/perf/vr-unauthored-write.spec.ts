@@ -277,7 +277,13 @@ for (const fixture of FIXTURES) {
 			await expectStill(page, line);
 		});
 
-		test('control: a caret on screen keeps its line when a paragraph goes in above it', async () => {
+		test('control: a caret on screen keeps its line when a paragraph goes in above it', async ({
+			browserName
+		}) => {
+			test.skip(
+				fixture.host && !fixture.windowed && browserName !== 'chromium',
+				'the browser’s own scroll anchoring holds this page, and only Chromium anchors on the caret (#904)'
+			);
 			await scrollToMiddle(page);
 			const line = await topLine(page);
 			const caret = line.index + 3;
