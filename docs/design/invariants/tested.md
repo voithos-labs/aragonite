@@ -34,6 +34,7 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 | G1.290 | Outside bytes read back in place keep every block's id, at every depth       | N     |
 | G1.291 | A range into a fence keeps its opening whether a line closes the fence       | N     |
 | G1.292 | A lone quote marker pasted in a quote writes the typed marker's bytes        | N     |
+| G1.345 | Two writes moved past each other converge, the remote bytes first at a tie   | P     |
 | G4.442 | A break after its own key's keydown writes nothing, at a caret or a range    | N     |
 
 ### The entries
@@ -180,6 +181,13 @@ its opening and its code joined the paragraph. A paragraph whose first line only
 perLineMarkersAlone`). Taken in by the quote around it, as a quote holding text is, it left no byte. A
 list's bare item marker still joins the caret's item, and a clipboard with a line ending reads as
 blocks. `paste-marker-alone.test.ts`, `clipboard/quote-marker-paste.spec.ts`.
+
+**G1.345 · Two writes moved past each other converge.** Two writes on one text, each moved past the
+other (`tree-operations/byte-changes.ts :: mapChanges`), give one text, the remote write's bytes
+first where both insert at one byte. An inverse undoes its write, and a composed write is the two in
+turn. `mapPos` keeps a position before the new text of a run replaced from it, else on its `assoc`
+side of text written at or over it. In text with no lone `\r` or surrogate, nothing splits a pair no
+input did. `byte-changes.property.test.ts`; the older routes' ties, `byte-change-ties.test.ts`.
 
 **G4.442 · A key's default break writes nothing.** A break input after its own key's keydown is that
 key's default, which the keymap already answered (ran it, or found it disabled), so it writes nothing at

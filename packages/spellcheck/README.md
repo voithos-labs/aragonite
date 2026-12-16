@@ -7,7 +7,7 @@ Spell check for [aragonite](https://github.com/voithos-labs/aragonite): misspell
 - A misspelled word in prose gets a red wave under it.
 - Right-click a misspelled word and its suggestions lead the menu
 - Select exactly the word and the selection toolbar grows a "Spelling" row
-- Rest the pointer on a misspelled word for a moment (800 ms) and a card with its suggestions opens under it
+- Rest the pointer on a misspelled word for a moment (400 ms, [or however long you like](#the-hover-card)) and a card with its suggestions opens under it
 - "Add to dictionary" shows only when something keeps the words a user adds (more on this later).
 
 The built-in dictionary is SCOWL's en_US word list. It gets lazily loaded the first time a word is checked (about 200 KB).
@@ -72,6 +72,19 @@ interface Dictionary {
 ```
 
 A word is asked once and its answer kept, until `watch` says the words changed. A `check` that throws or rejects counts the word as spelled right and reports the error.
+
+### The hover card
+
+The card waits 400 ms before it opens, so a pointer passing over your prose opens nothing, and it stays 300 ms after the pointer leaves, long enough to travel from the word onto the card. Both are yours to tune, in milliseconds:
+
+```ts
+spellcheck({
+	hoverOpenDelay: 250, // rest on the word this long before the card opens
+	hoverCloseDelay: 500 // keep the card this long after the pointer leaves
+});
+```
+
+`hoverOpenDelay: 0` opens it the moment the pointer lands.
 
 ### The keyboard
 
