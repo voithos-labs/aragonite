@@ -104,6 +104,16 @@ const shapes: Row[] = [
 		after: '- a\n- b\n  - c\n- d\n- e\n',
 		stays: over(at([0, 1, 0], 0), at([0, 2, 0], 1))
 	},
+	// Miss-analysis: a lift's place was read from path depth alone, and no row held a list in a
+	// quote in an item, whose quote that reading took for the item above.
+	{
+		name: 'a list in a quote in an item, its nested item lifted and the rest left',
+		source: '- x\n  > - a\n  >   - b\n  > - c\n- y\n',
+		range: over(at([0, 0, 1, 0, 0, 1, 0, 0], 0), at([0, 1, 0], 1)),
+		key: 'Shift+Tab',
+		after: '- x\n  > - a\n  > - b\n  > - c\n- y\n',
+		stays: over(at([0, 0, 1, 0, 1, 0], 0), at([0, 1, 0], 1))
+	},
 	{
 		name: 'code lines in two code blocks',
 		source: '```\nx\ny\n```\n\n```\np\nq\n```\n',

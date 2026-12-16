@@ -115,7 +115,7 @@ export type MoveScope = Pick<
 >;
 
 /** A block list a move reads: the document's working body, or a container. */
-type BlockList = { children?: readonly NodeView[] };
+type BlockList = { kind?: string; children?: readonly NodeView[] };
 
 /** The event the move of the item at `itemPath` in `top` reports; null where it can't move. */
 export function itemMoveOp(
@@ -315,7 +315,9 @@ function liftPlace(top: BlockList, itemPath: readonly number[]) {
 	};
 	const outer = nodeIn(top, outerPath);
 	const nested = outer?.children?.[item.parentItemIdx]?.children?.[item.nestedIdxInParent];
-	return nested?.children?.[item.nestedItemIdx] ? { outerPath, item } : null;
+	// An item lifts out of a list in another list's item, never out of a quote in that item.
+	const lifts = outer?.kind === 'list' && !!nested?.children?.[item.nestedItemIdx];
+	return lifts ? { outerPath, item } : null;
 }
 
 function nodeIn(top: BlockList, path: readonly number[]): BlockList | undefined {
