@@ -21,6 +21,8 @@ export interface OperationDetailMap {
 				itemIndex?: number;
 				parentItemIdx?: number;
 				nestedItemIdx?: number;
+				/** A press over a range that moved more than the item named, which is its first. */
+				crossBlock?: true;
 		  }
 		| { source: 'cross-block-covered-block' | 'draft' };
 	/** `drop` marks a selection dragged and dropped inside this editor. A drop from outside or another

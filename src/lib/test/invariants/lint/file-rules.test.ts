@@ -2671,20 +2671,23 @@ const ITEM_MOVES_HOME = SOURCE.listItemMoves;
 const RANGE_INDENT: ManifestRule[] = [
 	{
 		id: 'G4.112 a list item nests or lifts through the shared item moves only',
-		matches: /(?<![\w.'])(?:nestListItem|liftNestedItem|liftItemOut)\s*\(/,
+		matches:
+			/(?<![\w.'])(?:nestListItem|liftNestedItem|liftItemOut|nestItemBelow|liftItemBelow)\s*\(/,
 		declared: {
 			[ITEM_MOVES_HOME]: 'defines the two moves, and the lift’s moves that one makes',
 			'src/lib/editor-actions/list-context.ts': 'one item, from a caret’s own Tab or Shift+Tab',
-			'src/lib/selection/cross-block/range-indent.ts': 'every item a range touches, from its Tab',
+			'src/lib/selection/cross-block/range-indent.ts':
+				'every item a range touches, from its Tab, all in one commit',
 			'src/lib/tree-operations/list/enter-out.ts':
 				'Enter on an empty nested item, on a copy, for a paste’s later line endings'
 		},
 		reason:
-			'a route that moves list items itself splits what Tab means: a range’s items would nest one way and a caret’s another; call `nestListItem` or `liftNestedItem`, or `liftItemOut` off to the side',
+			'a route that moves list items itself splits what Tab means: a range’s items would nest one way and a caret’s another; call `nestListItem` or `liftNestedItem`, `nestItemBelow` or `liftItemBelow` inside a commit, or `liftItemOut` off to the side',
 		hits: [
 			at(ROGUE_INDENT_ROUTE, 'await nestListItem(commits, list, 1);'),
 			at(ROGUE_INDENT_ROUTE, 'void liftNestedItem(commits, outer, 0, nested, 1, grammar);'),
-			at(ROGUE_INDENT_ROUTE, 'const at = liftItemOut(nested, writes);')
+			at(ROGUE_INDENT_ROUTE, 'const at = liftItemOut(nested, writes);'),
+			at(ROGUE_INDENT_ROUTE, 'nestItemBelow(scope, path, grammar);')
 		],
 		misses: [
 			at(ROGUE_INDENT_ROUTE, 'await listContext.promoteNestedItem(0, nested, 1);'),
