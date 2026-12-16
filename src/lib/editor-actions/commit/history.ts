@@ -66,7 +66,7 @@ export function createHistoryActions(
 		const reading = kept ? null : readingFor(entry);
 		const { caret, replaced } = deps.starts.duringWrite(() => {
 			const installed = kept ? putBack(entry, from) : readAgain(entry, reading);
-			if (capture) deps.drafts.record(changeAfter(deps.doc, capture, null));
+			if (capture) deps.drafts.record(changeAfter(deps.doc, capture, null, null));
 			return installed;
 		});
 		const selection = caret();

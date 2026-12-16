@@ -1,6 +1,7 @@
 // G1.346: over random lines (ordered, bullet, quoted and plain; LF and CRLF; astral characters) and
 // random edits, renumbered or not, a write cut to its smallest changes gives the same text, each
 // change is its own trim, no edge splits a pair, and a renumbered line changes only in its digits.
+// A write that hands over its own changes keeps the same laws for them and what it wrote after.
 import { beforeAll, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
@@ -8,6 +9,7 @@ import {
 	changesBetween,
 	smallestChanges,
 	trimmedChange,
+	writeChanges,
 	type ByteChange
 } from '#lib/tree-operations/byte-changes.js';
 import { lineKey } from '#lib/schema/line-keys.js';
@@ -96,6 +98,25 @@ describe('G1.346 a write cut to its smallest changes', () => {
 					expect(broken(before, after, smallestChanges(before, change, null, lineKey))).toBeNull();
 				}
 			),
+			PARAMS
+		);
+	});
+
+	it("gives a write's text from its own changes and the renumber after them, each its own trim", () => {
+		fc.assert(
+			fc.property(lines(8), fc.nat(), fc.nat({ max: 3 }), written, (doc, at, len, insert) => {
+				const before = renumbered(doc.join(''));
+				const stops = [...Array(before.length + 1).keys()].filter((i) => !splits(before, i));
+				const from = stops[at % stops.length];
+				const to = stops[Math.min(stops.indexOf(from) + len, stops.length - 1)];
+				const own = { from, to, insert };
+				const made = apply(before, [own]);
+				// A write's own changes split no pair of the text they leave.
+				fc.pre(!splits(made, from) && !splits(made, from + insert.length));
+				const after = renumbered(made);
+
+				expect(broken(before, after, writeChanges(before, after, [own], null, lineKey))).toBeNull();
+			}),
 			PARAMS
 		);
 	});

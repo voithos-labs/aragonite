@@ -6,7 +6,7 @@
  */
 
 import type { DocumentView, NodeView } from '../../core/node-views';
-import { writeChanges, type ByteChange } from '../../tree-operations/byte-changes';
+import { changesWithin, writeChanges, type ByteChange } from '../../tree-operations/byte-changes';
 import { sharedSuffixLength } from '../../core/written-span';
 import { lineKey } from '../../schema/line-keys';
 import { documentByteMap } from '../../tree-operations/container-offsets';
@@ -68,7 +68,7 @@ export function changeAfter(
 	doc: DocumentView,
 	capture: ChangeCapture,
 	typedEnd: { block: number; offset: number } | null,
-	exact?: { changes: readonly ByteChange[]; at: number } | null
+	exact: { changes: readonly ByteChange[]; at: number } | null
 ): RecordedChange | null {
 	const { before } = capture;
 	const hi = capture.lo + before.length / 2 + doc.children.length + 2 - capture.parts;
@@ -91,9 +91,8 @@ export function changeAfter(
 		if (pieces >= 0 && pieces < kept.length) end = lengthOf(kept, pieces) + typedEnd.offset;
 	}
 	const was = before.slice(head, before.length - tail);
-	const own = exact
-		? runBytes(exact.changes, exact.at + lengthOf(before, head), lengthOf(was))
-		: null;
+	const at = exact ? exact.at + lengthOf(before, head) : 0;
+	const own = exact && changesWithin(exact.changes, at, at + lengthOf(was));
 	return { lo, before: was, after: kept, typedEnd: end, exact: own };
 }
 
@@ -291,14 +290,4 @@ function everyPlace(a: string, changes: readonly ByteChange[]): ByteChange[] {
 		reached = to;
 		return { from: start, to, insert: a.slice(start, from) + insert };
 	});
-}
-
-// `changes` counted from `start`, or null when one falls outside the run's `size` bytes.
-function runBytes(
-	changes: readonly ByteChange[],
-	start: number,
-	size: number
-): ByteChange[] | null {
-	const out = changes.map((c) => ({ from: c.from - start, to: c.to - start, insert: c.insert }));
-	return out.every((c) => c.from >= 0 && c.to <= size) ? out : null;
 }

@@ -6,7 +6,12 @@
  */
 import type { DocumentView } from '../../core/node-views';
 import { piecesOf, sumTo } from '../../tree-operations/top-level-starts';
-import { composeChanges, writeChanges, type ByteChange } from '../../tree-operations/byte-changes';
+import {
+	changesWithin,
+	composeChanges,
+	writeChanges,
+	type ByteChange
+} from '../../tree-operations/byte-changes';
 import { lineKey } from '../../schema/line-keys';
 import type { Change } from '../../editor-events';
 import type { HeardWrite } from './kept-starts';
@@ -65,7 +70,7 @@ interface Run extends ByteChange {
 	/** Where typed text ends in `insert`. */
 	typed: number | null;
 	/** The write's own changes inside the run, counted from its start. */
-	exact: ByteChange[] | null;
+	exact: readonly ByteChange[] | null;
 }
 
 function capture(
@@ -79,19 +84,10 @@ function capture(
 		return { runs: null, old: was.prefix + before.pieces.join('') + was.suffix };
 	}
 	const tops = doc.children;
-	const out: Run[] = [];
-	const add = (at: number, now: number, removed: number, inserted: number) => {
-		const typed =
-			typedEnd && typedEnd.block >= now && typedEnd.block < now + inserted
-				? piecesOf(tops, now, typedEnd.block).join('').length + typedEnd.offset
-				: null;
-		const old = before.pieces.slice(2 * at, 2 * (at + removed)).join('');
-		const insert = piecesOf(tops, now, now + inserted).join('');
-		out.push({ from: start(at), to: start(at + removed), insert, old, typed, exact: null });
-	};
+	const spans: [at: number, now: number, removed: number, inserted: number][] = [];
 	let grown = 0;
 	for (const run of runs) {
-		add(run.at, run.at + grown, run.removed, run.inserted);
+		spans.push([run.at, run.at + grown, run.removed, run.inserted]);
 		grown += run.inserted - run.removed;
 	}
 	// The last block, which any write may rewrite, where no run took it.
@@ -100,25 +96,27 @@ function capture(
 		let now = last;
 		for (const run of runs) if (run.at + run.removed <= last) now += run.inserted - run.removed;
 		const insert = piecesOf(tops, now, now + 1).join('');
-		if (insert !== before.pieces[2 * last] + before.pieces[2 * last + 1]) add(last, now, 1, 1);
+		if (insert !== before.pieces[2 * last] + before.pieces[2 * last + 1])
+			spans.push([last, now, 1, 1]);
 	}
-	out.sort((a, b) => a.from - b.from);
-	return { runs: exact ? withExact(out, exact) : out, old: '' };
-}
-
-/** `runs` holding the write's own changes, each run its share; as they were where one falls
- *  outside every run. */
-function withExact(runs: Run[], exact: readonly ByteChange[]): Run[] {
-	let i = 0;
-	const held = runs.map((run) => {
-		const own: ByteChange[] = [];
-		for (; i < exact.length && exact[i].from >= run.from && exact[i].to <= run.to; i++) {
-			const { from, to, insert } = exact[i];
-			own.push({ from: from - run.from, to: to - run.from, insert });
-		}
-		return { ...run, exact: own };
-	});
-	return i === exact.length ? held : runs;
+	spans.sort((a, b) => a[0] - b[0]);
+	// A write's own changes may cross from one run into the next, so they read over every run as one.
+	if (exact && spans.length > 1) {
+		const [[at, now], [lastAt, lastNow, removed, inserted]] = [spans[0], spans[spans.length - 1]];
+		spans.splice(0, Infinity, [at, now, lastAt + removed - at, lastNow + inserted - now]);
+	}
+	const out: Run[] = [];
+	for (const [at, now, removed, inserted] of spans) {
+		const typed =
+			typedEnd && typedEnd.block >= now && typedEnd.block < now + inserted
+				? piecesOf(tops, now, typedEnd.block).join('').length + typedEnd.offset
+				: null;
+		const old = before.pieces.slice(2 * at, 2 * (at + removed)).join('');
+		const insert = piecesOf(tops, now, now + inserted).join('');
+		out.push({ from: start(at), to: start(at + removed), insert, old, typed, exact: null });
+	}
+	if (exact && out[0]) out[0].exact = changesWithin(exact, out[0].from, out[0].to);
+	return { runs: out, old: '' };
 }
 
 /** The writes' changes in the bytes before the first: each write cut to its smallest, then

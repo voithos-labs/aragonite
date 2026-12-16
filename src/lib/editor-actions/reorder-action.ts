@@ -74,7 +74,9 @@ export function createReorderAction(
 			return { path: moved, offset: CURSOR_START };
 		};
 
-		const exact = () => movedBytes(unit.parentPath, unit.index, to);
+		const child = (i: number) => [...unit.parentPath, i];
+		const exact = () =>
+			movedBytes(child(unit.index), child(unit.index + Math.sign(to - unit.index)), child(to));
 		if (unit.scope === 'document') {
 			return controller.commitStructural({
 				snapshot: { path: docPathFrom(snapshot.path), offset: snapshot.offset },
@@ -147,14 +149,12 @@ export function createReorderAction(
 		});
 	}
 
-	/** Child `index` of the block at `parent` moved to `to`, as bytes before the move: its bytes and
-	 *  the blank lines on the side it leaves go out, and come in on the far side of the child at `to`. */
-	function movedBytes(parent: readonly number[], index: number, to: number): ByteChange[] | null {
-		const down = to > index;
-		const [own, past, beside] = [index, to, index + (down ? 1 : -1)].map((i) =>
-			bytesOf([...parent, i])
-		);
+	/** The block at `moved` moved past the one at `over`, as bytes before the move: its bytes and the
+	 *  blank lines up to `next`, the block beside it, go out, and come in on the far side of `over`. */
+	function movedBytes(moved: number[], next: number[], over: number[]): ByteChange[] | null {
+		const [own, beside, past] = [moved, next, over].map(bytesOf);
 		if (!own || !past || !beside) return null;
+		const down = beside.from > own.from;
 		const text = deps.bytes.source();
 		const [lo, hi, cut, at] = down
 			? [own.from, beside.from, own.to, past.to]
@@ -235,9 +235,11 @@ export function createReorderAction(
 		const itemPath = [...item.listPath, item.index];
 		const rides = !caret || itemPath.every((index, depth) => caret.path[depth] === index);
 		const tail = caret ? caret.path.slice(itemPath.length) : [];
+		const facingPath = [...facing.listPath, facing.index];
 		return controller.commitMultiScope({
 			scopes: [scopeAt(item.listPath), scopeAt(facing.listPath)],
 			snapshot: { path: docPathFrom(snapshot.path), offset: snapshot.offset },
+			exact: () => movedBytes(itemPath, facingPath, facingPath),
 			mutate: ([own, other]) => {
 				// Read before the trade, which changes the numbers both runs show.
 				const ownNumbering = own.place && numberingOfList(own.place);
@@ -264,7 +266,7 @@ export function createReorderAction(
 			landing: () =>
 				rides
 					? {
-							path: docPathFrom([...facing.listPath, facing.index, ...tail]),
+							path: docPathFrom([...facingPath, ...tail]),
 							offset: caret?.offset ?? CURSOR_START
 						}
 					: null

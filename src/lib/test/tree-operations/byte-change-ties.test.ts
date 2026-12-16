@@ -51,7 +51,8 @@ function recorded({ after, typedEnd }: Write) {
 	const change = changeAfter(
 		parse(after),
 		captureChange(was, null),
-		typedEnd === null ? null : { block: 0, offset: typedEnd }
+		typedEnd === null ? null : { block: 0, offset: typedEnd },
+		null
 	)!;
 	return { was, now: parse(after), change };
 }

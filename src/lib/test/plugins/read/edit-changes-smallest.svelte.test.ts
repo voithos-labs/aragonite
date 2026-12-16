@@ -69,11 +69,12 @@ function keptBytes(before: string, { from, to, insert }: ByteChange): number {
 	return row[insert.length];
 }
 
-/** Every change of `own` reported, and no change rewriting a byte it keeps. */
-function expectExact(heard: Heard, own: readonly ByteChange[]): void {
+/** Every change of `own` reported, each change its own trim, and none rewriting a byte it keeps. */
+function expectExact(heard: Heard, after: string, own: readonly ByteChange[]): void {
 	const covered = (c: ByteChange) =>
 		heard.changes.some((h) => h.from <= c.from && c.to <= h.to && h.insert.includes(c.insert));
 	expect(own.filter((c) => !covered(c))).toEqual([]);
+	expect(broken(heard, after)).toBeNull();
 	expect(heard.changes.map((c) => keptBytes(heard.before, c))).toEqual(heard.changes.map(() => 0));
 }
 
@@ -200,9 +201,38 @@ describe('G1.347 the gestures a peer meets most', () => {
 			pressKeyAt(m, [0, 0, 0], 1, { key: 'ArrowDown', altKey: true })
 		);
 		expect(m.source()).toBe('- b\n- a\n- c\n');
-		expectExact(moved, [
+		expectExact(moved, m.source(), [
 			{ from: 0, to: 4, insert: '' },
 			{ from: 8, to: 8, insert: '- a\n' }
+		]);
+	});
+
+	// Miss-analysis: the move rows moved a unit inside one list, and a trade across a loose list's
+	// runs commits both runs, a route of its own.
+	it("reports an item traded across a loose list's runs out and back in", async () => {
+		const { m, during } = await listened('- alpha\n\n- beta\n\n- gamma\n');
+		const [moved] = await during(() =>
+			pressKeyAt(m, [1, 0, 0], 1, { key: 'ArrowDown', altKey: true })
+		);
+		expect(m.source()).toBe('- alpha\n\n- gamma\n\n- beta\n');
+		expectExact(moved, m.source(), [
+			{ from: 9, to: 17, insert: '' },
+			{ from: 25, to: 25, insert: '\n- beta\n' }
+		]);
+	});
+
+	// Miss-analysis: every move row moved a bullet item, so no row met a renumbered digit touching
+	// the moved item, which the read side merged into one change it never trimmed.
+	it('reports an ordered item moved by its chord as changes each cut to its own trim', async () => {
+		const { m, during } = await listened('1. a\n2. b\n3. c\n');
+		const [moved] = await during(() =>
+			pressKeyAt(m, [0, 0, 0], 1, { key: 'ArrowDown', altKey: true })
+		);
+		expect(m.source()).toBe('1. b\n2. a\n3. c\n');
+		expect(broken(moved, m.source())).toBeNull();
+		expect(moved.changes).toEqual([
+			{ from: 1, to: 6, insert: '' },
+			{ from: 10, to: 10, insert: '2. a\n' }
 		]);
 	});
 
@@ -210,7 +240,7 @@ describe('G1.347 the gestures a peer meets most', () => {
 		const h = makeReorderHarness('a\n\nb\n\nc\n\nd\n\ne\n');
 		const heard = await heardHeadless(h.deps, () => h.reorder.moveReorderUnit([0], 3));
 		expect(serialize(h.deps.doc)).toBe('b\n\nc\n\nd\n\na\n\ne\n');
-		expectExact(heard, [
+		expectExact(heard, serialize(h.deps.doc), [
 			{ from: 0, to: 3, insert: '' },
 			{ from: 11, to: 11, insert: '\na\n' }
 		]);
@@ -239,7 +269,7 @@ describe('G1.347 the gestures a peer meets most', () => {
 			)
 		);
 		expect(serialize(harness.deps.doc)).toBe('one three two four\n');
-		expectExact(heard, [
+		expectExact(heard, serialize(harness.deps.doc), [
 			{ from: 4, to: 8, insert: '' },
 			{ from: 14, to: 14, insert: 'two ' }
 		]);

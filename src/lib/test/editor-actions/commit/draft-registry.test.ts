@@ -21,7 +21,7 @@ function setup(source = 'one\n\ntwo\n') {
 	const write = (next: string) => {
 		const capture = captureChange(live.doc, null);
 		live.doc = parse(next);
-		registry.record(changeAfter(live.doc, capture, null));
+		registry.record(changeAfter(live.doc, capture, null, null));
 	};
 	return { registry, swap, write };
 }

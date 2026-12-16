@@ -143,8 +143,10 @@ export function createCommitFrame(
 		const whole = capture && devChecksOn ? captureChange(deps.doc, null) : null;
 		const heard = capture !== null || deps.starts.changesRead();
 		const exact = heard ? (write.exact?.() ?? null) : null;
-		const exactAt =
-			capture && exact && byteIn(deps.bytes.measured(), { part: capture.lo, offset: 0 });
+		const own =
+			capture && exact
+				? { changes: exact, at: byteIn(deps.bytes.measured(), { part: capture.lo, offset: 0 }) }
+				: null;
 		// Not for a keystroke written in place, which keeps its block whole, and up to the size the
 		// other whole-document checks read.
 		const bytesBefore =
@@ -176,10 +178,9 @@ export function createCommitFrame(
 					}
 					const typedEnd = heard ? (write.typedEnd?.() ?? null) : null;
 					if (capture) {
-						const own = exact && { changes: exact, at: exactAt || 0 };
 						const change = changeAfter(deps.doc, capture, typedEnd, own);
 						if (devChecksOn && whole) {
-							assertChangeInReach(changeAfter(deps.doc, whole, null), change);
+							assertChangeInReach(changeAfter(deps.doc, whole, null, null), change);
 						}
 						deps.drafts.record(change);
 					}

@@ -74,8 +74,8 @@ export function smallestChanges(
 	return out;
 }
 
-/** `after` as changes to `before`, one write's whole run: its `exact` changes, its own, with what
- *  else it wrote cut to the bytes that differ; else `smallestChanges` over the run. */
+/** `after` as changes to `before`, one write's whole run: its `exact` changes with what else it
+ *  wrote, each cut to the bytes that differ; else `smallestChanges` over the run. */
 export function writeChanges(
 	before: string,
 	after: string,
@@ -85,7 +85,10 @@ export function writeChanges(
 ): ByteChange[] {
 	if (!exact?.length) return smallestChanges(before, over(before, after), typedEnd, lineKey);
 	const made = changedBytes(before, 0, before.length, exact);
-	return composeChanges(exact, smallestChanges(made, over(made, after), null, lineKey));
+	// Compose joins a change to the one it touches, which may leave equal bytes at the join's ends.
+	return composeChanges(exact, smallestChanges(made, over(made, after), null, lineKey)).flatMap(
+		(change) => trimmedChange(before, change, null)
+	);
 }
 
 /** `before[from, to)` with `made`, the changes inside it, made. */
@@ -102,6 +105,16 @@ export function changedBytes(
 		at = change.to;
 	}
 	return text + before.slice(at, to);
+}
+
+/** `changes` counted from `from`, or null when one falls outside `[from, to]`. */
+export function changesWithin(
+	changes: readonly ByteChange[],
+	from: number,
+	to: number
+): ByteChange[] | null {
+	const out = changes.map((c) => ({ from: c.from - from, to: c.to - from, insert: c.insert }));
+	return changes.every((c) => c.from >= from && c.to <= to) ? out : null;
 }
 
 /** The whole lines `change` leaves where it was made. */

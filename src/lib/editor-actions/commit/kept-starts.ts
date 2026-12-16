@@ -139,7 +139,7 @@ export function createKeptStarts(
 		report(new Error(`aragonite: ${message}`));
 	};
 	/** Moves the record past a write's runs, or forgets it when the write can't say. */
-	const place = ({ touched: runsOf, exact, typedEnd }: Written & { touched: ChangedRuns }) => {
+	const place = (runsOf: ChangedRuns, { exact, typedEnd }: WrittenChanges) => {
 		threw = false;
 		view = joined = null;
 		if (!kept && !tops && followers.length === 0) return;
@@ -264,7 +264,7 @@ export function createKeptStarts(
 			try {
 				const written = write();
 				if (written.touched !== 'unchanged') {
-					place({ ...written, touched: written.touched });
+					place(written.touched, written);
 					announce();
 				} else {
 					// The bytes stand, but the write may have left copies in the tree's slots, so
