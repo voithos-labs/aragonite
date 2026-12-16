@@ -1,11 +1,12 @@
 /**
- * Changes to a text as runs of bytes: the change between two texts, a text with changes made, the
- * whole lines a change writes or takes, and one write moved past another, composed or undone.
- * A write's changes are in the bytes before it, in order, each starting at or past the last one's
- * end; inserts at one byte land in the order given.
+ * Changes to a text as runs of bytes: the change between two texts, cut to the bytes that differ, a
+ * text with changes made, the whole lines a change writes or takes, and one write moved past another,
+ * composed or undone. A write's changes are in the bytes before it, in order, each starting at or
+ * past the last one's end; inserts at one byte land in the order given. No cut splits a character.
  */
 
-import { splitLines } from '../core/lines';
+import { splitLines, splitsSurrogatePair } from '../core/lines';
+import { splitsLineEndingPair } from '../core/line-ending-pairs';
 import { sharedPrefixLength, sharedSuffixLength } from '../core/written-span';
 
 /** One run of the current bytes replaced: `[from, to)` gives way to `insert`. */
@@ -17,12 +18,58 @@ export interface ByteChange {
 
 /** `after` as changes to `before`: none when they're equal, else the one run between their
  *  shared start and end. */
-export function changesBetween(before: string, after: string): ByteChange[] {
-	if (before === after) return [];
-	const shorter = Math.min(before.length, after.length);
-	const from = sharedPrefixLength(before, after, shorter);
-	const tail = sharedSuffixLength(before, after, shorter - from);
-	return [{ from, to: before.length - tail, insert: after.slice(from, after.length - tail) }];
+export const changesBetween = (before: string, after: string): ByteChange[] =>
+	trimmedChange(before, { from: 0, to: before.length, insert: after }, null);
+
+/** `change` cut to the one run it changes; `typedEnd`, where typed text ends in its `insert`, says
+ *  which of several equal places the text went in. */
+export function trimmedChange(
+	before: string,
+	{ from, to, insert }: ByteChange,
+	typedEnd: number | null
+): ByteChange[] {
+	const old = before.slice(from, to);
+	if (old === insert) return [];
+	const [head, oldEnd, newEnd] = trim(old, insert, typedEnd ?? -1);
+	return [{ from: from + head, to: from + oldEnd, insert: insert.slice(head, newEnd) }];
+}
+
+/** `change` cut to the bytes that differ: its lines paired in order, by `lineKey` from either end
+ *  where their count changed, each pair trimmed, and a pair's text found whole in the other kept. */
+export function smallestChanges(
+	before: string,
+	change: ByteChange,
+	typedEnd: number | null,
+	lineKey: (line: string) => string
+): ByteChange[] {
+	const [cut] = trimmedChange(before, change, typedEnd);
+	if (!cut) return [];
+	const start = cut.from && before.lastIndexOf('\n', cut.from - 1) + 1;
+	const end = before.indexOf('\n', cut.to) + 1 || before.length;
+	const a = linesOf(before.slice(start, end));
+	const b = linesOf(before.slice(start, cut.from) + cut.insert + before.slice(cut.to, end));
+	let head = a.length === b.length ? a.length : 0;
+	let tail = 0;
+	if (!head) {
+		const [aKeys, bKeys]: string[][] = [[], []];
+		const same = (i: number, j: number) =>
+			(aKeys[i] ??= lineKey(a[i])) === (bKeys[j] ??= lineKey(b[j]));
+		const most = Math.min(a.length, b.length);
+		while (head < most && same(head, head)) head++;
+		while (tail < most - head && same(a.length - 1 - tail, b.length - 1 - tail)) tail++;
+	}
+	const out: ByteChange[] = [];
+	let at = start;
+	let typed = typedEnd === null ? -1 : change.from + typedEnd - start;
+	const pair = (x: string, y: string) => {
+		if (x !== y) for (const piece of pieces(x, y, at, typed)) out.push(piece);
+		at += x.length;
+		typed -= y.length;
+	};
+	for (let i = 0; i < head; i++) pair(a[i], b[i]);
+	pair(a.slice(head, a.length - tail).join(''), b.slice(head, b.length - tail).join(''));
+	for (let i = tail; i > 0; i--) pair(a[a.length - i], b[b.length - i]);
+	return out;
 }
 
 /** `before[from, to)` with `made`, the changes inside it, made. */
@@ -40,14 +87,6 @@ export function changedBytes(
 	}
 	return text + before.slice(at, to);
 }
-
-/** `change` cut down to the bytes it changes, so a range wider than them names only what moved. */
-export const narrowed = (before: string, { from, to, insert }: ByteChange): ByteChange[] =>
-	changesBetween(before.slice(from, to), insert).map((c) => ({
-		from: from + c.from,
-		to: from + c.to,
-		insert: c.insert
-	}));
 
 /** The whole lines `change` leaves where it was made. */
 export function writtenLines(before: string, change: ByteChange): string[] {
@@ -168,3 +207,49 @@ const deleted = (from: number, to: number, past: readonly ByteChange[]): ByteCha
 	to: mapPos(to, past, -1),
 	insert: ''
 });
+
+// The run between `a` and `b`'s shared start and end, as `[start, end in a, end in b]`, each edge
+// between whole characters; `typed` (in `b`, or -1) moves an insert or a delete to the typed place.
+function trim(a: string, b: string, typed: number): [number, number, number] {
+	const shorter = Math.min(a.length, b.length);
+	let head = sharedPrefixLength(a, b, shorter);
+	if (!whole(a, head) || !whole(b, head)) head--;
+	let tail = sharedSuffixLength(a, b, shorter - head);
+	if (!whole(a, a.length - tail) || !whole(b, b.length - tail)) tail--;
+	const removed = a.length - tail - head;
+	const inserted = b.length - tail - head;
+	const typedFrom = typed - inserted;
+	if (
+		(!removed || !inserted) &&
+		typedFrom >= 0 &&
+		typedFrom < head &&
+		whole(a, typedFrom) &&
+		a.slice(typedFrom + removed) === b.slice(typedFrom + inserted)
+	)
+		head = typedFrom;
+	return [head, head + removed, head + inserted];
+}
+
+// One line pair's changes, `x` standing at byte `at`: the trimmed run, or the bytes either side of
+// one text found whole inside the other, as a format chord's two markers.
+function pieces(x: string, y: string, at: number, typed: number): ByteChange[] {
+	const [head, xEnd, yEnd] = trim(x, y, typed);
+	const [old, now] = [x.slice(head, xEnd), y.slice(head, yEnd)];
+	const run = (from: number, to: number, insert: string) =>
+		from < to || insert ? [{ from: at + from, to: at + to, insert }] : [];
+	const inNew = old ? now.indexOf(old) : -1;
+	if (inNew > 0 && whole(y, head + inNew) && whole(y, head + inNew + old.length))
+		return [
+			...run(head, head, now.slice(0, inNew)),
+			...run(xEnd, xEnd, now.slice(inNew + old.length))
+		];
+	const inOld = now ? old.indexOf(now) : -1;
+	if (inOld > 0 && whole(x, head + inOld) && whole(x, head + inOld + now.length))
+		return [...run(head, head + inOld, ''), ...run(head + inOld + now.length, xEnd, '')];
+	return run(head, xEnd, now);
+}
+
+const whole = (text: string, at: number) =>
+	!splitsLineEndingPair(text, at) && !splitsSurrogatePair(text, at);
+
+const linesOf = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];

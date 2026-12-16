@@ -35,6 +35,7 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 | G1.291 | A range into a fence keeps its opening whether a line closes the fence       | N     |
 | G1.292 | A lone quote marker pasted in a quote writes the typed marker's bytes        | N     |
 | G1.345 | Two writes moved past each other converge, the remote bytes first at a tie   | P     |
+| G1.346 | A write cut to its smallest changes gives its text and splits no pair        | P·N   |
 | G4.442 | A break after its own key's keydown writes nothing, at a caret or a range    | N     |
 
 ### The entries
@@ -188,6 +189,12 @@ first where both insert at one byte. An inverse undoes its write, and a composed
 turn. `mapPos` keeps a position before the new text of a run replaced from it, else on its `assoc`
 side of text written at or over it. In text with no lone `\r` or surrogate, nothing splits a pair no
 input did. `byte-changes.property.test.ts`; the older routes' ties, `byte-change-ties.test.ts`.
+
+**G1.346 · A write cut to its smallest changes keeps its bytes.** A write's changes, cut to the
+bytes that differ (`tree-operations/byte-changes.ts :: smallestChanges`), give its text; each is its
+own trim, and no edge splits a `\r\n` or a surrogate pair. A line the write renumbered changes only
+in its digits, since the line key the schema registers masks them (`schema/line-keys.ts`).
+`smallest-changes.property.test.ts`, `smallest-changes.test.ts`.
 
 **G4.442 · A key's default break writes nothing.** A break input after its own key's keydown is that
 key's default, which the keymap already answered (ran it, or found it disabled), so it writes nothing at

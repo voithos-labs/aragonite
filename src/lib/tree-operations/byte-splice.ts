@@ -20,7 +20,7 @@ import { isBlankParagraph } from '../core/parser';
 import { splitLines } from '../core/lines';
 import { readAsOpened } from '../schema/opened-reading';
 import { assignChildIdsDeep, keepRunDeep } from '../block-id';
-import { changedBytes, narrowed, writtenLines, type ByteChange } from './byte-changes';
+import { changedBytes, trimmedChange, writtenLines, type ByteChange } from './byte-changes';
 import { containerWindow, standsBelow, textAfter, windowStart } from './container-window';
 import { spliceMany } from './splice-many';
 import { recordSpliceRead } from '../perf/instruments';
@@ -195,7 +195,7 @@ function readAgain(
 	/** The top-level block every byte `changes` change lies in, past its blank lines, and those
 	 *  bytes; null when they reach more than one block. */
 	function insideOneBlock(changes: readonly ByteChange[]) {
-		const bytes = changes.flatMap((change) => narrowed(before, change));
+		const bytes = changes.flatMap((change) => trimmedChange(before, change, null));
 		const block = bytes.length > 0 ? starts.holding(bytes[0].from) : -1;
 		const inBlock = (change: ByteChange) =>
 			change.from >= starts.rawStart(block) && change.to <= starts.end(block);
