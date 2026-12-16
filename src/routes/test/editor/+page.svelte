@@ -28,7 +28,7 @@
 	import { createPanelState } from '../../debug-panel/panel-state.svelte';
 	import { createDebugPanelFeed } from '../../debug-panel/panel-feed.svelte';
 	import InsertToolbar from '../../InsertToolbar.svelte';
-	import { harnessPasteImage, installTestProbes, throwProbePlugin } from './test-probes';
+	import { harnessPasteImageFor, installTestProbes, throwProbePlugin } from './test-probes';
 	import { HarnessSource } from './harness-source.svelte';
 	import { trackParityDocument } from '../../parity-documents.svelte';
 	import { slashCommands } from '@voithos-labs/aragonite-slash-commands';
@@ -55,9 +55,7 @@
 		dragHandlesOn = !dragHandlesOn;
 	}
 
-	// The prop is fixed at mount, so the opt-in is a URL param and the per-image response is
-	// swapped behind this stable function. Off by default, which is the case with no hook at all.
-	const onPasteImage = param('imagePaste') === 'on' ? harnessPasteImage : undefined;
+	const onPasteImage = harnessPasteImageFor(param('imagePaste'));
 	// `?imageCrossOrigin=anonymous` draws every image in that CORS mode, so a picture served
 	// cross-origin with CORS headers can be read and copied.
 	const imageCrossOrigin =

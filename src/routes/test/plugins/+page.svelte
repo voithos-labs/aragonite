@@ -158,7 +158,7 @@
 	import { Editor } from '#lib/svelte.js';
 	import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
 	import type { PageData } from './$types';
-	import { installTestProbes } from '../editor/test-probes';
+	import { harnessPasteImageFor, installTestProbes } from '../editor/test-probes';
 	import { HarnessSource } from '../editor/harness-source.svelte';
 	import { trackParityDocument } from '../../parity-documents.svelte';
 	import {
@@ -376,6 +376,8 @@
 	);
 	let theme = $state<'dark' | 'light'>('dark');
 	let editor = $state<ReturnType<typeof Editor>>();
+	// svelte-ignore state_referenced_locally
+	const onPasteImage = harnessPasteImageFor(data.imagePaste);
 
 	trackParityDocument(() => editor);
 
@@ -494,6 +496,7 @@
 		{theme}
 		{linkClick}
 		scrollMode={data.scrollMode}
+		{onPasteImage}
 		blockDragHandles
 	/>
 </div>
