@@ -1,15 +1,13 @@
 /**
  * The two list item moves Tab and Shift+Tab make: nest an item under the item above it, or lift a
- * nested item out to its parent's list. A caret's own key commits one move; a range's key makes all
- * of its moves inside one commit (`nestItemBelow`, `liftItemBelow`). Both run the same moves, so an
- * item moves the same way whichever asked. Writes go through the commit's scope views only, never
- * a node read before it.
+ * nested item out to its parent's list. Each writes through a commit's document scope, never a node
+ * read before it: a caret's key commits one move, a range's key all of its moves in one commit, so
+ * an item moves the same way whichever asked.
  */
 
 import type { CommitLanding, ContainerScope } from '../../action-contracts';
 import { metadataOf, type CstNode } from '../../core/nodes';
 import type { DocumentView, NodeView } from '../../core/node-views';
-import { blockNodeAt } from '../node-primitives';
 import { previousRun } from './list-runs';
 import type { GrammarView } from '../../schema/block-openers';
 import type { SharingState } from '../sharing';
@@ -20,7 +18,6 @@ import { spliceChildren } from '../children';
 import { cascadeCleanupEmptyAncestors } from '../cleanup';
 import { isBlankParagraph } from '../../core/parser';
 import { leavesOnEnter } from './empty-check';
-import type { StructuralChange } from '../structural-change';
 import {
 	holdOrderedRun,
 	joinItemsToList,
@@ -35,206 +32,187 @@ import { buildListShell } from './list-builders';
 import { lacksSublistSeparator, settleSublistSeparator } from './sublist-separator';
 import { isBlankText, ownTrailingLineEnding } from '../../core/lines';
 import { keepingListOrder } from './keeping-order';
-import { containerScopeState } from '../parent-scope';
 import type { MultiScopeTarget, PasteCommitCoordinator } from '../commit-deps';
 import type { ScopedOpDescriptor } from '../../schema/operations';
 
-/** What a move commits through; a container that isn't mounted moves by its ids alone. The
- *  document scope reaches the list beside a run, where a loose list's previous item stands. */
-export type ItemMoveCommits = Pick<PasteCommitCoordinator, 'commitMultiScope' | 'resolveState'> & {
+/** What a caret's move commits through: the document scope, which reaches the list beside a run,
+ *  where a loose list's previous item stands. */
+export type ItemMoveCommits = Pick<PasteCommitCoordinator, 'commitMultiScope'> & {
 	getDocScope(): MultiScopeTarget;
 };
 
 type Landed = ReturnType<CommitLanding>;
 
-/** Nests item `itemIndex` of `list` at the end of the item above, the run above's last for item 0;
- *  in its last child when that's a same-kind sublist. `landing` gets the moved item's path. */
+/** Nests item `itemIndex` of the list at `listPath` at the end of the item above, the run above's
+ *  last for item 0; in its last child when that's a same-kind sublist. `landing` gets its path. */
 export function nestListItem(
 	commits: ItemMoveCommits,
 	grammar: GrammarView,
-	list: MultiScopeTarget,
+	listPath: readonly number[],
 	itemIndex: number,
 	landing: (movedTo: number[]) => Landed = () => null
 ): Promise<boolean> {
+	return commitMove(commits, grammar, 'nest', [...listPath, itemIndex], landing);
+}
+
+/** Lifts item `nestedItemIdx` of `nestedList`, a sublist of item `parentItemIdx` of the list at
+ *  `outerPath`, to just after that item, taking everything after it there as its own children. */
+export function liftNestedItem(
+	commits: ItemMoveCommits,
+	grammar: GrammarView,
+	outerPath: readonly number[],
+	parentItemIdx: number,
+	nestedList: NodeView,
+	nestedItemIdx: number,
+	landing: (movedTo: number[]) => Landed = () => null
+): Promise<boolean> {
 	const doc = commits.getDocScope().node as unknown as DocumentView;
-	const place = nestPlace(doc, [...list.path, itemIndex]);
-	if (!place) return Promise.resolve(false);
-	if (place.runAt !== null) return nestAcrossRuns(commits, grammar, list, place, landing);
+	const nestedAt = nodeIn(doc, [...outerPath, parentItemIdx])?.children?.indexOf(nestedList) ?? -1;
+	if (nestedAt === -1) return Promise.resolve(false);
+	const itemPath = [...outerPath, parentItemIdx, nestedAt, nestedItemIdx];
+	return commitMove(commits, grammar, 'lift', itemPath, landing);
+}
 
-	const node = list.node;
-	const prevItem = node.children![itemIndex - 1];
-	if (!prevItem.children) return Promise.resolve(false);
-
-	const ordered = metadataOf(node, 'list').ordered;
-	const lastIdx = prevItem.children.length - 1;
-	const existingNestedIdx = isListOfKind(prevItem.children[lastIdx], ordered) ? lastIdx : -1;
-	const existingNestedList =
-		existingNestedIdx === -1 ? undefined : prevItem.children[existingNestedIdx];
-
-	// One test, one destination: a matching sublist adopts the item whether or not it holds any yet,
-	// so the scope list and the mutate branch cannot disagree about where it goes.
-	const destination: MultiScopeTarget = existingNestedList
-		? {
-				node: existingNestedList,
-				state: containerScopeState(commits, existingNestedList),
-				path: [...list.path, itemIndex - 1, existingNestedIdx]
-			}
-		: {
-				node: prevItem,
-				state: containerScopeState(commits, prevItem),
-				path: [...list.path, itemIndex - 1]
-			};
-
+/** One move as its own commit over the document scope, named as a range's first move would be. */
+function commitMove(
+	commits: ItemMoveCommits,
+	grammar: GrammarView,
+	move: 'nest' | 'lift',
+	itemPath: number[],
+	landing: (movedTo: number[]) => Landed
+): Promise<boolean> {
+	const docScope = commits.getDocScope();
+	const op = itemMoveOp(docScope.node as unknown as DocumentView, move, itemPath);
+	if (!op) return Promise.resolve(false);
+	// The block list holding the moved item's list, or the list it lifts out of.
+	const around = itemPath.slice(0, move === 'nest' ? -2 : -4);
 	let movedTo: number[] = [];
 	return commits.commitMultiScope({
-		scopes: [list, destination],
-		snapshot: { path: docPathFrom([...list.path, itemIndex]), offset: 0 },
-		mutate: ([outerScope, destScope]) => {
-			const writes: NestWrites = {
-				list: outerScope.node,
-				listPlace: outerScope.place!,
-				dest: destScope.node,
-				destPlace: existingNestedList ? destScope.place! : null,
-				sharing: outerScope.sharing,
-				rebuild: destScope.rebuild
-			};
+		scopes: [docScope],
+		snapshot: { path: docPathFrom(itemPath), offset: 0 },
+		mutate: ([scope]) => {
+			const ledger = trackChildIds(scope.body);
+			// A range's press checks its moves once, as a whole (G1.58).
 			movedTo = keepingListOrder(
-				() => [outerScope.node],
-				() => nestItemIn(writes, itemIndex, grammar)
+				() => nodeIn(scope.body, around)?.children ?? [],
+				() => (move === 'nest' ? nestItemBelow : liftItemBelow)(scope, itemPath, grammar)!
 			);
-			return [
-				{ op: 'delete', at: itemIndex, count: 1 },
-				{ op: 'insert', at: destScope.children.length - 1, count: 1 }
-			];
+			const change = ledger.read();
+			ledger.release();
+			return [change];
 		},
-		op: indentOp(list.path, itemIndex),
-		landing: () => landing([...list.path, ...movedTo])
+		op,
+		landing: () => landing(movedTo)
 	});
 }
 
-/** The containers a nest writes, each one the caller owns: `dest` is the item above, or its last
- *  child when that's a sublist of the list's kind, standing at `destPlace`. */
-interface NestWrites extends Pick<ContainerScope, 'sharing' | 'rebuild'> {
-	list: CstNode;
-	listPlace: ListPlace;
-	dest: CstNode;
-	destPlace: ListPlace | null;
+// ── Moves inside a commit ──────────────────────────────────────────────────
+
+/** A commit's document scope, which every move writes through. */
+export type MoveScope = Pick<
+	ContainerScope,
+	'body' | 'own' | 'splice' | 'writeLeaf' | 'sharing' | 'rebuild'
+>;
+
+/** A block list a move reads: the document's working body, or a container. */
+type BlockList = { children?: readonly NodeView[] };
+
+/** The event the move of the item at `itemPath` in `top` reports; null where it can't move. */
+export function itemMoveOp(
+	top: BlockList,
+	move: 'nest' | 'lift',
+	itemPath: readonly number[]
+): ScopedOpDescriptor | null {
+	if (move === 'lift') {
+		const at = liftPlace(top, itemPath);
+		return at && liftOp(at.outerPath, at.item.parentItemIdx, at.item.nestedItemIdx);
+	}
+	const at = nestPlace(top, itemPath);
+	if (!at) return null;
+	// A run's first item is indexed as in the run above, as if it stood right after its last.
+	return at.runAt === null
+		? indentOp(itemPath.slice(0, -1), at.index)
+		: indentOp([...at.parentPath, at.runAt], at.runLast + 1);
 }
 
-/** The move of `nestListItem`, made on `writes`; returns the moved item's path below the list. */
-function nestItemIn(writes: NestWrites, itemIndex: number, grammar: GrammarView): number[] {
-	const { list, dest, destPlace, sharing } = writes;
+/** Nests the item at `itemPath` below `scope` under the item above it, or, for a loose list run's
+ *  first item, the run above's last; returns where it landed, or null where it has nowhere to go. */
+export function nestItemBelow(
+	scope: MoveScope,
+	itemPath: number[],
+	grammar: GrammarView
+): number[] | null {
+	const at = nestPlace(scope.body, itemPath);
+	if (!at) return null;
+	return at.runAt === null ? nestInList(scope, at, grammar) : nestAcrossRuns(scope, at, grammar);
+}
+
+/** Nests item `index` of its list at the end of the item above; in its last child when that's a
+ *  same-kind sublist. */
+function nestInList(scope: MoveScope, at: NestPlace, grammar: GrammarView): number[] {
+	const { parentPath, listAt, index } = at;
+	const { sharing } = scope;
+	const parent = blockListAt(scope, parentPath);
+	const listPath = [...parentPath, listAt];
+	const prevPath = [...listPath, index - 1];
+	const list = ownedAt(scope, listPath);
+	const prev = ownedAt(scope, prevPath);
 	const ordered = metadataOf(list, 'list').ordered;
-	const outerNumbering = numberingOfList(writes.listPlace);
-	const movedItem = list.children![itemIndex];
-	spliceChildren(list, itemIndex, 1, []);
+	const lastIdx = prev.children!.length - 1;
+	const intoSublist = isListOfKind(prev.children![lastIdx], ordered);
+	// A list's later runs count on from it, whichever block list holds it.
+	const carry = holdOrderedRun(parent as CstNode, listAt);
+	const outerNumbering = numberingOfList({ siblings: parent.children!, index: listAt });
+	const movedItem = list.children![index];
+	spliceChildren(list, index, 1, []);
 	let movedTo: number[];
 	// Each branch renumbers the moved item's marker through `sharing`, which copies it first.
-	if (destPlace) {
-		const destNumbering = numberingOfList(destPlace);
-		spliceChildren(dest, dest.children!.length, 0, [movedItem]);
+	if (intoSublist) {
+		const dest = ownedAt(scope, [...prevPath, lastIdx]);
+		// A plugin can leave a sublist with no items spelled as no children at all.
+		dest.children ??= [];
+		const destNumbering = numberingOfList({ siblings: prev.children!, index: lastIdx });
+		spliceChildren(dest, dest.children.length, 0, [movedItem]);
 		// The item takes the sublist's marker style, as a paste does; a fresh list has none.
-		const at = dest.children!.length - 1;
-		joinItemsToList(dest, at, destNumbering, sharing, grammar);
-		movedTo = [itemIndex - 1, destPlace.index, at];
+		const last = dest.children!.length - 1;
+		joinItemsToList(dest, last, destNumbering, sharing, grammar);
+		movedTo = [...prevPath, lastIdx, last];
 	} else {
 		const shell = buildListShell(ordered, [movedItem]);
 		sharing.stamp(shell);
-		spliceChildren(dest, dest.children!.length, 0, [shell]);
-		const at = dest.children!.length - 1;
+		spliceChildren(prev, prev.children!.length, 0, [shell]);
+		const last = prev.children!.length - 1;
 		// Write, then read back (tree-operations/unshare.ts): the writes below go through the
 		// value in the tree, not the list the proxy has observed.
-		const destList = dest.children![at];
+		const destList = prev.children![last];
 		renumberOrderedList(destList, 0, FRESH_LIST, sharing, grammar);
 		// A new sublist sits below the commit's chain, which never rebuilds it; the blank-line
 		// rule below reads its bytes too.
-		writes.rebuild(destList);
-		settleSublistSeparator(dest.children!, at);
-		movedTo = [itemIndex - 1, at, 0];
+		scope.rebuild(destList);
+		settleSublistSeparator(prev.children!, last);
+		movedTo = [...prevPath, last, 0];
 	}
-	renumberOrderedList(list, itemIndex, outerNumbering, sharing, grammar);
+	renumberOrderedList(list, index, outerNumbering, sharing, grammar);
+	carry?.(true, sharing, grammar);
 	return movedTo;
 }
 
 /** Nests a loose list run's first item under the run above's last, the blank lines staying above it,
  *  so only its own lines change indent; the rest of its run joins the run above. */
-function nestAcrossRuns(
-	commits: ItemMoveCommits,
-	grammar: GrammarView,
-	list: MultiScopeTarget,
-	place: RunPlace,
-	landing: (movedTo: number[]) => Landed
-): Promise<boolean> {
-	const doc = commits.getDocScope().node as unknown as DocumentView;
-	const above = { listPath: [...place.parentPath, place.runAt], index: place.runLast };
-	const run = blockNodeAt(doc, above.listPath)!;
-	const prevItem = run.children![above.index];
-
-	const parent = parentScopeOf(commits, list.path);
-	const runAt = above.listPath[above.listPath.length - 1];
-	const at = list.path[list.path.length - 1];
-	const itemPath = [...above.listPath, above.index];
-	const scopes = [
-		parent,
-		{ node: run, state: containerScopeState(commits, run), path: above.listPath },
-		{ node: prevItem, state: containerScopeState(commits, prevItem), path: itemPath }
-	] as const;
-	let movedTo: number[] = [];
-	return commits.commitMultiScope({
-		scopes,
-		snapshot: { path: docPathFrom([...list.path, 0]), offset: 0 },
-		mutate: ([parentScope, runScope, itemScope]) => {
-			const writes: AcrossRunsWrites = {
-				parent: parentScope.body,
-				run: runScope.node,
-				runPlace: runScope.place!,
-				item: itemScope.node,
-				sharing: parentScope.sharing,
-				rebuild: itemScope.rebuild
-			};
-			const done = keepingListOrder(
-				() => [run, list.node],
-				() => nestAcrossRunsIn(writes, runAt, at, grammar),
-				() => [parentScope.children[runAt]]
-			);
-			movedTo = [...itemPath, done.last, 0];
-			return [
-				{ op: 'delete', at: runAt + 1, count: at - runAt },
-				done.rest > 0 ? { op: 'insert', at: done.from, count: done.rest } : { op: 'noop' },
-				{ op: 'insert', at: done.held + 1, count: done.last - done.held }
-			];
-		},
-		// Indexed as in the run above, as if the item stood right after its last.
-		op: indentOp(above.listPath, above.index + 1),
-		landing: () => landing(movedTo)
-	});
-}
-
-/** The containers a nest across runs writes, each one the caller owns: the block list holding both
- *  runs, the run above, standing at `runPlace`, and that run's last item. */
-interface AcrossRunsWrites extends Pick<ContainerScope, 'sharing' | 'rebuild'> {
-	parent: { children?: CstNode[] };
-	run: CstNode;
-	runPlace: ListPlace;
-	item: CstNode;
-}
-
-/** The move of `nestAcrossRuns` for the run at `at` in `writes.parent`, the run above at `runAt`. */
-function nestAcrossRunsIn(
-	writes: AcrossRunsWrites,
-	runAt: number,
-	at: number,
-	grammar: GrammarView
-) {
-	const { parent, run, item, sharing } = writes;
-	const own = parent.children![at];
+function nestAcrossRuns(scope: MoveScope, at: RunPlace, grammar: GrammarView): number[] {
+	const { parentPath, listAt, runAt, runLast } = at;
+	const { sharing } = scope;
+	const parent = blockListAt(scope, parentPath);
+	const run = ownedAt(scope, [...parentPath, runAt]);
+	const item = ownedAt(scope, [...parentPath, runAt, runLast]);
+	const own = parent.children![listAt];
 	const ordered = metadataOf(own, 'list').ordered;
-	const numbering = numberingOfList(writes.runPlace);
+	const numbering = numberingOfList({ siblings: parent.children!, index: runAt });
 	// The runs below count on from the run above once this one is gone.
-	const carry = holdOrderedRun(parent as CstNode, at);
+	const carry = holdOrderedRun(parent as CstNode, listAt);
 	// The blank paragraphs between the runs, then the run itself, leave the parent.
-	const gap = parent.children!.slice(runAt + 1, at);
-	spliceChildren(parent as CstNode, runAt + 1, at - runAt, []);
+	const gap = parent.children!.slice(runAt + 1, listAt);
+	spliceChildren(parent as CstNode, runAt + 1, listAt - runAt, []);
 	const [moved, ...rest] = own.children!;
 	const shell = buildListShell(ordered, [moved]);
 	shell.leadingTrivia = own.leadingTrivia;
@@ -255,197 +233,35 @@ function nestAcrossRunsIn(
 		? numberingOfList({ siblings: item.children!, index: last })
 		: FRESH_LIST;
 	renumberOrderedList(destList, 0, destNumbering, sharing, grammar);
-	writes.rebuild(destList);
+	scope.rebuild(destList);
 
 	// The rest of the run follows the moved item's line flush, so it joins the run above.
 	const from = run.children!.length;
 	spliceChildren(run, from, 0, rest);
 	renumberOrderedList(run, from, numbering, sharing, grammar);
 	carry?.(true, sharing, grammar);
-	return { held, last, from, rest: rest.length };
+	return [...parentPath, runAt, runLast, last, 0];
 }
 
-/** Lifts item `nestedItemIdx` of `nestedList`, a sublist of `outer`'s item `parentItemIdx`, to just
- *  after that item, taking everything after it there as its own children; `landing` gets its path. */
-export function liftNestedItem(
-	commits: ItemMoveCommits,
-	grammar: GrammarView,
-	outer: MultiScopeTarget,
-	parentItemIdx: number,
-	nestedList: NodeView,
-	nestedItemIdx: number,
-	landing: (movedTo: number[]) => Landed = () => null
-): Promise<boolean> {
-	const node = outer.node;
-	if (!node.children || !nestedList.children) return Promise.resolve(false);
-
-	const parentItem = node.children[parentItemIdx];
-	if (!parentItem?.children) return Promise.resolve(false);
-
-	const nestedIdxInParent = parentItem.children.indexOf(nestedList);
-	if (nestedIdxInParent === -1) return Promise.resolve(false);
-
-	// The move can empty the nested list and then the parent item, so both are scopes; a lift that
-	// starts a run of its own writes the list beside `outer` too.
-	const startsRun = liftStartsRun(parentItem.children, nestedIdxInParent, nestedItemIdx);
-	const lifting: MultiScopeTarget[] = [
-		outer,
-		{
-			node: nestedList,
-			state: containerScopeState(commits, nestedList),
-			path: [...outer.path, parentItemIdx, nestedIdxInParent]
-		},
-		{
-			node: parentItem,
-			state: containerScopeState(commits, parentItem),
-			path: [...outer.path, parentItemIdx]
-		}
-	];
-	const scopes = startsRun ? [parentScopeOf(commits, outer.path), ...lifting] : lifting;
-	let promotedTo: number[] = [];
-	const at = { parentItemIdx, nestedIdxInParent, nestedItemIdx };
-	const outerAt = outer.path[outer.path.length - 1];
-
-	return commits.commitMultiScope({
-		scopes,
-		// The promoted item's pre-move path (its nested-list slot).
-		snapshot: {
-			path: docPathFrom([...outer.path, parentItemIdx, nestedIdxInParent, nestedItemIdx]),
-			offset: 0
-		},
-		mutate: (views) => {
-			const besideScope = startsRun ? views[0] : null;
-			const scopeViews = startsRun ? views.slice(1) : views;
-			const [outerScope, nestedScope, parentScope] = scopeViews;
-			// Opened before the move, since the cleanup in it can splice any of the three lists.
-			const ledgers = scopeViews.map((v) => trackChildIds(v.node));
-			let beside: StructuralChange = { op: 'noop' };
-			// The runs below count on from the lifted item's run, which the commit doesn't carry.
-			const carry = besideScope && holdOrderedRun(besideScope, outerAt);
-			const writes: LiftWrites = {
-				outer: outerScope.node,
-				outerPlace: outerScope.place!,
-				nested: nestedScope.node,
-				parent: parentScope.node,
-				sharing: outerScope.sharing,
-				rebuild: outerScope.rebuild,
-				splice: outerScope.splice,
-				besideOuter: besideScope
-					? (blocks) => {
-							blocks.forEach((block, i) => besideScope.children.splice(outerAt + 1 + i, 0, block));
-							beside = { op: 'insert', at: outerAt + 1, count: blocks.length };
-						}
-					: undefined
-			};
-			// A lift that starts a run leaves the lifted item heading a list beside `outer`.
-			const [listAt, index] = keepingListOrder(
-				() => [outerScope.node],
-				() => liftItemOut(at, writes, grammar),
-				([moved]) =>
-					moved === outerAt ? [outerScope.node] : [outerScope.node, besideScope!.children[moved]]
-			);
-			carry?.(true, outerScope.sharing, grammar);
-			promotedTo = [...outer.path.slice(0, -1), listAt, index];
-			const changes = ledgers.map((ledger) => {
-				const change = ledger.read();
-				ledger.release();
-				return change;
-			});
-			return besideScope ? [beside, ...changes] : changes;
-		},
-		op: liftOp(outer.path, parentItemIdx, nestedItemIdx),
-		landing: () => landing(promotedTo)
-	});
-}
-
-// ── Several moves in one commit ────────────────────────────────────────────
-
-/** A commit's document scope, which a gesture moving several items writes them all through. */
-export type MoveScope = Pick<
-	ContainerScope,
-	'body' | 'own' | 'splice' | 'writeLeaf' | 'sharing' | 'rebuild'
->;
-
-/** A block list a move reads: the document's working body, or a container. */
-type BlockList = { children?: readonly NodeView[] };
-
-/** The event the nest of the item at `itemPath` in `top` reports, as the caret's Tab would; null
- *  where the item has nowhere to go. */
-export function nestOpAt(top: BlockList, itemPath: readonly number[]): ScopedOpDescriptor | null {
-	const at = nestPlace(top, itemPath);
-	if (!at) return null;
-	return at.runAt === null
-		? indentOp(itemPath.slice(0, -1), at.index)
-		: indentOp([...at.parentPath, at.runAt], at.runLast + 1);
-}
-
-/** The event the lift of the item at `itemPath` in `top` reports, as the caret's Shift+Tab would;
- *  null where its list sits in no item of another list. */
-export function liftOpAt(top: BlockList, itemPath: readonly number[]): ScopedOpDescriptor | null {
-	const at = liftPlace(top, itemPath);
-	return at && liftOp(at.outerPath, at.item.parentItemIdx, at.item.nestedItemIdx);
-}
-
-/** Nests the item at `itemPath` below `scope` as `nestListItem` does; false where nothing moved. */
-export function nestItemBelow(scope: MoveScope, itemPath: number[], grammar: GrammarView): boolean {
-	const at = nestPlace(scope.body, itemPath);
-	if (!at) return false;
-	const { parentPath, listAt, index } = at;
-	const parent = blockListAt(scope, parentPath);
-	if (at.runAt !== null) {
-		const run = ownedAt(scope, [...parentPath, at.runAt]);
-		nestAcrossRunsIn(
-			{
-				parent,
-				run,
-				runPlace: { siblings: parent.children!, index: at.runAt },
-				item: ownedAt(scope, [...parentPath, at.runAt, at.runLast]),
-				sharing: scope.sharing,
-				rebuild: scope.rebuild
-			},
-			at.runAt,
-			listAt,
-			grammar
-		);
-		return true;
-	}
-	const listPath = [...parentPath, listAt];
-	const prevPath = [...listPath, index - 1];
-	const list = ownedAt(scope, listPath);
-	const prev = ownedAt(scope, prevPath);
-	const lastIdx = prev.children!.length - 1;
-	const intoSublist = isListOfKind(prev.children![lastIdx], metadataOf(list, 'list').ordered);
-	// The commit numbers on the later runs of a list it scopes; this list sits below its scope.
-	const carry = holdOrderedRun(parent as CstNode, listAt);
-	nestItemIn(
-		{
-			list,
-			listPlace: { siblings: parent.children!, index: listAt },
-			dest: intoSublist ? ownedAt(scope, [...prevPath, lastIdx]) : prev,
-			destPlace: intoSublist ? { siblings: prev.children!, index: lastIdx } : null,
-			sharing: scope.sharing,
-			rebuild: scope.rebuild
-		},
-		index,
-		grammar
-	);
-	carry?.(true, scope.sharing, grammar);
-	return true;
-}
-
-/** Lifts the item at `itemPath` below `scope` as `liftNestedItem` does; false where nothing moved. */
-export function liftItemBelow(scope: MoveScope, itemPath: number[], grammar: GrammarView): boolean {
+/** Lifts the item at `itemPath` below `scope` to just after the item holding its list; returns
+ *  where it landed, or null where its list sits in no item of another list. */
+export function liftItemBelow(
+	scope: MoveScope,
+	itemPath: number[],
+	grammar: GrammarView
+): number[] | null {
 	const at = liftPlace(scope.body, itemPath);
-	if (!at) return false;
+	if (!at) return null;
 	const { outerPath, item } = at;
-	const outerParent = blockListAt(scope, outerPath.slice(0, -1));
+	const outerParentPath = outerPath.slice(0, -1);
+	const outerParent = blockListAt(scope, outerParentPath);
 	const outerAt = outerPath[outerPath.length - 1];
 	const parentPath = [...outerPath, item.parentItemIdx];
 	const parent = ownedAt(scope, parentPath);
 	const startsRun = liftStartsRun(parent.children!, item.nestedIdxInParent, item.nestedItemIdx);
-	// The commit numbers on the later runs of a list it scopes; this list sits below its scope.
+	// A list's later runs count on from it, whichever block list holds it.
 	const carry = holdOrderedRun(outerParent as CstNode, outerAt);
-	liftItemOut(
+	const [listAt, index] = liftItemOut(
 		item,
 		{
 			outer: ownedAt(scope, outerPath),
@@ -462,15 +278,15 @@ export function liftItemBelow(scope: MoveScope, itemPath: number[], grammar: Gra
 		grammar
 	);
 	carry?.(true, scope.sharing, grammar);
-	return true;
+	return [...outerParentPath, listAt, index];
 }
 
 /** Where the item at `itemPath` nests: under the item above in its list, or, for a list's first
  *  item, under the last item of the run above (`runAt`); null where it has nowhere to go. */
 type NestPlace = { parentPath: number[]; listAt: number; index: number } & (
-	{ runAt: null } | RunPlace
+	{ runAt: null } | { runAt: number; runLast: number }
 );
-type RunPlace = { parentPath: number[]; runAt: number; runLast: number };
+type RunPlace = NestPlace & { runAt: number; runLast: number };
 
 function nestPlace(top: BlockList, itemPath: readonly number[]): NestPlace | null {
 	const parentPath = itemPath.slice(0, -2);
@@ -531,14 +347,6 @@ const liftOp = (
 	eventPath: docPathFrom(outerPath)
 });
 
-/** The scope of the block list holding the list at `listPath`: a container, or the document. */
-function parentScopeOf(commits: ItemMoveCommits, listPath: readonly number[]): MultiScopeTarget {
-	const docScope = commits.getDocScope();
-	const path = listPath.slice(0, -1);
-	const node = path.length > 0 && blockNodeAt(docScope.node as unknown as DocumentView, path);
-	return node ? { node, state: containerScopeState(commits, node), path } : docScope;
-}
-
 /** Whether a lift of item `nestedItemIdx` of the sublist `parentChildren[nestedIdxInParent]` has a
  *  blank line above it, which stays there, so the item starts a run of the outer list. */
 function liftStartsRun(
@@ -575,7 +383,7 @@ export interface LiftWrites extends Pick<ContainerScope, 'sharing' | 'rebuild' |
 	besideOuter?: (blocks: CstNode[]) => void;
 }
 
-/** The moves of `liftNestedItem`, made on `writes`: the item at `at` follows its parent item,
+/** The moves of a lift, made on `writes`: the item at `at` follows its parent item,
  *  holding everything after it. Returns its list's index beside `outer` and its index there. */
 export function liftItemOut(
 	at: NestedItemAt,

@@ -21,10 +21,9 @@ import {
 import { blockNodeAt, isBlockNode } from '../../tree-operations/node-primitives';
 import { firstRun } from '../../tree-operations/list/list-runs';
 import {
+	itemMoveOp,
 	liftItemBelow,
-	liftOpAt,
 	nestItemBelow,
-	nestOpAt,
 	type MoveScope
 } from '../../tree-operations/list/item-moves';
 import { legalizeWrite } from '../../tree-operations/content-write';
@@ -205,7 +204,7 @@ interface Ends {
 function pressOp(ctx: RangeIndentContext, plan: IndentPlan): ScopedOpDescriptor | null {
 	const doc = ctx.getDoc();
 	for (const shift of moveOrder(plan.items)) {
-		const op = shift.move === 'nest' ? nestOpAt(doc, shift.path) : liftOpAt(doc, shift.path);
+		const op = itemMoveOp(doc, shift.move, shift.path);
 		if (op) return op;
 	}
 	const written = plan.lines.flatMap((shift) => {
