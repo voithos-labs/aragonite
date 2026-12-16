@@ -592,7 +592,7 @@ Events fire synchronously from wherever they happen. **An `edit` or `selection` 
 
 A keystroke fires its `edit` as it's written, one per key. Undo still groups a burst of typing into one step, but `edit` doesn't wait for the burst to end. So if you save on `edit`, that's a save per keystroke: debounce your own, say a second after the last `edit`.
 
-`changes` cover only bytes the edit changed: one key in a long list reports that key, and an Enter in a numbered list reports the new item and the digits it bumped. So you can send them to another editor (a collaborator's, say) as they are. To keep a position of yours where it belongs, a peer's caret for instance, move it through each edit with `mapPos`:
+`changes` are cut down to the bytes that differ: one key in a long list reports that key, and an Enter in a numbered list reports the new item and the digits it bumped. So you can send them to another editor (a collaborator's, say) as they are. Now and then a change still spans a few bytes that stayed put, like the text between two words an undo put back on one line. To keep a position of yours where it belongs, a peer's caret for instance, move it through each edit with `mapPos`:
 
 ```ts
 import { mapPos } from '@voithos-labs/aragonite';

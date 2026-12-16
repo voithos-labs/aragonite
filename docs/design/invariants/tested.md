@@ -36,7 +36,7 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 | G1.292 | A lone quote marker pasted in a quote writes the typed marker's bytes           | N     |
 | G1.345 | Two writes moved past each other converge, the remote bytes first at a tie      | P     |
 | G1.346 | A write cut to its smallest changes gives its text and splits no pair           | P·N   |
-| G1.347 | An `edit`'s changes cover no byte the write didn't change, on every route       | N     |
+| G1.347 | An `edit`'s changes are each cut to the bytes that differ, on every route       | N     |
 | G4.442 | A break after its own key's keydown writes nothing, at a caret or a range       | N     |
 | G4.512 | Cutting a write to its smallest changes keys each line and trims each pair once | N     |
 
@@ -198,11 +198,12 @@ own trim, and no edge splits a `\r\n` or a surrogate pair. A line the write renu
 in its digits, since the line key the schema registers masks them (`schema/line-keys.ts`).
 `smallest-changes.property.test.ts`, `smallest-changes.test.ts`.
 
-**G1.347 · An `edit`'s changes cover only what changed.** Every write route's `changes` are each
+**G1.347 · An `edit`'s changes are cut to what changed.** Every write route's `changes` are each
 its own trim and split no pair. A write that knows its own changes (a draft, a block or item move,
 a moving drop, each Replace All hit) hands them over as `exact` through `commit-frame.ts :: FrameWrite`,
-and the read side reports each of them, with what else it wrote cut to the bytes that differ
-(`edit-changes.ts`). `edit-changes-smallest.svelte.test.ts`, `plugins/edit-changes-ordered.spec.ts`.
+and the read side reports each of them with what else it wrote, every change cut to the bytes that
+differ (`byte-changes.ts :: writeChanges`). `edit-changes-smallest.svelte.test.ts`,
+`plugins/edit-changes-ordered.spec.ts`.
 
 **G4.442 · A key's default break writes nothing.** A break input after its own key's keydown is that
 key's default, which the keymap already answered (ran it, or found it disabled), so it writes nothing at
