@@ -112,7 +112,7 @@ Drops the measured cache. That's it actually, so we only eat a little drift inst
 
 **Why does aragonite nest windowing?** I don't know who keeps asking these stupid questions, but here goes: because large containers need it, for example a long flat list with thousands of items (i dunno, some people are freaky like that). Each layer only ever sees its own children, so a huge nested list is one entry, one height, in its parent's model, and nobody has to look inside. It's also nice this way, because the wiring is just one hook (`windowing/use-container-windowing.svelte.ts`), so a plugin container inherits windowing by declaring only what's different about it (its DOM selectors, where its children come from, etc.).
 
-A plugin container that lays its children out side by side (a carousel) can't be windowed down the page, so its type says `windows: false`. Every child then mounts, and the list above reads the box as one block, never its children stacked.
+A plugin container that lays its children out side by side (a carousel) can't be windowed down the page, so its type says `windows: false`. Every child then mounts, and the list above reads the box as one block.
 
 ## Doing something to a block you can't see
 

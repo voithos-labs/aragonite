@@ -26,6 +26,19 @@ const boxes = definePlugin({
 				height: (_block, metrics) => metrics.lineHeight * 8
 			}),
 			container<ColonData>({
+				name: 'shelf',
+				label: 'Shelf',
+				lines: colonLines({ names: ['shelf', 'shelf-shut'] }),
+				closable: {
+					closed: (d) => d.name === 'shelf-shut',
+					set: (d, closed) => ({ ...d, name: closed ? 'shelf-shut' : 'shelf' })
+				},
+				sample: ':::shelf\n\none\n\n:::\n',
+				insert: { none: 'a test block type' },
+				windows: false,
+				height: (_block, metrics) => metrics.lineHeight * 8
+			}),
+			container<ColonData>({
 				name: 'stack',
 				label: 'Stack',
 				lines: colonLines({ names: ['stack'] }),
@@ -83,6 +96,13 @@ describe('a container type that keeps its children mounted', () => {
 		const list = mountBox('row');
 		expect(hosts(list)).toBe(31);
 		expect(spacers(list)).toBe(0);
+	});
+
+	it('mounts only its title row while closed, and every child while open', () => {
+		expect(hosts(mountBox('shelf-shut'))).toBe(1);
+		void unmount(instance!);
+		target!.remove();
+		expect(hosts(mountBox('shelf'))).toBe(31);
 	});
 
 	// Non-vacuity: the same children window in a type without the field.

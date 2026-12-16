@@ -1,7 +1,7 @@
 /**
  * The wiring every container's component builds on, in one factory, so no component touches an
  * editor context key. Call synchronously during component init: `getContext` reads the ancestor
- * contexts and `useContainerWindowing` sets its own.
+ * contexts and the windowing hook sets its own.
  */
 
 import { neverACommand } from '../../browser/composition';
