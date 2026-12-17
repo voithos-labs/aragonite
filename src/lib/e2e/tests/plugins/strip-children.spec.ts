@@ -225,16 +225,22 @@ test.describe('a :::strip box of thirty children', () => {
 		for (let i = 0; i < 60; i++) {
 			await page.mouse.wheel(0, 120);
 			await editor.waitForRenderFlush();
-			const strip = await stripAt(page, at);
-			const top = await topOf(page, at);
-			const scroll = await page.evaluate(() => document.querySelector('.editor')!.scrollTop);
-			if (strip && top !== null) seen.push({ scroll, top, height: strip.height });
+			// One read for the box and the scroll: a wheel's scroll may still be running, and a second
+			// read would see a later page.
+			const step = await page.evaluate((at) => {
+				const host = document.querySelector(`[data-block-path='[${at}]']`);
+				if (!host?.querySelector('.strip-box .block-list')) return null;
+				const box = host.getBoundingClientRect();
+				const scroll = document.querySelector('.editor')!.scrollTop;
+				return { scroll, top: box.top, height: Math.round(box.height) };
+			}, at);
+			if (step) seen.push(step);
 		}
 		expect(seen.length).toBeGreaterThan(2);
 		for (const step of seen) {
 			expect(step.height).toBe(seen[0].height);
 			// The box moves by exactly what the page scrolled: nothing above or in it re-measured.
-			expect(Math.round(step.top + step.scroll)).toBe(Math.round(seen[0].top + seen[0].scroll));
+			expect(step.top + step.scroll).toBeCloseTo(seen[0].top + seen[0].scroll, 0);
 		}
 	});
 });
