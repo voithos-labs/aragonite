@@ -48,7 +48,7 @@ export const SHOWCASE_WORDS = [
 	'roadmap'
 ];
 const savedWords = localStorageWords('aragonite-showcase:spelling');
-// Pushed into the list "Add to dictionary" grows rather than copied beside it, so an editor
+// Pushed into the list the dictionary rows grow and shrink, not copied beside it, so an editor
 // remounted by a settings switch reads the page's words and the visitor's alike.
 savedWords.words.push(...SHOWCASE_WORDS);
 export const DEMO_SPELLCHECK = spellcheck(savedWords);

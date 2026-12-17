@@ -74,7 +74,7 @@
 	// `?actions=on` lists one selection action, for the toolbar's and the right-click menu's rows.
 	const actionPlugins = param('actions') === 'on' ? [countActionPlugin] : [];
 	// `?spell=on` keeps added words in localStorage, `?spell=bare` keeps none: Add to dictionary
-	// shows only with the first.
+	// and Remove from dictionary show only with the first.
 	const spell = param('spell');
 	const spellPlugins =
 		spell === 'on'

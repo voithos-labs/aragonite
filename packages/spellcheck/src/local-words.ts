@@ -25,7 +25,7 @@ export function localStorageWords(key: string): {
 		onRemoveWord(word) {
 			// Every casing goes, as the dictionary accepted them all.
 			const kept = (other: string) => wordKey(other) !== wordKey(word);
-			words.splice(0, words.length, ...words.filter(kept));
+			for (let i = words.length; i--;) if (!kept(words[i])) words.splice(i, 1);
 			write(key, read(key).filter(kept));
 		}
 	};

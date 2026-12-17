@@ -8,7 +8,7 @@ Spell check for [aragonite](https://github.com/voithos-labs/aragonite): misspell
 - Right-click a misspelled word and its suggestions lead the menu
 - Select exactly the word and the selection toolbar grows a "Spelling" row
 - Rest the pointer on a misspelled word for a moment (400 ms, [or however long you like](#the-hover-card)) and a card with its suggestions opens under it
-- "Add to dictionary" shows only when something keeps the words a user adds (more on this later).
+- "Add to dictionary" shows only when something keeps the words a user adds, and "Remove from dictionary" over an added word only when something can forget it (more on this later).
 
 The built-in dictionary is SCOWL's en_US word list. It gets lazily loaded the first time a word is checked (about 200 KB).
 
@@ -32,16 +32,19 @@ Hand `plugins` to the editor. That's the basic setup. On React, Vue or plain JS,
 
 ### Keeping added words
 
-The editor never stores a word on its own. Pass the words you saved and a function that hears each new one, and "Add to dictionary" shows up:
+The editor never stores a word on its own. Pass the words you saved and a function that hears each new one, and "Add to dictionary" shows up. Pass one that forgets a word too, and right-clicking an added word offers "Remove from dictionary":
 
 ```ts
 spellcheck({
 	words: savedWords, // accepted beyond the dictionary
-	onAddWord: (word) => saveWord(word) // called with each word a user adds
+	onAddWord: (word) => saveWord(word), // called with each word a user adds
+	onRemoveWord: (word) => forgetWord(word) // called with each word a user takes back
 });
 ```
 
-Leave `onAddWord` out and there's no "Add to dictionary", since nothing would keep the word. If your app has nowhere better, `localStorageWords(key)` keeps them in the browser's localStorage:
+Leave `onAddWord` out and there's no "Add to dictionary", since nothing would keep the word. Leave `onRemoveWord` out and an added word stays added. A word in `words` counts as added, so it can be taken back too. `onRemoveWord` hears the word as the user wrote it, so match it ignoring case: `Tset`, added at a sentence start, can come back as `tset`.
+
+If your app has nowhere better, `localStorageWords(key)` keeps them in the browser's localStorage, and forgets them:
 
 ```ts
 import { localStorageWords, spellcheck } from '@voithos-labs/aragonite-spellcheck';
@@ -56,17 +59,19 @@ Each editor makes its own English dictionary unless you pass one. Pass the same 
 ```ts
 import { englishDictionary, spellcheck } from '@voithos-labs/aragonite-spellcheck';
 
-const dictionary = englishDictionary({ words: savedWords, onAddWord: saveWord });
+const dictionary = englishDictionary({ words: savedWords, onAddWord: saveWord, onRemoveWord: forgetWord });
 const plugins = [spellcheck({ dictionary })];
 ```
 
-Once you pass a `dictionary`, the plugin ignores its own `words` and `onAddWord`. Give them to the dictionary instead. Any object with this shape works, so another language or a server-side checker can stand in:
+Once you pass a `dictionary`, the plugin ignores its own `words`, `onAddWord` and `onRemoveWord`. Give them to the dictionary instead. Any object with this shape works, so another language or a server-side checker can stand in:
 
 ```ts
 interface Dictionary {
 	check(word: string): boolean | Promise<boolean>; // spelled right?
 	suggest(word: string): readonly string[] | Promise<readonly string[]>; // best first
 	add?(word: string): void | Promise<void>; // present only if something keeps the word
+	added?(word: string): boolean | Promise<boolean>; // did a user add it? comes with `remove`
+	remove?(word: string): void | Promise<void>; // present only if something forgets the word
 	watch?(changed: () => void): () => void; // call `changed` when the accepted words change
 }
 ```
