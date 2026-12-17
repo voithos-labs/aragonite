@@ -4,6 +4,7 @@
 // fix-up joining the written block's own bytes on every key passed them all.
 import { describe, it, expect } from 'vitest';
 import { strandedBreaks } from '#lib/tree-operations/stranded-breaks.js';
+import { changesBetween } from '#lib/tree-operations/byte-changes.js';
 import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 /** `bytes` with every method and read intact, counting each `+` that joins it. */
@@ -27,7 +28,11 @@ describe('a keystroke in a paragraph holding a hard break', () => {
 	it('joins none of the bytes before it', () => {
 		const [was] = parse('ab\\\ncd\n').children;
 		const counted = countingJoins(was.raw);
-		const found = strandedBreaks([{ ...was, raw: counted.raw }], parse('ab\\\ncdQ\n').children);
+		const found = strandedBreaks(
+			[{ ...was, raw: counted.raw }],
+			parse('ab\\\ncdQ\n').children,
+			changesBetween
+		);
 		expect(found).toEqual([]);
 		expect(counted.joins()).toBe(0);
 	});

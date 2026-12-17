@@ -19,6 +19,7 @@ import { cloneMetadata } from '../clone';
 import { fragmentReaderAt } from '../list/task-paragraph';
 import { itemsShareList } from '../list/list-runs';
 import { strandedBreaks } from '../stranded-breaks';
+import { changesBetween } from '../byte-changes';
 import type { Host } from './types';
 import { reservedChromeKindOf } from '../../schema/reserved-chrome';
 
@@ -67,6 +68,7 @@ function createHost(grammar: GrammarView): Host {
 		listsContinue: (upper, lower) => itemsShareList(upper.children?.at(-1), lower.children?.[0]),
 		childWithLastLine: (node) => childHoldingLastLine(node),
 		endsOnOwnBlankLine,
-		strandedBreaks
+		// The fix-up holds only the blocks before and after, so its edit reads as the one run between.
+		strandedBreaks: (before, after) => strandedBreaks(before, after, changesBetween)
 	};
 }

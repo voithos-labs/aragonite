@@ -26,7 +26,7 @@ import {
 } from '../harness/list-windowing.svelte';
 import { stubScrollOwner, stubScrollport } from '../harness/stub-scrollport';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
-import { caretRectAt } from '../../browser/visual-lines';
+import { caretBoxOf } from '../../browser/visual-lines';
 import { readNativeSelection } from '../../browser/selection-read';
 import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
@@ -163,8 +163,8 @@ function scrollToB4(f: Fixture): Promise<boolean> {
 		scroll: f.owner,
 		ownsRange: () => false,
 		holdsWidget: () => false,
-		isHostChrome: () => false,
-		caretRectAt,
+		caretInDocument: () => true,
+		caretBoxOf,
 		readSelection: readNativeSelection
 	});
 	return rects.scrollTo([4]);
@@ -250,6 +250,8 @@ const ROWS: Record<keyof ScrollWrites, Row[]> = {
 				free: scrollTopIs(START + GROWTH)
 			}
 		},
+		// Miss-analysis: this row pinned the hold by index as the contract, so no row asked a write
+		// above a held placement to keep the same block, and a host's write jumped the view a block.
 		{
 			name: 'a root list rebuild adding a block above the viewport',
 			run: (f) => {
@@ -259,10 +261,24 @@ const ROWS: Record<keyof ScrollWrites, Row[]> = {
 			},
 			expect: {
 				'host anchoring holds': scrollTopIs(START),
-				// A placement holds a path, so [5] now names b4, pushed down to 110.
-				'a held placement is live': scrollTopIs(
-					HEIGHTS.b0 + HEIGHTS.b1 + ESTIMATE + HEIGHTS.b2 + HEIGHTS.b3
-				),
+				// The placement follows b5 by id, pushed down by the new block; [5] now names b4.
+				'a held placement is live': scrollTopIs(HELD_TOP + ESTIMATE),
+				free: scrollTopIs(START + ESTIMATE)
+			}
+		},
+		{
+			name: 'a root list rebuild adding a block above the viewport and removing the placed one',
+			run: (f) => {
+				f.live.children.splice(HELD, 1);
+				f.live.ids.splice(HELD, 1);
+				f.live.children.splice(2, 0, makePara('new\n'));
+				f.live.ids.splice(2, 0, 'bx');
+				flushSync();
+			},
+			expect: {
+				'host anchoring holds': scrollTopIs(START),
+				// With its block gone the placement lets go, and the block at the top holds.
+				'a held placement is live': scrollTopIs(START + ESTIMATE),
 				free: scrollTopIs(START + ESTIMATE)
 			}
 		}
@@ -441,6 +457,7 @@ const NON_WRITES = [
 	'release',
 	'watchSize',
 	'roundOpen',
+	'onRoundClosed',
 	'pathAt',
 	// Scrolls a box inside the document sideways; the editor's own position stays.
 	'showSideways'
@@ -526,6 +543,7 @@ describe('scroll owner: the edges', () => {
 		const root = owner.resolveTargetsWith({
 			resolve: () => ({ top: 300, height: 20 }),
 			holdForRound: () => null,
+			follow: (path) => () => [...path],
 			mountTop: () => null,
 			pathAt: () => null,
 			syncScrollTop
@@ -669,6 +687,21 @@ describe('scroll owner: the edges', () => {
 		await tick();
 		expect(f.port.scrollTop()).toBe(START + 200 + GROWTH);
 		f.cleanup();
+	});
+
+	it('a closing round tells its listeners though it wrote no scroll, and a stopped one nothing', async () => {
+		const owner = stubScrollOwner(stubScrollport({ viewportHeight: 500 }));
+		const heard: string[] = [];
+		const stop = owner.onRoundClosed(() => heard.push('a'));
+		owner.onRoundClosed(() => heard.push('b'));
+		owner.beginRound();
+		expect(heard).toEqual([]);
+		await tick();
+		expect(heard).toEqual(['a', 'b']);
+		stop();
+		owner.beginRound();
+		await tick();
+		expect(heard).toEqual(['a', 'b', 'b']);
 	});
 
 	it('the port is opened once, and not before the root mounts', async () => {

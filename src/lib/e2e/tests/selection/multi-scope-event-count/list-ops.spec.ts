@@ -1,9 +1,10 @@
-// Exactly one edit event per structural list-context op (Tab / Shift+Tab / Enter mid-item / Enter at end).
+// Exactly one edit event per structural list-context op (Tab / Shift+Tab / Enter mid-item / Enter at
+// end), and per Tab or Shift+Tab over a range of items, however many it moves.
 import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
 import { countEditEvents } from './helpers';
 import { nextRow } from '../../presentation/helpers';
-import { edgeKey } from '../../../platform-keys';
+import { edgeKey, extendKey } from '../../../platform-keys';
 
 test.describe('one edit event per structural list op', () => {
 	test('Tab, Shift+Tab, Enter mid-item and Enter at the end each emit exactly one edit event', async ({
@@ -69,4 +70,35 @@ test.describe('one edit event per structural list op', () => {
 			expect(count).toBe(1);
 		});
 	});
+
+	for (const count of [3, 20]) {
+		test(`Tab and Shift+Tab over ${count} selected items each emit exactly one edit event`, async ({
+			page
+		}) => {
+			const editor = new EditorPage(page);
+			await editor.goto();
+			const flat = Array.from({ length: count + 1 }, (_, i) => `- i${i}\n`).join('');
+			const nested = flat.replace(/\n- (?!i0\b)/g, '\n  - ');
+			await editor.loadContent(flat);
+
+			await test.step('Tab nests every item to the end of the document', async () => {
+				await editor.focusBlockAtPath([0, 1, 0], 0);
+				await editor.page.keyboard.press(extendKey('docEnd'));
+				await editor.waitForCrossBlock(true);
+				const edits = await countEditEvents(editor, async () => {
+					await editor.page.keyboard.press('Tab');
+					await editor.bridge.waitForSourceEquals(nested, 10_000);
+				});
+				expect(edits).toBe(1);
+			});
+
+			await test.step('Shift+Tab over the same range lifts every item back', async () => {
+				const edits = await countEditEvents(editor, async () => {
+					await editor.page.keyboard.press('Shift+Tab');
+					await editor.bridge.waitForSourceEquals(flat, 10_000);
+				});
+				expect(edits).toBe(1);
+			});
+		});
+	}
 });

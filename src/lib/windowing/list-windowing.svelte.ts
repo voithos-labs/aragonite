@@ -131,7 +131,7 @@ interface RegisteredChild extends MeasureEntry {
 
 // One shared result backs every collapsed list, frozen so a consumer that mutates its
 // window cannot quietly corrupt other lists through the shared object.
-const collapsedWindow: WindowResult = Object.freeze({
+export const collapsedWindow: WindowResult = Object.freeze({
 	active: true,
 	start: 0,
 	end: 1,

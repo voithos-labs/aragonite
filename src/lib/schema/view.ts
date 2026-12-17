@@ -12,8 +12,12 @@ export interface View {
 	boxOf(block: Block): DOMRect | null;
 	/** The boxes covering bytes `[from, to)`: one per line of text it crosses, one per cell. */
 	boxesOf(range: { readonly from: number; readonly to: number }): readonly DOMRect[];
-	/** The caret's box while it sits in one block; null with none, or a range across blocks. */
+	/** The caret's box while it sits in one block; null with none, under a range across blocks, at a
+	 *  caret between blocks, and in a form field (an input or textarea, yours too) the browser draws. */
 	caretBox(): DOMRect | null;
+	/** The box the caret would have at byte `at`, placing nothing; null while its block isn't
+	 *  mounted, or outside the document. */
+	caretBoxAt(at: number): DOMRect | null;
 	/** The byte a click at a viewport point would put the caret at, placing nothing; null outside
 	 *  the editor, or where such a click places nothing. */
 	posAt(point: { readonly x: number; readonly y: number }): number | null;
@@ -23,8 +27,8 @@ export interface View {
 		target: Block | number,
 		options?: { readonly align?: 'nearest' | 'center' | 'start' }
 	): Promise<boolean>;
-	/** Pins `el` at the top-left of the block's box (or a byte's character) through scrolls and edits
-	 *  until the returned call or the block isn't placed (typing in it); `gone` hears it come off. */
+	/** Pins `el` at the block's top-left (or a byte's character, else its caret box) through scrolls and
+	 *  edits until the returned call or the block isn't placed (typing in it); `gone` hears it come off. */
 	overlay(el: HTMLElement, at: Block | number, gone?: () => void): () => void;
 }
 

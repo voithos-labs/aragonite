@@ -147,7 +147,9 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 		controller: {
 			flushDebouncedCheckpoint: () => {},
 			undoStep: async (_seed: unknown, run: () => Promise<unknown>) => void (await run()),
-			endContinuedBurst: () => {}
+			endContinuedBurst: () => {},
+			typingBurstOpen: (): boolean => false,
+			onTypingBurstEnd: (_listener: () => void) => () => {}
 		} as EditorServices['controller'],
 		caretLanding: {} as EditorServices['caretLanding'],
 		rootFocus: makeStubFocus(),
@@ -227,7 +229,11 @@ function stubbedDoc(emptyDoc: Document): EditorDoc {
 		// No write reaches a bare mount's tree.
 		followWrites: () => () => {},
 		// No root list registers in a bare mount, so the tree holds nothing to read.
-		listTree: createListTree({ getScrollTop: () => null, getFocusPath: () => null }),
+		listTree: createListTree({
+			getScrollTop: () => null,
+			getViewportHeight: () => 0,
+			getFocusPath: () => null
+		}),
 		scrollHost: () => null,
 		// Replaced by `editorMountContext` with the scroll owner's port.
 		scrollport: () => null,

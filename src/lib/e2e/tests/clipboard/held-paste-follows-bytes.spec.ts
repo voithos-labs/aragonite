@@ -61,9 +61,9 @@ async function pastedWith(
 		const [needle, replaced, text] = write;
 		const from = place.doc.indexOf(needle);
 		const args = [from, from + replaced.length, text] as const;
-		expect(await page.evaluate(([f, t, x]) => (window as any).__test.hostEdit(f, t, x), args)).toBe(
-			true
-		);
+		expect(
+			await page.evaluate(([f, t, x]) => (window as any).__test.hostReplace(f, t, x), args)
+		).toBe(true);
 	}
 	await releaseImport(page);
 	await editor.waitForNoSourceMutation();

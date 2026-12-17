@@ -342,7 +342,7 @@ test.describe('dragging a range across blocks', () => {
 				const [at, replaced, text] = row.write;
 				const from = PARAS.indexOf(at);
 				const landed = await page.evaluate(
-					([f, t, x]) => (window as any).__test.hostEdit(f, t, x),
+					([f, t, x]) => (window as any).__test.hostReplace(f, t, x),
 					[from, from + replaced.length, text] as const
 				);
 				expect(landed).toBe(true);

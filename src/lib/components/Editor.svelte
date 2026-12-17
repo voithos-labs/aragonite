@@ -35,7 +35,7 @@
 	import { createCaretWriter } from '../browser/caret-writer';
 	import { createDrawnCaret } from '../caret/drawn-caret.svelte';
 	import { createCompositionTracker } from '../browser/composition';
-	import { caretRectAt, caretRectAtRaw } from '../browser/visual-lines';
+	import { caretBoxOf, caretRectAtRaw } from '../browser/visual-lines';
 	import { docPathFrom } from '../core/coordinate-spaces';
 	import { changesBetween } from '../tree-operations/byte-changes';
 	import { createAutoPairRecord } from './blocks/text/auto-pair-record';
@@ -117,7 +117,7 @@
 	import { scriptedClip } from '../browser/clipboard';
 	import { createModeFlip } from './editor-root/mode-flip';
 	import { aroundRender } from '../around-render.svelte';
-	import { createFocusAttribution } from './editor-root/focus';
+	import { createFocusAttribution } from './editor-root/focus.svelte';
 	import { createRootGestures } from './editor-root/gestures';
 	import { createRootMenus, type BlockMenuModel, type OpenRows } from './editor-root/menus';
 	import { createSelectionActions } from './editor-root/selection-actions';
@@ -153,7 +153,8 @@
 		registerEditor,
 		unregisterEditor,
 		markEditorInteracted,
-		releaseInteractedEditor
+		releaseInteractedEditor,
+		isFormField
 	} from '../active-editor';
 	import {
 		canRunCommandById,
@@ -926,8 +927,9 @@
 		scroll: scrollOwner,
 		ownsRange: () => selectionState.ownsRange,
 		holdsWidget: () => selectionState.widget !== null,
-		isHostChrome,
-		caretRectAt,
+		// A form field's caret, a plugin's textarea too, is drawn by the browser where nothing measures it.
+		caretInDocument: () => getSelection() !== null && !isFormField(document.activeElement),
+		caretBoxOf,
 		caretRectAtRaw,
 		readSelection: readNativeSelection
 	});
@@ -1604,6 +1606,7 @@
 
 	const listTree = createListTree({
 		getScrollTop: () => scrollOwner.port()?.scrollTop() ?? null,
+		getViewportHeight: () => scrollOwner.port()?.viewportHeight() ?? 0,
 		getFocusPath: focusAttribution.getFocusedPath
 	});
 
@@ -1620,7 +1623,7 @@
 		scrollHost: getScrollHost,
 		scrollport: scrollOwner.port,
 		blockElLookup: getBlockElByPath,
-		focusedPath: focusAttribution.getFocusedPath,
+		focusedPath: focusAttribution.trackFocusedPath,
 		heightOracle,
 		followWrites: starts.follow,
 		listTree,

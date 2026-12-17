@@ -19,7 +19,7 @@ export interface MeasuredChildOpts {
 
 export function useMeasuredChild(opts: MeasuredChildOpts): void {
 	const channel = getContext<ChildMeasureChannel | undefined>(CHILD_MEASURE_KEY);
-	// Absent only in a bare test mount with no list above.
+	// Absent in a bare test mount, and under a container whose children all stay mounted.
 	if (!channel) return;
 
 	const readHeight = () => {

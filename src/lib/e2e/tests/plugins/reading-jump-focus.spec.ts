@@ -89,6 +89,21 @@ class JumpPage extends FootnotePage {
 		await expect.poll(() => blockView(this.page, [back])).toEqual({ mounted: true, inView: true });
 	}
 
+	/** A wheel pass to the definitions and back, so every block's height is measured. */
+	async measureEveryBlock(): Promise<void> {
+		const box = (await this.page.locator('.editor').boundingBox())!;
+		await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		for (const [dy, path] of [
+			[600, [defC]],
+			[-600, [0]]
+		] as const) {
+			await expect(async () => {
+				await this.page.mouse.wheel(0, dy);
+				expect(await blockView(this.page, [...path])).toEqual({ mounted: true, inView: true });
+			}).toPass();
+		}
+	}
+
 	async followTocEntry(how: 'Enter' | 'click'): Promise<void> {
 		const entry = tocEntry(this.page, 'Far Heading');
 		if (how === 'click') await clickInPlace(entry);
@@ -132,6 +147,17 @@ const ROUTES: Route[] = [
 	{
 		name: 'marker back to a reference in a table cell',
 		jump: async (editor: JumpPage) => {
+			await editor.jumpToDefC();
+			await editor.followMarker(defC, 'Enter', 4);
+		},
+		lands: 'ref 3 in [4]',
+		tab: 'outside',
+		shiftTab: 'block [4]'
+	},
+	{
+		name: 'marker back to a reference in a table cell, every height measured first',
+		jump: async (editor: JumpPage) => {
+			await editor.measureEveryBlock();
 			await editor.jumpToDefC();
 			await editor.followMarker(defC, 'Enter', 4);
 		},

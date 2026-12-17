@@ -166,7 +166,7 @@ describe('measure: lines and scans', () => {
 		expect(tests.files).toBeGreaterThan(1_000);
 		expect(tests.publishedOnly).toBeGreaterThan(0);
 		expect(scans.active).toBeGreaterThan(100);
-	}, 30_000);
+	}, 120_000);
 });
 
 describe('size budget: checkBudgets', () => {

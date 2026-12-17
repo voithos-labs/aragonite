@@ -47,6 +47,8 @@ export interface TargetResolver {
 	/** The block a measure round keeps still, picked from the scroll before it, and a read of how far
 	 *  it moved; the same walk `resolve` makes, so a held target and the round agree. */
 	holdForRound(): (() => number) | null;
+	/** Follows the block at `path` by id across the change a round opens on; null once removed. */
+	follow(path: readonly number[]): () => number[] | null;
 	/** Where to scroll so the block at `path` mounts in its list. */
 	mountTop(path: readonly number[]): number | null;
 	/** The block at `top` in the scroll content, as deep as the mounted lists reach. */
@@ -89,6 +91,9 @@ export interface ScrollOwner {
 	beginRound(): void;
 	/** True from a round's first height write until it closes. */
 	roundOpen(): boolean;
+	/** Calls `listener` as each round closes, its correction written: what the editor shows can
+	 *  have moved with no scroll. Returns the unsubscribe. */
+	onRoundClosed(listener: () => void): () => void;
 	/** Runs `run` after the current flush, with every other list's and block overlay's reads, so
 	 *  blocks mounting together cost one layout. */
 	measureSoon(run: () => void): void;
@@ -141,6 +146,8 @@ const SETTLE_TURNS = 12;
 interface Round {
 	moved: (() => number) | null;
 	added: number;
+	/** The held placement, and where its block is once the round's change lands. */
+	placed: { held: Placement; now: () => number[] | null } | null;
 }
 
 /** Where one owner write goes, worked out once an open round has closed. */
@@ -172,6 +179,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	let roundsOpened = 0;
 	let open: Round | null = null;
 	const soon = new Set<() => void>();
+	const closed = new Set<() => void>();
 
 	function writable(): Scrollport | null {
 		if (port) return port;
@@ -256,6 +264,12 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		const round = open;
 		if (!round) return;
 		const corrects = deps.editorCorrects();
+		// The round's change may have shifted indices, so the placed block is found by id first.
+		if (round.placed && placement === round.placed.held) {
+			const now = round.placed.now();
+			if (now) placement.path = now;
+			else drop();
+		}
 		// A held placement owns the position, and re-places from the same tables.
 		const placed = corrects ? targetScrollTop() : null;
 		const delta = corrects && placed === null ? (round.moved?.() ?? 0) + round.added : 0;
@@ -268,13 +282,16 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			p.setScrollTop(placed);
 			resolver?.syncScrollTop();
 		} else if (delta !== 0) p.scrollBy(delta);
+		for (const listener of [...closed]) listener();
 	}
 
 	// Whether the editor corrects at all is asked at the close: the root list's own table opens a
 	// round while it builds, and that question reads the root's window.
 	function beginRound(): void {
 		if (open) return;
-		const round: Round = { moved: resolver?.holdForRound() ?? null, added: 0 };
+		const placed =
+			placement && resolver ? { held: placement, now: resolver.follow(placement.path) } : null;
+		const round: Round = { moved: resolver?.holdForRound() ?? null, added: 0, placed };
 		open = round;
 		roundsOpened++;
 		void tick().then(() => {
@@ -377,6 +394,10 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		},
 		beginRound,
 		roundOpen: () => open !== null,
+		onRoundClosed(listener) {
+			closed.add(listener);
+			return () => void closed.delete(listener);
+		},
 		watchSize: (el, onHeight) => sizes.watch(el, onHeight),
 		measureSoon(run) {
 			if (soon.size === 0) void tick().then(measureQueued);
@@ -394,14 +415,14 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 					// Checked first: a placement another scroll took over during a long mount wait
 					// would otherwise yank the viewport once.
 					if (token.superseded) return false;
-					const el = deps.getBlockBoxByPath(p);
+					const el = deps.getBlockBoxByPath(mine.path);
 					// A fully visible target stays put under `'nearest'`: the browser moves nothing.
 					writeScroll(() => el && { reveal: el, block });
 					// The position shows before the landing is recorded, so the hold keeps it where it shows.
 					if (el && show !== 'block') showAt(show);
 					if (el && placement === mine) recordLanding(mine, el);
-					await settle(token, p);
-					const landed = !token.superseded && landedInView(p);
+					await settle(token, mine.path);
+					const landed = !token.superseded && landedInView(mine.path);
 					// A target that didn't land has no position to keep.
 					if ((!hold || !landed) && placement === mine) drop();
 					return landed;

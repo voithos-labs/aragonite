@@ -187,6 +187,8 @@ export interface BlockKindDescriptor {
 	contentStartSpace?: 'complete-marker';
 	/** This container's direct children reorder among themselves. Absent means they do not. */
 	reorderChildren?: ReorderChildrenRole;
+	/** False: every child stays mounted and the block's height is its own, never its children's sum. */
+	windows?: false;
 	/** Chord -> command map, consulted before the global table so a kind can shadow a global.
 	 *  Registration throws on a malformed chord and stores the rest normalized. */
 	keymap?: KeyBinding[];
@@ -270,6 +272,7 @@ export const DESCRIPTOR_FIELDS = [
 	'unwrapRole',
 	'contentStartSpace',
 	'reorderChildren',
+	'windows',
 	'keymap',
 	'supportsInline',
 	'singleLine',
@@ -317,6 +320,7 @@ interface ContainerFields {
 	contentStartSpace?: 'complete-marker';
 	reorderChildren?: ReorderChildrenRole;
 	bodyWrite?: WriteRule;
+	windows?: false;
 }
 
 /** The editor writes the bytes from `lines`, which also gives the contract and the body wrap. */
@@ -370,7 +374,8 @@ export const CONTAINER_ONLY_KEYS = [
 	'unwrapRole',
 	'contentStartSpace',
 	'reorderChildren',
-	'bodyWrite'
+	'bodyWrite',
+	'windows'
 ] as const;
 type ContainerOnlyKey = (typeof CONTAINER_ONLY_KEYS)[number];
 

@@ -89,8 +89,33 @@ const ROWS = {
 	'ordered-loose-enter': {
 		label: 'Enter at the first item end, 2,000 ordered items with a blank line between each'
 	},
+	'tab-item': {
+		label: 'main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks'
+	},
+	'tab-item-long-list': {
+		label: 'main-thread ms: Tab, then Shift+Tab, in the seventh item of a 5,000-item list'
+	},
+	'tab-range-20': {
+		label: 'main-thread ms: Tab over 20 selected items amid 1 MB of small blocks, to the last moved'
+	},
 	'fence-letter': { label: 'a letter typed at the end of a 60-line code fence, live mode' },
-	'code-letter-500': { label: 'a letter typed at the end of a 500-line code fence, live mode' },
+	'code-letter-500': {
+		label: 'main-thread ms: a letter typed at the end of a 500-line code fence, live mode'
+	},
+	'code-letter-2000': {
+		label: 'main-thread ms: a letter typed at the end of a 2,000-line code fence, live mode'
+	},
+	'code-letter-10000': {
+		label: 'main-thread ms: a letter typed at the end of a 10,000-line code fence, live mode'
+	},
+	'code-letter-10000-start': {
+		label: 'main-thread ms: a letter typed at line 1 of a 10,000-line code fence, live mode',
+		key: ['code-letter-10000']
+	},
+	'code-colours-10000': {
+		label:
+			'main-thread ms of the exact colours landing as a burst of letters pauses, 10,000-line fence'
+	},
 	'fixed-fence-letter': {
 		label: 'a letter typed at the end of a 500-line `%%%` block a plugin draws, live mode'
 	},
@@ -264,8 +289,9 @@ function installInPage(): void {
 	};
 	const same = (a: Snapshot, b: Snapshot) =>
 		a.blocks === b.blocks && a.bytes === b.bytes && a.text === b.text;
-	// A key's timer starts at its keydown; a drop's, named `drop`, at the drop event.
-	const arm = (key: string, watch: Watch, base: Snapshot, deadline: number) => {
+	// A key's timer starts at its keydown; a drop's, named `drop`, at the drop event. With `until`,
+	// it ends once the watched blocks read `until`, for a gesture that may land in several writes.
+	const arm = (key: string, watch: Watch, base: Snapshot, deadline: number, until?: Snapshot) => {
 		const type = key === 'drop' ? 'drop' : 'keydown';
 		w.__ab.timed = new Promise<Timed>((done) => {
 			// A deadline, not an order: a key that never reaches the page ends the row.
@@ -279,7 +305,7 @@ function installInPage(): void {
 				const poll = () =>
 					requestAnimationFrame(() => {
 						const now = snapshot(watch);
-						if (!same(now, base)) {
+						if (until ? same(now, until) : !same(now, base)) {
 							requestAnimationFrame(() => {
 								const end = snapshot(watch);
 								const change = { blocks: end.blocks - base.blocks, bytes: end.bytes - base.bytes };
@@ -400,20 +426,22 @@ async function load(
 	return editor;
 }
 
-/** Times `press` from the keydown of `key` to the frame after `watch` first changes, and with a
- *  `meter`, the main-thread time from just before the key to that frame. */
+/** Times `press` from the keydown of `key` to the frame after `watch` first changes, or reads
+ *  `until`, and with a `meter`, the main-thread time from just before the key to that frame. */
 async function timedKey(
 	page: Page,
 	key: string,
 	watch: Watch,
 	press: () => Promise<void>,
 	deadline: number,
-	meter?: Meter
+	meter?: Meter,
+	until?: Snapshot
 ): Promise<Timed & { work?: Work }> {
 	const base = await snapshot(page, watch);
 	await page.evaluate(
-		({ key, watch, base, deadline }) => (window as any).__ab.arm(key, watch, base, deadline),
-		{ key, watch, base, deadline }
+		({ key, watch, base, deadline, until }) =>
+			(window as any).__ab.arm(key, watch, base, deadline, until),
+		{ key, watch, base, deadline, until }
 	);
 	return measured(page, press, meter);
 }
@@ -1352,17 +1380,25 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		await letterRow(editor, 'fence-letter', { path: [0] }, TYPED_KEYS);
 	});
 
-	test('code-letter-500', async ({ page }) => {
-		const fence = codeFence(500);
-		const live = (editor: EditorPage) => editor.goto('?presentationMode=live');
-		const needs = [...BRIDGE, 'parkCaretInBlockComponent'];
-		const editor = await load(page, 'code-letter-500', fence, live, needs);
-		await page.evaluate(
-			(offset) => (window as any).__test.parkCaretInBlockComponent([0], offset),
-			fence.indexOf('\n```\n')
-		);
-		await letterRow(editor, 'code-letter-500', { path: [0] }, TYPED_KEYS);
-	});
+	// A letter at the end of the fence's last line, or at the start of its first, read on the main
+	// thread, since a frame-stopped timer reads a frame whatever the key costs below one.
+	const codeRow = (id: RowId, lines: number, at: 'end' | 'start') =>
+		test(id, async ({ page }) => {
+			const fence = codeFence(lines);
+			const live = (editor: EditorPage) => editor.goto('?presentationMode=live');
+			const needs = [...BRIDGE, 'parkCaretInBlockComponent'];
+			const editor = await load(page, id, fence, live, needs);
+			const offset = at === 'end' ? fence.indexOf('\n```\n') : fence.indexOf('\n') + 1;
+			await page.evaluate(
+				(offset) => (window as any).__test.parkCaretInBlockComponent([0], offset),
+				offset
+			);
+			await letterRow(editor, id, { path: [0] }, TYPED_KEYS, await workMeter(page));
+		});
+	codeRow('code-letter-500', 500, 'end');
+	codeRow('code-letter-2000', 2000, 'end');
+	codeRow('code-letter-10000', 10_000, 'end');
+	codeRow('code-letter-10000-start', 10_000, 'start');
 
 	// The fence lines the editor draws around a plugin's body, against the code block's own.
 	test('fixed-fence-letter', async ({ page }) => {
@@ -1553,6 +1589,137 @@ test.describe('perf a/b: at an item end in a 1 MB list', () => {
 test.describe('perf a/b: at the first item end of a loose list', () => {
 	test('ordered-loose-enter', async ({ page }) => {
 		await listRow(page, 'ordered-loose-enter', looseOrderedList(), { key: 'enter' }, [0, 0, 0]);
+	});
+});
+
+/* ---- Tab on list items ---- */
+
+const TAB_PAIRS = 12;
+const RANGE_ITEMS = 20;
+const LIST_KINDS = ['list', 'paragraph', 'paragraph'];
+
+/** The small-blocks document with its middle block a list of `items` items. */
+function listAmidBlocks(items: number): string {
+	const blocks = smallBlocks().split('\n\n');
+	const list = Array.from({ length: items }, (_, i) => `- item ${i}`);
+	blocks[Math.floor((blocks.length - 1) / 2)] = list.join('\n');
+	return blocks.join('\n\n');
+}
+
+/** `TAB_PAIRS` presses of Tab, then Shift+Tab, at a caret in the item paragraph at `leaf`, each key
+ *  read on the main thread; every pair must put the bytes back. */
+async function caretTabRow(page: Page, id: RowId, leaf: readonly number[]): Promise<void> {
+	const editor = new EditorPage(page);
+	const watch = { path: leaf.slice(0, 1) };
+	await itemEnd(page, leaf);
+	await editor.focusBlockAtPath([...leaf], 1);
+	await editor.waitForRenderFlush();
+	const meter = await workMeter(page);
+	const samples: number[] = [];
+	const work: Work[] = [];
+	let change: Change = { blocks: 0, bytes: 0 };
+	for (let i = -1; i < TAB_PAIRS; i++) {
+		for (const chord of ['Tab', 'Shift+Tab']) {
+			const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
+			const press = () => page.keyboard.press(chord);
+			const timed = await timedKey(page, 'tab', watch, press, deadline, meter);
+			if ('unheard' in timed) throw new Error(`no ${chord} keydown reached the page`);
+			if ('unchanged' in timed) {
+				if (i < 0) absent(id, `${chord} changed nothing`);
+				throw new Error(`${chord} left the list as it was`);
+			}
+			if (i >= 0) samples.push(timed.ms);
+			if (i >= 0 && timed.work) work.push(timed.work);
+			if (chord === 'Tab') change = timed.change;
+		}
+	}
+	await expectRestored(page);
+	reportWork(id, work, samples, change);
+}
+
+/** Selects the item paragraphs from `first` to `last` of the list at block `list`; what it reads
+ *  back as where that isn't the range asked. */
+async function misselectedItems(
+	page: Page,
+	list: number,
+	first: number,
+	last: number
+): Promise<string | null> {
+	await new EditorPage(page).focusBlockAtPath([list, first, 0], 0);
+	const got = await page.evaluate(
+		async ({ list, first, last }) => {
+			const t = (window as any).__test;
+			const end = t.getDocument().children[list].children[last].children[0].raw;
+			const range = {
+				anchor: { path: [list, first, 0], offset: 0 },
+				focus: { path: [list, last, 0], offset: end.replace(/\r?\n$/, '').length }
+			};
+			if (!(await t.setSelection(range))) return 'declined';
+			const sel = t.getSelection();
+			const at = (p: { path: number[]; offset: number } | undefined) =>
+				p ? `${p.path.join('.')}@${p.offset}` : 'none';
+			const wanted = `${at(range.anchor)} to ${at(range.focus)}`;
+			const read = `${at(sel?.anchor)} to ${at(sel?.focus)}`;
+			return read === wanted ? null : `the selection is ${read}, wanted ${wanted}`;
+		},
+		{ list, first, last }
+	);
+	return got === 'declined' ? 'the bridge declined the range' : got;
+}
+
+/** Tab over `RANGE_ITEMS` selected items, timed to the frame after the last one moves, so a build
+ *  that moves them one write at a time is timed to its end; undone before the next sample. */
+async function rangeTabRow(page: Page, id: RowId): Promise<void> {
+	const source = listAmidBlocks(RANGE_ITEMS + 1);
+	const { editor, middle } = await loadMiddle(page, id, source, LIST_KINDS);
+	await bringIntoView(page, middle, middle);
+	const watch = { path: [middle] };
+	const loaded = await snapshot(page, watch);
+	// Each item nested under the first gains two spaces of indent.
+	const nested = { ...loaded, bytes: loaded.bytes + 2 * RANGE_ITEMS };
+	const meter = await workMeter(page);
+	const press = () => page.keyboard.press('Tab');
+	const samples: number[] = [];
+	const work: Work[] = [];
+	let change: Change = { blocks: 0, bytes: 0 };
+	for (let i = -1; i < RANGE_SAMPLES; i++) {
+		const wrong = await misselectedItems(page, middle, 1, RANGE_ITEMS);
+		if (wrong !== null) {
+			if (i < 0) absent(id, wrong);
+			throw new Error(wrong);
+		}
+		await editor.waitForRenderFlush();
+		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
+		const timed = await timedKey(page, 'tab', watch, press, deadline, meter, nested);
+		if ('unheard' in timed) throw new Error('no Tab keydown reached the page');
+		if ('unchanged' in timed) {
+			if (i < 0) absent(id, `Tab over the items never nested all ${RANGE_ITEMS}`);
+			throw new Error(`Tab over the items never nested all ${RANGE_ITEMS}`);
+		}
+		if (i >= 0) samples.push(timed.ms);
+		if (i >= 0 && timed.work) work.push(timed.work);
+		change = timed.change;
+		await undoTo(editor, watch, loaded);
+	}
+	await expectRestored(page);
+	reportWork(id, work, samples, change);
+}
+
+test.describe('perf a/b, main thread: Tab on list items', () => {
+	test('tab-item', async ({ page }) => {
+		const { middle } = await loadMiddle(page, 'tab-item', listAmidBlocks(3), LIST_KINDS);
+		await bringIntoView(page, middle, middle);
+		await caretTabRow(page, 'tab-item', [middle, 1, 0]);
+	});
+
+	test('tab-item-long-list', async ({ page }) => {
+		const list = Array.from({ length: 5000 }, (_, i) => `- item ${i}`).join('\n') + '\n';
+		await load(page, 'tab-item-long-list', list);
+		await caretTabRow(page, 'tab-item-long-list', ITEM_LEAF);
+	});
+
+	test('tab-range-20', async ({ page }) => {
+		await rangeTabRow(page, 'tab-range-20');
 	});
 });
 
@@ -2112,6 +2279,56 @@ async function pauseRow(page: Page, id: RowId, bytes: number, paused: boolean): 
 	if (entries !== wanted)
 		throw new Error(`the letters opened ${entries} undo entries, not ${wanted}`);
 }
+
+const LANDINGS = 5;
+
+/** The main-thread time from a burst's last letter in a 10,000-line fence to the frame after its
+ *  pause, when a build draws the exact colours the burst's keys held back. */
+async function landingRow(page: Page, id: RowId): Promise<void> {
+	const fence = codeFence(10_000);
+	const live = (editor: EditorPage) => editor.goto('?presentationMode=live');
+	const editor = await load(page, id, fence, live, [...BRIDGE, 'parkCaretInBlockComponent']);
+	await page.evaluate(
+		(offset) => (window as any).__test.parkCaretInBlockComponent([0], offset),
+		fence.indexOf('\n```\n')
+	);
+	const meter = await workMeter(page);
+	const watch = { path: [0] };
+	const work: Work[] = [];
+	const frames: number[] = [];
+	const base = await snapshot(page, watch);
+	let typed = 0;
+	for (let i = -1; i < LANDINGS; i++) {
+		await editor.typeSlowly('xyz');
+		typed += 3;
+		await page.waitForFunction(
+			({ path, bytes }) =>
+				(window as any).__test.getDocument().children[path[0]].raw.length >= bytes,
+			{ path: watch.path, bytes: base.bytes + typed },
+			{ timeout: DEADLINE_MS }
+		);
+		const before = await meter();
+		const start = Date.now();
+		await page.waitForTimeout(PAUSE_MS);
+		await page.evaluate(
+			() =>
+				new Promise<void>((done) =>
+					requestAnimationFrame(() => requestAnimationFrame(() => done()))
+				)
+		);
+		if (i < 0) continue;
+		work.push(workBetween(before, await meter()));
+		frames.push(Date.now() - start);
+	}
+	const end = await snapshot(page, watch);
+	reportWork(id, work, frames, { blocks: end.blocks - base.blocks, bytes: end.bytes - base.bytes });
+}
+
+test.describe('perf a/b, main thread: the colours landing after a burst in a big fence', () => {
+	test('code-colours-10000', async ({ page }) => {
+		await landingRow(page, 'code-colours-10000');
+	});
+});
 
 test.describe('perf a/b, main thread: a letter typed after a pause', () => {
 	test('pause-letter-10mb', async ({ page }) => {

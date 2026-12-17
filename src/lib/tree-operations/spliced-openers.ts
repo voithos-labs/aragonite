@@ -83,10 +83,7 @@ export function closedSplice(
 	reading: SpliceReading | null;
 } {
 	let read = spliceReading(was, before, changes, grammar);
-	// A backslash a change names is that change's to write, as a draft's whole-block rewrite does.
-	const drops = (read ? splicedStrandedBreaks(was, read) : []).filter(
-		({ from }) => !changes.some((change) => change.from <= from && from < change.to)
-	);
+	const drops = read ? splicedStrandedBreaks(was, changes, read) : [];
 	const dropped = drops.map(({ from }) => from + shiftBefore(changes, from));
 	if (drops.length > 0) {
 		changes = [...changes, ...drops].sort((a, b) => a.from - b.from);

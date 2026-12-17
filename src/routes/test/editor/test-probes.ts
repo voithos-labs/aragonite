@@ -363,7 +363,12 @@ let imagePasteResponses: ImagePasteResponse[] = [];
 const imagePasteCalls: ImagePasteCall[] = [];
 let releaseHeldImport: (() => void) | null = null;
 
-export async function harnessPasteImage(image: PastedImage): Promise<string | null> {
+/** A harness page's `onPasteImage`, on for `?imagePaste=on`: the prop is fixed at mount, so the
+ *  opt-in is a URL flag and each image's response is swapped behind the one hook. */
+export const harnessPasteImageFor = (flag: string | null) =>
+	flag === 'on' ? harnessPasteImage : undefined;
+
+async function harnessPasteImage(image: PastedImage): Promise<string | null> {
 	const response = imagePasteResponses[
 		Math.min(imagePasteCalls.length, imagePasteResponses.length - 1)
 	] ?? { markdown: null };
@@ -628,8 +633,8 @@ export function installTestProbes({
 		// The insertion call, made the way a consumer's toolbar makes it.
 		insertMarkdown: (md: string): Promise<boolean> => editor.insertMarkdown(md),
 		recordsWrites: (): boolean => editor.__test.recordsWrites(),
-		// A host's draft write, made the way a collaborator's change arrives: true once it landed.
-		hostEdit: async (from: number, to: number, text: string): Promise<boolean> =>
+		// A write the author didn't make, as a host relaying another writer's change makes it.
+		hostReplace: async (from: number, to: number, text: string): Promise<boolean> =>
 			(await editor.edit().replace({ from, to }, text).commit()).ok,
 		// The byte splice with a text caret, which the perf rows time beside today's paste.
 		spliceSource: (md: string, at: number): Promise<boolean> =>
@@ -730,6 +735,11 @@ export function installTestProbes({
 				const box = editor.view.caretBox();
 				return box && plainRect(box);
 			},
+			caretBoxAt: (at: number): PlainRect | null => {
+				const box = editor.view.caretBoxAt(at);
+				return box && plainRect(box);
+			},
+			select: (at: number): Promise<boolean> => editor.select(at),
 			boxOf: (): PlainRect | null => {
 				const box = viewProbe.held && editor.view.boxOf(viewProbe.held);
 				return box ? plainRect(box) : null;

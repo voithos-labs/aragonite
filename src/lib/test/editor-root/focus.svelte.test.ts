@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from 'vitest';
-import { createFocusAttribution } from '#lib/components/editor-root/focus.js';
+import { flushSync, tick } from 'svelte';
+import { createFocusAttribution } from '#lib/components/editor-root/focus.svelte.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 
 const teardowns: (() => void)[] = [];
@@ -87,6 +88,35 @@ describe('editor-root focus attribution: the per-level pin', () => {
 		expect(e.attribution.getFocusedPath()).toEqual([0]);
 		e.second.el.remove();
 		expect(e.attribution.getFocusedPath()).toBeNull();
+	});
+
+	// Miss-analysis: the path was only ever read on demand, so nothing saw a list's window keep a
+	// block mounted for focus after focus had moved to another one.
+	it('a tracked read re-runs once focus moves to another block, and not when it leaves', async () => {
+		const e = editor();
+		const tracked: (number[] | null)[] = [];
+		const plain: (number[] | null)[] = [];
+		teardowns.push(
+			$effect.root(() => {
+				$effect(() => void tracked.push(e.attribution.trackFocusedPath()));
+				$effect(() => void plain.push(e.attribution.getFocusedPath()));
+			})
+		);
+		flushSync();
+		const settle = async () => {
+			await tick();
+			flushSync();
+		};
+		e.focusIn(e.first.leaf);
+		await settle();
+		e.focusIn(e.first.leaf);
+		await settle();
+		e.focusOut(e.first.leaf, e.outside);
+		await settle();
+		e.focusIn(e.second.leaf);
+		await settle();
+		expect(tracked).toEqual([null, [0], [1]]);
+		expect(plain).toEqual([null]);
 	});
 
 	it('teardown detaches the listeners', () => {

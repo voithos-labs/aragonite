@@ -52,7 +52,7 @@ Some details:
 
 ### Which block stays still
 
-The one your caret is in, if it sits at or below the viewport's top, so the line you're typing in doesn't budge when something above it changes height. Otherwise it's the block at the top of the viewport. A block the edit itself moved (Alt+ArrowUp, say) isn't held, since the whole point of moving it is to watch it move on a page that stays put ("moved" meaning its neighbours changed, not counting blocks the edit added or removed).
+The one your caret is in, while any of it shows in the viewport, so the line you're typing in doesn't budge when something above it changes height. Otherwise it's the block at the top of the viewport, skipping a sliver under a pixel of the block above it. A block the edit itself moved (Alt+ArrowUp, say) isn't held, since the whole point of moving it is to watch it move on a page that stays put ("moved" meaning its neighbours changed, not counting blocks the edit added or removed).
 
 The pick is made once per round (next subsection) for the whole document, not once per list. It starts at the top-level list, and whenever the block it picked is a container, it goes down into that container's list and picks again, so it ends on the innermost block. The walk is `src/lib/windowing/list-tree.ts` :: `createListTree`, and every level picks through `src/lib/windowing/steady-block.ts` :: `heldBlock`, whose types refuse a hand-picked block or a hand-written distance.
 
@@ -67,7 +67,7 @@ Lists don't scroll. They write heights into their tables, and the scroll owner t
 
 Again, some technical details:
 
-- Where a block sits is one walk down the tables, the tree's `resolve`: the top-level list's offset of the container, plus the container's chrome and its own list's offset of the block, and so on down. A held target reads the same walk.
+- Where a block sits is one walk down the tables, the tree's `resolve`: the top-level list's offset of the container, plus the container's chrome and its own list's offset of the block, and so on down. A held target reads the same walk, and like the held block it's found by id after a change, so a write above it can't hand the hold to a neighbour.
 - Reading the block's place once before and once after is what makes a growth count once. An image growing inside a container shows up in the container's table and again in the list above it (the container got taller), but the block you're looking at only moved by it once.
 - While a round is open, a list keeps the blocks it has mounted (and still mounts what the new table asks for). Until the correction lands the scroll doesn't match the table, and unmounting the block at the top would remount it fresh, from guesses.
 - Every other scroll write the owner makes (a placement, a landing, the reveal's mount scroll) goes through `writeScroll`, which first catches the tables up with the page. It measures any blocks still queued, takes the size reports the browser hasn't sent yet (an image is laid out at its new size a little before its report arrives, and a scroll in that gap would read a page the tables don't know yet), and closes the open round. Only then does it work out where to go. That's why `showRect` takes a read, not a rect: a rect measured before the correction is already stale. The one write outside it is sideways: `showSideways` scrolls the boxes around a position (a long code line, a wide table) before the page moves, and no table measures those.
@@ -112,6 +112,8 @@ Drops the measured cache. That's it actually, so we only eat a little drift inst
 
 **Why does aragonite nest windowing?** I don't know who keeps asking these stupid questions, but here goes: because large containers need it, for example a long flat list with thousands of items (i dunno, some people are freaky like that). Each layer only ever sees its own children, so a huge nested list is one entry, one height, in its parent's model, and nobody has to look inside. It's also nice this way, because the wiring is just one hook (`windowing/use-container-windowing.svelte.ts`), so a plugin container inherits windowing by declaring only what's different about it (its DOM selectors, where its children come from, etc.).
 
+A plugin container that lays its children out side by side (a carousel) can't be windowed down the page, so its type says `windows: false`. Every child then mounts, and the list above reads the box as one block.
+
 ## Doing something to a block you can't see
 
 Example: undo lands the caret five thousand blocks away, search jumps to the next match, focus moves off the bottom of the window. To account for that, anything that must touch a block's DOM first reveals it: the editor walks its path (remember how absolute indices allow for stable, absolute paths? yeah, this is one of the uses) from the top, scrolling each windowed scope to the target, waiting for that target to mount, rinse and repeat till we finally get to the thing we touch. A level whose target is already mounted (in the window, in the overscan band (the few extra blocks mounted past each edge), or pinned) is skipped for free, so the common short hop resolves in a tick with no scroll.
@@ -127,7 +129,7 @@ Three more things about revealing, for the curious:
   - Where the browser's anchoring is already holding the reader (host mode, under the windowing budget), the editor writes no scroll at all, held target or not.
   - A key, a press or a wheel turn in the scroll container releases it (a gesture, not the `scroll` event, which the correction fires itself).
   - One target at a time: a newer scroll takes the slot and the superseded one just stops, since two things fighting over one scroll position is how you get jitter.
-- **The pin.** The block you're typing in stays mounted even if you scroll it out of view, so focus and an in-flight IME composition survive. It has a cap: park the caret, scroll a hundred-odd blocks away, and the pin lets go and focus blurs. Rare, and fine.
+- **The pin.** The block you're typing in stays mounted even if you scroll it out of view, so focus and an in-flight IME composition survive. It has a cap: park the caret, scroll a hundred-odd blocks away, and the pin lets go and focus blurs. Rare, and fine. The pin follows focus to another block at once, so the one focus left unmounts if it's out of view.
 
 ## Selection
 

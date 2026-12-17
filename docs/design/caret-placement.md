@@ -48,7 +48,7 @@ A press is read when it goes down, not at the click or the menu that comes after
 - the root's right-click record (`gestures.ts` :: `notePress`), which keeps the selection the press lands on, ends one it misses where a menu opens, and places the menu's caret;
 - the dead-space click (`dead-space-caret.ts` :: `planAtPoint`), which also reads the block's own snap before it places a caret.
 
-One line would move its own text under the press: a `:::` opener line shows its `:::name` once the caret is on it, which pushes the title right. So a line with a title shows the name when the press ends, not when it starts (`src/lib/components/editor-root/focus.ts` holds the focused block's paint while a button is down), and the browser reads the click, the drag or the long press against the text you saw.
+One line would move its own text under the press: a `:::` opener line shows its `:::name` once the caret is on it, which pushes the title right. So a line with a title shows the name when the press ends, not when it starts (`src/lib/components/editor-root/focus.svelte.ts` holds the focused block's paint while a button is down), and the browser reads the click, the drag or the long press against the text you saw.
 
 ## 2. Which block, and where in it
 
