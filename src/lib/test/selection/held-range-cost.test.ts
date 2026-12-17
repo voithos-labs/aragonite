@@ -21,6 +21,9 @@ vi.mock('#lib/editor-actions/commit/change-record.js', async (importOriginal) =>
 
 import { serialize } from '#lib/core/serializer.js';
 import { holdSelection, pasteOverHeld } from '#lib/selection/cross-block/range-replace.js';
+import { draggedRange, draggedSpan } from '#lib/selection/cross-block/range-paste.js';
+import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
+import type { HeldRange } from '#lib/selection/range-bytes.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { makeTopHarness } from '#lib/test/harness/editor-actions.js';
 import { draftRegistryOver } from '#lib/test/harness/drafts.js';
@@ -28,6 +31,8 @@ import { rangeContext } from './cross-block/range-context';
 
 const TEXT = 'alpha one\n\nbravo two\n\ncharlie three\n\ndelta four\n';
 const CLIP = { text: 'one\ntwo', plain: false, asksRewrites: 'blocks' } as const;
+const FROM = { path: [1], offset: 3 };
+const TO = { path: [2], offset: 4 };
 
 /** A headless editor over `TEXT` holding the range from `o` of `bravo` to `a` of `charlie`. */
 function heldOver() {
@@ -36,14 +41,33 @@ function heldOver() {
 	h.deps.drafts = drafts;
 	h.deps.bytes.hold = (range) => drafts.edit(undefined, range);
 	const selection = createSelectionState({ getDoc: () => h.deps.doc });
-	selection.enterCrossBlock({ path: [1], offset: 3 }, { path: [2], offset: 4 });
+	selection.enterCrossBlock(FROM, TO);
 	const ctx = { ...rangeContext(h.deps, h.controller), selection, bytes: h.deps.bytes };
 	const write = async (from: number, to: number, text: string) =>
 		expect(await drafts.edit().replace({ from, to }, text).commit()).toEqual({ ok: true });
 	return { h, drafts, ctx, write };
 }
 
+type Ctx = ReturnType<typeof heldOver>['ctx'];
+const HOLDS: [route: string, hold: (ctx: Ctx) => HeldRange | null][] = [
+	['a paste over the selection', holdSelection],
+	['a drag of a block’s text', (ctx) => draggedSpan(ctx, { path: [1], start: 0, end: 5 })],
+	[
+		'a drag across blocks',
+		(ctx) => draggedRange(ctx, rangeCoverage(ctx.getDoc(), coverRange(ctx.getDoc(), FROM, TO)))
+	]
+];
+
 describe('a held range, read with no write since', () => {
+	it.each(HOLDS)('held by %s, reads back walking no block list', (_, hold) => {
+		const { ctx } = heldOver();
+		walks.count = 0;
+		const held = hold(ctx)!;
+		expect(held.now()).not.toBeNull();
+		held.release();
+		expect(walks.count).toBe(0);
+	});
+
 	it('takes, lands and lets go of a paste walking no block list', async () => {
 		const { h, ctx } = heldOver();
 		walks.count = 0;
