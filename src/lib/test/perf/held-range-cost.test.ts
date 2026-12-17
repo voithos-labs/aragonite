@@ -27,7 +27,7 @@ import type { HeldRange } from '#lib/selection/range-bytes.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { makeTopHarness } from '#lib/test/harness/editor-actions.js';
 import { draftRegistryOver } from '#lib/test/harness/drafts.js';
-import { rangeContext } from './cross-block/range-context';
+import { rangeContext } from '../selection/cross-block/range-context';
 
 const TEXT = 'alpha one\n\nbravo two\n\ncharlie three\n\ndelta four\n';
 const CLIP = { text: 'one\ntwo', plain: false, asksRewrites: 'blocks' } as const;
