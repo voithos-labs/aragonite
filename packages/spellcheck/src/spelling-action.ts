@@ -6,7 +6,7 @@
 
 import type { ActionRow, Captured, Editor, SelectionAction } from '@voithos-labs/aragonite/plugin';
 import { writeWord } from './misspelling';
-import { addedWordRows, spellingRows, type SpellingRow } from './rows';
+import { REMOVE_ROW, spellingRows, type SpellingRow } from './rows';
 import type { Verdicts } from './verdicts';
 import { spanAt, wordSpans } from './words';
 
@@ -19,23 +19,19 @@ const ICON = {
 export const checksIn = (editor: Pick<Editor, 'mode'>): boolean => editor.mode.editable;
 
 export function spellingAction(verdicts: Verdicts): SelectionAction {
-	function asRow(row: SpellingRow, captured: Captured): ActionRow {
-		const { pick } = row;
+	function asRow({ label, pick }: SpellingRow, captured: Captured): ActionRow {
 		return {
-			label: row.label,
+			label,
 			disabled: pick === null,
 			run(draft) {
-				if (!pick) return;
-				if ('replace' in pick) return writeWord(draft, captured.range, pick.replace);
 				// Not awaited, so the menu closes now; the dictionary holds the change meanwhile.
-				void verdicts['add' in pick ? 'add' : 'remove'](captured.text);
+				if (typeof pick === 'string') void verdicts[pick](captured.text);
+				else if (pick) return writeWord(draft, captured.range, pick.replace);
 			}
 		};
 	}
-	const asRows = (rows: SpellingRow[], captured: Captured): ActionRow[] =>
-		rows.map((row) => asRow(row, captured));
 	const rowsFor = (suggestions: readonly string[], captured: Captured): ActionRow[] =>
-		asRows(spellingRows(suggestions, verdicts.canAdd), captured);
+		spellingRows(suggestions, verdicts.canAdd).map((row) => asRow(row, captured));
 
 	return {
 		label: 'Spelling',
@@ -58,7 +54,7 @@ export function spellingAction(verdicts: Verdicts): SelectionAction {
 				: null;
 		},
 		rows(captured) {
-			if (verdicts.added(captured.text)) return asRows(addedWordRows(), captured);
+			if (verdicts.added(captured.text)) return [asRow(REMOVE_ROW, captured)];
 			const held = verdicts.peekSuggestions(captured.text);
 			return held
 				? rowsFor(held, captured)

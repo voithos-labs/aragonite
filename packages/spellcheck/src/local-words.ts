@@ -14,20 +14,24 @@ export function localStorageWords(key: string): {
 } {
 	// One list for the result's life, changed in place, so an editor mounted later starts from it.
 	const words = read(key);
-	// Each write reads the storage again first, so a word another tab saved meanwhile stays.
+	// Storage is read again first, so a word another tab saved meanwhile stays.
+	function change(word: string, add: boolean): void {
+		const saved = read(key);
+		for (const list of [words, saved]) {
+			// Every casing goes, as the dictionary accepts them all as one word.
+			for (let i = list.length; i--;) if (wordKey(list[i]) === wordKey(word)) list.splice(i, 1);
+			if (add) list.push(word);
+		}
+		try {
+			globalThis.localStorage?.setItem(key, JSON.stringify(saved));
+		} catch {
+			// Full or blocked: the dictionary still holds the change until a reload.
+		}
+	}
 	return {
 		words,
-		onAddWord(word) {
-			if (!words.includes(word)) words.push(word);
-			const saved = read(key);
-			if (!saved.includes(word)) write(key, [...saved, word]);
-		},
-		onRemoveWord(word) {
-			// Every casing goes, as the dictionary accepted them all.
-			const kept = (other: string) => wordKey(other) !== wordKey(word);
-			for (let i = words.length; i--;) if (!kept(words[i])) words.splice(i, 1);
-			write(key, read(key).filter(kept));
-		}
+		onAddWord: (word) => change(word, true),
+		onRemoveWord: (word) => change(word, false)
 	};
 }
 
@@ -37,13 +41,5 @@ function read(key: string): string[] {
 		return Array.isArray(saved) ? saved.filter((word) => typeof word === 'string') : [];
 	} catch {
 		return [];
-	}
-}
-
-function write(key: string, words: string[]): void {
-	try {
-		globalThis.localStorage?.setItem(key, JSON.stringify(words));
-	} catch {
-		// Full or blocked: the dictionary still holds the change until a reload.
 	}
 }

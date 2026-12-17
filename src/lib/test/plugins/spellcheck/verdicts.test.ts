@@ -175,13 +175,11 @@ describe('createVerdicts: added words', () => {
 });
 
 describe('createVerdicts: removed words', () => {
-	it('calls a word added only once it is checked right, and only where the dictionary can take it back', async () => {
+	it('calls a word added only where the dictionary can take it back', async () => {
 		for (const remove of [true, false]) {
 			const { verdicts } = verdictsOver(scripted(['the'], { remove }).dictionary);
 			expect(verdicts.added('catt')).toBe(false);
-			verdicts.ask(['catt', 'the']);
 			await verdicts.add('catt');
-			verdicts.ask(['catt']);
 			expect([verdicts.added('catt'), verdicts.added('the')]).toEqual([remove, false]);
 		}
 	});
@@ -212,30 +210,14 @@ describe('createVerdicts: removed words', () => {
 		expect(verdicts.misspelled('catt')).toBe(true);
 	});
 
-	it('keeps a late added answer and repaints, and reads a failing one as not added', async () => {
-		const late = verdictsOver({
+	it('reads a promise answer as not added', () => {
+		const { verdicts } = verdictsOver({
 			check: () => true,
 			suggest: () => [],
 			added: () => Promise.resolve(true),
 			remove: () => {}
 		});
-		late.verdicts.ask(['catt']);
-		expect(late.verdicts.added('catt')).toBe(false);
-		await Promise.resolve();
-		expect(late.verdicts.added('catt')).toBe(true);
-		expect(late.changed).toHaveBeenCalledTimes(1);
-
-		const failing = verdictsOver({
-			check: () => true,
-			suggest: () => [],
-			added: () => {
-				throw new Error('offline');
-			},
-			remove: () => {}
-		});
-		failing.verdicts.ask(['catt']);
-		expect(failing.verdicts.added('catt')).toBe(false);
-		expect(failing.onError).toHaveBeenCalledTimes(1);
+		expect(verdicts.added('catt')).toBe(false);
 	});
 
 	it('reports a failing remove and still asks again', async () => {

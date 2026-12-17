@@ -1,8 +1,7 @@
 /**
  * What one editor's spell check knows about words: the dictionary's answers, kept so each distinct
- * word is asked once, which right words a user added, and the suggestions, fetched once per word.
- * When the dictionary's words change (a word added or removed here or in another editor sharing
- * it), every answer a change can flip is asked again.
+ * word is asked once, and the suggestions, fetched once per word. When the dictionary's words change
+ * (a word added or removed here or in another editor sharing it), every word is asked again.
  */
 
 import type { Dictionary } from './dictionary';
@@ -21,8 +20,8 @@ export interface VerdictsDeps {
 export interface Verdicts {
 	/** True only once the dictionary has said `word` is misspelled. */
 	misspelled(word: string): boolean;
-	/** True only once the dictionary has said `word` is one a user added and can take back; asked
-	 *  beside `check` for each right word, so a menu can read it at once. */
+	/** Whether the dictionary can take `word` back and says at once a user added it; asked of the
+	 *  dictionary each time, never kept. */
 	added(word: string): boolean;
 	/** Asks about each word not answered and not on its way; an answer given at once is kept
 	 *  before this returns. */
@@ -45,58 +44,32 @@ export function createVerdicts(deps: VerdictsDeps): Verdicts {
 	const pending = new Set<string>();
 	const fetches = new Map<string, Promise<readonly string[]>>();
 	const fetched = new Map<string, readonly string[]>();
-	const userWords = new Set<string>();
 	let live = true;
-
-	// A right word is asked whether a user added it, so a menu over it reads that at once.
-	function keep(word: string, ok: boolean): void {
-		answers.set(word, ok);
-		if (!ok || !dictionary.remove) return;
-		try {
-			const added = dictionary.added?.(word);
-			if (added === true) userWords.add(word);
-			else if (added)
-				added.then((yes) => {
-					if (!yes || !answers.get(word)) return;
-					userWords.add(word);
-					deps.changed();
-				}, deps.onError);
-		} catch (error) {
-			deps.onError(error);
-		}
-	}
 
 	function settle(word: string, ok: boolean, error?: unknown): void {
 		pending.delete(word);
 		if (!live) return;
 		if (error !== undefined) deps.onError(error);
-		keep(word, ok);
+		answers.set(word, ok);
 		deps.changed();
 	}
 
-	// A change flips only a misspelled word or one a user added.
-	function forgetChangeable(): void {
-		for (const [word, ok] of answers) if (!ok || userWords.has(word)) answers.delete(word);
-		userWords.clear();
+	// Any answer can flip once a word can be taken back, and the words change rarely.
+	function forget(): void {
+		answers.clear();
+		deps.changed();
 	}
 
-	const unwatch = dictionary.watch?.(() => {
-		forgetChangeable();
-		deps.changed();
-	});
+	const unwatch = dictionary.watch?.(forget);
 
 	async function change(op: 'add' | 'remove', word: string): Promise<void> {
-		if (!dictionary[op]) return;
 		try {
-			await dictionary[op](word);
+			await dictionary[op]?.(word);
 		} catch (error) {
 			deps.onError(error);
 		}
 		// A dictionary that says nothing of its own changes still made this one.
-		if (!dictionary.watch) {
-			forgetChangeable();
-			deps.changed();
-		}
+		if (!dictionary.watch) forget();
 	}
 
 	function suggestions(word: string): Promise<readonly string[]> {
@@ -119,7 +92,7 @@ export function createVerdicts(deps: VerdictsDeps): Verdicts {
 
 	return {
 		misspelled: (word) => answers.get(word) === false,
-		added: (word) => userWords.has(word),
+		added: (word) => !!dictionary.remove && dictionary.added?.(word) === true,
 		ask(words) {
 			let asked = 0;
 			for (const word of words) {
@@ -134,7 +107,7 @@ export function createVerdicts(deps: VerdictsDeps): Verdicts {
 					continue;
 				}
 				if (typeof answer === 'boolean') {
-					keep(word, answer);
+					answers.set(word, answer);
 					continue;
 				}
 				pending.add(word);
