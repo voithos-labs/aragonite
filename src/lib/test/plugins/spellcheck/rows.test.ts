@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spellingRows } from '#packages/spellcheck/src/rows.js';
+import { addedWordRows, spellingRows } from '#packages/spellcheck/src/rows.js';
 
 describe('spellingRows', () => {
 	it('lists five suggestions at most, best first, each replacing the word', () => {
@@ -21,5 +21,11 @@ describe('spellingRows', () => {
 		expect(spellingRows(['test'], false).some((row) => row.label === 'Add to dictionary')).toBe(
 			false
 		);
+	});
+});
+
+describe('addedWordRows', () => {
+	it('is one row that takes the word back', () => {
+		expect(addedWordRows()).toEqual([{ label: 'Remove from dictionary', pick: { remove: true } }]);
 	});
 });

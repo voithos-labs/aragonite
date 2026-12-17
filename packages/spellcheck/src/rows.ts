@@ -1,13 +1,14 @@
 /**
- * The rows every spelling menu shows over a misspelled word, whichever place shows them (the
- * right-click menu, the hover card, the selection toolbar's flyout): its suggestions, then "Add to
- * dictionary" where the dictionary keeps words.
+ * The rows every spelling menu shows, whichever place shows them (the right-click menu, the hover
+ * card, the selection toolbar's flyout): over a misspelled word its suggestions, then "Add to
+ * dictionary" where the dictionary keeps words; over a word a user added, the row that takes it
+ * back.
  */
 
 const MAX_SUGGESTION_ROWS = 5;
 
 /** What a picked row does; null for the dimmed "No suggestions". */
-export type SpellingPick = { replace: string } | { add: true } | null;
+export type SpellingPick = { replace: string } | { add: true } | { remove: true } | null;
 
 export interface SpellingRow {
 	label: string;
@@ -24,3 +25,7 @@ export function spellingRows(suggestions: readonly string[], canAdd: boolean): S
 	if (canAdd) rows.push({ label: 'Add to dictionary', pick: { add: true } });
 	return rows;
 }
+
+export const addedWordRows = (): SpellingRow[] => [
+	{ label: 'Remove from dictionary', pick: { remove: true } }
+];

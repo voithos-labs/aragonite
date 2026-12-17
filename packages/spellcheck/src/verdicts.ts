@@ -1,8 +1,8 @@
 /**
  * What one editor's spell check knows about words: the dictionary's answers, kept so each distinct
- * word is asked once, and its suggestions, fetched once per word. When the dictionary's words
- * change (a word added here or in another editor sharing it), every "misspelled" answer is asked
- * again.
+ * word is asked once, which right words a user added, and the suggestions, fetched once per word.
+ * When the dictionary's words change (a word added or removed here or in another editor sharing
+ * it), every answer a change can flip is asked again.
  */
 
 import type { Dictionary } from './dictionary';
@@ -21,6 +21,9 @@ export interface VerdictsDeps {
 export interface Verdicts {
 	/** True only once the dictionary has said `word` is misspelled. */
 	misspelled(word: string): boolean;
+	/** True only once the dictionary has said `word` is one a user added and can take back; asked
+	 *  beside `check` for each right word, so a menu can read it at once. */
+	added(word: string): boolean;
 	/** Asks about each word not answered and not on its way; an answer given at once is kept
 	 *  before this returns. */
 	ask(words: Iterable<string>): void;
@@ -32,6 +35,7 @@ export interface Verdicts {
 	/** Whether the dictionary keeps added words, which is what shows "Add to dictionary". */
 	readonly canAdd: boolean;
 	add(word: string): Promise<void>;
+	remove(word: string): Promise<void>;
 	dispose(): void;
 }
 
@@ -41,24 +45,59 @@ export function createVerdicts(deps: VerdictsDeps): Verdicts {
 	const pending = new Set<string>();
 	const fetches = new Map<string, Promise<readonly string[]>>();
 	const fetched = new Map<string, readonly string[]>();
+	const userWords = new Set<string>();
 	let live = true;
+
+	// A right word is asked whether a user added it, so a menu over it reads that at once.
+	function keep(word: string, ok: boolean): void {
+		answers.set(word, ok);
+		if (!ok || !dictionary.remove) return;
+		try {
+			const added = dictionary.added?.(word);
+			if (added === true) userWords.add(word);
+			else if (added)
+				added.then((yes) => {
+					if (!yes || !answers.get(word)) return;
+					userWords.add(word);
+					deps.changed();
+				}, deps.onError);
+		} catch (error) {
+			deps.onError(error);
+		}
+	}
 
 	function settle(word: string, ok: boolean, error?: unknown): void {
 		pending.delete(word);
 		if (!live) return;
 		if (error !== undefined) deps.onError(error);
-		answers.set(word, ok);
+		keep(word, ok);
 		deps.changed();
 	}
 
-	function forgetMisspelled(): void {
-		for (const [word, ok] of answers) if (!ok) answers.delete(word);
+	// A change flips only a misspelled word or one a user added.
+	function forgetChangeable(): void {
+		for (const [word, ok] of answers) if (!ok || userWords.has(word)) answers.delete(word);
+		userWords.clear();
 	}
 
 	const unwatch = dictionary.watch?.(() => {
-		forgetMisspelled();
+		forgetChangeable();
 		deps.changed();
 	});
+
+	async function change(op: 'add' | 'remove', word: string): Promise<void> {
+		if (!dictionary[op]) return;
+		try {
+			await dictionary[op](word);
+		} catch (error) {
+			deps.onError(error);
+		}
+		// A dictionary that says nothing of its own changes still made this one.
+		if (!dictionary.watch) {
+			forgetChangeable();
+			deps.changed();
+		}
+	}
 
 	function suggestions(word: string): Promise<readonly string[]> {
 		const held = fetches.get(word);
@@ -80,6 +119,7 @@ export function createVerdicts(deps: VerdictsDeps): Verdicts {
 
 	return {
 		misspelled: (word) => answers.get(word) === false,
+		added: (word) => userWords.has(word),
 		ask(words) {
 			let asked = 0;
 			for (const word of words) {
@@ -94,7 +134,7 @@ export function createVerdicts(deps: VerdictsDeps): Verdicts {
 					continue;
 				}
 				if (typeof answer === 'boolean') {
-					answers.set(word, answer);
+					keep(word, answer);
 					continue;
 				}
 				pending.add(word);
@@ -114,19 +154,8 @@ export function createVerdicts(deps: VerdictsDeps): Verdicts {
 		get canAdd() {
 			return !!dictionary.add;
 		},
-		async add(word) {
-			if (!dictionary.add) return;
-			try {
-				await dictionary.add(word);
-			} catch (error) {
-				deps.onError(error);
-			}
-			// A dictionary that says nothing of its own changes still learned this one.
-			if (!dictionary.watch) {
-				forgetMisspelled();
-				deps.changed();
-			}
-		},
+		add: (word) => change('add', word),
+		remove: (word) => change('remove', word),
 		dispose() {
 			live = false;
 			unwatch?.();
