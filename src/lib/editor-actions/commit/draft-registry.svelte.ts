@@ -37,6 +37,7 @@ import {
 	lengthsBefore,
 	partLengths,
 	positionAt,
+	partPositionIn,
 	rangeThrough,
 	type PartRange,
 	type RecordedChange
@@ -317,10 +318,14 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				end();
 			},
 			now({ from, to }) {
+				// With no write since it opened, its bytes are where they were, and nothing is read.
+				if (since().length === 0) return { from, to };
 				lengths ??= lengthsBefore(partLengths(deps.doc()), since());
 				const mapped = current({ from: positionAt(lengths, from), to: positionAt(lengths, to) });
-				const now = mapped && partLengths(deps.doc());
-				return now && { from: byteAt(now, mapped.from), to: byteAt(now, mapped.to) };
+				if (!mapped) return null;
+				deps.starts.vouch(mapped.from.part - 1, mapped.to.part - 1);
+				const now = deps.measured();
+				return { from: byteIn(now, mapped.from), to: byteIn(now, mapped.to) };
 			},
 			async commit(options) {
 				if (closed) return refused('closed', 'the menu it was picked from closed first');
@@ -364,10 +369,11 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 
 	return {
 		edit(plugin, watch) {
-			const lengths = watch && partLengths(deps.doc());
-			const watched = lengths && {
-				from: positionAt(lengths, watch.from),
-				to: positionAt(lengths, watch.to)
+			// Read off the kept starts the caller found `watch` by, with no walk over the blocks.
+			const laid = watch && deps.measured();
+			const watched = laid && {
+				from: partPositionIn(laid, watch.from),
+				to: partPositionIn(laid, watch.to)
 			};
 			return draft(watched || null, () => {}, plugin);
 		},
