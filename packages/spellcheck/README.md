@@ -76,7 +76,7 @@ interface Dictionary {
 }
 ```
 
-A word is checked once and its answer kept, until `watch` says the words changed; then every word is checked again. `added` is asked each time a menu looks at a right word, so it has to answer at once: a promise reads as not added. A `check` that throws or rejects counts the word as spelled right and reports the error.
+A word is checked once and its answer kept, until `watch` says the words changed; then every word is checked again. `added` is asked each time a menu opens over a right word or a selection takes one, so it has to answer at once: a promise reads as not added. A `check` that throws or rejects counts the word as spelled right and reports the error.
 
 ### The hover card
 

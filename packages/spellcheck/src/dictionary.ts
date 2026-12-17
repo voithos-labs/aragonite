@@ -15,8 +15,8 @@ export interface Dictionary {
 	/** Keep `word` as spelled right from now on. Present only when something keeps it: it's what
 	 *  puts "Add to dictionary" in the menus. */
 	add?(word: string): void | Promise<void>;
-	/** Whether a user added `word`, asked each time a menu looks at it, so answer at once (a promise
-	 *  reads as no). Comes with `remove`: the pair puts "Remove from dictionary" over the word. */
+	/** Whether a user added `word`, asked at each menu or selection over it, so answer at once (a
+	 *  promise reads as no). Comes with `remove`: the pair puts "Remove from dictionary" over it. */
 	added?(word: string): boolean | Promise<boolean>;
 	/** Stop accepting `word`, one a user added. */
 	remove?(word: string): void | Promise<void>;
