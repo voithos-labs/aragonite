@@ -12,8 +12,8 @@ export interface EnglishDictionaryOptions {
 	/** Called with each word added through "Add to dictionary", as the user wrote it; the host keeps
 	 *  it. Absent, the menus offer no "Add to dictionary", since nothing would keep the word. */
 	onAddWord?: (word: string) => void | Promise<void>;
-	/** Called with each word taken back through "Remove from dictionary", as the user wrote it,
-	 *  which may differ in case from the word kept; the host forgets it. Absent, no menu offers it. */
+	/** Called with each word taken back through "Remove from dictionary", as the user wrote it (case
+	 *  and accents may differ from the kept word); the host forgets it. Absent, no menu offers it. */
 	onRemoveWord?: (word: string) => void | Promise<void>;
 }
 

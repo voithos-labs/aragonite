@@ -42,7 +42,7 @@ spellcheck({
 });
 ```
 
-Leave `onAddWord` out and there's no "Add to dictionary", since nothing would keep the word. Leave `onRemoveWord` out and an added word stays added. A word in `words` counts as added, so it can be taken back too. `onRemoveWord` hears the word as the user wrote it, so match it ignoring case: `Tset`, added at a sentence start, can come back as `tset`.
+Leave `onAddWord` out and there's no "Add to dictionary", since nothing would keep the word. Leave `onRemoveWord` out and an added word stays added. A word in `words` counts as added, so it can be taken back too. `onRemoveWord` hears the word as the user wrote it, so match it ignoring case and accents: `Tset`, added at a sentence start, can come back as `tset`.
 
 If your app has nowhere better, `localStorageWords(key)` keeps them in the browser's localStorage, and forgets them:
 
@@ -76,7 +76,7 @@ interface Dictionary {
 }
 ```
 
-A word is asked once and its answer kept, until `watch` says the words changed. A `check` that throws or rejects counts the word as spelled right and reports the error.
+A word is asked once and its answer kept, until `watch` says the words changed. With the `added` and `remove` pair, `added` is asked too, once for each word `check` calls right, so a server-backed dictionary pays a second call per word. A `check` that throws or rejects counts the word as spelled right and reports the error.
 
 ### The hover card
 
