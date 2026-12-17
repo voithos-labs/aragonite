@@ -65,7 +65,9 @@ const POSITION_READERS: Record<string, string> = {
 	'src/lib/testing/check-context.ts':
 		'the document a check hands a plugin, which writes no byte; its drafts vouch their ranges as they commit',
 	'src/lib/inline-menu/inline-menu-state.svelte.ts':
-		'a pick’s draft vouches its range as it commits; a query taken out is written by its leaf’s path'
+		'a pick’s draft vouches its range as it commits; a query taken out is written by its leaf’s path',
+	'src/lib/components/editor-root/menus.ts':
+		'Replace with clipboard holds its block’s bytes inside `holdRange`’s `rangeRead`, and writes by the block read back'
 };
 
 const sources = collectEditorSources();
