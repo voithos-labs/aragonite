@@ -363,7 +363,12 @@ let imagePasteResponses: ImagePasteResponse[] = [];
 const imagePasteCalls: ImagePasteCall[] = [];
 let releaseHeldImport: (() => void) | null = null;
 
-export async function harnessPasteImage(image: PastedImage): Promise<string | null> {
+/** A harness page's `onPasteImage`, on for `?imagePaste=on`: the prop is fixed at mount, so the
+ *  opt-in is a URL flag and each image's response is swapped behind the one hook. */
+export const harnessPasteImageFor = (flag: string | null) =>
+	flag === 'on' ? harnessPasteImage : undefined;
+
+async function harnessPasteImage(image: PastedImage): Promise<string | null> {
 	const response = imagePasteResponses[
 		Math.min(imagePasteCalls.length, imagePasteResponses.length - 1)
 	] ?? { markdown: null };

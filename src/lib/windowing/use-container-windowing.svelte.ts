@@ -14,6 +14,7 @@ import { laidOutBox, observeResize } from './observe-resize';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { foreignMeasureViolation } from '../invariants/measures-in-own-list';
 import {
+	collapsedWindow,
 	createListWindowing,
 	type FollowWrites,
 	type ListScrollWrites,
@@ -37,6 +38,20 @@ export interface ContainerWindowingOpts {
  *  `{#each}`. Call synchronously during component init, since it reads and sets context. */
 export function useContainerWindowing(opts: ContainerWindowingOpts): ListWindowing {
 	return windowingUnit(opts);
+}
+
+/** A container whose children all stay mounted: no height table and no level in the list tree, so
+ *  the editor reads its box as one block. Call during component init, as `useContainerWindowing`. */
+export function useMountedChildren(isCollapsed: () => boolean) {
+	// Its children measure into no table; the list above measures the container's box.
+	setContext(CHILD_MEASURE_KEY, undefined);
+	return {
+		get window() {
+			return isCollapsed() ? collapsedWindow : undefined;
+		},
+		revealChild: async () => {},
+		isInWindow: (index: number) => index === 0 || !isCollapsed()
+	};
 }
 
 /** The editor root's windowing, and the one height correction the header slot shares, which

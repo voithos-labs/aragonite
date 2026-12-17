@@ -47,8 +47,10 @@
 	import { alertsPlugin } from './alerts/alerts-plugin';
 	import { pinsPlugin } from './pins/pins-plugin';
 	import { asidesPlugin } from './asides/asides-plugin';
+	import { stripPlugin } from './strip/strip-plugin';
 	import { admonitions } from '@voithos-labs/aragonite-admonitions';
 	import './asides/asides.css';
+	import './strip/strip.css';
 	import '../../../../examples/showcase/tag-marks.css';
 	import type { PluginsProp } from '#lib';
 
@@ -67,7 +69,7 @@
 
 	// Seeds that run on their own plugins alone; under `asides` and `admonitions-alone` the value is
 	// the one thing that turns the directive grammar on.
-	const SEEDS_WITHOUT_BASE = ['fence-lines', 'asides', 'admonitions-alone', 'pins'];
+	const SEEDS_WITHOUT_BASE = ['fence-lines', 'asides', 'admonitions-alone', 'pins', 'strip'];
 
 	// The decoration examples annotate whatever text is there, so each installs only under its
 	// own seed: leaking into the others, their decorations would disturb those suites.
@@ -131,6 +133,8 @@
 		pins: [pinsPlugin],
 		// Two `:::` types a plugin value makes on `colonLines`; nothing else turns directives on here.
 		asides: [asidesPlugin],
+		// A `:::` type whose children sit side by side and all stay mounted; its type opens only here.
+		strip: [stripPlugin],
 		// The admonitions alone, a pasted alert landing as a `:::` box.
 		'admonitions-alone': [admonitions({ convertAlertsOnPaste: true })],
 		// A table of contents on `depends`; its type opens only in this seed.
@@ -154,7 +158,7 @@
 	import { Editor } from '#lib/svelte.js';
 	import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
 	import type { PageData } from './$types';
-	import { installTestProbes } from '../editor/test-probes';
+	import { harnessPasteImageFor, installTestProbes } from '../editor/test-probes';
 	import { HarnessSource } from '../editor/harness-source.svelte';
 	import { trackParityDocument } from '../../parity-documents.svelte';
 	import {
@@ -285,6 +289,7 @@
 			'above the field, a line\n\n```field\nfirst line here\nsecond line here\n```\n\nbelow the field, a line\n\n```shown\nhello\n```\n\n%> aside text\n',
 		// A titled `:::aside` and an untitled one between paragraphs.
 		asides: 'before\n\n:::aside T\nbody\n:::\n\nbetween\n\n:::aside\nbody\n:::\n\nafter\n',
+		strip: 'before\n\n:::strip T\n\none\n\ntwo\n\n:::\n\nafter\n',
 		// A paragraph above a fold, open, and a paragraph below.
 		folds: 'above\n\n[fold open]\ntitle: T\n\nbody\n\n[/fold]\n\nbelow\n',
 		// Three headings under an outline, the last far enough down that the outline leaves the
@@ -371,6 +376,8 @@
 	);
 	let theme = $state<'dark' | 'light'>('dark');
 	let editor = $state<ReturnType<typeof Editor>>();
+	// svelte-ignore state_referenced_locally
+	const onPasteImage = harnessPasteImageFor(data.imagePaste);
 
 	trackParityDocument(() => editor);
 
@@ -489,6 +496,7 @@
 		{theme}
 		{linkClick}
 		scrollMode={data.scrollMode}
+		{onPasteImage}
 		blockDragHandles
 	/>
 </div>

@@ -23,6 +23,7 @@ import {
 	type DrawDepends
 } from './block-shapes';
 import type { Block } from './doc-view';
+import type { HeightMetrics } from './height-estimates';
 import type { Chord } from './plugin-command';
 import type { ContainerDrawContext, Drawn } from './drawing';
 import type { Editor } from './plugin-unit';
@@ -40,6 +41,15 @@ export type ContainerSpec<D extends object> = BlockCommon<D, Chord> & {
 	 *  colon lines have one. */
 	closable?: Closable<NoInfer<D>>;
 } & (
+		| { windows?: true }
+		| {
+				/** False keeps every child mounted, for a box that lays them out side by side; default true.
+				 *  Such a box isn't as tall as its children summed, so it says its own `height`. */
+				windows: false;
+				height(block: Block<NoInfer<D>>, metrics: HeightMetrics): number;
+		  }
+	) &
+	(
 		| {
 				lines: ContainerLines<D>;
 				/** A pasted container of this type joins one it lands in, where `key` names a data field
@@ -99,6 +109,7 @@ export function containerRegistration(
 		container: {
 			lines,
 			...(spec.merges && { merges: spec.merges }),
+			...(spec.windows === false && { windows: false as const }),
 			...(reading ? { bodyWrite: reading.bodyWrite } : colon ? {} : { reorderChildren: {} }),
 			// A title row is always kept, so its container names no first-child strategy.
 			...(titled
