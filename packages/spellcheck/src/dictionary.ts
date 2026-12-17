@@ -14,6 +14,11 @@ export interface Dictionary {
 	/** Keep `word` as spelled right from now on. Present only when something keeps it: it's what
 	 *  puts "Add to dictionary" in the menus. */
 	add?(word: string): void | Promise<void>;
+	/** Whether `word` is one a user added. Comes with `remove`, and the pair is what puts "Remove
+	 *  from dictionary" over an added word. */
+	added?(word: string): boolean | Promise<boolean>;
+	/** Stop accepting `word`, one a user added. */
+	remove?(word: string): void | Promise<void>;
 	/** Calls `changed` whenever the words it accepts change, so every editor sharing it asks again;
 	 *  returns the call that stops. */
 	watch?(changed: () => void): () => void;

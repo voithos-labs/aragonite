@@ -108,3 +108,46 @@ describe('englishDictionary: added words', () => {
 		expect(await dictionary.check('catt')).toBe(true);
 	});
 });
+
+describe('englishDictionary: removed words', () => {
+	it('offers no remove, and says nothing of added words, when nothing forgets the word', () => {
+		const keeping = englishDictionary({ words: ['saved'], onAddWord: () => {} });
+		expect([keeping.added, keeping.remove]).toEqual([undefined, undefined]);
+	});
+
+	it('counts saved and added words as added, in any casing', async () => {
+		const dictionary = englishDictionary({
+			words: ['aragonite'],
+			onAddWord: () => {},
+			onRemoveWord: () => {}
+		});
+		await dictionary.check('hello');
+		await dictionary.add!('Tset');
+		expect(['aragonite', 'tset', 'TSET', 'hello'].map((word) => dictionary.added!(word))).toEqual([
+			true,
+			true,
+			true,
+			false
+		]);
+	});
+
+	it('takes a word added at a sentence start back from mid-sentence, telling every watcher', async () => {
+		const onRemoveWord = vi.fn();
+		const dictionary = englishDictionary({ onAddWord: () => {}, onRemoveWord });
+		const watcher = vi.fn();
+		dictionary.watch!(watcher);
+		await dictionary.check('hello');
+		await dictionary.add!('Tset');
+		await dictionary.remove!('tset');
+		expect(onRemoveWord).toHaveBeenCalledWith('tset');
+		expect(watcher).toHaveBeenCalledTimes(2);
+		expect([dictionary.check('Tset'), dictionary.added!('Tset')]).toEqual([false, false]);
+	});
+
+	it('takes back a word the host saved', async () => {
+		const dictionary = englishDictionary({ words: ['Catt'], onRemoveWord: () => {} });
+		await dictionary.check('hello');
+		await dictionary.remove!('catt');
+		expect(dictionary.check('catt')).toBe(false);
+	});
+});

@@ -12,16 +12,19 @@ export interface EnglishDictionaryOptions {
 	/** Called with each word added through "Add to dictionary", as the user wrote it; the host keeps
 	 *  it. Absent, the menus offer no "Add to dictionary", since nothing would keep the word. */
 	onAddWord?: (word: string) => void | Promise<void>;
+	/** Called with each word taken back through "Remove from dictionary", as the user wrote it,
+	 *  which may differ in case from the word kept; the host forgets it. Absent, no menu offers it. */
+	onRemoveWord?: (word: string) => void | Promise<void>;
 }
 
 export function englishDictionary(options: EnglishDictionaryOptions = {}): Dictionary {
 	// Lower-cased, so a word added at a sentence start is accepted mid-sentence too.
 	const added = new Set<string>();
-	for (const word of options.words ?? []) added.add(key(word));
+	for (const word of options.words ?? []) added.add(wordKey(word));
 	const watchers = new Set<() => void>();
 
 	const isKnown = ({ words, knownForm }: WordListModule, word: string): boolean =>
-		added.has(key(word)) || knownForm(words, normalize(word)) !== null;
+		added.has(wordKey(word)) || knownForm(words, normalize(word)) !== null;
 	const suggestions = ({ words, suggestFor }: WordListModule, word: string): string[] =>
 		suggestFor(words, normalize(word));
 
@@ -41,12 +44,23 @@ export function englishDictionary(options: EnglishDictionaryOptions = {}): Dicti
 			return () => void watchers.delete(changed);
 		}
 	};
-	const { onAddWord } = options;
+	const { onAddWord, onRemoveWord } = options;
+	const tell = () => {
+		for (const changed of [...watchers]) changed();
+	};
 	if (onAddWord) {
 		dictionary.add = (word) => {
-			added.add(key(word));
-			for (const changed of [...watchers]) changed();
+			added.add(wordKey(word));
+			tell();
 			return onAddWord(word);
+		};
+	}
+	if (onRemoveWord) {
+		dictionary.added = (word) => added.has(wordKey(word));
+		dictionary.remove = (word) => {
+			added.delete(wordKey(word));
+			tell();
+			return onRemoveWord(word);
 		};
 	}
 	return dictionary;
@@ -80,4 +94,5 @@ function normalize(word: string): string {
 	return word.normalize('NFD').replace(/\p{M}/gu, '').replace(/’/g, "'");
 }
 
-const key = (word: string): string => normalize(word).toLowerCase();
+/** What makes two spellings one added word, for a host forgetting a removed one. */
+export const wordKey = (word: string): string => normalize(word).toLowerCase();
