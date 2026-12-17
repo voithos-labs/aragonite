@@ -3,8 +3,9 @@
  * stores a word: a dictionary answers, and keeps what a user adds only if it can.
  */
 
-/** A dictionary the spell check asks one word at a time. Each method may answer at once or with a
- *  promise; a word is asked once and its answer kept, until `watch` says the words changed. */
+/** A dictionary the spell check asks one word at a time. Each method but `added` may answer at
+ *  once or with a promise; a word is checked once and its answer kept, until `watch` says the words
+ *  changed. */
 export interface Dictionary {
 	/** Whether `word` is spelled right. Asked with the word as written, capitals included. */
 	check(word: string): boolean | Promise<boolean>;
@@ -14,6 +15,11 @@ export interface Dictionary {
 	/** Keep `word` as spelled right from now on. Present only when something keeps it: it's what
 	 *  puts "Add to dictionary" in the menus. */
 	add?(word: string): void | Promise<void>;
+	/** Whether a user added `word`. Asked at each menu or selection over the word, so the answer
+	 *  comes at once. Comes with `remove`: the pair puts "Remove from dictionary" over the word. */
+	added?(word: string): boolean;
+	/** Stop accepting `word`, one a user added. */
+	remove?(word: string): void | Promise<void>;
 	/** Calls `changed` whenever the words it accepts change, so every editor sharing it asks again;
 	 *  returns the call that stops. */
 	watch?(changed: () => void): () => void;

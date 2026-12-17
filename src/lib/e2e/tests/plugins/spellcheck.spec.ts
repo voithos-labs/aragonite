@@ -33,6 +33,13 @@ function menuEntries(page: Page): Promise<string[]> {
 		);
 }
 
+/** Adds `tset` through its right-click menu, and waits for its wave to go. */
+async function addTset(page: Page): Promise<void> {
+	await rightClickWord(page, 'tset');
+	await page.getByRole('menuitem', { name: 'Add to dictionary' }).click();
+	await expect(page.locator(WAVE)).toHaveCount(1);
+}
+
 async function open(
 	page: Page,
 	query: '?spell=on' | '?spell=bare' | `?spell=on&${string}`,
@@ -79,6 +86,54 @@ test.describe('the spelling rows', () => {
 		await rightClickWord(page, 'tset');
 		await expect(page.getByRole('menuitem', { name: 'test', exact: true })).toBeVisible();
 		await expect(page.getByRole('menuitem', { name: 'Add to dictionary' })).toHaveCount(0);
+	});
+
+	test('offer Remove from dictionary over a word a user added, and it takes the word back', async ({
+		page
+	}) => {
+		const remove = page.getByRole('menuitem', { name: 'Remove from dictionary' });
+		const kept = await open(page, '?spell=on', TEXT, 2);
+		await rightClickWord(page, 'This');
+		await expect(page.getByRole('menuitem', { name: 'Paste', exact: true })).toBeVisible();
+		await expect(remove).toHaveCount(0);
+		await page.keyboard.press('Escape');
+
+		await addTset(page);
+		await rightClickWord(page, 'tset');
+		await expect(page.getByRole('menuitem').first()).toHaveText('Remove from dictionary');
+		expect((await menuEntries(page)).slice(0, 2)).toEqual(['Remove from dictionary', '|']);
+		await remove.click();
+		await expect(page.locator(WAVE)).toHaveCount(2);
+		await rightClickWord(page, 'tset');
+		await expect(page.getByRole('menuitem').first()).toHaveText('test');
+		await expect(page.getByRole('menuitem', { name: 'Add to dictionary' })).toBeVisible();
+		await page.keyboard.press('Escape');
+		const saved = await page.evaluate(() => localStorage.getItem('aragonite-harness:spelling'));
+		expect(JSON.parse(saved!)).toEqual([]);
+		expect(await kept.bridge.getSource()).toBe(TEXT);
+
+		await open(page, '?spell=bare', TEXT, 2);
+		await rightClickWord(page, 'This');
+		await expect(page.getByRole('menuitem', { name: 'Paste', exact: true })).toBeVisible();
+		await expect(remove).toHaveCount(0);
+	});
+
+	test('give a selection of exactly an added word the toolbar’s Spelling row, whose flyout takes it back', async ({
+		page
+	}) => {
+		const editor = await open(page, '?spell=on', TEXT, 2);
+		await addTset(page);
+		await editor.focusBlock(0, 10);
+		for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowRight');
+		const row = page.getByTestId('toolbar-action-0');
+		await expect(row).toHaveText('Spelling');
+		await row.click();
+		await page
+			.getByTestId('selection-toolbar')
+			.getByRole('menuitem', { name: 'Remove from dictionary' })
+			.click();
+		await expect(page.locator(WAVE)).toHaveCount(2);
+		expect(await editor.bridge.getSource()).toBe(TEXT);
 	});
 
 	test('give a selection of exactly the word a Spelling row in the toolbar, whose flyout rewrites it', async ({

@@ -1,11 +1,12 @@
 /**
- * The Spelling rows as a selection action: over the misspelled word at a right-click's caret, or a
- * selection of exactly that word, leading the right-click menu and giving the toolbar its row.
+ * The Spelling rows as a selection action: over the misspelled or user-added word at a
+ * right-click's caret, or a selection of exactly that word, leading the right-click menu and giving
+ * the toolbar its row.
  */
 
 import type { ActionRow, Captured, Editor, SelectionAction } from '@voithos-labs/aragonite/plugin';
 import { writeWord } from './misspelling';
-import { spellingRows, type SpellingRow } from './rows';
+import { REMOVE_ROW, spellingRows, type SpellingRow } from './rows';
 import type { Verdicts } from './verdicts';
 import { spanAt, wordSpans } from './words';
 
@@ -18,15 +19,14 @@ const ICON = {
 export const checksIn = (editor: Pick<Editor, 'mode'>): boolean => editor.mode.editable;
 
 export function spellingAction(verdicts: Verdicts): SelectionAction {
-	function asRow(row: SpellingRow, captured: Captured): ActionRow {
-		const { pick } = row;
+	function asRow({ label, pick }: SpellingRow, captured: Captured): ActionRow {
 		return {
-			label: row.label,
+			label,
 			disabled: pick === null,
 			run(draft) {
-				if (pick && 'replace' in pick) return writeWord(draft, captured.range, pick.replace);
-				// Not awaited, so the menu closes now; a host's slow save keeps the word meanwhile.
-				if (pick) void verdicts.add(captured.text);
+				// Not awaited, so the menu closes now; the dictionary holds the change meanwhile.
+				if (typeof pick === 'string') void verdicts[pick](captured.text);
+				else if (pick) return writeWord(draft, captured.range, pick.replace);
 			}
 		};
 	}
@@ -49,9 +49,12 @@ export function spellingAction(verdicts: Verdicts): SelectionAction {
 			const word = spanAt(wordSpans(block), from);
 			if (!word || (from !== to && (word.from !== from || word.to !== to))) return null;
 			verdicts.ask([word.word]);
-			return verdicts.misspelled(word.word) ? { from: word.from, to: word.to } : null;
+			return verdicts.misspelled(word.word) || verdicts.added(word.word)
+				? { from: word.from, to: word.to }
+				: null;
 		},
 		rows(captured) {
+			if (verdicts.added(captured.text)) return [asRow(REMOVE_ROW, captured)];
 			const held = verdicts.peekSuggestions(captured.text);
 			return held
 				? rowsFor(held, captured)

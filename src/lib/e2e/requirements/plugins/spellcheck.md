@@ -3,7 +3,8 @@
 The spellcheck package (`@voithos-labs/aragonite-spellcheck`) on `/test/editor?spell=on`, which
 keeps added words in localStorage, or `?spell=bare`, which keeps none. A misspelled word in prose
 gets a red wave, and its Spelling rows (the suggestions, then "Add to dictionary" where the host
-keeps words) show in the right-click menu, in the selection toolbar, and on a hover card.
+keeps words) show in the right-click menu, in the selection toolbar, and on a hover card. A word a
+user added gets one row there instead, "Remove from dictionary", where the host can forget words.
 
 ## The spelling rows
 
@@ -13,6 +14,13 @@ keeps words) show in the right-click menu, in the selection toolbar, and on a ho
 - offer Add to dictionary only where the host keeps words, and it settles the word: with a store
   the row takes the wave off the word and the next right-click offers no suggestions for it,
   writing nothing; with no store the suggestions show and the row doesn't
+- offer Remove from dictionary over a word a user added, and it takes the word back: after Add to
+  dictionary on `tset`, a right-click leads with "Remove from dictionary" alone, a divider after
+  it; picking it brings the wave back and the suggestions with it, takes the word out of storage
+  and writes nothing; a word never added shows no such row, on `?spell=on` or `?spell=bare`
+- give a selection of exactly an added word the toolbar's Spelling row, whose flyout takes it back:
+  `tset` added and then selected shows "Spelling", its flyout "Remove from dictionary", and picking
+  it brings the wave back
 - give a selection of exactly the word a Spelling row in the toolbar, whose flyout rewrites it:
   three of the word's four letters selected show no row; all four show "Spelling", and a pick in
   its flyout rewrites the word

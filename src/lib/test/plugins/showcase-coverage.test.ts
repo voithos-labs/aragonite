@@ -16,9 +16,8 @@ import { ADMONITION, ALERT } from '#lib/test/harness/admonitions-grammar.js';
 import { listGrammar } from '#lib/schema/own-syntax.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { DEFINITION, REFERENCE } from '#lib/test/harness/footnotes-grammar.js';
-import { englishDictionary } from '#packages/spellcheck/src/index.js';
 import { wordSpans } from '#packages/spellcheck/src/words.js';
-import { DEMO_PLUGINS, SHOWCASE_WORDS } from '../../../routes/demo-plugins';
+import { DEMO_PLUGINS, SHOWCASE_DICTIONARY } from '../../../routes/demo-plugins';
 import SHOWCASE_DOCUMENT from '../../../../examples/showcase/showcase-content.md?raw';
 
 /**
@@ -225,21 +224,33 @@ describe('the showcase document demonstrates the surface it ships with', () => {
 });
 
 describe('the showcase document under spell check', () => {
+	const documentWords = (): string[] =>
+		grammar(PLUGIN_VALUES)
+			.parse(SHOWCASE_DOCUMENT)
+			.blocks.flatMap((top) => [...top.walk()])
+			.flatMap((block) => wordSpans(block).map(({ word }) => word));
+
 	it('shows no wave, its real words seeded', async () => {
-		const dictionary = englishDictionary({ words: SHOWCASE_WORDS });
 		const flagged: string[] = [];
-		for (const top of grammar(PLUGIN_VALUES).parse(SHOWCASE_DOCUMENT).blocks) {
-			for (const block of top.walk()) {
-				for (const { word } of wordSpans(block)) {
-					if (!(await dictionary.check(word))) flagged.push(word);
-				}
-			}
+		for (const word of documentWords()) {
+			if (!(await SHOWCASE_DICTIONARY.check(word))) flagged.push(word);
 		}
 		expect(
 			flagged,
 			'flagged on the showcase: add a real word to SHOWCASE_WORDS in demo-plugins.ts, fix a misspelling in showcase-content.md'
 		).toEqual([]);
 	}, 30_000);
+
+	// Miss: every row for "Remove from dictionary" added its word through the menu first, so none
+	// asked about a word the host itself seeded.
+	it('offers a visitor none of its own words to take back, and still theirs', async () => {
+		expect(documentWords().filter((word) => SHOWCASE_DICTIONARY.added?.(word))).toEqual([]);
+
+		await SHOWCASE_DICTIONARY.add?.('Tset');
+		expect(SHOWCASE_DICTIONARY.added?.('tset')).toBe(true);
+		await SHOWCASE_DICTIONARY.remove?.('tset');
+		expect(SHOWCASE_DICTIONARY.added?.('tset')).toBe(false);
+	});
 });
 
 /** The first word of four letters or more a paragraph repeats; `showcase-occurrences.spec.ts`
