@@ -94,5 +94,5 @@ function normalize(word: string): string {
 	return word.normalize('NFD').replace(/\p{M}/gu, '').replace(/’/g, "'");
 }
 
-/** What makes two spellings one added word, for a host forgetting a removed one. */
+/** What makes two spellings one added word; `localStorageWords` forgets a removed word by it. */
 export const wordKey = (word: string): string => normalize(word).toLowerCase();

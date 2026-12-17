@@ -150,4 +150,13 @@ describe('englishDictionary: removed words', () => {
 		await dictionary.remove!('catt');
 		expect(dictionary.check('catt')).toBe(false);
 	});
+
+	it('forgets a word for the session when the host fails to forget it', async () => {
+		const dictionary = englishDictionary({
+			words: ['catt'],
+			onRemoveWord: () => Promise.reject(new Error('disk full'))
+		});
+		await expect(dictionary.remove!('catt')).rejects.toThrow('disk full');
+		expect(await dictionary.check('catt')).toBe(false);
+	});
 });
