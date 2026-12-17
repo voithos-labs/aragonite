@@ -58,6 +58,8 @@ const CLASSED: Record<string, string> = {
 	[`${SEL}cross-block/range-removal.ts :: writeAsBlock`]: 'exact: a block’s own write’s caret',
 	[`${SEL}cross-block/range-replace.ts :: place`]: 'exact: a replacement’s caret',
 	['src/lib/components/Editor.svelte :: setSelection']: 'exact: the host’s bytes',
+	['src/lib/components/editor-root/paste.ts :: keepingCaret']:
+		'exact: the person’s own selection, put back past a paste that landed after they moved on',
 	['src/lib/components/Editor.svelte :: step']:
 		'exact: the selection a block type’s command ran over, back once its writes land',
 	['src/lib/components/editor-root/mode-flip.ts :: restoreAfterFlush']:

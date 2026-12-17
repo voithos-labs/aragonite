@@ -1,7 +1,7 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { gotoReady } from '../../goto-ready';
-import { extendKey } from '../../platform-keys';
+import { edgeKey, extendKey } from '../../platform-keys';
 import { wholeBlockInput } from '../../whole-block-input';
 import { TABLE_THEN_FENCE, arriveAtBoundary } from '../selection/gap-caret-fixtures';
 import { holdClipboardRead, releaseClipboardRead } from '../../clipboard-arm';
@@ -419,10 +419,10 @@ test('a picture pasted in one editor lands there while the person types in anoth
 	await gotoReady(page, '/test/multi-editor');
 	const [left, right] = [0, 1].map((i) => page.locator('.editor').nth(i));
 	await left.locator('[contenteditable]').nth(1).click();
-	await page.keyboard.press('End');
+	await page.keyboard.press(edgeKey('lineEnd'));
 	await pasteFiles(page, [{ name: 'held.png', type: 'image/png' }]);
 	await right.locator('[contenteditable]').nth(1).click();
-	await page.keyboard.press('End');
+	await page.keyboard.press(edgeKey('lineEnd'));
 	await page.keyboard.type('xy');
 	await page.evaluate(() => (window as any).__releaseImport());
 	await expect(left).toContainText('held.png');

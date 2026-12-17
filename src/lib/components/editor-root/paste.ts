@@ -262,16 +262,28 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		const was = selectionBytes();
 		return {
 			acted(): boolean {
-				if (edited || !deps.editorEl?.contains(document.activeElement)) return true;
+				if (edited || focusedElsewhere()) return true;
 				const now = selectionBytes();
-				const mapped = was?.at.map((at) => held.now({ from: at, to: at })?.from);
-				return was?.gap !== now?.gap || mapped?.join() !== now?.at.join();
+				if (!was || !now || was.gap !== now.gap) return !!was !== !!now || was?.gap !== now?.gap;
+				const mapped = was.at.map((at) => held.now({ from: at, to: at })?.from ?? -1);
+				if (now.gap) return mapped[0] !== now.at[0];
+				// A caret that moved inside its block across a hidden edge (a source folding) is where
+				// it was; typing there is an edit.
+				const measured = ctx.bytes.measured();
+				const block = (at: number) => pointAtByte(measured, at)?.path.join();
+				return mapped.some((at, i) => block(at) !== block(now.at[i]));
 			},
 			end() {
 				off();
 				held.end();
 			}
 		};
+	}
+
+	/** Whether focus sits on an element outside the editor; a closed menu leaves it on the body. */
+	function focusedElsewhere(): boolean {
+		const el = document.activeElement;
+		return !!el && el !== el.ownerDocument.body && !deps.editorEl?.contains(el);
 	}
 
 	/** The person's selection as bytes: a gap caret's boundary, or a selection's two ends. */
@@ -288,7 +300,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	/** `land` writing no caret of its own; the person's selection is put back past the bytes it
 	 *  wrote, in front of a paste that landed at it, unless focus left the editor. */
 	async function keepingCaret(land: () => Promise<boolean>): Promise<boolean> {
-		const kept = deps.editorEl?.contains(document.activeElement) ? selectionBytes() : null;
+		const kept = focusedElsewhere() ? null : selectionBytes();
 		const before = ctx.bytes.source();
 		const landed = await deps.keepCaret(land);
 		if (!landed || !kept) return landed;
