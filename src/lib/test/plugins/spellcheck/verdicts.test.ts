@@ -3,8 +3,12 @@ import type { Dictionary } from '#packages/spellcheck/src/dictionary.js';
 import { createVerdicts } from '#packages/spellcheck/src/verdicts.js';
 
 /** A dictionary over a word list, answering at once or through promises the test resolves. */
-function scripted(known: string[], opts: { async?: boolean; add?: boolean; watch?: boolean } = {}) {
+function scripted(
+	known: string[],
+	opts: { async?: boolean; add?: boolean; remove?: boolean; watch?: boolean } = {}
+) {
 	const words = new Set(known);
+	const userWords = new Set<string>();
 	const waiting = new Map<string, (ok: boolean) => void>();
 	const watchers = new Set<() => void>();
 	const check = vi.fn((word: string): boolean | Promise<boolean> =>
@@ -15,6 +19,15 @@ function scripted(known: string[], opts: { async?: boolean; add?: boolean; watch
 	if (opts.add !== false) {
 		dictionary.add = (word) => {
 			words.add(word);
+			userWords.add(word);
+			for (const changed of watchers) changed();
+		};
+	}
+	if (opts.remove !== false) {
+		dictionary.added = (word) => userWords.has(word);
+		dictionary.remove = (word) => {
+			words.delete(word);
+			userWords.delete(word);
 			for (const changed of watchers) changed();
 		};
 	}
@@ -158,5 +171,63 @@ describe('createVerdicts: added words', () => {
 		await Promise.resolve();
 		expect(changed).not.toHaveBeenCalled();
 		expect(script.watchers.size).toBe(0);
+	});
+});
+
+describe('createVerdicts: removed words', () => {
+	it('calls a word added only where the dictionary can take it back', async () => {
+		for (const remove of [true, false]) {
+			const { verdicts } = verdictsOver(scripted(['the'], { remove }).dictionary);
+			expect(verdicts.added('catt')).toBe(false);
+			await verdicts.add('catt');
+			expect([verdicts.added('catt'), verdicts.added('the')]).toEqual([remove, false]);
+		}
+	});
+
+	// Miss-analysis: a change forgot only the misspelled answers, since no change could make a word
+	// misspelled until a word could be taken back.
+	it('a word removed in one editor is misspelled again in both sharing the dictionary', async () => {
+		const script = scripted(['the']);
+		const first = verdictsOver(script.dictionary);
+		const second = verdictsOver(script.dictionary);
+		await first.verdicts.add('catt');
+		for (const { verdicts } of [first, second]) verdicts.ask(['catt']);
+		await first.verdicts.remove('catt');
+		expect(second.changed).toHaveBeenCalledTimes(2);
+		for (const { verdicts } of [first, second]) {
+			verdicts.ask(['catt']);
+			expect([verdicts.misspelled('catt'), verdicts.added('catt')]).toEqual([true, false]);
+		}
+	});
+
+	it('asks again after a remove with a dictionary that says nothing of its changes', async () => {
+		const { verdicts, changed } = verdictsOver(scripted(['the'], { watch: false }).dictionary);
+		await verdicts.add('catt');
+		verdicts.ask(['catt']);
+		await verdicts.remove('catt');
+		expect(changed).toHaveBeenCalledTimes(2);
+		verdicts.ask(['catt']);
+		expect(verdicts.misspelled('catt')).toBe(true);
+	});
+
+	it('reads a promise from a host without types as not added', () => {
+		const { verdicts } = verdictsOver({
+			check: () => true,
+			suggest: () => [],
+			added: (() => Promise.resolve(true)) as unknown as () => boolean,
+			remove: () => {}
+		});
+		expect(verdicts.added('catt')).toBe(false);
+	});
+
+	it('reports a failing remove and still asks again', async () => {
+		const { verdicts, changed, onError } = verdictsOver({
+			check: () => true,
+			suggest: () => [],
+			added: () => true,
+			remove: () => Promise.reject(new Error('disk full'))
+		});
+		await verdicts.remove('catt');
+		expect([onError.mock.calls.length, changed.mock.calls.length]).toEqual([1, 1]);
 	});
 });

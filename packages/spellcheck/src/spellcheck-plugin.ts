@@ -11,8 +11,8 @@ import { paintWaves, type WaveHandlers } from './waves';
 import './spellcheck.css';
 
 export interface SpellcheckOptions extends EnglishDictionaryOptions {
-	/** The dictionary to ask. Absent, each editor makes its own English one from `words` and
-	 *  `onAddWord`; pass one to share it between editors, or to reach it from your own menu. */
+	/** The dictionary to ask. Absent, each editor makes its own English one from these options;
+	 *  pass one to share it between editors, or to reach it from your own menu. */
 	dictionary?: Dictionary;
 	/** Milliseconds the pointer rests on a misspelled word before its card opens. Default 400. */
 	hoverOpenDelay?: number;
@@ -25,13 +25,13 @@ export const spellcheck = definePlugin<SpellcheckOptions>({
 	version: '0.12.0',
 	editor: '0.12.0',
 	contributes(options) {
-		const { words, onAddWord, hoverOpenDelay: openDelay, hoverCloseDelay: closeDelay } = options;
+		const { hoverOpenDelay: openDelay, hoverCloseDelay: closeDelay } = options;
 		const typing = createTypingWord();
 		// Set in the same mount pass as the first paint, before any answer can come back.
 		let editor: Editor | null = null;
 		let card: HoverCard | null = null;
 		const verdicts = createVerdicts({
-			dictionary: options.dictionary ?? englishDictionary({ words, onAddWord }),
+			dictionary: options.dictionary ?? englishDictionary(options),
 			changed: () => editor?.repaint(),
 			onError: (error) => (globalThis.reportError ?? console.error)(error)
 		});
