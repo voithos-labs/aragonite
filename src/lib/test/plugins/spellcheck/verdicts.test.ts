@@ -210,11 +210,11 @@ describe('createVerdicts: removed words', () => {
 		expect(verdicts.misspelled('catt')).toBe(true);
 	});
 
-	it('reads a promise answer as not added', () => {
+	it('reads a promise from a host without types as not added', () => {
 		const { verdicts } = verdictsOver({
 			check: () => true,
 			suggest: () => [],
-			added: () => Promise.resolve(true),
+			added: (() => Promise.resolve(true)) as unknown as () => boolean,
 			remove: () => {}
 		});
 		expect(verdicts.added('catt')).toBe(false);

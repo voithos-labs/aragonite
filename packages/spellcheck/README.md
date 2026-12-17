@@ -70,13 +70,13 @@ interface Dictionary {
 	check(word: string): boolean | Promise<boolean>; // spelled right?
 	suggest(word: string): readonly string[] | Promise<readonly string[]>; // best first
 	add?(word: string): void | Promise<void>; // present only if something keeps the word
-	added?(word: string): boolean | Promise<boolean>; // did a user add it? comes with `remove`
+	added?(word: string): boolean; // did a user add it? answers at once, and comes with `remove`
 	remove?(word: string): void | Promise<void>; // present only if something forgets the word
 	watch?(changed: () => void): () => void; // call `changed` when the accepted words change
 }
 ```
 
-A word is checked once and its answer kept, until `watch` says the words changed; then every word is checked again. `added` is asked each time a menu opens over a right word or a selection takes one, so it has to answer at once: a promise reads as not added. A `check` that throws or rejects counts the word as spelled right and reports the error.
+A word is checked once and its answer kept, until `watch` says the words changed; then every word is checked again. `added` is asked each time a menu opens over a right word or a selection takes one, so it answers at once, never with a promise. To ship words of your own that a user can't take back, wrap `added` to say no for them. A `check` that throws or rejects counts the word as spelled right and reports the error.
 
 ### The hover card
 
