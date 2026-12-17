@@ -74,6 +74,9 @@ export interface CaretLanding {
 	): Promise<SelectionRestoreOutcome>;
 	/** Mount `pos` and park a caret there without ending a live range. */
 	park(pos: CaretPosition): Promise<boolean>;
+	/** Runs `run` with every landing it makes putting down no caret and taking no focus: a write
+	 *  that lands after the person moved on. */
+	still<T>(run: () => Promise<T>): Promise<T>;
 	/** Mount the block at `path` and hand back its component, for a caller that dispatches to it. */
 	mount(
 		path: readonly number[],
@@ -388,12 +391,23 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		return mounted && placed ? 'applied' : 'unplaced';
 	}
 
+	let stilled = 0;
 	return {
-		land: (pos, opts = {}) =>
-			landAt(pos, opts.stamp ?? generation, opts.reveal ?? 'into-view', opts),
+		land: async (pos, opts = {}) =>
+			stilled ? 'stale' : landAt(pos, opts.stamp ?? generation, opts.reveal ?? 'into-view', opts),
 
-		restore: (selection, opts = {}) => restoreAt(selection, opts, false),
-		restoreEdit: (selection, opts = {}) => restoreAt(selection, opts, true),
+		restore: async (selection, opts = {}) =>
+			stilled ? 'unplaced' : restoreAt(selection, opts, false),
+		restoreEdit: async (selection, opts = {}) =>
+			stilled ? 'unplaced' : restoreAt(selection, opts, true),
+		async still(run) {
+			stilled++;
+			try {
+				return await run();
+			} finally {
+				stilled--;
+			}
+		},
 
 		park,
 

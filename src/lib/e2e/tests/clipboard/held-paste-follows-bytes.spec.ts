@@ -1,5 +1,6 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
+import { gotoReady } from '../../goto-ready';
 import { extendKey } from '../../platform-keys';
 import { wholeBlockInput } from '../../whole-block-input';
 import { TABLE_THEN_FENCE, arriveAtBoundary } from '../selection/gap-caret-fixtures';
@@ -328,4 +329,104 @@ test.describe('the block menu’s Paste waiting on its clipboard read', () => {
 			await menuPastedWhile(editor, BREAK, PLACES[2].arrive, 'Replace with clipboard', 'NEW', host)
 		).toBe('above\n\nbelow\n');
 	});
+});
+
+// The caret after a late landing: where the person left it once they acted while the paste waited
+// (a key, a click, a host's insert they asked for), after the paste when they did nothing.
+test.describe('the caret a paste that waited leaves', () => {
+	let editor: EditorPage;
+
+	test.beforeEach(async ({ page }) => {
+		editor = await gotoWithHook(page);
+	});
+
+	const caret = () =>
+		editor.page.evaluate(() => {
+			const s = (window as any).__test.getSelection();
+			return s && `${s.focus.path.join()}@${s.focus.offset}`;
+		});
+	const keys =
+		(...presses: string[]) =>
+		async () => {
+			for (const key of presses) await editor.page.keyboard.press(key);
+		};
+
+	const ROWS: [name: string, during: () => () => Promise<void>, bytes: string, at: string][] = [
+		['nothing done: after the picture', () => async () => {}, 'alpha ![[held.png]]beta\n', '0@19'],
+		[
+			'the host’s draft write: after the picture',
+			() => async () => hostWrite(editor, [0, 0, 'XX']),
+			'XXalpha ![[held.png]]beta\n',
+			'0@21'
+		],
+		[
+			'QQQ typed at it: after the QQQ, in front of the picture',
+			() => async () => editor.page.keyboard.type('QQQ'),
+			'alpha QQQ![[held.png]]beta\n',
+			'0@9'
+		],
+		[
+			'Backspace at it: where Backspace left it',
+			() => keys('Backspace'),
+			'alpha![[held.png]]beta\n',
+			'0@5'
+		],
+		[
+			'Enter at it: at the new paragraph’s start',
+			() => keys('Enter'),
+			'alpha \n\n![[held.png]]beta\n',
+			'1@0'
+		],
+		[
+			'a click earlier and Q: after the Q',
+			() => async () => {
+				await editor.focusBlockAtPath([0], 2);
+				await editor.page.keyboard.type('Q');
+			},
+			'alQpha ![[held.png]]beta\n',
+			'0@3'
+		],
+		[
+			'the host’s insertMarkdown at it: after the insert',
+			() => async () => {
+				await editor.page.evaluate(() => (window as any).__test.insertMarkdown('Z'));
+			},
+			'alpha Z![[held.png]]beta\n',
+			'0@7'
+		]
+	];
+	for (const [name, during, bytes, at] of ROWS) {
+		test(`at a caret, with ${name}`, async () => {
+			expect(await pastedWhile(editor, ALPHA, atOffset([0], 6), during())).toBe(bytes);
+			expect(await caret()).toBe(at);
+		});
+	}
+
+	test('at a caret, a refusal moves nothing', async () => {
+		const removeAround = async () => {
+			await editor.focusBlockAtPath([0], 4);
+			for (let i = 0; i < 4; i++) await editor.page.keyboard.press('Shift+ArrowRight');
+			await editor.page.keyboard.press('Backspace');
+		};
+		expect(await pastedWhile(editor, ALPHA, atOffset([0], 6), removeAround)).toBe('alphta\n');
+		expect(await caret()).toBe('0@4');
+	});
+});
+
+test('a picture pasted in one editor lands there while the person types in another', async ({
+	page
+}) => {
+	await gotoReady(page, '/test/multi-editor');
+	const [left, right] = [0, 1].map((i) => page.locator('.editor').nth(i));
+	await left.locator('[contenteditable]').nth(1).click();
+	await page.keyboard.press('End');
+	await pasteFiles(page, [{ name: 'held.png', type: 'image/png' }]);
+	await right.locator('[contenteditable]').nth(1).click();
+	await page.keyboard.press('End');
+	await page.keyboard.type('xy');
+	await page.evaluate(() => (window as any).__releaseImport());
+	await expect(left).toContainText('held.png');
+	await page.keyboard.type('z');
+	await expect(right).toContainText('Beta paragraphxyz');
+	expect(await page.evaluate(() => (window as any).__recordsWrites())).toEqual([false, false]);
 });

@@ -28,6 +28,17 @@ the place declines the paste.
 - Replace with clipboard on a rule focused whole, while the host writes a paragraph at the rule's
   start: the rule is replaced, and the new paragraph stays
 
+## The caret after a late landing
+
+- nothing done while the image waited, or only the host's own `edit()` write: the caret lands
+  after the image, as a paste with no wait leaves it
+- the person acted while it waited (typed, pressed Backspace or Enter, clicked, or a host's
+  `insertMarkdown` they asked for): the caret stays where they left it; text they typed at the
+  place stays in front of the image, so `QQQ` typed at the caret leaves it after `QQQ`
+- a paste declined because a write removed the place moves no caret
+- an image pasted in one editor while the person types in another on the page: the image lands in
+  the first, and focus and the caret stay in the second
+
 ## Edge cases
 
 - a block written exactly at a held boundary (a gap caret, or under a block focused whole): it lands
@@ -61,3 +72,5 @@ the place declines the paste.
   removed at that boundary declined the paste. No row wrote exactly at a held boundary.
 - Replace with clipboard wrote by the index its block had when picked. No row wrote a block above
   it during the read.
+- The landing always put the caret after the paste, so a person typing meanwhile saw it jump back.
+  No row read the caret after anything the person did during a wait.

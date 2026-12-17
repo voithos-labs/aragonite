@@ -1508,6 +1508,7 @@
 		},
 		selection: selectionState,
 		liveSelection: () => readCurrentSelection(selectionState, blockRefs),
+		keepCaret: (run) => caretLanding.still(run),
 		context: pasteContext,
 		holdRange: editorCrossBlock.holdRange,
 		pasteOverRange: editorCrossBlock.pasteOverRange,

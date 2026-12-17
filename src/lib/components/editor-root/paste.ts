@@ -29,7 +29,10 @@ import {
 } from '../../selection/cross-block/range-paste';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
 import {
+	byteOfGap,
+	gapAtByte,
 	holdBoundary,
+	pointAtByte,
 	placeAfterBlock,
 	placeOfGap,
 	type HeldEnds,
@@ -38,6 +41,7 @@ import {
 	type PasteAim
 } from '../../selection/range-bytes';
 import { pathsEqual } from '../../selection/path-math';
+import { sharedPrefixLength } from '../../core/written-span';
 import type { EditorSelection } from '../../selection/primitives';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import { isWholeBlockInputProxy } from '../../selection/whole-block-input';
@@ -58,6 +62,8 @@ export interface RootPasteDeps {
 	selection: Pick<SelectionState, 'ownsRange' | 'gapCaret' | 'widget' | 'widgetRange'>;
 	/** The editor's live selection, where a menu's paste reads the block's caret at the press. */
 	liveSelection(): EditorSelection | null;
+	/** Runs `run` with its landings putting down no caret (`CaretLanding.still`). */
+	keepCaret<T>(run: () => Promise<T>): Promise<T>;
 	/** What the paste reads and commits through; its controller is the editor's own. */
 	context: PasteContext;
 	/** The range the editor holds now, and the paste over its ends read back (`CrossBlockHandlers`). */
@@ -210,8 +216,16 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	function readyPasteFor(holder: Holder, now: boolean): ReadyPaste | null {
 		if (!ctx.controller.admitsGesture(null)) return null;
 		const madeFor = deps.stamps.current();
-		const live: Live = (land) => {
-			return async (clip) => !!clip.text && madeFor.live && (await land(clip)) && madeFor.live;
+		const person = watchPerson();
+		// A person who acted while the paste waited keeps their caret, and focus where it is.
+		const live: Live = (land) => async (clip) => {
+			try {
+				if (!clip.text || !madeFor.live) return false;
+				const landed = await (person.acted() ? keepingCaret(() => land(clip)) : land(clip));
+				return landed && madeFor.live;
+			} finally {
+				person.end();
+			}
 		};
 		switch (holder.at) {
 			case 'range':
@@ -233,6 +247,63 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			case 'block':
 				return now ? askedNow(holder, live) : askedLate(holder, live);
 		}
+	}
+
+	/** What the person does between a paste's gesture and its landing: they acted once an edit
+	 *  that is not a host draft's write lands, focus leaves the editor, or the selection moves. */
+	function watchPerson() {
+		let edited = false;
+		const off = deps.events.on('edit', (e) => {
+			const draft =
+				e.op === 'replaceBlock' && (e.detail as { source?: string })?.source === 'draft';
+			edited ||= !draft;
+		});
+		const held = ctx.bytes.hold();
+		const was = selectionBytes();
+		return {
+			acted(): boolean {
+				if (edited || !deps.editorEl?.contains(document.activeElement)) return true;
+				const now = selectionBytes();
+				const mapped = was?.at.map((at) => held.now({ from: at, to: at })?.from);
+				return was?.gap !== now?.gap || mapped?.join() !== now?.at.join();
+			},
+			end() {
+				off();
+				held.end();
+			}
+		};
+	}
+
+	/** The person's selection as bytes: a gap caret's boundary, or a selection's two ends. */
+	function selectionBytes(): { gap: boolean; at: number[] } | null {
+		const measured = ctx.bytes.measured();
+		const gap = deps.selection.gapCaret;
+		if (gap) return { gap: true, at: [byteOfGap(measured, gap) ?? -1] };
+		const live = deps.liveSelection();
+		const layout = ctx.bytes.layout();
+		const at = live && [live.anchor, live.focus].map((end) => layout.byteOf(end.path, end.offset));
+		return at && !at.includes(null) ? { gap: false, at: at as number[] } : null;
+	}
+
+	/** `land` writing no caret of its own; the person's selection is put back past the bytes it
+	 *  wrote, in front of a paste that landed at it, unless focus left the editor. */
+	async function keepingCaret(land: () => Promise<boolean>): Promise<boolean> {
+		const kept = deps.editorEl?.contains(document.activeElement) ? selectionBytes() : null;
+		const before = ctx.bytes.source();
+		const landed = await deps.keepCaret(land);
+		if (!landed || !kept) return landed;
+		const after = ctx.bytes.source();
+		const same = sharedPrefixLength(before, after, Math.min(before.length, after.length));
+		const map = (at: number) => (at <= same ? at : at + after.length - before.length);
+		const measured = ctx.bytes.measured();
+		if (kept.gap) {
+			const gapCaret = gapAtByte(measured, map(kept.at[0]));
+			if (gapCaret) await ctx.caretLanding.restore({ gapCaret });
+			return landed;
+		}
+		const [anchor, focus] = kept.at.map((at) => pointAtByte(measured, map(at)));
+		if (anchor && focus) await ctx.caretLanding.restore({ anchor, focus });
+		return landed;
 	}
 
 	/** A paste that lands at `held`, which `land` reads back from its bytes right before it writes,

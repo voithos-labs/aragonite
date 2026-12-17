@@ -119,6 +119,7 @@ function harness(options: HarnessOptions = {}) {
 		} as never,
 		asking: createPluginAsking(),
 		// A menu's paste reads the focused block's caret at the press: its end here.
+		keepCaret: (run) => run(),
 		liveSelection: () => {
 			const at = document.activeElement
 				?.closest('[data-block-path]')
