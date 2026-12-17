@@ -2,7 +2,9 @@
 
 A paste can wait before it lands: a menu's Paste reads the clipboard first, and an image waits on
 the host's import. The editor holds the place the paste was made at while it waits, and the place
-moves with its bytes through any write that lands meanwhile (the host's, a collaborator's).
+moves with its bytes through any write outside it that lands meanwhile (the host's, a
+collaborator's). A write that replaced bytes at the place, or one the editor cannot tell apart from
+that, declines the paste.
 
 ## Happy paths
 
