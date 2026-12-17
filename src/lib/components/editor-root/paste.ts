@@ -17,23 +17,28 @@ import {
 } from '../../browser/clipboard';
 import type { BlockElLookup } from '../../caret/block-el-lookup';
 import { docPathFrom } from '../../core/coordinate-spaces';
-import { displayLength, isBlankText, trimTrailingLineEnding } from '../../core/lines';
+import { isBlankText, trimTrailingLineEnding } from '../../core/lines';
 import type { DocumentStamps } from '../../editor-actions/commit/document-stamp';
 import { emitClipboardError, type EditorEvents } from '../../editor-events';
 import type { PasteImageHook } from '../../host-hooks';
 import {
+	heldSpan,
 	pasteInBlock,
 	pasteThroughCore,
 	type PasteContext
 } from '../../selection/cross-block/range-paste';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
 import {
-	holdRange,
+	holdBoundary,
 	placeAfterBlock,
 	placeOfGap,
+	type HeldEnds,
+	type HeldPlace,
 	type HeldRange,
 	type PasteAim
 } from '../../selection/range-bytes';
+import { pathsEqual } from '../../selection/path-math';
+import type { EditorSelection } from '../../selection/primitives';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import { isWholeBlockInputProxy } from '../../selection/whole-block-input';
 import type { GapCaretPosition } from '../../selection/gap-caret';
@@ -50,12 +55,14 @@ import {
 export interface RootPasteDeps {
 	/** A getter, never a value: the root binds after construction. */
 	get editorEl(): HTMLElement | undefined;
-	selection: Pick<SelectionState, 'ownsRange' | 'gapCaret' | 'widget'>;
+	selection: Pick<SelectionState, 'ownsRange' | 'gapCaret' | 'widget' | 'widgetRange'>;
+	/** The editor's live selection, where a menu's paste reads the block's caret at the press. */
+	liveSelection(): EditorSelection | null;
 	/** What the paste reads and commits through; its controller is the editor's own. */
 	context: PasteContext;
-	/** The range the editor holds now, and the paste over it (`CrossBlockHandlers`). */
+	/** The range the editor holds now, and the paste over its ends read back (`CrossBlockHandlers`). */
 	holdRange(): HeldRange | null;
-	pasteOverRange(clip: RewrittenClip, held: HeldRange): Promise<boolean>;
+	pasteOverRange(clip: RewrittenClip, ends: HeldEnds): Promise<boolean>;
 	/** Makes an empty top-level paragraph at `boundary`. */
 	insertParagraph(boundary: number, text: string): Promise<boolean>;
 	getBlockComponent(path: number[]): BlockComponent | null;
@@ -99,11 +106,9 @@ type ReadyPaste = (clip: RewrittenClip) => Promise<boolean>;
 type Live = (land: ReadyPaste) => ReadyPaste;
 
 /** Where a paste goes, before the block is asked anything. */
-type Holder =
-	| { at: 'range' }
-	| { at: 'gap' }
-	| { at: 'block'; path: number[]; block: BlockComponent }
-	| { at: 'whole'; path: number[] };
+type Holder = { at: 'range' } | { at: 'gap' } | BlockHolder | { at: 'whole'; path: number[] };
+
+type BlockHolder = { at: 'block'; path: number[]; block: BlockComponent };
 
 const EDITING_HOST = '[contenteditable]:not([contenteditable="false"])';
 
@@ -200,8 +205,8 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		return land && ((clip) => asked(() => land(rewrittenAt(holder, clip))));
 	}
 
-	/** `holder` read into a paste past the rewrites. A paste event's block is asked `now`, before
-	 *  anything waits; a menu's once its clipboard has arrived. */
+	/** `holder` read into a paste past the rewrites, its place held as bytes until the clipboard
+	 *  arrives; a paste event's block is asked where `now`, a menu's once its clipboard has text. */
 	function readyPasteFor(holder: Holder, now: boolean): ReadyPaste | null {
 		if (!ctx.controller.admitsGesture(null)) return null;
 		const madeFor = deps.stamps.current();
@@ -209,73 +214,100 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			return async (clip) => !!clip.text && madeFor.live && (await land(clip)) && madeFor.live;
 		};
 		switch (holder.at) {
-			case 'range': {
-				// Held now, so an answer that arrives later lands where the paste was made.
-				const held = deps.holdRange();
-				if (!held) return null;
-				return releasing(
-					held,
-					live((clip) => deps.pasteOverRange(clip, held))
+			case 'range':
+				return heldLanding(deps.holdRange(), live, (ends, clip) => deps.pasteOverRange(clip, ends));
+			case 'gap':
+				return heldLanding(holdBoundary(ctx.bytes, deps.selection.gapCaret!), live, (gap, clip) =>
+					atGap(gap, clip, false)
+				);
+			case 'whole': {
+				const { path } = holder;
+				const below = { parentPath: path.slice(0, -1), index: path[path.length - 1] + 1 };
+				return heldLanding(holdBoundary(ctx.bytes, below), live, (gap, clip) =>
+					atGap(gap, clip, true)
 				);
 			}
-			case 'gap':
-				return heldGap(deps.selection.gapCaret!, live);
-			case 'whole':
-				return heldWhole(holder.path, live);
-			case 'block': {
-				const { path, block } = holder;
-				const ask = () => block.preparePaste?.() ?? null;
-				if (!now) return live((clip) => intoBlock(path, block, ask(), clip));
-				const answer = ask();
-				// Asked, the block holds the caret memory's records until the paste lets them go.
-				return async (clip) => {
-					const lands = !!clip.text && madeFor.live;
-					if (!lands) answer?.finish?.(true);
-					return lands && (await intoBlock(path, block, answer, clip)) && madeFor.live;
-				};
-			}
+			case 'block':
+				return now ? askedNow(holder, live) : askedLate(holder, live);
 		}
 	}
 
-	/** A paste at a gap caret, its place held by the block before it (after it, at its parent's
-	 *  start), so a write while the clipboard is read moves it along. */
-	function heldGap(gap: GapCaretPosition, live: Live): ReadyPaste | null {
-		const side = gap.index > 0 ? 1 : 0;
-		const block = [...gap.parentPath, gap.index - side];
-		const held = holdBlock(block, side, () => placeOfGap(ctx.bytes, gap)?.range ?? null);
-		const land: ReadyPaste = async (clip) => {
-			const path = held?.now()?.anchor.path;
-			if (!path) return false;
-			const now = { ...gap, parentPath: path.slice(0, -1), index: path[path.length - 1] + side };
-			// Undo puts the caret back on the block beside the gap, the nearest place one can stand.
-			const beside = [...now.parentPath, Math.max(0, now.index - 1)];
-			const named = [beside, [...now.parentPath, now.index]];
-			return atPlace({ named, place: () => placeOfGap(ctx.bytes, now) }, beside)(clip);
+	/** A paste that lands at `held` read back from its bytes once the clipboard arrives, letting go
+	 *  of it on every exit; `settle` runs once the paste settled, landed or not. */
+	function heldLanding<T>(
+		held: HeldPlace<T> | null,
+		live: Live,
+		land: (place: T, clip: RewrittenClip) => Promise<boolean>,
+		settle?: () => void
+	): ReadyPaste | null {
+		if (!held) return (settle?.(), null);
+		const ready = live(async (clip) => {
+			const place = held.now();
+			// Let go before the landing writes, so the paste's own write is never recorded.
+			held.release();
+			return !!place && (await land(place, clip));
+		});
+		return (clip) =>
+			ready(clip).finally(() => {
+				held.release();
+				settle?.();
+			});
+	}
+
+	/** The block asked where at once, the bytes its answer names held; the block keeps the caret
+	 *  memory's records until the paste lets them go. */
+	function askedNow({ path, block }: BlockHolder, live: Live): ReadyPaste | null {
+		const answer = block.preparePaste?.() ?? null;
+		// A block that refuses the paste still answers it, so an imported picture is reported.
+		if (!answer) return async () => false;
+		const finish = () => answer.finish?.(true);
+		// A shown source takes the text as its own draft, which no byte of the document holds.
+		if (answer.draft) {
+			const drafted = live((clip) => intoBlock(path, answer, clip, null));
+			return (clip) => drafted(clip).finally(finish);
+		}
+		const span = { path, start: answer.start, end: answer.end };
+		const held = heldSpan(ctx, span, answer.caretBefore ?? answer.start);
+		return heldLanding(held, live, (ends, clip) => intoBlock(path, answer, clip, ends), finish);
+	}
+
+	/** The block's caret held now, the block asked once the clipboard has text. */
+	function askedLate({ path, block }: BlockHolder, live: Live): ReadyPaste | null {
+		const span = caretIn(path);
+		const held = span && heldSpan(ctx, { path, ...span });
+		const land = async (ends: HeldEnds | null, clip: RewrittenClip) => {
+			const answer = block.preparePaste?.() ?? null;
+			try {
+				return await intoBlock(path, answer, clip, ends);
+			} finally {
+				answer?.finish?.(true);
+			}
 		};
-		return held && releasing(held, live(land));
+		// A shown source's caret counts its own text, which no byte of the document holds.
+		return held ? heldLanding(held, live, land) : live((clip) => land(null, clip));
 	}
 
-	/** A paste under a block focused whole, which a write while the clipboard is read moves along. */
-	function heldWhole(path: number[], live: Live): ReadyPaste | null {
-		const held = holdBlock(path, 1, () => placeAfterBlock(ctx.bytes, path)?.range ?? null);
-		const land: ReadyPaste = async (clip) => {
-			const now = held?.now()?.anchor.path;
-			if (!now) return false;
-			return atPlace({ named: [now], place: () => placeAfterBlock(ctx.bytes, now) }, now)(clip);
-		};
-		return held && releasing(held, live(land));
+	/** The raw offsets the editor's selection holds in the text block at `path`, a selected widget
+	 *  whole; null where it stands elsewhere. */
+	function caretIn(path: number[]): { start: number; end: number } | null {
+		const widget = deps.selection.widgetRange();
+		if (widget) return pathsEqual(widget.path, path) ? widget : null;
+		const live = deps.liveSelection();
+		if (!live || !pathsEqual(live.anchor.path, path) || !pathsEqual(live.focus.path, path))
+			return null;
+		const [start, end] = [live.anchor.offset, live.focus.offset].sort((x, y) => x - y);
+		return { start, end };
 	}
 
-	/** `place` held by the block at `path`: by its start, or by its end where `end` is 1. */
-	function holdBlock(path: number[], end: 0 | 1, place: () => { from: number; to: number } | null) {
-		const offset = end ? displayLength(blockNodeAt(ctx.getDoc(), path)?.raw ?? '') : 0;
-		const at = { path, offset };
-		return holdRange(ctx.bytes, { anchor: at, focus: at, start: at }, place);
-	}
-
-	/** `land`, letting go of `held` once it settled, landed or not. */
-	function releasing(held: HeldRange, land: ReadyPaste): ReadyPaste {
-		return (clip) => land(clip).finally(held.release);
+	/** A paste at the boundary `gap`, under the block before it where the paste was made on that
+	 *  block focused whole. Undo puts the caret back on that block, the nearest place one stands. */
+	function atGap(gap: GapCaretPosition, clip: RewrittenClip, whole: boolean): Promise<boolean> {
+		const beside = [...gap.parentPath, Math.max(0, gap.index - 1)];
+		const place =
+			whole && gap.index > 0
+				? () => placeAfterBlock(ctx.bytes, beside)
+				: () => placeOfGap(ctx.bytes, gap);
+		return atPlace({ named: [beside, [...gap.parentPath, gap.index]], place }, beside)(clip);
 	}
 
 	/** A paste at a place between blocks, whose undo puts the caret back on the block at `beside`.
@@ -300,27 +332,29 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		return landed && madeFor.live;
 	}
 
-	/** The paste over the bytes `answer` names, once the block's view is ready for the write. */
+	/** The paste over the place `ends` read back, once the block's view is ready for the write. A
+	 *  shown source takes the text as its draft instead. */
 	async function intoBlock(
 		path: number[],
-		block: BlockComponent,
 		answer: PreparedPaste | null,
-		clip: RewrittenClip
+		clip: RewrittenClip,
+		ends: HeldEnds | null
 	): Promise<boolean> {
 		if (!answer) return false;
-		const { start, end } = answer;
 		try {
 			await answer.settled;
-			// A paste that outlived its block (an unmount while its source hid) has nowhere to land.
-			if (deps.getBlockComponent(path) !== block) return false;
 			// A draft takes the text as written; the document changes when its source hides.
 			if (answer.draft) return (answer.draft(clip.text), true);
-			const undo = { path: docPathFrom(path), offset: answer.caretBefore ?? start };
+			if (!ends) return false;
+			const at = { path: ends.anchor.path, start: ends.anchor.offset, end: ends.focus.offset };
+			// The block's records describe its caret where it was asked, so they spend only there.
+			const stayed =
+				pathsEqual(at.path, path) && at.start === answer.start && at.end === answer.end;
+			const undo = { path: docPathFrom(ends.start.path), offset: ends.start.offset };
 			ctx.controller.flushDebouncedCheckpoint();
-			return await pasteInBlock(ctx, { path, start, end }, clip, undo, answer.spend ?? null);
+			return await pasteInBlock(ctx, at, clip, undo, (stayed && answer.spend) || null);
 		} finally {
 			ctx.controller.flushDebouncedCheckpoint();
-			answer.finish?.(true);
 		}
 	}
 

@@ -29,7 +29,7 @@ import { charOffsetOf } from './primitives';
 import { pathsEqual } from './path-math';
 import {
 	draggedRange,
-	draggedSpan,
+	heldSpan,
 	dragSeed,
 	dropsInside,
 	dropThroughCore,
@@ -164,7 +164,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		const taken = span === DECLINED ? null : span;
 		// A start the page cancelled has no end, so its range is let go of at the next.
 		release(source);
-		const carried = painted ? draggedRange(paste, painted) : taken && draggedSpan(paste, taken);
+		const carried = painted ? draggedRange(paste, painted) : taken && heldSpan(paste, taken);
 		source = painted || span ? (carried ?? DECLINED) : null;
 		const write = painted
 			? rangeClipboard(paste.bytes, painted, paste.reading)

@@ -1,10 +1,10 @@
 # Feature: a paste waiting on its clipboard keeps its place
 
 A paste can wait before it lands: a menu's Paste reads the clipboard first, and an image waits on
-the host's import. The editor holds the place the paste was made at while it waits, and the place
-moves with its bytes through any write outside it that lands meanwhile (the host's, a
-collaborator's). A write that replaced bytes at the place, or one the editor cannot tell apart from
-that, declines the paste.
+the host's import. The editor holds the place the paste was made at as bytes while it waits, and
+reads it back when the wait ends, so the place moves with its bytes through any write that lands
+meanwhile: the host's, a collaborator's, or the person's own typing. A write that replaced bytes at
+the place declines the paste.
 
 ## Happy paths
 
@@ -13,15 +13,51 @@ that, declines the paste.
   the new paragraph, and the editor stops recording writes for the place
 - an image pasted over a range across blocks while the host rewrites the block the range ends
   before: the image lands over the range, and the rewritten text stays
+- an image pasted at a caret in `alpha beta`, after `alpha `, while the host writes `XX` at the
+  document's start: it lands after `alpha `, in `XXalpha <image>beta`
+- the same, while the person clicks into `alpha` and types `Q`: it lands after `alpha `, in
+  `alQpha <image>beta`
+- the same, one paragraph down, while the person presses Enter at the end of the line above and
+  types `new`: it lands after `alpha `, one block lower
+- an image pasted over `one` in `alpha one two` while the person clicks into `alpha` and types `Q`:
+  it replaces `one`
+- the block menu's Paste at the caret after `alpha `, while the host writes a paragraph above before
+  the clipboard answers `PASTED`: `PASTED` lands after `alpha `, under the new paragraph
+- the block menu's Paste over `one` in `alpha one two`, while the host writes `XX` at the start:
+  `XXalpha PASTED two`
+- Replace with clipboard on a rule focused whole, while the host writes a paragraph at the rule's
+  start: the rule is replaced, and the new paragraph stays
+
+## Edge cases
+
+- a block written exactly at a held boundary (a gap caret, or under a block focused whole): it lands
+  in front of the image, and the image after it, whichever side of the boundary its bytes were
+  written at
+- a held boundary stands while either block beside it does: with the block after a gap removed,
+  the block before a gap removed, or the block focused whole removed, the image lands where the
+  boundary was
+- Enter pressed in a list item at the place: the image lands at the start of the item Enter opened
 
 ## Error cases
 
 - an image pasted over a range across blocks while the host rewrites text inside the range: nothing
   lands, as before (the host hears of it on `error`, pinned by
   `test/plugins/unit/whole-paste-rewrites.svelte.test.ts`)
+- a hook that throws, or answers null, while it holds a caret's place: nothing is written, and the
+  editor stops recording writes for the place
+- the block menu's Paste whose clipboard read is refused, or answers empty: nothing is written and
+  no `edit` event fires; the block is not asked where, so nothing on screen changes either
+- Replace with clipboard on a block another writer removed meanwhile: nothing is written
 
 ## Miss-analysis
 
 - The held paste gave up on any write at all, and a gap or a block focused whole held a path that a
   write above made name another block. The only mid-import write a row made sat at the range's own
   edge, and no row held a gap or a block focused whole across a write.
+- A caret's paste kept the path and offsets it was made at, and the menu's asked the block where
+  only once the clipboard answered. No row wrote in the paragraph while an import ran, or anywhere
+  while a menu's read was held.
+- A gap and a block focused whole held the blank lines between two blocks, so a block written or
+  removed at that boundary declined the paste. No row wrote exactly at a held boundary.
+- Replace with clipboard wrote by the index its block had when picked. No row wrote a block above
+  it during the read.

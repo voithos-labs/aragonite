@@ -21,9 +21,9 @@ vi.mock('#lib/editor-actions/commit/change-record.js', async (importOriginal) =>
 
 import { serialize } from '#lib/core/serializer.js';
 import { holdSelection, pasteOverHeld } from '#lib/selection/cross-block/range-replace.js';
-import { draggedRange, draggedSpan } from '#lib/selection/cross-block/range-paste.js';
+import { draggedRange, heldSpan } from '#lib/selection/cross-block/range-paste.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
-import type { HeldRange } from '#lib/selection/range-bytes.js';
+import { holdBoundary, type HeldPlace } from '#lib/selection/range-bytes.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { makeTopHarness } from '#lib/test/harness/editor-actions.js';
 import { draftRegistryOver } from '#lib/test/harness/drafts.js';
@@ -49,9 +49,10 @@ function heldOver() {
 }
 
 type Ctx = ReturnType<typeof heldOver>['ctx'];
-const HOLDS: [route: string, hold: (ctx: Ctx) => HeldRange | null][] = [
+const HOLDS: [route: string, hold: (ctx: Ctx) => HeldPlace<unknown> | null][] = [
 	['a paste over the selection', holdSelection],
-	['a drag of a block’s text', (ctx) => draggedSpan(ctx, { path: [1], start: 0, end: 5 })],
+	['a paste or a drag in a block’s text', (ctx) => heldSpan(ctx, { path: [1], start: 0, end: 5 })],
+	['a paste at a boundary', (ctx) => holdBoundary(ctx.bytes, { parentPath: [], index: 2 })],
 	[
 		'a drag across blocks',
 		(ctx) => draggedRange(ctx, rangeCoverage(ctx.getDoc(), coverRange(ctx.getDoc(), FROM, TO)))
@@ -72,8 +73,9 @@ describe('a held range, read with no write since', () => {
 		const { h, ctx } = heldOver();
 		walks.count = 0;
 		const held = holdSelection(ctx)!;
-		expect(await pasteOverHeld(ctx, held, CLIP)).toBe('written');
+		const ends = held.now()!;
 		held.release();
+		expect(await pasteOverHeld(ctx, ends, CLIP)).toBe('written');
 		expect(serialize(h.deps.doc)).toBe('alpha one\n\nbraone\ntwolie three\n\ndelta four\n');
 		expect(walks.count).toBe(0);
 	});
@@ -97,6 +99,17 @@ describe('a held range, read after a write', () => {
 		walks.count = 0;
 		expect(held.now()?.anchor).toEqual({ path: [2], offset: 3 });
 		expect(held.now()?.focus).toEqual({ path: [3], offset: 4 });
+		held.release();
+		expect(walks.count).toBe(1);
+	});
+
+	it('walks it once for a boundary read by both its sides', async () => {
+		const { ctx, write } = heldOver();
+		const held = holdBoundary(ctx.bytes, { parentPath: [], index: 2 })!;
+		// The block after the boundary goes, so the boundary is read again by the block before it.
+		await write(TEXT.indexOf('charlie') - 2, TEXT.indexOf('delta') - 2, '');
+		walks.count = 0;
+		expect(held.now()).toEqual({ parentPath: [], index: 2 });
 		held.release();
 		expect(walks.count).toBe(1);
 	});

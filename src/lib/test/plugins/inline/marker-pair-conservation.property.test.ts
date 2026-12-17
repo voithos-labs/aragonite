@@ -16,7 +16,7 @@ import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { editRange } from '#lib/range-edit/edit-range.js';
 import { rangeHost } from '#lib/range-edit/host.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
-import { draggedSpan, dropThroughCore } from '#lib/selection/cross-block/range-paste.js';
+import { heldSpan, dropThroughCore } from '#lib/selection/cross-block/range-paste.js';
 import { replaceDrawnRange } from '#lib/tree-operations/leaf-range.js';
 import { storedAsAt } from '#lib/tree-operations/stored-as.js';
 import type { Reading } from '#lib/schema/reading.js';
@@ -361,7 +361,7 @@ async function dragRun(
 	const ctx = rangeContext(harness.deps, controller, reading);
 	await dropThroughCore(
 		ctx,
-		draggedSpan(ctx, { path: [block], start, end })!,
+		heldSpan(ctx, { path: [block], start, end })!,
 		{ path: [target], offset: at },
 		false
 	);

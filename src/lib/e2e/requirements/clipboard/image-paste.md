@@ -38,11 +38,11 @@ set-once at mount) and swaps its per-image response through `window.__test.image
   of its own on a widget's element-level edge. Pinned by
   `test/blocks/editable/surface-clipboard.test.ts`; opening a reveal and holding an
   import across it is not reachable as one user gesture at e2e level.
-- The block holding the captured caret is gone by the time a slow hook resolves
-  (windowed out, or the document was replaced): nothing is inserted and an `error`
-  event is emitted. The insertion is declined rather than landing at a guessed offset.
-  Pinned by `test/blocks/editable/surface-clipboard.test.ts`, since unmounting a
-  block mid-import is not reachable through a user gesture at e2e level.
+- The place the paste was made at is gone by the time a slow hook resolves (a write
+  replaced its bytes, or the document was replaced): nothing is inserted and an `error`
+  event is emitted. A block windowed out meanwhile still holds its bytes, so the
+  insertion lands there (`held-paste-follows-bytes.md`). Pinned by
+  `test/editor-root/paste.test.ts`.
 
 ## Pinned below the browser
 

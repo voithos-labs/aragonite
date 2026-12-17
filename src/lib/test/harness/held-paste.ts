@@ -8,5 +8,7 @@ export function pasteHeld(
 	clip: RewrittenClip
 ): Promise<boolean> {
 	const held = handlers.holdRange();
-	return held ? handlers.pasteOverRange(clip, held) : Promise.resolve(false);
+	const ends = held?.now();
+	held?.release();
+	return ends ? handlers.pasteOverRange(clip, ends) : Promise.resolve(false);
 }

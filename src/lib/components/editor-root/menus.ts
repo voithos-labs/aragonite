@@ -53,6 +53,12 @@ import { stampWrites, type DocumentStamps } from '../../editor-actions/commit/do
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkMenuOverSelection } from '../../invariants/menu-over-selection';
 import type { ActionGroup, ActionRows, SelectionActions } from './selection-actions';
+import {
+	holdRange,
+	wholeBlockBytes,
+	type DocumentBytes,
+	type HeldRange
+} from '../../selection/range-bytes';
 
 export interface BlockMenuModel {
 	x: number;
@@ -76,6 +82,8 @@ export interface RootMenusDeps {
 	blockEdit: Pick<BlockEditActions, 'deleteBlock' | 'replaceRaw'>;
 	/** A draft watching the block at `path`, which a write from anywhere else marks stale. */
 	openDraft(spec: DraftSpec, path: readonly number[]): Draft;
+	/** The document's bytes, where a row that writes after a wait holds its block. */
+	bytes: DocumentBytes;
 	/** The caret the menu opens over: where the right-click's press pointed, so a right-click on
 	 *  prose acts at the pointer; the event's point when no press opened the menu. */
 	placeMenuCaret(x: number, y: number): boolean;
@@ -378,9 +386,9 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			pictureBlockRows(node, host)
 		);
 		const index = path[0];
-		// A row may write after a slow clipboard read; one the block changed under, or a `source`
-		// swap outran, writes nothing.
-		const contextFor = (draft: Draft, closed: () => boolean): BlockActionContext =>
+		// A row may write after a slow clipboard read: at its block where its bytes are by then, and
+		// nowhere once a write replaced them or a `source` swap outran it.
+		const contextFor = (held: HeldRange | null, closed: () => boolean): BlockActionContext =>
 			stampWrites(
 				{
 					node,
@@ -388,8 +396,11 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 					deleteBlock: async () => {
 						await deps.blockEdit.deleteBlock(index, 'keyless');
 					},
-					replaceRaw: async (raw: string) =>
-						!closed() && !draft.stale && (await deps.blockEdit.replaceRaw(index, raw)),
+					replaceRaw: async (raw: string) => {
+						const at = held?.now();
+						held?.release();
+						return !closed() && !!at && (await deps.blockEdit.replaceRaw(at.anchor.path[0], raw));
+					},
 					transformPaste: (clip) => {
 						const { grammar } = deps.reading;
 						const read = () => readBlocks(clip.text, { grammar, scope: 'document' });
@@ -412,8 +423,16 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 				// Opened at the pick, so an edit to the block before the row writes refuses it.
 				let closed = false;
 				const draft = deps.openDraft({ close: () => (closed = true) }, path);
-				const run = action.run(contextFor(draft, () => closed));
-				void Promise.resolve(run).finally(() => draft.end());
+				const at = { path, offset: 0 };
+				const { bytes } = deps;
+				const held = holdRange(bytes, { anchor: at, focus: at, start: at }, () =>
+					wholeBlockBytes(bytes.doc(), bytes.layout(), path)
+				);
+				const run = action.run(contextFor(held, () => closed));
+				void Promise.resolve(run).finally(() => {
+					draft.end();
+					held?.release();
+				});
 			}
 		});
 	}

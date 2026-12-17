@@ -118,7 +118,15 @@ function harness(options: HarnessOptions = {}) {
 			}
 		} as never,
 		asking: createPluginAsking(),
-		holdRange: () => (selection.ownsRange ? ({} as never) : null),
+		// A menu's paste reads the focused block's caret at the press: its end here.
+		liveSelection: () => {
+			const at = document.activeElement
+				?.closest('[data-block-path]')
+				?.getAttribute('data-block-path');
+			const point = at && { path: JSON.parse(at) as number[], offset: 5 };
+			return point ? { anchor: point, focus: point } : null;
+		},
+		holdRange: () => (selection.ownsRange ? { now: () => ({}) as never, release: () => {} } : null),
 		pasteOverRange: async (clip) => (ranged.push(clip.text), true),
 		insertParagraph: async (boundary) => {
 			opened.push(boundary);

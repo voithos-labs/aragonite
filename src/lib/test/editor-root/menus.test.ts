@@ -20,6 +20,7 @@ import { fencedBlock, lineBlock } from '#lib/plugin.js';
 import { container } from '#lib/components/block-makers/container.js';
 import type { Icon } from '#lib/menu-icons.js';
 import type { BlockType } from '#lib/schema/plugin-unit.js';
+import { freshBytes } from '#lib/test/harness/copied-text.js';
 
 // Miss-analysis: which menu a right-click opens was tested only through Playwright.
 
@@ -99,6 +100,7 @@ function harness(
 		insertBelow,
 		clipboard: { take: () => null, pasteTarget: aimInsertAtFocus, copyOf: () => null },
 		openDraft: (spec, path) => idleDraftRegistry().open(spec, path),
+		bytes: freshBytes(() => doc),
 		inserts: () => insertRows(noPlugins),
 		activation: noPlugins,
 		reading: fixtureReading(),

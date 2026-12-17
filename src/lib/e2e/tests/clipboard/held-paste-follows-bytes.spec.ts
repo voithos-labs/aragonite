@@ -1,8 +1,9 @@
 import { test, expect } from '../../fixtures';
-import type { EditorPage } from '../../editor-page';
+import { EditorPage } from '../../editor-page';
 import { extendKey } from '../../platform-keys';
 import { wholeBlockInput } from '../../whole-block-input';
 import { TABLE_THEN_FENCE, arriveAtBoundary } from '../selection/gap-caret-fixtures';
+import { holdClipboardRead, releaseClipboardRead } from '../../clipboard-arm';
 import {
 	getCalls,
 	gotoWithHook,
@@ -11,8 +12,9 @@ import {
 	setResponses
 } from './image-paste-harness';
 
-// A paste whose clipboard arrives late (here a host's image import) lands at the place it was
-// made, through a write the host commits meanwhile; only a write inside a held range loses it.
+// A paste whose clipboard arrives late (a host's image import, a menu's clipboard read) lands at
+// the place it was made, through a write the host or the person makes meanwhile; only a write
+// that replaced bytes at the place loses it.
 // Requirements: `requirements/clipboard/held-paste-follows-bytes.md`.
 
 const THREE = 'AB\n\nsecond\n\nthird\n';
@@ -43,33 +45,89 @@ const PLACES: { name: string; doc: string; arrive: (editor: EditorPage) => Promi
 	}
 ];
 
-/** The bytes an image pasted at `place` leaves, with `write` (a needle, the text it replaces and
- *  what replaces it) committed by the host while the import runs. */
-async function pastedWith(
+/** `[from, to, text]`: `replaced` at `needle` in `doc` written as `text`. */
+const writeAt = (doc: string, needle: string, replaced: string, text: string) => {
+	const from = doc.indexOf(needle);
+	return [from, from + replaced.length, text] as const;
+};
+
+/** The host's write of `text` over bytes `[from, to)`. */
+async function hostWrite(editor: EditorPage, [from, to, text]: readonly [number, number, string]) {
+	const args = [from, to, text] as const;
+	expect(
+		await editor.page.evaluate(([f, t, x]) => (window as any).__test.hostReplace(f, t, x), args)
+	).toBe(true);
+}
+
+/** The bytes an image pasted after `arrive` on `doc` leaves, with `during` run while the import
+ *  waits; nothing records writes once it settled. */
+async function pastedWhile(
 	editor: EditorPage,
-	place: (typeof PLACES)[number],
-	write: [string, string, string] | null
+	doc: string,
+	arrive: (editor: EditorPage) => Promise<void>,
+	during: () => Promise<void>,
+	answers = true
 ): Promise<string> {
 	const { page } = editor;
-	await editor.loadContent(place.doc);
-	await page.evaluate(() => (window as any).__test.imagePaste.reset());
-	await setResponses(page, [{ markdown: '![[held.png]]', hold: true }]);
-	await place.arrive(editor);
+	await editor.loadContent(doc);
+	if (answers) {
+		await page.evaluate(() => (window as any).__test.imagePaste.reset());
+		await setResponses(page, [{ markdown: '![[held.png]]', hold: true }]);
+	}
+	await arrive(editor);
 	await pasteFiles(page, [{ name: 'held.png', type: 'image/png' }]);
 	await expect.poll(async () => (await getCalls(page)).length).toBe(1);
-	if (write) {
-		const [needle, replaced, text] = write;
-		const from = place.doc.indexOf(needle);
-		const args = [from, from + replaced.length, text] as const;
-		expect(
-			await page.evaluate(([f, t, x]) => (window as any).__test.hostReplace(f, t, x), args)
-		).toBe(true);
-	}
+	await during();
 	await releaseImport(page);
 	await editor.waitForNoSourceMutation();
 	expect(await page.evaluate(() => (window as any).__test.recordsWrites())).toBe(false);
 	return editor.bridge.getSource();
 }
+
+/** The bytes an image pasted at `place` leaves, with `write` (a needle, the text it replaces and
+ *  what replaces it) committed by the host while the import runs. */
+function pastedWith(
+	editor: EditorPage,
+	place: (typeof PLACES)[number],
+	write: [string, string, string] | null
+): Promise<string> {
+	return pastedWhile(editor, place.doc, place.arrive, async () => {
+		if (write) await hostWrite(editor, writeAt(place.doc, ...write));
+	});
+}
+
+/** The bytes the block menu's `item`, picked at the caret `arrive` puts down, leaves when its
+ *  clipboard read answers `text` (null: the read is refused) after `during`. */
+async function menuPastedWhile(
+	editor: EditorPage,
+	doc: string,
+	arrive: (editor: EditorPage) => Promise<void>,
+	item: string,
+	text: string | null,
+	during: () => Promise<void> = async () => {}
+): Promise<string> {
+	const { page } = editor;
+	await editor.loadContent(doc);
+	await arrive(editor);
+	await holdClipboardRead(page);
+	await page.keyboard.press('Shift+F10');
+	await page.getByRole('menuitem', { name: item, exact: true }).click();
+	await during();
+	if (text === null)
+		await page.evaluate(() =>
+			(window as any).__releaseClipboardRead(
+				Promise.reject(new DOMException('', 'NotAllowedError'))
+			)
+		);
+	else await releaseClipboardRead(page, text);
+	await editor.waitForNoSourceMutation();
+	expect(await page.evaluate(() => (window as any).__test.recordsWrites())).toBe(false);
+	return editor.bridge.getSource();
+}
+
+const ALPHA = 'alpha beta\n';
+const atOffset = (path: number[], offset: number) => (editor: EditorPage) =>
+	editor.focusBlockAtPath(path, offset);
 
 test.describe('a paste waiting on its clipboard', () => {
 	let editor: EditorPage;
@@ -98,5 +156,176 @@ test.describe('a paste waiting on its clipboard', () => {
 		expect(await pastedWith(editor, PLACES[0], ['second', 'second', 'SECOND'])).toBe(
 			'AB\n\nSECOND\n\nthird\n'
 		);
+	});
+
+	test('at a caret, lands after a write above it in its own paragraph', async () => {
+		const host = async () => hostWrite(editor, [0, 0, 'XX']);
+		expect(await pastedWhile(editor, ALPHA, atOffset([0], 6), host)).toBe(
+			'XXalpha ![[held.png]]beta\n'
+		);
+	});
+
+	test('at a caret, lands where it was after the person types earlier in the paragraph', async () => {
+		const typed = async () => {
+			await editor.focusBlockAtPath([0], 2);
+			await editor.page.keyboard.type('Q');
+		};
+		expect(await pastedWhile(editor, ALPHA, atOffset([0], 6), typed)).toBe(
+			'alQpha ![[held.png]]beta\n'
+		);
+	});
+
+	test('at a caret, lands one block lower after the person writes a line above', async () => {
+		const typed = async () => {
+			await editor.focusBlockEnd(0);
+			await editor.page.keyboard.press('Enter');
+			await editor.page.keyboard.type('new');
+		};
+		expect(await pastedWhile(editor, 'top line\n\nalpha beta\n', atOffset([1], 6), typed)).toBe(
+			'top line\n\nnew\n\nalpha ![[held.png]]beta\n'
+		);
+	});
+
+	test('over a selection in one block, replaces it after the person types before it', async () => {
+		const select = async () => {
+			await editor.focusBlockAtPath([0], 6);
+			for (let i = 0; i < 3; i++) await editor.page.keyboard.press('Shift+ArrowRight');
+		};
+		const typed = async () => {
+			await editor.focusBlockAtPath([0], 2);
+			await editor.page.keyboard.type('Q');
+		};
+		expect(await pastedWhile(editor, 'alpha one two\n', select, typed)).toBe(
+			'alQpha ![[held.png]] two\n'
+		);
+	});
+
+	for (const [name, answer] of [
+		['throws', { reject: true }],
+		['answers null', { markdown: null }]
+	] as const) {
+		test(`at a caret, a hook that ${name} writes nothing and lets go of the place`, async () => {
+			await setResponses(editor.page, [{ ...answer, hold: true }]);
+			const doc = await pastedWhile(editor, ALPHA, atOffset([0], 6), async () => {}, false);
+			expect(doc).toBe(ALPHA);
+		});
+	}
+
+	// Mounted for the ledger: Enter in a list item is a structural write, which the probe could
+	// not read in jsdom; the place follows the text it stood before.
+	test('in a list item, lands at the start of the item Enter opened at its place', async () => {
+		const enter = async () => editor.page.keyboard.press('Enter');
+		expect(await pastedWhile(editor, '- alpha beta\n', atOffset([0, 0, 0], 6), enter)).toBe(
+			'- alpha \n- ![[held.png]]beta\n'
+		);
+	});
+
+	// A block written or removed exactly at a held boundary keeps the paste: text written there
+	// lands in front of it, and a boundary stands while either block beside it does.
+	const GAP = PLACES[1];
+	const WHOLE = PLACES[2];
+	const TABLE_AT = GAP.doc.indexOf('| a');
+	const FENCE_AT = GAP.doc.indexOf('```');
+	const BOUNDARY_ROWS: [
+		string,
+		(typeof PLACES)[number],
+		[number, number, string],
+		(l: string) => string
+	][] = [
+		[
+			'a gap, a block written at the next block',
+			GAP,
+			[FENCE_AT, FENCE_AT, 'mid\n\n'],
+			(l) => l.replace('![[held.png]]', 'mid\n\n![[held.png]]')
+		],
+		[
+			'a gap, a block written at the table’s end',
+			GAP,
+			[FENCE_AT - 2, FENCE_AT - 2, '\n\nmid'],
+			(l) => l.replace('![[held.png]]', 'mid\n\n![[held.png]]')
+		],
+		[
+			'a gap, the next block removed',
+			GAP,
+			[FENCE_AT, GAP.doc.indexOf('tail'), ''],
+			(l) => l.replace('```\ncode\n```\n\n', '')
+		],
+		[
+			'a gap, the block before removed',
+			GAP,
+			[TABLE_AT, FENCE_AT, ''],
+			(l) => l.slice(0, TABLE_AT) + l.slice(l.indexOf('![[held.png]]'))
+		],
+		[
+			'a block focused whole, a block written at its end',
+			WHOLE,
+			[10, 10, '\n\nmid'],
+			(l) => l.replace('---\n\n', '---\n\nmid\n\n')
+		],
+		[
+			'a block focused whole, that block removed',
+			WHOLE,
+			[7, 12, ''],
+			(l) => l.replace('---\n\n', '')
+		]
+	];
+	for (const [name, place, write, expected] of BOUNDARY_ROWS) {
+		test(`at ${name}, lands at the boundary`, async () => {
+			const landed = await pastedWith(editor, place, null);
+			const host = async () => hostWrite(editor, write);
+			expect(await pastedWhile(editor, place.doc, place.arrive, host)).toBe(expected(landed));
+		});
+	}
+});
+
+test.describe('the block menu’s Paste waiting on its clipboard read', () => {
+	let editor: EditorPage;
+
+	test.beforeEach(async ({ page }) => {
+		editor = new EditorPage(page);
+		await editor.goto();
+	});
+
+	test('at a caret, lands in its paragraph after a paragraph written above it', async () => {
+		const host = async () => hostWrite(editor, [0, 0, 'top\n\n']);
+		expect(await menuPastedWhile(editor, ALPHA, atOffset([0], 6), 'Paste', 'PASTED', host)).toBe(
+			'top\n\nalpha PASTEDbeta\n'
+		);
+	});
+
+	test('over a selection, replaces it after a write before it', async () => {
+		const select = async (e: EditorPage) => {
+			await e.focusBlockAtPath([0], 6);
+			for (let i = 0; i < 3; i++) await e.page.keyboard.press('Shift+ArrowRight');
+		};
+		const host = async () => hostWrite(editor, [0, 0, 'XX']);
+		expect(await menuPastedWhile(editor, 'alpha one two\n', select, 'Paste', 'PASTED', host)).toBe(
+			'XXalpha PASTED two\n'
+		);
+	});
+
+	for (const [name, text] of [
+		['refused', null],
+		['empty', '']
+	] as const) {
+		test(`with its read ${name}, writes nothing`, async ({ page }) => {
+			await page.evaluate(() => (window as any).__test.startEditOpCapture());
+			expect(await menuPastedWhile(editor, ALPHA, atOffset([0], 6), 'Paste', text)).toBe(ALPHA);
+			expect(await page.evaluate(() => (window as any).__test.stopEditOpCapture())).toEqual([]);
+		});
+	}
+
+	test('Replace with clipboard replaces the block it was picked on after a block written above', async () => {
+		const host = async () => hostWrite(editor, [7, 7, 'mid\n\n']);
+		expect(
+			await menuPastedWhile(editor, BREAK, PLACES[2].arrive, 'Replace with clipboard', 'NEW', host)
+		).toBe('above\n\nmid\n\nNEW\n\nbelow\n');
+	});
+
+	test('Replace with clipboard writes nothing once its block was removed', async () => {
+		const host = async () => hostWrite(editor, [7, 12, '']);
+		expect(
+			await menuPastedWhile(editor, BREAK, PLACES[2].arrive, 'Replace with clipboard', 'NEW', host)
+		).toBe('above\n\nbelow\n');
 	});
 });

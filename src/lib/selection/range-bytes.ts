@@ -65,8 +65,8 @@ export interface DocumentBytes {
 	 *  wrong is forgotten, so the next read is fresh (`KeptStarts.vouch`). */
 	vouch(from: number, to: number): boolean;
 	/** `range` of the document as it stands now, held across a gesture's await by a draft that
-	 *  writes nothing. */
-	hold(range: Range): HeldBytes;
+	 *  writes nothing; with no range, it is stale only once another document replaced this one. */
+	hold(range?: Range): HeldBytes;
 }
 
 /** Bytes held across an await: `stale` once a write replaced bytes inside them or another document
@@ -86,7 +86,7 @@ export function documentBytes(deps: {
 	source(): string;
 	measured(): Measured;
 	vouch(from: number, to: number): boolean;
-	hold(range: Range): HeldBytes;
+	hold(range?: Range): HeldBytes;
 }): DocumentBytes {
 	let laid: { of: Measured; layout: Layout } | undefined;
 	return {
@@ -372,13 +372,16 @@ export interface HeldEnds {
 	start: SelectionPoint;
 }
 
-/** A selection a gesture holds across an await (a drag, a paste waiting on its clipboard). The
- *  gesture's end must release it. */
-export interface HeldRange {
-	/** Null once a write replaced bytes inside it, or another document replaced this one. */
-	now(): HeldEnds | null;
+/** A place a gesture holds across an await (a drag, a paste waiting on its clipboard), read back
+ *  as `T`. The gesture's end must release it. */
+export interface HeldPlace<T> {
+	/** Null once a write replaced the bytes it stands on, or another document replaced this one. */
+	now(): T | null;
 	release(): void;
 }
+
+/** A selection a gesture holds across an await. */
+export type HeldRange = HeldPlace<HeldEnds>;
 
 /** `ends` held with the bytes `covers` reads, the ones the gesture replaces; null where either
  *  names no bytes. Each end is read back from its byte, at its own depth. */
@@ -431,6 +434,43 @@ export function holdRange(
 			const focus = endAtByte(doc, map, f, ends.focus, past[1]);
 			const begun = endAtByte(doc, map, start.from, ends.start, past[2]);
 			return anchor && focus && begun && { range, anchor, focus, start: begun };
+		},
+		release() {
+			held?.end();
+			held = null;
+		}
+	};
+}
+
+/** The boundary `gap` names, held by the first byte of the block after it and, should that block
+ *  go, by the end of the block before it: a block written or removed at the boundary keeps it. */
+export function holdBoundary(
+	bytes: DocumentBytes,
+	{ parentPath, index }: GapCaretPosition
+): HeldPlace<GapCaretPosition> | null {
+	const doc = bytes.doc();
+	const layout = bytes.layout();
+	const parent = parentPath.length === 0 ? doc : blockNodeAt(doc, parentPath);
+	const sides = [index, index - 1].map((child, side) => {
+		const path = [...parentPath, child];
+		const node = parent?.children?.[child];
+		const at = node && byteOfEnd(doc, layout, { path, offset: side ? displayLength(node.raw) : 0 });
+		return at == null ? null : { path, at, side };
+	});
+	if (!sides.some(Boolean)) return null;
+	let held: HeldBytes | null = bytes.hold();
+	return {
+		now() {
+			if (!held || held.stale) return null;
+			for (const end of sides) {
+				const at = end && held.now({ from: end.at, to: end.at });
+				const read = at && rangeRead(bytes, [], () => at);
+				const leaf = read && documentByteMap(read.measured).leafAt(at.from);
+				if (!leaf || leaf.path.length < end.path.length) continue;
+				const path = leaf.path.slice(0, end.path.length);
+				return { parentPath: path.slice(0, -1), index: path[path.length - 1] + end.side };
+			}
+			return null;
 		},
 		release() {
 			held?.end();

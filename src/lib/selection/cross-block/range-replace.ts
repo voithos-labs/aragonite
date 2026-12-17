@@ -51,6 +51,7 @@ import {
 	placeOverRange,
 	pointAtByte,
 	wholeBlockBytes,
+	type HeldEnds,
 	type HeldRange
 } from '../range-bytes';
 import type { RangeHost } from '../../range-edit/host';
@@ -126,14 +127,13 @@ export function holdSelection(ctx: CrossBlockMutationContext): HeldRange | null 
 	return holdRange(ctx.bytes, { anchor, focus, start }, covers);
 }
 
-/** Pastes `clip` over `held` where its bytes are now; a write inside it leaves it nowhere to land. */
-export async function pasteOverHeld(
+/** Pastes `clip` over a held range's ends as its bytes read now. */
+export function pasteOverHeld(
 	ctx: CrossBlockMutationContext,
-	held: HeldRange,
+	ends: HeldEnds,
 	clip: RewrittenClip
 ): Promise<RangeReplaceOutcome> {
-	const ends = held.now();
-	return ends ? replaceHeld(ctx, ends, { kind: 'paste', clip }) : 'nothing';
+	return replaceHeld(ctx, ends, { kind: 'paste', clip });
 }
 
 /** What a composition started over a widget selected whole does first: the widget's bytes go as
