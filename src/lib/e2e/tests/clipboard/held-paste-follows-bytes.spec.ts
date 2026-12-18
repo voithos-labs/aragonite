@@ -111,7 +111,7 @@ async function menuPastedWhile(
 	await editor.loadContent(doc);
 	await arrive(editor);
 	await holdClipboardRead(page);
-	await page.keyboard.press('Shift+F10');
+	await editor.openBlockMenuAtSelection();
 	await page.getByRole('menuitem', { name: item, exact: true }).click();
 	await during();
 	if (text === null)
