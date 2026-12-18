@@ -12,7 +12,7 @@ import { changedBytes, trimmedChange, type ByteChange } from '#lib/tree-operatio
 import { createEditChanges } from '#lib/editor-actions/commit/edit-changes.js';
 import type { EditorActionsDeps } from '#lib/editor-actions/deps.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
-import { draggedSpan, dropThroughCore } from '#lib/selection/cross-block/range-paste.js';
+import { heldSpan, dropThroughCore } from '#lib/selection/cross-block/range-paste.js';
 import { splitsLineEndingPair } from '#lib/core/line-ending-pairs.js';
 import { splitsSurrogatePair } from '#lib/core/lines.js';
 import {
@@ -263,7 +263,7 @@ describe('G1.347 the gestures a peer meets most', () => {
 		const heard = await heardHeadless(harness.deps, () =>
 			dropThroughCore(
 				ctx,
-				draggedSpan(ctx, { path: [0], start: 4, end: 8 }),
+				heldSpan(ctx, { path: [0], start: 4, end: 8 }),
 				{ path: [0], offset: 14 },
 				false
 			)
