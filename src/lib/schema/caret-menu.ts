@@ -82,7 +82,7 @@ export function menu<R>(spec: CaretMenu<R>): CaretMenu<R> {
 
 /** The draft a pick builds on, which knows where a byte it opened on sits now. */
 export interface PickDraft extends Draft {
-	now(at: number): number | null;
+	now(range: { from: number; to: number }): { from: number; to: number } | null;
 }
 
 export function createMenuPick(spec: {
@@ -106,6 +106,7 @@ export function createMenuPick(spec: {
 	});
 	// Set while a removal waits on the editor, so a pick that didn't await it isn't ended under it.
 	let removing = false;
+	const startNow = () => draft.now({ from: range.from, to: range.from })?.from ?? null;
 	// The removal is the editor's leaf write, which keeps an emptied line one empty paragraph.
 	async function removeThen(next: () => Promise<DraftResult>) {
 		// A stale draft's own commit says why: the note replaced, or the query changed.
@@ -114,7 +115,7 @@ export function createMenuPick(spec: {
 		removing = true;
 		try {
 			await spec.undoStep(async () => {
-				if (await spec.removeQuery(draft.now(range.from))) result = await next();
+				if (await spec.removeQuery(startNow())) result = await next();
 			});
 		} finally {
 			removing = false;
@@ -155,7 +156,8 @@ export function createMenuPick(spec: {
 			if (/[\r\n]/.test(inline))
 				return Promise.resolve(refused('illegal', 'a pick writes one line of inline bytes'));
 			// The range's start as the document stands now, which a write above it has moved.
-			const at = draft.replace(range, inline).now(range.from);
+			draft.replace(range, inline);
+			const at = startNow();
 			return draft.commit(at === null ? undefined : { caret: at + inline.length });
 		},
 		insertBlock: (markdown) => removeThen(() => draft.insertBelow(markdown).commit()),

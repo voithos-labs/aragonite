@@ -61,6 +61,21 @@ test.describe('the right-click menu’s clipboard rows', () => {
 		});
 	}
 
+	test('Paste with an empty clipboard over a selection writes nothing and holds nothing', async ({
+		page
+	}) => {
+		await editor.loadContent(BLOCKS[0].doc);
+		await openMenuOverSelection(editor, 0);
+		await page.evaluate(() => (window as any).__test.startEditOpCapture());
+
+		await page.getByRole('menuitem', { name: 'Paste', exact: true }).click();
+
+		await editor.waitForNoSourceMutation();
+		expect(await editor.bridge.getSource()).toBe(BLOCKS[0].doc);
+		expect(await page.evaluate(() => (window as any).__test.stopEditOpCapture())).toEqual([]);
+		expect(await page.evaluate(() => (window as any).__test.recordsWrites())).toBe(false);
+	});
+
 	const PLAIN_TARGETS = [
 		{ name: 'a paragraph', doc: 'abcd efgh\n', path: [0], start: 0, landed: '\\*a\\* # b efgh\n' },
 		{

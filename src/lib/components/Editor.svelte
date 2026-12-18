@@ -418,7 +418,8 @@
 		doc: () => doc,
 		source: starts.source,
 		measured: starts.read,
-		vouch: starts.vouch
+		vouch: starts.vouch,
+		hold: (range) => drafts.edit(undefined, range)
 	});
 	const linkReferences = createLinkReferences(initial);
 	/** This editor's one reading context, shared by the block components (through context) and
@@ -2122,6 +2123,7 @@
 		getUndoStack: () => undoManager.getStacks(),
 		getOperationsLog: () => operationsLog,
 		ownsRange: () => selectionState.ownsRange,
+		recordsWrites: () => drafts.watching(),
 		getGapCaret: () => selectionState.gapCaret,
 		getKeyFocus: (e) => keyClaims.readKeyFocus(e),
 		getDecorationEngine: () => decorationEngine,

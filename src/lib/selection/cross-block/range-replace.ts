@@ -45,7 +45,14 @@ import {
 	type PlaceAnswer,
 	type SpendInsertion
 } from './range-paste';
-import { endsOf, placeOverRange, pointAtByte } from '../range-bytes';
+import {
+	endsOf,
+	holdRange,
+	placeOverRange,
+	pointAtByte,
+	wholeBlockBytes,
+	type HeldRange
+} from '../range-bytes';
 import type { RangeHost } from '../../range-edit/host';
 import { dispatchKeyCommand, runCommandById } from '../../schema/block-commands';
 import { completeLineOnType } from '../../schema/block-completions';
@@ -105,27 +112,40 @@ export async function replaceRange(
 	return replaceHeld(ctx, { anchor, focus, start }, insertion);
 }
 
-/** The range the editor holds and the text it was held over: where a paste aimed now lands. */
-export interface HeldRange extends HeldSpan {
-	readonly over: string;
-}
-
-export function holdRange(ctx: CrossBlockMutationContext): HeldRange | null {
+/** The range the editor holds, held where a paste aimed now lands once its clipboard arrives. */
+export function holdSelection(ctx: CrossBlockMutationContext): HeldRange | null {
 	const { anchor, focus, start } = ctx.selection;
 	if (!ctx.selection.ownsRange || !anchor || !focus || !start) return null;
-	const copy = (point: SelectionPoint) => ({ ...point, path: [...point.path] });
-	return { anchor: copy(anchor), focus: copy(focus), start: copy(start), over: ctx.bytes.source() };
+	const doc = ctx.getDoc();
+	const read = ctx.bytes.measured();
+	const coverage = rangeCoverage(doc, coverRange(doc, anchor, focus));
+	const { grid } = coverage;
+	// A rectangle of a grid's cells has no range of bytes, so its grid is what a write must miss.
+	const covers = () =>
+		placeOverRange(ctx.bytes, coverage)?.range ??
+		(grid && wholeBlockBytes(ctx.bytes.doc(), ctx.bytes.layout(), grid.path));
+	const held = holdRange(ctx.bytes, { anchor, focus, start }, covers);
+	if (!held) return null;
+	return {
+		// With no write since, the landing reads the range as the hold did.
+		now: () => {
+			const ends = held.now();
+			return ends && (ctx.bytes.measured() === read ? { ...ends, coverage } : ends);
+		},
+		release: held.release
+	};
 }
 
-/** Pastes `clip` over `held` while the document still holds the text it was held over; a write
- *  since leaves it nowhere to land. */
+/** Pastes `clip` over `held` where its bytes are now; a write inside it leaves it nowhere to land. */
 export async function pasteOverHeld(
 	ctx: CrossBlockMutationContext,
 	held: HeldRange,
 	clip: RewrittenClip
 ): Promise<RangeReplaceOutcome> {
-	if (ctx.bytes.source() !== held.over) return 'nothing';
-	return replaceHeld(ctx, held, { kind: 'paste', clip });
+	const ends = held.now();
+	// Let go before the landing writes, so the paste's own write is never recorded.
+	held.release();
+	return ends ? replaceHeld(ctx, ends, { kind: 'paste', clip }) : 'nothing';
 }
 
 /** What a composition started over a widget selected whole does first: the widget's bytes go as
@@ -177,6 +197,8 @@ interface HeldSpan {
 	anchor: SelectionPoint;
 	focus: SelectionPoint;
 	start: SelectionPoint;
+	/** The range's coverage, where it was read with no write since. */
+	coverage?: RangeCoverage;
 }
 
 async function replaceHeld(
@@ -190,7 +212,7 @@ async function replaceHeld(
 	if (insertion.kind === 'paste' && !insertion.clip.text) return 'nothing';
 
 	const doc = ctx.getDoc();
-	const coverage = rangeCoverage(doc, coverRange(doc, held.anchor, held.focus));
+	const coverage = held.coverage ?? rangeCoverage(doc, coverRange(doc, held.anchor, held.focus));
 	// Widened, since the step assigns it inside a callback the compiler can't follow.
 	let outcome = 'nothing' as RangeReplaceOutcome;
 	const step = async () => {

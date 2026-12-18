@@ -17,7 +17,7 @@ import {
 } from '../../browser/clipboard';
 import type { BlockElLookup } from '../../caret/block-el-lookup';
 import { docPathFrom } from '../../core/coordinate-spaces';
-import { isBlankText, trimTrailingLineEnding } from '../../core/lines';
+import { displayLength, isBlankText, trimTrailingLineEnding } from '../../core/lines';
 import type { DocumentStamps } from '../../editor-actions/commit/document-stamp';
 import { emitClipboardError, type EditorEvents } from '../../editor-events';
 import type { PasteImageHook } from '../../host-hooks';
@@ -26,11 +26,17 @@ import {
 	pasteThroughCore,
 	type PasteContext
 } from '../../selection/cross-block/range-paste';
-import type { HeldRange } from '../../selection/cross-block/range-replace';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
-import { placeAfterBlock, placeOfGap, type PasteAim } from '../../selection/range-bytes';
+import {
+	holdRange,
+	placeAfterBlock,
+	placeOfGap,
+	type HeldRange,
+	type PasteAim
+} from '../../selection/range-bytes';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import { isWholeBlockInputProxy } from '../../selection/whole-block-input';
+import type { GapCaretPosition } from '../../selection/gap-caret';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import { blockFacts, holdsLiteralBody } from '../../schema/block-facts';
 import { createImagePasteArm } from '../paste-image-arm';
@@ -88,6 +94,9 @@ export interface RootPaste {
 
 /** An aimed paste past the whole-paste rewrites, which have read its clip. */
 type ReadyPaste = (clip: RewrittenClip) => Promise<boolean>;
+
+/** A paste that lands only while the document it was made for is in place. */
+type Live = (land: ReadyPaste) => ReadyPaste;
 
 /** Where a paste goes, before the block is asked anything. */
 type Holder =
@@ -196,28 +205,23 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	function readyPasteFor(holder: Holder, now: boolean): ReadyPaste | null {
 		if (!ctx.controller.admitsGesture(null)) return null;
 		const madeFor = deps.stamps.current();
-		const live = (land: ReadyPaste): ReadyPaste => {
+		const live: Live = (land) => {
 			return async (clip) => !!clip.text && madeFor.live && (await land(clip)) && madeFor.live;
 		};
 		switch (holder.at) {
 			case 'range': {
 				// Held now, so an answer that arrives later lands where the paste was made.
 				const held = deps.holdRange();
-				return held && live((clip) => deps.pasteOverRange(clip, held));
-			}
-			case 'gap': {
-				const gap = deps.selection.gapCaret!;
-				// Undo puts the caret back on the block beside the gap, the nearest place one can stand.
-				const beside = [...gap.parentPath, Math.max(0, gap.index - 1)];
-				const named = [beside, [...gap.parentPath, gap.index]];
-				return live(atPlace({ named, place: () => placeOfGap(ctx.bytes, gap) }, beside));
-			}
-			case 'whole': {
-				const { path } = holder;
-				return live(
-					atPlace({ named: [path], place: () => placeAfterBlock(ctx.bytes, path) }, path)
+				if (!held) return null;
+				return releasing(
+					held,
+					live((clip) => deps.pasteOverRange(clip, held))
 				);
 			}
+			case 'gap':
+				return heldGap(deps.selection.gapCaret!, live);
+			case 'whole':
+				return heldWhole(holder.path, live);
 			case 'block': {
 				const { path, block } = holder;
 				const ask = () => block.preparePaste?.() ?? null;
@@ -231,6 +235,47 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 				};
 			}
 		}
+	}
+
+	/** A paste at a gap caret, its place held by the block before it (after it, at its parent's
+	 *  start), so a write while the clipboard is read moves it along. */
+	function heldGap(gap: GapCaretPosition, live: Live): ReadyPaste | null {
+		const side = gap.index > 0 ? 1 : 0;
+		const block = [...gap.parentPath, gap.index - side];
+		const held = holdBlock(block, side, () => placeOfGap(ctx.bytes, gap)?.range ?? null);
+		const land: ReadyPaste = async (clip) => {
+			const path = held?.now()?.anchor.path;
+			if (!path) return false;
+			const now = { ...gap, parentPath: path.slice(0, -1), index: path[path.length - 1] + side };
+			// Undo puts the caret back on the block beside the gap, the nearest place one can stand.
+			const beside = [...now.parentPath, Math.max(0, now.index - 1)];
+			const named = [beside, [...now.parentPath, now.index]];
+			return atPlace({ named, place: () => placeOfGap(ctx.bytes, now) }, beside)(clip);
+		};
+		return held && releasing(held, live(land));
+	}
+
+	/** A paste under a block focused whole, which a write while the clipboard is read moves along. */
+	function heldWhole(path: number[], live: Live): ReadyPaste | null {
+		const held = holdBlock(path, 1, () => placeAfterBlock(ctx.bytes, path)?.range ?? null);
+		const land: ReadyPaste = async (clip) => {
+			const now = held?.now()?.anchor.path;
+			if (!now) return false;
+			return atPlace({ named: [now], place: () => placeAfterBlock(ctx.bytes, now) }, now)(clip);
+		};
+		return held && releasing(held, live(land));
+	}
+
+	/** `place` held by the block at `path`: by its start, or by its end where `end` is 1. */
+	function holdBlock(path: number[], end: 0 | 1, place: () => { from: number; to: number } | null) {
+		const offset = end ? displayLength(blockNodeAt(ctx.getDoc(), path)?.raw ?? '') : 0;
+		const at = { path, offset };
+		return holdRange(ctx.bytes, { anchor: at, focus: at, start: at }, place);
+	}
+
+	/** `land`, letting go of `held` once it settled, landed or not. */
+	function releasing(held: HeldRange, land: ReadyPaste): ReadyPaste {
+		return (clip) => land(clip).finally(held.release);
 	}
 
 	/** A paste at a place between blocks, whose undo puts the caret back on the block at `beside`.

@@ -361,7 +361,7 @@ async function dragRun(
 	const ctx = rangeContext(harness.deps, controller, reading);
 	await dropThroughCore(
 		ctx,
-		draggedSpan(ctx, { path: [block], start, end }),
+		draggedSpan(ctx, { path: [block], start, end })!,
 		{ path: [target], offset: at },
 		false
 	);

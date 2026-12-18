@@ -75,7 +75,7 @@ function draftNow(write: Write, at: number): number | null {
 	const { now, change } = recorded(write);
 	drafts.record(change);
 	doc = now;
-	return draft.now(at);
+	return draft.now({ from: at, to: at })?.from ?? null;
 }
 
 beforeAll(installLayoutStubs);
