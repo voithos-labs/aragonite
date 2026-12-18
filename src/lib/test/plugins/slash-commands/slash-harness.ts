@@ -74,7 +74,7 @@ export function slashHarness(
 			},
 			data: () => draft,
 			body: () => draft,
-			now: (at) => at,
+			now: (range) => range,
 			async commit(options) {
 				for (const { from, to, text } of writes)
 					write(raw().slice(0, from) + text + raw().slice(to));

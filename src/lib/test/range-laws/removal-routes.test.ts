@@ -10,7 +10,7 @@ import { serialize } from '#lib/core/serializer.js';
 import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { cellPoint, type EditorSelection } from '#lib/selection/primitives.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
-import { documentBytes, removalBytes, wholeBlockBytes } from '#lib/selection/range-bytes.js';
+import { removalBytes, wholeBlockBytes } from '#lib/selection/range-bytes.js';
 import { gapEligibleAt, type GapCaretPosition } from '#lib/selection/gap-caret.js';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { leafAtByte } from '#lib/tree-operations/container-offsets.js';
@@ -55,6 +55,7 @@ import {
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { letterLanding } from './letter-landing';
 import { at } from '#lib/test/harness/editor-selection.js';
+import { freshBytes } from '#lib/test/harness/copied-text.js';
 
 beforeAll(installLayoutStubs);
 beforeEach(() => {
@@ -163,14 +164,12 @@ function coreAnswer(editor: Editor, mode: PresentationMode, gesture: RemovalGest
 	selection.enterCrossBlock(held.anchor, held.focus);
 	const { start, end } = selection;
 	const coverage = rangeCoverage(doc, coverRange(doc, start!, end!));
-	const bytes = documentBytes({
-		version: () => 0,
-		doc: () => doc,
-		source: () => serialize(doc),
-		measured: () => measured(doc),
-		vouch: () => true
-	});
-	const copy = rangeClipboard(bytes, coverage, reading)?.text ?? '';
+	const copy =
+		rangeClipboard(
+			freshBytes(() => doc),
+			coverage,
+			reading
+		)?.text ?? '';
 	const { removed } = deleteRange(doc, start!, end!, { reading, gesture });
 	return { source: serialize(doc), copy, caret: removed.landed! };
 }

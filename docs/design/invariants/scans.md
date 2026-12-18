@@ -280,6 +280,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.438 | Every built-in kind binding the hard break has a row in the hard-break kinds table | L |
 | G4.443 | Every block surface takes `beforeinput` through the editable surface | L |
 | G4.484 | A block's own removal of a selection is written in one file | L |
+| G4.557 | A paste that waits lands at a place held as bytes when it was made | L |
 
 ### The entries
 
@@ -490,7 +491,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.111 · One write for a block's own text.** A block's editable element changes its own text through `components/blocks/editable/surface-write.ts :: writeText`, which gives undo the caret from before the key, keeps the line ending, and puts the caret back. `lint/call-site-rules.test.ts` fails an `updateBlockContent` call under `components/`, `selection/` or a plugin's code (`packages/`, `src/routes/test/plugins/`) elsewhere, except the few listed by function that are still to move, and the block's own edit actions in `editable-surface.ts`, which `writeText` writes through.
 
-**G4.112 · An indent key over a range has one route.** Over a range, Tab, Shift+Tab and any key bound to an indent command nest or lift every list item it reaches once, through `range-indent.ts :: indentRange`. Three rows: the item moves (`nestListItem`, `liftNestedItem`) are called only from a caret's Tab in `list-context.ts` and the range indent; the container step (`editor-actions/container-chords.ts`) leaves a key a live range owns to the range; and a range replace's command insertion is never built for Tab (`cross-block/keydown.ts`, `dispatch.ts`). `lint/file-rules.test.ts`.
+**G4.112 · An indent key over a range has one route.** Over a range, Tab, Shift+Tab and any key bound to an indent command nest or lift every list item it reaches once, through `range-indent.ts :: indentRange`. Three rows: the item moves of `tree-operations/list/item-moves.ts` are called only from a caret's Tab in `list-context.ts` and the range indent; the container step (`editor-actions/container-chords.ts`) leaves a key a live range owns to the range; and a range replace's command insertion is never built for Tab (`cross-block/keydown.ts`, `dispatch.ts`). `lint/file-rules.test.ts`.
 
 **G4.114 · One paint decision under a range.** Whether a block under a cross-block range paints one box, its selected text, or nothing is `selection/primitives.ts :: classifyBlockForSelection` (and `blockPaintsWholeBox`), and whether the range spans blocks is `rangeSpansBlocks` beside it. `lint/file-rules.test.ts` fails a read of the coverage's roots, edges or an end table's cell run, or of the paint's box lookup, outside `selection/` (its fields, dotted or destructured), and a `pathsEqual` of a range's two paths. A bracket read gets past it.
 
@@ -819,3 +820,5 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.443 · One entry point for a block's input.** Every block surface binds `editableSurface.onBeforeInput`, which asks G4.442's question before the block's own handlers and the range's, so no block hears a disabled key's default first. `lint/surface-beforeinput-home.test.ts`.
 
 **G4.484 · A block's own removal of a selection is written in one file.** A cut, the menu's Cut and a break key or command over a selection in a text block or a table cell remove it through `components/blocks/editable/surface-write.ts :: selectionRemover`, which waits for a shown source to be written first. A removal written anywhere else under `components/` (`selectionRemoval`, or `replaceDrawnRange` or `drawnRangeWrite` with nothing typed) fails it. `lint/selection-removal-home.test.ts`.
+
+**G4.557 · A paste that waits lands where it was made.** A clipboard read or a picture import awaited before a write lands at a place held as bytes at the gesture and read back once the wait ends: the paste entry's cases through `components/editor-root/paste.ts :: heldLanding`, Replace with clipboard through its block's hold in `menus.ts :: openBlockActions`. A file that reads the clipboard or runs an import, by any call, without being declared fails it. `lint/waiting-paste-holds.test.ts`.

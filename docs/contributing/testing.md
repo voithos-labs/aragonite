@@ -145,7 +145,7 @@ Every row here is a past flake, or a test that couldn't fail. Nobody reads this 
 | Clipboard | `seedClipboard`, `readClipboard` and `paste`. A scan rejects a spec that presses paste itself. |
 | IME | For handler behavior during composition, the unit harness in `src/lib/test/harness/editable-surface.ts`. For real event order, the e2e driver in `src/lib/e2e/simulation/ime.ts`. A key pressed mid-composition, and the key that starts one, go through the driver's `press` and `openingKey`, or the composition ends early. |
 | Scroll-sensitive specs | Click with `clickInPlace`. Firefox's driver centers a target before every action. |
-| A plugin on the editor route | `/test/editor` lists a plugin only when a flag asks for it: `?slash=on` (the slash list), `?actions=on` (a selection action that counts), `?paint=on` (a plugin whose paint a spec sets), and `?spell=on` or `?spell=bare` (the spellcheck package, keeping added words in localStorage or keeping none, so "Add to dictionary" shows only with the first). |
+| A plugin on the editor route | `/test/editor` lists a plugin only when a flag asks for it: `?slash=on` (the slash list), `?actions=on` (a selection action that counts), `?paint=on` (a plugin whose paint a spec sets), and `?spell=on` or `?spell=bare` (the spellcheck package, keeping added words in localStorage or keeping none, so "Add to dictionary" and "Remove from dictionary" show only with the first). |
 
 ## Browser engines
 

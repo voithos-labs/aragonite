@@ -187,7 +187,7 @@ function nativeRangeInFocusedBlock(path: number[]): EditorSelection | null {
 
 // A restored table endpoint must keep `cellCoordinate`, or it skips the whole-row snap and the
 // collapse into the cell; the two branches keep the union variant intact through undo.
-function copySelectionPoint(point: SelectionPoint): SelectionPoint {
+export function copySelectionPoint(point: SelectionPoint): SelectionPoint {
 	if (point.cellCoordinate) {
 		return cellPoint(point.path, point.offset);
 	}

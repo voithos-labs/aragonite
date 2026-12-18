@@ -16,6 +16,11 @@ has to write its payload during the event, before it waits on anything.
   paragraph gets `\*a\* # b`, so it reads back as typed; a code block's body gets `*a* # b` as is,
   top-level and inside a list item
 
+## Edge cases
+
+- Paste with an empty clipboard over a selection: nothing is written, no `edit` event fires, and
+  the editor stops recording writes for the range it held while the clipboard was read
+
 ## Miss-analysis
 
 - The menu's Cut put nothing on the clipboard: the cut wrote its payload after waiting for a

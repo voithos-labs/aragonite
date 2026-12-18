@@ -17,8 +17,6 @@ const TEXT_READERS: Record<string, string> = {
 		'`rangeRead`, the one read a range gesture starts from, vouches the blocks it names and reaches',
 	'src/lib/selection/cross-block/range-removal.ts':
 		'the changes it makes from that read land through the byte splice',
-	'src/lib/selection/cross-block/range-replace.ts':
-		'a held range keeps the text it was held over only to find it unchanged, then lands through the paste',
 	'src/lib/selection/cross-block/range-paste.ts':
 		'a paste, or a place a key’s claim asked for, lands only on the text it was answered on, its leaf write once the leaf’s block is vouched',
 	'src/lib/editor-actions/commit/byte-splice.ts':
@@ -30,7 +28,9 @@ const TEXT_READERS: Record<string, string> = {
 	'src/lib/editor-actions/reorder-action.ts':
 		'a move’s own changes for `edit`, which write no byte; what they leave is diffed against what the move wrote',
 	'src/lib/components/Editor.svelte':
-		'the wiring: a draft vouches the blocks it names, and it and the test door land through the byte splice; the selection toolbar hands its text to a plugin, which writes through a draft'
+		'the wiring: a draft vouches the blocks it names, and it and the test door land through the byte splice; the selection toolbar hands its text to a plugin, which writes through a draft',
+	'src/lib/components/editor-root/paste.ts':
+		'the text before and after a late landing, which maps the person’s caret past it; it writes none'
 };
 
 /** Each file that hands the range-edit core the editor's own document. */
@@ -58,7 +58,7 @@ const POSITION_READERS: Record<string, string> = {
 	'src/lib/selection/cross-block/range-removal.ts':
 		'places the caret a removal leaves, after its `rangeRead`',
 	'src/lib/selection/cross-block/range-replace.ts':
-		'finds the line a typed key left, to complete it as typing there does',
+		'finds the line a typed key left, to complete it as typing there does; a held grid’s bytes are read inside `holdRange`’s `rangeRead`',
 	'src/lib/selection/cross-block/range-paste.ts':
 		'the dev check after a landing, and the caret a paste that wrote nothing ends at',
 	'src/lib/components/Editor.svelte': 'the overlay’s paint and the test door, which write no byte',
@@ -74,7 +74,11 @@ const POSITION_READERS: Record<string, string> = {
 		'a move’s own changes for `edit`, which write no byte',
 	'src/lib/editor-actions/search-replace.ts': 'each hit’s byte for `edit`, which writes no byte',
 	'src/lib/inline-menu/inline-menu-state.svelte.ts':
-		'a pick’s draft vouches its range as it commits; a query taken out is written by its leaf’s path'
+		'a pick’s draft vouches its range as it commits; a query taken out is written by its leaf’s path',
+	'src/lib/components/editor-root/menus.ts':
+		'Replace with clipboard holds its block’s bytes inside `holdRange`’s `rangeRead`, and writes by the block read back',
+	'src/lib/components/editor-root/paste.ts':
+		'the person’s selection read as bytes to tell whether they moved, and put back after a late landing; it writes none'
 };
 
 const sources = collectEditorSources();

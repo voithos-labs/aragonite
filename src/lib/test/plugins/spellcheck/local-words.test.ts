@@ -58,6 +58,27 @@ describe('localStorageWords', () => {
 		expect(() => kept.onAddWord('catt')).not.toThrow();
 	});
 
+	it('forgets a removed word in every casing, from storage and the live list, beside another tab', () => {
+		localStorage.setItem(KEY, JSON.stringify(['Tset', 'aragonite']));
+		const kept = localStorageWords(KEY);
+		const live = kept.words;
+		localStorage.setItem(KEY, JSON.stringify(['Tset', 'aragonite', 'limestone']));
+		kept.onRemoveWord('tset');
+		expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual(['aragonite', 'limestone']);
+		expect(live).toEqual(['aragonite']);
+		expect(localStorageWords(KEY).words).toEqual(['aragonite', 'limestone']);
+	});
+
+	it('forgets a removed word for the page when the storage refuses', () => {
+		localStorage.setItem(KEY, JSON.stringify(['catt']));
+		const kept = localStorageWords(KEY);
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new Error('quota');
+		});
+		expect(() => kept.onRemoveWord('catt')).not.toThrow();
+		expect(kept.words).toEqual([]);
+	});
+
 	// Missed because every row read the words once, at the call; none read them again the way a
 	// remounted editor does, so the snapshot never showed.
 	it('hands a later reader the words added since', () => {

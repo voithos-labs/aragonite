@@ -18,6 +18,7 @@ import { ensureUnsharedPath, rebuildOwnedContainer } from '../unshare';
 import { leavesOnEnter } from './empty-check';
 import { buildExitReplacement } from './exit-replacement';
 import { liftItemOut } from './item-moves';
+import { keepingListOrder } from './keeping-order';
 import { holdOrderedRun } from './ordered-markers';
 import { buildQuoteExitReplacement, exitsOnEnter } from '../blockquote';
 
@@ -78,7 +79,10 @@ export function enteredOut(
 			rebuild: (node: CstNode) => void rebuildOwnedContainer(node, grammar),
 			splice: spliceBelow(outer)
 		};
-		const [listIdx, index] = liftItemOut(at, writes, grammar);
+		const [listIdx, index] = keepingListOrder(
+			() => [outer],
+			() => liftItemOut(at, writes, grammar)
+		);
 		carry?.(true, sharing, grammar);
 		caret = [...path.slice(0, listAt - 2), listIdx, index];
 	} else {

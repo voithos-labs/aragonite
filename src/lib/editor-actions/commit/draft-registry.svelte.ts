@@ -37,6 +37,7 @@ import {
 	lengthsBefore,
 	partLengths,
 	positionAt,
+	partPositionIn,
 	rangeThrough,
 	type PartRange,
 	type RecordedChange
@@ -59,10 +60,11 @@ export interface DraftRegistry {
 	record(change: RecordedChange | null): void;
 }
 
-/** A draft the editor's own menus open, which knows where its opening bytes went. */
+/** A draft the editor's own menus and gestures open, which knows where its opening bytes went. */
 export interface InternalDraft extends Draft {
-	/** Where byte `at` of the text it opened on sits now, or null once a write replaced it. */
-	now(at: number): number | null;
+	/** Where `range` of the text it opened on sits now, or null once a write replaced bytes inside
+	 *  it; text written at an edge is outside. */
+	now(range: { from: number; to: number }): { from: number; to: number } | null;
 	/** Ends it because the menu it was picked from closed, so a later commit says `closed`. */
 	close(): void;
 	/** `insertMarkdown`'s insert, at the caret or `below`: the one the plugins' paste rewrites read. */
@@ -316,11 +318,15 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				closed = !ended;
 				end();
 			},
-			now(at) {
+			now({ from, to }) {
+				// With no write since it opened, its bytes are where they were, and nothing is read.
+				if (since().length === 0) return { from, to };
 				lengths ??= lengthsBefore(partLengths(deps.doc()), since());
-				const position = positionAt(lengths, at);
-				const mapped = current({ from: position, to: position });
-				return mapped && byteAt(partLengths(deps.doc()), mapped.from);
+				const mapped = current({ from: positionAt(lengths, from), to: positionAt(lengths, to) });
+				if (!mapped) return null;
+				deps.starts.vouch(mapped.from.part - 1, mapped.to.part - 1);
+				const now = deps.measured();
+				return { from: byteIn(now, mapped.from), to: byteIn(now, mapped.to) };
 			},
 			async commit(options) {
 				if (closed) return refused('closed', 'the menu it was picked from closed first');
@@ -364,10 +370,11 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 
 	return {
 		edit(plugin, watch) {
-			const lengths = watch && partLengths(deps.doc());
-			const watched = lengths && {
-				from: positionAt(lengths, watch.from),
-				to: positionAt(lengths, watch.to)
+			// Read off the kept starts the caller found `watch` by, with no walk over the blocks.
+			const laid = watch && deps.measured();
+			const watched = laid && {
+				from: partPositionIn(laid, watch.from),
+				to: partPositionIn(laid, watch.to)
 			};
 			return draft(watched || null, () => {}, plugin);
 		},

@@ -153,6 +153,19 @@ export function byteIn(of: Measured, at: PartPosition): number {
 	return (at.part <= blocks + 1 ? of.starts.start(at.part - 1) : of.starts.length) + at.offset;
 }
 
+/** Byte `at` of `of`'s document as a part position by its kept starts, `byteIn` the other way: the
+ *  last part starting at or before it, which `positionAt` finds by a walk over the blocks. */
+export function partPositionIn(of: Measured, at: number): PartPosition {
+	const start = (part: number) => byteIn(of, { part, offset: 0 });
+	let part = 0;
+	for (let past = of.doc.children.length + 3; part + 1 < past;) {
+		const mid = (part + past) >> 1;
+		if (start(mid) <= at) part = mid;
+		else past = mid;
+	}
+	return { part, offset: at - start(part) };
+}
+
 export function byteAt(lengths: readonly number[], at: PartPosition): number {
 	let byte = at.offset;
 	for (let part = 0; part < at.part; part++) byte += lengths[part];

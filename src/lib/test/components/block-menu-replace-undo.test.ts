@@ -69,6 +69,7 @@ function fenceMenu(source: string) {
 		isHostChrome: () => false,
 		blockEdit: editor.actions,
 		openDraft: (spec, path) => drafts.open(spec, path),
+		bytes: editor.deps.bytes,
 		placeMenuCaret: () => true,
 		rangeAtContextPress: () => false,
 		selection: createSelectionState(),

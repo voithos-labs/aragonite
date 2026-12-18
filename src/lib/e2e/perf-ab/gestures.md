@@ -17,6 +17,7 @@
 - A letter typed after `foo` in a paragraph over a 5,000-row table, a blank line between, and the same with the table flush under it (key: the blank-line row).
 - A letter typed at the end of a heading in the middle of 2,000 headings under a table of contents on `/test/plugins?seed=toc`, where the outline asks only the heading typed in.
 - At an item end in a 1 MB bullet list: Enter, a second Enter on the item the first opened, a paste of `x\n` (key: Enter) and a paste of `x\n\n` (key: the two Enters). In a numbered list: Enter, and a paste of `x\n` (key: Enter).
+- Tab on list items, read on the main thread: Tab, then Shift+Tab, at a caret in a three-item list amid 1 MB of small blocks and in the seventh item of a 5,000-item list, each pair putting the bytes back; and Tab over 20 selected items of a list amid the small blocks, timed to the frame after the last item moves, undone before the next sample.
 - A row labelled "main-thread ms" reads Chromium's main-thread time (`Performance.getMetrics`) from just before each key to the frame after it, and keeps the frame timer's reading beside it.
 - In a 200 KB document of plugin blocks on `/test/plugins`: a letter typed mid-paragraph in a plain paragraph (the control), a `:::note` body, a `> [!NOTE]` body and an open `<details>` body. On `?seed=footnotes`: in a plain paragraph and in a paragraph citing a footnote.
 - In the same document on `?seed=hloccur`: 40 presses of ArrowRight from the start of a paragraph, a `:::note` body and a list item, each ending 41 characters in.

@@ -279,6 +279,8 @@ test.describe('dragging a range across blocks', () => {
 		expect(await paintDrags(page)).toBe(1);
 		expect(await editor.bridge.getSource()).toBe(PARAS);
 		expect(await editor.bridge.getSelectionPaths()).toEqual(ACROSS);
+		// The drag's end let go of the range it held, so writes stop being recorded for it.
+		expect(await page.evaluate(() => (window as any).__test.recordsWrites())).toBe(false);
 		await page.keyboard.press('Backspace');
 		await editor.bridge.waitForSource((s) => s.startsWith('first alarlie line\n'));
 	});
@@ -298,7 +300,64 @@ test.describe('dragging a range across blocks', () => {
 		expect(await editor.bridge.getSelectionPaths()).toEqual(ACROSS);
 	});
 
-	test('a write from the host mid-drag: the drop writes nothing', async ({ page }) => {
+	// A write landing mid-drag, from the host or a collaborator, moves the range with its bytes; only
+	// a write inside it declines the drop. The drop point is read at the release, after the write.
+	const MOVED =
+		'first alarlie line\n\nfourth delta linepha line\n\nsecond bravo line\n\nthird ch\n\nfifth echo line\n';
+	const MID_DRAG: { name: string; write: [string, string, string] | null; landed: string }[] = [
+		{ name: 'nothing written', write: null, landed: MOVED },
+		{
+			name: 'a paragraph written above the range',
+			write: ['first', '', 'zero line\n\n'],
+			landed: `zero line\n\n${MOVED}`
+		},
+		{
+			name: 'a paragraph written between the range and the drop',
+			write: ['fourth', '', 'inserted line\n\n'],
+			landed: MOVED.replace('fourth', 'inserted line\n\nfourth')
+		},
+		{
+			name: 'a word rewritten below both',
+			write: ['echo', 'echo', 'ECHO'],
+			landed: MOVED.replace('echo', 'ECHO')
+		},
+		{
+			name: 'a word rewritten inside the range',
+			write: ['bravo', 'bravo', 'BRAVO'],
+			landed: PARAS.replace('bravo', 'BRAVO')
+		}
+	];
+	for (const row of MID_DRAG) {
+		test(`a draft committed mid-drag, ${row.name}: the drop lands on what the range holds`, async ({
+			page
+		}) => {
+			await editor.loadContent(PARAS);
+			await selectAcross(editor, ACROSS.anchor, ACROSS.focus);
+			const held = await holdSelectionDrag(
+				page,
+				await pointAtRaw(page, [1], 9),
+				await pastLineEnd(page, 'fourth delta')
+			);
+			if (row.write) {
+				const [at, replaced, text] = row.write;
+				const from = PARAS.indexOf(at);
+				const landed = await page.evaluate(
+					([f, t, x]) => (window as any).__test.hostReplace(f, t, x),
+					[from, from + replaced.length, text] as const
+				);
+				expect(landed).toBe(true);
+			}
+			await held.moveTo(await pastLineEnd(page, 'fourth delta'), 2);
+			await held.release();
+			await editor.bridge.waitForSourceEquals(row.landed);
+			await editor.waitForNoSourceMutation();
+			expect(await editor.bridge.getSource()).toBe(row.landed);
+			// The drop let go of what the drag held, so writes stop being recorded for it.
+			expect(await page.evaluate(() => (window as any).__test.recordsWrites())).toBe(false);
+		});
+	}
+
+	test('a source swap mid-drag: the drop writes nothing', async ({ page }) => {
 		await editor.loadContent(PARAS);
 		await selectAcross(editor, ACROSS.anchor, ACROSS.focus);
 		const held = await holdSelectionDrag(
@@ -536,28 +595,59 @@ test.describe('a range dragged between editors', () => {
 			)
 		);
 
-	test('it leaves the first editor and lands in the second', async ({ page }) => {
+	// A drop's removal runs after its paste lands, which can be after the drag's end.
+	for (const fired of [false, true])
+		test(`it leaves the first editor and lands in the second${fired ? ', the drag ended first' : ''}`, async ({
+			page
+		}) => {
+			await gotoReady(page, '/test/multi-editor');
+			const first = page.locator('.editor').nth(0);
+			const one = await first.getByText('One').boundingBox();
+			const alpha = await first.getByText('Alpha paragraph').boundingBox();
+			const beta = await page.locator('.editor').nth(1).getByText('Beta paragraph').boundingBox();
+			if (!one || !alpha || !beta) throw new Error('no line');
+			await page.mouse.click(one.x + 4, one.y + one.height / 2);
+			await page.keyboard.down('Shift');
+			await page.mouse.click(alpha.x + 30, alpha.y + alpha.height / 2);
+			await page.keyboard.up('Shift');
+			await expect(first.locator('[data-range-drag]').first()).toBeAttached();
+			await dragSelection(
+				page,
+				{ x: alpha.x + 10, y: alpha.y + alpha.height / 2 },
+				{ x: beta.x + beta.width - 20, y: beta.y + beta.height / 2 },
+				{ fired }
+			);
+			await expect.poll(async () => (await documents(page))[1]).toContain('One');
+			await expect.poll(async () => (await documents(page))[0]).not.toContain('One');
+			const [left, right] = await documents(page);
+			expect(left).toContain('agraph');
+			expect(right).toContain('Beta paragraph');
+			expect(right).toContain('Alp');
+			// The removal let go of the range it took out, so neither editor records writes for it.
+			await expect
+				.poll(() => page.evaluate(() => (window as any).__recordsWrites()))
+				.toEqual([false, false]);
+		});
+
+	test('a drag out of the second editor, cancelled, lets go of its range', async ({ page }) => {
 		await gotoReady(page, '/test/multi-editor');
-		const first = page.locator('.editor').nth(0);
-		const one = await first.getByText('One').boundingBox();
-		const alpha = await first.getByText('Alpha paragraph').boundingBox();
-		const beta = await page.locator('.editor').nth(1).getByText('Beta paragraph').boundingBox();
-		if (!one || !alpha || !beta) throw new Error('no line');
-		await page.mouse.click(one.x + 4, one.y + one.height / 2);
+		const second = page.locator('.editor').nth(1);
+		const two = await second.getByText('Two').boundingBox();
+		const beta = await second.getByText('Beta paragraph').boundingBox();
+		if (!two || !beta) throw new Error('no line');
+		await page.mouse.click(two.x + 4, two.y + two.height / 2);
 		await page.keyboard.down('Shift');
-		await page.mouse.click(alpha.x + 30, alpha.y + alpha.height / 2);
+		await page.mouse.click(beta.x + 30, beta.y + beta.height / 2);
 		await page.keyboard.up('Shift');
-		await expect(first.locator('[data-range-drag]').first()).toBeAttached();
-		await dragSelection(
-			page,
-			{ x: alpha.x + 10, y: alpha.y + alpha.height / 2 },
-			{ x: beta.x + beta.width - 20, y: beta.y + beta.height / 2 }
-		);
-		await expect.poll(async () => (await documents(page))[1]).toContain('One');
-		const [left, right] = await documents(page);
-		expect(left).not.toContain('One');
-		expect(right).toContain('Beta paragraph');
-		expect(right).toContain('Alp');
+		await expect(second.locator('[data-range-drag]').first()).toBeAttached();
+		const from = { x: beta.x + 10, y: beta.y + beta.height / 2 };
+		const held = await holdSelectionDrag(page, from, { x: from.x + 60, y: from.y + 40 });
+		expect(await page.evaluate(() => (window as any).__recordsWrites())).toEqual([false, true]);
+		await held.cancel();
+		// Every editor hears the end, and the first doesn't end the second's drag for it.
+		await expect
+			.poll(() => page.evaluate(() => (window as any).__recordsWrites()))
+			.toEqual([false, false]);
 	});
 });
 

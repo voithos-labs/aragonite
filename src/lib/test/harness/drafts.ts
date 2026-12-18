@@ -35,10 +35,10 @@ export function idleDraftRegistry(
 	});
 }
 
-export function draftRegistryOver(h: TopHarness) {
+export function draftRegistryOver(h: TopHarness, stamps = createDocumentStamps()) {
 	return createDraftRegistry({
 		asking: createPluginAsking(),
-		stamps: createDocumentStamps(),
+		stamps,
 		starts: h.deps.starts,
 		events: h.events,
 		doc: () => h.deps.doc,

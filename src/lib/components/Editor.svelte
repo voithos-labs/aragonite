@@ -418,7 +418,8 @@
 		doc: () => doc,
 		source: starts.source,
 		measured: starts.read,
-		vouch: starts.vouch
+		vouch: starts.vouch,
+		hold: (range) => drafts.edit(undefined, range)
 	});
 	const linkReferences = createLinkReferences(initial);
 	/** This editor's one reading context, shared by the block components (through context) and
@@ -1340,6 +1341,7 @@
 		insertBelow: async (md) => (await drafts.edit().insertBelow(md).commit()).ok,
 		clipboard: menuClipboard,
 		openDraft: (spec, path) => drafts.open(spec, path),
+		bytes,
 		inserts: () => inserts,
 		activation: activePlugins,
 		reading,
@@ -1505,6 +1507,8 @@
 			return editorEl;
 		},
 		selection: selectionState,
+		liveSelection: () => readCurrentSelection(selectionState, blockRefs),
+		keepCaret: (run) => caretLanding.still(run),
 		context: pasteContext,
 		holdRange: editorCrossBlock.holdRange,
 		pasteOverRange: editorCrossBlock.pasteOverRange,
@@ -2122,6 +2126,7 @@
 		getUndoStack: () => undoManager.getStacks(),
 		getOperationsLog: () => operationsLog,
 		ownsRange: () => selectionState.ownsRange,
+		recordsWrites: () => drafts.watching(),
 		getGapCaret: () => selectionState.gapCaret,
 		getKeyFocus: (e) => keyClaims.readKeyFocus(e),
 		getDecorationEngine: () => decorationEngine,

@@ -5,7 +5,8 @@
  * Copy, cut and the overlay read a range through here.
  * The other way, a place the core names reads back as the caret the editor puts down there
  * (`landingAt`, `heldGapOf`), and a paste is named a place (`placeInBlock` and its siblings, read
- * through `placeRead`).
+ * through `placeRead`). A selection a gesture holds across an await is held here as bytes, its ends
+ * read back from them (`holdRange`).
  */
 
 import { untrack } from 'svelte';
@@ -13,11 +14,20 @@ import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import type { DocumentView } from '../core/node-views';
 import { displayLength, isBlankText, ownTrailingLineEnding, type LineEnding } from '../core/lines';
 import { metadataOf } from '../core/nodes';
-import { docPathFrom, type DocPath } from '../core/coordinate-spaces';
+import {
+	cellRowCol,
+	docPathFrom,
+	rowMajorCellIndex,
+	type DocPath
+} from '../core/coordinate-spaces';
 import { countsCells, isGridKind } from '../schema/block-kind-descriptor';
 import { isMergeEligible } from '../schema/merge-rules';
 import { blockNodeAt } from '../tree-operations/node-primitives';
-import { documentByteMap, leafAtByte } from '../tree-operations/container-offsets';
+import {
+	documentByteMap,
+	leafAtByte,
+	type DocumentByteMap
+} from '../tree-operations/container-offsets';
 import type { Measured } from '../tree-operations/top-level-starts';
 import {
 	gapEligibleAt,
@@ -33,12 +43,13 @@ import { documentLayout, type LaidBlock, type Layout } from '../range-edit/layou
 import { readsAsText } from '../range-edit/document';
 import { pathsEqual } from './path-math';
 import { boundaryHidden, previousCaretPath } from './path-lookup';
-import type { Landing, SelectionPoint } from './primitives';
+import { cellPoint, type Landing, type SelectionPoint } from './primitives';
 import { caretTargetFor } from './caret-target';
 import { CURSOR_END } from '../block-component';
 import { startsOnAtom, titleRowOwner, type RangeCoverage } from './range-coverage';
 import { colonsBroken } from '../tree-operations/broken-openers';
 import { checkRangeHoldsWhole } from '../invariants/range-holds-whole';
+import { cellEndpointDeepPath } from './table-endpoint-snap';
 
 /** The editor's document as a range edit reads it: its tree, its bytes and their layout. */
 export interface DocumentBytes {
@@ -53,6 +64,18 @@ export interface DocumentBytes {
 	/** Whether what is kept of top-level blocks `[from, to]` is what the tree holds; a record found
 	 *  wrong is forgotten, so the next read is fresh (`KeptStarts.vouch`). */
 	vouch(from: number, to: number): boolean;
+	/** `range` of the document as it stands now, held across a gesture's await by a draft that
+	 *  writes nothing; with no range, it is stale only once another document replaced this one. */
+	hold(range?: Range): HeldBytes;
+}
+
+/** Bytes held across an await: `stale` once a write replaced bytes inside them or another document
+ *  replaced this one; until then `now` maps a range of them through every write since. */
+export interface HeldBytes {
+	readonly stale: boolean;
+	now(range: Range): Range | null;
+	/** Stops holding them, which the gesture's end does. */
+	end(): void;
 }
 
 /** The layout is made once per measured document, which every byte writer's announcement
@@ -63,6 +86,7 @@ export function documentBytes(deps: {
 	source(): string;
 	measured(): Measured;
 	vouch(from: number, to: number): boolean;
+	hold(range?: Range): HeldBytes;
 }): DocumentBytes {
 	let laid: { of: Measured; layout: Layout } | undefined;
 	return {
@@ -71,6 +95,7 @@ export function documentBytes(deps: {
 		measured: deps.measured,
 		cut: null,
 		vouch: deps.vouch,
+		hold: deps.hold,
 		layout() {
 			deps.version();
 			const of = deps.measured();
@@ -335,6 +360,154 @@ export function byteOfGap(
 	if (index < parent.children.length) return map.byteOf([...parentPath, index], 0);
 	if (parentPath.length === 0) return starts.length;
 	return map.endOf(parentPath, (parent as { raw: string }).raw.length);
+}
+
+// ── A selection held across an await ───────────────────────────────────────
+
+/** A selection's ends as the document holds them now, and the bytes its gesture replaces. */
+export interface HeldEnds {
+	range: Range;
+	anchor: SelectionPoint;
+	focus: SelectionPoint;
+	start: SelectionPoint;
+}
+
+/** A place a gesture holds across an await (a drag, a paste waiting on its clipboard), read back
+ *  as `T`. The gesture's end must release it. */
+export interface HeldPlace<T> {
+	/** Null once a write replaced the bytes it stands on, or another document replaced this one. */
+	now(): T | null;
+	release(): void;
+}
+
+/** A selection a gesture holds across an await. */
+export type HeldRange = HeldPlace<HeldEnds>;
+
+/** `ends` held with the bytes `covers` reads, the ones the gesture replaces; null where either
+ *  names no bytes. Each end is read back from its byte, at its own depth. */
+export function holdRange(
+	bytes: DocumentBytes,
+	ends: Omit<HeldEnds, 'range'>,
+	covers: () => Range | null
+): HeldRange | null {
+	const points = [ends.anchor, ends.focus, ends.start];
+	let range: Range | null = null;
+	let at: number[] = [];
+	const read = rangeRead(
+		bytes,
+		points.map((end) => end.path),
+		(layout) => {
+			range = covers();
+			at = points.map((end) => byteOfEnd(bytes.doc(), layout, end) ?? NaN);
+			if (!range || at.some(Number.isNaN)) return null;
+			return {
+				from: Math.min(range.from, at[0], at[1], at[2]),
+				to: Math.max(range.to, at[0], at[1], at[2])
+			};
+		}
+	);
+	const covered = range as Range | null;
+	if (!read || !covered) return null;
+	// The columns a tab spans are one byte, so an end keeps how far past that byte's first it stands.
+	const map = documentByteMap(read.measured);
+	const first = (end: SelectionPoint, i: number) =>
+		endAtByte(read.measured.doc, map, at[i], end, 0)?.offset;
+	const past = points.map((end, i) => end.offset - (first(end, i) ?? end.offset));
+	const [anchorAt, focusAt, startAt] = at;
+	const forward = anchorAt <= focusAt;
+	let held: HeldBytes | null = bytes.hold(read.range);
+	const pair = forward ? { from: anchorAt, to: focusAt } : { from: focusAt, to: anchorAt };
+	return {
+		now() {
+			if (!held || held.stale) return null;
+			const all = held.now(read.range);
+			const range = held.now(covered);
+			const sides = held.now(pair);
+			const start = held.now({ from: startAt, to: startAt });
+			if (!all || !range || !sides || !start) return null;
+			const now = rangeRead(bytes, [], () => all);
+			if (!now) return null;
+			const map = documentByteMap(now.measured);
+			const { doc } = now.measured;
+			const [a, f] = forward ? [sides.from, sides.to] : [sides.to, sides.from];
+			const anchor = endAtByte(doc, map, a, ends.anchor, past[0]);
+			const focus = endAtByte(doc, map, f, ends.focus, past[1]);
+			const begun = endAtByte(doc, map, start.from, ends.start, past[2]);
+			return anchor && focus && begun && { range, anchor, focus, start: begun };
+		},
+		release() {
+			held?.end();
+			held = null;
+		}
+	};
+}
+
+/** The boundary `gap` names, held by the first byte of the block after it and, should that block
+ *  go, by the end of the block before it: a block written or removed at the boundary keeps it. */
+export function holdBoundary(
+	bytes: DocumentBytes,
+	{ parentPath, index }: GapCaretPosition
+): HeldPlace<GapCaretPosition> | null {
+	const doc = bytes.doc();
+	const layout = bytes.layout();
+	const parent = parentPath.length === 0 ? doc : blockNodeAt(doc, parentPath);
+	const sides = [index, index - 1].map((child, side) => {
+		const path = [...parentPath, child];
+		const node = parent?.children?.[child];
+		const at = node && byteOfEnd(doc, layout, { path, offset: side ? displayLength(node.raw) : 0 });
+		return at == null ? null : { path, at, side };
+	});
+	if (!sides.some(Boolean)) return null;
+	let held: HeldBytes | null = bytes.hold();
+	return {
+		now() {
+			if (!held || held.stale) return null;
+			for (const end of sides) {
+				const at = end && held.now({ from: end.at, to: end.at });
+				const read = at && rangeRead(bytes, [], () => at);
+				const leaf = read && documentByteMap(read.measured).leafAt(at.from);
+				if (!leaf || leaf.path.length < end.path.length) continue;
+				const path = leaf.path.slice(0, end.path.length);
+				return { parentPath: path.slice(0, -1), index: path[path.length - 1] + end.side };
+			}
+			return null;
+		},
+		release() {
+			held?.end();
+			held = null;
+		}
+	};
+}
+
+/** The byte an end stands at; a cell end's is its row's, which a row short of cells has too. */
+function byteOfEnd(doc: DocumentView, layout: Layout, end: SelectionPoint): number | null {
+	const cell = cellEndpointDeepPath(doc, end);
+	return layout.rawByteOf(cell ? cell.slice(0, -1) : end.path, cell ? 0 : end.offset) ?? null;
+}
+
+/** The end `past` offsets on from byte `at`, in the shape of `was`: a block at its depth, or the
+ *  cell of its column in the row at `at`. */
+function endAtByte(
+	doc: DocumentView,
+	map: DocumentByteMap,
+	at: number,
+	was: SelectionPoint,
+	past: number
+): SelectionPoint | null {
+	const leaf = map.leafAt(at);
+	if (!leaf) return null;
+	const depth = was.path.length;
+	if (was.cellCoordinate) {
+		const table = blockNodeAt(doc, leaf.path.slice(0, depth));
+		const row = leaf.path[depth];
+		if (!table || !countsCells(table) || row === undefined) return null;
+		const columns = metadataOf(table, 'table').columnCount;
+		const { col } = cellRowCol(was.offset, columns);
+		return cellPoint(leaf.path.slice(0, depth), rowMajorCellIndex(row, col, columns));
+	}
+	const path = leaf.path.slice(0, depth);
+	const offset = path.length === leaf.path.length ? leaf.offset : map.offsetIn(path, at);
+	return { path, offset: offset + past };
 }
 
 // ── Where a paste goes ──────────────────────────────────────────────────────

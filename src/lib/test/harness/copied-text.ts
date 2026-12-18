@@ -9,6 +9,7 @@ import { documentBytes, type DocumentBytes } from '#lib/selection/range-bytes.js
 import { rangeClipboard } from '#lib/selection/range-clipboard.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
+import { heldWhileUnchanged } from '#lib/testing/held-while-unchanged.js';
 
 /** The document's bytes read afresh at every question, for a test whose document changes under it. */
 export function freshBytes(getDoc: () => DocumentView): DocumentBytes {
@@ -18,7 +19,8 @@ export function freshBytes(getDoc: () => DocumentView): DocumentBytes {
 		doc: getDoc,
 		source: () => serialize(getDoc()),
 		measured: () => measured(getDoc()),
-		vouch: () => true
+		vouch: () => true,
+		hold: heldWhileUnchanged(() => serialize(getDoc()))
 	});
 }
 
