@@ -236,30 +236,21 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 				return (await (acted ? keepingCaret(() => land(clip)) : land(clip))) && madeFor.live;
 			};
 		};
-		switch (holder.at) {
-			case 'range':
-				return heldLanding(deps.holdRange(), live, async (read, clip) => {
-					const ends = read();
-					return !!ends && (await deps.pasteOverRange(clip, ends));
-				});
-			case 'gap':
-				return takesBlocks(
-					heldLanding(holdBoundary(ctx.bytes, deps.selection.gapCaret!), live, (read, clip) =>
-						atGap(read(), clip, false)
-					)
-				);
-			case 'whole': {
-				const { path } = holder;
-				const below = { parentPath: path.slice(0, -1), index: path[path.length - 1] + 1 };
-				return takesBlocks(
-					heldLanding(holdBoundary(ctx.bytes, below), live, (read, clip) =>
-						atGap(read(), clip, true)
-					)
-				);
-			}
-			case 'block':
-				return now ? askedNow(holder, live) : askedLate(holder, live);
-		}
+		if (holder.at === 'block') return now ? askedNow(holder, live) : askedLate(holder, live);
+		if (holder.at === 'range')
+			return heldLanding(deps.holdRange(), live, async (read, clip) => {
+				const ends = read();
+				return !!ends && (await deps.pasteOverRange(clip, ends));
+			});
+		// A gap caret, or the boundary under a block focused whole: places that take blocks.
+		const whole = holder.at === 'whole' && holder.path;
+		const gap = whole
+			? { parentPath: whole.slice(0, -1), index: whole[whole.length - 1] + 1 }
+			: deps.selection.gapCaret!;
+		const ready = heldLanding(holdBoundary(ctx.bytes, gap), live, (read, clip) =>
+			atGap(read(), clip, !!whole)
+		);
+		return ready && Object.assign(ready, { blocks: () => true });
 	}
 
 	/** What the person does between a paste's gesture and its landing: they acted once an edit
@@ -334,10 +325,6 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		if (anchor && focus) await ctx.caretLanding.restore({ anchor, focus });
 		return landed;
 	}
-
-	/** `ready`, at a place between blocks, which takes blocks of its own. */
-	const takesBlocks = (ready: ReadyPaste | null) =>
-		ready && Object.assign(ready, { blocks: () => true });
 
 	/** A paste that lands at `held`, which `land` reads back from its bytes right before it writes,
 	 *  letting go of it on every exit; `settle` runs once the paste settled, landed or not. */
