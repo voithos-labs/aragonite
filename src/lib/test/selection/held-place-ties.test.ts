@@ -29,6 +29,18 @@ async function heldThrough(source: string, path: number[], caret: number, keys: 
 	return now && text.slice(0, now.from) + '<image>' + text.slice(now.from);
 }
 
+/** Where a point held at byte `at` of `source` stands after a host's draft writes `text` there. */
+async function heldThroughDraft(source: string, at: number, text: string) {
+	const h = makeTopHarness(source);
+	const drafts = draftRegistryOver(h);
+	h.deps.drafts = drafts;
+	const held = drafts.edit(undefined, { from: at, to: at });
+	expect((await drafts.edit().replace({ from: at, to: at }, text).commit()).ok).toBe(true);
+	const now = held.now({ from: at, to: at });
+	const written = serialize(h.deps.doc);
+	return now && written.slice(0, now.from) + '<image>' + written.slice(now.from);
+}
+
 describe('a held place through keys typed at it', () => {
 	it('lands after the typed letters at top level, the keystroke placing them', async () => {
 		expect(await heldThrough('alpha beta\n', [0], 6, 'b')).toBe('alpha b<image>beta\n');
@@ -47,5 +59,17 @@ describe('a held place through keys typed at it', () => {
 
 	it('in a list item, is lost to a letter typed between two copies of it (the open gap)', async () => {
 		expect(await heldThrough('- hello world\n', [0, 0, 0], 3, 'l')).toBeNull();
+	});
+});
+
+// Miss-analysis: every row typed its letters as keystrokes, so none wrote at the place through a
+// write that hands over its own changes, where no tie is left to break.
+describe("a held place through a host's draft written at it", () => {
+	it('lands after a letter equal to the one after it, in a list item', async () => {
+		expect(await heldThroughDraft('- alpha beta\n', 8, 'b')).toBe('- alpha b<image>beta\n');
+	});
+
+	it('lands after a letter written between two copies of it, in a list item', async () => {
+		expect(await heldThroughDraft('- hello world\n', 5, 'l')).toBe('- hell<image>lo world\n');
 	});
 });
