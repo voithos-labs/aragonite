@@ -137,6 +137,8 @@ function firstLineBox(el: HTMLElement): DOMRectReadOnly {
 
 export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	let generation = 0;
+	// Above zero while a landing the person moved on from runs (`still`).
+	let stilled = 0;
 	/** True while the tree generation `stamp` names is still the one in place. */
 	const at = (stamp: number) => () => generation === stamp;
 
@@ -268,6 +270,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		reveal: RevealPolicy,
 		opts: LandOptions = {}
 	): Promise<LandingOutcome> {
+		if (stilled) return 'stale';
 		const target = caretTargetFor(deps.getDoc(), pos);
 		if (!target) return 'unresolvable';
 		const component = await descendTo(deps.root, target.leafPath, { current: at(stamp) });
@@ -305,6 +308,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		opts: LandOptions,
 		focusFirst: boolean
 	): Promise<SelectionRestoreOutcome> {
+		if (stilled) return 'unplaced';
 		const reveal = opts.reveal ?? 'into-view';
 		const stamp = opts.stamp ?? generation;
 		if (isGapSelection(selection)) {
@@ -391,15 +395,12 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		return mounted && placed ? 'applied' : 'unplaced';
 	}
 
-	let stilled = 0;
 	return {
-		land: async (pos, opts = {}) =>
-			stilled ? 'stale' : landAt(pos, opts.stamp ?? generation, opts.reveal ?? 'into-view', opts),
+		land: (pos, opts = {}) =>
+			landAt(pos, opts.stamp ?? generation, opts.reveal ?? 'into-view', opts),
 
-		restore: async (selection, opts = {}) =>
-			stilled ? 'unplaced' : restoreAt(selection, opts, false),
-		restoreEdit: async (selection, opts = {}) =>
-			stilled ? 'unplaced' : restoreAt(selection, opts, true),
+		restore: (selection, opts = {}) => restoreAt(selection, opts, false),
+		restoreEdit: (selection, opts = {}) => restoreAt(selection, opts, true),
 		async still(run) {
 			stilled++;
 			try {
