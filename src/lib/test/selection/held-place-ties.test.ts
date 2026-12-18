@@ -1,4 +1,5 @@
-// A place held in a list item or a quote, through the keystrokes typed at it while a paste waits.
+// A place held in a list item or a quote, through the keys or a host's draft written at it while a
+// paste waits.
 // Open gap, pinned as it stands: a keystroke inside a container records no caret, so a letter equal
 // to the one after the place lands behind the paste, and one typed between two copies is refused.
 // When the drafts' record learns a container keystroke's caret, these rows go red: rewrite them.
