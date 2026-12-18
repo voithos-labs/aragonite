@@ -50,5 +50,6 @@ describe('ci-code-changed: docs-only changes', () => {
 			loaded.filter((file) => !touchesCode([file])),
 			'the app loads markdown CI would skip the browser suites for; add it to APP_CONTENT in scripts/ci/ci-code-changed.mjs'
 		).toEqual([]);
-	});
+		// Reads every source file under `src`: half a second alone, many beside a full unit run.
+	}, 60_000);
 });
