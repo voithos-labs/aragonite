@@ -1,11 +1,23 @@
 // A held range costs a paste that never waits nothing: with no write since it was taken, the hold
 // reads its bytes back as it took them and walks none of the document's blocks. After a write, one
 // walk serves it to its end.
+// A paste over a range reads the range's coverage once, and lands with no hold left recording.
 // Miss-analysis: no perf row covered a hold taken by a paste that never waits, until the gate's row
-// met it, and no unit row counted what a hold reads.
+// met it, and no unit row counted what a hold reads, or what the landing read again.
 import { describe, expect, it, vi } from 'vitest';
 
-const walks = vi.hoisted(() => ({ count: 0 }));
+const walks = vi.hoisted(() => ({ count: 0, coverages: 0 }));
+
+vi.mock('#lib/selection/range-coverage.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/selection/range-coverage.js')>();
+	return {
+		...actual,
+		rangeCoverage: (...args: Parameters<typeof actual.rangeCoverage>) => (
+			walks.coverages++,
+			actual.rangeCoverage(...args)
+		)
+	};
+});
 
 vi.mock('#lib/editor-actions/commit/change-record.js', async (importOriginal) => {
 	const actual =
@@ -78,6 +90,20 @@ describe('a held range, read with no write since', () => {
 		expect(await pasteOverHeld(ctx, ends, CLIP)).toBe('written');
 		expect(serialize(h.deps.doc)).toBe('alpha one\n\nbraone\ntwolie three\n\ndelta four\n');
 		expect(walks.count).toBe(0);
+	});
+
+	it('reads the range’s coverage once, and records no write as it lands', async () => {
+		const { ctx, drafts } = heldOver();
+		let recorded = 0;
+		const record = drafts.record;
+		drafts.record = (change) => (change && recorded++, record(change));
+		walks.coverages = 0;
+		const held = holdSelection(ctx)!;
+		// Read back and let go before the landing, as `paste.ts :: heldLanding` does.
+		const ends = held.now()!;
+		held.release();
+		expect(await pasteOverHeld(ctx, ends, CLIP)).toBe('written');
+		expect({ coverages: walks.coverages, recorded }).toEqual({ coverages: 1, recorded: 0 });
 	});
 
 	it('answers a menu pick its trigger’s byte walking no block list', () => {
