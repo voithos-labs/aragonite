@@ -225,6 +225,17 @@ const ROW_TARGETS: Record<string, { kind: AnyBlockKind; commands: CommandId[] }>
 	}
 };
 
+/** The command each chord must run: one for them all, or one per chord in the row's order (so
+ *  `Tab` / `Shift+Tab` names `Tab`'s first); null when the two cannot be paired. */
+export function expectedCommands(
+	chords: string[],
+	commands: readonly string[]
+): Record<string, string> | null {
+	if (commands.length === 1) return Object.fromEntries(chords.map((chord) => [chord, commands[0]]));
+	if (commands.length !== chords.length) return null;
+	return Object.fromEntries(chords.map((chord, i) => [chord, commands[i]]));
+}
+
 const KEYMAP_FAMILIES = [
 	'Editing',
 	'Block reorder',
@@ -464,13 +475,21 @@ describe('consumer-guide § Keyboard shortcuts → code', () => {
 	it.each(keymapRows)('$family — $action resolves to the command it names', (row) => {
 		const target = ROW_TARGETS[row.action];
 		expect(target, `no ROW_TARGETS entry for "${row.action}"`).toBeDefined();
-		const resolved = row.chords.map(
-			(chord) => resolveBinding(chord, target.kind, undefined, BUNDLED)?.command ?? null
+		const expected = expectedCommands(row.chords, target.commands);
+		expect(
+			expected,
+			`"${row.action}" lists ${row.chords.length} chords for ${target.commands.length} commands: give one command, or one per chord in the row's order`
+		).not.toBeNull();
+		const resolved = Object.fromEntries(
+			row.chords.map((chord) => [
+				chord,
+				resolveBinding(chord, target.kind, undefined, BUNDLED)?.command ?? null
+			])
 		);
 		expect(
-			[...new Set(resolved)].sort(),
+			resolved,
 			`on ${target.kind} these chords run something else than the row claims: ${row.chords.join(', ')}`
-		).toEqual([...new Set(target.commands)].sort());
+		).toEqual(expected);
 	});
 
 	it.each(rows.filter((row) => row.family in TOKEN_RESOLVERS && !(row.action in ROW_TARGETS)))(
@@ -654,6 +673,26 @@ describe('consumer-guide chord coherence: self-tests', () => {
 			kind: 'tableCell' as const
 		};
 		expect(claimRowProblem(rows, key, cellRow)).toBeNull();
+	});
+
+	// Miss-analysis: chords and commands were compared as two sorted sets, so a row whose two
+	// commands were swapped still matched.
+	it("pairs a row's chords with its commands by position, so a swapped pair does not match", () => {
+		const row = rows.find((candidate) => candidate.action === 'Move between cells');
+		expect(row?.chords).toEqual(['Tab', 'Shift+Tab']);
+		const resolved = Object.fromEntries(
+			row!.chords.map((chord) => [
+				chord,
+				resolveBinding(chord, 'tableCell', undefined, BUNDLED)?.command
+			])
+		);
+		expect(resolved).toEqual(expectedCommands(row!.chords, ['cell.tab', 'cell.shiftTab']));
+		expect(resolved).not.toEqual(expectedCommands(row!.chords, ['cell.shiftTab', 'cell.tab']));
+		expect(expectedCommands(['Mod+Y', 'Mod+Shift+Z'], ['history.redo'])).toEqual({
+			'Mod+Y': 'history.redo',
+			'Mod+Shift+Z': 'history.redo'
+		});
+		expect(expectedCommands(['A', 'B', 'C'], ['one', 'two'])).toBeNull();
 	});
 
 	it('rejects a chord that is dispatched nowhere', () => {
