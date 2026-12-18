@@ -263,7 +263,7 @@ describe('G1.347 the gestures a peer meets most', () => {
 		const heard = await heardHeadless(harness.deps, () =>
 			dropThroughCore(
 				ctx,
-				heldSpan(ctx, { path: [0], start: 4, end: 8 }),
+				heldSpan(ctx, { path: [0], start: 4, end: 8 })!,
 				{ path: [0], offset: 14 },
 				false
 			)

@@ -99,9 +99,9 @@ describe('a held range', () => {
 	});
 
 	it('follows one write on both sides of it', async () => {
-		const { h, held } = editorOver();
+		const { drafts, held } = editorOver();
 		const [one, three] = [TEXT.indexOf('one'), TEXT.indexOf('three')];
-		const draft = h.deps.drafts.edit().replace({ from: one, to: one + 3 }, '1');
+		const draft = drafts.edit().replace({ from: one, to: one + 3 }, '1');
 		expect(await draft.replace({ from: three, to: three + 5 }, '3').commit()).toEqual({ ok: true });
 		expect(held.now()?.range).toEqual({ from: COVERED.from - 2, to: COVERED.to - 2 });
 	});
