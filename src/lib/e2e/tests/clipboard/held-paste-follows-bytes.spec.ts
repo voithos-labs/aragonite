@@ -435,6 +435,14 @@ test.describe('the caret a paste that waited leaves', () => {
 		expect(await caret()).toBe('3@13');
 	});
 
+	test('at a caret, with a click on the page outside the editor: no caret comes back', async () => {
+		const away = async () => editor.page.mouse.click(5, 5);
+		expect(await pastedWhile(editor, ALPHA, atOffset([0], 6), away)).toBe(
+			'alpha ![[held.png]]beta\n'
+		);
+		expect(await caret()).toBeNull();
+	});
+
 	test('at a caret, a refusal moves nothing', async () => {
 		const removeAround = async () => {
 			await editor.focusBlockAtPath([0], 4);

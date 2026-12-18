@@ -257,10 +257,12 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	 *  that is not a host draft's write lands, focus leaves the editor, or the selection moves. */
 	function watchPerson() {
 		let edited = false;
+		let wrote = false;
 		const off = deps.events.on('edit', (e) => {
 			const draft =
 				e.op === 'replaceBlock' && (e.detail as { source?: string })?.source === 'draft';
 			edited ||= !draft;
+			wrote = true;
 		});
 		const held = ctx.bytes.hold();
 		const was = selectionBytes();
@@ -270,8 +272,9 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			acted(): boolean {
 				if (edited || (!outside && focusedElsewhere())) return true;
 				const now = selectionBytes();
-				// A selection the editor dropped (a write clearing a gap caret) is no act of the person.
-				if (!now) return false;
+				// A selection gone after a write (one clearing a gap caret) is the editor's doing; gone with
+				// none, the person left it.
+				if (!now) return !wrote;
 				if (!was || was.gap !== now.gap) return true;
 				const mapped = was.at.map((at) => held.now({ from: at, to: at })?.from ?? -1);
 				if (now.gap) return mapped[0] !== now.at[0];

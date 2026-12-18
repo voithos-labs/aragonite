@@ -43,6 +43,8 @@ the place declines the paste.
   the first, and focus and the caret stay in the second
 - an image pasted over a range across blocks while the person clicks into a field outside the
   editor: the image lands over the range, and focus stays in the field
+- an image pasted at a caret while the person clicks the page outside the editor: the image lands,
+  and no caret comes back
 - a host's `insertMarkdown` from its own button, which holds focus, over a range across blocks:
   the caret lands after the insert, in the editor, as it does with no wait
 
@@ -85,6 +87,7 @@ the place declines the paste.
   range had no row, so breaking the mapping, the selection or focus signal, or the gap caret's
   keep left every row green.
 - A selection gone at the landing read as the person having acted, so a gap caret a host's write
-  cleared left no caret at all. The only host-write caret row pasted at a caret in text.
+  cleared left no caret at all. The only host-write caret row pasted at a caret in text, and no
+  row clicked away from the editor to tell the two apart.
 - Focus outside the editor at the landing read as the person having acted, though a host's button
   held it from the gesture on. Every caret row pasted from inside the editor.
