@@ -638,9 +638,18 @@ export function installTestProbes({
 		// The insertion call, made the way a consumer's toolbar makes it.
 		insertMarkdown: (md: string): Promise<boolean> => editor.insertMarkdown(md),
 		recordsWrites: (): boolean => editor.__test.recordsWrites(),
-		// A write the author didn't make, as a host relaying another writer's change makes it.
-		hostReplace: async (from: number, to: number, text: string): Promise<boolean> =>
-			(await editor.edit().replace({ from, to }, text).commit()).ok,
+		// A write the author didn't make, as a host relaying another writer's change makes it; `more`
+		// are further changes the same draft writes.
+		hostReplace: async (
+			from: number,
+			to: number,
+			text: string,
+			...more: [number, number, string][]
+		): Promise<boolean> => {
+			let draft = editor.edit().replace({ from, to }, text);
+			for (const [f, t, x] of more) draft = draft.replace({ from: f, to: t }, x);
+			return (await draft.commit()).ok;
+		},
 		// The byte splice with a text caret, which the perf rows time beside today's paste.
 		spliceSource: (md: string, at: number): Promise<boolean> =>
 			editor.__test.spliceSource(
