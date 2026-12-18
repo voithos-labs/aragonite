@@ -85,7 +85,10 @@ export interface RootPasteDeps {
 
 /** A paste aimed at the place the editor held when it was made; true once it was taken: bytes
  *  moved into the document, or a shown source drafted them. */
-export type AimedPaste = (clip: PastedClip) => Promise<boolean>;
+export type AimedPaste = ((clip: PastedClip) => Promise<boolean>) & Joins;
+
+/** Whether the place a paste is aimed at, read back as it lands, takes blocks of its own. */
+type Joins = { blocks?(): boolean };
 
 export interface RootPaste {
 	/** `root` is the element the installing effect captured, not a live binding. */
@@ -106,7 +109,7 @@ export interface RootPaste {
 }
 
 /** An aimed paste past the whole-paste rewrites, which have read its clip. */
-type ReadyPaste = (clip: RewrittenClip) => Promise<boolean>;
+type ReadyPaste = ((clip: RewrittenClip) => Promise<boolean>) & Joins;
 
 /** A paste that lands only while the document it was made for is in place. */
 type Live = (land: ReadyPaste) => ReadyPaste;
@@ -137,7 +140,11 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	 *  block of its own takes the place of. */
 	function onEmptyParagraph(el: Element | null): boolean {
 		const block = blockAt(el);
-		const node = block && blockNodeAt(ctx.getDoc(), block.path);
+		return !!block && blankParagraphAt(block.path);
+	}
+
+	function blankParagraphAt(path: readonly number[]): boolean {
+		const node = blockNodeAt(ctx.getDoc(), path);
 		return node?.kind === 'paragraph' && isBlankText(node.raw);
 	}
 
@@ -208,7 +215,8 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	 *  rewrites read the clip before the paste lands. */
 	function aimAt(holder: Holder, now: boolean): AimedPaste | null {
 		const land = readyPasteFor(holder, now);
-		return land && ((clip) => asked(() => land(rewrittenAt(holder, clip))));
+		const aimed = (clip: PastedClip) => asked(() => land!(rewrittenAt(holder, clip)));
+		return land && Object.assign(aimed, { blocks: land.blocks });
 	}
 
 	/** `holder` read into a paste past the rewrites, its place held as bytes until the clipboard
@@ -234,14 +242,18 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 					return !!ends && (await deps.pasteOverRange(clip, ends));
 				});
 			case 'gap':
-				return heldLanding(holdBoundary(ctx.bytes, deps.selection.gapCaret!), live, (read, clip) =>
-					atGap(read(), clip, false)
+				return takesBlocks(
+					heldLanding(holdBoundary(ctx.bytes, deps.selection.gapCaret!), live, (read, clip) =>
+						atGap(read(), clip, false)
+					)
 				);
 			case 'whole': {
 				const { path } = holder;
 				const below = { parentPath: path.slice(0, -1), index: path[path.length - 1] + 1 };
-				return heldLanding(holdBoundary(ctx.bytes, below), live, (read, clip) =>
-					atGap(read(), clip, true)
+				return takesBlocks(
+					heldLanding(holdBoundary(ctx.bytes, below), live, (read, clip) =>
+						atGap(read(), clip, true)
+					)
 				);
 			}
 			case 'block':
@@ -318,6 +330,10 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		return landed;
 	}
 
+	/** `ready`, at a place between blocks, which takes blocks of its own. */
+	const takesBlocks = (ready: ReadyPaste | null) =>
+		ready && Object.assign(ready, { blocks: () => true });
+
 	/** A paste that lands at `held`, which `land` reads back from its bytes right before it writes,
 	 *  letting go of it on every exit; `settle` runs once the paste settled, landed or not. */
 	function heldLanding<T>(
@@ -355,7 +371,15 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		}
 		const span = { path, start: answer.start, end: answer.end };
 		const held = heldSpan(ctx, span, answer.caretBefore ?? answer.start);
-		return heldLanding(held, live, (read, clip) => intoBlock(path, answer, clip, read), finish);
+		const ready = heldLanding(
+			held,
+			live,
+			(read, clip) => intoBlock(path, answer, clip, read),
+			finish
+		);
+		// An empty line takes blocks of its own, read where the place stands as the paste lands.
+		const blocks = () => blankParagraphAt(held?.now()?.anchor.path ?? path);
+		return ready && Object.assign(ready, { blocks });
 	}
 
 	/** The block's caret held now, the block asked once the clipboard has text. */
@@ -460,8 +484,11 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<boolean> {
 		const images = isEditorCopy(clip) ? [] : imageArm.filesOf(clip.files);
 		if (images.length === 0) return aimed(clip);
-		// A snippet's last line ending ends it, as insertMarkdown reads one.
-		const answered = scriptedClip(trimTrailingLineEnding(await imageArm.run(images)), false);
+		const parts = await imageArm.run(images);
+		// Several pictures are a block each where the place takes blocks, one insertion in text. A
+		// snippet's last line ending ends it, as insertMarkdown reads one.
+		const joined = parts.map(trimTrailingLineEnding).join(aimed.blocks?.() ? '\n\n' : '');
+		const answered = scriptedClip(trimTrailingLineEnding(joined), false);
 		const landed = await aimed(answered);
 		if (landed || !answered.text) return landed;
 		// The asset is imported and nothing shows it, which only the host can clean up.
