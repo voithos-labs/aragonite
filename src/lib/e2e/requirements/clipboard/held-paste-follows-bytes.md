@@ -45,6 +45,9 @@ the place declines the paste.
   editor: the image lands over the range, and focus stays in the field
 - an image pasted at a caret while the person clicks the page outside the editor: the image lands,
   and no caret comes back
+- an image and the block menu's Paste waiting together at one caret, released in either order with
+  nothing done: neither landing is the person's act, so the caret ends after the last to land;
+  with a letter typed between the two, it stays after the letter
 - a host's `insertMarkdown` from its own button, which holds focus, over a range across blocks:
   the caret lands after the insert, in the editor, as it does with no wait
 
@@ -89,5 +92,7 @@ the place declines the paste.
 - A selection gone at the landing read as the person having acted, so a gap caret a host's write
   cleared left no caret at all. The only host-write caret row pasted at a caret in text, and no
   row clicked away from the editor to tell the two apart.
+- An edit from another waiting paste's landing read as the person's, so two waits in flight left the
+  caret between them. Every caret row ran one wait at a time.
 - Focus outside the editor at the landing read as the person having acted, though a host's button
   held it from the gesture on. Every caret row pasted from inside the editor.

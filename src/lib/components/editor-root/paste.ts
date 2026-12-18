@@ -124,6 +124,8 @@ const EDITING_HOST = '[contenteditable]:not([contenteditable="false"])';
 export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	const { context: ctx } = deps;
 	const imageArm = createImagePasteArm(deps);
+	// How many pastes that waited are landing now: their writes are no act of the person.
+	let lateLandings = 0;
 
 	/** The block whose text `el` sits in, or the block `el` stands in for whole. */
 	function blockAt(el: Element | null): Extract<Holder, { path: number[] }> | null {
@@ -213,15 +215,15 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 
 	/** `holder` read into a paste, or null where the editor takes no write; the whole-paste
 	 *  rewrites read the clip before the paste lands. */
-	function aimAt(holder: Holder, now: boolean): AimedPaste | null {
-		const land = readyPasteFor(holder, now);
+	function aimAt(holder: Holder, now: boolean, late = !now): AimedPaste | null {
+		const land = readyPasteFor(holder, now, late);
 		const aimed = (clip: PastedClip) => asked(() => land!(rewrittenAt(holder, clip)));
 		return land && Object.assign(aimed, { blocks: land.blocks });
 	}
 
 	/** `holder` read into a paste past the rewrites, its place held as bytes until the clipboard
 	 *  arrives; a paste event's block is asked where `now`, a menu's once its clipboard has text. */
-	function readyPasteFor(holder: Holder, now: boolean): ReadyPaste | null {
+	function readyPasteFor(holder: Holder, now: boolean, late: boolean): ReadyPaste | null {
 		if (!ctx.controller.admitsGesture(null)) return null;
 		const madeFor = deps.stamps.current();
 		// A person who acted while the paste waited keeps their caret, and focus where it is. The
@@ -233,7 +235,12 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 				const acted = lands && person.acted();
 				person.end();
 				if (!lands) return false;
-				return (await (acted ? keepingCaret(() => land(clip)) : land(clip))) && madeFor.live;
+				lateLandings += +late;
+				try {
+					return (await (acted ? keepingCaret(() => land(clip)) : land(clip))) && madeFor.live;
+				} finally {
+					lateLandings -= +late;
+				}
 			};
 		};
 		if (holder.at === 'block') return now ? askedNow(holder, live) : askedLate(holder, live);
@@ -261,7 +268,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		const off = deps.events.on('edit', (e) => {
 			const draft =
 				e.op === 'replaceBlock' && (e.detail as { source?: string })?.source === 'draft';
-			edited ||= !draft;
+			edited ||= !draft && !lateLandings;
 			wrote = true;
 		});
 		const held = ctx.bytes.hold();
@@ -274,7 +281,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 				const now = selectionBytes();
 				// A selection gone after a write (one clearing a gap caret) is the editor's doing; gone with
 				// none, the person left it.
-				if (!now) return !wrote;
+				if (!now) return !!was && !wrote;
 				if (!was || was.gap !== now.gap) return true;
 				const mapped = was.at.map((at) => held.now({ from: at, to: at })?.from ?? -1);
 				if (now.gap) return mapped[0] !== now.at[0];
@@ -476,8 +483,11 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 
 	/** A clipboard the editor wrote pastes its text; any other's images go to the host's import, whose
 	 *  Markdown lands where the paste was aimed as the host's own insert, which no rewrite reads. */
+	const imagesIn = (clip: ClipboardRead) =>
+		isEditorCopy(clip) ? [] : imageArm.filesOf(clip.files);
+
 	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<boolean> {
-		const images = isEditorCopy(clip) ? [] : imageArm.filesOf(clip.files);
+		const images = imagesIn(clip);
 		if (images.length === 0) return aimed(clip);
 		const parts = await imageArm.run(images);
 		// Several pictures are a block each where the place takes blocks, one insertion in text. A
@@ -500,7 +510,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			// Before anything waits: the browser's own paste would write DOM the document never sees.
 			event.preventDefault();
 			const clip = readPasteEvent(event, deps.plainPaste());
-			const aimed = aimAt(holder, true);
+			const aimed = aimAt(holder, true, imagesIn(clip).length > 0);
 			if (aimed) void pasteRead(aimed, clip);
 		},
 		paste(clip, options) {
@@ -524,7 +534,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		},
 		dropAt(clip) {
 			const holder = holderAt(document.activeElement);
-			const aimed = holder && aimAt(holder, true);
+			const aimed = holder && aimAt(holder, true, imagesIn(clip).length > 0);
 			return aimed ? pasteRead(aimed, clip) : Promise.resolve(false);
 		},
 		importsImages: () => !!deps.onPasteImage(),

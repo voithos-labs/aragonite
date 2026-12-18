@@ -454,6 +454,47 @@ test.describe('the caret a paste that waited leaves', () => {
 	});
 });
 
+// Two pastes waiting at once: neither landing is the person's act, so with nothing done the caret
+// ends after the last to land; typed between the two, it stays where it was typed.
+test.describe('a picture and the menu’s Paste waiting together', () => {
+	let editor: EditorPage;
+
+	test.beforeEach(async ({ page }) => {
+		editor = await gotoWithHook(page);
+	});
+
+	const ROWS: [first: 'picture' | 'read', typed: string, bytes: string, at: string][] = [
+		['picture', '', 'alpha ![[held.png]]PASTEDbeta\n', '0@25'],
+		['read', '', 'alpha PASTED![[held.png]]beta\n', '0@25'],
+		['picture', 'Z', 'alpha ![[held.png]]ZPASTEDbeta\n', '0@20']
+	];
+	for (const [first, typed, bytes, at] of ROWS) {
+		const name = `the ${first === 'picture' ? 'picture' : 'menu’s read'} released first`;
+		test(`${name}${typed ? `, ${typed} typed between` : ''}: the caret at ${at}`, async ({
+			page
+		}) => {
+			await editor.loadContent(ALPHA);
+			await setResponses(page, [{ markdown: '![[held.png]]', hold: true }]);
+			await editor.focusBlockAtPath([0], 6);
+			await pasteFiles(page, [{ name: 'held.png', type: 'image/png' }]);
+			await expect.poll(async () => (await getCalls(page)).length).toBe(1);
+			await holdClipboardRead(page);
+			await editor.openBlockMenuAtSelection();
+			await page.getByRole('menuitem', { name: 'Paste', exact: true }).click();
+			const releases = [() => releaseImport(page), () => releaseClipboardRead(page, 'PASTED')];
+			if (first === 'read') releases.reverse();
+			await releases[0]();
+			await editor.waitForNoSourceMutation();
+			if (typed) await page.keyboard.type(typed);
+			await releases[1]();
+			await editor.waitForNoSourceMutation();
+			expect(await editor.bridge.getSource()).toBe(bytes);
+			const caret = await page.evaluate(() => (window as any).__test.getSelection()?.focus);
+			expect(`${caret?.path.join()}@${caret?.offset}`).toBe(at);
+		});
+	}
+});
+
 test('over a range, with focus moved to a field outside the editor: focus stays there', async ({
 	page
 }) => {
