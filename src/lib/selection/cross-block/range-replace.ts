@@ -109,20 +109,27 @@ export async function replaceRange(
 	ctx: CrossBlockMutationContext,
 	insertion: RangeInsertion
 ): Promise<RangeReplaceOutcome> {
-	const { anchor, focus, start } = ctx.selection;
-	if (!ctx.selection.ownsRange || !anchor || !focus || !start) return 'nothing';
-	return replaceHeld(ctx, { anchor, focus, start }, insertion);
+	const ends = rangeEnds(ctx);
+	return ends ? replaceHeld(ctx, ends, insertion) : 'nothing';
+}
+
+/** The ends of the range the editor holds, copied out of the selection's reactive state, which a
+ *  walk over them would read at every step; null with none. */
+function rangeEnds({ selection }: CrossBlockMutationContext): HeldSpan | null {
+	const { anchor, focus, start } = selection;
+	if (!selection.ownsRange || !anchor || !focus || !start) return null;
+	return {
+		anchor: copySelectionPoint(anchor),
+		focus: copySelectionPoint(focus),
+		start: copySelectionPoint(start)
+	};
 }
 
 /** The range the editor holds, held where a paste aimed now lands once its clipboard arrives. */
 export function holdSelection(ctx: CrossBlockMutationContext): HeldRange | null {
-	const { selection } = ctx;
-	if (!selection.ownsRange || !selection.anchor || !selection.focus || !selection.start)
-		return null;
-	// Copied out of the selection's reactive state, which a walk over the ends reads at every step.
-	const [anchor, focus, start] = [selection.anchor, selection.focus, selection.start].map(
-		copySelectionPoint
-	);
+	const ends = rangeEnds(ctx);
+	if (!ends) return null;
+	const { anchor, focus, start } = ends;
 	const doc = ctx.getDoc();
 	const read = ctx.bytes.measured();
 	const coverage = rangeCoverage(doc, coverRange(doc, anchor, focus));

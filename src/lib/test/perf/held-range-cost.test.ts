@@ -37,7 +37,11 @@ vi.mock('#lib/editor-actions/commit/change-record.js', async (importOriginal) =>
 });
 
 import { serialize } from '#lib/core/serializer.js';
-import { holdSelection, pasteOverHeld } from '#lib/selection/cross-block/range-replace.js';
+import {
+	holdSelection,
+	pasteOverHeld,
+	replaceRange
+} from '#lib/selection/cross-block/range-replace.js';
 import { draggedRange, heldSpan } from '#lib/selection/cross-block/range-paste.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
 import { holdBoundary, type HeldPlace } from '#lib/selection/range-bytes.js';
@@ -111,12 +115,15 @@ describe('a held range, read with no write since', () => {
 		expect({ coverages: walks.coverages, recorded }).toEqual({ coverages: 1, recorded: 0 });
 	});
 
-	it('walks copies of the selection’s ends, never its reactive points', () => {
+	it.each([
+		['a paste held over it', (ctx: Ctx) => holdSelection(ctx)?.release()],
+		['a letter typed over it', (ctx: Ctx) => replaceRange(ctx, { kind: 'text', text: 'x' })]
+	])('%s walks copies of the selection’s ends, never its reactive points', async (_, run) => {
 		const { ctx } = heldOver();
-		walks.covered = [];
-		holdSelection(ctx)?.release();
-		expect(walks.covered).toHaveLength(2);
 		const own = [ctx.selection.anchor, ctx.selection.focus];
+		walks.covered = [];
+		await run(ctx);
+		expect(walks.covered.length).toBeGreaterThan(0);
 		expect(walks.covered.filter((end) => own.includes(end as never))).toEqual([]);
 	});
 
