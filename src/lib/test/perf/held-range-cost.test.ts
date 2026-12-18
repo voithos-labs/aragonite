@@ -3,10 +3,11 @@
 // walk serves it to its end.
 // A paste over a range reads the range's coverage once, and lands with no hold left recording.
 // Miss-analysis: no perf row covered a hold taken by a paste that never waits, until the gate's row
-// met it, and no unit row counted what a hold reads, or what the landing read again.
+// met it, and no unit row counted what a hold reads, or what the landing read again. The coverage
+// walked the selection's reactive points, a signal read a step, and no row read what it walked.
 import { describe, expect, it, vi } from 'vitest';
 
-const walks = vi.hoisted(() => ({ count: 0, coverages: 0 }));
+const walks = vi.hoisted(() => ({ count: 0, coverages: 0, covered: [] as unknown[] }));
 
 vi.mock('#lib/selection/range-coverage.js', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('#lib/selection/range-coverage.js')>();
@@ -15,6 +16,10 @@ vi.mock('#lib/selection/range-coverage.js', async (importOriginal) => {
 		rangeCoverage: (...args: Parameters<typeof actual.rangeCoverage>) => (
 			walks.coverages++,
 			actual.rangeCoverage(...args)
+		),
+		coverRange: (...args: Parameters<typeof actual.coverRange>) => (
+			walks.covered.push(args[1], args[2]),
+			actual.coverRange(...args)
 		)
 	};
 });
@@ -32,10 +37,14 @@ vi.mock('#lib/editor-actions/commit/change-record.js', async (importOriginal) =>
 });
 
 import { serialize } from '#lib/core/serializer.js';
-import { holdSelection, pasteOverHeld } from '#lib/selection/cross-block/range-replace.js';
-import { draggedRange, draggedSpan } from '#lib/selection/cross-block/range-paste.js';
+import {
+	holdSelection,
+	pasteOverHeld,
+	replaceRange
+} from '#lib/selection/cross-block/range-replace.js';
+import { draggedRange, heldSpan } from '#lib/selection/cross-block/range-paste.js';
 import { coverRange, rangeCoverage } from '#lib/selection/range-coverage.js';
-import type { HeldRange } from '#lib/selection/range-bytes.js';
+import { holdBoundary, type HeldPlace } from '#lib/selection/range-bytes.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { makeTopHarness } from '#lib/test/harness/editor-actions.js';
 import { draftRegistryOver } from '#lib/test/harness/drafts.js';
@@ -61,9 +70,10 @@ function heldOver() {
 }
 
 type Ctx = ReturnType<typeof heldOver>['ctx'];
-const HOLDS: [route: string, hold: (ctx: Ctx) => HeldRange | null][] = [
+const HOLDS: [route: string, hold: (ctx: Ctx) => HeldPlace<unknown> | null][] = [
 	['a paste over the selection', holdSelection],
-	['a drag of a block’s text', (ctx) => draggedSpan(ctx, { path: [1], start: 0, end: 5 })],
+	['a paste or a drag in a block’s text', (ctx) => heldSpan(ctx, { path: [1], start: 0, end: 5 })],
+	['a paste at a boundary', (ctx) => holdBoundary(ctx.bytes, { parentPath: [], index: 2 })],
 	[
 		'a drag across blocks',
 		(ctx) => draggedRange(ctx, rangeCoverage(ctx.getDoc(), coverRange(ctx.getDoc(), FROM, TO)))
@@ -84,8 +94,9 @@ describe('a held range, read with no write since', () => {
 		const { h, ctx } = heldOver();
 		walks.count = 0;
 		const held = holdSelection(ctx)!;
-		expect(await pasteOverHeld(ctx, held, CLIP)).toBe('written');
+		const ends = held.now()!;
 		held.release();
+		expect(await pasteOverHeld(ctx, ends, CLIP)).toBe('written');
 		expect(serialize(h.deps.doc)).toBe('alpha one\n\nbraone\ntwolie three\n\ndelta four\n');
 		expect(walks.count).toBe(0);
 	});
@@ -97,9 +108,23 @@ describe('a held range, read with no write since', () => {
 		drafts.record = (change) => (change && recorded++, record(change));
 		walks.coverages = 0;
 		const held = holdSelection(ctx)!;
-		expect(await pasteOverHeld(ctx, held, CLIP)).toBe('written');
+		// Read back and let go before the landing, as `paste.ts :: heldLanding` does.
+		const ends = held.now()!;
 		held.release();
+		expect(await pasteOverHeld(ctx, ends, CLIP)).toBe('written');
 		expect({ coverages: walks.coverages, recorded }).toEqual({ coverages: 1, recorded: 0 });
+	});
+
+	it.each([
+		['a paste held over it', (ctx: Ctx) => holdSelection(ctx)?.release()],
+		['a letter typed over it', (ctx: Ctx) => replaceRange(ctx, { kind: 'text', text: 'x' })]
+	])('%s walks copies of the selection’s ends, never its reactive points', async (_, run) => {
+		const { ctx } = heldOver();
+		const own = [ctx.selection.anchor, ctx.selection.focus];
+		walks.covered = [];
+		await run(ctx);
+		expect(walks.covered.length).toBeGreaterThan(0);
+		expect(walks.covered.filter((end) => own.includes(end as never))).toEqual([]);
 	});
 
 	it('answers a menu pick its trigger’s byte walking no block list', () => {
@@ -121,6 +146,17 @@ describe('a held range, read after a write', () => {
 		walks.count = 0;
 		expect(held.now()?.anchor).toEqual({ path: [2], offset: 3 });
 		expect(held.now()?.focus).toEqual({ path: [3], offset: 4 });
+		held.release();
+		expect(walks.count).toBe(1);
+	});
+
+	it('walks it once for a boundary read by both its sides', async () => {
+		const { ctx, write } = heldOver();
+		const held = holdBoundary(ctx.bytes, { parentPath: [], index: 2 })!;
+		// The block after the boundary goes, so the boundary is read again by the block before it.
+		await write(TEXT.indexOf('charlie') - 2, TEXT.indexOf('delta') - 2, '');
+		walks.count = 0;
+		expect(held.now()).toEqual({ parentPath: [], index: 2 });
 		held.release();
 		expect(walks.count).toBe(1);
 	});

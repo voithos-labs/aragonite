@@ -9,7 +9,7 @@ import type { DocumentView } from '#lib/core/node-views.js';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import {
 	draggedRange,
-	draggedSpan,
+	heldSpan,
 	dragRemoval,
 	dropThroughCore,
 	type DraggedRange
@@ -40,7 +40,7 @@ function editorOver(source: string) {
 /** `bravo` dragged out of `TEXT`, with a host's draft write landing before the removal runs. */
 async function removedAfter(from: number, to: number, text: string) {
 	const { h, drafts, ctx, edit } = editorOver(TEXT);
-	const dragged = draggedSpan(ctx, { path: [1], start: 0, end: 5 })!;
+	const dragged = heldSpan(ctx, { path: [1], start: 0, end: 5 })!;
 	await edit(from, to, text);
 	const removed = await dragRemoval(ctx, dragged)();
 	dragged.release();
@@ -104,7 +104,7 @@ describe('a range dropped after a write mid-drag', () => {
 		{
 			name: 'in one block',
 			source: TEXT,
-			drag: (k) => (ctx) => draggedSpan(ctx, { path: [1 + k], start: 0, end: 5 }),
+			drag: (k) => (ctx) => heldSpan(ctx, { path: [1 + k], start: 0, end: 5 }),
 			target: (k) => point([2 + k], 8)
 		},
 		{

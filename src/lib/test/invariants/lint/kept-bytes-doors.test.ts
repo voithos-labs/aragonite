@@ -26,7 +26,9 @@ const TEXT_READERS: Record<string, string> = {
 	'src/lib/testing/check-context.ts':
 		'the editor a check hands a plugin, whose drafts vouch the blocks they name and land through the byte splice',
 	'src/lib/components/Editor.svelte':
-		'the wiring: a draft vouches the blocks it names, and it and the test door land through the byte splice; the selection toolbar hands its text to a plugin, which writes through a draft'
+		'the wiring: a draft vouches the blocks it names, and it and the test door land through the byte splice; the selection toolbar hands its text to a plugin, which writes through a draft',
+	'src/lib/components/editor-root/paste.ts':
+		'the text before and after a late landing, which maps the person’s caret past it; it writes none'
 };
 
 /** Each file that hands the range-edit core the editor's own document. */
@@ -65,7 +67,11 @@ const POSITION_READERS: Record<string, string> = {
 	'src/lib/testing/check-context.ts':
 		'the document a check hands a plugin, which writes no byte; its drafts vouch their ranges as they commit',
 	'src/lib/inline-menu/inline-menu-state.svelte.ts':
-		'a pick’s draft vouches its range as it commits; a query taken out is written by its leaf’s path'
+		'a pick’s draft vouches its range as it commits; a query taken out is written by its leaf’s path',
+	'src/lib/components/editor-root/menus.ts':
+		'Replace with clipboard holds its block’s bytes inside `holdRange`’s `rangeRead`, and writes by the block read back',
+	'src/lib/components/editor-root/paste.ts':
+		'the person’s selection read as bytes to tell whether they moved, and put back after a late landing; it writes none'
 };
 
 const sources = collectEditorSources();

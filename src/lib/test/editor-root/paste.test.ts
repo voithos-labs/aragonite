@@ -65,6 +65,21 @@ function harness(options: HarnessOptions = {}) {
 	const blocks = new Map<string, Partial<BlockComponent>>();
 	const els = new Map<string, HTMLElement>();
 	const bytes = freshBytes(() => doc);
+	// What the paste holds of the document, and how much of it is held as each write lands.
+	let holding = 0;
+	const heldAtWrite: number[] = [];
+	const hold = bytes.hold;
+	bytes.hold = (range) => {
+		const held = hold(range);
+		let open = (holding++, true);
+		return {
+			get stale() {
+				return held.stale;
+			},
+			now: (at) => held.now(at),
+			end: () => (open && holding--, (open = false), held.end())
+		};
+	};
 
 	/** A block's element in the root, editable unless told otherwise. */
 	function block(path: number[], component: Partial<BlockComponent>, editable = true) {
@@ -93,6 +108,7 @@ function harness(options: HarnessOptions = {}) {
 				flushDebouncedCheckpoint: () => {},
 				holdLandings: async (run: () => Promise<unknown>) => [await run(), null],
 				commitSource: async (splice: SourceSplice) => (
+					heldAtWrite.push(holding),
 					commits.push(splice),
 					options.during?.(),
 					true
@@ -103,6 +119,7 @@ function harness(options: HarnessOptions = {}) {
 			activePlugins: noPlugins,
 			pasteCoordinator: {
 				writeAsTyped: (path: readonly number[], raw: string, _before: number, caret: number) => {
+					heldAtWrite.push(holding);
 					leafWrites.push({ path: [...path], raw });
 					options.during?.();
 					return Object.assign(Promise.resolve(true), { admitted: true, keepsCaret: false, caret });
@@ -118,7 +135,16 @@ function harness(options: HarnessOptions = {}) {
 			}
 		} as never,
 		asking: createPluginAsking(),
-		holdRange: () => (selection.ownsRange ? ({} as never) : null),
+		// A menu's paste reads the focused block's caret at the press: its end here.
+		keepCaret: (run) => run(),
+		liveSelection: () => {
+			const at = document.activeElement
+				?.closest('[data-block-path]')
+				?.getAttribute('data-block-path');
+			const point = at && { path: JSON.parse(at) as number[], offset: 5 };
+			return point ? { anchor: point, focus: point } : null;
+		},
+		holdRange: () => (selection.ownsRange ? { now: () => ({}) as never, release: () => {} } : null),
 		pasteOverRange: async (clip) => (ranged.push(clip.text), true),
 		insertParagraph: async (boundary) => {
 			opened.push(boundary);
@@ -173,7 +199,9 @@ function harness(options: HarnessOptions = {}) {
 		leafWrites,
 		restored,
 		written,
-		errors
+		errors,
+		holding: () => holding,
+		heldAtWrite
 	};
 }
 
@@ -379,6 +407,41 @@ describe('where a paste is aimed', () => {
 
 		expect(await h.paste.paste({ text: 'x', plain: false, asksRewrites: true })).toBe(false);
 		expect(h.commits).toEqual([]);
+	});
+});
+
+// Miss-analysis: no row read what a paste held as it wrote, or after a block refused it or answered
+// bytes that aren't there; the e2e rows read the record only once a paste settled.
+describe('what a paste holds of the document', () => {
+	it.each(['a block’s text', 'a gap'])(
+		'lets go of all of it before it writes in %s',
+		async (at) => {
+			const h = harness();
+			if (at !== 'a gap')
+				h.fire(h.block([0], { preparePaste: answers(1, 4) }), { text: 'one\n\ntwo' });
+			else {
+				h.selection.setGapCaret({ parentPath: [], index: 1 });
+				h.fire(document.body, { text: 'one\n\ntwo' });
+			}
+			await vi.waitFor(() => expect(h.heldAtWrite.length).toBeGreaterThan(0));
+			expect(h.heldAtWrite).toEqual(h.heldAtWrite.map(() => 0));
+			expect(h.holding()).toBe(0);
+		}
+	);
+
+	it('lets the block’s records go where its answer names no bytes', () => {
+		const h = harness();
+		const finish = vi.fn();
+		h.fire(h.block([0], { preparePaste: () => ({ start: 99, end: 99, finish }) as never }));
+		expect(finish).toHaveBeenCalledWith(true);
+		expect(h.holding()).toBe(0);
+	});
+
+	it('holds nothing once a block refused the paste', async () => {
+		const h = harness();
+		h.fire(h.block([0], { preparePaste: () => null }));
+		await Promise.resolve();
+		expect(h.holding()).toBe(0);
 	});
 });
 

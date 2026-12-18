@@ -16,8 +16,8 @@ export interface ImagePasteArmDeps {
 export interface ImagePasteArm {
 	/** The images among a paste's files; empty when no hook is installed. */
 	filesOf(files: readonly File[]): File[];
-	/** Imports `files` in clipboard order: the Markdown the host answered, joined, or ''. */
-	run(files: File[]): Promise<string>;
+	/** Imports `files` in clipboard order: the Markdown the host answered for each it took. */
+	run(files: File[]): Promise<string[]>;
 }
 
 export function createImagePasteArm(deps: ImagePasteArmDeps): ImagePasteArm {
@@ -27,7 +27,7 @@ export function createImagePasteArm(deps: ImagePasteArmDeps): ImagePasteArm {
 			deps.onPasteImage() ? files.filter((file) => file.type.startsWith('image/')) : [],
 		async run(files) {
 			const importImage = deps.onPasteImage();
-			return importImage ? importAll(deps, importImage, files) : '';
+			return importImage ? importAll(deps, importImage, files) : [];
 		}
 	};
 }
@@ -40,7 +40,7 @@ async function importAll(
 	deps: ImagePasteArmDeps,
 	importImage: PasteImageHook,
 	files: File[]
-): Promise<string> {
+): Promise<string[]> {
 	const markdown: string[] = [];
 	for (const image of files) {
 		try {
@@ -56,5 +56,5 @@ async function importAll(
 			emitClipboardError(deps.events, { error });
 		}
 	}
-	return markdown.join('');
+	return markdown;
 }

@@ -74,6 +74,9 @@ export interface CaretLanding {
 	): Promise<SelectionRestoreOutcome>;
 	/** Mount `pos` and park a caret there without ending a live range. */
 	park(pos: CaretPosition): Promise<boolean>;
+	/** Runs `run` with every landing it makes putting down no caret and taking no focus: a write
+	 *  that lands after the person moved on. */
+	still<T>(run: () => Promise<T>): Promise<T>;
 	/** Mount the block at `path` and hand back its component, for a caller that dispatches to it. */
 	mount(
 		path: readonly number[],
@@ -134,6 +137,8 @@ function firstLineBox(el: HTMLElement): DOMRectReadOnly {
 
 export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	let generation = 0;
+	// Above zero while a landing the person moved on from runs (`still`).
+	let stilled = 0;
 	/** True while the tree generation `stamp` names is still the one in place. */
 	const at = (stamp: number) => () => generation === stamp;
 
@@ -265,6 +270,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		reveal: RevealPolicy,
 		opts: LandOptions = {}
 	): Promise<LandingOutcome> {
+		if (stilled) return 'stale';
 		const target = caretTargetFor(deps.getDoc(), pos);
 		if (!target) return 'unresolvable';
 		const component = await descendTo(deps.root, target.leafPath, { current: at(stamp) });
@@ -302,6 +308,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		opts: LandOptions,
 		focusFirst: boolean
 	): Promise<SelectionRestoreOutcome> {
+		if (stilled) return 'unplaced';
 		const reveal = opts.reveal ?? 'into-view';
 		const stamp = opts.stamp ?? generation;
 		if (isGapSelection(selection)) {
@@ -394,6 +401,14 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 
 		restore: (selection, opts = {}) => restoreAt(selection, opts, false),
 		restoreEdit: (selection, opts = {}) => restoreAt(selection, opts, true),
+		async still(run) {
+			stilled++;
+			try {
+				return await run();
+			} finally {
+				stilled--;
+			}
+		},
 
 		park,
 

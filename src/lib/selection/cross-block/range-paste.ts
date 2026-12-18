@@ -185,15 +185,17 @@ export async function pasteThroughCore(
  *  the drop, and its place in text is read in the mode it was dragged in. */
 export type DraggedRange = HeldRange;
 
-/** Raw offsets `span` of one text block, as a drag carries them; null where they name no bytes. */
-export function draggedSpan(
+/** Raw offsets `span` of one text block, held as a drag or a waiting paste carries them, with the
+ *  caret undo puts back at `undoAt`; null where they name no bytes. */
+export function heldSpan(
 	ctx: Pick<CommitContext, 'bytes' | 'reading'>,
-	span: BlockSpan
-): DraggedRange | null {
+	span: BlockSpan,
+	undoAt = span.start
+): HeldRange | null {
 	const { path, start, end } = span;
 	const live = modeOf(ctx) === 'live';
 	const at = (offset: number) => ({ path: [...path], offset });
-	const ends = { anchor: at(start), focus: at(end), start: at(start) };
+	const ends = { anchor: at(start), focus: at(end), start: at(undoAt) };
 	return holdRange(
 		ctx.bytes,
 		ends,

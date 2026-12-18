@@ -20,6 +20,7 @@ import type { RemovalGesture } from '../caret-target';
 import type { RemovalGesture as CoreGesture, RangeEditResult } from '../../range-edit/edit-range';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import { pathsEqual } from '../path-math';
+import { copySelectionPoint } from '../native-bridge';
 import { blockNodeAt, isBlockNode } from '../../tree-operations/node-primitives';
 import { commitGridClear, commitGridLineDelete } from './grid-removal';
 import {
@@ -51,6 +52,7 @@ import {
 	placeOverRange,
 	pointAtByte,
 	wholeBlockBytes,
+	type HeldEnds,
 	type HeldRange
 } from '../range-bytes';
 import type { RangeHost } from '../../range-edit/host';
@@ -107,15 +109,27 @@ export async function replaceRange(
 	ctx: CrossBlockMutationContext,
 	insertion: RangeInsertion
 ): Promise<RangeReplaceOutcome> {
-	const { anchor, focus, start } = ctx.selection;
-	if (!ctx.selection.ownsRange || !anchor || !focus || !start) return 'nothing';
-	return replaceHeld(ctx, { anchor, focus, start }, insertion);
+	const ends = rangeEnds(ctx);
+	return ends ? replaceHeld(ctx, ends, insertion) : 'nothing';
+}
+
+/** The ends of the range the editor holds, copied out of the selection's reactive state, which a
+ *  walk over them would read at every step; null with none. */
+function rangeEnds({ selection }: CrossBlockMutationContext): HeldSpan | null {
+	const { anchor, focus, start } = selection;
+	if (!selection.ownsRange || !anchor || !focus || !start) return null;
+	return {
+		anchor: copySelectionPoint(anchor),
+		focus: copySelectionPoint(focus),
+		start: copySelectionPoint(start)
+	};
 }
 
 /** The range the editor holds, held where a paste aimed now lands once its clipboard arrives. */
 export function holdSelection(ctx: CrossBlockMutationContext): HeldRange | null {
-	const { anchor, focus, start } = ctx.selection;
-	if (!ctx.selection.ownsRange || !anchor || !focus || !start) return null;
+	const ends = rangeEnds(ctx);
+	if (!ends) return null;
+	const { anchor, focus, start } = ends;
 	const doc = ctx.getDoc();
 	const read = ctx.bytes.measured();
 	const coverage = rangeCoverage(doc, coverRange(doc, anchor, focus));
@@ -136,16 +150,13 @@ export function holdSelection(ctx: CrossBlockMutationContext): HeldRange | null 
 	};
 }
 
-/** Pastes `clip` over `held` where its bytes are now; a write inside it leaves it nowhere to land. */
-export async function pasteOverHeld(
+/** Pastes `clip` over a held range's ends as its bytes read now. */
+export function pasteOverHeld(
 	ctx: CrossBlockMutationContext,
-	held: HeldRange,
+	ends: HeldEnds,
 	clip: RewrittenClip
 ): Promise<RangeReplaceOutcome> {
-	const ends = held.now();
-	// Let go before the landing writes, so the paste's own write is never recorded.
-	held.release();
-	return ends ? replaceHeld(ctx, ends, { kind: 'paste', clip }) : 'nothing';
+	return replaceHeld(ctx, ends, { kind: 'paste', clip });
 }
 
 /** What a composition started over a widget selected whole does first: the widget's bytes go as

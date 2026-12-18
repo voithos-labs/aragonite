@@ -23,7 +23,16 @@
      belonging to neither editor. -->
 <div class="multi-harness aragonite-editor-theme">
 	<input data-testid="outside-input" aria-label="outside field" />
-	<Editor bind:this={left} source={'# One\n\nAlpha paragraph\n'} />
+	<!-- The left editor's picture import waits for `__releaseImport`, so a spec can act meanwhile. -->
+	<Editor
+		bind:this={left}
+		source={'# One\n\nAlpha paragraph\n'}
+		onPasteImage={() =>
+			new Promise<string>((resolve) => {
+				(window as unknown as { __releaseImport?: () => void }).__releaseImport = () =>
+					resolve('![[held.png]]');
+			})}
+	/>
 	<Editor bind:this={right} source={'# Two\n\nBeta paragraph\n'} />
 </div>
 

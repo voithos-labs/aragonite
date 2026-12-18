@@ -1341,6 +1341,7 @@
 		insertBelow: async (md) => (await drafts.edit().insertBelow(md).commit()).ok,
 		clipboard: menuClipboard,
 		openDraft: (spec, path) => drafts.open(spec, path),
+		bytes,
 		inserts: () => inserts,
 		activation: activePlugins,
 		reading,
@@ -1506,6 +1507,8 @@
 			return editorEl;
 		},
 		selection: selectionState,
+		liveSelection: () => readCurrentSelection(selectionState, blockRefs),
+		keepCaret: (run) => caretLanding.still(run),
 		context: pasteContext,
 		holdRange: editorCrossBlock.holdRange,
 		pasteOverRange: editorCrossBlock.pasteOverRange,
