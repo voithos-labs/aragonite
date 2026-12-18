@@ -224,16 +224,17 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	function readyPasteFor(holder: Holder, now: boolean): ReadyPaste | null {
 		if (!ctx.controller.admitsGesture(null)) return null;
 		const madeFor = deps.stamps.current();
-		const person = watchPerson();
-		// A person who acted while the paste waited keeps their caret, and focus where it is.
-		const live: Live = (land) => async (clip) => {
-			try {
-				if (!clip.text || !madeFor.live) return false;
-				const landed = await (person.acted() ? keepingCaret(() => land(clip)) : land(clip));
-				return landed && madeFor.live;
-			} finally {
+		// A person who acted while the paste waited keeps their caret, and focus where it is. The
+		// watch ends before the landing writes, so the paste's own write is never recorded.
+		const live: Live = (land) => {
+			const person = watchPerson();
+			return async (clip) => {
+				const lands = !!clip.text && madeFor.live;
+				const acted = lands && person.acted();
 				person.end();
-			}
+				if (!lands) return false;
+				return (await (acted ? keepingCaret(() => land(clip)) : land(clip))) && madeFor.live;
+			};
 		};
 		switch (holder.at) {
 			case 'range':
@@ -272,9 +273,11 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		});
 		const held = ctx.bytes.hold();
 		const was = selectionBytes();
+		// A host's button holding focus at the gesture (its insertMarkdown) is no act of the person.
+		const outside = focusedElsewhere();
 		return {
 			acted(): boolean {
-				if (edited || focusedElsewhere()) return true;
+				if (edited || (!outside && focusedElsewhere())) return true;
 				const now = selectionBytes();
 				if (!was || !now || was.gap !== now.gap) return !!was !== !!now || was?.gap !== now?.gap;
 				const mapped = was.at.map((at) => held.now({ from: at, to: at })?.from ?? -1);

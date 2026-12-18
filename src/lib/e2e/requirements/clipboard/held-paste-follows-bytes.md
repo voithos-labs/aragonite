@@ -38,6 +38,8 @@ the place declines the paste.
 - a paste declined because a write removed the place moves no caret
 - an image pasted in one editor while the person types in another on the page: the image lands in
   the first, and focus and the caret stay in the second
+- a host's `insertMarkdown` from its own button, which holds focus, over a range across blocks:
+  the caret lands after the insert, in the editor, as it does with no wait
 
 ## Edge cases
 
@@ -74,3 +76,5 @@ the place declines the paste.
   it during the read.
 - The landing always put the caret after the paste, so a person typing meanwhile saw it jump back.
   No row read the caret after anything the person did during a wait.
+- Focus outside the editor at the landing read as the person having acted, though a host's button
+  held it from the gesture on. Every caret row pasted from inside the editor.

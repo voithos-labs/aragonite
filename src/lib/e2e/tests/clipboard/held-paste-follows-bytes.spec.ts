@@ -413,6 +413,25 @@ test.describe('the caret a paste that waited leaves', () => {
 	});
 });
 
+test('a host’s insert from its own focused button over a range lands the caret after it', async ({
+	page
+}) => {
+	const editor = new EditorPage(page);
+	await editor.goto('?insertToolbar=on');
+	await editor.loadContent(THREE);
+	await editor.focusBlockEnd(0);
+	await page.keyboard.press('Shift+ArrowDown');
+	await editor.waitForCrossBlock(true);
+	// On the button as Tab leaves it, or a click on a host's button that takes focus.
+	await page.getByTestId('insert-code').focus();
+	await page.keyboard.press('Enter');
+	await editor.waitForNoSourceMutation();
+	expect(await editor.bridge.getSource()).toBe('AB\n\n```\n\n```\ncond\n\nthird\n');
+	const caret = await page.evaluate(() => (window as any).__test.getSelection());
+	expect(caret?.focus).toEqual({ path: [1], offset: 4 });
+	await expect(editor.page.locator('.editor [contenteditable]:focus')).toHaveCount(1);
+});
+
 test('a picture pasted in one editor lands there while the person types in another', async ({
 	page
 }) => {
