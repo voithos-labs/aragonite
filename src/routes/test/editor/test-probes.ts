@@ -389,6 +389,11 @@ const keyProbe: {
 	keys: { key: string; live: KeyRead | null; selection: KeyRead | null }[] | null;
 	stop: (() => void) | null;
 } = { keys: null, stop: null };
+type HeardEdit = {
+	before: string;
+	changes: readonly { from: number; to: number; insert: string }[];
+};
+const editProbe: { heard: HeardEdit[]; stop: (() => void) | null } = { heard: [], stop: null };
 
 /** The block at a path of child indices, read through the document's blocks. */
 function blockAtPath(blocks: readonly Block[], path: readonly number[]): Block | null {
@@ -633,9 +638,18 @@ export function installTestProbes({
 		// The insertion call, made the way a consumer's toolbar makes it.
 		insertMarkdown: (md: string): Promise<boolean> => editor.insertMarkdown(md),
 		recordsWrites: (): boolean => editor.__test.recordsWrites(),
-		// A write the author didn't make, as a host relaying another writer's change makes it.
-		hostReplace: async (from: number, to: number, text: string): Promise<boolean> =>
-			(await editor.edit().replace({ from, to }, text).commit()).ok,
+		// A write the author didn't make, as a host relaying another writer's change makes it; `more`
+		// are further changes the same draft writes.
+		hostReplace: async (
+			from: number,
+			to: number,
+			text: string,
+			...more: [number, number, string][]
+		): Promise<boolean> => {
+			let draft = editor.edit().replace({ from, to }, text);
+			for (const [f, t, x] of more) draft = draft.replace({ from: f, to: t }, x);
+			return (await draft.commit()).ok;
+		},
 		// The byte splice with a text caret, which the perf rows time beside today's paste.
 		spliceSource: (md: string, at: number): Promise<boolean> =>
 			editor.__test.spliceSource(
@@ -698,6 +712,21 @@ export function installTestProbes({
 			reveal: (path: number[]): Promise<boolean> => editor.__test.getEditorRects().reveal(path),
 			scrollTo: (path: number[], opts?: { block?: 'nearest' | 'center' }): Promise<boolean> =>
 				editor.__test.getEditorRects().scrollTo(path, opts)
+		},
+		// ── Each `edit`'s changes, with the text before it, as a host relaying them reads them ──
+		edits: {
+			start: (): void => {
+				let text = editor.doc.text;
+				editProbe.heard = [];
+				editProbe.stop = editor.on('edit', (info) => {
+					editProbe.heard.push({ before: text, changes: info.changes });
+					text = info.doc.text;
+				});
+			},
+			stop: (): HeardEdit[] => {
+				editProbe.stop?.();
+				return editProbe.heard;
+			}
 		},
 		// ── What a host's key handler reads, beside what the editor's own key commands read ──
 		keyReads: {

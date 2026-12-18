@@ -16,7 +16,7 @@ import {
 	changesBetween,
 	mapChanges,
 	mapPos,
-	narrowed,
+	smallestChanges,
 	type ByteChange
 } from '#lib/tree-operations/byte-changes.js';
 import { writtenSpan } from '#lib/core/written-span.js';
@@ -51,7 +51,8 @@ function recorded({ after, typedEnd }: Write) {
 	const change = changeAfter(
 		parse(after),
 		captureChange(was, null),
-		typedEnd === null ? null : { block: 0, offset: typedEnd }
+		typedEnd === null ? null : { block: 0, offset: typedEnd },
+		null
 	)!;
 	return { was, now: parse(after), change };
 }
@@ -180,14 +181,16 @@ describe('a selected image through its own rewrite (SelectionState.followWidgetE
 	});
 });
 
-describe('a write read back by a diff (changesBetween, narrowed, writtenSpan)', () => {
+describe('a write read back by a diff (changesBetween, smallestChanges, writtenSpan)', () => {
+	const typed = [{ from: 0, to: 0, insert: 'a' }];
 	it('puts a key typed beside an equal letter after it: disagrees with the write it read', () => {
-		const typed = [{ from: 0, to: 0, insert: 'a' }];
 		expect(changesBetween('ab', 'aab')).toEqual([{ from: 1, to: 1, insert: 'a' }]);
-		expect(narrowed('ab', { from: 0, to: 2, insert: 'aab' })).toEqual([
-			{ from: 1, to: 1, insert: 'a' }
-		]);
 		expect(writtenSpan('ab', 'aab').start).toBe(1);
 		expect([mapPos(0, changesBetween('ab', 'aab')), mapPos(0, typed)]).toEqual([0, 1]);
+	});
+
+	it("puts it where the key's typed end says: agrees", () => {
+		const change = { from: 0, to: 2, insert: 'aab' };
+		expect(smallestChanges('ab', change, 1, (line) => line)).toEqual(typed);
 	});
 });

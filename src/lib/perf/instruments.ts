@@ -197,6 +197,9 @@ function emptySnapshot(): PerfSnapshot {
 	};
 }
 
+/** Line pairs `smallestChanges` trimmed, counted in a dev build only, so nothing of it ships. */
+export const changeCuts = { pairsTrimmed: 0 };
+
 // ── Switch and readout ──────────────────────────────────────────────────────
 
 export function enablePerfInstruments(): void {

@@ -237,7 +237,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | Group | Exports | What for |
 | --- | --- | --- |
 | **Mounting** | `createEditor`, `CreateEditorOptions`, `EditorHandle`, `EditorOptions`, `EditorInstance`, `EDITOR_OPTION_SPECS` | Mounting without Svelte, and the handle you talk to (`EditorInstance` is the `bind:this` one). `EDITOR_OPTION_SPECS` says whether each option is live or set once, and whether it's a boolean, in case you're writing a wrapper of your own |
-| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Mode`, `Events`, `EditInfo`, `Change`, `EditorError`, `Draft`, `DraftResult`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode`, `on` and `edit()` hand back, every position in document bytes |
+| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Mode`, `Events`, `EditInfo`, `Change`, `mapPos`, `EditorError`, `Draft`, `DraftResult`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode`, `on` and `edit()` hand back, every position in document bytes |
 | **Prop shapes** | `SyntaxOptions`, `PresentationMode`, `LinkClick`, `PlaceholderBlock`, `KeybindingOverride`, `CommandId`, `InsertMarkdownOptions` | What the `syntax`, `presentationMode`, `linkClick`, `placeholder` and `keybindings` props take, and `insertMarkdown()`'s second argument |
 | **Host hooks** | `ResolveImageUrl`, `ImageCrossOrigin`, `ResolveLinkUrl`, `ImageLoadPolicy`, `PastedImage`, `PasteImageHook`, `CodeRunRequest`, `RunCodeHook`, `CodeMenuItem`, `CodeMenuItemsHook` | The URL and image props, the image-import hook, and the code-block hooks |
 | **Plugins** | `PluginsProp`, `PluginError` | What the `plugins` prop and `use` take, and what a plugin's failure reports |
@@ -592,7 +592,18 @@ Events fire synchronously from wherever they happen. **An `edit` or `selection` 
 
 A keystroke fires its `edit` as it's written, one per key. Undo still groups a burst of typing into one step, but `edit` doesn't wait for the burst to end. So if you save on `edit`, that's a save per keystroke: debounce your own, say a second after the last `edit`.
 
-Each entry in `changes` can cover more than the bytes that differ: today it spans whole top-level blocks, so one key in a long list reports the whole list. Sending them to another editor, a collaborator's say? Trim each one to the bytes that differ first, or the caret over there jumps to the next block.
+`changes` are cut down to the bytes that differ: one key in a long list reports that key, and an Enter in a numbered list reports the new item and the digits it bumped. So you can send them to another editor (a collaborator's, say) as they are. Now and then a change still spans a few bytes that stayed put, like the text between two words an undo put back on one line. To keep a position of yours where it belongs, a peer's caret for instance, move it through each edit with `mapPos`:
+
+```ts
+import { mapPos } from '@voithos-labs/aragonite';
+
+let peerCaret = 12;
+editor.on('edit', ({ changes }) => {
+	peerCaret = mapPos(peerCaret, changes); // 13 after a key typed at byte 4
+});
+```
+
+One edit at a time, since each edit's `changes` count bytes as they stood before it. Text typed right where the position stands goes before it; pass `-1` as the third argument to keep the position in front instead.
 
 **`error`** carries an `EditorError`, `{ origin, error, context? }`.
 

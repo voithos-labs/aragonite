@@ -73,6 +73,9 @@ export interface SourceSplice {
 	reveal?: RevealPolicy;
 	/** The splice removes, so its caret lands as a removal's: no block takes it as someone writing. */
 	removal?: true;
+	/** The write's own changes, where `changes` is wider than them; asked only while something
+	 *  reads what the write changed. */
+	exact?(): readonly ByteChange[];
 }
 
 /** A commit's caret kept by `holdLandings` instead of put down; `place` puts it down, unless an
@@ -268,6 +271,9 @@ export interface CommitMultiScopeArgs<
 	 *  one rebuilds. */
 	scopes: S;
 	snapshot: CommitSnapshotArg;
+	/** The write's own changes, in the bytes before it, where it knows them; asked only while
+	 *  something reads what the write changed. */
+	exact?(): readonly ByteChange[] | null;
 	/** One view in, one `StructuralChange` out per list, same order; checked as a tuple. */
 	mutate: (scopeViews: { [K in keyof S]: ContainerScope }) => {
 		readonly [K in keyof S]: StructuralChange;
@@ -287,6 +293,9 @@ export interface CommitMultiScopeArgs<
 
 export interface CommitStructuralArgs {
 	snapshot: CommitSnapshotArg;
+	/** The write's own changes, in the bytes before it, where it knows them; asked only while
+	 *  something reads what the write changed. */
+	exact?(): readonly ByteChange[] | null;
 	mutate: (children: CstNode[], scope: ContainerScope) => StructuralChange;
 	op?: ScopedOpDescriptor;
 	landing?: CommitLanding;
@@ -310,6 +319,9 @@ export interface CommitContainerStructuralArgs {
 		readonly innerBlockRefs: (BlockComponent | undefined)[];
 	};
 	snapshot: CommitSnapshotArg;
+	/** The write's own changes, in the bytes before it, where it knows them; asked only while
+	 *  something reads what the write changed. */
+	exact?(): readonly ByteChange[] | null;
 	mutate: (scope: ContainerScope) => StructuralChange;
 	op?: ScopedOpDescriptor;
 	landing?: CommitLanding;

@@ -26,6 +26,7 @@ import { setextHeadingContentRange, setextHeadingWrite } from './setext-raw';
 import { registerInlineConstructPolicy } from './inline-construct-policy';
 import { registerAsCore } from './plugin-registry';
 import { setBuiltInRangeIndent } from './range-indent-forms';
+import { setBuiltInLineKey } from './line-keys';
 import { asCodeSpan } from '../core/inline/scan/code-span';
 import {
 	containerEstimate,
@@ -402,6 +403,9 @@ function registerBuiltIns(): void {
 		},
 		samples: ['- item\n']
 	});
+	// An item's number changes when an item above it comes or goes, and its text doesn't; any
+	// container's markers may stand before it.
+	setBuiltInLineKey('list', (line) => line.replace(/^(\W*)\d{1,9}(?=[.)])/, '$1#'));
 	registerBuiltinBlockKind('listItem', {
 		pageRole: 'object',
 		estimateHeight: containerEstimate,

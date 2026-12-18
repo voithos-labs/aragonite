@@ -257,6 +257,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				if (seed) {
 					landed = await writer.commitSource({
 						changes,
+						exact: () => changes,
 						caret: caret === undefined ? 'keep' : { at: caret, holds: 'text' },
 						op: { kind: 'replaceBlock', detail: { source: 'draft' } },
 						snapshot: seed

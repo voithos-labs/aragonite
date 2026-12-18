@@ -37,6 +37,8 @@ import {
 import type { LaidBlock } from './layout';
 import { blankedApart, byteAt, writeText, type Edit, type LeafEdit } from './leaf-splice';
 import { dropEdit, type DropGesture } from './drop';
+import { composeChanges, writeChanges, type ByteChange } from '../tree-operations/byte-changes';
+import { lineKey } from '../schema/line-keys';
 import { ownEntry, restored } from './own-entry';
 import { numberedOn } from './list-numbers';
 import { asPasted, filledApart, pasteAt, type Pasted } from './paste';
@@ -114,6 +116,9 @@ export interface RangeEditResult {
 	/** For a key's text: the block it went into and the kind that block showed before it, which a
 	 *  cue of a new kind compares against. */
 	into?: { path: number[]; kind: AnyBlockKind };
+	/** A moving drop's own changes to `source`'s bytes before it: its text out, then in where it
+	 *  lands. */
+	exact?(): ByteChange[];
 }
 
 export function editRange(
@@ -170,7 +175,14 @@ function edited(
 	const cut = taken(doc, from, to);
 	const onClosed = reclosed(gesture.drop, cut.clipboard);
 	const read = (edit: Edit) => readLike(doc, edit.source);
-	return onClosed ?? answer(dropEdit(doc, from, to, gesture, cut, read));
+	if (onClosed) return onClosed;
+	const dropped = answer(dropEdit(doc, from, to, gesture, cut, read));
+	if (gesture.copy) return dropped;
+	const steps = [doc.source, cut.removed.source, dropped.source];
+	// The range's start and the caret after the text say which of equal bytes left and came in.
+	const step = (i: number, typedEnd: number) =>
+		writeChanges(steps[i], steps[i + 1], null, typedEnd, lineKey);
+	return { ...dropped, exact: () => composeChanges(step(0, from), step(1, dropped.caret.at)) };
 }
 
 /** What `gesture` over `range` answers with `edit`: its bytes, the caret named by what `result`

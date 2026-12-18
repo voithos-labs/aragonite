@@ -31,6 +31,7 @@ import {
 	type Measured,
 	type TopLevelChange
 } from '../../tree-operations/top-level-starts';
+import type { ByteChange } from '../../tree-operations/byte-changes';
 
 /** What a write says it changed: its runs of top-level blocks, in document order, asked only
  *  while the record is measured or a follower listens; null, or a null answer, when the write
@@ -38,7 +39,7 @@ import {
 export type ChangedRuns = (() => readonly TopLevelChange[] | null) | null;
 
 /** What a follower hears of each announced write. */
-export interface HeardWrite {
+export interface HeardWrite extends WrittenChanges {
 	/** The runs it changed, in document order; null where it can't say. */
 	readonly runs: readonly TopLevelChange[] | null;
 	/** The record as it stood before the write, where it was measured: read it in `heard`, since
@@ -46,15 +47,26 @@ export interface HeardWrite {
 	readonly before: BlockBytes | null;
 }
 
+/** What a write knows of its own bytes, asked only while a follower reads changes. */
+export interface WrittenChanges {
+	/** Its own changes, in the bytes before it; null where it doesn't know them. */
+	readonly exact?: readonly ByteChange[] | null;
+	/** Where a keystroke's typed text ends: a top-level block and an offset into its blank lines
+	 *  and bytes. */
+	readonly typedEnd?: { block: number; offset: number } | null;
+}
+
 /** One reader that follows the writes, from the first it hears. */
 export interface WriteFollower {
 	heard(write: HeardWrite): void;
 	/** Whether it reads the record in `heard`, which keeps the record measured before each write. */
 	readsBefore(): boolean;
+	/** Whether it reads what each write changed, so a write works out its own changes. */
+	readsChanges?(): boolean;
 }
 
 /** What a write hands back: the runs it changed, or `unchanged` when the tree stands as it did. */
-export interface Written {
+export interface Written extends WrittenChanges {
 	touched: ChangedRuns | 'unchanged';
 }
 
@@ -66,6 +78,8 @@ export interface KeptStarts {
 	isMeasured(): boolean;
 	/** Whether a write's runs are read: the record is measured, or the list of nodes is kept. */
 	readsRuns(): boolean;
+	/** Whether a follower reads what each write changed. */
+	changesRead(): boolean;
 	/** Whether the record holds, for top-level blocks `[from, to]`, the bytes the tree holds: asked
 	 *  before bytes read off the record leave it. When not, the record is forgotten and reported. */
 	vouch(from: number, to: number): boolean;
@@ -125,12 +139,12 @@ export function createKeptStarts(
 		report(new Error(`aragonite: ${message}`));
 	};
 	/** Moves the record past a write's runs, or forgets it when the write can't say. */
-	const place = (runsOf: ChangedRuns) => {
+	const place = (runsOf: ChangedRuns, { exact, typedEnd }: WrittenChanges) => {
 		threw = false;
 		view = joined = null;
 		if (!kept && !tops && followers.length === 0) return;
 		const runs = runsOf?.() ?? null;
-		for (const follower of followers) follower.heard({ runs, before: kept });
+		for (const follower of followers) follower.heard({ runs, before: kept, exact, typedEnd });
 		if (tops) keepTops(tops, runs);
 		if (!kept) return;
 		if (!runs || runs.some((run) => run.inserted > WIDEST_RUN)) {
@@ -207,6 +221,7 @@ export function createKeptStarts(
 		read: () => untrack(() => (inWrite() ? measured(doc()) : current())),
 		isMeasured: () => kept !== null,
 		readsRuns: () => kept !== null || tops !== null,
+		changesRead: () => followers.some((f) => f.readsChanges?.()),
 		vouch: (from, to) =>
 			untrack(() => {
 				if (!kept || unannounced() || holdsBytes(kept, doc().children, from, to)) return true;
@@ -249,7 +264,7 @@ export function createKeptStarts(
 			try {
 				const written = write();
 				if (written.touched !== 'unchanged') {
-					place(written.touched);
+					place(written.touched, written);
 					announce();
 				} else {
 					// The bytes stand, but the write may have left copies in the tree's slots, so

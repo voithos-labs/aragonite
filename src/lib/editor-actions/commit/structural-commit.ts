@@ -145,6 +145,7 @@ export function createStructuralCommit(
 			entry: 'commitStructural',
 			scopes: [getDocScope()],
 			snapshot: args.snapshot,
+			exact: args.exact,
 			mutate: ([doc]) => [args.mutate(doc.children, doc)],
 			op: args.op,
 			landing: args.landing,
@@ -161,6 +162,7 @@ export function createStructuralCommit(
 		return commitMultiScope({
 			scopes: [{ node: containerNode, state, path }],
 			snapshot,
+			exact: args.exact,
 			mutate: ([scope]) => [mutate(scope)],
 			op,
 			landing: args.landing,
@@ -440,6 +442,7 @@ export function createStructuralCommit(
 		return __commit({
 			entry: args.entry,
 			snapshot,
+			exact: args.exact,
 			// A container scope names its top-level block; the document's can reach any.
 			reach: () => {
 				if (scopes.some(isDocScope)) return null;

@@ -52,11 +52,15 @@ const writeAt = (doc: string, needle: string, replaced: string, text: string) =>
 	return [from, from + replaced.length, text] as const;
 };
 
-/** The host's write of `text` over bytes `[from, to)`. */
-async function hostWrite(editor: EditorPage, [from, to, text]: readonly [number, number, string]) {
-	const args = [from, to, text] as const;
+type Write = readonly [number, number, string];
+
+/** The host's write of `text` over bytes `[from, to)`, with `more` changes in the same draft. */
+async function hostWrite(editor: EditorPage, write: Write, ...more: Write[]) {
 	expect(
-		await editor.page.evaluate(([f, t, x]) => (window as any).__test.hostReplace(f, t, x), args)
+		await editor.page.evaluate(([w, m]) => (window as any).__test.hostReplace(...w, ...m), [
+			write,
+			more
+		] as const)
 	).toBe(true);
 }
 
@@ -358,6 +362,12 @@ test.describe('the caret a paste that waited leaves', () => {
 			() => async () => hostWrite(editor, [0, 0, 'XX']),
 			'XXalpha ![[held.png]]beta\n',
 			'0@21'
+		],
+		[
+			'the host’s draft writing before and after it: after the picture',
+			() => async () => hostWrite(editor, [0, 1, 'A'], [8, 10, 'TA']),
+			'Alpha ![[held.png]]beTA\n',
+			'0@19'
 		],
 		[
 			'QQQ typed at it: after the QQQ, in front of the picture',

@@ -14,7 +14,7 @@ import { unchangedEnds } from '../block-id';
 import { recordSiblingsCompared } from '../perf/instruments';
 import { type InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
 import { applied, spliceReading, type SpliceReading } from './byte-splice';
-import { changedBytes, changesBetween, narrowed, type ByteChange } from './byte-changes';
+import { changedBytes, changesBetween, trimmedChange, type ByteChange } from './byte-changes';
 import { fragmentReaderAt } from './list/task-paragraph';
 import { withClosers, writtenOpenerClosers, type WrittenCloser } from './written-openers';
 import { measured, type Measured, type TopLevelStarts } from './top-level-starts';
@@ -33,7 +33,7 @@ export function splicedOpenerClosers(
 	const out: WrittenCloser[] = [];
 	let after: readonly NodeView[] | null = null;
 	let shift = 0;
-	const narrow = changes.flatMap((change) => narrowed(before, change));
+	const narrow = changes.flatMap((change) => trimmedChange(before, change, null));
 	for (const group of groupsOf(starts, narrow)) {
 		const { first, hi } = group;
 		const node = children[first];

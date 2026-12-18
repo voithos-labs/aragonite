@@ -129,7 +129,7 @@ export function createDocumentSwap(deps: DocumentSwapDeps): DocumentSwap {
 		const capture = deps.drafts.watching() ? captureChange(deps.doc(), null) : null;
 		deps.starts.duringWrite(() => {
 			deps.adoptDocument(reset.doc);
-			if (capture) deps.drafts.record(changeAfter(deps.doc(), capture, null));
+			if (capture) deps.drafts.record(changeAfter(deps.doc(), capture, null, null));
 			return { touched: null };
 		});
 		deps.clearBlockRefs();

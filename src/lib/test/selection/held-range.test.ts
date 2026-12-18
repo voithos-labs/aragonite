@@ -10,6 +10,7 @@ import { displayLength } from '#lib/core/lines.js';
 import type { DocumentView, NodeView } from '#lib/core/node-views.js';
 import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
+import { createReorderAction } from '#lib/editor-actions/reorder-action.js';
 import { rangeHost } from '#lib/range-edit/host.js';
 import { countsCells, tableCellCount } from '#lib/schema/block-kind-descriptor.js';
 import { cellPoint, type SelectionPoint } from '#lib/selection/primitives.js';
@@ -86,6 +87,31 @@ describe('a held range', () => {
 		await write(COVERED.to, COVERED.to, '+');
 		await write(COVERED.from, COVERED.from, '-');
 		expect(held.now()).toMatchObject({ anchor: at([2], 4), focus: at([1], 4), start: at([1], 4) });
+	});
+
+	// Miss-analysis: every edge row wrote a letter unlike the range's own, so the write's place was
+	// never in doubt, and no row wrote on both sides of the range in one write or moved a block past it.
+	it('keeps a letter equal to its edge, written at that edge by a draft, outside it', async () => {
+		const { write, held } = editorOver();
+		await write(COVERED.to, COVERED.to, TEXT[COVERED.to - 1]);
+		await write(COVERED.from, COVERED.from, TEXT[COVERED.from]);
+		expect(held.now()?.range).toEqual({ from: COVERED.from + 1, to: COVERED.to + 1 });
+	});
+
+	it('follows one write on both sides of it', async () => {
+		const { drafts, held } = editorOver();
+		const [one, three] = [TEXT.indexOf('one'), TEXT.indexOf('three')];
+		const draft = drafts.edit().replace({ from: one, to: one + 3 }, '1');
+		expect(await draft.replace({ from: three, to: three + 5 }, '3').commit()).toEqual({ ok: true });
+		expect(held.now()?.range).toEqual({ from: COVERED.from - 2, to: COVERED.to - 2 });
+	});
+
+	it('follows a block moved past it', async () => {
+		const { h, held } = editorOver();
+		expect(await createReorderAction(h.deps, h.controller).moveReorderUnit([0], 2)).toBe(true);
+		expect(serialize(h.deps.doc)).toBe('bravo two\n\ncharlie three\n\nalpha one\n\ndelta four\n');
+		const shift = 'alpha one\n\n'.length;
+		expect(held.now()?.range).toEqual({ from: COVERED.from - shift, to: COVERED.to - shift });
 	});
 
 	it('is lost once a write replaced bytes inside it', async () => {

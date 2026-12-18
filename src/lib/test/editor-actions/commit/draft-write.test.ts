@@ -4,6 +4,7 @@
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Document } from '#lib/core/nodes.js';
+import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
 import {
 	destroyMountedEditors,
@@ -146,6 +147,23 @@ describe('a draft', () => {
 			// A top-level keystroke says where it typed; in a container only typing inside must refuse.
 			if (inside || !marker) expect(result.ok).toBe(!inside);
 		});
+	});
+
+	// Miss-analysis: a draft mapped its range through one run over the whole write, so a chord's
+	// markers at the range's edges read as a write inside it.
+	it('lands inside a format chord wrapped around its range', async () => {
+		const editor = await mountSettled<EditorTestSurface>({ source: 'Say @que here\n' });
+		const draft = editor.instance.edit().replace({ from: 4, to: 8 }, CARD);
+		await editor.instance.__test.setPathSelection({
+			anchor: { path: [0], offset: 4 },
+			focus: { path: [0], offset: 8 }
+		});
+		editor.instance.run('format.toggleStrong');
+		await editor.settle();
+
+		expect(editor.source()).toBe('Say **@que** here\n');
+		expect(await draft.commit()).toEqual({ ok: true });
+		expect(editor.source()).toBe(`Say **${CARD}** here\n`);
 	});
 
 	it('lands past a letter typed after its range in a quote', async () => {

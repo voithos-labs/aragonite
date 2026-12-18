@@ -36,7 +36,7 @@ function through(
 	const was = parse(before);
 	const capture = captureChange(was, null);
 	const now = parse(after, { grammar });
-	const change = changeAfter(now, capture, typedEnd)!;
+	const change = changeAfter(now, capture, typedEnd, null)!;
 	const lengths = partLengths(was);
 	const range: PartRange = { from: positionAt(lengths, from), to: positionAt(lengths, to) };
 	const moved = rangeThrough(range, change);

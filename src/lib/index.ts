@@ -35,6 +35,7 @@ export type { Selection, SelectionInput } from './schema/selection-read';
 export type { View } from './schema/view';
 export type { Mode } from './presentation-mode';
 export type { Change, EditInfo, EditorError, Events } from './editor-events';
+export { mapPos } from './tree-operations/byte-changes';
 
 export type {
 	EditorDiagnostics,

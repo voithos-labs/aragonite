@@ -33,6 +33,9 @@ the place declines the paste.
 - nothing done while the image waited, or only the host's own `edit()` write: the caret lands
   after the image, as a paste with no wait leaves it; so it does at a gap caret the host's write
   cleared
+- an image pasted at a caret in `alpha beta`, after `alpha `, while one host draft writes `A`
+  over the first letter and `TA` over the last two: it lands at its place, in
+  `Alpha <image>beTA`, and the caret lands after the image
 - the person acted while it waited (typed, pressed Backspace or Enter, clicked, or a host's
   `insertMarkdown` they asked for): the caret stays where they left it; text they typed at the
   place stays in front of the image, so `QQQ` typed at the caret leaves it after `QQQ`; a caret
@@ -96,3 +99,7 @@ the place declines the paste.
   caret between them. Every caret row ran one wait at a time.
 - Focus outside the editor at the landing read as the person having acted, though a host's button
   held it from the gesture on. Every caret row pasted from inside the editor.
+- The drafts' record read a draft as one run from its first change to its last, so a draft writing
+  on both sides of a held place took the place in and the image was lost (watched on that record:
+  `Alpha beTA`, the caret left at its place). No row wrote on both sides of a held place in one
+  draft.

@@ -6,36 +6,39 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 `test/invariants/`, and the arbitraries they draw random documents from live in
 `test/invariants/arbitraries/`.
 
-| ID     | What stays true                                                              | Codes |
-| ------ | ---------------------------------------------------------------------------- | ----- |
-| G2.1   | Any string parses without throwing and serializes back to itself             | P·N   |
-| G2.2   | The end-of-file edge states round-trip                                       | P·N   |
-| G2.3   | The inline parser holds against its conformance corpus                       | P     |
-| G2.4   | A rendered block's DOM text equals its ambient prefix plus its raw           | P     |
-| G2.5   | The inline tree's offsets partition the block's raw                          | P·N   |
-| G2.6   | Serialization ignores metadata and editor-level fields                       | P     |
-| G2.7   | The range coverage partitions a selection cleanly, and the overlay reads it  | P     |
-| G2.8   | Split and merge round-trip; ids, refs and children stay aligned              | P·N   |
-| G2.9   | A paste emits one `paste` op, over a range across blocks too                 | P     |
-| G2.10  | Every keydown path hands its key to the caret memory's classifier            | P·A   |
-| G2.11  | The inline scan covers every byte with known construct kinds, tiled          | P     |
-| G2.12  | A caret placement ends every editor-owned selection, unless it's an extend   | L     |
-| G2.13  | An edit leaves a tree whose serialization reparses to the same block shape   | P·N   |
-| G2.14  | A format toggle applies exactly where the active-read says it isn't applied  | N     |
-| G2.15  | A container rebuilt right after a parse writes back the bytes it read        | P·N   |
-| G2.16  | A leaf written its own bytes changes nothing, and a keystroke moves one line | P·N   |
-| G2.17  | A commit that throws leaves the document and the undo stacks as they were    | N     |
-| G2.18  | Copy, cut, paste, typing and deleting over a range keep the range-edit laws  | P·N   |
-| G2.19  | A keystroke asks the edited block's paint and measures only its marks        | N     |
-| G2.20  | A `use` that fails part way leaves the editor running the list it ran        | N     |
-| G1.250 | Every block of a CRLF document reads at its LF twin's bytes                  | P·N   |
-| G1.264 | A box marker on a paragraph's lazy line is text to the range core            | N     |
-| G1.268 | An after-removal command's `when` is asked before the removal                | N     |
-| G1.290 | Outside bytes read back in place keep every block's id, at every depth       | N     |
-| G1.291 | A range into a fence keeps its opening whether a line closes the fence       | N     |
-| G1.292 | A lone quote marker pasted in a quote writes the typed marker's bytes        | N     |
-| G1.345 | Two writes moved past each other converge, the remote bytes first at a tie   | P     |
-| G4.442 | A break after its own key's keydown writes nothing, at a caret or a range    | N     |
+| ID     | What stays true                                                                 | Codes |
+| ------ | ------------------------------------------------------------------------------- | ----- |
+| G2.1   | Any string parses without throwing and serializes back to itself                | P·N   |
+| G2.2   | The end-of-file edge states round-trip                                          | P·N   |
+| G2.3   | The inline parser holds against its conformance corpus                          | P     |
+| G2.4   | A rendered block's DOM text equals its ambient prefix plus its raw              | P     |
+| G2.5   | The inline tree's offsets partition the block's raw                             | P·N   |
+| G2.6   | Serialization ignores metadata and editor-level fields                          | P     |
+| G2.7   | The range coverage partitions a selection cleanly, and the overlay reads it     | P     |
+| G2.8   | Split and merge round-trip; ids, refs and children stay aligned                 | P·N   |
+| G2.9   | A paste emits one `paste` op, over a range across blocks too                    | P     |
+| G2.10  | Every keydown path hands its key to the caret memory's classifier               | P·A   |
+| G2.11  | The inline scan covers every byte with known construct kinds, tiled             | P     |
+| G2.12  | A caret placement ends every editor-owned selection, unless it's an extend      | L     |
+| G2.13  | An edit leaves a tree whose serialization reparses to the same block shape      | P·N   |
+| G2.14  | A format toggle applies exactly where the active-read says it isn't applied     | N     |
+| G2.15  | A container rebuilt right after a parse writes back the bytes it read           | P·N   |
+| G2.16  | A leaf written its own bytes changes nothing, and a keystroke moves one line    | P·N   |
+| G2.17  | A commit that throws leaves the document and the undo stacks as they were       | N     |
+| G2.18  | Copy, cut, paste, typing and deleting over a range keep the range-edit laws     | P·N   |
+| G2.19  | A keystroke asks the edited block's paint and measures only its marks           | N     |
+| G2.20  | A `use` that fails part way leaves the editor running the list it ran           | N     |
+| G1.250 | Every block of a CRLF document reads at its LF twin's bytes                     | P·N   |
+| G1.264 | A box marker on a paragraph's lazy line is text to the range core               | N     |
+| G1.268 | An after-removal command's `when` is asked before the removal                   | N     |
+| G1.290 | Outside bytes read back in place keep every block's id, at every depth          | N     |
+| G1.291 | A range into a fence keeps its opening whether a line closes the fence          | N     |
+| G1.292 | A lone quote marker pasted in a quote writes the typed marker's bytes           | N     |
+| G1.345 | Two writes moved past each other converge, the remote bytes first at a tie      | P     |
+| G1.346 | A write cut to its smallest changes gives its text and splits no pair           | P·N   |
+| G1.347 | An `edit`'s changes are each cut to the bytes that differ, on every route       | N     |
+| G4.442 | A break after its own key's keydown writes nothing, at a caret or a range       | N     |
+| G4.512 | Cutting a write to its smallest changes keys each line and trims each pair once | N     |
 
 ### The entries
 
@@ -189,8 +192,26 @@ turn. `mapPos` keeps a position before the new text of a run replaced from it, e
 side of text written at or over it. In text with no lone `\r` or surrogate, nothing splits a pair no
 input did. `byte-changes.property.test.ts`; the older routes' ties, `byte-change-ties.test.ts`.
 
+**G1.346 · A write cut to its smallest changes keeps its bytes.** A write's changes, cut to the
+bytes that differ (`tree-operations/byte-changes.ts :: smallestChanges`), give its text; each is its
+own trim, and no edge splits a `\r\n` or a surrogate pair. A line the write renumbered changes only
+in its digits, since the line key the schema registers masks them (`schema/line-keys.ts`).
+`smallest-changes.property.test.ts`, `smallest-changes.test.ts`.
+
+**G1.347 · An `edit`'s changes are cut to what changed.** Every write route's `changes` are each
+its own trim and split no pair. A write that knows its own changes (a draft, a block or item move,
+a moving drop, each Replace All hit) hands them over as `exact` through `commit-frame.ts :: FrameWrite`,
+and the read side reports each of them with what else it wrote, every change cut to the bytes that
+differ (`byte-changes.ts :: writeChanges`). `edit-changes-smallest.svelte.test.ts`,
+`plugins/edit-changes-ordered.spec.ts`.
+
 **G4.442 · A key's default break writes nothing.** A break input after its own key's keydown is that
 key's default, which the keymap already answered (ran it, or found it disabled), so it writes nothing at
 a caret or over a range (`editable-surface.ts :: isEnterDefault`). Chromium and WebKit send it after the
 key's handler returns. A prevented keydown sends no default, so a break after it, like a soft
 keyboard's with no keydown, stands for its key. `keybinding-overrides.spec.ts`, every engine.
+
+**G4.512 · The smallest changes cost a count.** `smallestChanges` keys each line at most once and
+trims each line pair once, so it is linear: a key in a 1 MB list keys no line. A write's own
+changes are asked for only while an open draft or an `edit` listener reads them.
+`smallest-changes-cost.test.ts`.
