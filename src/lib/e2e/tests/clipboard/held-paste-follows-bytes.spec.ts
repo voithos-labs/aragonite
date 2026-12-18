@@ -387,6 +387,15 @@ test.describe('the caret a paste that waited leaves', () => {
 			'0@3'
 		],
 		[
+			'a click after it and Z: after the Z, past the picture',
+			() => async () => {
+				await editor.focusBlockAtPath([0], 10);
+				await editor.page.keyboard.type('Z');
+			},
+			'alpha ![[held.png]]betaZ\n',
+			'0@24'
+		],
+		[
 			'the host’s insertMarkdown at it: after the insert',
 			() => async () => {
 				await editor.page.evaluate(() => (window as any).__test.insertMarkdown('Z'));
@@ -402,6 +411,22 @@ test.describe('the caret a paste that waited leaves', () => {
 		});
 	}
 
+	test('at a caret, with a click into another block: the caret stays there', async () => {
+		const click = async () => editor.focusBlockAtPath([1], 2);
+		expect(await pastedWhile(editor, 'alpha beta\n\nother\n', atOffset([0], 6), click)).toBe(
+			'alpha ![[held.png]]beta\n\nother\n'
+		);
+		expect(await caret()).toBe('1@2');
+	});
+
+	test('at a caret, with the person moved to a gap caret: the gap caret stays', async () => {
+		const toGap = async () => arriveAtBoundary(editor);
+		expect(await pastedWhile(editor, TABLE_THEN_FENCE, atOffset([0], 4), toGap)).toBe(
+			TABLE_THEN_FENCE.replace('para', 'para![[held.png]]')
+		);
+		await editor.bridge.waitForGapCaret({ parentPath: [], index: 2 });
+	});
+
 	test('at a caret, a refusal moves nothing', async () => {
 		const removeAround = async () => {
 			await editor.focusBlockAtPath([0], 4);
@@ -411,6 +436,17 @@ test.describe('the caret a paste that waited leaves', () => {
 		expect(await pastedWhile(editor, ALPHA, atOffset([0], 6), removeAround)).toBe('alphta\n');
 		expect(await caret()).toBe('0@4');
 	});
+});
+
+test('over a range, with focus moved to a field outside the editor: focus stays there', async ({
+	page
+}) => {
+	const editor = new EditorPage(page);
+	await editor.goto('?imagePaste=on&header=on');
+	const field = page.getByTestId('outside-title');
+	const landed = await pastedWhile(editor, THREE, PLACES[0].arrive, () => field.click());
+	expect(landed).toBe('AB![[held.png]]third\n');
+	await expect(field).toBeFocused();
 });
 
 test('a host’s insert from its own focused button over a range lands the caret after it', async ({

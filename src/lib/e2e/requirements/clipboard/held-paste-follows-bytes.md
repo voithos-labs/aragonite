@@ -34,10 +34,14 @@ the place declines the paste.
   after the image, as a paste with no wait leaves it
 - the person acted while it waited (typed, pressed Backspace or Enter, clicked, or a host's
   `insertMarkdown` they asked for): the caret stays where they left it; text they typed at the
-  place stays in front of the image, so `QQQ` typed at the caret leaves it after `QQQ`
+  place stays in front of the image, so `QQQ` typed at the caret leaves it after `QQQ`; a caret
+  past the place moves on by the image, a click into another block stays there, and a gap caret
+  the person moved to stays
 - a paste declined because a write removed the place moves no caret
 - an image pasted in one editor while the person types in another on the page: the image lands in
   the first, and focus and the caret stay in the second
+- an image pasted over a range across blocks while the person clicks into a field outside the
+  editor: the image lands over the range, and focus stays in the field
 - a host's `insertMarkdown` from its own button, which holds focus, over a range across blocks:
   the caret lands after the insert, in the editor, as it does with no wait
 
@@ -76,5 +80,8 @@ the place declines the paste.
   it during the read.
 - The landing always put the caret after the paste, so a person typing meanwhile saw it jump back.
   No row read the caret after anything the person did during a wait.
+- The caret kept past the place, a click into another block, a gap caret and focus moved off a
+  range had no row, so breaking the mapping, the selection or focus signal, or the gap caret's
+  keep left every row green.
 - Focus outside the editor at the landing read as the person having acted, though a host's button
   held it from the gesture on. Every caret row pasted from inside the editor.

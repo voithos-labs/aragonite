@@ -410,8 +410,8 @@ describe('where a paste is aimed', () => {
 	});
 });
 
-// Miss-analysis: the e2e rows read the record after a landing, never during its write, and no row
-// read it after a paste the block refused.
+// Miss-analysis: no row read what a paste held as it wrote, or after a block refused it or answered
+// bytes that aren't there; the e2e rows read the record only once a paste settled.
 describe('what a paste holds of the document', () => {
 	it.each(['a block’s text', 'a gap'])(
 		'lets go of all of it before it writes in %s',
@@ -428,6 +428,14 @@ describe('what a paste holds of the document', () => {
 			expect(h.holding()).toBe(0);
 		}
 	);
+
+	it('lets the block’s records go where its answer names no bytes', () => {
+		const h = harness();
+		const finish = vi.fn();
+		h.fire(h.block([0], { preparePaste: () => ({ start: 99, end: 99, finish }) as never }));
+		expect(finish).toHaveBeenCalledWith(true);
+		expect(h.holding()).toBe(0);
+	});
 
 	it('holds nothing once a block refused the paste', async () => {
 		const h = harness();

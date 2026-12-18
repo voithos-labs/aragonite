@@ -7,6 +7,7 @@ import {
 	getCalls,
 	gotoWithHook,
 	pasteFiles,
+	releaseImport,
 	setResponses
 } from './image-paste-harness';
 import { edgeKey, extendKey } from '../../platform-keys';
@@ -159,6 +160,22 @@ test.describe('image paste: several pictures', () => {
 			await page.keyboard.press('Enter');
 		};
 		expect(await pasted('above\n', empty)).toBe(`above\n\n${BLOCKS}\n`);
+	});
+
+	test('on an empty line typed into while an import waits, land as one insertion', async ({
+		page
+	}) => {
+		await editor.loadContent('above\n');
+		await setResponses(page, [{ ...ANSWERS[0], hold: true }, ...ANSWERS.slice(1)]);
+		await editor.focusBlockEnd(0);
+		await page.keyboard.press('Enter');
+		await pasteFiles(page, FILES);
+		await expect.poll(async () => (await getCalls(page)).length).toBe(1);
+		await page.keyboard.type('x');
+		await releaseImport(page);
+		await editor.bridge.waitForSourceContains('c.png');
+		await editor.waitForNoSourceMutation();
+		expect(await editor.bridge.getSource()).toBe('above\n\nx![a](a.png)![b](b.png)![c](c.png)\n');
 	});
 
 	test('under a block focused whole, land as a block each', async ({ page }) => {
