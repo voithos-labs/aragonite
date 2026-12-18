@@ -20,6 +20,7 @@ import type { RemovalGesture } from '../caret-target';
 import type { RemovalGesture as CoreGesture, RangeEditResult } from '../../range-edit/edit-range';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import { pathsEqual } from '../path-math';
+import { copySelectionPoint } from '../native-bridge';
 import { blockNodeAt, isBlockNode } from '../../tree-operations/node-primitives';
 import { commitGridClear, commitGridLineDelete } from './grid-removal';
 import {
@@ -115,8 +116,13 @@ export async function replaceRange(
 
 /** The range the editor holds, held where a paste aimed now lands once its clipboard arrives. */
 export function holdSelection(ctx: CrossBlockMutationContext): HeldRange | null {
-	const { anchor, focus, start } = ctx.selection;
-	if (!ctx.selection.ownsRange || !anchor || !focus || !start) return null;
+	const { selection } = ctx;
+	if (!selection.ownsRange || !selection.anchor || !selection.focus || !selection.start)
+		return null;
+	// Copied out of the selection's reactive state, which a walk over the ends reads at every step.
+	const [anchor, focus, start] = [selection.anchor, selection.focus, selection.start].map(
+		copySelectionPoint
+	);
 	const doc = ctx.getDoc();
 	const read = ctx.bytes.measured();
 	const coverage = rangeCoverage(doc, coverRange(doc, anchor, focus));

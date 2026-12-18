@@ -3,10 +3,11 @@
 // walk serves it to its end.
 // A paste over a range reads the range's coverage once, and lands with no hold left recording.
 // Miss-analysis: no perf row covered a hold taken by a paste that never waits, until the gate's row
-// met it, and no unit row counted what a hold reads, or what the landing read again.
+// met it, and no unit row counted what a hold reads, or what the landing read again. The coverage
+// walked the selection's reactive points, a signal read a step, and no row read what it walked.
 import { describe, expect, it, vi } from 'vitest';
 
-const walks = vi.hoisted(() => ({ count: 0, coverages: 0 }));
+const walks = vi.hoisted(() => ({ count: 0, coverages: 0, covered: [] as unknown[] }));
 
 vi.mock('#lib/selection/range-coverage.js', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('#lib/selection/range-coverage.js')>();
@@ -15,6 +16,10 @@ vi.mock('#lib/selection/range-coverage.js', async (importOriginal) => {
 		rangeCoverage: (...args: Parameters<typeof actual.rangeCoverage>) => (
 			walks.coverages++,
 			actual.rangeCoverage(...args)
+		),
+		coverRange: (...args: Parameters<typeof actual.coverRange>) => (
+			walks.covered.push(args[1], args[2]),
+			actual.coverRange(...args)
 		)
 	};
 });
@@ -104,6 +109,15 @@ describe('a held range, read with no write since', () => {
 		held.release();
 		expect(await pasteOverHeld(ctx, ends, CLIP)).toBe('written');
 		expect({ coverages: walks.coverages, recorded }).toEqual({ coverages: 1, recorded: 0 });
+	});
+
+	it('walks copies of the selection’s ends, never its reactive points', () => {
+		const { ctx } = heldOver();
+		walks.covered = [];
+		holdSelection(ctx)?.release();
+		expect(walks.covered).toHaveLength(2);
+		const own = [ctx.selection.anchor, ctx.selection.focus];
+		expect(walks.covered.filter((end) => own.includes(end as never))).toEqual([]);
 	});
 
 	it('answers a menu pick its trigger’s byte walking no block list', () => {
