@@ -427,6 +427,14 @@ test.describe('the caret a paste that waited leaves', () => {
 		await editor.bridge.waitForGapCaret({ parentPath: [], index: 2 });
 	});
 
+	test('at a gap caret, with a host write elsewhere that clears it: after the picture', async () => {
+		const host = async () => hostWrite(editor, [0, 0, 'top\n\n']);
+		expect(await pastedWhile(editor, TABLE_THEN_FENCE, arriveAtBoundary, host)).toBe(
+			`top\n\n${TABLE_THEN_FENCE.replace('```', '![[held.png]]\n\n```')}`
+		);
+		expect(await caret()).toBe('3@13');
+	});
+
 	test('at a caret, a refusal moves nothing', async () => {
 		const removeAround = async () => {
 			await editor.focusBlockAtPath([0], 4);

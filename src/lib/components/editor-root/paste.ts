@@ -279,7 +279,9 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			acted(): boolean {
 				if (edited || (!outside && focusedElsewhere())) return true;
 				const now = selectionBytes();
-				if (!was || !now || was.gap !== now.gap) return !!was !== !!now || was?.gap !== now?.gap;
+				// A selection the editor dropped (a write clearing a gap caret) is no act of the person.
+				if (!now) return false;
+				if (!was || was.gap !== now.gap) return true;
 				const mapped = was.at.map((at) => held.now({ from: at, to: at })?.from ?? -1);
 				if (now.gap) return mapped[0] !== now.at[0];
 				// A caret that moved inside its block across a hidden edge (a source folding) is where

@@ -31,7 +31,8 @@ the place declines the paste.
 ## The caret after a late landing
 
 - nothing done while the image waited, or only the host's own `edit()` write: the caret lands
-  after the image, as a paste with no wait leaves it
+  after the image, as a paste with no wait leaves it; so it does at a gap caret the host's write
+  cleared
 - the person acted while it waited (typed, pressed Backspace or Enter, clicked, or a host's
   `insertMarkdown` they asked for): the caret stays where they left it; text they typed at the
   place stays in front of the image, so `QQQ` typed at the caret leaves it after `QQQ`; a caret
@@ -83,5 +84,7 @@ the place declines the paste.
 - The caret kept past the place, a click into another block, a gap caret and focus moved off a
   range had no row, so breaking the mapping, the selection or focus signal, or the gap caret's
   keep left every row green.
+- A selection gone at the landing read as the person having acted, so a gap caret a host's write
+  cleared left no caret at all. The only host-write caret row pasted at a caret in text.
 - Focus outside the editor at the landing read as the person having acted, though a host's button
   held it from the gesture on. Every caret row pasted from inside the editor.
