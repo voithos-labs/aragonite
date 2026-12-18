@@ -126,7 +126,8 @@ function changesOf(writes: readonly Capture[], after: () => string): readonly Ch
 	let from = 0;
 	for (let i = 0; i < writes.length - 1; i++) if (!writes[i].runs) from = i + 1;
 	let out: ByteChange[] = [];
-	// Writes wholly below every change so far, as Replace All writes bottom-up, the lowest last.
+	// Writes wholly below every change so far stack uncomposed, so a lone write's touching changes
+	// stay apart and trimmed, and Replace All's bottom-up writes read in linear time.
 	const below: ByteChange[][] = [];
 	const merged = () => [...below.splice(0).reverse().flat(), ...out];
 	for (const write of writes.slice(from)) {
