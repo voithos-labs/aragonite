@@ -117,13 +117,23 @@ export function holdSelection(ctx: CrossBlockMutationContext): HeldRange | null 
 	const { anchor, focus, start } = ctx.selection;
 	if (!ctx.selection.ownsRange || !anchor || !focus || !start) return null;
 	const doc = ctx.getDoc();
+	const read = ctx.bytes.measured();
 	const coverage = rangeCoverage(doc, coverRange(doc, anchor, focus));
 	const { grid } = coverage;
 	// A rectangle of a grid's cells has no range of bytes, so its grid is what a write must miss.
 	const covers = () =>
 		placeOverRange(ctx.bytes, coverage)?.range ??
 		(grid && wholeBlockBytes(ctx.bytes.doc(), ctx.bytes.layout(), grid.path));
-	return holdRange(ctx.bytes, { anchor, focus, start }, covers);
+	const held = holdRange(ctx.bytes, { anchor, focus, start }, covers);
+	if (!held) return null;
+	return {
+		// With no write since, the landing reads the range as the hold did.
+		now: () => {
+			const ends = held.now();
+			return ends && (ctx.bytes.measured() === read ? { ...ends, coverage } : ends);
+		},
+		release: held.release
+	};
 }
 
 /** Pastes `clip` over `held` where its bytes are now; a write inside it leaves it nowhere to land. */
@@ -133,6 +143,8 @@ export async function pasteOverHeld(
 	clip: RewrittenClip
 ): Promise<RangeReplaceOutcome> {
 	const ends = held.now();
+	// Let go before the landing writes, so the paste's own write is never recorded.
+	held.release();
 	return ends ? replaceHeld(ctx, ends, { kind: 'paste', clip }) : 'nothing';
 }
 
@@ -185,6 +197,8 @@ interface HeldSpan {
 	anchor: SelectionPoint;
 	focus: SelectionPoint;
 	start: SelectionPoint;
+	/** The range's coverage, where it was read with no write since. */
+	coverage?: RangeCoverage;
 }
 
 async function replaceHeld(
@@ -198,7 +212,7 @@ async function replaceHeld(
 	if (insertion.kind === 'paste' && !insertion.clip.text) return 'nothing';
 
 	const doc = ctx.getDoc();
-	const coverage = rangeCoverage(doc, coverRange(doc, held.anchor, held.focus));
+	const coverage = held.coverage ?? rangeCoverage(doc, coverRange(doc, held.anchor, held.focus));
 	// Widened, since the step assigns it inside a callback the compiler can't follow.
 	let outcome = 'nothing' as RangeReplaceOutcome;
 	const step = async () => {
