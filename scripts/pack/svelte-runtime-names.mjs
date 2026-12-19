@@ -109,7 +109,7 @@ export function domSetupOnlyWithADom() {
 			if (id !== DOM_SETUP_ID) return null;
 			return (
 				`import { init_operations } from ${JSON.stringify(SVELTE_OPERATIONS)};\n` +
-				"if (typeof window !== 'undefined') init_operations();\n"
+				"if (typeof document !== 'undefined') init_operations();\n"
 			);
 		}
 	};
