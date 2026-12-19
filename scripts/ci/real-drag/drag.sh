@@ -87,14 +87,15 @@ set +x
 for i in $(seq 30); do
 	target=$(place)
 	at=$(node -e 'const p = JSON.parse(process.argv[1]); console.log(p.window.x, p.window.width)' "$target")
-	[ "$at" = "350 $want_w" ] && break
+	# A browser may round its frame by a point.
+	[ "${at% *}" = 350 ] && [ $(( ${at#* } - want_w )) -ge -2 ] && [ $(( ${at#* } - want_w )) -le 2 ] && break
 	[ $((i % 8)) = 0 ] && frame $((want_w - 1)) && frame "$want_w"
 	sleep 1
 done
 set -x
 shot placed
 echo "page: $target"
-[ "$at" = "350 $want_w" ] || echo "::warning::$browser: the page never reported the frame set, $at"
+[ "$i" -lt 30 ] || echo "::warning::$browser: the page never reported the frame set, $at"
 read -r tx ty < <(node -e 'const p = JSON.parse(process.argv[1]); console.log(p.target.x, p.target.y)' "$target")
 echo "drag from $sx,$sy to $tx,$ty"
 limit 20 cliclick "m:$sx,$sy"

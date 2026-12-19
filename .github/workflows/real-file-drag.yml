@@ -28,7 +28,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 40
     env:
-      BROWSERS: ${{ inputs.browsers || 'chrome' }}
+      BROWSERS: ${{ inputs.browsers || 'chrome safari' }}
       APP: http://127.0.0.1:4173
       COLLECTOR: http://127.0.0.1:5700
     steps:
