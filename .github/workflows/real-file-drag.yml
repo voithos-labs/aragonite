@@ -1,0 +1,85 @@
+name: Real file drag
+# A PNG file dragged from Finder onto the harness page in real browsers on a macOS runner, by
+# mouse events the operating system posts, with what the page saw during the drag and the bytes
+# after the drop (scripts/ci/real-drag/). The screenshots go up with the logs: read them before
+# believing a row.
+on:
+  push:
+    branches: [test/real-safari-file-drag]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The branch or commit to test
+        default: next
+      browsers:
+        description: Space-separated, in order, from chrome, safari and firefox
+        default: chrome safari firefox
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions pinned to commit SHAs (a major tag is mutable); bump SHA and comment together.
+jobs:
+  drag:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      BROWSERS: ${{ inputs.browsers || 'chrome safari firefox' }}
+      APP: http://127.0.0.1:4173
+      COLLECTOR: http://127.0.0.1:5700
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || '' }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: brew install cliclick
+      - if: contains(env.BROWSERS, 'firefox')
+        run: brew install --cask firefox
+      - name: Versions
+        run: |
+          {
+            echo "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
+            safari=/Applications/Safari.app/Contents/Info.plist
+            echo "Safari $(defaults read $safari CFBundleShortVersionString) (WebKit build $(defaults read $safari CFBundleVersion))"
+            echo "$('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --version)"
+            [ -d /Applications/Firefox.app ] && echo "$(/Applications/Firefox.app/Contents/MacOS/firefox --version)"
+            echo "cliclick $(cliclick -V)"
+            system_profiler SPDisplaysDataType | grep -i resolution | sed 's/^ *//'
+          } | tee versions.txt
+      - run: npm run build:e2e
+      - name: Serve the app and the collector
+        run: |
+          nohup npm run preview:e2e -- --host 127.0.0.1 --port 4173 --strictPort > preview.log 2>&1 &
+          nohup node scripts/ci/real-drag/collector.mjs 5700 drag-log > collector.log 2>&1 &
+          for _ in $(seq 60); do curl -sf "$APP/test/editor" > /dev/null && break || sleep 1; done
+          curl -sf "$APP/test/editor" > /dev/null
+          screencapture -x -R 0,0,96,96 "$RUNNER_TEMP/drop.png"
+      - name: Drag
+        run: |
+          status=0
+          for browser in $BROWSERS; do
+            echo "::group::$browser"
+            bash scripts/ci/real-drag/drag.sh "$browser" "$APP" "$COLLECTOR" "$RUNNER_TEMP/drop.png" shots || { echo "::error::$browser: the drag script failed"; status=1; }
+            echo "::endgroup::"
+          done
+          exit $status
+      - if: always()
+        run: node scripts/ci/real-drag/summarize.mjs drag-log versions.txt
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-file-drag
+          path: |
+            shots/
+            drag-log/
+            versions.txt
+            preview.log
+            collector.log

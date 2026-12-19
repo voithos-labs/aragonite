@@ -35,12 +35,15 @@
 	import { localStorageWords, spellcheck } from '@voithos-labs/aragonite-spellcheck';
 	import { countActionPlugin } from './count-action-plugin';
 	import { paintProbePlugin } from './paint-probe-plugin';
+	import { DRAG_LOG_DOCUMENT, installDragLog, logImport } from './drag-log';
 
 	// Harness flags all arrive as URL params; SSR has no location, so the guard lives here once.
 	const param = (name: string): string | null =>
 		typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(name);
 
-	const source = new HarnessSource(HARNESS_SHOWCASE_CONTENT);
+	// `?dragLog=<url>` sends each drag event on the editor to a collector there (`drag-log.ts`).
+	const dragLogUrl = param('dragLog');
+	const source = new HarnessSource(dragLogUrl ? DRAG_LOG_DOCUMENT : HARNESS_SHOWCASE_CONTENT);
 	let keybindings = $state<KeybindingOverride[] | undefined>(undefined);
 	// $state so the {#key} remount on toggle re-points the test probes and debug
 	// panel at the new editor instance (bind:this reassigns it).
@@ -55,7 +58,10 @@
 		dragHandlesOn = !dragHandlesOn;
 	}
 
-	const onPasteImage = harnessPasteImageFor(param('imagePaste'));
+	const onPasteImage =
+		dragLogUrl && param('imagePaste') === 'on'
+			? logImport(dragLogUrl)
+			: harnessPasteImageFor(param('imagePaste'));
 	// `?imageCrossOrigin=anonymous` draws every image in that CORS mode, so a picture served
 	// cross-origin with CORS headers can be read and copied.
 	const imageCrossOrigin =
@@ -167,6 +173,18 @@
 	const panelFeed = createDebugPanelFeed(() => editor);
 
 	trackParityDocument(() => editor);
+
+	$effect(() => {
+		const root = editor && document.querySelector('.editor');
+		if (!editor || !dragLogUrl || !root) return;
+		const logged = editor;
+		return installDragLog({
+			url: dragLogUrl,
+			root,
+			text: () => logged.doc.text,
+			onEdit: (heard) => logged.on('edit', heard)
+		});
+	});
 
 	$effect(() => {
 		if (!editor) return;
