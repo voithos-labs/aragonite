@@ -16,6 +16,3 @@ Run on `/test/host-theme`, the one route with a header holding buttons and plain
 - The same trip with a click on the header's plain text instead of a button: same landing.
   - Miss-analysis: the click never left the blocks (the margin drag took it and put the caret in
     the first block), and the row stayed green because it never checked that focus went anywhere.
-- Each trip is checked step by step: the click takes focus out of the blocks, and Tab lands with
-  the caret in the first block's text. A trip that goes elsewhere fails at that step, not as a
-  column three keys later.
