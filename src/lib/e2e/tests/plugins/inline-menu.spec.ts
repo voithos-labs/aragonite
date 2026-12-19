@@ -382,6 +382,17 @@ test.describe('inline menus', () => {
 			await hostWrite(trigger, trigger + 1, '');
 			await expect(menu(editor)).toHaveCount(0);
 		});
+
+		await test.step('a write that removes the block the list is open in closes it', async () => {
+			await nextRow();
+			await editor.typeText(' #');
+			await expect(menu(editor)).toBeVisible();
+			const source = await editor.bridge.getSource();
+			const start = await lineStart();
+			await hostWrite(start, source.indexOf('\n\n', start) + 2, '');
+			await editor.bridge.waitForSourceNotContains('Type here');
+			await expect(menu(editor)).toHaveCount(0);
+		});
 	});
 
 	test('openMenu, from a shortcut or a button, types the trigger and opens there', async () => {

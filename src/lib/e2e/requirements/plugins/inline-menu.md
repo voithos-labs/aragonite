@@ -74,6 +74,9 @@ page. A fourth, on `@`, waits until the spec releases it; its cases are `inline-
 - A write the author didn't make (a host's, another editor's) before the trigger keeps the list,
   and the pick replaces the trigger and query where they moved to; one over the trigger closes it.
   (Miss-analysis: the session kept its trigger as an offset, and no case wrote while it was open.)
+- A write that removes the block the list is open in closes the list, with no error.
+  (Miss-analysis: the focus leaving a removed block closed the list mid-render, and no case removed
+  the block a list was open in.)
 
 ## Opening from a shortcut or a button
 
