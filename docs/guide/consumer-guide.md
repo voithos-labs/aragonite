@@ -699,7 +699,7 @@ A picture copies as a picture (Ctrl+C on a selected image, or its menu's "Copy i
 
 ### Image paste
 
-`onPasteImage` is the import hook for a paste carrying image files, and for image files dropped on the editor, which land where the drop puts the caret. The editor hands you each image, you store it however your app stores assets, and you return the Markdown that stands in for it: a wiki-style embed, a URL, whatever your `resolveImageUrl` understands. Return `null` to skip that image.
+`onPasteImage` is the import hook for a paste carrying image files, and for image files dropped on the editor, which land where the drop puts the caret (on a box whose type takes children, such as a carousel, as children at the slot under the pointer, leaving the caret where it was). The editor hands you each image, you store it however your app stores assets, and you return the Markdown that stands in for it: a wiki-style embed, a URL, whatever your `resolveImageUrl` understands. Return `null` to skip that image.
 
 ```svelte
 <Editor
@@ -714,7 +714,7 @@ A picture copies as a picture (Ctrl+C on a selected image, or its menu's "Copy i
 
 A plugin's own "add picture" button (or yours) reaches the same hook through `importImages(files, { into, slot })`. What it lands fires `edit` as a paste does, and a picture that can't land, or that your hook threw on, reports on `error` with `origin: 'clipboard'`.
 
-**Installing the hook takes the whole paste.** The clipboard's `text/plain` isn't pasted alongside, and with no hook installed an image-bearing paste behaves like it would in an editor with no image support at all. The same goes for a drop: with no hook, or with no image among the files, the editor leaves the drop to the page, so a dropzone of yours around the editor still gets it.
+**Installing the hook takes the whole paste.** The clipboard's `text/plain` isn't pasted alongside, and with no hook installed an image-bearing paste behaves like it would in an editor with no image support at all. The same goes for a drop: with no hook, or with no image among the files, the editor leaves the drop to the page, so a dropzone of yours around the editor still gets it. One exception: Safari lists no file types until the drop, so any file dropped there on a box that takes children is the editor's, and a file that isn't a picture lands nothing.
 
 - **Once per image, in clipboard order, one undo entry.** The images are offered one after another and what they return lands as a single edit, so a single Ctrl+Z takes the whole paste back. In text they sit side by side. Where the paste lands between blocks (a gap, a selected block, an empty line), each image gets a block of its own.
 - **Failure is skip-and-continue.** A hook that rejects on one image surfaces on the `error` channel with `origin: 'clipboard'`, and the remaining images still land. A hook that answers `null` for every image still consumes the paste; there's no `text/plain` waiting behind it.

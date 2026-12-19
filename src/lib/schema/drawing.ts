@@ -57,6 +57,9 @@ export interface ContainerDrawContext extends DrawContext {
 	/** Folds or opens the body: one undo step writing `closable.set`'s data, a caret in the body put
 	 *  on the title row; in reading mode only what shows changes. */
 	setClosed(closed: boolean): void;
+	/** While pictures are dragged over a box whose type takes children, the slot they'd land at (a
+	 *  `children` index); null otherwise. Draw the cue from it: the editor draws none there. */
+	readonly drag: { readonly slot: number } | null;
 }
 
 /** The context of a block focused whole (`edit: 'box'`). */

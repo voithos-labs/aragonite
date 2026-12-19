@@ -132,6 +132,7 @@
 	} from './editor-root/geometry';
 	import { createSelectionAnnouncer } from '../selection/selection-announcer';
 	import { createKindCue } from './kind-cue.svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { createTextMoves } from './overlays/text-moves';
 	import {
 		installEditorFocusAnnouncer,
@@ -546,6 +547,8 @@
 		null
 	);
 	let dropCaret = $state<DropCaretRect | null>(null);
+	// Keyed by the box's path, so a drag over one box redraws no other.
+	const dragSlots = new SvelteMap<string, number>();
 
 	$effect(() => {
 		const dispose = events.on('edit', (e) => {
@@ -1188,7 +1191,8 @@
 		kindCue,
 		textMoves,
 		readingFocus,
-		containerChords
+		containerChords,
+		dragSlot: (path) => dragSlots.get(path.join()) ?? null
 	} satisfies EditorServices);
 
 	setContext(EDITOR_POLICIES_KEY, {
@@ -1290,7 +1294,11 @@
 				isReadOnly: () => effectiveMode === 'reading',
 				paintedRangeAt: (target) => paintedRangeAt(target, coverage),
 				dropPointAt: (x, y) => rootGestures.dropPointAt(root, x, y),
-				pasteEntry: rootPaste
+				pasteEntry: rootPaste,
+				setDragSlot(at) {
+					dragSlots.clear();
+					if (at) dragSlots.set(at.path.join(), at.slot);
+				}
 			}),
 			installRangeDrag({
 				editorRoot: root,
