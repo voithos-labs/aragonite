@@ -62,7 +62,7 @@ import { bindActivationClick, createPressTracker } from '#lib/activation-click.j
 import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import { rangeHolder } from '#lib/selection/held-selection.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
+import { standingHold, unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 interface HistoryStub {
 	requestUndo: () => void;
@@ -128,8 +128,8 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 		// Filled in by `editorMountContext`, which builds it over the document group's scroll host.
 		scrollOwner: {} as EditorServices['scrollOwner'],
 		// Real: a `link.openCard` keypress asks it to record a target, and the entry rule reads it
-		// back. The checks mirror production, so a component test runs the ones it ships with.
-		linkCard: createLinkCardState(linkCardGates(selection, () => {})),
+		// back. The checks mirror production; a bare mount has no bytes, so a target stays put.
+		linkCard: createLinkCardState(linkCardGates(selection, () => {}, standingHold)),
 		// A bare mount has no inline menu, so no block is ever a combobox.
 		inlineMenuCombobox: () => null,
 		// Filled in by `editorMountContext`, which reads the mode off the document group.

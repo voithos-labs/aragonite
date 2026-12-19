@@ -55,7 +55,7 @@
 	import { componentAt, type ChildList } from '../block-lists/child-list';
 	import { createSelectionState } from '../selection/selection-state.svelte';
 	import { coverRange, rangeCoverage, readsIn } from '../selection/range-coverage';
-	import { documentBytes, rangePaint } from '../selection/range-bytes';
+	import { documentBytes, holdSpan, rangePaint } from '../selection/range-bytes';
 	import { createKeptStarts } from '../editor-actions/commit/kept-starts';
 	import { findSurfacePathForElement } from '../selection/path-lookup';
 	import { createSelectionDescription } from '../selection/selection-description';
@@ -613,7 +613,11 @@
 	// The caret snapshot and entry checks live on the link card state so no entry path skips
 	// them. Each refuses a range across blocks; a click also refuses a selection, which create needs.
 	const linkCard = createLinkCardState(
-		linkCardGates(selectionState, () => linkCardCaret.saveCurrent())
+		linkCardGates(
+			selectionState,
+			() => linkCardCaret.saveCurrent(),
+			(span) => holdSpan(bytes, span)
+		)
 	);
 
 	/* -------------------------------------------------------------------------- */

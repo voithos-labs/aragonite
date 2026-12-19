@@ -443,6 +443,32 @@ export function holdRange(
 	};
 }
 
+/** Raw offsets `start` to `end` of the block at `path`; equal, they name a place. */
+export interface BlockSpan {
+	path: number[];
+	start: number;
+	end: number;
+}
+
+/** `span` held while a card or menu shows over it, read back where its bytes are now: null once a
+ *  write landed inside it, while one at either edge lands outside. */
+export function holdSpan(bytes: DocumentBytes, span: BlockSpan): HeldPlace<BlockSpan> | null {
+	const ends = [span.start, span.end].map((offset) => ({ path: span.path, offset }));
+	const held = holdRange(bytes, { anchor: ends[0], focus: ends[1], start: ends[0] }, () => {
+		const [from, to] = ends.map((end) => byteOfEnd(bytes.doc(), bytes.layout(), end));
+		return from == null || to == null ? null : { from, to };
+	});
+	return (
+		held && {
+			now() {
+				const now = held.now();
+				return now && { path: now.anchor.path, start: now.anchor.offset, end: now.focus.offset };
+			},
+			release: held.release
+		}
+	);
+}
+
 /** The boundary `gap` names, held by the first byte of the block after it and, should that block
  *  go, by the end of the block before it: a block written or removed at the boundary keeps it. */
 export function holdBoundary(

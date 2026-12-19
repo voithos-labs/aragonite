@@ -65,13 +65,14 @@ the ordinary one: `Mod+Z`, which restores the construct whole, url intact.
   block, so changing it is the user opting into the inline form
 - pressing Enter with the URL unchanged writes nothing and adds no undo entry
 - an edit landing elsewhere in the document while the card is open re-anchors it rather than
-  stranding it: the card addresses its link by path plus construct start, never by element
+  stranding it: the card holds its link's start as bytes, never as an element or a path
 - that re-anchoring follows each key typed, not the typing pause: with the page clock stopped, the
   card still moves down as the link does
 - an undo or a redo of that typing puts the card back at its distance from the link: an undo
   announces itself before its document renders, so the card measures a tick after any edit
   (miss-analysis: every re-anchor row typed forward, and none undid what it typed)
-- an edit that moves the start of the card's own construct closes it, and it stays closed through
+- text typed before the card's link keeps the card on that link
+- an edit written over the start of the card's own link closes it, and it stays closed through
   the `Mod+Z` that puts those bytes back: a card left holding a target it no longer renders would
   come back with the draft it had before
 - a card opened while the search bar is open does not disturb the pre-search caret, because each
