@@ -219,7 +219,7 @@ const plainRect = (r: DOMRect): PlainRect => ({
 });
 
 // The harness routes mount one editor, so the first editor root on the page is this one.
-const editorRoot = (): HTMLElement | null => document.querySelector<HTMLElement>('.editor');
+export const editorRoot = (): HTMLElement | null => document.querySelector<HTMLElement>('.editor');
 
 /** A block with nothing editable (a rule, an image) answers itself; a table cell's path gets its
  *  row and column appended. */

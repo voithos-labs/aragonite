@@ -29,7 +29,12 @@
 	import { createPanelState } from '../../debug-panel/panel-state.svelte';
 	import { createDebugPanelFeed } from '../../debug-panel/panel-feed.svelte';
 	import InsertToolbar from '../../InsertToolbar.svelte';
-	import { harnessPasteImageFor, installTestProbes, throwProbePlugin } from './test-probes';
+	import {
+		editorRoot,
+		harnessPasteImageFor,
+		installTestProbes,
+		throwProbePlugin
+	} from './test-probes';
 	import { HarnessSource } from './harness-source.svelte';
 	import { trackParityDocument } from '../../parity-documents.svelte';
 	import { slashCommands } from '@voithos-labs/aragonite-slash-commands';
@@ -178,11 +183,11 @@
 	$effect(() => {
 		if (!editor || !dragLogUrl) return;
 		const logged = editor;
-		// Untracked: the log reads the document, and a rerun on each edit would drop its listeners.
+		// Untracked: the log reads the document, and a rerun on each edit would install it again.
 		return untrack(() =>
 			installDragLog({
 				url: dragLogUrl,
-				root: () => document.querySelector('.editor'),
+				root: editorRoot,
 				text: () => logged.doc.text,
 				onEdit: (heard) => logged.on('edit', heard)
 			})

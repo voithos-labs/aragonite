@@ -202,6 +202,7 @@ When a job you've never heard of fails your PR, this is the table to search. The
 - A new example app joins the adapter suite's list in `examples/adapter-suite/apps.mjs`. Outside CI the suite reuses whatever server already holds an app's port, so stop leftovers first.
 - On the plugins test route (`src/routes/test/plugins/`), the callout fixture's two directive names, `callout` and `aside`, are reserved. A name two plugins want goes to the one listed first, and the other is left out. A fixture whose trigger takes a common character (`#`, `:`, `[[`) installs only when the route's `?seed=` names it.
 - To ask whether a branch made a gesture slower, run `gh workflow run perf-ab.yml -f refs="v0.11.5 next <branch>"` (add `--ref <branch>` for that branch's rows, in `src/lib/e2e/perf-ab/gestures.spec.ts`) and read the job summary. Two CI runs disagree by up to a factor of two on one row, so only builds timed in the same job compare.
+- Playwright can only fake a file drag. To see what a real one from the macOS desktop shows the page in Safari, Chrome and Firefox, run `gh workflow run real-file-drag.yml -f ref=<branch>` and read the job summary, then the screenshots, before believing a row.
 
 ## Size budgets
 

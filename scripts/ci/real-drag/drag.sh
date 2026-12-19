@@ -33,6 +33,8 @@ chrome) process='Google Chrome' ;;
 firefox) process=Firefox ;;
 *) echo "unknown browser $browser" && exit 2 ;;
 esac
+# A run that stops early still quits its browser, whose window would cover the next run's drag.
+trap 'applescript -e "if application \"$process\" is running then tell application \"$process\" to quit" || true' EXIT
 
 url="$app/test/editor?imagePaste=on&dragLog=$(encode "$collector/log?run=$browser")"
 echo "opening $url"
@@ -126,4 +128,3 @@ shot before-drop
 limit 20 cliclick "du:$tx,$ty"
 sleep 3
 shot dropped
-applescript -e "quit app \"$process\"" || true
