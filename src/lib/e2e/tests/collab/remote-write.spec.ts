@@ -16,6 +16,8 @@ const text = (page: Page, side: Side) =>
 	page.evaluate((s) => (window as any).__test.text(s) as string, side);
 const peer = (page: Page, side: Side, changes: Change[]) =>
 	page.evaluate(([s, c]) => (window as any).__test.peer(s, c), [side, changes] as const);
+const loadBoth = (page: Page, source: string) =>
+	page.evaluate((s) => (window as any).__test.source(s), source);
 
 /** The caret at the end of `paragraph`'s text in `side`. */
 async function caretAtEnd(page: Page, side: Side, paragraph: string): Promise<void> {
@@ -64,6 +66,23 @@ test.describe('a remote write', () => {
 		await inStep(page, '# Notes\n\nAlpha paragraph\n\nXBeQta paragraph\n');
 	});
 
+	for (const [shape, body, target] of [
+		['a table cell', '| a | b |\n| --- | --- |\n| one | two |\n', 'two'],
+		['a paragraph inside a list item', '- item one\n\n  nested para\n- item two\n', 'nested para'],
+		['a quote inside a list item', '- item\n\n  > quoted line\n- two\n', 'quoted line']
+	]) {
+		test(`a write before the caret in ${shape} keeps the caret`, async ({ page }) => {
+			const source = `# T\n\n${body}`;
+			await loadBoth(page, source);
+			await inStep(page, source);
+			await caretAtEnd(page, 'b', target);
+			const at = source.indexOf(target);
+			await peer(page, 'b', [{ from: at, to: at, insert: 'X' }]);
+			await page.keyboard.type('Q');
+			await inStep(page, source.replace(target, `X${target}Q`));
+		});
+	}
+
 	test('an editor in reading mode takes the writes', async ({ page }) => {
 		await page.evaluate(() => (window as any).__test.setMode('b', 'reading'));
 		await caretAtEnd(page, 'a', 'Alpha paragraph');
@@ -95,6 +114,23 @@ test.describe('a remote write, a page to itself', () => {
 		await page.keyboard.press('ControlOrMeta+z');
 		await expect.poll(() => text(page, 'a')).toContain('\nBeta paragraph\n');
 		expect(await landing(true)).toBe(alone);
+	});
+
+	test('a write into a block too far down to be drawn lands, and the caret stays', async ({
+		page
+	}) => {
+		await gotoReady(page, '/test/collab?paragraphs=600');
+		const target = 'Line 590 paragraph';
+		await expect(editor(page, 'b').getByText(target, { exact: true })).toHaveCount(0);
+		const before = await text(page, 'b');
+		await caretAtEnd(page, 'b', 'Alpha paragraph');
+		const at = before.indexOf(target) + 4;
+		await peer(page, 'b', [{ from: at, to: at, insert: 'X' }]);
+		await page.keyboard.type('Q');
+		await inStep(
+			page,
+			before.replace(target, 'LineX 590 paragraph').replace('Alpha paragraph', 'Alpha paragraphQ')
+		);
 	});
 
 	test("leaves the view where the reader scrolled, away from their caret's block", async ({
