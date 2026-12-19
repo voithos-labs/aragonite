@@ -34,20 +34,25 @@ esac
 url="$app/test/editor?imagePaste=on&dragLog=$(encode "$collector/log?run=$browser")"
 echo "opening $url"
 shot start
+# In the background: `open -n` with arguments has blocked on the runner without returning.
 case $browser in
-safari) limit 30 open -a Safari "$url" ;;
+safari) open -a Safari "$url" & ;;
 chrome)
-	limit 30 open -na 'Google Chrome' --args --user-data-dir="$RUNNER_TEMP/chrome-profile" \
-		--no-first-run --no-default-browser-check "$url"
+	open -na 'Google Chrome' --args --user-data-dir="$RUNNER_TEMP/chrome-profile" \
+		--no-first-run --no-default-browser-check "$url" &
 	;;
 firefox)
 	mkdir -p "$RUNNER_TEMP/firefox-profile"
-	limit 30 open -na Firefox --args -profile "$RUNNER_TEMP/firefox-profile" -new-window "$url"
+	open -na Firefox --args -profile "$RUNNER_TEMP/firefox-profile" -new-window "$url" &
 	;;
 esac
 
 place() { curl -sf --max-time 3 "$collector/place?run=$browser" || true; }
-for _ in $(seq 60); do [ -n "$(place)" ] && break || sleep 1; done
+for i in $(seq 60); do
+	[ -n "$(place)" ] && break
+	[ $((i % 15)) = 5 ] && shot waiting
+	sleep 1
+done
 shot opened
 [ -n "$(place)" ] || { echo "the page never reported its place"; exit 1; }
 
