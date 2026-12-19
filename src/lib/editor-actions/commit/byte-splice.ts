@@ -136,8 +136,8 @@ export function createByteSplice(
 			reveal: splice.reveal
 		});
 
-		/** `changes` read as they are. A record found off the tree is forgotten as it is vouched, so
-		 *  the read is made once more, which another editor's write can't do without. */
+		/** `changes` read as given. Vouching forgets a kept record found off the tree, so the read is
+		 *  made once more from a fresh measure, since a peer's changes can't be asked for again. */
 		function exactly(changes: readonly ByteChange[]) {
 			let reading = spliceReading(was, before, changes, grammar);
 			if (reading && !tookTreeBytes(deps, reading)) {
@@ -224,9 +224,7 @@ function caretKept(
 ): SpliceCaret | null {
 	const live = readCurrentSelection(deps.selectionState, deps.blockRefs);
 	if (!live || live.focus.cellCoordinate) return null;
-	const top = live.focus.path[0];
-	const reread = windows.some(({ at, count }) => top >= at && top < at + count);
-	if (!reread && !deps.selectionState.ownsRange) return null;
+	if (!readsAgain(windows, live.focus.path[0]) && !deps.selectionState.ownsRange) return null;
 	let at = byteOfLeaf(deps.bytes.measured(), live.focus.path, live.focus.offset);
 	if (at === null) return null;
 	let shift = 0;
@@ -242,8 +240,11 @@ function caretKept(
 /** Whether a window reads the block holding the author's caret again. */
 function caretRead(deps: EditorActionsDeps, windows: readonly SpliceWindow[]): boolean {
 	const top = readCurrentSelection(deps.selectionState, deps.blockRefs)?.focus.path[0];
-	return top !== undefined && windows.some(({ at, count }) => top >= at && top < at + count);
+	return top !== undefined && readsAgain(windows, top);
 }
+
+const readsAgain = (windows: readonly SpliceWindow[], top: number) =>
+	windows.some(({ at, count }) => top >= at && top < at + count);
 
 /** Where each window's blocks stand once every window is in. */
 function placed(windows: readonly SpliceWindow[]): { at: number; count: number }[] {
