@@ -20,6 +20,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { type PresentationMode } from '#lib';
 	import { Editor, type EditorProps } from '#lib/svelte.js';
 	import { HARNESS_SHOWCASE_CONTENT } from '#lib/e2e/test-content.js';
@@ -175,15 +176,17 @@
 	trackParityDocument(() => editor);
 
 	$effect(() => {
-		const root = editor && document.querySelector('.editor');
-		if (!editor || !dragLogUrl || !root) return;
+		if (!editor || !dragLogUrl) return;
 		const logged = editor;
-		return installDragLog({
-			url: dragLogUrl,
-			root,
-			text: () => logged.doc.text,
-			onEdit: (heard) => logged.on('edit', heard)
-		});
+		// Untracked: the log reads the document, and a rerun on each edit would drop its listeners.
+		return untrack(() =>
+			installDragLog({
+				url: dragLogUrl,
+				root: () => document.querySelector('.editor'),
+				text: () => logged.doc.text,
+				onEdit: (heard) => logged.on('edit', heard)
+			})
+		);
 	});
 
 	$effect(() => {

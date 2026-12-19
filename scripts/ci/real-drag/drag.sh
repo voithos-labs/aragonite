@@ -71,19 +71,31 @@ tell application "Finder"
 	get desktop position of item "drop.png" of desktop
 end tell
 EOF
-applescript <<EOF
+want_w=$((screen_w - 350))
+frame() {
+	applescript <<EOF
 tell application "System Events" to tell process "$process"
 	set frontmost to true
 	set position of window 1 to {350, 30}
-	set size of window 1 to {$((screen_w - 350)), $((screen_h - 60))}
+	set size of window 1 to {$1, $((screen_h - 60))}
 end tell
 EOF
-sleep 2
+}
+frame "$want_w"
+# Aim only once the page has reported the frame just set; a resize it never heard is nudged.
+set +x
+for i in $(seq 30); do
+	target=$(place)
+	at=$(node -e 'const p = JSON.parse(process.argv[1]); console.log(p.window.x, p.window.width)' "$target")
+	[ "$at" = "350 $want_w" ] && break
+	[ $((i % 8)) = 0 ] && frame $((want_w - 1)) && frame "$want_w"
+	sleep 1
+done
+set -x
 shot placed
-target=$(place)
 echo "page: $target"
+[ "$at" = "350 $want_w" ] || echo "::warning::$browser: the page never reported the frame set, $at"
 read -r tx ty < <(node -e 'const p = JSON.parse(process.argv[1]); console.log(p.target.x, p.target.y)' "$target")
-
 echo "drag from $sx,$sy to $tx,$ty"
 limit 20 cliclick "m:$sx,$sy"
 shot hover

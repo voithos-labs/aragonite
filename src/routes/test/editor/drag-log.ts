@@ -113,26 +113,31 @@ function aimRect(root: Element): DOMRect | null {
 
 interface DragLogDeps {
 	url: string;
-	root: Element;
+	/** Read at each event: the editor may redraw its root after the log starts. */
+	root: () => Element | null;
 	text: () => string;
 	onEdit: (heard: () => void) => () => void;
 }
 
 /** Starts the log; the returned function stops it. */
 export function installDragLog({ url, root, text, onEdit }: DragLogDeps): () => void {
-	const page = root.ownerDocument.defaultView!;
+	const page = window;
 	const send = (record: DragLogRecord) => sendTo(url, record);
 	const seen = new WeakMap<Event, boolean>();
 	// The capture side notes the drop caret before the editor answers; the bubble side reads the
 	// answer, after every listener in the page has run.
 	const before = (e: Event) => {
-		if (root.contains(e.target as Node)) seen.set(e, !!root.querySelector('.drop-caret'));
+		const editor = root();
+		if (editor?.contains(e.target as Node)) seen.set(e, !!editor.querySelector('.drop-caret'));
 	};
 	const after = (e: Event) => {
 		const caret = seen.get(e);
 		if (caret !== undefined) send(readDrag(e as DragEvent, e.defaultPrevented, caret));
 	};
-	const place = () => send(readPlace(page, aimRect(root)));
+	const place = () => {
+		const editor = root();
+		send(readPlace(page, editor && aimRect(editor)));
+	};
 	const events = ['dragenter', 'dragover', 'dragleave', 'drop'];
 	for (const type of events) {
 		page.addEventListener(type, before, true);
