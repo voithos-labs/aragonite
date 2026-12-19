@@ -148,9 +148,15 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 		// Fixed at its end, since an ended draft stops hearing writes.
 		let touchedAtEnd = false;
 
+		// A range read once keeps its mapping, so the next read maps only the writes since.
+		const mapped = new Map<string, { at: PartRange | null; upTo: number }>();
 		const current = (range: PartRange): PartRange | null => {
-			let at: PartRange | null = range;
-			for (const change of since()) if (!(at = at && rangeThrough(at, change))) return null;
+			if (!open.has(opened)) return range;
+			const { from, to } = range;
+			const key = `${from.part}:${from.offset}:${to.part}:${to.offset}`;
+			let { at, upTo } = mapped.get(key) ?? { at: range, upTo: opened.start };
+			for (; at && upTo < base + log.length; upTo++) at = rangeThrough(at, log[upTo - base]);
+			mapped.set(key, { at, upTo: base + log.length });
 			return at;
 		};
 
@@ -332,7 +338,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			},
 			now({ from, to }) {
 				// With no write since it opened, its bytes are where they were, and nothing is read.
-				if (since().length === 0) return { from, to };
+				if (!open.has(opened) || base + log.length === opened.start) return { from, to };
 				lengths ??= lengthsBefore(partLengths(deps.doc()), since());
 				const mapped = current({ from: positionAt(lengths, from), to: positionAt(lengths, to) });
 				if (!mapped) return null;
