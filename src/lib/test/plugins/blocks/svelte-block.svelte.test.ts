@@ -2,12 +2,14 @@
 // A line block drawn by a Svelte component through `svelteBlock`: its `<Slot>` holds the editor's
 // text element by the time `draw` returns, the component follows each edit, and what it declares
 // with `useDrawn` reaches the editor.
+import { flushSync } from 'svelte';
 import { definePlugin } from '#lib/plugin.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { lineBlock } from '#lib/components/block-makers/line-block.js';
 import { fencedBlock } from '#lib/components/block-makers/fenced-block.js';
 import { command } from '#lib/schema/plugin-command.js';
 import type { Block } from '#lib/schema/doc-view.js';
+import type { TextDrawContext } from '#lib/schema/drawing.js';
 import { svelteBlock } from '#lib/components/drawn-block/svelte-block.svelte.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import {
@@ -69,6 +71,43 @@ describe('svelteBlock', () => {
 			host.querySelector('div[style="display: contents"]')?.contains(surfaceAt(editor, NOTE))
 		).toBe(true);
 		expect(takeDevWarns()).toEqual([]);
+	});
+
+	// Miss: every row drew inside a settled mount, where a forced flush has nothing left to run.
+	it("is in place when `draw` returns and leaves its caller's pending updates pending", () => {
+		let pending = $state(0);
+		let seen = -1;
+		const stop = $effect.root(() => {
+			$effect(() => {
+				seen = pending;
+			});
+		});
+		flushSync();
+		pending = 1;
+		const source = document.createElement('div');
+		const block = { body: 'abcd' } as Block<never>;
+		const drawn = svelteBlock(SlottedNote)(block, {
+			source,
+			focused: false
+		} as unknown as TextDrawContext);
+		expect(drawn.dom.querySelector('div[style="display: contents"]')?.contains(source)).toBe(true);
+		expect(seen).toBe(0);
+		flushSync();
+		expect(seen).toBe(1);
+		drawn.destroy?.();
+		stop();
+	});
+
+	it('places the element a later `update` hands it, as `reactBlock` and `vueBlock` do', () => {
+		const first = document.createElement('div');
+		const next = document.createElement('div');
+		const block = { body: 'abcd' } as Block<never>;
+		const ctx = { source: first, focused: false } as unknown as TextDrawContext;
+		const drawn = svelteBlock(SlottedNote)(block, ctx);
+		drawn.update?.(block, { ...ctx, source: next });
+		flushSync();
+		expect(drawn.dom.querySelector('div[style="display: contents"]')?.contains(next)).toBe(true);
+		drawn.destroy?.();
 	});
 
 	it("puts `className` on the block's element, as `reactBlock` and `vueBlock` do", async () => {
