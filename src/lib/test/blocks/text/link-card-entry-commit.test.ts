@@ -13,6 +13,7 @@ import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { fixtureReading } from '../../harness/fixture-grammar';
 import { settleEditor } from '#lib/test/harness/settle.js';
 import type { NodeView } from '#lib/core/node-views.js';
+import { standingHold } from '#lib/test/harness/held-range-input.js';
 import { createLinkCardState } from '#lib/components/link-card/link-card-state.svelte.js';
 import { enterLinkCardAtCaret } from '#lib/components/link-card/link-card-entry.js';
 import type { CstNode } from '#lib/core/nodes.js';
@@ -278,7 +279,8 @@ describe('create entry', () => {
 			onOpen,
 			canOpen: () => true,
 			canEnter: () => true,
-			canOpenCreate: allowCreate
+			canOpenCreate: allowCreate,
+			hold: standingHold
 		});
 		return { card, onOpen };
 	}
@@ -401,7 +403,8 @@ describe('range entry', () => {
 			onOpen: () => {},
 			canOpen: () => window.getSelection()?.isCollapsed !== false,
 			canEnter: () => !crossBlock,
-			canOpenCreate: () => true
+			canOpenCreate: () => true,
+			hold: standingHold
 		});
 	}
 

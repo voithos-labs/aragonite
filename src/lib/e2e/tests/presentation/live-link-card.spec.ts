@@ -6,7 +6,7 @@ import { CARD, TEXT_FIELD, URL_FIELD, clickLink, editUrl, openCardOn } from './l
 import { findInput } from '../search/helpers';
 import { textRunEnd, textRunStart } from '../../text-runs';
 import { freezeInPageClock, deferImage } from '../../page-probes';
-import { edgeKey } from '../../platform-keys';
+import { edgeKey, extendKey } from '../../platform-keys';
 import { clickInPlace } from '../../click-in-place';
 
 // The anchored panel that stands in for the destination live mode hides. The chord's create
@@ -331,23 +331,29 @@ test.describe('live-mode link card', () => {
 		expect(await ep.bridge.getSource()).toBe(before);
 	});
 
-	// A card whose target stops resolving unrenders, and a target left set would bring it back the
-	// moment an undo made the construct resolve again, still holding the earlier draft.
-	test('a card closed by a shifted construct start stays closed through the undo', async ({
-		page
-	}) => {
+	test('text typed before the link keeps the card on it', async ({ page }) => {
 		await openCardOn(ep, page, 'example');
-
-		// Typing at the block's start moves the link's `sourceStart`, half of what identifies the
-		// card's target, so the card addresses a construct that is not there.
 		await page.keyboard.press(edgeKey('lineStart'));
 		await ep.typeText('Z');
 		await ep.bridge.waitForSourceContains('ZVisit [example]');
+		await expect(page.locator(URL_FIELD)).toHaveValue('https://example.com');
+	});
+
+	// A target left set would bring the card back the moment an undo made the construct resolve
+	// again, still holding the earlier draft.
+	test("a card closed by a write over its link's start stays closed through the undo", async ({
+		page
+	}) => {
+		await openCardOn(ep, page, 'example');
+		await page.keyboard.press(edgeKey('lineStart'));
+		await page.keyboard.press(extendKey('lineEnd'));
+		await ep.typeText('Z');
+		await ep.bridge.waitForSourceNotContains('[example]');
 		await expect(page.locator(CARD)).toHaveCount(0);
 
 		await ep.undo();
 
-		await ep.bridge.waitForSourceNotContains('ZVisit');
+		await ep.bridge.waitForSourceContains('Visit [example]');
 		await expect(page.locator(CARD)).toHaveCount(0);
 	});
 
