@@ -21,6 +21,7 @@ import type { BlockView } from './block-view';
 import type { PluginActivation } from './plugin-activation';
 import type { BlockOpener, GrammarView } from './block-openers';
 import type { LineShape, MarkedLines } from '../core/strip-lines';
+import type { Doc } from './doc-view';
 
 /**
  * The Backspace-merge roles (`docs/design/structural-edits.md` § Merge eligibility: roles, not pairs).
@@ -190,6 +191,9 @@ export interface BlockKindDescriptor {
 	/** Strip: the children sit side by side, every one mounted, and the block's height is its own,
 	 *  never its children's sum. Absent, they stack. */
 	layout?: 'strip';
+	/** Whether a paste or a dropped file lands as children of this container, asked of the pasted
+	 *  blocks. Absent, they land in the text where the caret is. */
+	takesChildren?: (pasted: Doc) => boolean;
 	/** Chord -> command map, consulted before the global table so a kind can shadow a global.
 	 *  Registration throws on a malformed chord and stores the rest normalized. */
 	keymap?: KeyBinding[];
@@ -274,6 +278,7 @@ export const DESCRIPTOR_FIELDS = [
 	'contentStartSpace',
 	'reorderChildren',
 	'layout',
+	'takesChildren',
 	'keymap',
 	'supportsInline',
 	'singleLine',
@@ -322,6 +327,7 @@ interface ContainerFields {
 	reorderChildren?: ReorderChildrenRole;
 	bodyWrite?: WriteRule;
 	layout?: 'strip';
+	takesChildren?: BlockKindDescriptor['takesChildren'];
 }
 
 /** The editor writes the bytes from `lines`, which also gives the contract and the body wrap. */
@@ -376,7 +382,8 @@ export const CONTAINER_ONLY_KEYS = [
 	'contentStartSpace',
 	'reorderChildren',
 	'bodyWrite',
-	'layout'
+	'layout',
+	'takesChildren'
 ] as const;
 type ContainerOnlyKey = (typeof CONTAINER_ONLY_KEYS)[number];
 

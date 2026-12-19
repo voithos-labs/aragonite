@@ -25,7 +25,8 @@ import { isMotionChord, normalizeChord } from './keybindings';
 import { refusedClaims } from './plugin-claims';
 import { insertRowProblem, type InsertRow } from './insert-catalogue';
 import { makingOf } from './block-type';
-import { qualifiedName } from './plugin-name';
+import { pluginOfKind, qualifiedName } from './plugin-name';
+import { tryGetBlockKindDescriptor } from './block-kind-descriptor';
 import { nodeOfBlock, type Block, type Doc } from './doc-view';
 import type { DocumentView, NodeView } from '../core/node-views';
 import type { BlockRewrite, PasteRewrite } from './paste-rewrite';
@@ -121,6 +122,9 @@ export interface EditorContributions {
 	/** `entry`'s Markdown for the whole paste `pasted`; null where it keeps it or throws, which is
 	 *  reported. */
 	answerPaste(entry: ContributedPasteRewrite, pasted: Doc): string | null;
+	/** Whether container type `kind` takes the paste `pasted` reads as children; false where it has
+	 *  no `takesChildren` or throws, which is reported. */
+	takesChildren(kind: string, pasted: () => Doc): boolean;
 	/** Each plugin's code highlighter in list order, guarded. */
 	readonly highlighters: readonly ContributedHighlighter[];
 	/** Runs a command against its plugin's scoped editor; false where `when` or the command declines.
@@ -429,6 +433,15 @@ export function createEditorContributions(deps: {
 			),
 		answerPaste: ({ plugin, rewrite }, pasted) =>
 			answered(plugin, (editor) => rewrite.into(pasted, { editor })),
+		takesChildren(kind, pasted) {
+			const takes = tryGetBlockKindDescriptor(kind as AnyBlockKind)?.takesChildren;
+			try {
+				return !!takes && deps.asking.asking(() => takes(pasted())) === true;
+			} catch (cause) {
+				deps.report({ plugin: pluginOfKind(kind), doing: 'take children', cause });
+				return false;
+			}
+		},
 		get highlighters() {
 			return highlighters;
 		},

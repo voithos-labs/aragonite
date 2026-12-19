@@ -2,7 +2,8 @@
  * A `:::strip` container whose drawing lays its children side by side in a scroll-snap strip, one
  * at a time, under its title row. It is laid out as a strip, so its children all stay mounted and
  * its height is the type's own. Its `+` hands the pictures picked to the host's import, after the
- * last child. Dev and e2e harness only.
+ * last child. A paste or a drop of pictures, or of blocks that aren't prose, lands as children. Dev
+ * and e2e harness only.
  */
 
 import {
@@ -12,6 +13,7 @@ import {
 	type Block,
 	type ContainerDrawContext
 } from '#lib/plugin.js';
+import { isBlankText } from '#lib/plugin/grammar.js';
 
 type ColonData = { name: string };
 
@@ -34,11 +36,17 @@ export const stripPlugin = definePlugin({
 				layout: 'strip',
 				reorders: true,
 				height: (_block, metrics) => metrics.lineHeight + STRIP_FRAME,
+				takesChildren: (pasted) => pasted.blocks.every((block) => !block.prose || isPicture(block)),
 				draw: (block, ctx) => drawStrip(block, ctx)
 			})
 		]
 	})
 });
+
+/** A line holding pictures and nothing else but spaces. */
+const isPicture = (block: Block) =>
+	block.pieces.some((piece) => piece.kind === 'image') &&
+	block.pieces.every((piece) => piece.kind === 'image' || isBlankText(piece.text));
 
 function drawStrip(block: Block, ctx: ContainerDrawContext) {
 	const dom = document.createElement('div');

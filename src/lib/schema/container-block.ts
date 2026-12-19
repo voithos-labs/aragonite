@@ -22,7 +22,7 @@ import {
 	type BlockCommon,
 	type DrawDepends
 } from './block-shapes';
-import type { Block } from './doc-view';
+import type { Block, Doc } from './doc-view';
 import type { HeightMetrics } from './height-estimates';
 import type { Chord } from './plugin-command';
 import type { ContainerDrawContext, Drawn } from './drawing';
@@ -43,6 +43,9 @@ export type ContainerSpec<D extends object> = BlockCommon<D, Chord> & {
 	/** Alt+Arrow and a drag move a child among its siblings, and the box itself past the first and
 	 *  last; a title row never moves. Default true for marked and indented lines, false otherwise. */
 	reorders?: boolean;
+	/** True lands a paste inside the box as children, by the caret's child (after it, before it from
+	 *  its start, first from the title row); asked once an image import has answered. */
+	takesChildren?(pasted: Doc): boolean;
 } & (
 		| { layout?: 'stack' }
 		| {
@@ -113,6 +116,7 @@ export function containerRegistration(
 			lines,
 			...(spec.merges && { merges: spec.merges }),
 			...(spec.layout === 'strip' && { layout: 'strip' as const }),
+			...(spec.takesChildren && { takesChildren: (pasted: Doc) => spec.takesChildren!(pasted) }),
 			...(reading && { bodyWrite: reading.bodyWrite }),
 			...((spec.reorders ?? (!reading && !colon)) && { reorderChildren: {} }),
 			// A title row is always kept, so its container names no first-child strategy.

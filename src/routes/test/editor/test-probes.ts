@@ -646,7 +646,8 @@ export function installTestProbes({
 		// makes it: viewport coordinates the app read off its own element.
 		placeCaretAtPoint: (x: number, y: number): boolean => editor.__test.placeCaretAtPoint(x, y),
 		// The insertion call, made the way a consumer's toolbar makes it.
-		insertMarkdown: (md: string): Promise<boolean> => editor.insertMarkdown(md),
+		insertMarkdown: (md: string, below = false): Promise<boolean> =>
+			editor.insertMarkdown(md, below ? { placement: 'below' } : undefined),
 		recordsWrites: (): boolean => editor.__test.recordsWrites(),
 		// A write the author didn't make, as a host relaying another writer's change makes it; `more`
 		// are further changes the same draft writes.
