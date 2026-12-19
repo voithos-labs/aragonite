@@ -169,7 +169,7 @@ test('A32 row 1b: no hold on the main thread, the next key straight after', asyn
 		});
 	});
 	const draft = page.keyboard.press('F9');
-	await page.keyboard.press('x');
+	await page.keyboard.press(process.env.A32_KEY ?? 'x');
 	await draft;
 	await page.waitForTimeout(600);
 	const log: Entry[] = await page.evaluate(() => (window as any).__log);
@@ -178,6 +178,7 @@ test('A32 row 1b: no hold on the main thread, the next key straight after', asyn
 	show('1b', {
 		order: log.map((e) => e.what),
 		keyWritten: xs(text) === xs(before) + 1,
+		lengthDelta: text.length - before.length,
 		line290: text.slice(text.indexOf('Line 290'), text.indexOf('Line 290') + 14),
 		alpha: text.slice(text.indexOf('Alpha'), text.indexOf('Alpha') + 20),
 		console: lines
