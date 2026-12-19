@@ -275,6 +275,20 @@ function emptiedPairAt(gesture: Gesture, before: string, after: string): number 
 
 const PAIR_BYTE = /[*_~`=]/;
 
+/** Whether `after` is `before` less what a press took, plus an emptied run's pair of at most
+ *  `pair` delimiter bytes somewhere on screen. */
+function showsTakenPlusPair(before: string, after: string, pair: number): boolean {
+	const target = normalizeScreen(after);
+	for (let n = pair; n >= 2; n--) {
+		for (let at = 0; at + n <= target.length; at++) {
+			if (![...target.slice(at, at + n)].every((c) => PAIR_BYTE.test(c))) continue;
+			const rest = target.slice(0, at) + target.slice(at + n);
+			if (isSubsequence(rest, normalizeScreen(before))) return true;
+		}
+	}
+	return false;
+}
+
 /** A typed `>` at a block's start opens a quote, so its byte draws as the quote's bar instead of a
  *  glyph: every glyph stays and the block shape is what changed. */
 function opensBlock(
@@ -560,7 +574,12 @@ export function judgeGesture(
 	);
 
 	const literalFallback = fallsBackLiterally(gesture, origin, live.bytes);
-	if (!literalFallback && !claimHolds(live.doc, liveScreen, liveTyped)) {
+	const pair = emptiedPairAt(gesture, before, live.bytes);
+	if (
+		!literalFallback &&
+		!claimHolds(live.doc, liveScreen, liveTyped) &&
+		!showsTakenPlusPair(screenBefore, liveScreen, pair)
+	) {
 		say(
 			'screen',
 			literalHolds ? 'seam' : 'ambiguous',
@@ -573,7 +592,7 @@ export function judgeGesture(
 	if (
 		!literalFallback &&
 		live.bytes !== before &&
-		shown > delimitersOnScreen(screenBefore) + emptiedPairAt(gesture, before, live.bytes)
+		shown > delimitersOnScreen(screenBefore) + pair
 	) {
 		const alsoLiteral = delimitersOnScreen(literalScreen) >= shown;
 		say(
