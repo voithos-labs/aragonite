@@ -127,4 +127,45 @@ test.describe('a card or menu over part of the document', () => {
 		await expect(page.getByRole('menu')).toHaveCount(0);
 		expect(await text(page)).toBe('# T\n\nalpha\n\n```\nmore code\n```\n\nbeta\n');
 	});
+
+	test("a table cell's menu deletes its own row after a row is written above it", async ({
+		page
+	}) => {
+		const source = '# T\n\n| h | k |\n| --- | --- |\n| r1 | a |\n| r2 | b |\n';
+		await begin(page, source);
+		await editorB(page).getByText('r2', { exact: true }).click({ button: 'right' });
+		await expect(page.getByRole('menu', { name: 'Table actions' })).toBeVisible();
+		await peer(page, source.indexOf('| r1'), '| new | x |\n');
+		await expect.poll(() => text(page)).toContain('new');
+		await page.getByRole('menuitem', { name: 'Delete row' }).click();
+		await expect
+			.poll(() => text(page))
+			.toBe('# T\n\n| h | k |\n| --- | --- |\n| new | x |\n| r1 | a |\n');
+	});
+
+	test("a table cell's menu closes once a write lands inside its cell", async ({ page }) => {
+		const source = '# T\n\n| h | k |\n| --- | --- |\n| r1 | a |\n| r2 | b |\n';
+		await begin(page, source);
+		await editorB(page).getByText('r2', { exact: true }).click({ button: 'right' });
+		await expect(page.getByRole('menu', { name: 'Table actions' })).toBeVisible();
+		await peer(page, source.indexOf('r2') + 1, 'Q');
+		await expect(page.getByRole('menu', { name: 'Table actions' })).toHaveCount(0);
+		expect(await text(page)).toBe(source.replace('r2', 'rQ2'));
+	});
+
+	test("a table cell's menu deletes its own row after an undo while it is open", async ({
+		page
+	}) => {
+		const source = '# T\n\n| h | k |\n| --- | --- |\n| r1 | a |\n| r2 | b |\n';
+		await begin(page, source);
+		await editorB(page).getByText('r1', { exact: true }).click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Row', exact: true }).hover();
+		await page.getByRole('menuitem', { name: 'Insert row above' }).click();
+		await expect.poll(() => text(page)).toContain('|  |  |');
+		await editorB(page).getByText('r2', { exact: true }).click({ button: 'right' });
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect.poll(() => text(page)).toBe(source);
+		await page.getByRole('menuitem', { name: 'Delete row' }).click();
+		await expect.poll(() => text(page)).toBe('# T\n\n| h | k |\n| --- | --- |\n| r1 | a |\n');
+	});
 });

@@ -469,6 +469,15 @@ export function holdSpan(bytes: DocumentBytes, span: BlockSpan): HeldPlace<Block
 	);
 }
 
+/** The block at `path` held while its menu shows or its row runs: where it is now, or nothing
+ *  once a write landed inside it. */
+export function holdBlock(bytes: DocumentBytes, path: readonly number[]): HeldRange | null {
+	const at = { path: [...path], offset: 0 };
+	return holdRange(bytes, { anchor: at, focus: at, start: at }, () =>
+		wholeBlockBytes(bytes.doc(), bytes.layout(), path)
+	);
+}
+
 /** The boundary `gap` names, held by the first byte of the block after it and, should that block
  *  go, by the end of the block before it: a block written or removed at the boundary keeps it. */
 export function holdBoundary(

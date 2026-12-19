@@ -53,12 +53,7 @@ import { stampWrites, type DocumentStamps } from '../../editor-actions/commit/do
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkMenuOverSelection } from '../../invariants/menu-over-selection';
 import type { ActionGroup, ActionRows, SelectionActions } from './selection-actions';
-import {
-	holdRange,
-	wholeBlockBytes,
-	type DocumentBytes,
-	type HeldRange
-} from '../../selection/range-bytes';
+import { holdBlock, type DocumentBytes, type HeldRange } from '../../selection/range-bytes';
 
 export interface BlockMenuModel {
 	x: number;
@@ -383,17 +378,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			if (row && withInsert) void deps.insertBelow(rowMarkdown(row));
 		};
 		const groups = deps.actions.atSelection();
-		showMenu(point, anchor, groups, BLOCK_ACTIONS_LABEL, build, pick, holdBlock(path));
-	}
-
-	/** The block at `path` held while its menu shows or its row runs: where it is now, or nothing
-	 *  once a write landed inside it. */
-	function holdBlock(path: readonly number[]): HeldRange | null {
-		const at = { path: [...path], offset: 0 };
-		const { bytes } = deps;
-		return holdRange(bytes, { anchor: at, focus: at, start: at }, () =>
-			wholeBlockBytes(bytes.doc(), bytes.layout(), path)
-		);
+		showMenu(point, anchor, groups, BLOCK_ACTIONS_LABEL, build, pick, holdBlock(deps.bytes, path));
 	}
 
 	function openBlockActions(point: Point, host: HTMLElement, path: number[], node: NodeView): void {
@@ -435,7 +420,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 				deps.stamps.current(),
 				deps.stamps
 			);
-		const shown = holdBlock(path);
+		const shown = holdBlock(deps.bytes, path);
 		const items = actionsAt(path, node).map(({ id, label, icon, disabled }) => ({
 			id,
 			label,
@@ -457,7 +442,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 				// Opened at the pick, so an edit to the block before the row writes refuses it.
 				let closed = false;
 				const draft = deps.openDraft({ close: () => (closed = true) }, at);
-				const held = holdBlock(at);
+				const held = holdBlock(deps.bytes, at);
 				const run = action.run(contextFor(at, block, held, () => closed));
 				void Promise.resolve(run).finally(() => {
 					draft.end();
