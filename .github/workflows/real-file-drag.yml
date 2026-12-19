@@ -1,11 +1,9 @@
 name: Real file drag
-# A PNG file dragged from Finder onto the harness page in real browsers on a macOS runner, by
+# A PNG file dragged from the desktop onto the harness page in real browsers on a macOS runner, by
 # mouse events the operating system posts, with what the page saw during the drag and the bytes
 # after the drop (scripts/ci/real-drag/). The screenshots go up with the logs: read them before
 # believing a row.
 on:
-  push:
-    branches: [test/real-safari-file-drag]
   workflow_dispatch:
     inputs:
       ref:
