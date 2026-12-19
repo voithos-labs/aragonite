@@ -156,7 +156,8 @@ describe.skipIf(process.platform !== 'linux')('android.sh', () => {
 			chmodSync(path.join(bin, name), 0o755);
 		}
 		const run = spawnSync('bash', ['scripts/mobile/android.sh', out], {
-			env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+			env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+			timeout: 60_000
 		});
 		const kept = ['final.png', 'logcat.txt'].filter((file) => existsSync(path.join(out, file)));
 		return { status: run.status, kept };
