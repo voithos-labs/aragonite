@@ -12,10 +12,10 @@ import {
 	type VisibilityContext
 } from '../../../core/inline/visibility';
 import {
+	partsAround,
 	readBack,
 	readsInParts,
-	shownOf,
-	shownOfSpan
+	shownOf
 } from '../../../core/inline/live-edit/read-back';
 import type { InlineNode } from '../../../core/nodes';
 import type { StoredAs } from '../../../schema/stored-as';
@@ -132,17 +132,7 @@ function keptPair(
 	const pair = { start: run.node.start, end: run.node.end - (target.end - target.start) };
 	const { content, store, asWritten } = query;
 	const pairText = raw.slice(pair.start, pair.end);
-	const parts = {
-		before: shownOfSpan(display, content, content.start, pair.start, store.reading),
-		landed: shownOfSpan(
-			pairText,
-			{ start: 0, end: pairText.length },
-			0,
-			pairText.length,
-			store.reading
-		),
-		after: shownOfSpan(display, content, run.node.end, content.end, store.reading)
-	};
+	const parts = partsAround(display, content, pair.start, run.node.end, pairText, store);
 	if (!readsInParts(asWritten(raw), parts, store)) return null;
 	return { raw, caret: target.start, pair };
 }

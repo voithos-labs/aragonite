@@ -93,8 +93,24 @@ export function keepsKindAt(node: NodeView, line: string, store: StoredAs): bool
 	return block?.kind === node.kind && waitingReading(block.raw, readings) === null;
 }
 
+/** What `raw` shows before `from` and from `to`, and what `text` shows on its own. */
+export function partsAround(
+	raw: string,
+	content: ContentRange,
+	from: number,
+	to: number,
+	text: string,
+	{ reading }: StoredAs
+): { before: ShownSpan; landed: ShownSpan; after: ShownSpan } {
+	return {
+		before: shownOfSpan(raw, content, content.start, from, reading),
+		landed: shownOfSpan(text, { start: 0, end: text.length }, 0, text.length, reading),
+		after: shownOfSpan(raw, content, to, content.end, reading)
+	};
+}
+
 /** What `[from, to)` of `raw` shows, its content being `range`: text and each character's marks. */
-export function shownOfSpan(
+function shownOfSpan(
 	raw: string,
 	range: ContentRange,
 	from: number,

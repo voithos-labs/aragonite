@@ -12,12 +12,10 @@ import {
 	constructContentRange,
 	getContentRange,
 	inlineDescendants,
-	readInline,
-	type ContentRange
+	readInline
 } from '../core/inline';
-import { readsInParts, shownOfSpan } from '../core/inline/live-edit/read-back';
+import { partsAround, readsInParts } from '../core/inline/live-edit/read-back';
 import { resolvedInlineContent } from '../core/inline/inline-cache';
-import type { ShownSpan } from '../core/inline/live-edit/shown-marks';
 import { closesAndReopens } from '../core/inline/live-edit/close-reopen';
 import {
 	displayLength,
@@ -334,22 +332,6 @@ function landRuns(
 		range: cut.range,
 		afterRange: after(cut.afterRange),
 		mapOffset: (offset) => (pastRange(offset) ? after(inCut(offset)) : before(inCut(offset)))
-	};
-}
-
-/** What `raw` shows before `from` and from `to`, and what `text` shows on its own. */
-function partsAround(
-	raw: string,
-	content: ContentRange,
-	from: number,
-	to: number,
-	text: string,
-	{ reading }: StoredAs
-): { before: ShownSpan; landed: ShownSpan; after: ShownSpan } {
-	return {
-		before: shownOfSpan(raw, content, content.start, from, reading),
-		landed: shownOfSpan(text, { start: 0, end: text.length }, 0, text.length, reading),
-		after: shownOfSpan(raw, content, to, content.end, reading)
 	};
 }
 
