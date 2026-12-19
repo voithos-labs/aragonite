@@ -141,6 +141,7 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 		menuClipboard: { take: () => null, pasteTarget: () => null, copyOf: () => null },
 		stamps,
 		drafts: idleDraftRegistry(stamps),
+		holdSpan: standingHold,
 		shownSource: createShownSourceState(),
 		// The members a format toggle or a compositionend reaches on a bare mount; the rest keep the
 		// cast.
