@@ -3,7 +3,7 @@
 // gets a freshly loaded page and returns the reasons it failed, none when it passed.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { centre, HARNESS_URL, sleep } from './android-device.mjs';
+import { centre, HARNESS_URL, SETTLE_MS, sleep, tapGboard } from './android-device.mjs';
 import { markInputLog, START_INPUT_LOG, STOP_INPUT_LOG } from './input-log.mjs';
 import { distinguishable, shape, softKeyboardReasons } from './judge.mjs';
 
@@ -489,8 +489,6 @@ const RUN = (run, word) => ({
 	select: pressWord(1, word)
 });
 const SOFT_LETTER = 'q';
-// The time a key's events take to arrive and the editor's write to land.
-const SETTLE_MS = 2500;
 
 // One keyboard probe: a caret tapped into block 0 so Gboard is up, `select` makes the selection,
 // then each of `presses` on Gboard (`word` names the strip entry a press looks for). The page logs
@@ -627,7 +625,7 @@ async function pressGboard(ctx, name, press, word) {
 		const why = whole(screen) ? `Gboard showed no ${press}` : 'Gboard showed no whole keyboard';
 		return { press, tapped: null, why, strip: screen.strip };
 	}
-	ctx.device.tap(centre(target.box).x, centre(target.box).y);
+	await tapGboard(ctx, target.desc, centre(target.box));
 	return { press, tapped: target.desc, strip: screen.strip };
 }
 
@@ -901,9 +899,8 @@ async function handleOnScreen(ctx, index, end) {
 	return { x: at.x, y: at.y, pointX: point.x, pointY: point.y };
 }
 
-// Types on Gboard's own keys. A keyboard that isn't on screen is brought up by tapping the caret's
-// paragraph again, since a tap at a key's spot would land on the page instead. One still sliding
-// in lists its top rows first, so it is read again, never tapped at.
+// Types on Gboard's own keys. A keyboard off screen comes up by a tap on the caret's paragraph, and
+// one still sliding in lists its top rows first, so it's read again, never tapped at.
 async function typeOnGboard(ctx, name, index) {
 	const whole = (keys) => keys.has('h') && keys.has(' ');
 	let keys = ctx.device.gboardKeys(`${name}-windows`);
@@ -916,14 +913,13 @@ async function typeOnGboard(ctx, name, index) {
 	if (!whole(keys))
 		throw new Error(`Gboard never showed its keys on screen (${ctx.device.gboardMode()})`);
 	for (const ch of ` ${WORD} `) {
-		ctx.device.tap(keys.get(ch).x, keys.get(ch).y);
+		await tapGboard(ctx, ch === ' ' ? 'Space' : ch, keys.get(ch));
 		await sleep(400);
 	}
 }
 
-// Taps one of Gboard's keys once the whole keyboard is on screen, then waits for the source to read
-// `want`. The keyboard is waited for and never tapped up: a tap on the page would end the range or
-// the caret the row holds. Returns the reasons it failed.
+// Taps one of Gboard's keys once the whole keyboard is on screen, never tapping it up (a page tap
+// would end the row's range or caret), then waits for the source to read `want`.
 async function tapGboardKey(ctx, name, key, want) {
 	// Space sits on the last row, which a keyboard still sliding in lists last.
 	const whole = (keys) => keys.has(' ') && keys.has(key);
@@ -937,7 +933,7 @@ async function tapGboardKey(ctx, name, key, want) {
 		return [
 			`Gboard showed no ${key} key (${ctx.device.gboardMode()}, ime ${ctx.device.imeShown()})`
 		];
-	ctx.device.tap(keys.get(key).x, keys.get(key).y);
+	await tapGboard(ctx, key, keys.get(key));
 	let text = await source(ctx);
 	for (let i = 0; i < 40 && text !== want; i++) {
 		await sleep(250);

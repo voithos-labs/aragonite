@@ -5,6 +5,10 @@ an Android emulator with Chrome and Gboard. Every tap, swipe and key is a touch 
 the page connection only seeds the document and reads the result. Each bullet's name before the
 colon is the row's key, and `mobile-rows-lockstep.test.ts` holds the two lists to each other.
 
+If the page hears nothing from a tap on Gboard (no keydown, no beforeinput), the tap never got
+there, so the row taps it once more and its summary line says so. A second one in the same run
+fails the row as the device's.
+
 ## Keyboard
 
 - types a word through Gboard: a tap puts the caret at the end of a paragraph, and tapping
