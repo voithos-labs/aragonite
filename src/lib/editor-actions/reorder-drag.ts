@@ -94,7 +94,6 @@ function startSession(
 
 	// The index of the sibling the line shows the drop before.
 	let before: number | null = null;
-	let pointer: { x: number; y: number } | null = null;
 	let landing: number[] | null = null;
 
 	function siblings(): { index: number; rect: DOMRect }[] {
@@ -111,7 +110,6 @@ function startSession(
 
 	function process(clientX: number, clientY: number): void {
 		const sibs = siblings();
-		pointer = { x: clientX, y: clientY };
 		let rawR = sibs.length ? sibs[sibs.length - 1].index + 1 : fromIndex! + 1;
 		let line = sibs.length
 			? {
@@ -150,12 +148,10 @@ function startSession(
 					const to = before <= from ? before : before - 1;
 					if (to !== from) void ctx.moveReorderUnit(landing, to);
 				},
-				// Runs before `onEnd`. Nothing moves once a write landed inside the block, and the
-				// siblings are read again, since a write may have shifted them since the last move.
+				// Runs before `onEnd`; nothing moves once a write landed inside the block.
 				onTeardown: () => {
 					landing = held?.now()?.start.path ?? null;
 					held?.release();
-					if (landing && pointer) process(pointer.x, pointer.y);
 					scopeEl?.classList.remove('reorder-scope');
 					ctx.overlay.setGhost(null);
 					ctx.overlay.setLine(null);
