@@ -596,7 +596,8 @@ function printSteps(row, phases, log) {
 			`keys ${runs(of('keydown').map((e) => e.key))}`,
 			`writes ${writes.length}${pair}`
 		];
-		if (kept >= INPUT_LOG_LIMIT) fields.push('log full');
+		// The log's limit counts the `i` phase marks before this step's events too.
+		if (kept + i >= INPUT_LOG_LIMIT) fields.push('log full');
 		console.log(fields.join(' | '));
 	});
 }
@@ -621,7 +622,7 @@ const caretAt = (sel) => {
 };
 
 // A live paragraph's run emptied by Gboard's Delete, recorded for either answer on whether the
-// emptied run's delimiters stay; the row fails only when its caret tap or a press didn't run.
+// emptied run's delimiters stay; the row fails when its caret tap or a press didn't run.
 async function deleteInLive(ctx, name, { source, word, caret, presses }) {
 	const select = tapAfter(1, word, caret);
 	const run = await keyboardOver(ctx, name, { source, url: LIVE_URL, select, presses });

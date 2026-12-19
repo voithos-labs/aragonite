@@ -277,8 +277,7 @@ export function createDevice(out) {
 // The time a key's events take to arrive and the editor's write to land.
 export const SETTLE_MS = 2500;
 
-// What one run of a row hands the Gboard guard to fill: its re-taps, its slowest heard tap, and
-// why it failed when the device lost two taps.
+// One row run's record for the Gboard guard; the runner makes a fresh one for every run.
 export const rowRun = (name) => ({ name, retaps: [], slowestMs: 0, lost: null });
 
 // Every touch on Gboard is one of these two, so each goes through the guard below.
@@ -297,12 +296,13 @@ const HEARD = `(() => {
 	return window.__gboardHeard.count;
 })()`;
 
-// A touch the page hears nothing from within SETTLE_MS never reached it, so it's made once more;
-// a touch the page heard is never repeated. A second unheard touch in one row run fails the row.
+// A touch the page heard nothing from by the time the device has been read is made once more; a
+// touch it heard is never repeated. A second unheard touch in a row run fails the row.
 async function touchGboard(ctx, key, touch) {
 	const { row } = ctx;
+	const before = await ctx.page.evaluate(HEARD);
 	for (;;) {
-		const before = await ctx.page.evaluate(HEARD);
+		const started = Date.now();
 		touch();
 		const ms = await heardWithin(ctx.page, before);
 		if (ms !== null) {
@@ -310,14 +310,22 @@ async function touchGboard(ctx, key, touch) {
 			return;
 		}
 		const unheard = { key, ...whyUnheard(ctx.device) };
-		const said = `row ${JSON.stringify(row.name)}, key ${JSON.stringify(key)}: the page heard nothing in ${SETTLE_MS} ms (slowest heard tap ${row.slowestMs} ms); ${describeUnheard(unheard)}`;
+		const said = `row ${JSON.stringify(row.name)}, key ${JSON.stringify(key)}`;
+		// Reading the device takes seconds, and an event that lands meanwhile was still heard.
+		if ((await ctx.page.evaluate(HEARD)) > before) {
+			const late = Date.now() - started;
+			row.slowestMs = Math.max(row.slowestMs, late);
+			console.log(`gboard tap heard late: ${said}: after ${late} ms, past ${SETTLE_MS} ms`);
+			return;
+		}
+		const why = `${said}: the page heard nothing in ${SETTLE_MS} ms (slowest heard tap ${row.slowestMs} ms); ${describeUnheard(unheard)}`;
 		if (row.retaps.length) {
 			row.lost = `the device dropped two Gboard taps in one run: the page heard nothing from ${JSON.stringify(row.retaps[0].key)}, then from ${JSON.stringify(key)}`;
-			console.log(`gboard tap lost again: ${said}`);
+			console.log(`gboard tap lost again: ${why}`);
 			throw new Error(row.lost);
 		}
 		row.retaps.push(unheard);
-		console.log(`gboard re-tap: ${said}`);
+		console.log(`gboard re-tap: ${why}`);
 	}
 }
 

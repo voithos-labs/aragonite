@@ -27,28 +27,37 @@ const ROW = 'types a word through Gboard';
 const WORD = ' hello ';
 const label = (ch: string) => (ch === ' ' ? 'Space' : ch);
 
-// Gboard's keys a pixel apart, a page that hears each tap after `heardAfterMs` and types what the
-// tap's key `writes`, and a device that loses the taps whose 0-based ordinals `lost` lists.
-function fakePhone({ lost = [] as number[], heardAfterMs = 50, writes = (ch: string) => ch }) {
+// Gboard's keys a pixel apart and a page typing what each key `writes`, `heardAfterMs` after its
+// tap; by 0-based ordinal, `lost` taps never reach it and `late` ones only when the log is read.
+function fakePhone({
+	lost = [] as number[],
+	late = [] as number[],
+	heardAfterMs = 50,
+	writes = (ch: string) => ch
+}) {
 	const keys = [...new Set(WORD)];
 	let heard = 0;
 	let text = '';
 	const taps: string[] = [];
+	const lands = (ch: string) => {
+		heard++;
+		text += writes(ch);
+	};
+	const waiting: string[] = [];
 	const device = {
 		tap(x: number) {
 			const ch = keys[x];
-			if (lost.includes(taps.push(ch) - 1)) return;
-			setTimeout(() => {
-				heard++;
-				text += writes(ch);
-			}, heardAfterMs);
+			const ordinal = taps.push(ch) - 1;
+			if (late.includes(ordinal)) waiting.push(ch);
+			else if (!lost.includes(ordinal)) setTimeout(() => lands(ch), heardAfterMs);
 		},
 		imeShown: () => true,
 		gboardMode: () => 'currentPrimeKeyboardType:SOFT',
-		adb: (...args: string[]) =>
-			args[0] === 'logcat'
-				? 'I InputDispatcher: Dropping event because there is no touchable window\n'
-				: 'mCurrentFocus=Window{1 com.android.chrome}\n'
+		adb: (...args: string[]) => {
+			if (args[0] !== 'logcat') return 'mCurrentFocus=Window{1 com.android.chrome}\n';
+			waiting.splice(0).forEach(lands);
+			return 'I InputDispatcher: Dropping event because there is no touchable window\n';
+		}
 	};
 	const page = { evaluate: async () => heard };
 	return {
@@ -128,6 +137,15 @@ describe("the Android rows' Gboard taps", () => {
 		expect(await settle(typeWord(phone, row))).toBeNull();
 		expect([phone.taps, row.retaps, phone.text()]).toEqual([[...WORD], [], WORD]);
 		expect(row.slowestMs).toBeGreaterThanOrEqual(SETTLE_MS - 100);
+	});
+
+	// Miss-analysis: the late-event row's event landed inside the window, so none landed past it.
+	it('never taps again a tap the page heard only while the device was read', async () => {
+		const phone = fakePhone({ late: [5] });
+		const row = guard.rowRun(ROW);
+		expect(await settle(typeWord(phone, row))).toBeNull();
+		expect([phone.taps, row.retaps, row.lost, phone.text()]).toEqual([[...WORD], [], null, WORD]);
+		expect(row.slowestMs).toBeGreaterThanOrEqual(guard.SETTLE_MS);
 	});
 
 	// A function that finds Gboard's keys taps or holds them only through the guard.
