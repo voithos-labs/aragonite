@@ -9,17 +9,20 @@
 # The page reports where its aim word sits on the screen (`drag-log.ts`); Accessibility reports
 # where Finder drew the file's icon. The drag goes from one to the other, slowly, and holds.
 set -euo pipefail
+PS4='+ $(date +%T) '
+set -x
 
 browser=$1 app=$2 collector=$3 png=$4 shots=$5
 mkdir -p "$shots"
 step=0
 shot() {
 	step=$((step + 1))
-	screencapture -x "$shots/$browser-$(printf %02d $step)-$1.png" || echo "screencapture failed at $1"
+	limit 20 screencapture -x "$shots/$browser-$(printf %02d $step)-$1.png" || echo "screencapture failed at $1"
 }
 encode() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
 # macOS ships no `timeout`; a prompt nobody answers would hang the step.
-applescript() { perl -e 'alarm shift; exec @ARGV' 60 osascript "$@"; }
+limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+applescript() { limit 60 osascript "$@"; }
 
 case $browser in
 safari) process=Safari ;;
@@ -30,16 +33,20 @@ esac
 
 url="$app/test/editor?imagePaste=on&dragLog=$(encode "$collector/log?run=$browser")"
 echo "opening $url"
+shot start
 case $browser in
-safari) open -a Safari "$url" ;;
+safari) limit 30 open -a Safari "$url" ;;
 chrome)
-	open -na 'Google Chrome' --args --user-data-dir="$RUNNER_TEMP/chrome-profile" --no-first-run \
-		--no-default-browser-check "$url"
+	limit 30 open -na 'Google Chrome' --args --user-data-dir="$RUNNER_TEMP/chrome-profile" \
+		--no-first-run --no-default-browser-check "$url"
 	;;
-firefox) open -na Firefox --args -profile "$RUNNER_TEMP/firefox-profile" -new-window "$url" ;;
+firefox)
+	mkdir -p "$RUNNER_TEMP/firefox-profile"
+	limit 30 open -na Firefox --args -profile "$RUNNER_TEMP/firefox-profile" -new-window "$url"
+	;;
 esac
 
-place() { curl -sf "$collector/place?run=$browser" || true; }
+place() { curl -sf --max-time 3 "$collector/place?run=$browser" || true; }
 for _ in $(seq 60); do [ -n "$(place)" ] && break || sleep 1; done
 shot opened
 [ -n "$(place)" ] || { echo "the page never reported its place"; exit 1; }
@@ -97,11 +104,11 @@ moves=""
 for i in $(seq 1 40); do
 	moves="$moves dm:$((sx + (tx - sx) * i / 40)),$((sy + (ty - sy) * i / 40))"
 done
-cliclick -w 30 "m:$sx,$sy" w:300 "dd:$sx,$sy" w:300 "dm:$((sx + 4)),$((sy + 4))" w:200 $moves
+limit 60 cliclick -w 30 "m:$sx,$sy" w:300 "dd:$sx,$sy" w:300 "dm:$((sx + 4)),$((sy + 4))" w:200 $moves
 shot held
-cliclick -w 150 "dm:$((tx + 2)),$ty" "dm:$((tx - 2)),$ty" "dm:$tx,$((ty + 1))" "dm:$tx,$ty" w:800
+limit 60 cliclick -w 150 "dm:$((tx + 2)),$ty" "dm:$((tx - 2)),$ty" "dm:$tx,$((ty + 1))" "dm:$tx,$ty" w:800
 shot before-drop
-cliclick "du:$tx,$ty"
+limit 20 cliclick "du:$tx,$ty"
 sleep 3
 shot dropped
 applescript -e "quit app \"$process\"" || true

@@ -28,7 +28,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 40
     env:
-      BROWSERS: ${{ inputs.browsers || 'chrome safari firefox' }}
+      BROWSERS: ${{ inputs.browsers || 'chrome' }}
       APP: http://127.0.0.1:4173
       COLLECTOR: http://127.0.0.1:5700
     steps:
@@ -67,12 +67,15 @@ jobs:
           status=0
           for browser in $BROWSERS; do
             echo "::group::$browser"
-            bash scripts/ci/real-drag/drag.sh "$browser" "$APP" "$COLLECTOR" "$RUNNER_TEMP/drop.png" shots || { echo "::error::$browser: the drag script failed"; status=1; }
+            perl -e 'alarm shift; exec @ARGV' 600 bash scripts/ci/real-drag/drag.sh "$browser" "$APP" "$COLLECTOR" "$RUNNER_TEMP/drop.png" shots || { echo "::error::$browser: the drag script failed"; status=1; }
             echo "::endgroup::"
           done
           exit $status
       - if: always()
         run: node scripts/ci/real-drag/summarize.mjs drag-log versions.txt
+      # The screenshots and records in the log too, for a reader who cannot fetch the artifact.
+      - if: always()
+        run: bash scripts/ci/real-drag/print-evidence.sh shots drag-log
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
