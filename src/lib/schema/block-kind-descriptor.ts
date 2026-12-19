@@ -191,8 +191,8 @@ export interface BlockKindDescriptor {
 	/** Strip: the children sit side by side, every one mounted, and the block's height is its own,
 	 *  never its children's sum. Absent, they stack. */
 	layout?: 'strip';
-	/** Whether a paste or a dropped file lands as children of this container, asked of the pasted
-	 *  blocks. Absent, they land in the text where the caret is. */
+	/** Whether a paste lands as children of this container, asked of the pasted blocks; declared, a
+	 *  dropped picture always lands as one. Absent, both land in the text where the caret is. */
 	takesChildren?: (pasted: Doc) => boolean;
 	/** Chord -> command map, consulted before the global table so a kind can shadow a global.
 	 *  Registration throws on a malformed chord and stores the rest normalized. */

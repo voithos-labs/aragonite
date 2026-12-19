@@ -43,8 +43,8 @@ export type ContainerSpec<D extends object> = BlockCommon<D, Chord> & {
 	/** Alt+Arrow and a drag move a child among its siblings, and the box itself past the first and
 	 *  last; a title row never moves. Default true for marked and indented lines, false otherwise. */
 	reorders?: boolean;
-	/** True lands a paste inside the box as children by the caret's child (after it, before it from
-	 *  its start, first from the title row), and a dropped picture at the slot under the pointer. */
+	/** True lands a paste in the box as children by the caret's child, first from the title row;
+	 *  declaring it takes a dropped picture at the slot under the pointer, whatever it answers. */
 	takesChildren?(pasted: Doc): boolean;
 } & (
 		| { layout?: 'stack' }
