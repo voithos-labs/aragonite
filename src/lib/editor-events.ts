@@ -24,7 +24,8 @@ export type EditInfo = {
 		readonly doc: Doc;
 		readonly changes: readonly Change[];
 		readonly timestamp: number;
-		/** What `applyChanges` was given as `origin`; unset for the editor's own writes, undo and redo. */
+		/** What `applyChanges` or a draft's `commit` was given as `origin`; unset for the editor's own
+		 *  writes, undo and redo. */
 		readonly origin?: unknown;
 	};
 }[OperationKind];
