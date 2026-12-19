@@ -576,10 +576,7 @@ const wordPoint = (index, word) => `(() => {
 
 // Gboard as one dump of its window shows it: its suggestions left to right, every label on its
 // strip (suggestions, or the toolbar when it offers none), and its keys below the strip.
-function gboardScreen(ctx, name) {
-	const nodes = ctx.device
-		.dumpNodes(name, '--windows')
-		.filter((n) => n.pkg.includes('inputmethod'));
+function gboardScreen(nodes) {
 	const boxOf = (id) => nodes.find((n) => n.id.endsWith(`:id/${id}`))?.box;
 	const within = (box, outer) =>
 		outer && box.x1 >= outer.x1 && box.x2 <= outer.x2 && box.y1 >= outer.y1 && box.y2 <= outer.y2;
@@ -612,21 +609,16 @@ const GBOARD_PICK = {
 		screen.onStrip.find((n) => n.desc.includes(word) || /\bpaste\b/i.test(n.desc))
 };
 
-// Taps `press` on Gboard once its whole keyboard is on screen, never tapping the keyboard up: a tap
-// on the page would end the selection. Returns what it tapped, or why nothing, with the strip.
+// Taps `press` on Gboard once its keyboard reads settled, never tapping the keyboard up: a tap on
+// the page would end the selection. Returns what it tapped, or why nothing, with the strip.
 async function pressGboard(ctx, name, press, word) {
-	const whole = (screen) => ['Space', 'Enter'].every((d) => screen.keys.some((n) => n.desc === d));
-	let screen = gboardScreen(ctx, `${name}-windows`);
-	for (let i = 0; i < 10 && !whole(screen); i++) {
-		await sleep(300);
-		screen = gboardScreen(ctx, `${name}-windows`);
-	}
+	const keyboard = ctx.device.settledKeyboard(`${name}-windows`, [' ', 'Enter']);
 	ctx.device.screenshot(`${name}-keyboard`);
-	const target = whole(screen) ? GBOARD_PICK[press](screen, word) : null;
-	if (!target) {
-		const why = whole(screen) ? `Gboard showed no ${press}` : 'Gboard showed no whole keyboard';
-		return { press, tapped: null, why, strip: screen.strip };
-	}
+	if (!keyboard) return { press, tapped: null, why: "Gboard's keys never settled", strip: [] };
+	const screen = gboardScreen(keyboard.nodes);
+	const target = GBOARD_PICK[press](screen, word);
+	if (!target)
+		return { press, tapped: null, why: `Gboard showed no ${press}`, strip: screen.strip };
 	ctx.device.tap(centre(target.box).x, centre(target.box).y);
 	return { press, tapped: target.desc, strip: screen.strip };
 }
@@ -901,41 +893,33 @@ async function handleOnScreen(ctx, index, end) {
 	return { x: at.x, y: at.y, pointX: point.x, pointY: point.y };
 }
 
-// Types on Gboard's own keys. A keyboard that isn't on screen is brought up by tapping the caret's
-// paragraph again, since a tap at a key's spot would land on the page instead. One still sliding
-// in lists its top rows first, so it is read again, never tapped at.
+// Types on Gboard's own keys, once they read settled. A keyboard that isn't on screen is brought up
+// by tapping the caret's paragraph again, since a tap at a key's spot would land on the page.
 async function typeOnGboard(ctx, name, index) {
-	const whole = (keys) => keys.has('h') && keys.has(' ');
-	let keys = ctx.device.gboardKeys(`${name}-windows`);
-	for (let attempt = 1; !whole(keys) && attempt <= 4; attempt++) {
-		if (keys.has('h')) await sleep(300);
-		else await tapCaret(ctx, index, `${name}-retap`);
-		keys = ctx.device.gboardKeys(`${name}-windows`);
+	const typed = ` ${WORD} `;
+	let keys = ctx.device.settledKeyboard(`${name}-windows`, [...typed])?.keys;
+	for (let attempt = 1; !keys && attempt <= 3; attempt++) {
+		await tapCaret(ctx, index, `${name}-retap`);
+		keys = ctx.device.settledKeyboard(`${name}-windows`, [...typed])?.keys;
 	}
 	ctx.device.screenshot(`${name}-keyboard`);
-	if (!whole(keys))
-		throw new Error(`Gboard never showed its keys on screen (${ctx.device.gboardMode()})`);
-	for (const ch of ` ${WORD} `) {
+	if (!keys) throw new Error(`Gboard's keys never settled on screen (${ctx.device.gboardMode()})`);
+	for (const ch of typed) {
 		ctx.device.tap(keys.get(ch).x, keys.get(ch).y);
+		// A person's pace between keys; each tap returns once Android has taken the touch.
 		await sleep(400);
 	}
 }
 
-// Taps one of Gboard's keys once the whole keyboard is on screen, then waits for the source to read
+// Taps one of Gboard's keys once the keyboard reads settled, then waits for the source to read
 // `want`. The keyboard is waited for and never tapped up: a tap on the page would end the range or
 // the caret the row holds. Returns the reasons it failed.
 async function tapGboardKey(ctx, name, key, want) {
-	// Space sits on the last row, which a keyboard still sliding in lists last.
-	const whole = (keys) => keys.has(' ') && keys.has(key);
-	let keys = ctx.device.gboardKeys(`${name}-windows`);
-	for (let i = 0; i < 10 && !whole(keys); i++) {
-		await sleep(300);
-		keys = ctx.device.gboardKeys(`${name}-windows`);
-	}
+	const keys = ctx.device.settledKeyboard(`${name}-windows`, [' ', key])?.keys;
 	ctx.device.screenshot(`${name}-keyboard`);
-	if (!whole(keys))
+	if (!keys)
 		return [
-			`Gboard showed no ${key} key (${ctx.device.gboardMode()}, ime ${ctx.device.imeShown()})`
+			`Gboard's ${key} key never settled (${ctx.device.gboardMode()}, ime ${ctx.device.imeShown()})`
 		];
 	ctx.device.tap(keys.get(key).x, keys.get(key).y);
 	let text = await source(ctx);

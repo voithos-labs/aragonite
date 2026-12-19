@@ -7,13 +7,7 @@ OUT="$1"
 mkdir -p "$OUT"
 
 # A freshly booted emulator's adbd can drop offline for a minute; every adb call below needs it up.
-for _ in $(seq 1 60); do
-	if [ "$(adb get-state 2>/dev/null)" = device ] && [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
-		break
-	fi
-	adb reconnect offline >/dev/null 2>&1
-	sleep 3
-done
+node --input-type=module -e "import { waitForDevice } from './scripts/mobile/android-device.mjs'; await waitForDevice();" || exit 1
 
 # The emulator's built-in PS/2 keyboard makes Android report a hardware keyboard, and Gboard can
 # then start in its hardware mode, which draws no keys. This keeps the on-screen keyboard regardless.

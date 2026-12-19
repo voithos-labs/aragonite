@@ -21,7 +21,38 @@ export const centre = (box) => ({ x: (box.x1 + box.x2) / 2, y: (box.y1 + box.y2)
 
 // The longest any one adb call or page evaluation may take, far past what a healthy one needs.
 const CALL_LIMIT_MS = 60_000;
+// What adb prints when it can't reach the device, quoted as it said it.
 const OFFLINE = /device offline|device '[^']*' not found|no devices\/emulators found/;
+const plainAdb = (...args) =>
+	execFileSync('adb', args, { encoding: 'utf8', timeout: CALL_LIMIT_MS });
+
+// Waits up to three minutes for adb to see the device online and Android to say it finished
+// booting, kicking a connection stuck offline between reads. Every adb call before the rows starts
+// here, `android.sh`'s included.
+export async function waitForDevice(adb = plainAdb) {
+	for (let i = 0; i < 60; i++) {
+		try {
+			const online = adb('get-state').trim() === 'device';
+			if (online && adb('shell', 'getprop', 'sys.boot_completed').trim() === '1') return;
+			if (!online) adb('reconnect', 'offline');
+		} catch {
+			// Still offline; the next pass asks again.
+		}
+		await sleep(3000);
+	}
+	throw new Error('adb saw no booted device online for three minutes');
+}
+
+/** Whether Gboard's keys read the same in two dumps running and list every key in `needed`: a
+ *  keyboard still sliding in lists its rows at moving spots, and its top rows first. */
+export function keysSettled(previous, keys, needed) {
+	if (!previous || previous.size !== keys.size || !needed.every((key) => keys.has(key)))
+		return false;
+	return [...keys].every(([key, at]) => {
+		const was = previous.get(key);
+		return was?.x === at.x && was.y === at.y;
+	});
+}
 
 // Runs `attempt` (a row or probe that never rejects); when the device dropped while it ran,
 // re-attaches and runs it once more. Returns the last outcome and the drops it met, at most two.
@@ -46,8 +77,9 @@ export function createDevice(out) {
 		try {
 			return execFileSync('adb', args, { timeout: CALL_LIMIT_MS, ...options });
 		} catch (error) {
+			const said = String(error.stderr).match(OFFLINE)?.[0];
 			if (error.code === 'ETIMEDOUT') drop ??= `adb ${args.join(' ')} hung`;
-			else if (OFFLINE.test(String(error.stderr))) drop ??= `adb ${args[0]}: device offline`;
+			else if (said) drop ??= `adb ${args[0]}: ${said}`;
 			throw error;
 		}
 	}
@@ -158,14 +190,13 @@ export function createDevice(out) {
 		await sleep(500);
 	}
 
-	// Gboard's keys by their accessibility labels, from a dump of every window; an empty map when the
-	// keyboard isn't on screen, which includes Gboard's hardware mode (no keys, input still connected).
-	// Its backspace key is labelled Delete, its Enter key may read Return, and a letter key reads as
-	// a capital while Shift is on (at a sentence's start, say), so each letter is keyed by its lowercase.
-	function gboardKeys(name) {
+	// Gboard's keys by their accessibility labels, from one dump's keyboard nodes; an empty map when
+	// the keyboard isn't on screen, which includes Gboard's hardware mode (no keys, input still
+	// connected). Its backspace key is labelled Delete, its Enter key may read Return, and a letter
+	// key reads as a capital while Shift is on, so each letter is keyed by its lowercase.
+	function keysOf(nodes) {
 		const keys = new Map();
-		for (const n of dumpNodes(name, '--windows')) {
-			if (!n.pkg.includes('inputmethod')) continue;
+		for (const n of nodes) {
 			const label =
 				n.desc === 'Space'
 					? ' '
@@ -180,6 +211,22 @@ export function createDevice(out) {
 		return keys;
 	}
 
+	// Gboard once it can take a tap on each key in `needed` (labelled as `keysOf` labels them): read
+	// until two dumps of every window agree, each dump taking a second or more, which spaces the
+	// reads. Gives the keys and the last dump's keyboard nodes, its strip included; null when the
+	// keyboard is down twice running or never settles. Every Gboard tap waits here.
+	function settledKeyboard(name, needed) {
+		let previous = null;
+		for (let i = 0; i < 12; i++) {
+			const nodes = dumpNodes(name, '--windows').filter((n) => n.pkg.includes('inputmethod'));
+			const keys = keysOf(nodes);
+			if (keysSettled(previous, keys, needed)) return { keys, nodes };
+			if (keys.size === 0 && previous?.size === 0) return null;
+			previous = keys;
+		}
+		return null;
+	}
+
 	// The keyboard type Gboard last logged: `SOFT` draws keys, `HARD_QWERTY` (its hardware mode) none.
 	const gboardMode = () =>
 		adb('logcat', '-d', '-s', 'NormalModeController:I')
@@ -190,20 +237,6 @@ export function createDevice(out) {
 	// connection closed (a drop takes adb's port forward down with it). Null while it's fine.
 	const dropped = () => drop ?? (page?.closed ? 'the page connection closed' : null);
 
-	// Waits up to three minutes for adb to see the device online, kicking a connection stuck offline.
-	async function online() {
-		for (let i = 0; i < 60; i++) {
-			try {
-				if (adb('get-state').trim() === 'device') return;
-				adb('reconnect', 'offline');
-			} catch {
-				// Still offline; the next pass asks again.
-			}
-			await sleep(3000);
-		}
-		throw new Error('adb saw no device online for three minutes');
-	}
-
 	// The two port bridges, both lost with a drop: the harness server into the device, and
 	// Chrome's debugging socket out to port 9222.
 	function bridge() {
@@ -212,7 +245,7 @@ export function createDevice(out) {
 	}
 
 	async function launch() {
-		await online();
+		await waitForDevice(adb);
 		bridge();
 		adb(...VIEW_HARNESS, '-n', 'com.android.chrome/com.google.android.apps.chrome.Main');
 		return connect();
@@ -220,7 +253,7 @@ export function createDevice(out) {
 
 	// Chrome keeps running through a drop, so the harness tab is still there to connect to.
 	async function reattach() {
-		await online();
+		await waitForDevice(adb);
 		bridge();
 		return connect();
 	}
@@ -264,7 +297,7 @@ export function createDevice(out) {
 		paragraphBox,
 		imeShown,
 		hideKeyboard,
-		gboardKeys,
+		settledKeyboard,
 		gboardMode,
 		launch,
 		reattach,
