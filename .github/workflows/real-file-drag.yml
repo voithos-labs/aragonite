@@ -43,6 +43,12 @@ jobs:
       - run: brew install cliclick
       - if: contains(env.BROWSERS, 'firefox')
         run: brew install --cask firefox
+      # Gatekeeper asks before a quarantined app's first start, and nobody is there to answer.
+      - run: |
+          for app in '/Applications/Google Chrome.app' /Applications/Firefox.app; do
+            [ -d "$app" ] && sudo xattr -dr com.apple.quarantine "$app"
+          done
+          true
       - name: Versions
         run: |
           {

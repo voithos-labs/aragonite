@@ -48,11 +48,13 @@ firefox)
 esac
 
 place() { curl -sf --max-time 3 "$collector/place?run=$browser" || true; }
+set +x
 for i in $(seq 60); do
 	[ -n "$(place)" ] && break
 	[ $((i % 15)) = 5 ] && shot waiting
 	sleep 1
 done
+set -x
 shot opened
 [ -n "$(place)" ] || { echo "the page never reported its place"; exit 1; }
 
