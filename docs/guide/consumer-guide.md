@@ -618,7 +618,7 @@ a.on('edit', ({ changes, origin }) => {
 ```
 
 - The changes land exactly as given, with no undo entry, in reading mode too. The person's selection stays where it was in the text.
-- Their `edit` names `applyChanges` and carries your `origin`, compared by identity. A draft's `commit({ origin })` carries one the same way.
+- Their `edit` names `applyChanges` and carries your `origin`, compared by identity. A draft's `commit({ origin })` carries one the same way, except on what its `insert` or `insertBelow` adds.
 - A change that doesn't fit the document (past its end, out of order, overlapping, or splitting a `\r\n` or a character) throws and writes nothing.
 - Called while a write is still open, from a `selection` listener inside it say, it throws too: you haven't heard that write yet.
 - Called from an `edit` listener, or while an undo lands, the change waits for that write's caret and lands right after.

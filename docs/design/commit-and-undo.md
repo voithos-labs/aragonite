@@ -166,7 +166,7 @@ A host can call it from inside the editor's own events, and then the change can'
 
 - While a write is open, from its first change until its `edit` starts (a `selection` listener inside it, say), the call throws. The host hasn't heard that write yet, so its change has no honest bytes.
 - While a write's `edit` is being heard, while a local write's caret is landing, and while an undo or redo installs, the change waits. The waiting changes land in call order once the last hold ends, so the host hears the local `edit` first and its own change after. The bounds are checked at the call, against the bytes the changes before it will leave.
-- A public write that starts meanwhile (a draft's commit, `run`, an undo, a paste) lands what waits before it reads anything. Two routes still announce a local `edit` while a change waits, and G1.351 names both: an undo started from an undo's own `edit`, which installs past the firm hold, and a collapsed body that `view.reveal` opens from an `edit` listener, a write that starts after an await.
+- A public write that starts meanwhile (a draft's commit, `run`, `openMenu`, an undo, a paste) lands what waits before it reads anything. Two routes still announce a local `edit` while a change waits, and G1.351 names both: an undo started from an undo's own `edit`, which installs past the firm hold, and a collapsed body that `view.reveal` opens from an `edit` listener, a write that starts after an await.
 - `load` or a `source` swap drops what waits, since it was made for the old text.
 
 The holds and the queue live in `createWriteHolds`. Keys never meet a hold: every one lasts only microtasks, so a key's task always starts after it ends.
