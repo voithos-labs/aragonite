@@ -503,6 +503,8 @@ export function slotGap(
 ): GapCaretPosition | null {
 	const node = blockNodeAt(doc, path);
 	if (!node?.children || !Number.isInteger(slot) || slot < 0) return null;
+	// A list's children are items and a table's rows, so no block lands among them as one.
+	if (['items', 'rows', 'cells'].includes(blockFacts(node.kind).lines)) return null;
 	const index = slot + titleRows(node);
 	return index > node.children.length ? null : { parentPath: [...path], index };
 }

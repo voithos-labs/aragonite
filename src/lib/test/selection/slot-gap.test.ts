@@ -34,8 +34,7 @@ describe('a slot and the gap it names', () => {
 	const BOXES: [string, string, number[]][] = [
 		['a box with a title row', 'x\n\n:::callout Title\none\n\ntwo\n:::\n', [1]],
 		['a box whose title row has no title', ':::callout\none\n\ntwo\n:::\n', [0]],
-		['a quote, which has no title row', '> one\n>\n> two\n', [0]],
-		['a list', '- one\n- two\n', [0]]
+		['a quote, which has no title row', '> one\n>\n> two\n', [0]]
 	];
 
 	it.each(BOXES)('%s: every slot, the end slot and the slots past it', (_name, source, path) => {
@@ -54,7 +53,13 @@ describe('a slot and the gap it names', () => {
 		for (const past of [-1, end + 1, 0.5]) expect(slotGap(doc, path, past)).toBe(null);
 	});
 
-	it('names no slot in a block that holds none', () => {
-		expect(slotGap(parse('para\n'), [0], 0)).toBe(null);
+	// Miss-analysis: the parity rows read every container as holding blocks, and a picture landed
+	// at a table's slot was written into its rows.
+	it.each([
+		['a paragraph, which holds no blocks', 'para\n', [0]],
+		['a list, whose children are items', '- one\n- two\n', [0]],
+		['a table, whose children are rows', '| a |\n| - |\n| 1 |\n', [0]]
+	])('names no slot in %s', (_name, source, path) => {
+		for (const slot of [0, 1]) expect(slotGap(parse(source), path, slot)).toBe(null);
 	});
 });
