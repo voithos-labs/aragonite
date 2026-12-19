@@ -116,7 +116,7 @@ export function resolveEdgeDeletion(query: EdgeDeletionQuery): EdgeDeletion | nu
 // ── The emptied pair ─────────────────────────────────────────────────────────
 
 /** A press that empties one markable run leaves its delimiters on screen, the caret between them
- *  (live-mode.md § 4.4), unless read back the block would show anything else differently. */
+ *  (live-mode.md § 4.4), unless, read back, the block would show anything else differently. */
 function keptPair(
 	display: string,
 	constructs: readonly PolicyConstruct[],
