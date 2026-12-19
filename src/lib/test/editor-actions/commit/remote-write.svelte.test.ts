@@ -10,7 +10,8 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { flushSync } from 'svelte';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import type { EditorInstance } from '#lib/editor-props.js';
-import type { Change, EditInfo } from '#lib/editor-events.js';
+import type { Change } from '#lib/core/change.js';
+import type { EditInfo } from '#lib/editor-events.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import {
 	destroyMountedEditors,

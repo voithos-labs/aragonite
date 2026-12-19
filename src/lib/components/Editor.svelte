@@ -16,7 +16,8 @@
 	import type { EditorProps } from './editor-component-props';
 	import type { EditorInstance, EditorDiagnostics, InsertMarkdownOptions } from '../editor-props';
 	import type { Draft } from '../schema/drafts';
-	import { onPluginEvent, type Change, type Events, type PluginEventReads } from '../editor-events';
+	import { onPluginEvent, type Events, type PluginEventReads } from '../editor-events';
+	import type { Change } from '../core/change';
 	import {
 		BLOCK_EDIT_KEY,
 		CONTAINER_EDIT_KEY,

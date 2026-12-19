@@ -11,16 +11,9 @@ import type { EditorSelection } from './selection/primitives';
 import type { OpDescriptor, OperationDetailMap, OperationKind } from './schema/operations';
 import type { Doc } from './schema/doc-view';
 import type { Selection } from './schema/selection-read';
+import type { Change } from './core/change';
 
 // ── What `Editor.on` hears ───────────────────────────────────────────────
-
-/** Bytes `from` to `to` of the document before a write gave way to `insert`, cut down to the bytes
- *  that differ. */
-export interface Change {
-	readonly from: number;
-	readonly to: number;
-	readonly insert: string;
-}
 
 /** One write as it lands: its operation and detail, the document after it, and what it replaced,
  *  worked out only when `changes` is read. */

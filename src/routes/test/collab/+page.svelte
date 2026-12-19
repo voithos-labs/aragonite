@@ -4,7 +4,7 @@
 	// origin. `window.__test.peer` writes as a third person would, into either editor, and
 	// `window.__test.editor` hands a spec either editor's handle.
 	import { Editor } from '#lib/svelte.js';
-	import type { Change } from '#lib/editor-events.js';
+	import type { Change } from '#lib/core/change.js';
 	import { trackParityDocument } from '../../parity-documents.svelte';
 	import type { PageData } from './$types';
 

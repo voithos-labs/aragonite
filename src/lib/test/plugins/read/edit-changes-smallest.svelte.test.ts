@@ -6,7 +6,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import { definePluginUnit } from '#lib/schema/plugin-unit.js';
-import type { Change } from '#lib/editor-events.js';
+import type { Change } from '#lib/core/change.js';
 import { serialize } from '#lib/core/serializer.js';
 import { changedBytes, trimmedChange, type ByteChange } from '#lib/tree-operations/byte-changes.js';
 import { createEditChanges } from '#lib/editor-actions/commit/edit-changes.js';

@@ -10,6 +10,7 @@ import { docPathFrom } from '../../core/coordinate-spaces';
 import { splitsSurrogatePair } from '../../core/lines';
 import { splitsLineEndingPair } from '../../core/line-ending-pairs';
 import { trimmedChange, type ByteChange } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
 import type { UndoController } from '../deps';
 
 export interface RemoteWritesDeps {
@@ -20,7 +21,7 @@ export interface RemoteWritesDeps {
 
 export function createRemoteWrites(deps: RemoteWritesDeps) {
 	return {
-		apply(changes: readonly ByteChange[], origin: unknown): void {
+		apply(changes: readonly Change[], origin: unknown): void {
 			const text = deps.source();
 			const narrowed = fitted(text, changes).flatMap((change) => trimmedChange(text, change, null));
 			if (narrowed.length === 0) return;
@@ -44,7 +45,7 @@ export function createRemoteWrites(deps: RemoteWritesDeps) {
 
 /** `changes` as plain changes to `text`, or a throw naming the first that doesn't fit: each must be
  *  whole characters inside it, in order, none overlapping the one before. */
-function fitted(text: string, changes: readonly ByteChange[]): ByteChange[] {
+function fitted(text: string, changes: readonly Change[]): ByteChange[] {
 	let end = 0;
 	return changes.map(({ from, to, insert }, i) => {
 		const fits =
