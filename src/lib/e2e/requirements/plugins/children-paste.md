@@ -14,7 +14,8 @@ and no to plain text. The harness holds the first import until the spec releases
 - `![L](l.png)` pasted as text at A's end: a slide
 - Ctrl+V, the menu's Paste, `insertMarkdown` and a text dropped from outside each land
   `![L](l.png)` at a text slide's end as a new slide
-- The `/` menu's Divider at a slide's end lands as the next slide, not after the box
+- The `/` menu's Divider at a slide's end lands as the next slide, not after the box, and the
+  caret goes onto it, as at top level
 - `insertMarkdown('---', { placement: 'below' })` in a slide: the same
 
 ## Edge cases

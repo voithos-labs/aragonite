@@ -190,6 +190,12 @@ test.describe('every paste route lands a picture’s Markdown at a slide’s end
 });
 
 test.describe('a block of its own inside a box that takes children is a child', () => {
+	// The caret goes onto the new block, as it does at top level.
+	const onDivider = (page: Page) =>
+		expect
+			.poll(() => page.evaluate(() => (window as any).__test.getSelectionPaths()?.anchor))
+			.toEqual({ path: [1, 2], offset: 0 });
+
 	test('the `/` menu’s Divider in a slide', async ({ page }) => {
 		const editor = await open(page, TEXTS);
 		await editor.focusBlockAtPath([1, 1], 'one'.length);
@@ -197,6 +203,7 @@ test.describe('a block of its own inside a box that takes children is a child', 
 		await page.locator('[data-inline-menu="slash-commands"]').waitFor();
 		await page.keyboard.press('Enter');
 		await expect.poll(() => editor.bridge.getSource()).toBe(box('T', 'one ', '---', 'two'));
+		await onDivider(page);
 	});
 
 	test('insertMarkdown below', async ({ page }) => {
@@ -204,6 +211,7 @@ test.describe('a block of its own inside a box that takes children is a child', 
 		await editor.focusBlockAtPath([1, 1], 1);
 		await page.evaluate(() => (window as any).__test.insertMarkdown('---', true));
 		await expect.poll(() => editor.bridge.getSource()).toBe(box('T', 'one', '---', 'two'));
+		await onDivider(page);
 	});
 });
 
