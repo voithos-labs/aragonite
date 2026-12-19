@@ -384,7 +384,8 @@ export interface CommitController {
 	continueTypingBurst(): void;
 	/** Ends what `continueTypingBurst` armed, written to or not; called at compositionend. */
 	endContinuedBurst(): void;
-	/** Whether keystrokes are joining one undo entry now, until a pause or another write ends it. */
+	/** Whether a burst is open now: keystrokes joining one undo entry, or a peer's writes, until a
+	 *  pause or another write ends it. */
 	typingBurstOpen(): boolean;
 	/** Calls `listener` each time a typing burst may have ended; returns the unsubscribe. */
 	onTypingBurstEnd(listener: () => void): () => void;

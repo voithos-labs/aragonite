@@ -256,13 +256,19 @@ export function createUndoController(
 
 	// Told when a burst ends, so a view that drew a burst's keys cheaply can catch up.
 	const burstEnds = new Set<() => void>();
+	const burstEnded = () => {
+		for (const listener of [...burstEnds]) listener();
+	};
 	const textBatch = createTextBatch({
 		pushSnapshot: pushTypingSnapshot,
 		onEnd: () => {
 			continued = null;
-			for (const listener of [...burstEnds]) listener();
+			burstEnded();
 		}
 	});
+	// A peer's writes are a burst of their own, ended by the peer's pause: a view that draws a burst
+	// cheaply (a big fence's colours) does so until the peer stops, not once per peer key.
+	const peerBatch = createTextBatch({ pushSnapshot: () => {}, onEnd: burstEnded });
 
 	// ── The commit frame ──────────────────────────────────────────────────────
 
@@ -310,6 +316,10 @@ export function createUndoController(
 		// A local write holds a peer's changes until its caret is placed: its landing looks its node up
 		// then, and a peer's write landing first would move it. Another editor's write holds nothing.
 		const release = remote ? null : deps.holds.hold(false);
+		if (remote) {
+			peerBatch.keystroke([], 0);
+			peerBatch.armPause();
+		}
 		try {
 			return await written(args, remote, stamp);
 		} finally {
@@ -423,7 +433,7 @@ export function createUndoController(
 		endContinuedBurst: () => {
 			continued = null;
 		},
-		typingBurstOpen: textBatch.isOpen,
+		typingBurstOpen: () => textBatch.isOpen() || peerBatch.isOpen(),
 		onTypingBurstEnd: (listener) => {
 			burstEnds.add(listener);
 			return () => void burstEnds.delete(listener);

@@ -30,9 +30,9 @@ the place declines the paste.
 
 ## The caret after a late landing
 
-- nothing done while the image waited, or only the host's own `edit()` write: the caret lands
-  after the image, as a paste with no wait leaves it; so it does at a gap caret the host's write
-  cleared
+- nothing done while the image waited, or only the host's own `edit()` write, or a peer's
+  `applyChanges`: the caret lands after the image, as a paste with no wait leaves it; so it does
+  at a gap caret the host's write cleared
 - an image pasted at a caret in `alpha beta`, after `alpha `, while one host draft writes `A`
   over the first letter and `TA` over the last two: it lands at its place, in
   `Alpha <image>beTA`, and the caret lands after the image
@@ -103,3 +103,5 @@ the place declines the paste.
   on both sides of a held place took the place in and the image was lost (watched on that record:
   `Alpha beTA`, the caret left at its place). No row wrote on both sides of a held place in one
   draft.
+- A peer's `applyChanges` during the wait read as the person acting, so the caret stayed in front of
+  the image. The caret rows wrote only through a host draft, whose sniff named drafts alone.

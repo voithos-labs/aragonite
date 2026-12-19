@@ -19,7 +19,7 @@ import type { BlockElLookup } from '../../caret/block-el-lookup';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import { isBlankText, trimTrailingLineEnding } from '../../core/lines';
 import type { DocumentStamps } from '../../editor-actions/commit/document-stamp';
-import { emitClipboardError, type EditorEvents } from '../../editor-events';
+import { byHost, emitClipboardError, type EditorEvents } from '../../editor-events';
 import type { PasteImageHook } from '../../host-hooks';
 import {
 	heldSpan,
@@ -261,14 +261,12 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	}
 
 	/** What the person does between a paste's gesture and its landing: they acted once an edit
-	 *  that is not a host draft's write lands, focus leaves the editor, or the selection moves. */
+	 *  that is not a host's write lands, focus leaves the editor, or the selection moves. */
 	function watchPerson() {
 		let edited = false;
 		let wrote = false;
 		const off = deps.events.on('edit', (e) => {
-			const draft =
-				e.op === 'replaceBlock' && (e.detail as { source?: string })?.source === 'draft';
-			edited ||= !draft && !lateLandings;
+			edited ||= !byHost(e) && !lateLandings;
 			wrote = true;
 		});
 		const held = ctx.bytes.hold();

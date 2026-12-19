@@ -835,6 +835,39 @@ export async function measurePaste(
 	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
 }
 
+/** A peer's one-letter write at the document's middle (inside an item, in a list), timed from the
+ *  call to the frame that draws it. A peer's write takes no undo entry, so each sample adds a letter. */
+export async function measureRemoteInsert(
+	page: Page,
+	editor: EditorPage,
+	shape: FixtureShape,
+	bytes: number,
+	inserts: number
+): Promise<LatencyMeasurement> {
+	await editor.goto();
+	const loadMs = await loadFixture(page, editor, generateFixture(shape, bytes));
+	const at = await page.evaluate(() => {
+		const text: string = (window as any).__test.getSource();
+		return text.indexOf(' ', text.length >> 1) + 1;
+	});
+	const samples: number[] = [];
+	// One unmeasured write first: the first after a load pays for the document's layout.
+	for (let i = -1; i < inserts; i++) {
+		await editor.waitForRenderFlush();
+		const ms = await page.evaluate(
+			(byte) =>
+				new Promise<number>((resolve) => {
+					const start = performance.now();
+					(window as any).__test.peerWrite(byte, byte, 'x');
+					requestAnimationFrame(() => resolve(performance.now() - start));
+				}),
+			at
+		);
+		if (i >= 0) samples.push(ms);
+	}
+	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+}
+
 // ── The first range edit after a write inside a giant container ─────────────
 
 /** A shape whose first copy after a write is timed: a giant container, or top-level paragraphs. */

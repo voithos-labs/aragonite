@@ -106,6 +106,14 @@ export type EditEvent = {
 		: { op: K; path: number[]; detail: OperationDetailMap[K]; timestamp: number; origin?: unknown };
 }[OperationKind];
 
+/** Whether a host made the write, not the person: its draft, or a peer's change it handed over. */
+export function byHost(e: EditEvent): boolean {
+	return (
+		e.op === 'applyChanges' ||
+		(e.op === 'replaceBlock' && (e.detail as { source?: string } | undefined)?.source === 'draft')
+	);
+}
+
 /** The cast is sound by construction: both types come from `OperationDetailMap`, which
  *  TypeScript cannot narrow as a correlated union. */
 export function toEditEvent(
