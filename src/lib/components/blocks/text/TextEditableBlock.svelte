@@ -400,7 +400,6 @@
 		enterWidget: (widget, fromTrailingEdge) =>
 			widgetInteraction.enterWidget(widget, fromTrailingEdge),
 		isReading: () => readOnly,
-		pendingMarks: editableSurface.pendingMarks,
 		caretWriter
 	});
 

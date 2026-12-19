@@ -833,6 +833,22 @@ const RULES: FileRule[] = [
 		]
 	},
 	{
+		id: 'G4.569 a pending mark is promised by a format chord alone',
+		matches: /\bpendingMarks\b[\w.()\s]*?\.toggle\s*\(/,
+		allowed: {
+			'src/lib/components/blocks/text/inline-commands.ts': 'the format chord at a collapsed caret',
+			'src/lib/caret/caret-memory.ts': 'the caret memory, where the chord’s toggle lands'
+		},
+		reason:
+			'a key that empties a run takes its format with it on every route (live-mode.md § 4.3), so only a chord may promise a format to the next letter',
+		hits: [
+			'deps.pendingMarks.toggle(kind)',
+			'surface.pendingMarks .toggle( format )',
+			'caretMemory.pendingMarks.forBlock(block).toggle(kind)'
+		],
+		misses: ['deps.pendingMarks.end()', 'const marks = caretMemory.pendingMarks.forBlock(block);']
+	},
+	{
 		id: 'an edit reaches the live region only through a commit’s announcement',
 		matches: /\bannounceEdit\b/,
 		allowed: {

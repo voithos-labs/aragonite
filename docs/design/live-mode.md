@@ -204,7 +204,7 @@ resolveMarkedInsertion(raw, 11, 'X', new Set(['strong']), inlines, reading); // 
 - The mark resolves against the caret's construct chain (`pending-mark-insert.ts`; the chain is every construct enclosing the caret, outermost first). A kind the chain lacks wraps the insertion; a kind it carries escapes it, by close-and-reopen or by stepping outside the construct, as above.
 - The mark resolves where a letter would land (the edge resolver, § 4.2), so at `**bold**|` the bold chord takes the bold off for the next letter, whichever side of the hidden `**` the browser left the caret on. A space typed there goes outside for good: with the chord pending no held space opens (§ 4.2), so the word after it types plain too.
 - The marks are one of the caret memory's insertion records, beside the pending break and the held space, so they ride the one write every insertion goes through (`caret/next-insertion.ts`): a hardware key, a soft keyboard, an autocorrect replacement, an IME commit and a paste all carry them, in a cell too. A key that moves the caret clears them, and so does a caret move that isn't a key (a click, an undo, a mode switch). A drop counts as one of those, since its text lands at the pointer and not at the caret the mark was promised to.
-- A chord isn't the only thing that sets them. A destructive press that unwraps a construct (§ 4.4) pends the kinds it took, so a format survives the delete that emptied it the way it survives a caret that never left.
+- Only a chord sets them. A key that empties a construct takes its format along with its delimiters (§ 4.4).
 - A composition holds them from its start, like every record, and an IME cancel writes nothing, so the promise is still owed afterwards.
 
 Over a selection the same chord writes bytes at once, in every mode. Its question is coverage rather than edge adjacency: is the selected range already covered by a construct of the chord's kind?
@@ -273,14 +273,14 @@ const press = (display: string, caret: number, direction: 'backward' | 'forward'
 		store
 	});
 
-press('Some **bold** text', 13, 'backward'); // { raw: 'Some **bol** text', caret: 10, unwrappedMarks: [] }: the content byte, never the run
-press('Some **bold** text', 5, 'forward'); // { raw: 'Some **old** text', caret: 5, unwrappedMarks: [] }
-press('Some **b** text', 10, 'backward'); // { raw: 'Some  text', caret: 5, unwrappedMarks: ['strong'] }: the cut emptied the pair, so the pair went too
+press('Some **bold** text', 13, 'backward'); // { raw: 'Some **bol** text', caret: 10 }: the content byte, never the run
+press('Some **bold** text', 5, 'forward'); // { raw: 'Some **old** text', caret: 5 }
+press('Some **b** text', 10, 'backward'); // { raw: 'Some  text', caret: 5 }: the cut emptied the pair, so the pair went too
 press('Some **bold** text', 9, 'backward'); // null: no hidden run beside the cut, so the press takes one plain character
 ```
 
 - A destructive key at a hidden run takes the adjacent content character, never an invisible delimiter byte, plus every delimiter the cut leaves enclosing nothing (`autoUnwrapOnEmpty`, `construct-edge-delete.ts`). The key and a soft keyboard both get there at `beforeinput`, through `edge-policy-dispatch.ts` :: `deleteAtCaret`.
-- A construct the press unwraps hands its mark back. The delimiters are gone but the caret hasn't moved, so the kind goes pending (§ 4.3) and the next byte is written inside the construct again. That's what makes the next toggle chord turn the format off here, the job the visible empty pair does in the preview modes. Only a kind a chord can write comes back; a link the cut emptied leaves nothing pending.
+- A press that empties a construct leaves nothing pending, so the next letter types plain, as it does after selecting the text and deleting it. A chord right after turns the format on, as at any caret.
 - An autolink's text is its URL, so a key in it takes one character like in any word. In the angle form the brackets are the hidden runs: Backspace before the hidden `>` takes the URL's last letter. A cut that would unmake the autolink (`<ab:>` less its colon is `<ab>`, an HTML tag) takes it whole instead, the way a split does. A cut in the middle of the URL touches no hidden run, so it's a plain one-character delete, and if it unmakes the link the brackets show up, which you can see and undo. The two answers differ on purpose: at the edge the most a take-whole can lose is the scheme left over, while in the middle it'd be the whole URL on one keypress, so there the brackets show instead.
 - A press this rule owns but can't rewrite soundly takes nothing, since the browser's version would paint the markers.
 - The candidate is read back with the block's own line ending, and an empty last line stays the block's own line (`core/inline/live-edit/read-back.ts`), even though a reload would read it as a blank line after the block. That's the line Shift+Enter, a letter and a Backspace leave behind: the screen draws `abc def` and an empty line under it, so the check has to see a break there too, not a stray backslash, or it'd refuse every cut. The write itself drops the break's bytes, since a reload would read them as a backslash, and leaves the line open the way Shift+Enter left it: the next letter writes the break again, and moving off the line drops it.
