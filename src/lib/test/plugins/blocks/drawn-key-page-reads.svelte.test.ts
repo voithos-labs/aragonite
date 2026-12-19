@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// What a key typed in a drawn block reads off the page: no scroll position, and the same boxes
-// however many blocks sit above it, whether the drawing has an `update` or not.
+// What a key typed in a drawn block reads off the page with the browser's caret: no scroll
+// position, and the same boxes however many blocks sit above it, whether the drawing has an
+// `update` or not.
 // Miss-analysis: no row counted a key's page reads in a drawn block, so the draw host kept the scroll
 // around every update, reading every mounted block's box twice a key.
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';

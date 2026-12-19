@@ -3161,11 +3161,11 @@ const DOM_PRESENCE: Record<string, { branches: number; reason: string }> = {
 	'src/lib/caret/drawn-caret.svelte.ts :: caretMedia': {
 		branches: 1,
 		reason:
-			'with no media queries (no DOM, or jsdom) there is no pointer to ask, so `auto` leaves the browser’s caret alone'
+			'with no media queries (no DOM, or the unit suites’ page) there is no pointer to ask, so `auto` leaves the browser’s caret alone'
 	},
 	'src/lib/debug/input-recorder.ts :: environment': {
 		branches: 1,
-		reason: 'with no media queries (jsdom) a recording names its pointer `none`'
+		reason: 'with no media queries (the unit suites’ page) a recording names its pointer `none`'
 	},
 	'src/lib/testing/command-check.ts :: drawnCommand': {
 		branches: 1,
