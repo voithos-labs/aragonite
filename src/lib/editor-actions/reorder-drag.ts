@@ -15,6 +15,7 @@ import type { InlineReading } from '../core/inline/inline-cache';
 import type { NodeView } from '../core/node-views';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import { isGridDescriptor, tryGetBlockKindDescriptor } from '../schema/block-kind-descriptor';
+import type { HeldRange } from '../selection/range-bytes';
 
 export interface ReorderDragOverlay {
 	setGhost(g: { clientX: number; clientY: number; label: string } | null): void;
@@ -31,6 +32,8 @@ export interface ReorderDragContext {
 	/** The document and its reading, which name the dragged block on the ghost. */
 	getDoc: DocumentGetter;
 	reading: InlineReading;
+	/** The dragged block held from the press, so a write elsewhere leaves it the one that moves. */
+	holdBlock(path: readonly number[]): HeldRange | null;
 	/** Aborted on editor unmount, ending a drag whose pointerup would never arrive. */
 	lifetimeSignal?: AbortSignal;
 }
@@ -81,13 +84,18 @@ function startSession(
 	const fromIndex = indexOf(dragHost);
 	const group = dragHost.parentElement;
 	if (!fromPath || fromIndex === null || !group) return null;
+	// Where in the path the unit's own index sits, as `indexOf` reads it.
+	const depth = fromPath.length - (dragHost.getAttribute('data-block-path') ? 1 : 2);
 	const node = blockNodeAt(ctx.getDoc(), fromPath);
 	const label = node ? ghostLabel(dragHost, node, ctx.reading) : 'Block';
 	// The container this unit moves within (null at top level). Marked for the drag's
 	// duration so a move confined to it reads as intentional, not broken.
 	const scopeEl = scopeBox(group);
 
-	let dropTo: number | null = null;
+	// The index of the sibling the line shows the drop before.
+	let before: number | null = null;
+	let pointer: { x: number; y: number } | null = null;
+	let landing: number[] | null = null;
 
 	function siblings(): { index: number; rect: DOMRect }[] {
 		const out: { index: number; rect: DOMRect }[] = [];
@@ -103,8 +111,7 @@ function startSession(
 
 	function process(clientX: number, clientY: number): void {
 		const sibs = siblings();
-		// rawR is the original index to drop before; removing the dragged item shifts later indices
-		// down one, so a downward drop is adjusted to land where the line showed.
+		pointer = { x: clientX, y: clientY };
 		let rawR = sibs.length ? sibs[sibs.length - 1].index + 1 : fromIndex! + 1;
 		let line = sibs.length
 			? {
@@ -120,13 +127,14 @@ function startSession(
 				break;
 			}
 		}
-		dropTo = rawR <= fromIndex! ? rawR : rawR - 1;
+		before = rawR;
 		ctx.overlay.setGhost({ clientX, clientY, label });
 		if (line) ctx.overlay.setLine(line);
 	}
 
 	return {
 		begin(down: PointerEvent) {
+			const held = ctx.holdBlock(fromPath!);
 			scopeEl?.classList.add('reorder-scope');
 			createPointerDragSession(down, {
 				// The grip sets `touch-action: none`, so a finger on it drags the block.
@@ -134,11 +142,20 @@ function startSession(
 				onMove: (p) => process(p.clientX, p.clientY),
 				// A drop commits only on release, never on cancel, Escape or unmount.
 				onEnd: (reason) => {
-					if (reason === 'up' && dropTo !== null && dropTo !== fromIndex) {
-						void ctx.moveReorderUnit(fromPath!, dropTo);
-					}
+					const from = landing?.[depth];
+					if (reason !== 'up' || !landing || from === undefined || before === null) return;
+					if (landing.slice(0, depth).join() !== fromPath!.slice(0, depth).join()) return;
+					// Removing the dragged block shifts later indices down one, so a downward drop
+					// lands where the line showed.
+					const to = before <= from ? before : before - 1;
+					if (to !== from) void ctx.moveReorderUnit(landing, to);
 				},
+				// Runs before `onEnd`. Nothing moves once a write landed inside the block, and the
+				// siblings are read again, since a write may have shifted them since the last move.
 				onTeardown: () => {
+					landing = held?.now()?.start.path ?? null;
+					held?.release();
+					if (landing && pointer) process(pointer.x, pointer.y);
 					scopeEl?.classList.remove('reorder-scope');
 					ctx.overlay.setGhost(null);
 					ctx.overlay.setLine(null);

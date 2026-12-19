@@ -55,7 +55,13 @@
 	import { componentAt, type ChildList } from '../block-lists/child-list';
 	import { createSelectionState } from '../selection/selection-state.svelte';
 	import { coverRange, rangeCoverage, readsIn } from '../selection/range-coverage';
-	import { documentBytes, holdSpan, rangePaint, type BlockSpan } from '../selection/range-bytes';
+	import {
+		documentBytes,
+		holdBlock,
+		holdSpan,
+		rangePaint,
+		type BlockSpan
+	} from '../selection/range-bytes';
 	import { createKeptStarts } from '../editor-actions/commit/kept-starts';
 	import { findSurfacePathForElement } from '../selection/path-lookup';
 	import { createSelectionDescription } from '../selection/selection-description';
@@ -1406,6 +1412,7 @@
 			editorRoot: root,
 			getScrollHost,
 			moveReorderUnit: reorder.moveReorderUnit,
+			holdBlock: (path) => holdBlock(bytes, path),
 			getDoc,
 			reading,
 			overlay: {

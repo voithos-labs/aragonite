@@ -2,7 +2,7 @@ import { test, expect } from '../../fixtures';
 import type { Page } from '@playwright/test';
 import { gotoReady } from '../../goto-ready';
 import { edgeKey } from '../../platform-keys';
-import { clickInPlace } from '../../click-in-place';
+import { clickInPlace, hoverInPlace } from '../../click-in-place';
 import { EditorPage } from '../../editor-page';
 import { pointAtRaw } from '../../text-runs';
 
@@ -209,4 +209,23 @@ test.describe("a plugin's rows over a range", () => {
 		await editor.bridge.waitForSourceContains('!');
 		expect(await editor.bridge.getSource()).toBe('abc dQef ghi!\n\nnext\n');
 	});
+});
+
+test('a block dragged by its handle moves itself after a block is written above it', async ({
+	page
+}) => {
+	const editor = new EditorPage(page);
+	await editor.openDocument('```\nA\n```\n\n```\nB\n```\n\n```\nC\n```\n');
+	const block = (text: string) => page.locator('.block-host', { hasText: text }).first();
+	await hoverInPlace(block('A'));
+	const grip = (await block('A').locator('.block-drag-handle').first().boundingBox())!;
+	await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(grip.x + grip.width / 2, grip.y + 30, { steps: 4 });
+	await page.evaluate(() => (window as any).__test.peerWrite(0, 0, '```\nNEW\n```\n\n'));
+	await editor.bridge.waitForSourceContains('NEW');
+	const below = (await block('C').boundingBox())!;
+	await page.mouse.move(below.x + below.width / 2, below.y + below.height - 2, { steps: 10 });
+	await page.mouse.up();
+	await editor.bridge.waitForSourceMatches(/NEW[\s\S]*B[\s\S]*C[\s\S]*A/);
 });
