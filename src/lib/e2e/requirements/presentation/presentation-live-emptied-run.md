@@ -28,7 +28,8 @@ selection routes, which already left nothing pending.
 - the arrows and blur and focus leave the caret between the delimiters, so the letter goes inside
 - a click away and back with End, or Enter, leaves the pair as text, as source mode does: `****x`,
   or `**` above `x**`
-- the run's chord right after the emptying takes the pair, and the next letter is plain; so does
+- the chord that writes the pair's delimiters takes it right after the emptying, and the next
+  letter is plain (Mod+B takes `****`, not `____`); so does
   the chord in any lone empty pair of its own delimiters, an opener the auto-pair just closed
   included, as source mode does
 - `Mod+I`, a letter, Backspace, `Mod+I`, a letter types the last letter plain, as the preview modes
