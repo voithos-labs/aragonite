@@ -85,7 +85,7 @@ tell application "Finder"
 	get desktop position of item "drop.png" of desktop
 end tell
 EOF
-want_w=$((screen_w - 350))
+want_w=$((screen_w - 350)) framed=0
 frame() {
 	applescript <<EOF
 tell application "System Events" to tell process "$process"
@@ -100,16 +100,17 @@ frame "$want_w"
 set +x
 for i in $(seq 30); do
 	target=$(place)
+	[ -n "$target" ] || { sleep 1 && continue; }
 	at=$(node -e 'const p = JSON.parse(process.argv[1]); console.log(p.window.x, p.window.width)' "$target")
 	# A browser may round its frame by a point.
-	[ "${at% *}" = 350 ] && [ $(( ${at#* } - want_w )) -ge -2 ] && [ $(( ${at#* } - want_w )) -le 2 ] && break
+	[ "${at% *}" = 350 ] && [ $(( ${at#* } - want_w )) -ge -2 ] && [ $(( ${at#* } - want_w )) -le 2 ] && framed=1 && break
 	[ $((i % 8)) = 0 ] && frame $((want_w - 1)) && frame "$want_w"
 	sleep 1
 done
 set -x
 shot placed
 echo "page: $target"
-[ "$i" -lt 30 ] || echo "::warning::$browser: the page never reported the frame set, $at"
+[ "$framed" = 1 ] || echo "::warning::$browser: the page never reported the frame set, $at"
 read -r tx ty < <(node -e 'const p = JSON.parse(process.argv[1]); console.log(p.target.x, p.target.y)' "$target")
 echo "drag from $sx,$sy to $tx,$ty"
 limit 20 cliclick "m:$sx,$sy"
