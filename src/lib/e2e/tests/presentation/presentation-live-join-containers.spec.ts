@@ -85,16 +85,27 @@ test.describe('live mode: the join across two list items', () => {
 });
 
 test.describe('live mode: Backspace at a hidden run at an item’s start', () => {
-	test('takes the letter and the emptied pair, and the marker takes the space', async ({
+	test('takes the letter and the emptied link, and the marker takes the space', async ({
 		page
 	}) => {
+		const ep = await enterPresentationMode(page, 'live', '- [a](u) tail\n');
+		await clickWordSettled(ep, page, 'tail');
+		await landAt(ep, page, 2);
+
+		await page.keyboard.press('Backspace');
+		await ep.bridge.waitForSourceContains('-  tail\n');
+		await expect(ep.getBlock(0)).not.toContainText('[');
+		expect(await ep.parseConverged()).toBe(true);
+	});
+
+	test('takes the letter and leaves the emptied bold pair on screen', async ({ page }) => {
 		const ep = await enterPresentationMode(page, 'live', '- **a** tail\n');
 		await clickWordSettled(ep, page, 'tail');
 		await landAt(ep, page, 3);
 
 		await page.keyboard.press('Backspace');
-		await ep.bridge.waitForSourceContains('-  tail\n');
-		await expect(ep.getBlock(0)).not.toContainText('*');
+		await ep.bridge.waitForSourceContains('- **** tail\n');
+		await expect(ep.getBlock(0)).toContainText('**** tail');
 		expect(await ep.parseConverged()).toBe(true);
 	});
 });

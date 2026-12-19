@@ -19,9 +19,11 @@ missing one look the same on screen.
 
 ## Edge cases
 
-- Backspace right after the only letter of a bold word at an item's start takes the letter and
-  the pair it emptied; the space left in front of the text widens the marker, which is how a
-  reload reads it anyway, and no `**` shows
+- Backspace right after the only letter of a link's text at an item's start takes the letter and
+  the link; the space left in front of the text widens the marker, which is how a reload reads it
+  anyway, and no bracket shows
+- the same Backspace in a bold word there leaves its pair on screen, `- **** tail`, as an emptied
+  run does anywhere
 
 ## User interactions
 
