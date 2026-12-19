@@ -1,7 +1,8 @@
 // A Svelte host on any Svelte the peer range admits: installs the packed editor and footnotes into
 // a copy of `examples/svelte-host` outside the repo, builds it for production and checks that the
 // host's own blocks draw beside a drawn plugin block. The Svelte is the argument (a version or a
-// range), the peer range's newest by default; `--packs <dir>` installs the tarballs packed there.
+// range), the peer range's newest by default and its oldest for `floor`; `--packs <dir>` installs
+// the tarballs packed there.
 import { execSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,12 +26,13 @@ const TOOLCHAINS = [
 const args = process.argv.slice(2);
 const packsAt = args.indexOf('--packs');
 const packsDir = packsAt === -1 ? null : args.splice(packsAt, 2)[1];
-const range = args[0] ?? JSON.parse(readFileSync('package.json', 'utf8')).peerDependencies.svelte;
-const version = [
+const floor = args[0] === 'floor';
+const peer = JSON.parse(readFileSync('package.json', 'utf8')).peerDependencies.svelte;
+const range = floor ? peer : (args[0] ?? peer);
+const versions = [
 	JSON.parse(execSync(`npm view "svelte@${range}" version --json`, { encoding: 'utf8' }))
-]
-	.flat()
-	.at(-1);
+].flat();
+const version = floor ? versions[0] : versions.at(-1);
 const toolchain = TOOLCHAINS.find(({ from }) => compare(version.split('.').map(Number), from) >= 0);
 if (!toolchain) throw new Error(`no toolchain takes svelte ${version}`);
 
@@ -65,7 +67,7 @@ if (installed.version !== version)
 run('npx vite build', { cwd: app });
 // A local run uses the browser the repo's own e2e suites already installed.
 if (process.env.CI) run(`npx playwright install ${withDeps}chromium`);
-run(`npx playwright test -c ${path.join(FIXTURE, 'playwright.config.ts')}`, {
+run(`npx playwright test -c "${path.join(FIXTURE, 'playwright.config.ts')}"`, {
 	env: { ...process.env, SVELTE_HOST_APP: app }
 });
 
