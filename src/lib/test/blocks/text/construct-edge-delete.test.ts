@@ -136,34 +136,41 @@ describe('painted chrome leaves the press to the browser', () => {
 	});
 });
 
-describe('emptying a construct drops its delimiters in the same cut', () => {
+describe('a press that empties a run', () => {
+	// A run a chord writes keeps its delimiters, shown, with the caret between them.
 	it.each([
-		['strong', '**b** tail', 3],
-		['emphasis', '*b* tail', 2],
-		['strikethrough', '~~b~~ tail', 3],
-		['inlineCode', '`b` tail', 2],
-		['link', '[b](u) tail', 2]
-	])('%s unwraps to its surroundings when its last content byte goes', (_kind, display, caret) => {
+		['strong', '**b** tail', 3, '**** tail', 2],
+		['emphasis', '*b* tail', 2, '** tail', 1],
+		['inlineCode', '`b` tail', 2, '`` tail', 1]
+	])('%s leaves its pair with the caret inside', (_kind, display, caret, raw, inside) => {
 		expect(del(display as string, caret as number)).toEqual({
-			raw: ' tail',
-			caret: 0
+			raw,
+			caret: inside,
+			pair: { start: 0, end: 2 * (inside as number) }
 		});
 	});
 
-	// `***x***`: emphasis [0,7) around strong [1,6) around `x` [3,4). Emptying the inner pair
-	// empties the outer one, so the cut grows outward until nothing is left enclosing nothing.
-	it('unwraps every construct the cut empties, innermost outward', () => {
-		expect(del('***x***', 4)).toEqual({
-			raw: '',
-			caret: 0
-		});
+	it('leaves the pair the same way forward', () => {
+		expect(del('**b** tail', 2, 'forward')).toMatchObject({ raw: '**** tail', caret: 2 });
 	});
 
-	it('unwraps the same way forward', () => {
-		expect(del('**b** tail', 2, 'forward')).toEqual({
-			raw: ' tail',
-			caret: 0
-		});
+	// No chord types into an emptied link again, so its brackets would show for nothing.
+	it('takes a link whole with its last character', () => {
+		expect(del('[b](u) tail', 2)).toEqual({ raw: ' tail', caret: 0 });
+	});
+
+	// `***x***`: emphasis [0,7) around strong [1,6). Both empty at once, and a pair inside a pair
+	// shows as one run of stars, so the cut grows outward until nothing encloses nothing.
+	it('takes nested runs emptied by one press, innermost outward', () => {
+		expect(del('***x***', 4)).toEqual({ raw: '', caret: 0 });
+	});
+
+	// Shown, the pair would read as a tilde fence or a divider, so it goes as its text does.
+	it.each([
+		['~~b~~ tail', 3, ' tail'],
+		['**b**', 3, '']
+	])('takes the pair of %j where it would change the block', (display, caret, raw) => {
+		expect(del(display, caret)).toEqual({ raw, caret: 0 });
 	});
 
 	// An empty alt is still an image, so the cut takes the character and stops. No user gesture
@@ -276,7 +283,8 @@ describe('no accepted rewrite grows a delimiter run', () => {
 			for (let caret = 0; caret <= display.length; caret++) {
 				for (const direction of ['backward', 'forward'] as const) {
 					const answer = del(display, caret, direction);
-					if (!answer || 'swallow' in answer) continue;
+					// A pair left on screen is the run's own delimiters, which the screen explains.
+					if (!answer || 'swallow' in answer || answer.pair) continue;
 					for (const char of ['*', '~', '`']) {
 						if (longestRun(answer.raw, char) > longestRun(display, char)) {
 							grown.push(`${display} @${caret} ${direction} → ${answer.raw}`);

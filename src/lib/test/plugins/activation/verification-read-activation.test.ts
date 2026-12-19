@@ -69,7 +69,7 @@ describe('the typing position at a hidden run reads the syntax the editor draws'
 });
 
 describe('the edge delete reads the syntax the editor draws', () => {
-	// Deleting the bold `x` leaves `[^note]`, which reads as text here, not as a reference.
+	// Deleting the bold `x` leaves `[^note****]`, which reads as text here, not as a reference.
 	const deleteBoldX = (kind: 'paragraph' | 'tableCell') => {
 		const raw = '[^note**x**]';
 		const node = makeBlockNode({ kind, leadingTrivia: '', raw });
@@ -86,10 +86,10 @@ describe('the edge delete reads the syntax the editor draws', () => {
 	};
 
 	it('takes the byte in a table cell', () => {
-		expect(deleteBoldX('tableCell')).toMatchObject({ raw: '[^note]', caret: 6 });
+		expect(deleteBoldX('tableCell')).toMatchObject({ raw: '[^note****]', caret: 8 });
 	});
 
 	it('takes the byte in a prose block', () => {
-		expect(deleteBoldX('paragraph')).toMatchObject({ raw: '[^note]', caret: 6 });
+		expect(deleteBoldX('paragraph')).toMatchObject({ raw: '[^note****]', caret: 8 });
 	});
 });

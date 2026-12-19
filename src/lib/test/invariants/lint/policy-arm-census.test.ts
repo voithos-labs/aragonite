@@ -68,7 +68,7 @@ const KIND_LITERAL = new RegExp(`['"](${ROWED_KINDS.join('|')})['"]`);
  *  reader is a decision rather than one more silent opinion on a row's meaning. */
 const POLICY_ARMS: Record<string, string> = {
 	'src/lib/components/blocks/text/construct-edge-delete.ts':
-		"the destructive arm: autoUnwrapOnEmpty, splitBehavior for a construct no part of which stands alone, and a marker side's edge, so a key skips it as a hidden run",
+		"the destructive arm: autoUnwrapOnEmpty, the mark column for a run whose emptied pair stays on screen, splitBehavior for a construct no part of which stands alone, and a marker side's edge, so a key skips it as a hidden run",
 	'src/lib/components/blocks/text/construct-reveal.ts': "preview-inline's reveal chain: revealable",
 	'src/lib/components/blocks/text/edge-seat.ts':
 		"the typing seat: edgeAffinity, and a marker side's edge, where a letter typed at it goes",

@@ -90,6 +90,9 @@ afterEach(() => {
 // marker, `[ ] y` would turn the item into a to-do; at the top level it is text.
 const TODO = { name: 'a to-do', source: '- [ ] **x**# y\n', leaf: [0, 0, 0] };
 const ITEM = { name: 'a plain item', source: '- **x**[ ] y\n', leaf: [0, 0, 0] };
+/** A caret press that empties a bold leaves its pair on screen, so the presses take a link. */
+const LINK_TODO = { name: 'a to-do', source: '- [ ] [x](u)# y\n', leaf: [0, 0, 0] };
+const LINK_ITEM = { name: 'a plain item', source: '- [x](u)[ ] y\n', leaf: [0, 0, 0] };
 const CELL = { name: 'a table cell', source: '| h |\n| - |\n| **x**# y |\n', leaf: [0, 1, 0] };
 const QUOTED_TODO = {
 	name: 'a to-do in a quote',
@@ -117,6 +120,7 @@ const CALLOUT = ':::callout T\nbody\n:::\n';
 
 /** The bold `x` every delete takes: the pair it empties goes with it where the bytes still read. */
 const X = { start: 2, end: 3 };
+const LINK_X = { start: 1, end: 2 };
 
 /** `x` and the closer after it in `#**x** y`: the opener left behind goes, so `#` meets the text. */
 
@@ -202,17 +206,17 @@ function compose(el: HTMLElement, range: typeof X, composed: string): void {
 	el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
 }
 
-const deleteX = (m: Mounted) => () => {
-	select(m.el, X.end);
-	beforeInput(m.el, 'deleteContentBackward', undefined, X);
+const deleteLinkX = (m: Mounted) => () => {
+	select(m.el, LINK_X.end);
+	beforeInput(m.el, 'deleteContentBackward', undefined, LINK_X);
 };
 const cutX = (m: Mounted) => () => {
 	select(m.el, X.start, X.end);
 	cut(m.el);
 };
 // The key's keydown passes, so its delete arrives at `beforeinput`.
-const backspaceAfterX = (m: Mounted) => () => {
-	select(m.el, X.end);
+const backspaceAfterLinkX = (m: Mounted) => () => {
+	select(m.el, LINK_X.end);
 	m.el.dispatchEvent(
 		new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true })
 	);
@@ -428,9 +432,9 @@ const FAMILIES: Family[] = [
 		},
 		passesOn: ['components/blocks/editable/surface-write.ts'],
 		rows: [
-			{ shape: 'a to-do', run: () => withText(TODO, deleteX), want: ['# y\n'] },
-			{ shape: 'a plain item', run: () => withText(ITEM, deleteX), want: [] },
-			{ shape: 'a table cell', run: () => withCell('**x**# y', deleteX), want: ['# y'] }
+			{ shape: 'a to-do', run: () => withText(LINK_TODO, deleteLinkX), want: ['# y\n'] },
+			{ shape: 'a plain item', run: () => withText(LINK_ITEM, deleteLinkX), want: [] },
+			{ shape: 'a table cell', run: () => withCell('[x](u)# y', deleteLinkX), want: ['# y'] }
 		]
 	},
 	{
@@ -490,9 +494,13 @@ const FAMILIES: Family[] = [
 		name: 'Backspace at a hidden run',
 		stores: { 'components/blocks/text/edge-policy-dispatch.ts': 1 },
 		rows: [
-			{ shape: 'a to-do', run: () => withText(TODO, backspaceAfterX), want: ['# y\n'] },
-			{ shape: 'a plain item', run: () => withText(ITEM, backspaceAfterX), want: [] },
-			{ shape: 'a table cell', run: () => withCell('**x**# y', backspaceAfterX), want: ['# y'] }
+			{ shape: 'a to-do', run: () => withText(LINK_TODO, backspaceAfterLinkX), want: ['# y\n'] },
+			{ shape: 'a plain item', run: () => withText(LINK_ITEM, backspaceAfterLinkX), want: [] },
+			{
+				shape: 'a table cell',
+				run: () => withCell('[x](u)# y', backspaceAfterLinkX),
+				want: ['# y']
+			}
 		]
 	},
 	{

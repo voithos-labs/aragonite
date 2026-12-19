@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { EditorPage } from '../../editor-page';
 import { PluginsPage } from '../plugins/helpers';
 import { WORD_MODIFIER, edgeKey } from '../../platform-keys';
+import { landAt } from './helpers';
 
 // What a key that empties a formatted run leaves behind: every kind, every way the run was made,
 // every placement and every way of emptying it, then what the next key does. Rows come from the
@@ -106,7 +107,7 @@ interface Row {
 	emptied: Emptied;
 	then: Then;
 	mode: Mode;
-	/** The source once the row has run, under the rule that no emptying leaves a format pending. */
+	/** The source once the row has run: a key at the caret leaves the emptied pair on screen. */
 	expected: string;
 	/** Set where the row cannot be reached, with the reason. */
 	skip?: string;
@@ -123,12 +124,20 @@ function unreachable(k: Kind, made: Made, place: Place): string | null {
 	return null;
 }
 
+/** A key at the caret: it leaves the emptied run's delimiters on screen. */
+const CARET_PRESSES: readonly Emptied[] = ['backspace', 'delete', 'soft'];
+
+/** Where the emptied pair alone on its line would read as a divider or a fence. */
+const changesKind = (k: Kind, place: Place) =>
+	place === 'line' && ['**', '__', '~~', '``'].includes(k.open);
+
 /** What the slot holds after the letter `x`, typed once the run is emptied. */
-function letterFill(k: Kind, emptied: Emptied): string {
+function letterFill(k: Kind, place: Place, emptied: Emptied): string {
 	if (emptied === 'over') return run(k, 'wx');
 	// A marker pair keeps both sides around no text, and a letter there goes between them.
 	if (k.name === 'marker pair') return run(k, 'x');
-	return 'x';
+	if (k.name === 'link' || !CARET_PRESSES.includes(emptied) || changesKind(k, place)) return 'x';
+	return run(k, 'x');
 }
 
 function row(
@@ -158,7 +167,7 @@ for (const k of KINDS)
 					'backspace',
 					'letter',
 					'live',
-					TEMPLATE[place](letterFill(k, 'backspace'))
+					TEMPLATE[place](letterFill(k, place, 'backspace'))
 				)
 			);
 
@@ -169,24 +178,29 @@ for (const emptied of ['delete', 'select', 'cut', 'word', 'over', 'soft'] as con
 			const k = kind(name);
 			const made = unreachable(k, 'typed', place) ? 'chord' : 'typed';
 			ROWS.push(
-				row(k, made, place, emptied, 'letter', 'live', TEMPLATE[place](letterFill(k, emptied)))
+				row(
+					k,
+					made,
+					place,
+					emptied,
+					'letter',
+					'live',
+					TEMPLATE[place](letterFill(k, place, emptied))
+				)
 			);
 		}
 
 /** What each key after the emptying leaves, on code alone on a line and strong in a sentence. */
 const THEN_EXPECTED: Record<Exclude<Then, 'letter'>, Record<'line' | 'sentence', string>> = {
-	backspace2: {
-		line: 'inline bugx\n\ntail words\n',
-		sentence: 'inline bugx\n\ntail words\n'
-	},
-	arrows: { line: TEMPLATE.line('x'), sentence: TEMPLATE.sentence('x') },
-	click: { line: TEMPLATE.line('x'), sentence: TEMPLATE.sentence('x') },
-	blur: { line: TEMPLATE.line('x'), sentence: TEMPLATE.sentence('x') },
+	backspace2: { line: TEMPLATE.line('x'), sentence: TEMPLATE.sentence('x') },
+	arrows: { line: TEMPLATE.line('`x`'), sentence: TEMPLATE.sentence('**x**') },
+	click: { line: TEMPLATE.line('``x'), sentence: TEMPLATE.sentence('****x') },
+	blur: { line: TEMPLATE.line('`x`'), sentence: TEMPLATE.sentence('**x**') },
 	enter: {
-		line: 'inline bug\n\n\nx\n\ntail words\n',
-		sentence: 'inline bug \n\nx\n\ntail words\n'
+		line: 'inline bug\n\n`\n\nx`\n\ntail words\n',
+		sentence: 'inline bug **\n\nx**\n\ntail words\n'
 	},
-	chord: { line: TEMPLATE.line('`x`'), sentence: TEMPLATE.sentence('**x**') },
+	chord: { line: TEMPLATE.line('x'), sentence: TEMPLATE.sentence('x') },
 	undo: { line: TEMPLATE.line('`yox`'), sentence: TEMPLATE.sentence('**yox**') }
 };
 
@@ -399,7 +413,6 @@ for (const name of ['emphasis *', 'strong **', 'strike ~~', 'code `', 'mark ==']
 test('live: Mod+I, a letter, Backspace, Mod+I, a letter types the last letter plain', async ({
 	page
 }) => {
-	test.fail(true, '#917: the press leaves no shown empty pair for the chord to take');
 	const r = row(kind('emphasis *'), 'chord', 'sentence', 'backspace', 'chord', 'live', '');
 	const ep = await open(page, r, BARE.sentence);
 	await ep.focusBlockAtPath(START.sentence, 0);
@@ -409,3 +422,185 @@ test('live: Mod+I, a letter, Backspace, Mod+I, a letter types the last letter pl
 	await type(ep, 'y');
 	await expect.poll(() => ep.bridge.getSource(), { timeout: 1500 }).toBe(TEMPLATE.sentence('y'));
 });
+
+/* ---- Where the pair goes instead ---- */
+
+interface Shape {
+	name: string;
+	seed?: Kind['seed'];
+	doc: string;
+	path: number[];
+	/** The raw offset after the run's last letter, or the line's end. */
+	caret: number | 'end';
+	/** The source once the run is emptied by Backspace and `x` typed. */
+	expected: string;
+}
+
+const SHAPES: readonly Shape[] = [
+	{
+		name: 'a strike run with text after it at a line start would open a fence',
+		doc: 'inline bug\n\n~~yo~~ rest\n\ntail words\n',
+		path: [1],
+		caret: 4,
+		expected: 'inline bug\n\nx rest\n\ntail words\n'
+	},
+	{
+		name: 'a mark run under a text line would underline it',
+		seed: 'highlight-mark',
+		doc: 'inline bug\n==yo==\n\ntail words\n',
+		path: [0],
+		caret: 15,
+		expected: 'inline bug\nx\n\ntail words\n'
+	},
+	{
+		name: 'a bold run alone in a list item would be a divider',
+		doc: '- **yo**\n\ntail words\n',
+		path: [0, 0, 0],
+		caret: 'end',
+		expected: '- x\n\ntail words\n'
+	},
+	{
+		name: 'a bold run alone in a quote would be a divider',
+		doc: '> **yo**\n\ntail words\n',
+		path: [0, 0],
+		caret: 'end',
+		expected: '> x\n\ntail words\n'
+	},
+	{
+		name: 'a bold run alone on the line after a hard break would be a divider',
+		doc: 'inline bug\\\n**yo**\n\ntail words\n',
+		path: [0],
+		caret: 16,
+		expected: 'inline bug\\\nx\n\ntail words\n'
+	},
+	{
+		name: 'nested runs emptied by one press go together',
+		doc: 'inline bug ***yo***\n\ntail words\n',
+		path: [0],
+		caret: 'end',
+		expected: 'inline bug x\n\ntail words\n'
+	},
+	{
+		name: 'a code span whose pair would open a span with the run after it',
+		doc: 'inline bug `yo` and ``b``\n\ntail words\n',
+		path: [0],
+		caret: 14,
+		expected: 'inline bug x and ``b``\n\ntail words\n'
+	},
+	{
+		name: 'the first of two code spans keeps its pair',
+		doc: 'inline bug `yo` and `b`\n\ntail words\n',
+		path: [0],
+		caret: 14,
+		expected: 'inline bug `x` and `b`\n\ntail words\n'
+	},
+	{
+		name: 'the second of two code spans keeps its pair',
+		doc: 'inline bug `a` and `yo`\n\ntail words\n',
+		path: [0],
+		caret: 'end',
+		expected: 'inline bug `a` and `x`\n\ntail words\n'
+	}
+];
+
+for (const shape of SHAPES)
+	test(`live: ${shape.name}`, async ({ page }) => {
+		const r = row(
+			kind(shape.seed ? 'mark ==' : 'strong **'),
+			'loaded',
+			'line',
+			'backspace',
+			'letter',
+			'live',
+			''
+		);
+		const ep = await open(page, r, shape.doc);
+		if (shape.caret === 'end') {
+			await ep.focusBlockAtPath(shape.path, 0);
+			await keys(ep, edgeKey('lineEnd'));
+		} else await ep.focusBlockAtPath(shape.path, shape.caret);
+		await keys(ep, 'Backspace', 'Backspace');
+		await type(ep, 'x');
+		await expect.poll(() => ep.bridge.getSource(), { timeout: 1500 }).toBe(shape.expected);
+	});
+
+/* ---- The shown pair is the auto-pair's own ---- */
+
+type PairOrigin =
+	'an opener typed' | 'a typed run emptied' | 'a chord run emptied' | 'a loaded run emptied';
+
+/** `inline bug **|**`, the caret between the stars, reached the way `origin` names. */
+async function shownPair(ep: EditorPage, origin: PairOrigin): Promise<void> {
+	await ep.focusBlockAtPath([0], 0);
+	await keys(ep, edgeKey('lineEnd'));
+	if (origin !== 'a loaded run emptied') {
+		await keys(ep, 'Space');
+		if (origin === 'a chord run emptied') await keys(ep, 'ControlOrMeta+b');
+		await type(
+			ep,
+			{ 'an opener typed': '**', 'a typed run emptied': '**yo', 'a chord run emptied': 'yo' }[
+				origin
+			]
+		);
+	}
+	await ep.endTypingBatch();
+	if (origin !== 'an opener typed') await keys(ep, 'Backspace', 'Backspace');
+	await ep.bridge.waitForSourceContains('inline bug ****');
+}
+
+const AFTER: Record<string, (ep: EditorPage) => Promise<void>> = {
+	'at once': async () => {},
+	'after a click away and back': async (ep) => {
+		await ep.clickBlock(1);
+		await ep.clickBlockAtPath([0], 13);
+		await landAt(ep, ep.page, 13);
+	},
+	'after undo then redo': async (ep) => {
+		await ep.endTypingBatch();
+		await keys(ep, 'ControlOrMeta+z');
+		await keys(ep, 'ControlOrMeta+Shift+z');
+	}
+};
+
+const ORIGINS: readonly PairOrigin[] = [
+	'an opener typed',
+	'a typed run emptied',
+	'a chord run emptied',
+	'a loaded run emptied'
+];
+
+for (const [gesture, after] of Object.entries(AFTER))
+	for (const origin of ORIGINS)
+		test(`live: Backspace takes both stars of the pair ${origin} left, ${gesture}`, async ({
+			page
+		}) => {
+			const r = row(kind('strong **'), 'loaded', 'sentence', 'backspace', 'backspace2', 'live', '');
+			const loaded = origin === 'a loaded run emptied';
+			const ep = await open(
+				page,
+				r,
+				loaded ? TEMPLATE.sentence(run(r.kind, CONTENT)) : BARE.sentence
+			);
+			await shownPair(ep, origin);
+			await after(ep);
+			await keys(ep, 'Backspace');
+			await type(ep, 'x');
+			await expect
+				.poll(() => ep.bridge.getSource(), { timeout: 1500 })
+				.toBe(TEMPLATE.sentence('x'));
+		});
+
+for (const origin of ORIGINS)
+	test(`live: the chord takes the pair ${origin} left`, async ({ page }) => {
+		const r = row(kind('strong **'), 'loaded', 'sentence', 'backspace', 'chord', 'live', '');
+		const loaded = origin === 'a loaded run emptied';
+		const ep = await open(
+			page,
+			r,
+			loaded ? TEMPLATE.sentence(run(r.kind, CONTENT)) : BARE.sentence
+		);
+		await shownPair(ep, origin);
+		await keys(ep, 'ControlOrMeta+b');
+		await type(ep, 'x');
+		await expect.poll(() => ep.bridge.getSource(), { timeout: 1500 }).toBe(TEMPLATE.sentence('x'));
+	});

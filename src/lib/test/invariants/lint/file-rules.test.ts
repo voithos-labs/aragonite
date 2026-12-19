@@ -840,7 +840,7 @@ const RULES: FileRule[] = [
 			'src/lib/caret/caret-memory.ts': 'the caret memory, where the chord’s toggle lands'
 		},
 		reason:
-			'a key that empties a run takes its format with it on every route (live-mode.md § 4.3), so only a chord may promise a format to the next letter',
+			'a key that empties a run leaves nothing pending on every route (live-mode.md § 4.3), so only a chord may promise a format to the next letter',
 		hits: [
 			'deps.pendingMarks.toggle(kind)',
 			'surface.pendingMarks .toggle( format )',

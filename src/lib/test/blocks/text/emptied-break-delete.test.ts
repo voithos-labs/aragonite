@@ -94,7 +94,7 @@ describe.each(MODES)('%s mode', (mode) => {
 });
 
 describe('live mode, a marked letter alone on the line under a break', () => {
-	it('goes with its hidden markers and the break, leaving the line open', async () => {
+	it('leaves its pair on the line, which keeps the break', async () => {
 		const editor = mountEditor({ source: 'abc def\\\n*x*\n', presentationMode: 'live' });
 		const el = surfaceAt(editor, [0]);
 		placeCaret(el, 11);
@@ -102,9 +102,8 @@ describe('live mode, a marked letter alone on the line under a break', () => {
 		// The key's keydown passes, so its delete arrives at `beforeinput`.
 		if (!(await pressKey(el, { key: 'Backspace' })).defaultPrevented) await nativeBackspace(el);
 
-		expect(editor.source()).toBe('abc def\n');
-		// The line stays open, so the letter writes the break back, plain since nothing pends.
+		expect(editor.source()).toBe('abc def\\\n**\n');
 		await insertBy('hardware key', el, 'y');
-		expect(editor.source()).toBe('abc def\\\ny\n');
+		expect(editor.source()).toBe('abc def\\\n*y*\n');
 	});
 });

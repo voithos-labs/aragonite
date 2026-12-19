@@ -439,6 +439,7 @@ async function pressEdgeKey(
 	});
 	const dispatch = createEdgePolicyDispatch({
 		caretWriter: testCaretWriter,
+		ownPairs: { remember: () => {} },
 		get node() {
 			return nodeAt(h.doc, leaf.path) as CstNode;
 		},

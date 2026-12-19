@@ -134,10 +134,10 @@ describe('a collapsed delete beside a hidden run', () => {
 		expect(h.edits).toEqual([[0, 'Some **bol** text\n', 13, 10]]);
 	});
 
-	it('drops the delimiters the cut empties in the same commit', () => {
+	it('leaves the delimiters the cut empties, with the caret between them, in one commit', () => {
 		const h = mount('**b** tail\n', 'live');
 		h.dispatch.deleteAtCaret(3, BACKSPACE);
-		expect(h.edits).toEqual([[0, ' tail\n', 3, 0]]);
+		expect(h.edits).toEqual([[0, '**** tail\n', 3, 2]]);
 	});
 
 	it('takes the first content byte on Delete at a leading run', () => {

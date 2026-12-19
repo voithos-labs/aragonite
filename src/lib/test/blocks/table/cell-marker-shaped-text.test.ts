@@ -28,11 +28,11 @@ afterEach(async () => {
 
 describe('the caret-edge delete still rewrites a cell whose text opens like a marker', () => {
 	// Each text parses alone as a list or a quote; the caret sits past the strong's hidden closer,
-	// where the content byte goes along with the pair the cut empties.
+	// where the content byte goes and the pair it empties stays on screen, read as cell text.
 	it.each([
-		['- **a** b', '| -  b | B |\n| --- | --- |\n| 1 | 2 |\n'],
-		['> **a** b', '| >  b | B |\n| --- | --- |\n| 1 | 2 |\n'],
-		['1. **a** b', '| 1.  b | B |\n| --- | --- |\n| 1 | 2 |\n']
+		['- **a** b', '| - **** b | B |\n| --- | --- |\n| 1 | 2 |\n'],
+		['> **a** b', '| > **** b | B |\n| --- | --- |\n| 1 | 2 |\n'],
+		['1. **a** b', '| 1. **** b | B |\n| --- | --- |\n| 1 | 2 |\n']
 	])('rewrites %j rather than leaving the press to the engine', async (cell, expected) => {
 		const source = `| ${cell} | B |\n| --- | --- |\n| 1 | 2 |\n`;
 		mounted = mountEditor({ source, presentationMode: 'live' });

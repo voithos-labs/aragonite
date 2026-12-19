@@ -400,7 +400,8 @@
 		enterWidget: (widget, fromTrailingEdge) =>
 			widgetInteraction.enterWidget(widget, fromTrailingEdge),
 		isReading: () => readOnly,
-		caretWriter
+		caretWriter,
+		ownPairs
 	});
 
 	const textRender = createTextRender({

@@ -1,8 +1,9 @@
 # Feature: Inline Editing, the Pair the Auto-Pair Wrote
 
 The auto-pair steps over, collapses or deletes only the empty pair it wrote itself, and it keeps
-that pair its own while the user types inside it. Two delimiters it never wrote as a pair are the
-user's bytes, and a key between them touches only its own byte.
+that pair its own while the user types inside it. In live mode, the pair a Backspace leaves when
+it empties a run is its own too (`presentation-live-emptied-run.md`). Two delimiters it never
+wrote as a pair are the user's bytes, and a key between them touches only its own byte.
 
 ## Happy paths
 

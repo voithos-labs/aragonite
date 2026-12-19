@@ -4,9 +4,10 @@ Live mode paints no delimiter and shows none, so the byte a destructive key woul
 construct is one the user never saw. Worse, the browser takes the whole unrendered span along
 with the character it deletes (this was measured), so a keypress at either end of a construct
 destroys it. The contract: a destructive key beside a hidden run takes the adjacent content
-character; a pair the cut empties goes with it in the same commit, so an invisible `****` is
-never written; a run whose bytes mean nothing apart goes as one unit; and a keypress with no
-sound rewrite takes nothing rather than letting the browser paint the delimiters. Driven on
+character; a pair the cut empties stays in the same commit, shown, so it is never invisible
+(`presentation-live-emptied-run.md` has every shape); a run whose bytes mean nothing apart goes
+as one unit; and a keypress with no sound rewrite takes nothing rather than letting the browser
+paint the delimiters. Driven on
 `/test/editor` via `?presentationMode=live` with real keystrokes and real clicks; the source is
 what each scenario checks against, since nothing on screen tells bytes that are hidden from
 bytes that are gone.
@@ -17,10 +18,9 @@ bytes that are gone.
   standing: the word shortens, the bold survives, no `*` appears on screen
 - `Backspace` on the first content character keeps the construct too: what decides is what the
   deleted byte is next to, not what the caret is next to, so both ends of a construct are covered
-- deleting the last content character of a bold construct removes its delimiter pair in the same
-  commit, and `****` never exists in the source at any point in the gesture
-- one `Mod+Z` after that restores both the character and the pair: the cut is one undo entry,
-  not a delete plus an unwrap
+- deleting the last content character of a bold construct leaves its pair, `****`, on screen in
+  the same commit
+- one `Mod+Z` after that restores the character: the cut is one undo entry
 - `Backspace` beside an escape takes the whole `\*` pair: the backslash the user never saw does
   not survive its escaped character
 - a chorded word delete of the last word inside a bold keeps the bold on the word left

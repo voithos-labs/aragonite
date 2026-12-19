@@ -5,9 +5,10 @@ the user can see the empty `**|**` they made and the second keypress that remove
 nothing, so the same pair is invisible garbage the moment the user walks away from it. In live
 the chord therefore writes no bytes: it holds a mark pending, and the first insertion after it,
 whichever way it arrives (a keystroke, a soft keyboard, an IME commit, a paste), carries that mark
-into the bytes as one commit. The mark is resolved
-against the constructs the caret sits inside, so a kind they lack wraps the insertion and a kind
-they carry escapes it. Driven on `/test/editor` via `?presentationMode=live` with real chords,
+into the bytes as one commit. The mark is resolved against the constructs the caret sits inside,
+so a kind they lack wraps the insertion and a kind they carry escapes it. With the caret between a
+shown empty pair of its own delimiters, the chord takes the pair instead, as the other modes do
+(`presentation-live-emptied-run.md`). Driven on `/test/editor` via `?presentationMode=live` with real chords,
 real keystrokes, real clicks, a real CDP composition, a real paste and text inserted with no key
 behind it; each scenario checks the source, plus the rendered element where "renders bold" is the
 claim.

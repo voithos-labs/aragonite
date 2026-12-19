@@ -91,9 +91,8 @@ test.describe('live mode: a destructive key at a hidden run takes what the reade
 		await expect(ep.getBlock(BOLD).locator('strong')).toHaveText('old', { useInnerText: true });
 	});
 
-	// The pair the cut empties is invisible, so the editor handles this key rather than leave bytes
-	// the user can neither see nor explain.
-	test('emptying a bold construct drops its delimiters in the same undo entry', async ({
+	// The pair the cut empties stays on screen, so the next letter types back into it.
+	test('emptying a bold construct leaves its delimiters showing, in one undo entry', async ({
 		page
 	}) => {
 		await clickBlockSettled(ep, TINY_BOLD);
@@ -101,9 +100,8 @@ test.describe('live mode: a destructive key at a hidden run takes what the reade
 		await stepTo(ep, page, 'ArrowLeft', 3);
 
 		await page.keyboard.press('Backspace');
-		await ep.bridge.waitForSourceContains('\n tail');
-		await ep.bridge.waitForSourceNotContains('****');
-		await ep.bridge.waitForSourceNotContains('**b** tail');
+		await ep.bridge.waitForSourceContains('\n**** tail');
+		await expect(ep.getBlock(TINY_BOLD)).toHaveText('**** tail', { useInnerText: true });
 
 		await ep.undo();
 		await ep.bridge.waitForSourceContains('**b** tail');

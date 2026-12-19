@@ -8,6 +8,7 @@ import { tick } from 'svelte';
 import type { NodeView } from '../../../core/node-views';
 import type { ContentRange } from '../../../core/inline';
 import {
+	atLoneEmptyPair,
 	createInlineFormatActiveMemo,
 	toggleInlineFormat
 } from '../../../core/inline/format-toggle';
@@ -109,8 +110,12 @@ export function createInlineCommands(deps: InlineCommandsDeps): InlineCommands {
 	function toggleFormat(format: InlineMarkKind, range: RawRange): void {
 		if (!deps.getEl()) return;
 		// Where the markers stay hidden, an empty `****` would be invisible bytes, so the mark waits
-		// for the next insertion (`docs/design/live-mode.md` § 4.3).
-		if (deps.reading.hidesDelimitersAtCaret() && range.start === range.end) {
+		// for the next insertion; a pair already on screen is taken (`docs/design/live-mode.md` § 4.3).
+		if (
+			deps.reading.hidesDelimitersAtCaret() &&
+			range.start === range.end &&
+			!atLoneEmptyPair(deps.formatText().display, range.start, format)
+		) {
 			// The insertion that spends the mark starts its own undo entry, so it is never merged
 			// into the burst the chord interrupted.
 			deps.controller.flushDebouncedCheckpoint();

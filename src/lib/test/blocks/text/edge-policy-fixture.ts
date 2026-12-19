@@ -74,6 +74,7 @@ export function makeEdgeDispatch(
 	};
 	const deps: EdgePolicyDispatchDeps = {
 		caretWriter: testCaretWriter,
+		ownPairs: { remember: () => {} },
 		get node() {
 			return readNode();
 		},

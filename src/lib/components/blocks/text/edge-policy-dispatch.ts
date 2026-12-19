@@ -18,6 +18,7 @@ import { type RawOffset } from '../../../core/coordinate-spaces';
 import { keptBlockText, hidesBlockPrefix, type EditedBlock } from '../../../browser/block-text';
 import { reachableRawBounds, visibleWalkText } from '../../../browser/offsets';
 import { markerPrefixOf, hidingScreenOf } from '../../../browser/painted';
+import type { BlockAutoPairs } from './auto-pair-record';
 import type { CaretWriter } from '../../../browser/caret-writer';
 import {
 	deleteExtent,
@@ -104,6 +105,8 @@ export interface EdgePolicyDispatchDeps {
 	isReading: () => boolean;
 	/** The editor's caret writer, which selects a decoration widget whole. */
 	caretWriter: CaretWriter;
+	/** The record of the pair the auto-pair wrote, which an emptied run's kept pair joins. */
+	ownPairs: Pick<BlockAutoPairs, 'remember'>;
 }
 
 export interface EdgePolicyDispatch {
@@ -266,6 +269,7 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 	function applyEdgeDeletion(deletion: EdgeDeletion): void {
 		if ('swallow' in deletion) return;
 		writeDisplay(deletion.raw, deletion.caret, 'construct-delete');
+		if (deletion.pair) deps.ownPairs.remember(deletion.raw, deletion.pair);
 	}
 
 	/** A typed byte the block writes itself: over a range through the join rules, at a caret as an

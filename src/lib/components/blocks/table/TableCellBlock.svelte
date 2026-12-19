@@ -312,7 +312,8 @@
 				: undefined;
 		},
 		isReading: () => readOnly,
-		caretWriter
+		caretWriter,
+		ownPairs
 	});
 
 	// ── BlockComponent interface ────────────────────────────────────────

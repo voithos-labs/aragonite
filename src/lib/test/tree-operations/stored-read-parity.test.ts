@@ -180,9 +180,9 @@ describe.each(CONTAINERS)('a live cut in $name', (container) => {
 		expectParity(doc, container, ' c');
 	});
 
-	it('Backspace at a hidden run takes the character and the pair it empties', async () => {
+	it('Backspace at a hidden run takes the character and keeps the pair it empties', async () => {
 		const doc = await edgeBackspace(container);
 		expect(doc).not.toBeNull();
-		expectParity(doc!, container, ' b');
+		expectParity(doc!, container, '**** b');
 	});
 });

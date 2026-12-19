@@ -718,6 +718,13 @@ function toggleAtCaret(
 	};
 }
 
+/** Whether the caret sits in a lone empty pair of `format`'s own delimiters, which its toggle
+ *  takes in every mode. */
+export function atLoneEmptyPair(display: string, caret: number, format: InlineMarkKind): boolean {
+	const mark = getInlineMarkPolicy(format);
+	return !!mark && isLoneEmptyPair(display, caret, mark.markerBytes);
+}
+
 /** Both halves at the caret, with no marker character abutting the pair on either side. */
 function isLoneEmptyPair(display: string, caret: number, markers: string): boolean {
 	const mLen = markers.length;

@@ -260,6 +260,21 @@ function insertedRun(before: string, after: string): { at: number; run: string }
 		: null;
 }
 
+/** How many delimiter bytes now meet where a press cut: an emptied run's own pair, which live
+ *  leaves showing (live-mode.md § 4.4). Zero for any other gesture. */
+function emptiedPairAt(gesture: Gesture, before: string, after: string): number {
+	if (gesture.kind !== 'backspace' && gesture.kind !== 'delete') return 0;
+	const at = insertedRun(after, before)?.at;
+	if (at === undefined) return 0;
+	let start = at;
+	let end = at;
+	while (start > 0 && PAIR_BYTE.test(after[start - 1])) start--;
+	while (end < after.length && PAIR_BYTE.test(after[end])) end++;
+	return start < at && end > at ? end - start : 0;
+}
+
+const PAIR_BYTE = /[*_~`=]/;
+
 /** A typed `>` at a block's start opens a quote, so its byte draws as the quote's bar instead of a
  *  glyph: every glyph stays and the block shape is what changed. */
 function opensBlock(
@@ -552,10 +567,14 @@ export function judgeGesture(
 			`screen went ${JSON.stringify(screenBefore)} → ${JSON.stringify(liveScreen)}`
 		);
 	}
-	// A rewrite may never show more delimiters than the document showed plus the typed ones
-	// (§ 4.2), measured before the gesture, since the literal edit can hide runs by accident.
+	// A rewrite may never show more delimiters than the document showed, the typed ones and an
+	// emptied run's own pair (§ 4.2, § 4.4), measured before, as a literal edit can hide runs.
 	const shown = delimitersOnScreen(liveScreen) - delimitersOnScreen(liveTyped);
-	if (!literalFallback && live.bytes !== before && shown > delimitersOnScreen(screenBefore)) {
+	if (
+		!literalFallback &&
+		live.bytes !== before &&
+		shown > delimitersOnScreen(screenBefore) + emptiedPairAt(gesture, before, live.bytes)
+	) {
 		const alsoLiteral = delimitersOnScreen(literalScreen) >= shown;
 		say(
 			'delimiters',

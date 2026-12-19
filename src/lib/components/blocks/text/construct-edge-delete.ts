@@ -11,7 +11,12 @@ import {
 	renderedText,
 	type VisibilityContext
 } from '../../../core/inline/visibility';
-import { readBack, shownOf } from '../../../core/inline/live-edit/read-back';
+import {
+	readBack,
+	readsInParts,
+	shownOf,
+	shownOfSpan
+} from '../../../core/inline/live-edit/read-back';
 import type { InlineNode } from '../../../core/nodes';
 import type { StoredAs } from '../../../schema/stored-as';
 import { getInlineConstructPolicy, markerSideEdge } from '../../../schema/inline-construct-policy';
@@ -47,6 +52,8 @@ export interface EdgeDeletionWrite {
 	/** The block's whole displayed text after the cut. */
 	raw: string;
 	caret: number;
+	/** The emptied run's own delimiters, left on screen with the caret between them. */
+	pair?: ContentRange;
 }
 
 /** The key belongs here but no rewrite parses back: taking nothing is the only answer that keeps
@@ -94,6 +101,8 @@ export function resolveEdgeDeletion(query: EdgeDeletionQuery): EdgeDeletion | nu
 		// only moves when it swallowed delimiters ahead of it.
 		return { raw, caret: direction === 'backward' ? cut.start : Math.min(caret, cut.start) };
 	};
+	const kept = keptPair(display, constructs, target, plain, query);
+	if (kept) return kept;
 	for (const cut of [plain, widenThroughRuns(constructs, plain)]) {
 		const written = write(cut, removed);
 		if (written) return written;
@@ -102,6 +111,40 @@ export function resolveEdgeDeletion(query: EdgeDeletionQuery): EdgeDeletion | nu
 	// takes it.
 	const whole = constructs.find((c) => c.splitsWhole && c.content && within(target, c.content));
 	return (whole && write(whole.node, shown(whole.node))) || { swallow: true };
+}
+
+// ── The emptied pair ─────────────────────────────────────────────────────────
+
+/** A press that empties one markable run leaves its delimiters on screen, the caret between them
+ *  (live-mode.md § 4.4), unless read back the block would show anything else differently. */
+function keptPair(
+	display: string,
+	constructs: readonly PolicyConstruct[],
+	target: Target,
+	plain: Span,
+	query: EdgeDeletionQuery
+): EdgeDeletionWrite | null {
+	const run = constructs.find(
+		(c) => c.markable && c.content?.start === target.start && c.content.end === target.end
+	);
+	if (!run || plain.start !== run.node.start || plain.end !== run.node.end) return null;
+	const raw = display.slice(0, target.start) + display.slice(target.end);
+	const pair = { start: run.node.start, end: run.node.end - (target.end - target.start) };
+	const { content, store, asWritten } = query;
+	const pairText = raw.slice(pair.start, pair.end);
+	const parts = {
+		before: shownOfSpan(display, content, content.start, pair.start, store.reading),
+		landed: shownOfSpan(
+			pairText,
+			{ start: 0, end: pairText.length },
+			0,
+			pairText.length,
+			store.reading
+		),
+		after: shownOfSpan(display, content, run.node.end, content.end, store.reading)
+	};
+	if (!readsInParts(asWritten(raw), parts, store)) return null;
+	return { raw, caret: target.start, pair };
 }
 
 // ── The cut ──────────────────────────────────────────────────────────────────
@@ -185,6 +228,8 @@ interface PolicyConstruct {
 	 *  a hard break, which has nothing to delete a character out of. */
 	content: Span | null;
 	autoUnwrapOnEmpty: boolean;
+	/** Whether a format chord writes this kind, so its emptied delimiters can stay as a typed pair. */
+	markable: boolean;
 	/** Whether a split takes the construct whole, since part of it is not that construct. */
 	splitsWhole: boolean;
 }
@@ -201,6 +246,7 @@ function policyConstructs(inlines: readonly InlineNode[]): PolicyConstruct[] {
 			// A marker side is all marker, so a key beside it skips it like any hidden run.
 			content: constructContentRange(node) ?? markerSideEdge(node),
 			autoUnwrapOnEmpty: policy.autoUnwrapOnEmpty,
+			markable: policy.mark !== undefined,
 			splitsWhole: policy.splitBehavior === 'whole'
 		});
 	}
