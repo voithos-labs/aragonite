@@ -1,7 +1,7 @@
 # Feature: a container type whose children all stay mounted
 
-A block type that sets `windows: false` keeps every child mounted, and its box is as tall as the
-type says, never its children summed. Driven on `/test/plugins?seed=strip`, whose `:::strip` lays
+A block type laid out as a strip (`layout: 'strip'`) keeps every child mounted, and its box is as
+tall as the type says, never its children summed. Driven on `/test/plugins?seed=strip`, whose `:::strip` lays
 thirty children (text and pictures) side by side, one at a time, under its title row.
 
 ## Happy paths

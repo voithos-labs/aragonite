@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A container type with `windows: false` mounts every child, where one without the field mounts a slice.
+// A container type laid out as a strip mounts every child, where one laid out as a stack mounts a slice.
 // Miss-analysis: every plugin container windowed its children, and no test held a type that lays them out sideways.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
@@ -22,7 +22,7 @@ const boxes = definePlugin({
 				lines: colonLines({ names: ['row'] }),
 				sample: ':::row\n\none\n\n:::\n',
 				insert: { none: 'a test block type' },
-				windows: false,
+				layout: 'strip',
 				height: (_block, metrics) => metrics.lineHeight * 8
 			}),
 			container<ColonData>({
@@ -35,7 +35,7 @@ const boxes = definePlugin({
 				},
 				sample: ':::shelf\n\none\n\n:::\n',
 				insert: { none: 'a test block type' },
-				windows: false,
+				layout: 'strip',
 				height: (_block, metrics) => metrics.lineHeight * 8
 			}),
 			container<ColonData>({
@@ -51,14 +51,14 @@ const boxes = definePlugin({
 
 // Never called: the type alone must refuse a box that leaves its height to its children.
 export const heightless = () =>
-	// @ts-expect-error `windows: false` needs `height`
+	// @ts-expect-error a strip needs `height`
 	container<ColonData>({
 		name: 'heightless',
 		label: 'Heightless',
 		lines: colonLines({ names: ['heightless'] }),
 		sample: ':::heightless\n\none\n\n:::\n',
 		insert: { none: 'a test block type' },
-		windows: false
+		layout: 'strip'
 	});
 
 // Long enough children that thirty of them pass the windowing budget on their estimates alone.
@@ -106,7 +106,7 @@ describe('a container type that keeps its children mounted', () => {
 	});
 
 	// Non-vacuity: the same children window in a type without the field.
-	it('mounts a slice of the same children in a type that windows them', () => {
+	it('mounts a slice of the same children in a type that stacks them', () => {
 		const list = mountBox('stack');
 		expect(hosts(list)).toBeLessThan(31);
 		expect(spacers(list)).toBeGreaterThan(0);

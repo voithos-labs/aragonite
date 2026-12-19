@@ -1,7 +1,7 @@
 /**
  * A `:::strip` container whose drawing lays its children side by side in a scroll-snap strip, one
- * at a time, under its title row. Its children all stay mounted (`windows: false`) and its height
- * is the type's own. Dev and e2e harness only.
+ * at a time, under its title row. It is laid out as a strip, so its children all stay mounted and
+ * its height is the type's own. Dev and e2e harness only.
  */
 
 import { colonLines, container, definePlugin, type ContainerDrawContext } from '#lib/plugin.js';
@@ -24,7 +24,7 @@ export const stripPlugin = definePlugin({
 				sample: ':::strip T\n\none\n\ntwo\n\n:::\n',
 				insert: { none: 'a test block type' },
 				joins: false,
-				windows: false,
+				layout: 'strip',
 				height: (_block, metrics) => metrics.lineHeight + STRIP_FRAME,
 				draw: (_block, ctx) => drawStrip(ctx)
 			})

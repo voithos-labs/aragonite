@@ -303,7 +303,7 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 	});
 
 	const windowing =
-		getBlockKindDescriptor(deps.getNode().kind).windows === false
+		getBlockKindDescriptor(deps.getNode().kind).layout === 'strip'
 			? useMountedChildren(collapsed)
 			: useContainerWindowing({
 					getParentPath: deps.getPath,

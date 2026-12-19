@@ -41,11 +41,11 @@ export type ContainerSpec<D extends object> = BlockCommon<D, Chord> & {
 	 *  colon lines have one. */
 	closable?: Closable<NoInfer<D>>;
 } & (
-		| { windows?: true }
+		| { layout?: 'stack' }
 		| {
-				/** False keeps every child mounted, for a box that lays them out side by side; default true.
-				 *  Such a box isn't as tall as its children summed, so it says its own `height`. */
-				windows: false;
+				/** `'strip'` lays the children side by side, every one mounted; default `'stack'`. A strip
+				 *  isn't as tall as its children summed, so it says its own `height`. */
+				layout: 'strip';
 				height(block: Block<NoInfer<D>>, metrics: HeightMetrics): number;
 		  }
 	) &
@@ -109,7 +109,7 @@ export function containerRegistration(
 		container: {
 			lines,
 			...(spec.merges && { merges: spec.merges }),
-			...(spec.windows === false && { windows: false as const }),
+			...(spec.layout === 'strip' && { layout: 'strip' as const }),
 			...(reading ? { bodyWrite: reading.bodyWrite } : colon ? {} : { reorderChildren: {} }),
 			// A title row is always kept, so its container names no first-child strategy.
 			...(titled
