@@ -41,7 +41,9 @@ const tarballs = packsDir ? packsIn(packsDir) : packWorkspaces('tmp/packs');
 const app = mkdtempSync(path.join(tmpdir(), 'aragonite-svelte-host-'));
 // A failed run leaves the app in place to look at.
 console.log(`svelte-host-smoke: svelte ${version} in ${app}`);
-cpSync(FIXTURE, app, { recursive: true, filter: (from) => !from.includes(`${path.sep}tests`) });
+for (const part of ['src', 'vite.config.js']) {
+	cpSync(path.join(FIXTURE, part), path.join(app, part), { recursive: true });
+}
 writeFileSync(path.join(app, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
 if (toolchain.configFile) writeFileSync(path.join(app, 'svelte.config.js'), CONFIG_FILE);
 run(
