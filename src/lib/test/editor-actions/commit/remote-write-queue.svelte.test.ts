@@ -10,10 +10,14 @@ import type { EditInfo } from '#lib/editor-events.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
-	mountSettled
+	mountSettled,
+	placeCaret,
+	surfaceAt
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { dispatchKey } from '#lib/test/harness/settle.js';
 import { takeDevWarns, takeDevWarnsOf } from '#lib/test/support/warn-gate.js';
 import { SYNTAX_PLUGINS } from '../../behavior/corpus';
+import { tagsMenu } from '#lib/test/harness/tags-menu.js';
 
 beforeAll(installLayoutStubs);
 afterEach(async () => {
@@ -55,6 +59,43 @@ describe("a peer's change made from a local write's edit", () => {
 		await editor.settle();
 		expect([heard, editor.source()]).toEqual([['replaceBlock', 'applyChanges'], 'XXone\n\ntwoQ\n']);
 		expect(editor.instance.__test.getPathSelection()?.focus).toEqual({ path: [1], offset: 4 });
+	});
+
+	it('waits for the caret of a split it hears, which lands in the block the split made', async () => {
+		const { editor, handle } = await mounted('one\n\ntwo\n');
+		const el = surfaceAt(editor, [1]);
+		placeCaret(el, 3);
+		await editor.settle();
+		const heard = onFirstLocalEdit(handle, () =>
+			handle.applyChanges([{ from: 0, to: 0, insert: 'X\n\n' }], { origin: PEER })
+		);
+		dispatchKey(el, { key: 'Enter' });
+		await editor.settle();
+		expect([heard.slice(-1), editor.source()]).toEqual([['applyChanges'], 'X\n\none\n\ntwo\n\n\n']);
+		expect(editor.instance.__test.getPathSelection()?.focus).toEqual({ path: [3], offset: 0 });
+	});
+
+	// As with the draft above, a later listener hears the writes made from an earlier one first.
+	it('lands before a caret menu opened from the same listener types its trigger', async () => {
+		const tags = tagsMenu(['one']);
+		const editor = await mountSettled<EditorTestSurface>({
+			source: 'one\n\ntwo\n',
+			presentationMode: 'source',
+			plugins: [...SYNTAX_PLUGINS, tags.plugin]
+		});
+		const handle = editor.instance as unknown as EditorInstance;
+		placeCaret(surfaceAt(editor, [1]), 3);
+		await editor.settle();
+		const heard = onFirstLocalEdit(handle, () => {
+			handle.applyChanges([{ from: 0, to: 0, insert: 'XX' }], { origin: PEER });
+			handle.openMenu(tags.menu);
+		});
+		await handle.edit().replace({ from: 0, to: 0 }, 'L').commit();
+		await editor.settle();
+		expect([heard, editor.source()]).toEqual([
+			['applyChanges', 'updateContent', 'replaceBlock'],
+			'XXLone\n\ntwo#\n'
+		]);
 	});
 
 	it('lands each call in call order, checked against the bytes the ones before leave', async () => {
@@ -101,6 +142,23 @@ describe("a peer's change made from a local write's edit", () => {
 	});
 });
 
+describe("a peer's change made from another peer change's edit", () => {
+	it('is heard after it by every later listener', async () => {
+		const { editor, handle } = await mounted('one\n');
+		let fired = false;
+		handle.on('edit', () => {
+			if (fired) return;
+			fired = true;
+			handle.applyChanges([{ from: 0, to: 0, insert: 'B' }], { origin: PEER });
+		});
+		const heard: string[] = [];
+		handle.on('edit', (e) => heard.push(e.changes.map((c) => c.insert).join()));
+		handle.applyChanges([{ from: 3, to: 3, insert: 'A' }], { origin: PEER });
+		await editor.settle();
+		expect([heard, editor.source()]).toEqual([['A', 'B'], 'BoneA\n']);
+	});
+});
+
 describe("a peer's change made from an undo's edit", () => {
 	it('waits for the restore, then lands', async () => {
 		const { editor, handle } = await mounted('one\n');
@@ -128,6 +186,23 @@ describe("a peer's change made from an undo's edit", () => {
 		expect(heard).toEqual(['undo', 'undo', 'applyChanges']);
 		expect(takeDevWarnsOf('invariant:edit-while-peer-waits')).toHaveLength(1);
 		expect(editor.source()).toBe('Pone\n');
+	});
+
+	it('is dropped and reported when that second undo leaves it no bytes to land on', async () => {
+		const { editor, handle } = await mounted('one\n');
+		await handle.edit().replace({ from: 0, to: 0 }, 'A').commit();
+		await handle.edit().replace({ from: 0, to: 0 }, 'B').commit();
+		await editor.settle();
+		const errors: unknown[] = [];
+		handle.on('error', (e) => errors.push(e));
+		const heard = onFirstLocalEdit(handle, () => {
+			handle.applyChanges([{ from: 5, to: 5, insert: '!' }], { origin: PEER });
+			handle.run('history.undo');
+		});
+		handle.run('history.undo');
+		await editor.settle();
+		expect([heard, errors.length, editor.source()]).toEqual([['undo', 'undo'], 1, 'one\n']);
+		expect(takeDevWarnsOf('invariant:edit-while-peer-waits')).toHaveLength(1);
 	});
 });
 

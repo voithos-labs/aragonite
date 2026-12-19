@@ -1910,6 +1910,8 @@
 
 	export function openMenu<R>(menu: CaretMenu<R>, query?: string): boolean {
 		if (asking.refuses('openMenu')) return false;
+		// It types the menu's trigger, a write.
+		if (!startsAlone({ starts, events, holds })) return false;
 		return inlineMenu.openMenu(menu as CaretMenu<unknown>, query);
 	}
 
