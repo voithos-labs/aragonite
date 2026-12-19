@@ -126,6 +126,19 @@ describe("a peer's change made from a local write's edit", () => {
 		expect([heard, editor.source()]).toEqual([['replaceBlock'], 'fresh\n']);
 	});
 
+	it('lands nothing, and reports nothing, once the editor unmounts while it waits', async () => {
+		const { editor, handle } = await mounted('one\n');
+		const errors: unknown[] = [];
+		handle.on('error', (e) => errors.push(e));
+		const heard = onFirstLocalEdit(handle, () => {
+			handle.applyChanges([{ from: 0, to: 0, insert: 'XX' }], { origin: PEER });
+			void editor.destroy();
+		});
+		await handle.edit().replace({ from: 0, to: 0 }, 'L').commit();
+		await editor.settle();
+		expect([heard, errors, handle.doc.text]).toEqual([['replaceBlock'], [], 'Lone\n']);
+	});
+
 	// A write made from an earlier listener is heard first by every later one (the host sentence's limit).
 	it('lands before a host draft made from the same listener reads the document', async () => {
 		const { editor, handle } = await mounted('one\n\ntwo\n');
