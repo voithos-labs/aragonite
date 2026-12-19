@@ -1,14 +1,15 @@
 name: Svelte host
 # The repo builds and tests on one pinned Svelte, while a host may install any Svelte the peer range
-# admits. A weekly run on the newest one sees a Svelte release break a host before a user does. Not a
-# required check: a new Svelte must not red an unrelated merge. GitHub runs the schedule from main.
+# admits. A weekly run on its oldest and its newest sees a Svelte release, or a floor that stopped
+# being true, break a host before a user does. Not a required check: a new Svelte must not red an
+# unrelated merge. GitHub runs the schedule from main.
 on:
   schedule:
     - cron: '23 5 * * 1'
   workflow_dispatch:
     inputs:
       svelte:
-        description: A Svelte version or range to host on; empty takes the newest the peer range admits
+        description: A Svelte version or range to host on; empty runs the peer range's oldest and newest
         type: string
         default: ''
 
@@ -19,6 +20,10 @@ permissions:
 jobs:
   svelte-host:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        end: [floor, newest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -28,4 +33,4 @@ jobs:
       - run: npm ci
       - run: node scripts/smoke/svelte-host-smoke.mjs ${SVELTE:+"$SVELTE"}
         env:
-          SVELTE: ${{ inputs.svelte }}
+          SVELTE: ${{ inputs.svelte || (matrix.end == 'floor' && 'floor' || '') }}
