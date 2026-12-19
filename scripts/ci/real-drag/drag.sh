@@ -68,14 +68,14 @@ tell application "Finder"
 	activate
 	set w to make new Finder window to (POSIX file "$folder" as alias)
 	set current view of w to icon view
-	set bounds of w to {0, 60, 480, 520}
+	set bounds of w to {0, 40, 340, 420}
 end tell
 EOF
 applescript <<EOF
 tell application "System Events" to tell process "$process"
 	set frontmost to true
-	set position of window 1 to {500, 60}
-	set size of window 1 to {$((screen_w - 520)), $((screen_h - 100))}
+	set position of window 1 to {350, 30}
+	set size of window 1 to {$((screen_w - 350)), $((screen_h - 60))}
 end tell
 EOF
 sleep 2
@@ -84,25 +84,42 @@ target=$(place)
 echo "page: $target"
 read -r tx ty < <(node -e 'const p = JSON.parse(process.argv[1]); console.log(p.target.x, p.target.y)' "$target")
 
-# Finder's icon for the file, by its name in the window's Accessibility tree.
+# Finder's icon for the file, by its name in the window's Accessibility tree; Finder may hide
+# the extension, and an element may lack any of the properties read.
 applescript <<'EOF' >"$shots/$browser-finder-tree.txt"
 tell application "System Events" to tell process "Finder"
 	set out to ""
 	repeat with e in (entire contents of window 1)
+		set {r, n, v, d, p, s} to {"", "", "", "", {}, {}}
+		try
+			set r to role of e
+		end try
+		try
+			set n to name of e as text
+		end try
+		try
+			set v to value of e as text
+		end try
+		try
+			set d to description of e as text
+		end try
 		try
 			set p to position of e
 			set s to size of e
-			set out to out & (role of e) & tab & (name of e as text) & tab & (item 1 of p) & tab & (item 2 of p) & tab & (item 1 of s) & tab & (item 2 of s) & linefeed
 		end try
+		if (count of p) is 2 and (count of s) is 2 then
+			set out to out & r & tab & n & tab & v & tab & d & tab & (item 1 of p) & tab & (item 2 of p) & tab & (item 1 of s) & tab & (item 2 of s) & linefeed
+		end if
 	end repeat
 	return out
 end tell
 EOF
-icon=$(awk -F'\t' '$2 == "drop.png" && $1 == "AXImage" { print; exit }' "$shots/$browser-finder-tree.txt")
-[ -n "$icon" ] || icon=$(awk -F'\t' '$2 == "drop.png" { print; exit }' "$shots/$browser-finder-tree.txt")
+named='$2 ~ /^drop(\.png)?$/ || $3 ~ /^drop(\.png)?$/ || $4 ~ /^drop(\.png)?$/'
+icon=$(awk -F'\t' "($named) && \$1 == \"AXImage\" { print; exit }" "$shots/$browser-finder-tree.txt")
+[ -n "$icon" ] || icon=$(awk -F'\t' "$named { print; exit }" "$shots/$browser-finder-tree.txt")
 [ -n "$icon" ] || { echo "no drop.png in Finder's tree:"; cat "$shots/$browser-finder-tree.txt"; exit 1; }
 echo "icon: $icon"
-read -r sx sy < <(echo "$icon" | awk -F'\t' '{ printf "%d %d\n", $3 + $5 / 2, $4 + $6 / 2 }')
+read -r sx sy < <(echo "$icon" | awk -F'\t' '{ printf "%d %d\n", $5 + $7 / 2, $6 + $8 / 2 }')
 echo "drag from $sx,$sy to $tx,$ty"
 
 # Press on the icon, move in small steps (a drag starts past a few points), then hold over the
