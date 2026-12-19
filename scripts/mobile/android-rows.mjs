@@ -593,6 +593,7 @@ function printSteps(row, phases, log) {
 			`shown ${json(phase.shown)}`,
 			`input ${runs(of('beforeinput').map(flagged))}`,
 			`range ${of('beforeinput')[0]?.ranges?.join(',') || '-'}`,
+			`held ${of('beforeinput')[0]?.editor ?? '-'} / ${of('beforeinput')[0]?.dom ?? '-'}`,
 			`composition ${runs(events.filter((e) => /^composition(start|end)$/.test(e.t)).map((e) => e.t.slice(11)))}`,
 			`keys ${runs(of('keydown').map((e) => e.key))}`,
 			`writes ${writes.length}${pair}`
