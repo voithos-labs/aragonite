@@ -120,7 +120,9 @@ function harness(opts: { mode?: PresentationMode; linkClick?: LinkClick } = {}) 
 	const header = document.createElement('div');
 	const headerLink = document.createElement('a');
 	headerLink.setAttribute('href', 'https://host.example/');
-	header.append(headerLink);
+	const headerText = document.createElement('span');
+	headerText.textContent = 'host title';
+	header.append(headerLink, headerText);
 	list.append(host, editable, proxy, widget, linkHost, strayHost, widgetHost, nearest);
 	root.append(header, list);
 	document.body.append(root);
@@ -191,6 +193,7 @@ function harness(opts: { mode?: PresentationMode; linkClick?: LinkClick } = {}) 
 		strayLink,
 		widgetLink,
 		headerLink,
+		headerText,
 		selection,
 		caretMemory,
 		gestures,
@@ -296,6 +299,20 @@ describe('editor-root gestures: the margin drag', () => {
 		h.press(h.root);
 		expect(h.mouseDown(h.root).defaultPrevented).toBe(true);
 		expect(window.getSelection()?.toString()).toBe('');
+	});
+
+	// Miss-analysis: the header held only a link here, which the drag already skips as a control.
+	it.each<[string, (h: ReturnType<typeof harness>) => boolean]>([
+		[
+			'a press',
+			(h) => h.press(h.headerText).defaultPrevented || h.mouseDown(h.headerText).defaultPrevented
+		],
+		['a click run', (h) => h.mouseDown(h.headerText, { detail: 3 }).defaultPrevented]
+	])("%s on the host's own text is the host's", (_label, pressHeader) => {
+		const h = harness();
+		h.withRange();
+		expect(pressHeader(h)).toBe(false);
+		expect(h.selection.ownsRange).toBe(true);
 	});
 
 	it('a click run on a surface the drag declines selects nothing', () => {
