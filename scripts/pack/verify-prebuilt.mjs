@@ -171,14 +171,14 @@ function budgetGroups(files) {
 }
 
 /**
- * The files reachable from `roots` through relative imports, dynamic ones included.
+ * The files reachable from `roots` through relative imports, bare and dynamic ones included.
  * @param {string[]} roots
  */
 function loadClosure(roots) {
 	const seen = new Set(roots);
 	for (const file of seen) {
 		const source = readFileSync(file, 'utf8');
-		for (const match of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)["'](\.[^"']+)["']/g)) {
+		for (const match of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.[^"']+)["']/g)) {
 			seen.add(path.posix.join(path.posix.dirname(file), match[1]));
 		}
 	}

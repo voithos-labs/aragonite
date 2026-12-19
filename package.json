@@ -76,10 +76,6 @@
 			"svelte": "./dist/runtime/svelte/internal/client.js",
 			"default": "./dist/prebuilt/runtime/svelte/internal/client.js"
 		},
-		"./runtime/svelte/internal/init-operations": {
-			"svelte": "./dist/runtime/svelte/internal/init-operations.js",
-			"default": "./dist/prebuilt/runtime/svelte/internal/init-operations.js"
-		},
 		"./testing": {
 			"types": "./dist/testing.d.ts",
 			"svelte": "./dist/testing.js",
