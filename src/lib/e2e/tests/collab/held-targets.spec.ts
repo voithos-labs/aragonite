@@ -3,6 +3,8 @@ import type { Page } from '@playwright/test';
 import { gotoReady } from '../../goto-ready';
 import { edgeKey } from '../../platform-keys';
 import { clickInPlace } from '../../click-in-place';
+import { EditorPage } from '../../editor-page';
+import { pointAtRaw } from '../../text-runs';
 
 // A card or menu open over part of the document keeps that part while another editor writes
 // elsewhere, and closes or refuses only once a write lands inside it (`/test/collab`).
@@ -167,5 +169,44 @@ test.describe('a card or menu over part of the document', () => {
 		await expect.poll(() => text(page)).toBe(source);
 		await page.getByRole('menuitem', { name: 'Delete row' }).click();
 		await expect.poll(() => text(page)).toBe('# T\n\n| h | k |\n| --- | --- |\n| r1 | a |\n');
+	});
+});
+
+// The editor route lists a plugin whose one row, Upper, writes its captured text upper-cased.
+test.describe("a plugin's rows over a range", () => {
+	const SOURCE = 'abc def ghi\n\nnext\n';
+
+	/** `def` selected and the menu open over it, a write landed at `at`, then Upper picked. */
+	async function upperAfter(page: Page, at: number, insert: string): Promise<EditorPage> {
+		const editor = new EditorPage(page);
+		await editor.openDocument(SOURCE, '?actions=on');
+		await editor.focusBlock(0, 4);
+		for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
+		const point = await pointAtRaw(page, [0], 5);
+		await page.mouse.click(point.x, point.y, { button: 'right' });
+		const upper = page.getByRole('menuitem', { name: 'Upper' });
+		await expect(upper).toBeVisible();
+		await page.evaluate(([a, i]) => (window as any).__test.peerWrite(a, a, i), [
+			at,
+			insert
+		] as const);
+		await editor.bridge.waitForSourceContains(insert);
+		await upper.click();
+		await expect(page.getByRole('menu')).toHaveCount(0);
+		return editor;
+	}
+
+	test("a plugin's row writes over its own text after a write before it", async ({ page }) => {
+		const editor = await upperAfter(page, 0, 'XYZ ');
+		await editor.bridge.waitForSourceContains('XYZ abc DEF ghi');
+	});
+
+	test("a plugin's row writes nothing once a write lands inside its text", async ({ page }) => {
+		const editor = await upperAfter(page, 5, 'Q');
+		// A key typed after the pick lands after the row's write, if it made one.
+		await page.keyboard.press(edgeKey('lineEnd'));
+		await page.keyboard.type('!');
+		await editor.bridge.waitForSourceContains('!');
+		expect(await editor.bridge.getSource()).toBe('abc dQef ghi!\n\nnext\n');
 	});
 });

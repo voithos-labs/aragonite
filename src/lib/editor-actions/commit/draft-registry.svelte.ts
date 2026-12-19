@@ -69,6 +69,8 @@ export interface InternalDraft extends Draft {
 	close(): void;
 	/** `insertMarkdown`'s insert, at the caret or `below`: the one the plugins' paste rewrites read. */
 	insertAsPaste(markdown: string, below: boolean): this;
+	/** A draft of `plugin`'s over the bytes this one opened on; asked while this one is open. */
+	reopen(plugin: string): InternalDraft;
 }
 
 /** How a draft writes; read at its commit, so the editor can build the writers after the drafts. */
@@ -125,12 +127,16 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 	function draft(
 		watched: PartRange | null,
 		onEnd: (made: Draft) => void,
-		plugin?: string
+		plugin?: string,
+		// The bytes it opened on, the text for the dev check that no write went unrecorded.
+		origin: Opened & { text: string } = {
+			start: base + log.length,
+			on: deps.stamps.current(),
+			text: devChecksOn ? serialize(deps.doc()) : ''
+		}
 	): InternalDraft {
-		const openedOn = deps.stamps.current();
-		// The bytes it opened on, for the dev check that no write went unrecorded.
-		const openedText = devChecksOn ? serialize(deps.doc()) : '';
-		const opened = { start: base + log.length, on: openedOn };
+		const { on: openedOn, text: openedText } = origin;
+		const opened = { start: origin.start, on: openedOn };
 		const gone = () => !openedOn.live || torn.has(made);
 		open.add(opened);
 		const since = () => (open.has(opened) ? log.slice(opened.start - base) : []);
@@ -324,6 +330,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			insert: (markdown) => queue(markdown, false, false),
 			insertBelow: (markdown) => queue(markdown, true, false),
 			insertAsPaste: (markdown, below) => queue(markdown, below, true),
+			reopen: (by) => draft(null, () => {}, by, origin),
 			data(block, data) {
 				datas.push({ block, data });
 				return this;

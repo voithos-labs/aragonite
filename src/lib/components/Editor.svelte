@@ -1321,7 +1321,7 @@
 		},
 		editable: () => reading.mode() !== 'reading',
 		rangeRects: (path, start, end) => rects.rangeRects(path, start, end),
-		edit: (plugin) => drafts.edit(plugin),
+		edit: () => drafts.edit(),
 		report: reportPluginError
 	});
 

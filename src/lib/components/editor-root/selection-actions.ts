@@ -1,7 +1,7 @@
 /**
  * The plugin values' selection actions in one editor: one capture for the right-click menu, the
- * toolbar and `openRows`, rows asked only when one of those opens, and a picked row's draft,
- * opened at the pick and closed with its menu.
+ * toolbar and `openRows`, rows asked only when one of those opens, and a picked row's draft, over
+ * the bytes its menu opened on and closed with that menu.
  */
 import { ACTION_ROWS_PENDING } from '../../a11y-strings';
 import type { InternalDraft } from '../../editor-actions/commit/draft-registry.svelte';
@@ -30,7 +30,7 @@ export interface ActionRows {
 	/** The rows as menu entries, a pending row where a group's rows are still coming; `lead` keeps
 	 *  only the groups that sit first, or only the rest. */
 	entries(lead?: boolean): MenuEntry[];
-	/** Runs the row an entry id names against a draft opened now; false for an id that isn't one. */
+	/** Runs the row an entry id names against a draft of its own; false for an id that isn't one. */
 	pick(id: string): boolean;
 	/** The menu closed, so a pending row's later write is refused. */
 	closed(): void;
@@ -62,7 +62,8 @@ export function createSelectionActions(deps: {
 	editable(): boolean;
 	/** The rects over offsets `start` to `end` of the leaf at `path`. */
 	rangeRects(path: number[], start: number, end: number): DOMRect[];
-	edit(plugin: string): InternalDraft;
+	/** Held from a menu's open, so a row's draft reads the bytes its capture read. */
+	edit(): InternalDraft;
 	report(error: PluginError): void;
 	/** Refuses writes while an action's `capture` or `rows` answers. */
 	asking: PluginAsking;
@@ -138,9 +139,15 @@ export function createSelectionActions(deps: {
 		}
 	}
 
-	/** Runs the row against a draft opened now; the draft's `close`, or null once it has settled. */
-	function pick(group: ActionGroup, row: ActionRow, settled: () => void): (() => void) | null {
-		const draft = deps.edit(group.plugin);
+	/** Runs the row against a draft over the bytes `held` opened on; the draft's `close`, or null
+	 *  once it has settled. */
+	function pick(
+		group: ActionGroup,
+		row: ActionRow,
+		held: InternalDraft,
+		settled: () => void
+	): (() => void) | null {
+		const draft = held.reopen(group.plugin);
 		let ran: unknown;
 		try {
 			ran = row.run(draft);
@@ -158,6 +165,7 @@ export function createSelectionActions(deps: {
 	}
 
 	function rows(groups: readonly ActionGroup[], redraw: () => void, close: () => void): ActionRows {
+		const held = groups.length > 0 ? deps.edit() : null;
 		const answers = new Map<ActionGroup, readonly ActionRow[] | null>();
 		const running = new Set<ActionRow>();
 		const pending: (() => void)[] = [];
@@ -191,14 +199,18 @@ export function createSelectionActions(deps: {
 				if (!at) return false;
 				const group = groups[Number(at[1])];
 				const row = answers.get(group)?.[Number(at[2])];
-				const closeDraft = row ? pick(group, row, () => (running.delete(row), close())) : null;
+				const closeDraft =
+					row && held ? pick(group, row, held, () => (running.delete(row), close())) : null;
 				if (!row || !closeDraft) return (close(), true);
 				running.add(row);
 				pending.push(closeDraft);
 				redraw();
 				return true;
 			},
-			closed: () => pending.forEach((closeDraft) => closeDraft())
+			closed: () => {
+				pending.forEach((closeDraft) => closeDraft());
+				held?.end();
+			}
 		};
 	}
 
