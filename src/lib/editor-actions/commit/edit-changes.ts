@@ -13,7 +13,7 @@ import {
 	type ByteChange
 } from '../../tree-operations/byte-changes';
 import { lineKey } from '../../schema/line-keys';
-import type { Change } from '../../editor-events';
+import type { Change } from '../../core/change';
 import type { HeardWrite } from './kept-starts';
 
 export interface EditChanges {

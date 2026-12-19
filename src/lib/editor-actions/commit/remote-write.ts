@@ -12,6 +12,7 @@ import { docPathFrom } from '../../core/coordinate-spaces';
 import { splitsSurrogatePair } from '../../core/lines';
 import { splitsLineEndingPair } from '../../core/line-ending-pairs';
 import { changedBytes, trimmedChange, type ByteChange } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
 import { emitCommitError, type EditorEvents } from '../../editor-events';
 import type { UndoController } from '../deps';
 
@@ -90,7 +91,7 @@ export interface RemoteWritesDeps {
 export function createRemoteWrites(deps: RemoteWritesDeps) {
 	const { holds } = deps;
 	return {
-		apply(changes: readonly ByteChange[], origin: unknown): void {
+		apply(changes: readonly Change[], origin: unknown): void {
 			if (holds.isOpen()) throw new Error('aragonite: applyChanges was called inside a write');
 			// Checked against the bytes the changes waiting before it leave, which it lands after.
 			const text = holds
@@ -133,7 +134,7 @@ export function createRemoteWrites(deps: RemoteWritesDeps) {
 
 /** `changes` as plain changes to `text`, or a throw naming the first that doesn't fit: each must be
  *  whole characters inside it, in order, none overlapping the one before. */
-function fitted(text: string, changes: readonly ByteChange[]): ByteChange[] {
+function fitted(text: string, changes: readonly Change[]): ByteChange[] {
 	let end = 0;
 	return changes.map(({ from, to, insert }, i) => {
 		const fits =

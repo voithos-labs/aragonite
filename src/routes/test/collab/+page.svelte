@@ -1,10 +1,10 @@
 <script lang="ts">
 	// Two editors kept in step the way a collaborating host keeps them: each `edit` one hears is
 	// written into the other with `applyChanges`, and the write that comes back is dropped by its
-	// origin. `window.__test.peer` writes as a third person would, into either editor, and
-	// `window.__test.editor` hands a spec either editor's handle.
+	// origin. `window.__test.peer` writes as a third person would, into either editor,
+	// `window.__test.editor` hands a spec either editor's handle, and `source` loads both.
 	import { Editor } from '#lib/svelte.js';
-	import type { Change } from '#lib/editor-events.js';
+	import type { Change } from '#lib/core/change.js';
 	import { trackParityDocument } from '../../parity-documents.svelte';
 	import type { PageData } from './$types';
 
@@ -43,6 +43,7 @@
 				editors[at].applyChanges(changes, { origin: PEER }),
 			text: (at: 'a' | 'b') => editors[at].doc.text,
 			editor: (at: 'a' | 'b') => editors[at],
+			source: (text: string) => [one, two].forEach((editor) => editor.load(text)),
 			setMode: (at: 'a' | 'b', mode: 'reading' | 'live' | 'source') => editors[at].setMode(mode)
 		};
 		return () => offs.forEach((off) => off());

@@ -320,7 +320,7 @@ What stays prose-only is the class no declaration can decide: whether a built-in
 
 The editor's theme travels the same paths (`editor.theme` plus a `theme` event, `ctx.theme`, a widget's `theme` prop). It's for content whose colors a rendering engine paints into its own markup, which must be redrawn rather than restyled. `ctx.render` keys its cache on it.
 
-Reading mode is enforced where the bytes are written: every commit, typing write, undo and redo declines in reading mode, whatever route reached it. The platform's own edges also stop offering the gestures (the chord dispatchers ignore a chord, the editable leaf never reveals its source, the container factory's whole-block keys run nothing), so a plugin inherits the inertness without writing mode code. The contract is that the mode writes no bytes, not that nothing responds: a view-only affordance may stay live (the bundled details disclosure does).
+Reading mode is enforced where the bytes are written: every commit, typing write, undo and redo declines in reading mode, whatever route reached it. The one write it takes is another editor's, through the host's `applyChanges`. The platform's own edges also stop offering the gestures (the chord dispatchers ignore a chord, the editable leaf never reveals its source, the container factory's whole-block keys run nothing), so a plugin inherits the inertness without writing mode code. The contract is that nothing done in the mode writes bytes, not that nothing responds: a view-only affordance may stay live (the bundled details disclosure does).
 
 ### Paste transforms
 

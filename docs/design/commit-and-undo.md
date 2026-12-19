@@ -100,7 +100,7 @@ The landing is a value, not a callback that places anything: a position (a docum
 
 Callers pick a scope; they never assemble the steps, and **this is the canonical entry for any new structural mutation** (the op-log isn't a commit step; it subscribes to `edit` downstream). The top-level and container action factories share one core through a `CommitScope` adapter, so the structural-edit sequence is single-sourced and the factories differ only in scope wiring and container-only concerns.
 
-**Reading mode is refused where the bytes are written.** Every entry point that writes the document asks `src/lib/editor-actions/commit/reading-write-gate.ts` :: `admitsWrite` first: every commit and every keystroke written in place (both run the commit frame). Undo and redo ask its sibling `admitsHistoryRequest`. In reading mode each one declines, pushing no snapshot and emitting no event.
+**Reading mode is refused where the bytes are written.** Every entry point that writes the document asks `src/lib/editor-actions/commit/reading-write-gate.ts` :: `admitsWrite` first: every commit and every keystroke written in place (both run the commit frame). Undo and redo ask its sibling `admitsHistoryRequest`. In reading mode each one declines, pushing no snapshot and emitting no event. Another editor's changes ask `admitsPeerWrite` instead and land there too (§ Remote writes).
 
 - A keystroke asks once, before it picks between a commit and the in-place write, and comes back with `admitted: false` and no caret. A dev build also warns `[aragonite:reading-write]`, since whatever got there offered a write it shouldn't have.
 - The reading-mode checks still left on gestures hide an affordance, or keep a promise the refusal can't keep by itself (a `run` that answers `false`, a key the editor still consumes).
@@ -162,7 +162,7 @@ A host can call it from inside the editor's own events, and then the change can'
 
 - While a write is open, from its first change until its `edit` starts (a `selection` listener inside it, say), the call throws. The host hasn't heard that write yet, so its change has no honest bytes.
 - While a write's `edit` is being heard, while a local write's caret is landing, and while an undo or redo installs, the change waits. The waiting changes land in call order once the last hold ends, so the host hears the local `edit` first and its own change after. The bounds are checked at the call, against the bytes the changes before it will leave.
-- A public write that starts meanwhile (a draft's commit, `run`, an undo, a paste) lands what waits before it reads anything. During an install it can't: an undo started from an undo's own `edit` installs with the change still waiting, and G1.351 names it.
+- A public write that starts meanwhile (a draft's commit, `run`, an undo, a paste) lands what waits before it reads anything. Two routes still announce a local `edit` while a change waits, and G1.351 names both: an undo started from an undo's own `edit`, which installs past the firm hold, and a collapsed body that `view.reveal` opens from an `edit` listener, a write that starts after an await.
 - `load` or a `source` swap drops what waits, since it was made for the old text.
 
 The holds and the queue live in `createWriteHolds`. Keys never meet a hold: every one lasts only microtasks, so a key's task always starts after it ends.

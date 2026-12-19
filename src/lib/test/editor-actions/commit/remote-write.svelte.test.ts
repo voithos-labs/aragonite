@@ -1,16 +1,15 @@
 // @vitest-environment jsdom
 // A remote write (`applyChanges`) lands exactly the bytes it is given, heard as one `edit` with its
-// origin, with no undo entry, in reading mode too; a malformed call throws and writes nothing. A
-// peer's bytes outside the editor's own form (an unclosed opener, a stranded break, an unended last
-// line, a line feed for a CRLF) trip the dev checks holding the editor's own writes to that form, so
-// those rows prove a remote write skips them; the tree's own checks stay on.
+// origin, with no undo entry, in reading mode too; a malformed call throws and writes nothing.
+// A row of a peer's bytes outside the editor's own form fails if a dev check for that form runs.
 // Miss-analysis: no write route took bytes as given, so no row asked whether one could.
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { flushSync } from 'svelte';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import type { EditorInstance } from '#lib/editor-props.js';
-import type { Change, EditInfo } from '#lib/editor-events.js';
+import type { Change } from '#lib/core/change.js';
+import type { EditInfo } from '#lib/editor-events.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import {
 	destroyMountedEditors,

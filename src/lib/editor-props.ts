@@ -5,6 +5,7 @@
  */
 import type { Draft } from './schema/drafts';
 import type { AnyBlockKind } from './core/nodes';
+import type { Change } from './core/change';
 import type {
 	CodeMenuItemsHook,
 	PasteImageHook,
@@ -218,10 +219,7 @@ export interface EditorInstance extends Editor {
 	 * `op: 'applyChanges'` and `origin`. The changes are in the bytes the editor holds now, in order,
 	 * none overlapping. One that doesn't fit throws, with nothing written.
 	 */
-	applyChanges(
-		changes: readonly { from: number; to: number; insert: string }[],
-		options?: { origin?: unknown }
-	): void;
+	applyChanges(changes: readonly Change[], options?: { origin?: unknown }): void;
 	/**
 	 * Insert markdown as pasting it would, less its last line ending (a snippet's terminator): the
 	 * selection deleted first (a lone URL links it), one undo entry, focus at the last place it
