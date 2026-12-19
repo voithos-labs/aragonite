@@ -591,7 +591,8 @@ function printSteps(row, phases, log) {
 			`caret ${caretAt(phase.caret)}`,
 			`source ${json(phase.source)}`,
 			`shown ${json(phase.shown)}`,
-			`input ${runs(of('beforeinput').map((e) => e.inputType))}`,
+			`input ${runs(of('beforeinput').map(flagged))}`,
+			`range ${of('beforeinput')[0]?.ranges?.join(',') || '-'}`,
 			`composition ${runs(events.filter((e) => /^composition(start|end)$/.test(e.t)).map((e) => e.t.slice(11)))}`,
 			`keys ${runs(of('keydown').map((e) => e.key))}`,
 			`writes ${writes.length}${pair}`
@@ -601,6 +602,10 @@ function printSteps(row, phases, log) {
 		console.log(fields.join(' | '));
 	});
 }
+
+// A beforeinput's type, marked where the page couldn't cancel it or the editor did.
+const flagged = (e) =>
+	e.inputType + (e.uncancelable ? ' uncancelable' : '') + (e.prevented ? ' prevented' : '');
 
 // `a×3 b` for `a a a b`, or `-` for nothing.
 const runs = (items) =>
