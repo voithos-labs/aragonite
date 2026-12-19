@@ -3,7 +3,8 @@
  * at a time, under its title row. It is laid out as a strip, so its children all stay mounted and
  * its height is the type's own. Its `+` hands the pictures picked to the host's import, after the
  * last child. A paste or a drop of pictures, or of blocks that aren't prose, lands as children, and
- * a picture dragged over it tints the box. Dev and e2e harness only.
+ * a picture dragged over it tints the box. Its `:::stack` twin takes children the same way with them
+ * stacked, drawn by the editor. Dev and e2e harness only.
  */
 
 import {
@@ -11,7 +12,8 @@ import {
 	container,
 	definePlugin,
 	type Block,
-	type ContainerDrawContext
+	type ContainerDrawContext,
+	type Doc
 } from '#lib/plugin.js';
 import { isBlankText } from '#lib/plugin/grammar.js';
 
@@ -36,12 +38,24 @@ export const stripPlugin = definePlugin({
 				layout: 'strip',
 				reorders: true,
 				height: (_block, metrics) => metrics.lineHeight + STRIP_FRAME,
-				takesChildren: (pasted) => pasted.blocks.every((block) => !block.prose || isPicture(block)),
+				takesChildren,
 				draw: (block, ctx) => drawStrip(block, ctx)
+			}),
+			container<ColonData>({
+				name: 'stack',
+				label: 'Stack',
+				lines: colonLines({ names: ['stack'], title: { label: 'Stack title' } }),
+				sample: ':::stack T\n\none\n\ntwo\n\n:::\n',
+				insert: { none: 'a test block type' },
+				joins: false,
+				takesChildren
 			})
 		]
 	})
 });
+
+const takesChildren = (pasted: Doc) =>
+	pasted.blocks.every((block) => !block.prose || isPicture(block));
 
 /** A line holding pictures and nothing else but spaces. */
 const isPicture = (block: Block) =>

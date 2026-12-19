@@ -15,19 +15,24 @@ box.
 - B8: on an empty strip's frame: the first slot
 - B9: one child, its right half: the slot after it, read along the strip's sideways layout
 - C8-1: on the title line of a one-line empty box: the first slot, never in the title text
+- A stacked box: the slot is read top to bottom, so a child's upper half is the slot before it
+  however far right the point is
 - While over the box the editor draws no drop caret, and the box hears the slot
 
 ## Edge cases
 
 - C8-3 and C8-4: just below a full or a one-line box, the editor's drop caret stands in the
   paragraph below, and the picture lands there, as before
-- The drag moves off the box, leaves the editor, or is cancelled: the box hears null
+- The drag moves off the box, leaves the editor, is cancelled, or ends: the box hears null
 - A drag across one box redraws nothing outside it: another strip's drawing isn't updated, and no
   element of it or of the paragraph between changes
 
 ## Error cases
 
 - No import hook: no slot is heard and the editor doesn't take the drag
+- Reading mode: no slot, not taken
+- A picture a plugin drags from inside the editor: no slot
+- Text, where the drag lists no items: no slot, and it lands in the line as any text drop does
 - A PDF, where the drag lists its items (Chromium): no slot, not taken
 - A PDF, where the drag lists no items until the drop (WebKit): the slot shows, and the drop lands
   nothing and hands nothing to the hook

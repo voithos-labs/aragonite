@@ -94,6 +94,30 @@ const scrollStrip = (page: Page, child: number) =>
 
 const style = (page: Page, css: string) => page.addStyleTag({ content: css });
 
+/** Fires drag event `type` at `to`, or at the element `on` names, carrying `file` or `text`, made
+ *  once per page; `unlisted` reads no items until the drop, as WebKit's drags do. */
+const fire = (
+	page: Page,
+	type: string,
+	to: Point,
+	data: { file?: [string, string]; text?: string; unlisted?: boolean; on?: string }
+) =>
+	page.evaluate(
+		({ type, to, data }) => {
+			const w = window as any;
+			if (!w.dragData) {
+				w.dragData = new DataTransfer();
+				if (data.file) w.dragData.items.add(new File(['x'], data.file[0], { type: data.file[1] }));
+				if (data.text) w.dragData.setData('text/plain', data.text);
+				if (data.unlisted) Object.defineProperty(w.dragData, 'items', { value: [] });
+			}
+			const init = { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y };
+			const at = data.on ? document.querySelector(data.on) : document.elementFromPoint(to.x, to.y);
+			at!.dispatchEvent(new DragEvent(type, { ...init, dataTransfer: w.dragData }));
+		},
+		{ type, to, data }
+	);
+
 // [row, the document, set-up, where the point is, the slot, the bytes after]
 const ROWS: [
 	string,
@@ -223,6 +247,26 @@ test.describe('a file dropped on a box that takes children', () => {
 			await drag.drop(point);
 			await expect.poll(() => editor.bridge.getSource()).toBe(EMPTY.replace('after', `${N}after`));
 		});
+
+	// A point far right in a child's upper half, and far left in its lower half: the strip's
+	// sideways reading would give the other slot each time.
+	const STACKED: [string, number, number, number][] = [
+		['upper half', 0.9, 0.25, 0],
+		['lower half', 0.1, 0.75, 1]
+	];
+	for (const [name, fx, fy, slot] of STACKED)
+		test(`a stacked box, a child's ${name}: the slot read top to bottom`, async ({ page }) => {
+			const stack = (...children: string[]) =>
+				strip('T', ...children).replace(':::strip', ':::stack');
+			const editor = await open(page, doc(stack('one', 'two')));
+			const point = await pointIn(page, [1, 1], fx, fy);
+			const drag = await desktopDrag(page);
+			await drag.over(point);
+			await drag.drop(point);
+			const children = ['one', 'two'];
+			children.splice(slot, 0, N);
+			await expect.poll(() => editor.bridge.getSource()).toBe(doc(stack(...children)));
+		});
 });
 
 test.describe('ctx.drag', () => {
@@ -230,6 +274,8 @@ test.describe('ctx.drag', () => {
 		page
 	}) => {
 		const editor = await open(page, THREE);
+		// The harness editor fills the page; a gutter left of it is outside.
+		await style(page, '.plugins-harness .editor { margin-left: 120px }');
 		const drag = await desktopDrag(page);
 		await drag.over(await pointIn(page, [1, 1], 0.75));
 		await expect.poll(() => cue(page)).toBe('1');
@@ -237,7 +283,7 @@ test.describe('ctx.drag', () => {
 		await expect.poll(() => cue(page)).toBe(null);
 		await drag.over(await pointIn(page, [1, 1], 0.25));
 		await expect.poll(() => cue(page)).toBe('0');
-		await drag.over({ x: 2, y: 2 });
+		await drag.over({ x: 40, y: (await pointIn(page, [1, 1])).y });
 		await expect.poll(() => cue(page)).toBe(null);
 		await drag.over(await pointIn(page, [1, 1], 0.25));
 		await expect.poll(() => cue(page)).toBe('0');
@@ -252,6 +298,15 @@ test.describe('ctx.drag', () => {
 		);
 		await expect.poll(() => cue(page)).toBe(null);
 		expect(await editor.bridge.getSource()).toBe(THREE);
+	});
+
+	test('is null once a drag the page started ends', async ({ page }) => {
+		await open(page, THREE);
+		const point = await pointIn(page, [1, 1], 0.75);
+		await fire(page, 'dragover', point, { file: ['n.png', 'image/png'] });
+		await expect.poll(() => cue(page)).toBe('1');
+		await page.evaluate(() => document.body.dispatchEvent(new DragEvent('dragend')));
+		await expect.poll(() => cue(page)).toBe(null);
 	});
 
 	test('a drag across one box redraws nothing outside it', async ({ page }) => {
@@ -308,28 +363,44 @@ test.describe('what the box takes', () => {
 	test('a PDF, where the drag lists no items: the cue, then nothing lands', async ({ page }) => {
 		const editor = await open(page, THREE);
 		const point = await pointIn(page, [1, 1], 0.75);
-		const fire = (type: string) =>
-			page.evaluate(
-				({ type, to }) => {
-					const w = window as any;
-					if (!w.unlisted) {
-						w.unlisted = new DataTransfer();
-						w.unlisted.items.add(new File(['%PDF'], 'x.pdf', { type: 'application/pdf' }));
-						// WebKit lists no items until the drop.
-						Object.defineProperty(w.unlisted, 'items', { value: [] });
-					}
-					const init = { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y };
-					document
-						.elementFromPoint(to.x, to.y)!
-						.dispatchEvent(new DragEvent(type, { ...init, dataTransfer: w.unlisted }));
-				},
-				{ type, to: point }
-			);
-		await fire('dragover');
+		const pdf = { file: ['x.pdf', 'application/pdf'] as [string, string], unlisted: true };
+		await fire(page, 'dragover', point, pdf);
 		await expect.poll(() => cue(page)).toBe('1');
-		await fire('drop');
+		await fire(page, 'drop', point, pdf);
 		await editor.waitForNoSourceMutation();
 		expect(await editor.bridge.getSource()).toBe(THREE);
 		expect(await getCalls(page)).toEqual([]);
+	});
+
+	test('text, where the drag lists no items: no cue, and it lands in the line', async ({
+		page
+	}) => {
+		const editor = await open(page, THREE);
+		const point = await pointIn(page, [1, 1], 0.75);
+		const text = { text: 'hello', unlisted: true };
+		await fire(page, 'dragover', point, text);
+		await expect.poll(() => cue(page)).toBe(null);
+		await fire(page, 'drop', point, text);
+		await expect.poll(() => editor.bridge.getSource()).toBe(THREE.replace('one', 'onehello'));
+	});
+
+	test('in reading mode: no cue, and the drag is not taken', async ({ page }) => {
+		const editor = await open(page, THREE);
+		await editor.setPresentationMode('reading');
+		const drag = await desktopDrag(page);
+		await drag.over(await pointIn(page, [1, 1], 0.75));
+		await expect.poll(() => cue(page)).toBe(null);
+		expect(await page.evaluate(() => (window as any).taken)).toBe(false);
+		await drag.cancel(await pointIn(page, [1, 1], 0.75));
+	});
+
+	test('a picture a plugin drags from inside the editor: no cue', async ({ page }) => {
+		await open(page, THREE);
+		const point = await pointIn(page, [1, 1], 0.75);
+		const own = { file: ['n.png', 'image/png'] as [string, string] };
+		await fire(page, 'dragstart', point, { ...own, on: '.strip-add' });
+		await fire(page, 'dragover', point, own);
+		await expect.poll(() => cue(page)).toBe(null);
+		await fire(page, 'dragend', point, { ...own, on: '.strip-add' });
 	});
 });
