@@ -61,8 +61,10 @@ export const START_INPUT_LOG = `(() => {
 			if (e.isComposing) row.composing = true;
 			if (e.inputType !== undefined) row.inputType = e.inputType;
 			if (e.data !== undefined && e.data !== null) row.data = e.data;
-			if (type === 'beforeinput')
+			if (type === 'beforeinput') {
 				row.ranges = e.getTargetRanges().map((r) => span(at(r.startContainer, r.startOffset), at(r.endContainer, r.endOffset)));
+				if (!e.cancelable) row.uncancelable = true;
+			}
 			row.editor = editor();
 			row.dom = lastDom = dom();
 			const now = active();

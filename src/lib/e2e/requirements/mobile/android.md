@@ -119,8 +119,8 @@ Gboard's `q` is tapped. Gboard must stay up, and the letter lands where a typed 
 Live mode hides formatting marks, so `a **b** c` shows as `a b c`. Each row taps a caret into the
 lead line so Gboard is up, taps right after a formatted run's last letter, and presses Gboard's
 Delete. When Delete empties a run, its delimiters may stay (`a **** c`) or go (`a  c`), and these
-rows don't pick a side: each one prints every step's bytes, what the line shows and the input
-types Gboard sent, one line a step. A row fails if the caret missed, a press never ran, or the
+rows don't pick a side: each one prints every step's bytes, what the line shows, the input
+types Gboard sent and whether the page could cancel them, one line a step. A row fails if the caret missed, a press never ran, or the
 page never heard it.
 
 - Gboard's Delete empties a one-letter bold run: Delete after the `b` of `a **b** c`, then `q`.
