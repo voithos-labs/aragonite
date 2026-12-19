@@ -90,7 +90,12 @@ function highlightGrammars() {
 export default defineConfig({
 	plugins: [
 		silenceBrokenImageFixture,
-		sveltekit(e2eBuild ? { adapter: previewOnly, outDir: e2eOutDir } : { adapter: staticSite }),
+		sveltekit({
+			...(e2eBuild ? { adapter: previewOnly, outDir: e2eOutDir } : { adapter: staticSite }),
+			...(process.env.SVELTE_ASYNC === '1'
+				? { compilerOptions: { experimental: { async: true } } }
+				: {})
+		}),
 		posixScanEntries
 	],
 	// The app loads the library from source in every build of its own, so its production build

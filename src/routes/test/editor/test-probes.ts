@@ -637,6 +637,8 @@ export function installTestProbes({
 		placeCaretAtPoint: (x: number, y: number): boolean => editor.__test.placeCaretAtPoint(x, y),
 		// The insertion call, made the way a consumer's toolbar makes it.
 		insertMarkdown: (md: string): Promise<boolean> => editor.insertMarkdown(md),
+		// The handle itself, for a spec that listens and writes as a host does in one evaluation.
+		handle: (): EditorInstance => editor,
 		recordsWrites: (): boolean => editor.__test.recordsWrites(),
 		// A write the author didn't make, as a host relaying another writer's change makes it; `more`
 		// are further changes the same draft writes.
