@@ -117,7 +117,7 @@ interface Draft {
 	data<D>(block: Block<D>, data: D): this;
 	body(block: Block, text: string): this;
 	insertBelow(markdown: string): this;
-	commit(options?: { caret?: number }): Promise<DraftResult>;
+	commit(options?: { caret?: number; origin?: unknown }): Promise<DraftResult>;
 	end(): void;
 }
 
@@ -143,7 +143,7 @@ if (!result.ok) console.warn(result.reason, result.message); // 'moved': they ty
 - `insert(markdown)` puts Markdown in at the caret once the replacements land. It lands where the host's `insertMarkdown` would, the same bytes and caret, and goes in as written: no paste rewrite reads it, yours included, and a URL over selected text stays a URL instead of linking it. It's how a program inserts Markdown. `insertBelow(markdown)` makes it a block of its own instead, as `placement: 'below'` does, in the same undo step.
 - `data(block, data)` sets the data of a block your `draw` was handed, rewriting only the bytes that carry it: a line block's line through its `write`, a container's head or first line. Inside a quote the `> ` stays. It's refused as `moved` if the block changed since you read it (checked at commit, so `stale` doesn't watch it), and as `illegal` on a built-in block, whose markers are its data (write `## ` with `replace` instead). A block with no data, or one you haven't narrowed with `is`, won't compile here.
 - `body(block, text)` sets a block's `body` to `text`, as a box writes the text it edits. Each line gets the block's own line ending, a line added inside a quote or a list gets its markers, a fence grows when a line of `text` would close it, and a one-line `$$x$$` given lines takes them between fence lines of their own. `body(block, block.body)` writes nothing. It's refused as `moved` once the block changed since you read it, and as `illegal` for a block with no body, a line break in a `lineBlock`, or a line a fixed closer with no `escape` would end on.
-- `commit({ caret })` writes it all as one undo step, with the caret at byte `caret` of the text as you wrote it (a closing line the editor added above it pushes it down for you). Leave `caret` out and the author's caret stays where it is, since a write landing while they type shouldn't drag them anywhere.
+- `commit({ caret })` writes it all as one undo step, with the caret at byte `caret` of the text as you wrote it (a closing line the editor added above it pushes it down for you). Leave `caret` out and the author's caret stays where it is, since a write landing while they type shouldn't drag them anywhere. `origin` comes back on the commit's `edit` as `EditInfo.origin`, so the code that wrote it can tell its own write.
 - `stale` turns true once a write elsewhere touches one of your ranges, or the host loads another document. It's reactive, so a Svelte effect reading it reruns.
 - `end()` drops the draft without writing. One you just let go of is dropped eventually too, but ending it stops the editor tracking writes for it right away.
 
@@ -155,7 +155,7 @@ What a commit can come back with (nothing throws in production, and a refused co
 | `unloaded` | The host loaded another document |
 | `off` | The host turned your plugin off in this editor (`use`). Turning other plugins on or off doesn't count, your ranges just follow the bytes |
 | `reading` | The editor's in reading mode |
-| `overlap` | Two of your own ranges overlap |
+| `overlap` | Two of your own ranges overlap. Inserts at one byte don't: they land in the order you called `replace`, in front of a range starting there |
 | `illegal` | A range runs past the document's end, or splits a `\r\n` or a character's surrogate pair (the two halves of most emoji), or the insert had no caret to land at |
 | `busy` | You committed from inside a callback the editor is waiting on (`when`, `accepts`, `rows`, `capture`, a paste rewrite), or while another write was still running. `run`, `select`, `openMenu` and `openRows` refuse there too |
 | `empty` | Nothing to write: no ranges, only the bytes already there, or the draft was ended |
@@ -500,7 +500,7 @@ _(pre-freeze / unstable)_ What `editor.on(name, listen)` hears. The channel itse
 | Export | Role |
 | --- | --- |
 | `Events` | Event name to what `editor.on` hands its listener: `edit`, `selection`, `focus` (true as focus comes in, false once it has left), `mode`, `theme`, `menu`, `load` (a whole document replaced the last; no `edit` fires for it), `search` and `error` |
-| `EditInfo` | The `edit` payload: `op` and its `detail`, the `doc` after the write, its `changes` and a `timestamp`. `op` names the operation, and narrowing it narrows `detail` with it. A `detail` with `crossBlock: true` covered more than the block or item it names: a delete over a range, say, or Tab over several list items, which names the first. `changes` is worked out only when you read it, so read it in the listener |
+| `EditInfo` | The `edit` payload: `op` and its `detail`, the `doc` after the write, its `changes`, a `timestamp`, and the `origin` a host's `applyChanges` or a draft's `commit` was given (`op: 'applyChanges'` is another editor's write). `op` names the operation, and narrowing it narrows `detail` with it. A `detail` with `crossBlock: true` covered more than the block or item it names: a delete over a range, say, or Tab over several list items, which names the first. `changes` is worked out only when you read it, so read it in the listener |
 | `Change` | One change in the document before the write: bytes `from` to `to` gave way to `insert`. Apply a write's changes last first and you have the text after it. Each is cut down to the bytes that differ, so you can send them to another editor as they are (now and then one still spans a few unchanged bytes between two that did, after an undo say). To carry a position of yours through a write (a peer's caret, say), `mapPos(pos, changes, assoc)` from `@voithos-labs/aragonite` does it: `assoc` 1 (the default) puts it after text typed right where it stands, -1 before. Hand it one write's changes at a time, since each write counts its bytes as they stood before it |
 | `Selection`, `SelectionInput` | The selection in document bytes (`anchor`, `head`, `from`, `to`, `empty`, the `block` holding the head, and `cells` with table cells selected), and what `editor.select` takes. `editor.selection` stays one object until the next write or selection change. Handed a block or table this editor doesn't place (gone, or read from another editor), `select` selects nothing and resolves false |
 | `EditorError` | The `error` payload: a contained failure with its `origin` and context |
