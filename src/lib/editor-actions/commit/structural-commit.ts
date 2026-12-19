@@ -122,7 +122,7 @@ function writtenTopLevel(
  *  entry point. */
 export interface CommitArgs extends FrameWrite {
 	entry: 'commitStructural' | 'commitMultiScope' | 'commitSource';
-	history: UndoGrouping;
+	history: UndoGrouping | 'remote';
 	landing?: CommitLanding;
 	reveal?: RevealPolicy;
 	/** The landing is a removal's (`LandOptions.removal`). */

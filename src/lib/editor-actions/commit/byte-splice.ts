@@ -2,7 +2,8 @@
  * The byte splice: the commit for an edit that decided its bytes before touching the tree. It makes
  * the byte changes, plus a closing line under any opener they write that a block below would close,
  * reads the top-level blocks they reach again, and lands the caret at a byte of the new bytes. No
- * list fix-up or open-tail step runs (`docs/design/commit-and-undo.md` § The byte splice).
+ * list fix-up or open-tail step runs (`docs/design/commit-and-undo.md` § The byte splice). Another
+ * editor's changes are written exactly as given, with no closer and no break dropped.
  */
 
 import type { CstNode } from '../../core/nodes';
@@ -13,6 +14,7 @@ import type { ScopedOpDescriptor } from '../../schema/operations';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import {
 	runsOf,
+	spliceReading,
 	withWindows,
 	type SpliceReading,
 	type SpliceWindow
@@ -43,8 +45,9 @@ export function createByteSplice(
 ): (splice: SourceSplice) => Promise<boolean> {
 	return (splice) => {
 		const { grammar } = deps.reading;
+		const remote = splice.history === 'remote';
 		// Read before the write, so the check after it still reads the document as it stood.
-		const was = deps.bytes.measured();
+		let was = deps.bytes.measured();
 		const before = deps.bytes.source();
 		let changes = splice.changes;
 		let reading: SpliceReading | null = null;
@@ -66,19 +69,27 @@ export function createByteSplice(
 			snapshot: splice.snapshot,
 			op,
 			history: splice.history ?? 'entry',
+			origin: splice.origin,
 			removal: splice.removal,
 			exact: splice.exact,
 			reach: () => reachOf(windows),
 			discardIfNoop: true,
 			// Inside the frame, so a block opener that throws on the new bytes fails the write.
 			prepare: () => {
-				const closed = closedSplice(was, before, splice.changes, grammar);
+				const closed = remote
+					? exactly(splice.changes)
+					: closedSplice(was, before, splice.changes, grammar);
 				const { closers } = closed;
 				changes = closed.changes;
 				reading = closed.reading;
-				// The record already reported what it found, so the write is refused with no second error.
-				if (reading && !tookTreeBytes(deps, reading)) return false;
+				// The record already reported what it found, so the write is refused with no second error;
+				// another editor's changes, which nobody would make again, fail out loud.
+				if (reading && !tookTreeBytes(deps, reading)) {
+					if (remote) throw new Error('aragonite: applyChanges read a document out of step');
+					return false;
+				}
 				windows = reading?.windows ?? [];
+				if (remote && caretRead(deps, windows)) deps.caretMemory.forget();
 				if (!('eventPath' in splice.op)) op.eventPath = docPathFrom([windows[0]?.at ?? 0]);
 				// Measured in the caller's bytes, then past the dropped breaks and the closers, so a caret
 				// inside a write stays in front.
@@ -110,7 +121,7 @@ export function createByteSplice(
 			touched: () => runsOf(windows),
 			check: () => {
 				assertSpliceReadsBack(deps.doc.children, placed(windows), grammar);
-				if (reading)
+				if (reading && !remote)
 					assertInvariant('spliced-opener-closed', () =>
 						checkSplicedChangesClosed(was, before, changes, reading!, grammar)
 					);
@@ -124,6 +135,17 @@ export function createByteSplice(
 			landing: () => caret && landingAt(deps.bytes.measured(), caret),
 			reveal: splice.reveal
 		});
+
+		/** `changes` read as they are. A record found off the tree is forgotten as it is vouched, so
+		 *  the read is made once more, which another editor's write can't do without. */
+		function exactly(changes: readonly ByteChange[]) {
+			let reading = spliceReading(was, before, changes, grammar);
+			if (reading && !tookTreeBytes(deps, reading)) {
+				was = deps.bytes.measured();
+				reading = spliceReading(was, before, changes, grammar);
+			}
+			return { changes, closers: [], dropped: [] as number[], reading };
+		}
 	};
 }
 
@@ -215,6 +237,12 @@ function caretKept(
 	}
 	at += shift;
 	return { at, holds: 'text' };
+}
+
+/** Whether a window reads the block holding the author's caret again. */
+function caretRead(deps: EditorActionsDeps, windows: readonly SpliceWindow[]): boolean {
+	const top = readCurrentSelection(deps.selectionState, deps.blockRefs)?.focus.path[0];
+	return top !== undefined && windows.some(({ at, count }) => top >= at && top < at + count);
 }
 
 /** Where each window's blocks stand once every window is in. */

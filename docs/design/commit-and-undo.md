@@ -145,6 +145,19 @@ A range edit reads its own answer this way too. Before it commits, the range-edi
 
 `caret: 'keep'` is for a write the author didn't make just now (a plugin's fetch landing while they type): their caret stays where it is, moved past the new bytes, and it's only put down again when the splice read its block again. An unfocused editor gets no caret at all.
 
+## Remote writes
+
+`applyChanges` is how a host writes changes another editor made (`src/lib/editor-actions/commit/remote-write.ts`). It checks them against the bytes the editor holds, throws if one doesn't fit, cuts each to the bytes that differ, and hands them to the byte splice as `history: 'remote'`.
+
+That one value changes four things:
+
+- The bytes land exactly as given. The editor that wrote them already added any closer and dropped any stranded backslash, and adding them again would make the two documents differ.
+- No undo entry is pushed, the typing burst stays open, and the redo stack stays.
+- Reading mode takes it.
+- The author's caret memory is kept unless the splice reads the caret's block again, and the caret is put back without scrolling to it.
+
+The dev checks that hold the editor's own writes to its own form (an opener closed, no stranded break, the last line as it was, CRLF pairs kept whole) skip it. The checks that the tree reads back as its bytes still run. Its `edit` names `applyChanges` and carries the caller's `origin`, so a host can tell its own echo from a person's write.
+
 ## Drafts
 
 A draft is an edit held outside the document until it commits: a plugin's or a host's write, a shown math source, a diagram's edit box. It's a `Draft` (`src/lib/schema/drafts.ts`) from `edit()` on the editor, and its positions are byte offsets into the text as it stood when the draft opened. Its commit is one byte splice, so one undo step, landing after whatever the author typed in the meantime, or it's refused with a reason (`moved`, `unloaded`, `off`, `reading`, `overlap`, `illegal`, `busy`, `empty`, `closed`) instead of throwing. A plugin's draft is refused as `off` once `use` turns that plugin off in the editor. One committed inside another write is `busy`, and a dev build throws it too. The splice can add to what a draft writes (a closing line its opener needs folds into the change, and G1.190 records it) and takes out only the backslash of a hard break the draft strands outside its ranges. A block's own draft (`openDraft` on its context) also watches the block's bytes, and the editor closes it at a swap, a mode change or an undo, through the `close` it was opened with.

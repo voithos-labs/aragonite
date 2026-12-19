@@ -214,6 +214,15 @@ export interface EditorInstance extends Editor {
 	 */
 	edit(): Draft;
 	/**
+	 * Writes changes another editor made, exactly as given, with no undo entry; heard as `edit` with
+	 * `op: 'applyChanges'` and `origin`. The changes are in the bytes the editor holds now, in order,
+	 * none overlapping. One that doesn't fit throws, with nothing written.
+	 */
+	applyChanges(
+		changes: readonly { from: number; to: number; insert: string }[],
+		options?: { origin?: unknown }
+	): void;
+	/**
 	 * Insert markdown as pasting it would, less its last line ending (a snippet's terminator): the
 	 * selection deleted first (a lone URL links it), one undo entry, focus at the last place it
 	 * holds, one line after text as text. False, with nothing changed, with no caret or in reading

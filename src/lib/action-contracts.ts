@@ -69,7 +69,10 @@ export interface SourceSplice {
 	caret: SpliceCaret | 'keep';
 	op: OpDescriptor | ScopedOpDescriptor;
 	snapshot: CommitSnapshotArg;
-	history?: UndoGrouping;
+	/** `remote` writes another editor's changes as given: no closer, no undo entry. */
+	history?: UndoGrouping | 'remote';
+	/** What the write's `edit` carries as `origin`. */
+	origin?: unknown;
 	reveal?: RevealPolicy;
 	/** The splice removes, so its caret lands as a removal's: no block takes it as someone writing. */
 	removal?: true;

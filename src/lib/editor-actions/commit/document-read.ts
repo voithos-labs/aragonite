@@ -304,6 +304,7 @@ export function createDocumentRead(deps: {
 					op: event.op,
 					detail: event.detail,
 					timestamp: event.timestamp,
+					origin: event.origin,
 					get doc() {
 						return docOf();
 					},

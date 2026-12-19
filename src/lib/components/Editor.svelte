@@ -16,7 +16,7 @@
 	import type { EditorProps } from './editor-component-props';
 	import type { EditorInstance, EditorDiagnostics, InsertMarkdownOptions } from '../editor-props';
 	import type { Draft } from '../schema/drafts';
-	import { onPluginEvent, type Events, type PluginEventReads } from '../editor-events';
+	import { onPluginEvent, type Change, type Events, type PluginEventReads } from '../editor-events';
 	import {
 		BLOCK_EDIT_KEY,
 		CONTAINER_EDIT_KEY,
@@ -68,6 +68,7 @@
 	import { createDocumentStamps } from '../editor-actions/commit/document-stamp';
 	import { failWrite, startsAlone } from '../editor-actions/commit/reading-write-gate';
 	import { createPluginAsking } from '../schema/plugin-asking';
+	import { createRemoteWrites } from '../editor-actions/commit/remote-write';
 	import { isCollapsed, selectionsEqual, type EditorSelection } from '../selection/primitives';
 	import { widgetSpanAt } from './blocks/text/widget-adjacency';
 	import { assignIds } from '../block-id';
@@ -1730,6 +1731,12 @@
 		return drafts.edit();
 	}
 
+	const remoteWrites = createRemoteWrites({ controller, source: bytes.source });
+
+	export function applyChanges(changes: readonly Change[], options?: { origin?: unknown }): void {
+		remoteWrites.apply(changes, options?.origin);
+	}
+
 	export async function insertMarkdown(
 		md: string,
 		options?: InsertMarkdownOptions
@@ -2072,6 +2079,7 @@
 		id,
 		getBlockKindAt,
 		edit,
+		applyChanges,
 		insertMarkdown,
 		isCommandActive,
 		getSearch,

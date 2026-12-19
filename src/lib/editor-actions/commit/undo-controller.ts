@@ -274,10 +274,10 @@ export function createUndoController(
 		endTypingBurst: textBatch.interrupt,
 		stacksToRestore: (history) => {
 			if (history === 'burst') return burstStacks;
-			return isJoinedPush(history) ? null : deps.undoManager.getStacks();
+			return history === 'remote' || isJoinedPush(history) ? null : deps.undoManager.getStacks();
 		},
 		push: (snapshot, history) => {
-			if (history === 'burst') return;
+			if (history === 'burst' || history === 'remote') return;
 			pushCommitSnapshot(snapshot.path, snapshot.offset, history);
 			lastCommitEntry = deps.undoManager.peekUndo() ?? null;
 		},
@@ -302,7 +302,9 @@ export function createUndoController(
 
 	// Resolves to whether bytes landed; the frame runs before the first await.
 	async function __commit(args: CommitArgs): Promise<boolean> {
-		lastCommitEntry = null;
+		const remote = args.history === 'remote';
+		// Another editor's write leaves the entry the author's next keystroke may join.
+		if (!remote) lastCommitEntry = null;
 		// Read before any await, so an undo or swap during the landing's mount makes it give up.
 		const stamp = deps.caretLanding.generation();
 		let endings: ReturnType<typeof documentLineEndings> = null;
@@ -314,7 +316,7 @@ export function createUndoController(
 			},
 			check: (written) => {
 				args.check?.(written);
-				assertLineEndingPairsKept(deps.doc, endings);
+				if (!remote) assertLineEndingPairsKept(deps.doc, endings);
 				// A missed copy before write corrupts the newest undo entry, so the commit catches it
 				// rather than some distant undo (G1.9). Never throws.
 				assertUndoTopIntegrity(deps.undoManager.peekUndo() ?? undefined);

@@ -1,7 +1,8 @@
 /**
  * Every entry point that writes the document asks here first. A write in reading mode is declined,
- * and a dev build names it; one made for a document a `source` swap replaced, after the editor
- * unmounted, or while an undo or redo installs its entry, is declined quietly. A write started
+ * and a dev build names it, unless another editor made it; one made for a document a `source` swap
+ * replaced, after the editor unmounted, or while an undo or redo installs its entry, is declined
+ * quietly. A write started
  * while another is open is refused out loud: the `error` event hears it and a dev build throws.
  * Ask synchronously, before the first await, or the report loses the caller and the write's stamp.
  */
@@ -65,6 +66,12 @@ export function admitsWrite(
 	kindOf?: () => string | undefined
 ): boolean {
 	return !gate.stamps.historySwapping() && admitsHistoryRequest(gate, op, kindOf);
+}
+
+/** Whether another editor's write may land: in reading mode too, but not into a swapped-out or
+ *  ended document, nor during an undo's install. */
+export function admitsPeerWrite(gate: WriteGate): boolean {
+	return !gate.stamps.historySwapping() && madeForLiveDocument(gate);
 }
 
 /** The same check for an undo or redo itself, which may start while another's install runs. */
