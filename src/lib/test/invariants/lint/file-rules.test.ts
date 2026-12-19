@@ -445,6 +445,13 @@ function withoutStyles(file: SourceFile): string {
 		: file.code;
 }
 
+// Svelte's own, named or through a namespace; React's `flushSync` flushes only React's roots.
+function callsSvelteFlush(file: SourceFile): boolean {
+	if (/import\s*\{[^}]*\bflushSync\b[^}]*\}\s*from\s*['"]svelte['"]/.test(file.code)) return true;
+	const namespace = /import\s*\*\s*as\s+(\w+)\s+from\s*['"]svelte['"]/.exec(file.code);
+	return !!namespace && new RegExp(`\\b${namespace[1]}\\s*\\.\\s*flushSync\\b`).test(file.code);
+}
+
 const RULES: FileRule[] = [
 	{
 		id: 'G4.4 no timing hacks for sequencing',
@@ -482,6 +489,21 @@ const RULES: FileRule[] = [
 		],
 		misses: [
 			'clearTimeout(id);\ncancelAnimationFrame(raf);\nlet t: ReturnType<typeof setTimeout> | null = null;'
+		]
+	},
+	{
+		id: "G4.558 shipped source never calls Svelte's flushSync",
+		matches: callsSvelteFlush,
+		reason:
+			"Svelte's `flushSync` inside the host's update can lose the host's own `{#if}` branches; put what must be in place as the component renders (`DrawnSlot.svelte`), or `await tick()`",
+		hits: [
+			"import { flushSync } from 'svelte';",
+			'import { mount, flushSync as flush } from "svelte";',
+			"import * as svelte from 'svelte';\nsvelte.flushSync();"
+		],
+		misses: [
+			"import { flushSync } from 'react-dom';\nflushSync(() => root.render(view));",
+			"import * as svelte from 'svelte';\nawait svelte.tick();"
 		]
 	},
 	{

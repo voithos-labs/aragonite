@@ -281,6 +281,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.443 | Every block surface takes `beforeinput` through the editable surface | L |
 | G4.484 | A block's own removal of a selection is written in one file | L |
 | G4.557 | A paste that waits lands at a place held as bytes when it was made | L |
+| G4.558 | Shipped source never calls Svelte's `flushSync` | L |
 
 ### The entries
 
@@ -822,3 +823,5 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.484 · A block's own removal of a selection is written in one file.** A cut, the menu's Cut and a break key or command over a selection in a text block or a table cell remove it through `components/blocks/editable/surface-write.ts :: selectionRemover`, which waits for a shown source to be written first. A removal written anywhere else under `components/` (`selectionRemoval`, or `replaceDrawnRange` or `drawnRangeWrite` with nothing typed) fails it. `lint/selection-removal-home.test.ts`.
 
 **G4.557 · A paste that waits lands where it was made.** A clipboard read or a picture import awaited before a write lands at a place held as bytes at the gesture and read back once the wait ends: the paste entry's cases through `components/editor-root/paste.ts :: heldLanding`, Replace with clipboard through its block's hold in `menus.ts :: openBlockActions`. A file that reads the clipboard or runs an import, by any call, without being declared fails it. `lint/waiting-paste-holds.test.ts`.
+
+**G4.558 · No forced Svelte flush.** Shipped source never calls Svelte's `flushSync`: inside the host's update it can drop the host's own `{#if}` branches (Svelte 5.58.1 on). What must be in place when a call returns is placed as the component renders, as a drawn block's `<Slot>` does with a raw snippet (`components/drawn-block/DrawnSlot.svelte`). React's `flushSync` flushes only React. `lint/file-rules.test.ts`; `scripts/smoke/svelte-host-smoke.mjs` runs a host on the newest Svelte the peer range admits.

@@ -23,6 +23,9 @@ const themedRenderer: MathRenderer = (source, { display, theme }) => {
 	return { dom };
 };
 
+// The block's drawing and the inline widget render in the same flush, in no promised order.
+const bySource = (list: RenderCall[]) => [...list].sort((a, b) => a.source.localeCompare(b.source));
+
 beforeEach(() => {
 	calls = [];
 	headless();
@@ -41,16 +44,17 @@ describe('an injected math renderer on a theme switch', () => {
 			scrollMode: 'host'
 		});
 		await mounted.settle();
-		expect(calls.map((c) => c.source)).toEqual(['x', 'y']);
+		expect(bySource(calls)).toEqual([
+			{ source: 'x', display: true, theme: 'dark' },
+			{ source: 'y', display: false, theme: 'dark' }
+		]);
 
 		mounted.props.theme = 'light';
 		flushSync();
 		await mounted.settle();
 
-		expect(calls.map((c) => c.source)).toEqual(['x', 'y', 'x', 'y']);
-		expect(calls).toEqual([
-			{ source: 'x', display: true, theme: 'dark' },
-			{ source: 'y', display: false, theme: 'dark' },
+		expect(calls).toHaveLength(4);
+		expect(bySource(calls.slice(2))).toEqual([
 			{ source: 'x', display: true, theme: 'light' },
 			{ source: 'y', display: false, theme: 'light' }
 		]);

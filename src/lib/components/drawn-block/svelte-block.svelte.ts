@@ -1,9 +1,9 @@
 /**
  * `svelteBlock`: a block type's `draw` from a Svelte component, which places the editor's elements
  * with `<Slot of="source" />` (or `children`) and adds to what it draws with `useDrawn`.
- * It renders synchronously, so a slot is in place by the time `draw` returns.
+ * `mount` renders the slots, so they are in place by the time `draw` returns.
  */
-import { flushSync, getContext, mount, unmount, type Component } from 'svelte';
+import { getContext, mount, unmount, type Component } from 'svelte';
 import type { Block } from '../../schema/doc-view';
 import type { DrawContext, Drawn } from '../../schema/drawing';
 import DrawnSlot, { SLOT_CONTEXT } from './DrawnSlot.svelte';
@@ -58,12 +58,10 @@ export function svelteBlock<D = never, C extends DrawContext = DrawContext, H = 
 				[DRAWN_CONTEXT, declared]
 			])
 		});
-		flushSync();
 		return {
 			dom,
 			update(next, nextCtx) {
 				current = { block: next, ctx: nextCtx };
-				flushSync();
 			},
 			destroy: () => void unmount(instance),
 			get focus() {
