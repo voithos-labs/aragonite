@@ -19,7 +19,7 @@ shot() {
 	step=$((step + 1))
 	limit 20 screencapture -x -C "$shots/$browser-$(printf %02d $step)-$1.png" || echo "screencapture failed at $1"
 	# Safari's page is missing from a whole-screen capture on the runner; its window alone may not be.
-	[ "$browser" = safari ] && window=$(applescript -e 'tell application "Safari" to get id of front window' 2>/dev/null) &&
+	[ "$browser" = safari ] && window=$(limit 10 "$RUNNER_TEMP/window-id" Safari) &&
 		limit 20 screencapture -x -o -l "$window" "$shots/$browser-$(printf %02d $step)-$1-window.png" || true
 }
 encode() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }

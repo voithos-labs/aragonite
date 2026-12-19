@@ -6,7 +6,7 @@
 import type { PastedImage } from '#lib';
 
 /** One drag event as the page saw it: `taken` is the editor's `preventDefault`, and `caret`
- *  whether a drop caret stood in the page when the event arrived. */
+ *  the drop caret standing in the page when the event arrived, in the event's own coordinates. */
 export interface DragRecord {
 	kind: 'drag';
 	event: string;
@@ -15,16 +15,24 @@ export interface DragRecord {
 	items: { kind: string; type: string }[];
 	files: number;
 	taken: boolean;
-	caret: boolean;
+	caret: Box | null;
 	x: number;
 	y: number;
 }
 
-/** Where the page and the word to drop on sit, in screen points, for the script that aims. */
+interface Box {
+	x: number;
+	y: number;
+	height: number;
+}
+
+/** Where the page and the word to drop on sit: `target` in screen points, for the script that
+ *  aims, and `aim` in the page's own, to read against a drop caret. */
 export interface PlaceRecord {
 	kind: 'place';
 	userAgent: string;
 	target: { x: number; y: number } | null;
+	aim: Box | null;
 	window: { x: number; y: number; width: number; height: number };
 }
 
@@ -61,7 +69,7 @@ export const logImport =
 	};
 
 /** What a drag event carries, read while the event is live (the items go once it ends). */
-export function readDrag(e: DragEvent, taken: boolean, caret: boolean): DragRecord {
+export function readDrag(e: DragEvent, taken: boolean, caret: Box | null): DragRecord {
 	const data = e.dataTransfer;
 	return {
 		kind: 'drag',
@@ -89,6 +97,7 @@ export function readPlace(page: Window, aim: DOMRect | null): PlaceRecord {
 			x: Math.round(left + aim.left + aim.width / 2),
 			y: Math.round(top + aim.top + aim.height / 2)
 		},
+		aim: aim && box(aim),
 		window: {
 			x: page.screenX,
 			y: page.screenY,
@@ -97,6 +106,12 @@ export function readPlace(page: Window, aim: DOMRect | null): PlaceRecord {
 		}
 	};
 }
+
+const box = (rect: DOMRect): Box => ({
+	x: Math.round(rect.left),
+	y: Math.round(rect.top),
+	height: Math.round(rect.height)
+});
 
 function aimRect(root: Element): DOMRect | null {
 	const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -123,12 +138,14 @@ interface DragLogDeps {
 export function installDragLog({ url, root, text, onEdit }: DragLogDeps): () => void {
 	const page = window;
 	const send = (record: DragLogRecord) => sendTo(url, record);
-	const seen = new WeakMap<Event, boolean>();
+	const seen = new WeakMap<Event, Box | null>();
 	// The capture side notes the drop caret before the editor answers; the bubble side reads the
 	// answer, after every listener in the page has run.
 	const before = (e: Event) => {
 		const editor = root();
-		if (editor?.contains(e.target as Node)) seen.set(e, !!editor.querySelector('.drop-caret'));
+		if (!editor?.contains(e.target as Node)) return;
+		const caret = editor.querySelector('.drop-caret');
+		seen.set(e, caret && box(caret.getBoundingClientRect()));
 	};
 	const after = (e: Event) => {
 		const caret = seen.get(e);

@@ -18,7 +18,7 @@ const shape = (r) =>
 		r.items.map((item) => `${item.kind} ${item.type || '(empty)'}`).join(', ') || '(none)',
 		r.files,
 		r.taken ? 'taken' : 'not taken',
-		r.caret ? 'caret' : ''
+		r.caret ? 'yes' : ''
 	].join(' | ');
 
 const logs = existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith('.jsonl')) : [];
@@ -49,6 +49,10 @@ for (const file of logs.sort()) {
 	}
 	flush();
 	if (!last) lines.push('| (no drag event reached the editor) | | | | | | | |');
+	const drop = records.findLast((r) => r.kind === 'drag' && r.event === 'drop');
+	const aim = records.findLast((r) => r.kind === 'place')?.aim;
+	const at = (box) => (box ? `x ${box.x}, y ${box.y}, height ${box.height}` : 'none');
+	lines.push('', `Drop caret at the drop: ${at(drop?.caret)}; the aim word: ${at(aim)}`);
 	const imports = records.filter((r) => r.kind === 'import');
 	lines.push(
 		'',

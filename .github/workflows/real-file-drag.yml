@@ -65,6 +65,7 @@ jobs:
             echo "cliclick $(cliclick -V)"
             system_profiler SPDisplaysDataType | grep -i resolution | sed 's/^ *//'
           } | tee versions.txt
+      - run: swiftc -O scripts/ci/real-drag/window-id.swift -o "$RUNNER_TEMP/window-id"
       - run: npm run build:e2e
       - name: Serve the app and the collector
         run: |
