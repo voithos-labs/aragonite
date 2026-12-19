@@ -18,6 +18,9 @@ step=0
 shot() {
 	step=$((step + 1))
 	limit 20 screencapture -x -C "$shots/$browser-$(printf %02d $step)-$1.png" || echo "screencapture failed at $1"
+	# Safari's page is missing from a whole-screen capture on the runner; its window alone may not be.
+	[ "$browser" = safari ] && window=$(applescript -e 'tell application "Safari" to get id of front window' 2>/dev/null) &&
+		limit 20 screencapture -x -o -l "$window" "$shots/$browser-$(printf %02d $step)-$1-window.png" || true
 }
 encode() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
 # macOS ships no `timeout`; a prompt nobody answers would hang the step.
@@ -42,7 +45,16 @@ chrome)
 		--no-first-run --no-default-browser-check "$url" &
 	;;
 firefox)
+	# A fresh profile that skips the welcome tab and the default-browser question.
 	mkdir -p "$RUNNER_TEMP/firefox-profile"
+	cat >"$RUNNER_TEMP/firefox-profile/user.js" <<'EOF'
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("startup.homepage_welcome_url", "");
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
+user_pref("trailhead.firstrun.didSeeAboutWelcome", true);
+EOF
 	open -na Firefox --args -profile "$RUNNER_TEMP/firefox-profile" -new-window "$url" &
 	;;
 esac

@@ -25,10 +25,15 @@ concurrency:
 # Actions pinned to commit SHAs (a major tag is mutable); bump SHA and comment together.
 jobs:
   drag:
-    runs-on: macos-latest
+    # The newest image and the one before it: the two Safari releases people run most.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:
-      BROWSERS: ${{ inputs.browsers || 'chrome safari' }}
+      BROWSERS: ${{ inputs.browsers || 'chrome safari firefox' }}
       APP: http://127.0.0.1:4173
       COLLECTOR: http://127.0.0.1:5700
     steps:
@@ -85,7 +90,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: real-file-drag
+          name: real-file-drag-${{ matrix.os }}
           path: |
             shots/
             drag-log/
