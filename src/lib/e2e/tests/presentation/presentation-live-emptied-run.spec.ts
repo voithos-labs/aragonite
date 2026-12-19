@@ -109,6 +109,8 @@ interface Row {
 	mode: Mode;
 	/** The source once the row has run: a key at the caret leaves the emptied pair on screen. */
 	expected: string;
+	/** The source once the run is emptied, before the next key. */
+	afterEmpty: string;
 	/** Set where the row cannot be reached, with the reason. */
 	skip?: string;
 }
@@ -131,13 +133,22 @@ const CARET_PRESSES: readonly Emptied[] = ['backspace', 'delete', 'soft'];
 const changesKind = (k: Kind, place: Place) =>
 	place === 'line' && ['**', '__', '~~', '``'].includes(k.open);
 
-/** What the slot holds after the letter `x`, typed once the run is emptied. */
-function letterFill(k: Kind, place: Place, emptied: Emptied): string {
-	if (emptied === 'over') return run(k, 'wx');
+/** What the slot holds once the run is emptied and `typed` is typed: inside the pair where the
+ *  emptying left it. */
+function slotFill(k: Kind, place: Place, emptied: Emptied, typed: string): string {
+	if (emptied === 'over') return run(k, `w${typed}`);
 	// A marker pair keeps both sides around no text, and a letter there goes between them.
-	if (k.name === 'marker pair') return run(k, 'x');
-	if (k.name === 'link' || !CARET_PRESSES.includes(emptied) || changesKind(k, place)) return 'x';
-	return run(k, 'x');
+	if (k.name === 'marker pair') return run(k, typed);
+	if (k.name === 'link' || !CARET_PRESSES.includes(emptied) || changesKind(k, place)) return typed;
+	return run(k, typed);
+}
+
+/** The document once the run is emptied, before the next key. An emptied line stays an empty
+ *  paragraph, and a cell trims the space the run stood after. */
+function emptiedDoc(r: Pick<Row, 'kind' | 'place' | 'emptied'>): string {
+	const fill = slotFill(r.kind, r.place, r.emptied, '');
+	if (fill === '' && r.place === 'line') return 'inline bug\n\n\ntail words\n';
+	return fill === '' && r.place === 'cell' ? BARE.cell : TEMPLATE[r.place](fill);
 }
 
 function row(
@@ -150,7 +161,18 @@ function row(
 	expected: string
 ): Row {
 	const skip = unreachable(k, made, place);
-	return { kind: k, made, place, emptied, then, mode, expected, ...(skip ? { skip } : {}) };
+	const afterEmpty = emptiedDoc({ kind: k, place, emptied });
+	return {
+		kind: k,
+		made,
+		place,
+		emptied,
+		then,
+		mode,
+		expected,
+		afterEmpty,
+		...(skip ? { skip } : {})
+	};
 }
 
 const ROWS: Row[] = [];
@@ -167,7 +189,7 @@ for (const k of KINDS)
 					'backspace',
 					'letter',
 					'live',
-					TEMPLATE[place](letterFill(k, place, 'backspace'))
+					TEMPLATE[place](slotFill(k, place, 'backspace', 'x'))
 				)
 			);
 
@@ -185,7 +207,7 @@ for (const emptied of ['delete', 'select', 'cut', 'word', 'over', 'soft'] as con
 					emptied,
 					'letter',
 					'live',
-					TEMPLATE[place](letterFill(k, place, emptied))
+					TEMPLATE[place](slotFill(k, place, emptied, 'x'))
 				)
 			);
 		}
@@ -385,6 +407,7 @@ for (const r of ROWS) {
 		await THEN[r.then](ep, r);
 		const source = () => ep.bridge.getSource();
 		try {
+			expect(afterEmpty, 'the source once the run is emptied').toBe(r.afterEmpty);
 			await expect.poll(source, { timeout: 1500 }).toBe(r.expected);
 		} finally {
 			// What the row saw, for a run that compares one tree's grid with another's.

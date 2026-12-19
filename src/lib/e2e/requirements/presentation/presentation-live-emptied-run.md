@@ -62,7 +62,8 @@ selection routes, which already left nothing pending.
 
 - Real keys, chords and clicks only; the soft keyboard's Backspace is a `beforeinput` sent with no
   key, as a phone sends it
-- Every row reads the source; what the block paints is recorded beside it
+- Every row reads the source once the run is emptied and again after the next key; what the block
+  paints is recorded beside it
 
 ## Error cases
 
