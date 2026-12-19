@@ -23,21 +23,26 @@ export const centre = (box) => ({ x: (box.x1 + box.x2) / 2, y: (box.y1 + box.y2)
 const CALL_LIMIT_MS = 60_000;
 // What adb prints when it can't reach the device, quoted as it said it.
 const OFFLINE = /device offline|device '[^']*' not found|no devices\/emulators found/;
+// adb's stderr stays off the job log, where each offline read of a wait would look like a failure.
 const plainAdb = (...args) =>
-	execFileSync('adb', args, { encoding: 'utf8', timeout: CALL_LIMIT_MS });
+	execFileSync('adb', args, { encoding: 'utf8', timeout: CALL_LIMIT_MS, stdio: 'pipe' });
+
+const tryAdb = (adb, ...args) => {
+	try {
+		return adb(...args).trim();
+	} catch {
+		return null;
+	}
+};
 
 // Waits up to three minutes for adb to see the device online and Android to say it finished
 // booting, kicking a connection stuck offline between reads. Every adb call before the rows starts
 // here, `android.sh`'s included.
 export async function waitForDevice(adb = plainAdb) {
 	for (let i = 0; i < 60; i++) {
-		try {
-			const online = adb('get-state').trim() === 'device';
-			if (online && adb('shell', 'getprop', 'sys.boot_completed').trim() === '1') return;
-			if (!online) adb('reconnect', 'offline');
-		} catch {
-			// Still offline; the next pass asks again.
-		}
+		// An offline device can answer with an error instead of a state; either way it gets a kick.
+		if (tryAdb(adb, 'get-state') !== 'device') tryAdb(adb, 'reconnect', 'offline');
+		else if (tryAdb(adb, 'shell', 'getprop', 'sys.boot_completed') === '1') return;
 		await sleep(3000);
 	}
 	throw new Error('adb saw no booted device online for three minutes');
@@ -52,6 +57,21 @@ export function keysSettled(previous, keys, needed) {
 		const was = previous.get(key);
 		return was?.x === at.x && was.y === at.y;
 	});
+}
+
+/** Reads Gboard through `read` until two reads agree, at most twelve; gives that read, or `why`
+ *  not: the keyboard down twice running, a needed key never listed, or keys that kept moving. */
+export function settleKeyboard(read, needed) {
+	let previous = null;
+	for (let i = 0; i < 12; i++) {
+		const keyboard = read();
+		if (keysSettled(previous, keyboard.keys, needed)) return keyboard;
+		if (keyboard.keys.size === 0 && previous?.size === 0) return { why: 'Gboard showed no keys' };
+		previous = keyboard.keys;
+	}
+	const missing = [...new Set(needed)].filter((key) => !previous.has(key));
+	if (missing.length === 0) return { why: "Gboard's keys never held still" };
+	return { why: `Gboard listed no ${missing.map((key) => JSON.stringify(key)).join(', ')} key` };
 }
 
 // Runs `attempt` (a row or probe that never rejects); when the device dropped while it ran,
@@ -211,20 +231,13 @@ export function createDevice(out) {
 		return keys;
 	}
 
-	// Gboard once it can take a tap on each key in `needed` (labelled as `keysOf` labels them): read
-	// until two dumps of every window agree, each dump taking a second or more, which spaces the
-	// reads. Gives the keys and the last dump's keyboard nodes, its strip included; null when the
-	// keyboard is down twice running or never settles. Every Gboard tap waits here.
+	// Every Gboard tap waits here, for the keys in `needed` as `keysOf` labels them. Each dump takes
+	// a second or more, which spaces the reads; the nodes carry the strip too.
 	function settledKeyboard(name, needed) {
-		let previous = null;
-		for (let i = 0; i < 12; i++) {
+		return settleKeyboard(() => {
 			const nodes = dumpNodes(name, '--windows').filter((n) => n.pkg.includes('inputmethod'));
-			const keys = keysOf(nodes);
-			if (keysSettled(previous, keys, needed)) return { keys, nodes };
-			if (keys.size === 0 && previous?.size === 0) return null;
-			previous = keys;
-		}
-		return null;
+			return { keys: keysOf(nodes), nodes };
+		}, needed);
 	}
 
 	// The keyboard type Gboard last logged: `SOFT` draws keys, `HARD_QWERTY` (its hardware mode) none.

@@ -6,6 +6,14 @@ set -uo pipefail
 OUT="$1"
 mkdir -p "$OUT"
 
+# The last screen and the device log go with the results, however the script ends. `adb logcat`
+# waits for a device that dropped, for as long as it stays gone.
+collect() {
+	timeout 60 adb exec-out screencap -p > "$OUT/final.png"
+	timeout 60 adb logcat -d > "$OUT/logcat.txt"
+}
+trap collect EXIT
+
 # A freshly booted emulator's adbd can drop offline for a minute; every adb call below needs it up.
 node --input-type=module -e "import { waitForDevice } from './scripts/mobile/android-device.mjs'; await waitForDevice();" || exit 1
 
@@ -33,8 +41,3 @@ adb shell settings put global hide_error_dialogs 1
 adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS
 
 node scripts/mobile/android-run.mjs "$OUT"
-status=$?
-# `adb logcat` waits for a device that dropped, for as long as it stays gone.
-timeout 60 adb exec-out screencap -p > "$OUT/final.png"
-timeout 60 adb logcat -d > "$OUT/logcat.txt"
-exit "$status"

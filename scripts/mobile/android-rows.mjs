@@ -614,7 +614,7 @@ const GBOARD_PICK = {
 async function pressGboard(ctx, name, press, word) {
 	const keyboard = ctx.device.settledKeyboard(`${name}-windows`, [' ', 'Enter']);
 	ctx.device.screenshot(`${name}-keyboard`);
-	if (!keyboard) return { press, tapped: null, why: "Gboard's keys never settled", strip: [] };
+	if (keyboard.why) return { press, tapped: null, why: keyboard.why, strip: [] };
 	const screen = gboardScreen(keyboard.nodes);
 	const target = GBOARD_PICK[press](screen, word);
 	if (!target)
@@ -897,13 +897,14 @@ async function handleOnScreen(ctx, index, end) {
 // by tapping the caret's paragraph again, since a tap at a key's spot would land on the page.
 async function typeOnGboard(ctx, name, index) {
 	const typed = ` ${WORD} `;
-	let keys = ctx.device.settledKeyboard(`${name}-windows`, [...typed])?.keys;
-	for (let attempt = 1; !keys && attempt <= 3; attempt++) {
+	let keyboard = ctx.device.settledKeyboard(`${name}-windows`, [...typed]);
+	for (let attempt = 1; keyboard.why && attempt <= 3; attempt++) {
 		await tapCaret(ctx, index, `${name}-retap`);
-		keys = ctx.device.settledKeyboard(`${name}-windows`, [...typed])?.keys;
+		keyboard = ctx.device.settledKeyboard(`${name}-windows`, [...typed]);
 	}
 	ctx.device.screenshot(`${name}-keyboard`);
-	if (!keys) throw new Error(`Gboard's keys never settled on screen (${ctx.device.gboardMode()})`);
+	if (keyboard.why) throw new Error(`${keyboard.why} (${ctx.device.gboardMode()})`);
+	const { keys } = keyboard;
 	for (const ch of typed) {
 		ctx.device.tap(keys.get(ch).x, keys.get(ch).y);
 		// A person's pace between keys; each tap returns once Android has taken the touch.
@@ -915,12 +916,9 @@ async function typeOnGboard(ctx, name, index) {
 // `want`. The keyboard is waited for and never tapped up: a tap on the page would end the range or
 // the caret the row holds. Returns the reasons it failed.
 async function tapGboardKey(ctx, name, key, want) {
-	const keys = ctx.device.settledKeyboard(`${name}-windows`, [' ', key])?.keys;
+	const { keys, why } = ctx.device.settledKeyboard(`${name}-windows`, [' ', key]);
 	ctx.device.screenshot(`${name}-keyboard`);
-	if (!keys)
-		return [
-			`Gboard's ${key} key never settled (${ctx.device.gboardMode()}, ime ${ctx.device.imeShown()})`
-		];
+	if (why) return [`${why} (${ctx.device.gboardMode()}, ime ${ctx.device.imeShown()})`];
 	ctx.device.tap(keys.get(key).x, keys.get(key).y);
 	let text = await source(ctx);
 	for (let i = 0; i < 40 && text !== want; i++) {
