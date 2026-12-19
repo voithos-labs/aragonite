@@ -161,6 +161,33 @@ export interface Editor {
 	/** Asks the plugin's `paint` again for `blocks` (one that left the document is skipped), or
 	 *  for every block on screen; a host's handle asks every plugin's. */
 	repaint(blocks?: readonly Block[]): void;
+	/** Whether the host imports images (`onPasteImage`), read live. */
+	readonly importsImages: boolean;
+	/** Hands `files` to the host's image import and lands what it answers as children of
+	 *  `place.into` at `place.slot`, in order, as one undo step that moves no caret and no focus. */
+	importImages(files: readonly File[], place: ImportPlace): ImportTicket;
+}
+
+/** A child slot of `into`: an index into its `children`, `children.length` past the last. */
+export interface ImportPlace {
+	readonly into: Block;
+	readonly slot: number;
+}
+
+/** An `importImages` call, as it waits on the host and lands. */
+export interface ImportTicket {
+	/** The slot the files will land at, as the place stands now. Null once the box is gone, and once
+	 *  the call settled: what landed is children by then, with no place left to follow. */
+	slot(): number | null;
+	readonly settled: Promise<ImportOutcome>;
+}
+
+/** Where each file went. `failed` is exactly the files an `error` was emitted for (the hook threw,
+ *  or its answer had nowhere to land); `declined`, the rest that didn't land, nothing reported. */
+export interface ImportOutcome {
+	readonly landed: readonly File[];
+	readonly declined: readonly File[];
+	readonly failed: readonly File[];
 }
 
 /** A block type as the editor holds it: `name` is its kind, qualified by its plugin's name once an

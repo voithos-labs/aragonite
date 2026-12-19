@@ -100,6 +100,8 @@ Your drawing supplies only its own chrome: the border, the title's styling, a st
 
 A drawing that lays its children side by side (a carousel, say) sets `layout: 'strip'` and a `height` on its type. Every child then stays mounted, and the editor guesses the box's height from `height` alone. So hold the box at that height in your CSS, however many children it has. Add `reorders: true` and a reader can reorder them with Alt+Arrow or their grips, sideways in a strip; the title row stays first.
 
+A `+` that adds pictures hands the picked files to the host's import: `ctx.editor.importImages(files, { into: block, slot: block.children.length })` lands them after the last child, one undo step, and leaves the caret and focus where they were (on your `+`). Draw the `+` only while `editor.importsImages` is true. The ticket it hands back has `slot()`, where the pictures will land as the place stands now (draw a placeholder there while the host uploads), and `settled`, which says which files landed, which the host declined and which failed.
+
 ```css
 /* conspiracy.css */
 .conspiracy-block {

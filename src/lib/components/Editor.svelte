@@ -179,6 +179,8 @@
 		installPluginList,
 		reportWords,
 		type BlockType,
+		type ImportPlace,
+		type ImportTicket,
 		type InstalledPlugin,
 		type PluginError,
 		type PluginList
@@ -998,6 +1000,8 @@
 		view: editorView,
 		pluginEvents: () => pluginEvents,
 		blockAt: (at) => blockAt(at),
+		importsImages: () => rootPaste.importsImages(),
+		importImages: (files, place) => importImages(files, place),
 		repaint: (plugin, blocks) => repaintPlugin(plugin, blocks),
 		edit: (plugin) => drafts.edit(plugin),
 		units: () => units,
@@ -1806,6 +1810,7 @@
 	const currentSelection = $derived.by(
 		() => (void contentVersion.read(), void selectionMoves, pluginSelection())
 	);
+	const importsImages = $derived(!!onPasteImage);
 	export {
 		pluginList as plugins,
 		mode,
@@ -1813,6 +1818,7 @@
 		inserts,
 		currentDoc as doc,
 		currentSelection as selection,
+		importsImages,
 		rootElement as element
 	};
 
@@ -1906,6 +1912,10 @@
 
 	export function repaint(blocks?: readonly Block[]): void {
 		repaintPlugin(null, blocks);
+	}
+
+	export function importImages(files: readonly File[], place: ImportPlace): ImportTicket {
+		return rootPaste.importImages(files, documentRead.pathOf(place.into), place.slot);
 	}
 
 	export function openRows(
@@ -2098,6 +2108,9 @@
 		get selection() {
 			return pluginSelection();
 		},
+		get importsImages() {
+			return importsImages;
+		},
 		get element() {
 			return rootElement;
 		},
@@ -2113,7 +2126,8 @@
 		openRows,
 		blockAt,
 		select,
-		repaint
+		repaint,
+		importImages
 	} satisfies EditorInstance);
 
 	/* -------------------------------------------------------------------------- */

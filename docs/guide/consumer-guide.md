@@ -366,6 +366,7 @@ You set the editor up with props when it mounts. After that you talk to it throu
 | `inserts` | The blocks the insert menus offer, plugin blocks included (see [Inserting Markdown at the caret](#inserting-markdown-at-the-caret)) |
 | `getDiagnostics()` | The bug-report tooling (see [Diagnostics](consumer-guide/shipping.md#diagnostics)) |
 | `reservedChords()` / `claims(event)` | Which shortcuts this editor consumes (see [Which shortcuts the editor consumes](#which-shortcuts-the-editor-consumes)) |
+| `importsImages` | Whether `onPasteImage` is installed |
 
 And what you can write:
 
@@ -379,6 +380,7 @@ And what you can write:
 | `run(command, arg?)` | Runs an editor command by id, or a plugin's command, no keystroke involved (see [Toolbar commands](#toolbar-commands)) |
 | `openMenu(menu, query?)` | Types a caret menu's trigger (and the query) at the caret and opens it, the way a shortcut or a toolbar button does; `false`, writing nothing, in a table cell, in reading mode, or for a menu this editor doesn't list |
 | `openRows(action, range, anchor, pointer?)` | Opens a plugin's selection action rows over `range`, just under `anchor` (a rect) or at it (a point), taking no focus, for a hover card over a mark; hands back `{ isOpen, close() }`, and tells `pointer` as the pointer comes onto the menu (`true`) and leaves it (`false`) |
+| `importImages(files, place)` | Hands files to `onPasteImage` and lands what it answers as children of a box, at a slot, moving no caret and no focus: a toolbar's or a plugin's "add picture" (see [Image paste](#image-paste)) |
 | `repaint(blocks?)` | Asks every listed plugin's `paint` again, for those blocks or every one on screen (see [Decorations](#decorations)) |
 | `use(plugins)` | Swaps this editor's plugin list for a new one. Where the new list reads the text differently (a block type or an inline it adds or drops), it reads the document again, keeping the bytes and the undo history but not the selection. A list that only adds or drops paint, menus, commands or listeners keeps the selection too. Whatever a plugin you took off added goes with it. Called while a write is still running, it changes nothing and says so on `error`, and a dev build throws. If a plugin throws as the document is read again or as it starts, the editor goes back to the list it was running and says so on `error` |
 
@@ -709,6 +711,8 @@ A picture copies as a picture (Ctrl+C on a selected image, or its menu's "Copy i
 	}}
 />
 ```
+
+A plugin's own "add picture" button (or yours) reaches the same hook through `importImages(files, { into, slot })`. What it lands fires `edit` as a paste does, and a picture that can't land, or that your hook threw on, reports on `error` with `origin: 'clipboard'`.
 
 **Installing the hook takes the whole paste.** The clipboard's `text/plain` isn't pasted alongside, and with no hook installed an image-bearing paste behaves like it would in an editor with no image support at all. The same goes for a drop: with no hook, or with no image among the files, the editor leaves the drop to the page, so a dropzone of yours around the editor still gets it.
 

@@ -1,10 +1,17 @@
 /**
  * A `:::strip` container whose drawing lays its children side by side in a scroll-snap strip, one
  * at a time, under its title row. It is laid out as a strip, so its children all stay mounted and
- * its height is the type's own. Dev and e2e harness only.
+ * its height is the type's own. Its `+` hands the pictures picked to the host's import, after the
+ * last child. Dev and e2e harness only.
  */
 
-import { colonLines, container, definePlugin, type ContainerDrawContext } from '#lib/plugin.js';
+import {
+	colonLines,
+	container,
+	definePlugin,
+	type Block,
+	type ContainerDrawContext
+} from '#lib/plugin.js';
 
 type ColonData = { name: string };
 
@@ -27,15 +34,37 @@ export const stripPlugin = definePlugin({
 				layout: 'strip',
 				reorders: true,
 				height: (_block, metrics) => metrics.lineHeight + STRIP_FRAME,
-				draw: (_block, ctx) => drawStrip(ctx)
+				draw: (block, ctx) => drawStrip(block, ctx)
 			})
 		]
 	})
 });
 
-function drawStrip(ctx: ContainerDrawContext) {
+function drawStrip(block: Block, ctx: ContainerDrawContext) {
 	const dom = document.createElement('div');
 	dom.className = 'strip-box';
-	dom.append(ctx.children);
-	return { dom };
+	const add = document.createElement('button');
+	add.className = 'strip-add';
+	add.type = 'button';
+	add.contentEditable = 'false';
+	add.ariaLabel = 'Add pictures';
+	add.textContent = '+';
+	const pick = document.createElement('input');
+	pick.type = 'file';
+	pick.accept = 'image/*';
+	pick.multiple = true;
+	pick.hidden = true;
+	add.addEventListener('click', () => pick.click());
+	pick.addEventListener('change', () => {
+		const files = [...(pick.files ?? [])];
+		pick.value = '';
+		if (files.length) ctx.editor.importImages(files, { into: block, slot: block.children.length });
+	});
+	dom.append(add, pick, ctx.children);
+	return {
+		dom,
+		update(next: Block) {
+			block = next;
+		}
+	};
 }
