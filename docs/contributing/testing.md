@@ -34,6 +34,7 @@ Two folders hold no test files. `src/lib/test/support/` is only what Vitest load
 - **Several gestures.** Mount the whole editor with `mountEditor`. A block mounted alone never receives the re-rendered node, so its second gesture acts on a stale one.
 - **Waiting.** Use `settleEditor`, or the mounted editor's `settle()`; `mountSettled` mounts and settles in one call. No timers.
 - **A new required context.** When blocks start requiring a context, add its stub to `src/lib/test/harness/mount-context.ts`, not to each test.
+- **Media queries.** The setup takes jsdom's `matchMedia` away, so every suite runs on a page with none, and the editor keeps the browser's own caret. A test about the pointer or the drawn caret installs its own, and `src/lib/test/harness/drawn-caret-jsdom.ts` :: `installDrawnCaretStubs` does it for you.
 - **A plugin's paint.** jsdom measures nothing onto the page, so a plugin's marks never show up as overlays. Read what it painted with `src/lib/test/harness/painted-marks.ts` :: `paintedMarks`, which gives the text under each mark of a class on one block.
 
 ```ts
