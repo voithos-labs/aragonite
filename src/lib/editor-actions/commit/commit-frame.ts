@@ -2,7 +2,8 @@
  * The synchronous body every write to the document runs, a structural commit and a keystroke
  * written in place alike: the refusal of a write started inside another, the reading-mode check,
  * the undo entry, the write with its rollback on a throw, the dev checks over what it wrote, then
- * the content version, the gap caret and `edit`.
+ * the content version, the gap caret and `edit`. A peer's change is refused until `edit` starts,
+ * and waits while it is heard.
  */
 
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
@@ -30,7 +31,7 @@ import { lastLineOf } from '../../invariants/open-tail';
 import type { UndoManager } from '../../undo/types';
 import { byteIn, captureChange, changeAfter, type BlockReach } from './change-record';
 import type { ByteChange } from '../../tree-operations/byte-changes';
-import { admitsPeerWrite, admitsWrite, failWrite, startsAlone } from './reading-write-gate';
+import { admitsPeerWrite, admitsWrite, failWrite, writeOpen } from './reading-write-gate';
 import { keepOwnedNodes } from './saved-bytes';
 import type { EditorActionsDeps } from '../deps';
 import type { TopLevelChange } from '../../tree-operations/top-level-starts';
@@ -216,11 +217,20 @@ export function createCommitFrame(
 		// A write moves what the gap caret's boundary index names; after the push, so the stored
 		// entry keeps the gap.
 		deps.selectionState.clearGapCaret();
-		if (write.op) {
+		return 'written';
+	}
+
+	/** Announces a written write's `edit`, with a peer's changes made from a listener held until
+	 *  every listener heard it. */
+	function announce(write: FrameWrite): void {
+		if (!write.op) return;
+		const release = deps.holds.hold(false);
+		try {
 			const event = toEditEvent(write.op, write.op.eventPath, Date.now(), write.origin);
 			emitEdit(deps, event, write.replaced());
+		} finally {
+			release();
 		}
-		return 'written';
 	}
 
 	/** The write's `prepare`, run before anything is written: null when the write goes ahead. */
@@ -245,7 +255,8 @@ export function createCommitFrame(
 	}
 
 	function runFrame(write: FrameWrite): FrameOutcome {
-		if (!startsAlone(deps, write.op)) return 'failed';
+		// Its bytes are worked out already, so the frame lands nothing that waits.
+		if (writeOpen(deps, write.op)) return 'failed';
 		const target = write.op?.eventPath ?? write.snapshot.path;
 		const op = write.op?.kind ?? write.entry;
 		const admitted =
@@ -253,7 +264,9 @@ export function createCommitFrame(
 				? admitsPeerWrite(deps)
 				: admitsWrite(deps, op, () => blockNodeAt(deps.doc, target)?.kind);
 		if (!admitted) return 'refused';
-		return prepared(write) ?? run(write);
+		const outcome = deps.holds.opened(() => prepared(write) ?? run(write));
+		if (outcome === 'written') announce(write);
+		return outcome;
 	}
 
 	return runFrame;

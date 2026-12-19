@@ -5,6 +5,7 @@ import type { CaretWriter } from '../browser/caret-writer';
 import type { BlockElLookup } from '../caret/block-el-lookup';
 import type { SelectionState } from '../selection/selection-state.svelte';
 import type { KeptStarts } from './commit/kept-starts';
+import type { WriteHolds } from './commit/remote-write';
 import type { DocumentBytes } from '../selection/range-bytes';
 import type { UndoEntry, UndoManager } from '../undo/types';
 import type { SharingState } from '../tree-operations/sharing';
@@ -47,6 +48,8 @@ export interface EditorActionsDeps {
 	 *  undo, redo or swap bumps. */
 	caretLanding: CaretLanding;
 	events: EditorEvents;
+	/** What holds a peer's changes back while a write is open, heard or landing. */
+	holds: WriteHolds;
 	/** How the editor reads its bytes: a re-parse or completer reads only the syntax it switched
 	 *  on, a rewrite parses the reference links the renderer drew, a write refuses reading mode. */
 	reading: Reading;

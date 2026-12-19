@@ -3,8 +3,8 @@
  * and a dev build names it; another editor's write is not. One made for a document a `source` swap
  * replaced, after the editor unmounted, or while an undo or redo installs its entry, is declined
  * quietly. A write started while another is open is refused out loud: the `error` event hears it
- * and a dev build throws. Ask synchronously, before the first await, or the report loses the
- * caller and the write's stamp.
+ * and a dev build throws. One that starts alone first lands any peer's changes the editor held.
+ * Ask synchronously, before the first await, or the report loses the caller and the write's stamp.
  */
 
 import { splitLines } from '../../core/lines';
@@ -15,6 +15,7 @@ import type { Reading } from '../../schema/reading';
 import type { OperationKind } from '../../schema/operations';
 import type { DocumentStamps } from './document-stamp';
 import type { KeptStarts } from './kept-starts';
+import type { WriteHolds } from './remote-write';
 
 export const READING_WRITE_TAG = 'reading-write';
 
@@ -33,18 +34,31 @@ export interface OpenWriteCheck {
 	readonly events: Pick<EditorEvents, 'emit'>;
 }
 
+/** An entry point that writes: it also lands a peer's waiting changes before it reads anything. */
+export interface WriteEntry extends OpenWriteCheck {
+	readonly holds: Pick<WriteHolds, 'take'>;
+}
+
 /** The op a failed write names on the `error` event. */
 interface FailedOp {
 	kind: OperationKind;
 	eventPath?: number[];
 }
 
-/** Whether a write may start: false while another is open, whose publish would overwrite it, and
- *  then refused through `failWrite`. Ask before the write's first side effect. */
-export function startsAlone(door: OpenWriteCheck, op?: FailedOp): boolean {
-	if (!door.starts.writing()) return true;
+/** Whether a write may start: false, refused through `failWrite`, while another is open. Asked
+ *  before its first side effect, and lands a peer's waiting changes first. */
+export function startsAlone(door: WriteEntry, op?: FailedOp): boolean {
+	if (writeOpen(door, op)) return false;
+	door.holds.take();
+	return true;
+}
+
+/** `startsAlone`'s check alone, for a question that writes nothing and a write whose bytes are
+ *  already worked out: true, and refused through `failWrite`, while another write is open. */
+export function writeOpen(door: OpenWriteCheck, op?: FailedOp): boolean {
+	if (!door.starts.writing()) return false;
 	failWrite(door, new Error('aragonite: a write started inside another write'), op);
-	return false;
+	return true;
 }
 
 /** The one way a write fails: the `error` event hears it and a dev build throws, so the code that

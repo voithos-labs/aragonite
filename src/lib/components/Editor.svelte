@@ -67,9 +67,9 @@
 	import { createDraftRegistry } from '../editor-actions/commit/draft-registry.svelte';
 	import { createShownSourceState } from './blocks/text/shown-source.svelte';
 	import { createDocumentStamps } from '../editor-actions/commit/document-stamp';
-	import { failWrite, startsAlone } from '../editor-actions/commit/reading-write-gate';
+	import { failWrite, startsAlone, writeOpen } from '../editor-actions/commit/reading-write-gate';
 	import { createPluginAsking } from '../schema/plugin-asking';
-	import { createRemoteWrites } from '../editor-actions/commit/remote-write';
+	import { createRemoteWrites, createWriteHolds } from '../editor-actions/commit/remote-write';
 	import { isCollapsed, selectionsEqual, type EditorSelection } from '../selection/primitives';
 	import { widgetSpanAt } from './blocks/text/widget-adjacency';
 	import { assignIds } from '../block-id';
@@ -403,6 +403,7 @@
 	);
 	// Bumped by every path that writes bytes; inline widgets derive on it directly.
 	const contentVersion = createContentVersion();
+	const holds = createWriteHolds();
 	const starts = createKeptStarts(
 		() => doc,
 		contentVersion.bump,
@@ -637,6 +638,7 @@
 		stamps,
 		starts,
 		events,
+		holds,
 		doc: () => doc,
 		measured: starts.read,
 		source: bytes.source,
@@ -665,6 +667,7 @@
 			setIds(assignIds(doc.children));
 		},
 		starts,
+		holds,
 		clearBlockRefs: () => {
 			blockRefs.length = 0;
 		},
@@ -836,6 +839,7 @@
 			doc = v;
 		},
 		starts,
+		holds,
 		bytes,
 		refreshDefinitions: (replaced) => linkReferences.refresh(doc, replaced),
 		setBlockIds: setIds,
@@ -1736,7 +1740,7 @@
 		return drafts.edit();
 	}
 
-	const remoteWrites = createRemoteWrites({ controller, source: bytes.source });
+	const remoteWrites = createRemoteWrites({ controller, holds, events, source: bytes.source });
 
 	export function applyChanges(changes: readonly Change[], options?: { origin?: unknown }): void {
 		remoteWrites.apply(changes, options?.origin);
@@ -1752,7 +1756,7 @@
 
 	function runCommand(commandId: string, arg?: unknown): boolean {
 		if (asking.refuses('run')) return false;
-		if (!startsAlone({ starts, events })) return false;
+		if (!startsAlone({ starts, events, holds })) return false;
 		return runCommandById(commandId as AnyCommandId, arg, focusedSurface.commandTarget(), commands);
 	}
 
@@ -2007,7 +2011,7 @@
 			return void afterUse.push({ cause: error });
 		}
 		// Before the list changes: the re-read below is a write, refused inside another.
-		if (!startsAlone({ starts, events })) return;
+		if (writeOpen({ starts, events })) return;
 		const was: RunningList = {
 			entries: pluginEntries,
 			units,

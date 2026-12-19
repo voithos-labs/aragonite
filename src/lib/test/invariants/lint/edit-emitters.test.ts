@@ -17,7 +17,7 @@ import {
 /** The writes, one site each: a commit, a keystroke written in place, undo and redo, and a whole
  *  replace-all. Keyed by function, so a second call in one of these files still fails. */
 const EDIT_EMITTERS = [
-	'src/lib/editor-actions/commit/commit-frame.ts :: run',
+	'src/lib/editor-actions/commit/commit-frame.ts :: announce',
 	'src/lib/editor-actions/commit/history.ts :: install',
 	'src/lib/editor-actions/search-replace.ts :: replaceSubtrees'
 ];

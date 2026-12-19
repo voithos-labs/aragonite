@@ -307,6 +307,17 @@ export function createUndoController(
 		if (!remote) lastCommitEntry = null;
 		// Read before any await, so an undo or swap during the landing's mount makes it give up.
 		const stamp = deps.caretLanding.generation();
+		// A local write holds a peer's changes until its caret is placed: its landing looks its node up
+		// then, and a peer's write landing first would move it. Another editor's write holds nothing.
+		const release = remote ? null : deps.holds.hold(false);
+		try {
+			return await written(args, remote, stamp);
+		} finally {
+			release?.();
+		}
+	}
+
+	async function written(args: CommitArgs, remote: boolean, stamp: number): Promise<boolean> {
 		let endings: ReturnType<typeof documentLineEndings> = null;
 		const outcome = runFrame({
 			...args,

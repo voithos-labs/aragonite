@@ -13,7 +13,7 @@ import type { DocumentView, NodeView } from '../../core/node-views';
 import type { CommitSnapshotArg, SourceSplice } from '../../action-contracts';
 import type { ByteChange } from '../../tree-operations/byte-changes';
 import type { DocumentStamps } from './document-stamp';
-import { startsAlone, type OpenWriteCheck } from './reading-write-gate';
+import { startsAlone, type WriteEntry } from './reading-write-gate';
 import { serialize } from '../../core/serializer';
 import { trimTrailingLineEnding } from '../../core/lines';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
@@ -81,7 +81,7 @@ export interface DraftWrites {
 }
 
 /** `starts` and `events` refuse a commit started while another write is open. */
-export interface DraftRegistryDeps extends OpenWriteCheck {
+export interface DraftRegistryDeps extends WriteEntry {
 	/** `vouch` compares what is kept of the blocks a commit's ranges and data name with the tree. */
 	readonly starts: Pick<KeptStarts, 'writing' | 'vouch'>;
 	stamps: Pick<DocumentStamps, 'current' | 'historySwapping'>;
