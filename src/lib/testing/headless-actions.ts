@@ -31,6 +31,7 @@ import { caretTargetFor, type CaretTarget } from '../selection/caret-target';
 import type { SelectionRestoreOutcome } from '../selection/selection-restore';
 import { createSharingState } from '../tree-operations/sharing';
 import { createUndoManager } from '../undo/manager';
+import { createWriteHolds } from '../editor-actions/commit/remote-write';
 import { createDocumentStamps } from '../editor-actions/commit/document-stamp';
 import type { ReplacedBlocks } from '../editor-actions/commit/emit-edit';
 import { heldWhileUnchanged } from './held-while-unchanged';
@@ -198,6 +199,7 @@ export function createHeadlessActions(
 		setBlockIds: (next: string[]) => {
 			blockIds = next;
 		},
+		holds: createWriteHolds(),
 		setBlockRefs: (next: (BlockComponent | undefined)[]) => {
 			replaceRefs(blockRefs, next);
 		},

@@ -48,11 +48,18 @@ export function createHistoryActions(
 		// whichever side of the document write its scroll-into-view finishes on.
 		deps.caretLanding.noteTreeSwap();
 		const generation = deps.caretLanding.generation();
-		// The caret move below blurs blocks, and a block that repairs itself on blur would write.
-		await deps.stamps.duringHistorySwap(() => install(entry, op, from));
-		// Unless a later undo, redo or `source` swap has replaced the document since.
-		if (deps.caretLanding.generation() !== generation) return;
-		assertInvariant('history-install', () => checkInstalledEntry(op, entry.snapshot, deps.doc));
+		// Firm: a peer's change made from the undo's `edit` lands after the check below, even past an
+		// undo started inside this one.
+		const release = deps.holds.hold(true);
+		try {
+			// The caret move below blurs blocks, and a block that repairs itself on blur would write.
+			await deps.stamps.duringHistorySwap(() => install(entry, op, from));
+			// Unless a later undo, redo or `source` swap has replaced the document since.
+			if (deps.caretLanding.generation() !== generation) return;
+			assertInvariant('history-install', () => checkInstalledEntry(op, entry.snapshot, deps.doc));
+		} finally {
+			release();
+		}
 	}
 
 	async function install(entry: UndoEntry, op: 'undo' | 'redo', from: UndoEntry): Promise<void> {

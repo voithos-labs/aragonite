@@ -51,6 +51,7 @@ describe('the swap commit sequence', () => {
 			grammar,
 			currentSource: () => (adopted ? serialize(adopted) : 'held\n'),
 			stamps: { retire: step('stamps') },
+			holds: { drop() {} },
 			doc: () => adopted ?? initDocument('held\n', defaultGrammarView).doc,
 			drafts: {
 				closeAll: (cause) => void order.push(`drafts:${cause}`),
