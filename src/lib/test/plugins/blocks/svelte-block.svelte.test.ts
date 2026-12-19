@@ -98,6 +98,18 @@ describe('svelteBlock', () => {
 		stop();
 	});
 
+	it('places the element a later `update` hands it, as `reactBlock` and `vueBlock` do', () => {
+		const first = document.createElement('div');
+		const next = document.createElement('div');
+		const block = { body: 'abcd' } as Block<never>;
+		const ctx = { source: first, focused: false } as unknown as TextDrawContext;
+		const drawn = svelteBlock(SlottedNote)(block, ctx);
+		drawn.update?.(block, { ...ctx, source: next });
+		flushSync();
+		expect(drawn.dom.querySelector('div[style="display: contents"]')?.contains(next)).toBe(true);
+		drawn.destroy?.();
+	});
+
 	it("puts `className` on the block's element, as `reactBlock` and `vueBlock` do", async () => {
 		const framed = definePlugin({
 			name: 'framed',
