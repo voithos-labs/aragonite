@@ -11,6 +11,7 @@ import type { DocumentView, NodeView } from '../core/node-views';
 import type { EditorEvents } from '../editor-events';
 import type { PresentationMode } from '../presentation-mode';
 import type { EditorSelection } from '../selection/primitives';
+import type { BlockSpan, HeldPlace } from '../selection/range-bytes';
 import { isGridKind } from '../schema/block-kind-descriptor';
 import { eventToChord } from '../schema/keybindings';
 import { isBlockNode, nodeAt } from '../tree-operations/node-primitives';
@@ -75,6 +76,8 @@ export interface InlineMenuStateDeps {
 	pickDraft: (plugin: string, watch: { from: number; to: number }) => PickDraft;
 	/** Ends the author's typing burst, so what a pick writes later is its own undo step. */
 	endBurst: () => void;
+	/** Holds an open session's trigger, so a write before it keeps the list. */
+	hold: (span: BlockSpan) => HeldPlace<BlockSpan> | null;
 }
 
 export interface InlineMenuState {
@@ -152,6 +155,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 	const optionId = (itemId: string) => `${listboxId}-${asIdToken(itemId)}`;
 
 	let session = $state.raw<InlineMenuSession | null>(null);
+	let trigger: HeldPlace<BlockSpan> | null = null;
 	/** The open session's path as one string, joined once per session rather than per read. */
 	const sessionPathKey = $derived(session === null ? '' : session.path.join());
 	let query = $state('');
@@ -202,6 +206,8 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 
 	function close(): void {
 		pendingRead = null;
+		trigger?.release();
+		trigger = null;
 		if (session === null) return;
 		session = null;
 		items = [];
@@ -268,7 +274,10 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 		seen = caret ? { path: caret.path.join(), raw: caret.leaf.raw } : null;
 
 		if (session !== null) {
-			const live = session;
+			const was = session;
+			const live = followed();
+			// Moved by a write the author didn't make: the caret lands after it, and reads then.
+			if (live !== was) return;
 			const source = sources.get(live.source);
 			if (!caret || !source || caret.path.join() !== sessionPathKey) return close();
 			const next = sessionQuery(live, source, caret.leaf.raw, caret.offset);
@@ -332,6 +341,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 			triggerLength: source.trigger.length
 		};
 		session = live;
+		trigger = deps.hold({ path: live.path, start, end: start + live.triggerLength });
 		// A burst can carry the query's first bytes in with the trigger.
 		query = typedQuery;
 		end = caret;
@@ -357,8 +367,27 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 	const unsubscribeSelection = deps.events.on('selectionChange', schedule);
 	const unsubscribeMode = deps.events.on('presentationModeChange', schedule);
 
-	async function commitItem(item: InlineMenuItem): Promise<void> {
+	/** The open session where its trigger is now, with the query's end moved as far; closed, and
+	 *  null, once a write landed on the trigger. */
+	function followed(): InlineMenuSession | null {
 		const live = session;
+		const at = trigger?.now();
+		if (!live || !trigger) return live;
+		if (!at) {
+			close();
+			return null;
+		}
+		if (at.start === live.start && at.path.join() === sessionPathKey) return live;
+		if (at.path.join() === sessionPathKey) end += at.start - live.start;
+		session = { ...live, path: at.path, start: at.start };
+		// The list a read hands back lands only on the session that asked.
+		const source = sources.get(live.source);
+		if (source) read(source, session);
+		return session;
+	}
+
+	async function commitItem(item: InlineMenuItem): Promise<void> {
+		const live = followed();
 		const contributed = live && menus.get(live.source);
 		if (live && contributed) await pickFromMenu(live, item, contributed);
 	}

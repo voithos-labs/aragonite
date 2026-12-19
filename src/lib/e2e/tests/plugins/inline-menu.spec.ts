@@ -352,6 +352,38 @@ test.describe('inline menus', () => {
 		});
 	});
 
+	test('a write the author did not make keeps the list until it lands on the trigger', async () => {
+		const hostWrite = (from: number, to: number, text: string) =>
+			editor.page.evaluate(([f, t, x]) => (window as any).__test.hostReplace(f, t, x), [
+				from,
+				to,
+				text
+			] as const);
+		const lineStart = async () => {
+			const source = await editor.bridge.getSource();
+			return source.indexOf('Type here');
+		};
+
+		await test.step('a write before the trigger keeps the list, and the pick lands', async () => {
+			await editor.typeText(' #');
+			await expect(menu(editor)).toBeVisible();
+			await hostWrite(await lineStart(), await lineStart(), 'XY');
+			await editor.bridge.waitForSourceContains('XYType here #');
+			await expect(menu(editor)).toBeVisible();
+			await editor.page.keyboard.press('Enter');
+			await editor.bridge.waitForSourceContains('XYType here #project\n');
+		});
+
+		await test.step('a write over the trigger closes the list', async () => {
+			await nextRow();
+			await editor.typeText(' #');
+			await expect(menu(editor)).toBeVisible();
+			const trigger = (await editor.bridge.getSource()).lastIndexOf(' #') + 1;
+			await hostWrite(trigger, trigger + 1, '');
+			await expect(menu(editor)).toHaveCount(0);
+		});
+	});
+
 	test('openMenu, from a shortcut or a button, types the trigger and opens there', async () => {
 		await test.step('openMenu types the trigger at the caret and opens there', async () => {
 			await editor.page.getByTestId('open-doc-link-menu').click();

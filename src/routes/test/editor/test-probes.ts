@@ -650,6 +650,9 @@ export function installTestProbes({
 			for (const [f, t, x] of more) draft = draft.replace({ from: f, to: t }, x);
 			return (await draft.commit()).ok;
 		},
+		// Another editor's write, as a host relaying a peer's change makes it.
+		peerWrite: (from: number, to: number, insert: string): void =>
+			editor.applyChanges([{ from, to, insert }], { origin: 'peer' }),
 		// The byte splice with a text caret, which the perf rows time beside today's paste.
 		spliceSource: (md: string, at: number): Promise<boolean> =>
 			editor.__test.spliceSource(

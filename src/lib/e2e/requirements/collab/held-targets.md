@@ -1,0 +1,17 @@
+# Feature: a card or menu over part of the document, while another editor writes
+
+A card or menu the person opened over a link, a stretch of text, a block or a table cell keeps that place while writes land elsewhere, the author's own undo included. It closes, or its row writes nothing, only once a write lands inside it. The page is `/test/collab`, with the writes arriving through `applyChanges`.
+
+## Happy paths
+
+- the link card is open on a link and a block is written above it: the card still shows that link, and Enter saves the new address into it (miss-analysis: the card held a block path, and no row wrote above it while it was open, since only a host's draft could)
+- a new link card holds a half-typed address while writes land in another block, just before its text and above the whole document: the address stays, and Enter links the text it was opened over (miss-analysis: the card closed on any write, and no row wrote while it was open)
+- a block's menu is open and a block is written above it: Remove removes that block, and Move up moves that paragraph (miss-analysis: each row kept the block path from when the menu opened, and no row wrote between the right-click and the pick)
+- a table cell's menu is open and a row is written above its row: Delete row deletes the row the menu was opened on (miss-analysis: the menu kept the row's index, and no row wrote inside the table while its menu was open)
+
+## Edge cases
+
+- a write lands inside the text a new link card was opened over: the card closes
+- a write lands inside the block a menu was opened over: the picked row writes nothing
+- a write lands inside the cell a table menu was opened on: the menu closes
+- the author's own undo takes out a row above while a table cell's menu is open: Delete row deletes the row the menu was opened on (miss-analysis: no row undid while a menu was open, so the stale index went unseen)

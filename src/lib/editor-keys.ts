@@ -28,7 +28,7 @@ import type { PasteCommitCoordinator } from './tree-operations/commit-deps';
 import type { SelectionState } from './selection/selection-state.svelte';
 import type { CaretLanding } from './selection/caret-landing';
 import type { RangeCoverage } from './selection/range-coverage';
-import type { DocumentBytes, RangePaint } from './selection/range-bytes';
+import type { BlockSpan, DocumentBytes, HeldPlace, RangePaint } from './selection/range-bytes';
 import type { EditorSearchState } from './search/search-state.svelte';
 import type { DecorationEngine } from './decorations/decoration-state.svelte';
 import type { DocumentRead } from './editor-actions/commit/document-read';
@@ -165,6 +165,8 @@ export interface EditorServices {
 	menuClipboard: MenuClipboard;
 	/** Edits held outside the document until they commit; a swap drops them (`draft-registry.svelte.ts`). */
 	drafts: DraftRegistry;
+	/** Holds part of a block while a menu shows over it, so it follows writes elsewhere. */
+	holdSpan(span: BlockSpan): HeldPlace<BlockSpan> | null;
 	/** The one inline widget showing its source in this editor, which its block draws as bytes. */
 	shownSource: ShownSourceState;
 	/** Which document each write was made for; `BlockHost` stamps its block's write handles. */

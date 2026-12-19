@@ -364,6 +364,12 @@ test.describe('the caret a paste that waited leaves', () => {
 			'0@21'
 		],
 		[
+			'a peer’s write: after the picture',
+			() => async () => editor.page.evaluate(() => (window as any).__test.peerWrite(0, 0, 'XX')),
+			'XXalpha ![[held.png]]beta\n',
+			'0@21'
+		],
+		[
 			'the host’s draft writing before and after it: after the picture',
 			() => async () => hostWrite(editor, [0, 1, 'A'], [8, 10, 'TA']),
 			'Alpha ![[held.png]]beTA\n',

@@ -71,6 +71,9 @@ page. A fourth, on `@`, waits until the spec releases it; its cases are `inline-
 - A query the menu does not accept ends the session: a space ends a tag.
 - Moving the caret out of the query closes the list.
 - Focus leaving the editor closes the list.
+- A write the author didn't make (a host's, another editor's) before the trigger keeps the list,
+  and the pick replaces the trigger and query where they moved to; one over the trigger closes it.
+  (Miss-analysis: the session kept its trigger as an offset, and no case wrote while it was open.)
 
 ## Opening from a shortcut or a button
 

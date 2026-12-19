@@ -39,7 +39,7 @@ import { modeOf, type PresentationMode } from '../presentation-mode';
 import type { Reading } from '../schema/reading';
 import { createDocumentRead, type DocumentRead } from '../editor-actions/commit/document-read';
 import { createDraftRegistry } from '../editor-actions/commit/draft-registry.svelte';
-import { startsAlone } from '../editor-actions/commit/reading-write-gate';
+import { writeOpen } from '../editor-actions/commit/reading-write-gate';
 import { createUndoController } from '../editor-actions/commit/undo-controller';
 import {
 	createHeadlessActions,
@@ -293,6 +293,7 @@ function standIn(
 		stamps: deps.stamps,
 		starts: deps.starts,
 		events: headless.events,
+		holds: deps.holds,
 		doc: () => deps.doc,
 		measured: () => deps.bytes.measured(),
 		source: () => deps.bytes.source(),
@@ -387,7 +388,7 @@ function standIn(
 		within: (wait, what) => within(wait, bound, what),
 		caret: (at) => void (caret = at),
 		swap(text) {
-			if (!startsAlone({ starts: deps.starts, events: headless.events })) return;
+			if (writeOpen({ starts: deps.starts, events: headless.events })) return;
 			deps.stamps.retire();
 			drafts.closeAll('document-swap');
 			const next = context.parse(text);

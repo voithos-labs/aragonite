@@ -53,12 +53,7 @@ import { stampWrites, type DocumentStamps } from '../../editor-actions/commit/do
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkMenuOverSelection } from '../../invariants/menu-over-selection';
 import type { ActionGroup, ActionRows, SelectionActions } from './selection-actions';
-import {
-	holdRange,
-	wholeBlockBytes,
-	type DocumentBytes,
-	type HeldRange
-} from '../../selection/range-bytes';
+import { holdBlock, type DocumentBytes, type HeldRange } from '../../selection/range-bytes';
 
 export interface BlockMenuModel {
 	x: number;
@@ -197,7 +192,8 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		groups: readonly ActionGroup[],
 		label: string,
 		build: (rows: ActionRows) => MenuEntry[],
-		pick: (id: string) => void,
+		pick: (id: string, at: readonly number[] | null) => void,
+		block?: HeldRange | null,
 		pointer?: (inside: boolean) => void
 	): OpenRows {
 		let model: BlockMenuModel | null = null;
@@ -212,10 +208,14 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			label,
 			pick: (id) => {
 				if (rows.pick(id)) return;
+				const at = block?.now()?.start.path ?? null;
 				deps.setMenu(null);
-				pick(id);
+				pick(id, at);
 			},
-			closed: rows.closed,
+			closed: () => {
+				rows.closed();
+				block?.release();
+			},
 			pointer
 		};
 		deps.setMenu(model);
@@ -240,6 +240,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			group.action.label,
 			(rows) => rows.entries(),
 			() => {},
+			null,
 			pointer
 		);
 	}
@@ -364,37 +365,45 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			...insert
 		];
 		const anchor = anchorOn(anchorEl, point);
-		showMenu(point, anchor, deps.actions.atSelection(), BLOCK_ACTIONS_LABEL, build, (id) => {
+		const pick = (id: string, at: readonly number[] | null) => {
 			if (id === EDIT_LINK) return deps.editLinkAtCaret();
 			if (runClipboardRow(id)) return;
 			const picture = pictureRows.find((r) => r.id === id);
 			if (picture) return void picture.run();
-			const typeRow = flyout?.rows.find((r) => r.id === id) ?? moves.find((r) => r.id === id);
+			// Read again where the block is now; nothing once a write landed inside it.
+			const own = at && [...(typeFlyout(at)?.rows ?? []), ...(withMoves ? moveRows(at) : [])];
+			const typeRow = own?.find((r) => r.id === id);
 			if (typeRow) return void (typeRow.disabled || typeRow.run());
 			const row = rows.find((r) => r.id === id);
 			if (row && withInsert) void deps.insertBelow(rowMarkdown(row));
-		});
+		};
+		const groups = deps.actions.atSelection();
+		showMenu(point, anchor, groups, BLOCK_ACTIONS_LABEL, build, pick, holdBlock(deps.bytes, path));
 	}
 
 	function openBlockActions(point: Point, host: HTMLElement, path: number[], node: NodeView): void {
-		const noun = blockNoun(node, deps.reading);
-		const actions = blockActionsFor(
-			node,
-			noun,
-			typeRows(node, path),
-			moveRows(path),
-			pictureBlockRows(node, host)
-		);
-		const index = path[0];
+		const actionsAt = (at: readonly number[], block: NodeView) =>
+			blockActionsFor(
+				block,
+				blockNoun(block, deps.reading),
+				typeRows(block, at),
+				moveRows(at),
+				pictureBlockRows(block, host)
+			);
 		// A row may write after a slow clipboard read: at its block where its bytes are by then, and
 		// nowhere once a write replaced them or a `source` swap outran it.
-		const contextFor = (held: HeldRange | null, closed: () => boolean): BlockActionContext =>
+		const contextFor = (
+			at: number[],
+			block: NodeView,
+			held: HeldRange | null,
+			closed: () => boolean
+		): BlockActionContext =>
 			stampWrites(
 				{
-					node,
-					path,
+					node: block,
+					path: at,
 					deleteBlock: async () => {
-						await deps.blockEdit.deleteBlock(index, 'keyless');
+						await deps.blockEdit.deleteBlock(at[0], 'keyless');
 					},
 					replaceRaw: async (raw: string) => {
 						const at = held?.now();
@@ -411,29 +420,36 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 				deps.stamps.current(),
 				deps.stamps
 			);
+		const shown = holdBlock(deps.bytes, path);
+		const items = actionsAt(path, node).map(({ id, label, icon, disabled }) => ({
+			id,
+			label,
+			icon,
+			disabled
+		}));
 		deps.setMenu({
 			...point,
 			anchor: anchorOn(host, point),
-			items: actions.map(({ id, label, icon, disabled }) => ({ id, label, icon, disabled })),
+			items,
 			label: BLOCK_ACTIONS_LABEL,
 			pick: (id) => {
+				const at = shown?.now()?.start.path;
 				deps.setMenu(null);
-				const action = actions.find((a: BlockContextAction) => a.id === id);
+				const block = at && blockNodeAt(deps.getDoc(), at);
+				if (!at || !block || block.kind !== node.kind) return;
+				const action = actionsAt(at, block).find((a: BlockContextAction) => a.id === id);
 				if (!action || action.disabled) return;
 				// Opened at the pick, so an edit to the block before the row writes refuses it.
 				let closed = false;
-				const draft = deps.openDraft({ close: () => (closed = true) }, path);
-				const at = { path, offset: 0 };
-				const { bytes } = deps;
-				const held = holdRange(bytes, { anchor: at, focus: at, start: at }, () =>
-					wholeBlockBytes(bytes.doc(), bytes.layout(), path)
-				);
-				const run = action.run(contextFor(held, () => closed));
+				const draft = deps.openDraft({ close: () => (closed = true) }, at);
+				const held = holdBlock(deps.bytes, at);
+				const run = action.run(contextFor(at, block, held, () => closed));
 				void Promise.resolve(run).finally(() => {
 					draft.end();
 					held?.release();
 				});
-			}
+			},
+			closed: () => shown?.release()
 		});
 	}
 
