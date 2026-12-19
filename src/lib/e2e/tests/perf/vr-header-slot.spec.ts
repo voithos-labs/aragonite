@@ -12,6 +12,7 @@ import {
 	type VisibleHost
 } from './vr-helpers';
 import { clickInPlace } from '../../click-in-place';
+import { gotoReady } from '../../goto-ready';
 
 // The `header` slot: the app's own content inside the editor's scroll container, mounted beside
 // `.block-list` so windowing's arithmetic is untouched while the title still scrolls away. A header
@@ -158,6 +159,27 @@ test('a plain click on a link in the header follows it', async ({ page }) => {
 	// at the header; otherwise the root handler would cancel this.
 	await clickInPlace(page.locator('[data-testid="hero-link"]'));
 	expect(await page.evaluate(() => location.hash)).toBe('#hero-link');
+});
+
+test("a drag across the header's own text selects that text, not the document's", async ({
+	page
+}) => {
+	// The one route whose header holds plain text rather than fields and links.
+	await gotoReady(page, '/test/host-theme');
+	const title = (await page.locator('.hero-title').boundingBox())!;
+	const y = title.y + title.height / 2;
+	await page.mouse.move(title.x + 2, y);
+	await page.mouse.down();
+	await page.mouse.move(title.x + title.width - 2, y, { steps: 8 });
+	await page.mouse.up();
+
+	const ends = await page.evaluate(() => {
+		const sel = getSelection();
+		const inTitle = (node: Node | null) => !!node?.parentElement?.closest('.hero-title');
+		return { text: sel?.toString() ?? '', anchor: inTitle(sel?.anchorNode ?? null) };
+	});
+	expect(ends.anchor).toBe(true);
+	expect(ends.text.length).toBeGreaterThan(0);
 });
 
 test('a text field in the header keeps its own Find chord', async ({ page }) => {
