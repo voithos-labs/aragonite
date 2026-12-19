@@ -25,12 +25,27 @@ function focusInBlock(page: Page): Promise<boolean> {
 	});
 }
 
-/** Tabs out of the header into the first block, whose caret starts at the left edge. */
-async function tabBackIntoEditor(page: Page): Promise<void> {
+/** The focused block's path once the caret stands in its text; null until then, since a caret
+ *  on the element itself measures no box. */
+function caretBlock(page: Page): Promise<string | null> {
+	return page.evaluate(() => {
+		const active = document.activeElement;
+		const caret = window.getSelection()?.focusNode ?? null;
+		if (!(active instanceof HTMLElement) || !(caret instanceof Text) || !active.contains(caret))
+			return null;
+		return active.closest('[data-block-path]')?.getAttribute('data-block-path') ?? null;
+	});
+}
+
+/** Clicks `target` in the header, then Tabs to the first block. Each step waits for its own
+ *  landing, so a trip that went elsewhere fails at the step that diverged. */
+async function tripThroughHeader(page: Page, target: string): Promise<void> {
+	await page.locator(target).click();
+	await expect.poll(() => focusInBlock(page), { message: 'the click left the blocks' }).toBe(false);
 	for (let i = 0; i < 5 && !(await focusInBlock(page)); i++) {
 		await page.keyboard.press(focusWalkKey());
 	}
-	expect(await focusInBlock(page)).toBe(true);
+	await expect.poll(() => caretBlock(page), { message: 'Tab landed in block 0' }).toBe('[0]');
 }
 
 const LEAVES = [
@@ -50,8 +65,7 @@ test.describe('sticky column: a trip through the host header', () => {
 			await page.keyboard.press('ArrowDown');
 			await page.keyboard.press('ArrowDown');
 
-			await page.locator(target).click();
-			await tabBackIntoEditor(page);
+			await tripThroughHeader(page, target);
 			const enteredX = await caretX(page);
 
 			await page.keyboard.press('ArrowDown');
