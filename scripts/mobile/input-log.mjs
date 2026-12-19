@@ -4,6 +4,9 @@
 // moment, read before the editor's own handlers run. The probes read it; it judges nothing.
 // A DOM point reads as its block path and the text offset inside its editable (`[1]:4`).
 
+// Room for a held key's repeats; past it the log keeps only the phase marks.
+export const INPUT_LOG_LIMIT = 400;
+
 export const START_INPUT_LOG = `(() => {
 	window.__inputLog?.abort.abort();
 	const abort = new AbortController();
@@ -50,7 +53,7 @@ export const START_INPUT_LOG = `(() => {
 	const types = ['keydown', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'selectionchange'];
 	for (const type of types)
 		document.addEventListener(type, (e) => {
-			if (events.length >= 80) return;
+			if (events.length >= ${INPUT_LOG_LIMIT}) return;
 			// A keyboard moves the page's selection with no input event, so only a move is logged.
 			if (type === 'selectionchange' && dom() === lastDom) return;
 			const row = { t: type, ms: Math.round(performance.now() - started) };

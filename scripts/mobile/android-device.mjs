@@ -272,6 +272,95 @@ export function createDevice(out) {
 	};
 }
 
+// ── Gboard taps ──────────────────────────
+
+// The time a key's events take to arrive and the editor's write to land.
+export const SETTLE_MS = 2500;
+
+// What one run of a row hands the Gboard guard to fill: its re-taps, its slowest heard tap, and
+// why it failed when the device lost two taps.
+export const rowRun = (name) => ({ name, retaps: [], slowestMs: 0, lost: null });
+
+// Every touch on Gboard is one of these two, so each goes through the guard below.
+export const tapGboard = (ctx, key, { x, y }) => touchGboard(ctx, key, () => ctx.device.tap(x, y));
+export const holdGboard = (ctx, key, { x, y }, ms) =>
+	touchGboard(ctx, key, () => ctx.device.swipe(x, y, x, y, ms));
+
+// The trusted keydowns and beforeinputs the page has heard; the listener goes in at the first read
+// after each page load. Gboard's every key and strip entry fires at least one of the two.
+const HEARD = `(() => {
+	if (!window.__gboardHeard) {
+		const heard = (window.__gboardHeard = { count: 0 });
+		for (const type of ['keydown', 'beforeinput'])
+			window.addEventListener(type, (e) => e.isTrusted && heard.count++, { capture: true });
+	}
+	return window.__gboardHeard.count;
+})()`;
+
+// A touch the page hears nothing from within SETTLE_MS never reached it, so it's made once more;
+// a touch the page heard is never repeated. A second unheard touch in one row run fails the row.
+async function touchGboard(ctx, key, touch) {
+	const { row } = ctx;
+	for (;;) {
+		const before = await ctx.page.evaluate(HEARD);
+		touch();
+		const ms = await heardWithin(ctx.page, before);
+		if (ms !== null) {
+			row.slowestMs = Math.max(row.slowestMs, ms);
+			return;
+		}
+		const unheard = { key, ...whyUnheard(ctx.device) };
+		const said = `row ${JSON.stringify(row.name)}, key ${JSON.stringify(key)}: the page heard nothing in ${SETTLE_MS} ms (slowest heard tap ${row.slowestMs} ms); ${describeUnheard(unheard)}`;
+		if (row.retaps.length) {
+			row.lost = `the device dropped two Gboard taps in one run: the page heard nothing from ${JSON.stringify(row.retaps[0].key)}, then from ${JSON.stringify(key)}`;
+			console.log(`gboard tap lost again: ${said}`);
+			throw new Error(row.lost);
+		}
+		row.retaps.push(unheard);
+		console.log(`gboard re-tap: ${said}`);
+	}
+}
+
+// Milliseconds until the page's count passes `before`, or null when SETTLE_MS goes by first.
+async function heardWithin(page, before) {
+	const started = Date.now();
+	for (;;) {
+		const ms = Date.now() - started;
+		if ((await page.evaluate(HEARD)) > before) return ms;
+		if (ms >= SETTLE_MS) return null;
+		await sleep(100);
+	}
+}
+
+// What the device says about a touch nobody heard: the keyboard's state, the focused window, and
+// the input dispatcher's last lines, which name a touch it dropped.
+function whyUnheard(device) {
+	const read = (what) => {
+		try {
+			return what();
+		} catch (error) {
+			return `unread (${String(error?.message ?? error).split('\n')[0]})`;
+		}
+	};
+	return {
+		ime: read(() => device.imeShown()),
+		keyboard: read(() => device.gboardMode()),
+		focus: read(() => device.adb('shell', 'dumpsys', 'window').match(/mCurrentFocus=.*/)?.[0]),
+		dispatcher: read(() =>
+			device
+				.adb('logcat', '-t', '2000', '-s', 'InputDispatcher:V')
+				.split('\n')
+				.filter((line) => line.includes('InputDispatcher'))
+				.slice(-5)
+		)
+	};
+}
+
+const describeUnheard = ({ ime, keyboard, focus, dispatcher }) =>
+	`ime shown ${ime}, ${keyboard}, ${focus ?? 'no focused window'}, InputDispatcher: ${
+		Array.isArray(dispatcher) ? dispatcher.join(' | ') || 'nothing logged' : dispatcher
+	}`;
+
 export function openPage(url) {
 	const ws = new WebSocket(url);
 	let id = 0;

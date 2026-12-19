@@ -3,8 +3,8 @@
 // gets a freshly loaded page and returns the reasons it failed, none when it passed.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { centre, HARNESS_URL, sleep } from './android-device.mjs';
-import { markInputLog, START_INPUT_LOG, STOP_INPUT_LOG } from './input-log.mjs';
+import { centre, HARNESS_URL, holdGboard, SETTLE_MS, sleep, tapGboard } from './android-device.mjs';
+import { INPUT_LOG_LIMIT, markInputLog, START_INPUT_LOG, STOP_INPUT_LOG } from './input-log.mjs';
 import { distinguishable, shape, softKeyboardReasons } from './judge.mjs';
 
 const WORD = 'hello';
@@ -340,6 +340,46 @@ export const rows = {
 			.evaluate('window.__test.stopInputRecording()')
 			.catch(() => null);
 		return { reasons, evidence: { after: await source(ctx), shape: shape(recording) } };
+	},
+
+	"Gboard's Delete empties a one-letter bold run": (ctx) =>
+		deleteInLive(ctx, 'live-bold-one', {
+			source: 'lead line\n\na **b** c\n',
+			word: 'b',
+			caret: [5, 7],
+			presses: ['backspace', 'letter']
+		}),
+
+	"Gboard's Delete twice through a bold word": (ctx) =>
+		deleteInLive(ctx, 'live-bold-two', {
+			source: 'lead line\n\na **bo** c\n',
+			word: 'bo',
+			caret: [6, 8],
+			presses: ['backspace', 'backspace', 'letter']
+		}),
+
+	"Gboard's Delete empties a code run": (ctx) =>
+		deleteInLive(ctx, 'live-code', {
+			source: 'lead line\n\na `b` c\n',
+			word: 'b',
+			caret: [4, 5],
+			presses: ['backspace', 'letter']
+		}),
+
+	"Gboard's Delete held through a sentence with a bold word": async (ctx) => {
+		const held = await deleteInLive(ctx, 'live-held', {
+			source: 'lead line\n\nthe **bold** word here\n',
+			word: 'here',
+			caret: [22, 22],
+			presses: ['held backspace']
+		});
+		const end = held.evidence.phases.at(-1);
+		// A hold that runs on into the lead line joins the two, which leaves no block 1 at all.
+		if (held.reasons.length === 0 && end.shown?.trim())
+			held.reasons.push(`the hold left block 1 showing ${json(end.shown)}`);
+		if (held.reasons.length === 0 && end.source.includes('*'))
+			held.reasons.push(`the hold left a \`*\` in ${json(end.source)}`);
+		return held;
 	}
 };
 
@@ -489,19 +529,17 @@ const RUN = (run, word) => ({
 	select: pressWord(1, word)
 });
 const SOFT_LETTER = 'q';
-// The time a key's events take to arrive and the editor's write to land.
-const SETTLE_MS = 2500;
 
-// One keyboard probe: a caret tapped into block 0 so Gboard is up, `select` makes the selection,
-// then each of `presses` on Gboard (`word` names the strip entry a press looks for). The page logs
-// every event from the tap on, marked at each phase; the device's view is read at each phase too.
-// Written to `<name>.probe.json` as it ends.
+// A caret in block 0 so Gboard is up, `select` makes the selection, then each of `presses` on
+// Gboard (`word` names a strip entry). Each phase prints a step line and lands in the probe file.
 async function keyboardOver(ctx, name, { source, url = HARNESS_URL, select, presses, word }) {
 	const phases = [];
 	let error;
 	const phase = async (label, seen = {}) => {
+		const state = await ctx.page.evaluate(STEP_STATE).catch(() => ({}));
 		await ctx.page.evaluate(markInputLog(label)).catch(() => {});
-		phases.push({ label, ime: ctx.device.imeShown(), keyboard: ctx.device.gboardMode(), ...seen });
+		const device = { ime: ctx.device.imeShown(), keyboard: ctx.device.gboardMode() };
+		phases.push({ label, ...state, ...device, ...seen });
 	};
 	try {
 		await ctx.fresh(source, url);
@@ -518,11 +556,101 @@ async function keyboardOver(ctx, name, { source, url = HARNESS_URL, select, pres
 		error = String(caught?.stack ?? caught);
 	}
 	const log = await ctx.page.evaluate(STOP_INPUT_LOG).catch((caught) => String(caught));
+	printSteps(ctx.row.name, phases, log);
 	ctx.device.screenshot(`${name}-end`);
 	const outcome = { source, phases, log, ...(error && { error }) };
 	writeFileSync(path.join(ctx.out, `${name}.probe.json`), json(outcome));
 	return outcome;
 }
+
+// What a step prints beside the keyboard's events: the bytes, block 1 as shown, the editor's caret.
+const STEP_STATE = `(() => ({
+	source: window.__test.getSource(),
+	shown: document.querySelector('[data-block-path="[1]"] [contenteditable="true"]')?.innerText ?? null,
+	caret: window.__test.getSelection()
+}))()`;
+
+// One stdout line per step, for a table: its state, and what the keyboard sent since the step
+// before. `log full` marks a step whose events the input log no longer kept whole.
+function printSteps(row, phases, log) {
+	const segments = [[]];
+	for (const event of log?.events ?? []) {
+		if (event.t === 'mark') segments.push([]);
+		else segments.at(-1).push(event);
+	}
+	let kept = 0;
+	phases.forEach((phase, i) => {
+		const events = segments[i] ?? [];
+		kept += events.length;
+		const of = (type) => events.filter((e) => e.t === type);
+		const writes = events.filter((e) => e.source !== undefined);
+		const pair = writes.some((e) => /\*{4}|``/.test(e.source)) ? ', one an empty pair' : '';
+		const fields = [
+			`step: ${row}`,
+			`${i} ${phase.label}`,
+			`caret ${caretAt(phase.caret)}`,
+			`source ${json(phase.source)}`,
+			`shown ${json(phase.shown)}`,
+			`input ${runs(of('beforeinput').map((e) => e.inputType))}`,
+			`composition ${runs(events.filter((e) => /^composition(start|end)$/.test(e.t)).map((e) => e.t.slice(11)))}`,
+			`keys ${runs(of('keydown').map((e) => e.key))}`,
+			`writes ${writes.length}${pair}`
+		];
+		if (kept >= INPUT_LOG_LIMIT) fields.push('log full');
+		console.log(fields.join(' | '));
+	});
+}
+
+// `a×3 b` for `a a a b`, or `-` for nothing.
+const runs = (items) =>
+	items
+		.reduce((acc, item) => {
+			if (acc.at(-1)?.[0] === item) acc.at(-1)[1]++;
+			else acc.push([item, 1]);
+			return acc;
+		}, [])
+		.map(([item, n]) => (n > 1 ? `${item}×${n}` : item))
+		.join(' ') || '-';
+
+const caretAt = (sel) => {
+	if (!sel) return 'none';
+	const end = (p) => `${json(p.path)}:${p.offset}`;
+	return same(sel, { anchor: sel.focus, focus: sel.focus })
+		? end(sel.focus)
+		: `${end(sel.anchor)}..${end(sel.focus)}`;
+};
+
+// A live paragraph's run emptied by Gboard's Delete, recorded for either answer on whether the
+// emptied run's delimiters stay; the row fails only when its caret tap or a press didn't run.
+async function deleteInLive(ctx, name, { source, word, caret, presses }) {
+	const select = tapAfter(1, word, caret);
+	const run = await keyboardOver(ctx, name, { source, url: LIVE_URL, select, presses });
+	const reasons = run.error ? [run.error.split('\n')[0]] : [];
+	for (const phase of run.phases) if (phase.press && !phase.tapped) reasons.push(phase.why);
+	return { reasons, evidence: { phases: run.phases } };
+}
+
+// A page tap at the end of `word` in block `index`, mapped through block 0; the caret must land at
+// a raw offset in `[from, to]`, or the row's setup failed.
+const tapAfter =
+	(index, word, [from, to]) =>
+	async (ctx) => {
+		let editor = null;
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			const toScreen = await screenMap(ctx, 0);
+			const at = await ctx.page.evaluate(wordPoint(index, word, word.length));
+			if (!at) throw new Error(`setup: no "${word}" in block ${index}`);
+			const tap = toScreen(at.x, at.y);
+			ctx.device.tap(tap.x, tap.y);
+			await sleep(1000);
+			editor = await ctx.page.evaluate('window.__test.getSelection()');
+			const offset = editor?.focus.offset;
+			if (collapsedIn(editor, index) && offset >= from && offset <= to) return { editor, attempt };
+		}
+		throw new Error(
+			`setup: three taps after "${word}" left the caret at ${caretAt(editor)}, not [${index}]:${from}..${to}`
+		);
+	};
 
 // A long press on `word` in block `index`, found as a text range on the page and mapped to the
 // screen through block 0.
@@ -558,18 +686,20 @@ const bridgeSelection = (selection) => async (ctx) => {
 	return { editor: await ctx.page.evaluate('window.__test.getSelection()') };
 };
 
-// The middle of `word`'s second letter in block `index`, in page coordinates.
-const wordPoint = (index, word) => `(() => {
+// The point `at` letters into `word` in block `index`, in page coordinates: 1.5 is the middle of
+// its second letter, and its length is its end.
+const wordPoint = (index, word, at = 1.5) => `(() => {
 	const editable = document.querySelector('[data-block-path="[${index}]"] [contenteditable="true"]');
 	const walk = editable && document.createTreeWalker(editable, NodeFilter.SHOW_TEXT);
+	const letter = Math.min(Math.floor(${at}), ${word.length - 1});
 	for (let n = walk?.nextNode(); n; n = walk.nextNode()) {
 		const i = n.data.indexOf(${json(word)});
 		if (i < 0) continue;
 		const range = document.createRange();
-		range.setStart(n, i + 1);
-		range.setEnd(n, i + 2);
+		range.setStart(n, i + letter);
+		range.setEnd(n, i + letter + 1);
 		const r = range.getBoundingClientRect();
-		return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+		return { x: r.left + (${at} - letter) * (r.right - r.left), y: (r.top + r.bottom) / 2 };
 	}
 	return null;
 })()`;
@@ -602,6 +732,7 @@ const GBOARD_PICK = {
 	space: (screen) => screen.keys.find((n) => n.desc === 'Space'),
 	enter: (screen) => screen.keys.find((n) => n.desc === 'Enter'),
 	backspace: (screen) => screen.keys.find((n) => n.desc === 'Delete'),
+	'held backspace': (screen) => screen.keys.find((n) => n.desc === 'Delete'),
 	// The strip's entry for the word as typed.
 	typed: (screen, word) => screen.suggestions.find((n) => n.desc === word),
 	// The first word on the strip other than the one long-pressed.
@@ -611,6 +742,9 @@ const GBOARD_PICK = {
 	clip: (screen, word) =>
 		screen.onStrip.find((n) => n.desc.includes(word) || /\bpaste\b/i.test(n.desc))
 };
+
+// How long a held press holds its key; every other press is a tap.
+const HOLD_MS = { 'held backspace': 4000 };
 
 // Taps `press` on Gboard once its whole keyboard is on screen, never tapping the keyboard up: a tap
 // on the page would end the selection. Returns what it tapped, or why nothing, with the strip.
@@ -627,7 +761,9 @@ async function pressGboard(ctx, name, press, word) {
 		const why = whole(screen) ? `Gboard showed no ${press}` : 'Gboard showed no whole keyboard';
 		return { press, tapped: null, why, strip: screen.strip };
 	}
-	ctx.device.tap(centre(target.box).x, centre(target.box).y);
+	const at = centre(target.box);
+	if (HOLD_MS[press]) await holdGboard(ctx, target.desc, at, HOLD_MS[press]);
+	else await tapGboard(ctx, target.desc, at);
 	return { press, tapped: target.desc, strip: screen.strip };
 }
 
@@ -901,9 +1037,8 @@ async function handleOnScreen(ctx, index, end) {
 	return { x: at.x, y: at.y, pointX: point.x, pointY: point.y };
 }
 
-// Types on Gboard's own keys. A keyboard that isn't on screen is brought up by tapping the caret's
-// paragraph again, since a tap at a key's spot would land on the page instead. One still sliding
-// in lists its top rows first, so it is read again, never tapped at.
+// Types on Gboard's own keys. A keyboard off screen comes up by a tap on the caret's paragraph, and
+// one still sliding in lists its top rows first, so it's read again, never tapped at.
 async function typeOnGboard(ctx, name, index) {
 	const whole = (keys) => keys.has('h') && keys.has(' ');
 	let keys = ctx.device.gboardKeys(`${name}-windows`);
@@ -916,14 +1051,13 @@ async function typeOnGboard(ctx, name, index) {
 	if (!whole(keys))
 		throw new Error(`Gboard never showed its keys on screen (${ctx.device.gboardMode()})`);
 	for (const ch of ` ${WORD} `) {
-		ctx.device.tap(keys.get(ch).x, keys.get(ch).y);
+		await tapGboard(ctx, ch === ' ' ? 'Space' : ch, keys.get(ch));
 		await sleep(400);
 	}
 }
 
-// Taps one of Gboard's keys once the whole keyboard is on screen, then waits for the source to read
-// `want`. The keyboard is waited for and never tapped up: a tap on the page would end the range or
-// the caret the row holds. Returns the reasons it failed.
+// Taps one of Gboard's keys once the whole keyboard is on screen, never tapping it up (a page tap
+// would end the row's range or caret), then waits for the source to read `want`.
 async function tapGboardKey(ctx, name, key, want) {
 	// Space sits on the last row, which a keyboard still sliding in lists last.
 	const whole = (keys) => keys.has(' ') && keys.has(key);
@@ -937,7 +1071,7 @@ async function tapGboardKey(ctx, name, key, want) {
 		return [
 			`Gboard showed no ${key} key (${ctx.device.gboardMode()}, ime ${ctx.device.imeShown()})`
 		];
-	ctx.device.tap(keys.get(key).x, keys.get(key).y);
+	await tapGboard(ctx, key, keys.get(key));
 	let text = await source(ctx);
 	for (let i = 0; i < 40 && text !== want; i++) {
 		await sleep(250);
