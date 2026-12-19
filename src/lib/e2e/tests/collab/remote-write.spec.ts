@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { gotoReady } from '../../goto-ready';
 import { edgeKey } from '../../platform-keys';
 import { dispatchPaste } from '../../clipboard-arm';
+import { clickInPlace } from '../../click-in-place';
 
 // Two editors kept in step by a host that writes each one's edits into the other with
 // `applyChanges` (`/test/collab`), and a third person's writes arriving through the same call.
@@ -18,7 +19,7 @@ const peer = (page: Page, side: Side, changes: Change[]) =>
 
 /** The caret at the end of `paragraph`'s text in `side`. */
 async function caretAtEnd(page: Page, side: Side, paragraph: string): Promise<void> {
-	await editor(page, side).getByText(paragraph).click();
+	await clickInPlace(editor(page, side).getByText(paragraph));
 	await page.keyboard.press(edgeKey('lineEnd'));
 }
 
@@ -69,16 +70,18 @@ test.describe('a remote write', () => {
 		await page.keyboard.type(' read');
 		await inStep(page, '# Notes\n\nAlpha paragraph read\n\nBeta paragraph\n');
 	});
+});
 
+test.describe('a remote write, a page to itself', () => {
 	test('the column a run of Down arrows keeps survives a write in another block', async ({
 		page
 	}) => {
-		/** Beta's line once the caret went Down from mid-Alpha through a short line and Q was
+		await gotoReady(page, '/test/collab');
+		const beta = BASE.indexOf('Beta');
+		await peer(page, 'a', [{ from: beta, to: beta, insert: 'x\n\n' }]);
+		/** Beta's line once the caret went Down from mid-Alpha through the short line and Q was
 		 *  typed, with a peer's write in the heading between the two presses where `peerWrites`. */
 		async function landing(peerWrites: boolean): Promise<string> {
-			await gotoReady(page, '/test/collab');
-			const beta = BASE.indexOf('Beta');
-			await peer(page, 'a', [{ from: beta, to: beta, insert: 'x\n\n' }]);
 			await caretAtEnd(page, 'a', 'Alpha paragraph');
 			for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft');
 			await page.keyboard.press('ArrowDown');
@@ -89,11 +92,11 @@ test.describe('a remote write', () => {
 		}
 		const alone = await landing(false);
 		expect(alone).not.toBe('QBeta paragraph');
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect.poll(() => text(page, 'a')).toContain('\nBeta paragraph\n');
 		expect(await landing(true)).toBe(alone);
 	});
-});
 
-test.describe('a remote write in a long document', () => {
 	test("leaves the view where the reader scrolled, away from their caret's block", async ({
 		page
 	}) => {
